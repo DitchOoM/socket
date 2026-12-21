@@ -128,7 +128,11 @@ class TunnelPipe(
     // ── the caller's side ────────────────────────────────────────────────────────────────────────────────────────
 
     /** The reads of the stream: the connection's pieces, lent in place, given back as they are read (the peer's credit goes back then). */
-    val reads: ScopedReads = ChunkedReads(PieceSource(inbox), memory = memory, clock = clock)
+    private val source = PieceSource(inbox)
+    val reads: ScopedReads = ChunkedReads(source, memory = memory, clock = clock)
+
+    /** [PieceInbox.Peer.Over] once a read of [reads] returned the peer's end, which only happens after every piece before it was taken. */
+    fun endRead(): PieceInbox.Peer = source.endRead()
 
     /**
      * The writes of the stream: each call's bytes are lent to the lane as they are, and the call returns once the connection let go of

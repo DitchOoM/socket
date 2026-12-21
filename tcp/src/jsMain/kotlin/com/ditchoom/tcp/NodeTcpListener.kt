@@ -15,8 +15,7 @@ import com.ditchoom.sansio.tell
 import com.ditchoom.tcp.forAccepted
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.IoFault
-import com.ditchoom.transport.PlatformDetail
+import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
@@ -119,8 +118,9 @@ internal class NodeTcpListener(
             }
 
         try {
-            if (port > 0) requirePortNotHeldElsewhere(port)
-            server.listenSuspend(port, host, queued)
+            val binding = WhileDialing.Binding(if (port > 0) LocalPort.At(Port(port)) else LocalPort.Ephemeral)
+            if (port > 0) requirePortNotHeldElsewhere(port, binding)
+            server.listenSuspend(port, host, queued, binding)
         } catch (e: Throwable) {
             server.removeAllListeners()
             server.unref()
@@ -188,7 +188,7 @@ internal class NodeTcpListener(
             clientSocket.removeAllListeners()
             clientSocket.on("error") { _ -> }
             nodeSocket.hadTransmissionError = true
-            nodeSocket.endIncoming(wrapNodeError(e, WhileDialing.Not, NodeHost.running))
+            nodeSocket.endIncoming(wrapNodeError(e, WhileDialing.Not(SocketOperation.Read), NodeHost.running))
             nodeSocket.isClosed = true
         }
         // A flow already ending takes no more: this connection is closed alone, not thrown from Node's event loop.
@@ -284,12 +284,13 @@ internal suspend fun Server.listenSuspend(
     port: Int,
     host: String?,
     backlog: Int,
+    binding: WhileDialing.Binding,
 ) {
     suspendCancellableCoroutine { cont ->
-        // Handle errors (e.g., port already in use)
+        // Handle errors (e.g., port already in use): by Node's error code, at a listen
         on<Any>("error") { error ->
             if (!cont.isCompleted) {
-                cont.resumeWithException(TransportException(IoFault.Platform(PlatformDetail.of(error.asDynamic().message as? String))))
+                cont.resumeWithException(wrapNodeError(error, binding, NodeHost.running))
             }
         }
 
@@ -336,11 +337,14 @@ internal suspend fun Server.listenSuspend(
  *
  * @throws SocketIOException when a probe is refused.
  */
-private suspend fun requirePortNotHeldElsewhere(port: Int) {
+private suspend fun requirePortNotHeldElsewhere(
+    port: Int,
+    binding: WhileDialing.Binding,
+) {
     for (address in listOf(null, "127.0.0.1")) {
         val probe = halfOpenServer()
         try {
-            probe.listenSuspend(port, address, 0)
+            probe.listenSuspend(port, address, 0, binding)
         } finally {
             suspendCancellableCoroutine { cont ->
                 probe.removeAllListeners()

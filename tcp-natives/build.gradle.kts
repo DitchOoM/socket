@@ -61,6 +61,8 @@ kotlin {
 
     sourceSets {
         all { languageSettings.optIn("com.ditchoom.tcp.natives.InternalTcpNatApi") }
+        // The errno table is an :io type: the natives build it, :tcp and :quic-quiche read it.
+        jvmMain.dependencies { api(project(":io")) }
         jvmTest.dependencies { implementation(kotlin("test")) }
     }
 }

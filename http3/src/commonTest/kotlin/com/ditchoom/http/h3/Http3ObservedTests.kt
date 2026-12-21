@@ -3,6 +3,9 @@
 package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.bytes
+import com.ditchoom.http.Authority
+import com.ditchoom.http.Method
+import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.quic.Bytes
 import com.ditchoom.quic.QuicAppErrorCode
@@ -120,7 +123,7 @@ class Http3ObservedTests {
             val told = ToldFacts()
             val watch = watched(told)
             val stream = streamOn(0, watch)
-            watch.requestStarted(H3Role.Client, stream, requestFields())
+            watch.requestStarted(H3Role.Client, stream, sectionOf(requestFields()))
             val fact = told.next<RequestStarted>()
             val text = fact.toString()
             assertTrue("GET" in text && "h.test" in text && "/search" in text, text)
@@ -141,7 +144,7 @@ class Http3ObservedTests {
             val told = ToldFacts()
             val everything = ToldFacts(everything = true)
             val watch = H3Watch.of(everything.config)
-            watch.requestStarted(H3Role.Client, streamOn(0, watch), requestFields())
+            watch.requestStarted(H3Role.Client, streamOn(0, watch), sectionOf(requestFields()))
             val text = everything.next<RequestStarted>().toString()
             assertTrue(queryValue in text && headerValue in text, text)
             assertTrue(told.all().isEmpty())
@@ -191,7 +194,10 @@ class Http3ObservedTests {
                 val control = H3Wire.control(3)
                 val quic = FakeQuicConnection(uniSinks(2, 6, 10), incoming = listOf(control), bidi = ArrayDeque(listOf(bidi)))
                 val connection = bootstrapClient(this, quic, told.config)
-                connection.request(Http3Request(method = "GET", authority = "h.test", path = "/a?q=$queryValue")).close()
+                connection
+                    .request(
+                        Http3Request(method = Method.Get, authority = Authority("h.test"), path = RequestTarget("/a?q=$queryValue")),
+                    ).close()
                 val started = told.next<RequestStarted>()
                 val answered = told.next<RequestAnswered>()
                 assertEquals(204, answered.status)

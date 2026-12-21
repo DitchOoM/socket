@@ -15,8 +15,11 @@ import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.MiB
+import com.ditchoom.http.Authority
 import com.ditchoom.http.Method
 import com.ditchoom.http.Origin
+import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.Status
 import com.ditchoom.http.client.Bodies
 import com.ditchoom.http.client.HttpBindingApi
 import com.ditchoom.http.client.HttpSettings
@@ -148,7 +151,7 @@ abstract class InterceptorsStackedSuite : Http3LoopbackHarness() {
             onWebTransport = { offer -> offer.accept { awaitEnd() } },
             onRequest = {
                 requests.fetchAndIncrement()
-                response.send(404)
+                response.send(Status(404))
             },
         ) {
             connectHttp3("localhost", port.number, clientQuicOptions, config, 15.seconds.scaled, webTransport = on, block = block)
@@ -237,9 +240,10 @@ abstract class InterceptorsStackedSuite : Http3LoopbackHarness() {
             wrapTestBody {
                 val probe = Probe()
                 http3(connectionOptions.withInterceptor(probe)) {
-                    val response = request(Http3Request(method = "GET", authority = "localhost", path = "/stack"))
+                    val response =
+                        request(Http3Request(method = Method.Get, authority = Authority("localhost"), path = RequestTarget("/stack")))
                     try {
-                        assertEquals(404, response.status)
+                        assertEquals(404, response.status.code)
                     } finally {
                         response.close()
                     }
@@ -259,7 +263,7 @@ abstract class InterceptorsStackedSuite : Http3LoopbackHarness() {
                     val thrown =
                         assertFailsWith<Http3RequestIntercepted> {
                             request(
-                                Http3Request(method = "GET", authority = "localhost", path = "/"),
+                                Http3Request(method = Method.Get, authority = Authority("localhost"), path = RequestTarget("/")),
                             )
                         }
                     assertEquals(BusyKind.Queue, assertIs<Busy>(thrown.failure).what)
@@ -277,7 +281,8 @@ abstract class InterceptorsStackedSuite : Http3LoopbackHarness() {
                 val twice = Twice("Request") { (it as? com.ditchoom.http.h3.client.Http3Response)?.close() }
                 val config = connectionOptions.observe(AllLayers.Info, Observer { facts.trySend(it) }).withInterceptor(twice)
                 http3(config, seen) {
-                    val response = request(Http3Request(method = "GET", authority = "localhost", path = "/stack"))
+                    val response =
+                        request(Http3Request(method = Method.Get, authority = Authority("localhost"), path = RequestTarget("/stack")))
                     response.close()
                 }
                 assertEquals(2, seen.load(), "the server answered two requests")

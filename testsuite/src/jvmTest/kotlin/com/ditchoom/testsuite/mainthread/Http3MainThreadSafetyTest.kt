@@ -1,3 +1,4 @@
+
 package com.ditchoom.testsuite.mainthread
 
 import com.ditchoom.address.BindTo
@@ -5,7 +6,11 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.http.Authority
+import com.ditchoom.http.Method
 import com.ditchoom.http.Origin
+import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.Status
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.connectHttp3
 import com.ditchoom.http.h3.server.bindHttp3
@@ -41,13 +46,14 @@ class Http3MainThreadSafetyTest {
                 at = BindTo.Ephemeral,
                 quicOptions = options,
                 config = transport,
-                onRequest = { response.send(204) },
+                onRequest = { response.send(Status(204)) },
             ) {
                 assertOnMainLike("bindHttp3 bind")
                 val status =
                     connectHttp3(Quiche, Origin.Https("localhost", port), options, transport.withConnectTimeout(10.seconds)) {
                         assertOnMainLike("connectHttp3")
-                        val response = request(Http3Request(method = "GET", authority = "localhost", path = "/"))
+                        val response =
+                            request(Http3Request(method = Method.Get, authority = Authority("localhost"), path = RequestTarget("/")))
                         assertOnMainLike("request")
                         try {
                             response.body
@@ -55,7 +61,7 @@ class Http3MainThreadSafetyTest {
                                 .orReturn { throw AssertionError("body: $it") }
                                 .use { it.contiguous() }
                                 .freeIfNeeded()
-                            response.status
+                            response.status.code
                         } finally {
                             response.close()
                         }

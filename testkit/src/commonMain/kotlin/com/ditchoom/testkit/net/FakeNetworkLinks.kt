@@ -16,8 +16,10 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.tcp.ClientRecording
 import com.ditchoom.tcp.MemoryLink
 import com.ditchoom.tcp.PlatformTcpListener
+import com.ditchoom.tcp.RecordableClient
 import com.ditchoom.tcp.TcpClientConnection
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TcpException
@@ -204,8 +206,22 @@ internal class NetSocket private constructor(
             wire.leg.load()?.carry(it)
         }, net.clocks.monotonic),
     ),
-    TcpClientConnection {
+    TcpClientConnection,
+    RecordableClient {
     constructor(config: TransportConfig, net: FakeNetwork) : this(config, net, Wire())
+
+    /** Where this end tells a failed test's replay, set by the recording network when the test is kept; empty (nothing told) otherwise. */
+    private val recording = AtomicReference<Recorded>(Recorded.Off)
+
+    private sealed interface Recorded {
+        object Off : Recorded
+
+        class On(
+            val into: ClientRecording,
+        ) : Recorded
+    }
+
+    override fun recordInto(recording: ClientRecording) = this.recording.store(Recorded.On(recording))
 
     var local: Int = 0
     var remote: Int = 0
@@ -244,10 +260,19 @@ internal class NetSocket private constructor(
     internal fun resetAfterDelivery() = wire.leg.load()?.reset()
 
     override suspend fun open(to: DialTo) {
-        net.dial(this, currentHost(), to, config)
+        when (val recorded = recording.load()) {
+            Recorded.Off -> net.dial(this, currentHost(), to, config)
+            is Recorded.On -> recorded.into.open(this, to) { net.dial(this, currentHost(), to, config) }
+        }
     }
 
-    override suspend fun closeWrite(): Outcome<Unit> = super<FakeTcpConnection>.closeWrite().also { wire.leg.load()?.close() }
+    override suspend fun closeWrite(): Outcome<Unit> =
+        when (val recorded = recording.load()) {
+            Recorded.Off -> halfClose()
+            is Recorded.On -> recorded.into.closeWrite { halfClose() }
+        }
+
+    private suspend fun halfClose(): Outcome<Unit> = super<FakeTcpConnection>.closeWrite().also { wire.leg.load()?.close() }
 
     override suspend fun close() {
         super<FakeTcpConnection>.close()

@@ -2,6 +2,7 @@
     com.ditchoom.buffer.InternalBufferApi::class,
     com.ditchoom.io.InternalIoApi::class,
     kotlin.concurrent.atomics.ExperimentalAtomicApi::class,
+    com.ditchoom.sansio.ExperimentalSansIoApi::class,
 )
 
 package com.ditchoom.io.pipe
@@ -9,8 +10,11 @@ package com.ditchoom.io.pipe
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOf
+import com.ditchoom.buffer.pool.byteSegmentsOfChunk
 import com.ditchoom.buffer.pool.handleOf
 import com.ditchoom.buffer.pool.releaseSegmentsRun
+import com.ditchoom.buffer.pool.segmentsRunBytes
+import com.ditchoom.buffer.pool.segmentsRunSlice
 import com.ditchoom.buffer.pool.segmentsRunTotal
 import com.ditchoom.buffer.pool.segmentsRunWindow
 import com.ditchoom.io.InternalIoApi
@@ -19,6 +23,7 @@ import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
+import com.ditchoom.sansio.CreditedRun
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.atomics.AtomicReference
@@ -130,13 +135,19 @@ class PieceInbox {
 
 /**
  * The reads of a tunnel's stream: the pieces of its [inbox], each run of each lent in place (the memory the connection received it
- * in), and given back run by run as the reader reads past it, which is when the peer's flow-control credit goes back. Only a read that
- * spans two pieces copies, as every scoped read does.
+ * in), and given back run by run as the reader reads past it, which is when the peer's flow-control credit goes back (or, for a run the
+ * reader keeps with `retain()`, when it is kept: see [handOver]). Only a read that spans two pieces copies, as every scoped read does.
  */
 @InternalIoApi
 class PieceSource(
     private val inbox: PieceInbox,
 ) : ChunkReads {
+    // What a read has seen of the peer's end: the end itself once a read returned it, every piece before it having been taken.
+    private val endRead = AtomicReference<PieceInbox.Peer>(PieceInbox.Peer.Open)
+
+    /** [PieceInbox.Peer.Over] once a read returned the peer's end (so the reader has read to the end of its direction), else [PieceInbox.Peer.Open]. */
+    fun endRead(): PieceInbox.Peer = endRead.load()
+
     // The piece being served, run by run.
     private var handle = 0L
     private var run = 0
@@ -157,7 +168,10 @@ class PieceSource(
             val peer = inbox.peer()
             val got = take()
             if (got !== NotNow) return got
-            if (peer is PieceInbox.Peer.Over) return peer.end
+            if (peer is PieceInbox.Peer.Over) {
+                endRead.store(peer)
+                return peer.end
+            }
             if (inbox.gone()) return Closed
             if (deadline.isInfinite()) {
                 inbox.arrived.await()
@@ -194,7 +208,37 @@ class PieceSource(
         }
     }
 
-    override fun handOver(bytes: ReadBuffer): ByteSegments? = null
+    /**
+     * A reader that keeps [bytes] past its block gets the piece's own memory, not a copy, and the peer's credit for it goes back now:
+     * a body kept whole must not hold shut the window it is still arriving through (RFC 9113 section 5.2). The run stays pinned, in a
+     * slice of its own, until the segments are closed; the piece's [CreditedRun] pays its credit once, here, and its release later pays
+     * nothing. A piece that cannot pay early (no credit to pay, or memory not from a counted slice) is not handed over: the reader copies
+     * it, as before.
+     */
+    override fun handOver(bytes: ReadBuffer): ByteSegments? {
+        if (bytes !is CreditedRun) return null
+        val at = lentAt(bytes)
+        if (at < 0) return null
+        val unread = bytes.remaining()
+        if (unread == 0) return null
+        val handle = lentHandles[at]
+        val index = lentRuns[at]
+        val consumed = segmentsRunBytes(handle, index) - unread
+        val kept = byteSegmentsOfChunk(segmentsRunSlice(handle, index, consumed, unread))
+        bytes.payCreditNow()
+        giveBack(bytes)
+        return kept
+    }
+
+    private fun lentAt(bytes: ReadBuffer): Int {
+        var i = 0
+        while (i < lentCount) {
+            val at = (lentFirst + i) % LENT
+            if (lentViews[at] === bytes) return at
+            i++
+        }
+        return -1
+    }
 
     private fun take(): Any {
         while (true) {

@@ -4,6 +4,10 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.http.Authority
+import com.ditchoom.http.Method
+import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.Status
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.Http3Response
@@ -496,10 +500,13 @@ class Http3MalformedMessageTests {
         val quic = FakeQuicConnection(uniSinks(*clientUniIds), incoming = emptyList(), bidi = ArrayDeque(listOf(FakeStream(0, peer))))
         val link = QuicLink(quic, TransportConfig.Default.leaked())
         coroutineScope {
-            val connection = Http3Connection.bootstrap(this, link, TransportConfig.Default.leaked(), -1)
+            val connection = Http3Connection.bootstrap(this, link, TransportConfig.Default.leaked())
             outcome =
                 try {
-                    val response = connection.request(Http3Request(method = row.method, authority = "h.test", path = "/"))
+                    val response =
+                        connection.request(
+                            Http3Request(method = Method(row.method), authority = Authority("h.test"), path = RequestTarget("/")),
+                        )
                     try {
                         Outcome.Complete(
                             readContent(read, {
@@ -638,6 +645,7 @@ class Http3MalformedMessageTests {
                         Outcome.Failed(e)
                     }
                 // The handler saw the message; whatever it concluded, the server owns the stream's fate.
+                response.send(Status.Ok)
             }).serve()
             assertFalse(
                 connection.closeErrorCode.isCompleted && row.violation?.isStreamError() == true,
@@ -693,7 +701,7 @@ class Http3MalformedMessageTests {
     fun theHeadRulesNameTheirViolation() {
         for (row in requestRows) {
             val fields = firstSectionOf(row.bytes)
-            val got = violationOf { Http3MessageRules.request(fields) }
+            val got = violationOf { Http3MessageRules.request(sectionOf(fields)) }
             if (got != null) assertEquals(row.violation, got, "request / ${row.rule}")
             if (row.violation == null) assertNull(got, "request / ${row.rule}")
         }
@@ -701,7 +709,7 @@ class Http3MalformedMessageTests {
             val fields = firstSectionOf(row.bytes)
             val status = fields.first { it.name == ":status" }.value.toIntOrNull()
             if (status == null || status !in 100..599) continue
-            val got = violationOf { Http3MessageRules.response(fields, status, row.method) }
+            val got = violationOf { Http3MessageRules.response(sectionOf(fields), status, row.method) }
             if (got != null) assertEquals(row.violation, got, "response / ${row.rule}")
             if (row.violation == null) assertNull(got, "response / ${row.rule}")
         }

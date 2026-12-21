@@ -1,13 +1,17 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.address.Dialed
+import com.ditchoom.address.Host
 import com.ditchoom.io.DescriptorExhaustion
 import com.ditchoom.io.DescriptorTable
 import com.ditchoom.io.LocalStall
 import com.ditchoom.io.readDescriptorLimit
 import com.ditchoom.outcome.LossKind
+import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.IoFault
+import com.ditchoom.transport.PlatformCode
 import com.ditchoom.transport.PlatformDetail
+import com.ditchoom.transport.ResolveFailure
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
@@ -149,7 +153,9 @@ internal suspend fun Socket.write(buffer: Uint8Array) {
 }
 
 /**
- * Maps a Node.js error object to the appropriate [TransportException] subtype.
+ * Maps a Node.js error object to the appropriate [TransportException] subtype, by its `code` (libuv's name, or Node's own `ERR_*`), never
+ * by the words of its message. Each row cites platform-error-map-2026-12-20 section 11.6 (N-rows). A code with no row is [IoFault.Unmapped],
+ * the code kept raw.
  */
 internal fun wrapNodeError(
     e: dynamic,
@@ -158,64 +164,95 @@ internal fun wrapNodeError(
 ): TransportException {
     val errorStr = e.toString() as String
     val code = errorCode(e)
+    val detail = PlatformDetail.Text(errorStr)
+    val raw: PlatformCode.Node = if (code == null) PlatformCode.Node.NoCode else PlatformCode.Node.Code(code)
 
     return when {
         code == "ECONNREFUSED" ->
-            connectFailure(context, PlatformDetail.Text(errorStr)) {
-                TransportException(TransportFailure.Connect.Refused(it, PlatformDetail.of(errorStr)))
+            connectFailure(context, { context.rejected(raw, detail) }) {
+                TransportException(TransportFailure.Connect.Refused(it, detail))
             }
         // N5b (libuv unix/stream.c, linux tcp_timer.c:263-294 / xnu tcp_timer.c:1119-1120; win/error.c:165-166): the kernel's TCP gave up on a read or write.
         code == "ETIMEDOUT" && context is WhileDialing.Not ->
-            TransportException(TransportFailure.Closed.LinkLost(LossKind.PeerUnanswered, PlatformDetail.Text(errorStr)))
+            TransportException(TransportFailure.Closed.LinkLost(LossKind.PeerUnanswered, detail))
         // N6 (win/error.c:100-101,131-132): on a read or write these are L8 / X5, the ICMP errno the kernel kept when its timer gave up.
         (code == "ENETUNREACH" || code == "EHOSTUNREACH" || code == "EHOSTDOWN") && context is WhileDialing.Not ->
-            TransportException(TransportFailure.Closed.LinkLost(LossKind.PeerUnanswered, PlatformDetail.Text(errorStr)))
+            TransportException(TransportFailure.Closed.LinkLost(LossKind.PeerUnanswered, detail))
         // N22 (linux tcp_diag.c:642-653, android netd NetlinkHandler.cpp:124-155): the system destroyed the socket. On Windows the Win32 meaning was not read, so it stays unmapped.
         code == "ECONNABORTED" && context is WhileDialing.Not && host is NodeHost.Other ->
-            TransportException(TransportFailure.Closed.LinkLost(LossKind.DestroyedByOs, PlatformDetail.Text(errorStr)))
+            TransportException(TransportFailure.Closed.LinkLost(LossKind.DestroyedByOs, detail))
         // N22 at connect (linux af_inet.c:733-736; libuv unix/tcp.c passes the connect errno through): destroyed while connecting. Not on Windows, as above.
         code == "ECONNABORTED" && context is WhileDialing.To && host is NodeHost.Other ->
-            TransportException(TransportFailure.Connect.LinkLost(context.dialed, LossKind.DestroyedByOs, PlatformDetail.Text(errorStr)))
+            TransportException(TransportFailure.Connect.LinkLost(context.dialed, LossKind.DestroyedByOs, detail))
+        // N5 (L9 / X4): the kernel's SYN retransmissions went unanswered. Not our deadline, which is Timeout.Connect.
         code == "ETIMEDOUT" ->
-            TransportException(
-                TransportFailure.Timeout.Platform(PlatformDetail.Text("Connection timed out: $errorStr"), LocalStall.Unsupported),
-            )
+            connectFailure(
+                context,
+                { context.unmapped(raw, detail) },
+            ) { TransportException(TransportFailure.Connect.OsTimedOut(it, detail)) }
         code == "ECONNRESET" ->
-            TransportException(TransportFailure.Closed.ConnectionReset(PlatformDetail.Text(errorStr)))
+            TransportException(TransportFailure.Closed.ConnectionReset(detail))
         code == "EPIPE" ->
-            TransportException(TransportFailure.Closed.BrokenPipe(PlatformDetail.Text(errorStr)))
+            TransportException(TransportFailure.Closed.BrokenPipe(detail))
         code == "ENETUNREACH" ->
             connectFailure(
                 context,
-                PlatformDetail.Text(errorStr),
-            ) {
-                TransportException(
-                    TransportFailure.Connect.NetworkUnreachable(it, PlatformDetail.Text(errorStr)),
-                )
-            }
+                { context.unmapped(raw, detail) },
+            ) { TransportException(TransportFailure.Connect.NetworkUnreachable(it, detail)) }
         code == "EHOSTUNREACH" ->
             connectFailure(
                 context,
-                PlatformDetail.Text(errorStr),
-            ) { TransportException(TransportFailure.Connect.HostUnreachable(it, PlatformDetail.Text(errorStr))) }
+                { context.unmapped(raw, detail) },
+            ) { TransportException(TransportFailure.Connect.HostUnreachable(it, detail)) }
         code == "EMFILE" || code == "ENFILE" -> {
             val exhaustion =
                 DescriptorExhaustion(
-                    if (code ==
-                        "ENFILE"
-                    ) {
-                        DescriptorTable.System
-                    } else {
-                        DescriptorTable.Process
-                    },
+                    if (code == "ENFILE") DescriptorTable.System else DescriptorTable.Process,
                     readDescriptorLimit(),
                 )
-            connectFailure(context, PlatformDetail.Text(errorStr)) {
-                TransportException(
-                    TransportFailure.Connect.DescriptorsExhausted(it, exhaustion, PlatformDetail.Text(errorStr)),
-                )
+            reasonFailure(context, TransportFailure.Resource.DescriptorsExhausted(exhaustion, detail)) {
+                TransportException(TransportFailure.Connect.DescriptorsExhausted(it, exhaustion, detail))
             }
         }
+        code == "ENOMEM" ->
+            reasonFailure(context, TransportFailure.Resource.OutOfMemory(detail)) {
+                TransportException(TransportFailure.Connect.OutOfMemory(it, detail))
+            }
+        // N10 (errors.html "DNS failure of either EAI_NODATA or EAI_NONAME"; dns.html ENOTFOUND): the resolver answered, and the name has no address.
+        (code == "ENOTFOUND" || code == "EAI_NONAME" || code == "EAI_NODATA") && context is WhileDialing.To ->
+            when (val target = context.dialed.dial.identity) {
+                is Host.Name -> TransportException(TransportFailure.UnknownHost.NoAddress(target))
+                is Host.Literal -> TransportException(TransportFailure.Connect.Unclassified(context.dialed, detail))
+            }
+        // N11 (libuv "temporary failure in name resolution"): the resolver could not answer now.
+        code == "EAI_AGAIN" && context is WhileDialing.To ->
+            when (val target = context.dialed.dial.identity) {
+                is Host.Name -> TransportException(TransportFailure.UnknownHost.ResolveFailed(target, ResolveFailure.TimedOut))
+                is Host.Literal -> TransportException(TransportFailure.Connect.Unclassified(context.dialed, detail))
+            }
+        // N13 (errors.html, net.html): at a listen.
+        context is WhileDialing.Binding && code == "EADDRINUSE" ->
+            TransportException(
+                TransportFailure.Listen.AddressInUse(context.port, detail),
+            )
+        context is WhileDialing.Binding && code == "EADDRNOTAVAIL" -> TransportException(TransportFailure.Listen.AddressNotLocal(detail))
+        context is WhileDialing.Binding && code == "EACCES" ->
+            TransportException(
+                TransportFailure.Listen.PermissionDenied(context.port, detail),
+            )
+        // X9 / L22: at a connect, EADDRNOTAVAIL is no free local port, on every unix.
+        context is WhileDialing.To && code == "EADDRNOTAVAIL" ->
+            TransportException(
+                TransportFailure.Connect.NoLocalPort(context.dialed, detail),
+            )
+        // N14 (libuv "operation canceled"): our own close of the handle with a pending connect or write.
+        code == "ECANCELED" -> TransportException(ClosedFault.ClosedDuring(context.site))
+        // N15 (net.js:1006,1015; errors.html): a write on a socket that is destroyed or ended, both ours.
+        code == "ERR_SOCKET_CLOSED" || code == "ERR_SOCKET_CLOSED_BEFORE_CONNECTION" || code == "ERR_STREAM_DESTROYED" ->
+            TransportException(ClosedFault.Closed)
+        code == "ERR_STREAM_WRITE_AFTER_END" -> TransportException(ClosedFault.WriteFinished)
+        // N17 (libuv descriptions: "bad file descriptor", "bad address in system call argument"...): our own call was wrong.
+        code in CALL_REJECTED_CODES -> TransportException(context.rejected(raw, detail))
         // Node.js surfaces TLS cert validation failures with OpenSSL X.509
         // error codes (DEPTH_ZERO_SELF_SIGNED_CERT etc.) — the error message
         // string for these doesn't always contain "ERR_TLS" or "SSL", so the
@@ -225,15 +262,33 @@ internal fun wrapNodeError(
         // assert SSLSocketException specifically — map cert codes here so the
         // cross-platform contract holds on jsNode.
         code in tlsCertErrorCodes ->
-            TransportException(TlsFault.CertificateInvalid(PlatformDetail.Text(errorStr)))
+            TransportException(TlsFault.CertificateInvalid(detail))
         code == "ERR_TLS_CERT_ALTNAME_INVALID" ->
-            TransportException(TlsFault.CertificateInvalid(PlatformDetail.Text(errorStr)))
+            TransportException(TlsFault.CertificateInvalid(detail))
         errorStr.contains("ERR_TLS") || errorStr.contains("SSL") ->
-            TransportException(TlsFault.Platform(PlatformDetail.Text(errorStr)))
+            TransportException(TlsFault.Platform(detail))
+        // N9, N16, N19, N21 (win/error.c:172 UNKNOWN; net.js:1186-1190) and every other name: kept raw, never retried as it is.
         else ->
-            TransportException(IoFault.Platform(PlatformDetail.Text(errorStr)))
+            TransportException(context.unmapped(raw, detail))
     }
 }
+
+/** The libuv codes of a call the library made wrongly (N17): a bad descriptor, address, family, state or option. */
+private val CALL_REJECTED_CODES =
+    setOf(
+        "EBADF",
+        "EFAULT",
+        "EINVAL",
+        "ENOTSOCK",
+        "EAFNOSUPPORT",
+        "EDESTADDRREQ",
+        "EISCONN",
+        "EALREADY",
+        "EPROTOTYPE",
+        "EPROTONOSUPPORT",
+        "ENOPROTOOPT",
+        "EMSGSIZE",
+    )
 
 /**
  * The OS Node runs on, as far as the error mapping cares. The mapper takes it as an input; [NodeHost.running] is the one

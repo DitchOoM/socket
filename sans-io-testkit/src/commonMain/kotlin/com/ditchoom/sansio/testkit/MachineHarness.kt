@@ -16,6 +16,7 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.sansio.Credit
+import com.ditchoom.sansio.CreditedRun
 import com.ditchoom.sansio.Inlet
 import com.ditchoom.sansio.LaneWake
 import com.ditchoom.sansio.Machine
@@ -610,7 +611,8 @@ private val Uncounted = Credit()
 internal class PooledKept(
     private val harness: MachineHarness,
     private val view: PlatformBuffer,
-) : PlatformBuffer by view {
+) : PlatformBuffer by view,
+    CreditedRun {
     var start = 0
         private set
     var end = 0
@@ -631,6 +633,13 @@ internal class PooledKept(
         lent = 1
         view.setLimit(to)
         view.position(from)
+    }
+
+    override fun payCreditNow() {
+        val to = credit
+        if (to === Uncounted) return
+        credit = Uncounted
+        to.released((end - start).bytes, harness.wake)
     }
 
     override fun freeNativeMemory() = release()

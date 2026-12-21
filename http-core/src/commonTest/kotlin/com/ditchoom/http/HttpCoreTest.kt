@@ -198,6 +198,9 @@ class HttpCoreTest {
             is ContentTooLarge -> "content > ${why.allowed.inWholeBytes}"
             is Undecodable -> "${why.cause}"
             is Unsupported -> "${why.version}"
+            is FieldNotAllowed -> "field ${why.name.text}"
+            is LengthMismatch -> "length ${why.declared} != ${why.sent}"
+            ExtendedConnectNotEnabled -> "extended CONNECT not enabled"
         }
 
     @Test
@@ -214,6 +217,7 @@ class HttpCoreTest {
         assertEquals("never: head 9 > 8", text(HeadTooLarge(HttpLimit.HeadBytes, 9, 8)))
         assertEquals("never: content > 8", text(ContentTooLarge(8.bytes)))
         assertEquals("never: HTTP/1.0", text(Unsupported(HttpVersion.Http10)))
+        assertEquals("never: extended CONNECT not enabled", text(ExtendedConnectNotEnabled))
         val refused = IllegalArgumentException("not JSON")
         assertEquals("never: $refused", text(Undecodable(refused, Evidence.None)))
         assertEquals("ended: ${End.WeFinished}", text(End.WeFinished))

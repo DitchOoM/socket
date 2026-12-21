@@ -29,7 +29,7 @@ class SharedSeatReadsAllocationTest {
         val size =
             TransportConfig.Default.io.readBufferSize
                 .toIntClamped()
-        val id = Thread.currentThread().threadId()
+        val id = Thread.currentThread().id
         repeat(WARM_UP) { round(source, size) }
         return List(ROUNDS) {
             val before = threads.getThreadAllocatedBytes(id)

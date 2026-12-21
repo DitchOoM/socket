@@ -2,8 +2,14 @@ package com.ditchoom.tcp
 
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
+import com.ditchoom.outcome.FailureFacts
 import com.ditchoom.outcome.LossKind
+import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.IoFault
+import com.ditchoom.transport.PlatformCode
+import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
@@ -52,24 +58,23 @@ class WrapNodeErrorMappingTests {
     // ==================== ETIMEDOUT ====================
 
     @Test
-    fun etimedout_mapsToSocketTimeoutException() {
+    fun etimedout_atConnect_isTheSystemGivingUp() {
         val result = wrapNodeError(nodeError("ETIMEDOUT", "connect ETIMEDOUT 10.0.0.1:443"), dialing, NodeHost.Other)
-        assertIs<TransportFailure.Timeout>(assertIs<TransportException>(result).failure)
-        assertTrue(result.message.contains("timed out", ignoreCase = true))
+        assertIs<TransportFailure.Connect.OsTimedOut>(assertIs<TransportException>(result).failure)
     }
 
     // N5b, N6 and N22 feed the libuv code to the mapper (pinned): the conditions need a dead peer or a netd, which a loopback test cannot make.
 
     @Test
     fun n5b_etimedoutOnReadOrWrite_isPeerUnanswered() {
-        val result = wrapNodeError(nodeError("ETIMEDOUT", "read ETIMEDOUT"), WhileDialing.Not, NodeHost.Other)
+        val result = wrapNodeError(nodeError("ETIMEDOUT", "read ETIMEDOUT"), WhileDialing.Not(SocketOperation.Read), NodeHost.Other)
         assertEquals(LossKind.PeerUnanswered, assertIs<TransportFailure.Closed.LinkLost>(assertIs<TransportException>(result).failure).kind)
     }
 
     @Test
     fun n6_theKeptIcmpCodesOnReadOrWrite_arePeerUnanswered() {
         listOf("ENETUNREACH", "EHOSTUNREACH", "EHOSTDOWN").forEach { code ->
-            val result = wrapNodeError(nodeError(code, "write $code"), WhileDialing.Not, NodeHost.Other)
+            val result = wrapNodeError(nodeError(code, "write $code"), WhileDialing.Not(SocketOperation.Read), NodeHost.Other)
             assertEquals(
                 LossKind.PeerUnanswered,
                 assertIs<TransportFailure.Closed.LinkLost>(assertIs<TransportException>(result).failure).kind,
@@ -80,7 +85,7 @@ class WrapNodeErrorMappingTests {
 
     @Test
     fun n22_econnabortedOnReadOrWrite_isDestroyedByOsOnEveryHostButWindows() {
-        val result = wrapNodeError(nodeError("ECONNABORTED", "read ECONNABORTED"), WhileDialing.Not, NodeHost.Other)
+        val result = wrapNodeError(nodeError("ECONNABORTED", "read ECONNABORTED"), WhileDialing.Not(SocketOperation.Read), NodeHost.Other)
         assertEquals(LossKind.DestroyedByOs, assertIs<TransportFailure.Closed.LinkLost>(assertIs<TransportException>(result).failure).kind)
     }
 
@@ -95,15 +100,15 @@ class WrapNodeErrorMappingTests {
 
     @Test
     fun n22_econnabortedOnReadOrWriteOnWindows_staysUnmapped() {
-        val result = wrapNodeError(nodeError("ECONNABORTED", "read ECONNABORTED"), WhileDialing.Not, NodeHost.Windows)
-        assertIs<IoFault.Platform>(assertIs<TransportException>(result).failure)
+        val result = wrapNodeError(nodeError("ECONNABORTED", "read ECONNABORTED"), WhileDialing.Not(SocketOperation.Read), NodeHost.Windows)
+        assertIs<IoFault.Unmapped>(assertIs<TransportException>(result).failure)
     }
 
     // ==================== ECONNRESET ====================
 
     @Test
     fun econnreset_mapsToConnectionReset() {
-        val result = wrapNodeError(nodeError("ECONNRESET", "read ECONNRESET"), WhileDialing.Not, NodeHost.Other)
+        val result = wrapNodeError(nodeError("ECONNRESET", "read ECONNRESET"), WhileDialing.Not(SocketOperation.Read), NodeHost.Other)
         assertIs<TransportFailure.Closed.ConnectionReset>(assertIs<TransportException>(result).failure)
     }
 
@@ -111,7 +116,7 @@ class WrapNodeErrorMappingTests {
 
     @Test
     fun epipe_mapsToBrokenPipe() {
-        val result = wrapNodeError(nodeError("EPIPE", "write EPIPE"), WhileDialing.Not, NodeHost.Other)
+        val result = wrapNodeError(nodeError("EPIPE", "write EPIPE"), WhileDialing.Not(SocketOperation.Read), NodeHost.Other)
         assertIs<TransportFailure.Closed.BrokenPipe>(assertIs<TransportException>(result).failure)
     }
 
@@ -135,13 +140,18 @@ class WrapNodeErrorMappingTests {
 
     @Test
     fun errTls_mapsToSSLProtocolException() {
-        val result = wrapNodeError(nodeErrorNoCode("ERR_TLS_CERT_ALTNAME_INVALID"), WhileDialing.Not, NodeHost.Other)
+        val result = wrapNodeError(nodeErrorNoCode("ERR_TLS_CERT_ALTNAME_INVALID"), WhileDialing.Not(SocketOperation.Read), NodeHost.Other)
         assertIs<TlsFault>(assertIs<TransportException>(result).failure)
     }
 
     @Test
     fun sslError_mapsToSSLProtocolException() {
-        val result = wrapNodeError(nodeErrorNoCode("SSL routines:ssl3_get_record:wrong version number"), WhileDialing.Not, NodeHost.Other)
+        val result =
+            wrapNodeError(
+                nodeErrorNoCode("SSL routines:ssl3_get_record:wrong version number"),
+                WhileDialing.Not(SocketOperation.Read),
+                NodeHost.Other,
+            )
         assertIs<TlsFault>(assertIs<TransportException>(result).failure)
     }
 
@@ -149,13 +159,13 @@ class WrapNodeErrorMappingTests {
 
     @Test
     fun unknownError_mapsToSocketIOException() {
-        val result = wrapNodeError(nodeErrorNoCode("something unexpected"), WhileDialing.Not, NodeHost.Other)
+        val result = wrapNodeError(nodeErrorNoCode("something unexpected"), WhileDialing.Not(SocketOperation.Read), NodeHost.Other)
         assertIs<TransportFailure.Io>(assertIs<TransportException>(result).failure)
     }
 
     @Test
     fun errorWithUnknownCode_mapsToSocketIOException() {
-        val result = wrapNodeError(nodeError("ENOENT", "ENOENT: no such file"), WhileDialing.Not, NodeHost.Other)
+        val result = wrapNodeError(nodeError("ENOENT", "ENOENT: no such file"), WhileDialing.Not(SocketOperation.Read), NodeHost.Other)
         assertIs<TransportFailure.Io>(assertIs<TransportException>(result).failure)
     }
 
@@ -166,7 +176,102 @@ class WrapNodeErrorMappingTests {
         // wrapNodeError has no explicit "General" path — unknown errors become SocketIOException
         // SocketClosedException.General is produced by the read/write paths in NodeSocketClient,
         // not by wrapNodeError. This test documents that wrapNodeError's fallback is SocketIOException.
-        val result = wrapNodeError(nodeErrorNoCode("channel closed"), WhileDialing.Not, NodeHost.Other)
+        val result = wrapNodeError(nodeErrorNoCode("channel closed"), WhileDialing.Not(SocketOperation.Read), NodeHost.Other)
         assertIs<TransportFailure.Io>(assertIs<TransportException>(result).failure)
+    }
+
+    // ==================== The new leaves, row by row (platform-error-map-2026-12-20 section 11.6, N-rows) ====================
+
+    private val at8080 = LocalPort.At(Port(8080))
+    private val binding = WhileDialing.Binding(at8080)
+    private val reading = WhileDialing.Not(SocketOperation.Read)
+
+    private fun failureOf(
+        code: String,
+        context: WhileDialing,
+        host: NodeHost = NodeHost.Other,
+    ) = assertIs<TransportException>(wrapNodeError(nodeError(code, "$code message"), context, host)).failure
+
+    @Test
+    fun n13_theListenErrorsAreTheListenLeaves() {
+        assertEquals(at8080, assertIs<TransportFailure.Listen.AddressInUse>(failureOf("EADDRINUSE", binding)).port)
+        assertIs<TransportFailure.Listen.AddressNotLocal>(failureOf("EADDRNOTAVAIL", binding))
+        assertEquals(at8080, assertIs<TransportFailure.Listen.PermissionDenied>(failureOf("EACCES", binding)).port)
+    }
+
+    @Test
+    fun theSameCodesOutsideAListenAreNotTheListenLeaves() {
+        assertIs<TransportFailure.Connect.NoLocalPort>(failureOf("EADDRNOTAVAIL", dialing))
+        assertEquals(PlatformCode.Node.Code("EADDRINUSE"), assertIs<IoFault.Unmapped>(failureOf("EADDRINUSE", dialing)).code)
+        assertEquals(PlatformCode.Node.Code("EACCES"), assertIs<IoFault.Unmapped>(failureOf("EACCES", dialing)).code)
+    }
+
+    @Test
+    fun n1_aRefusalOutsideAConnectIsACallRejected() {
+        assertEquals(PlatformCode.Node.Code("ECONNREFUSED"), assertIs<IoFault.CallRejected>(failureOf("ECONNREFUSED", reading)).code)
+    }
+
+    @Test
+    fun n17_theCodesOfACallTheLibraryMadeWronglyAreCallRejected() {
+        listOf(
+            "EBADF",
+            "EFAULT",
+            "EINVAL",
+            "ENOTSOCK",
+            "EAFNOSUPPORT",
+            "EDESTADDRREQ",
+            "EISCONN",
+            "EALREADY",
+            "EPROTOTYPE",
+            "EPROTONOSUPPORT",
+            "ENOPROTOOPT",
+            "EMSGSIZE",
+        ).forEach { code ->
+            val rejected = assertIs<IoFault.CallRejected>(failureOf(code, reading), code)
+            assertEquals(PlatformCode.Node.Code(code), rejected.code)
+            assertEquals(SocketOperation.Read, rejected.operation)
+        }
+    }
+
+    @Test
+    fun n9_n16_n19_n21_theCodesNoRowNamesAreUnmappedWithTheCodeKept() {
+        listOf("ENETDOWN", "ENOBUFS", "ERR_SOCKET_CONNECTION_TIMEOUT", "UNKNOWN", "ENOENT", "EAI_FAIL").forEach { code ->
+            val unmapped = assertIs<IoFault.Unmapped>(failureOf(code, reading), code)
+            assertEquals(PlatformCode.Node.Code(code), unmapped.code)
+            assertEquals(FailureFacts.Cause.Unknown, unmapped.cause)
+            assertEquals(FailureFacts.Retry.NotAsIs, unmapped.retry)
+        }
+        // A missing code is NoCode, never an empty name.
+        assertEquals(
+            PlatformCode.Node.NoCode,
+            assertIs<IoFault.Unmapped>(
+                assertIs<TransportException>(wrapNodeError(nodeErrorNoCode("x"), reading, NodeHost.Other)).failure,
+            ).code,
+        )
+    }
+
+    @Test
+    fun n10_n11_aNameThatDoesNotResolveIsAnUnknownHostByItsCodeNotItsText() {
+        listOf("ENOTFOUND", "EAI_NONAME", "EAI_NODATA").forEach {
+            assertIs<TransportFailure.UnknownHost.NoAddress>(failureOf(it, dialing), it)
+        }
+        assertIs<TransportFailure.UnknownHost.ResolveFailed>(failureOf("EAI_AGAIN", dialing))
+    }
+
+    @Test
+    fun n14_n15_ourOwnCloseIsClosed() {
+        assertEquals(SocketOperation.Read, assertIs<ClosedFault.ClosedDuring>(failureOf("ECANCELED", reading)).operation)
+        listOf("ERR_SOCKET_CLOSED", "ERR_SOCKET_CLOSED_BEFORE_CONNECTION", "ERR_STREAM_DESTROYED").forEach {
+            assertEquals(ClosedFault.Closed, failureOf(it, reading), it)
+        }
+        assertEquals(ClosedFault.WriteFinished, failureOf("ERR_STREAM_WRITE_AFTER_END", reading))
+    }
+
+    @Test
+    fun n7_n8_aResourceOutsideADialIsAResource() {
+        assertIs<TransportFailure.Resource.DescriptorsExhausted>(failureOf("EMFILE", WhileDialing.Not(SocketOperation.Accept)))
+        assertIs<TransportFailure.Connect.DescriptorsExhausted>(failureOf("ENFILE", dialing))
+        assertIs<TransportFailure.Resource.OutOfMemory>(failureOf("ENOMEM", WhileDialing.Not(SocketOperation.Accept)))
+        assertIs<TransportFailure.Connect.OutOfMemory>(failureOf("ENOMEM", dialing))
     }
 }

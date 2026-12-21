@@ -85,11 +85,14 @@ kotlin {
             languageSettings.optIn("com.ditchoom.http.ExperimentalHttpApi")
             languageSettings.optIn("com.ditchoom.http.InternalHttpApi")
             languageSettings.optIn("com.ditchoom.http.client.HttpBindingApi")
+            languageSettings.optIn("com.ditchoom.io.ExperimentalIoApi")
         }
         commonMain.dependencies {
             // api: http1's settings, sans-io-call's results and interceptors and the transport's Deadline are in this
             // module's signatures.
             api(project(":http1"))
+            // Http2Connection runs http2's client machine; its codes and stream ids are in this module's signatures.
+            api(project(":http2"))
             api(project(":sans-io-call"))
             api(project(":"))
             // A codec's DecodeException is a body decoder refusing the content (Undecodable), not a bug.
@@ -109,8 +112,6 @@ kotlin {
             implementation(kotlin("test"))
             implementation(libs.kotlinx.coroutines.test)
             implementation(project(":sans-io-testkit"))
-            // A streamed body against HTTP/2's machine: the stream's credit returns as the handler releases its pieces.
-            implementation(project(":http2"))
         }
         // The pump threads under real sockets: a blocked connection thread against the others (PumpedDeliveryTest).
         jvmTest.dependencies {

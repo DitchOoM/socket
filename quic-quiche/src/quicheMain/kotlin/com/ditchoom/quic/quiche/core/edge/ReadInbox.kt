@@ -483,7 +483,8 @@ internal class ReadInbox(
 
     /** The connection ended: a parked read takes what the end held; the buffer goes back once no block has it. */
     override fun connectionEnded(end: ConnEnd) {
-        letLeaseGo()
+        lease = connection.deadlines.abandon(lease)
+        leaseFor = ReadHold.Idle
         buffer.connectionEnded()
     }
 

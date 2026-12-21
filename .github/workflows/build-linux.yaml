@@ -1704,8 +1704,9 @@ jobs:
     runs-on: ubuntu-24.04
     # The steps before the tests have lids of 5 and 12 minutes, 10 more for the rest of the setup, the test step's lid is 28
     # and 10 are left after it for the evidence and the uploads: a job timeout that arrives first keeps no log and runs no
-    # upload, which is the failure mode the step lid exists to prevent.
-    timeout-minutes: 65
+    # upload, which is the failure mode the step lid exists to prevent. The JDK 17 leg's allocation-gate step adds its own lid of 30
+    # (compile of every module's tests included; measured about 10 minutes of test time on a 16-core box), so 30 more minutes.
+    timeout-minutes: 95
     # quicCrashDiag mirrors any JVM fatal-error log (hs_err) to stderr and arms the
     # recv_info UAF lifecycle guard on the forked jvmTest worker.
     env:
@@ -1924,9 +1925,9 @@ jobs:
         run: |
           # A run still going at 28 of its 36 minutes is hung (a healthy one takes 19 to 23 with the leak kit on): print
           # every test worker's threads into this log before the step lid kills them without a trace. The wait
-          # is shortened to what is left of the job's 65 minutes, so a slow setup cannot let the job
+          # is shortened to what is left of the job's 95 minutes, so a slow setup cannot let the job
           # timeout arrive first.
-          .github/scripts/test-hang-evidence.sh "$(.github/scripts/runner-health.sh hang-wait 1680 65)" &
+          .github/scripts/test-hang-evidence.sh "$(.github/scripts/runner-health.sh hang-wait 1680 95)" &
           HANG_DUMP=$!
           trap 'kill "$HANG_DUMP" 2>/dev/null || true' EXIT
           if [ "${{ matrix.leg.core-dump }}" = "true" ]; then
@@ -1943,6 +1944,35 @@ jobs:
             .github/scripts/gradle-retry.sh :quic-quiche:jvmTest ${{ matrix.leg.args }} -PlinuxTargets=false -PjfrEvidence \
               --continue --no-configuration-cache ${{ inputs.gradle-args }}
           fi
+
+      # Every module's allocation gates on the JDK 17 launcher, the oldest runtime consumers run: the 0 B claims hold there or
+      # they are not claims. jvmAllocationTest is the root build's gate task for each module (the gate classes are kept out of
+      # jvmTest), :http3 and :quic-quiche keep their own (this leg's :quic-quiche:jvmTest already runs coreAllocationTest). A test
+      # that calls a JDK 19+ API (Thread.threadId() once did) crashes here, not in the 25 lanes; CoreDefaultsCheck rule JDK17
+      # rejects those calls at lint time. Only the JDK 17 leg runs it: the launcher is the point.
+      - name: Run every module's allocation gates on JDK 17 (${{ matrix.leg.name }})
+        if: ${{ !cancelled() && matrix.leg.test-launcher-jdk == '17' }}
+        timeout-minutes: 30
+        env:
+          SOCKET_REQUIRE_ALL_TESTS: "1"
+        run: |
+          .github/scripts/gradle-retry.sh jvmAllocationTest :http3:http3AllocationTest ${{ matrix.leg.args }} -PlinuxTargets=false \
+            --continue --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 | tee /tmp/gradle-alloc17.log
+          status=${PIPESTATUS[0]}
+          # The gates ran on 17: a task that logged another launcher, or none, proves nothing about 17.
+          grep -E 'TEST LAUNCHER ' /tmp/gradle-alloc17.log > /tmp/alloc17-launchers.txt || true
+          if grep -vqE ': JDK 17[.0-9+]*' /tmp/alloc17-launchers.txt; then
+            echo "::error title=Not JDK 17::an allocation-gate task logged a launcher that is not JDK 17"
+            exit 1
+          fi
+          grep -oE '^> Task :[^ ]*(jvmAllocationTest|http3AllocationTest)$' /tmp/gradle-alloc17.log | sed 's/^> Task //' | sort -u > /tmp/alloc17-tasks.txt || true
+          while read -r t; do
+            if ! grep -qE "TEST LAUNCHER ${t}: JDK 17[.0-9+]*" /tmp/alloc17-launchers.txt; then
+              echo "::error title=No JDK 17 proof::$t ran without logging a JDK 17 test launcher"
+              exit 1
+            fi
+          done < /tmp/alloc17-tasks.txt
+          exit "$status"
 
       - name: Runner facts (end)
         if: always()
@@ -3341,6 +3371,7 @@ jobs:
             build/measure/
             quic-quiche/build/test-results/jvmTest/
             quic-quiche/build/test-results/linuxX64MeasureTest/
+            **/build/core-flight/
           retention-days: 14
           if-no-files-found: ignore
 

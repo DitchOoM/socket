@@ -21,8 +21,42 @@ refute() { # <name> <needle> <haystack>
 }
 
 work="$(mktemp -d)"
+# Every wait in `collect` is bounded by the script's own inputs: the xctrace save wait, the recorders' last look at `stop`,
+# the crash-report wait, `log show` and the stack dump. All of them with this file's settings add up to well under
+# COLLECT_BOUND, so a collect still running then is a regression (a wait lost its bound) and must fail the run, not stall it.
+COLLECT_BOUND=240
+# Run a command for at most <secs> without a `timeout` binary (macOS has none); 124 when the bound cut it short.
+run_bounded() {
+  local secs="$1" pid killer rc
+  shift
+  "$@" &
+  pid=$!
+  ( sleep "$secs"; kill "$pid" 2>/dev/null; sleep 2; kill -9 "$pid" 2>/dev/null ) >/dev/null 2>&1 &
+  killer=$!
+  wait "$pid" 2>/dev/null
+  rc=$?
+  kill "$killer" 2>/dev/null
+  wait "$killer" 2>/dev/null
+  # 143/137: killed by the bound above (the command's own failures are small codes).
+  { [ "$rc" = 143 ] || [ "$rc" = 137 ]; } && rc=124
+  return "$rc"
+}
+bounded_collect() {
+  local t0=$SECONDS rc
+  run_bounded "$COLLECT_BOUND" "$script" collect "$@"
+  rc=$?
+  # Often called inside $(...), where `bad` could not count: leave a file for the end of the run.
+  [ "$rc" = 124 ] && { echo "collect ran past its bound of ${COLLECT_BOUND}s ($((SECONDS - t0))s): a wait in the script has no deadline" >>"$work/collect-timeouts"; echo "collect timed out after ${COLLECT_BOUND}s"; }
+  return "$rc"
+}
 cleanup() {
   [ -n "${HANG_PID:-}" ] && kill "$HANG_PID" 2>/dev/null
+  # A run killed before its `collect` would leave the rings it started recording into a deleted directory.
+  local rp d
+  for d in "$work"/cap*; do
+    [ -d "$d/ring" ] && touch "$d/ring/stop"
+    for rp in "$d"/ring.pid "$d"/ring/loop-*.pid; do [ -f "$rp" ] && kill "$(cat "$rp")" 2>/dev/null; done
+  done
   rm -rf "$work"
 }
 trap cleanup EXIT
@@ -68,7 +102,7 @@ sleep 1
 cp "$work/fixture.ips" "$diag/new.ips"
 mkdir -p "$work/ws"
 printf '# SIGSEGV (0xb) at pc=0x0000, pid=7, tid=8\n# Problematic frame:\n# C  [libquiche.so+0x10]\n' >"$work/ws/hs_err_pid7.log"
-out="$(GITHUB_WORKSPACE="$work/ws" "$script" collect "$work/cap1" "$work/out1" 2>&1)"
+out="$(GITHUB_WORKSPACE="$work/ws" bounded_collect "$work/cap1" "$work/out1" 2>&1)"
 [ -f "$work/out1/crash-reports/new.ips" ] && ok "collect: a report written after the marker is kept" || bad "collect: new.ips missing" "$out"
 [ ! -e "$work/out1/crash-reports/old.ips" ] && ok "collect: a report older than the marker is left out" || bad "collect: old.ips leaked into the artifact"
 expect "collect: the crashed thread is in the job log" "crashed thread 1" "$out"
@@ -79,7 +113,7 @@ expect "collect: hs_err summary names the problematic frame" "Problematic frame"
 
 # A clean window (nothing crashed) says so and still succeeds.
 "$script" start "$work/cap2" 0 0 >/dev/null
-out="$(GITHUB_WORKSPACE="$work/empty" "$script" collect "$work/cap2" "$work/out2" 2>&1)"
+out="$(GITHUB_WORKSPACE="$work/empty" bounded_collect "$work/cap2" "$work/out2" 2>&1)"
 rc=$?
 expect "collect: no crash report is reported as such" "no crash report was written" "$out"
 [ "$rc" -eq 0 ] && ok "collect: exit 0 when there is nothing to collect" || bad "collect: exit $rc"
@@ -90,14 +124,14 @@ sleep 1
 cp "$work/fixture.ips" "$diag/new3.ips"
 mkdir -p "$work/out3/logs"
 head -c 3000000 /dev/urandom >"$work/out3/logs/big.bin"
-out="$(CAPTURE_TOTAL_CAP_KB=500 GITHUB_WORKSPACE="$work/empty" "$script" collect "$work/cap3" "$work/out3" 2>&1)"
+out="$(CAPTURE_TOTAL_CAP_KB=500 GITHUB_WORKSPACE="$work/empty" bounded_collect "$work/cap3" "$work/out3" 2>&1)"
 [ ! -e "$work/out3/logs/big.bin" ] && [ -f "$work/out3/crash-reports/new3.ips" ] && ok "cap: over the total cap the biggest log goes, the crash report stays" || bad "cap: wrong file dropped" "$out"
 
 # ── 3b. only OUR processes' reports are errors; OS noise is listed, kept, and does not fail ─────
 "$script" start "$work/cap3b" 0 0 >/dev/null
 sleep 1
 printf 'noise\n' >"$diag/healthd-2026-11-19-101010.diag"
-out="$(GITHUB_STEP_SUMMARY="$work/summary3b" GITHUB_WORKSPACE="$work/empty" "$script" collect "$work/cap3b" "$work/out3b" 2>&1)"
+out="$(GITHUB_STEP_SUMMARY="$work/summary3b" GITHUB_WORKSPACE="$work/empty" bounded_collect "$work/cap3b" "$work/out3b" 2>&1)"
 case "$out" in *"::error title=Crash report"*) bad "ours-only: healthd.diag failed the capture" "$out" ;; *) ok "ours-only: a healthd report is not an error" ;; esac
 expect "ours-only: healthd is announced as informational" "::notice title=Other reports" "$out"
 expect "ours-only: healthd is in the job summary" "healthd-2026-11-19-101010.diag" "$(cat "$work/summary3b" 2>/dev/null)"
@@ -106,7 +140,7 @@ expect "ours-only: healthd is in the job summary" "healthd-2026-11-19-101010.dia
 sleep 1
 printf 'noise\n' >"$diag/healthd-2026-11-19-101011.diag"
 printf 'ours\n' >"$diag/test.kexe-2026-11-19-101012.ips"
-out="$(GITHUB_STEP_SUMMARY="$work/summary3c" GITHUB_WORKSPACE="$work/empty" "$script" collect "$work/cap3c" "$work/out3c" 2>&1)"
+out="$(GITHUB_STEP_SUMMARY="$work/summary3c" GITHUB_WORKSPACE="$work/empty" bounded_collect "$work/cap3c" "$work/out3c" 2>&1)"
 expect "ours-only: a test.kexe report is an error" "::error title=Crash report::1 crash/hang report(s) written during this job: test.kexe-2026-11-19-101012.ips" "$out"
 rm -f "$diag"/healthd-* "$diag"/test.kexe-*
 
@@ -127,7 +161,7 @@ if [ -x "$work/bin/$uniq" ]; then
   sleep 1
   if kill -0 "$HANG_PID" 2>/dev/null; then bad "watchdog: kill=1 left the process running"; else ok "watchdog: kill=1 ended the hung process after the dump"; fi
   HANG_PID=""
-  out="$("$script" collect "$work/cap4" "$work/out4" 2>&1)"
+  out="$(bounded_collect "$work/cap4" "$work/out4" 2>&1)"
   if [ "$(uname -s)" = Darwin ]; then
     sample_file="$(ls "$work"/out4/hang/sample-"$uniq"-*.txt 2>/dev/null | head -1)"
     [ -n "$sample_file" ] && ok "hang: a sample of the live process was captured" || bad "hang: no sample file" "$out"
@@ -151,7 +185,7 @@ if [ -x "$work/bin/$uniq" ]; then
   [ ! -e "$work/cap5/watchdog-fired" ] && ok "rearm: the spent watchdog no longer stands for the new one" || bad "rearm: watchdog-fired survived the re-arm"
   for _ in $(seq 1 40); do [ -e "$work/cap5/watchdog-fired" ] && break; sleep 1; done
   if [ -e "$work/cap5/watchdog-fired" ] && [ -d "$work/cap5/hang" ]; then ok "rearm: the new watchdog fired at its own budget with stacks of its own"; else bad "rearm: the new watchdog never fired" "$(cat "$work/cap5/watchdog.log" 2>/dev/null)"; fi
-  "$script" collect "$work/cap5" "$work/out5" >/dev/null 2>&1
+  bounded_collect "$work/cap5" "$work/out5" >/dev/null 2>&1
   [ -d "$work/out5/hang-earlier" ] && [ -d "$work/out5/hang" ] && ok "rearm: collect keeps both rounds of stacks" || bad "rearm: collect lost a round of stacks" "$(ls "$work/out5" 2>/dev/null)"
   "$script" rearm "$work/no-such-capture" 1 0 >/dev/null 2>&1 && ok "rearm: with no capture started it does nothing and does not fail" || bad "rearm: failed with no capture"
   kill "$HANG_PID" 2>/dev/null
@@ -184,7 +218,7 @@ if [ "$(uname -s)" = Darwin ] && command -v cc >/dev/null 2>&1; then
     sleep 1
   done
   if ls "$real_home"/Library/Logs/DiagnosticReports/"$crash_bin"-*.ips >/dev/null 2>&1; then
-    out="$("$script" collect "$work/cap7" "$work/out7" 2>&1)"
+    out="$(bounded_collect "$work/cap7" "$work/out7" 2>&1)"
     expect "real crash: the segfault is found and its signal printed" "EXC_BAD_ACCESS SIGSEGV" "$out"
     if grep -Eq "^ +[0-9]+ +$crash_bin +main\+" <<<"$out"; then ok "real crash: the faulting frame is main in the crashed binary"; else bad "real crash: no '$crash_bin main' frame" "$(head -c 1500 <<<"$out")"; fi
     ls "$work"/out7/crash-reports/"$crash_bin"-*.ips >/dev/null 2>&1 && ok "real crash: the .ips is in the artifact" || bad "real crash: no .ips copied"
@@ -209,7 +243,7 @@ if [ -n "${CAPTURE_TEST_SIMULATOR_UDID:-}" ] && [ "$(uname -s)" = Darwin ]; then
   sdk="$(xcrun --sdk iphonesimulator --show-sdk-path)"
   xcrun --sdk iphonesimulator cc -arch arm64 -isysroot "$sdk" -mios-simulator-version-min=16.0 -g -o "$work/crash-sim" "$work/crash.c"
   xcrun simctl spawn "$udid" "$work/crash-sim" >/dev/null 2>&1
-  out="$("$script" collect "$work/cap8" "$work/out8" "$udid" 2>&1)"
+  out="$(bounded_collect "$work/cap8" "$work/out8" "$udid" 2>&1)"
   expect "simulator: a crash inside the simulator lands in the HOST's DiagnosticReports" "crashed thread 0" "$out"
   [ -s "$work/out8/logs/unified-log-simulator.txt.gz" ] && ok "simulator: 'simctl spawn log show' returned the simulator's own log" || bad "simulator: no simulator log"
 else
@@ -229,7 +263,7 @@ if [ "$(uname -s)" = Darwin ] && command -v cc >/dev/null 2>&1; then
   HANG_PID=$!
   "$script" start "$work/cap9" 0 0 sample >/dev/null
   sleep 14
-  out="$("$script" collect "$work/cap9" "$work/out9" 2>&1)"
+  out="$(bounded_collect "$work/cap9" "$work/out9" 2>&1)"
   n=$(ls "$work"/out9/ring/pid-*-sample-*.txt.gz 2>/dev/null | wc -l | tr -d ' ')
   [ "$n" -gt 0 ] && [ "$n" -le 3 ] && ok "ring/sample: only the newest $n of many snapshots are kept (ring of 3)" || bad "ring/sample: $n snapshots" "$out"
   expect "ring/sample: a snapshot names the burning frame" "burn_in_the_ring_test" "$(gunzip -c "$(ls "$work"/out9/ring/pid-*-sample-*.txt.gz | head -1)" 2>/dev/null)"
@@ -259,7 +293,7 @@ if [ "$(uname -s)" = Darwin ] && command -v cc >/dev/null 2>&1; then
   sleep 3
   echo "planted" >"$work/ws/mod/build/core-flight/SomeTests/later.failure.txt"
   sleep 8
-  out="$("$script" collect "$work/cap9f" "$work/out9f" 2>&1)"
+  out="$(bounded_collect "$work/cap9f" "$work/out9f" 2>&1)"
   frozen=$(ls "$work"/out9f/ring/pid-*-frozen-01-stalls-sample-*.txt.gz 2>/dev/null | wc -l | tr -d ' ')
   [ "$frozen" -gt 0 ] && ok "ring/freeze: $frozen snapshot(s) from before the failure are kept apart" || bad "ring/freeze: nothing frozen" "$(ls "$work"/out9f/ring 2>&1)"
   expect "ring/freeze: the frozen window says which failure" "stalls.failure.txt" "$(gunzip -c "$work"/out9f/ring/pid-*-frozen-01-stalls-FROZEN.txt.gz 2>/dev/null)"
@@ -272,7 +306,7 @@ if [ "$(uname -s)" = Darwin ] && command -v cc >/dev/null 2>&1; then
   HANG_PID=$!
   "$script" start "$work/cap10" 0 0 sample >/dev/null
   sleep 8
-  out="$(CAPTURE_RING_CAP_BYTES=1 "$script" collect "$work/cap10" "$work/out10" 2>&1)"
+  out="$(CAPTURE_RING_CAP_BYTES=1 bounded_collect "$work/cap10" "$work/out10" 2>&1)"
   expect "ring/cap: dropped files are named in the log" "TRUNCATED" "$out"
   kill "$HANG_PID" 2>/dev/null; wait "$HANG_PID" 2>/dev/null; HANG_PID=""
   # A `sample` that takes too long is cut short and is the last: it holds its target, which fails the test it watches.
@@ -282,7 +316,7 @@ if [ "$(uname -s)" = Darwin ] && command -v cc >/dev/null 2>&1; then
   "$work/bin/$uniq" & HANG_PID=$!
   PATH="$work/slowbin:$PATH" CAPTURE_RING_SAMPLE_HOLD=2 CAPTURE_RING_SAMPLE_INTERVAL=1 "$script" start "$work/cap9s" 0 0 sample >/dev/null
   sleep 12
-  out="$("$script" collect "$work/cap9s" "$work/out9s" 2>&1)"
+  out="$(bounded_collect "$work/cap9s" "$work/out9s" 2>&1)"
   kill "$HANG_PID" 2>/dev/null; HANG_PID=""
   n=$(wc -l <"$work/slow-samples" 2>/dev/null | tr -d " ")
   [ "$n" = 1 ] && ok "ring/slow: a process whose snapshot ran over is not sampled again" || bad "ring/slow: ${n:-0} samples of a slow process"
@@ -291,9 +325,21 @@ if [ "$(uname -s)" = Darwin ] && command -v cc >/dev/null 2>&1; then
   [ "$n" -gt 2 ] && ok "ring/slow: threads' states go on ($n)" || bad "ring/slow: $n threads files"
 
 
+  # A ring whose directory is gone (its run was killed before `collect`, the workspace was cleaned) ends by itself: an
+  # orphan of this kind once ran for three days. Bound: its two-second look plus one interval plus a probe/snapshot hold.
+  "$work/bin/$uniq" & HANG_PID=$!
+  CAPTURE_RING_SAMPLE_INTERVAL=1 "$script" start "$work/cap14" 0 0 sample >/dev/null
+  rp="$(cat "$work/cap14/ring.pid")"
+  sleep 4
+  rm -rf "$work/cap14"
+  t0=$SECONDS
+  while kill -0 "$rp" 2>/dev/null && [ $((SECONDS - t0)) -lt 30 ]; do sleep 1; done
+  if kill -0 "$rp" 2>/dev/null; then bad "ring/orphan: the ring is still looping 30 s after its directory was removed"; kill "$rp" 2>/dev/null; else ok "ring/orphan: a ring whose directory is gone ends by itself ($((SECONDS - t0)) s)"; fi
+  kill "$HANG_PID" 2>/dev/null; wait "$HANG_PID" 2>/dev/null; HANG_PID=""
+
   # no ring requested: nothing recorded, nothing uploaded
   "$script" start "$work/cap11" 0 0 >/dev/null
-  out="$("$script" collect "$work/cap11" "$work/out11" 2>&1)"
+  out="$(bounded_collect "$work/cap11" "$work/out11" 2>&1)"
   [ ! -d "$work/out11/ring" ] && ok "ring/none: a lane without a ring uploads no ring" || bad "ring/none: a ring directory appeared"
   # Another job's (or another copy of this test's) xctrace recording on the same Mac is neither waited for nor killed by our collect.
   ( exec -a "xctrace record --template Time Profiler foreign-$uniq" sleep 120 ) &
@@ -301,7 +347,7 @@ if [ "$(uname -s)" = Darwin ] && command -v cc >/dev/null 2>&1; then
   sleep 1
   "$script" start "$work/cap13" 0 0 sample >/dev/null
   t0=$SECONDS
-  CAPTURE_RING_XCTRACE_SAVE_WAIT=60 "$script" collect "$work/cap13" "$work/out13" >/dev/null 2>&1
+  CAPTURE_RING_XCTRACE_SAVE_WAIT=60 bounded_collect "$work/cap13" "$work/out13" >/dev/null 2>&1
   if kill -0 "$FOREIGN_PID" 2>/dev/null && [ $((SECONDS - t0)) -lt 40 ]; then ok "ring/foreign: another job's xctrace recording is left running and not waited for"; else bad "ring/foreign: our collect waited for or killed a recording that is not ours ($((SECONDS - t0)) s)"; fi
   kill "$FOREIGN_PID" 2>/dev/null; wait "$FOREIGN_PID" 2>/dev/null
   # Time Profiler, when this machine lets xctrace attach (it may need a developer-tools authorisation)
@@ -310,7 +356,7 @@ if [ "$(uname -s)" = Darwin ] && command -v cc >/dev/null 2>&1; then
   CAPTURE_RING_XCTRACE_WINDOW=6 "$script" start "$work/cap12" 0 0 xctrace >/dev/null
   # Until a window has been saved (not a fixed sleep: a loaded Mac attaches and saves slowly), at most 90 s.
   for _ in $(seq 1 90); do ls -d "$work"/cap12/ring/pid-*/xctrace-*.trace/Trace1.run >/dev/null 2>&1 && break; sleep 1; done
-  out="$(CAPTURE_RING_XCTRACE_WINDOW=6 "$script" collect "$work/cap12" "$work/out12" 2>&1)"
+  out="$(CAPTURE_RING_XCTRACE_WINDOW=6 bounded_collect "$work/cap12" "$work/out12" 2>&1)"
   if ls "$work"/out12/ring/ 2>/dev/null | grep -q 'xctrace-.*\.tar\.\|xctrace-.*\.tgz'; then
     ok "ring/xctrace: a Time Profiler recording of the live process is compressed into the artifact"
     t="$(ls "$work"/out12/ring/pid-*-xctrace-*.tar.* | head -1)"
@@ -362,7 +408,7 @@ if command -v python3 >/dev/null 2>&1; then
   for kind in run stuck; do
     mkdir -p "$work/cap13$kind"
     : >"$work/cap13$kind/marker"; date +%s >"$work/cap13$kind/start.epoch"; echo "kill=1 budget=15" >"$work/cap13$kind/watchdog-fired"
-    out="$(CAPTURE_TEST_PROGRESS_LOG="$work/prog-$kind.log" "$script" collect "$work/cap13$kind" "$work/out13$kind" 2>&1)"
+    out="$(CAPTURE_TEST_PROGRESS_LOG="$work/prog-$kind.log" bounded_collect "$work/cap13$kind" "$work/out13$kind" 2>&1)"
     case "$kind" in
       run) expect "budget message: progressing says it is the budget, not a hang" "::error title=Out of time, tests progressing::" "$out" ;;
       stuck) expect "budget message: silence keeps the hang title with the age and the stuck test" "no test started or finished for 6" "$out"
@@ -372,11 +418,11 @@ if command -v python3 >/dev/null 2>&1; then
   # A lane whose watchdog only dumps (kill=0) went on past its budget and ended on its own: run 47740678716's macOS
   # JVM lanes failed on their tests at 18 min of a 15 min budget, and the error blamed the budget.
   mkdir -p "$work/cap13advisory"; : >"$work/cap13advisory/marker"; date +%s >"$work/cap13advisory/start.epoch"; echo "kill=0 budget=15" >"$work/cap13advisory/watchdog-fired"
-  out="$(CAPTURE_TEST_PROGRESS_LOG="$work/prog-run.log" "$script" collect "$work/cap13advisory" "$work/out13advisory" 2>&1)"
+  out="$(CAPTURE_TEST_PROGRESS_LOG="$work/prog-run.log" bounded_collect "$work/cap13advisory" "$work/out13advisory" 2>&1)"
   expect "budget message: a watchdog that does not kill says the step ended on its own" "::warning title=Past the watchdog budget::tests were still running normally when the 15 min budget passed; this lane's watchdog does not end the step, so the step ended on its own" "$out"
   refute "budget message: a watchdog that does not kill never blames the budget" "Out of time" "$out"
   mkdir -p "$work/cap13plain"; : >"$work/cap13plain/marker"; date +%s >"$work/cap13plain/start.epoch"; echo "kill=1 budget=15" >"$work/cap13plain/watchdog-fired"
-  out="$(CAPTURE_TEST_PROGRESS_LOG="$work/does-not-exist.log" "$script" collect "$work/cap13plain" "$work/out13plain" 2>&1)"
+  out="$(CAPTURE_TEST_PROGRESS_LOG="$work/does-not-exist.log" bounded_collect "$work/cap13plain" "$work/out13plain" 2>&1)"
   expect "budget message: a job with no stamped log keeps the plain hang message" "::error title=Hang watchdog::a test process was still running at the budget; its stacks are in" "$out"
 else
   echo "skip: the budget-message half needs python3"
@@ -412,6 +458,7 @@ else
   echo "skip: the JVM half needs javac and jcmd"
 fi
 
+if [ -s "$work/collect-timeouts" ]; then bad "collect bound: $(cat "$work/collect-timeouts")"; fi
 echo "---"
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

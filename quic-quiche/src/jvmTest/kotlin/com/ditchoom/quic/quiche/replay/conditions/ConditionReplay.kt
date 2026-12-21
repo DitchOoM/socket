@@ -67,6 +67,8 @@ internal class ConditionReplay(
     private val rebinds: List<Duration> = emptyList(),
     /** How many of the client's next promoted sockets go dark the moment they carry ([ConditionLink.strandOnPromote]). */
     private val strandOnPromote: Int = 0,
+    /** Each datagram's fate, by its order within its direction, in place of the conditions' random loss ([FateScript]). */
+    private val fates: FateScript? = null,
 ) {
     private val clock = VirtualClock(Nanos(ORIGIN))
     private val factory = BufferFactory.Default
@@ -104,7 +106,7 @@ internal class ConditionReplay(
 
     private suspend fun CoroutineScope.drive(api: com.ditchoom.quic.quiche.QuicheApi): Replayed {
         val options = replayOptions(conditions)
-        val link = ConditionLink(conditions, seed, clock, loseToMoved).also { it.strandOnPromote = strandOnPromote }
+        val link = ConditionLink(conditions, seed, clock, loseToMoved, fates).also { it.strandOnPromote = strandOnPromote }
         val server = replayServer(api, options, factory, link.serverIo, clock)
         link.server = InetSocketAddress(LOCALHOST, server.port).toPathKey()
         val monitor = ScriptMonitor(conditions.start)

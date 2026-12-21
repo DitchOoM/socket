@@ -4,6 +4,10 @@ package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.bytes
+import com.ditchoom.http.Authority
+import com.ditchoom.http.Method
+import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.Status
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.server.serveHttp3
 import com.ditchoom.io.KeptBytes
@@ -63,8 +67,8 @@ class Http3RetainAllFactoryTests {
                     bufferFactory = connectionMemory,
                 )
             val config = TransportConfig.Default.leaked().withBufferFactory(other)
-            runHttp3Client(QuicLink(quic, config), config, -1) {
-                val response = request(Http3Request(method = "GET", authority = "h.test", path = "/"))
+            runHttp3Client(QuicLink(quic, config), config) {
+                val response = request(Http3Request(method = Method.Get, authority = Authority("h.test"), path = RequestTarget("/")))
                 try {
                     val kept: KeptBytes = response.body.retainAll(64.MiB).orReturn { throw AssertionError("body: $it") }
                     assertEquals(sizes.sum().toLong(), kept.size.inWholeBytes)
@@ -102,7 +106,7 @@ class Http3RetainAllFactoryTests {
                         .retainAll(64.MiB)
                         .orReturn { throw AssertionError("body: $it") }
                         .close()
-                    response.send(200)
+                    response.send(Status(200))
                 }
             }
             quic.dropKept()

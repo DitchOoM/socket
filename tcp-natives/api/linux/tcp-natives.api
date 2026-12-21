@@ -1,3 +1,8 @@
+public final class com/ditchoom/tcp/natives/HostErrnoTable {
+	public static final field INSTANCE Lcom/ditchoom/tcp/natives/HostErrnoTable;
+	public final fun getCurrent ()Lcom/ditchoom/io/JdkErrnoTable;
+}
+
 public abstract interface annotation class com/ditchoom/tcp/natives/InternalTcpNatApi : java/lang/annotation/Annotation {
 }
 
@@ -12,6 +17,8 @@ public final class com/ditchoom/tcp/natives/JniTcpNat : com/ditchoom/tcp/natives
 	public static final fun roundTripNanos0 (I)J
 	public fun setUnsentLowat (II)I
 	public static final fun setUnsentLowat0 (II)I
+	public fun strerror (ILjava/nio/ByteBuffer;)I
+	public static final fun strerror0 (ILjava/nio/ByteBuffer;I)I
 	public fun unsent (I)J
 	public static final fun unsent0 (I)J
 	public fun unsentLowat (I)J
@@ -23,6 +30,7 @@ public abstract interface class com/ditchoom/tcp/natives/TcpNat {
 	public abstract fun getBackend ()Lcom/ditchoom/tcp/natives/TcpNat$Backend;
 	public abstract fun roundTripNanos (I)J
 	public abstract fun setUnsentLowat (II)I
+	public abstract fun strerror (ILjava/nio/ByteBuffer;)I
 	public abstract fun unsent (I)J
 	public abstract fun unsentLowat (I)J
 }

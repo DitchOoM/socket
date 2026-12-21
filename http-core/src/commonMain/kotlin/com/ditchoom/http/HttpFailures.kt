@@ -8,6 +8,7 @@ import com.ditchoom.outcome.Limit
 import com.ditchoom.outcome.Rejected
 import com.ditchoom.outcome.Unavailable
 import com.ditchoom.outcome.describe
+import com.ditchoom.sansio.FieldName
 import kotlin.time.Duration
 
 /**
@@ -115,4 +116,30 @@ public class Unsupported(
     public val version: HttpVersion,
 ) : HttpRejected {
     override fun toString(): String = "Failure/Rejected/Http/Unsupported(version=$version)"
+}
+
+/** The request carries the field [name], which its version cannot carry (a connection-specific field in HTTP/2 or HTTP/3, a pseudo-field in trailers). */
+@ExperimentalHttpApi
+public class FieldNotAllowed(
+    public val name: FieldName,
+) : HttpRejected {
+    override fun toString(): String = "Failure/Rejected/Http/FieldNotAllowed(name=${name.text})"
+}
+
+/**
+ * The HTTP/2 server did not enable the extended CONNECT method: its SETTINGS carried no SETTINGS_ENABLE_CONNECT_PROTOCOL of 1 (RFC 8441
+ * section 3), so a client must not use it. Nothing was sent for the tunnel; another version or connection may do it.
+ */
+@ExperimentalHttpApi
+public object ExtendedConnectNotEnabled : HttpRejected {
+    override fun toString(): String = "Failure/Rejected/Http/ExtendedConnectNotEnabled"
+}
+
+/** The request declared [declared] bytes of content and its content is [sent] bytes. */
+@ExperimentalHttpApi
+public class LengthMismatch(
+    public val declared: Long,
+    public val sent: Long,
+) : HttpRejected {
+    override fun toString(): String = "Failure/Rejected/Http/LengthMismatch(declared=$declared, sent=$sent)"
 }

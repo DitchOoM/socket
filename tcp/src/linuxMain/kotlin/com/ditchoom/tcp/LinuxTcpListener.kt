@@ -251,6 +251,7 @@ class LinuxTcpListener internal constructor(
         useIPv6: Boolean,
         backlog: Int,
     ) {
+        val binding = WhileDialing.Binding(if (effectivePort == 0) LocalPort.Ephemeral else LocalPort.At(Port(effectivePort)))
         memScoped {
             try {
                 // Set socket options
@@ -303,7 +304,7 @@ class LinuxTcpListener internal constructor(
 
                 // Bind
                 val bindResult = socket_bind(serverFd, addrPtr, addrLen)
-                checkSocketResult(bindResult, "bind")
+                checkSocketResult(bindResult, "bind", binding)
 
                 // Get actual bound port (useful when port=0)
                 boundPort = getLocalPort(serverFd)
@@ -311,7 +312,7 @@ class LinuxTcpListener internal constructor(
                 // Listen
                 val effectiveBacklog = if (backlog <= 0) SOMAXCONN else backlog
                 val listenResult = listen(serverFd, effectiveBacklog)
-                checkSocketResult(listenResult, "listen")
+                checkSocketResult(listenResult, "listen", binding)
 
                 listening.value = 1
             } catch (e: Exception) {

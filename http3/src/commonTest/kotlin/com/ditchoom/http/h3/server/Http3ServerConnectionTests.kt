@@ -10,6 +10,7 @@ import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeText
+import com.ditchoom.http.Status
 import com.ditchoom.http.h3.Disposition
 import com.ditchoom.http.h3.FakeQuicConnection
 import com.ditchoom.http.h3.FakeSend
@@ -39,7 +40,9 @@ import com.ditchoom.http.h3.SilentThenSpeakingStream
 import com.ditchoom.http.h3.StalledStream
 import com.ditchoom.http.h3.StreamEnding
 import com.ditchoom.http.h3.client.Http3ConnectionTests
+import com.ditchoom.http.h3.pairs
 import com.ditchoom.http.h3.peerStream
+import com.ditchoom.http.h3.server.Responded
 import com.ditchoom.http.h3.webtransport.read
 import com.ditchoom.http.h3.webtransport.resetCode
 import com.ditchoom.io.Deadline
@@ -296,7 +299,7 @@ class Http3ServerConnectionTests {
         incoming: List<QuicIncomingStream>,
         qpackCapacity: Long = 0,
         config: TransportConfig = TransportConfig.Default.leaked(),
-        onRequest: suspend Http3ServerExchange.() -> Unit = { response.send(200) },
+        onRequest: suspend Http3ServerExchange.() -> Responded = { response.send(Status(200)) },
         assertions: suspend (FakeQuicConnection) -> Unit,
     ): TestResult = runServer(incoming.asFlow(), qpackCapacity, config, onRequest, assertions)
 
@@ -305,7 +308,7 @@ class Http3ServerConnectionTests {
         incoming: Flow<QuicIncomingStream>,
         qpackCapacity: Long = 0,
         config: TransportConfig = TransportConfig.Default.leaked(),
-        onRequest: suspend Http3ServerExchange.() -> Unit = { response.send(200) },
+        onRequest: suspend Http3ServerExchange.() -> Responded = { response.send(Status(200)) },
         assertions: suspend (FakeQuicConnection) -> Unit,
     ): TestResult =
         recordedTest {
@@ -323,7 +326,7 @@ class Http3ServerConnectionTests {
         connection: FakeQuicConnection,
         config: TransportConfig,
         qpackCapacity: Long,
-        onRequest: suspend Http3ServerExchange.() -> Unit,
+        onRequest: suspend Http3ServerExchange.() -> Responded,
     ): Http3ServerConnection = Http3ServerConnection(scope, QuicLink(connection, config), config, qpackCapacity.bytes, onRequest)
 
     private suspend fun FakeQuicConnection.awaitCloseCode(): Long = withTimeout(5.seconds) { closeErrorCode.await() }
@@ -367,7 +370,7 @@ class Http3ServerConnectionTests {
             val fake = FakeQuicConnection(serverOutgoing(), listOf(control).asFlow())
             val thrown =
                 runCatching {
-                    coroutineScope { serverOver(this, fake, TransportConfig.Default.leaked(), 0) { response.send(200) }.serve() }
+                    coroutineScope { serverOver(this, fake, TransportConfig.Default.leaked(), 0) { response.send(Status(200)) }.serve() }
                 }.exceptionOrNull()
             assertIs<IllegalStateException>(thrown, "the bug, never a violation wrapping it")
             assertTrue(thrown === bug || thrown.cause === bug, "the bug, to whoever serves the connection: $thrown")
@@ -496,7 +499,7 @@ class Http3ServerConnectionTests {
                         scope,
                         TransportConfig.Default.leaked(),
                         qpackCapacity = 4096,
-                        onRequest = { response.send(200) },
+                        onRequest = { response.send(Status(200)) },
                     ).serve()
                 }
                 served.complete(Unit)
@@ -614,58 +617,21 @@ class Http3ServerConnectionTests {
 
     @Test
     fun control_maxPushIdAfterSettings_isAccepted(): TestResult =
-        // MAX_PUSH_ID is client→server (§7.2.7) and legal on the control stream — assert no abort. (This
-        // is a no-abort acceptance guard only; the credit-sizing effect, clientMaxPushId, is private and
-        // is exercised end-to-end by the server-push loopback tests, not observable here.)
+        // MAX_PUSH_ID is client→server (§7.2.7) and legal on the control stream — assert no abort; it is then ignored.
         runServer(listOf(clientControl(frameBytes(clientSettings()) + frameBytes(Http3Frame.MaxPushId(8))))) { scope ->
             assertFalse(scope.closeErrorCode.isCompleted, "MAX_PUSH_ID from the client is legal on its control stream")
         }
 
-    // === Server push (RFC 9114 §4.6) =========================================
-
     @Test
-    fun push_respondThatThrows_resetsOnlyThatPushWithInternalError_andIsReportedAsThrew(): TestResult =
-        recordedTest {
-            // The app's push body is its own unit, as a stream handler is: its throw resets that push stream with
-            // H3_INTERNAL_ERROR and is reported, and the connection and the request that pushed it go on.
-            val bug = IllegalStateException("the app's push body failed")
-            val pushed = RecordingByteStream()
-            val request = RecordingByteStream(listOf(dataChunk(frameBytes(requestHeadersFrame())), Outcome.failed(End.PeerFinished)))
-            val controlBytes = listOf(Http3StreamType.CONTROL.toInt()) + frameBytes(clientSettings()) + frameBytes(Http3Frame.MaxPushId(8))
-            val incoming =
-                flow {
-                    emit(peerStream(2, OpenCriticalStream(controlBytes, openFor = 1.seconds)))
-                    delay(100.milliseconds) // the client's MAX_PUSH_ID is read before the request that pushes
-                    emit(peerStream(0, request))
-                }
-            val outgoing = ArrayDeque(listOf<QuicSendStream>(FakeSend(3, RecordingByteStream()), FakeSend(15, pushed)))
-            val fake = FakeQuicConnection(outgoing, incoming)
-            val reported = mutableListOf<Pair<Long, End.Threw>>()
-            var promised: Boolean? = null
-            val thrown =
-                runCatching {
-                    coroutineScope {
-                        Http3ServerConnection(
-                            this,
-                            QuicLink(fake, TransportConfig.Default.leaked()),
-                            TransportConfig.Default.leaked(),
-                            0.bytes,
-                            onRequest = {
-                                promised = push("/pushed.css") { throw bug }
-                                response.send(200)
-                            },
-                            pushThrew = { pushId, threw -> reported += pushId to threw },
-                        ).serve()
-                    }
-                }.exceptionOrNull()
-            assertEquals(null, thrown, "a push body's throw must not fail whoever serves the connection")
-            assertEquals(true, promised, "sanity: the push was promised")
-            assertEquals(Http3ErrorCode.INTERNAL_ERROR, pushed.resetCode, "the push stream alone is reset")
-            assertFalse(fake.closeErrorCode.isCompleted, "the connection is not closed for one push")
-            assertTrue(request.finished, "the request that pushed is answered and finished")
-            val (pushId, threw) = reported.single()
-            assertEquals(0L, pushId)
-            assertTrue(threw.cause === bug || threw.cause.cause === bug, "the push's end holds what it threw: ${threw.cause}")
+    fun control_cancelPushForAPushNeverPromisedIsAnIdError(): TestResult =
+        // CANCEL_PUSH naming a push id this server never promised (it promises none) is H3_ID_ERROR (§7.2.3), even after
+        // the client granted credit with MAX_PUSH_ID.
+        runServer(
+            listOf(
+                clientControl(frameBytes(clientSettings()) + frameBytes(Http3Frame.MaxPushId(8)) + frameBytes(Http3Frame.CancelPush(0))),
+            ),
+        ) { scope ->
+            assertEquals(Http3ErrorCode.ID_ERROR, scope.awaitCloseCode())
         }
 
     // === Request stream framing (RFC 9114 §4.1 / §7.1 / §9) =================
@@ -691,7 +657,7 @@ class Http3ServerConnectionTests {
             val fake = FakeQuicConnection(serverOutgoing(), listOf(peerStream(0, request)))
             val thrown =
                 runCatching {
-                    coroutineScope { serverOver(this, fake, TransportConfig.Default.leaked(), 0) { response.send(200) }.serve() }
+                    coroutineScope { serverOver(this, fake, TransportConfig.Default.leaked(), 0) { response.send(Status(200)) }.serve() }
                 }.exceptionOrNull()
             assertNotNull(thrown, "a reset that failed with our own bug must not be swallowed")
             assertTrue(thrown === bug || thrown.cause === bug, "the bug itself: $thrown")
@@ -734,8 +700,8 @@ class Http3ServerConnectionTests {
         return runServer(
             listOf(clientRequest(listOf(0x21, 0x01, 0xAA) + frameBytes(requestHeadersFrame()))),
             onRequest = {
-                handledPath.complete(request.path)
-                response.send(200)
+                handledPath.complete(request.path.text)
+                response.send(Status(200))
             },
         ) { scope ->
             assertTrue(handledPath.isCompleted, "GREASE-before-HEADERS must be skipped and the request handled")
@@ -760,7 +726,7 @@ class Http3ServerConnectionTests {
                         connection,
                         TransportConfig.Default.leaked(),
                         0,
-                        onRequest = { response.send(200) },
+                        onRequest = { response.send(Status(200)) },
                     ).serve()
                 }
             assertEquals<QuicConnectionEnd>(end, served)
@@ -794,7 +760,10 @@ class Http3ServerConnectionTests {
                     Outcome.failed(End.PeerFinished),
                 ),
             )
-        return runServer(listOf(peerStream(0, connect)), onRequest = { handled.complete(request.path) }) { scope ->
+        return runServer(listOf(peerStream(0, connect)), onRequest = {
+            handled.complete(request.path.text)
+            response.send(Status.Ok)
+        }) { scope ->
             assertFalse(handled.isCompleted, "an Extended CONNECT reached the request handler")
             val frame = HandwrittenHttp3FrameCodec.decode(rawBuffer(connect.written), DecodeContext.Empty)
             val fields = QpackFieldSectionCodec.decode(assertIs<Http3Frame.Headers>(frame).encodedFieldSection, DecodeContext.Empty)
@@ -815,6 +784,7 @@ class Http3ServerConnectionTests {
                     .retainAll(64.MiB)
                     .orReturn { throw AssertionError("body: $it") }
                     .use { it.contiguous() }
+                response.send(Status.Ok)
             },
         ) { scope ->
             assertEquals(Http3ErrorCode.FRAME_UNEXPECTED, scope.awaitCloseCode())
@@ -826,7 +796,7 @@ class Http3ServerConnectionTests {
         // must still surface it as a connection error (the drain path no longer swallows it).
         runServer(
             listOf(clientRequest(frameBytes(requestHeadersFrame()) + listOf(0x02, 0x00))),
-            onRequest = { response.send(200) },
+            onRequest = { response.send(Status(200)) },
         ) { scope ->
             assertEquals(Http3ErrorCode.FRAME_UNEXPECTED, scope.awaitCloseCode())
         }
@@ -970,8 +940,8 @@ class Http3ServerConnectionTests {
                             TransportConfig.Default.leaked(),
                             qpackCapacity = 4096,
                             onRequest = {
-                                decodedHeaders.complete(request.headers)
-                                response.send(200)
+                                decodedHeaders.complete(request.headers.pairs().map { QpackHeaderField(it.first, it.second) })
+                                response.send(Status(200))
                             },
                         ).serve()
                     }
@@ -1072,7 +1042,7 @@ class Http3ServerConnectionTests {
                             scope,
                             TransportConfig.Default.leaked(),
                             qpackCapacity = 0,
-                            onRequest = { response.send(200) },
+                            onRequest = { response.send(Status(200)) },
                         ).serve()
                     }
                 }
@@ -1113,7 +1083,7 @@ class Http3ServerConnectionTests {
                             scope,
                             TransportConfig.Default.leaked(),
                             qpackCapacity = 0,
-                            onRequest = { response.send(200) },
+                            onRequest = { response.send(Status(200)) },
                         ).serve()
                         // coroutineScope now waits on the request handler, parked on the stalled peek.
                     }
@@ -1150,7 +1120,7 @@ class Http3ServerConnectionTests {
                         scope,
                         TransportConfig.Default.leaked(),
                         qpackCapacity = 0,
-                        onRequest = { response.send(200) },
+                        onRequest = { response.send(Status(200)) },
                     ).serve()
                     // withTimeout's scope waits on its children: the handler, parked on the stalled peek.
                 }
@@ -1190,7 +1160,7 @@ class Http3ServerConnectionTests {
                         scope,
                         TransportConfig.Default.leaked(),
                         qpackCapacity = 4096,
-                        onRequest = { response.send(200) },
+                        onRequest = { response.send(Status(200)) },
                     ).serve()
                     // withTimeout's scope waits on its children: the pump, parked on the stalled stream.
                 }
@@ -1366,7 +1336,7 @@ class Http3ServerConnectionTests {
                             scope,
                             TransportConfig.Default.leaked(),
                             qpackCapacity = 4096,
-                            onRequest = { response.send(200) },
+                            onRequest = { response.send(Status(200)) },
                         ).serve()
                     }
                 }
@@ -1751,7 +1721,10 @@ class Http3ServerConnectionTests {
             lateinit var scope: FakeQuicConnection
             coroutineScope {
                 scope = FakeQuicConnection(serverOutgoing(), incoming)
-                serverOver(this, scope, TransportConfig.Default.leaked(), 0L) { gate.await() }.serve()
+                serverOver(this, scope, TransportConfig.Default.leaked(), 0L) {
+                    gate.await()
+                    response.send(Status.Ok)
+                }.serve()
             }
             assertEquals(listOf(priorityOf(5, Interleaving.WholeFirst), priorityOf(2, Interleaving.WholeFirst)), request.scheduled())
         }

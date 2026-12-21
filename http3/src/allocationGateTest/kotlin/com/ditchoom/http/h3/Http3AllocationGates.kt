@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.http.Status
 import com.ditchoom.quic.quiche.allocation.Rig
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlin.test.Test
@@ -27,7 +28,7 @@ class Http3AllocationGates {
         val send = InPlaceSend(through)
         val response = responseOver(send)
         val chunk = bodyChunkOf(PAYLOAD)
-        response.sendHeaders(200)
+        response.sendHeaders(Status(200))
         gate.check(
             which,
             object : Rig(CHUNKS) {

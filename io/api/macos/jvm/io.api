@@ -324,6 +324,7 @@ public final class com/ditchoom/io/DescriptorLimit$Unreadable : com/ditchoom/io/
 
 public final class com/ditchoom/io/DescriptorLimit_jvmKt {
 	public static final fun descriptorErrnoOf (Ljava/lang/Throwable;)Lcom/ditchoom/io/DescriptorErrno;
+	public static final fun descriptorErrnoOf (Ljava/lang/Throwable;Lcom/ditchoom/io/JdkErrnoTable;)Lcom/ditchoom/io/DescriptorErrno;
 	public static final fun raiseDescriptorLimit ()Lcom/ditchoom/io/DescriptorRaise;
 	public static final fun readDescriptorCeiling ()Lcom/ditchoom/io/DescriptorCeiling;
 	public static final fun readDescriptorLimit ()Lcom/ditchoom/io/DescriptorLimit;
@@ -458,6 +459,70 @@ public abstract interface annotation class com/ditchoom/io/InternalIoApi : java/
 }
 
 public abstract interface annotation class com/ditchoom/io/IoDsl : java/lang/annotation/Annotation {
+}
+
+public abstract interface class com/ditchoom/io/JdkErrnoTable {
+	public static final field Companion Lcom/ditchoom/io/JdkErrnoTable$Companion;
+	public static final field EACCES I
+	public static final field EADDRINUSE I
+	public static final field EADDRNOTAVAIL I
+	public static final field ECONNABORTED I
+	public static final field ECONNREFUSED I
+	public static final field ECONNRESET I
+	public static final field EHOSTDOWN I
+	public static final field EHOSTUNREACH I
+	public static final field EINVAL I
+	public static final field EMFILE I
+	public static final field ENETDOWN I
+	public static final field ENETUNREACH I
+	public static final field ENFILE I
+	public static final field ENOTCONN I
+	public static final field EPERM I
+	public static final field EPIPE I
+	public static final field ETIMEDOUT I
+	public static final field NO_ERRNO I
+	public abstract fun errnoOf (Ljava/lang/String;)I
+}
+
+public final class com/ditchoom/io/JdkErrnoTable$Built : com/ditchoom/io/JdkErrnoTable {
+	public fun <init> ([Ljava/lang/String;[I)V
+	public fun errnoOf (Ljava/lang/String;)I
+}
+
+public final class com/ditchoom/io/JdkErrnoTable$Companion {
+	public static final field EACCES I
+	public static final field EADDRINUSE I
+	public static final field EADDRNOTAVAIL I
+	public static final field ECONNABORTED I
+	public static final field ECONNREFUSED I
+	public static final field ECONNRESET I
+	public static final field EHOSTDOWN I
+	public static final field EHOSTUNREACH I
+	public static final field EINVAL I
+	public static final field EMFILE I
+	public static final field ENETDOWN I
+	public static final field ENETUNREACH I
+	public static final field ENFILE I
+	public static final field ENOTCONN I
+	public static final field EPERM I
+	public static final field EPIPE I
+	public static final field ETIMEDOUT I
+	public static final field NO_ERRNO I
+	public final fun getLINUX_ERRNOS ()[I
+}
+
+public final class com/ditchoom/io/JdkErrnoTable$NotLocalized : com/ditchoom/io/JdkErrnoTable {
+	public static final field INSTANCE Lcom/ditchoom/io/JdkErrnoTable$NotLocalized;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun errnoOf (Ljava/lang/String;)I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/JdkErrnoTable$Unavailable : com/ditchoom/io/JdkErrnoTable {
+	public fun <init> (Ljava/lang/String;)V
+	public fun errnoOf (Ljava/lang/String;)I
+	public final fun getReason ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/io/KeptBytes : java/lang/AutoCloseable {
@@ -2696,6 +2761,7 @@ public final class com/ditchoom/io/pipe/PieceQueue$Companion {
 
 public final class com/ditchoom/io/pipe/PieceSource : com/ditchoom/io/chunk/ChunkReads {
 	public fun <init> (Lcom/ditchoom/io/pipe/PieceInbox;)V
+	public final fun endRead ()Lcom/ditchoom/io/pipe/PieceInbox$Peer;
 	public fun getPlacesFrames ()Z
 	public fun giveBack (Lcom/ditchoom/buffer/ReadBuffer;)V
 	public fun handOver-xlL5s7w (Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/buffer/pool/ByteSegments;
@@ -2731,6 +2797,7 @@ public final class com/ditchoom/io/pipe/TunnelPipe {
 	public final fun awaitReadsOver-VtjQ1oo (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun closeWrite-ijl6eEc (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun deliver-XKxGLLw (J)V
+	public final fun endRead ()Lcom/ditchoom/io/pipe/PieceInbox$Peer;
 	public final fun endWith (Lcom/ditchoom/io/pipe/StreamEnder;)V
 	public final fun endWrites (Lcom/ditchoom/outcome/End;)V
 	public final fun getReads ()Lcom/ditchoom/io/ScopedReads;

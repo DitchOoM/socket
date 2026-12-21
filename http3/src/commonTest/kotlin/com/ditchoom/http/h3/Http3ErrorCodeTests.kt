@@ -59,8 +59,8 @@ class Http3ErrorCodeTests {
             Http3StreamException(Http3Violation.ReservedHttp2Frame(0x02)).message,
         )
         assertEquals(
-            "push id 9 exceeds the current maximum (4)",
-            Http3Violation.PushIdExceedsMax(pushId = 9, max = 4).describe(),
+            "CANCEL_PUSH for push id 9, though no push was granted",
+            Http3Fault.CancelPushNotGranted(pushId = 9).describe(),
         )
     }
 

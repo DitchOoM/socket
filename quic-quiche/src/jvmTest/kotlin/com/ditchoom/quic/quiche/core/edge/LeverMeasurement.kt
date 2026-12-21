@@ -511,7 +511,7 @@ class LeverMeasurement {
         report.say("[lever] ${cells.size} cells to $host; $mib MiB a bulk cell, $rounds rounds, first $warmUp dropped")
         for (n in 0 until rounds) {
             round = if (n >= warmUp) Round.Kept else Round.WarmUp
-            for (cell in if (n % 2 == 0) cells else cells.reversed()) cell.run()
+            for (cell in if (n % 2 == 0) cells else cells.asReversed()) cell.run()
             println("[lever] round $n done")
         }
         round = Round.Profiled

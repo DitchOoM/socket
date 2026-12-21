@@ -40,7 +40,9 @@ internal suspend fun connectQuic(
 /**
  * [connectQuic], then [block] as the connection's block. When [block] ends, streams opened in the plain form that are
  * still open are reset with [QuicAbortCodes.writeCut] and stopped with [QuicAbortCodes.leftUnread], and the connection
- * closes: gracefully after a return, at once after a throw. [block] did not run when the connect was refused.
+ * closes: gracefully after a return; gracefully with NO_ERROR, within the options' close linger, after a cancellation (the work
+ * will never finish, so its streams are cut, but the handler did not fail); at once with [QuicAbortCodes.handlerFailed]
+ * after a throw. [block] did not run when the connect was refused.
  */
 internal suspend fun <R> connectQuic(
     to: Dial,

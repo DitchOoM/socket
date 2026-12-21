@@ -2,16 +2,19 @@
 
 package com.ditchoom.http.h3.client
 
-import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.http.Method
 import com.ditchoom.http.h3.Http3StreamException
 import com.ditchoom.http.h3.Http3TransportException
 import com.ditchoom.http.h3.Http3TransportFailure
 import com.ditchoom.http.h3.webtransport.WebTransportConnect
 import com.ditchoom.http.h3.webtransport.WebTransportRefusal
+import com.ditchoom.http.nameIs
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Unavailable
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.FieldName
+import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.call.CallResult
 import com.ditchoom.sansio.call.Repeat
 import com.ditchoom.sansio.call.ReplaySafety
@@ -44,13 +47,17 @@ internal sealed interface RequestAnswer {
  * [Http3RequestIntercepted]. A body that is a buffer is read from where it started on each attempt.
  */
 internal class RequestOpen(
-    private val body: ReadBuffer?,
+    private val body: RequestBody,
     private val send: suspend () -> Http3Response,
 ) : OpenAttempt<RequestAnswer, Http3Response>() {
-    private val bodyStart = body?.position() ?: 0
+    private val bodyStart =
+        when (body) {
+            RequestBody.None -> 0
+            is RequestBody.Bytes -> body.content.position()
+        }
 
     override suspend fun open(): RequestAnswer {
-        body?.position(bodyStart)
+        if (body is RequestBody.Bytes) body.content.position(bodyStart)
         return try {
             RequestAnswer.Sent(send())
         } catch (e: Http3TransportException) {
@@ -93,14 +100,21 @@ internal class RequestOpen(
 
 /** Whether repeating a request of [method] with [fields] has the effect of sending it once. */
 internal fun replaySafety(
-    method: String,
-    fields: List<com.ditchoom.http.h3.QpackHeaderField>,
+    method: Method,
+    fields: Fields,
 ): ReplaySafety =
-    if (method == "GET" || method == "HEAD" || method == "OPTIONS" || fields.any { it.name.equals("idempotency-key", ignoreCase = true) }) {
+    if (method == Method.Get || method == Method.Head || method == Method.Options || fields.has(IDEMPOTENCY_KEY)) {
         ReplaySafety.Safe
     } else {
         ReplaySafety.Unsafe
     }
+
+private val IDEMPOTENCY_KEY = FieldName("idempotency-key")
+
+private fun Fields.has(name: FieldName): Boolean {
+    for (i in 0 until size) if (nameIs(i, name)) return true
+    return false
+}
 
 /** A session that [WebTransportConnect.NotEstablished] made none of, as an interceptor sees it. */
 internal class NoSessionMade(

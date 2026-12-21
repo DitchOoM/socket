@@ -20,10 +20,9 @@ import kotlin.time.Duration.Companion.seconds
 class Http3ServerProtocolRulesTests {
     private val settings = Http3Frame.Settings(listOf(Http3Setting(Http3SettingId.QPACK_MAX_TABLE_CAPACITY, 0L)))
 
-    /** The close code of a client (with [maxPushId]) fed a control stream of SETTINGS and [afterSettings], and [streams], or null when it held. */
+    /** The close code of a client fed a control stream of SETTINGS and [afterSettings], and [streams], or null when it held. */
     private suspend fun closeCodeAfter(
         afterSettings: List<Http3Frame> = emptyList(),
-        maxPushId: Long = -1,
         vararg streams: com.ditchoom.quic.QuicIncomingStream,
     ): Long? {
         val closed = CompletableDeferred<Long>()
@@ -37,7 +36,7 @@ class Http3ServerProtocolRulesTests {
                 )
             val connection =
                 FakeQuicConnection(uniSinks(*clientUniIds), incoming = flow { for (s in listOf(control) + streams) emit(s) })
-            bootstrapClient(this, connection, TransportConfig.Default.leaked(), maxPushId)
+            bootstrapClient(this, connection, TransportConfig.Default.leaked())
             launch { withTimeoutOrNull(5.seconds) { closed.complete(connection.closeErrorCode.await()) } }
         }
         return if (closed.isCompleted) closed.await() else null
@@ -50,17 +49,15 @@ class Http3ServerProtocolRulesTests {
             assertNull(closeCodeAfter(listOf(Http3Frame.GoAway(4), Http3Frame.GoAway(4), Http3Frame.GoAway(0))))
         }
 
-    /** RFC 9114 §7.2.3: a push id above the maximum this client allowed is an error; one not yet promised may be reordering. */
+    /** RFC 9114 §7.2.3, §7.2.5: this client sends no MAX_PUSH_ID, so a CANCEL_PUSH names a push id above the maximum it granted. */
     @Test
-    fun aCancelPushAboveTheAllowedPushIdIsAnIdError_oneNotYetPromisedIsNot() =
+    fun aCancelPushIsAnIdError_sinceNoPushWasGranted() =
         recordedTest {
             assertEquals(
                 Http3ErrorCode.ID_ERROR,
                 closeCodeAfter(listOf(Http3Frame.CancelPush(0))),
                 "push disabled: every id is above the maximum",
             )
-            assertEquals(Http3ErrorCode.ID_ERROR, closeCodeAfter(listOf(Http3Frame.CancelPush(6)), maxPushId = 5))
-            assertNull(closeCodeAfter(listOf(Http3Frame.CancelPush(0), Http3Frame.CancelPush(5)), maxPushId = 5))
         }
 
     @Test
@@ -70,11 +67,11 @@ class Http3ServerProtocolRulesTests {
                 val decoder = peerStream(11, OpenCriticalStream(listOf(Http3StreamType.QPACK_DECODER.toInt(), increment)))
                 assertEquals(
                     Http3ErrorCode.QPACK_DECODER_STREAM_ERROR,
-                    closeCodeAfter(emptyList(), -1, decoder),
+                    closeCodeAfter(emptyList(), decoder),
                     "increment $increment",
                 )
             }
             val cancel = peerStream(11, OpenCriticalStream(listOf(Http3StreamType.QPACK_DECODER.toInt(), 0x44)))
-            assertNull(closeCodeAfter(emptyList(), -1, cancel))
+            assertNull(closeCodeAfter(emptyList(), cancel))
         }
 }

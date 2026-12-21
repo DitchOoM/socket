@@ -1,6 +1,10 @@
 package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.bytes
+import com.ditchoom.http.Authority
+import com.ditchoom.http.Method
+import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.Status
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.server.Http3ServerConnection
 import com.ditchoom.leakkit.leaked
@@ -40,7 +44,7 @@ class Http3SendableFieldTests {
             QpackHeaderField(":path", "/"),
         )
 
-    private val get = Http3Request(method = "GET", authority = "h.test", path = "/")
+    private val get = Http3Request(method = Method.Get, authority = Authority("h.test"), path = RequestTarget("/"))
 
     @Test
     fun theClientRefusesToSendWhatTheServerWouldRefuse() =
@@ -53,11 +57,10 @@ class Http3SendableFieldTests {
                     val e =
                         assertFailsWith<Http3StreamException>(
                             "${field.name}=${field.value}",
-                        ) { connection.request(get.copy(headers = listOf(field))) }
+                        ) { connection.request(get.withHeaders(rawFieldsOf(field.name to field.value))) }
                     assertEquals(expected, e.violation::class, "${field.name}=${field.value}")
                 }
-                val emptyPath = assertFailsWith<Http3StreamException> { connection.request(get.copy(path = "")) }
-                assertEquals(Http3Fault.EmptyPseudoHeader::class, emptyPath.violation::class)
+                // An empty path cannot be built any more: RequestTarget refuses it before a request exists.
                 assertTrue(peer.written.isEmpty(), "nothing of a refused request reached the stream")
                 // The connection is unharmed: a clean request goes out on it.
                 connection.request(get).close()
@@ -81,19 +84,20 @@ class Http3SendableFieldTests {
                 Http3ServerConnection(this, QuicLink(connection, config), config, 0.bytes, onRequest = {
                     for ((field, _) in bad) {
                         try {
-                            response.sendHeaders(200, listOf(field))
+                            response.sendHeaders(Status(200), rawFieldsOf(field.name to field.value))
                         } catch (e: Http3StreamException) {
                             failures += e.violation
                         }
                     }
                     assertTrue(peer.written.isEmpty(), "nothing of a refused response reached the stream")
                     try {
-                        response.sendHeaders(200)
-                        response.sendTrailers(listOf(QpackHeaderField("x-t", "a\nb")))
+                        response.sendHeaders(Status(200))
+                        response.finish(rawFieldsOf("x-t" to "a\nb"))
                     } catch (e: Http3StreamException) {
                         failures += e.violation
                     }
                     done.complete(Unit)
+                    response.reset(Http3ErrorCode.NO_ERROR)
                 }).serve()
             }
             assertTrue(done.isCompleted)

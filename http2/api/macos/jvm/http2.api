@@ -357,6 +357,12 @@ public final class com/ditchoom/http/h2/H2StreamAnswered : com/ditchoom/sansio/F
 	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
 }
 
+public final class com/ditchoom/http/h2/H2StreamCode {
+	public fun <init> (Lcom/ditchoom/http/h2/H2Code;)V
+	public final fun getCode ()Lcom/ditchoom/http/h2/H2Code;
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/http/h2/H2StreamEnded : com/ditchoom/sansio/Fact, com/ditchoom/http/h2/Http2Observed {
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Stream;
 	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;

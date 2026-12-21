@@ -24,7 +24,7 @@ object TcpNatLibrary {
 
     /** Every `tn_*` function the FFM binding calls. */
     val EXPORTS: List<String> =
-        listOf("tn_abi_version", "tn_set_unsent_lowat", "tn_unsent_lowat", "tn_unsent", "tn_round_trip_nanos")
+        listOf("tn_abi_version", "tn_set_unsent_lowat", "tn_unsent_lowat", "tn_unsent", "tn_strerror", "tn_round_trip_nanos")
 
     // Not the initialiser: a class that failed to initialise never answers the refusal again, only NoClassDefFoundError.
     private val jniOutcome: Result<Unit> by lazy { runCatching { loadJni() } }

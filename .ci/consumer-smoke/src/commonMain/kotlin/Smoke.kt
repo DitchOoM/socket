@@ -1,11 +1,15 @@
 package consumer.smoke
 
-import com.ditchoom.quic.quiche.Quiche
+import com.ditchoom.address.InterfaceIndex
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
+import com.ditchoom.http.Authority
+import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.http.Method
+import com.ditchoom.http.Origin
+import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.connectHttp3
-import com.ditchoom.address.InterfaceIndex
 import com.ditchoom.network.MonitorCapability
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkInterfaceInfo
@@ -19,10 +23,9 @@ import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.transport.TransportConfig
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.http.ExperimentalHttpApi
-import com.ditchoom.http.Origin
 
 /**
  * Touches the published API surface a real consumer uses, on EVERY declared target. Compiling this
@@ -46,7 +49,7 @@ object Smoke {
             apiSurface(),
             TransportConfig.Default.withBufferFactory(BufferFactory.deterministic()).withConnectTimeout(5.seconds),
         ) {
-            val r = request(Http3Request(method = "GET", authority = host, path = "/"))
+            val r = request(Http3Request(method = Method.Get, authority = Authority(host), path = RequestTarget("/")))
             try {
                 r.status
             } finally {

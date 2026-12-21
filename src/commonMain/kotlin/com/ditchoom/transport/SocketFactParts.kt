@@ -153,7 +153,18 @@ internal fun TransportFailure.describeTo(out: FactWriter) {
         is TransportFailure.Timeout.Read -> out.put("readDeadline", deadline)
         is TransportFailure.Timeout.Write -> out.put("writeDeadline", deadline)
         is TransportFailure.Timeout.StreamOpen -> out.put("streamOpenDeadline", deadline)
-        is TransportFailure.Timeout.Platform -> if (detail is PlatformDetail.Text) out.put("platform", Foreign(detail.text))
+        is IoFault.Unmapped -> {
+            out.put("site", Shown(site.phrase))
+            out.put("code", Shown(code.toString()))
+            if (platform is PlatformDetail.Text) out.put("platform", Foreign(platform.text))
+        }
+        is IoFault.CallRejected -> {
+            out.put("operation", Shown(operation.phrase))
+            out.put("code", Shown(code.toString()))
+            if (platform is PlatformDetail.Text) out.put("platform", Foreign(platform.text))
+        }
+        is TransportFailure.Listen.AddressInUse -> out.put("port", Shown(port.toString()))
+        is TransportFailure.Listen.PermissionDenied -> out.put("port", Shown(port.toString()))
         is TransportFailure.Tls.NoApplicationProtocol -> out.put("offered", Shown(offered.toString()))
         else -> Unit
     }

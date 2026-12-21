@@ -678,21 +678,19 @@ internal suspend fun bootstrapClient(
     scope: CoroutineScope,
     connection: QuicConnection,
     config: TransportConfig = TransportConfig.Default.leaked(),
-    maxPushId: Long = -1,
-): Http3Connection = Http3Connection.bootstrap(scope, QuicLink(connection, config), config, maxPushId)
+): Http3Connection = Http3Connection.bootstrap(scope, QuicLink(connection, config), config)
 
 /** The client role over [link] for [block], then its connection closed: gracefully after a return, at once after a throw. */
 internal suspend fun <R> runHttp3Client(
     link: QuicLink,
     config: TransportConfig,
-    maxPushId: Long,
     block: suspend Http3Connection.() -> R,
 ): R =
     try {
         coroutineScope {
             var returned = false
             try {
-                Http3Connection.bootstrap(this, link, config, maxPushId).block().also { returned = true }
+                Http3Connection.bootstrap(this, link, config).block().also { returned = true }
             } finally {
                 withContext(NonCancellable) {
                     link.connection.close(if (returned) Shutdown.Graceful() else Shutdown.Immediate)

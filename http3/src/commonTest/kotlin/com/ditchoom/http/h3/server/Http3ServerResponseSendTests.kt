@@ -5,7 +5,7 @@ package com.ditchoom.http.h3.server
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.codec.EncodeContext
+import com.ditchoom.http.Status
 import com.ditchoom.http.h3.FakeStream
 import com.ditchoom.http.h3.H3Stream
 import com.ditchoom.http.h3.OwnedStream
@@ -16,6 +16,7 @@ import com.ditchoom.io.WriteResult
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.sansio.Fields
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.TransportConfig
@@ -78,10 +79,10 @@ class Http3ServerResponseSendTests {
     private fun response(stream: RecordingStream): Http3ServerResponse =
         Http3ServerResponse(
             H3Stream.both(FakeStream(0, stream), FixtureBuffers, TransportConfig.Default.leaked()),
-        ) { fields ->
-            val size = QpackFieldSectionCodec.wireSize(fields, EncodeContext.Empty).min
-            FixtureBuffers.allocate(size).also {
-                QpackFieldSectionCodec.encode(it, fields, EncodeContext.Empty)
+        ) { head, fields ->
+            val size = QpackFieldSectionCodec.wireSizeOf(head, fields)
+            FixtureBuffers.allocate(size.bytes).also {
+                QpackFieldSectionCodec.encodeWith(it, head, fields)
                 it.resetForRead()
             }
         }
@@ -92,8 +93,8 @@ class Http3ServerResponseSendTests {
             val stream = RecordingStream()
             val response = response(stream)
 
-            response.send(204)
-            response.finish()
+            response.send(Status(204))
+            response.close()
 
             assertEquals(1, stream.sends.size, "sending calls for a response without a body: ${stream.sends}")
             assertIs<Sent.BytesAndFin>(stream.sends.single())
@@ -108,8 +109,8 @@ class Http3ServerResponseSendTests {
             repeat(5) { body.writeByte(7) }
             body.resetForRead()
 
-            response.send(200, body = body)
-            response.finish()
+            response.send(Status(200), Fields.Empty, body)
+            response.close()
 
             assertEquals(2, stream.sends.size, "sending calls for a response with a body: ${stream.sends}")
             assertIs<Sent.Bytes>(stream.sends[0])
@@ -123,9 +124,43 @@ class Http3ServerResponseSendTests {
             val stream = RecordingStream()
             val response = response(stream)
 
-            response.sendHeaders(200)
+            response.sendHeaders(Status(200))
             response.finish()
 
             assertEquals(listOf(Sent.Bytes::class, Sent.Fin::class), stream.sends.map { it::class })
+        }
+
+    @Test
+    fun aSecondAnswerWritesNothingAndIsTheFirstOneHeld() =
+        recordedTest {
+            val stream = RecordingStream()
+            val response = response(stream)
+
+            val first = response.send(Status(204))
+            val sentAfterFirst = stream.sends.toList()
+            val again = response.send(Status(500))
+            val finished = response.finish()
+            val reset = response.reset(0x10b)
+
+            assertIs<Responded.Sent>(first)
+            for (second in listOf(again, finished, reset)) {
+                assertIs<Responded.AlreadyAnswered>(second)
+                assertEquals(first, second.first, "the answer held is the first")
+            }
+            assertEquals(sentAfterFirst, stream.sends, "a second answer must write nothing")
+        }
+
+    @Test
+    fun aResetAfterTheResponseIsFinishedIsNotAnotherReset() =
+        recordedTest {
+            val stream = RecordingStream()
+            val response = response(stream)
+
+            response.sendHeaders(Status(200))
+            val first = response.finish()
+            val reset = response.reset(0x10b)
+
+            assertIs<Responded.Sent>(first)
+            assertEquals(Responded.AlreadyAnswered(first), reset)
         }
 }

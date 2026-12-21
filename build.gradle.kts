@@ -1,8 +1,14 @@
 import com.ditchoom.conventions.LayerGroup
+import org.gradle.api.tasks.testing.TestDescriptor
+import org.gradle.api.tasks.testing.TestListener
+import org.gradle.api.tasks.testing.TestOutputEvent
+import org.gradle.api.tasks.testing.TestOutputListener
+import org.gradle.api.tasks.testing.TestResult
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
 import java.net.URI
 import java.security.MessageDigest
+import java.util.Base64
 import java.util.concurrent.Callable
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
@@ -755,42 +761,25 @@ allprojects {
 // `manifest.jsonl`. quic-quiche lists a listener of its own (it adds the QUIC layer and the leak kit's naming). A task that measures the
 // production path (the allocation and timing gates, Lincheck) keeps no ring (`core.flight.ring=off`, below), and still writes the failure
 // and thread files. CI fails a lane whose failed test has no bundle (.github/scripts/evidence-gap.sh).
-val evidenceModules =
-    setOf(
-        "tcp",
-        "udp",
-        "io",
-        "io-loop",
-        "tcp-natives",
-        "udp-natives",
-        "http",
-        "http1",
-        "http1-testkit",
-        "http-testkit",
-        "http-tunnel",
-        "http-tunnel-testkit",
-        "http2",
-        "http3",
-        "http-core",
-        "network-monitor",
-        "transport-network",
-        "webtransport",
-        "webtransport-testkit",
-        "tcp-testkit",
-        "file",
-        "testsuite",
-        "testkit",
-        "address",
-        "http-json",
-        "io-loop-testkit",
-        "outcome",
-        "quic",
-        "sans-io-call",
-        "sans-io",
-        "trace",
+// Every module with JVM tests is covered: no list to keep. A module that lists a listener of its own (testkit's tests, quic-quiche's)
+// keeps its file; every other gets the listener added in the processed copy of its test resources (`jvmTestProcessResources`), and each
+// JUnit Platform test task checks, before it runs, that a listener of this family is on its classpath (`evidenceListenerGuard`): a
+// module whose JVM tests would run without one fails the build instead of leaving a red test with no bundle.
+val evidenceListenerFile = "META-INF/services/org.junit.platform.launcher.TestExecutionListener"
+val evidenceListeners =
+    listOf(
+        "com.ditchoom.testkit.flight.FailureEvidenceListener",
+        "com.ditchoom.testkit.flight.PlainFailureEvidenceListener",
+        "com.ditchoom.quic.quiche.core.testing.FlightEvidenceListener",
     )
+
+/** A module has JVM tests when a source directory named `*Test` (jvmTest, commonTest, commonJvmTest, coreTest...) holds Kotlin. */
+fun Project.hasJvmTestSources(): Boolean =
+    file("src")
+        .listFiles { f -> f.isDirectory && f.name.endsWith("Test") && f.name !in setOf("androidTest", "androidInstrumentedTest") }
+        .orEmpty()
+        .any { dir -> dir.walkTopDown().any { it.isFile && it.extension == "kt" } }
 allprojects {
-    if (this != rootProject && name !in evidenceModules) return@allprojects
     pluginManager.withPlugin("org.jetbrains.kotlin.multiplatform") {
         extensions.configure<org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension> {
             sourceSets.matching { it.name == "jvmTest" }.configureEach {
@@ -819,6 +808,205 @@ allprojects {
         // under core-flight/unnamed, which the evidence gap check does not find.
         if (name.startsWith("jvm") || name == "lincheckTest" || name == "retainedMemoryTest" || name == "mainThreadSafetyTest") {
             useJUnitPlatform()
+        }
+    }
+    pluginManager.withPlugin("org.jetbrains.kotlin.multiplatform") {
+        if (!hasJvmTestSources()) return@withPlugin
+        // A module with a file of its own keeps it. Every other gets one generated into a resources directory of its test source set.
+        if (!file("src/jvmTest/resources/$evidenceListenerFile").exists()) {
+            val generated = layout.buildDirectory.dir("generated/evidence-listener")
+            val write =
+                tasks.register("generateEvidenceListener") {
+                    val list = generated.map { it.file(evidenceListenerFile).asFile }
+                    outputs.dir(generated)
+                    doLast {
+                        list.get().parentFile.mkdirs()
+                        list.get().writeText(evidenceListeners[0] + "\n")
+                    }
+                }
+            extensions.configure<org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension> {
+                sourceSets.matching { it.name == "jvmTest" }.configureEach { resources.srcDir(write) }
+            }
+        }
+        // evidenceListenerGuard: a JUnit Platform task of this module whose classpath lists no failure-evidence listener fails before it runs.
+        tasks.withType<Test>().configureEach {
+            if (name.startsWith("jvm") || name == "lincheckTest" || name == "retainedMemoryTest" || name == "mainThreadSafetyTest") {
+                val module = project.path
+                val taskName = name
+                doFirst {
+                    fun listed(text: String) = text.lineSequence().map { it.trim() }.any { it in evidenceListeners }
+                    val found =
+                        classpath.files.any { entry ->
+                            if (entry.isDirectory) {
+                                File(entry, evidenceListenerFile).let { it.isFile && listed(it.readText()) }
+                            } else {
+                                entry.isFile &&
+                                    entry.extension == "jar" &&
+                                    ZipFile(entry).use { zip ->
+                                        zip
+                                            .getEntry(
+                                                evidenceListenerFile,
+                                            )?.let { listed(zip.getInputStream(it).bufferedReader().readText()) }
+                                            ?: false
+                                    }
+                            }
+                        }
+                    if (!found) {
+                        throw GradleException(
+                            "$module:$taskName runs JVM tests without a failure-evidence listener on its classpath: " +
+                                "a red test would leave no bundle. List one in src/jvmTest/resources/$evidenceListenerFile (one of: ${evidenceListeners.joinToString()}).",
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Failure evidence off the JVM (Kotlin/JS, wasm, Kotlin/Native run by Gradle): the JUnit listener above is JVM-only, so these tasks get a Gradle-side
+// listener. A failed test leaves `<module>/build/core-flight/<TestClass>/<method>.<task>.failure.txt` (the failure and its stack) and a line in
+// that directory's `manifest.jsonl`, the same shape the JVM listener writes, so evidence-gap and ci-red find it the same way. The test
+// process is given `CORE_FLIGHT_DIR` (and `CORE_FLIGHT_ROOT`, `CORE_FLIGHT_LANE`) so testkit's own bundle (`recordedTest`, a FakeNetwork's replay file)
+// lands in the same directory. A browser cannot write files: testkit prints each file of a bundle as a marker line
+// (`::core-flight-file::<path>::<base64>::end::`); this listener decodes the marker lines a failed test printed into the directory, and the lines
+// stay in the log for scripts/ci-red. Files a Kotlin/JS or wasm test wrote under `unnamed/` (those platforms cannot name the running test) are
+// moved to the failed test's directory.
+class OffJvmFailureBundles(
+    private val flight: File,
+    private val rootDir: File,
+    private val task: String,
+    private val lane: String,
+) : TestListener,
+    TestOutputListener {
+    // The marker lines each test printed, by test: a result may reach this listener after later tests ran.
+    private val markers = HashMap<String, MutableList<String>>()
+
+    private fun keyOf(test: TestDescriptor) = "${test.className}.${test.name}"
+
+    override fun beforeSuite(suite: TestDescriptor) = Unit
+
+    override fun afterSuite(
+        suite: TestDescriptor,
+        result: TestResult,
+    ) = Unit
+
+    override fun beforeTest(testDescriptor: TestDescriptor) = Unit
+
+    override fun onOutput(
+        testDescriptor: TestDescriptor,
+        outputEvent: TestOutputEvent,
+    ) {
+        if (outputEvent.message.contains("::core-flight-file::")) {
+            synchronized(markers) {
+                markers.getOrPut(keyOf(testDescriptor)) { ArrayList() } +=
+                    outputEvent.message.lines().filter { it.contains("::core-flight-file::") }
+            }
+        }
+    }
+
+    override fun afterTest(
+        testDescriptor: TestDescriptor,
+        result: TestResult,
+    ) {
+        if (result.resultType != TestResult.ResultType.FAILURE) return
+        val cls = (testDescriptor.className ?: "unnamed").substringAfterLast('.')
+        val method = testDescriptor.name.replace(Regex("\\[.*$"), "").replace(Regex("\\(.*$"), "")
+        val directory = File(flight, cls).also { it.mkdirs() }
+        val written = ArrayList<File>()
+        val failure = File(directory, "$method.$task.failure.txt")
+        failure.writeText(
+            buildString {
+                append("test: ")
+                    .append(testDescriptor.className)
+                    .append('.')
+                    .append(testDescriptor.name)
+                    .append('\n')
+                append("task: ").append(task).append('\n')
+                append("lane: ").append(lane).append('\n')
+                append("This test ran off the JVM, so it has the failure and what testkit wrote (below), no thread dump.\n\n")
+                result.exceptions.forEach {
+                    append(
+                        it
+                            .stackTraceToString()
+                            .lines()
+                            .take(120)
+                            .joinToString("\n"),
+                    ).append("\n\n")
+                }
+            },
+        )
+        written += failure
+        // What testkit's bundle wrote under `unnamed/` for this test (its failure text starts with this failure's message), filed under the test.
+        val message =
+            result.exceptions
+                .firstOrNull()
+                ?.message
+                ?.lineSequence()
+                ?.firstOrNull()
+                .orEmpty()
+        val unnamed = File(flight, "unnamed")
+        val claimed =
+            if (message.isEmpty()) {
+                emptySet()
+            } else {
+                unnamed
+                    .listFiles { f -> Regex("test-\\d+\\.failure\\.txt").matches(f.name) }
+                    ?.filter { file ->
+                        val line = file.readLines().firstOrNull().orEmpty()
+                        line.isNotEmpty() && (line.contains(message) || message.contains(line.substringAfter(": ", line)))
+                    }?.map { it.name.substringBefore('.') }
+                    ?.toSet()
+                    .orEmpty()
+            }
+        unnamed.listFiles()?.filter { it.name.substringBefore('.') in claimed }?.forEach { file ->
+            val moved = File(directory, "$method." + file.name.substringAfter('.'))
+            if (file.renameTo(moved)) written += moved
+        }
+        // Marker lines a browser test printed: the files, decoded.
+        val lines = synchronized(markers) { markers.remove(keyOf(testDescriptor)).orEmpty().toList() }
+        for (line in lines) {
+            val body = line.substringAfter("::core-flight-file::").substringBefore("::end::")
+            val path = body.substringBefore("::")
+            val data = body.substringAfter("::", "")
+            if (path.isEmpty() || data.isEmpty()) continue
+            val name =
+                path
+                    .substringAfterLast(
+                        '/',
+                    ).let { if (path.contains("/unnamed/")) it.replace(Regex("^test-\\d+\\."), "$method.") else it }
+            if (name == "manifest.jsonl") continue
+            val file = File(directory, name)
+            runCatching { file.writeBytes(Base64.getDecoder().decode(data)) }.onSuccess { written += file }
+        }
+        val files = written.joinToString(",") { "\"" + it.relativeTo(rootDir).path.replace("\\", "/") + "\"" }
+        File(flight, "manifest.jsonl").appendText(
+            "{\"test\":\"$cls.$method\",\"lane\":\"$lane\",\"files\":[$files]}\n",
+        )
+    }
+}
+
+allprojects {
+    tasks.withType<org.gradle.api.tasks.testing.AbstractTestTask>().configureEach {
+        if (this is Test) return@configureEach
+        val flight =
+            project.layout.buildDirectory
+                .dir("core-flight")
+                .get()
+                .asFile
+        val lane = (System.getenv("GITHUB_JOB") ?: "local") + "::" + path
+        val listener = OffJvmFailureBundles(flight, rootDir, name, lane)
+        addTestListener(listener)
+        addTestOutputListener(listener)
+        val variables =
+            mapOf(
+                "CORE_FLIGHT_DIR" to flight.absolutePath,
+                "CORE_FLIGHT_ROOT" to rootDir.absolutePath,
+                "CORE_FLIGHT_LANE" to lane,
+            )
+        when (this) {
+            is org.jetbrains.kotlin.gradle.targets.js.testing.KotlinJsTest -> variables.forEach { (k, v) -> environment(k, v) }
+            is org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest -> variables.forEach { (k, v) -> environment(k, v) }
+            else -> Unit
         }
     }
 }
@@ -1108,8 +1296,8 @@ project(":io") {
     }
 }
 
-// :file's positioned-read lend, :quic's guarded datagram lend and :http-tunnel's pipe (a piece read in place, a write lent as it is), again with C2 off.
-listOf("file" to "com.ditchoom.file", "quic" to "com.ditchoom.quic", "http-tunnel" to "com.ditchoom.http.tunnel").forEach { (module, pkg) ->
+// :file's positioned-read lend and :http-tunnel's pipe (a piece read in place, a write lent as it is), again with C2 off.
+listOf("file" to "com.ditchoom.file", "http-tunnel" to "com.ditchoom.http.tunnel").forEach { (module, pkg) ->
     project(":$module") {
         tasks.register<Test>("jvmAllocationC1Test") {
             description = "Runs the module allocation gates with -XX:TieredStopAtLevel=1 (no C2)"
@@ -1888,6 +2076,24 @@ val allocationGatePatterns: List<String> =
             .map { it.substringBefore('#').trim() }
             .filter { it.isNotEmpty() }
 extra["allocationGatePatterns"] = allocationGatePatterns
+
+// Whether [file], under the test classes directory [dir], is a class an allocation gate pattern names (a nested class counts as its outer one).
+fun hasGateClass(
+    dir: File,
+    file: File,
+    matchers: List<Regex>,
+): Boolean {
+    if (!file.isFile || !file.name.endsWith(".class")) return false
+    val name =
+        file
+            .relativeTo(dir)
+            .path
+            .removeSuffix(".class")
+            .substringBefore('$')
+            .replace(File.separatorChar, '.')
+    return matchers.any { it.matches(name) }
+}
+
 val modulesWithOwnAllocationTask = setOf(":http3", ":quic-quiche")
 subprojects {
     afterEvaluate {
@@ -1925,6 +2131,12 @@ subprojects {
                     exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
                 }
                 doNotTrackState("an allocation gate measures the run it is in; a cached result is not a measurement")
+                // A module with no gate class has nothing to run: skip it instead of starting a JVM that scans every test class
+                // (on a JDK 17 launcher that scan fails outright on a module whose test classpath carries Java 21 or 25 classes).
+                val gateMatchers = allocationGatePatterns.map { Regex(it.split("*").joinToString(".*") { part -> Regex.escape(part) }) }
+                onlyIf("the module has an allocation gate class") {
+                    testClassesDirs.files.any { dir -> dir.isDirectory && dir.walkTopDown().any { hasGateClass(dir, it, gateMatchers) } }
+                }
             }
         jvmTestTask.filter {
             allocationGatePatterns.forEach(::excludeTestsMatching)
@@ -2125,9 +2337,11 @@ allprojects {
         }
     tasks
         .withType<org.gradle.api.tasks.testing.Test>()
-        .matching { it.name == "jvmTest" }
+        // The allocation gates take jvmTest's launcher (a Provider), so they log and check it the same way: a CI step that runs
+        // only them on a 17 launcher can then show every gate task ran there.
+        .matching { it.name in setOf("jvmTest", "jvmAllocationTest", "http3AllocationTest") }
         .configureEach {
-            if (requestedLauncher != null && project.path != ":quic-quiche") {
+            if (requestedLauncher != null && project.path != ":quic-quiche" && name == "jvmTest") {
                 javaLauncher.set(
                     project.extensions.getByType<JavaToolchainService>().launcherFor {
                         languageVersion.set(JavaLanguageVersion.of(requestedLauncher))

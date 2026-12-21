@@ -461,14 +461,7 @@ class WebTransportReceiveStream internal constructor(
     val readPolicy: Deadline get() = quic.readPolicy
 
     /**
-     * What [read] is inlined over: the [ReadBuffer] the next bytes are in, which [read] hands to [readDone], or the
-     * [WebTransportRead.NoData] that says why none came, answered as a plain reference so no read allocates for it.
-     */
-    @PublishedApi
-    internal suspend fun readNext(policy: Deadline): Any = looking(policy) { quic.readNext(it) }
-
-    /**
-     * [readNext] that keeps what the block leaves: the next bytes once the stream has [atLeast] of them in one piece, held until
+     * A read that keeps what the block leaves: the next bytes once the stream has [atLeast] of them in one piece, held until
      * [readKept], or the [WebTransportRead.NoData] that says why none came. A reset with `WT_SESSION_GONE` says the session
      * ended and its end may still be on its way (the CONNECT stream's capsule): the read answers the session's end, waiting
      * for it within [policy]; none by then, the reset itself.
@@ -494,7 +487,7 @@ class WebTransportReceiveStream internal constructor(
             else -> WebTransportRead.End.SessionEnded(ended)
         }
 
-    /** [readNext]'s steps around [next], the quic stream's read of the policy it is told. */
+    /** [read]'s steps around [next], the quic stream's read of the policy it is told. */
     private suspend inline fun looking(
         policy: Deadline,
         next: (Deadline) -> Any,
@@ -594,8 +587,25 @@ suspend inline fun <R> WebTransportReceiveStream.read(
     block: Lent.() -> R,
 ): WebTransportRead<R> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
-    val got = readNext(policy)
-    if (got !is ReadBuffer) return WebTransportRead.noData(got as WebTransportRead.NoData)
+    // The steps of a read, here and not in a function of their own: a call of one is a suspend function, a continuation allocated per read.
+    // WebTransportEndReadLincheckTest runs this function as it is.
+    live.readBegan()
+    val ended = live.session.state()
+    val got =
+        try {
+            quic.readNext(if (ended is SessionState.Ended) WebTransportReceiveStream.NOW else policy)
+        } catch (stopped: QuicStreamClosedException) {
+            live.left(LiveStream.RECEIVE)
+            return WebTransportRead.noData(closed(stopped))
+        } finally {
+            live.readEnded()
+        }
+    if (got !is ReadBuffer) {
+        val none = got as ScopedRead.NoData
+        return WebTransportRead.noData(
+            if (ended is SessionState.Ended && none === ScopedRead.DeadlinePassed) goneWithNothingHeld(ended) else noData(none),
+        )
+    }
     val lease = Leases.lend(got, Leases.stripe())
     return try {
         WebTransportRead.data(Lent(lease).block())

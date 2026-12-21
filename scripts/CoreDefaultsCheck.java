@@ -45,7 +45,10 @@ import java.util.stream.Stream;
  * module declares nothing public in an `.internal` or `.core` package, and no two of them share a package; and X: a gating test
  * asserts on no real time it measured, nor on what a real sleep let happen first, so no outcome depends on machine speed; see
  * `TESTING_STRATEGY.md` and `scripts/test-speed-baseline.txt`; and J: no source set that compiles to Kotlin/JS or wasmJs writes an
- * unpaired surrogate into a string, directly or through a foldable concatenation, because the JS output can turn it into "?"); the
+ * unpaired surrogate into a string, directly or through a foldable concatenation, because the JS output can turn it into "?"; and
+ * JDK17: no JVM source (main or test) the 17 base compiles names a JDK 18+ API, because tests are not compiled with `-Xjdk-release`
+ * and a call that is not in 17 fails only at run time, on the launcher consumers use (a test's `Thread.threadId()` crashed every
+ * allocation gate under a JDK 17 launcher); the jvm21Main tier and its tests are exempt); the
  * default `--rules=legacy` is the seven defaults only, because the old core tree is deleted in a later step.
  * `--selftest` exercises every rule of both sets.
  *
@@ -222,6 +225,7 @@ public class CoreDefaultsCheck {
             findings.addAll(allowListFindings(Path.of(root)));
             findings.addAll(portFindings(Path.of(root)));
             findings.addAll(surrogateFindings(Path.of(root)));
+            findings.addAll(jdk17Findings(Path.of(root)));
         } else {
             for (Path file : files) {
                 String piece = pieceOf(file);
@@ -3396,6 +3400,7 @@ public class CoreDefaultsCheck {
         failures += selfTestAllowList();
         failures += selfTestPort();
         failures += selfTestSurrogate();
+        failures += selfTestJdk17();
         if (failures > 0) System.exit(1);
         int legacyCaught = perRule.values().stream().mapToInt(c -> c[1]).sum();
         System.out.println("CoreDefaultsCheck selftest: legacy rules, " + legacyCaught + " planted violations caught, clean code passes");
@@ -4332,6 +4337,160 @@ public class CoreDefaultsCheck {
             System.exit(1);
         }
         System.out.println("  rule J: " + scanned + " sources that compile to Kotlin/JS or wasmJs, " + hits.size() + " violations");
+        return hits;
+    }
+
+    // ─── Rule JDK17: no JDK 18+ API in a source the 17 base compiles ─────────────────────────────────────────────────
+    //
+    // Production JVM compilations pass -Xjdk-release, so the compiler already refuses such a call there. Test compilations do not:
+    // they see the JDK 25 API, a call to a newer method compiles, and fails with NoSuchMethodError on a 17 launcher (consumers run
+    // on 17+). So this rule reads every JVM-side source, main and test, except the jvm21 tier, which runs on 21+ only.
+    // Sequenced-collection methods exist on both Kotlin's own types and the JDK 21 List, and the compiler binds a member over an
+    // extension, so they are flagged only on a receiver this file declares as a List.
+
+    /** Calls that exist only in JDK 18+, with the release that added them. A receiver type is not needed for any of these. */
+    static final List<String[]> JDK17_CALLS = List.of(
+        new String[] {"\\.threadId\\s*\\(\\s*\\)", "Thread.threadId() is JDK 19; use Thread.getId() (@Suppress(\"DEPRECATION\"))"},
+        new String[] {"\\bThread\\s*\\.\\s*(ofVirtual|ofPlatform|startVirtualThread)\\b", "Thread.ofVirtual/ofPlatform/startVirtualThread are JDK 19+; use a Thread or an executor"},
+        new String[] {"\\.isVirtual\\s*\\(\\s*\\)", "Thread.isVirtual() is JDK 19"},
+        new String[] {"\\bExecutors\\s*\\.\\s*(newVirtualThreadPerTaskExecutor|newThreadPerTaskExecutor)\\b", "Executors.newVirtualThreadPerTaskExecutor/newThreadPerTaskExecutor are JDK 19+"},
+        new String[] {"\\b(Strict)?Math\\s*\\.\\s*clamp\\s*\\(", "Math.clamp is JDK 21; use coerceIn or min/max"},
+        new String[] {"\\bMath\\s*\\.\\s*(unsignedMultiplyHigh|ceilDiv|ceilMod|ceilDivExact|ceilModExact)\\b", "this Math method is JDK 18+ (ceilDiv/ceilMod/unsignedMultiplyHigh); write the arithmetic out"},
+        new String[] {"\\bStringBuilder\\s*\\([^)]*\\)\\s*\\.repeat\\s*\\(|\\b(sb|builder|stringBuilder|out)\\s*\\.repeat\\s*\\(", "StringBuilder.repeat is JDK 21; use append(x.repeat(n))"},
+        new String[] {"\\.splitWithDelimiters\\s*\\(", "String.splitWithDelimiters is JDK 21"},
+        new String[] {"\\bCharacter\\s*\\.\\s*(isEmoji\\w*|isExtendedPictographic)\\b", "Character.isEmoji* is JDK 21"},
+        new String[] {"\\.indexOf\\s*\\(\\s*[^,()]+,\\s*[^,()]+,\\s*[^,()]+\\)(?=\\s*(\\)|[<>=!]|\\n))", "String/StringBuilder.indexOf(x, from, to) is JDK 21"},
+        new String[] {"\\bObjects\\s*\\.\\s*toIdentityString\\b", "Objects.toIdentityString is JDK 19"},
+        new String[] {"\\bThread\\s*\\.\\s*sleep\\s*\\(\\s*java\\.time\\.Duration|\\.join\\s*\\(\\s*java\\.time\\.Duration", "Thread.sleep(Duration)/join(Duration) are JDK 19+"},
+        new String[] {"\\.getFirst\\s*\\(\\s*\\)|\\.getLast\\s*\\(\\s*\\)", "getFirst()/getLast() on a List is JDK 21 (SequencedCollection); use first()/last()"});
+
+    static final List<java.util.regex.Pattern> JDK17_CALL_PATTERNS = JDK17_CALLS.stream()
+        .map(c -> java.util.regex.Pattern.compile(c[0])).toList();
+    static final List<String> JDK17_CALL_WHY = JDK17_CALLS.stream().map(c -> c[1]).toList();
+
+    /** `recv.removeFirst()` and the other JDK 21 SequencedCollection members; group 1 is the receiver's last name. */
+    static final java.util.regex.Pattern JDK17_SEQUENCED = java.util.regex.Pattern.compile(
+        "\\b([A-Za-z_]\\w*)\\s*\\??\\.\\s*(removeFirst|removeLast|addFirst|addLast|reversed)\\s*\\(");
+
+    /** Whether every declaration of [name] in the file is a List (a name also declared as a Deque or Kotlin ArrayDeque elsewhere in the file is left alone). */
+    static boolean declaredAsList(String stripped, String name) {
+        String n = java.util.regex.Pattern.quote(name);
+        int declared = 0;
+        Matcher any = java.util.regex.Pattern.compile("\\b(val|var)\\s+" + n + "\\b|[(,]\\s*" + n + "\\s*:").matcher(stripped);
+        while (any.find()) declared++;
+        int lists = 0;
+        Matcher list = java.util.regex.Pattern.compile("\\b(val|var)\\s+" + n + "\\b\\s*(:\\s*(Mutable)?List\\s*<|=\\s*(mutableListOf|arrayListOf|ArrayList|listOf|buildList|mutableList)\\b)|[(,]\\s*(val\\s+|var\\s+)?" + n + "\\s*:\\s*(Mutable)?List\\s*<").matcher(stripped);
+        while (list.find()) lists++;
+        return declared > 0 && lists == declared;
+    }
+
+    static boolean inJdk17Scope(String path) {
+        if (!(path.endsWith(".kt") || path.endsWith(".java")) || path.contains("/build/") || path.startsWith(".")) return false;
+        String[] parts = path.split("/");
+        for (int i = 0; i + 1 < parts.length; i++) {
+            if (!parts[i].equals("src")) continue;
+            String set = parts[i + 1];
+            if (set.startsWith("jvm21") || set.startsWith("java21")) return false;
+            for (String off : new String[] {"js", "wasm", "web", "nonJvm", "native", "apple", "linux", "macos", "ios", "tvos", "watchos", "mingw", "posix", "nonAndroid"}) {
+                if (set.startsWith(off)) return false;
+            }
+            return true;
+        }
+        return false;
+    }
+
+    static List<Finding> ruleJdk17(String path, String source) {
+        List<Finding> out = new ArrayList<>();
+        if (!inJdk17Scope(path)) return out;
+        String s = strip(source);
+        for (int p = 0; p < JDK17_CALL_PATTERNS.size(); p++) {
+            Matcher m = JDK17_CALL_PATTERNS.get(p).matcher(s);
+            while (m.find()) {
+                // A call on a type this file defines itself (`dispatcher.threadId()` on its own class) is not the JDK's: its declaration is `fun threadId`.
+                if (m.group().startsWith(".threadId") && s.contains("fun threadId")) continue;
+                out.add(new Finding(path, lineOf(s, m.start()), "JDK17", m.group().trim() + ": " + JDK17_CALL_WHY.get(p)));
+            }
+        }
+        Matcher m = JDK17_SEQUENCED.matcher(s);
+        while (m.find()) {
+            if (declaredAsList(s, m.group(1))) {
+                out.add(new Finding(path, lineOf(s, m.start()), "JDK17", m.group().trim() + " on the List `" + m.group(1)
+                    + "`: a SequencedCollection member, JDK 21; the compiler binds it over Kotlin's extension, so it throws NoSuchMethodError on 17. Use first()/last()/removeAt/add(0, x)/asReversed()"));
+            }
+        }
+        return out;
+    }
+
+    static int selfTestJdk17() {
+        int failures = 0;
+        String t = "tcp/src/jvmTest/kotlin/A.kt";
+        Map<String, String> planted = new LinkedHashMap<>();
+        planted.put("val id = Thread.currentThread().threadId()", t);
+        planted.put("Thread.ofVirtual().start { }", "tcp/src/commonJvmTest/kotlin/A.kt");
+        planted.put("val t = Thread . ofPlatform().unstarted(r)", t);
+        planted.put("Executors.newVirtualThreadPerTaskExecutor().use { }", "io/src/commonJvmMain/kotlin/A.kt");
+        planted.put("val v = Math.clamp(x, 0L, 9)", "udp/src/commonTest/kotlin/A.kt");
+        planted.put("sb.repeat(\"ab\", 3)", t);
+        planted.put("val c = Thread.currentThread().isVirtual()", t);
+        planted.put("val xs = mutableListOf(1)\\nxs.removeFirst()", t);
+        planted.put("fun f(items: List<Int>) = items.reversed()", t);
+        planted.put("val q: MutableList<Int> = ArrayList()\\nq.addLast(1)", "quic-quiche/src/coreTest/kotlin/A.kt");
+        planted.put("val a = list.getFirst()", t);
+        for (var e : planted.entrySet()) {
+            String text = e.getKey().replace("\\n", "\n");
+            if (ruleJdk17(e.getValue(), text + "\n").isEmpty()) {
+                System.err.println("SELFTEST: a planted JDK17 case was not caught: " + e.getValue() + "\n" + text);
+                failures++;
+            }
+        }
+        Map<String, String> clean = new LinkedHashMap<>();
+        clean.put("val id = Thread.currentThread().id", t);
+        clean.put("val id = Thread.currentThread().threadId()", "tcp-natives/src/jvm21Main/kotlin/A.kt");
+        clean.put("val id = Thread.currentThread().threadId()", "tcp/src/jvm21Test/kotlin/A.kt");
+        clean.put("val id = Thread.currentThread().threadId()", "tcp/src/jsMain/kotlin/A.kt");
+        clean.put("// Thread.threadId() is JDK 19\\nval s = \"Math.clamp(x)\"", t);
+        clean.put("val q = ArrayDeque<Int>()\\nq.removeFirst()\\nq.addLast(1)", t);
+        clean.put("val q: java.util.ArrayDeque<Int> = ArrayDeque()\\nq.removeLast()", t);
+        clean.put("for (i in xs.indices.reversed()) {}", t);
+        clean.put("val xs = listOf(1)\\nval r = xs.asReversed()", t);
+        clean.put("val s = \"ab\".repeat(3)", t);
+        clean.put("val n = x.coerceIn(0, 9)", t);
+        clean.put("class A { val reads = ArrayDeque<Int>() ; fun f() = reads.removeFirst() }\nclass B { val reads = ArrayList<Int>() }", t);
+        for (var e : clean.entrySet()) {
+            String text = e.getKey().replace("\\n", "\n");
+            List<Finding> found = ruleJdk17(e.getValue(), text + "\n");
+            if (!found.isEmpty()) {
+                System.err.println("SELFTEST: a clean JDK17 case was flagged: " + found);
+                failures++;
+            }
+        }
+        if (failures == 0) System.out.println("  rule JDK17: planted " + planted.size() + "/" + planted.size() + ", clean " + clean.size() + "/" + clean.size());
+        return failures;
+    }
+
+    static List<Finding> jdk17Findings(Path root) throws IOException {
+        List<Finding> hits = new ArrayList<>();
+        int scanned = 0;
+        try (Stream<Path> modules = Stream.concat(Stream.of(root), Files.list(root).filter(Files::isDirectory).sorted())) {
+            for (Path module : modules.toList()) {
+                if (module.getFileName() != null && module.getFileName().toString().startsWith(".") && !module.equals(root)) continue;
+                Path src = module.resolve("src");
+                if (!Files.isDirectory(src)) continue;
+                try (Stream<Path> walk = Files.walk(src)) {
+                    for (Path file : walk.filter(Files::isRegularFile).sorted().toList()) {
+                        String path = root.relativize(file).toString().replace('\\', '/');
+                        if (!inJdk17Scope(path)) continue;
+                        scanned++;
+                        hits.addAll(ruleJdk17(path, Files.readString(file)));
+                    }
+                }
+            }
+        }
+        if (scanned == 0) {
+            System.err.println("rule JDK17 found no JVM-side source under " + root + "; refusing to pass an empty scan");
+            System.exit(1);
+        }
+        System.out.println("  rule JDK17: " + scanned + " sources the 17 base compiles, " + hits.size() + " violations");
         return hits;
     }
 }

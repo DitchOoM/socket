@@ -98,11 +98,12 @@ class KeptBytesClosed
  * injected factory (the one the transport was given), which closing the [KeptBytes] gives back. [KeptBytes.contiguous] joins them
  * in one buffer when one is needed, one copy more.
  *
- * Why a flow-controlled link (HTTP/3 now, HTTP/2 later) copies once per piece: its pieces are the transport's own receive memory,
- * and the peer's send credit is paid back only when that memory is released (RFC 9000 section 4.1 for a QUIC stream, RFC 9113
- * section 5.2 for an HTTP/2 one). Holding the pieces would hold the credit, and a body larger than the window would stall for
- * good: the peer may not send past what has been credited, and nothing is credited while we hold everything. The copy is what
- * lets the credit flow back as each piece is read.
+ * A flow-controlled link whose pieces are the transport's own receive memory (HTTP/3's QUIC stream) copies once per piece: the
+ * peer's send credit is paid back when that memory is released (RFC 9000 section 4.1), so holding the pieces would hold the
+ * credit, and a body larger than the window would stall for good. The copy is what lets the credit flow back as each piece is read.
+ * An HTTP/2 stream (RFC 9113 section 5.2) does not copy: keeping a piece pays its credit at once (`CreditedRun`) and pins its memory
+ * until you close the [KeptBytes], so the peer's window reopens while the body is held, and the held memory is bounded by [limit]
+ * and by the connection's held-bytes limit (`Limits.maxHeldBytes`).
  *
  * ```
  * response.body.retainAll(1.MiB).orReturn { why -> return why }.use { kept -> library.parse(kept.contiguous()) }
@@ -111,7 +112,7 @@ class KeptBytesClosed
  * [limit] bounds what is held, and growth stops there: the piece that would take the total past it (or past [Int.MAX_VALUE], which
  * the kept bytes' size cannot pass) fails the read with [End.Overrun] on [Limit.MessageBytes] before it is held, and what was held
  * is released. The rest of the body stays unread, for the caller to close or cancel. Holding the pieces never stalls the link: the
- * peer is credited as each piece is read, not when it is released.
+ * peer is credited as each piece is read (HTTP/3) or kept (HTTP/2), not when it is released.
  *
  * The failure is the [End] the link ended with when it did not end as [End.PeerFinished]; a body the peer got wrong throws as
  * its reads do, with what was held released first.

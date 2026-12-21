@@ -86,7 +86,7 @@ suspend fun ConnectionScope.bindHttp3(
     replaySafety: Http3ReplaySafety = Http3ReplaySafety.SafeMethods,
     webTransport: WebTransportUse = WebTransportUse.Off,
     onWebTransport: suspend (WebTransportOffer) -> Unit = {},
-    onRequest: suspend Http3ServerExchange.() -> Unit,
+    onRequest: suspend Http3ServerExchange.() -> Responded,
 ): Outcome<Http3Server> =
     bindQuic(engine, at, H3, tls, quicOptions.forHttp3Server(webTransport.transport()), config = config)
         .fold({ listener ->
@@ -108,7 +108,7 @@ suspend fun ConnectionScope.bindHttp3(
     replaySafety: Http3ReplaySafety = Http3ReplaySafety.SafeMethods,
     webTransport: WebTransportUse = WebTransportUse.Off,
     onWebTransport: suspend (WebTransportOffer) -> Unit = {},
-    onRequest: suspend Http3ServerExchange.() -> Unit,
+    onRequest: suspend Http3ServerExchange.() -> Responded,
 ): Outcome<Http3Server> =
     certificate.withPemFiles { tls ->
         bindHttp3(engine, tls, at, quicOptions, config, qpackCapacity, replaySafety, webTransport, onWebTransport, onRequest)
@@ -125,7 +125,7 @@ suspend fun <R> ConnectionScope.bindHttp3(
     replaySafety: Http3ReplaySafety = Http3ReplaySafety.SafeMethods,
     webTransport: WebTransportUse = WebTransportUse.Off,
     onWebTransport: suspend (WebTransportOffer) -> Unit = {},
-    onRequest: suspend Http3ServerExchange.() -> Unit,
+    onRequest: suspend Http3ServerExchange.() -> Responded,
     block: @IoDsl suspend Http3Server.() -> R,
 ): Outcome<R> =
     bindHttp3(
@@ -165,7 +165,7 @@ suspend fun <R> ConnectionScope.bindHttp3(
     replaySafety: Http3ReplaySafety = Http3ReplaySafety.SafeMethods,
     webTransport: WebTransportUse = WebTransportUse.Off,
     onWebTransport: suspend (WebTransportOffer) -> Unit = {},
-    onRequest: suspend Http3ServerExchange.() -> Unit,
+    onRequest: suspend Http3ServerExchange.() -> Responded,
     block: @IoDsl suspend Http3Server.() -> R,
 ): Outcome<R> =
     // Bound inside the key's files, run outside them: the private key touches disk only while the server binds.
@@ -183,7 +183,7 @@ suspend fun <R> bindHttp3(
     replaySafety: Http3ReplaySafety = Http3ReplaySafety.SafeMethods,
     webTransport: WebTransportUse = WebTransportUse.Off,
     onWebTransport: suspend (WebTransportOffer) -> Unit = {},
-    onRequest: suspend Http3ServerExchange.() -> Unit,
+    onRequest: suspend Http3ServerExchange.() -> Responded,
     block: @IoDsl suspend Http3Server.() -> R,
 ): Outcome<R> =
     connectionScope(config) {
@@ -201,7 +201,7 @@ suspend fun <R> bindHttp3(
     replaySafety: Http3ReplaySafety = Http3ReplaySafety.SafeMethods,
     webTransport: WebTransportUse = WebTransportUse.Off,
     onWebTransport: suspend (WebTransportOffer) -> Unit = {},
-    onRequest: suspend Http3ServerExchange.() -> Unit,
+    onRequest: suspend Http3ServerExchange.() -> Responded,
     block: @IoDsl suspend Http3Server.() -> R,
 ): Outcome<R> =
     connectionScope(config) {
@@ -230,7 +230,7 @@ private fun serving(
     qpackCapacity: ByteCount,
     replaySafety: Http3ReplaySafety,
     webTransport: Http3WebTransport,
-    onRequest: suspend Http3ServerExchange.() -> Unit,
+    onRequest: suspend Http3ServerExchange.() -> Responded,
 ): Http3Server {
     val live = LiveHttp3Connections()
     CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineName("h3-server")).launch {
@@ -314,7 +314,7 @@ suspend fun QuicConnection.serveHttp3(
     replaySafety: Http3ReplaySafety = Http3ReplaySafety.SafeMethods,
     webTransport: WebTransportUse = WebTransportUse.Off,
     onWebTransport: suspend (WebTransportOffer) -> Unit = {},
-    onRequest: suspend Http3ServerExchange.() -> Unit,
+    onRequest: suspend Http3ServerExchange.() -> Responded,
 ): QuicConnectionEnd =
     serveHttp3(
         QuicLink(this, connectionOptions),
@@ -344,7 +344,7 @@ internal suspend fun serveHttp3(
     replaySafety: Http3ReplaySafety,
     webTransport: Http3WebTransport = Http3WebTransport.Off,
     live: LiveHttp3Connections? = null,
-    onRequest: suspend Http3ServerExchange.() -> Unit,
+    onRequest: suspend Http3ServerExchange.() -> Responded,
 ): QuicConnectionEnd =
     try {
         coroutineScope {

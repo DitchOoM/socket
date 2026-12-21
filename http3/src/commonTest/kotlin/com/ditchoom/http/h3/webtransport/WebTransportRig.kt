@@ -5,6 +5,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.http.Status
 import com.ditchoom.http.h3.ConnectStreamPeer
 import com.ditchoom.http.h3.FakeDatagrams
 import com.ditchoom.http.h3.FakeQuicConnection
@@ -20,6 +21,7 @@ import com.ditchoom.http.h3.StalledStream
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.server.Http3ServerConnection
 import com.ditchoom.http.h3.server.Http3ServerExchange
+import com.ditchoom.http.h3.server.Responded
 import com.ditchoom.http.h3.varint
 import com.ditchoom.io.Lent
 import com.ditchoom.leakkit.leaked
@@ -108,7 +110,7 @@ internal class WebTransportRig(
 internal fun TestScope.serverRig(
     config: TransportConfig = TransportConfig.Default.leaked(),
     holds: WebTransportStreamHolds = WebTransportStreamHolds.Default,
-    onRequest: suspend Http3ServerExchange.() -> Unit = { response.send(200) },
+    onRequest: suspend Http3ServerExchange.() -> Responded = { response.send(Status(200)) },
     bidi: List<QuicStream> = emptyList(),
     limit: WebTransportSessionLimit = WebTransportSessionLimit.WithoutFlowControl,
 ): WebTransportRig {
@@ -135,7 +137,7 @@ internal suspend fun TestScope.clientRig(
     val link = QuicLink(connection, config)
     val sessions = WebTransportSessions(WebTransportSessionLimit.WithoutFlowControl, link)
     val routing = WebTransportRouting.On(WebTransportEndpoint(sessions, holds, config))
-    val client = Http3Connection.bootstrap(this, link, config, -1, routing)
+    val client = Http3Connection.bootstrap(this, link, config, routing)
     return WebTransportRig(connection, peerStreams, sessions, holds, link.pool) to client
 }
 

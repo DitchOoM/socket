@@ -2341,6 +2341,7 @@ final class com.ditchoom.io.pipe/PieceQueue { // com.ditchoom.io.pipe/PieceQueue
 final class com.ditchoom.io.pipe/PieceSource : com.ditchoom.io.chunk/ChunkReads { // com.ditchoom.io.pipe/PieceSource|null[0]
     constructor <init>(com.ditchoom.io.pipe/PieceInbox) // com.ditchoom.io.pipe/PieceSource.<init>|<init>(com.ditchoom.io.pipe.PieceInbox){}[0]
 
+    final fun endRead(): com.ditchoom.io.pipe/PieceInbox.Peer // com.ditchoom.io.pipe/PieceSource.endRead|endRead(){}[0]
     final fun giveBack(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.io.pipe/PieceSource.giveBack|giveBack(com.ditchoom.buffer.ReadBuffer){}[0]
     final fun handOver(com.ditchoom.buffer/ReadBuffer): com.ditchoom.buffer.pool/ByteSegments? // com.ditchoom.io.pipe/PieceSource.handOver|handOver(com.ditchoom.buffer.ReadBuffer){}[0]
     final fun now(): kotlin/Any // com.ditchoom.io.pipe/PieceSource.now|now(){}[0]
@@ -2365,6 +2366,7 @@ final class com.ditchoom.io.pipe/TunnelPipe { // com.ditchoom.io.pipe/TunnelPipe
         final fun <get-sends>(): com.ditchoom.io/ScopedSends // com.ditchoom.io.pipe/TunnelPipe.sends.<get-sends>|<get-sends>(){}[0]
 
     final fun deliver(com.ditchoom.buffer.pool/ByteSegments) // com.ditchoom.io.pipe/TunnelPipe.deliver|deliver(com.ditchoom.buffer.pool.ByteSegments){}[0]
+    final fun endRead(): com.ditchoom.io.pipe/PieceInbox.Peer // com.ditchoom.io.pipe/TunnelPipe.endRead|endRead(){}[0]
     final fun endWith(com.ditchoom.io.pipe/StreamEnder) // com.ditchoom.io.pipe/TunnelPipe.endWith|endWith(com.ditchoom.io.pipe.StreamEnder){}[0]
     final fun endWrites(com.ditchoom.outcome/End) // com.ditchoom.io.pipe/TunnelPipe.endWrites|endWrites(com.ditchoom.outcome.End){}[0]
     final fun leave() // com.ditchoom.io.pipe/TunnelPipe.leave|leave(){}[0]

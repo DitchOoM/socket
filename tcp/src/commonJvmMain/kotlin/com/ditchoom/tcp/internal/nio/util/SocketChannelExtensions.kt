@@ -1,6 +1,8 @@
 package com.ditchoom.tcp.internal.nio.util
 
+import com.ditchoom.tcp.WhileDialing
 import com.ditchoom.tcp.wrapJvmException
+import com.ditchoom.transport.SocketOperation
 import java.net.SocketAddress
 import java.nio.channels.SocketChannel
 import kotlin.coroutines.resume
@@ -18,7 +20,7 @@ internal suspend fun openSocketChannel(remote: SocketAddress? = null) =
                 },
             )
         } catch (e: Throwable) {
-            it.resumeWithException(wrapJvmException(e))
+            it.resumeWithException(wrapJvmException(e, WhileDialing.Not(SocketOperation.Open)))
         }
     }
 

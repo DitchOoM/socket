@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.http.Status
 import com.ditchoom.testkit.evidence.PerfEvidence
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testkit.jit.settledRounds
@@ -33,13 +34,13 @@ class Http3WriteAllocationTest {
         val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
         val perChunk =
             recordedBlocking {
-                response.sendHeaders(200)
+                response.sendHeaders(Status(200))
                 repeat(WARM_UP) { response.writeBody(chunk) }
                 // The least of rounds run on settled code: a one-off charge (a JIT compile request) lands in one round, not all.
                 settledRounds(ROUNDS) {
-                    val before = threads.getThreadAllocatedBytes(Thread.currentThread().threadId())
+                    val before = threads.getThreadAllocatedBytes(Thread.currentThread().id)
                     repeat(MEASURED) { response.writeBody(chunk) }
-                    (threads.getThreadAllocatedBytes(Thread.currentThread().threadId()) - before).toDouble() / MEASURED
+                    (threads.getThreadAllocatedBytes(Thread.currentThread().id) - before).toDouble() / MEASURED
                 }.min()
             }
         println("[http3 send allocation, $through] %.1f bytes per %d-byte DATA chunk".format(perChunk, PAYLOAD))

@@ -10,11 +10,10 @@ plugins {
     id("com.ditchoom.conventions")
 }
 
-layer(LayerGroup.Protocols) {
-    // the HTTP message types, and the two wires a tunnel is opened over; api
-    mayUse(":http-core")
-    mayUse(":http1")
-    mayUse(":http2")
+// A tunnel is opened on the HTTP/2 client connection of :http (requests and tunnels share one connection), and :http is a client
+// an application uses directly, so this module is one too.
+layer(LayerGroup.ClientsAndAdapters) {
+    mayUse(":http")
 }
 
 // :http-tunnel (com.ditchoom:http-tunnel, package com.ditchoom.http.tunnel): the byte tunnel HTTP opens, one interface over
@@ -98,6 +97,7 @@ kotlin {
             languageSettings.optIn("com.ditchoom.io.ExperimentalIoApi")
         }
         commonMain.dependencies {
+            api(project(":http"))
             api(project(":http-core"))
             api(project(":http1"))
             api(project(":http2"))

@@ -204,7 +204,7 @@ from it when you read it. To handle one, read the fact; do not parse the text. A
 | `SocketClosedException.ConnectionReset`, `BrokenPipe` | `ConnectionReset("reset by peer")` | `ConnectionReset(platform = PlatformDetail.of(text))`; the default is `PlatformDetail.None` |
 | `SocketConnectionException` (`Refused`, `NetworkUnreachable`, `HostUnreachable`, `Other`) | `Other("text")` | `Other(...)` with `platform: PlatformDetail`; the text is `platform`, the reason is the subclass |
 | `SocketTimeoutException` | `SocketTimeoutException("text", localStall)` | `SocketTimeoutException(TimeoutContext.Platform(PlatformDetail.of("text")), localStall)`; read `context` |
-| `SocketIOException` | `SocketIOException("text")` | `SocketIOException(IoFault.Platform(PlatformDetail.of("text")))`; the other faults are `ConnectCancelled`, `SendAllocationFailed`, `NoEphemeralPort`, `BufferNotAddressable`, `PortUnavailable`, `InvalidAddress`, `ConnectionNotCreated`, `ListenerNotConfigured` and `StreamFailed` |
+| `SocketIOException` | `SocketIOException("text")` | `SocketIOException(IoFault.Unmapped(site, code, PlatformDetail.of("text")))`; the other faults are `ConnectCancelled`, `SendAllocationFailed`, `NoEphemeralPort`, `BufferNotAddressable`, `PortUnavailable`, `InvalidAddress`, `ConnectionNotCreated`, `ListenerNotConfigured` and `StreamFailed` |
 | `SocketResourceException` | `SocketResourceException(reason, "text")` | `SocketResourceException(reason, PlatformDetail.of("text"))` |
 | `SSLHandshakeFailedException`, `SSLProtocolException` | `...("text")` | `...(TlsFault.Platform(PlatformDetail.of("text")))`; read `fault` (`IoFailed`, `HandshakeTimedOut`, `SetupFailed`, `TrustStoreNotLoaded`, ...) |
 
@@ -212,6 +212,7 @@ from it when you read it. To handle one, read the fact; do not parse the text. A
 |---|---|---|
 | `ECONNABORTED` at a connect (Linux, Android, JVM, Node; not Windows) | `Closed.ConnectionReset` | `Connect.LinkLost(dialed, LossKind.DestroyedByOs)` |
 | Apple defunct socket (`EBADF`) at a connect | `IoFault.Platform` | `Connect.LinkLost(dialed, LossKind.DestroyedByOs)` |
+| `LinkLost` and `Connect.LinkLost` `cause` | `Network` for every kind | derived from the kind: `DestroyedByOs` is `Local`, every other kind `Network` (a `when` on `cause` sees `Local` for an OS-destroyed socket) |
 | `NetworkAccess.RemotePolicy`, `NetworkAccess.InterfaceRestricted` | added and removed inside alpha10 (nothing produced them): not in alpha09 | do not exist; `AccessDenied.cause` is always `Cause.Local`, and a `when` over `NetworkAccess` has no arm for either |
 
 ```kotlin skip="alpha09 API: the code this page replaces"
@@ -241,6 +242,45 @@ replaces `OptionFailed("setTimeToLive(8)", "text")`; `ChannelClosed(operation)` 
 
 Every removed name has a row in [`5.0-reorg.tsv`](https://github.com/DitchOoM/socket/blob/main/docs/migration/5.0-reorg.tsv), which
 `scripts/reorg/migrate-consumer.py` reads.
+
+### Catch-all failure leaves are gone
+
+`IoFault.Platform` and `Timeout.Platform` no longer exist. Every code that produced them maps to a leaf the platform's error table names,
+or to `IoFault.Unmapped(site, code, platform)` with the code kept raw (`Cause.Unknown`, `NotAsIs`). Windows messages that are not in the JDK's
+fixed table are `Unmapped` too. The error-map rows are in the [error handling guide](../core-concepts/error-handling.md).
+
+| Failure | alpha09 / earlier alpha10 | alpha10 |
+|---|---|---|
+| A connect the system's TCP gave up on (`ETIMEDOUT`, `ConnectException` "timed out", Node `ETIMEDOUT`, Apple 60) | `Timeout.Platform` | `Connect.OsTimedOut(dialed)` (`NeverOpened`, `Network`, `Transient`); `Timeout.Connect` stays the deadline you set |
+| `EADDRNOTAVAIL` at a connect | `IoFault.Platform` | `Connect.NoLocalPort(dialed)` (`NeverOpened`, `Local`, `Transient`) |
+| `EADDRINUSE` at a bind or listen | `IoFault.Platform` (message only) | `Listen.AddressInUse(port)` (`NeverOpened`, `Local`, `Transient`) |
+| `EADDRNOTAVAIL` at a bind | `IoFault.Platform` | `Listen.AddressNotLocal` (`NeverOpened`, `Local`, `OnNetworkChange`) |
+| `EACCES` at a bind | `IoFault.Platform` | `Listen.PermissionDenied(port)` (`NeverOpened`, `Local`, `NotAsIs`) |
+| A call the library made wrongly (a recv before the connect finished, `ENOTCONN` on a read, write or shutdown, `EINVAL` on an option, Node `EBADF`...) | `IoFault.Platform` or `Timeout.Platform` (`EAGAIN`, `ETIME`) | `IoFault.CallRejected(operation, code)` (by site, `Defect`, `NotAsIs`) |
+| Any other code or exception no row names | `IoFault.Platform(detail)` | `IoFault.Unmapped(site, code, platform)` (by site, `Unknown`, `NotAsIs`) |
+| `ETIMEDOUT` on a read or write (the system's TCP gave up) | `Timeout.Platform` | `Closed.LinkLost(LossKind.PeerUnanswered)` (unchanged from the earlier alpha10 row above) |
+| JVM `SocketTimeoutException` (only the `java.net` adaptors throw it) | `Timeout.Platform` | `IoFault.Unmapped(site, PlatformCode.Jdk("java.net.SocketTimeoutException"))` |
+| A full descriptor table on a Linux JVM in a non-English locale | `IoFault.Platform` (the English phrase was not found) | `Resource.DescriptorsExhausted` / `Connect.DescriptorsExhausted`, read by errno |
+| `SocketOperation` | `Connect`, `Accept`, `Read`, `Write` | also `Listen`, `Shutdown`, `Open` |
+| `Cause` | `Peer`, `Network`, `Trust`, `Time`, `Caller`, `Local`, `Defect` | also `Unknown` (only an `Unmapped` code has it) |
+
+```kotlin skip="alpha09 API: the code this page replaces"
+// alpha09
+when (failure) {
+    is IoFault.Platform -> log(failure.detail)
+    is TransportFailure.Timeout.Platform -> retryLater()
+}
+```
+
+```kotlin skip="needs the transport module, which the docs samples do not build against"
+// alpha10
+when (failure) {
+    is IoFault.Unmapped -> report(failure.site, failure.code) // the code names the row to add
+    is TransportFailure.Connect.OsTimedOut -> retryLater()
+    is TransportFailure.Listen.AddressInUse -> pickAnotherPort(failure.port)
+    else -> Unit
+}
+```
 
 ## One failure tree, with facts
 
@@ -291,7 +331,7 @@ val whole = body.retainAll(1.MiB).orReturn { return Outcome.failed(it) }.use { i
 whole.freeIfNeeded()
 ```
 
-`retainAll` holds each piece with `Lent.retain()`: a link that can let its buffers go (a socket, a file, an in-memory stream) lends the very buffers the bytes arrived in, so nothing is copied. An HTTP/3 body's bytes are its QUIC stream's own, reused for the next piece, so each piece is copied once as it arrives; `contiguous()` is then one more. `contiguous()` always copies, even for one piece: a piece's memory belongs to the link it came from. The limit still stops growth: the piece that would pass it fails the read with `End.Overrun` (`Limit.MessageBytes`) before it is held, and what was held is released. A use of `KeptBytes` after `close()` throws `KeptBytesClosed`.
+`retainAll` holds each piece with `Lent.retain()`: a link that can let its buffers go (a socket, a file, an in-memory stream) lends the very buffers the bytes arrived in, so nothing is copied. An HTTP/3 body's bytes are its QUIC stream's own, reused for the next piece, so each piece is copied once as it arrives; `contiguous()` is then one more. An HTTP/2 body is not copied (see "HTTP/2 kept bodies" below). `contiguous()` always copies, even for one piece: a piece's memory belongs to the link it came from. The limit still stops growth: the piece that would pass it fails the read with `End.Overrun` (`Limit.MessageBytes`) before it is held, and what was held is released. A use of `KeptBytes` after `close()` throws `KeptBytesClosed`.
 
 ## Message limits have no "unbounded"
 
@@ -327,9 +367,112 @@ val options =
     }
 ```
 
+## HTTP/3 on the shared HTTP shapes
+
+HTTP/3's requests, responses and server handlers use the types HTTP/1.1 and HTTP/2 use (`Method`, `Authority`, `RequestTarget`, `Scheme`,
+`Status`, `Fields`, and the sealed `Trailers`), and a server handler can no longer leave a request unanswered. `QpackHeaderField` is
+the QPACK codec's own type now (`@InternalHttpApi`): nothing public takes or returns one.
+
+| alpha09 | alpha10 |
+|---|---|
+| `Http3Request("GET", "example.com", "/")` | `Http3Request(Method.Get, Authority("example.com"), RequestTarget.Root)` |
+| `Http3Request(..., body = buffer)`; `request.copy(...)` | `Http3Request(..., body = RequestBody.Bytes(buffer))`; `RequestBody.None` is the default. `Http3Request` is a value: no `copy`, no `componentN` |
+| `@OptIn(ExperimentalSansIoApi::class)` to build a request with `Fields` | not needed: `Fields`, `FieldsWriter`, `FieldName` and `FieldIndexOutOfRange` are stable |
+| a second `response.send(...)`, `finish()` or `reset(code)` threw `IllegalStateException` | writes nothing and returns `Responded.AlreadyAnswered(first)`, holding the answer the first call gave |
+| `Http3Request(..., headers = listOf(QpackHeaderField("a", "b")))` | `Http3Request(..., headers = fields)`, `fields` a `FieldList` you built (`fields.add(FieldName("a"), "b")`) |
+| `connection.request(method = "POST", authority = a, path = p) { }` | `connection.request(method = Method.Post, authority = Authority(a), path = RequestTarget(p)) { }` |
+| `response.status` (an `Int`) | `response.status` (a `Status`); `response.status.code` is the number |
+| `response.headers` (`List<QpackHeaderField>`) | `response.headers` (`Fields`, valid until `close()`); `headers.nameIs(i, FieldName("x"))`, `headers.valueText(i)` |
+| `response.trailers` (nullable list) | `response.trailers()`: `Trailers.NotReached` until the body ended, then `None` or `Received(fields)` |
+| `request.method`, `.path`, `.authority`, `.scheme` (`String`) | `Method`, `RequestTarget`, `Authority`, `Scheme`; `request.path.text` is the text |
+| `request.headers`, `request.trailers` | `Fields`, `request.trailers()` as on a response |
+| `onRequest: suspend Http3ServerExchange.() -> Unit` | `onRequest: suspend Http3ServerExchange.() -> Responded` (also `Http3RequestHandler`) |
+| `response.send(200, headers, body)` | `response.send(Status.Ok, fields, body)`; a head only is `response.send(Status.NoContent, fields)` |
+| `response.sendHeaders(200, headers)` | `response.sendHeaders(Status.Ok, fields)` |
+| `response.sendTrailers(list)`, then the framework's FIN | `response.finish(trailers)`: ends the response and returns the `Responded` |
+| a handler that answers nothing is answered `500` | does not compile: return what `send`, `finish` or `reset(code)` returned |
+| `WebTransportRequest(headers = list)`, `WebTransportAnswer(headers = list)`, `offer.headers` | `Fields` |
+| `offer.reject(403)`, `WebTransportConnectFailure.Rejected(status: Int, headers)` | `offer.reject(Status.Forbidden)`, `Rejected(status: Status, headers: Fields)` |
+
+`Responded` is sealed: `Sent(bytes)` (the whole answer and its FIN went to QUIC), `Reset(code)`, `NotSent(why)` (the stream or connection
+ended before any of it left) and `SentNoAck(why, bytes)` (it ended with part sent). Its constructors are internal, so only a response
+call makes one. A QUIC stream or connection that ends under `send` or `finish` is a `NotSent` or `SentNoAck` with the cause in `why`, not an
+exception; a handler that throws still resets its stream with `H3_INTERNAL_ERROR`. A request whose method, path or authority is not a
+valid `Method`, `RequestTarget` or `Authority` is a malformed message (`H3_MESSAGE_ERROR`): it never reaches the handler.
+
+```kotlin skip="alpha09 API: the code this page replaces"
+// alpha09
+bindHttp3(Quiche, at = BindTo.Ephemeral, tls = tls, onRequest = {
+    if (request.path == "/hello") response.send(200, listOf(QpackHeaderField("content-type", "text/plain")), body)
+}) { awaitCancellation() }
+```
+
+```kotlin given="tls: QuicTlsConfig, body: ReadBuffer, contentType: Fields"
+import com.ditchoom.http.Status
+import com.ditchoom.http.h3.server.bindHttp3
+import com.ditchoom.sansio.Fields
+
+// alpha10: every path answers
+bindHttp3(Quiche, at = BindTo.Ephemeral, tls = tls, onRequest = {
+    if (request.path.text == "/hello") response.send(Status.Ok, contentType, body) else response.send(Status.NotFound)
+}) { awaitCancellation() }
+```
+
+## Server push removed
+
+HTTP/3 server push is gone, client and server, to match HTTP/2: browsers do not support it, so nothing sent a `MAX_PUSH_ID` we could use.
+The frames are still parsed so that a peer's push is refused as RFC 9114 says: a client never sends `MAX_PUSH_ID`, and a server's `PUSH_PROMISE`,
+push stream or `CANCEL_PUSH` ends the connection with `H3_ID_ERROR` (§7.2.5, §4.6, §7.2.3); a server accepts a client's `MAX_PUSH_ID` and ignores its value (it still refuses one that goes down, §7.2.7), and answers
+a `CANCEL_PUSH` or push `PRIORITY_UPDATE` with `H3_ID_ERROR`, since it promised no push.
+
+| alpha09 | alpha10 |
+|---|---|
+| `exchange.push(path = ..., respond = { ... })` | deleted: send the resource when the client asks for it, or have the page link it |
+| `connectHttp3(..., maxPushId = 8)` | the parameter is deleted; no `MAX_PUSH_ID` is sent |
+| `connection.pushes`, `Http3ServerPush`, `Http3PromisedRequest` | deleted |
+| `Http3Violation.PushIdExceedsMax`, `PushCancelledByClient`, `PushCancelledByServer`, `PushStreamError` | deleted; a push on a client is `Http3Violation.PushDisabled` (`H3_ID_ERROR`) |
+| `Http3Fault.CancelPushAboveAllowed` | deleted; a server's `CANCEL_PUSH` to a client is `Http3Fault.CancelPushNotGranted` |
+| `Http3Violation.MissingPseudoHeader(name, inPushPromise)` | `MissingPseudoHeader(name)` |
+| `Http3ServerExchange` constructor with a push function | `Http3ServerExchange(request, response)` (internal) |
+| the `pushThrew` hook of the server connection | deleted |
+
+## HTTP/2 client connections (new)
+
+`:http` has an HTTP/2 client: `connectHttp2` over any sans-io `Transport` that negotiated `h2`, then `send`, `open` and `exchange`. It uses the
+types of HTTP/1.1 and HTTP/3 (`Method`, `RequestTarget`, `Status`, `Fields`, `Trailers`), a stream is a plain `SendStream` and `ReceiveStream`
+that read and write the link's memory without a copy, and `reset(code)` ends both directions of the stream. Nothing here changes an existing
+call except what the table lists.
+
+| Was | Now |
+|---|---|
+| `H2StreamCode` in `com.ditchoom.http.tunnel` (a `StreamCode`) | `com.ditchoom.http.h2.H2StreamCode`, in `:http2`; a class holding `code: H2Code`, not a `StreamCode` |
+| a request with a connection-specific field | `Outcome` failure `FieldNotAllowed(name)`; so is a `:`-named or connection-specific trailer in `closeWrite(trailers)` |
+| a body longer or shorter than its `Content-Length` | `LengthMismatch(declared, sent)` |
+| (new) no free stream under the peer's `MAX_CONCURRENT_STREAMS` | the call waits up to `Http2Options.slotWait`, then `Busy(HttpBusy.Streams)` |
+| a stream refused (`REFUSED_STREAM`) or above the peer's GOAWAY | `NotProcessed(code)`: nothing ran, any method may be sent again |
+| (new) `FieldList.release()` | frees a head or trailers the caller took from `Http2Response`; `response.close()` does it for you |
+
+```kotlin given="owner: ConnectionScope, transport: Transport, origin: Origin, request: RequestHead"
+import com.ditchoom.http.h2.client.connectHttp2
+import com.ditchoom.http.RequestHead
+import com.ditchoom.sansio.Transport
+
+// alpha10: the response is read in place; its trailers are known once the body ended
+val connection = owner.connectHttp2(transport, origin)
+connection.fold({ open ->
+    open.send(request).fold({ call ->
+        call.response().fold({ response ->
+            println(response.head.status.code)
+            response.close()
+        }, { println("no response: $it") })
+    }, { println("not sent: $it") })
+}, { println("no connection: $it") })
+```
+
 ## Behaviour changes
 
 - A UDP send from the Android main thread now answers what the socket answered (`Dropped.Full`, `TooBig`, `Closed`, or the typed `DatagramSendException`) instead of `Sent` for a datagram queued for later. It costs the platform's 24-byte `StrictMode` policy snapshot per send.
+- Cancelling the scope of a QUIC connection block (a `serve { }` handler or a `connectQuic { }` block) no longer tells the peer the handler failed. Before, the connection closed at once with application error `handlerFailed` (0x2 by default). Now the plain-form streams still open are reset with the write-cut code, and the connection closes gracefully with NO_ERROR within the options' close linger. A block that throws still closes with `handlerFailed`. Code that caught `CancellationException` in a handler only to close with NO_ERROR can delete that.
 - HTTP/3 streams now follow RFC 9218 priority by default: urgency 3, delivered whole before the next stream starts (`Interleaving.WholeFirst`). Before, quiche's own default applied (urgency 127, incremental, so streams of equal priority shared the link). Code that never set a priority keeps compiling, but which of several concurrent responses finishes first can change. To get the old sharing back, open with `StreamPriority.Default.withInterleaving(Interleaving.Incremental)`.
 
 ## Stream priority (new)
@@ -351,3 +494,42 @@ RST_STREAM ends both directions of an HTTP/2 stream (RFC 9113 sections 5.1 and 6
 |---|---|
 | `(stream as ResettableSendStream<H2StreamCode>).reset(code)` | `(stream as H2PipeStream).reset(code)` |
 | after a reset, our reads went on until the peer answered | our reads end `End.WeReset(code)` and our writes fail `End.WeReset(code)` at once; the peer reads `End.PeerReset(code)` |
+
+## HTTP/2 tunnels on the connection
+
+An HTTP/2 tunnel is now a stream of an `Http2Connection` (`:http`): the same connection carries requests and tunnels, and `:http-tunnel` depends on `:http`
+(it moved from the Protocols layer group to ClientsAndAdapters). `Http2Tunnels(transport, scope, settings, policy)` still dials one connection at the first
+`open`; the connection is now an `Http2Connection` pumped where `scope` runs.
+
+| Was | Now |
+|---|---|
+| a tunnel had an HTTP/2 connection of its own; requests could not share it | `Http2Tunnels(connection, scope)` opens tunnels on a connection that also carries requests; `connection.tunnel(ExtendedConnect(...))` answers an `Http2Tunnel` |
+| a tunnel asked for when every stream was in use answered `TunnelRefusal.Busy` at once | it waits for a free stream, at most `Http2Options.slotWait` (30 seconds by default), then answers `TunnelRefusal.Busy` |
+| the server's refusal of an extended CONNECT (a non-2xx status), our send half open | the stream is reset with CANCEL when the refusal is released, so the server does not hold our open half |
+| `:http-tunnel` in the Protocols layer group, depending on `:http-core`, `:http1`, `:http2` | ClientsAndAdapters, and it also depends on `:http` (an `api` dependency) |
+| (new) `com.ditchoom.http.ExtendedConnectNotEnabled`, a new leaf of the sealed `HttpRejected` | the failure `Http2Connection.tunnel` answers when the server's SETTINGS did not enable extended CONNECT; nothing was sent. A `when` over every `HttpRejected` with no `else` needs a branch for it |
+| (new) `Http2Tunnel`, `Goodbye`, `Http2Connection.tunnel`, `Http2Connection.memory` | the tunnel handle (`goodbye(bound)` waits for the peer's end, then resets with CANCEL), how its goodbye ended, and the factory heads are copied into |
+
+## HTTP/2 kept bodies
+
+`body.retainAll(limit)` and `Lent.retain()` on an HTTP/2 response (and on an HTTP/2 tunnel stream) used to copy every piece, so the peer's window reopened as each piece was read. They now keep the piece's own memory, with no copy, and pay the piece's flow-control credit at the moment it is kept (WINDOW_UPDATE goes out then), so a body larger than the stream window (1 MiB by default) can be kept whole without stalling itself. The memory stays pinned until you close the `KeptBytes`; nothing about calling `retainAll` changes.
+
+| Was | Now |
+|---|---|
+| `retainAll(4.MiB)` of a 3 MiB HTTP/2 body copied 3 MiB (one buffer per piece, from the connection's injected factory) | copies 0 bytes; each piece is the receive chunk it arrived in |
+| the peer's window reopened as pieces were read, whether or not they were kept | the peer's window reopens as pieces are kept; the memory is released when `KeptBytes.close()` runs |
+| (new) a kept piece pins its whole receive chunk | a 100-byte piece pins its chunk until closed; `kept.contiguous()` (one copy) and closing the pieces frees them sooner when the body is small |
+| (new) kept pieces count against the connection's `Limits.maxHeldBytes` (64 MiB by default) | keep no more than `retainAll`'s `limit`, and give that limit below the held-bytes limit |
+
+`contiguous()` still copies exactly once. HTTP/3 bodies are unchanged: one copy per piece.
+
+## Server lane interfaces moved to http-core
+
+`RequestEvents` and `ResponseContent` are not HTTP/1.1 things (a request's content and end going to a handler; a response's content pulled by the connection), so they now live in `com.ditchoom.http` beside `ResponseEvents` and `RequestContent`, and an HTTP/2 server shares them with the HTTP/1.1 one. Nothing about them changed but the package. `Requests`, `H1Exchange` and `Answered` stay in `http1`, because they name an HTTP/1.1 exchange.
+
+| Was | Now |
+|---|---|
+| `com.ditchoom.http.h1.RequestEvents` | `com.ditchoom.http.RequestEvents` |
+| `com.ditchoom.http.h1.ResponseContent` (and `ResponseContent.None`) | `com.ditchoom.http.ResponseContent` |
+
+Change the two imports; no other code changes.

@@ -3,18 +3,31 @@
 package com.ditchoom.http.h3
 
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Shown
 import com.ditchoom.sansio.Where
 
 // Tells the observer how a request began and how it was answered: the facts that need a request's own fields. Each is built
 // only when the connection is watched.
 
-/** The request on [stream], whose full [fields] (pseudo-headers first) [role] sent or received, was started. */
+/** The request on [stream], whose [section] [role] received, was started. Its text is made only when the connection is watched. */
 internal fun H3Watch.requestStarted(
     role: H3Role,
     stream: H3Stream,
-    fields: List<QpackHeaderField>,
+    section: ReceivedSection,
+) = requestStarted(role, stream, section.pseudo, section.fields)
+
+/**
+ * [requestStarted] of a request whose pseudo-header fields are [head] and the rest [rest], as the connection holds them. The text of
+ * a field is made only when the connection is watched.
+ */
+internal fun H3Watch.requestStarted(
+    role: H3Role,
+    stream: H3Stream,
+    head: List<QpackHeaderField>,
+    rest: Fields,
 ) = tell { link ->
+    val fields = if (rest.size == 0) head else head + rest.toQpack()
     var method = ""
     var authority = ""
     var target = ""

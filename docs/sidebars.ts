@@ -24,6 +24,7 @@ const sidebars: SidebarsConfig = {
         'quic/intro',
         'quic/connection',
         'quic/trace-capture',
+        'quic/interop-to-sim',
       ],
     },
     {

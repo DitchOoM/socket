@@ -30,10 +30,10 @@ class ReadinessSeatAllocationTest {
                 .getAllStackTraces()
                 .keys
                 .single { it.name == LOOP_NAME }
-                .threadId()
+                .id
         val out = ByteBuffer.allocateDirect(8)
         val into = ByteBuffer.allocateDirect(8)
-        val callerThread = Thread.currentThread().threadId()
+        val callerThread = Thread.currentThread().id
         val loopBytes = LongArray(ROUNDS)
         val callerBytes = LongArray(ROUNDS)
         try {

@@ -27,7 +27,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import platform.Network.nw_listener_t
+import platform.posix.EACCES
 import platform.posix.EADDRINUSE
+import platform.posix.EADDRNOTAVAIL
 import platform.posix.strerror
 import kotlin.concurrent.AtomicInt
 import kotlin.concurrent.Volatile
@@ -86,16 +88,17 @@ internal class NWTcpListener(
         tls = config.serverTls?.let { AppleServerTls.of(it) }
         acceptChannel = channel
         val ephemeral = port <= 0
+        val binding = WhileDialing.Binding(at.port)
         try {
             repeat(MAX_EPHEMERAL_LISTEN_ATTEMPTS) {
                 val probed = nw_helper_listen_port_probe(if (ephemeral) 0 else port)
                 trace.mark(if (probed > 0) "port probe: $probed free in both families" else "port probe: errno ${-probed}")
                 if (probed <= 0) {
                     // The drawn port's IPv4 half is held: draw another. A named port is refused.
-                    if (!ephemeral || -probed != EADDRINUSE) throw portUnavailable(port, -probed)
+                    if (!ephemeral || -probed != EADDRINUSE) throw portUnavailable(binding, port, -probed)
                     return@repeat
                 }
-                when (val start = listen(probed, queued, channel)) {
+                when (val start = listen(probed, queued, channel, binding)) {
                     is ListenStart.Ready -> {
                         this.listener = start.listener
                         return channel.receiveAsFlow()
@@ -131,11 +134,15 @@ internal class NWTcpListener(
      * listener that is open and deaf over IPv4.
      */
     private fun portUnavailable(
+        binding: WhileDialing.Binding,
         requestedPort: Int,
         errno: Int,
-    ) = TransportException(
-        IoFault.PortUnavailable(Port(requestedPort), PlatformDetail.of(strerror(errno)?.toKString())),
-    )
+    ) = if (errno == EADDRINUSE || errno == EADDRNOTAVAIL || errno == EACCES) {
+        // X9 (in_pcb.c:995-1001,1047,847 @ xnu-12377.121.6): the probe's own bind of the IPv4 half was refused for one of the bind errnos.
+        NWSocketWrapper.mapSocketException(SocketErrorTypePosix, "POSIX error $errno: ${strerror(errno)?.toKString()}", binding, errno)
+    } else {
+        TransportException(IoFault.PortUnavailable(Port(requestedPort), PlatformDetail.of(strerror(errno)?.toKString())))
+    }
 
     /** How one listener start ended. A failed listener has already been cancelled. */
     private sealed interface ListenStart {
@@ -155,6 +162,7 @@ internal class NWTcpListener(
         port: Int,
         backlog: Int,
         channel: Channel<NWSocketWrapper>,
+        binding: WhileDialing.Binding,
     ): ListenStart {
         val serverTls = tls
         val nwListener =
@@ -224,7 +232,7 @@ internal class NWTcpListener(
                             3 -> { // failed: a port held by another socket is POSIX EADDRINUSE
                                 listenerReady = false
                                 if (settled.compareAndSet(0, 1)) {
-                                    val error = NWSocketWrapper.mapSocketException(errorDomain, errorDesc, errorCode = errorCode)
+                                    val error = NWSocketWrapper.mapSocketException(errorDomain, errorDesc, binding, errorCode)
                                     val inUse = errorDomain == SocketErrorTypePosix && errorCode == EADDRINUSE
                                     continuation.resume(ListenStart.Failed(error, inUse))
                                 } else {

@@ -34,7 +34,7 @@ fun main(args: Array<String>) {
     fake.put("/big", content)
     val path = FilePath.of("/big").fold({ it }, { error("$it") })
     val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
-    val id = Thread.currentThread().threadId()
+    val id = Thread.currentThread().id
     repeat(rounds + 3) { round ->
         val before = threads.getThreadAllocatedBytes(id)
         var total = 0L

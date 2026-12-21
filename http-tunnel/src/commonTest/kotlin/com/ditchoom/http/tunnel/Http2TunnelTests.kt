@@ -4,20 +4,33 @@ package com.ditchoom.http.tunnel
 
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.Authority
+import com.ditchoom.http.Origin
 import com.ditchoom.http.ProtocolName
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.h2.H2Code
+import com.ditchoom.http.h2.H2StreamCode
+import com.ditchoom.http.h2.client.connectHttp2
 import com.ditchoom.http.tunnel.testkit.ConnectSetting
+import com.ditchoom.http.tunnel.testkit.Http2Peer
 import com.ditchoom.http.tunnel.testkit.Http2TunnelRigs
+import com.ditchoom.http.tunnel.testkit.ScriptedLink
+import com.ditchoom.http.tunnel.testkit.ScriptedTransport
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.WireCode
+import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.Shutdown
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.test.fail
 
 /** What is HTTP/2's own about a tunnel: RFC 8441's SETTINGS gate, the stream's reset codes, what a plain CONNECT is not. */
 class Http2TunnelTests {
@@ -105,5 +118,32 @@ class Http2TunnelTests {
             assertEquals(H2Code.InternalError, assertIs<End.WeReset>(stream.readEach { }).code)
             assertEquals(H2Code.InternalError.wire, (assertIs<End.PeerReset>(server.readEach { }).code as WireCode).wire)
             rigs.dispose()
+        }
+
+    // One connection for requests and tunnels: an opener made over a connection uses it as it is, and does not end it.
+    @Test
+    fun anOpenerOverAGivenConnectionOpensOnItAndLeavesItRunningWhenClosed() =
+        inTest {
+            val own = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val link = ScriptedLink()
+            val peer = Http2Peer(link, own)
+            val owner = ConnectionScope(own)
+            val connection =
+                owner
+                    .connectHttp2(ScriptedTransport(link), Origin.Https("example.com"))
+                    .fold({ it }, { fail("no connection: $it") })
+            val opener = Http2Tunnels(connection, own)
+            val opening =
+                async { opener.open(TunnelRequest.Upgrade(Authority("example.com"), RequestTarget("/chat"), ProtocolName.WebSocket)) }
+            val server = peer.accept()
+            val stream = assertIs<TunnelOpen.Opened>(opening.await()).stream
+            opener.close()
+            stream.write { writeText("still here") }.fold({ }, { fail("write failed: $it") })
+            stream.closeWrite().fold({ }, { fail("closeWrite failed: $it") })
+            val text = StringBuilder()
+            assertIs<End.PeerFinished>(server.readEach { text.append(readString()) })
+            assertEquals("still here", text.toString())
+            owner.shutdown(Shutdown.Immediate).let { }
+            own.cancel()
         }
 }

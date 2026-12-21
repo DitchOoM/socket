@@ -100,7 +100,7 @@ internal object RetainedPeer {
         System.out.flush()
         while (true) {
             val peer = server.accept()
-            Thread.ofVirtual().start {
+            kotlin.concurrent.thread(isDaemon = true) {
                 try {
                     val input = peer.getInputStream()
                     val output = peer.getOutputStream()

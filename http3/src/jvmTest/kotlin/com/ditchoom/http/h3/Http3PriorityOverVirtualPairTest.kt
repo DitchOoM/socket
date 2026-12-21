@@ -4,6 +4,10 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
+import com.ditchoom.http.Authority
+import com.ditchoom.http.Method
+import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.Status
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.Http3Response
@@ -73,12 +77,13 @@ class Http3PriorityOverVirtualPairTest {
             val serving =
                 launch {
                     server.serveHttp3 {
-                        response.sendHeaders(200)
+                        response.sendHeaders(Status(200))
                         bodyGate.await()
                         val body = BufferFactory.deterministic().allocate(BODY_BYTES.bytes)
                         repeat(BODY_BYTES / 8) { body.writeLong(0x0123456789ABCDEFL) }
                         body.resetForRead()
                         response.writeBody(body)
+                        response.finish()
                     }
                 }
             val responses = mutableMapOf<String, Http3Response>()
@@ -124,7 +129,10 @@ class Http3PriorityOverVirtualPairTest {
     private fun Http3Connection.getAs(
         path: String,
         priority: StreamPriority,
-    ): suspend () -> Http3Response = { request(Http3Request(method = "GET", authority = "localhost", path = path), priority) }
+    ): suspend () -> Http3Response =
+        {
+            request(Http3Request(method = Method.Get, authority = Authority("localhost"), path = RequestTarget(path)), priority)
+        }
 
     @Test
     fun aMoreUrgentResponseFinishesBeforeALessUrgentOneRequestedFirst() {

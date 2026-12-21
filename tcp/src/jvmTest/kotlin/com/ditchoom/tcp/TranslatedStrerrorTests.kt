@@ -1,0 +1,79 @@
+package com.ditchoom.tcp
+
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Dialed
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
+import java.io.File
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.ServerSocket
+import java.nio.channels.SocketChannel
+import java.util.concurrent.TimeUnit
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+
+/**
+ * A real refused connect, in a child JVM started under a non-English locale: the JDK's message is then glibc's translated
+ * `strerror` text, and [wrapJvmException] must still name the refusal. Linux only (the other hosts' libc is not localized).
+ *
+ * The child runs under the first of de_DE, fr_FR, es_ES, ja_JP the host's `locale -a` lists; with none installed it runs under the
+ * host's own locale and the message is the English one, so what the test proves then is the table path, and it says so.
+ */
+class TranslatedStrerrorTests {
+    @Test
+    fun aRefusedConnectIsRefusedUnderANonEnglishLocale() {
+        if (System.getProperty("os.name") != "Linux") return
+        val locale = installedNonEnglishLocale()
+        val java = File(System.getProperty("java.home"), "bin/java").path
+        val command = listOf(java, "-cp", System.getProperty("java.class.path"), RefusedChild::class.java.name)
+        val builder = ProcessBuilder(command).redirectErrorStream(true)
+        if (locale != null) {
+            builder.environment()["LANG"] = locale
+            builder.environment()["LC_ALL"] = locale
+            builder.environment().remove("LANGUAGE")
+        }
+        val process = builder.start()
+        val output = process.inputStream.bufferedReader().readText()
+        assertTrue(process.waitFor(60, TimeUnit.SECONDS), "child did not finish: $output")
+        assertEquals(0, process.exitValue(), output)
+        println("TranslatedStrerrorTests locale=${locale ?: "none installed (host default)"} child: $output")
+        assertTrue(output.contains("mapped=Connect.Refused"), output)
+        assertTrue(output.contains("table=Built"), output)
+    }
+
+    private fun installedNonEnglishLocale(): String? {
+        val listed =
+            try {
+                val p = ProcessBuilder("locale", "-a").redirectErrorStream(true).start()
+                val text = p.inputStream.bufferedReader().readText()
+                p.waitFor(10, TimeUnit.SECONDS)
+                text.lines().map { it.trim() }
+            } catch (_: java.io.IOException) {
+                emptyList()
+            }
+        return listOf("de_DE.UTF-8", "fr_FR.UTF-8", "es_ES.UTF-8", "ja_JP.UTF-8").firstOrNull { want ->
+            listed.any { it.equals(want, true) || it.equals(want.replace("UTF-8", "utf8"), true) }
+        }
+    }
+}
+
+/** The child JVM: connects to a loopback port nothing listens on and prints what [wrapJvmException] made of the refusal. */
+object RefusedChild {
+    @JvmStatic
+    fun main(args: Array<String>) {
+        val port = ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { it.localPort }
+        try {
+            SocketChannel.open().use { it.connect(InetSocketAddress(InetAddress.getLoopbackAddress(), port)) }
+            println("no failure")
+            System.exit(2)
+        } catch (e: java.io.IOException) {
+            val mapped = wrapJvmException(e, WhileDialing.To(Dialed.Target(Dial("127.0.0.1", port))))
+            val failure = assertIs<TransportException>(mapped).failure
+            val name = if (failure is TransportFailure.Connect.Refused) "Connect.Refused" else failure::class.simpleName
+            println("message=${e.message} table=${hostErrnoTable()::class.simpleName} mapped=$name")
+        }
+    }
+}

@@ -1,6 +1,7 @@
 package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.bytes
+import com.ditchoom.http.Status
 import com.ditchoom.http.h3.server.Http3ServerConnection
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.testkit.flight.recordedTest
@@ -37,12 +38,13 @@ class Http3ClientProtocolRulesTests {
                 )
             val connection =
                 FakeQuicConnection(uniSinks(*serverUniIds), incoming = flow { for (s in listOf(control) + streams) emit(s) })
-            Http3ServerConnection(this, QuicLink(connection, config), config, 0.bytes, onRequest = { response.send(200) }).serve()
+            Http3ServerConnection(this, QuicLink(connection, config), config, 0.bytes, onRequest = { response.send(Status(200)) }).serve()
             if (connection.closeErrorCode.isCompleted) code = withTimeout(5.seconds) { connection.closeErrorCode.await() }
         }
         return code
     }
 
+    /** RFC 9114 §7.2.7: a MAX_PUSH_ID is accepted and its value ignored (this server never pushes), but it may not go down. */
     @Test
     fun aMaxPushIdThatGoesDownIsAnIdError_oneThatHoldsIsNot() =
         recordedTest {
@@ -57,6 +59,7 @@ class Http3ClientProtocolRulesTests {
             assertEquals(null, closeCodeAfter(listOf(Http3Frame.GoAway(4), Http3Frame.GoAway(4), Http3Frame.GoAway(0))))
         }
 
+    /** RFC 9114 §7.2.3: CANCEL_PUSH names a push the server promised; this one promises none. */
     @Test
     fun aCancelPushForAPushNeverPromisedIsAnIdError() =
         recordedTest {

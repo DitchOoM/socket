@@ -726,10 +726,21 @@ run reports `error`, never `passed`.
 
 ## 11b. Where a failed test's evidence is
 
-Every failed JVM test leaves a **bundle**, whatever layer it tests and whether or not it opened a connection. No test class opts in:
-the module lists testkit's `FailureEvidenceListener` (`src/jvmTest/resources/META-INF/services/org.junit.platform.launcher.TestExecutionListener`;
-quic-quiche lists its own, which adds the QUIC layer and the leak kit's naming), the build runs the module's JVM tests on the JUnit Platform, and
-the listener writes the bundle when a test ends red.
+Every failed test leaves a **bundle**, whatever layer it tests and whether or not it opened a connection. No test class opts in, and no module
+has a list to keep: the root build gives testkit's `FailureEvidenceListener` to every module that has JVM tests (a module with its own
+`src/jvmTest/resources/META-INF/services/org.junit.platform.launcher.TestExecutionListener` keeps it: testkit's own tests, and quic-quiche, whose
+listener adds the QUIC layer and the leak kit's naming), runs the module's JVM tests on the JUnit Platform, and the listener writes the bundle when a
+test ends red. A JVM test task whose classpath has no such listener **fails before it runs** (`evidenceListenerGuard`, root `build.gradle.kts`).
+
+Off the JVM (Kotlin/JS, wasm, Kotlin/Native run by Gradle) the build's own Gradle-side listener (`OffJvmFailureBundles`) writes
+`<method>.<task>.failure.txt` (the failure, its stack) and the manifest line; the test process gets `CORE_FLIGHT_DIR`, so testkit's `recordedTest`
+bundle lands beside it (on Node through `fs`; Kotlin/JS and wasm cannot name the running test, so their files are filed under the failing test by the
+failure message). A browser cannot write files: testkit prints each file as one `::core-flight-file::<path>::<base64>::end::` line, which the
+Gradle-side listener decodes into the directory and `scripts/ci-red` decodes from the job log.
+
+**Replay on failure.** A `FakeNetwork` made while a test is kept (the listener began it, or it runs in `recordedTest`) records both ends of every
+TCP connection (`RecordingNetwork` over it, the accepted side as `tcp/1-accepted`); if the test fails the recording is written as
+`<method>.network.replay.recording`. A test that passes drops it; a test that makes no `FakeNetwork` has none; UDP is not recorded.
 
 Where: `<module>/build/core-flight/<TestClass>/<method>.<kind>`, each file named in `<module>/build/core-flight/manifest.jsonl`
 (`{"test":"Class.method","lane":"<job>:<task>","files":[...]}`, paths relative to the repository root). Every CI lane uploads

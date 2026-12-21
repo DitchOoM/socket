@@ -24,6 +24,7 @@ Logs come from `gh api --allow-escape-sequences repos/<repo>/actions/jobs/<id>/l
 cached per job id, so a second run of the same run id spends no REST calls on them. Standard library only.
 """
 import argparse
+import base64
 import json
 import os
 import re
@@ -38,6 +39,7 @@ ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 STAMP = re.compile(r"^\d{4}-\d\d-\d\dT[\d:.]+Z ?")
 FAILED_CONCLUSIONS = ("failure", "timed_out", "startup_failure")
 GATING = ("REGRESSION", "NEW", "MISSING", "STALE")
+MARKER = "::core-flight-file::"
 
 
 # ---------------------------------------------------------------- logs
@@ -561,9 +563,26 @@ def evidence_for(f, roots):
     return {k: list(dict.fromkeys(v)) for k, v in out.items()}
 
 
-def lacks_listener(f):
-    """Gradle-run Kotlin/JS and Kotlin/Native tasks have no flight listener (the JUnit listener is JVM-only); a native test binary run by hand does."""
-    return f["platform"] not in ("jvm", "") and not f["gtest"]
+def marker_files(log, directory):
+    """Files a browser test printed to the log as `::core-flight-file::<path>::<base64>::end::` (a browser cannot write files):
+    decoded under `directory`, returned as [(path in the bundle, file written here)]. The line may be wrapped in a quote or a log prefix."""
+    found = []
+    for ln in log.splitlines():
+        if MARKER not in ln:
+            continue
+        body = ln.split(MARKER, 1)[1].split("::end::", 1)[0]
+        path, _, data = body.partition("::")
+        if not path or not data:
+            continue
+        try:
+            raw = base64.b64decode(data)
+        except ValueError:
+            continue
+        target = Path(directory) / re.sub(r"[^A-Za-z0-9._/-]", "_", path).lstrip("/")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(raw)
+        found.append((path, str(target)))
+    return found
 
 
 # ---------------------------------------------------------------- interop cells
@@ -662,12 +681,22 @@ def report_job(src, job, a):
             out(f"    gh run download {src.run} -n <name> -D {src.cache}/artifacts/<name>")
         out(f"  FAILED TESTS ({len(fails)}):")
     seen = []
+    marked = marker_files(log, src.cache / "markers" / str(jid)) if fails else []
+    if marked:
+        out(f"  browser bundle files printed to the log: {len(marked)} (decoded under {src.cache / 'markers' / str(jid)})")
+    gapless = 0
     for f in sorted(fails, key=lambda x: (x["cls"], x["method"], x["platform"])):
         task = choose_task(f, parsed)
         plat = f"[{f['platform']}]" if f["platform"] else ""
         out(f"  - {f['cls']}.{f['method']} {plat}".rstrip() + (f"   ({f['module']})" if f["module"] else ""))
         out(f"      assertion: {f['message'] or '(none printed)'}")
         ev = evidence_for(f, roots) if roots else {"flight": [], "replay": [], "report": []}
+        method = re.sub(r"\[.*$", "", f["method"])
+        for path, written in marked:
+            if f"/{f['cls']}/" in path and os.path.basename(path).startswith(method + "."):
+                ev["replay" if "replay" in path else "flight"].append(written)
+        if ev["flight"] or ev["replay"]:
+            gapless += 1
         for kind in ("flight", "replay", "report"):
             if ev[kind]:
                 for p in ev[kind][:6]:
@@ -675,8 +704,7 @@ def report_job(src, job, a):
                 if len(ev[kind]) > 6:
                     out(f"      {kind}: ... and {len(ev[kind]) - 6} more")
             elif kind != "report":
-                why = ("no flight listener on this platform" if lacks_listener(f)
-                       else "no file in the downloaded artifact" if roots else "artifact not available")
+                why = "no file in the downloaded artifact" if roots else "artifact not available"
                 out(f"      {kind}: none ({why})")
         for i, c in enumerate(rerun(f, task, lane)):
             out(f"      {'rerun on ' + lane['rig'] + ': ' if i == 0 else '  '}{c}")
@@ -695,8 +723,17 @@ def report_job(src, job, a):
                 out(f"      {kind}: ... and {len(paths) - 4} more in {os.path.dirname(paths[4])}")
         out(f"      cell: test-harness/quic-interop, direction={r['direction']} peer={r['peer']} test={r['test']} "
             f"(shard {shard_of(r['test'])})")
+        out(f"      replay the cell's network locally: scripts/interop-to-sim {src.run} {r['direction']}/{r['peer']}/{r['test']} --install"
+            "   (docs/docs/quic/interop-to-sim.md)")
+    if fails:
+        if roots:
+            out(f"  evidence check here: {gapless} of {len(seen)} failed test(s) have a flight bundle or replay file in the downloaded artifacts")
+        else:
+            why = "--no-download" if not a.download else "no artifact of this lane to read"
+            out(f"  evidence check here: not run ({why}: no bundle was looked at)")
     if parsed["gap"]:
-        out(f"  {parsed['gap'][0]}")
+        said = parsed["gap"][0].split(":", 1)[1].strip()
+        out(f"  evidence gap check the job itself ran: {said}")
     out()
     return seen, gate
 

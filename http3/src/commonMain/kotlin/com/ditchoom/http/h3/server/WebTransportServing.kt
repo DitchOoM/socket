@@ -1,6 +1,9 @@
 package com.ditchoom.http.h3.server
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.managed
+import com.ditchoom.http.Status
 import com.ditchoom.http.h3.H3Stream
 import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.Http3StreamReader
@@ -10,6 +13,7 @@ import com.ditchoom.http.h3.Waiting
 import com.ditchoom.http.h3.WaitingFor
 import com.ditchoom.http.h3.client.Http3Settings
 import com.ditchoom.http.h3.client.webTransport
+import com.ditchoom.http.h3.fieldsOfSection
 import com.ditchoom.http.h3.resetQuietly
 import com.ditchoom.http.h3.tell
 import com.ditchoom.http.h3.webtransport.AvailableProtocols
@@ -122,7 +126,7 @@ internal class WebTransportServing(
                         is AvailableProtocols.Offered -> offered.names
                         AvailableProtocols.Ignored -> emptyList()
                     },
-                headers = fields.filterNot { it.name.startsWith(":") },
+                headers = fieldsOfSection(BufferFactory.managed(), fields),
                 connect = ServedConnect(core, version, stream, reader, endpoint, carried, config, encode),
             )
         try {
@@ -132,10 +136,10 @@ internal class WebTransportServing(
             throw cancelled
         } catch (_: Throwable) {
             // A handler that threw before answering answered 500; after, its session has ended for it already.
-            offer.reject(INTERNAL_SERVER_ERROR)
+            offer.reject(Status.InternalServerError)
             return ConnectServed.Served
         }
-        offer.reject(NOT_FOUND)
+        offer.reject(Status.NotFound)
         return ConnectServed.Served
     }
 
@@ -168,7 +172,5 @@ internal class WebTransportServing(
     private companion object {
         val LEGACY_TOKEN = WebTransportAdvertisement.protocolToken(com.ditchoom.http.h3.webtransport.WebTransportVersion.Legacy)
         val DRAFT17_TOKEN = WebTransportAdvertisement.protocolToken(com.ditchoom.http.h3.webtransport.WebTransportVersion.Draft17)
-        const val NOT_FOUND = 404
-        const val INTERNAL_SERVER_ERROR = 500
     }
 }

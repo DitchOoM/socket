@@ -98,7 +98,7 @@ final class com.ditchoom.http.h1.testkit/RecordingMachine : com.ditchoom.sansio/
     final fun onFlush(com.ditchoom.sansio/Outlet, com.ditchoom.sansio/Nanos): com.ditchoom.sansio/Next // com.ditchoom.http.h1.testkit/RecordingMachine.onFlush|onFlush(com.ditchoom.sansio.Outlet;com.ditchoom.sansio.Nanos){}[0]
 }
 
-final class com.ditchoom.http.h1.testkit/ScriptedContent : com.ditchoom.http.h1/ResponseContent, com.ditchoom.http/RequestContent { // com.ditchoom.http.h1.testkit/ScriptedContent|null[0]
+final class com.ditchoom.http.h1.testkit/ScriptedContent : com.ditchoom.http/RequestContent, com.ditchoom.http/ResponseContent { // com.ditchoom.http.h1.testkit/ScriptedContent|null[0]
     constructor <init>(kotlin.collections/List<kotlin/String>, com.ditchoom.sansio/Fields = ...) // com.ditchoom.http.h1.testkit/ScriptedContent.<init>|<init>(kotlin.collections.List<kotlin.String>;com.ditchoom.sansio.Fields){}[0]
 
     final val finished // com.ditchoom.http.h1.testkit/ScriptedContent.finished|{}finished[0]

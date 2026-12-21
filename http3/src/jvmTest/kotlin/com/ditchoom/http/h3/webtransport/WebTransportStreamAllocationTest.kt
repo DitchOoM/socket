@@ -27,6 +27,7 @@ import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicTlsConfig
+import com.ditchoom.quic.ReadAtLeast
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.SizedEncoder
 import com.ditchoom.quic.StreamWrite
@@ -37,7 +38,9 @@ import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.read
 import com.ditchoom.quic.readEach
+import com.ditchoom.quic.readKeeping
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testkit.jit.settledRounds
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope
 import kotlinx.coroutines.CompletableDeferred
@@ -129,49 +132,51 @@ class WebTransportStreamAllocationTest {
             compare("receive", RECEIVES, ours, cores, RECEIVED_EXTRA_MAX_BYTES)
         }
 
-    // A read lends the stream's bytes guarded (the lease is a number, the block's receiver inlined): the no-wait path allocates nothing.
+    // A read lends the stream's bytes guarded (the lease is a number, the block's receiver inlined): a read that finds its bytes costs
+    // what the core's read does and no more. Not nothing: the read itself (its wait cell, the core's frames) allocates, 208 B on the
+    // core. What a read allocates is measured only where it finds its bytes held, so each is first waited for, unmeasured, with a
+    // keeping read whose block takes none (the bytes stay): a read that parks costs a continuation more, and whether one parks is
+    // the peer's arrival, not the stream's. A read lends everything held, so the warm-up is a number of reads (the first ones,
+    // still in the interpreter, allocate 1.5 to 2.4 KB each) and the peer sends without end.
     @Test
-    fun aReadOnASessionStreamLendsGuardedBytesAndAllocatesNothing() =
+    fun aReadOnASessionStreamAllocatesTheCoresReadAndNoMore() =
         session { core, quic ->
             val stream = (core.streams.openBidi() as? WebTransportStreamOpen.Opened)?.stream ?: fail("no stream was opened")
             check(stream.send.write(Tick, TickCodec, SendEnd.Finish) === WebTransportWrite.Written)
             val (rawSend, raw) = quic.open().getOrElse { fail("no stream was opened: $it") }
             check(rawSend.seam.writeValue(Tick, TickCodec, SendEnd.Finish) === StreamWrite.Written)
-            var oursTaken = 0L
-            var coresTaken = 0L
-            val ours = ArrayList<Long>()
-            val cores = ArrayList<Long>()
-            repeat(WARM_UP + ROUNDS) { round ->
-                // The peer sends RECEIVES frames to each stream a round: a read takes what is there, so a round reads until its share is taken.
-                val want = (round + 1L) * RECEIVES * TickCodec.SIZE
-                var before = allocated()
-                while (coresTaken < want) {
-                    raw
-                        .read {
-                            coresTaken += remaining
-                            skip()
-                        }.fold({ }, { fail("no bytes: $it") })
-                }
-                if (round >= WARM_UP) cores += allocated() - before
-                before = allocated()
-                while (oursTaken < want) {
-                    stream.receive
-                        .read {
-                            oursTaken += remaining
-                            skip()
-                        }.fold({ }, { fail("no bytes: $it") })
-                }
-                if (round >= WARM_UP) ours += allocated() - before
+            val held = ReadAtLeast.Any
+            repeat(READ_WARM_UP) {
+                raw.seam.readKeeping(atLeast = held) { }.fold({ }, { fail("no bytes held: $it") })
+                raw.read { skip() }.fold({ }, { fail("no bytes: $it") })
+                stream.receive.quic
+                    .readKeeping(atLeast = held) { }
+                    .fold({ }, { fail("no bytes held: $it") })
+                stream.receive.read { skip() }.fold({ }, { fail("no bytes: $it") })
             }
-            // A read that finds its bytes lends them and allocates nothing; one that must wait suspends, which costs a continuation, so
-            // how many of a round's reads wait is the peer's timing, not the stream's. The smallest round is the no-wait path (a C2 compile
-            // request can charge string resolution to the thread in one round, never in all).
+            // A round that ran while the JIT compiled or installed code is not counted (a compile requested on this thread charges its
+            // method's names to the thread: 112 B, 120 B, 288 B seen), and one that never settles throws: no round is dropped for its size.
+            val rounds =
+                settledRounds(ROUNDS) {
+                    raw.seam.readKeeping(atLeast = held) { }.fold({ }, { fail("no bytes held: $it") })
+                    var before = allocated()
+                    raw.read { skip() }.fold({ }, { fail("no bytes: $it") })
+                    val core = allocated() - before
+                    stream.receive.quic
+                        .readKeeping(atLeast = held) { }
+                        .fold({ }, { fail("no bytes held: $it") })
+                    before = allocated()
+                    stream.receive.read { skip() }.fold({ }, { fail("no bytes: $it") })
+                    allocated() - before to core
+                }
+            val ours = rounds.map { it.first }
+            val cores = rounds.map { it.second }
             println(
-                "[webtransport stream read allocation] $RECEIVES frames per round: ours ${ours.joinToString()} B; " +
+                "[webtransport stream read allocation] $ROUNDS reads of held bytes: ours ${ours.joinToString()} B; " +
                     "the core's ${cores.joinToString()} B",
             )
-            assertEquals(0L, ours.min(), "read rounds ${ours.joinToString()} B")
-            assertTrue(ours.min() <= cores.min(), "ours ${ours.min()} B, the core's ${cores.min()} B")
+            val extra = ours.max() - cores.max()
+            assertTrue(extra <= READ_EXTRA_MAX_BYTES, "a read adds $extra B over the core's, more than $READ_EXTRA_MAX_BYTES")
         }
 
     // A client connection with one admitted session over it; the server reads every stream to its end and answers a
@@ -223,10 +228,10 @@ class WebTransportStreamAllocationTest {
             is QuicReceiveStream -> incoming.seam.readEach { it.position(it.limit()) }
             is QuicStream -> {
                 incoming.receive.seam.readEach { it.position(it.limit()) }
-                repeat((WARM_UP + ROUNDS) * RECEIVES) {
-                    if (incoming.send.seam.writeValue(Tick, TickCodec) !== StreamWrite.Written) return
-                }
-                incoming.send.closeWrite()
+                // Until the connection ends: a read test runs as many rounds as the JIT leaves unsettled, and each lends up to 64 KiB.
+                // The stream's flow control holds the peer back while nobody reads.
+                var written = true
+                while (written) written = incoming.send.seam.writeValue(Tick, TickCodec) === StreamWrite.Written
             }
         }
     }
@@ -250,7 +255,7 @@ class WebTransportStreamAllocationTest {
     private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
 
     // Of the test's one thread: reading it allocates nothing.
-    private fun allocated(): Long = threads.getThreadAllocatedBytes(Thread.currentThread().threadId())
+    private fun allocated(): Long = threads.getThreadAllocatedBytes(Thread.currentThread().id)
 
     private fun tlsConfig(): QuicTlsConfig {
         fun path(name: String) =
@@ -314,11 +319,18 @@ class WebTransportStreamAllocationTest {
         const val SENDS = 64
         const val RECEIVES = 2_000
         const val MAX_FRAME = 64
+
+        // A read of the read test lends all the stream holds, up to 64 KiB; the peer sends until the connection ends (see `peer`).
+        const val READ_WARM_UP = 24
         val DRAIN = 20.milliseconds
 
         // Measured on a Mac (JVM 21, `http3AllocationTest`): the stream adds 0 B to the core's 128 B send and 408 B
         // receive (a 16-byte frame, its waits included). Its own suspend frame was 80 B a send and 56 B a receive before both were inlined.
         const val SENT_EXTRA_MAX_BYTES = 0L
         const val RECEIVED_EXTRA_MAX_BYTES = 0L
+
+        // What a read of held bytes adds to the core's own, C2 and C1 alike (224 B against 208 B): the stream's lease and the read's
+        // answer. Its own suspend frame (56 to 72 B) is inlined into `read`, as the frame receive's is.
+        const val READ_EXTRA_MAX_BYTES = 16L
     }
 }

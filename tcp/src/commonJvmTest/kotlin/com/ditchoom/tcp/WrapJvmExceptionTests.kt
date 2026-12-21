@@ -4,6 +4,7 @@ import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
 import com.ditchoom.address.Host
 import com.ditchoom.buffer.writeText
+import com.ditchoom.io.JdkErrnoTable
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.LossKind
@@ -11,9 +12,11 @@ import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.HostResolver
 import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.NetworkAccess
+import com.ditchoom.transport.PlatformCode
 import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.Resolution
 import com.ditchoom.transport.ResolveFailure
+import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
@@ -43,12 +46,18 @@ import kotlin.time.Duration.Companion.seconds
  * Tests every branch with synthetic JVM exceptions, no network I/O needed.
  */
 class WrapJvmExceptionTests {
+    /** The English-phrase arms, as a host without a translated libc (or a lookup table) reads them. */
+    private fun english(
+        ex: Throwable,
+        context: WhileDialing = WhileDialing.Not(SocketOperation.Read),
+    ) = wrapJvmException(ex, context, JvmHost.Other, JdkErrnoTable.NotLocalized)
+
     // ==================== ConnectException branches ====================
 
     @Test
     fun connectException_refused_mapsToSocketConnectionRefusedException() {
         val original = ConnectException("Connection refused")
-        val result = wrapJvmException(original, WhileDialing.To(Dialed.Target(Dial("localhost", 8080))))
+        val result = english(original, WhileDialing.To(Dialed.Target(Dial("localhost", 8080))))
         val refused = assertIs<TransportFailure.Connect.Refused>(result.failure)
         assertEquals("localhost", refused.dialedHost())
         assertEquals(8080, refused.dialedPort())
@@ -59,8 +68,8 @@ class WrapJvmExceptionTests {
     @Test
     fun connectException_timedOut_mapsToSocketTimeoutException() {
         val original = ConnectException("Connection timed out")
-        val result = wrapJvmException(original, WhileDialing.To(Dialed.Target(Dial("10.0.0.1", 443))))
-        val timeout = assertIs<TransportFailure.Timeout.Platform>(result.failure)
+        val result = english(original, WhileDialing.To(Dialed.Target(Dial("10.0.0.1", 443))))
+        val timeout = assertIs<TransportFailure.Connect.OsTimedOut>(result.failure)
         assertTrue(timeout.description.contains("10.0.0.1:443"), timeout.description)
         assertSame(original, result.cause)
     }
@@ -68,7 +77,7 @@ class WrapJvmExceptionTests {
     @Test
     fun connectException_networkUnreachable_mapsToNetworkUnreachable() {
         val original = ConnectException("Network is unreachable")
-        val result = wrapJvmException(original, WhileDialing.To(Dialed.Target(Dial("example.com", 80))))
+        val result = english(original, WhileDialing.To(Dialed.Target(Dial("example.com", 80))))
         assertIs<TransportFailure.Connect.NetworkUnreachable>(assertIs<TransportException>(result).failure)
         assertSame(original, result.cause)
     }
@@ -76,7 +85,7 @@ class WrapJvmExceptionTests {
     @Test
     fun connectException_noRouteToHost_mapsToHostUnreachable() {
         val original = ConnectException("No route to host")
-        val result = wrapJvmException(original, WhileDialing.To(Dialed.Target(Dial("example.com", 80))))
+        val result = english(original, WhileDialing.To(Dialed.Target(Dial("example.com", 80))))
         assertIs<TransportFailure.Connect.HostUnreachable>(assertIs<TransportException>(result).failure)
         assertSame(original, result.cause)
     }
@@ -84,7 +93,7 @@ class WrapJvmExceptionTests {
     @Test
     fun connectException_generic_mapsToSocketIOException() {
         val original = ConnectException("Some other connect error")
-        val result = wrapJvmException(original)
+        val result = english(original)
         assertIs<TransportFailure.Io>(assertIs<TransportException>(result).failure)
         assertSame(original, result.cause)
     }
@@ -93,7 +102,7 @@ class WrapJvmExceptionTests {
     @Test
     fun plainSocketException_networkUnreachable_mapsToNetworkUnreachable() {
         val original = java.net.SocketException("Network is unreachable (connect failed)")
-        val result = wrapJvmException(original, WhileDialing.To(Dialed.Target(Dial("example.com", 80))))
+        val result = english(original, WhileDialing.To(Dialed.Target(Dial("example.com", 80))))
         assertIs<TransportFailure.Connect.NetworkUnreachable>(assertIs<TransportException>(result).failure)
         assertSame(original, result.cause)
     }
@@ -101,7 +110,7 @@ class WrapJvmExceptionTests {
     @Test
     fun noRouteToHostException_mapsToHostUnreachable() {
         val original = java.net.NoRouteToHostException("No route to host (Host unreachable)")
-        val result = wrapJvmException(original, WhileDialing.To(Dialed.Target(Dial("example.com", 80))))
+        val result = english(original, WhileDialing.To(Dialed.Target(Dial("example.com", 80))))
         assertIs<TransportFailure.Connect.HostUnreachable>(assertIs<TransportException>(result).failure)
         assertSame(original, result.cause)
     }
@@ -111,7 +120,7 @@ class WrapJvmExceptionTests {
     @Test
     fun unknownHostException_mapsToSocketUnknownHostException() {
         val original = UnknownHostException("bad.host")
-        val result = wrapJvmException(original, WhileDialing.To(Dialed.Target(Dial("bad.host", 80))))
+        val result = english(original, WhileDialing.To(Dialed.Target(Dial("bad.host", 80))))
         val unknown = assertIs<TransportFailure.UnknownHost>(result.failure)
         assertEquals("bad.host", unknown.name.ascii)
         assertSame(original, result.cause)
@@ -122,7 +131,7 @@ class WrapJvmExceptionTests {
     @Test
     fun asynchronousCloseException_mapsToSocketClosedGeneral() {
         val original = AsynchronousCloseException()
-        val result = wrapJvmException(original)
+        val result = english(original)
         assertIs<ClosedFault>(assertIs<TransportException>(result).failure)
         assertSame(original, result.cause)
     }
@@ -130,7 +139,7 @@ class WrapJvmExceptionTests {
     @Test
     fun closedChannelException_mapsToSocketClosedGeneral() {
         val original = ClosedChannelException()
-        val result = wrapJvmException(original)
+        val result = english(original)
         assertIs<ClosedFault>(assertIs<TransportException>(result).failure)
         assertSame(original, result.cause)
     }
@@ -140,7 +149,7 @@ class WrapJvmExceptionTests {
     @Test
     fun sslHandshakeException_mapsToSSLHandshakeFailedException() {
         val original = javax.net.ssl.SSLHandshakeException("certificate expired")
-        val result = wrapJvmException(original)
+        val result = english(original)
         assertIs<TransportFailure.Tls>(assertIs<TransportException>(result).failure)
         assertTrue(result.message.contains("certificate expired"))
         assertSame(original, result.cause)
@@ -149,7 +158,7 @@ class WrapJvmExceptionTests {
     @Test
     fun sslException_mapsToSSLProtocolException() {
         val original = javax.net.ssl.SSLException("protocol error")
-        val result = wrapJvmException(original)
+        val result = english(original)
         assertIs<TlsFault>(assertIs<TransportException>(result).failure)
         assertTrue(result.message.contains("protocol error"))
         assertSame(original, result.cause)
@@ -160,7 +169,7 @@ class WrapJvmExceptionTests {
     @Test
     fun ioException_brokenPipe_mapsToSocketClosedBrokenPipe() {
         val original = java.io.IOException("Broken pipe")
-        val result = wrapJvmException(original)
+        val result = english(original)
         assertIs<TransportFailure.Closed.BrokenPipe>(assertIs<TransportException>(result).failure)
         assertSame(original, result.cause)
     }
@@ -168,20 +177,8 @@ class WrapJvmExceptionTests {
     @Test
     fun ioException_connectionReset_mapsToSocketClosedConnectionReset() {
         val original = java.io.IOException("Connection reset")
-        val result = wrapJvmException(original)
+        val result = english(original)
         assertIs<TransportFailure.Closed.ConnectionReset>(assertIs<TransportException>(result).failure)
-        assertSame(original, result.cause)
-    }
-
-    @Test
-    fun ioException_windowsConnectRefused_mapsToSocketConnectionRefused() {
-        // Windows NIO2 fails a refused connect with a plain IOException carrying the system's text for
-        // ERROR_CONNECTION_REFUSED (1225), not a ConnectException: CI run 47650379094, Windows JVM lanes.
-        val original = java.io.IOException("The remote computer refused the network connection")
-        val result = wrapJvmException(original, WhileDialing.To(Dialed.Target(Dial("127.0.0.1", 9))))
-        val refused = assertIs<TransportFailure.Connect.Refused>(result.failure)
-        assertEquals("127.0.0.1", refused.dialedHost())
-        assertEquals(9, refused.dialedPort())
         assertSame(original, result.cause)
     }
 
@@ -190,28 +187,28 @@ class WrapJvmExceptionTests {
 
     @Test
     fun l10_etimedoutOnReadOrWrite_isPeerUnanswered() {
-        val result = wrapJvmException(java.io.IOException("Connection timed out"))
+        val result = english(java.io.IOException("Connection timed out"))
         assertEquals(LossKind.PeerUnanswered, assertIs<TransportFailure.Closed.LinkLost>(result.failure).kind)
     }
 
     @Test
     fun l8_theKeptIcmpErrnosOnReadOrWrite_arePeerUnanswered() {
         listOf("No route to host", "Network is unreachable", "Host is down").forEach { text ->
-            val result = wrapJvmException(java.io.IOException(text))
+            val result = english(java.io.IOException(text))
             assertEquals(LossKind.PeerUnanswered, assertIs<TransportFailure.Closed.LinkLost>(result.failure).kind, text)
         }
     }
 
     @Test
     fun l26_econnabortedOnReadOrWrite_isDestroyedByOs() {
-        val result = wrapJvmException(java.io.IOException("Software caused connection abort"))
+        val result = english(java.io.IOException("Software caused connection abort"))
         assertEquals(LossKind.DestroyedByOs, assertIs<TransportFailure.Closed.LinkLost>(result.failure).kind)
     }
 
     @Test
     fun l26b_econnabortedAtConnect_isTheOsDestroyingTheSocketWhileConnecting() {
         val original = java.net.SocketException("Software caused connection abort (connect failed)")
-        val result = wrapJvmException(original, WhileDialing.To(Dialed.Target(Dial("example.com", 80))))
+        val result = english(original, WhileDialing.To(Dialed.Target(Dial("example.com", 80))))
         assertEquals(LossKind.DestroyedByOs, assertIs<TransportFailure.Connect.LinkLost>(result.failure).kind)
         assertSame(original, result.cause)
     }
@@ -219,7 +216,7 @@ class WrapJvmExceptionTests {
     @Test
     fun l18_eaccesAtConnect_arrivesAsABindException_andIsTheSystemsPolicy() {
         val original = java.net.BindException("Permission denied (connect failed)")
-        val result = wrapJvmException(original, WhileDialing.To(Dialed.Target(Dial("example.com", 80))))
+        val result = english(original, WhileDialing.To(Dialed.Target(Dial("example.com", 80))))
         assertEquals(NetworkAccess.SystemPolicy, assertIs<TransportFailure.Connect.AccessDenied>(result.failure).access)
         assertSame(original, result.cause)
     }
@@ -227,33 +224,34 @@ class WrapJvmExceptionTests {
     @Test
     fun l18_epermAtConnect_isTheSystemsPolicy() {
         val result =
-            wrapJvmException(java.net.SocketException("Operation not permitted"), WhileDialing.To(Dialed.Target(Dial("example.com", 80))))
+            english(java.net.SocketException("Operation not permitted"), WhileDialing.To(Dialed.Target(Dial("example.com", 80))))
         assertEquals(NetworkAccess.SystemPolicy, assertIs<TransportFailure.Connect.AccessDenied>(result.failure).access)
     }
 
     @Test
     fun l23b_einvalAtConnect_isARoutePolicy() {
-        val result = wrapJvmException(java.net.SocketException("Invalid argument"), WhileDialing.To(Dialed.Target(Dial("example.com", 80))))
+        val result = english(java.net.SocketException("Invalid argument"), WhileDialing.To(Dialed.Target(Dial("example.com", 80))))
         assertEquals(NetworkAccess.RoutePolicy, assertIs<TransportFailure.Connect.AccessDenied>(result.failure).access)
     }
 
     @Test
     fun theSamePhrasesOutsideAConnect_areNotAccessDenied() {
-        assertIs<TransportFailure.Io>(wrapJvmException(java.net.SocketException("Invalid argument")).failure)
+        assertIs<TransportFailure.Io>(english(java.net.SocketException("Invalid argument")).failure)
     }
 
     @Test
-    fun ioException_closed_mapsToSocketClosedGeneral() {
+    fun ioException_closedWordsWithoutAType_areNotACloseButKeepTheMessage() {
+        // J15: no Unix JDK path writes "closed" for a local close, and the Windows text is the system's language: the type names a close.
         val original = java.io.IOException("Stream closed")
-        val result = wrapJvmException(original)
-        assertIs<ClosedFault>(assertIs<TransportException>(result).failure)
+        val result = english(original)
+        assertIs<com.ditchoom.transport.IoFault.Unmapped>(assertIs<TransportException>(result).failure)
         assertSame(original, result.cause)
     }
 
     @Test
     fun ioException_generic_mapsToSocketIOException() {
         val original = java.io.IOException("Disk error or something")
-        val result = wrapJvmException(original)
+        val result = english(original)
         assertIs<TransportFailure.Io>(assertIs<TransportException>(result).failure)
         assertSame(original, result.cause)
     }
@@ -261,10 +259,12 @@ class WrapJvmExceptionTests {
     // ==================== SocketTimeoutException (java.net) ====================
 
     @Test
-    fun javaSocketTimeoutException_mapsToSocketTimeoutException() {
+    fun javaSocketTimeoutException_isUnmapped_becauseOnlyAdaptorsThrowIt() {
+        // J14: the arm is deleted. Only the java.net adaptors throw it (never a SocketChannel), so there is no row to read a timeout from.
         val original = java.net.SocketTimeoutException("Read timed out")
-        val result = wrapJvmException(original)
-        assertIs<TransportFailure.Timeout>(assertIs<TransportException>(result).failure)
+        val result = english(original)
+        val unmapped = assertIs<IoFault.Unmapped>(assertIs<TransportException>(result).failure)
+        assertEquals(PlatformCode.Jdk("java.net.SocketTimeoutException"), unmapped.code)
         assertSame(original, result.cause)
     }
 
@@ -272,15 +272,16 @@ class WrapJvmExceptionTests {
 
     @Test
     fun socketException_passesThrough() {
-        val original = TransportException(IoFault.Platform(PlatformDetail.Text("already wrapped")))
-        val result = wrapJvmException(original)
+        val original =
+            TransportException(IoFault.Unmapped(SocketOperation.Read, PlatformCode.Errno(5), PlatformDetail.Text("already wrapped")))
+        val result = english(original)
         assertSame(original, result, "Already-wrapped SocketException should pass through")
     }
 
     @Test
     fun socketClosedException_passesThrough() {
         val original = TransportException(ClosedFault.Closed)
-        val result = wrapJvmException(original)
+        val result = english(original)
         assertSame(original, result)
     }
 
@@ -289,7 +290,7 @@ class WrapJvmExceptionTests {
     @Test
     fun runtimeException_mapsToSocketIOException() {
         val original = RuntimeException("unexpected")
-        val result = wrapJvmException(original)
+        val result = english(original)
         assertIs<TransportFailure.Io>(assertIs<TransportException>(result).failure)
         assertSame(original, result.cause)
     }

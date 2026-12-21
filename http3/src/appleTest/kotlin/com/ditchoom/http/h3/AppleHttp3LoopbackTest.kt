@@ -14,7 +14,7 @@ import com.ditchoom.testkit.skip.recordSkip
 
 /**
  * Apple subclass of [Http3LoopbackTestSuite] — a comprehensive HTTP/3 exercise on the Apple **quiche**
- * backend (plain GET/POST, dynamic QPACK, server push, the full WebTransport stream matrix,
+ * backend (plain GET/POST, dynamic QPACK, the full WebTransport stream matrix,
  * close/drain/reset, and middleware), over the same Cloudflare-quiche QUIC engine JVM/Android/Linux use,
  * provided transitively through :quic.
  *

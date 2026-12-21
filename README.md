@@ -140,9 +140,12 @@ See the [Trace Capture & Retrace][trace-docs] guide for per-connection server si
 
 #### HTTP/3 & WebTransport — `http3`
 
-`http3` builds HTTP/3 (RFC 9114, with QPACK + server push) and WebTransport (RFC 9220) on top of `quic`:
+`http3` builds HTTP/3 (RFC 9114, with QPACK) and WebTransport (RFC 9220) on top of `quic`:
 
 ```kotlin given="out: WriteBuffer"
+import com.ditchoom.http.Authority
+import com.ditchoom.http.Method
+import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.request
 import com.ditchoom.http.h3.client.connectHttp3
@@ -152,7 +155,7 @@ import com.ditchoom.http.h3.webtransport.WebTransportUse
 
 // HTTP/3 client request/response
 connectHttp3(Quiche, Origin.Https("example.com", 443)) {
-    request(Http3Request(method = "GET", authority = "example.com", path = "/")) {
+    request(Http3Request(method = Method.Get, authority = Authority("example.com"), path = RequestTarget.Root)) {
         body.readEach { readInto(out) } // `this` is the response; it is released when the block ends
     }
 }

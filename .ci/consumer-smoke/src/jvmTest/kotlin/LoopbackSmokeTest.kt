@@ -6,7 +6,11 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.http.Authority
+import com.ditchoom.http.Method
 import com.ditchoom.http.Origin
+import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.Status
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.connectHttp3
 import com.ditchoom.http.h3.server.bindHttp3
@@ -19,11 +23,6 @@ import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.transport.TransportConfig
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 import java.io.FileDescriptor
 import java.io.FileOutputStream
 import java.io.PrintStream
@@ -31,6 +30,11 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 
 /**
  * Behavioural smoke against the PUBLISHED artifacts: a real bindHttp3 and connectHttp3
@@ -61,7 +65,7 @@ class LoopbackSmokeTest {
                     config = connOpts,
                     onRequest = {
                         phase("server answering a request")
-                        response.send(200)
+                        response.send(Status(200))
                     },
                 ) {
                     phase("server bound on port $port")
@@ -69,7 +73,7 @@ class LoopbackSmokeTest {
                     val status =
                         connectHttp3(Quiche, Origin.Https("localhost", port), clientOpts, connOpts.withConnectTimeout(15.seconds)) {
                             phase("client connected")
-                            val r = request(Http3Request(method = "GET", authority = "localhost", path = "/"))
+                            val r = request(Http3Request(method = Method.Get, authority = Authority("localhost"), path = RequestTarget("/")))
                             phase("response headers read")
                             try {
                                 r.body.retainAll(64.MiB).orReturn { throw AssertionError("body: $it") }.use { it.contiguous() }.freeIfNeeded()

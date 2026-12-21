@@ -10,8 +10,11 @@ package com.ditchoom.http.h3.server
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.http.Authority
+import com.ditchoom.http.Method
+import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.Scheme
 import com.ditchoom.http.h3.ConnectionAborted
 import com.ditchoom.http.h3.CriticalStreamGuard
 import com.ditchoom.http.h3.CriticalStreamType
@@ -49,8 +52,10 @@ import com.ditchoom.http.h3.QpackEncoderInstruction
 import com.ditchoom.http.h3.QpackFieldSectionCodec
 import com.ditchoom.http.h3.QpackHeaderField
 import com.ditchoom.http.h3.QpackInstructionReader
+import com.ditchoom.http.h3.QpackSectionRead
 import com.ditchoom.http.h3.QpackStream
 import com.ditchoom.http.h3.QuicLink
+import com.ditchoom.http.h3.ReceivedSection
 import com.ditchoom.http.h3.RequestsInFlight
 import com.ditchoom.http.h3.ResetWhy
 import com.ditchoom.http.h3.SettingsReceived
@@ -59,6 +64,7 @@ import com.ditchoom.http.h3.Waiting
 import com.ditchoom.http.h3.WaitingFor
 import com.ditchoom.http.h3.abandonIfStalled
 import com.ditchoom.http.h3.abandonStalledStream
+import com.ditchoom.http.h3.addQpackTo
 import com.ditchoom.http.h3.alreadyGone
 import com.ditchoom.http.h3.checkFieldSectionSendable
 import com.ditchoom.http.h3.client.Http3Connection
@@ -73,6 +79,7 @@ import com.ditchoom.http.h3.requestStarted
 import com.ditchoom.http.h3.resetQuietly
 import com.ditchoom.http.h3.tell
 import com.ditchoom.http.h3.toHttp3StreamId
+import com.ditchoom.http.h3.typed
 import com.ditchoom.http.h3.webtransport.StreamRouted
 import com.ditchoom.http.h3.webtransport.WebTransportAdvertisement
 import com.ditchoom.http.h3.webtransport.WebTransportEndpoint
@@ -81,12 +88,12 @@ import com.ditchoom.http.h3.webtransport.WebTransportRouting
 import com.ditchoom.http.h3.webtransport.WebTransportStreamRouter
 import com.ditchoom.http.h3.webtransport.WebTransportWire
 import com.ditchoom.http.h3.wireType
-import com.ditchoom.outcome.End
 import com.ditchoom.quic.QuicActivePathStats
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicStatsRead
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.handleStreams
+import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.TransportConfig
@@ -118,24 +125,21 @@ import kotlin.time.Duration
  * requests through a [QpackDecoderDriver] fed by the client's encoder stream and compresses responses through
  * a [QpackEncoderDriver]. With capacity 0 (default) it stays static-table-only, which is always legal.
  *
- * This server does not initiate server push (RFC 9114 §4.6) — that is the inverse of the client push
- * support and is unimplemented; the client push API in [Http3Connection.pushes] is independent.
+ * This server never pushes (RFC 9114 §4.6): browsers do not accept it and neither endpoint here implements it. A client's
+ * MAX_PUSH_ID is accepted and its value ignored (§7.2.7), and a CANCEL_PUSH or PRIORITY_UPDATE naming a push id is H3_ID_ERROR, since none was promised.
  */
 class Http3ServerConnection internal constructor(
     private val scope: CoroutineScope,
     private val link: QuicLink,
     private val config: TransportConfig,
     private val qpackCapacity: ByteCount,
-    private val onRequest: suspend Http3ServerExchange.() -> Unit,
+    private val onRequest: suspend Http3ServerExchange.() -> Responded,
     // Which requests that arrived as 0-RTT run before the handshake is confirmed; the rest wait for it.
     private val replaySafety: Http3ReplaySafety = Http3ReplaySafety.SafeMethods,
     // Whether client streams naming a WebTransport session are routed to it (draft-ietf-webtrans-http3-17 §4).
     private val webTransport: WebTransportRouting = WebTransportRouting.Off,
     // Answers each WebTransport CONNECT when [webTransport] is on.
     private val onWebTransport: suspend (WebTransportOffer) -> Unit = {},
-    // Where a push whose body threw is reported, with its push id, after its stream is reset: the push's own end, as
-    // the QUIC core reports a stream handler that threw (HandlerObservation.Failed) on a sink that is nowhere by default.
-    private val pushThrew: (pushId: Long, end: End.Threw) -> Unit = { _, _ -> },
 ) {
     private val pool = link.pool
 
@@ -175,13 +179,8 @@ class Http3ServerConnection internal constructor(
     private val encoderStreamWriteMutex = Mutex()
     // No decoderStreamWriteMutex: [decoderAcks] owns that stream's lock. See [QpackDecoderStream].
 
-    // Server-push state (RFC 9114 §4.6). clientMaxPushId is the largest Push ID the client will accept,
-    // learned from its MAX_PUSH_ID frame(s) on the control stream (-1 = push not enabled). The server
-    // allocates push ids 0,1,… up to that limit. Guarded by pushIdMutex.
-    @Volatile
+    // The largest MAX_PUSH_ID the client sent, or -1: this server never pushes, but a later one may not be lower (§7.2.7).
     private var clientMaxPushId: Long = -1
-    private val pushIdMutex = Mutex()
-    private var nextPushId: Long = 0
 
     // The push id of the client's last GOAWAY (§5.2), which a later one may not exceed; read only by the control reader.
     private var clientGoawayId: Long = Long.MAX_VALUE
@@ -601,9 +600,9 @@ class Http3ServerConnection internal constructor(
     }
 
     /**
-     * Read the client control frames after SETTINGS, enforcing §7.2.4 sequencing. MAX_PUSH_ID sizes our
-     * server-push credit (RFC 9114 §7.2.7); GOAWAY (client graceful shutdown, §5.2) and CANCEL_PUSH
-     * (client withdrawing a promised push, §7.2.3) are accepted; GREASE/unknown frames are ignored (§9).
+     * Read the client control frames after SETTINGS, enforcing §7.2.4 sequencing. MAX_PUSH_ID is accepted and its value
+     * ignored (§7.2.7: this server never pushes); GOAWAY (client graceful shutdown, §5.2) is accepted; CANCEL_PUSH names a push never promised
+     * (§7.2.3); GREASE/unknown frames are ignored (§9).
      * A reserved HTTP/2 frame, a second SETTINGS, a PUSH_PROMISE, or a request-stream frame (DATA/HEADERS)
      * on the control stream is [Http3ErrorCode.FRAME_UNEXPECTED] — thrown for [handleControl] to abort on.
      */
@@ -618,10 +617,13 @@ class Http3ServerConnection internal constructor(
                     criticalStreamClosed(CriticalStreamType.CONTROL)
                     break
                 }
-                // MAX_PUSH_ID is client→server (§7.2.7); it is non-decreasing, so take the latest.
+                // MAX_PUSH_ID is client→server (§7.2.7); this server never pushes, so its value is ignored, but it cannot go down.
                 is Http3Frame.MaxPushId -> {
-                    val previous = clientMaxPushId
-                    if (frame.pushId < previous) throw Http3StreamException(Http3Fault.MaxPushIdDecreased(previous, frame.pushId))
+                    if (frame.pushId <
+                        clientMaxPushId
+                    ) {
+                        throw Http3StreamException(Http3Fault.MaxPushIdDecreased(clientMaxPushId, frame.pushId))
+                    }
                     clientMaxPushId = frame.pushId
                 }
                 // A client's GOAWAY (§5.2) names a push id and never raises it.
@@ -629,11 +631,8 @@ class Http3ServerConnection internal constructor(
                     clientGoawayId = frame.loweringFrom(clientGoawayId)
                     link.watch.tell { GoAwayReceived(it, H3Role.Server, GoAwayId(clientGoawayId)) }
                 }
-                // CANCEL_PUSH (§7.2.3) withdraws a push this server has promised: one it never mentioned is the client's error.
-                is Http3Frame.CancelPush -> {
-                    val promised = pushIdMutex.withLock { nextPushId }
-                    if (frame.pushId >= promised) throw Http3StreamException(Http3Fault.CancelPushNotPromised(frame.pushId))
-                }
+                // CANCEL_PUSH (§7.2.3) withdraws a push this server promised; it promises none, so any push id is the client's error.
+                is Http3Frame.CancelPush -> throw Http3StreamException(Http3Fault.CancelPushNotPromised(frame.pushId))
                 // PRIORITY_UPDATE (RFC 9218 §7.1): a client's new priority for a request, applied to its response.
                 is Http3Frame.PriorityUpdateRequest -> {
                     val id = frame.prioritizedElementId
@@ -645,12 +644,9 @@ class Http3ServerConnection internal constructor(
                         PriorityField.Parsed.Malformed -> Unit
                     }
                 }
-                is Http3Frame.PriorityUpdatePush -> {
-                    // This server schedules no pushed response by a client's say: the id must still name a push it has made.
-                    val promised = pushIdMutex.withLock { nextPushId }
-                    val id = frame.prioritizedElementId
-                    if (id < 0 || id >= promised) throw Http3StreamException(Http3Fault.PriorityUpdateIdInvalid(frame.wireType, id))
-                }
+                // A pushed response's priority (RFC 9218 §7.1): no push was made, so any id is the client's error.
+                is Http3Frame.PriorityUpdatePush ->
+                    throw Http3StreamException(Http3Fault.PriorityUpdateIdInvalid(frame.wireType, frame.prioritizedElementId))
                 // GREASE/unknown frames are ignored (§9); a reserved HTTP/2 type is FRAME_UNEXPECTED (§7.1).
                 is Http3Frame.Unknown -> frame.rejectIfReservedHttp2Frame()
                 // PUSH_PROMISE is a request-stream frame and never valid on the control stream (§7.2.5).
@@ -742,67 +738,82 @@ class Http3ServerConnection internal constructor(
         try {
             val first = readRequestHeaders(reader)
             val streamId = stream.streamId.toHttp3StreamId()
-            val fields = decodeSection(first.encodedFieldSection, streamId, reader)
-            val bound = Http3MessageRules.request(fields)
-            link.watch.requestStarted(H3Role.Server, stream, fields)
-            // The response goes out as the request's Priority header says (RFC 9218 §5), unless a PRIORITY_UPDATE said better.
-            stream.settlePriority(PriorityField.of(fields))
+            val section = decodeSection(first.encodedFieldSection, streamId, reader)
+            val bound = Http3MessageRules.request(section)
+            val connect =
+                section.releasingOnFailure {
+                    link.watch.requestStarted(H3Role.Server, stream, section)
+                    // The response goes out as the request's Priority header says (RFC 9218 §5), unless a PRIORITY_UPDATE said better.
+                    stream.settlePriority(PriorityField.of(section.fields))
+                    hasPseudo(section.pseudo, ":method", "CONNECT")
+                }
             // CONNECT, plain (RFC 9114 §4.4) or extended (RFC 9220): this server is no proxy, advertises no
             // SETTINGS_ENABLE_CONNECT_PROTOCOL and serves no protocol over CONNECT, WebTransport included. A CONNECT
             // names its target in :authority, else it is malformed; either way it is answered 501, the stream ended.
-            if (hasPseudo(fields, ":method", "CONNECT")) {
+            if (connect) {
+                // A CONNECT's head is read as text, whole (WebTransport's, rare): its fields are copied to the heap, the section given back.
+                val all = section.asList()
+                section.release()
                 stream.leaveFlight()
-                pseudo(fields, ":authority")
+                pseudo(all, ":authority")
                 awaitHandshakeConfirmed(stream)
-                if (serveWebTransport(stream, reader, fields) == ConnectServed.NotWebTransport) refuseConnect(stream)
+                if (serveWebTransport(stream, reader, all) == ConnectServed.NotWebTransport) refuseConnect(stream)
                 return
             }
             val request =
-                Http3ServerRequest(
-                    method = pseudo(fields, ":method"),
-                    scheme = pseudo(fields, ":scheme"),
-                    authority = pseudo(fields, ":authority"),
-                    path = pseudo(fields, ":path"),
-                    headers = fields.filterNot { it.name.startsWith(":") },
-                    reader = reader,
-                    readTimeout = config.readPolicy.toDuration(),
-                    decodeFields = { decodeSection(it, streamId, reader) },
-                    bound = bound,
-                    memory = link.bufferFactory,
-                )
-            val response =
-                Http3ServerResponse(stream) { sectionFields -> encodeSection(sectionFields, streamId) }
-            val exchange =
-                Http3ServerExchange(request, response) { spec, respond -> pushResource(stream, spec, respond) }
-            if (!replaySafety.isReplaySafe(request)) awaitHandshakeConfirmed(stream)
+                section.releasingOnFailure {
+                    Http3ServerRequest(
+                        method = typed(":method") { Method(pseudo(section.pseudo, ":method")) },
+                        scheme = typed(":scheme") { Scheme(pseudo(section.pseudo, ":scheme")) },
+                        authority = typed(":authority") { Authority(pseudo(section.pseudo, ":authority")) },
+                        path = typed(":path") { RequestTarget(pseudo(section.pseudo, ":path")) },
+                        headerFields = section.fields,
+                        reader = reader,
+                        readTimeout = config.readPolicy.toDuration(),
+                        decodeFields = { decodeSection(it, streamId, reader) },
+                        bound = bound,
+                        memory = link.bufferFactory,
+                    )
+                }
             try {
-                exchange.onRequest()
-            } catch (e: CancellationException) {
-                cutShort(stream, Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.Cancelled)
-                throw e
-            } catch (e: Http3StreamException) {
-                // A violation the handler met reading the request: answered below as reactToRequestError says, which also
-                // ends the response by reset or by the connection's end.
-                throw e
-            } catch (e: Throwable) {
-                cutShort(stream, Http3ErrorCode.INTERNAL_ERROR, ResetWhy.HandlerFailed)
-                throw e
+                val response =
+                    Http3ServerResponse(stream) { head, sectionFields -> encodeSection(head, sectionFields, streamId) }
+                val exchange =
+                    Http3ServerExchange(request, response)
+                if (!replaySafety.isReplaySafe(request)) awaitHandshakeConfirmed(stream)
+                val responded =
+                    try {
+                        exchange.onRequest()
+                    } catch (e: CancellationException) {
+                        cutShort(stream, Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.Cancelled)
+                        throw e
+                    } catch (e: Http3StreamException) {
+                        // A violation the handler met reading the request: answered below as reactToRequestError says, which also
+                        // ends the response by reset or by the connection's end.
+                        throw e
+                    } catch (e: Throwable) {
+                        cutShort(stream, Http3ErrorCode.INTERNAL_ERROR, ResetWhy.HandlerFailed)
+                        throw e
+                    }
+                // The handler returned: the response is complete. Draining an unread body can surface a connection-level
+                // violation the handler never read (a reserved-HTTP2 / unexpected frame ⇒ FRAME_UNEXPECTED, or a malformed
+                // trailing field section ⇒ QPACK_DECOMPRESSION_FAILED). Route it through reactToRequestError rather
+                // than swallowing it, so the connection still aborts (RFC 9114 §7.1 / RFC 9204 §2.2);
+                // a benign teardown failure (peer reset, connection already gone) is ignored.
+                try {
+                    request.drain()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Http3StreamException) {
+                    reactToRequestError(stream, e)
+                } catch (_: Http3TransportException) {
+                    // The stream or the connection ended, or its read deadline passed, under a body nobody reads.
+                }
+                // A response the handler streamed is ended by its return; one it answered or reset has ended itself.
+                if (responded !is Responded.Reset) runCatching { response.close() }
+            } finally {
+                request.release()
             }
-            // The handler returned: the response is complete. Draining an unread body can surface a connection-level
-            // violation the handler never read (a reserved-HTTP2 / unexpected frame ⇒ FRAME_UNEXPECTED, or a malformed
-            // trailing field section ⇒ QPACK_DECOMPRESSION_FAILED). Route it through reactToRequestError rather
-            // than swallowing it, so the connection still aborts (RFC 9114 §7.1 / RFC 9204 §2.2);
-            // a benign teardown failure (peer reset, connection already gone) is ignored.
-            try {
-                request.drain()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Http3StreamException) {
-                reactToRequestError(stream, e)
-            } catch (_: Http3TransportException) {
-                // The stream or the connection ended, or its read deadline passed, under a body nobody reads.
-            }
-            runCatching { response.finish() }
         } catch (e: Http3TransportException) {
             // readRequestHeaders waiting for HEADERS that never come: a client that opens a stream and says
             // nothing must not be waited on forever. The stall is named and told to the client (RESET_STREAM +
@@ -892,12 +903,12 @@ class Http3ServerConnection internal constructor(
                 is Pseudo.Present -> named.value
             }
         return WebTransportServing(wt.endpoint, config, clientSettings, onWebTransport)
-            .serve(stream, reader, fields, protocol) { encodeSection(it, stream.streamId.toHttp3StreamId()) }
+            .serve(stream, reader, fields, protocol) { encodeSection(it, Fields.Empty, stream.streamId.toHttp3StreamId()) }
     }
 
     /** Answers a CONNECT with `501` and ends the stream's sending direction with the response. */
     private suspend fun refuseConnect(stream: H3Stream) {
-        val section = encodeSection(listOf(QpackHeaderField(":status", "501")), stream.streamId.toHttp3StreamId())
+        val section = encodeSection(listOf(QpackHeaderField(":status", "501")), Fields.Empty, stream.streamId.toHttp3StreamId())
         try {
             Http3StreamWriter.writeFrame(stream, Http3Frame.Headers(section), SendEnd.Finish)
         } finally {
@@ -938,19 +949,26 @@ class Http3ServerConnection internal constructor(
 
     /** Encode a field section through the dynamic encoder (when present) or the static codec. */
     private suspend fun encodeSection(
-        fields: List<QpackHeaderField>,
+        head: List<QpackHeaderField>,
+        fields: Fields,
         streamId: Http3StreamId,
     ): ReadBuffer {
         // A section the client would refuse, for what it holds (§10.3) or for its size (§4.2.2), is not sent.
-        Http3MessageRules.checkSendable(fields, request = false)
-        checkFieldSectionSendable(fields, clientFieldSectionLimit)
+        Http3MessageRules.checkSendable(head, fields, request = false)
+        checkFieldSectionSendable(head, fields, clientFieldSectionLimit)
         val encoder = serverEncoder
         return if (encoder != null) {
-            encoder.encodeSection(fields, streamId, pool)
+            // The dynamic table keys its entries by text: only here is a String made of a value.
+            val all =
+                ArrayList<QpackHeaderField>(head.size + fields.size).also {
+                    it.addAll(head)
+                    fields.addQpackTo(it)
+                }
+            encoder.encodeSection(all, streamId, pool)
         } else {
-            val size = QpackFieldSectionCodec.wireSize(fields, EncodeContext.Empty).min
-            pool.allocate(size).also {
-                QpackFieldSectionCodec.encode(it, fields, EncodeContext.Empty)
+            val size = QpackFieldSectionCodec.wireSizeOf(head, fields)
+            pool.allocate(size.bytes).also {
+                QpackFieldSectionCodec.encodeWith(it, head, fields)
                 it.resetForRead()
             }
         }
@@ -961,99 +979,18 @@ class Http3ServerConnection internal constructor(
         section: ReadBuffer,
         streamId: Http3StreamId,
         reader: Http3StreamReader,
-    ): List<QpackHeaderField> {
+    ): ReceivedSection {
         val decoder = serverDecoder
-        return if (decoder != null) {
-            decoder.decodeSection(section, streamId, pool, reader)
-        } else {
-            QpackFieldSectionCodec.decodeReceived(section, pool, DEFAULT_MAX_FIELD_SECTION_SIZE.bytes)
-        }
-    }
-
-    // --- Server push (RFC 9114 §4.6), driven by Http3ServerExchange.push ---
-
-    /**
-     * Push a resource for the request on [requestStream]: allocate a Push ID within the client's
-     * MAX_PUSH_ID limit, send a PUSH_PROMISE (the promised request fields) on the request stream, then
-     * write the pushed response on a fresh push stream (`0x01` + Push ID). Returns false — without
-     * sending anything — when push is disabled or out of credit.
-     *
-     * The PUSH_PROMISE is sent synchronously (it rides the request stream, so it must precede that
-     * stream's FIN and keep promise order), but the **push stream's body is written concurrently** in a
-     * child coroutine: this returns as soon as the promise is on the wire, so a handler can push several
-     * resources and write its main response without blocking on the pushed bodies. The push-write
-     * inherits the connection scope, so it is cancelled if the connection closes first; a failure on it
-     * never takes the connection down: a body that throws resets only its push stream, with H3_INTERNAL_ERROR. [QpackEncoderDriver.encodeSection] is internally serialized, so the
-     * concurrent push bodies and the main response share the dynamic encoder safely.
-     */
-    private suspend fun pushResource(
-        requestStream: H3Stream,
-        spec: PushPromiseSpec,
-        respond: suspend Http3ServerResponse.() -> Unit,
-    ): Boolean {
-        val promiseFields =
-            buildList {
-                add(QpackHeaderField(":method", spec.method))
-                add(QpackHeaderField(":scheme", spec.scheme))
-                add(QpackHeaderField(":authority", spec.authority))
-                add(QpackHeaderField(":path", spec.path))
-                addAll(spec.promisedHeaders)
-            }
-        // A promise the client would refuse for its path or fields is not made, and takes no push id.
-        Http3MessageRules.checkSendable(promiseFields, request = true)
-        val pushId =
-            pushIdMutex.withLock {
-                if (clientMaxPushId < 0 || nextPushId > clientMaxPushId) return false
-                nextPushId++
-            }
-        // PUSH_PROMISE rides the request stream; its field section uses that stream's QPACK context.
-        val section = encodeSection(promiseFields, requestStream.streamId.toHttp3StreamId())
-        try {
-            Http3StreamWriter.writeFrame(requestStream, Http3Frame.PushPromise(pushId, section))
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Throwable) {
-            section.freeIfNeeded()
-            if (!alreadyGone(e)) throw e
-            return false // request stream already finished/reset — nothing was promised
-        }
-        section.freeIfNeeded()
-
-        scope.launch {
-            val pushStream =
-                try {
-                    link.openUniStream()
-                } catch (e: Http3TransportException) {
-                    return@launch // the connection is gone, or no stream opened in time: nothing was pushed
-                }
-            try {
-                writePushStreamHeader(pushStream, pushId)
-                val pushResponse =
-                    Http3ServerResponse(pushStream) { fields -> encodeSection(fields, pushStream.streamId.toHttp3StreamId()) }
-                pushResponse.respond()
-                pushResponse.finish()
-            } catch (e: CancellationException) {
-                cutShort(pushStream, Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.Cancelled)
-                throw e
-            } catch (e: Throwable) {
-                // The client stopped the push or the connection is gone: nothing to report. Anything else (the app's
-                // respond block threw, or our own bug writing it) ends this push alone, as a stream handler's throw ends
-                // its stream alone: the push stream is reset with H3_INTERNAL_ERROR, the push is reported as End.Threw,
-                // and the connection and the request that pushed it go on.
-                if (alreadyGone(e)) return@launch
-                pushStream.reset(Http3ErrorCode.INTERNAL_ERROR, ResetWhy.HandlerFailed)
-                pushThrew(pushId, End.Threw(e))
+        if (decoder != null) return decoder.decodeSection(section, streamId, pool, link.bufferFactory, reader)
+        return when (val read = staticOnlyDecoder.read(section, pool, link.bufferFactory)) {
+            is QpackSectionRead.Fields -> read.section
+            is QpackSectionRead.TooLarge -> throw Http3StreamException(read.violation)
+            // No table holds no insertion to wait for: a section that needs one is refused as it is (RFC 9204 §2.1.2).
+            is QpackSectionRead.Blocked -> {
+                staticOnlyDecoder.unblocked()
+                throw Http3StreamException(Http3Fault.QpackBlockedStreamsExceeded(0))
             }
         }
-        return true
-    }
-
-    /** Push stream header (RFC 9114 §4.6): the `0x01` stream-type prefix followed by the Push ID. */
-    private suspend fun writePushStreamHeader(
-        stream: H3Stream,
-        pushId: Long,
-    ) {
-        Http3StreamWriter.writePushStreamHeader(stream, pushId)
     }
 
     /** Control stream: the type prefix `0x00` immediately followed by the SETTINGS frame. */
@@ -1118,6 +1055,9 @@ class Http3ServerConnection internal constructor(
      */
     private suspend fun drain(stream: H3Stream) = stream.discardToEnd(Duration.INFINITE)
 
+    /** The decoder of a server that keeps no dynamic table: static references and literals, which a section with no insertion count needs. */
+    private val staticOnlyDecoder = QpackDecoder(0, DEFAULT_MAX_FIELD_SECTION_SIZE, 0)
+
     /** A decoder of no dynamic table, for a client's encoder stream on a server that keeps none (RFC 9204 §4.3). */
     private fun noTableDecoder() =
         QpackDecoderDriver(QpackDecoder(0, DEFAULT_MAX_FIELD_SECTION_SIZE, 0), decoderAcks) {
@@ -1129,7 +1069,7 @@ class Http3ServerConnection internal constructor(
         name: String,
     ): String =
         fields.firstOrNull { it.name == name }?.value
-            ?: throw Http3StreamException(Http3Violation.MissingPseudoHeader(name, inPushPromise = false))
+            ?: throw Http3StreamException(Http3Violation.MissingPseudoHeader(name))
 
     /** A pseudo-header a section may or may not carry. */
     private sealed interface Pseudo {

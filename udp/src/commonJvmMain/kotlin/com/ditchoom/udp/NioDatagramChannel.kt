@@ -85,7 +85,12 @@ internal abstract class NioDatagramChannelCore(
     private val closed: Boolean get() = life.get() !== Life.Open
 
     /** Every `receive`, `send` and `write` on [channel] runs inside this, and its close goes through it. */
-    private val socketCalls = SocketCalls { runCatching { channel.close() } }
+    private val socketCalls =
+        SocketCalls {
+            runCatching { channel.close() }
+            // The channel is closed now, on whichever thread ran this: the loop is told to drop its key (see ReadinessSeat.channelClosed).
+            seat.channelClosed()
+        }
 
     /** Where a receive or a send waits for readiness. */
     private val loop = ChannelLoopGroup.shared.next()

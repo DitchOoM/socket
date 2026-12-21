@@ -2,7 +2,7 @@
 """Fail a lane whose failed JVM test left no evidence.
 
 Every failed test of a JVM test task writes a bundle under <module>/build/core-flight/<TestClass>/<method>.* (testkit's
-FailureEvidenceListener; quic-quiche lists a listener of its own): the failure and its stack, every thread's stack, the
+FailureEvidenceListener, on every module with JVM tests; quic-quiche lists a listener of its own): the failure and its stack, every thread's stack, the
 coroutines alive, and the facts the test's layers told. This reads the JUnit XML each test task wrote and the bundle
 directory beside it, and reports every failed test with no bundle as an evidence gap, as a GitHub annotation, and exits 1.
 
@@ -10,8 +10,8 @@ directory beside it, and reports every failed test with no bundle as an evidence
 
 --root   the repository checkout (default: the current directory); every <module>/build/test-results/<task>/TEST-*.xml
          under it is read.
---tasks  the test tasks whose results are read (default: the JVM tasks); the Kotlin/JS and Kotlin/Native tasks, which have no
-         listener, are not.
+--tasks  the test tasks whose results are read (default: the JVM tasks and the Kotlin/JS, wasm and Kotlin/Native tasks, whose
+         bundles the build's Gradle-side listener writes).
 
 A bundle is any file named <method>.<something> in <module>/build/core-flight/<TestClass>/, or a line of that module's
 manifest.jsonl for <TestClass>.<method> that names a file. Exit 0: every failed test has one (or none failed).
@@ -27,6 +27,9 @@ JVM_TASKS = (
     r"^(jvm\w*|lincheckTest|coreAllocationTest|timingSensitiveTest|mainThreadSafetyTest|retainedMemoryTest|pendingTest|"
     r"http3AllocationTest)$"
 )
+# Kotlin/JS, wasm and Kotlin/Native tasks run by Gradle: the build's own listener (OffJvmFailureBundles in build.gradle.kts) writes their bundle.
+OFF_JVM_TASKS = r"^(js\w*Test|wasmJs\w*Test|(macos|ios|tvos|watchos|linux|mingw)\w*Test)$"
+ALL_TASKS = JVM_TASKS[:-1] + "|" + OFF_JVM_TASKS[1:]
 
 
 def method_of(name):
@@ -84,7 +87,7 @@ def unnamed_note(module_dir):
 def main(argv):
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", default=".")
-    ap.add_argument("--tasks", default=JVM_TASKS)
+    ap.add_argument("--tasks", default=ALL_TASKS)
     args = ap.parse_args(argv)
     tasks = re.compile(args.tasks)
     root = os.path.abspath(args.root)

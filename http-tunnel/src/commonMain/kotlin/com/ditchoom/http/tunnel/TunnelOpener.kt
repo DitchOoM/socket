@@ -141,7 +141,7 @@ public sealed interface TunnelRefusal {
  * (HTTP/2: END_STREAM, so the peer still sends; HTTP/1.1: the connection's FIN, which TCP half-closes, so the peer still sends
  * where it is a TCP peer that keeps reading after a FIN; a TLS tunnel's close_notify is the layer above's).
  *
- * An HTTP/2 tunnel's stream is also a [com.ditchoom.io.ResettableSendStream] of [H2StreamCode].
+ * An HTTP/2 tunnel's stream is an [H2PipeStream]: its `reset(H2StreamCode)` ends both directions (RST_STREAM).
  */
 @ExperimentalHttpApi
 @ExperimentalIoApi

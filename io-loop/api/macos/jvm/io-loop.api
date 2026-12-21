@@ -599,6 +599,7 @@ public final class com/ditchoom/io/loop/edge/ReadinessSeat : com/ditchoom/io/loo
 	public fun <init> (Ljava/nio/channels/SelectableChannel;Lcom/ditchoom/io/loop/ChannelLoop;Lkotlin/jvm/functions/Function1;)V
 	public final fun awaitIncoming (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun awaitWritable (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun channelClosed ()V
 	public final fun close ()V
 	public fun loopLate (Lcom/ditchoom/io/LateLoop;)V
 	public fun loopStopped (Lcom/ditchoom/io/loop/LoopStopped;)V

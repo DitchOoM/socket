@@ -1,6 +1,5 @@
 package com.ditchoom.http.h3
 
-import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.WriteBuffer
@@ -13,7 +12,10 @@ import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeText
+import com.ditchoom.http.Huffman
 import com.ditchoom.http.InternalHttpApi
+import com.ditchoom.http.valueBytes
+import com.ditchoom.sansio.Fields
 
 /**
  * [DecodeContext] key supplying the [BufferPool] that Huffman (H=1) string decoding
@@ -64,19 +66,114 @@ public object QpackFieldSectionCodec : Codec<List<QpackHeaderField>> {
         // Field section prefix: Required Insert Count = 0, Delta Base = 0 (S=0).
         QpackPrefixedInteger.encode(buffer, 0, prefixBits = 8)
         QpackPrefixedInteger.encode(buffer, 0, prefixBits = 7)
-        for (field in value) {
-            val exact = QpackStaticTable.findExact(field.name, field.value)
-            if (exact != null) {
-                QpackPrefixedInteger.encode(buffer, exact.toLong(), prefixBits = 6, firstByteFlags = INDEXED_STATIC)
-                continue
-            }
-            val nameIndex = QpackStaticTable.findName(field.name)
-            if (nameIndex != null) {
-                QpackPrefixedInteger.encode(buffer, nameIndex.toLong(), prefixBits = 4, firstByteFlags = LITERAL_NAME_REF_STATIC)
-            } else {
-                writeLiteralName(buffer, field.name)
-            }
-            writeStringLiteral(buffer, field.value)
+        for (field in value) encodeLine(buffer, field)
+    }
+
+    /**
+     * [encode] of [head] (a section's pseudo-header fields, as text) followed by [fields], whose values are read as the bytes they
+     * are: no String is made of one. [wireSizeOf] is its exact size.
+     */
+    internal fun encodeWith(
+        buffer: WriteBuffer,
+        head: List<QpackHeaderField>,
+        fields: Fields,
+    ) {
+        QpackPrefixedInteger.encode(buffer, 0, prefixBits = 8)
+        QpackPrefixedInteger.encode(buffer, 0, prefixBits = 7)
+        for (i in head.indices) encodeLine(buffer, head[i])
+        for (i in 0 until fields.size) {
+            val name = fields.name(i).text
+            fields.valueBytes(i) { octets, from, to -> encodeLine(buffer, name, octets, from, to) }
+        }
+    }
+
+    private fun encodeLine(
+        buffer: WriteBuffer,
+        field: QpackHeaderField,
+    ) {
+        val exact = QpackStaticTable.indexOfText(field.name, field.value)
+        if (exact >= 0) {
+            QpackPrefixedInteger.encode(buffer, exact.toLong(), prefixBits = 6, firstByteFlags = INDEXED_STATIC)
+            return
+        }
+        val nameIndex = QpackStaticTable.indexOfName(field.name)
+        if (nameIndex >= 0) {
+            QpackPrefixedInteger.encode(buffer, nameIndex.toLong(), prefixBits = 4, firstByteFlags = LITERAL_NAME_REF_STATIC)
+        } else {
+            writeLiteralName(buffer, field.name)
+        }
+        writeStringLiteral(buffer, field.value)
+    }
+
+    private fun encodeLine(
+        buffer: WriteBuffer,
+        name: String,
+        value: ReadBuffer,
+        from: Int,
+        to: Int,
+    ) {
+        val exact = QpackStaticTable.indexOfBytes(name, value, from, to)
+        if (exact >= 0) {
+            QpackPrefixedInteger.encode(buffer, exact.toLong(), prefixBits = 6, firstByteFlags = INDEXED_STATIC)
+            return
+        }
+        val nameIndex = QpackStaticTable.indexOfName(name)
+        if (nameIndex >= 0) {
+            QpackPrefixedInteger.encode(buffer, nameIndex.toLong(), prefixBits = 4, firstByteFlags = LITERAL_NAME_REF_STATIC)
+        } else {
+            writeLiteralName(buffer, name)
+        }
+        writeStringLiteral(buffer, value, from, to)
+    }
+
+    /** The octets of [value] at `[from, to)` as a string literal: Huffman-coded when strictly shorter, else as they are. */
+    private fun writeStringLiteral(
+        buffer: WriteBuffer,
+        value: ReadBuffer,
+        from: Int,
+        to: Int,
+    ) {
+        val raw = to - from
+        val huffman = Huffman.encodedLength(value, from, to)
+        if (huffman < raw) {
+            QpackPrefixedInteger.encode(buffer, huffman.toLong(), prefixBits = 7, firstByteFlags = HUFFMAN_BIT)
+            Huffman.encode(value, from, to, buffer)
+        } else {
+            QpackPrefixedInteger.encode(buffer, raw.toLong(), prefixBits = 7)
+            for (i in from until to) buffer.writeByte(value[i])
+        }
+    }
+
+    /** The bytes [encodeWith] writes for [head] and [fields]. */
+    internal fun wireSizeOf(
+        head: List<QpackHeaderField>,
+        fields: Fields,
+    ): Int {
+        var size = PREFIX_SIZE
+        for (i in head.indices) size += fieldLineSize(head[i])
+        for (i in 0 until fields.size) {
+            val name = fields.name(i).text
+            size += fields.valueBytes(i) { octets, from, to -> fieldLineSize(name, octets, from, to) }
+        }
+        return size
+    }
+
+    private fun fieldLineSize(
+        name: String,
+        value: ReadBuffer,
+        from: Int,
+        to: Int,
+    ): Int {
+        val exact = QpackStaticTable.indexOfBytes(name, value, from, to)
+        if (exact >= 0) return QpackPrefixedInteger.encodedLength(exact.toLong(), prefixBits = 6)
+        val valueBytes = minOf(to - from, Huffman.encodedLength(value, from, to))
+        val literal = QpackPrefixedInteger.encodedLength(valueBytes.toLong(), prefixBits = 7) + valueBytes
+        val nameIndex = QpackStaticTable.indexOfName(name)
+        return if (nameIndex >= 0) {
+            QpackPrefixedInteger.encodedLength(nameIndex.toLong(), prefixBits = 4) + literal
+        } else {
+            val nameBytes = encodedStringBytes(name)
+            QpackPrefixedInteger.encodedLength(nameBytes.toLong(), prefixBits = 3) + nameBytes + literal
         }
     }
 
@@ -127,33 +224,6 @@ public object QpackFieldSectionCodec : Codec<List<QpackHeaderField>> {
     override fun decode(
         buffer: ReadBuffer,
         context: DecodeContext,
-    ): List<QpackHeaderField> = decodeBounded(buffer, context, Long.MAX_VALUE)
-
-    /**
-     * [decode] of a section a peer sent, taking at most [limit] bytes of it (RFC 9114 §4.2.2): one over that, or malformed
-     * (QPACK_DECOMPRESSION_FAILED, RFC 9204 §2.2), is the [Http3StreamException] [QpackDecoder] makes of it.
-     */
-    public fun decodeReceived(
-        buffer: ReadBuffer,
-        scratchPool: BufferPool,
-        limit: ByteCount,
-    ): List<QpackHeaderField> =
-        try {
-            decodeBounded(buffer, DecodeContext.Empty.with(QpackScratchPoolKey, scratchPool), limit.inWholeBytes)
-        } catch (e: FieldSectionOverrun) {
-            throw Http3StreamException(Http3Fault.FieldSectionTooLarge(limit))
-        } catch (e: DecodeException) {
-            throw Http3StreamException(Http3Violation.QpackDecompressionFailed(e))
-        }
-
-    /**
-     * [decode], but a section that decodes to more than [limit] bytes (every field's name and value octets plus 32,
-     * RFC 9114 §4.2.2) ends at the field that passes it with [FieldSectionOverrun], having made no string past it.
-     */
-    internal fun decodeBounded(
-        buffer: ReadBuffer,
-        context: DecodeContext,
-        limit: Long,
     ): List<QpackHeaderField> {
         val requiredInsertCount = QpackPrefixedInteger.decode(buffer, prefixBits = 8)
         if (requiredInsertCount != 0L) {
@@ -170,20 +240,13 @@ public object QpackFieldSectionCodec : Codec<List<QpackHeaderField>> {
 
         val fields = mutableListOf<QpackHeaderField>()
         val scratchPool: BufferPool? = context.get(QpackScratchPoolKey)
-        var left = limit
-        while (buffer.hasRemaining()) {
-            val field = decodeFieldLine(buffer, scratchPool, left)
-            left -= qpackEntrySize(field.name, field.value)
-            if (left < 0) throw FieldSectionOverrun()
-            fields.add(field)
-        }
+        while (buffer.hasRemaining()) fields.add(decodeFieldLine(buffer, scratchPool))
         return fields
     }
 
     private fun decodeFieldLine(
         buffer: ReadBuffer,
         scratchPool: BufferPool?,
-        left: Long,
     ): QpackHeaderField {
         val first = buffer.readByte().toInt() and 0xFF
         return when {
@@ -197,15 +260,14 @@ public object QpackFieldSectionCodec : Codec<List<QpackHeaderField>> {
                 // Literal w/ Name Reference: 0 1 N T <nameIndex:4>; T (bit 4) = 1 → static.
                 requireStatic(buffer, first and 0x10 != 0, "literal field line with name reference")
                 val nameIndex = QpackPrefixedInteger.decodeFromFirstByte(buffer, first, prefixBits = 4).toInt()
-                QpackHeaderField(staticEntry(buffer, nameIndex).name, readStringLiteral(buffer, scratchPool, left))
+                QpackHeaderField(staticEntry(buffer, nameIndex).name, readStringLiteral(buffer, scratchPool))
             }
             first and 0x20 != 0 -> {
                 // Literal w/ Literal Name: 0 0 1 N H <nameLen:3> <name> <value>.
                 val huffman = first and 0x08 != 0
                 val nameLength = QpackPrefixedInteger.decodeFromFirstByte(buffer, first, prefixBits = 3).toInt()
-                if (nameLength > left) throw FieldSectionOverrun()
                 val name = readString(buffer, nameLength, huffman, "name", scratchPool)
-                QpackHeaderField(name, readStringLiteral(buffer, scratchPool, left))
+                QpackHeaderField(name, readStringLiteral(buffer, scratchPool))
             }
             else ->
                 throw DecodeException(
@@ -220,12 +282,10 @@ public object QpackFieldSectionCodec : Codec<List<QpackHeaderField>> {
     private fun readStringLiteral(
         buffer: ReadBuffer,
         scratchPool: BufferPool?,
-        left: Long,
     ): String {
         val first = buffer.readByte().toInt() and 0xFF
         val huffman = first and HUFFMAN_BIT != 0
         val length = QpackPrefixedInteger.decodeFromFirstByte(buffer, first, prefixBits = 7).toInt()
-        if (length > left) throw FieldSectionOverrun()
         return readString(buffer, length, huffman, "value", scratchPool)
     }
 
@@ -293,11 +353,10 @@ public object QpackFieldSectionCodec : Codec<List<QpackHeaderField>> {
     ): WireSize = WireSize.exact((PREFIX_SIZE + value.sumOf { fieldLineSize(it) }).bytes)
 
     private fun fieldLineSize(field: QpackHeaderField): Int {
-        QpackStaticTable.findExact(field.name, field.value)?.let {
-            return QpackPrefixedInteger.encodedLength(it.toLong(), prefixBits = 6)
-        }
-        val nameIndex = QpackStaticTable.findName(field.name)
-        return if (nameIndex != null) {
+        val exact = QpackStaticTable.indexOfText(field.name, field.value)
+        if (exact >= 0) return QpackPrefixedInteger.encodedLength(exact.toLong(), prefixBits = 6)
+        val nameIndex = QpackStaticTable.indexOfName(field.name)
+        return if (nameIndex >= 0) {
             QpackPrefixedInteger.encodedLength(nameIndex.toLong(), prefixBits = 4) + stringLiteralSize(field.value)
         } else {
             val nameBytes = encodedStringBytes(field.name)
