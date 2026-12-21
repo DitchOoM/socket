@@ -114,7 +114,7 @@ internal fun WebTransportRefusal.toNeutralFailure(): WebTransportFailure =
 
 internal fun WebTransportConnectFailure.toNeutralFailure(): WebTransportFailure =
     when (this) {
-        is WebTransportConnectFailure.Rejected -> WebTransportFailure.ConnectRejected(status)
+        is WebTransportConnectFailure.Rejected -> WebTransportFailure.ConnectRejected(status.code)
         is WebTransportConnectFailure.SubprotocolMismatch ->
             WebTransportFailure.SubprotocolMismatch(answered)
         is WebTransportConnectFailure.StreamReset -> WebTransportFailure.ConnectStreamReset(code)

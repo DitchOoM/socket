@@ -234,7 +234,7 @@ private fun FactWriter.put(
     failure: WebTransportConnectFailure,
 ) {
     when (failure) {
-        is WebTransportConnectFailure.Rejected -> group(name, Shown("Rejected")) { put("status", failure.status) }
+        is WebTransportConnectFailure.Rejected -> group(name, Shown("Rejected")) { put("status", failure.status.code) }
         is WebTransportConnectFailure.SubprotocolMismatch ->
             group(name, Shown("SubprotocolMismatch")) {
                 put("answered", Foreign(failure.answered))

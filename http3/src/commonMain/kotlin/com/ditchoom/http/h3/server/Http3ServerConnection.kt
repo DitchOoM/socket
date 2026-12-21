@@ -770,7 +770,7 @@ class Http3ServerConnection internal constructor(
                     scheme = typed(":scheme") { Scheme(pseudo(fields, ":scheme")) },
                     authority = typed(":authority") { Authority(pseudo(fields, ":authority")) },
                     path = typed(":path") { RequestTarget(pseudo(fields, ":path")) },
-                    headers = fieldsOfSection(link.bufferFactory, fields),
+                    headerFields = fieldsOfSection(link.bufferFactory, fields),
                     reader = reader,
                     readTimeout = config.readPolicy.toDuration(),
                     decodeFields = { decodeSection(it, streamId, reader) },
