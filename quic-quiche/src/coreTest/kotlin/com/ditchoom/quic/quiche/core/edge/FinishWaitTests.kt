@@ -51,6 +51,8 @@ class FinishWaitTests {
             released++
             return Lease.None
         }
+
+        override fun letWaitAbandon(lease: Lease): Lease = letWaitGo(lease)
     }
 
     private class Rig {
