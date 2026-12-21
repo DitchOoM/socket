@@ -20,7 +20,6 @@ import com.ditchoom.http.TargetForm
 import com.ditchoom.http.h2.H2Link.Companion.CLOSED_NOT
 import com.ditchoom.http.h2.H2Link.Companion.STEP_ON
 import com.ditchoom.http.h2.H2Wire.END_STREAM
-import com.ditchoom.http.latin1Of
 import com.ditchoom.http.targetOf
 import com.ditchoom.http.tell
 import com.ditchoom.sansio.Fields

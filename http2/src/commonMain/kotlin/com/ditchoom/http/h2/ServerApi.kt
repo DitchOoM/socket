@@ -54,7 +54,8 @@ public sealed interface RequestKind {
         public val scheme: Scheme,
         public val path: RequestTarget,
     ) : RequestKind {
-        override fun equals(other: Any?): Boolean = other is ExtendedConnect && other.protocol == protocol && other.scheme == scheme && other.path == path
+        override fun equals(other: Any?): Boolean =
+            other is ExtendedConnect && other.protocol == protocol && other.scheme == scheme && other.path == path
 
         override fun hashCode(): Int = (protocol.hashCode() * 31 + scheme.hashCode()) * 31 + path.hashCode()
 

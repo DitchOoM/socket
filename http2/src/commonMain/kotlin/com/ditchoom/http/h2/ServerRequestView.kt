@@ -81,7 +81,14 @@ internal class ServerRequestView(
         if (!hasHost && (decoder.hasPseudo(Pseudo.Authority))) list.addBinary(FieldNames.Host, pseudoView(Pseudo.Authority))
         if (crumbs > 0) joinCrumbs(list, factory, crumbs, crumbBytes)
         val tunnel = tunnelAuthority()
-        val target = if (tunnel == null) RequestTarget(latin1Of(arena, decoder.pseudoStart(Pseudo.Path), decoder.pseudoEnd(Pseudo.Path))) else RequestTarget(tunnel)
+        val target =
+            if (tunnel ==
+                null
+            ) {
+                RequestTarget(latin1Of(arena, decoder.pseudoStart(Pseudo.Path), decoder.pseudoEnd(Pseudo.Path)))
+            } else {
+                RequestTarget(tunnel)
+            }
         return RequestHead(method, target, HttpVersion.Http2, list)
     }
 

@@ -24,9 +24,9 @@ import com.ditchoom.http.Scheme
 import com.ditchoom.http.Status
 import com.ditchoom.http.h2.ExtendedConnectUse
 import com.ditchoom.http.h2.H2Code
-import com.ditchoom.http.h2.RequestKind
 import com.ditchoom.http.h2.H2ServerSettings
 import com.ditchoom.http.h2.H2StreamCode
+import com.ditchoom.http.h2.RequestKind
 import com.ditchoom.http.h2.client.connectHttp2
 import com.ditchoom.http.h2.server.Http2Security
 import com.ditchoom.http.h2.server.Http2Server
@@ -335,7 +335,12 @@ class Http2ServerTunnelTests {
                 H2ServerSettings.Default
                     .withExtendedConnect(ExtendedConnectUse.On)
                     .withMaxConcurrentStreams(1)
-            val rig = rig(settings, com.ditchoom.io.Deadline.Within(300.milliseconds)) { serveTunnel { } }
+            val rig =
+                rig(
+                    settings,
+                    com.ditchoom.io.Deadline
+                        .Within(300.milliseconds),
+                ) { serveTunnel { } }
             rig.stream()
             // The client's open waits for a free place, at most its slot wait, and answers Busy if none frees.
             val second = rig.open()

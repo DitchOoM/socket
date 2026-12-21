@@ -327,10 +327,14 @@ sealed interface com.ditchoom.http.h2/Http2Observed : com.ditchoom.sansio/Observ
 
 sealed interface com.ditchoom.http.h2/RequestKind { // com.ditchoom.http.h2/RequestKind|null[0]
     final class ExtendedConnect : com.ditchoom.http.h2/RequestKind { // com.ditchoom.http.h2/RequestKind.ExtendedConnect|null[0]
-        constructor <init>(com.ditchoom.http/ProtocolName) // com.ditchoom.http.h2/RequestKind.ExtendedConnect.<init>|<init>(com.ditchoom.http.ProtocolName){}[0]
+        constructor <init>(com.ditchoom.http/ProtocolName, com.ditchoom.http/Scheme, com.ditchoom.http/RequestTarget) // com.ditchoom.http.h2/RequestKind.ExtendedConnect.<init>|<init>(com.ditchoom.http.ProtocolName;com.ditchoom.http.Scheme;com.ditchoom.http.RequestTarget){}[0]
 
+        final val path // com.ditchoom.http.h2/RequestKind.ExtendedConnect.path|{}path[0]
+            final fun <get-path>(): com.ditchoom.http/RequestTarget // com.ditchoom.http.h2/RequestKind.ExtendedConnect.path.<get-path>|<get-path>(){}[0]
         final val protocol // com.ditchoom.http.h2/RequestKind.ExtendedConnect.protocol|{}protocol[0]
             final fun <get-protocol>(): com.ditchoom.http/ProtocolName // com.ditchoom.http.h2/RequestKind.ExtendedConnect.protocol.<get-protocol>|<get-protocol>(){}[0]
+        final val scheme // com.ditchoom.http.h2/RequestKind.ExtendedConnect.scheme|{}scheme[0]
+            final fun <get-scheme>(): com.ditchoom.http/Scheme // com.ditchoom.http.h2/RequestKind.ExtendedConnect.scheme.<get-scheme>|<get-scheme>(){}[0]
 
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h2/RequestKind.ExtendedConnect.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.http.h2/RequestKind.ExtendedConnect.hashCode|hashCode(){}[0]

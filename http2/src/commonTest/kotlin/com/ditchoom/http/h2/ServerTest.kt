@@ -4,10 +4,10 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.MessageContent
 import com.ditchoom.http.Method
+import com.ditchoom.http.ProtocolName
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.Scheme
-import com.ditchoom.http.ProtocolName
 import com.ditchoom.http.Status
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -180,9 +180,16 @@ internal class ServerTest {
             }
         val h =
             com.ditchoom.sansio.testkit
-                .MachineHarness(server, com.ditchoom.sansio.testkit.VirtualClock(), 1 shl 20, 1 shl 20)
+                .MachineHarness(
+                    server,
+                    com.ditchoom.sansio.testkit
+                        .VirtualClock(),
+                    1 shl 20,
+                    1 shl 20,
+                )
         h.room(1 shl 20)
-        val block = method("CONNECT") + bytes(0x86) + literal(":path", "/chat") + literal(":protocol", "websocket") + literal(":authority", "h")
+        val block =
+            method("CONNECT") + bytes(0x86) + literal(":path", "/chat") + literal(":protocol", "websocket") + literal(":authority", "h")
         h.feed(buffer(clientHello + headers(1, END_HEADERS, block)))
         h.flush()
         val seen = head ?: error("the handler never got the request")
