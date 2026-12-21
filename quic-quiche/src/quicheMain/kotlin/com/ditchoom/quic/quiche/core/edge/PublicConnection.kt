@@ -209,25 +209,25 @@ internal class CoreQuicConnection(
 
     /**
      * Runs [block] as a served connection's block. When it ends, the plain-form streams still open are cut, and the
-     * connection closes by how the block ended ([BlockEnd]): gracefully after a return; gracefully with NO_ERROR within
+     * connection closes by how the block ended ([ConnectionBlockEnd]): gracefully after a return; gracefully with NO_ERROR within
      * the options' close linger after a cancellation, which is no failure of the handler; at once with the handler's
      * failure code after a throw.
      */
     suspend fun <R> asBlock(block: suspend (QuicConnection) -> R): R {
-        var end: BlockEnd = BlockEnd.Threw
+        var end: ConnectionBlockEnd = ConnectionBlockEnd.Threw
         try {
-            return block(this).also { end = BlockEnd.Returned }
+            return block(this).also { end = ConnectionBlockEnd.Returned }
         } catch (cancelled: CancellationException) {
-            end = BlockEnd.Cancelled
+            end = ConnectionBlockEnd.Cancelled
             throw cancelled
         } finally {
             val how = end
             withContext(NonCancellable) {
                 plain.blockEnded()
                 when (how) {
-                    BlockEnd.Returned -> close(Shutdown.Graceful())
-                    BlockEnd.Cancelled -> closeAfterCancel()
-                    BlockEnd.Threw -> closeAs(Shutdown.Immediate, CloseAsker.App, UnfinishedWhy.Cut)
+                    ConnectionBlockEnd.Returned -> close(Shutdown.Graceful())
+                    ConnectionBlockEnd.Cancelled -> closeAfterCancel()
+                    ConnectionBlockEnd.Threw -> closeAs(Shutdown.Immediate, CloseAsker.App, UnfinishedWhy.Cut)
                 }
             }
         }
@@ -593,13 +593,13 @@ private val LONGEST_LIMIT = 365.days
 
 /** What a throw out of a stream's block or handler cuts, once the connection's own choice is resolved. */
 /** How a served connection's block ended. */
-private sealed interface BlockEnd {
-    data object Returned : BlockEnd
+private sealed interface ConnectionBlockEnd {
+    data object Returned : ConnectionBlockEnd
 
     /** Its scope was cancelled: not a failure of the handler. */
-    data object Cancelled : BlockEnd
+    data object Cancelled : ConnectionBlockEnd
 
-    data object Threw : BlockEnd
+    data object Threw : ConnectionBlockEnd
 }
 
 private enum class Thrown { CutsStream, FinishesStream, CutsConnection }
