@@ -30,12 +30,15 @@ Linux native, and Apple; JS/wasmJs throw `UnsupportedOperationException`.
 and QPACK streams, and hands you an `Http3Connection`:
 
 ```kotlin
+import com.ditchoom.http.Authority
+import com.ditchoom.http.Method
+import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.request
 import com.ditchoom.http.h3.client.connectHttp3
 
 val (status, text) = connectHttp3(Quiche, Origin.Https("example.com", 443)) {
-    request(Http3Request(method = "GET", authority = "example.com", path = "/")) {
+    request(Http3Request(method = Method.Get, authority = Authority("example.com"), path = RequestTarget.Root)) {
         // `this` is the response, released when the block ends: nothing to close
         val text = StringBuilder()
         body.readEach { text.append(readString()) } // `body` is a ByteIn: every read verb works on it
@@ -46,8 +49,10 @@ val (status, text) = connectHttp3(Quiche, Origin.Https("example.com", 443)) {
 
 For large or streamed responses, read the DATA frames as they arrive with `body.readEach { readInto(out) }` (the bytes are lent, so
 the end is `End.PeerFinished` and a use after the block throws `LentAfterScope`) instead of collecting the body whole. To keep it whole, `response.body.retainAll(1.MiB)` answers the pieces as `KeptBytes` you close (`use { }`), fails with `End.Overrun` once the body passes the limit you state, and joins nothing: `kept.contiguous()` is the one copy, for a library that needs one buffer. To read it whole without keeping it, `response.body.readAll(1.MiB) { all -> }` holds every chunk for the block and releases them when it ends. The block-less
-`connection.request(request)` answers the response itself; close it. Trailing headers, if any, land in
-`response.trailers`.
+`connection.request(request)` answers the response itself; close it. The response's `status` is a `Status`, its `headers` are
+`Fields`, and `response.trailers()` is the sealed `Trailers`: `NotReached` until the body has been read to its end, then `None` or
+`Received(fields)`. Method, authority, path and scheme of a request are the same `Method`, `Authority`, `RequestTarget` and `Scheme`
+types HTTP/1.1 and HTTP/2 use.
 
 ### Streaming a request body
 
@@ -55,12 +60,15 @@ To send a body incrementally instead of buffering it, use the lambda form — it
 `Http3RequestBody` you write DATA frames into:
 
 ```kotlin given="connection: Http3Connection, part1: ReadBuffer, part2: ReadBuffer"
+import com.ditchoom.http.Authority
+import com.ditchoom.http.Method
+import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.h3.client.Http3Connection
 
 val response = connection.request(
-    method = "POST",
-    authority = "example.com",
-    path = "/upload",
+    method = Method.Post,
+    authority = Authority("example.com"),
+    path = RequestTarget("/upload"),
 ) {
     // `this` is an Http3RequestBody — each write() sends one DATA frame, in order.
     // A write only borrows its buffer until it returns: you still own `part1` and `part2` and free them.
@@ -73,18 +81,25 @@ response.close() // the response's reader holds buffers until you close it
 ## Server
 
 `bindHttp3` binds a QUIC server and routes each request to your `onRequest` handler, which
-receives an `Http3ServerExchange` (its `request` and `response`):
+receives an `Http3ServerExchange` (its `request` and `response`) and returns the `Responded` its answer gave. Only the response's
+`send`, `finish` and `reset` create one, so a handler that answers nothing does not compile, and there is no implicit `500`:
 
 ```kotlin
-import com.ditchoom.http.h3.QpackHeaderField
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.managed
+import com.ditchoom.http.FieldList
+import com.ditchoom.http.Status
 import com.ditchoom.http.h3.server.bindHttp3
+import com.ditchoom.sansio.FieldName
+
+val contentTypeTextPlain = FieldList(BufferFactory.managed()).apply { add(FieldName("content-type"), "text/plain") }
 
 bindHttp3(
     Quiche,
     at = BindTo.Ephemeral, // ephemeral; read it back from `port`
     tls = QuicTlsConfig.of("cert.pem", "key.pem"),
     onRequest = {
-        when (request.path) {
+        when (request.path.text) {
             "/hello" -> {
                 // `send` writes the body but doesn't take ownership: free it in `finally`.
                 // QUIC buffers must be native memory; `BufferPool.io` guarantees that.
@@ -92,16 +107,12 @@ bindHttp3(
                 try {
                     body.writeText("hello from h3")
                     body.resetForRead()
-                    response.send(
-                        status = 200,
-                        headers = listOf(QpackHeaderField("content-type", "text/plain")),
-                        body = body,
-                    )
+                    response.send(Status.Ok, contentTypeTextPlain, body)
                 } finally {
                     body.freeNativeMemory()
                 }
             }
-            else -> response.send(404)
+            else -> response.send(Status.NotFound)
         }
     },
 ) {
@@ -133,9 +144,11 @@ ones in flight (close every `Http3Response`: an open one keeps its request in fl
 resets the request with `H3_REQUEST_CANCELLED`, and one that throws with `H3_INTERNAL_ERROR`, so the server never reads a cut upload
 as a whole one.
 
-`response.send(...)` is the buffered convenience (headers + optional body + finish). For streamed
-responses, call `sendHeaders(status, headers)`, then `writeBody(chunk)` per DATA frame, and finally
-`sendTrailers(...)` if needed. Read a request body with `request.body`, a `ByteIn`: `request.body.readEach { readInto(out) }`, or kept whole with
+`response.send(status, headers, content)` is the buffered convenience (headers + body + finish), and `send(status, headers)` answers
+with a head only. For streamed responses, call `sendHeaders(status, headers)`, then `writeBody(chunk)` per DATA frame, and finally
+`finish(trailers)`, which ends the response and returns the `Responded`. `reset(code)` answers with a stream reset instead (for
+example `H3_REQUEST_REJECTED`, which tells the client the request was not processed). A QUIC stream or connection that ended under the
+answer is `Responded.NotSent` or `Responded.SentNoAck`, not an exception. Read a request body with `request.body`, a `ByteIn`: `request.body.readEach { readInto(out) }`, or kept whole with
 `request.body.retainAll(1.MiB)` (close the `KeptBytes`), or read whole in place with `request.body.readAll(1.MiB) { all -> ... }`.
 
 ### Server push (RFC 9114 §4.6)
@@ -144,13 +157,17 @@ From inside a handler, `push(...)` promises and sends an extra response the clie
 (enable it client-side with `maxPushId >= 0` on `connectHttp3`, and collect `connection.pushes`):
 
 ```kotlin given="indexHtml: ReadBuffer, css: ReadBuffer"
+import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.Status
 import com.ditchoom.http.h3.server.Http3ServerExchange
+import com.ditchoom.http.h3.server.Responded
+import com.ditchoom.sansio.Fields
 
-val onRequest: suspend Http3ServerExchange.() -> Unit = {
-    response.send(200, body = indexHtml)
-    push(path = "/style.css") {
-        send(200, body = css) // `this` is the pushed Http3ServerResponse
+val onRequest: suspend Http3ServerExchange.() -> Responded = {
+    push(path = RequestTarget("/style.css")) {
+        send(Status.Ok, Fields.Empty, css) // `this` is the pushed Http3ServerResponse
     }
+    response.send(Status.Ok, Fields.Empty, indexHtml)
 }
 ```
 

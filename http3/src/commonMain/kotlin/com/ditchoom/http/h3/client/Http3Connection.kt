@@ -2,6 +2,7 @@
 
 package com.ditchoom.http.h3.client
 
+import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.Utf8
@@ -1458,7 +1459,8 @@ class Http3Connection private constructor(
             scheme = typed(":scheme") { Scheme(pseudo(":scheme")) },
             authority = typed(":authority") { Authority(pseudo(":authority")) },
             path = typed(":path") { RequestTarget(pseudo(":path")) },
-            headers = fieldsOfSection(link.bufferFactory, fields),
+            // Nobody closes a promise: its fields live on the heap, not in the connection's factory.
+            headers = fieldsOfSection(BufferFactory.managed(), fields),
         )
     }
 

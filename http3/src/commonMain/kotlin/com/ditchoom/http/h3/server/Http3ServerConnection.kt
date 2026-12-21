@@ -777,41 +777,45 @@ class Http3ServerConnection internal constructor(
                     bound = bound,
                     memory = link.bufferFactory,
                 )
-            val response =
-                Http3ServerResponse(stream) { sectionFields -> encodeSection(sectionFields, streamId) }
-            val exchange =
-                Http3ServerExchange(request, response) { spec, respond -> pushResource(stream, spec, respond) }
-            if (!replaySafety.isReplaySafe(request)) awaitHandshakeConfirmed(stream)
-            val responded =
+            try {
+                val response =
+                    Http3ServerResponse(stream) { sectionFields -> encodeSection(sectionFields, streamId) }
+                val exchange =
+                    Http3ServerExchange(request, response) { spec, respond -> pushResource(stream, spec, respond) }
+                if (!replaySafety.isReplaySafe(request)) awaitHandshakeConfirmed(stream)
+                val responded =
+                    try {
+                        exchange.onRequest()
+                    } catch (e: CancellationException) {
+                        cutShort(stream, Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.Cancelled)
+                        throw e
+                    } catch (e: Http3StreamException) {
+                        // A violation the handler met reading the request: answered below as reactToRequestError says, which also
+                        // ends the response by reset or by the connection's end.
+                        throw e
+                    } catch (e: Throwable) {
+                        cutShort(stream, Http3ErrorCode.INTERNAL_ERROR, ResetWhy.HandlerFailed)
+                        throw e
+                    }
+                // The handler returned: the response is complete. Draining an unread body can surface a connection-level
+                // violation the handler never read (a reserved-HTTP2 / unexpected frame ⇒ FRAME_UNEXPECTED, or a malformed
+                // trailing field section ⇒ QPACK_DECOMPRESSION_FAILED). Route it through reactToRequestError rather
+                // than swallowing it, so the connection still aborts (RFC 9114 §7.1 / RFC 9204 §2.2);
+                // a benign teardown failure (peer reset, connection already gone) is ignored.
                 try {
-                    exchange.onRequest()
+                    request.drain()
                 } catch (e: CancellationException) {
-                    cutShort(stream, Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.Cancelled)
                     throw e
                 } catch (e: Http3StreamException) {
-                    // A violation the handler met reading the request: answered below as reactToRequestError says, which also
-                    // ends the response by reset or by the connection's end.
-                    throw e
-                } catch (e: Throwable) {
-                    cutShort(stream, Http3ErrorCode.INTERNAL_ERROR, ResetWhy.HandlerFailed)
-                    throw e
+                    reactToRequestError(stream, e)
+                } catch (_: Http3TransportException) {
+                    // The stream or the connection ended, or its read deadline passed, under a body nobody reads.
                 }
-            // The handler returned: the response is complete. Draining an unread body can surface a connection-level
-            // violation the handler never read (a reserved-HTTP2 / unexpected frame ⇒ FRAME_UNEXPECTED, or a malformed
-            // trailing field section ⇒ QPACK_DECOMPRESSION_FAILED). Route it through reactToRequestError rather
-            // than swallowing it, so the connection still aborts (RFC 9114 §7.1 / RFC 9204 §2.2);
-            // a benign teardown failure (peer reset, connection already gone) is ignored.
-            try {
-                request.drain()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Http3StreamException) {
-                reactToRequestError(stream, e)
-            } catch (_: Http3TransportException) {
-                // The stream or the connection ended, or its read deadline passed, under a body nobody reads.
+                // A response the handler streamed is ended by its return; one it answered or reset has ended itself.
+                if (responded !is Responded.Reset) runCatching { response.close() }
+            } finally {
+                request.release()
             }
-            // A response the handler streamed is ended by its return; one it answered or reset has ended itself.
-            if (responded !is Responded.Reset) runCatching { response.close() }
         } catch (e: Http3TransportException) {
             // readRequestHeaders waiting for HEADERS that never come: a client that opens a stream and says
             // nothing must not be waited on forever. The stall is named and told to the client (RESET_STREAM +

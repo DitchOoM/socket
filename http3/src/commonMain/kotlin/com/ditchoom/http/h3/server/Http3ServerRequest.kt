@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3.server
 
+import com.ditchoom.http.h3.H3Fields
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.pool.ByteSegments
@@ -43,7 +44,7 @@ class Http3ServerRequest internal constructor(
     val scheme: Scheme,
     val authority: Authority,
     val path: RequestTarget,
-    val headers: Fields,
+    private val headerFields: H3Fields,
     private val reader: Http3StreamReader,
     private val readTimeout: Duration,
     // Decodes a trailing field section through the server's QPACK decoder (dynamic-table refs resolve).
@@ -53,7 +54,11 @@ class Http3ServerRequest internal constructor(
     // The connection's injected factory: where a body read that keeps pieces copies them (the stream's own bytes are not handed over).
     private val memory: BufferFactory,
 ) {
+    /** The request's fields other than its pseudo-header fields, valid for the exchange. */
+    val headers: Fields get() = headerFields
+
     private var trailers: Trailers = Trailers.NotReached
+    private var trailerFields: H3Fields = H3Fields.None
 
     /**
      * The trailing field section (RFC 9114 §4.1): [Trailers.NotReached] until the body has been read to its end, then
@@ -114,7 +119,9 @@ class Http3ServerRequest internal constructor(
                     val section = decodeFields(frame.encodedFieldSection)
                     Http3MessageRules.trailers(section)
                     bound.end()
-                    trailers = Trailers.Received(fieldsOfSection(memory, section))
+                    val received = fieldsOfSection(memory, section)
+                    trailerFields = received
+                    trailers = Trailers.Received(received)
                     bodyDone = true
                     return null
                 }
@@ -129,6 +136,12 @@ class Http3ServerRequest internal constructor(
                     )
             }
         }
+    }
+
+    /** Gives the head's and the trailers' memory back, once the exchange is over. */
+    internal fun release() {
+        headerFields.release()
+        trailerFields.release()
     }
 
     /** Drains any unread body so the request stream reaches its end before the response FIN. */

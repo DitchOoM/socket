@@ -92,7 +92,7 @@ class Http3WebTransportFacadeTest {
                         }
                     }
                 } else {
-                    offer.reject(403)
+                    offer.reject(Status.Forbidden)
                 }
             },
             onRequest = { response.send(Status.NotFound) },

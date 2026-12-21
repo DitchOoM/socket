@@ -1,5 +1,10 @@
 package com.ditchoom.http.h3.client
 
+import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.http.h3.toQpack
+import com.ditchoom.http.h3.fieldsOfSection
+import com.ditchoom.http.Status
 import com.ditchoom.http.h3.H3Role
 import com.ditchoom.http.h3.H3Stream
 import com.ditchoom.http.h3.Http3ErrorCode
@@ -261,7 +266,7 @@ internal sealed interface WebTransportClient {
                 reader.release()
                 stream.resetQuietly(Http3ErrorCode.NO_ERROR, ResetWhy.ConnectNotEstablished)
                 core.notEstablished(stream)
-                return fail(stream, WebTransportConnectFailure.Rejected(head.status, head.headers))
+                return fail(stream, WebTransportConnectFailure.Rejected(Status(head.status), fieldsOfSection(BufferFactory.managed(), head.headers)))
             }
             val subprotocol =
                 when (val resolved = WebTransportSubprotocols.resolve(request.subprotocols, head.headers)) {
@@ -379,7 +384,7 @@ private fun requestFields(
             add(QpackHeaderField(":authority", request.authority))
             add(QpackHeaderField(":path", request.path))
             addAll(offered)
-            addAll(request.headers)
+            addAll(request.headers.toQpack())
         },
     )
 }

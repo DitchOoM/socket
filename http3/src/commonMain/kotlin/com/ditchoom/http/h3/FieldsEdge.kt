@@ -1,16 +1,24 @@
+@file:OptIn(ExperimentalAtomicApi::class)
+
 package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.MalformedTextException
+import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.readText
+import com.ditchoom.buffer.utf8Size
 import com.ditchoom.buffer.writeText
-import com.ditchoom.http.FieldList
 import com.ditchoom.http.InvalidSyntax
+import com.ditchoom.http.NamedFields
+import com.ditchoom.sansio.FieldIndexOutOfRange
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
+import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /*
  * The edge between the public field shapes (com.ditchoom.http.Fields over bytes) and the QPACK codec's own [QpackHeaderField], which
@@ -39,34 +47,96 @@ internal fun Fields.toQpack(): List<QpackHeaderField> {
 }
 
 /**
- * The regular fields of a decoded [section] (the pseudo-header fields left out) as [Fields], copied into one arena of [factory] so
- * they outlive the section.
+ * The regular fields of a decoded [section] (the pseudo-header fields left out), copied into one arena of [factory] so they
+ * outlive the section. The copy is released by [H3Fields.release], which the response, request or offer holding it calls when it
+ * ends: a pooled factory gets the arena back.
  */
 internal fun fieldsOfSection(
     factory: BufferFactory,
     section: List<QpackHeaderField>,
-): Fields {
-    val list = FieldList(factory)
+): H3Fields {
+    var count = 0
+    var total = 0
     for (field in section) {
         if (field.name.startsWith(':')) continue
-        try {
-            if (field.value.all { it.code < 0x80 }) {
-                list.add(FieldName(field.name), field.value)
-            } else {
-                val bytes = factory.allocate((field.value.length * 3).bytes)
-                try {
-                    bytes.writeText(field.value, Utf8.Strict)
-                    bytes.resetForRead()
-                    list.addBinary(FieldName(field.name), bytes)
-                } finally {
-                    bytes.freeIfNeeded()
-                }
-            }
-        } catch (_: InvalidSyntax) {
-            throw Http3StreamException(Http3Fault.InvalidFieldValue(field.name, Http3Fault.FieldValueFault.ForbiddenCharacter))
-        }
+        count++
+        total += field.value.utf8Size()
     }
-    return if (list.size == 0) Fields.Empty else list
+    if (count == 0) return H3Fields.None
+    val names = Array(count) { "" }
+    val starts = IntArray(count)
+    val ends = IntArray(count)
+    val arena = factory.allocate(total.bytes)
+    var at = 0
+    for (field in section) {
+        if (field.name.startsWith(':')) continue
+        names[at] = field.name
+        starts[at] = arena.position()
+        arena.writeText(field.value, Utf8.Strict)
+        ends[at] = arena.position()
+        at++
+    }
+    arena.resetForRead()
+    return H3Fields.Held(names, starts, ends, arena)
+}
+
+/** The fields of a received head or trailing section, valid until [release]; what a `Fields` of HTTP/3's public shapes is. */
+internal sealed interface H3Fields : NamedFields {
+    /** Gives the arena back to its factory. Once. */
+    fun release()
+
+    /** No fields: nothing to give back. */
+    data object None : H3Fields {
+        override val size: Int get() = 0
+
+        override fun name(index: Int): FieldName = throw FieldIndexOutOfRange(index, 0)
+
+        override fun value(index: Int): ReadBuffer = throw FieldIndexOutOfRange(index, 0)
+
+        override fun nameIs(
+            index: Int,
+            name: FieldName,
+        ): Boolean = throw FieldIndexOutOfRange(index, 0)
+
+        override fun release() = Unit
+
+        override fun toString(): String = "Fields.Empty"
+    }
+
+    class Held(
+        private val names: Array<String>,
+        private val starts: IntArray,
+        private val ends: IntArray,
+        private val arena: PlatformBuffer,
+    ) : H3Fields {
+        private val released = AtomicInt(0)
+
+        override val size: Int get() = names.size
+
+        override fun name(index: Int): FieldName {
+            if (index !in names.indices) throw FieldIndexOutOfRange(index, names.size)
+            return FieldName(names[index])
+        }
+
+        override fun value(index: Int): ReadBuffer {
+            if (index !in names.indices) throw FieldIndexOutOfRange(index, names.size)
+            return arena.slice(starts[index], ends[index] - starts[index])
+        }
+
+        override fun nameIs(
+            index: Int,
+            name: FieldName,
+        ): Boolean {
+            if (index !in names.indices) throw FieldIndexOutOfRange(index, names.size)
+            return names[index].equals(name.text, ignoreCase = true)
+        }
+
+        override fun release() {
+            if (released.compareAndSet(0, 1)) arena.freeIfNeeded()
+        }
+
+        override fun toString(): String = "Fields(size=$size)"
+    }
 }
 
 /** A wire value as the typed [make] builds it, or the message error of a value that is not one. */

@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3.client
 
+import com.ditchoom.http.h3.H3Fields
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.pool.ByteSegments
@@ -46,7 +47,7 @@ import kotlin.time.Duration
 @OptIn(InternalIoApi::class)
 class Http3Response internal constructor(
     val status: Status,
-    val headers: Fields,
+    private val headerFields: H3Fields,
     private val stream: H3Stream,
     private val reader: Http3StreamReader,
     private val readTimeout: Duration,
@@ -72,7 +73,11 @@ class Http3Response internal constructor(
      */
     suspend fun reprioritize(priority: StreamPriority) = onReprioritize(priority)
 
+    /** The response's fields other than its pseudo-header fields, valid until [close]. */
+    val headers: Fields get() = headerFields
+
     private var trailers: Trailers = Trailers.NotReached
+    private var trailerFields: H3Fields = H3Fields.None
 
     /**
      * The trailing field section (RFC 9114 §4.1): [Trailers.NotReached] until the body has been read to its end, then
@@ -140,7 +145,9 @@ class Http3Response internal constructor(
                     val section = decodeFields(frame.encodedFieldSection)
                     Http3MessageRules.trailers(section)
                     bound.end()
-                    trailers = Trailers.Received(fieldsOfSection(memory, section))
+                    val received = fieldsOfSection(memory, section)
+                    trailerFields = received
+                    trailers = Trailers.Received(received)
                     bodyDone = true
                     return null
                 }
@@ -172,6 +179,8 @@ class Http3Response internal constructor(
     fun close() {
         closedSignal.complete(Unit)
         reader.release()
+        headerFields.release()
+        trailerFields.release()
         stream.leaveFlight()
     }
 
@@ -192,6 +201,8 @@ class Http3Response internal constructor(
         // The reader gives the stream back what it holds before the stream is stopped.
         closedSignal.complete(Unit)
         reader.release()
+        headerFields.release()
+        trailerFields.release()
         stream.reset(Http3ErrorCode.REQUEST_CANCELLED)
         stream.leaveFlight()
     }
