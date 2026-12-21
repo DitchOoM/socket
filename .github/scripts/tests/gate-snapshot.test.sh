@@ -70,6 +70,7 @@ fi
 if [ "${GW_MODE:-ok}" = hang ]; then
   while [ ! -e "${GW_RELEASE:?}" ]; do sleep 0.2; done
 fi
+[ -z "${GW_TASK_LINE:-}" ] || echo "$GW_TASK_LINE"
 echo "BUILD SUCCESSFUL"
 STUB
 chmod +x "$repo/gradlew"
@@ -91,13 +92,26 @@ gate() { bash "$script" --repo "$repo" "$@" 2>&1; }
 OUT="$(gate --log "$logs/ok" "$sha2" -- :sans-io:jvmTest)"; rc=$?
 check "success: exit 0 and a PASS summary line" "$([ "$rc" -eq 0 ] && has "result=PASS" && has "commit=$s2" && has "log=$logs/ok" && echo 0 || echo 1)"
 check "success: ran in a snapshot, not the live repo" "$([ "$(cat "$out/pwd")" != "$repo" ] && case "$(cat "$out/pwd")" in "$root"/fake-*) true ;; *) false ;; esac && echo 0 || echo 1)"
-check "success: default flags added, task passed" "$(grep -qx -- --no-build-cache "$out/args" && grep -qx -- --no-scan "$out/args" && grep -qx -- --no-watch-fs "$out/args" && grep -qx -- --max-workers=4 "$out/args" && grep -qx -- -Dorg.gradle.daemon.idletimeout=600000 "$out/args" && grep -qx :sans-io:jvmTest "$out/args" && echo 0 || echo 1)"
+check "success: default flags added, task passed" "$(grep -qx -- --build-cache "$out/args" && ! grep -qx -- --no-build-cache "$out/args" && grep -qx -- --init-script "$out/args" && grep -q 'gate-build-cache.init.gradle$' "$out/args" && grep -qx -- --no-scan "$out/args" && grep -qx -- --no-watch-fs "$out/args" && grep -qx -- --max-workers=4 "$out/args" && grep -qx -- -Dorg.gradle.daemon.idletimeout=600000 "$out/args" && grep -qx :sans-io:jvmTest "$out/args" && echo 0 || echo 1)"
 check "success: evidence copied even when green" "$([ -f "$logs/ok/evidence/build/test-results/jvmTest/r.xml" ] && [ -f "$logs/ok/gradle.log" ] && echo 0 || echo 1)"
 check "success: checkout removed, nothing left behind" "$([ -z "$(ls "$root" | grep -v '^\.')" ] && ! git -C "$repo" worktree list | grep -q gate-snapshots && has "left behind: 0 worktrees, 0 bundles" && echo 0 || echo 1)"
 
 # --- options already present are not doubled
 OUT="$(gate --log "$logs/opt" "$sha2" -- --build-cache --max-workers=2 :x:test)"
 check "caller's --build-cache and --max-workers kept" "$(! grep -qx -- --no-build-cache "$out/args" && grep -qx -- --max-workers=2 "$out/args" && ! grep -qx -- --max-workers=4 "$out/args" && echo 0 || echo 1)"
+
+OUT="$(GATE_SNAPSHOT_BUILD_CACHE=off gate --log "$logs/nocache" "$sha2" -- :x:test)"
+check "GATE_SNAPSHOT_BUILD_CACHE=off: --no-build-cache and no init script" "$(grep -qx -- --no-build-cache "$out/args" && ! grep -qx -- --init-script "$out/args" && echo 0 || echo 1)"
+OUT="$(gate --log "$logs/nocache2" "$sha2" -- --no-build-cache :x:test)"
+check "caller's --no-build-cache kept, no init script, no --build-cache" "$(grep -qx -- --no-build-cache "$out/args" && ! grep -qx -- --build-cache "$out/args" && ! grep -qx -- --init-script "$out/args" && echo 0 || echo 1)"
+
+# --- the build cache must never hand over a verdict
+OUT="$(GW_TASK_LINE='> Task :x:compileKotlinJvm FROM-CACHE' gate --log "$logs/c1" "$sha2" -- :x:test)"; rc=$?
+check "a compile task FROM-CACHE is fine" "$([ "$rc" -eq 0 ] && echo 0 || echo 1)"
+for t in :x:jvmTest :x:macosArm64Test :x:jvmAllocationC1Test :x:ktlintCheck :x:checkKotlinAbi :x:runKtlintCheckOverKotlinScripts; do
+  OUT="$(GW_TASK_LINE="> Task $t FROM-CACHE" gate --log "$logs/c2" "$sha2" -- :x:test)"; rc=$?
+  check "$t FROM-CACHE fails the gate" "$([ "$rc" -ne 0 ] && has 'GUARD FAILED' && echo 0 || echo 1)"
+done
 
 # --- failure
 OUT="$(GW_MODE=fail gate --log "$logs/red" "$sha2" -- :sans-io:jvmTest)"; rc=$?
