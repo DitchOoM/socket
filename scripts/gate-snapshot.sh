@@ -72,7 +72,9 @@ done
 [ -n "$repo" ] || repo="$here/.."
 repo="$(cd "$repo" 2>/dev/null && git rev-parse --show-toplevel 2>/dev/null)" || die "not a git repository: ${repo:-?}"
 repo="$(cd "$repo" && pwd -P)"
-repo_name="$(basename "$repo")"
+# The name of the repository, not of this checkout (a linked worktree's folder is named for its branch).
+common="$(git -C "$repo" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || common="$repo/.git"
+repo_name="$(basename "$(dirname "$common")")"
 
 if [ "$(uname -s)" = Darwin ]; then
   default_root=/private/tmp/claude-501/gate-snapshots
