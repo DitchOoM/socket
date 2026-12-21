@@ -890,7 +890,7 @@ jobs:
         with:
           konan: "false"
           test-launcher-jdk: ${{ matrix.backend.test-launcher-jdk }}
-          # :quic-quiche:jvmTest is finalized by jvmSimTest and jvmDiagTest, which load this run's simulation and diagnostic natives.
+          # :quic-quiche:jvmTest is finalized by jvmSimTest, handshakeSweepTest and jvmDiagTest, which load this run's simulation and diagnostic natives.
           simulation-natives: required
           await-natives-producer: "Apple quiche natives"
           github-token: ${{ github.token }}

@@ -1803,7 +1803,7 @@ jobs:
         with:
           konan: "false"
           test-launcher-jdk: ${{ matrix.leg.test-launcher-jdk }}
-          # :quic-quiche:jvmTest is finalized by jvmSimTest and jvmDiagTest, which load this run's simulation and diagnostic natives.
+          # :quic-quiche:jvmTest is finalized by jvmSimTest, handshakeSweepTest and jvmDiagTest, which load this run's simulation and diagnostic natives.
           simulation-natives: required
 
       # Harness-backed tests use the in-repo Docker stack (`docker compose up`
@@ -3339,18 +3339,18 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/linux-quiche-env
         with:
-          # :quic-quiche:jvmTest is finalized by jvmSimTest and jvmDiagTest, which load this run's simulation and diagnostic natives.
+          # :quic-quiche:jvmTest is finalized by jvmSimTest, handshakeSweepTest and jvmDiagTest, which load this run's simulation and diagnostic natives.
           simulation-natives: required
       - name: Measurement tests on the JVM
         timeout-minutes: 10
         run: |
           set -o pipefail
           mkdir -p build/measure
-          # jvmTest is finalized by coreAllocationTest, timingSensitiveTest, jvmSimTest and jvmDiagTest, which take no --tests
+          # jvmTest is finalized by coreAllocationTest, timingSensitiveTest, jvmSimTest, handshakeSweepTest and jvmDiagTest, which take no --tests
           # filter from here: run 49547293970 ran all four after the three tables (65 tests, 4 minutes more) and the step
           # timed out at 10 minutes. The tables are this step's product; the finalizers are the test lanes' own.
           .github/scripts/gradle-retry.sh :quic-quiche:jvmTest -PrunMeasureTests -PquicheJvmBackend=jni --no-daemon \
-            -x :quic-quiche:coreAllocationTest -x :quic-quiche:timingSensitiveTest -x :quic-quiche:jvmSimTest -x :quic-quiche:jvmDiagTest \
+            -x :quic-quiche:coreAllocationTest -x :quic-quiche:timingSensitiveTest -x :quic-quiche:jvmSimTest -x :quic-quiche:handshakeSweepTest -x :quic-quiche:jvmDiagTest \
             --tests "com.ditchoom.quic.quiche.core.edge.DecodeRateMeasureTests" \
             --tests "com.ditchoom.quic.quiche.core.edge.LoopTurnBudgetMeasureTests" \
             --tests "com.ditchoom.quic.quiche.core.edge.DecodeInflateMeasureTests" \
@@ -3396,7 +3396,7 @@ jobs:
       # run against the SHIPPED libquiche_jni.so/libquiche.so, not a locally rebuilt one (#338).
       - uses: ./.github/actions/linux-quiche-env
         with:
-          # :quic-quiche:jvmTest is finalized by jvmSimTest and jvmDiagTest, which load this run's simulation and diagnostic natives.
+          # :quic-quiche:jvmTest is finalized by jvmSimTest, handshakeSweepTest and jvmDiagTest, which load this run's simulation and diagnostic natives.
           simulation-natives: required
 
       # Everything the tests need that is not test execution (see the same step in quiche-jvm): its own

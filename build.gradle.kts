@@ -1524,6 +1524,15 @@ project(":quic-quiche") {
             "com.ditchoom.quic.quiche.SimKeyUpdateEngineTests",
             "com.ditchoom.quic.quiche.replay.conditions.*",
         )
+    // The seeded sweeps: hundreds of seeded replays of one configuration each (HandshakeLossSweepTests: 10 tests x 200 seeds, about
+    // 38 s of CPU). They need the simulation library as the rest of `seededTests` does, and run in handshakeSweepTest, a task of
+    // their own (still a finalizer of jvmTest, so CI and the pre-merge gates run it), so that jvmSimTest, which every local
+    // check that names it runs, stays short. HandshakeConditionTests is NOT here: it is one 300-seed test among single-seed
+    // ones (6.6 s), a mixed class, not a sweep class.
+    val sweepTests =
+        listOf(
+            "com.ditchoom.quic.quiche.replay.conditions.HandshakeLossSweepTests",
+        )
     // Tests that need a real qlog (a file quiche wrote, its budget, its rotation, the qlog directory door) need the diagnostic
     // library, `libquiche_diag` of :quic-quiche-diag: the shipped library is built without qlog, and its
     // `quiche_conn_set_qlog_path` answers false for every path. They run in a JVM of their own whose classpath puts that
@@ -1606,6 +1615,46 @@ project(":quic-quiche") {
             },
         )
         doLast { check(ran.get() > 0) { "jvmSimTest ran no test: its filter matches no class" } }
+    }
+    tasks.register<Test>("handshakeSweepTest") {
+        description = "Runs the seeded handshake-loss sweeps (hundreds of replays each), on the simulation library"
+        group = "verification"
+        dependsOn("compileTestKotlinJvm")
+        testLogging {
+            events("passed", "skipped", "failed")
+            exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+            showStandardStreams = true
+        }
+        // A filter that stops matching (a renamed class) must fail here, not leave a green task that ran nothing; and a sweep
+        // class that is excluded from jvmTest and jvmSimTest must run here, so each class of `sweepTests` has to be seen.
+        val ran = AtomicLong()
+        val classesRun = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+        addTestListener(
+            object : TestListener {
+                override fun beforeSuite(suite: TestDescriptor) = Unit
+
+                override fun beforeTest(testDescriptor: TestDescriptor) = Unit
+
+                override fun afterTest(
+                    testDescriptor: TestDescriptor,
+                    result: TestResult,
+                ) {
+                    testDescriptor.className?.let(classesRun::add)
+                }
+
+                override fun afterSuite(
+                    suite: TestDescriptor,
+                    result: TestResult,
+                ) {
+                    if (suite.parent == null) ran.set(result.testCount)
+                }
+            },
+        )
+        doLast {
+            check(ran.get() > 0) { "handshakeSweepTest ran no test: its filter matches no class" }
+            val missing = sweepTests.filter { it !in classesRun }
+            check(missing.isEmpty()) { "handshakeSweepTest did not run $missing: a sweep class is in no task (jvmTest and jvmSimTest exclude it)" }
+        }
     }
     tasks.register<Test>("timingSensitiveTest") {
         description = "Runs the wall-clock timing gates alone, after every other Test task"
@@ -1695,6 +1744,7 @@ project(":quic-quiche") {
                 "coreAllocationTest",
                 "timingSensitiveTest",
                 "jvmSimTest",
+                "handshakeSweepTest",
                 "jvmDiagTest",
                 "pendingTest",
             )
@@ -1795,7 +1845,21 @@ project(":quic-quiche") {
             jvmArgumentProviders.add(CommandLineArgumentProvider { jvmTestTask.jvmArgs.orEmpty() })
             systemProperties(jvmTestTask.systemProperties)
             doFirst { environment(jvmTestTask.environment) }
-            filter { seededTests.forEach(::includeTestsMatching) }
+            filter {
+                seededTests.forEach(::includeTestsMatching)
+                sweepTests.forEach(::excludeTestsMatching)
+            }
+        }
+        // jvmSimTest's own conditions and image: the same JVM as the seeded tests, for the sweeps alone.
+        tasks.named<Test>("handshakeSweepTest") {
+            onlyIf("simulation natives exist for macOS and Linux hosts only") { simHost }
+            testClassesDirs = jvmTestTask.testClassesDirs
+            classpath = files(jvmSimTestImage) + files(Callable { jvmTestTask.classpath.filter { it != publishedNatives } })
+            javaLauncher.set(jvmTestTask.javaLauncher)
+            jvmArgumentProviders.add(CommandLineArgumentProvider { jvmTestTask.jvmArgs.orEmpty() })
+            systemProperties(jvmTestTask.systemProperties)
+            doFirst { environment(jvmTestTask.environment) }
+            filter { sweepTests.forEach(::includeTestsMatching) }
         }
         tasks.named<Test>("jvmDiagTest") {
             onlyIf("diagnostic natives exist for macOS and Linux hosts only") { simHost }
@@ -1820,7 +1884,7 @@ project(":quic-quiche") {
                 qlogTests.forEach(::excludeTestsMatching)
                 isFailOnNoMatchingTests = false
             }
-            finalizedBy("coreAllocationTest", "timingSensitiveTest", "jvmSimTest", "jvmDiagTest")
+            finalizedBy("coreAllocationTest", "timingSensitiveTest", "jvmSimTest", "handshakeSweepTest", "jvmDiagTest")
         }
     }
 }
@@ -2153,14 +2217,14 @@ subprojects {
 // jdk.ExecutionSample <file>` or JDK Mission Control (TESTING_STRATEGY.md, "CI performance evidence").
 // Left out, on purpose: lincheckTest (Lincheck fails open under another JVM agent), every allocation gate task, any
 // task named *Allocation* (coreAllocationTest, jvmAllocationC1Test, http3AllocationTest: they assert exact bytes in a JVM that must stay as production runs it),
-// timingSensitiveTest (its timings are the assertion) and jvmSimTest (seeded runs, not a lane's evidence).
+// timingSensitiveTest (its timings are the assertion) jvmSimTest and handshakeSweepTest (seeded runs, not a lane's evidence).
 // maxsize bounds the repository kept in memory-mapped chunks, so one long-lived fork cannot write an unbounded file.
 val jfrEvidence = providers.gradleProperty("jfrEvidence").isPresent
 
 // `-PoomEvidence` (implied by -PjfrEvidence) alone: a lane that must stay untraced still keeps the heap of a JVM that ran
 // out of it, and the JVM exits at once, where it would collect garbage until the lane's time is up.
 val oomEvidence = jfrEvidence || providers.gradleProperty("oomEvidence").isPresent
-val jfrEvidenceExcluded = setOf("lincheckTest", "timingSensitiveTest", "jvmSimTest")
+val jfrEvidenceExcluded = setOf("lincheckTest", "timingSensitiveTest", "jvmSimTest", "handshakeSweepTest")
 if (oomEvidence) {
     allprojects {
         tasks.withType<Test>().configureEach {
