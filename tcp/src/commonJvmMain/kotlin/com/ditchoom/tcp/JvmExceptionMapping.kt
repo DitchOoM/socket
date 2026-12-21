@@ -113,11 +113,31 @@ internal fun wrapJvmException(
             TransportException(TlsFault.Platform(PlatformDetail.of(ex.message)), ex)
         is java.io.IOException -> {
             val msg = ex.message?.lowercase() ?: ""
-            val policy = if (context is WhileDialing.To) accessDeniedOf(context.dialed, ex, msg) else null
-            val lost = if (context is WhileDialing.Not) linkLostOf(ex, msg) else null
             when {
-                policy != null -> policy
-                lost != null -> lost
+                // L18 (fib_semantics.c:121-123, socket.c:1560,2098, tcp_ipv4.c:220 @ linux v6.18): EACCES arrives as a BindException (OpenJDK Net.c:151-155) and
+                // EPERM as a SocketException; the errno cannot tell a prohibit route, a security module or a cgroup program apart.
+                context is WhileDialing.To && (msg.contains("permission denied") || msg.contains("operation not permitted")) ->
+                    TransportException(
+                        TransportFailure.Connect.AccessDenied(context.dialed, NetworkAccess.SystemPolicy, PlatformDetail.of(ex.message)),
+                        ex,
+                    )
+                // L23b (fib_semantics.c:113-115,129-135 @ linux v6.18): EINVAL from a blackhole route; the argument checks cannot fire for our sockaddr.
+                context is WhileDialing.To && msg.contains("invalid argument") ->
+                    TransportException(
+                        TransportFailure.Connect.AccessDenied(context.dialed, NetworkAccess.RoutePolicy, PlatformDetail.of(ex.message)),
+                        ex,
+                    )
+                // L10 and L8 (tcp_timer.c:75-77,263-294 @ linux v6.18; xnu tcp_subr.c:1471-1474): the kernel's TCP gave up on a read or write,
+                // with ETIMEDOUT or the ICMP errno it kept. The JDK throws a plain IOException with strerror for every errno there (OpenJDK IOUtil.c:218-221).
+                context is WhileDialing.Not &&
+                    (
+                        msg.contains("connection timed out") || msg.contains("no route to host") ||
+                            msg.contains("network is unreachable") || msg.contains("host is down")
+                    ) ->
+                    TransportException(TransportFailure.Closed.LinkLost(LossKind.PeerUnanswered, PlatformDetail.of(ex.message)), ex)
+                // L26 (tcp_diag.c:642-653 @ linux v6.18; Android netd NetlinkHandler.cpp:124-155): the system destroyed the socket (ECONNABORTED).
+                context is WhileDialing.Not && msg.contains("software caused connection abort") ->
+                    TransportException(TransportFailure.Closed.LinkLost(LossKind.DestroyedByOs, PlatformDetail.of(ex.message)), ex)
                 msg.contains("broken pipe") ->
                     TransportException(TransportFailure.Closed.BrokenPipe(), ex)
                 // Windows words WSAECONNRESET (10054) as "An existing connection was forcibly closed by
@@ -167,47 +187,6 @@ private fun unknownHostOf(
             }
         WhileDialing.Not -> TransportException(IoFault.Platform(PlatformDetail.of(ex.message)), ex)
     }
-
-/**
- * The link a read or write found gone with nobody's close, from the JDK's errno phrase (glibc and Darwin read alike here), or null.
- * The JDK throws a plain IOException with strerror for every errno on a read or write (OpenJDK Net.c:130-167, IOUtil.c:218-221).
- */
-private fun linkLostOf(
-    ex: java.io.IOException,
-    msg: String,
-): TransportException? =
-    when {
-        // L10 and L8 (tcp_timer.c:75-77,263-294 @ linux v6.18; xnu tcp_subr.c:1471-1474): the kernel's TCP gave up, with ETIMEDOUT or the ICMP errno it kept.
-        msg.contains("connection timed out") ||
-            msg.contains("no route to host") ||
-            msg.contains("network is unreachable") ||
-            msg.contains("host is down") ->
-            TransportException(TransportFailure.Closed.LinkLost(LossKind.PeerUnanswered, PlatformDetail.of(ex.message)), ex)
-        // L26 (tcp_diag.c:642-653 @ linux v6.18; Android netd NetlinkHandler.cpp:124-155): the system destroyed the socket (ECONNABORTED).
-        msg.contains("software caused connection abort") ->
-            TransportException(TransportFailure.Closed.LinkLost(LossKind.DestroyedByOs, PlatformDetail.of(ex.message)), ex)
-        else -> null
-    }
-
-/**
- * A connect the system's policy refused, from the JDK's class and errno phrase, or null. EACCES arrives as a BindException
- * (OpenJDK Net.c:151-155), EPERM and EINVAL as a SocketException.
- */
-private fun accessDeniedOf(
-    dialed: Dialed,
-    ex: java.io.IOException,
-    msg: String,
-): TransportException? {
-    val access =
-        when {
-            // L18 (fib_semantics.c:121-123, socket.c:1560,2098, tcp_ipv4.c:220 @ linux v6.18): EACCES or EPERM; the errno cannot tell a prohibit route, a security module or a cgroup program apart.
-            msg.contains("permission denied") || msg.contains("operation not permitted") -> NetworkAccess.SystemPolicy
-            // L23b (fib_semantics.c:113-115,129-135 @ linux v6.18): EINVAL from a blackhole route; the argument checks cannot fire for our sockaddr.
-            msg.contains("invalid argument") -> NetworkAccess.RoutePolicy
-            else -> return null
-        }
-    return TransportException(TransportFailure.Connect.AccessDenied(dialed, access, PlatformDetail.of(ex.message)), ex)
-}
 
 /** The unreachable subtype [ex] is, by its JDK type or its errno phrase, or null when it is neither. */
 private fun unreachableOf(

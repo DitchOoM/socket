@@ -101,12 +101,33 @@ internal fun mapErrnoToException(
 ): TransportException {
     val errorMessage = strerror(errorCode)?.toKString() ?: "Unknown error"
     val message = "$operation failed: $errorMessage (errno=$errorCode)"
-    if (endsAnEstablishedLink(context, operation)) {
-        linkLostBy(errorCode, message)?.let { return it }
+    val established = endsAnEstablishedLink(context, operation)
+    val opening = isConnectCall(operation)
+    val detail = PlatformDetail.Text(message)
+    return when {
+        // L10 (tcp_timer.c:263-294,431,820-838 @ v6.18) and L8 (tcp_timer.c:75-77, tcp_ipv4.c:646-652,390): the kernel's timer gave up, with ETIMEDOUT
+        // or with the ICMP errno it kept as the soft error (platform-error-map-2026-12-20 section 11.1 finding 1: the same event).
+        established && errorCode in TIMER_GAVE_UP ->
+            TransportException(TransportFailure.Closed.LinkLost(LossKind.PeerUnanswered, detail))
+        // L26 (tcp_diag.c:642-653, tcp.c:5014-5060 @ v6.18; Android netd NetlinkHandler.cpp:124-155): SOCK_DESTROY, as netd does to a removed address's sockets.
+        established && errorCode == ECONNABORTED ->
+            TransportException(TransportFailure.Closed.LinkLost(LossKind.DestroyedByOs, detail))
+        // L18 (fib_semantics.c:121-123, ipv6/route.c:307-313,1086, ipv6/icmp.c:1113-1115,1129-1135, socket.c:1560,2098, tcp_ipv4.c:220 @ v6.18): EACCES is a
+        // prohibit route, an ICMPv6 admin-prohibited or a security module, and EPERM a cgroup BPF program or a security module; the errno cannot tell them apart.
+        opening && (errorCode == EACCES || errorCode == EPERM) -> accessDenied(context, NetworkAccess.SystemPolicy, detail)
+        // L23b (fib_semantics.c:113-115,129-135, fib_trie.c:1578-1581, ipv6/route.c:319-325,1084 @ v6.18): a blackhole route; our sockaddr cannot fail the argument checks.
+        operation == "connect" && errorCode == EINVAL -> accessDenied(context, NetworkAccess.RoutePolicy, detail)
+        else -> mapPlainErrno(errorCode, operation, message, context)
     }
-    if (isConnectCall(operation)) {
-        accessDeniedBy(errorCode, operation, message, context)?.let { return it }
-    }
+}
+
+/** The errno table for everything the rows in [mapErrnoToException] do not claim. */
+private fun mapPlainErrno(
+    errorCode: Int,
+    operation: String,
+    message: String,
+    context: WhileDialing,
+): TransportException {
     return when (errorCode) {
         ECONNREFUSED ->
             connectFailure(
@@ -169,46 +190,17 @@ private fun endsAnEstablishedLink(
 /** Whether [operation] is the call that opens the connection: a failure of it never reaches [TransportFailure.Closed]. */
 private fun isConnectCall(operation: String): Boolean = operation == "connect" || operation == "socket"
 
-/**
- * The kernel's errnos for a link that was up and is gone with nobody's close, or null when [errorCode] is not one of them.
- *
- * The kernels hide the ICMP reason behind ETIMEDOUT, so the soft errors below are the same event as ETIMEDOUT: the retransmission,
- * zero-window-probe or keepalive timer gave up (platform-error-map-2026-12-20 section 11.1 finding 1).
- */
-private fun linkLostBy(
-    errorCode: Int,
-    message: String,
-): TransportException? =
-    when (errorCode) {
-        // L10 (tcp_timer.c:263-294,431,820-838) and L8 (tcp_timer.c:75-77, tcp_ipv4.c:646-652,390 @ v6.18): the timer gave up, with or without an ICMP reason kept as the soft error.
-        ETIMEDOUT, ENETUNREACH, EHOSTUNREACH, EHOSTDOWN, ENONET, EPROTO, ENOPROTOOPT, EOPNOTSUPP, EMSGSIZE ->
-            TransportException(TransportFailure.Closed.LinkLost(LossKind.PeerUnanswered, PlatformDetail.Text(message)))
-        // L26 (tcp_diag.c:642-653, tcp.c:5014-5060; Android netd NetlinkHandler.cpp:124-155 @ v6.18): SOCK_DESTROY, as netd does to a removed address's sockets.
-        ECONNABORTED -> TransportException(TransportFailure.Closed.LinkLost(LossKind.DestroyedByOs, PlatformDetail.Text(message)))
-        else -> null
-    }
+/** The errnos the kernel's TCP timer ends an established link with: ETIMEDOUT, or the last soft error it kept instead. */
+private val TIMER_GAVE_UP =
+    setOf(ETIMEDOUT, ENETUNREACH, EHOSTUNREACH, EHOSTDOWN, ENONET, EPROTO, ENOPROTOOPT, EOPNOTSUPP, EMSGSIZE)
 
-/** A connect or socket call the system's policy refused, or null when [errorCode] is not one of those. */
-private fun accessDeniedBy(
-    errorCode: Int,
-    operation: String,
-    message: String,
+/** A connect or socket call that the system's policy refused: [access] named, over the dialed address when there is one. */
+private fun accessDenied(
     context: WhileDialing,
-): TransportException? {
-    val access =
-        when {
-            // L18 (fib_semantics.c:121-123, ipv6/route.c:307-313,1086, ipv6/icmp.c:1113-1115,1129-1135, socket.c:1560,2098, tcp_ipv4.c:220 @ v6.18):
-            // EACCES is a prohibit route, an ICMPv6 admin-prohibited or a security module, and EPERM a cgroup BPF program or a security module. The
-            // errno cannot tell them apart, so both are named as the system's policy.
-            errorCode == EACCES || errorCode == EPERM -> NetworkAccess.SystemPolicy
-            // L23b (fib_semantics.c:113-115,129-135, fib_trie.c:1578-1581, ipv6/route.c:319-325,1084 @ v6.18): a blackhole route; the bad-argument checks cannot fire for our sockaddr.
-            errorCode == EINVAL && operation == "connect" -> NetworkAccess.RoutePolicy
-            else -> return null
-        }
-    return connectFailure(context, PlatformDetail.Text(message)) {
-        TransportException(TransportFailure.Connect.AccessDenied(it, access, PlatformDetail.Text(message)))
-    }
-}
+    access: NetworkAccess,
+    detail: PlatformDetail,
+): TransportException =
+    connectFailure(context, detail) { TransportException(TransportFailure.Connect.AccessDenied(it, access, detail)) }
 
 /** `EMFILE` / `ENFILE` as the exhaustion it is, with the process's limit read now. */
 @OptIn(InternalSocketApi::class, ExperimentalForeignApi::class)
