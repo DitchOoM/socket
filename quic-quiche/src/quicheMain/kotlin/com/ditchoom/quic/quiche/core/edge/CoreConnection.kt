@@ -245,6 +245,9 @@ internal class CoreConnection(
         by: CloseAsker = CloseAsker.App,
     ): CloseOutcome = closed { ChosenCloseWork(choice, by) }.outcome
 
+    /** Closes with NO_ERROR as [QuicOptions.closeLinger] says, returning once the connection ended, with how the close went. */
+    internal suspend fun closeAsConfigured(by: CloseAsker): CloseOutcome = closed { ConfiguredCloseWork(by) }.outcome
+
     /** Closes without waiting; for a caller that has already given up on the connection. */
     fun closeNow(error: QuicError) = conn.submit(CloseWork(error), CallerPlace.HandToLoop)
 
