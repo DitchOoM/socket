@@ -16,6 +16,7 @@ import com.ditchoom.http.Method
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.Scheme
 import com.ditchoom.http.Status
+import com.ditchoom.http.PseudoRules
 import com.ditchoom.http.h3.BodyBound
 import com.ditchoom.http.h3.ConnectionAborted
 import com.ditchoom.http.h3.CriticalStreamGuard
@@ -923,8 +924,9 @@ class Http3Connection private constructor(
         val raw =
             section.pseudoValue(":status", { it }, { throw Http3StreamException(Http3Violation.StatusPseudoHeaderMissing) })
         // Three digits (§4.3.2): 100..599.
-        return raw.toIntOrNull()?.takeIf { it in 100..599 }
-            ?: throw Http3StreamException(Http3Violation.StatusNotNumeric(raw))
+        val code = PseudoRules.statusCode(raw)
+        if (code < 0) throw Http3StreamException(Http3Violation.StatusNotNumeric(raw))
+        return code
     }
 
     /**
