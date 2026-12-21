@@ -144,8 +144,8 @@ run_remote() { # <sha> <gradle args...>
   df_after="$(ssh "$host" "df -Pk $q | awk 'NR==2 {printf \"%d GB free\", \$4/1024/1024}'" 2>/dev/null)"
   local result="PASS" lw lb
   [ "$code" -eq 0 ] || result="FAIL($code)"
-  lw="$(ssh "$host" "ls -d $q/$(printf %q "$repo_name")-$sha12-* 2>/dev/null | wc -l" | tr -d ' ')"
-  lb="$(ssh "$host" "ls -d $(printf %q "$xfer") $(printf %q "$rlog") 2>/dev/null | wc -l" | tr -d ' ')"
+  lw="$(ssh "$host" "find $q -maxdepth 1 -name $(printf %q "$repo_name-$sha12-*") 2>/dev/null | wc -l" | tr -d ' ')"
+  lb="$(ssh "$host" "find $(printf %q "$xfer") $(printf %q "$rlog") -maxdepth 0 2>/dev/null | wc -l" | tr -d ' ')"
   echo "gate-snapshot: host=$host commit=$sha12 tasks=\"$*\" result=$result duration=$(($(date +%s) - start))s log=$logdir host-df-before=\"$df_before\" host-df-after=\"$df_after\" left behind: $lw worktrees, $lb bundles"
   exit "$code"
 }
