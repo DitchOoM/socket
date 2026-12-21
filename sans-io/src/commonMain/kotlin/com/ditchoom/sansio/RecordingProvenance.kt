@@ -43,7 +43,8 @@ public class Provenance(
 
     override fun hashCode(): Int = lines().hashCode()
 
-    override fun toString(): String = "Provenance(${case.suite} ${case.id}, ${tool.name} ${tool.version}, ${licence.spdx}, $playsAt, $verdict)"
+    override fun toString(): String =
+        "Provenance(${case.suite} ${case.id}, ${tool.name} ${tool.version}, ${licence.spdx}, $playsAt, $verdict)"
 
     internal companion object {
         /** The five lines of a file, in the order [lines] writes them; a line that is not one of them is [Damage]. */
@@ -174,7 +175,11 @@ private fun hex(
     min: Int,
     max: Int,
 ) {
-    if (value.length !in min..max || value.any { it !in '0'..'9' && it !in 'a'..'f' }) throw ProvenanceInvalid("$what of ${value.length} characters")
+    if (value.length !in min..max ||
+        value.any { it !in '0'..'9' && it !in 'a'..'f' }
+    ) {
+        throw ProvenanceInvalid("$what of ${value.length} characters")
+    }
 }
 
 /**

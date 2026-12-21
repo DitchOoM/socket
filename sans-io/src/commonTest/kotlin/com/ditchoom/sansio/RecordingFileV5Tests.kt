@@ -137,8 +137,14 @@ class RecordingFileV5Tests {
 
     @Test
     fun guardTwo_aRealNetworkOnEitherEndIsRefused() {
-        assertEquals("RealNetworkRefused(the tool end is not a loopback address)", "${assertFailsWith<RealNetworkRefused> { ConformanceEnds.loopback("10.0.0.5:5000", "127.0.0.1") }}")
-        assertEquals("RealNetworkRefused(the server end is not a loopback address)", "${assertFailsWith<RealNetworkRefused> { ConformanceEnds.loopback("127.0.0.1", "example.com:443") }}")
+        assertEquals(
+            "RealNetworkRefused(the tool end is not a loopback address)",
+            "${assertFailsWith<RealNetworkRefused> { ConformanceEnds.loopback("10.0.0.5:5000", "127.0.0.1") }}",
+        )
+        assertEquals(
+            "RealNetworkRefused(the server end is not a loopback address)",
+            "${assertFailsWith<RealNetworkRefused> { ConformanceEnds.loopback("127.0.0.1", "example.com:443") }}",
+        )
         assertFailsWith<RealNetworkRefused> { ConformanceEnds.loopback("127.0.0.1", "192.168.1.9:80") }
         assertFailsWith<RealNetworkRefused> { ConformanceEnds.loopback("127.0.0.1.evil.test", "127.0.0.1") }
         assertFailsWith<RealNetworkRefused> { ConformanceEnds.loopback("127.0.0", "127.0.0.1") }
@@ -173,7 +179,8 @@ class RecordingFileV5Tests {
                 "synthetic without its lines" to "${syn}began unknown\n$tail",
                 "real bytes with the lines" to "${real}began unknown\n$five$tail",
                 "synthetic with a wall clock" to "${syn}began 1766000000000\n$five$tail",
-                "synthetic naming an address" to "${syn}began unknown\n${five}connections 1\nconnection h2-server/1 at 127.0.0.1:1\nfacts 0 bytes 0\ncut none\n---\n",
+                "synthetic naming an address" to
+                    "${syn}began unknown\n${five}connections 1\nconnection h2-server/1 at 127.0.0.1:1\nfacts 0 bytes 0\ncut none\n---\n",
                 "a verdict nobody says" to "${syn}began unknown\n${five.replace("passed", "fine")}$tail",
                 "a tool line cut short" to "${syn}began unknown\n${five.replace(" sha256 ${provenance.tool.sha256}", "")}$tail",
             )
@@ -195,7 +202,15 @@ class RecordingFileV5Tests {
         assertFailsWith<ProvenanceInvalid> { ConformanceTool("h2spec", "v2", "xyz", provenance.tool.sha256) }
         assertFailsWith<ProvenanceInvalid> { ConformanceTool("h2spec", "v2", "70ac2294", "157ee0de") }
         assertFailsWith<ProvenanceInvalid> { ConformanceCase("h2spec", "two\nlines") }
-        assertFailsWith<ProvenanceInvalid> { Provenance(provenance.case, provenance.tool, provenance.licence, "two words", CaptureVerdict.Failed) }
+        assertFailsWith<ProvenanceInvalid> {
+            Provenance(
+                provenance.case,
+                provenance.tool,
+                provenance.licence,
+                "two words",
+                CaptureVerdict.Failed,
+            )
+        }
     }
 
     private fun withBody(text: String): PlatformBuffer {

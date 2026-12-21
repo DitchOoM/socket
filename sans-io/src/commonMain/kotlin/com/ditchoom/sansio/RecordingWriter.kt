@@ -90,7 +90,8 @@ internal object RecordingWriter {
                 is Began.At -> began.epochMillis.toString()
             }
         val head =
-            "${RecordingFile.PREFIX}${RecordingFile.VERSION} ${label.line}\nbegan $start\n${provenance?.lines().orEmpty()}connections ${sessions.size}\n$lines" +
+            "${RecordingFile.PREFIX}${RecordingFile.VERSION} ${label.line}\nbegan $start\n" +
+                "${provenance?.lines().orEmpty()}connections ${sessions.size}\n$lines" +
                 "facts ${facts.size} bytes $held\n$cut\n$SEPARATOR\n"
         val counter = FileCounter()
         Body(counter, base).facts(facts)
