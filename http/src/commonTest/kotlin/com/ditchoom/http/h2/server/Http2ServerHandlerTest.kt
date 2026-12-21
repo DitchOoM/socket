@@ -140,12 +140,12 @@ class Http2ServerHandlerTest {
         frames: List<com.ditchoom.http.h2.client.Frame>,
     ) = frames.filter { it.type == Http2Peer.HEADERS && it.stream == stream }
 
-    // A response head's status in the HPACK block: 200 is static-table entry 8 (0x88); 100 is `:status` (name index 8, incremental) with the
+    // A response head's status in the HPACK block: 200 is static-table entry 8 (0x88); 100 is `:status` (name index 8, not indexed) with the
     // Huffman-coded value "100"; a final head ends the stream here (no content), an interim one never does.
     private fun com.ditchoom.http.h2.client.Frame.says(status: String): Boolean =
         when (status) {
             "200" -> payload.contains(0x88.toByte())
-            "100" -> payload.contentEquals(byteArrayOf(0x48, 0x82.toByte(), 0x08, 0x01)) && !endStream
+            "100" -> payload.contentEquals(byteArrayOf(0x08, 0x82.toByte(), 0x08, 0x01)) && !endStream
             else -> endStream && !payload.contains(0x88.toByte())
         }
 
@@ -161,7 +161,7 @@ class Http2ServerHandlerTest {
         peer.hello()
         peer.request(1, "POST", "/", "expect" to "100-continue", end = false)
         val first = peer.headsOn(1, peer.frames())
-        assertEquals(1, first.count { it.says("100") }, "100 Continue went out when the handler first read: ${first.map { f -> f.payload.joinToString(" ") { (it.toInt() and 0xFF).toString(16) } }}")
+        assertEquals(1, first.count { it.says("100") }, "100 Continue went out when the handler first read: $first")
         assertTrue(first.none { it.says("200") })
         peer.data(1, "body", end = true)
         assertEquals(1, peer.headsOn(1, peer.frames()).count { it.says("200") }, "then the final answer")
