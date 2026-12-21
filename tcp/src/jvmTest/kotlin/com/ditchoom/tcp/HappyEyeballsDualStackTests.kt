@@ -49,18 +49,58 @@ class HappyEyeballsDualStackTests {
 
     private fun family(host: String) = IpAddress(host)
 
-    /** Serves echo on [servingHost] at an ephemeral port, then runs [body] with the port; nothing to race when the family is absent. */
+    /**
+     * Serves echo on [servingHost] at a port, then runs [body] with it; nothing to race when a family is absent.
+     *
+     * "Refused" is made by construction, never by hoping the port is free: once the serving family has its port, [refusedHost]
+     * gets a socket of ours bound to that same number and never listening, which the kernel answers with a reset and which
+     * nobody else can take while it is held. If some other process already holds the number on the refused family, the pair
+     * is dropped and another port is tried.
+     */
     private suspend fun withServing(
         servingHost: String,
+        refusedHost: String,
         body: suspend (port: Int) -> Unit,
     ) {
-        val serving = PlatformTcpListener.allocate()
-        val accepted =
-            try {
-                serving.bind(BindTo.at(IpAddress(servingHost), LocalPort.Ephemeral))
-            } catch (e: Throwable) {
-                return // no such family on this host (a container without IPv6)
+        repeat(20) {
+            val serving = PlatformTcpListener.allocate()
+            val accepted =
+                try {
+                    serving.bind(BindTo.at(IpAddress(servingHost), LocalPort.Ephemeral))
+                } catch (e: Throwable) {
+                    return // no such family on this host (a container without IPv6)
+                }
+            val blocker = java.net.Socket()
+            val held =
+                try {
+                    blocker.reuseAddress = false
+                    blocker.bind(InetSocketAddress(InetAddress.getByName(refusedHost), serving.port().number))
+                    true
+                } catch (e: Throwable) {
+                    false
+                }
+            if (!held) {
+                // Another process owns that number on the refused family (or the family is absent): pick another port.
+                runCatching { blocker.close() }
+                serving.close()
+                return@repeat
             }
+            try {
+                serveAndRun(serving, accepted, serving.port().number, body)
+            } finally {
+                runCatching { blocker.close() }
+            }
+            return
+        }
+        error("no port free on both $refusedHost and $servingHost after 20 tries")
+    }
+
+    private suspend fun serveAndRun(
+        serving: PlatformTcpListener,
+        accepted: kotlinx.coroutines.flow.Flow<TcpConnection>,
+        port: Int,
+        body: suspend (port: Int) -> Unit,
+    ) {
         val scope = CoroutineScope(Dispatchers.Default + Job())
         try {
             scope.launch {
@@ -68,7 +108,7 @@ class HappyEyeballsDualStackTests {
                     client.readString().let { text -> client.write { writeText(text) } }.orThrow()
                 }
             }
-            body(serving.port().number)
+            body(port)
         } finally {
             scope.cancel()
             serving.close()
@@ -94,14 +134,37 @@ class HappyEyeballsDualStackTests {
         return took
     }
 
+    /**
+     * What the kernel does with a dial to a port held bound and not listening: Linux answers a reset (refused at once); macOS
+     * drops the SYN, so there the held port makes the first family silent and the next starts one Connection Attempt Delay later.
+     * Either is deterministic because nobody else can take the port; which one this host does is asked of the host, not assumed.
+     */
+    private fun heldPortIsRefusedAtOnce(
+        host: String,
+        port: Int,
+    ): Boolean =
+        try {
+            java.net.Socket().use { it.connect(InetSocketAddress(host, port), 300) }
+            false
+        } catch (e: java.net.ConnectException) {
+            true
+        } catch (e: Throwable) {
+            false
+        }
+
     private suspend fun refusedFirst(
         refusedHost: String,
         servingHost: String,
-    ) = withServing(servingHost) { port ->
-        // Nothing listens on the refused family at this port: its attempt fails at once.
+    ) = withServing(servingHost, refusedHost) { port ->
+        // The refused family holds this port bound and not listening, so its attempt is reset at once.
+        val refusedAtOnce = heldPortIsRefusedAtOnce(refusedHost, port)
         val took = connectAndEcho(port, listOf(family(refusedHost), family(servingHost)))
-        println("dual-stack race, $refusedHost refused first: took=$took")
-        assertTrue(took < 240.milliseconds, "a refusal starts the next attempt at once, not after the 250 ms delay: $took")
+        println("dual-stack race, $refusedHost first (refusedAtOnce=$refusedAtOnce): took=$took")
+        if (refusedAtOnce) {
+            assertTrue(took < 240.milliseconds, "a refusal starts the next attempt at once, not after the 250 ms delay: $took")
+        } else {
+            assertTrue(took < 2.seconds, "a silent first family costs the Connection Attempt Delay and no more: $took")
+        }
     }
 
     @Test
@@ -119,48 +182,77 @@ class HappyEyeballsDualStackTests {
         }
 
     @Test
+    fun theRefusedFamilysPortCannotBeTakenByAnotherProcessWhileTheRaceRuns() =
+        runTestNoTimeSkipping(timeout = 60.seconds) {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
+            for ((refused, serving) in listOf(v4 to v6, v6 to v4)) {
+                var ran = false
+                withServing(serving, refused) { port ->
+                    ran = true
+                    // A foreign listener on the refused family and this number must be impossible, or "refused" is luck.
+                    val foreign = runCatching { java.net.ServerSocket(port, 1, InetAddress.getByName(refused)) }
+                    foreign.getOrNull()?.close()
+                    assertTrue(foreign.isFailure, "another listener took $refused:$port while the test held it")
+                    val took = connectAndEcho(port, listOf(family(refused), family(serving)))
+                    assertTrue(took < 2.seconds, "the serving family answers whichever way the held port behaves: $took")
+                }
+                if (!ran) println("no $refused/$serving pair on this host")
+            }
+        }
+
+    @Test
     fun aFirstFamilyWhoseSynIsDroppedFallsBackAfterTheAttemptDelay() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
             if (!tcpAvailable() || !System.getProperty("os.name").orEmpty().startsWith("Linux")) return@runTestNoTimeSkipping
-            // A JDK listener on IPv6 that never accepts, queue of one; fill it so the next SYN is dropped.
-            val stalled =
+            // A JDK listener on IPv6 that never accepts, queue of one; fill it so the next SYN is dropped. Its port number must
+            // also be free on IPv4 for the serving side: when another process holds it there, pick another number.
+            var stalled: java.net.ServerSocket? = null
+            var serving: PlatformTcpListener? = null
+            var accepted: kotlinx.coroutines.flow.Flow<TcpConnection>? = null
+            for (attempt in 0 until 20) {
+                val candidate =
+                    try {
+                        java.net.ServerSocket(0, 1, InetAddress.getByName(v6))
+                    } catch (e: Throwable) {
+                        return@runTestNoTimeSkipping // no IPv6 on this host
+                    }
+                val listener = PlatformTcpListener.allocate()
                 try {
-                    java.net.ServerSocket(0, 1, InetAddress.getByName(v6))
+                    accepted = listener.bind(BindTo.at(IpAddress(v4), Port(candidate.localPort)))
+                    stalled = candidate
+                    serving = listener
+                    break
                 } catch (e: Throwable) {
-                    return@runTestNoTimeSkipping
+                    candidate.close()
+                    listener.close()
                 }
+            }
+            val stalledSocket = stalled ?: error("no port free on both $v6 and $v4 after 20 tries")
             val held = ArrayList<java.net.Socket>()
             try {
                 repeat(6) {
                     val filler = java.net.Socket()
                     held += filler
-                    runCatching { filler.connect(InetSocketAddress(v6, stalled.localPort), 300) }
+                    runCatching { filler.connect(InetSocketAddress(v6, stalledSocket.localPort), 300) }
                 }
-                val serving = PlatformTcpListener.allocate()
-                val accepted =
-                    try {
-                        serving.bind(BindTo.at(IpAddress(v4), Port(stalled.localPort)))
-                    } catch (e: Throwable) {
-                        return@runTestNoTimeSkipping
-                    }
                 val scope = CoroutineScope(Dispatchers.Default + Job())
                 try {
                     scope.launch {
-                        accepted.serveEach { client ->
+                        accepted!!.serveEach { client ->
                             client.readString().let { text -> client.write { writeText(text) } }.orThrow()
                         }
                     }
-                    val took = connectAndEcho(stalled.localPort, listOf(family(v6), family(v4)))
+                    val took = connectAndEcho(stalledSocket.localPort, listOf(family(v6), family(v4)))
                     println("dual-stack race, $v6 SYN dropped first: took=$took")
                     assertTrue(took >= 200.milliseconds, "a stalled first family costs the Connection Attempt Delay (250 ms): $took")
                     assertTrue(took < 2.seconds, "and no more than the next attempt's own connect: $took")
                 } finally {
                     scope.cancel()
-                    serving.close()
+                    serving!!.close()
                 }
             } finally {
                 held.forEach { runCatching { it.close() } }
-                stalled.close()
+                stalledSocket.close()
             }
         }
 }
