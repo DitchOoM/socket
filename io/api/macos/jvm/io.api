@@ -2696,6 +2696,7 @@ public final class com/ditchoom/io/pipe/PieceQueue$Companion {
 
 public final class com/ditchoom/io/pipe/PieceSource : com/ditchoom/io/chunk/ChunkReads {
 	public fun <init> (Lcom/ditchoom/io/pipe/PieceInbox;)V
+	public final fun endRead ()Lcom/ditchoom/io/pipe/PieceInbox$Peer;
 	public fun getPlacesFrames ()Z
 	public fun giveBack (Lcom/ditchoom/buffer/ReadBuffer;)V
 	public fun handOver-xlL5s7w (Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/buffer/pool/ByteSegments;
@@ -2731,6 +2732,7 @@ public final class com/ditchoom/io/pipe/TunnelPipe {
 	public final fun awaitReadsOver-VtjQ1oo (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun closeWrite-ijl6eEc (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun deliver-XKxGLLw (J)V
+	public final fun endRead ()Lcom/ditchoom/io/pipe/PieceInbox$Peer;
 	public final fun endWith (Lcom/ditchoom/io/pipe/StreamEnder;)V
 	public final fun endWrites (Lcom/ditchoom/outcome/End;)V
 	public final fun getReads ()Lcom/ditchoom/io/ScopedReads;

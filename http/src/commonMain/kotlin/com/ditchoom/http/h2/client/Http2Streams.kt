@@ -238,10 +238,10 @@ internal class StreamLane(
         if (!isOver()) askReset(H2Code.Cancel)
         if (head.isCompleted) {
             val got = head.getCompleted()
-            if (got is HeadResult.Arrived) (got.head.fields as? FieldList)?.release()
+            if (got is HeadResult.Arrived) got.head.fields.let { if (it is FieldList) it.release() }
         }
         val kept = trailers.load()
-        if (kept is Trailers.Received) (kept.fields as? FieldList)?.release()
+        if (kept is Trailers.Received) kept.fields.let { if (it is FieldList) it.release() }
     }
 
     /** `closeWrite(trailers)`: the fields are lent to the lane, which answers when it wrote them. */
