@@ -131,6 +131,9 @@ internal class Http2Core(
     private val over = AtomicReference<Over>(Over.No)
     private val held = AtomicReference<Placement>(Placement.Nowhere)
     private val finished = AtomicBoolean(false)
+
+    // An end asked for (the owner's, or close) reports what it cut itself; only a link that ended by itself reports from its own pump.
+    private val asked = AtomicBoolean(false)
     private val pump = AtomicReference<Job>(Job().also { it.complete() })
 
     /** Runs the session on the transport until its link ends. */
@@ -154,7 +157,7 @@ internal class Http2Core(
                         val ask = taken.getOrThrow()
                         if (ask is Ask.Open) ask.stream.refuse(unprocessed(end))
                     }
-                    finish { UnfinishedWhy.PeerGone(endOf(end)) }.let { }
+                    if (!asked.load()) finish { UnfinishedWhy.PeerGone(endOf(end)) }.let { }
                 }
             },
         )
@@ -187,6 +190,7 @@ internal class Http2Core(
     ): OwnedEnd = immediate(why)
 
     private suspend fun graceful(within: Duration): OwnedEnd {
+        asked.store(true)
         if (asks.trySend(Ask.Shutdown).isSuccess) session.laneWake.wake()
         // GOAWAY says no new streams and the link ends when the last one does; what is still running at the limit is cut.
         session.close(within, EndCode.None)
@@ -195,6 +199,7 @@ internal class Http2Core(
     }
 
     private suspend fun immediate(why: UnfinishedWhy): OwnedEnd {
+        asked.store(true)
         session.close(Duration.ZERO, EndCode.None)
         pump.load().join()
         return finish { why }

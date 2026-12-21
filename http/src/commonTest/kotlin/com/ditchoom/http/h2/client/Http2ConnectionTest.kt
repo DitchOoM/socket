@@ -215,7 +215,8 @@ class Http2ConnectionTest {
             val frames = rig.requestFrames()
             assertEquals(2, frames.size)
             assertTrue(frames.all { it.endStream }, "a request with no content ends its stream on its HEADERS")
-            assertEquals(frames[0].payload.toList(), frames[1].payload.toList(), "a request with no Host carries the origin's as :authority")
+            // The first request's :authority went into the HPACK table (index 62); the second, which had its own Host, is that entry: the same value.
+            assertEquals(listOf(0x82, 0x87, 0xBE, 0x84), frames[1].payload.map { it.toInt() and 0xFF }, "a request with no Host carries the origin's as :authority")
             none.reset(H2StreamCode(H2Code.Cancel))
             withHost.reset(H2StreamCode(H2Code.Cancel))
             rig.owner.shutdown().let { }
