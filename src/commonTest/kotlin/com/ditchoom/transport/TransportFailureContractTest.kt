@@ -103,6 +103,16 @@ class TransportFailureContractTest : FailureTreeContract() {
     }
 
     @Test
+    fun aConnectLinkLostIsTheNetworksAndIsRetriedWhenItChanges() {
+        val leaf = TransportFailure.Connect.LinkLost(DIALED, LossKind.DestroyedByOs, PlatformDetail.Text("errno=103"))
+        assertEquals(FailureFacts.State.NeverOpened, leaf.state)
+        assertEquals(FailureFacts.Cause.Network, leaf.cause)
+        assertEquals(FailureFacts.Retry.OnNetworkChange, leaf.retry)
+        assertEquals(leaf, TransportFailure.Connect.LinkLost(DIALED, LossKind.DestroyedByOs, PlatformDetail.Text("errno=103")))
+        assertTrue("errno=103" in leaf.description, leaf.description)
+    }
+
+    @Test
     fun everyWithheldAccessIsOursAndNeverRetriedAsItIs() {
         NetworkAccess.entries.forEach { access ->
             val leaf = TransportFailure.Connect.AccessDenied(DIALED, access)
@@ -158,6 +168,7 @@ private fun allLeaves(): List<TransportFailure> {
             TransportFailure.Connect.Refused(DIALED),
             TransportFailure.Connect.NetworkUnreachable(DIALED),
             TransportFailure.Connect.HostUnreachable(DIALED),
+            TransportFailure.Connect.LinkLost(DIALED, LossKind.DestroyedByOs),
             TransportFailure.Connect.ResetWhileConnecting(DIALED),
             TransportFailure.Connect.AccessDenied(DIALED, NetworkAccess.LocalNetwork),
             TransportFailure.Connect.HandshakeClosedByPeer(DIALED, 1L, "x"),
@@ -227,6 +238,7 @@ private fun leafName(leaf: TransportFailure): String =
         is TransportFailure.Connect.NetworkUnreachable -> "NetworkUnreachable"
         is TransportFailure.Connect.HostUnreachable -> "HostUnreachable"
         is TransportFailure.Connect.ResetWhileConnecting -> "ResetWhileConnecting"
+        is TransportFailure.Connect.LinkLost -> "ConnectLinkLost"
         is TransportFailure.Connect.AccessDenied -> "AccessDenied"
         is TransportFailure.Connect.HandshakeClosedByPeer -> "HandshakeClosedByPeer"
         is TransportFailure.Connect.HandshakeClosedByPeerApplication -> "HandshakeClosedByPeerApplication"

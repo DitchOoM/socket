@@ -135,6 +135,11 @@ class AppleExceptionMappingTests {
     }
 
     @Test
+    fun x12_ebadfAtConnect_isTheOsDestroyingTheSocketWhileConnecting() {
+        assertEquals(LossKind.DestroyedByOs, assertIs<TransportFailure.Connect.LinkLost>(posix(EBADF, dialing)).kind)
+    }
+
+    @Test
     fun posixError_connectionReset_mapsToConnectionReset() {
         assertIs<TransportFailure.Closed.ConnectionReset>(posix(ECONNRESET))
     }

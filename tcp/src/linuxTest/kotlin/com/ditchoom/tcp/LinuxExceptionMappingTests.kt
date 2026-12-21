@@ -60,9 +60,10 @@ class LinuxExceptionMappingTests {
     }
 
     @Test
-    fun econnaborted_atConnectIsStillAReset() {
+    fun l26b_econnaborted_atConnect_isTheOsDestroyingTheSocketWhileConnecting() {
         val ex = mapErrnoToException(ECONNABORTED, "connect", dialing)
-        assertIs<TransportFailure.Closed.ConnectionReset>(assertIs<TransportException>(ex).failure)
+        val leaf = assertIs<TransportFailure.Connect.LinkLost>(assertIs<TransportException>(ex).failure)
+        assertEquals(LossKind.DestroyedByOs, leaf.kind)
     }
 
     private fun failureOf(
