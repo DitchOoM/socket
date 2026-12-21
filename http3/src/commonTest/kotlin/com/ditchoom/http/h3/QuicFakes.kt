@@ -357,6 +357,13 @@ internal class FakeSend(
     /** Completed by a test to let the writes it holds go: until then every write waits, as one QUIC has no room for does. */
     var writeGate: CompletableDeferred<Unit>? = null
 
+    /** The number of encoded values ([writeValue]) taken before [writeGate] holds the next one: a request's head and its first pieces go, the rest wait. */
+    var gateAfterValues: Int = Int.MAX_VALUE
+    private var valueWrites = 0
+
+    /** Completed when a write first waits at [writeGate]: the moment a test may deliver what arrives while it waits. */
+    val gateReached = CompletableDeferred<Unit>()
+
     /** What the next write answers instead of taking the bytes, when a test makes the peer refuse them. */
     var refuseWith: StreamWrite.NotWritten? = null
     var finishRefusal: StreamWrite.NotWritten? = null
@@ -438,6 +445,10 @@ internal class FakeSend(
         end: SendEnd,
         policy: Deadline,
     ): StreamWrite {
+        if (++valueWrites > gateAfterValues && writeGate != null) {
+            gateReached.complete(Unit)
+            writeGate?.await()
+        }
         refuseWith?.let { return it }
         val size = encoder.wireSize(value, EncodeContext.Empty).min
         val encoded = FixtureBuffers.allocate(size)
