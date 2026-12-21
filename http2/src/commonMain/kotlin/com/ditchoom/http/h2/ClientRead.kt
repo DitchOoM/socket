@@ -9,7 +9,8 @@ package com.ditchoom.http.h2
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.http.ContentLength
+import com.ditchoom.http.BodyBound
+import com.ditchoom.http.BodyFit
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.FieldNames
 import com.ditchoom.http.InternalHttpApi
@@ -21,8 +22,6 @@ import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Inlet
 import com.ditchoom.sansio.Level
 import com.ditchoom.sansio.Where
-
-private const val BAD_LENGTH = -2L
 
 private val CONTENT_LENGTH = FieldNames.idOf(FieldNames.ContentLength)
 
@@ -48,7 +47,7 @@ internal fun H2Client.onBlock(
     if (link.decoder.malformed != HpackDecoder.NO_RULE) return streamError(slot, Rule.violations[link.decoder.malformed])
     if (slot.receive == Receive.Body) {
         if (!endStream) return streamError(slot, H2Violation.Message.UnexpectedHeaders)
-        if (slot.expected >= 0 && slot.expected != slot.received) return streamError(slot, H2Violation.Message.ContentLength)
+        if (slot.expected.fitAtEnd(slot.received) != BodyFit.Fits) return streamError(slot, H2Violation.Message.ContentLength)
         completeResponse(slot, link.decoder.fields)
         return STEP_ON
     }
@@ -60,14 +59,14 @@ internal fun H2Client.onBlock(
         return STEP_ON
     }
     val expected = expectedLength()
-    if (expected == BAD_LENGTH) return streamError(slot, H2Violation.Message.ContentLength)
+    if (expected.isInvalid) return streamError(slot, H2Violation.Message.ContentLength)
     if (code == 204 || code == 304) slot.noContent = Owed.Yes
-    slot.expected = if (slot.noContent == Owed.Yes) 0 else expected
+    slot.expected = if (slot.noContent == Owed.Yes) BodyBound.exactly(0) else expected
     watch.tell(Http2, Level.Info) { link -> H2StreamAnswered(Where.Stream(link, slot.id.toLong()), code) }
     slot.events.head(head)
     if (slot.reset == Owed.Yes || slot.receive == Receive.Done) return STEP_ON
     if (endStream) {
-        if (slot.expected > 0) return streamError(slot, H2Violation.Message.ContentLength)
+        if (slot.expected.fitAtEnd(0) != BodyFit.Fits) return streamError(slot, H2Violation.Message.ContentLength)
         completeResponse(slot, Fields.Empty)
     } else {
         slot.receive = Receive.Body
@@ -75,17 +74,16 @@ internal fun H2Client.onBlock(
     return STEP_ON
 }
 
-// The Content-Length of the head just decoded: -1 when absent, BAD_LENGTH when invalid or contradictory.
-internal fun H2Client.expectedLength(): Long {
+// The Content-Length of the head just decoded: BodyBound.None when absent, Invalid when invalid or contradictory.
+internal fun H2Client.expectedLength(): BodyBound {
     val f = link.decoder.fields
-    var length = -1L
+    var bound = BodyBound.None
     for (i in 0 until f.size) {
         if (f.id(i) != CONTENT_LENGTH) continue
-        val one = ContentLength.read(f.arena, f.valueStart(i), f.valueEnd(i)).fold({ it }, { BAD_LENGTH })
-        if (one == BAD_LENGTH || (length >= 0 && one != length)) return BAD_LENGTH
-        length = one
+        bound = bound.declare(f.arena, f.valueStart(i), f.valueEnd(i))
+        if (bound.isInvalid) return bound
     }
-    return length
+    return bound
 }
 
 internal fun H2Client.beginData(
@@ -141,7 +139,7 @@ internal fun H2Client.readData(
     val slot = dataSlot
     if (slot !== NoSlot && slot.receive == Receive.Body && slot.reset == Owed.No) {
         slot.received += n
-        if (slot.expected >= 0 && slot.received > slot.expected) {
+        if (slot.expected.fitAfter(slot.received) == BodyFit.Exceeds) {
             b.position(b.position() + n)
             link.connConsumed += n
             link.dataLeft -= n
@@ -160,7 +158,7 @@ internal fun H2Client.endData(flags: Int): Int {
     val slot = dataSlot
     dataSlot = NoSlot
     if (flags and END_STREAM != 0 && slot !== NoSlot && slot.receive == Receive.Body && slot.reset == Owed.No) {
-        if (slot.expected >= 0 && slot.expected != slot.received) {
+        if (slot.expected.fitAtEnd(slot.received) != BodyFit.Fits) {
             streamError(slot, H2Violation.Message.ContentLength)
             return STEP_ON
         }
