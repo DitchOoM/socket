@@ -134,6 +134,21 @@ once with `Connect.AccessDenied` naming `NetworkAccess.CellularData`, `WifiData`
 reason (none given, an inactive VPN) falls through to the POSIX mapping, where a connect's `EHOSTUNREACH` is `HostUnreachable`.
 Network.framework gives no evidence of a restricted (expensive or constrained) interface, so Apple TCP does not report `InterfaceRestricted`.
 
+### JVM: the errno behind a message, in any language
+
+The JDK builds a socket exception's message from the C library's `strerror(errno)` plus a fixed suffix, and the JVM sets the
+process locale at start, so on Linux with glibc, a non-English `LC_MESSAGES` and the libc catalogs installed, the text is
+translated. On a Linux JVM the library asks the same libc, once and lazily, for the text of each errno it has a rule for (through
+`tcp-natives`: FFM on JDK 21 and newer, JNI before) and matches the message prefix against them, so `Connect.Refused`,
+`ConnectionReset`, `LinkLost` and the rest hold in any language. Android (bionic) and macOS have English-only `strerror`, so
+the English words are exact there. If a Linux JVM cannot load the natives (the `tcp-natives-<host>` artifact is missing), the
+English words are still tried, and an error that is then not recognised says "errno table unavailable" in its detail.
+
+Windows (temporary): the JDK there words most errors with the system's text, in the user's language. On Windows the mapping
+reads no phrase: an error the exception's type does not name (`NoRouteToHostException`, and the JDK's own fixed
+`"Connection reset"`) is `IoFault.Platform`, with the JDK's message as its detail. This ends when Windows moves onto our own
+loop, which reads the Winsock error number, not the text.
+
 ## JVM Interop
 
 On JVM and Android, `SocketException` extends `java.io.IOException` (via `PlatformIOException`), so existing `catch (e: IOException)` blocks will catch socket errors — matching standard Java convention.
