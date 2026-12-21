@@ -196,7 +196,15 @@ internal sealed interface SetupWork {
     ) : SetupWork {
         override val clocks: Clocks = clock.clocks()
 
-        override fun spend() = clock.advance(cost)
+        private val done = AtomicLong()
+
+        /** How many setups spent their cost. */
+        val spent: Long get() = done.get()
+
+        override fun spend() {
+            done.incrementAndGet()
+            clock.advance(cost)
+        }
     }
 }
 

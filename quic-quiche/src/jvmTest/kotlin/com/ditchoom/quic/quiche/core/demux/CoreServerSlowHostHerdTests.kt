@@ -42,8 +42,8 @@ class CoreServerSlowHostHerdTests {
         HandClock().let { clock -> echoHerd(HERD, loops, setup = SetupWork.Counted(clock, SETUP_COST)) }
 
     /**
-     * The same herd bounded at 10 s, the bound it failed at before: at most 833 setups of 12 ms fit in 10 s, so at least
-     * 191 connects are still on the setup lane at their deadline. Each of those ends as [QuicConnectionEnd.Lifecycle.NeverSent],
+     * The same herd bounded at 10 s, the bound it failed at before: 833 setups of 12 ms fit in 10 s, so the rest of the
+     * connects are still on the setup lane at their deadline. Each of those ends as [QuicConnectionEnd.Lifecycle.NeverSent],
      * held by the lane, not as a handshake timeout; a connect whose setup finished may still time out its handshake.
      */
     @Test
@@ -82,10 +82,14 @@ class CoreServerSlowHostHerdTests {
                     neverSent.all { it.held is QuicPreSendHold.SetupLane },
                     "never-sent ends not held by the setup lane: ${neverSent.filter { it.held !is QuicPreSendHold.SetupLane }.take(5)}",
                 )
-                val atLeast = HERD - (BOUND / SETUP_COST).toInt()
+                // The lane served its queue in turn until the bound passed: the setups that ran fill the bound, and every connect
+                // whose setup never ran is a never-sent end. A setup or two may run as the bound passes, while its caller is woken.
+                val ran = setup.spent
+                val fitting = (BOUND / SETUP_COST).toLong()
+                assertTrue(ran >= fitting, "$ran setups ran, the lane served its queue until the bound: at least $fitting")
                 assertTrue(
-                    neverSent.size >= atLeast,
-                    "${neverSent.size} of ${failed.size} failed connects ended never-sent, at least $atLeast had to: " +
+                    neverSent.size >= HERD - ran,
+                    "${neverSent.size} of ${failed.size} failed connects ended never-sent, at least ${HERD - ran} had to: " +
                         "${failed.groupingBy { it::class.simpleName }.eachCount()}",
                 )
             }
