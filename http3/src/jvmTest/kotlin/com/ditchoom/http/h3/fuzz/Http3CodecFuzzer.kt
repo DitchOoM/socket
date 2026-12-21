@@ -17,6 +17,7 @@ import com.ditchoom.http.h3.QpackDecoder
 import com.ditchoom.http.h3.QpackDecoderDriver
 import com.ditchoom.http.h3.QpackInstructionReader
 import com.ditchoom.http.h3.RecordingQpackDecoderStream
+import com.ditchoom.http.h3.decodeSection
 import com.ditchoom.http.h3.decoderInstructionsOver
 import com.ditchoom.http.h3.encoderInstructionsOver
 import com.ditchoom.http.h3.frameReaderOver
@@ -123,7 +124,7 @@ object Http3CodecFuzzer {
                 QpackDecoderDriver(
                     QpackDecoder(0),
                     RecordingQpackDecoderStream(),
-                ).decodeSection(fresh(source), streamId = Http3StreamId(0L), scratchPool = null)
+                ).decodeSection(fresh(source), streamId = Http3StreamId(0L), scratchPool = null).size
             }
             tolerate {
                 val reader = encoderInstructionsOver(OneShotByteStream(fresh(source)), pool())

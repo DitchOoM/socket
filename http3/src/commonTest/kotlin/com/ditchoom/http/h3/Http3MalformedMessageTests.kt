@@ -701,7 +701,7 @@ class Http3MalformedMessageTests {
     fun theHeadRulesNameTheirViolation() {
         for (row in requestRows) {
             val fields = firstSectionOf(row.bytes)
-            val got = violationOf { Http3MessageRules.request(fields) }
+            val got = violationOf { Http3MessageRules.request(sectionOf(fields)) }
             if (got != null) assertEquals(row.violation, got, "request / ${row.rule}")
             if (row.violation == null) assertNull(got, "request / ${row.rule}")
         }
@@ -709,7 +709,7 @@ class Http3MalformedMessageTests {
             val fields = firstSectionOf(row.bytes)
             val status = fields.first { it.name == ":status" }.value.toIntOrNull()
             if (status == null || status !in 100..599) continue
-            val got = violationOf { Http3MessageRules.response(fields, status, row.method) }
+            val got = violationOf { Http3MessageRules.response(sectionOf(fields), status, row.method) }
             if (got != null) assertEquals(row.violation, got, "response / ${row.rule}")
             if (row.violation == null) assertNull(got, "response / ${row.rule}")
         }
