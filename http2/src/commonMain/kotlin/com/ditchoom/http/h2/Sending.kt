@@ -12,7 +12,6 @@ import com.ditchoom.buffer.pool.byteSegmentsOf
 import com.ditchoom.buffer.pool.handleOf
 import com.ditchoom.http.BodyBound
 import com.ditchoom.http.BodyFit
-import com.ditchoom.http.ContentLengthMismatch
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.h2.H2Wire.CONTINUATION
