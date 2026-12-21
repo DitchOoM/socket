@@ -35,7 +35,7 @@ public class Http3CodecIsolationCheck {
         "QpackBlockedStreams.kt", "QpackDecoder.kt", "QpackDynamicTable.kt", "QpackEncoder.kt", "QpackFieldSectionCodec.kt",
         "QpackFieldSectionPrefix.kt", "QpackHuffman.kt", "QpackInsertCount.kt", "QpackInstructions.kt",
         "QpackPrefixedInteger.kt", "QpackStaticTable.kt", "QpackStringLiteral.kt", "ReadBufferViewCodec.kt", "VarIntCodec.kt",
-        "H3Watch.kt", "Http3Observed.kt", "Http3Request.kt", "Http3Settings.kt", "ResetWhy.kt", "QpackDecoderDriver.kt", "QpackDecoderStream.kt", "QpackEncoderDriver.kt",
+        "Http3Observed.kt", "Http3Request.kt", "Http3Settings.kt", "ResetWhy.kt", "QpackDecoderDriver.kt", "QpackDecoderStream.kt", "QpackEncoderDriver.kt",
         "WebTransportAdvertisement.kt", "WebTransportCapsuleParse.kt",
         "WebTransportPeerSupport.kt", "WebTransportSubprotocol.kt", "WebTransportWire.kt");
 

@@ -53,14 +53,13 @@ public value class BodyBound private constructor(
 
     /**
      * The mismatch of [offered] bytes of content with this declaration: [ContentLengthMismatch.Passed] or [ContentLengthMismatch.Short]
-     * for a count, [ContentLengthMismatch.Unreadable] for a declaration that cannot be held. Ask only after [fitAfter] or [fitAtEnd]
-     * said the content does not fit, which a message that declared nothing never does.
+     * for a count, [ContentLengthMismatch.Unreadable] for a declaration that gives no count to compare with (none, which no content
+     * mismatches, or one that cannot be held). Ask after [fitAfter] or [fitAtEnd] said the content does not fit.
      */
     public fun mismatch(offered: Long): ContentLengthMismatch =
         when {
             raw >= 0 -> ContentLengthMismatch.of(raw, offered)
-            raw == INVALID_RAW -> ContentLengthMismatch.Unreadable()
-            else -> error("no content-length was declared, so no content can mismatch it")
+            else -> ContentLengthMismatch.Unreadable()
         }
 
     /**
