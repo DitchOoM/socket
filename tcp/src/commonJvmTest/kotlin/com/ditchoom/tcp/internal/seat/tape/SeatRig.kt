@@ -8,7 +8,6 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.loop.ChannelLoop
 import com.ditchoom.io.loop.Ops
-import com.ditchoom.io.loop.SocketRef
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.tcp.internal.seat.ChunkSource
 import com.ditchoom.tcp.internal.seat.NioSeatChannel
@@ -180,7 +179,7 @@ internal object ReplayRun {
     ): ReplayResult {
         val dummy = SocketChannel.open().also { it.configureBlocking(false) }
         try {
-            val scripted = ScriptedSeatChannel(tape.seat, SocketRef(dummy))
+            val scripted = ScriptedSeatChannel(tape.seat, dummy)
             val saw = ArrayList<AppStep>()
             val rig = SeatRig(engine(scripted), scenario) { saw += it }
             var stuck: String? = null

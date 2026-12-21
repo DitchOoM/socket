@@ -16,13 +16,17 @@ import com.ditchoom.transport.TransportException
  * what a channel throws, so a test reads it after the run) and the call fails. Nothing here is a switch of the engine; the engine
  * under test is the seat above it.
  *
- * [socket] is a handle the loop can seat: a channel nothing reads and writes, only registered on a loop that never runs.
+ * [handle] is what the loop can seat: a channel nothing reads and writes, only registered on a loop that never runs; the calls that
+ * close the socket close it.
  */
 internal class ScriptedSeatChannel(
     private val steps: List<SeatStep>,
-    override val socket: SocketRef,
+    /** What the loop seats: closing it is what the operating system does to a closed socket, so the loop's key goes invalid as it would. */
+    private val handle: java.nio.channels.SocketChannel,
     private val gate: ReadyGate = ReadyGate(),
 ) : SeatChannel {
+    override val socket = SocketRef(handle)
+
     private var cursor = 0
 
     /** The first call the tape did not have next, said in words; none while the seat does what the tape did. */
@@ -139,9 +143,15 @@ internal class ScriptedSeatChannel(
 
     override fun endOutput() = expect(SeatStep.EndOutput, "endOutput")
 
-    override fun closeNow() = expect(SeatStep.CloseNow, "closeNow")
+    override fun closeNow() {
+        expect(SeatStep.CloseNow, "closeNow")
+        handle.close()
+    }
 
-    override fun abortNow() = expect(SeatStep.AbortNow, "abortNow")
+    override fun abortNow() {
+        expect(SeatStep.AbortNow, "abortNow")
+        handle.close()
+    }
 
     private fun expect(
         step: SeatStep,
