@@ -168,7 +168,13 @@ class Http2ConnectionTest {
             val writing = async { exchange.body.write { writeText("y".repeat(100)) } }
             runCurrent()
             assertFalse(writing.isCompleted, "ninety octets wait for the peer's window")
-            assertEquals(10, rig.peer.frames().filter { it.type == Http2Peer.DATA }.sumOf { it.payload.size })
+            assertEquals(
+                10,
+                rig.peer
+                    .frames()
+                    .filter { it.type == Http2Peer.DATA }
+                    .sumOf { it.payload.size },
+            )
             rig.peer.head(1, 413)
             rig.peer.data(1, "too big", end = true)
             runCurrent()

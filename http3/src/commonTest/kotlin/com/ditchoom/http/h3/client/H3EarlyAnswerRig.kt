@@ -30,6 +30,7 @@ import com.ditchoom.http.testkit.server.Heard
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.WriteResult
 import com.ditchoom.io.retainAll
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
@@ -42,7 +43,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import com.ditchoom.leakkit.leaked
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -182,9 +182,14 @@ class H3EarlyAnswerRig : EarlyAnswerRig {
             response.close()
             val reusable =
                 try {
-                    http3.request(
-                        com.ditchoom.http.h3.client.Http3Request(Method.Get, Authority("h.test"), RequestTarget("/next")),
-                    ).let { it.close(); true }
+                    http3
+                        .request(
+                            com.ditchoom.http.h3.client
+                                .Http3Request(Method.Get, Authority("h.test"), RequestTarget("/next")),
+                        ).let {
+                            it.close()
+                            true
+                        }
                 } catch (_: Exception) {
                     false
                 }

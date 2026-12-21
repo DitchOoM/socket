@@ -72,5 +72,4 @@ class H2EarlyAnswerRig : EarlyAnswerRig {
             frames.any { it.stream == 1 && it.flags and END_STREAM != 0 && (it.type == DATA || it.type == HEADERS) } -> PeerSaw.Whole
             else -> PeerSaw.StillOpen
         }
-
 }

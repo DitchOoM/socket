@@ -17,7 +17,6 @@ import com.ditchoom.http.PseudoRules
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.Scheme
 import com.ditchoom.http.Status
-import com.ditchoom.http.stopsRequestContent
 import com.ditchoom.http.h3.BodyBound
 import com.ditchoom.http.h3.ConnectionAborted
 import com.ditchoom.http.h3.CriticalStreamGuard
@@ -93,6 +92,7 @@ import com.ditchoom.http.h3.webtransport.WebTransportSession
 import com.ditchoom.http.h3.webtransport.WebTransportStreamRouter
 import com.ditchoom.http.h3.webtransport.WebTransportWire
 import com.ditchoom.http.h3.wireType
+import com.ditchoom.http.stopsRequestContent
 import com.ditchoom.http.tell
 import com.ditchoom.io.IoDsl
 import com.ditchoom.quic.QuicConnectionEnd

@@ -22,13 +22,13 @@ import com.ditchoom.http.NotProcessed
 import com.ditchoom.http.ReceivedHead
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.ResponseEvents
-import com.ditchoom.http.stopsRequestContent
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Trailers
 import com.ditchoom.http.h2.ExtendedConnect
 import com.ditchoom.http.h2.H2Code
 import com.ditchoom.http.h2.H2Stream
 import com.ditchoom.http.h2.H2StreamCode
+import com.ditchoom.http.stopsRequestContent
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.ScopedReads

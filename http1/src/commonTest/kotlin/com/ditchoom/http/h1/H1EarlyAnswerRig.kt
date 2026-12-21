@@ -85,7 +85,10 @@ class H1EarlyAnswerRig : EarlyAnswerRig {
         }
         take()
         val first = script.answer.length / 2
-        val answerHead = "HTTP/1.1 ${script.status} X\r\ncontent-length: ${script.answer.length}\r\n\r\n${script.answer.substring(0, first)}"
+        val answerHead = "HTTP/1.1 ${script.status} X\r\ncontent-length: ${script.answer.length}\r\n\r\n${script.answer.substring(
+            0,
+            first,
+        )}"
         if (script.at == AnswerAt.WithTheLastPiece) content.releaseAll()
         h.feed(wire(answerHead))
         val heardBeforeRoom = events.status != 0

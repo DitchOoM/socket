@@ -449,7 +449,10 @@ public class H1Client(
 
     /** The response was read whole: the exchange ends with its [trailers]; the connection closes if either side asked. */
     private fun complete(trailers: Fields) {
-        if (!(requestPhase == R_DONE || (requestPhase == R_CONTENT && contentAllOut())) || responseCloses == CLOSE || requestCloses == CLOSE) {
+        if (!(requestPhase == R_DONE || (requestPhase == R_CONTENT && contentAllOut())) ||
+            responseCloses == CLOSE ||
+            requestCloses == CLOSE
+        ) {
             if (conn == C_OPEN) conn = C_CLOSE_OWED
         }
         endExchange(End.PeerFinished, trailers)
