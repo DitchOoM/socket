@@ -3,6 +3,10 @@ package com.ditchoom.http.h2
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.MessageContent
+import com.ditchoom.http.Method
+import com.ditchoom.http.RequestHead
+import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.Scheme
 import com.ditchoom.http.ProtocolName
 import com.ditchoom.http.Status
 import kotlin.test.Test
@@ -165,33 +169,38 @@ internal class ServerTest {
     }
 
     @Test
-    fun anExtendedConnectHasAHeadTheHandlerCanReadWithItsPathAndItsKind() {
-        var seen = ""
+    fun anExtendedConnectKeepsItsMethodConnectAndItsPathAndSchemeAreInItsKind() {
+        var head: RequestHead? = null
         var kind: RequestKind = RequestKind.Plain
         val server =
             H2Server(H2ServerSettings.Default.withExtendedConnect(ExtendedConnectUse.On), BufferFactory.managed()) { request, _ ->
-                // RFC 8441 section 4: CONNECT with a :path is no authority-form target; the head must still be made (it was a thrown InvalidSyntax).
-                val head = request.toHead(BufferFactory.managed())
-                seen = head.target.text
+                head = request.toHead(BufferFactory.managed())
                 kind = request.kind
                 NoRequestEvents
             }
         val h =
             com.ditchoom.sansio.testkit
-                .MachineHarness(
-                    server,
-                    com.ditchoom.sansio.testkit
-                        .VirtualClock(),
-                    1 shl 20,
-                    1 shl 20,
-                )
+                .MachineHarness(server, com.ditchoom.sansio.testkit.VirtualClock(), 1 shl 20, 1 shl 20)
         h.room(1 shl 20)
-        val block =
-            method("CONNECT") + bytes(0x86) + literal(":path", "/chat") + literal(":protocol", "websocket") + literal(":authority", "h")
+        val block = method("CONNECT") + bytes(0x86) + literal(":path", "/chat") + literal(":protocol", "websocket") + literal(":authority", "h")
         h.feed(buffer(clientHello + headers(1, END_HEADERS, block)))
         h.flush()
-        assertEquals("/chat", seen)
-        assertEquals(RequestKind.ExtendedConnect(ProtocolName("websocket")), kind)
+        val seen = head ?: error("the handler never got the request")
+        // The method is what the client sent: a handler that routes, logs or authorises on it never mistakes a tunnel for a GET.
+        assertEquals(Method.Connect, seen.method)
+        assertTrue(seen.method != Method.Get)
+        // RFC 8441 section 4: the path travels beside the head, in the kind; an authority with no port takes its scheme's default.
+        assertEquals("h:80", seen.target.text)
+        assertEquals(RequestKind.ExtendedConnect(ProtocolName("websocket"), Scheme.Http, RequestTarget("/chat")), kind)
+    }
+
+    @Test
+    fun anExtendedConnectWithAnAuthorityTheTargetFormRefusesIsAStreamErrorNotAConnectionError() {
+        val rig = ServerRig(settings = H2ServerSettings.Default.withExtendedConnect(ExtendedConnectUse.On))
+        val block = method("CONNECT") + bytes(0x86, 0x84) + literal(":protocol", "websocket") + literal(":authority", "bad host")
+        rig.feed(headers(1, END_HEADERS, block))
+        assertEquals(H2Code.ProtocolError.wire, rig.resetCode(rig.frames(), 1))
+        assertTrue(rig.log.isEmpty(), "the handler never sees it")
     }
 
     @Test

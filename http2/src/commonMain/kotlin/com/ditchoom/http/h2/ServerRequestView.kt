@@ -16,6 +16,7 @@ import com.ditchoom.http.ProtocolName
 import com.ditchoom.http.Pseudo
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.Scheme
 import com.ditchoom.http.latin1Of
 import com.ditchoom.http.viewOf
 
@@ -39,6 +40,8 @@ internal class ServerRequestView(
                 decoder.hasPseudo(Pseudo.Protocol) ->
                     RequestKind.ExtendedConnect(
                         ProtocolName(latin1Of(arena, decoder.pseudoStart(Pseudo.Protocol), decoder.pseudoEnd(Pseudo.Protocol))),
+                        Scheme(latin1Of(arena, decoder.pseudoStart(Pseudo.Scheme), decoder.pseudoEnd(Pseudo.Scheme))),
+                        RequestTarget(latin1Of(arena, decoder.pseudoStart(Pseudo.Path), decoder.pseudoEnd(Pseudo.Path))),
                     )
                 sameText(Method.Connect.token, decoder.pseudoStart(Pseudo.Method), decoder.pseudoEnd(Pseudo.Method)) -> RequestKind.Connect
                 else -> RequestKind.Plain
@@ -77,12 +80,9 @@ internal class ServerRequestView(
         }
         if (!hasHost && (decoder.hasPseudo(Pseudo.Authority))) list.addBinary(FieldNames.Host, pseudoView(Pseudo.Authority))
         if (crumbs > 0) joinCrumbs(list, factory, crumbs, crumbBytes)
-        val plainConnect = kind == RequestKind.Connect
-        val target = RequestTarget(latin1Of(arena, pseudoStartOf(plainConnect), pseudoEndOf(plainConnect)))
-        // An extended CONNECT (RFC 8441 section 4) names a :path, and a CONNECT head takes only an authority-form target (RFC 9110 section
-        // 9.3.6): its head is the GET it stands for (RFC 8441 section 5 maps it to GET + Upgrade), and [kind] says it is a tunnel.
-        val headMethod = if (kind is RequestKind.ExtendedConnect) Method.Get else method
-        return RequestHead(headMethod, target, HttpVersion.Http2, list)
+        val tunnel = tunnelAuthority()
+        val target = if (tunnel == null) RequestTarget(latin1Of(arena, decoder.pseudoStart(Pseudo.Path), decoder.pseudoEnd(Pseudo.Path))) else RequestTarget(tunnel)
+        return RequestHead(method, target, HttpVersion.Http2, list)
     }
 
     // RFC 9113 §8.2.3: the crumbs of one Cookie field are joined with "; " in the order they came.
@@ -110,9 +110,21 @@ internal class ServerRequestView(
         joined.freeIfNeeded()
     }
 
-    private fun pseudoStartOf(plainConnect: Boolean): Int = decoder.pseudoStart(if (plainConnect) Pseudo.Authority else Pseudo.Path)
+    /**
+     * The authority-form target (`host:port`) of a CONNECT or an extended CONNECT, which is a CONNECT with its path beside it in [kind]
+     * (RFC 8441 section 4); null for any other request. An extended CONNECT's `:authority` may carry no port (RFC 8441 examples do not): it
+     * then takes its scheme's default, as RFC 3986 section 6.2.3 normalises it.
+     */
+    fun tunnelAuthority(): String? {
+        val k = kind
+        if (k === RequestKind.Plain) return null
+        if (!decoder.hasPseudo(Pseudo.Authority)) return ""
+        val text = latin1Of(arena, decoder.pseudoStart(Pseudo.Authority), decoder.pseudoEnd(Pseudo.Authority))
+        if (k !is RequestKind.ExtendedConnect || hasPort(text)) return text
+        return text + (if (k.scheme == Scheme.Http) ":80" else ":443")
+    }
 
-    private fun pseudoEndOf(plainConnect: Boolean): Int = decoder.pseudoEnd(if (plainConnect) Pseudo.Authority else Pseudo.Path)
+    private fun hasPort(authority: String): Boolean = authority.lastIndexOf(':') > authority.lastIndexOf(']')
 
     private fun pseudoView(pseudo: Pseudo): ReadBuffer =
         if (decoder.hasPseudo(pseudo)) viewOf(arena, decoder.pseudoStart(pseudo), decoder.pseudoEnd(pseudo)) else ReadBuffer.EMPTY_BUFFER

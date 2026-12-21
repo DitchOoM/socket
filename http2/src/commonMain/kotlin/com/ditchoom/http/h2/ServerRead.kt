@@ -120,7 +120,7 @@ internal fun H2Server.admit(
     val declared = decoder.contentLength()
     val endStream = flags and END_STREAM != 0
     if (declared.isInvalid || (endStream && declared.fitAtEnd(0) != BodyFit.Fits)) return refuse(stream, H2Code.ProtocolError)
-    if (view.kind == RequestKind.Connect && !connectTargetOk()) return refuse(stream, H2Code.ProtocolError)
+    if (view.kind !== RequestKind.Plain && !connectTargetOk()) return refuse(stream, H2Code.ProtocolError)
     if (active >= slots.size) return refuse(stream, H2Code.RefusedStream)
     val slot = freeSlot()
     slot.id = stream
@@ -164,9 +164,7 @@ internal fun H2Server.admit(
 // RFC 9113 §8.5: a plain CONNECT names `host:port` in `:authority`, which is a request target of the authority form.
 private fun H2Server.connectTargetOk(): Boolean =
     try {
-        val decoder = link.decoder
-        val text = latin1Of(decoder.fields.arena, decoder.pseudoStart(Pseudo.Authority), decoder.pseudoEnd(Pseudo.Authority))
-        TargetForm.of(Method.Connect, RequestTarget(text)) == TargetForm.Authority
+        TargetForm.of(Method.Connect, RequestTarget(view.tunnelAuthority() ?: return false)) == TargetForm.Authority
     } catch (_: InvalidSyntax) {
         false
     }

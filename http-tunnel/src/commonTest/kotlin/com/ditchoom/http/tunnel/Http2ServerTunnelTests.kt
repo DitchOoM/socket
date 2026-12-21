@@ -24,6 +24,7 @@ import com.ditchoom.http.Scheme
 import com.ditchoom.http.Status
 import com.ditchoom.http.h2.ExtendedConnectUse
 import com.ditchoom.http.h2.H2Code
+import com.ditchoom.http.h2.RequestKind
 import com.ditchoom.http.h2.H2ServerSettings
 import com.ditchoom.http.h2.H2StreamCode
 import com.ditchoom.http.h2.client.connectHttp2
@@ -89,6 +90,7 @@ class Http2ServerTunnelTests {
 
     private suspend fun rig(
         settings: H2ServerSettings = H2ServerSettings.Default.withExtendedConnect(ExtendedConnectUse.On),
+        policy: com.ditchoom.io.Deadline = com.ditchoom.io.Deadline.UntilClosed,
         handler: suspend Http2ServerExchange.() -> Responded,
     ): Rig {
         val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
@@ -97,7 +99,7 @@ class Http2ServerTunnelTests {
                 .bindHttp2(
                     Http2Security.Cleartext,
                     BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral),
-                    Http2ServerOptions.Default.withSettings(settings),
+                    Http2ServerOptions.Default.withSettings(settings).withWritePolicy(policy),
                     onRequest = handler,
                 ).fold({ it }, { fail("bind failed: $it") })
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -302,6 +304,42 @@ class Http2ServerTunnelTests {
             assertEquals(204, response.head.status.code)
             response.close()
             assertEquals(TunnelNotAccepted.NotATunnelRequest, why.await())
+            rig.finish()
+        }
+
+    @Test
+    fun aHandlerThatMatchesOnGetNeverSeesATunnelAndTheHeadKeepsMethodConnectWithThePathInItsKind() =
+        inServerTest {
+            val seen = CompletableDeferred<String>()
+            val rig =
+                rig {
+                    seen.complete("${request.head.method} ${request.head.target} ${(kind as RequestKind.ExtendedConnect).path}")
+                    if (request.head.method == Method.Get) {
+                        respond(ResponseHead(Status.NotFound, HttpVersion.Http2, Fields.Empty))
+                    } else {
+                        serveTunnel { }
+                    }
+                }
+            val opened = rig.open()
+            assertIs<TunnelOpen.Opened>(opened, "a tunnel is no GET: the handler's GET branch answered $opened")
+            assertEquals("CONNECT ${rig.request.authority.text} /chat", seen.await())
+            rig.finish()
+        }
+
+    @Test
+    fun aPeerThatNeverEndsItsDirectionCannotHoldAPlaceAfterTheHandlerReturned() =
+        inServerTest {
+            // One place. The handler returns at once; the client never closes its direction. The server's goodbye is bounded, then it
+            // resets the stream (CANCEL), and the place is free for the next tunnel: half-closed tunnels do not pile up.
+            val settings =
+                H2ServerSettings.Default
+                    .withExtendedConnect(ExtendedConnectUse.On)
+                    .withMaxConcurrentStreams(1)
+            val rig = rig(settings, com.ditchoom.io.Deadline.Within(300.milliseconds)) { serveTunnel { } }
+            rig.stream()
+            // The client's open waits for a free place, at most its slot wait, and answers Busy if none frees.
+            val second = rig.open()
+            assertIs<TunnelOpen.Opened>(second, "the first tunnel kept its place: $second")
             rig.finish()
         }
 
