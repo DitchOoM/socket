@@ -3822,7 +3822,7 @@ final class com.ditchoom.transport/SocketCloseAsked : com.ditchoom.sansio/Fact, 
 }
 
 final class com.ditchoom.transport/SocketSends : com.ditchoom.io/ChunkedSends { // com.ditchoom.transport/SocketSends|null[0]
-    constructor <init>(com.ditchoom.io.chunk/WriteRoute, com.ditchoom.transport/SocketReads, kotlin/Function0<com.ditchoom.io.chunk/SendBudget>, kotlin/Function0<com.ditchoom.buffer/BufferFactory>) // com.ditchoom.transport/SocketSends.<init>|<init>(com.ditchoom.io.chunk.WriteRoute;com.ditchoom.transport.SocketReads;kotlin.Function0<com.ditchoom.io.chunk.SendBudget>;kotlin.Function0<com.ditchoom.buffer.BufferFactory>){}[0]
+    constructor <init>(com.ditchoom.io.chunk/WriteRoute, com.ditchoom.transport/SocketReads, kotlin/Function0<com.ditchoom.io.chunk/SendBudget>, kotlin/Function0<com.ditchoom.buffer/BufferFactory>, kotlinx.coroutines/CoroutineDispatcher) // com.ditchoom.transport/SocketSends.<init>|<init>(com.ditchoom.io.chunk.WriteRoute;com.ditchoom.transport.SocketReads;kotlin.Function0<com.ditchoom.io.chunk.SendBudget>;kotlin.Function0<com.ditchoom.buffer.BufferFactory>;kotlinx.coroutines.CoroutineDispatcher){}[0]
 }
 
 final class com.ditchoom.transport/StagedMemory : com.ditchoom.buffer/BufferFactory, com.ditchoom.io.chunk/PoolBackedMemory, com.ditchoom.transport/BoundaryCopies { // com.ditchoom.transport/StagedMemory|null[0]
@@ -4095,6 +4095,7 @@ final object com.ditchoom.transport/LinkNames { // com.ditchoom.transport/LinkNa
 }
 
 final object com.ditchoom.transport/ObserverDrains : com.ditchoom.sansio/DrainStart, com.ditchoom.sansio/RecorderWorker { // com.ditchoom.transport/ObserverDrains|null[0]
+    final fun on(kotlinx.coroutines/CoroutineDispatcher): com.ditchoom.sansio/DrainStart // com.ditchoom.transport/ObserverDrains.on|on(kotlinx.coroutines.CoroutineDispatcher){}[0]
     final fun run(kotlin/Function0<kotlin/Unit>) // com.ditchoom.transport/ObserverDrains.run|run(kotlin.Function0<kotlin.Unit>){}[0]
     final fun start(com.ditchoom.sansio/ObserverLane) // com.ditchoom.transport/ObserverDrains.start|start(com.ditchoom.sansio.ObserverLane){}[0]
 }
@@ -4127,7 +4128,7 @@ final fun (com.ditchoom.transport/TransportConfig).com.ditchoom.transport/forAcc
 final fun (kotlin.coroutines/CoroutineContext).com.ditchoom.transport/attemptLog(): com.ditchoom.transport/AttemptLog // com.ditchoom.transport/attemptLog|attemptLog@kotlin.coroutines.CoroutineContext(){}[0]
 final fun com.ditchoom.transport/ScopedReads(com.ditchoom.io.chunk/ChunkReads, com.ditchoom.io.chunk/LeaseTable = ..., com.ditchoom.buffer/ByteCount = ...): com.ditchoom.transport/SocketReads // com.ditchoom.transport/ScopedReads|ScopedReads(com.ditchoom.io.chunk.ChunkReads;com.ditchoom.io.chunk.LeaseTable;com.ditchoom.buffer.ByteCount){}[0]
 final fun com.ditchoom.transport/ScopedReads(com.ditchoom.io.chunk/ChunkReads, com.ditchoom.io.chunk/LeaseTable, com.ditchoom.buffer/ByteCount, com.ditchoom.sansio/Clock, com.ditchoom.buffer/BufferFactory = ...): com.ditchoom.transport/SocketReads // com.ditchoom.transport/ScopedReads|ScopedReads(com.ditchoom.io.chunk.ChunkReads;com.ditchoom.io.chunk.LeaseTable;com.ditchoom.buffer.ByteCount;com.ditchoom.sansio.Clock;com.ditchoom.buffer.BufferFactory){}[0]
-final fun com.ditchoom.transport/ScopedSends(com.ditchoom.io.chunk/WriteRoute, com.ditchoom.transport/SocketReads, kotlin/Function0<com.ditchoom.io.chunk/SendBudget> = ..., kotlin/Function0<com.ditchoom.buffer/BufferFactory> = ...): com.ditchoom.transport/SocketSends // com.ditchoom.transport/ScopedSends|ScopedSends(com.ditchoom.io.chunk.WriteRoute;com.ditchoom.transport.SocketReads;kotlin.Function0<com.ditchoom.io.chunk.SendBudget>;kotlin.Function0<com.ditchoom.buffer.BufferFactory>){}[0]
+final fun com.ditchoom.transport/ScopedSends(com.ditchoom.io.chunk/WriteRoute, com.ditchoom.transport/SocketReads, kotlin/Function0<com.ditchoom.io.chunk/SendBudget> = ..., kotlinx.coroutines/CoroutineDispatcher = ..., kotlin/Function0<com.ditchoom.buffer/BufferFactory> = ...): com.ditchoom.transport/SocketSends // com.ditchoom.transport/ScopedSends|ScopedSends(com.ditchoom.io.chunk.WriteRoute;com.ditchoom.transport.SocketReads;kotlin.Function0<com.ditchoom.io.chunk.SendBudget>;kotlinx.coroutines.CoroutineDispatcher;kotlin.Function0<com.ditchoom.buffer.BufferFactory>){}[0]
 final fun com.ditchoom.transport/acceptEnd(kotlin/Throwable): com.ditchoom.outcome/Failure // com.ditchoom.transport/acceptEnd|acceptEnd(kotlin.Throwable){}[0]
 final fun com.ditchoom.transport/dialEnd(kotlin/Throwable, com.ditchoom.address/Dialed): com.ditchoom.outcome/Failure // com.ditchoom.transport/dialEnd|dialEnd(kotlin.Throwable;com.ditchoom.address.Dialed){}[0]
 final fun com.ditchoom.transport/happyEyeballsOrder(kotlin.collections/List<com.ditchoom.address/IpAddress>): kotlin.collections/List<com.ditchoom.address/IpAddress> // com.ditchoom.transport/happyEyeballsOrder|happyEyeballsOrder(kotlin.collections.List<com.ditchoom.address.IpAddress>){}[0]

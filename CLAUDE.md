@@ -101,7 +101,7 @@ No published artifact can seed, pin or replace the randomness behind TLS, connec
 
 `:quic-quiche-sim` is the one place quiche's own draws can be seeded. It is never published (`checkSimNeverPublished`), builds `libquiche_sim` from the same source and patches as `libquiche` plus the entropy pin under `--cfg socket_sim`, and holds the seeding API (`QuicheRandomPin`, `QuicheEntropy`, `QuicheEntropySource`, `QuicheSimLibrary`). JVM hosts only.
 
-Tests that seed quiche run in `:quic-quiche:jvmSimTest`, whose classpath puts the simulation image first; the list of those classes, with why each is there, is `seededTests` in the root `build.gradle.kts`. Every other test task runs the published library.
+Tests that seed quiche run in `:quic-quiche:jvmSimTest` (the seeded sweeps, `sweepTests`, in `:quic-quiche:handshakeSweepTest`), whose classpath puts the simulation image first; the list of those classes, with why each is there, is `seededTests` in the root `build.gradle.kts`. Every other test task runs the published library.
 
 ### qlog and the diagnostic library
 

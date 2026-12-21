@@ -1938,10 +1938,10 @@ jobs:
             ulimit -c unlimited
             sudo mkdir -p /tmp/cores && sudo chmod 1777 /tmp/cores
             echo '/tmp/cores/core.%e.%p' | sudo tee /proc/sys/kernel/core_pattern >/dev/null
-            .github/scripts/gradle-retry.sh :quic-quiche:jvmTest ${{ matrix.leg.args }} -PlinuxTargets=false -PjfrEvidence \
+            .github/scripts/gradle-retry.sh :quic-quiche:jvmTest :quic-quiche:handshakeSweepTest ${{ matrix.leg.args }} -PlinuxTargets=false -PjfrEvidence \
               --continue --no-daemon --no-configuration-cache ${{ inputs.gradle-args }}
           else
-            .github/scripts/gradle-retry.sh :quic-quiche:jvmTest ${{ matrix.leg.args }} -PlinuxTargets=false -PjfrEvidence \
+            .github/scripts/gradle-retry.sh :quic-quiche:jvmTest :quic-quiche:handshakeSweepTest ${{ matrix.leg.args }} -PlinuxTargets=false -PjfrEvidence \
               --continue --no-configuration-cache ${{ inputs.gradle-args }}
           fi
 

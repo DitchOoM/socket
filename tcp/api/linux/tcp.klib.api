@@ -740,7 +740,7 @@ final class com.ditchoom.tcp/LoopHandoff : com.ditchoom.sansio/Fact, com.ditchoo
 }
 
 final class com.ditchoom.tcp/MemoryLink { // com.ditchoom.tcp/MemoryLink|null[0]
-    constructor <init>(com.ditchoom.buffer/ByteCount = ..., kotlin/Function1<com.ditchoom.buffer/ReadBuffer, kotlin/Unit> = ..., com.ditchoom.sansio/Clock = ...) // com.ditchoom.tcp/MemoryLink.<init>|<init>(com.ditchoom.buffer.ByteCount;kotlin.Function1<com.ditchoom.buffer.ReadBuffer,kotlin.Unit>;com.ditchoom.sansio.Clock){}[0]
+    constructor <init>(com.ditchoom.buffer/ByteCount = ..., kotlin/Function1<com.ditchoom.buffer/ReadBuffer, kotlin/Unit> = ..., com.ditchoom.sansio/Clock = ..., kotlinx.coroutines/CoroutineDispatcher = ..., com.ditchoom.buffer/BufferFactory = ...) // com.ditchoom.tcp/MemoryLink.<init>|<init>(com.ditchoom.buffer.ByteCount;kotlin.Function1<com.ditchoom.buffer.ReadBuffer,kotlin.Unit>;com.ditchoom.sansio.Clock;kotlinx.coroutines.CoroutineDispatcher;com.ditchoom.buffer.BufferFactory){}[0]
 
     final val linkReads // com.ditchoom.tcp/MemoryLink.linkReads|{}linkReads[0]
         final fun <get-linkReads>(): com.ditchoom.tcp/TcpReads // com.ditchoom.tcp/MemoryLink.linkReads.<get-linkReads>|<get-linkReads>(){}[0]
@@ -753,6 +753,7 @@ final class com.ditchoom.tcp/MemoryLink { // com.ditchoom.tcp/MemoryLink|null[0]
     final val sent // com.ditchoom.tcp/MemoryLink.sent|{}sent[0]
         final fun <get-sent>(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.tcp/MemoryLink.sent.<get-sent>|<get-sent>(){}[0]
 
+    final fun abort() // com.ditchoom.tcp/MemoryLink.abort|abort(){}[0]
     final fun close() // com.ditchoom.tcp/MemoryLink.close|close(){}[0]
     final fun enqueue(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.tcp/MemoryLink.enqueue|enqueue(com.ditchoom.buffer.ReadBuffer){}[0]
     final fun enqueue(kotlin/String) // com.ditchoom.tcp/MemoryLink.enqueue|enqueue(kotlin.String){}[0]
@@ -1110,6 +1111,7 @@ final val com.ditchoom.tcp/DEFAULT_REPLY_CAP // com.ditchoom.tcp/DEFAULT_REPLY_C
 
 final fun (com.ditchoom.io/WriteResult).com.ditchoom.tcp/settle(kotlin.time/Duration) // com.ditchoom.tcp/settle|settle@com.ditchoom.io.WriteResult(kotlin.time.Duration){}[0]
 final fun (com.ditchoom.tcp/RecordingNetwork).com.ditchoom.tcp/transport(com.ditchoom.address/Dial, com.ditchoom.transport/TransportConfig, com.ditchoom.tcp/ClientTls = ..., com.ditchoom.tcp/TcpOptions = ...): com.ditchoom.sansio/Transport // com.ditchoom.tcp/transport|transport@com.ditchoom.tcp.RecordingNetwork(com.ditchoom.address.Dial;com.ditchoom.transport.TransportConfig;com.ditchoom.tcp.ClientTls;com.ditchoom.tcp.TcpOptions){}[0]
+final fun (com.ditchoom.tcp/TcpConfig).com.ditchoom.tcp/forAccepted(): com.ditchoom.tcp/TcpConfig // com.ditchoom.tcp/forAccepted|forAccepted@com.ditchoom.tcp.TcpConfig(){}[0]
 final fun (com.ditchoom.tcp/TcpConnection).com.ditchoom.tcp/transport(com.ditchoom.transport/TransportConfig): com.ditchoom.sansio/Transport // com.ditchoom.tcp/transport|transport@com.ditchoom.tcp.TcpConnection(com.ditchoom.transport.TransportConfig){}[0]
 final fun (com.ditchoom.tcp/TcpConnection.Companion).com.ditchoom.tcp/transport(com.ditchoom.address/Dial, com.ditchoom.transport/TransportConfig, com.ditchoom.tcp/ClientTls = ..., com.ditchoom.tcp/TcpOptions = ...): com.ditchoom.sansio/Transport // com.ditchoom.tcp/transport|transport@com.ditchoom.tcp.TcpConnection.Companion(com.ditchoom.address.Dial;com.ditchoom.transport.TransportConfig;com.ditchoom.tcp.ClientTls;com.ditchoom.tcp.TcpOptions){}[0]
 final fun (com.ditchoom.tcp/TcpConnection.Companion).com.ditchoom.tcp/transport(com.ditchoom.address/Dial, com.ditchoom.transport/TransportConfig, com.ditchoom.tcp/ClientTls, com.ditchoom.tcp/TcpOptions, com.ditchoom.tcp/Reach): com.ditchoom.sansio/Transport // com.ditchoom.tcp/transport|transport@com.ditchoom.tcp.TcpConnection.Companion(com.ditchoom.address.Dial;com.ditchoom.transport.TransportConfig;com.ditchoom.tcp.ClientTls;com.ditchoom.tcp.TcpOptions;com.ditchoom.tcp.Reach){}[0]

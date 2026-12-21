@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.http.BodyBound
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.FieldNames
 import com.ditchoom.http.FieldRules
@@ -194,6 +195,14 @@ internal object HpackStatic {
     const val PATH = 4
     const val METHOD = 2
     const val SCHEME = 6
+    const val STATUS = 8
+    const val STATUS_200 = 8
+    const val STATUS_204 = 9
+    const val STATUS_206 = 10
+    const val STATUS_304 = 11
+    const val STATUS_400 = 12
+    const val STATUS_404 = 13
+    const val STATUS_500 = 14
 }
 
 /**
@@ -424,8 +433,33 @@ internal class HpackDecoder(
 
     private var listSize = 0L
 
+    // The pseudo-fields the section has shown, and where each one's value sits in the arena (a request's: RFC 9113 §8.3.1).
+    private var seen = PseudoSeen.None
+    private val pseudoFrom = IntArray(PSEUDOS)
+    private val pseudoTo = IntArray(PSEUDOS)
+
+    /** Whether the last request block carried [pseudo]. */
+    fun hasPseudo(pseudo: Pseudo): Boolean = seen.has(pseudo)
+
+    /** Where the value of the request pseudo-field [pseudo] of the last block starts in [arena] (see [fields]). */
+    fun pseudoStart(pseudo: Pseudo): Int = pseudoFrom[pseudo.ordinal]
+
+    /** Where that value ends. */
+    fun pseudoEnd(pseudo: Pseudo): Int = pseudoTo[pseudo.ordinal]
+
+    /** The Content-Length of the section just decoded: [BodyBound.None] when absent, [BodyBound.Invalid] when invalid or contradictory. */
+    fun contentLength(): BodyBound {
+        var bound = BodyBound.None
+        for (i in 0 until fields.size) {
+            if (fields.id(i) != CONTENT_LENGTH) continue
+            bound = bound.declare(fields.arena, fields.valueStart(i), fields.valueEnd(i))
+            if (bound.isInvalid) return bound
+        }
+        return bound
+    }
+
     /**
-     * Decodes the block at `[from, to)` of [block] (read by index). [kind] is [RESPONSE] or [TRAILERS]: which
+     * Decodes the block at `[from, to)` of [block] (read by index). [kind] is [RESPONSE], [REQUEST] or [TRAILERS]: which
      * pseudo-fields are allowed. Answers [OK], [OVERRUN] (the section passed the list-size or field-count bound), or an
      * [R] number of a COMPRESSION_ERROR.
      */
@@ -441,6 +475,7 @@ internal class HpackDecoder(
         status = NO_STATUS
         malformed = NO_RULE
         listSize = 0
+        seen = PseudoSeen.None
         var regular = false
         var at = from
         var first = true
@@ -504,7 +539,69 @@ internal class HpackDecoder(
             first = false
         }
         if (kind == RESPONSE && status == NO_STATUS && malformed == NO_RULE) malformed = Rule.MALFORMED_STATUS
+        if (kind == REQUEST && malformed == NO_RULE) checkRequest()
         return OK
+    }
+
+    // RFC 9113 §8.3.1, §8.5 and RFC 8441 §4: the pseudo-fields a request carried make a request.
+    private fun checkRequest() {
+        val connect = seen.has(Pseudo.Method) && octetsAre(pseudoFrom[Pseudo.Method.ordinal], pseudoTo[Pseudo.Method.ordinal], "CONNECT")
+        val extended = seen.has(Pseudo.Protocol)
+        if (extended && !connect) return markMalformed(Rule.MALFORMED_FIELDS)
+        if (PseudoRules.checkRequestSet(seen, connect && !extended) !== PseudoVerdict.Accepted) return markMalformed(Rule.MALFORMED_FIELDS)
+        if (seen.has(Pseudo.Path)) {
+            val from = pseudoFrom[Pseudo.Path.ordinal]
+            val to = pseudoTo[Pseudo.Path.ordinal]
+            val web = PseudoRules.isWebScheme(arena, pseudoFrom[Pseudo.Scheme.ordinal], pseudoTo[Pseudo.Scheme.ordinal])
+            if (PseudoRules.checkPath(from == to, web) !== PseudoVerdict.Accepted) return markMalformed(Rule.MALFORMED_FIELDS)
+            // A target is never empty here (RequestTarget holds no empty text): a scheme other than http(s) names its path too.
+            if (from == to) return markMalformed(Rule.MALFORMED_FIELDS)
+            for (i in from until to) {
+                val c = arena[i].toInt() and 0xFF
+                if (c <= 0x20 || c >= 0x7F) return markMalformed(Rule.MALFORMED_FIELDS)
+            }
+            // RFC 9113 §8.3.1: an origin-form target, or `*` for an OPTIONS; a plain CONNECT has no path at all (checkRequestSet).
+            val star = to - from == 1 && arena[from].toInt() == '*'.code
+            val options = octetsAre(pseudoFrom[Pseudo.Method.ordinal], pseudoTo[Pseudo.Method.ordinal], "OPTIONS")
+            if (to > from && arena[from].toInt() != '/'.code && !(star && options)) return markMalformed(Rule.MALFORMED_FIELDS)
+        }
+        if (FieldRules.checkName(arena, pseudoFrom[Pseudo.Method.ordinal], pseudoTo[Pseudo.Method.ordinal], NameCase.Any) !==
+            FieldVerdict.Accepted
+        ) {
+            return markMalformed(Rule.MALFORMED_FIELDS)
+        }
+        if (extended && !isProtocolName(pseudoFrom[Pseudo.Protocol.ordinal], pseudoTo[Pseudo.Protocol.ordinal])) {
+            markMalformed(Rule.MALFORMED_FIELDS)
+        }
+    }
+
+    private fun octetsAre(
+        from: Int,
+        to: Int,
+        text: String,
+    ): Boolean {
+        if (to - from != text.length) return false
+        for (i in text.indices) if ((arena[from + i].toInt() and 0xFF) != text[i].code) return false
+        return true
+    }
+
+    // RFC 8441 §4, RFC 9110 §7.8: `protocol-name ["/" protocol-version]`, each a token.
+    private fun isProtocolName(
+        from: Int,
+        to: Int,
+    ): Boolean {
+        if (to == from) return false
+        var slash = -1
+        for (i in from until to) {
+            val c = arena[i].toInt() and 0xFF
+            if (c == '/'.code) {
+                if (slash >= 0 || i == from || i == to - 1) return false
+                slash = i
+            } else if (!Syntax.isTchar(c)) {
+                return false
+            }
+        }
+        return true
     }
 
     // Reads a string literal at [at] into the arena: answers the offset after it, or a negative: -(rule ordinal + 1), or
@@ -595,11 +692,24 @@ internal class HpackDecoder(
         }
         if (ne > ns && arena[ns].toInt() == ':'.code) {
             val pseudo = PseudoRules.pseudoOf(arena, ns, ne)
-            val seen = if (status != NO_STATUS) PseudoSeen.None + Pseudo.Status else PseudoSeen.None
-            val shape = if (kind == RESPONSE) MessageShape.Response else MessageShape.Trailers
+            val shape =
+                when (kind) {
+                    RESPONSE -> MessageShape.Response
+                    REQUEST -> MessageShape.Request
+                    else -> MessageShape.Trailers
+                }
             when (PseudoRules.admit(shape, pseudo, seen, regularSeen)) {
-                PseudoVerdict.Accepted -> status = parseStatus(vs, ve)
-                is PseudoVerdict.Duplicate -> markMalformed(Rule.MALFORMED_STATUS)
+                PseudoVerdict.Accepted -> {
+                    seen += pseudo
+                    if (kind == REQUEST) {
+                        pseudoFrom[pseudo.ordinal] = vs
+                        pseudoTo[pseudo.ordinal] = ve
+                        if (FieldRules.checkValue(arena, vs, ve) !== FieldVerdict.Accepted) markMalformed(Rule.MALFORMED_FIELDS)
+                    } else {
+                        status = parseStatus(vs, ve)
+                    }
+                }
+                is PseudoVerdict.Duplicate -> markMalformed(if (kind == RESPONSE) Rule.MALFORMED_STATUS else Rule.MALFORMED_FIELDS)
                 else -> markMalformed(Rule.MALFORMED_FIELDS)
             }
             return STEP_PSEUDO
@@ -637,6 +747,11 @@ internal class HpackDecoder(
         const val INVALID_STATUS = -1
         const val RESPONSE = 0
         const val TRAILERS = 1
+
+        /** A request's field section (RFC 9113 §8.3.1): `:method`, `:scheme`, `:path` and `:authority` are read, [hasPseudo] tells which. */
+        const val REQUEST = 3
+        private val PSEUDOS = Pseudo.entries.size
+        private val CONTENT_LENGTH = FieldNames.idOf(FieldNames.ContentLength)
 
         /** Every field as decoded, pseudo-fields included, unchecked: for the HPACK vectors. */
         const val RAW = 2

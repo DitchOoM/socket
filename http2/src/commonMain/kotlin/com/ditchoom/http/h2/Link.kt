@@ -33,6 +33,13 @@ internal enum class Owed { No, Yes }
 
 internal enum class PingState { None, Owed, Sent }
 
+/**
+ * How far a server's two-step GOAWAY (RFC 9113 §6.8) has come: [None] before it was asked to close, [Announce] while the first
+ * GOAWAY (last-stream-id 2^31-1) is owed, [Announced] once it was written and the connection waits one round trip, and [Final]
+ * once the GOAWAY with the id of the last stream taken is owed or written. A client closes in one step: it stays [None].
+ */
+internal enum class Goodbye { None, Announce, Announced, Final }
+
 /** Whether the client's 24-octet connection preface (RFC 9113 §3.4) is still to be read: only a [H2Role.Server] awaits it. */
 internal enum class Magic { Awaited, Read }
 
@@ -49,6 +56,10 @@ internal class H2Link(
     factory: BufferFactory,
     val watch: HttpWatch,
     val streams: H2Streams,
+    /** Whether this side, as a server, enables the extended CONNECT method (RFC 8441 §3): it advertises SETTINGS_ENABLE_CONNECT_PROTOCOL. */
+    val extendedConnect: ExtendedConnectUse = ExtendedConnectUse.Off,
+    /** How a server waits between its two GOAWAYs. */
+    val goodbyeGap: GoodbyeGap = GoodbyeGap.OneRoundTrip,
 ) {
     val decoder = HpackDecoder(settings.headerTableSize.toIntClamped(), settings.headLimits, factory)
     val encoder = HpackEncoder(ENCODER_TABLE, factory)
@@ -66,6 +77,8 @@ internal class H2Link(
     var closeAt = 0L
     var peerFinished = Owed.No
     var closedInOrder = Owed.No
+    var goodbye = Goodbye.None
+    var goodbyeAt = 0L
 
     // Settings: the peer's arrived, ours acknowledged; until both, a deadline runs.
     var peerSettings = Owed.No
@@ -140,6 +153,7 @@ internal class H2Link(
         conn = Conn.Closing
         goAwayOwed = Owed.Yes
         failCode = H2Code.NoError
+        if (role == H2Role.Server) goodbye = Goodbye.Announce
     }
 
     /**
@@ -186,11 +200,23 @@ internal class H2Link(
         if (!writeControl(out, now)) return deadlines(now)
         if (conn == Conn.Failing) return failFlush(out, now)
         streams.writeStreams(out)
-        if (goAwayOwed == Owed.Yes && conn == Conn.Closing) {
-            if (!writeGoAway(out, failCode)) return deadlines(now)
-            goAwayOwed = Owed.No
+        if (goodbye == Goodbye.Announced && goodbyeGap is GoodbyeGap.Fixed && now.raw >= goodbyeAt) finalGoAway()
+        if (goodbye == Goodbye.Announced && ping == PingState.Sent && now.raw >= probeAt) {
+            // The goodbye's PING went unanswered: the last GOAWAY goes out all the same, it is no reason to fail the connection.
+            ping = PingState.None
+            finalGoAway()
         }
-        if ((conn == Conn.Closing || conn == Conn.Draining || peerFinished == Owed.Yes) && streams.active() == 0 && goAwayOwed == Owed.No) {
+        if (goAwayOwed == Owed.Yes && conn == Conn.Closing) {
+            val announce = goodbye == Goodbye.Announce
+            if (!writeGoAway(out, failCode, if (announce) H2Wire.MAX_STREAM_ID else streams.lastStreamId())) return deadlines(now)
+            goAwayOwed = Owed.No
+            if (announce) announced(out, now)
+        }
+        if ((conn == Conn.Closing || conn == Conn.Draining || peerFinished == Owed.Yes) &&
+            streams.active() == 0 &&
+            goAwayOwed == Owed.No &&
+            (goodbye == Goodbye.None || goodbye == Goodbye.Final)
+        ) {
             out.cut(Mark.Finished)
             conn = Conn.Closed
             closedInOrder = Owed.Yes
@@ -231,8 +257,31 @@ internal class H2Link(
         return Next.wakeAt(Nanos(closeAt))
     }
 
+    // The first GOAWAY of a server's two is out: one round trip (a PING, whose ACK is the signal) or a fixed wait, then the last one.
+    private fun announced(
+        out: Outlet,
+        now: Nanos,
+    ) {
+        goodbye = Goodbye.Announced
+        when (val gap = goodbyeGap) {
+            GoodbyeGap.OneRoundTrip -> {
+                probe()
+                writeProbe(out, now).discard()
+            }
+            is GoodbyeGap.Fixed -> goodbyeAt = now.after(gap.wait).raw
+        }
+    }
+
+    /** The PING ACK (or the wait) the first GOAWAY awaited came: the GOAWAY with the id of the last stream taken is owed now. */
+    fun finalGoAway() {
+        if (goodbye != Goodbye.Announced) return
+        goodbye = Goodbye.Final
+        goAwayOwed = Owed.Yes
+    }
+
     fun deadlines(now: Nanos): Next {
         var at = Long.MAX_VALUE
+        if (goodbye == Goodbye.Announced && goodbyeGap is GoodbyeGap.Fixed) at = goodbyeAt
         if (peerSettings == Owed.No || ourAcked == Owed.No) {
             if (now.raw >= settingsAt) {
                 failBound(End.Lost(LossKind.HandshakeUnanswered)).discard() // the peer's preface, or its ACK of ours
@@ -348,3 +397,5 @@ internal class H2Link(
 }
 
 internal fun Int.discard() = Unit
+
+internal fun Boolean.discard() = Unit
