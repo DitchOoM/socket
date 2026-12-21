@@ -2,6 +2,7 @@
 
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.http.h3.server.Http3ServerOptions
 import com.ditchoom.http.h3.h3Head
 import com.ditchoom.address.BindTo
 import com.ditchoom.buffer.BufferFactory
@@ -58,7 +59,7 @@ class NativeWebTransportEndsTest {
                 tls = tls,
                 at = BindTo.Ephemeral,
                 quicOptions = QuicOptions.Default.withPeerVerification(PeerVerification.Skipped),
-                webTransport = WebTransportUse.On(),
+                options = Http3ServerOptions.Default.withWebTransport(WebTransportUse.On()),
                 onWebTransport = { offer ->
                     offer.accept {
                         val made = WebTransportClose.of(9u, "server done")

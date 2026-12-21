@@ -2,6 +2,7 @@
 
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.http.h3.server.Http3ServerOptions
 import com.ditchoom.http.h3.h3Head
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.KiB
@@ -82,7 +83,7 @@ class WebTransportSweepVirtualTest {
             val serving =
                 launch {
                     server.serveHttp3(
-                        webTransport = WebTransportUse.On(),
+                        options = Http3ServerOptions.Default.withWebTransport(WebTransportUse.On()),
                         onWebTransport = { offer ->
                             val round = serverRound++
                             offer.accept {

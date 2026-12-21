@@ -922,9 +922,9 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                 when (handshake.applicationProtocol) {
                                     Http3Alpn ->
                                         serveHttp3(connectionOptions = connectionOptions) {
-                                            val body = textBuffer("h3:${request.path.text}")
+                                            val body = textBuffer("h3:${request.head.target.text}")
                                             try {
-                                                response.send(Status(200), Fields.Empty, body)
+                                                respond(h3Head(Status(200), Fields.Empty), body)
                                             } finally {
                                                 body.freeIfNeeded()
                                             }

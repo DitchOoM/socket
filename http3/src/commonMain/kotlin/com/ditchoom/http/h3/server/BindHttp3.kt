@@ -327,7 +327,7 @@ internal suspend fun serveHttp3(
     link: QuicLink,
     connectionOptions: TransportConfig,
     options: Http3ServerOptions,
-    onWebTransport: suspend (WebTransportOffer) -> Unit,
+    onWebTransport: suspend (WebTransportOffer) -> Unit = {},
     live: LiveHttp3Connections? = null,
     onRequest: suspend Http3ServerExchange.() -> Responded,
 ): QuicConnectionEnd =

@@ -7,6 +7,7 @@
 
 package com.ditchoom.http.h3
 
+import com.ditchoom.http.h3.server.Http3ServerOptions
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
@@ -184,7 +185,7 @@ class JvmHttp3EarlyDataTest {
                         launch {
                             listener.serve {
                                 val connection = this
-                                connection.serveHttp3(replaySafety = replaySafety) {
+                                connection.serveHttp3(options = Http3ServerOptions.Default.withReplaySafety(replaySafety)) {
                                     handled.send(Handled(request.method.token, request.path.text, beforeConfirmation = channel.dropping))
                                     response.send(Status(200))
                                 }

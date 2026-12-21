@@ -7,6 +7,7 @@
 
 package com.ditchoom.http.h3
 
+import com.ditchoom.http.h3.server.Http3ServerOptions
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.http.Status
 import com.ditchoom.http.h3.server.LiveHttp3Connections
@@ -58,8 +59,7 @@ class Http3GoodbyeBeforeControlVirtualTest {
                     serveHttp3(
                         QuicLink(server, config),
                         config,
-                        ByteCount.ZERO,
-                        Http3ReplaySafety.SafeMethods,
+                        Http3ServerOptions.Default,
                         live = live,
                     ) { response.send(Status.NotFound) }
                 }

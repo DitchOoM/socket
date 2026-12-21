@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.http.h3.server.Http3ServerOptions
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.freeIfNeeded
@@ -703,7 +704,7 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                                         events.send("h3-connection")
                                         serveHttp3(
                                             connectionOptions = connectionOptions,
-                                            webTransport = on,
+                                            options = Http3ServerOptions.Default.withWebTransport(on),
                                             onWebTransport = { offer ->
                                                 events.send("wt-connect:${offer.path}")
                                                 offer.accept {
@@ -712,10 +713,10 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                                                 }
                                             },
                                         ) {
-                                            events.send("h3-request:${request.path.text}")
-                                            val body = textBuffer("h3:${request.path.text}")
+                                            events.send("h3-request:${request.head.target.text}")
+                                            val body = textBuffer("h3:${request.head.target.text}")
                                             try {
-                                                response.send(Status(200), Fields.Empty, body)
+                                                respond(h3Head(Status(200), Fields.Empty), body)
                                             } finally {
                                                 body.freeIfNeeded()
                                             }

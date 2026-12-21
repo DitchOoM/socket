@@ -78,14 +78,37 @@ def convert_handler(body):
     return body
 
 
+CALL = re.compile(r"(?<![\w.])serveHttp3\(")
+
+
+def next_handler(text, i):
+    """The next handler lambda at or after i: (index of its opening brace) or None. A trailing lambda of serveHttp3(..) counts."""
+    best = None
+    m = OPENERS.search(text, i)
+    if m:
+        best = m.end() - 1
+    c = CALL.search(text, i)
+    while c:
+        close = balanced(text, c.end() - 1, "(", ")")
+        if close < 0:
+            break
+        rest = re.match(r"\s*\{", text[close:])
+        if rest:
+            b = close + rest.end() - 1
+            if best is None or b < best:
+                best = b
+            break
+        c = CALL.search(text, close)
+    return best
+
+
 def convert(text):
     out, i = "", 0
     while True:
-        m = OPENERS.search(text, i)
-        if not m:
+        brace = next_handler(text, i)
+        if brace is None:
             out += text[i:]
             break
-        brace = m.end() - 1
         end = balanced(text, brace, "{", "}")
         if end < 0:
             out += text[i:]

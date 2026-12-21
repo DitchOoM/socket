@@ -7,6 +7,7 @@
 
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.http.h3.server.Http3ServerOptions
 import com.ditchoom.http.h3.h3Head
 import com.ditchoom.http.Status
 import com.ditchoom.http.h3.Http3Alpn
@@ -99,7 +100,7 @@ class WebTransportOwnerVirtualTest {
             launch {
                 server.serveHttp3(
                     config,
-                    webTransport = WebTransportUse.On(),
+                    options = Http3ServerOptions.Default.withWebTransport(WebTransportUse.On()),
                     onWebTransport = { offer ->
                         offer.accept {
                             s.serverSession.complete(this)

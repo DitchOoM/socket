@@ -2,6 +2,7 @@
 
 package com.ditchoom.http.h3
 
+import com.ditchoom.http.h3.server.Http3ServerOptions
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -121,14 +122,14 @@ class Http3BufferReturnTests {
             )
         val config = TransportConfig.Default.leaked()
         withTimeoutOrNull(500.milliseconds) {
-            serveHttp3(QuicLink(connection, config), config, 0.bytes, Http3ReplaySafety.SafeMethods) {
+            serveHttp3(QuicLink(connection, config), config, Http3ServerOptions.Default) {
                 try {
                     request.body
                         .retainAll(64.MiB)
                         .orReturn { throw AssertionError("body: $it") }
                         .use { it.contiguous() }
                         .freeIfNeeded()
-                    response.send(Status(200))
+                    respond(h3Head(Status(200)))
                 } catch (_: Http3StreamException) {
                     response.reset(Http3ErrorCode.MESSAGE_ERROR)
                 }
