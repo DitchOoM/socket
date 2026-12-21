@@ -26,7 +26,6 @@ import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NoCommonProtocol
 import com.ditchoom.transport.ScopeEnded
-import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.Untrusted
 import kotlinx.coroutines.CancellationException
@@ -35,6 +34,7 @@ import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.promise
+import org.khronos.webgl.Int8Array
 import org.khronos.webgl.Uint8Array
 import kotlin.js.Promise
 
@@ -107,7 +107,7 @@ class ConnectOptions(
     val tls: Boolean = false,
 )
 
-private val processScope = ConnectionScope(CoroutineScope(SupervisorJob()))
+internal val processScope = ConnectionScope(CoroutineScope(SupervisorJob()))
 private val jobs = CoroutineScope(SupervisorJob())
 
 @JsExport
@@ -137,12 +137,12 @@ class Connection internal constructor(
             var out: SliceFailure? = null
             // Copies once into the link's own memory: a Uint8Array from JS is not ours to lend.
             tcp
-                .write { writeBytes(bytes.unsafeCast<ByteArray>()) }
+                .write { writeBytes(Int8Array(bytes.buffer, bytes.byteOffset, bytes.length).unsafeCast<ByteArray>(), 0, bytes.length) }
                 .fold({ }, { out = it.slice() })
             out
         }
 
-    fun close(): Promise<Unit> = cancellable(null) { tcp.close(Shutdown.Graceful()); Unit }
+    fun close(): Promise<Unit> = cancellable(null) { tcp.close(); Unit }
 }
 
 @JsExport

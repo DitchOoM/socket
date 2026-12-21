@@ -1,4 +1,3 @@
-import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
 
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
@@ -26,7 +25,6 @@ kotlin {
         generateTypeScriptDefinitions()
         compilerOptions {
             target.set("es2015")
-            freeCompilerArgs.add("-Xes-long-as-bigint=false")
         }
     }
     sourceSets {
