@@ -25,6 +25,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFails
 import kotlin.test.assertFailsWith
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -147,13 +148,51 @@ class Http2PipeMemoryTest {
     }
 
     @Test
-    fun aBufferGivenBackTwiceIsHandedToOneStreamOnly() {
+    fun aBufferGivenBackTwiceIsRefusedAndHandedToOneStreamOnly() {
         val staging = Staging(PipeMemory(BufferFactory.managed()).factory)
         val buffer = staging.take(1024)
         staging.giveBack(buffer)
-        staging.giveBack(buffer)
+        // The pool refuses the second give-back, so a late reader that returns what was returned cannot put one buffer in two streams' hands.
+        assertFails { staging.giveBack(buffer) }
         val first = staging.take(1024)
         val second = staging.take(1024)
         assertTrue(first !== second, "one buffer given back twice was handed to two streams")
+    }
+
+    /** What the live heap holds after a collection, settled: the same bytes on any machine, as a slope between two counts. */
+    private fun settledHeap(): Long {
+        repeat(4) {
+            System.gc()
+            Thread.sleep(20)
+        }
+        val runtime = Runtime.getRuntime()
+        return runtime.totalMemory() - runtime.freeMemory()
+    }
+
+    @Test
+    fun anIdleConnectionThatServedAStreamHoldsOnlyItsCappedPool() {
+        fun idleConnections(count: Int): List<PipeMemory> =
+            List(count) {
+                PipeMemory(BufferFactory.managed()).also {
+                    // One stream joined a frame in it and was done: the buffer went back to the pool and stays, as an idle connection holds it.
+                    val staging = Staging(it.factory)
+                    staging.giveBack(staging.take(IDLE_JOIN_BYTES))
+                }
+            }
+        val few = idleConnections(FEW_IDLE)
+        val heapFew = settledHeap()
+        val many = idleConnections(MANY_IDLE)
+        val heapMany = settledHeap()
+        val perConnection = (heapMany - heapFew) / (MANY_IDLE - FEW_IDLE)
+        println("[h2 idle connection] $perConnection B held by an idle connection that served a stream (was 0 B: each stream's pool died with it)")
+        assertTrue(few.size + many.size > 0)
+        assertTrue(perConnection <= IDLE_MAX_BYTES, "an idle connection holds $perConnection B, over the pinned $IDLE_MAX_BYTES B")
+    }
+
+    private companion object {
+        const val IDLE_JOIN_BYTES = 8192
+        const val FEW_IDLE = 500
+        const val MANY_IDLE = 2500
+        const val IDLE_MAX_BYTES = 1_000_000L
     }
 }
