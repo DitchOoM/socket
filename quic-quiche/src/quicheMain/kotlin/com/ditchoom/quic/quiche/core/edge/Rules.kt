@@ -98,13 +98,12 @@ internal fun QuicOptions.forQuiche(role: QuicRole): QuicOptions {
         is DatagramSupport.Disabled -> withIncomingStreams(incoming)
         is DatagramSupport.Enabled -> {
             val handOff = carriedRuleOf(datagrams.options).quicheHandOff()
-            withIncomingStreams(
-                incoming,
-            ).withDatagrams(
-                DatagramSupport.Enabled(
-                    datagrams.options.withSendQueueLen((DatagramQueueLength.of(handOff) as DatagramQueueLength.Made.Ok).length),
-                ),
-            )
+            val sized =
+                when (val length = DatagramQueueLength.of(handOff)) {
+                    is DatagramQueueLength.Made.Ok -> datagrams.options.withSendQueueLen(length.length)
+                    is DatagramQueueLength.Made.NotPositive -> datagrams.options
+                }
+            withIncomingStreams(incoming).withDatagrams(DatagramSupport.Enabled(sized))
         }
     }
 }
