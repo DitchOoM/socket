@@ -58,11 +58,40 @@ internal fun H2Server.onBlock(
     val live = slot !== NoServerSlot && slot.receive == Receive.Body && slot.reset == Owed.No
     val decoded = link.decoder.decode(b, from, to, if (live) HpackDecoder.TRAILERS else HpackDecoder.REQUEST)
     if (decoded == HpackDecoder.OVERRUN) return link.overrun()
+    if (decoded == HpackDecoder.TOO_LARGE) return tooLarge(slot, live, stream, flags)
     if (decoded != HpackDecoder.OK) return link.fail(Rule.violations[decoded])
     if (live) return onTrailers(slot, flags)
     // A block on a stream already answered, finished or reset: decoded for the table, nothing more.
     if (slot !== NoServerSlot || stream <= highest) return STEP_ON
     return admit(stream, flags)
+}
+
+// A section over the list size, decoded and dropped so the table kept step (RFC 9113 §4.3): a request's head is answered 431 on its stream
+// and the connection runs on (§10.5.1, RFC 6585); trailers end their request with a stream error.
+internal fun H2Server.tooLarge(
+    slot: ServerSlot,
+    live: Boolean,
+    stream: Int,
+    flags: Int,
+): Int {
+    link.tripped(H2Flood.HeaderList, link.decoder.listBytes, link.decoder.listBound)
+    if (live) return streamError(slot, H2Violation.Frame.HeaderBlockTooLarge)
+    // A block on a stream already answered, finished or reset: dropped, as any block there.
+    if (slot !== NoServerSlot || stream <= highest) return STEP_ON
+    highest = stream
+    // The client was told (the last GOAWAY): this stream is above what was taken, and it retries it elsewhere (§6.8).
+    if (link.goodbye == Goodbye.Final) return STEP_ON
+    if (owedLargeCount == H2Server.OWED_RESETS) {
+        link.tripped(H2Flood.ResetsOwed, owedLargeCount.toLong(), H2Server.OWED_RESETS.toLong())
+        return link.fail(H2Violation.Message.TooManyRefused)
+    }
+    val step = link.chargeReset(H2Flood.MadeYouReset, H2Violation.Abuse.MadeYouReset)
+    if (step != STEP_ON) return step
+    val ended = flags and END_STREAM != 0
+    owedLarge[owedLargeCount++] = if (ended) stream else -stream
+    // The request never had a handler: its frames in flight are dropped (a reset stream's), or, ended, are a closed stream's.
+    if (ended) link.notePeerClosed(stream, reset = false) else noteReset(stream)
+    return STEP_ON
 }
 
 // The trailers of a request in flight (§8.1): they end it.
@@ -117,6 +146,10 @@ internal fun H2Server.admit(
     slot.hasPending = Owed.No
     slot.noContent = if (view.method == Method.Head) Owed.Yes else Owed.No
     slot.stalledAt = NOT_STALLED
+    slot.heldAt = NOT_STALLED
+    slot.starved = Owed.No
+    slot.handler = Handler.Running
+    slot.retired = Owed.No
     active++
     lastHandled = stream
     watch.tell(Http2, Level.Info) { link -> H2StreamOpened(Where.Stream(link, stream.toLong()), targetOf(view.toHead(factory))) }

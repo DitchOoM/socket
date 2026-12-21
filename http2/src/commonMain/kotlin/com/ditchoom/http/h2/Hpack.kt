@@ -413,6 +413,12 @@ internal class HpackDecoder(
     tableCapacity: Int,
     limits: HeadLimits,
     factory: BufferFactory,
+    /**
+     * [Owed.Yes] for a server: a section over the list size or the field count is decoded to its end all the same (the table must follow the
+     * encoder's: RFC 9113 §4.3) with its fields dropped, and [decode] answers [TOO_LARGE] for the 431 (RFC 9113 §10.5.1). [Owed.No]: it
+     * stops at the bound with [OVERRUN].
+     */
+    private val discards: Owed = Owed.No,
 ) {
     val table = DynamicTable(tableCapacity, factory)
 
@@ -432,6 +438,15 @@ internal class HpackDecoder(
         private set
 
     private var listSize = 0L
+
+    // Past the bound with [discards]: nothing more of the section is kept, only decoded.
+    private var overflowed = Owed.No
+
+    /** The size of the list of the last section, by RFC 9113 §6.5.2 (octets of names and values, and 32 for each field), when it passed [listBound] or ended. */
+    val listBytes: Long get() = listSize
+
+    /** The bound it is held to. */
+    val listBound: Long get() = listLimit.toLong()
 
     // The pseudo-fields the section has shown, and where each one's value sits in the arena (a request's: RFC 9113 §8.3.1).
     private var seen = PseudoSeen.None
@@ -475,12 +490,16 @@ internal class HpackDecoder(
         status = NO_STATUS
         malformed = NO_RULE
         listSize = 0
+        overflowed = Owed.No
         seen = PseudoSeen.None
         var regular = false
         var at = from
         var first = true
         while (at < to) {
             val b = block[at].toInt() and 0xFF
+            val start = at
+            // Past the bound nothing is kept: each field is read into the arena's start, which the next one overwrites.
+            if (overflowed == Owed.Yes) arena.position(0)
             when {
                 b and 0x80 != 0 -> {
                     val r = PrefixedInteger.read(block, at, to, 7)
@@ -488,12 +507,31 @@ internal class HpackDecoder(
                     at += PrefixedInteger.octets(r)
                     val index = PrefixedInteger.value(r)
                     if (index == 0) return Rule.HPACK_INDEX
+                    if (index > HpackStatic.SIZE + table.count) return Rule.HPACK_INDEX
+                    if (overflowed == Owed.Yes) {
+                        // An indexed field changes no table: nothing to keep.
+                        first = false
+                        continue
+                    }
                     val ns = arena.position()
-                    if (!copyName(index)) return if (index > HpackStatic.SIZE + table.count) Rule.HPACK_INDEX else OVERRUN
+                    if (!copyName(index)) {
+                        if (discards == Owed.No) return OVERRUN
+                        overflowed = Owed.Yes
+                        first = false
+                        continue
+                    }
                     val ne = arena.position()
-                    if (!copyValue(index)) return OVERRUN
+                    if (!copyValue(index)) {
+                        if (discards == Owed.No) return OVERRUN
+                        overflowed = Owed.Yes
+                        first = false
+                        continue
+                    }
                     val step = emit(ns, ne, ne, arena.position(), kind, regular, idOfIndex(index))
-                    if (step == STEP_OVERRUN) return OVERRUN
+                    if (step == STEP_OVERRUN) {
+                        if (discards == Owed.No) return OVERRUN
+                        overflowed = Owed.Yes
+                    }
                     if (step == STEP_REGULAR) regular = true
                 }
                 b and 0xE0 == 0x20 -> {
@@ -518,25 +556,52 @@ internal class HpackDecoder(
                     val ns = arena.position()
                     if (nameIndex == 0) {
                         val read = readString(block, at, to)
-                        if (read < 0) return read.toInt().let { if (it == STRING_NO_ROOM) OVERRUN else -it - 1 }
+                        if (read < 0) {
+                            // No room for the name in what is left of the arena: the section is over the bound; read it again in a clear arena.
+                            if (read.toInt() == STRING_NO_ROOM && discards == Owed.Yes && overflowed == Owed.No) {
+                                overflowed = Owed.Yes
+                                at = start
+                                continue
+                            }
+                            return read.toInt().let { if (it == STRING_NO_ROOM) OVERRUN else -it - 1 }
+                        }
                         at = read.toInt()
                     } else {
                         if (nameIndex > HpackStatic.SIZE + table.count) return Rule.HPACK_INDEX
-                        if (!copyName(nameIndex)) return OVERRUN
+                        if (!copyName(nameIndex)) {
+                            if (discards == Owed.No || overflowed == Owed.Yes) return OVERRUN
+                            overflowed = Owed.Yes
+                            at = start
+                            continue
+                        }
                     }
                     val ne = arena.position()
                     val id = if (nameIndex == 0) FieldNames.idOf(arena, ns, ne) else idOfIndex(nameIndex)
                     val read = readString(block, at, to)
-                    if (read < 0) return read.toInt().let { if (it == STRING_NO_ROOM) OVERRUN else -it - 1 }
+                    if (read < 0) {
+                        if (read.toInt() == STRING_NO_ROOM && discards == Owed.Yes && overflowed == Owed.No) {
+                            overflowed = Owed.Yes
+                            at = start
+                            continue
+                        }
+                        return read.toInt().let { if (it == STRING_NO_ROOM) OVERRUN else -it - 1 }
+                    }
                     at = read.toInt()
                     val ve = arena.position()
                     if (indexing) table.add(arena, ns, ne, ne, ve, id)
                     val step = emit(ns, ne, ne, ve, kind, regular, id)
-                    if (step == STEP_OVERRUN) return OVERRUN
+                    if (step == STEP_OVERRUN) {
+                        if (discards == Owed.No) return OVERRUN
+                        overflowed = Owed.Yes
+                    }
                     if (step == STEP_REGULAR) regular = true
                 }
             }
             first = false
+        }
+        if (overflowed == Owed.Yes) {
+            fields.count = 0
+            return TOO_LARGE
         }
         if (kind == RESPONSE && status == NO_STATUS && malformed == NO_RULE) malformed = Rule.MALFORMED_STATUS
         if (kind == REQUEST && malformed == NO_RULE) checkRequest()
@@ -742,6 +807,9 @@ internal class HpackDecoder(
     companion object {
         const val OK = -1
         const val OVERRUN = -2
+
+        /** The section was over the list size or the field count, and was decoded to its end with its fields dropped (a server's). */
+        const val TOO_LARGE = -3
         const val NO_RULE = -1
         const val NO_STATUS = 0
         const val INVALID_STATUS = -1

@@ -6,7 +6,6 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.h2.H2Link.Companion.DATA_STOPPED
-import com.ditchoom.http.h2.H2Link.Companion.PONGS
 import com.ditchoom.http.h2.H2Link.Companion.STEP_FAILED
 import com.ditchoom.http.h2.H2Link.Companion.STEP_MORE
 import com.ditchoom.http.h2.H2Link.Companion.STEP_ON
@@ -15,6 +14,7 @@ import com.ditchoom.http.h2.H2Wire.ACK
 import com.ditchoom.http.h2.H2Wire.CONTINUATION
 import com.ditchoom.http.h2.H2Wire.DATA
 import com.ditchoom.http.h2.H2Wire.END_HEADERS
+import com.ditchoom.http.h2.H2Wire.END_STREAM
 import com.ditchoom.http.h2.H2Wire.FRAME_HEADER
 import com.ditchoom.http.h2.H2Wire.GOAWAY
 import com.ditchoom.http.h2.H2Wire.HEADERS
@@ -92,7 +92,8 @@ internal fun H2Link.onBytes(
             if (mark == Mark.Finished) return peerFinishedAt(b.remaining().toLong(), FRAME_HEADER + length.toLong())
             return Want.atLeast((FRAME_HEADER + length).bytes)
         }
-        if (type == PING && flags and ACK == 0 && pongCount == PONGS) return Want.Hold
+        if (type == PING && flags and ACK == 0 && pongCount == pongs.size) return hold(H2Flood.Ping)
+        if (type == SETTINGS && flags and ACK == 0 && acksOwed >= abuse.owedControl) return hold(H2Flood.Settings)
         val start = at + FRAME_HEADER
         val end = start + length
         val step = onFrame(b, type, flags, stream, start, end)
@@ -151,7 +152,7 @@ internal fun H2Link.onFrame(
                 }
             } else {
                 watch.tell(Http2, Level.Debug) { link -> H2PingReceived(link) }
-                pongs[(pongFirst + pongCount) % PONGS] = payload
+                pongs[(pongFirst + pongCount) % pongs.size] = payload
                 pongCount++
             }
             STEP_ON
@@ -188,8 +189,14 @@ internal fun H2Link.onHeaders(
         if (to - from < 5) return fail(H2Violation.Frame.FrameSizeForType)
         from += 5
     }
-    if (flags and END_HEADERS != 0) return streams.block(b, from, to, stream, flags)
+    if (flags and END_HEADERS != 0) {
+        if (to == from && !emptyMeter.spend(nowRaw)) return trippedEmpty()
+        return streams.block(b, from, to, stream, flags)
+    }
     if (to - from > block.capacity) return fail(H2Violation.Frame.HeaderBlockTooLarge)
+    if (to == from && !emptyMeter.spend(nowRaw)) return trippedEmpty()
+    continuations = 0
+    blockDue = nowRaw + abuse.headWait.inWholeNanoseconds
     block.position(0)
     block.setLimit(block.capacity)
     block.write(b, from, to - from)
@@ -207,10 +214,20 @@ internal fun H2Link.onContinuation(
     end: Int,
 ): Int {
     if (inBlock == 0) return fail(H2Violation.Frame.ExpectedContinuation)
-    if (end - start > block.remaining()) return fail(H2Violation.Frame.HeaderBlockTooLarge)
+    val most = abuse.continuations
+    if (most is H2Count.AtMost && ++continuations > most.count) {
+        tripped(H2Flood.Continuation, continuations.toLong(), most.count.toLong())
+        return fail(H2Violation.Abuse.ContinuationFlood)
+    }
+    if (end - start > block.remaining()) {
+        tripped(H2Flood.Continuation, (block.position() + end - start).toLong(), block.capacity.toLong())
+        return fail(H2Violation.Abuse.ContinuationBytes)
+    }
+    if (end == start && !emptyMeter.spend(nowRaw)) return trippedEmpty()
     block.write(b, start, end - start)
     if (flags and END_HEADERS == 0) return STEP_ON
     inBlock = 0
+    blockDue = Long.MAX_VALUE
     return streams.block(block, 0, block.position(), stream, blockFlags)
 }
 
@@ -225,6 +242,7 @@ internal fun H2Link.beginData(
     if (padded && b.remaining() < FRAME_HEADER + 1) return STEP_MORE
     if (stream == 0) return fail(H2Violation.Frame.WrongStreamZero)
     if (streams.isIdle(stream)) return fail(H2Violation.Frame.IdleStream)
+    if (length == 0 && flags and END_STREAM == 0 && !emptyMeter.spend(nowRaw)) return trippedEmpty()
     var pad = 0
     if (padded) {
         if (length < 1) return fail(H2Violation.Frame.PadLengthMissing)
@@ -381,4 +399,10 @@ internal fun H2Link.peerFinishedAt(
     peerFinished = Owed.Yes
     streams.endAll(endLost)
     return Want.More
+}
+
+// An empty frame found the bucket empty (CVE-2019-9518): the connection ends.
+internal fun H2Link.trippedEmpty(): Int {
+    tripped(H2Flood.EmptyFrames, emptyMeter.events, emptyMeter.limit)
+    return fail(H2Violation.Abuse.EmptyFrames)
 }

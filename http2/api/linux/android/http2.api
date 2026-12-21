@@ -49,6 +49,35 @@ public final class com/ditchoom/http/h2/GoodbyeGap$OneRoundTrip : com/ditchoom/h
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/http/h2/H2AbuseLimits {
+	public static final field Companion Lcom/ditchoom/http/h2/H2AbuseLimits$Companion;
+	public final fun getContinuations ()Lcom/ditchoom/http/h2/H2Count;
+	public final fun getEmptyFrames ()Lcom/ditchoom/http/h2/H2Rate;
+	public final fun getHeadWait-UwyO8pc ()J
+	public final fun getMinDataFrame-6dmygjs ()J
+	public final fun getOwedControl ()I
+	public final fun getPriorityFrames ()Lcom/ditchoom/http/h2/H2Rate;
+	public final fun getResetAccounting ()Lcom/ditchoom/http/h2/ResetAccounting;
+	public final fun getResets ()Lcom/ditchoom/http/h2/H2Rate;
+	public final fun getSmallFrames ()Lcom/ditchoom/http/h2/H2Rate;
+	public final fun getWindowStallWait-UwyO8pc ()J
+	public fun toString ()Ljava/lang/String;
+	public final fun withContinuations (Lcom/ditchoom/http/h2/H2Count;)Lcom/ditchoom/http/h2/H2AbuseLimits;
+	public final fun withEmptyFrames (Lcom/ditchoom/http/h2/H2Rate;)Lcom/ditchoom/http/h2/H2AbuseLimits;
+	public final fun withHeadWait-LRDsOJo (J)Lcom/ditchoom/http/h2/H2AbuseLimits;
+	public final fun withMinDataFrame-LRkh7Os (J)Lcom/ditchoom/http/h2/H2AbuseLimits;
+	public final fun withOwedControl (I)Lcom/ditchoom/http/h2/H2AbuseLimits;
+	public final fun withPriorityFrames (Lcom/ditchoom/http/h2/H2Rate;)Lcom/ditchoom/http/h2/H2AbuseLimits;
+	public final fun withResetAccounting (Lcom/ditchoom/http/h2/ResetAccounting;)Lcom/ditchoom/http/h2/H2AbuseLimits;
+	public final fun withResets (Lcom/ditchoom/http/h2/H2Rate;)Lcom/ditchoom/http/h2/H2AbuseLimits;
+	public final fun withSmallFrames (Lcom/ditchoom/http/h2/H2Rate;)Lcom/ditchoom/http/h2/H2AbuseLimits;
+	public final fun withWindowStallWait-LRDsOJo (J)Lcom/ditchoom/http/h2/H2AbuseLimits;
+}
+
+public final class com/ditchoom/http/h2/H2AbuseLimits$Companion {
+	public final fun getDefault ()Lcom/ditchoom/http/h2/H2AbuseLimits;
+}
+
 public abstract interface class com/ditchoom/http/h2/H2Answer {
 }
 
@@ -236,6 +265,48 @@ public final class com/ditchoom/http/h2/H2ConnectProtocol$Unknown : com/ditchoom
 	public static final field INSTANCE Lcom/ditchoom/http/h2/H2ConnectProtocol$Unknown;
 }
 
+public abstract interface class com/ditchoom/http/h2/H2Count {
+}
+
+public final class com/ditchoom/http/h2/H2Count$AtMost : com/ditchoom/http/h2/H2Count {
+	public fun <init> (I)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCount ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h2/H2Count$Unlimited : com/ditchoom/http/h2/H2Count {
+	public static final field INSTANCE Lcom/ditchoom/http/h2/H2Count$Unlimited;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h2/H2Flood : java/lang/Enum {
+	public static final field Continuation Lcom/ditchoom/http/h2/H2Flood;
+	public static final field EmptyFrames Lcom/ditchoom/http/h2/H2Flood;
+	public static final field HeaderList Lcom/ditchoom/http/h2/H2Flood;
+	public static final field MadeYouReset Lcom/ditchoom/http/h2/H2Flood;
+	public static final field Ping Lcom/ditchoom/http/h2/H2Flood;
+	public static final field Priority Lcom/ditchoom/http/h2/H2Flood;
+	public static final field RapidReset Lcom/ditchoom/http/h2/H2Flood;
+	public static final field ResetsOwed Lcom/ditchoom/http/h2/H2Flood;
+	public static final field Settings Lcom/ditchoom/http/h2/H2Flood;
+	public static final field WindowStall Lcom/ditchoom/http/h2/H2Flood;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/http/h2/H2Flood;
+	public static fun values ()[Lcom/ditchoom/http/h2/H2Flood;
+}
+
+public final class com/ditchoom/http/h2/H2Flooded : com/ditchoom/sansio/Fact, com/ditchoom/http/h2/Http2Observed {
+	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
+	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
+	public final fun getCount ()J
+	public fun getLevel-al5wPf0 ()I
+	public final fun getLimit ()J
+	public final fun getRow ()Lcom/ditchoom/http/h2/H2Flood;
+	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
+}
+
 public final class com/ditchoom/http/h2/H2Frame {
 	public static final field INSTANCE Lcom/ditchoom/http/h2/H2Frame;
 	public final fun getFrame-Sj986dQ ()I
@@ -263,8 +334,13 @@ public final class com/ditchoom/http/h2/H2Limit {
 	public static final field INSTANCE Lcom/ditchoom/http/h2/H2Limit;
 	public final fun getConcurrentStreams-455H-uU ()I
 	public final fun getConnectionWindow-455H-uU ()I
+	public final fun getContinuations-455H-uU ()I
 	public final fun getFrameSize-455H-uU ()I
 	public final fun getHeaderTable-455H-uU ()I
+	public final fun getMinDataFrame-455H-uU ()I
+	public final fun getOwedControl-455H-uU ()I
+	public final fun getRateBurst-455H-uU ()I
+	public final fun getRateRefill-455H-uU ()I
 	public final fun getStreamWindow-455H-uU ()I
 }
 
@@ -311,6 +387,23 @@ public final class com/ditchoom/http/h2/H2PingSent : com/ditchoom/sansio/Fact, c
 	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
 }
 
+public abstract interface class com/ditchoom/http/h2/H2Rate {
+}
+
+public final class com/ditchoom/http/h2/H2Rate$Bucket : com/ditchoom/http/h2/H2Rate {
+	public fun <init> (II)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBurst ()I
+	public final fun getPerSecond ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h2/H2Rate$Unlimited : com/ditchoom/http/h2/H2Rate {
+	public static final field INSTANCE Lcom/ditchoom/http/h2/H2Rate$Unlimited;
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class com/ditchoom/http/h2/H2ReceivedRequest {
 	public abstract fun authorityBytes ()Lcom/ditchoom/buffer/ReadBuffer;
 	public abstract fun getFields ()Lcom/ditchoom/http/NamedFields;
@@ -338,6 +431,7 @@ public final class com/ditchoom/http/h2/H2Server : com/ditchoom/sansio/Machine, 
 	public synthetic fun <init> (Lcom/ditchoom/http/h2/H2ServerSettings;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/http/HttpWatch;Lcom/ditchoom/http/h2/H2Requests;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun close (Lcom/ditchoom/sansio/CloseAsker;)V
 	public static synthetic fun close$default (Lcom/ditchoom/http/h2/H2Server;Lcom/ditchoom/sansio/CloseAsker;ILjava/lang/Object;)V
+	public final fun handlerReturned-RS0E2_c (I)V
 	public final fun interim-JnodIo8 (ILcom/ditchoom/http/ResponseHead;)Lcom/ditchoom/http/h2/H2Answer;
 	public fun onBytes-130YBSw (Lcom/ditchoom/sansio/Inlet;IJ)J
 	public fun onEnd-K7UplKY (Lcom/ditchoom/outcome/Failure;J)V
@@ -351,10 +445,12 @@ public final class com/ditchoom/http/h2/H2Server : com/ditchoom/sansio/Machine, 
 
 public final class com/ditchoom/http/h2/H2ServerSettings {
 	public static final field Companion Lcom/ditchoom/http/h2/H2ServerSettings$Companion;
+	public final fun getAbuse ()Lcom/ditchoom/http/h2/H2AbuseLimits;
 	public final fun getExtendedConnect ()Lcom/ditchoom/http/h2/ExtendedConnectUse;
 	public final fun getGoodbyeGap ()Lcom/ditchoom/http/h2/GoodbyeGap;
 	public final fun getProtocol ()Lcom/ditchoom/http/h2/H2Settings;
 	public fun toString ()Ljava/lang/String;
+	public final fun withAbuse (Lcom/ditchoom/http/h2/H2AbuseLimits;)Lcom/ditchoom/http/h2/H2ServerSettings;
 	public final fun withExtendedConnect (Lcom/ditchoom/http/h2/ExtendedConnectUse;)Lcom/ditchoom/http/h2/H2ServerSettings;
 	public final fun withGoodbyeGap (Lcom/ditchoom/http/h2/GoodbyeGap;)Lcom/ditchoom/http/h2/H2ServerSettings;
 	public final fun withMaxConcurrentStreams (I)Lcom/ditchoom/http/h2/H2ServerSettings;
@@ -526,6 +622,46 @@ public abstract class com/ditchoom/http/h2/H2Violation : com/ditchoom/outcome/En
 	public fun getPath ()Ljava/lang/String;
 	public fun getSpec-DIBllUo ()Ljava/lang/String;
 	public fun toString ()Ljava/lang/String;
+}
+
+public abstract class com/ditchoom/http/h2/H2Violation$Abuse : com/ditchoom/http/h2/H2Violation {
+	public synthetic fun <init> (Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+}
+
+public final class com/ditchoom/http/h2/H2Violation$Abuse$ContinuationBytes : com/ditchoom/http/h2/H2Violation$Abuse {
+	public static final field INSTANCE Lcom/ditchoom/http/h2/H2Violation$Abuse$ContinuationBytes;
+}
+
+public final class com/ditchoom/http/h2/H2Violation$Abuse$ContinuationFlood : com/ditchoom/http/h2/H2Violation$Abuse {
+	public static final field INSTANCE Lcom/ditchoom/http/h2/H2Violation$Abuse$ContinuationFlood;
+}
+
+public final class com/ditchoom/http/h2/H2Violation$Abuse$EmptyFrames : com/ditchoom/http/h2/H2Violation$Abuse {
+	public static final field INSTANCE Lcom/ditchoom/http/h2/H2Violation$Abuse$EmptyFrames;
+}
+
+public final class com/ditchoom/http/h2/H2Violation$Abuse$HeadTimeout : com/ditchoom/http/h2/H2Violation$Abuse {
+	public static final field INSTANCE Lcom/ditchoom/http/h2/H2Violation$Abuse$HeadTimeout;
+}
+
+public final class com/ditchoom/http/h2/H2Violation$Abuse$MadeYouReset : com/ditchoom/http/h2/H2Violation$Abuse {
+	public static final field INSTANCE Lcom/ditchoom/http/h2/H2Violation$Abuse$MadeYouReset;
+}
+
+public final class com/ditchoom/http/h2/H2Violation$Abuse$PriorityFlood : com/ditchoom/http/h2/H2Violation$Abuse {
+	public static final field INSTANCE Lcom/ditchoom/http/h2/H2Violation$Abuse$PriorityFlood;
+}
+
+public final class com/ditchoom/http/h2/H2Violation$Abuse$RapidReset : com/ditchoom/http/h2/H2Violation$Abuse {
+	public static final field INSTANCE Lcom/ditchoom/http/h2/H2Violation$Abuse$RapidReset;
+}
+
+public final class com/ditchoom/http/h2/H2Violation$Abuse$ResetsOwed : com/ditchoom/http/h2/H2Violation$Abuse {
+	public static final field INSTANCE Lcom/ditchoom/http/h2/H2Violation$Abuse$ResetsOwed;
+}
+
+public final class com/ditchoom/http/h2/H2Violation$Abuse$WindowStall : com/ditchoom/http/h2/H2Violation$Abuse {
+	public static final field INSTANCE Lcom/ditchoom/http/h2/H2Violation$Abuse$WindowStall;
 }
 
 public abstract class com/ditchoom/http/h2/H2Violation$Flow : com/ditchoom/http/h2/H2Violation {
@@ -734,6 +870,19 @@ public final class com/ditchoom/http/h2/RequestKind$ExtendedConnect : com/ditcho
 
 public final class com/ditchoom/http/h2/RequestKind$Plain : com/ditchoom/http/h2/RequestKind {
 	public static final field INSTANCE Lcom/ditchoom/http/h2/RequestKind$Plain;
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/h2/ResetAccounting {
+}
+
+public final class com/ditchoom/http/h2/ResetAccounting$OnReset : com/ditchoom/http/h2/ResetAccounting {
+	public static final field INSTANCE Lcom/ditchoom/http/h2/ResetAccounting$OnReset;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h2/ResetAccounting$UntilHandlerReturns : com/ditchoom/http/h2/ResetAccounting {
+	public static final field INSTANCE Lcom/ditchoom/http/h2/ResetAccounting$UntilHandlerReturns;
 	public fun toString ()Ljava/lang/String;
 }
 
