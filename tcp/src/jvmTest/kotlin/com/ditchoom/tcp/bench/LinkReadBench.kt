@@ -280,7 +280,10 @@ private class LinkReadServer(
             channel.configureBlocking(false)
             channel.setOption(StandardSocketOptions.TCP_NODELAY, true)
             val link = CopyingLink(BareSeatLink(channel, arm == "direct"), 0, bytes, reads)
-            scope.launch { Session(EchoOrSink, Limits.Default, Reconnect.Never).runOn(BenchTransport(link, config)) }
+            scope.launch {
+                val closed = Session(EchoOrSink, Limits.Default, Reconnect.Never).runOn(BenchTransport(link, config))
+                if (closed.last !== End.PeerFinished) System.err.println("the session ended with ${closed.last}")
+            }
         }
     }
 
@@ -349,7 +352,11 @@ private class BareSeatLink(
         to: LinkWrites,
     ) {
         val jvm = segments.map { it.unwrapFully() }
-        seat.writer.writeGroupWithin(jvm, Duration.INFINITE)
+        if (jvm.size == 1) {
+            while (jvm[0].hasRemaining()) seat.writer.write(jvm[0])
+        } else {
+            seat.writer.writeGroupWithin(jvm, Duration.INFINITE)
+        }
         to.written()
     }
 
