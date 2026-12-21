@@ -84,7 +84,9 @@ class MockSocketTests {
             val mock = MockTcpClientConnection(TransportConfig.Default.leaked().withConnectTimeout(1.seconds))
             mock.open(Dial("localhost", 80))
 
-            mock.enqueueReadError(TransportException(IoFault.Unmapped(SocketOperation.Read, PlatformCode.Errno(5), PlatformDetail.Text("test error"))))
+            mock.enqueueReadError(
+                TransportException(IoFault.Unmapped(SocketOperation.Read, PlatformCode.Errno(5), PlatformDetail.Text("test error"))),
+            )
 
             assertFailsWith<TransportException> {
                 mock.readBuffer(1.seconds)

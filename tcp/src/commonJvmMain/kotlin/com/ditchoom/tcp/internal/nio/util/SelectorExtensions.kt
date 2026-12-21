@@ -2,9 +2,9 @@
 
 package com.ditchoom.tcp.internal.nio.util
 
+import com.ditchoom.tcp.WhileDialing
 import com.ditchoom.tcp.WithinDeadline
 import com.ditchoom.tcp.withinDeadline
-import com.ditchoom.tcp.WhileDialing
 import com.ditchoom.tcp.wrapJvmException
 import com.ditchoom.transport.SocketOperation
 import kotlinx.coroutines.Dispatchers

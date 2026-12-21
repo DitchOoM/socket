@@ -5,8 +5,8 @@ import com.ditchoom.address.Host
 import com.ditchoom.io.DescriptorErrno
 import com.ditchoom.io.DescriptorExhaustion
 import com.ditchoom.io.DescriptorTable
-import com.ditchoom.io.descriptorExhaustion
 import com.ditchoom.io.descriptorErrnoOf
+import com.ditchoom.io.descriptorExhaustion
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.InternalSocketApi
@@ -60,7 +60,14 @@ internal fun wrapJvmException(
     // errno above; this reads the English words, which are the words of every host that has no table (Darwin, Android).
     if (ex is java.io.IOException && errnos !is JdkErrnoTable.Built) {
         val read = descriptorErrnoOf(ex)
-        if (read is DescriptorErrno.Exhausted) return descriptorsExhausted(context, read.exhaustion, PlatformDetail.Text("${ex.message}: ${read.exhaustion.description}"), ex)
+        if (read is DescriptorErrno.Exhausted) {
+            return descriptorsExhausted(
+                context,
+                read.exhaustion,
+                PlatformDetail.Text("${ex.message}: ${read.exhaustion.description}"),
+                ex,
+            )
+        }
     }
 
     return when (ex) {

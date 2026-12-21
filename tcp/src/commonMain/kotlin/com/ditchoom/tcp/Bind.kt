@@ -94,7 +94,11 @@ internal suspend fun ConnectionScope.bindOn(
                 NotBound(
                     at,
                     (e as? TransportException)?.failure
-                        ?: IoFault.Unmapped(SocketOperation.Listen, PlatformCode.Jdk(e::class.simpleName ?: "Throwable"), PlatformDetail.Text(e.toString())),
+                        ?: IoFault.Unmapped(
+                            SocketOperation.Listen,
+                            PlatformCode.Jdk(e::class.simpleName ?: "Throwable"),
+                            PlatformDetail.Text(e.toString()),
+                        ),
                 ),
             )
         }

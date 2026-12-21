@@ -186,15 +186,24 @@ internal fun wrapNodeError(
             TransportException(TransportFailure.Connect.LinkLost(context.dialed, LossKind.DestroyedByOs, detail))
         // N5 (L9 / X4): the kernel's SYN retransmissions went unanswered. Not our deadline, which is Timeout.Connect.
         code == "ETIMEDOUT" ->
-            connectFailure(context, { context.unmapped(raw, detail) }) { TransportException(TransportFailure.Connect.OsTimedOut(it, detail)) }
+            connectFailure(
+                context,
+                { context.unmapped(raw, detail) },
+            ) { TransportException(TransportFailure.Connect.OsTimedOut(it, detail)) }
         code == "ECONNRESET" ->
             TransportException(TransportFailure.Closed.ConnectionReset(detail))
         code == "EPIPE" ->
             TransportException(TransportFailure.Closed.BrokenPipe(detail))
         code == "ENETUNREACH" ->
-            connectFailure(context, { context.unmapped(raw, detail) }) { TransportException(TransportFailure.Connect.NetworkUnreachable(it, detail)) }
+            connectFailure(
+                context,
+                { context.unmapped(raw, detail) },
+            ) { TransportException(TransportFailure.Connect.NetworkUnreachable(it, detail)) }
         code == "EHOSTUNREACH" ->
-            connectFailure(context, { context.unmapped(raw, detail) }) { TransportException(TransportFailure.Connect.HostUnreachable(it, detail)) }
+            connectFailure(
+                context,
+                { context.unmapped(raw, detail) },
+            ) { TransportException(TransportFailure.Connect.HostUnreachable(it, detail)) }
         code == "EMFILE" || code == "ENFILE" -> {
             val exhaustion =
                 DescriptorExhaustion(
@@ -222,11 +231,20 @@ internal fun wrapNodeError(
                 is Host.Literal -> TransportException(TransportFailure.Connect.Unclassified(context.dialed, detail))
             }
         // N13 (errors.html, net.html): at a listen.
-        context is WhileDialing.Binding && code == "EADDRINUSE" -> TransportException(TransportFailure.Listen.AddressInUse(context.port, detail))
+        context is WhileDialing.Binding && code == "EADDRINUSE" ->
+            TransportException(
+                TransportFailure.Listen.AddressInUse(context.port, detail),
+            )
         context is WhileDialing.Binding && code == "EADDRNOTAVAIL" -> TransportException(TransportFailure.Listen.AddressNotLocal(detail))
-        context is WhileDialing.Binding && code == "EACCES" -> TransportException(TransportFailure.Listen.PermissionDenied(context.port, detail))
+        context is WhileDialing.Binding && code == "EACCES" ->
+            TransportException(
+                TransportFailure.Listen.PermissionDenied(context.port, detail),
+            )
         // X9 / L22: at a connect, EADDRNOTAVAIL is no free local port, on every unix.
-        context is WhileDialing.To && code == "EADDRNOTAVAIL" -> TransportException(TransportFailure.Connect.NoLocalPort(context.dialed, detail))
+        context is WhileDialing.To && code == "EADDRNOTAVAIL" ->
+            TransportException(
+                TransportFailure.Connect.NoLocalPort(context.dialed, detail),
+            )
         // N14 (libuv "operation canceled"): our own close of the handle with a pending connect or write.
         code == "ECANCELED" -> TransportException(ClosedFault.ClosedDuring(context.site))
         // N15 (net.js:1006,1015; errors.html): a write on a socket that is destroyed or ended, both ours.

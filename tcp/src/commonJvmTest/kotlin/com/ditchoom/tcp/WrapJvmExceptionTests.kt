@@ -271,7 +271,8 @@ class WrapJvmExceptionTests {
 
     @Test
     fun socketException_passesThrough() {
-        val original = TransportException(IoFault.Unmapped(SocketOperation.Read, PlatformCode.Errno(5), PlatformDetail.Text("already wrapped")))
+        val original =
+            TransportException(IoFault.Unmapped(SocketOperation.Read, PlatformCode.Errno(5), PlatformDetail.Text("already wrapped")))
         val result = english(original)
         assertSame(original, result, "Already-wrapped SocketException should pass through")
     }

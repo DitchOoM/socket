@@ -104,7 +104,13 @@ class AppleExceptionMappingTests {
     @Test
     fun tlsError_aWordInTheTextDecidesNothing() {
         // Dead before: the text arms for "certificate" and "handshake" never matched the shim's "TLS error %d".
-        val result = NWSocketWrapper.mapSocketException(SocketErrorTypeTls, "certificate handshake trust", WhileDialing.Not(SocketOperation.Read), -9806)
+        val result =
+            NWSocketWrapper.mapSocketException(
+                SocketErrorTypeTls,
+                "certificate handshake trust",
+                WhileDialing.Not(SocketOperation.Read),
+                -9806,
+            )
         assertIs<TlsFault.Platform>(assertIs<TransportException>(result).failure)
     }
 
@@ -277,7 +283,10 @@ class AppleExceptionMappingTests {
     @Test
     fun aDnsOrOtherDomainFailureOutsideADialIsUnmappedWithTheNwCodeKept() {
         val dns = NWSocketWrapper.mapSocketException(SocketErrorTypeDns, "DNS error -65554", reading, -65554)
-        assertEquals(PlatformCode.Nw(SocketErrorTypeDns, -65554), assertIs<IoFault.Unmapped>(assertIs<TransportException>(dns).failure).code)
+        assertEquals(
+            PlatformCode.Nw(SocketErrorTypeDns, -65554),
+            assertIs<IoFault.Unmapped>(assertIs<TransportException>(dns).failure).code,
+        )
         val other = NWSocketWrapper.mapSocketException(4, "Network error", binding, 3)
         val unmapped = assertIs<IoFault.Unmapped>(assertIs<TransportException>(other).failure)
         assertEquals(PlatformCode.Nw(4, 3), unmapped.code)

@@ -72,7 +72,9 @@ class AcceptedConnectionFailureTests {
             val refused =
                 config.preparingAccepted<String>(remotePort = 4242, serverPort = { 7000 }) {
                     closed++
-                    throw TransportException(IoFault.Unmapped(SocketOperation.Read, PlatformCode.Errno(5), PlatformDetail.Text("Invalid argument")))
+                    throw TransportException(
+                        IoFault.Unmapped(SocketOperation.Read, PlatformCode.Errno(5), PlatformDetail.Text("Invalid argument")),
+                    )
                 }
             assertNull(refused)
             assertEquals(1, closed, "what failed was given the one chance to close what it held")

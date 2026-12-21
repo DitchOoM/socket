@@ -304,7 +304,9 @@ internal open class NWSocketWrapper(
                 // ECONNRESET, and reading `is_complete` first turned the reset into a clean EOF.
                 errorDomain != 0 -> {
                     closeInternal()
-                    deferred.completeExceptionally(mapSocketException(errorDomain, errorDesc, WhileDialing.Not(SocketOperation.Read), errorCode))
+                    deferred.completeExceptionally(
+                        mapSocketException(errorDomain, errorDesc, WhileDialing.Not(SocketOperation.Read), errorCode),
+                    )
                 }
                 // The peer's end ends reads only: this side may still write, until it closes.
                 isComplete?.boolValue == true -> deferred.completeExceptionally(TransportException(TransportFailure.Closed.EndOfStream))
@@ -437,7 +439,9 @@ internal open class NWSocketWrapper(
                     ) {
                         sent.complete(Unit)
                     } else {
-                        sent.completeExceptionally(mapSocketException(domain, description, WhileDialing.Not(SocketOperation.Shutdown), code))
+                        sent.completeExceptionally(
+                            mapSocketException(domain, description, WhileDialing.Not(SocketOperation.Shutdown), code),
+                        )
                     }
                 }
                 sent.await()

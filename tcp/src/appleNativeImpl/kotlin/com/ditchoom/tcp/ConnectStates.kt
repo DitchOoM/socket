@@ -102,7 +102,11 @@ internal class ConnectStates(
                             ) {
                                 IoFault.ConnectCancelled
                             } else {
-                                IoFault.Unmapped(SocketOperation.Connect, PlatformCode.Nw(errorDomain, errorCode), PlatformDetail.Text(errorDesc))
+                                IoFault.Unmapped(
+                                    SocketOperation.Connect,
+                                    PlatformCode.Nw(errorDomain, errorCode),
+                                    PlatformDetail.Text(errorDesc),
+                                )
                             },
                         ),
                     )

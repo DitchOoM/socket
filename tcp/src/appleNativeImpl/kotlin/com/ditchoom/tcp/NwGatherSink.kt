@@ -35,7 +35,15 @@ internal class NwGatherSink(
     private var held = arrayOfNulls<NSData>(0)
 
     private val completion: (Int, Int, String?) -> Unit = { domain, code, description ->
-        sink.completed(if (domain != 0) NWSocketWrapper.mapSocketException(domain, description, WhileDialing.Not(SocketOperation.Write), code) else null)
+        sink.completed(
+            if (domain !=
+                0
+            ) {
+                NWSocketWrapper.mapSocketException(domain, description, WhileDialing.Not(SocketOperation.Write), code)
+            } else {
+                null
+            },
+        )
     }
 
     override fun send(

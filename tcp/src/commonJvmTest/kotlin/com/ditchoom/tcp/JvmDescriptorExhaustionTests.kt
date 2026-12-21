@@ -32,12 +32,19 @@ class JvmDescriptorExhaustionTests {
 
     @Test
     fun aSystemTableFullNamesTheSystem() {
-        assertEquals(DescriptorTable.System, exhaustionOf(wrapJvmException(IOException("Too many open files in system"), WhileDialing.Not(SocketOperation.Read))).table)
+        assertEquals(
+            DescriptorTable.System,
+            exhaustionOf(wrapJvmException(IOException("Too many open files in system"), WhileDialing.Not(SocketOperation.Read))).table,
+        )
     }
 
     @Test
     fun anAcceptRefusalWrappedInACauseIsStillNamed() {
-        val mapped = wrapJvmException(IOException("accept failed", JdkSocketException("Too many open files")), WhileDialing.Not(SocketOperation.Read))
+        val mapped =
+            wrapJvmException(
+                IOException("accept failed", JdkSocketException("Too many open files")),
+                WhileDialing.Not(SocketOperation.Read),
+            )
         assertEquals(DescriptorTable.Process, exhaustionOf(mapped).table)
     }
 

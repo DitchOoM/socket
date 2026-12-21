@@ -146,7 +146,12 @@ class WrapNodeErrorMappingTests {
 
     @Test
     fun sslError_mapsToSSLProtocolException() {
-        val result = wrapNodeError(nodeErrorNoCode("SSL routines:ssl3_get_record:wrong version number"), WhileDialing.Not(SocketOperation.Read), NodeHost.Other)
+        val result =
+            wrapNodeError(
+                nodeErrorNoCode("SSL routines:ssl3_get_record:wrong version number"),
+                WhileDialing.Not(SocketOperation.Read),
+                NodeHost.Other,
+            )
         assertIs<TlsFault>(assertIs<TransportException>(result).failure)
     }
 
@@ -208,12 +213,24 @@ class WrapNodeErrorMappingTests {
 
     @Test
     fun n17_theCodesOfACallTheLibraryMadeWronglyAreCallRejected() {
-        listOf("EBADF", "EFAULT", "EINVAL", "ENOTSOCK", "EAFNOSUPPORT", "EDESTADDRREQ", "EISCONN", "EALREADY", "EPROTOTYPE", "EPROTONOSUPPORT", "ENOPROTOOPT", "EMSGSIZE")
-            .forEach { code ->
-                val rejected = assertIs<IoFault.CallRejected>(failureOf(code, reading), code)
-                assertEquals(PlatformCode.Node(code), rejected.code)
-                assertEquals(SocketOperation.Read, rejected.operation)
-            }
+        listOf(
+            "EBADF",
+            "EFAULT",
+            "EINVAL",
+            "ENOTSOCK",
+            "EAFNOSUPPORT",
+            "EDESTADDRREQ",
+            "EISCONN",
+            "EALREADY",
+            "EPROTOTYPE",
+            "EPROTONOSUPPORT",
+            "ENOPROTOOPT",
+            "EMSGSIZE",
+        ).forEach { code ->
+            val rejected = assertIs<IoFault.CallRejected>(failureOf(code, reading), code)
+            assertEquals(PlatformCode.Node(code), rejected.code)
+            assertEquals(SocketOperation.Read, rejected.operation)
+        }
     }
 
     @Test
@@ -225,7 +242,12 @@ class WrapNodeErrorMappingTests {
             assertEquals(FailureFacts.Retry.NotAsIs, unmapped.retry)
         }
         // A code that is missing is kept as the empty code.
-        assertEquals(PlatformCode.Node(""), assertIs<IoFault.Unmapped>(assertIs<TransportException>(wrapNodeError(nodeErrorNoCode("x"), reading, NodeHost.Other)).failure).code)
+        assertEquals(
+            PlatformCode.Node(""),
+            assertIs<IoFault.Unmapped>(
+                assertIs<TransportException>(wrapNodeError(nodeErrorNoCode("x"), reading, NodeHost.Other)).failure,
+            ).code,
+        )
     }
 
     @Test

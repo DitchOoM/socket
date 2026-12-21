@@ -109,7 +109,11 @@ class SocketTransportTests {
         assertIs<TlsFault.HandshakeFailed>(handshake.why)
         assertIs<Unavailable>(handshake, "retried as any dial that failed")
         assertIs<Unreachable>(
-            dialEnd(TransportException(IoFault.Unmapped(SocketOperation.Read, PlatformCode.Errno(5), PlatformDetail.Text("an I/O failure while dialing")))),
+            dialEnd(
+                TransportException(
+                    IoFault.Unmapped(SocketOperation.Read, PlatformCode.Errno(5), PlatformDetail.Text("an I/O failure while dialing")),
+                ),
+            ),
             "a socket's failure is retried",
         )
         val bug = IllegalStateException("not a socket's")
@@ -121,7 +125,13 @@ class SocketTransportTests {
         assertIs<End.PeerReset>(linkEnd(TransportException(TransportFailure.Closed.ConnectionReset())))
         assertEquals(
             LossKind.Other,
-            assertIs<End.Lost>(linkEnd(TransportException(IoFault.Unmapped(SocketOperation.Read, PlatformCode.Errno(5), PlatformDetail.Text("an I/O failure"))))).why,
+            assertIs<End.Lost>(
+                linkEnd(
+                    TransportException(
+                        IoFault.Unmapped(SocketOperation.Read, PlatformCode.Errno(5), PlatformDetail.Text("an I/O failure")),
+                    ),
+                ),
+            ).why,
         )
         val bug = IllegalStateException("a bug below the pump")
         assertSame(bug, assertIs<End.Threw>(linkEnd(bug), "a bug is never a lost link").cause)

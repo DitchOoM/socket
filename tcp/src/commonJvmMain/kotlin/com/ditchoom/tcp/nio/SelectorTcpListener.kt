@@ -243,7 +243,9 @@ class SelectorTcpListener(
 
     /** [handOver], except that a failure of this one connection ends it alone (see [preparingAccepted]): null, the channel closed. */
     private suspend fun handOverOrRefuse(channel: SocketChannel): TcpConnection? =
-        config.preparingAccepted(remotePortOf(channel), { port().number }, typed = { wrapJvmException(it, WhileDialing.Not(SocketOperation.Accept)) }) { handOver(channel) }
+        config.preparingAccepted(remotePortOf(channel), {
+            port().number
+        }, typed = { wrapJvmException(it, WhileDialing.Not(SocketOperation.Accept)) }) { handOver(channel) }
 
     /** Seats the accepted channel on a shared loop; a connection that cannot reach the collector is closed. */
     private suspend fun handOver(channel: SocketChannel): TcpConnection =

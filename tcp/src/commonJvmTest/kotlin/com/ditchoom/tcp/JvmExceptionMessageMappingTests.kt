@@ -26,7 +26,12 @@ class JvmExceptionMessageMappingTests {
     fun aPosixResetIsConnectionReset() {
         assertIs<TransportFailure.Closed.ConnectionReset>(
             assertIs<TransportException>(
-                wrapJvmException(IOException("Connection reset by peer"), WhileDialing.Not(SocketOperation.Read), host = JvmHost.Other, errnos = JdkErrnoTable.NotLocalized),
+                wrapJvmException(
+                    IOException("Connection reset by peer"),
+                    WhileDialing.Not(SocketOperation.Read),
+                    host = JvmHost.Other,
+                    errnos = JdkErrnoTable.NotLocalized,
+                ),
             ).failure,
         )
     }
@@ -35,7 +40,12 @@ class JvmExceptionMessageMappingTests {
     fun aBrokenPipeIsBrokenPipe() {
         assertIs<TransportFailure.Closed.BrokenPipe>(
             assertIs<TransportException>(
-                wrapJvmException(IOException("Broken pipe"), WhileDialing.Not(SocketOperation.Read), host = JvmHost.Other, errnos = JdkErrnoTable.NotLocalized),
+                wrapJvmException(
+                    IOException("Broken pipe"),
+                    WhileDialing.Not(SocketOperation.Read),
+                    host = JvmHost.Other,
+                    errnos = JdkErrnoTable.NotLocalized,
+                ),
             ).failure,
         )
     }
@@ -45,14 +55,23 @@ class JvmExceptionMessageMappingTests {
         // J15: no Unix JDK path writes "closed" for a local close (those are AsynchronousCloseException / ClosedChannelException).
         assertIs<IoFault.Unmapped>(
             assertIs<TransportException>(
-                wrapJvmException(IOException("Socket closed"), WhileDialing.Not(SocketOperation.Read), host = JvmHost.Other, errnos = JdkErrnoTable.NotLocalized),
+                wrapJvmException(
+                    IOException("Socket closed"),
+                    WhileDialing.Not(SocketOperation.Read),
+                    host = JvmHost.Other,
+                    errnos = JdkErrnoTable.NotLocalized,
+                ),
             ).failure,
         )
     }
 
     @Test
     fun aTypedLocalCloseStaysClosed() {
-        assertIs<ClosedFault>(assertIs<TransportException>(wrapJvmException(java.nio.channels.ClosedChannelException(), WhileDialing.Not(SocketOperation.Read))).failure)
+        assertIs<ClosedFault>(
+            assertIs<TransportException>(
+                wrapJvmException(java.nio.channels.ClosedChannelException(), WhileDialing.Not(SocketOperation.Read)),
+            ).failure,
+        )
     }
 
     @Test
@@ -69,7 +88,10 @@ class JvmExceptionMessageMappingTests {
             // A translation of a table text is not the table's text.
             "Das Netzwerk ist nicht erreichbar: connect",
         )) {
-            val failure = assertIs<TransportException>(wrapJvmException(IOException(text), WhileDialing.Not(SocketOperation.Read), host = JvmHost.Windows)).failure
+            val failure =
+                assertIs<TransportException>(
+                    wrapJvmException(IOException(text), WhileDialing.Not(SocketOperation.Read), host = JvmHost.Windows),
+                ).failure
             val unmapped = assertIs<IoFault.Unmapped>(failure, text)
             assertEquals(PlatformDetail.Text(text), unmapped.platform)
             assertEquals(PlatformCode.Jdk("java.io.IOException"), unmapped.code)
@@ -86,7 +108,10 @@ class JvmExceptionMessageMappingTests {
     fun onWindowsTheJdksFixedResetsAreRead() {
         // SocketChannelImpl.java:399 (a read), SocketDispatcher.c:186,272 (a write) and net_util_md.c:64 + 167 (a call's NET_ThrowNew).
         for (text in listOf("Connection reset", "Connection reset by peer", "Connection reset by peer: shutdown")) {
-            val failure = assertIs<TransportException>(wrapJvmException(IOException(text), WhileDialing.Not(SocketOperation.Read), host = JvmHost.Windows)).failure
+            val failure =
+                assertIs<TransportException>(
+                    wrapJvmException(IOException(text), WhileDialing.Not(SocketOperation.Read), host = JvmHost.Windows),
+                ).failure
             assertIs<TransportFailure.Closed.ConnectionReset>(failure, text)
         }
     }
@@ -108,7 +133,11 @@ class JvmExceptionMessageMappingTests {
             LossKind.DestroyedByOs,
             assertIs<TransportFailure.Closed.LinkLost>(
                 assertIs<TransportException>(
-                    wrapJvmException(java.net.SocketException("Software caused connection abort: shutdown"), WhileDialing.Not(SocketOperation.Read), host = JvmHost.Windows),
+                    wrapJvmException(
+                        java.net.SocketException("Software caused connection abort: shutdown"),
+                        WhileDialing.Not(SocketOperation.Read),
+                        host = JvmHost.Windows,
+                    ),
                 ).failure,
             ).kind,
         )
@@ -116,7 +145,9 @@ class JvmExceptionMessageMappingTests {
             assertEquals(
                 LossKind.PeerUnanswered,
                 assertIs<TransportFailure.Closed.LinkLost>(
-                    assertIs<TransportException>(wrapJvmException(IOException(text), WhileDialing.Not(SocketOperation.Read), host = JvmHost.Windows)).failure,
+                    assertIs<TransportException>(
+                        wrapJvmException(IOException(text), WhileDialing.Not(SocketOperation.Read), host = JvmHost.Windows),
+                    ).failure,
                 ).kind,
                 text,
             )
@@ -136,7 +167,12 @@ class JvmExceptionMessageMappingTests {
     fun otherHostsKeepTheEnglishPhrasesWhereNoTableExists() {
         assertIs<TransportFailure.Closed.ConnectionReset>(
             assertIs<TransportException>(
-                wrapJvmException(IOException("Connection reset by peer"), WhileDialing.Not(SocketOperation.Read), host = JvmHost.Other, errnos = JdkErrnoTable.NotLocalized),
+                wrapJvmException(
+                    IOException("Connection reset by peer"),
+                    WhileDialing.Not(SocketOperation.Read),
+                    host = JvmHost.Other,
+                    errnos = JdkErrnoTable.NotLocalized,
+                ),
             ).failure,
         )
     }

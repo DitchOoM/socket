@@ -35,7 +35,8 @@ class JvmExceptionReasonTests {
 
     @Test
     fun sslHandshakeWithoutCert_mapsToTlsHandshake() {
-        val mapped = wrapJvmException(SSLHandshakeException("Received fatal alert: handshake_failure"), WhileDialing.Not(SocketOperation.Read))
+        val mapped =
+            wrapJvmException(SSLHandshakeException("Received fatal alert: handshake_failure"), WhileDialing.Not(SocketOperation.Read))
         // message says "handshake_failure" but no cert cause and no cert wording → generic handshake.
         assertIs<TlsFault.HandshakeFailed>(mapped.failure)
     }

@@ -173,8 +173,13 @@ class TransportFailureContractTest : FailureTreeContract() {
             assertEquals(unmapped.state, rejected.state, "$site")
         }
         assertEquals(FailureFacts.State.NeverOpened, IoFault.Unmapped(SocketOperation.Connect, PlatformCode.Errno(1)).state)
-        assertEquals(IoFault.Unmapped(SocketOperation.Read, PlatformCode.Errno(5)), IoFault.Unmapped(SocketOperation.Read, PlatformCode.Errno(5)))
-        assertTrue(IoFault.Unmapped(SocketOperation.Read, PlatformCode.Errno(5)) != IoFault.Unmapped(SocketOperation.Write, PlatformCode.Errno(5)))
+        assertEquals(
+            IoFault.Unmapped(SocketOperation.Read, PlatformCode.Errno(5)),
+            IoFault.Unmapped(SocketOperation.Read, PlatformCode.Errno(5)),
+        )
+        assertTrue(
+            IoFault.Unmapped(SocketOperation.Read, PlatformCode.Errno(5)) != IoFault.Unmapped(SocketOperation.Write, PlatformCode.Errno(5)),
+        )
     }
 
     @Test
@@ -184,7 +189,8 @@ class TransportFailureContractTest : FailureTreeContract() {
 }
 
 /** The calls that happen before a connection or a listener exists. */
-private fun SocketOperation.isOpenPhase(): Boolean = this == SocketOperation.Connect || this == SocketOperation.Listen || this == SocketOperation.Open
+private fun SocketOperation.isOpenPhase(): Boolean =
+    this == SocketOperation.Connect || this == SocketOperation.Listen || this == SocketOperation.Open
 
 private val DIALED = Dialed.Target(Dial("h", 443))
 private val NAME = Host("h") as Host.Name

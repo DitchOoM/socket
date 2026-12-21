@@ -18,7 +18,10 @@ class ConnectStatesTests {
     private fun states(release: NwConnectionRelease) = ConnectStates(release, NwStateTrace("test"))
 
     private suspend fun ConnectStates.awaitReady(start: () -> Unit) =
-        awaitReady({ _, _, desc -> TransportException(IoFault.Unmapped(SocketOperation.Connect, PlatformCode.Nw(0, 0), PlatformDetail.of(desc))) }, start)
+        awaitReady(
+            { _, _, desc -> TransportException(IoFault.Unmapped(SocketOperation.Connect, PlatformCode.Nw(0, 0), PlatformDetail.of(desc))) },
+            start,
+        )
 
     private fun ConnectStates.deliver(state: Int) = onState(state, errorDomain = 0, errorCode = 0, errorDesc = null, nwEntryNs = 0)
 

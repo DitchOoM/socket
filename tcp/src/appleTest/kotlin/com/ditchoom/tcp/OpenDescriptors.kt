@@ -28,7 +28,11 @@ import platform.posix.stat
  * and needs no limit to be hit. The directory stream holds one descriptor itself; it is not counted.
  */
 internal fun openDescriptorCount(): Int {
-    val directory = opendir("/dev/fd") ?: throw TransportException(IoFault.Unmapped(SocketOperation.Read, PlatformCode.Errno(5), PlatformDetail.Text("cannot list /dev/fd")))
+    val directory =
+        opendir("/dev/fd")
+            ?: throw TransportException(
+                IoFault.Unmapped(SocketOperation.Read, PlatformCode.Errno(5), PlatformDetail.Text("cannot list /dev/fd")),
+            )
     var entries = 0
     try {
         while (true) {
@@ -48,7 +52,11 @@ internal fun openDescriptorCount(): Int {
  * Network.framework that exists at the instant of the listing (one made the count one too high, for good, on a loaded machine).
  */
 internal fun openSocketCount(): Int {
-    val directory = opendir("/dev/fd") ?: throw TransportException(IoFault.Unmapped(SocketOperation.Read, PlatformCode.Errno(5), PlatformDetail.Text("cannot list /dev/fd")))
+    val directory =
+        opendir("/dev/fd")
+            ?: throw TransportException(
+                IoFault.Unmapped(SocketOperation.Read, PlatformCode.Errno(5), PlatformDetail.Text("cannot list /dev/fd")),
+            )
     var sockets = 0
     try {
         while (true) {

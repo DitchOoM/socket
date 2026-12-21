@@ -42,7 +42,8 @@ class JvmErrorLeavesTests {
         errno: Int,
         make: (String) -> IOException,
         context: WhileDialing,
-    ): TransportFailure = assertIs<TransportException>(wrapJvmException(make("L10N-$errno (call failed)"), context, JvmHost.Other, localized)).failure
+    ): TransportFailure =
+        assertIs<TransportException>(wrapJvmException(make("L10N-$errno (call failed)"), context, JvmHost.Other, localized)).failure
 
     private fun viaEnglish(
         ex: IOException,
@@ -78,7 +79,10 @@ class JvmErrorLeavesTests {
     @Test
     fun j2_aTimeoutOutsideAConnectIsUnmappedNotATimeout() {
         val failure = viaTable(JdkErrnoTable.ETIMEDOUT, ::ConnectException, WhileDialing.Not(SocketOperation.Accept))
-        assertEquals(IoFault.Unmapped(SocketOperation.Accept, PlatformCode.Errno(JdkErrnoTable.ETIMEDOUT), (failure as IoFault.Unmapped).platform), failure)
+        assertEquals(
+            IoFault.Unmapped(SocketOperation.Accept, PlatformCode.Errno(JdkErrnoTable.ETIMEDOUT), (failure as IoFault.Unmapped).platform),
+            failure,
+        )
     }
 
     // ---- Connect.NoLocalPort (L22) ----

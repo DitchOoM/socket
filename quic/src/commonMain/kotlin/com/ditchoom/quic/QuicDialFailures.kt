@@ -129,7 +129,11 @@ private fun QuicSocketFault.failure(): TransportFailure =
 
 private fun Throwable.failure(): TransportFailure =
     (this as? TransportException)?.failure
-        ?: IoFault.Unmapped(SocketOperation.Connect, PlatformCode.Jdk(this::class.simpleName ?: "Throwable"), PlatformDetail.Text(toString()))
+        ?: IoFault.Unmapped(
+            SocketOperation.Connect,
+            PlatformCode.Jdk(this::class.simpleName ?: "Throwable"),
+            PlatformDetail.Text(toString()),
+        )
 
 private fun QuicSendRefusal.failure(dialed: Dialed): TransportFailure =
     when (this) {
