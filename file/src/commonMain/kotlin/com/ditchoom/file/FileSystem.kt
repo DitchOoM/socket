@@ -73,8 +73,7 @@ interface FileEngine {
  * [FileFailure.Closed]. [read], [write], [append] and [replace] are the way in; a long-lived file is a block that runs long.
  * Open and body failures are one [Outcome]: a block answers an [Outcome], and so does the call.
  *
- * Made by this library's engines and `FakeFileSystem`; there is no `System` here yet, and none will exist on a platform whose
- * engine is missing.
+ * [FileSystem.System] is the platform's own files. Every other [FileSystem] is made by an engine (`FakeFileSystem` for tests).
  */
 @ExperimentalIoApi
 class FileSystem
@@ -108,6 +107,8 @@ class FileSystem
             dir: FilePath,
             block: (FilePath, FileKind) -> Unit,
         ): Outcome<Unit> = engine.listEach(dir, block)
+
+        companion object
     }
 
 /** What an open does when nothing is at the path. */
