@@ -109,14 +109,10 @@ sealed interface com.ditchoom.http.client/PieceDelivery { // com.ditchoom.http.c
 
 sealed interface com.ditchoom.http.h2.client/Goodbye { // com.ditchoom.http.h2.client/Goodbye|null[0]
     final object PeerEnded : com.ditchoom.http.h2.client/Goodbye { // com.ditchoom.http.h2.client/Goodbye.PeerEnded|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h2.client/Goodbye.PeerEnded.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.http.h2.client/Goodbye.PeerEnded.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.http.h2.client/Goodbye.PeerEnded.toString|toString(){}[0]
     }
 
     final object Unanswered : com.ditchoom.http.h2.client/Goodbye { // com.ditchoom.http.h2.client/Goodbye.Unanswered|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h2.client/Goodbye.Unanswered.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.http.h2.client/Goodbye.Unanswered.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.http.h2.client/Goodbye.Unanswered.toString|toString(){}[0]
     }
 }

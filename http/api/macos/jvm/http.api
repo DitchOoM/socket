@@ -256,15 +256,11 @@ public abstract interface class com/ditchoom/http/h2/client/Goodbye {
 
 public final class com/ditchoom/http/h2/client/Goodbye$PeerEnded : com/ditchoom/http/h2/client/Goodbye {
 	public static final field INSTANCE Lcom/ditchoom/http/h2/client/Goodbye$PeerEnded;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/http/h2/client/Goodbye$Unanswered : com/ditchoom/http/h2/client/Goodbye {
 	public static final field INSTANCE Lcom/ditchoom/http/h2/client/Goodbye$Unanswered;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 

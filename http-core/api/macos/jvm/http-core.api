@@ -96,8 +96,6 @@ public abstract interface annotation class com/ditchoom/http/ExperimentalHttpApi
 
 public final class com/ditchoom/http/ExtendedConnectNotEnabled : com/ditchoom/http/HttpRejected {
 	public static final field INSTANCE Lcom/ditchoom/http/ExtendedConnectNotEnabled;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 

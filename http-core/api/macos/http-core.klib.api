@@ -1127,8 +1127,6 @@ sealed class com.ditchoom.http/HttpWatch { // com.ditchoom.http/HttpWatch|null[0
 }
 
 final object com.ditchoom.http/ExtendedConnectNotEnabled : com.ditchoom.http/HttpRejected { // com.ditchoom.http/ExtendedConnectNotEnabled|null[0]
-    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http/ExtendedConnectNotEnabled.equals|equals(kotlin.Any?){}[0]
-    final fun hashCode(): kotlin/Int // com.ditchoom.http/ExtendedConnectNotEnabled.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.http/ExtendedConnectNotEnabled.toString|toString(){}[0]
 }
 
