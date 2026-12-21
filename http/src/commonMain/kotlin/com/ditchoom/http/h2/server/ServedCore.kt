@@ -20,6 +20,7 @@ import com.ditchoom.http.h2.H2Requests
 import com.ditchoom.http.h2.H2Server
 import com.ditchoom.http.h2.H2Stream
 import com.ditchoom.http.server.ServedConnection
+import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
@@ -50,11 +51,15 @@ import com.ditchoom.transport.Placed
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.concurrent.atomics.AtomicBoolean
+import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.time.Duration
 
@@ -105,6 +110,8 @@ internal class ServedCore(
     val unfinished = AtomicReference<List<RequestUnfinished>>(emptyList())
 
     private val work = CoroutineScope(SupervisorJob() + options.workers)
+    private val started = AtomicLong(0L)
+    private val active = AtomicInt(0)
     private val over = AtomicReference<Over>(Over.No)
     private val ended = CompletableDeferred<Failure>()
     private val held = AtomicReference<Placement>(Placement.Nowhere)
@@ -123,6 +130,7 @@ internal class ServedCore(
     /** Runs the session on the transport until its link ends, and answers how it ended. */
     suspend fun serve(): ServedConnection {
         var end: Failure = End.WeFinished
+        watchIdle()
         try {
             end = withContext(pumpOf(options.dispatcher)) { session.runOn(transport).last }
         } catch (e: CancellationException) {
@@ -155,12 +163,37 @@ internal class ServedCore(
     ): RequestEvents {
         val lane = ServerLane(this, stream, request.toHead(memory), request.kind)
         lanes.add(lane)
-        work.launch { runHandler(lane) }
+        // ATOMIC: the handler's `finally` runs (and tells the machine its handler returned) even when the scope ended first.
+        work.launch(start = CoroutineStart.ATOMIC) { runHandler(lane) }
+        started.fetchAndAdd(1)
+        active.fetchAndAdd(1)
         return lane
     }
 
     // Lane only: the exchanges the machine handed out and that are not over.
     val lanes = ArrayList<ServerLane>()
+
+    /** An exchange ended, on the lane. */
+    fun exchangeOver() {
+        active.fetchAndAdd(-1)
+    }
+
+    // A connection that carries no exchange for a whole idleWait says goodbye (a client that opened a connection and sent no request head).
+    private fun watchIdle() {
+        val wait = options.idleWait
+        if (wait !is Deadline.Within) return
+        work.launch {
+            while (true) {
+                val before = started.load()
+                delay(wait.duration)
+                if (started.load() == before && active.load() == 0) {
+                    closing.store(true)
+                    session.laneWake.wake()
+                    return@launch
+                }
+            }
+        }
+    }
 
     private suspend fun runHandler(lane: ServerLane) {
         val exchange = ServerExchangeHandle(lane)
@@ -276,7 +309,7 @@ internal class ServedMachine(
         while (i < lanes.size) {
             val lane = lanes[i]
             lane.apply(server)
-            if (lane.isOver()) {
+            if (lane.isFinished()) {
                 // The last lane takes the freed place: order does not matter.
                 lanes[i] = lanes[lanes.size - 1]
                 lanes.removeAt(lanes.size - 1)

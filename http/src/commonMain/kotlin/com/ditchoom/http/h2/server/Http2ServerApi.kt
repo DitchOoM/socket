@@ -17,6 +17,7 @@ import com.ditchoom.transport.ShutdownReport
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 
 /**
  * One request of an HTTP/2 server and the answer to it: the [com.ditchoom.http.server.ServerExchange] every HTTP version shares, and what
@@ -70,26 +71,30 @@ public class Http2ServerOptions private constructor(
     public val dispatcher: CoroutineDispatcher,
     /** Where handlers run: suspend code never runs on the connection's thread. `Dispatchers.Default` by default. */
     public val workers: CoroutineDispatcher,
+    /** How long a connection may carry no exchange (no request head arrived, or every stream ended) before the server says goodbye to it. [Deadline.UntilClosed]: never. */
+    public val idleWait: Deadline,
 ) {
     public fun withSettings(settings: H2ServerSettings): Http2ServerOptions =
-        Http2ServerOptions(settings, readPolicy, writePolicy, dispatcher, workers)
+        Http2ServerOptions(settings, readPolicy, writePolicy, dispatcher, workers, idleWait)
 
-    public fun withReadPolicy(policy: Deadline): Http2ServerOptions = Http2ServerOptions(settings, policy, writePolicy, dispatcher, workers)
+    public fun withReadPolicy(policy: Deadline): Http2ServerOptions = Http2ServerOptions(settings, policy, writePolicy, dispatcher, workers, idleWait)
 
-    public fun withWritePolicy(policy: Deadline): Http2ServerOptions = Http2ServerOptions(settings, readPolicy, policy, dispatcher, workers)
+    public fun withWritePolicy(policy: Deadline): Http2ServerOptions = Http2ServerOptions(settings, readPolicy, policy, dispatcher, workers, idleWait)
 
     public fun withDispatcher(dispatcher: CoroutineDispatcher): Http2ServerOptions =
-        Http2ServerOptions(settings, readPolicy, writePolicy, dispatcher, workers)
+        Http2ServerOptions(settings, readPolicy, writePolicy, dispatcher, workers, idleWait)
+
+    public fun withIdleWait(wait: Deadline): Http2ServerOptions = Http2ServerOptions(settings, readPolicy, writePolicy, dispatcher, workers, wait)
 
     public fun withWorkers(workers: CoroutineDispatcher): Http2ServerOptions =
-        Http2ServerOptions(settings, readPolicy, writePolicy, dispatcher, workers)
+        Http2ServerOptions(settings, readPolicy, writePolicy, dispatcher, workers, idleWait)
 
     override fun toString(): String = "Http2ServerOptions($settings, readPolicy=$readPolicy, writePolicy=$writePolicy)"
 
     public companion object {
-        /** [H2ServerSettings.Default], no bound on a read or a write wait, the library's pump, handlers on `Dispatchers.Default`. */
+        /** [H2ServerSettings.Default], no bound on a read or a write wait, the library's pump, handlers on `Dispatchers.Default`, two minutes of idleness. */
         public val Default: Http2ServerOptions =
-            Http2ServerOptions(H2ServerSettings.Default, Deadline.UntilClosed, Deadline.UntilClosed, defaultPump(), Dispatchers.Default)
+            Http2ServerOptions(H2ServerSettings.Default, Deadline.UntilClosed, Deadline.UntilClosed, defaultPump(), Dispatchers.Default, Deadline.Within(2.minutes))
     }
 }
 

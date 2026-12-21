@@ -78,6 +78,15 @@ internal sealed interface InterimAsk {
     ) : InterimAsk
 }
 
+/** Where the handler of a stream is: running, returned (the lane is to be told), or the machine was told. */
+private sealed interface HandlerState {
+    object Running : HandlerState
+
+    object Returned : HandlerState
+
+    object Told : HandlerState
+}
+
 private sealed interface Done {
     object Not : Done
 
@@ -113,6 +122,7 @@ internal class ServerLane(
     private val taken = AtomicReference<Done>(Done.Not)
     private val whole = AtomicReference<Done>(Done.Not)
     private val released = AtomicReference<Done>(Done.Not)
+    private val handler = AtomicReference<HandlerState>(HandlerState.Running)
 
     // Lane only: the lent segments the connection had no room for (their handle), offered again at the next flush.
     private var held = TunnelPipe.NONE
@@ -145,6 +155,9 @@ internal class ServerLane(
     /** The handler is done with the stream: what is unread is closed, and a stream still running is reset with CANCEL. Safe to call twice. */
     fun release() {
         if (!released.compareAndSet(Done.Not, Done.Yes)) return
+        // The handler is done, however it ended: the machine keeps the stream's place until it is told (rapid-reset accounting).
+        handler.store(HandlerState.Returned)
+        pipe.wake()
         pipe.leave()
         if (over.load() === Done.Not) askReset(H2Code.Cancel)
         val kept = trailers.load()
@@ -176,6 +189,10 @@ internal class ServerLane(
 
     /** Applies what the handler asked since the last flush to [server]. Lane only. */
     fun apply(server: com.ditchoom.http.h2.H2Server) {
+        if (handler.load() === HandlerState.Returned) {
+            handler.store(HandlerState.Told)
+            server.handlerReturned(id)
+        }
         val resetAsk = reset.load()
         if (resetAsk is ServerResetAsk.Asked) {
             reset.store(ServerResetAsk.Applied)
@@ -258,6 +275,9 @@ internal class ServerLane(
     /** The stream is over, as the lane saw it. */
     fun isOver(): Boolean = over.load() === Done.Yes
 
+    /** Over, and the machine was told its handler returned: nothing more to apply. */
+    fun isFinished(): Boolean = over.load() === Done.Yes && handler.load() === HandlerState.Told
+
     // ── the request, on the lane ─────────────────────────────────────────────────────────────────────────────────────
 
     override fun piece(content: ByteSegments) = pipe.deliver(content)
@@ -284,6 +304,7 @@ internal class ServerLane(
                 else -> Responded.NotSent(end)
             }
         responded.complete(answer)
+        core.exchangeOver()
         val waiting = interim.load()
         if (waiting is InterimAsk.Head) waiting.answer.complete(Outcome.failed(end))
     }
