@@ -95,7 +95,7 @@ class Source:
             f.parent.mkdir(parents=True, exist_ok=True)
             f.write_text(clean(self.gh("api", "--allow-escape-sequences",
                                        f"repos/{self.repo}/actions/jobs/{job_id}/logs")))
-        return f.read_text(errors="replace")
+        return clean(f.read_text(errors="replace"))
 
     def artifact_dir(self, name, download):
         """The local directory holding artifact `name`, downloaded on first use; None when it is not there."""
@@ -672,7 +672,7 @@ def report_job(src, job, a):
             out(f"      note: {r['note'][:300]}")
         found, files = interop_evidence(src, r, a.download)
         for n, d in found:
-            out(f"      artifact: {n}" + (f" -> {d}" if d else " (not available)"))
+            out(f"      artifact: {n}" + (f" -> {d}" if d else " (not downloaded: --no-download)" if not a.download else " (not in this run)"))
         for p in files[:12]:
             out(f"      evidence: {p}")
         out(f"      cell: test-harness/quic-interop, direction={r['direction']} peer={r['peer']} test={r['test']} "
