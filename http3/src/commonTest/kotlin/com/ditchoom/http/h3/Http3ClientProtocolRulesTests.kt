@@ -44,10 +44,11 @@ class Http3ClientProtocolRulesTests {
         return code
     }
 
+    /** RFC 9114 §7.2.7: this server never pushes, so a client's MAX_PUSH_ID is ignored, a lower one after a higher one included. */
     @Test
-    fun aMaxPushIdThatGoesDownIsAnIdError_oneThatHoldsIsNot() =
+    fun aMaxPushIdIsIgnored_whateverItsValue() =
         recordedTest {
-            assertEquals(Http3ErrorCode.ID_ERROR, closeCodeAfter(listOf(Http3Frame.MaxPushId(5), Http3Frame.MaxPushId(3))))
+            assertEquals(null, closeCodeAfter(listOf(Http3Frame.MaxPushId(5), Http3Frame.MaxPushId(3))))
             assertEquals(null, closeCodeAfter(listOf(Http3Frame.MaxPushId(5), Http3Frame.MaxPushId(5), Http3Frame.MaxPushId(6))))
         }
 
@@ -58,6 +59,7 @@ class Http3ClientProtocolRulesTests {
             assertEquals(null, closeCodeAfter(listOf(Http3Frame.GoAway(4), Http3Frame.GoAway(4), Http3Frame.GoAway(0))))
         }
 
+    /** RFC 9114 §7.2.3: CANCEL_PUSH names a push the server promised; this one promises none. */
     @Test
     fun aCancelPushForAPushNeverPromisedIsAnIdError() =
         recordedTest {

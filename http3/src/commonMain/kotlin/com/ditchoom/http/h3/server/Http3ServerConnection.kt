@@ -1060,7 +1060,7 @@ class Http3ServerConnection internal constructor(
         name: String,
     ): String =
         fields.firstOrNull { it.name == name }?.value
-            ?: throw Http3StreamException(Http3Violation.MissingPseudoHeader(name, inPushPromise = false))
+            ?: throw Http3StreamException(Http3Violation.MissingPseudoHeader(name))
 
     /** A pseudo-header a section may or may not carry. */
     private sealed interface Pseudo {

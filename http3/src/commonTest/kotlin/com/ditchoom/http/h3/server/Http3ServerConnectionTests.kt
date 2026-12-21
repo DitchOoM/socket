@@ -618,9 +618,7 @@ class Http3ServerConnectionTests {
 
     @Test
     fun control_maxPushIdAfterSettings_isAccepted(): TestResult =
-        // MAX_PUSH_ID is client→server (§7.2.7) and legal on the control stream — assert no abort. (This
-        // is a no-abort acceptance guard only; the credit-sizing effect, clientMaxPushId, is private and
-        // is exercised end-to-end by the server-push loopback tests, not observable here.)
+        // MAX_PUSH_ID is client→server (§7.2.7) and legal on the control stream — assert no abort; it is then ignored.
         runServer(listOf(clientControl(frameBytes(clientSettings()) + frameBytes(Http3Frame.MaxPushId(8))))) { scope ->
             assertFalse(scope.closeErrorCode.isCompleted, "MAX_PUSH_ID from the client is legal on its control stream")
         }
@@ -643,53 +641,6 @@ class Http3ServerConnectionTests {
             listOf(clientControl(frameBytes(clientSettings()) + frameBytes(Http3Frame.MaxPushId(8)) + frameBytes(Http3Frame.CancelPush(0)))),
         ) { scope ->
             assertEquals(Http3ErrorCode.ID_ERROR, scope.awaitCloseCode())
-        }
-
-    // === Server push (RFC 9114 §4.6) =========================================
-
-    @Test
-    fun push_respondThatThrows_resetsOnlyThatPushWithInternalError_andIsReportedAsThrew(): TestResult =
-        recordedTest {
-            // The app's push body is its own unit, as a stream handler is: its throw resets that push stream with
-            // H3_INTERNAL_ERROR and is reported, and the connection and the request that pushed it go on.
-            val bug = IllegalStateException("the app's push body failed")
-            val pushed = RecordingByteStream()
-            val request = RecordingByteStream(listOf(dataChunk(frameBytes(requestHeadersFrame())), Outcome.failed(End.PeerFinished)))
-            val controlBytes = listOf(Http3StreamType.CONTROL.toInt()) + frameBytes(clientSettings()) + frameBytes(Http3Frame.MaxPushId(8))
-            val incoming =
-                flow {
-                    emit(peerStream(2, OpenCriticalStream(controlBytes, openFor = 1.seconds)))
-                    delay(100.milliseconds) // the client's MAX_PUSH_ID is read before the request that pushes
-                    emit(peerStream(0, request))
-                }
-            val outgoing = ArrayDeque(listOf<QuicSendStream>(FakeSend(3, RecordingByteStream()), FakeSend(15, pushed)))
-            val fake = FakeQuicConnection(outgoing, incoming)
-            val reported = mutableListOf<Pair<Long, End.Threw>>()
-            var promised: Boolean? = null
-            val thrown =
-                runCatching {
-                    coroutineScope {
-                        Http3ServerConnection(
-                            this,
-                            QuicLink(fake, TransportConfig.Default.leaked()),
-                            TransportConfig.Default.leaked(),
-                            0.bytes,
-                            onRequest = {
-                                promised = push(RequestTarget("/pushed.css")) { throw bug }
-                                response.send(Status(200))
-                            },
-                            pushThrew = { pushId, threw -> reported += pushId to threw },
-                        ).serve()
-                    }
-                }.exceptionOrNull()
-            assertEquals(null, thrown, "a push body's throw must not fail whoever serves the connection")
-            assertEquals(true, promised, "sanity: the push was promised")
-            assertEquals(Http3ErrorCode.INTERNAL_ERROR, pushed.resetCode, "the push stream alone is reset")
-            assertFalse(fake.closeErrorCode.isCompleted, "the connection is not closed for one push")
-            assertTrue(request.finished, "the request that pushed is answered and finished")
-            val (pushId, threw) = reported.single()
-            assertEquals(0L, pushId)
-            assertTrue(threw.cause === bug || threw.cause.cause === bug, "the push's end holds what it threw: ${threw.cause}")
         }
 
     // === Request stream framing (RFC 9114 §4.1 / §7.1 / §9) =================

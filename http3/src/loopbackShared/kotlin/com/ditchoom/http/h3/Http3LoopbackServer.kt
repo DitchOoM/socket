@@ -45,7 +45,7 @@ import kotlin.concurrent.Volatile
  * compresses responses through a [QpackEncoderDriver] (sized to the client's advertised table) — so the
  * loopback exercises dynamic QPACK in both directions. With capacity 0 (default) it stays static-only.
  *
- * Intentionally minimal otherwise: no server push, no request validation beyond what the loopback test
+ * Intentionally minimal otherwise: no server push (this library has none), no request validation beyond what the loopback test
  * asserts. Request/response bodies are modeled as UTF-8 strings for test ergonomics.
  */
 internal class Http3LoopbackServer(
@@ -54,11 +54,6 @@ internal class Http3LoopbackServer(
     // QpackDecoderDriver, and dynamically compresses responses through a QpackEncoderDriver — making the loopback
     // exercise dynamic QPACK in BOTH directions. 0 (default) keeps the original static-only behaviour.
     private val qpackCapacity: Long = 0,
-    // Server push (RFC 9114 §4.6): the pushes to send for a given request. Each emits a PUSH_PROMISE on
-    // the request stream plus a push stream carrying the pushed response. Only sent if the client
-    // enabled push (sent MAX_PUSH_ID) and the allocated push id is within its advertised limit. The
-    // promise field section is QPACK static-only (RIC=0), which the client's decoder reads either way.
-    private val serverPushes: suspend (Request) -> List<Push> = { emptyList() },
     // Optional so the many construction sites that never fail stay untouched. Pass it wherever a test
     // needs a server-side protocol violation to survive into the failure report (see [serve]'s catch).
     private val diagnostics: Http3LoopbackDiagnostics? = null,
@@ -89,16 +84,6 @@ internal class Http3LoopbackServer(
         val dataBeforeHeaders: Boolean = false,
     )
 
-    /** A server push (RFC 9114 §4.6): the promised request line + the response carried on the push stream. */
-    data class Push(
-        val method: String = "GET",
-        val scheme: String = "https",
-        val authority: String,
-        val path: String,
-        val promisedHeaders: List<QpackHeaderField> = emptyList(),
-        val response: Response,
-    )
-
     // The connection's pool, from [serve] on: its memory is what a QUIC stream write takes in place.
     private lateinit var pool: BufferPool
 
@@ -119,13 +104,6 @@ internal class Http3LoopbackServer(
     private var qpackDecoderStream: H3Stream? = null
     private val encoderStreamWriteMutex = Mutex()
     // No decoderStreamWriteMutex: [decoderAcks] owns that stream's lock. See [QpackDecoderStream].
-
-    // Push state: the client's advertised MAX_PUSH_ID (-1 until/unless it enables push), and the next
-    // server-allocated push id. The server may use ids 0..clientMaxPushId.
-    @Volatile
-    private var clientMaxPushId: Long = -1
-    private val pushIdMutex = Mutex()
-    private var nextPushId = 0L
 
     /**
      * Runs the HTTP/3 server role over [connection], one accepted QUIC connection, and returns when it ends: once
@@ -226,14 +204,11 @@ internal class Http3LoopbackServer(
                     ) { writeQpackEncoderInstruction(it) }.also { it.setCapacity(minOf(qpackCapacity.bytes, clientMax)) }
             }
         }
-        // Capture MAX_PUSH_ID so we know whether (and how much) the client lets us push; ignore the rest.
-        while (true) {
-            val frame = reader.nextFrame() ?: break
-            if (frame is Http3Frame.MaxPushId) clientMaxPushId = frame.pushId
-        }
+        // The rest of the client's control frames (a MAX_PUSH_ID included, RFC 9114 §7.2.7) are read and ignored.
+        while (reader.nextFrame() != null) Unit
     }
 
-    /** Read one request off a client bidi [stream], call [respond], and write the response (+ pushes) back. */
+    /** Read one request off a client bidi [stream], call [respond], and write the response back. */
     private suspend fun handleRequest(
         link: QuicLink,
         stream: H3Stream,
@@ -278,84 +253,9 @@ internal class Http3LoopbackServer(
                     body = body.toString(),
                 )
             val response = respond(request)
-            // Allocate push ids within the client's limit, emit a PUSH_PROMISE for each on the request
-            // stream BEFORE the response (RFC 9114 §7.2.5), write the response, then open the push streams.
-            val allocated = allocatePushes(if (clientMaxPushId >= 0) serverPushes(request) else emptyList())
-            for ((pushId, push) in allocated) writePushPromise(stream, pushId, push)
             writeResponse(stream, response)
-            for ((pushId, push) in allocated) {
-                try {
-                    writePushStream(link, pushId, push)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Http3TransportException) {
-                    // Client cancelled this push (STOP_SENDING) — abandon just this push stream and
-                    // continue emitting the others; the request response was already written above.
-                }
-            }
         } finally {
             reader.release()
-        }
-    }
-
-    /** Assign sequential push ids (0,1,…) to [pushes], stopping at the client's advertised maximum. */
-    private suspend fun allocatePushes(pushes: List<Push>): List<Pair<Long, Push>> {
-        val allocated = mutableListOf<Pair<Long, Push>>()
-        for (push in pushes) {
-            val id = pushIdMutex.withLock { if (nextPushId > clientMaxPushId) -1L else nextPushId++ }
-            if (id < 0) break
-            allocated += id to push
-        }
-        return allocated
-    }
-
-    /** Write a PUSH_PROMISE frame (RFC 9114 §7.2.5) on the request [stream] — promised request, static QPACK. */
-    private suspend fun writePushPromise(
-        stream: H3Stream,
-        pushId: Long,
-        push: Push,
-    ) {
-        val section = encodePromisedFields(push)
-        try {
-            writeFrame(stream, Http3Frame.PushPromise(pushId, section))
-        } finally {
-            section.freeIfNeeded()
-        }
-    }
-
-    /** Open a push stream (type 0x01 + Push ID, RFC 9114 §4.6) and write the pushed response on it. */
-    private suspend fun writePushStream(
-        link: QuicLink,
-        pushId: Long,
-        push: Push,
-    ) {
-        val pushStream = link.openUniStream()
-        val header = pool.allocate((VarIntCodec.encodedLength(Http3StreamType.PUSH) + VarIntCodec.encodedLength(pushId)).bytes)
-        try {
-            VarIntCodec.encode(header, Http3StreamType.PUSH, EncodeContext.Empty)
-            VarIntCodec.encode(header, pushId, EncodeContext.Empty)
-            header.resetForRead()
-            pushStream.send(header, Bytes)
-        } finally {
-            header.freeIfNeeded()
-        }
-        writeResponse(pushStream, push.response)
-    }
-
-    /** Encode a promised request's pseudo-headers + headers as a QPACK static field section. */
-    private fun encodePromisedFields(push: Push): ReadBuffer {
-        val fields =
-            buildList {
-                add(QpackHeaderField(":method", push.method))
-                add(QpackHeaderField(":scheme", push.scheme))
-                add(QpackHeaderField(":authority", push.authority))
-                add(QpackHeaderField(":path", push.path))
-                addAll(push.promisedHeaders)
-            }
-        val size = QpackFieldSectionCodec.wireSize(fields, EncodeContext.Empty).min
-        return pool.allocate(size).also {
-            QpackFieldSectionCodec.encode(it, fields, EncodeContext.Empty)
-            it.resetForRead()
         }
     }
 
@@ -504,5 +404,5 @@ internal class Http3LoopbackServer(
         name: String,
     ): String =
         fields.firstOrNull { it.name == name }?.value
-            ?: throw Http3StreamException(Http3Violation.MissingPseudoHeader(name, inPushPromise = false))
+            ?: throw Http3StreamException(Http3Violation.MissingPseudoHeader(name))
 }

@@ -51,7 +51,6 @@ import com.ditchoom.http.h3.bootstrapClient
 import com.ditchoom.http.h3.outstandingIn
 import com.ditchoom.http.h3.pairs
 import com.ditchoom.http.h3.peerStream
-import com.ditchoom.http.h3.server.Http3ServerPush
 import com.ditchoom.http.h3.webtransport.read
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.WriteResult
@@ -353,116 +352,6 @@ class Http3ConnectionTests {
     /** A 200 response with no body: HEADERS(:status 200) then end-of-stream. */
     private fun okResponseBytes(): List<Int> =
         frameBytes(Http3Frame.Headers(encodedFieldSection(listOf(QpackHeaderField(":status", "200")))))
-
-    /**
-     * **A push stream that stalls before its Push ID is abandoned by name (#477).**
-     *
-     * `handlePushStream` reads the Push ID under the deadline. Its own `catch (e: CancellationException)
-     * { throw e }` arm claimed the `TimeoutCancellationException` ahead of the `Throwable` arm that names
-     * push failures, `route()` had no arm for it either, and so the child died as "cancelled": a bare
-     * close, and — the Push ID never having arrived — no push to fail. RFC 9114 §4.6 has the client abort
-     * reading a push stream it gives up on with `H3_REQUEST_CANCELLED`, so the server stops committing
-     * data to it; that reset is the witness here.
-     */
-    @Test
-    fun aStalledPushStreamIsAbandonedByName_andTheConnectionSurvives() =
-        recordedTest {
-            val peerPush = StalledStream(prefix = listOf(Http3StreamType.PUSH.toInt())) // the type, then silence
-            val response = RecordingByteStream(listOf(dataChunk(okResponseBytes()), Outcome.failed(End.PeerFinished)))
-            val scope =
-                FakeQuicConnection(
-                    ClientStreams().outgoing(),
-                    incoming = listOf(peerStream(11, peerPush), peerControlStream(clientSettings())),
-                    bidi = ArrayDeque(listOf(FakeStream(0, response))),
-                )
-
-            val connection = bootstrapClient(this, scope, TransportConfig.Default.leaked(), maxPushId = 8)
-            connection.peerSettings()
-            testScheduler.advanceUntilIdle() // runs the stalled Push ID read out past its 15s deadline
-
-            assertEquals(
-                Disposition.Reset(Http3ErrorCode.REQUEST_CANCELLED),
-                peerPush.disposition,
-                "push stream 11 sent its type byte and then nothing for longer than the default 15s read " +
-                    "deadline. RFC 9114 §4.6: abort reading it with H3_REQUEST_CANCELLED so the server " +
-                    "stops committing data. A bare close is what a *cancelled* router leaves — the " +
-                    "deadline was mistaken for cancellation (#477), the peer's half is still open, and no " +
-                    "error went anywhere. connectionError=${connection.connectionError}",
-            )
-            assertNull(connection.connectionError, "one stalled push stream must not become a connection error")
-            val ok = connection.request(Http3Request(method = Method.Get, authority = Authority("h.test"), path = RequestTarget("/")))
-            assertEquals(200, ok.status.code, "the connection must still serve a request after abandoning the stalled push stream")
-            ok.close()
-        }
-
-    /**
-     * **A push stream that stalls after its Push ID fails the promised response by name (#477).**
-     *
-     * One read further along the same path: the Push ID arrived, so a push entry exists and the server's
-     * PUSH_PROMISE has handed the caller an [Http3ServerPush] — then the response HEADERS never come. This
-     * is the acceptance criterion's "the pushed response never arrives with no error anywhere": before
-     * the fix [Http3ServerPush.response] waited forever. It must instead fail with a typed
-     * [Http3Violation.PeerStreamDeadlineExpired] naming the stream, and the stream is reset like the others.
-     */
-    @Test
-    fun aPushStreamStallingAfterItsPushIdFailsThePromisedResponseByName() =
-        recordedTest {
-            val pushId = 2L
-            val peerPush = StalledStream(prefix = listOf(Http3StreamType.PUSH.toInt(), pushId.toInt())) // type + Push ID, then silence
-            val promise =
-                Http3Frame.PushPromise(
-                    pushId,
-                    encodedFieldSection(
-                        listOf(
-                            QpackHeaderField(":method", "GET"),
-                            QpackHeaderField(":scheme", "https"),
-                            QpackHeaderField(":authority", "h.test"),
-                            QpackHeaderField(":path", "/pushed"),
-                        ),
-                    ),
-                )
-            val response = RecordingByteStream(listOf(dataChunk(frameBytes(promise) + okResponseBytes()), Outcome.failed(End.PeerFinished)))
-            val scope =
-                FakeQuicConnection(
-                    ClientStreams().outgoing(),
-                    incoming = listOf(peerStream(11, peerPush), peerControlStream(clientSettings())),
-                    bidi = ArrayDeque(listOf(FakeStream(0, response))),
-                )
-
-            val connection = bootstrapClient(this, scope, TransportConfig.Default.leaked(), maxPushId = 8)
-            connection.request(Http3Request(method = Method.Get, authority = Authority("h.test"), path = RequestTarget("/"))).close()
-            val push = connection.pushes.first()
-            assertEquals(pushId, push.pushId, "sanity: the PUSH_PROMISE on the request stream was surfaced")
-
-            val failure =
-                try {
-                    val unexpected = withTimeout(60.seconds) { push.response() }
-                    fail("push $pushId completed with a response (status ${unexpected.status}) though its stream never sent HEADERS")
-                } catch (e: TimeoutCancellationException) {
-                    fail(
-                        "push $pushId's stream sent its Push ID and then nothing for 60s of virtual time — four times " +
-                            "the 15s read deadline — yet response() is still waiting. The deadline killed the router " +
-                            "child as a cancellation instead of failing this push (#477); the stream's disposition " +
-                            "is ${peerPush.disposition}, connectionError=${connection.connectionError}",
-                    )
-                } catch (e: Http3StreamException) {
-                    e
-                }
-            val violation =
-                assertIs<Http3Violation.PeerStreamDeadlineExpired>(
-                    failure.violation,
-                    "the push must fail by the deadline's name, not ${failure.violation}",
-                )
-            assertEquals(Http3StreamId(11), violation.streamId, "the violation must name the stalled push stream")
-            assertEquals(15.seconds, violation.deadline, "the violation must carry the deadline that expired")
-            assertEquals(Http3ErrorCode.REQUEST_CANCELLED, failure.errorCode)
-            assertEquals(
-                Disposition.Reset(Http3ErrorCode.REQUEST_CANCELLED),
-                peerPush.disposition,
-                "the stalled push stream must also be reset for the peer (RFC 9114 §4.6), not merely closed",
-            )
-            assertNull(connection.connectionError, "one stalled push stream must not become a connection error")
-        }
 
     /**
      * The control for the three above: a **genuinely** cancelled router leaves a stalled stream with a bare
@@ -999,14 +888,11 @@ class Http3ConnectionTests {
         }
 
     @Test
-    fun peerSettings_resolvesWithQpackAndPushStreamsPresent() =
+    fun peerSettings_resolvesWithQpackStreamsPresent() =
         recordedTest {
             coroutineScope {
                 // Peer QPACK encoder (id 7) carrying one benign instruction (Set Dynamic Table Capacity 0
-                // = 0x20), then drained, and a push stream (id 11) with push ENABLED (maxPushId = 8). The
-                // push id (1) is within the limit, so the push stream is accepted and processed
-                // concurrently; ended before its response, it fails that one push. Neither stream blocks the peer
-                // control stream from resolving SETTINGS. (A *malformed* encoder instruction would instead
+                // = 0x20), then drained. It does not block the peer control stream from resolving SETTINGS. (A *malformed* encoder instruction would instead
                 // be a connection error of type QPACK_ENCODER_STREAM_ERROR — covered in the corpus.)
                 val peerQpackEncReads =
                     RecordingByteStream(
@@ -1014,148 +900,27 @@ class Http3ConnectionTests {
                         StreamEnding.ConnectionGone(),
                     )
                 val peerQpackEnc = peerStream(7, peerQpackEncReads)
-                val peerPush =
-                    peerStream(
-                        11,
-                        RecordingByteStream(
-                            listOf(dataChunk(listOf(Http3StreamType.PUSH.toInt(), 0x01)), Outcome.failed(End.PeerFinished)),
-                        ),
-                    )
                 val scope =
                     FakeQuicConnection(
                         ClientStreams().outgoing(),
-                        incoming = listOf(peerQpackEnc, peerPush, peerControlStream(clientSettings())),
+                        incoming = listOf(peerQpackEnc, peerControlStream(clientSettings())),
                     )
 
-                val connection = bootstrapClient(this, scope, TransportConfig.Default.leaked(), maxPushId = 8)
+                val connection = bootstrapClient(this, scope, TransportConfig.Default.leaked())
                 val settings = connection.peerSettings()
 
                 assertEquals(0L, settings.qpackBlockedStreams)
                 assertEquals(Http3ErrorCode.NO_ERROR, peerQpackEncReads.stopCode, "peer QPACK stream should be drained then closed")
-                assertNull(connection.connectionError, "a within-limit push stream must not abort the connection")
+                assertNull(connection.connectionError, "a drained QPACK stream must not abort the connection")
             }
-        }
-
-    /**
-     * A pushed response the application never reads does not outlive the connection. Its push stream's handler parks
-     * until the response is closed; nothing cancels a stream handler on 5.0, so a handler that waited for the close
-     * alone would keep the router, and the connection's block, from ever ending.
-     */
-    @Test
-    fun anUnreadPushedResponseDoesNotOutliveTheConnection() =
-        recordedTest {
-            val pushed =
-                RecordingByteStream(
-                    listOf(dataChunk(listOf(Http3StreamType.PUSH.toInt(), 0x00) + okResponseBytes())),
-                    StreamEnding.ConnectionGone(),
-                )
-            withTimeout(10.seconds) {
-                coroutineScope {
-                    val scope =
-                        FakeQuicConnection(
-                            ClientStreams().outgoing(),
-                            incoming = listOf(peerStream(11, pushed), peerControlStream(clientSettings())),
-                        )
-                    bootstrapClient(this, scope, TransportConfig.Default.leaked(), maxPushId = 8).peerSettings()
-                    // The scope returns once the router has: the connection's streams ran out, so it has ended.
-                }
-            }
-        }
-
-    /**
-     * A pushed response the application never took gives its buffers back once the connection ends: its stream
-     * processor and the bytes it held return to the connection's pool.
-     */
-    @Test
-    fun anUntakenPushedResponseReleasesItsBuffersWhenTheConnectionEnds() =
-        recordedTest {
-            val pushed =
-                RecordingByteStream(
-                    listOf(
-                        dataChunk(listOf(Http3StreamType.PUSH.toInt(), 0x00) + okResponseBytes()),
-                        dataChunk(frameBytes(Http3Frame.Data(asciiBuffer("css")))),
-                    ),
-                    StreamEnding.ConnectionGone(),
-                )
-            val buffers = TrackingBuffers(BufferFactory.managed())
-            val connection =
-                FakeQuicConnection(
-                    ClientStreams().outgoing(),
-                    incoming = listOf(peerStream(11, pushed), peerControlStream(clientSettings())),
-                    bufferFactory = buffers,
-                )
-            val config = TransportConfig.Default.leaked()
-            val link = QuicLink(connection, config)
-            coroutineScope { Http3Connection.bootstrap(this, link, config, maxPushId = 8).peerSettings() }
-            assertEquals(0, buffers.outstandingIn(link.pool), "buffers still out once the connection ended with an untaken push")
-        }
-
-    /**
-     * A push whose stream the server finished before the connection ended stays readable: the bytes the connection
-     * still holds are the pushed response's, and its close is the application's. The push stream's handler, woken by
-     * the connection's end, must not stop the stream under the response.
-     */
-    @Test
-    fun aCompletePushStaysReadableAfterTheConnectionEnds() =
-        recordedTest {
-            val pushId = 2L
-            val pushed =
-                RecordingByteStream(
-                    listOf(
-                        dataChunk(listOf(Http3StreamType.PUSH.toInt(), pushId.toInt()) + okResponseBytes()),
-                        dataChunk(frameBytes(Http3Frame.Data(asciiBuffer("css")))),
-                        Outcome.failed(End.PeerFinished),
-                    ),
-                )
-            val promise =
-                Http3Frame.PushPromise(
-                    pushId,
-                    encodedFieldSection(
-                        listOf(
-                            QpackHeaderField(":method", "GET"),
-                            QpackHeaderField(":scheme", "https"),
-                            QpackHeaderField(":authority", "h.test"),
-                            QpackHeaderField(":path", "/pushed.css"),
-                        ),
-                    ),
-                )
-            val request = RecordingByteStream(listOf(dataChunk(frameBytes(promise) + okResponseBytes()), Outcome.failed(End.PeerFinished)))
-            val body =
-                coroutineScope {
-                    val scope =
-                        FakeQuicConnection(
-                            ClientStreams().outgoing(),
-                            incoming = listOf(peerStream(11, pushed), peerControlStream(clientSettings())),
-                            bidi = ArrayDeque(listOf(FakeStream(0, request))),
-                        )
-                    val connection = bootstrapClient(this, scope, TransportConfig.Default.leaked(), maxPushId = 8)
-                    connection
-                        .request(
-                            Http3Request(method = Method.Get, authority = Authority("h.test"), path = RequestTarget("/")),
-                        ).close()
-                    val response = connection.pushes.first().response()
-                    // The connection's streams have run out: it has ended, and the push handler has woken.
-                    testScheduler.advanceUntilIdle()
-                    try {
-                        val text =
-                            response.body
-                                .retainAll(64.MiB)
-                                .orReturn { throw AssertionError("body: $it") }
-                                .use { it.contiguous() }
-                        text.readText(text.remaining())
-                    } finally {
-                        response.close()
-                    }
-                }
-            assertEquals("css", body)
         }
 
     @Test
     fun pushStreamWhenPushDisabled_abortsConnectionWithIdError() =
         recordedTest {
             coroutineScope {
-                // A server push when the client never sent MAX_PUSH_ID (push disabled, the default) is a
-                // connection error of type H3_ID_ERROR (RFC 9114 §4.6).
+                // A server push stream when the client never sent MAX_PUSH_ID (RFC 9114 §7.2.7: it never does) is a
+                // connection error of type H3_ID_ERROR (§4.6).
                 val peerPush =
                     peerStream(
                         11,
@@ -1169,7 +934,7 @@ class Http3ConnectionTests {
                         incoming = listOf(peerControlStream(clientSettings()), peerPush),
                     )
 
-                val connection = bootstrapClient(this, scope, TransportConfig.Default.leaked()) // push disabled
+                val connection = bootstrapClient(this, scope, TransportConfig.Default.leaked())
                 val error = connection.awaitConnectionError()
                 assertEquals(Http3ErrorCode.ID_ERROR, error.errorCode, "push when disabled ⇒ H3_ID_ERROR")
             }

@@ -44,7 +44,7 @@ class Http3StreamWriteConsolidationTest {
                     "expected: $sendSites\n" +
                     "found:    $found\n\n" +
                     "Route the send through Http3StreamWriter (writeFrame / writeBody / writeStreamType / " +
-                    "writePushStreamHeader / writeEncoderInstruction / writeDecoderInstruction).\n\n" +
+                    "writeEncoderInstruction / writeDecoderInstruction).\n\n" +
                     sites.joinToString("\n"),
             )
         }
