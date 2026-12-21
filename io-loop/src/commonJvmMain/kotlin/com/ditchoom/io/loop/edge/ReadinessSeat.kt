@@ -95,6 +95,9 @@ class ReadinessSeat(
         submit(Job.Detach)
     }
 
+    /** Any thread, after the channel's own close returned. */
+    fun channelClosed() = Unit
+
     override fun ready(ops: Int) {
         if (ops and incomingOp != 0) {
             drop(incomingOp)

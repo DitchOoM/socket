@@ -1,6 +1,7 @@
 package com.ditchoom.io.loop
 
 import com.ditchoom.io.loop.edge.ReadinessSeat
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
@@ -89,7 +90,7 @@ class ReadinessSeatTests {
 
     @Test
     fun aReceiveWaitEndsWhenADatagramArrivesAndAgainAfterAGiveUp() =
-        onASeat { seat, channel, peer ->
+        onASeat { seat, channel, peer, _ ->
             val waiting = async { seat.awaitIncoming() }
             peer.send(ByteBuffer.wrap(byteArrayOf(1)), channel.localAddress)
             assertEquals(Readiness.Ready, withTimeout(5_000) { waiting.await() })
@@ -102,31 +103,70 @@ class ReadinessSeatTests {
 
     @Test
     fun aCloseEndsTheWaitAndTheLoopLetsGoOfTheChannel() =
-        onASeat { seat, channel, _ ->
-            val waiting = async { seat.awaitIncoming() }
-            while (!channel.isRegistered) Thread.onSpinWait()
+        onASeat { seat, channel, _, loop ->
+            val waiting = async(start = CoroutineStart.UNDISPATCHED) { seat.awaitIncoming() }
+            loop.settle()
+            assertTrue(channel.isRegistered, "the arm ran before the settle")
             seat.close()
             channel.close()
+            seat.channelClosed()
             assertEquals(Readiness.Closed, withTimeout(5_000) { waiting.await() })
             assertEquals(Readiness.Closed, seat.awaitWritable())
-            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
-            // The key is cancelled on the loop and dropped by its next select, which closes the descriptor.
-            while (channel.isRegistered && System.nanoTime() < deadline) Thread.onSpinWait()
+            // The detach and the sweep were queued before this: the select after them has dropped the key by the time it returns.
+            loop.settle()
             assertTrue(!channel.isRegistered, "the loop still holds the closed channel's key")
         }
 
     @Test
     fun aCloseBeforeTheArmRunsRegistersNothing() =
-        onASeat { seat, channel, _ ->
+        onASeat { seat, channel, _, loop ->
             // The arm and the detach are queued in that order: the arm registers, the detach cancels.
-            val waiting = async { seat.awaitIncoming() }
+            val waiting = async(start = CoroutineStart.UNDISPATCHED) { seat.awaitIncoming() }
             seat.close()
             assertEquals(Readiness.Closed, withTimeout(5_000) { waiting.await() })
             channel.close()
-            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
-            while (channel.isRegistered && System.nanoTime() < deadline) Thread.onSpinWait()
+            seat.channelClosed()
+            loop.settle()
             assertTrue(!channel.isRegistered)
         }
+
+    /**
+     * The JDK drops a cancelled key at the next select and does not wake one in progress: a key a closing thread cancels
+     * as the loop's select begins to block stays registered, holding the descriptor, until something else wakes the loop.
+     * So the one who closed the channel says so, and the sleeping loop is woken to select.
+     */
+    @Test
+    fun aSeatToldItsChannelClosedWakesTheSleepingLoop() =
+        onASeat { seat, channel, _, loop ->
+            val waiting = async(start = CoroutineStart.UNDISPATCHED) { seat.awaitIncoming() }
+            loop.settle()
+            while (!loop.port.asleep) Thread.onSpinWait()
+            val wakesBefore = loop.wakes
+            seat.channelClosed()
+            assertEquals(1, loop.wakes - wakesBefore, "the sleeping loop was woken to sweep the closed channel's key")
+            seat.close()
+            channel.close()
+            waiting.await()
+        }
+
+    /** A close from any thread, the channel closed right after it: the key is gone every time, not most. */
+    @Test
+    fun aCloseRacingTheChannelsCloseNeverLeavesTheKey() {
+        val loop = ChannelLoop("seat-close-race").also { it.start() }
+        repeat(CLOSE_RACES) {
+                val channel = NioChannel.open().bind(InetSocketAddress("127.0.0.1", 0)).also { it.configureBlocking(false) }
+                val seat = ReadinessSeat(channel, loop) { error("the loop stopped: ${it.cause}") }
+                runBlocking(Dispatchers.Default) {
+                    val waiting = async(start = CoroutineStart.UNDISPATCHED) { seat.awaitIncoming() }
+                    seat.close()
+                    channel.close()
+                    seat.channelClosed()
+                    assertEquals(Readiness.Closed, withTimeout(5_000) { waiting.await() })
+                    loop.settle()
+                    assertTrue(!channel.isRegistered, "race $it: the loop still holds the closed channel's key")
+                }
+            }
+    }
 
     @Test
     fun aListenersIncomingWaitEndsWhenAConnectionIsQueued() {
@@ -155,8 +195,8 @@ class ReadinessSeatTests {
         val failed = CompletableFuture<LoopStopped>()
         val seat = ReadinessSeat(channel, loop) { failed.complete(it) }
         runBlocking(Dispatchers.Default) {
-            val waiting = async { seat.awaitIncoming() }
-            while (!channel.isRegistered) Thread.onSpinWait()
+            val waiting = async(start = CoroutineStart.UNDISPATCHED) { seat.awaitIncoming() }
+            loop.settle()
             val boom = IllegalStateException("forced")
             loop.submit(
                 object : LoopTask() {
@@ -171,18 +211,44 @@ class ReadinessSeatTests {
         channel.close()
     }
 
-    private fun onASeat(block: suspend kotlinx.coroutines.CoroutineScope.(ReadinessSeat, NioChannel, NioChannel) -> Unit) {
+    /**
+     * Returns once the loop has run every task queued before this call and then selected: a second call, once the first
+     * returned, is a pass whose select began after the first pass's select ended.
+     */
+    private fun ChannelLoop.settle() {
+        repeat(2) {
+            val ran = CompletableFuture<Unit>()
+            submit(
+                object : LoopTask() {
+                    override fun run(loop: ChannelLoop) {
+                        ran.complete(Unit)
+                    }
+
+                    override fun gone(end: LoopStopped) {
+                        ran.complete(Unit)
+                    }
+                },
+            )
+            ran.get(5, TimeUnit.SECONDS)
+        }
+    }
+
+    private fun onASeat(block: suspend kotlinx.coroutines.CoroutineScope.(ReadinessSeat, NioChannel, NioChannel, ChannelLoop) -> Unit) {
         val loop = ChannelLoop("seat-test").also { it.start() }
         val channel = NioChannel.open().bind(InetSocketAddress("127.0.0.1", 0)).also { it.configureBlocking(false) }
         val peer = NioChannel.open().bind(InetSocketAddress("127.0.0.1", 0))
         val seat = ReadinessSeat(channel, loop) { error("the loop stopped: ${it.cause}") }
         try {
-            runBlocking(Dispatchers.Default) { block(seat, channel, peer) }
+            runBlocking(Dispatchers.Default) { block(seat, channel, peer, loop) }
         } finally {
             // A test that closed the seat closed the channel after it; the seat is closed once, as the channel does.
             if (channel.isOpen) seat.close()
             channel.close()
             peer.close()
         }
+    }
+
+    private companion object {
+        const val CLOSE_RACES = 300
     }
 }
