@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.http.HttpWatch
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
@@ -706,7 +707,7 @@ internal fun h3StreamOf(
     stream: QuicIncomingStream,
     buffers: BufferFactory,
     config: TransportConfig,
-    watch: H3Watch = H3Watch.Off,
+    watch: HttpWatch = HttpWatch.Off,
 ): H3Stream =
     when (stream) {
         is QuicStream -> H3Stream.both(stream, buffers, config, watch)

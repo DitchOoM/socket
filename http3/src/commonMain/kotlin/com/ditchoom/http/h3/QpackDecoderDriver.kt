@@ -1,5 +1,7 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.http.tell
+import com.ditchoom.http.HttpWatch
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.freeIfNeeded
@@ -27,7 +29,7 @@ internal class QpackDecoderDriver(
     private val decoder: QpackDecoder,
     private val decoderStream: QpackDecoderStream,
     // Told of each section that has to wait for the peer's insertions.
-    private val watch: H3Watch = H3Watch.Off,
+    private val watch: HttpWatch = HttpWatch.Off,
     // Suspends until the connection ends and returns that failure, to end a section's wait with it.
     private val connectionEnded: suspend () -> Throwable = { awaitCancellation() },
 ) {

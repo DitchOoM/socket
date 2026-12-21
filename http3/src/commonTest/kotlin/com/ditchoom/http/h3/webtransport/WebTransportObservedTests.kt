@@ -2,10 +2,11 @@
 
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.http.HttpWatch
 import com.ditchoom.http.h3.ConnectStreamPeer
 import com.ditchoom.http.h3.FakeQuicConnection
 import com.ditchoom.http.h3.FakeStream
-import com.ditchoom.http.h3.H3Watch
+import com.ditchoom.http.h3.HttpWatch
 import com.ditchoom.http.h3.QuicLink
 import com.ditchoom.http.h3.StreamDirection
 import com.ditchoom.http.h3.StreamNotOpened
@@ -108,7 +109,7 @@ class WebTransportObservedTests {
             val rig = serverRig(config = TransportConfig.Default)
             val session = open(rig.admitted(0), Runs { })
             session.end.await()
-            assertEquals(H3Watch.Off, rig.sessions.link.watch)
+            assertEquals(HttpWatch.Off, rig.sessions.link.watch)
             rig.end()
         }
 }

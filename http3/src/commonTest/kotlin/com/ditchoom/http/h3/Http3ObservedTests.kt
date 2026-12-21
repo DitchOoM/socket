@@ -2,6 +2,7 @@
 
 package com.ditchoom.http.h3
 
+import com.ditchoom.http.HttpWatch
 import com.ditchoom.buffer.bytes
 import com.ditchoom.http.Authority
 import com.ditchoom.http.Method
@@ -34,18 +35,18 @@ class Http3ObservedTests {
     private val queryValue = "needle-in-the-query"
     private val headerValue = "pencil-in-the-header"
 
-    private fun watched(told: ToldFacts) = H3Watch.of(told.config)
+    private fun watched(told: ToldFacts) = h3Watch(told.config)
 
     private fun streamOn(
         id: Long,
-        watch: H3Watch,
+        watch: HttpWatch,
         peer: com.ditchoom.http.h3.OwnedStream = StalledStream(prefix = listOf(1, 2)),
     ) = H3Stream.both(FakeStream(id, peer), FixtureBuffers, TransportConfig.Default, watch)
 
     @Test
     fun withNoObserverTheConnectionBuildsNoWatch() {
-        assertSame(H3Watch.Off, H3Watch.of(TransportConfig.Default))
-        assertSame(H3Watch.Off, QuicLink(FakeQuicConnection(), TransportConfig.Default).watch)
+        assertSame(HttpWatch.Off, h3Watch(TransportConfig.Default))
+        assertSame(HttpWatch.Off, QuicLink(FakeQuicConnection(), TransportConfig.Default).watch)
     }
 
     @Test
@@ -143,7 +144,7 @@ class Http3ObservedTests {
         recordedTest {
             val told = ToldFacts()
             val everything = ToldFacts(everything = true)
-            val watch = H3Watch.of(everything.config)
+            val watch = h3Watch(everything.config)
             watch.requestStarted(H3Role.Client, streamOn(0, watch), sectionOf(requestFields()))
             val text = everything.next<RequestStarted>().toString()
             assertTrue(queryValue in text && headerValue in text, text)
