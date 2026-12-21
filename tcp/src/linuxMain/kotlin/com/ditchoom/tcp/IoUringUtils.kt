@@ -24,23 +24,20 @@ import platform.posix.EACCES
 import platform.posix.EADDRINUSE
 import platform.posix.EADDRNOTAVAIL
 import platform.posix.EAFNOSUPPORT
-import platform.posix.EALREADY
-import platform.posix.EDESTADDRREQ
-import platform.posix.EFAULT
-import platform.posix.EINPROGRESS
-import platform.posix.EISCONN
-import platform.posix.ENOTSOCK
-import platform.posix.EPROTONOSUPPORT
-import platform.posix.EPROTOTYPE
 import platform.posix.EAGAIN
+import platform.posix.EALREADY
 import platform.posix.EBADF
 import platform.posix.ECANCELED
 import platform.posix.ECONNABORTED
 import platform.posix.ECONNREFUSED
 import platform.posix.ECONNRESET
+import platform.posix.EDESTADDRREQ
+import platform.posix.EFAULT
 import platform.posix.EHOSTDOWN
 import platform.posix.EHOSTUNREACH
+import platform.posix.EINPROGRESS
 import platform.posix.EINVAL
+import platform.posix.EISCONN
 import platform.posix.EMFILE
 import platform.posix.EMSGSIZE
 import platform.posix.ENETUNREACH
@@ -49,10 +46,13 @@ import platform.posix.ENOMEM
 import platform.posix.ENONET
 import platform.posix.ENOPROTOOPT
 import platform.posix.ENOTCONN
+import platform.posix.ENOTSOCK
 import platform.posix.EOPNOTSUPP
 import platform.posix.EPERM
 import platform.posix.EPIPE
 import platform.posix.EPROTO
+import platform.posix.EPROTONOSUPPORT
+import platform.posix.EPROTOTYPE
 import platform.posix.ESHUTDOWN
 import platform.posix.ETIME
 import platform.posix.ETIMEDOUT
@@ -182,7 +182,10 @@ private fun mapPlainErrno(
     val code = PlatformCode.Errno(errorCode)
     return when (errorCode) {
         // L2 (tcp.c:2745-2747,1158-1162 @ v6.18): TCP sets ECONNREFUSED only for SYN_SENT, so on any other call an op ran before the connect finished.
-        ECONNREFUSED -> connectFailure(context, { context.rejected(code, detail) }) { TransportException(TransportFailure.Connect.Refused(it, detail)) }
+        ECONNREFUSED ->
+            connectFailure(context, {
+                context.rejected(code, detail)
+            }) { TransportException(TransportFailure.Connect.Refused(it, detail)) }
         ECONNRESET, ECONNABORTED -> TransportException(TransportFailure.Closed.ConnectionReset(detail))
         // L24, L24b, L24c (tcp.c:2650-2652,2753-2758, stream.c:69-71, af_inet.c:916-918 @ v6.18): never connected, so the call itself was wrong.
         ENOTCONN ->
@@ -205,8 +208,14 @@ private fun mapPlainErrno(
         //   generic IoFault — to honour the read/write contract regardless of which errno the kernel happens to
         //   deliver. See LinuxConcurrentCloseTests + LinuxExceptionMappingTests.
         EBADF, ECANCELED -> TransportException(ClosedFault.Platform(detail))
-        ENETUNREACH -> connectFailure(context, { context.unmapped(code, detail) }) { TransportException(TransportFailure.Connect.NetworkUnreachable(it, detail)) }
-        EHOSTUNREACH -> connectFailure(context, { context.unmapped(code, detail) }) { TransportException(TransportFailure.Connect.HostUnreachable(it, detail)) }
+        ENETUNREACH ->
+            connectFailure(context, {
+                context.unmapped(code, detail)
+            }) { TransportException(TransportFailure.Connect.NetworkUnreachable(it, detail)) }
+        EHOSTUNREACH ->
+            connectFailure(context, {
+                context.unmapped(code, detail)
+            }) { TransportException(TransportFailure.Connect.HostUnreachable(it, detail)) }
         // L11, L12 (timeout.c:78,272,337,341, io_uring.c:2044-2049, net.c:427-428,793-794 @ v6.18): ETIME comes only from io_uring timeout ops and EAGAIN is
         // retried by io_uring itself on the flags the repo passes, so on a recv or send neither can be the kernel's answer: a call the library made wrongly.
         // At a connect (L13, net.c:1797-1803) no path was found for EAGAIN, so it stays raw.
@@ -254,7 +263,9 @@ private fun accessDenied(
     code: PlatformCode,
     detail: PlatformDetail,
 ): TransportException =
-    connectFailure(context, { context.unmapped(code, detail) }) { TransportException(TransportFailure.Connect.AccessDenied(it, access, detail)) }
+    connectFailure(context, {
+        context.unmapped(code, detail)
+    }) { TransportException(TransportFailure.Connect.AccessDenied(it, access, detail)) }
 
 /** `EMFILE` / `ENFILE` as the exhaustion it is, with the process's limit read now. */
 @OptIn(InternalSocketApi::class, ExperimentalForeignApi::class)

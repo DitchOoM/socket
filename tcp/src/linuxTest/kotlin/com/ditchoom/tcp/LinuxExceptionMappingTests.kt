@@ -18,33 +18,33 @@ import platform.posix.EACCES
 import platform.posix.EADDRINUSE
 import platform.posix.EADDRNOTAVAIL
 import platform.posix.EAFNOSUPPORT
-import platform.posix.EALREADY
-import platform.posix.EDESTADDRREQ
-import platform.posix.EFAULT
-import platform.posix.EINPROGRESS
-import platform.posix.EINTR
-import platform.posix.EISCONN
-import platform.posix.ENOTSOCK
-import platform.posix.EPROTONOSUPPORT
-import platform.posix.EPROTOTYPE
 import platform.posix.EAGAIN
+import platform.posix.EALREADY
 import platform.posix.EBADF
 import platform.posix.ECANCELED
 import platform.posix.ECONNABORTED
 import platform.posix.ECONNREFUSED
 import platform.posix.ECONNRESET
+import platform.posix.EDESTADDRREQ
+import platform.posix.EFAULT
 import platform.posix.EHOSTDOWN
 import platform.posix.EHOSTUNREACH
+import platform.posix.EINPROGRESS
+import platform.posix.EINTR
 import platform.posix.EINVAL
+import platform.posix.EISCONN
 import platform.posix.EMSGSIZE
 import platform.posix.ENETUNREACH
 import platform.posix.ENONET
 import platform.posix.ENOPROTOOPT
 import platform.posix.ENOTCONN
+import platform.posix.ENOTSOCK
 import platform.posix.EOPNOTSUPP
 import platform.posix.EPERM
 import platform.posix.EPIPE
 import platform.posix.EPROTO
+import platform.posix.EPROTONOSUPPORT
+import platform.posix.EPROTOTYPE
 import platform.posix.ESHUTDOWN
 import platform.posix.ETIME
 import platform.posix.ETIMEDOUT
@@ -261,7 +261,12 @@ class LinuxExceptionMappingTests {
         row("L20 listen", EADDRINUSE, "listen", binding) { assertIs<TransportFailure.Listen.AddressInUse>(it) }
         row("L21", EADDRNOTAVAIL, "bind", binding) { assertIs<TransportFailure.Listen.AddressNotLocal>(it) }
         // L22: EADDRINUSE at a connect has no producing path.
-        row("L22 note", EADDRINUSE, "connect", dialing) { assertEquals(PlatformCode.Errno(EADDRINUSE), assertIs<IoFault.Unmapped>(it).code) }
+        row(
+            "L22 note",
+            EADDRINUSE,
+            "connect",
+            dialing,
+        ) { assertEquals(PlatformCode.Errno(EADDRINUSE), assertIs<IoFault.Unmapped>(it).code) }
         // L30, L31, L32: ICMP errors that arrive in SYN_SENT.
         row("L30", ENOPROTOOPT, "connect", dialing) { assertIs<TransportFailure.Connect.Refused>(it) }
         row("L31", EOPNOTSUPP, "connect", dialing) { assertIs<TransportFailure.Connect.HostUnreachable>(it) }
@@ -276,7 +281,8 @@ class LinuxExceptionMappingTests {
             }
         }
         // L24, L24b, L24c: never connected.
-        listOf("recv" to SocketOperation.Read, "send" to SocketOperation.Write, "shutdown" to SocketOperation.Shutdown).forEach { (op, site) ->
+        val calls = listOf("recv" to SocketOperation.Read, "send" to SocketOperation.Write, "shutdown" to SocketOperation.Shutdown)
+        calls.forEach { (op, site) ->
             row("L24 $op", ENOTCONN, op, WhileDialing.Not(site)) { assertEquals(site, assertIs<IoFault.CallRejected>(it).operation) }
         }
         // L12, L11: never the kernel's answer on a recv or send.
@@ -286,7 +292,9 @@ class LinuxExceptionMappingTests {
         // L13, L25, L28, L33: no producing path found, kept raw at their site.
         row("L13", EAGAIN, "connect", dialing) { assertEquals(SocketOperation.Connect, assertIs<IoFault.Unmapped>(it).site) }
         row("L25", ESHUTDOWN, "accept", WhileDialing.Not(SocketOperation.Accept)) { assertIs<TransportFailure.Closed.BrokenPipe>(it) }
-        row("L28", EINTR, "recv", WhileDialing.Not(SocketOperation.Read)) { assertEquals(PlatformCode.Errno(EINTR), assertIs<IoFault.Unmapped>(it).code) }
+        row("L28", EINTR, "recv", WhileDialing.Not(SocketOperation.Read)) {
+            assertEquals(PlatformCode.Errno(EINTR), assertIs<IoFault.Unmapped>(it).code)
+        }
         row("L33", EPROTO, "connect", dialing) { assertEquals(PlatformCode.Errno(EPROTO), assertIs<IoFault.Unmapped>(it).code) }
         // L8 outside an established link: a soft error at an accept names nothing.
         row("L8 accept", ENETUNREACH, "accept", WhileDialing.Not(SocketOperation.Accept)) { assertIs<IoFault.Unmapped>(it) }
@@ -294,14 +302,15 @@ class LinuxExceptionMappingTests {
 
     @Test
     fun everyUnmappedAndCallRejectedIsNeverRetriedAsItIs() {
-        listOf(EAGAIN to "connect", EINTR to "recv", EPROTO to "connect", EINVAL to "setsockopt", ENOTCONN to "recv", 999 to "op").forEach { (errno, op) ->
+        val calls = listOf(EAGAIN to "connect", EINTR to "recv", EPROTO to "connect", EINVAL to "setsockopt", ENOTCONN to "recv", 999 to "op")
+        calls.forEach { (errno, op) ->
             val failure = failureOf(errno, op, notDialing(op))
             assertEquals(FailureFacts.Retry.NotAsIs, failure.retry, "errno $errno @ $op")
             assertTrue(failure.cause == FailureFacts.Cause.Unknown || failure.cause == FailureFacts.Cause.Defect, "errno $errno @ $op")
         }
     }
 
-    // ── throwFromResult wiring tests ──────────────────────────────────
+    // -- throwFromResult wiring tests --
     // These call the actual production entry point that connectWithIoUring,
     // handleReadError, and handleWriteError delegate to, proving the
     // wiring is correct end-to-end with real platform errno constants.
