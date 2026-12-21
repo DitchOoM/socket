@@ -10,7 +10,7 @@ import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.RequestEvents
-import com.ditchoom.http.ResponseContent
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
 import com.ditchoom.outcome.End
@@ -49,7 +49,7 @@ class H2ServerAllocationTest {
     private val pieceB = ConstantBody(buffer(ascii("\"thing\"}")))
 
     private val content =
-        object : ResponseContent {
+        object : MessageContent {
             var next = 0
 
             override fun writeTo(out: ContentOutlet) {

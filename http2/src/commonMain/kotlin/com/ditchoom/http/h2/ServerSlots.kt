@@ -8,7 +8,7 @@ import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.RequestEvents
-import com.ditchoom.http.ResponseContent
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
 import com.ditchoom.outcome.End
@@ -25,7 +25,7 @@ internal class ServerSlot : SendSide() {
     // The response, once the handler gave it: its head, its content, and whether it came; an interim head waiting to be written.
     var answered = Owed.No
     var head: ResponseHead = NoResponse.head
-    var content: ResponseContent = ResponseContent.None
+    var content: MessageContent = MessageContent.None
     var interim: ResponseHead = NoResponse.head
     var interimOwed = Owed.No
 
