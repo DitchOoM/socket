@@ -1176,6 +1176,41 @@ class Http3ConnectionTests {
         }
 
     @Test
+    fun pushPromiseWhenTheClientNeverSentMaxPushId_abortsConnectionWithIdError() =
+        recordedTest {
+            coroutineScope {
+                // RFC 9114 §7.2.5: a PUSH_PROMISE whose push id exceeds the maximum the client granted is a connection error of
+                // type H3_ID_ERROR; this client never sends MAX_PUSH_ID (§7.2.7), so it has granted none and any push id exceeds it.
+                val promise =
+                    Http3Frame.PushPromise(
+                        0,
+                        encodedFieldSection(
+                            listOf(
+                                QpackHeaderField(":method", "GET"),
+                                QpackHeaderField(":scheme", "https"),
+                                QpackHeaderField(":authority", "h.test"),
+                                QpackHeaderField(":path", "/pushed"),
+                            ),
+                        ),
+                    )
+                val response = RecordingByteStream(listOf(dataChunk(frameBytes(promise) + okResponseBytes()), Outcome.failed(End.PeerFinished)))
+                val scope =
+                    FakeQuicConnection(
+                        ClientStreams().outgoing(),
+                        incoming = listOf(peerControlStream(clientSettings())),
+                        bidi = ArrayDeque(listOf(FakeStream(0, response))),
+                    )
+
+                val connection = bootstrapClient(this, scope, TransportConfig.Default.leaked())
+                runCatching {
+                    connection.request(Http3Request(method = Method.Get, authority = Authority("h.test"), path = RequestTarget("/"))).close()
+                }
+                val error = withTimeout(5.seconds) { connection.awaitConnectionError() }
+                assertEquals(Http3ErrorCode.ID_ERROR, error.errorCode, "PUSH_PROMISE without MAX_PUSH_ID ⇒ H3_ID_ERROR (§7.2.5)")
+            }
+        }
+
+    @Test
     fun peerSettings_firstControlFrameNotSettings_throws() =
         recordedTest {
             coroutineScope {
