@@ -144,9 +144,6 @@ class H3EarlyAnswerRig : EarlyAnswerRig {
                 request.send.gateAfterValues = if (script.at == AnswerAt.WhileAWriteWaits) 2 else pieces.size
                 request.send.writeGate = room
             }
-            if (script.after == AfterAnswer.StopsReading) {
-                request.send.refuseWith = Gone.PeerStopped(QuicAppErrorCode(Http3ErrorCode.NO_ERROR))
-            }
             val upload =
                 async {
                     http3.request(Method.Post, Authority("h.test"), RequestTarget("/up")) {
@@ -170,7 +167,11 @@ class H3EarlyAnswerRig : EarlyAnswerRig {
             val last = H3Wire.data(script.answer.substring(first))
             wire.push(last)
             wire.finish()
-            if (stops) room.complete(Unit)
+            if (stops) {
+                // STOP_SENDING(H3_NO_ERROR) with the answer: the write that was waiting is refused when it gets room.
+                request.send.refuseWith = Gone.PeerStopped(QuicAppErrorCode(Http3ErrorCode.NO_ERROR))
+                room.complete(Unit)
+            }
             val response = upload.await()
             val body =
                 response.body
