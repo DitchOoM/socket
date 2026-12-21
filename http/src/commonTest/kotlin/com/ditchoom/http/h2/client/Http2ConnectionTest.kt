@@ -4,9 +4,9 @@ package com.ditchoom.http.h2.client
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText

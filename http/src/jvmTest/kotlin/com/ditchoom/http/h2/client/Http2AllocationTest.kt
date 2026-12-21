@@ -119,7 +119,12 @@ class Http2AllocationTest {
             repeat(WARM_UP) {
                 frames.position(0)
                 rig.peer.feed(frames)
-                repeat(CHUNKS) { body.read(atLeast = 1) { retain() }.fold({ it.close(); kept++ }, { fail("no bytes: $it") }) }
+                repeat(CHUNKS) {
+                    body.read(atLeast = 1) { retain() }.fold({
+                        it.close()
+                        kept++
+                    }, { fail("no bytes: $it") })
+                }
                 rig.peer.discard()
             }
             var best = Long.MAX_VALUE
@@ -128,7 +133,12 @@ class Http2AllocationTest {
                 repeat(ROUNDS) {
                     frames.position(0)
                     rig.peer.feed(frames)
-                    repeat(CHUNKS) { body.read(atLeast = 1) { retain() }.fold({ it.close(); kept++ }, { fail("no bytes: $it") }) }
+                    repeat(CHUNKS) {
+                        body.read(atLeast = 1) { retain() }.fold({
+                            it.close()
+                            kept++
+                        }, { fail("no bytes: $it") })
+                    }
                     rig.peer.discard()
                 }
                 best = minOf(best, AllocationWindows.allocatedBytes() - before)
