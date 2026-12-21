@@ -1,5 +1,7 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.outcome.End
+import com.ditchoom.http.h3.server.Responded
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.Utf8
@@ -175,7 +177,7 @@ class Http3CutBodyVirtualTest {
             val client = pair.client.connection.public()
             val bug = IllegalStateException("the upload source failed")
             val serverSaw = CompletableDeferred<BodyEnd>()
-            val responseRefusal = CompletableDeferred<Throwable?>()
+            val responseRefusal = CompletableDeferred<Responded>()
             val handlerStarted = CompletableDeferred<Unit>()
             val cutNow = CompletableDeferred<Unit>()
             val serving =
@@ -198,9 +200,9 @@ class Http3CutBodyVirtualTest {
                                 BodyEnd.Failed(t)
                             }
                         serverSaw.complete(result)
-                        val refused = runCatching { response.send(Status(200)) }
-                        responseRefusal.complete(refused.exceptionOrNull())
-                        refused.getOrElse { response.reset(Http3ErrorCode.INTERNAL_ERROR) }
+                        val answered = response.send(Status(200))
+                        responseRefusal.complete(answered)
+                        answered
                     }
                 }
             var callerGot: Throwable? = null
@@ -239,7 +241,8 @@ class Http3CutBodyVirtualTest {
                 val reset = assertIs<Http3Violation.StreamResetByPeer>(stream.violation)
                 assertEquals(Http3ErrorCode.INTERNAL_ERROR, reset.resetCode, "the server's typed end of the request")
                 pair.runUntil(within = 30.seconds) { responseRefusal.isCompleted }
-                val refused = assertIs<Http3TransportException>(responseRefusal.await(), "the response is not wanted")
+                val notSent = assertIs<Responded.NotSent>(responseRefusal.await(), "the response is not wanted")
+                val refused = assertIs<Http3TransportException>(assertIs<End.Threw>(notSent.why).cause)
                 assertIs<Http3TransportFailure.Gone.PeerStopped>(refused.failure, "the client's STOP_SENDING for the response")
                 assertSame(bug, callerGot, "the caller gets its own exception")
                 pair.runUntil(within = 30.seconds) { second != null }

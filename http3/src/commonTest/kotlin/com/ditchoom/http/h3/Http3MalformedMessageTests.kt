@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.http.Status
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.ReadBuffer
@@ -644,7 +645,7 @@ class Http3MalformedMessageTests {
                         Outcome.Failed(e)
                     }
                 // The handler saw the message; whatever it concluded, the server owns the stream's fate.
-                response.reset(Http3ErrorCode.NO_ERROR)
+                response.send(Status.Ok)
             }).serve()
             assertFalse(
                 connection.closeErrorCode.isCompleted && row.violation?.isStreamError() == true,

@@ -95,7 +95,7 @@ class Http3ServerResponseSendTests {
             val response = response(stream)
 
             response.send(Status(204))
-            response.finish()
+            response.close()
 
             assertEquals(1, stream.sends.size, "sending calls for a response without a body: ${stream.sends}")
             assertIs<Sent.BytesAndFin>(stream.sends.single())
@@ -111,7 +111,7 @@ class Http3ServerResponseSendTests {
             body.resetForRead()
 
             response.send(Status(200), Fields.Empty, body)
-            response.finish()
+            response.close()
 
             assertEquals(2, stream.sends.size, "sending calls for a response with a body: ${stream.sends}")
             assertIs<Sent.Bytes>(stream.sends[0])
