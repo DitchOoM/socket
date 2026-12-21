@@ -126,6 +126,7 @@ internal fun H2Server.admit(
     slot.id = stream
     slot.send = Send.Head
     slot.receive = Receive.Body
+    slot.tunnel = if (view.kind == RequestKind.Plain) Owed.No else Owed.Yes
     slot.reset = Owed.No
     slot.events = NoRequestEvents
     slot.contentEnded = Owed.No

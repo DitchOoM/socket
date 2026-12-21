@@ -71,6 +71,22 @@ internal class ServerTest {
     }
 
     @Test
+    fun aTunnelWhoseResponseEndedFirstStaysOpenForTheRequestInsteadOfBeingResetWithNoError() {
+        val rig = ServerRig(settings = H2ServerSettings.Default.withExtendedConnect(ExtendedConnectUse.On), respond = Respond.With("done"))
+        val block = method("CONNECT") + bytes(0x86, 0x84) + literal(":protocol", "websocket") + bytes(0x01, 1) + ascii("h")
+        rig.feed(headers(1, END_HEADERS, block))
+        val first = rig.frames()
+        assertEquals(listOf("1:200"), heads(rig, first))
+        // RFC 9113 section 8.5: each direction of a tunnel ends alone; section 8.1's RST_STREAM(NO_ERROR) is for a request that is not a tunnel.
+        assertEquals(-1L, rig.resetCode(first, 1), "the request of a tunnel is not stopped when the response ended")
+        rig.feed(data(1, "late"))
+        assertTrue(rig.log.none { it.startsWith("ended") }, "the exchange is over only when both directions are: ${rig.log}")
+        rig.feed(data(1, "", END_STREAM))
+        assertTrue(rig.log.contains("ended 1 WeFinished"), rig.log.toString())
+        assertEquals("late", rig.bodies[1].toString())
+    }
+
+    @Test
     fun aRequestPastTheConcurrencyLimitIsRefusedAndTheOthersCarryOn() {
         val rig = ServerRig(settings = H2ServerSettings.Default.withMaxConcurrentStreams(1))
         rig.feed(post(1) + post(3) + data(1, "x", END_STREAM))
