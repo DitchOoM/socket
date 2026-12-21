@@ -291,7 +291,14 @@ internal class OnSetupLane private constructor() : SetupLaneProof() {
             if (bound.isInfinite()) return task.join()
             coroutineScope {
                 // Started now, not dispatched later, so the wait is armed before the caller first suspends.
-                val timer = launch(start = CoroutineStart.UNDISPATCHED) { clocks.monotonic.sleepUntil(Nanos(clocks.monotonic.now().raw + bound.inWholeNanoseconds)) }
+                val timer =
+                    launch(start = CoroutineStart.UNDISPATCHED) {
+                        clocks.monotonic.sleepUntil(
+                            Nanos(
+                                clocks.monotonic.now().raw + bound.inWholeNanoseconds,
+                            ),
+                        )
+                    }
                 select<Unit> {
                     task.onJoin { }
                     timer.onJoin { }

@@ -57,10 +57,16 @@ class CoreServerSlowHostHerdTests {
                             async(Dispatchers.Default) {
                                 try {
                                     val client =
-                                        connectCore(server.port, loops = loops, timeout = BOUND, clocks = setup.clocks, routeSource = { route ->
-                                            setup.spend()
-                                            route.routeSourceAddress()
-                                        })
+                                        connectCore(
+                                            server.port,
+                                            loops = loops,
+                                            timeout = BOUND,
+                                            clocks = setup.clocks,
+                                            routeSource = { route ->
+                                                setup.spend()
+                                                route.routeSourceAddress()
+                                            },
+                                        )
                                     client.connection.close(QuicError.NoError)
                                     Connected
                                 } catch (ended: QuicCloseException) {
