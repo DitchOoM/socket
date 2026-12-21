@@ -25,6 +25,7 @@ import com.ditchoom.sansio.RecordingLabel
 import com.ditchoom.sansio.RecordsRealBytes
 import com.ditchoom.sansio.ReplayFact
 import com.ditchoom.sansio.Replayable
+import com.ditchoom.sansio.RunsWhere
 import com.ditchoom.sansio.Secrets
 import com.ditchoom.sansio.WhenFull
 import com.ditchoom.sansio.Where
@@ -65,8 +66,9 @@ suspend fun recordApp(
     config: TransportConfig = TransportConfig.Default,
     files: AppFiles = AppFiles.Disk,
     memory: BufferFactory = BufferFactory.managed(),
+    where: RunsWhere = RunsWhere.Detected,
     body: suspend AppRecording.() -> Unit,
-): AppRecorded = recordOn(Reach.Os, path, peers.toList(), secrets, config, files, memory, body)
+): AppRecorded = recordOn(Reach.Os, path, peers.toList(), secrets, config, files, memory, where, body)
 
 /**
  * [recordApp] against a simulated network: the app's sockets are [net]'s (a canned server a test bound on it), and the clocks are its virtual
@@ -79,8 +81,9 @@ suspend fun TestScope.recordAppOn(
     secrets: Secrets = Secrets.None,
     files: AppFiles = AppFiles.Disk,
     memory: BufferFactory = BufferFactory.managed(),
+    where: RunsWhere = RunsWhere.Detected,
     body: suspend AppRecording.() -> Unit,
-): AppRecorded = recordOn(Reach.Through(net), path, peers.toList(), secrets, net.config(), files, memory, body)
+): AppRecorded = recordOn(Reach.Through(net), path, peers.toList(), secrets, net.config(), files, memory, where, body)
 
 private suspend fun recordOn(
     reach: Reach,
@@ -90,12 +93,13 @@ private suspend fun recordOn(
     config: TransportConfig,
     files: AppFiles,
     memory: BufferFactory,
+    where: RunsWhere,
     body: suspend AppRecording.() -> Unit,
 ): AppRecorded {
     val recorder = Recorder<FromStart>(16.MiB, WhenFull.Stop)
     try {
         // A recording of real bytes is refused on CI: asked before the app runs, by encoding what is recorded so far (nothing).
-        recorder.recording().encode(memory, Connections.None, Began.Unknown, RealBytesOnCi.Refuse).freeNativeMemory()
+        recorder.recording().encode(memory, Connections.None, Began.Unknown, RealBytesOnCi.Refuse, where).freeNativeMemory()
     } catch (refused: RealBytesRefusedOnCi) {
         recorder.release()
         return AppRecorded.RefusedOnCi
@@ -117,7 +121,7 @@ private suspend fun recordOn(
             }
             dialed = app.dials()
         }
-        return AppScrub(path, peers, secrets, files, memory).run(recorder.recording(), began, dialed)
+        return AppScrub(path, peers, secrets, files, memory, where).run(recorder.recording(), began, dialed)
     } finally {
         recorder.release()
     }
@@ -130,6 +134,7 @@ private class AppScrub(
     private val secrets: Secrets,
     private val files: AppFiles,
     private val memory: BufferFactory,
+    private val where: RunsWhere,
 ) {
     suspend fun run(
         recording: Recording<out Replayable>,
@@ -204,10 +209,10 @@ private class AppScrub(
         raw: ReadBack.Replayable,
         why: HeldBack,
     ): AppRecorded {
-        val where = files.rawDirectory + "/" + path.substringAfterLast('/')
-        val bytes = raw.encode(memory, RealBytesOnCi.Refuse)
+        val rawPath = files.rawDirectory + "/" + path.substringAfterLast('/')
+        val bytes = raw.encode(memory, RealBytesOnCi.Refuse, where)
         try {
-            return AppRecorded.Held(why, if (files.write(where, bytes)) RawFile.At(where) else RawFile.NotKept)
+            return AppRecorded.Held(why, if (files.write(rawPath, bytes)) RawFile.At(rawPath) else RawFile.NotKept)
         } finally {
             bytes.freeNativeMemory()
         }

@@ -1432,12 +1432,12 @@ public final class com/ditchoom/sansio/RecordingFile {
 }
 
 public final class com/ditchoom/sansio/RecordingFileKt {
-	public static final fun encode-FQsx8Lk (Lcom/ditchoom/sansio/ReadBack$Replayable;Lcom/ditchoom/buffer/BufferFactory;I)Lcom/ditchoom/buffer/PlatformBuffer;
-	public static synthetic fun encode-FQsx8Lk$default (Lcom/ditchoom/sansio/ReadBack$Replayable;Lcom/ditchoom/buffer/BufferFactory;IILjava/lang/Object;)Lcom/ditchoom/buffer/PlatformBuffer;
-	public static final fun encode-lLJp260 (Lcom/ditchoom/sansio/Recording;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/sansio/Connections;Lcom/ditchoom/sansio/Began;I)Lcom/ditchoom/buffer/PlatformBuffer;
-	public static synthetic fun encode-lLJp260$default (Lcom/ditchoom/sansio/Recording;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/sansio/Connections;Lcom/ditchoom/sansio/Began;IILjava/lang/Object;)Lcom/ditchoom/buffer/PlatformBuffer;
-	public static final fun encode-sT-d-bo (Lcom/ditchoom/sansio/Recording;Lcom/ditchoom/buffer/BufferFactory;Ljava/lang/String;I)Lcom/ditchoom/buffer/PlatformBuffer;
-	public static synthetic fun encode-sT-d-bo$default (Lcom/ditchoom/sansio/Recording;Lcom/ditchoom/buffer/BufferFactory;Ljava/lang/String;IILjava/lang/Object;)Lcom/ditchoom/buffer/PlatformBuffer;
+	public static final fun encode-RRPmP1U (Lcom/ditchoom/sansio/Recording;Lcom/ditchoom/buffer/BufferFactory;Ljava/lang/String;ILcom/ditchoom/sansio/RunsWhere;)Lcom/ditchoom/buffer/PlatformBuffer;
+	public static synthetic fun encode-RRPmP1U$default (Lcom/ditchoom/sansio/Recording;Lcom/ditchoom/buffer/BufferFactory;Ljava/lang/String;ILcom/ditchoom/sansio/RunsWhere;ILjava/lang/Object;)Lcom/ditchoom/buffer/PlatformBuffer;
+	public static final fun encode-fgQph40 (Lcom/ditchoom/sansio/ReadBack$Replayable;Lcom/ditchoom/buffer/BufferFactory;ILcom/ditchoom/sansio/RunsWhere;)Lcom/ditchoom/buffer/PlatformBuffer;
+	public static synthetic fun encode-fgQph40$default (Lcom/ditchoom/sansio/ReadBack$Replayable;Lcom/ditchoom/buffer/BufferFactory;ILcom/ditchoom/sansio/RunsWhere;ILjava/lang/Object;)Lcom/ditchoom/buffer/PlatformBuffer;
+	public static final fun encode-hg_pzyI (Lcom/ditchoom/sansio/Recording;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/sansio/Connections;Lcom/ditchoom/sansio/Began;ILcom/ditchoom/sansio/RunsWhere;)Lcom/ditchoom/buffer/PlatformBuffer;
+	public static synthetic fun encode-hg_pzyI$default (Lcom/ditchoom/sansio/Recording;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/sansio/Connections;Lcom/ditchoom/sansio/Began;ILcom/ditchoom/sansio/RunsWhere;ILjava/lang/Object;)Lcom/ditchoom/buffer/PlatformBuffer;
 	public static final fun encodeFacts (Lcom/ditchoom/sansio/Recording;Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/buffer/PlatformBuffer;
 }
 
@@ -1586,6 +1586,24 @@ public final class com/ditchoom/sansio/RungName {
 
 public final class com/ditchoom/sansio/RungName$Companion {
 	public final fun getSingle-cap_Ctk ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/sansio/RunsWhere {
+}
+
+public final class com/ditchoom/sansio/RunsWhere$Ci : com/ditchoom/sansio/RunsWhere {
+	public static final field INSTANCE Lcom/ditchoom/sansio/RunsWhere$Ci;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/RunsWhere$Detected : com/ditchoom/sansio/RunsWhere {
+	public static final field INSTANCE Lcom/ditchoom/sansio/RunsWhere$Detected;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/RunsWhere$Local : com/ditchoom/sansio/RunsWhere {
+	public static final field INSTANCE Lcom/ditchoom/sansio/RunsWhere$Local;
+	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface class com/ditchoom/sansio/ScopeEnd {

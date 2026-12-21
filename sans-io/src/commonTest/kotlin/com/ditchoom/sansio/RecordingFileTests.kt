@@ -285,11 +285,9 @@ class RecordingFileTests {
     @Test
     fun realBytesAreNotWrittenOnCiUnlessAskedByName() {
         scenario()
-        if (runsOnCi()) {
-            assertFailsWith<RealBytesRefusedOnCi> { recorder.recording().encode(memory, "echo/1") }
-        } else {
-            recorder.recording().encode(memory, "echo/1").freeNativeMemory()
-        }
+        assertFailsWith<RealBytesRefusedOnCi> { recorder.recording().encode(memory, "echo/1", where = RunsWhere.Ci) }
+        recorder.recording().encode(memory, "echo/1", where = RunsWhere.Local).freeNativeMemory()
+        recorder.recording().encode(memory, "echo/1", RealBytesOnCi.Allow, RunsWhere.Ci).freeNativeMemory()
         recorder.recording().encode(memory, "echo/1", RealBytesOnCi.Allow).freeNativeMemory()
         assertTrue(ciValueMeansCi("true") && ciValueMeansCi("1") && ciValueMeansCi("yes"))
         assertFalse(ciValueMeansCi("") || ciValueMeansCi("false") || ciValueMeansCi("0"))
