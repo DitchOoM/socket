@@ -614,6 +614,8 @@ final value class com.ditchoom.outcome/LossKind { // com.ditchoom.outcome/LossKi
     final fun toString(): kotlin/String // com.ditchoom.outcome/LossKind.toString|toString(){}[0]
 
     final object Companion { // com.ditchoom.outcome/LossKind.Companion|null[0]
+        final val DestroyedByOs // com.ditchoom.outcome/LossKind.Companion.DestroyedByOs|{}DestroyedByOs[0]
+            final fun <get-DestroyedByOs>(): com.ditchoom.outcome/LossKind // com.ditchoom.outcome/LossKind.Companion.DestroyedByOs.<get-DestroyedByOs>|<get-DestroyedByOs>(){}[0]
         final val EndUnconfirmed // com.ditchoom.outcome/LossKind.Companion.EndUnconfirmed|{}EndUnconfirmed[0]
             final fun <get-EndUnconfirmed>(): com.ditchoom.outcome/LossKind // com.ditchoom.outcome/LossKind.Companion.EndUnconfirmed.<get-EndUnconfirmed>|<get-EndUnconfirmed>(){}[0]
         final val HandshakeUnanswered // com.ditchoom.outcome/LossKind.Companion.HandshakeUnanswered|{}HandshakeUnanswered[0]
@@ -628,6 +630,8 @@ final value class com.ditchoom.outcome/LossKind { // com.ditchoom.outcome/LossKi
             final fun <get-NetworkGone>(): com.ditchoom.outcome/LossKind // com.ditchoom.outcome/LossKind.Companion.NetworkGone.<get-NetworkGone>|<get-NetworkGone>(){}[0]
         final val Other // com.ditchoom.outcome/LossKind.Companion.Other|{}Other[0]
             final fun <get-Other>(): com.ditchoom.outcome/LossKind // com.ditchoom.outcome/LossKind.Companion.Other.<get-Other>|<get-Other>(){}[0]
+        final val PeerUnanswered // com.ditchoom.outcome/LossKind.Companion.PeerUnanswered|{}PeerUnanswered[0]
+            final fun <get-PeerUnanswered>(): com.ditchoom.outcome/LossKind // com.ditchoom.outcome/LossKind.Companion.PeerUnanswered.<get-PeerUnanswered>|<get-PeerUnanswered>(){}[0]
         final val StatelessReset // com.ditchoom.outcome/LossKind.Companion.StatelessReset|{}StatelessReset[0]
             final fun <get-StatelessReset>(): com.ditchoom.outcome/LossKind // com.ditchoom.outcome/LossKind.Companion.StatelessReset.<get-StatelessReset>|<get-StatelessReset>(){}[0]
     }

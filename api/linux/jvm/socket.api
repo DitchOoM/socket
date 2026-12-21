@@ -1070,7 +1070,11 @@ public final class com/ditchoom/transport/NameResolution$Via : com/ditchoom/tran
 
 public final class com/ditchoom/transport/NetworkAccess : java/lang/Enum {
 	public static final field CellularData Lcom/ditchoom/transport/NetworkAccess;
+	public static final field InterfaceRestricted Lcom/ditchoom/transport/NetworkAccess;
 	public static final field LocalNetwork Lcom/ditchoom/transport/NetworkAccess;
+	public static final field RemotePolicy Lcom/ditchoom/transport/NetworkAccess;
+	public static final field RoutePolicy Lcom/ditchoom/transport/NetworkAccess;
+	public static final field SystemPolicy Lcom/ditchoom/transport/NetworkAccess;
 	public static final field WifiData Lcom/ditchoom/transport/NetworkAccess;
 	public final fun getDescription ()Ljava/lang/String;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
@@ -2315,14 +2319,13 @@ public final class com/ditchoom/transport/TransportFailure$Closed$EndUnconfirmed
 }
 
 public final class com/ditchoom/transport/TransportFailure$Closed$LinkLost : com/ditchoom/transport/TransportFailure$Closed {
-	public synthetic fun <init> (ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-0OPBoro ()I
-	public final fun copy-CiyOTC4 (I)Lcom/ditchoom/transport/TransportFailure$Closed$LinkLost;
-	public static synthetic fun copy-CiyOTC4$default (Lcom/ditchoom/transport/TransportFailure$Closed$LinkLost;IILjava/lang/Object;)Lcom/ditchoom/transport/TransportFailure$Closed$LinkLost;
+	public synthetic fun <init> (ILcom/ditchoom/transport/PlatformDetail;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (ILcom/ditchoom/transport/PlatformDetail;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getCause ()Lcom/ditchoom/outcome/FailureFacts$Cause;
 	public fun getDescription ()Ljava/lang/String;
 	public final fun getKind-0OPBoro ()I
+	public final fun getPlatform ()Lcom/ditchoom/transport/PlatformDetail;
 	public fun getRetry ()Lcom/ditchoom/outcome/FailureFacts$Retry;
 	public fun getState ()Lcom/ditchoom/outcome/FailureFacts$State;
 	public fun hashCode ()I
