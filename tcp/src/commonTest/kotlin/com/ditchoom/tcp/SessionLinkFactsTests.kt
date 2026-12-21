@@ -2,7 +2,7 @@
 
 package com.ditchoom.tcp
 
-import com.ditchoom.testkit.net.connectTcp
+import com.ditchoom.testkit.net.transport
 import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.bytes
@@ -75,8 +75,6 @@ import kotlin.time.Duration.Companion.seconds
 
 /** A session over `TcpConnection.transport(...)` is a link its observer is told about, as a dialled connection is. */
 class SessionLinkFactsTests {
-    private fun tcp() = networkCapabilities().transports.contains(TransportKind.TCP)
-
     /** A protocol that says nothing and reads what comes. */
     private class Quiet : Machine {
         override fun onBytes(
@@ -117,7 +115,7 @@ class SessionLinkFactsTests {
                     val serving = launch { server.serve { readEach { } } }
                     val config = TransportConfig.Default.observe(AllLayers.Info, Observer { events.trySend(it) })
                     val session = Session(quiet, Limits.Default, Reconnect.Never)
-                    launch { session.runOn(TcpConnection.transport(Dial(LOOPBACK, server.port), config)) }
+                    launch { session.runOn(net.transport(Dial(LOOPBACK, server.port), config)) }
                     val told = ArrayList<Observed>()
                     withTimeout(5.seconds) {
                         while (told.none { it is Connected }) told += events.receive()

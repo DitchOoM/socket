@@ -13,7 +13,7 @@ import kotlinx.coroutines.launch
  * The name a test's server answers to on a [FakeNetwork]: the fake routes by the binding machine's name, not by an address, so the
  * tests that dialed the loopback address dial this instead.
  */
-internal const val FAKE_SERVER = "server.test"
+internal const val FAKE_SERVER = LOOPBACK_V4
 
 /**
  * [TcpListener.Companion.bindLoopback] on this network, as the machine [FAKE_SERVER]: [port] 0 is a port the network gives. The bind

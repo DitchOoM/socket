@@ -2,9 +2,6 @@
 
 package com.ditchoom.tcp
 
-import kotlinx.coroutines.test.runTest
-import com.ditchoom.testkit.net.connectTcp
-import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.Deadline
@@ -46,15 +43,15 @@ class TcpEndingsLedgerTests {
 
     @Test
     fun everyEndingOfATcpConnectionIsToldOnceForEachAccept() =
-        runTest {
-            val net = FakeNetwork(this)
+        runTestNoTimeSkipping {
+            if (!tcp()) return@runTestNoTimeSkipping
             for (ending in Ending.entries) ledger(ending, tls = false)
         }
 
     @Test
     fun everyEndingOfATlsConnectionIsToldOnceForEachAccept() =
-        runTest {
-            val net = FakeNetwork(this)
+        runTestNoTimeSkipping {
+            if (!tcp()) return@runTestNoTimeSkipping
             for (ending in Ending.entries) ledger(ending, tls = true)
         }
 
@@ -64,7 +61,7 @@ class TcpEndingsLedgerTests {
     ) {
         val events = ServerEvents()
         val config = TransportConfig.Default.leaked().observe(Tcp.Info, events.observer)
-        val bound = net.bindLoopback(0, config, tls = if (tls) testServerTls() else ServerTls.Plaintext)
+        val bound = TcpListener.bindLoopback(0, config, tls = if (tls) testServerTls() else ServerTls.Plaintext)
         val server =
             bound.fold({ it }, { why ->
                 // A platform that cannot terminate TLS on a server is skipped for TLS, as the other TLS server tests are.
@@ -95,7 +92,7 @@ class TcpEndingsLedgerTests {
             }
         try {
             val client = TransportConfig.Default.leaked().withConnectTimeout(10.seconds)
-            net.connectTcp(Dial(FAKE_SERVER, server.port), client, tls = if (tls) TlsConfig.Insecure else ClientTls.Plaintext) {
+            connectTcp(Dial("127.0.0.1", server.port), client, tls = if (tls) TlsConfig.Insecure else ClientTls.Plaintext) {
                 clients.holds()
                 withTimeout(10.seconds) { handling.await() }
                 if (ending == Ending.ServerStopsWhileHandlerWaits) serving.cancelAndJoin()
