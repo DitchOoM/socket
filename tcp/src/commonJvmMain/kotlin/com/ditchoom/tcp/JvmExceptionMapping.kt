@@ -5,9 +5,11 @@ import com.ditchoom.address.Host
 import com.ditchoom.io.DescriptorErrno
 import com.ditchoom.io.LocalStall
 import com.ditchoom.io.descriptorErrnoOf
+import com.ditchoom.outcome.LossKind
 import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoFault
+import com.ditchoom.transport.NetworkAccess
 import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TransportException
@@ -112,6 +114,32 @@ internal fun wrapJvmException(
         is java.io.IOException -> {
             val msg = ex.message?.lowercase() ?: ""
             when {
+                // L18 (fib_semantics.c:121-123, socket.c:1560,2098, tcp_ipv4.c:220 @ linux v6.18): EACCES arrives as a BindException (OpenJDK Net.c:151-155) and
+                // EPERM as a SocketException; the errno cannot tell a prohibit route, a security module or a cgroup program apart.
+                context is WhileDialing.To && (msg.contains("permission denied") || msg.contains("operation not permitted")) ->
+                    TransportException(
+                        TransportFailure.Connect.AccessDenied(context.dialed, NetworkAccess.SystemPolicy, PlatformDetail.of(ex.message)),
+                        ex,
+                    )
+                // L23b (fib_semantics.c:113-115,129-135 @ linux v6.18): EINVAL from a blackhole route; the argument checks cannot fire for our sockaddr.
+                context is WhileDialing.To && msg.contains("invalid argument") ->
+                    TransportException(
+                        TransportFailure.Connect.AccessDenied(context.dialed, NetworkAccess.RoutePolicy, PlatformDetail.of(ex.message)),
+                        ex,
+                    )
+                // L10 and L8 (tcp_timer.c:75-77,263-294 @ linux v6.18; xnu tcp_subr.c:1471-1474): the kernel's TCP gave up on a read or write,
+                // with ETIMEDOUT or the ICMP errno it kept. The JDK throws a plain IOException with strerror for every errno there (OpenJDK IOUtil.c:218-221).
+                context is WhileDialing.Not &&
+                    (
+                        msg.contains("connection timed out") ||
+                            msg.contains("no route to host") ||
+                            msg.contains("network is unreachable") ||
+                            msg.contains("host is down")
+                    ) ->
+                    TransportException(TransportFailure.Closed.LinkLost(LossKind.PeerUnanswered, PlatformDetail.of(ex.message)), ex)
+                // L26 (tcp_diag.c:642-653 @ linux v6.18; Android netd NetlinkHandler.cpp:124-155): the system destroyed the socket (ECONNABORTED).
+                context is WhileDialing.Not && msg.contains("software caused connection abort") ->
+                    TransportException(TransportFailure.Closed.LinkLost(LossKind.DestroyedByOs, PlatformDetail.of(ex.message)), ex)
                 msg.contains("broken pipe") ->
                     TransportException(TransportFailure.Closed.BrokenPipe(), ex)
                 // Windows words WSAECONNRESET (10054) as "An existing connection was forcibly closed by

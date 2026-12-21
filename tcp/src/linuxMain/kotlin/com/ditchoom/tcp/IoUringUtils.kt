@@ -7,29 +7,40 @@ import com.ditchoom.io.loop.uring.linux.linger
 import com.ditchoom.io.loop.uring.linux.sockaddr
 import com.ditchoom.io.loop.uring.linux.sockaddr_storage
 import com.ditchoom.io.loop.uring.linux.socklen_tVar
+import com.ditchoom.outcome.LossKind
 import com.ditchoom.tcp.linux.*
 import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoFault
+import com.ditchoom.transport.NetworkAccess
 import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import kotlinx.cinterop.*
 import platform.posix.AF_INET
 import platform.posix.AF_INET6
+import platform.posix.EACCES
 import platform.posix.EAGAIN
 import platform.posix.EBADF
 import platform.posix.ECANCELED
 import platform.posix.ECONNABORTED
 import platform.posix.ECONNREFUSED
 import platform.posix.ECONNRESET
+import platform.posix.EHOSTDOWN
 import platform.posix.EHOSTUNREACH
+import platform.posix.EINVAL
 import platform.posix.EMFILE
+import platform.posix.EMSGSIZE
 import platform.posix.ENETUNREACH
 import platform.posix.ENFILE
 import platform.posix.ENOMEM
+import platform.posix.ENONET
+import platform.posix.ENOPROTOOPT
 import platform.posix.ENOTCONN
+import platform.posix.EOPNOTSUPP
+import platform.posix.EPERM
 import platform.posix.EPIPE
+import platform.posix.EPROTO
 import platform.posix.ESHUTDOWN
 import platform.posix.ETIME
 import platform.posix.ETIMEDOUT
@@ -90,7 +101,34 @@ internal fun mapErrnoToException(
 ): TransportException {
     val errorMessage = strerror(errorCode)?.toKString() ?: "Unknown error"
     val message = "$operation failed: $errorMessage (errno=$errorCode)"
-    return when (errorCode) {
+    val established = endsAnEstablishedLink(context, operation)
+    val opening = isConnectCall(operation)
+    val detail = PlatformDetail.Text(message)
+    return when {
+        // L10 (tcp_timer.c:263-294,431,820-838 @ v6.18) and L8 (tcp_timer.c:75-77, tcp_ipv4.c:646-652,390): the kernel's timer gave up, with ETIMEDOUT
+        // or with the ICMP errno it kept as the soft error (platform-error-map-2026-12-20 section 11.1 finding 1: the same event).
+        established && errorCode in TIMER_GAVE_UP ->
+            TransportException(TransportFailure.Closed.LinkLost(LossKind.PeerUnanswered, detail))
+        // L26 (tcp_diag.c:642-653, tcp.c:5014-5060 @ v6.18; Android netd NetlinkHandler.cpp:124-155): SOCK_DESTROY, as netd does to a removed address's sockets.
+        established && errorCode == ECONNABORTED ->
+            TransportException(TransportFailure.Closed.LinkLost(LossKind.DestroyedByOs, detail))
+        // L18 (fib_semantics.c:121-123, ipv6/route.c:307-313,1086, ipv6/icmp.c:1113-1115,1129-1135, socket.c:1560,2098, tcp_ipv4.c:220 @ v6.18): EACCES is a
+        // prohibit route, an ICMPv6 admin-prohibited or a security module, and EPERM a cgroup BPF program or a security module; the errno cannot tell them apart.
+        opening && (errorCode == EACCES || errorCode == EPERM) -> accessDenied(context, NetworkAccess.SystemPolicy, detail)
+        // L23b (fib_semantics.c:113-115,129-135, fib_trie.c:1578-1581, ipv6/route.c:319-325,1084 @ v6.18): a blackhole route; our sockaddr cannot fail the argument checks.
+        operation == "connect" && errorCode == EINVAL -> accessDenied(context, NetworkAccess.RoutePolicy, detail)
+        else -> mapPlainErrno(errorCode, operation, message, context)
+    }
+}
+
+/** The errno table for everything the rows in [mapErrnoToException] do not claim. */
+private fun mapPlainErrno(
+    errorCode: Int,
+    operation: String,
+    message: String,
+    context: WhileDialing,
+): TransportException =
+    when (errorCode) {
         ECONNREFUSED ->
             connectFailure(
                 context,
@@ -141,7 +179,26 @@ internal fun mapErrnoToException(
         EMFILE, ENFILE -> descriptorsExhausted(errorCode, message, context)
         else -> TransportException(IoFault.Platform(PlatformDetail.Text(message)))
     }
-}
+
+/** Whether [operation] under [context] is a read or write on a link that was up, rather than a connect, a socket, a bind or an accept. */
+private fun endsAnEstablishedLink(
+    context: WhileDialing,
+    operation: String,
+): Boolean = context is WhileDialing.Not && !isConnectCall(operation) && operation != "accept"
+
+/** Whether [operation] is the call that opens the connection: a failure of it never reaches [TransportFailure.Closed]. */
+private fun isConnectCall(operation: String): Boolean = operation == "connect" || operation == "socket"
+
+/** The errnos the kernel's TCP timer ends an established link with: ETIMEDOUT, or the last soft error it kept instead. */
+private val TIMER_GAVE_UP =
+    setOf(ETIMEDOUT, ENETUNREACH, EHOSTUNREACH, EHOSTDOWN, ENONET, EPROTO, ENOPROTOOPT, EOPNOTSUPP, EMSGSIZE)
+
+/** A connect or socket call that the system's policy refused: [access] named, over the dialed address when there is one. */
+private fun accessDenied(
+    context: WhileDialing,
+    access: NetworkAccess,
+    detail: PlatformDetail,
+): TransportException = connectFailure(context, detail) { TransportException(TransportFailure.Connect.AccessDenied(it, access, detail)) }
 
 /** `EMFILE` / `ENFILE` as the exhaustion it is, with the process's limit read now. */
 @OptIn(InternalSocketApi::class, ExperimentalForeignApi::class)

@@ -2,14 +2,18 @@ package com.ditchoom.tcp
 
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
+import com.ditchoom.outcome.FailureFacts
+import com.ditchoom.outcome.LossKind
 import com.ditchoom.tcp.nwhelpers.SocketErrorTypeDns
 import com.ditchoom.tcp.nwhelpers.SocketErrorTypePosix
 import com.ditchoom.tcp.nwhelpers.SocketErrorTypeTls
 import com.ditchoom.transport.IoFault
+import com.ditchoom.transport.NetworkAccess
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import kotlinx.cinterop.ExperimentalForeignApi
+import platform.posix.EBADF
 import platform.posix.ECONNABORTED
 import platform.posix.ECONNREFUSED
 import platform.posix.ECONNRESET
@@ -21,6 +25,7 @@ import platform.posix.ENOTCONN
 import platform.posix.EPIPE
 import platform.posix.ETIMEDOUT
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
@@ -91,8 +96,9 @@ class AppleExceptionMappingTests {
     private fun posix(
         code: Int,
         context: WhileDialing = WhileDialing.Not,
+        interfaceUse: InterfaceUse = InterfaceUse.Unrestricted,
     ) = assertIs<TransportException>(
-        NWSocketWrapper.mapSocketException(SocketErrorTypePosix, "POSIX error $code: x", context, code),
+        NWSocketWrapper.mapSocketException(SocketErrorTypePosix, "POSIX error $code: x", context, code, interfaceUse),
     ).failure
 
     @Test
@@ -101,8 +107,40 @@ class AppleExceptionMappingTests {
     }
 
     @Test
-    fun posixError_timedOut_mapsToTimeoutPlatform() {
-        assertIs<TransportFailure.Timeout.Platform>(posix(ETIMEDOUT))
+    fun posixError_timedOut_atConnect_mapsToTimeoutPlatform() {
+        assertIs<TransportFailure.Timeout.Platform>(posix(ETIMEDOUT, dialing))
+    }
+
+    // Rows X4, X5, X6 and X12 below feed the row's Darwin errno to the mapper (pinned): the conditions need a dead peer, a restricted
+    // interface or a defunct socket, which a loopback test cannot make.
+
+    @Test
+    fun x4_timedOut_onAnEstablishedLink_isPeerUnanswered() {
+        assertEquals(LossKind.PeerUnanswered, assertIs<TransportFailure.Closed.LinkLost>(posix(ETIMEDOUT)).kind)
+    }
+
+    @Test
+    fun x5_theKeptIcmpErrnos_onAnEstablishedLink_arePeerUnanswered() {
+        listOf(EHOSTUNREACH, ENETUNREACH, EHOSTDOWN).forEach { code ->
+            assertEquals(LossKind.PeerUnanswered, assertIs<TransportFailure.Closed.LinkLost>(posix(code), "code $code").kind)
+        }
+    }
+
+    @Test
+    fun x6_ehostunreach_onARestrictedInterface_isInterfaceRestricted() {
+        val denied = assertIs<TransportFailure.Connect.AccessDenied>(posix(EHOSTUNREACH, dialing, InterfaceUse.Restricted))
+        assertEquals(NetworkAccess.InterfaceRestricted, denied.access)
+        assertEquals(FailureFacts.Cause.Local, denied.cause)
+    }
+
+    @Test
+    fun x6_ehostunreach_withNoRestrictionEvidence_isStillNoRoute() {
+        assertIs<TransportFailure.Connect.HostUnreachable>(posix(EHOSTUNREACH, dialing))
+    }
+
+    @Test
+    fun x12_ebadfFromADefunctSocket_isDestroyedByOs() {
+        assertEquals(LossKind.DestroyedByOs, assertIs<TransportFailure.Closed.LinkLost>(posix(EBADF)).kind)
     }
 
     @Test

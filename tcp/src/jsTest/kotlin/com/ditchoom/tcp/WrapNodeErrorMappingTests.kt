@@ -2,10 +2,13 @@ package com.ditchoom.tcp
 
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
+import com.ditchoom.outcome.LossKind
+import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
@@ -53,6 +56,37 @@ class WrapNodeErrorMappingTests {
         val result = wrapNodeError(nodeError("ETIMEDOUT", "connect ETIMEDOUT 10.0.0.1:443"), dialing)
         assertIs<TransportFailure.Timeout>(assertIs<TransportException>(result).failure)
         assertTrue(result.message.contains("timed out", ignoreCase = true))
+    }
+
+    // N5b, N6 and N22 feed the libuv code to the mapper (pinned): the conditions need a dead peer or a netd, which a loopback test cannot make.
+
+    @Test
+    fun n5b_etimedoutOnReadOrWrite_isPeerUnanswered() {
+        val result = wrapNodeError(nodeError("ETIMEDOUT", "read ETIMEDOUT"), WhileDialing.Not)
+        assertEquals(LossKind.PeerUnanswered, assertIs<TransportFailure.Closed.LinkLost>(assertIs<TransportException>(result).failure).kind)
+    }
+
+    @Test
+    fun n6_theKeptIcmpCodesOnReadOrWrite_arePeerUnanswered() {
+        listOf("ENETUNREACH", "EHOSTUNREACH", "EHOSTDOWN").forEach { code ->
+            val result = wrapNodeError(nodeError(code, "write $code"), WhileDialing.Not)
+            assertEquals(
+                LossKind.PeerUnanswered,
+                assertIs<TransportFailure.Closed.LinkLost>(assertIs<TransportException>(result).failure).kind,
+                code,
+            )
+        }
+    }
+
+    @Test
+    fun n22_econnabortedOnReadOrWrite_isDestroyedByOsExceptOnWindows() {
+        val result = wrapNodeError(nodeError("ECONNABORTED", "read ECONNABORTED"), WhileDialing.Not)
+        val failure = assertIs<TransportException>(result).failure
+        if (js("process.platform") == "win32") {
+            assertIs<IoFault.Platform>(failure)
+        } else {
+            assertEquals(LossKind.DestroyedByOs, assertIs<TransportFailure.Closed.LinkLost>(failure).kind)
+        }
     }
 
     // ==================== ECONNRESET ====================

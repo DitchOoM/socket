@@ -99,12 +99,21 @@ sealed interface TransportFailure : FailureFacts {
             override val retry: Retry get() = Retry.Transient
         }
 
-        /** The link was lost for [kind], a reason a link itself can give; what a test's `MemoryLink.lose` makes. */
-        @InternalSocketApi
-        data class LinkLost(
+        /**
+         * The link was lost for [kind] while nobody ended it: the operating system's TCP gave up on a silent peer
+         * ([LossKind.PeerUnanswered]), or the operating system destroyed the socket ([LossKind.DestroyedByOs], such as Android
+         * dropping the sockets of a removed address). Not the peer's reset: that is [ConnectionReset]. [platform] is the platform's
+         * own words, diagnostic only.
+         *
+         * Branch on [kind] to choose between "reconnect when the network changes" ([retry] is [Retry.OnNetworkChange]) and a peer
+         * that said something. `LossKind` is an open set: keep an `else`.
+         */
+        @Value
+        class LinkLost(
             val kind: LossKind,
+            val platform: PlatformDetail = PlatformDetail.None,
         ) : Closed {
-            override val description: String get() = "The link was lost: $kind"
+            override val description: String get() = "The link was lost: $kind" + platform.suffix()
             override val state: FailureFacts.State get() = TransportStates.endedSentNoAck
             override val cause: Cause get() = Cause.Network
             override val retry: Retry get() = Retry.OnNetworkChange
@@ -213,8 +222,11 @@ sealed interface TransportFailure : FailureFacts {
         }
 
         /**
-         * The user's settings withhold [access] from this app, so there is no path until they change it: Apple's Local Network
-         * privacy grant, or cellular or Wi-Fi data turned off for the app. Retrying cannot help; tell the user which switch to turn.
+         * Something withholds [access] from this app, so there is no path until it changes: the user's settings (Apple's Local Network
+         * privacy grant, cellular or Wi-Fi data turned off), or a policy ([NetworkAccess.SystemPolicy], [NetworkAccess.RoutePolicy],
+         * [NetworkAccess.InterfaceRestricted], or a firewall on the path, [NetworkAccess.RemotePolicy]). Retrying cannot help; say what
+         * to change. The [cause][FailureFacts.cause] follows [access]: [Cause.Network] when the remote network refused, else
+         * [Cause.Local].
          */
         @Value
         class AccessDenied(
@@ -224,7 +236,14 @@ sealed interface TransportFailure : FailureFacts {
         ) : Connect {
             override val description: String get() = "${access.description}: $dialed${platform.suffix()}"
             override val state: FailureFacts.State get() = TransportStates.neverOpened
-            override val cause: Cause get() = Cause.Local
+            override val cause: Cause
+                get() =
+                    when (access) {
+                        NetworkAccess.RemotePolicy -> Cause.Network
+                        NetworkAccess.LocalNetwork, NetworkAccess.CellularData, NetworkAccess.WifiData,
+                        NetworkAccess.SystemPolicy, NetworkAccess.RoutePolicy, NetworkAccess.InterfaceRestricted,
+                        -> Cause.Local
+                    }
             override val retry: Retry get() = Retry.NotAsIs
         }
 
@@ -541,6 +560,18 @@ enum class NetworkAccess(
 
     /** Wi-Fi for this app. */
     WifiData("Wi-Fi is turned off for this app"),
+
+    /** The network answered that the destination is administratively prohibited (an ICMP admin-prohibited: a firewall on the path). */
+    RemotePolicy("A firewall on the path refuses the destination"),
+
+    /** This host's own policy refuses the connection: a Linux security module (SELinux, AppArmor), a cgroup BPF program or a local firewall. */
+    SystemPolicy("This system's security policy refuses the connection"),
+
+    /** A route on this host refuses the destination: a `prohibit` or `blackhole` route. */
+    RoutePolicy("A route on this system prohibits the destination"),
+
+    /** The route leaves through an interface the system keeps this app off: Apple's cellular, expensive or constrained restriction. */
+    InterfaceRestricted("The system keeps this app off the interface that route uses"),
 }
 
 /** Why a [TlsIdentity] cannot be used. */

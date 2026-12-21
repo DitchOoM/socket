@@ -20,6 +20,7 @@ import com.ditchoom.io.chunk.OwnedChunks
 import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.WriteCounting
 import com.ditchoom.io.descriptorExhaustion
+import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.CloseWaits
 import com.ditchoom.tcp.internal.seat.goodbyeLimit
@@ -35,6 +36,7 @@ import com.ditchoom.transport.ChainVerdict
 import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoFault
+import com.ditchoom.transport.NetworkAccess
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.PlatformVerifyError
@@ -54,6 +56,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import platform.Network.nw_connection_t
+import platform.posix.EBADF
 import platform.posix.ECONNABORTED
 import platform.posix.ECONNREFUSED
 import platform.posix.ECONNRESET
@@ -517,6 +520,7 @@ internal open class NWSocketWrapper(
             errorString: String?,
             context: WhileDialing = WhileDialing.Not,
             errorCode: Int = 0,
+            interfaceUse: InterfaceUse = InterfaceUse.Unrestricted,
         ): TransportException {
             val message = errorString ?: "Socket error"
             // The code decides, never the words of the text: the shim writes "POSIX error %d: strerror", "DNS error %d" and
@@ -541,7 +545,7 @@ internal open class NWSocketWrapper(
                         else -> TransportException(TlsFault.Platform(PlatformDetail.Text(message)))
                     }
                 }
-                SocketErrorTypePosix -> mapPosixError(errorCode, message, context)
+                SocketErrorTypePosix -> mapPosixError(errorCode, message, context, interfaceUse)
                 else -> TransportException(IoFault.Platform(PlatformDetail.Text(message)))
             }
         }
@@ -549,6 +553,34 @@ internal open class NWSocketWrapper(
         /** A POSIX failure by its Darwin errno. A code with no row here is [IoFault.Platform]. */
         @OptIn(InternalSocketApi::class)
         private fun mapPosixError(
+            errorCode: Int,
+            message: String,
+            context: WhileDialing,
+            interfaceUse: InterfaceUse,
+        ): TransportException =
+            when {
+                // X6 (in_pcb.c:1671-1681,1814-1817, tcp_output.c:3542-3548 @ xnu-12377.121.6): the route's interface is one this socket may not use.
+                errorCode == EHOSTUNREACH && interfaceUse == InterfaceUse.Restricted && context is WhileDialing.To ->
+                    TransportException(
+                        TransportFailure.Connect.AccessDenied(
+                            context.dialed,
+                            NetworkAccess.InterfaceRestricted,
+                            PlatformDetail.Text(message),
+                        ),
+                    )
+                // X4 (tcp_timer.c:1119-1120,1451,1837, tcp_subr.c:1471-1474 @ xnu-12377.121.6): on an established link, the retransmit, persist or keep timer dropped it.
+                errorCode == ETIMEDOUT && context is WhileDialing.Not ->
+                    TransportException(TransportFailure.Closed.LinkLost(LossKind.PeerUnanswered, PlatformDetail.Text(message)))
+                // X5 (tcp_subr.c:2104-2115,1471 @ xnu-12377.121.6): the ICMP errno kept as the soft error when that timer dropped an established link.
+                (errorCode == ENETUNREACH || errorCode == EHOSTUNREACH || errorCode == EHOSTDOWN) && context is WhileDialing.Not ->
+                    TransportException(TransportFailure.Closed.LinkLost(LossKind.PeerUnanswered, PlatformDetail.Text(message)))
+                // X12 (uipc_socket.c:7504,7594-7597 @ xnu-12377.121.6): `sodefunct` leaves EBADF in `so_error`; its other codes (EPIPE, ENOTCONN) are not told from a close.
+                errorCode == EBADF && context is WhileDialing.Not ->
+                    TransportException(TransportFailure.Closed.LinkLost(LossKind.DestroyedByOs, PlatformDetail.Text(message)))
+                else -> mapPlainPosixError(errorCode, message, context)
+            }
+
+        private fun mapPlainPosixError(
             errorCode: Int,
             message: String,
             context: WhileDialing,

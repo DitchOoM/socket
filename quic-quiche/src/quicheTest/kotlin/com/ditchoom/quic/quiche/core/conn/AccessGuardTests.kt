@@ -161,6 +161,10 @@ class AccessGuardTests {
                 QuicAccessDenial.AppleSettings(NetworkAccess.LocalNetwork) to QuicAccessRemedy.AllowLocalNetworkInAppleSettings,
                 QuicAccessDenial.AppleSettings(NetworkAccess.CellularData) to QuicAccessRemedy.AllowCellularDataInAppleSettings,
                 QuicAccessDenial.AppleSettings(NetworkAccess.WifiData) to QuicAccessRemedy.AllowWifiDataInAppleSettings,
+                QuicAccessDenial.AppleSettings(NetworkAccess.RemotePolicy) to QuicAccessRemedy.ChangeNetworkPolicy,
+                QuicAccessDenial.AppleSettings(NetworkAccess.SystemPolicy) to QuicAccessRemedy.ChangeNetworkPolicy,
+                QuicAccessDenial.AppleSettings(NetworkAccess.RoutePolicy) to QuicAccessRemedy.ChangeNetworkPolicy,
+                QuicAccessDenial.AppleSettings(NetworkAccess.InterfaceRestricted) to QuicAccessRemedy.ChangeNetworkPolicy,
                 QuicAccessDenial.MacosNoRouteOnLink to QuicAccessRemedy.AllowLocalNetworkInMacosSettings,
             )
         for ((denial, remedy) in all) {

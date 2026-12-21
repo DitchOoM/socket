@@ -2,24 +2,38 @@ package com.ditchoom.tcp
 
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
+import com.ditchoom.outcome.FailureFacts
+import com.ditchoom.outcome.LossKind
 import com.ditchoom.tcp.linux.*
+import com.ditchoom.transport.IoFault
+import com.ditchoom.transport.NetworkAccess
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import kotlinx.cinterop.ExperimentalForeignApi
+import platform.posix.EACCES
 import platform.posix.EAGAIN
 import platform.posix.EBADF
 import platform.posix.ECANCELED
 import platform.posix.ECONNABORTED
 import platform.posix.ECONNREFUSED
 import platform.posix.ECONNRESET
+import platform.posix.EHOSTDOWN
 import platform.posix.EHOSTUNREACH
+import platform.posix.EINVAL
+import platform.posix.EMSGSIZE
 import platform.posix.ENETUNREACH
+import platform.posix.ENONET
+import platform.posix.ENOPROTOOPT
 import platform.posix.ENOTCONN
+import platform.posix.EOPNOTSUPP
+import platform.posix.EPERM
 import platform.posix.EPIPE
+import platform.posix.EPROTO
 import platform.posix.ESHUTDOWN
 import platform.posix.ETIME
 import platform.posix.ETIMEDOUT
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
@@ -46,9 +60,77 @@ class LinuxExceptionMappingTests {
     }
 
     @Test
-    fun econnaborted_producesConnectionReset() {
-        val ex = mapErrnoToException(ECONNABORTED, "recv")
+    fun econnaborted_atConnectIsStillAReset() {
+        val ex = mapErrnoToException(ECONNABORTED, "connect", dialing)
         assertIs<TransportFailure.Closed.ConnectionReset>(assertIs<TransportException>(ex).failure)
+    }
+
+    private fun failureOf(
+        errno: Int,
+        operation: String,
+        context: WhileDialing = WhileDialing.Not,
+    ) = assertIs<TransportException>(mapErrnoToException(errno, operation, context)).failure
+
+    // Each row below is the row's errno fed to the mapper (pinned): the conditions need a dead peer, a netd, or root, which a loopback test cannot make.
+
+    @Test
+    fun l26_econnaborted_onReadOrSend_isDestroyedByOs() {
+        listOf("recv", "send").forEach { op ->
+            assertEquals(LossKind.DestroyedByOs, assertIs<TransportFailure.Closed.LinkLost>(failureOf(ECONNABORTED, op)).kind, op)
+        }
+    }
+
+    @Test
+    fun l10_etimedout_onReadOrSend_isPeerUnanswered() {
+        listOf("recv", "send", "read").forEach { op ->
+            assertEquals(LossKind.PeerUnanswered, assertIs<TransportFailure.Closed.LinkLost>(failureOf(ETIMEDOUT, op)).kind, op)
+        }
+    }
+
+    @Test
+    fun l9_etimedout_atConnect_staysATimeout() {
+        assertIs<TransportFailure.Timeout.Platform>(failureOf(ETIMEDOUT, "connect", dialing))
+    }
+
+    @Test
+    fun l8_theKernelsSoftErrors_onReadOrSend_arePeerUnanswered() {
+        listOf(ENETUNREACH, EHOSTUNREACH, EHOSTDOWN, ENONET, EPROTO, ENOPROTOOPT, EOPNOTSUPP, EMSGSIZE).forEach { errno ->
+            val lost = assertIs<TransportFailure.Closed.LinkLost>(failureOf(errno, "recv"), "errno $errno")
+            assertEquals(LossKind.PeerUnanswered, lost.kind, "errno $errno")
+        }
+    }
+
+    @Test
+    fun l8_theSameErrnosAtConnectKeepTheirConnectLeaves() {
+        assertIs<TransportFailure.Connect.NetworkUnreachable>(failureOf(ENETUNREACH, "connect", dialing))
+        assertIs<TransportFailure.Connect.HostUnreachable>(failureOf(EHOSTUNREACH, "connect", dialing))
+    }
+
+    @Test
+    fun l18_eacces_andEperm_atConnect_areTheSystemsPolicy() {
+        listOf(EACCES, EPERM).forEach { errno ->
+            val denied = assertIs<TransportFailure.Connect.AccessDenied>(failureOf(errno, "connect", dialing), "errno $errno")
+            assertEquals(NetworkAccess.SystemPolicy, denied.access)
+            assertEquals(FailureFacts.Cause.Local, denied.cause)
+        }
+    }
+
+    @Test
+    fun l18_eperm_atSocket_isTheSystemsPolicy() {
+        val denied = assertIs<TransportFailure.Connect.AccessDenied>(failureOf(EPERM, "socket", dialing))
+        assertEquals(NetworkAccess.SystemPolicy, denied.access)
+    }
+
+    @Test
+    fun l23b_einval_atConnect_isARoutePolicy() {
+        val denied = assertIs<TransportFailure.Connect.AccessDenied>(failureOf(EINVAL, "connect", dialing))
+        assertEquals(NetworkAccess.RoutePolicy, denied.access)
+    }
+
+    @Test
+    fun einval_elsewhere_isNotARoutePolicy() {
+        assertIs<IoFault.Platform>(failureOf(EINVAL, "setsockopt"))
+        assertIs<IoFault.Platform>(failureOf(EINVAL, "connect"))
     }
 
     @Test
@@ -99,9 +181,9 @@ class LinuxExceptionMappingTests {
     }
 
     @Test
-    fun etimedout_producesSocketTimeoutException() {
-        // The kernel's: TCP gave up on the peer. Our own deadlines never arrive as an errno (RingCompletion.DeadlineExpired).
-        val ex = mapErrnoToException(ETIMEDOUT, "read")
+    fun etimedout_atConnect_producesTimeoutPlatform() {
+        // The kernel's: the SYNs went unanswered. Our own deadlines never arrive as an errno (RingCompletion.DeadlineExpired).
+        val ex = mapErrnoToException(ETIMEDOUT, "connect", dialing)
         assertIs<TransportFailure.Timeout.Platform>(assertIs<TransportException>(ex).failure)
     }
 
@@ -212,6 +294,6 @@ class LinuxExceptionMappingTests {
             } catch (e: TransportException) {
                 e
             }
-        assertIs<TransportFailure.Timeout>(assertIs<TransportException>(ex).failure)
+        assertIs<TransportFailure.Closed.LinkLost>(assertIs<TransportException>(ex).failure)
     }
 }

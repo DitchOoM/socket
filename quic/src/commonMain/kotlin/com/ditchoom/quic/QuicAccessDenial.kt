@@ -58,6 +58,10 @@ sealed interface QuicAccessDenial {
                     NetworkAccess.LocalNetwork -> QuicAccessRemedy.AllowLocalNetworkInAppleSettings
                     NetworkAccess.CellularData -> QuicAccessRemedy.AllowCellularDataInAppleSettings
                     NetworkAccess.WifiData -> QuicAccessRemedy.AllowWifiDataInAppleSettings
+                    // Policies are not one of the user's Settings switches: a firewall, a route, a security module, or an interface the system restricts.
+                    NetworkAccess.RemotePolicy, NetworkAccess.SystemPolicy, NetworkAccess.RoutePolicy,
+                    NetworkAccess.InterfaceRestricted,
+                    -> QuicAccessRemedy.ChangeNetworkPolicy
                 }
     }
 
@@ -92,6 +96,9 @@ enum class QuicAccessRemedy {
      * and the app that launched it still running.
      */
     AllowLocalNetworkInMacosSettings,
+
+    /** A policy refuses the path, not a Settings switch: change the firewall, the route, the security policy or the interface restriction. */
+    ChangeNetworkPolicy,
 }
 
 /** The remedy as a close message names it. */
@@ -106,4 +113,6 @@ internal fun QuicAccessRemedy.summary(): String =
         QuicAccessRemedy.AllowWifiDataInAppleSettings -> "turn on Wi-Fi data for this app in Settings"
         QuicAccessRemedy.AllowLocalNetworkInMacosSettings ->
             "allow the app, or the java binary that runs it, in System Settings > Privacy & Security > Local Network"
+        QuicAccessRemedy.ChangeNetworkPolicy ->
+            "change the firewall, route, security policy or interface restriction that refuses the path"
     }
