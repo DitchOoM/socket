@@ -6,7 +6,6 @@
 
 package com.ditchoom.io.pipe
 
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOf
@@ -14,6 +13,7 @@ import com.ditchoom.buffer.pool.handleOf
 import com.ditchoom.buffer.pool.releaseSegmentsRun
 import com.ditchoom.buffer.pool.segmentsRunTotal
 import com.ditchoom.buffer.pool.segmentsRunWindow
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.outcome.DeadlinePassed

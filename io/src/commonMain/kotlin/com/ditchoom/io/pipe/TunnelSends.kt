@@ -2,7 +2,6 @@
 
 package com.ditchoom.io.pipe
 
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
@@ -11,6 +10,7 @@ import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.pool.ChainedWriteBuffer
 import com.ditchoom.io.ChunkedSends
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.chunk.NotNow
 import kotlin.coroutines.CoroutineContext

@@ -7,8 +7,6 @@
 
 package com.ditchoom.http.tunnel
 
-import com.ditchoom.io.pipe.StreamEnder
-import com.ditchoom.io.pipe.TunnelPipe
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOf
@@ -29,6 +27,8 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.ResettableSendStream
 import com.ditchoom.io.StreamCode
+import com.ditchoom.io.pipe.StreamEnder
+import com.ditchoom.io.pipe.TunnelPipe
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
