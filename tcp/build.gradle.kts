@@ -751,6 +751,30 @@ afterEvaluate {
 }
 tasks.named("check") { dependsOn("jvmAllocationC1Test") }
 
+// The JDK's selector boxes every ready descriptor past Integer's cache (above 127) into a 16 B Integer, which no code of ours can
+// remove. The other allocation tasks widen that cache (-XX:AutoBoxCacheMax, root build.gradle.kts) so a gate measures our code and not
+// how many descriptors its JVM holds; this one leaves the JVM's cache as a server runs it and pins the 16 B (a wait's and a write
+// ready's box, SeatAllocationTest's high-descriptor tests): the cost a server with over 127 open descriptors pays on every event.
+tasks.register<Test>("jvmAllocationNarrowCacheTest") {
+    description = "Pins the JDK selector's 16 B Integer box on a descriptor past Integer's cache, with the cache at its default"
+    group = "verification"
+    dependsOn("compileTestKotlinJvm")
+}
+
+afterEvaluate {
+    val jvmTestTask = tasks.named<Test>("jvmTest").get()
+    tasks.named<Test>("jvmAllocationNarrowCacheTest") {
+        testClassesDirs = jvmTestTask.testClassesDirs
+        classpath = jvmTestTask.classpath
+        filter {
+            val seat = "com.ditchoom.tcp.internal.seat.SeatAllocationTest"
+            includeTestsMatching("$seat.aReadThatWaitsOnAHighDescriptorCostsTheLoopOnlyTheJdkSelectorsBoxes")
+            includeTestsMatching("$seat.aWriteParkedOnAHighDescriptorCostsTheLoopOnlyTheJdkSelectorsBoxes")
+        }
+    }
+}
+tasks.named("check") { dependsOn("jvmAllocationNarrowCacheTest") }
+
 // Test helpers that commonTest and androidInstrumentedTest both need: the instrumented tests share commonTest's
 // source-set tree (root build.gradle.kts), so one srcDir on commonTest reaches both. Kept one internal copy, unpublished.
 val acceptedSocketScopeDir = layout.projectDirectory.dir("src/acceptedSocketScope/kotlin")
