@@ -211,9 +211,17 @@ internal class NetSocket private constructor(
     constructor(config: TransportConfig, net: FakeNetwork) : this(config, net, Wire())
 
     /** Where this end tells a failed test's replay, set by the recording network when the test is kept; empty (nothing told) otherwise. */
-    private val recording = AtomicReference<ClientRecording?>(null)
+    private val recording = AtomicReference<Recorded>(Recorded.Off)
 
-    override fun recordInto(recording: ClientRecording) = this.recording.store(recording)
+    private sealed interface Recorded {
+        object Off : Recorded
+
+        class On(
+            val into: ClientRecording,
+        ) : Recorded
+    }
+
+    override fun recordInto(recording: ClientRecording) = this.recording.store(Recorded.On(recording))
 
     var local: Int = 0
     var remote: Int = 0
@@ -252,17 +260,17 @@ internal class NetSocket private constructor(
     internal fun resetAfterDelivery() = wire.leg.load()?.reset()
 
     override suspend fun open(to: DialTo) {
-        val recorded = recording.load()
-        if (recorded == null) {
-            net.dial(this, currentHost(), to, config)
-        } else {
-            recorded.open(this, to) { net.dial(this, currentHost(), to, config) }
+        when (val recorded = recording.load()) {
+            Recorded.Off -> net.dial(this, currentHost(), to, config)
+            is Recorded.On -> recorded.into.open(this, to) { net.dial(this, currentHost(), to, config) }
         }
     }
 
     override suspend fun closeWrite(): Outcome<Unit> {
-        val recorded = recording.load()
-        return if (recorded == null) halfClose() else recorded.closeWrite { halfClose() }
+        return when (val recorded = recording.load()) {
+            Recorded.Off -> halfClose()
+            is Recorded.On -> recorded.into.closeWrite { halfClose() }
+        }
     }
 
     private suspend fun halfClose(): Outcome<Unit> = super<FakeTcpConnection>.closeWrite().also { wire.leg.load()?.close() }
