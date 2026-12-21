@@ -5,6 +5,8 @@ import com.ditchoom.address.Dialed
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.IoFault
+import com.ditchoom.transport.PlatformCode
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
@@ -68,8 +70,9 @@ class JvmExceptionMessageMappingTests {
             "Das Netzwerk ist nicht erreichbar: connect",
         )) {
             val failure = assertIs<TransportException>(wrapJvmException(IOException(text), WhileDialing.Not(SocketOperation.Read), host = JvmHost.Windows)).failure
-            assertIs<IoFault.Unmapped>(failure, text)
-            assertEquals(text, failure.description)
+            val unmapped = assertIs<IoFault.Unmapped>(failure, text)
+            assertEquals(PlatformDetail.Text(text), unmapped.platform)
+            assertEquals(PlatformCode.Jdk("java.io.IOException"), unmapped.code)
         }
         // A type still names the error.
         assertIs<TransportFailure.Connect.HostUnreachable>(
@@ -193,7 +196,7 @@ class JvmExceptionMessageMappingTests {
 
     @Test
     fun aTranslatedConnectTimeoutIsATimeout() {
-        assertIs<TransportFailure.Timeout.Platform>(
+        assertIs<TransportFailure.Connect.OsTimedOut>(
             mapped(java.net.ConnectException("Zeitüberschreitung der Verbindung (connect failed)"), dialing),
         )
     }

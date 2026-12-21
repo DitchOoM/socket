@@ -68,7 +68,7 @@ class WrapJvmExceptionTests {
     fun connectException_timedOut_mapsToSocketTimeoutException() {
         val original = ConnectException("Connection timed out")
         val result = english(original, WhileDialing.To(Dialed.Target(Dial("10.0.0.1", 443))))
-        val timeout = assertIs<TransportFailure.Timeout.Platform>(result.failure)
+        val timeout = assertIs<TransportFailure.Connect.OsTimedOut>(result.failure)
         assertTrue(timeout.description.contains("10.0.0.1:443"), timeout.description)
         assertSame(original, result.cause)
     }
@@ -258,10 +258,12 @@ class WrapJvmExceptionTests {
     // ==================== SocketTimeoutException (java.net) ====================
 
     @Test
-    fun javaSocketTimeoutException_mapsToSocketTimeoutException() {
+    fun javaSocketTimeoutException_isUnmapped_becauseOnlyAdaptorsThrowIt() {
+        // J14: the arm is deleted. Only the java.net adaptors throw it (never a SocketChannel), so there is no row to read a timeout from.
         val original = java.net.SocketTimeoutException("Read timed out")
         val result = english(original)
-        assertIs<TransportFailure.Timeout>(assertIs<TransportException>(result).failure)
+        val unmapped = assertIs<IoFault.Unmapped>(assertIs<TransportException>(result).failure)
+        assertEquals(PlatformCode.Jdk("java.net.SocketTimeoutException"), unmapped.code)
         assertSame(original, result.cause)
     }
 

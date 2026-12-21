@@ -70,7 +70,7 @@ abstract class SeatGathersCloseModel {
         Writev { sources, count ->
             if (closed) {
                 throw com.ditchoom.tcp
-                    .wrapJvmException(IOException("closed"), WhileDialing.Not(SocketOperation.Read))
+                    .wrapJvmException(IOException("closed"), com.ditchoom.tcp.WhileDialing.Not(SocketOperation.Read))
             }
             var left = if (calls.getAndIncrement() % 2 == 0) Long.MAX_VALUE else 1L
             var taken = 0L
