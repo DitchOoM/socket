@@ -25,6 +25,14 @@ on:
       - '**.md'
   workflow_dispatch:
 
+# Least privilege. The repository default for GITHUB_TOKEN is read/write, so a workflow with no
+# `permissions:` hands every job (and every unpinned action and Gradle plugin it runs) a write token on
+# same-repo pull requests and branch pushes. These jobs read the repository and download artifacts of
+# runs in this repository (`actions: read`); nothing here pushes, tags, comments or publishes.
+permissions:
+  contents: read
+  actions: read
+
 # One run per branch, the newest commit winning, except on an integrate/* pull request: there every commit
 # keeps a group of its own, so a fix pushed while the previous commit's run is still going leaves that run
 # to finish. Its result is still evidence about the commit it ran on. The group names the branch (head_ref
@@ -91,12 +99,22 @@ jobs:
 
   build-linux:
     needs: version
+    # actions: write only for the pr-build-cache action's delete of this PR's superseded cache entries
+    # (a read-only token only warns); everything else in the called workflow needs read.
+    permissions:
+      contents: read
+      actions: write
     uses: ./.github/workflows/build-linux.yaml
     with:
       version: ${{ needs.version.outputs.version }}
 
   build-apple:
     needs: version
+    # actions: write only for the pr-build-cache action's delete of this PR's superseded cache entries
+    # (a read-only token only warns); everything else in the called workflow needs read.
+    permissions:
+      contents: read
+      actions: write
     uses: ./.github/workflows/build-apple.yaml
     with:
       version: ${{ needs.version.outputs.version }}

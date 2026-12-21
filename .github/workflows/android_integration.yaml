@@ -37,6 +37,14 @@ on:
 env:
   QUIC_TEST_TIME_SCALE: "3"
 
+# Least privilege. The repository default for GITHUB_TOKEN is read/write, so a workflow with no
+# `permissions:` hands every job (and every unpinned action and Gradle plugin it runs) a write token on
+# same-repo pull requests and branch pushes. These jobs read the repository and download artifacts of
+# runs in this repository (`actions: read`); nothing here pushes, tags, comments or publishes.
+permissions:
+  contents: read
+  actions: read
+
 jobs:
   # Every Gradle call below, including those in scripts/android-emulator-tests.sh, takes this run's
   # one version through the job env; build.gradle.kts fails a CI build that was not handed one.
