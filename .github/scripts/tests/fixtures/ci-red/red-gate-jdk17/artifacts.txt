@@ -1,0 +1,6 @@
+test-reports-linux 1000 false
+test-reports-linux-quiche-jvm-3 1000 false
+interop-logs-our-server-quiche-loss 1000 false
+interop-results-our-server-quiche-loss 1000 false
+jfr-ring-linux-quiche-jvm-jdk17-jni 1000 false
+leakkit-linux-quiche-jvm-3 1000 false

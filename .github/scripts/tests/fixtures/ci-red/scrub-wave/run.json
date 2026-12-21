@@ -1,0 +1,47 @@
+{
+ "name": "Build and Test",
+ "workflowName": "Build and Test",
+ "conclusion": "failure",
+ "jobs": [
+  {
+   "databaseId": 1201,
+   "name": "build-linux / Lincheck quiche (rest)",
+   "conclusion": "failure",
+   "url": "https://github.com/DitchOoM/socket/actions/runs/1/job/1201",
+   "steps": [
+    {
+     "name": "Run the Lincheck model checks",
+     "conclusion": "failure"
+    }
+   ]
+  },
+  {
+   "databaseId": 1202,
+   "name": "build-linux / Linux / JVM / JS / Android",
+   "conclusion": "failure",
+   "url": "https://github.com/DitchOoM/socket/actions/runs/1/job/1202",
+   "steps": [
+    {
+     "name": "Run checks and tests",
+     "conclusion": "failure"
+    },
+    {
+     "name": "Evidence gap check (a failed test must leave a bundle)",
+     "conclusion": "failure"
+    }
+   ]
+  },
+  {
+   "databaseId": 1203,
+   "name": "build-apple / Integration Tests (macOS ARM64)",
+   "conclusion": "failure",
+   "url": "https://github.com/DitchOoM/socket/actions/runs/1/job/1203",
+   "steps": [
+    {
+     "name": "Run macosArm64 tests (all modules)",
+     "conclusion": "failure"
+    }
+   ]
+  }
+ ]
+}

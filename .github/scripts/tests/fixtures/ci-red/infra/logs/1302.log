@@ -1,0 +1,5 @@
+2026-12-21T03:10:01.0000000Z > Task :quic-quiche:compileKotlinJvm FAILED
+2026-12-21T03:10:02.0000000Z * What went wrong:
+2026-12-21T03:10:02.0000001Z Execution failed for task ':quic-quiche:compileKotlinJvm'.
+2026-12-21T03:10:02.0000002Z > Compilation error. See log for more details
+2026-12-21T03:10:02.1000000Z BUILD FAILED in 1m 2s

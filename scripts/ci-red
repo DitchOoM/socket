@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# CI red: from a failed GitHub Actions run id to its failed tests, their flight bundles and replay files, and the command that
+# reruns each on the matching lane. Dev tooling only; see .github/scripts/ci-red.py for what it prints and where it caches.
+#   scripts/ci-red <run-id> [--job TEXT] [--no-download]     scripts/ci-red --coverage
+set -euo pipefail
+exec python3 -I "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/.github/scripts/ci-red.py" "$@"

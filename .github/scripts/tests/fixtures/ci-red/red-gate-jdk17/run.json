@@ -1,0 +1,43 @@
+{
+ "name": "Build and Test",
+ "workflowName": "Build and Test",
+ "conclusion": "failure",
+ "jobs": [
+  {
+   "databaseId": 1101,
+   "name": "build-linux / Linux / JVM / JS / Android",
+   "conclusion": "failure",
+   "url": "https://github.com/DitchOoM/socket/actions/runs/1/job/1101",
+   "steps": [
+    {
+     "name": "Run checks and tests",
+     "conclusion": "failure"
+    }
+   ]
+  },
+  {
+   "databaseId": 1102,
+   "name": "build-linux / QUIC quiche JVM (JDK 17 / JNI)",
+   "conclusion": "failure",
+   "url": "https://github.com/DitchOoM/socket/actions/runs/1/job/1102",
+   "steps": [
+    {
+     "name": "Run quic JVM tests (JDK 17 / JNI)",
+     "conclusion": "failure"
+    }
+   ]
+  },
+  {
+   "databaseId": 1103,
+   "name": "quic-interop / gate",
+   "conclusion": "failure",
+   "url": "https://github.com/DitchOoM/socket/actions/runs/1/job/1103",
+   "steps": [
+    {
+     "name": "Judge every cell against the expectations",
+     "conclusion": "failure"
+    }
+   ]
+  }
+ ]
+}
