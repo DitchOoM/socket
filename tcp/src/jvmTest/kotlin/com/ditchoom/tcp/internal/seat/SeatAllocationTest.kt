@@ -557,6 +557,12 @@ class SeatAllocationTest {
         const val HIGH_DESCRIPTOR_PIPES = 64
         const val JDK_BOXES_PER_READ_WAIT = 1
         const val JDK_BOXES_PER_WRITE_READY = 3
-        const val INTEGER_BYTES = 16L
+
+        /**
+         * What the JDK selector's box of one descriptor past `Integer`'s cache costs: 16 B, or none in the allocation tasks, whose JVM
+         * widens the cache (`-XX:AutoBoxCacheMax`, build.gradle.kts) so that no gate measures how many descriptors its JVM holds.
+         */
+        @Suppress("NumberEquality")
+        val INTEGER_BYTES: Long = if (Integer.valueOf(100_000) === Integer.valueOf(100_000)) 0L else 16L
     }
 }
