@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3.client
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.http.h3.BodyBound
@@ -58,6 +59,8 @@ class Http3Response internal constructor(
     private val onViolation: suspend (Http3StreamException) -> Unit,
     // Tells the server the request's new priority (a PRIORITY_UPDATE), and schedules our own sends on its stream the same way.
     private val onReprioritize: suspend (StreamPriority) -> Unit,
+    // The connection's injected factory: where a body read that keeps pieces copies them (the stream's own bytes are not handed over).
+    memory: BufferFactory,
 ) {
     /**
      * Asks the server to send the rest of this response as [priority] says (RFC 9218 §7.1: a PRIORITY_UPDATE on the control
@@ -86,7 +89,7 @@ class Http3Response internal constructor(
      * §4.1.2) fails its read with the [Http3StreamException], again on every later read, so a body that failed never
      * reads as complete.
      */
-    val body: ByteIn = H3Body(BodyChunks())
+    val body: ByteIn = H3Body(BodyChunks(), memory)
 
     private inner class BodyChunks : ChunkReads {
         override suspend fun next(deadline: Duration): Any = pullChunk() ?: End.PeerFinished

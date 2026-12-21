@@ -130,6 +130,23 @@ class KeptBytesTests {
         }
 
     @Test
+    fun aLinkThatCannotLetItsBuffersGoCopiesEachPieceFromItsOwnFactoryAndNoOther() =
+        runTest {
+            val memory = CountingFactory()
+            val other = CountingFactory()
+            val kept =
+                link(
+                    Pieces(ArrayDeque(listOf(piece(4, 10), piece(3, 50), piece(5, 100))), hands = false),
+                    memory,
+                ).retainAll(1024.bytes).fold({ it }, { error("$it") })
+            assertEquals(3, memory.buffers, "one allocation a piece from the link's factory")
+            assertEquals(12L, memory.bytesAsked)
+            assertEquals(0, other.buffers, "none from any other")
+            assertEquals(12L, kept.size.inWholeBytes)
+            kept.close()
+        }
+
+    @Test
     fun contiguousIsExactlyOneCopyFromTheGivenFactory() =
         runTest {
             val kept =

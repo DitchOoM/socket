@@ -225,7 +225,19 @@ fun interface LentKeeper {
     fun keep(bytes: ReadBuffer): ByteSegments
 }
 
-/** A lender that cannot hand its memory over: the kept bytes are a copy, in a heap buffer of their own. */
+/**
+ * A lender that cannot hand its memory over: the kept bytes are a copy, one buffer a piece from [memory], the link's injected
+ * factory, and closing the segments gives that buffer back to it.
+ */
+internal fun copiesInto(memory: BufferFactory): LentKeeper =
+    LentKeeper { bytes ->
+        val copy = memory.allocate(bytes.remaining().bytes)
+        copy.write(bytes)
+        copy.resetForRead()
+        byteSegmentsOfChunk(copy)
+    }
+
+/** A lender that cannot hand its memory over and has no factory of its own: the kept bytes are a copy, in a heap buffer. */
 internal val CopiesLent: LentKeeper =
     LentKeeper { bytes ->
         val copy = BufferFactory.managed().allocate(bytes.remaining().bytes)

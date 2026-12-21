@@ -768,6 +768,7 @@ class Http3ServerConnection internal constructor(
                     readTimeout = config.readPolicy.toDuration(),
                     decodeFields = { decodeSection(it, streamId, reader) },
                     bound = bound,
+                    memory = link.bufferFactory,
                 )
             val response =
                 Http3ServerResponse(stream) { sectionFields -> encodeSection(sectionFields, streamId) }

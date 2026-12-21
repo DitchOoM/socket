@@ -94,8 +94,15 @@ class KeptBytesClosed
 /**
  * Reads this link to its end and keeps every piece it delivers, as [KeptBytes] the caller owns and closes (`use`). Each piece is
  * held with [Lent.retain]: a link that can hand its own memory over (a socket, a file, an in-memory stream) lends the buffers the
- * bytes arrived in, so nothing is copied; one that cannot (an HTTP/3 body's bytes are its QUIC stream's own, reused for the next
- * piece) copies each piece once as it arrives. [KeptBytes.contiguous] joins them in one buffer when one is needed, one copy more.
+ * bytes arrived in, so nothing is copied; one that cannot copies each piece once as it arrives, into a buffer from the link's
+ * injected factory (the one the transport was given), which closing the [KeptBytes] gives back. [KeptBytes.contiguous] joins them
+ * in one buffer when one is needed, one copy more.
+ *
+ * Why a flow-controlled link (HTTP/3 now, HTTP/2 later) copies once per piece: its pieces are the transport's own receive memory,
+ * and the peer's send credit is paid back only when that memory is released (RFC 9000 section 4.1 for a QUIC stream, RFC 9113
+ * section 5.2 for an HTTP/2 one). Holding the pieces would hold the credit, and a body larger than the window would stall for
+ * good: the peer may not send past what has been credited, and nothing is credited while we hold everything. The copy is what
+ * lets the credit flow back as each piece is read.
  *
  * ```
  * response.body.retainAll(1.MiB).orReturn { why -> return why }.use { kept -> library.parse(kept.contiguous()) }
