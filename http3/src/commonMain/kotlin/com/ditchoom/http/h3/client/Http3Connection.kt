@@ -76,7 +76,6 @@ import com.ditchoom.http.h3.rejectIfReservedHttp2Frame
 import com.ditchoom.http.h3.requestAnswered
 import com.ditchoom.http.h3.requestStarted
 import com.ditchoom.http.h3.resetQuietly
-import com.ditchoom.http.h3.server.Http3PromisedRequest
 import com.ditchoom.http.h3.server.Http3ServerConnection
 import com.ditchoom.http.h3.tell
 import com.ditchoom.http.h3.toHttp3StreamId

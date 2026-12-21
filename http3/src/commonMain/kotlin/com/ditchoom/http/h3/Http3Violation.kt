@@ -664,6 +664,5 @@ private fun Http3Violation.causeOrNull(): Throwable? =
         is Http3Violation.PeerStreamDeadlineExpired -> cause
         is Http3Violation.WebTransportCloseReasonNotUtf8 -> cause
         is Http3Violation.ControlStreamError -> cause
-        is Http3Violation.PushStreamError -> cause
         else -> null
     }
