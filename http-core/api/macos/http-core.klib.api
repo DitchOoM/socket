@@ -372,14 +372,10 @@ sealed interface com.ditchoom.http/Trailers { // com.ditchoom.http/Trailers|null
     }
 
     final object None : com.ditchoom.http/Trailers { // com.ditchoom.http/Trailers.None|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http/Trailers.None.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.http/Trailers.None.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.http/Trailers.None.toString|toString(){}[0]
     }
 
     final object NotReached : com.ditchoom.http/Trailers { // com.ditchoom.http/Trailers.NotReached|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http/Trailers.NotReached.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.http/Trailers.NotReached.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.http/Trailers.NotReached.toString|toString(){}[0]
     }
 }

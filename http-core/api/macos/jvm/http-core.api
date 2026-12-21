@@ -844,15 +844,11 @@ public abstract interface class com/ditchoom/http/Trailers {
 
 public final class com/ditchoom/http/Trailers$None : com/ditchoom/http/Trailers {
 	public static final field INSTANCE Lcom/ditchoom/http/Trailers$None;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/http/Trailers$NotReached : com/ditchoom/http/Trailers {
 	public static final field INSTANCE Lcom/ditchoom/http/Trailers$NotReached;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 

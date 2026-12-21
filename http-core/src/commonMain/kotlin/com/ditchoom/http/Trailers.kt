@@ -10,10 +10,14 @@ import com.ditchoom.sansio.Fields
 @ExperimentalHttpApi
 public sealed interface Trailers {
     /** The content has not been read to its end, so the trailers have not arrived. */
-    public data object NotReached : Trailers
+    public object NotReached : Trailers {
+        override fun toString(): String = "NotReached"
+    }
 
     /** The message ended with the last of its content and carried no trailing section. */
-    public data object None : Trailers
+    public object None : Trailers {
+        override fun toString(): String = "None"
+    }
 
     /** The message ended with a trailing section, [fields]: valid until the message's own handle is closed. */
     @Value

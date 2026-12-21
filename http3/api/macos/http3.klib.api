@@ -309,6 +309,8 @@ sealed interface com.ditchoom.http.h3.server/Responded { // com.ditchoom.http.h3
         final val why // com.ditchoom.http.h3.server/Responded.NotSent.why|{}why[0]
             final fun <get-why>(): com.ditchoom.outcome/Failure // com.ditchoom.http.h3.server/Responded.NotSent.why.<get-why>|<get-why>(){}[0]
 
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3.server/Responded.NotSent.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3.server/Responded.NotSent.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.http.h3.server/Responded.NotSent.toString|toString(){}[0]
     }
 
@@ -316,6 +318,8 @@ sealed interface com.ditchoom.http.h3.server/Responded { // com.ditchoom.http.h3
         final val code // com.ditchoom.http.h3.server/Responded.Reset.code|{}code[0]
             final fun <get-code>(): kotlin/Long // com.ditchoom.http.h3.server/Responded.Reset.code.<get-code>|<get-code>(){}[0]
 
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3.server/Responded.Reset.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3.server/Responded.Reset.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.http.h3.server/Responded.Reset.toString|toString(){}[0]
     }
 
@@ -323,6 +327,8 @@ sealed interface com.ditchoom.http.h3.server/Responded { // com.ditchoom.http.h3
         final val bytes // com.ditchoom.http.h3.server/Responded.Sent.bytes|{}bytes[0]
             final fun <get-bytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.http.h3.server/Responded.Sent.bytes.<get-bytes>|<get-bytes>(){}[0]
 
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3.server/Responded.Sent.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3.server/Responded.Sent.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.http.h3.server/Responded.Sent.toString|toString(){}[0]
     }
 
@@ -332,6 +338,8 @@ sealed interface com.ditchoom.http.h3.server/Responded { // com.ditchoom.http.h3
         final val why // com.ditchoom.http.h3.server/Responded.SentNoAck.why|{}why[0]
             final fun <get-why>(): com.ditchoom.outcome/Failure // com.ditchoom.http.h3.server/Responded.SentNoAck.why.<get-why>|<get-why>(){}[0]
 
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3.server/Responded.SentNoAck.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3.server/Responded.SentNoAck.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.http.h3.server/Responded.SentNoAck.toString|toString(){}[0]
     }
 }

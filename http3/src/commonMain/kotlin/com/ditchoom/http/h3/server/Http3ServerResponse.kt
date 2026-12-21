@@ -21,6 +21,7 @@ import com.ditchoom.http.h3.requestAnswered
 import com.ditchoom.http.h3.toQpack
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.Value
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.sansio.Fields
 
@@ -164,33 +165,29 @@ class Http3ServerResponse internal constructor(
  */
 sealed interface Responded {
     /** The whole answer was handed to QUIC, the FIN with it: [bytes] of body went out. */
+    @Value
     class Sent internal constructor(
         val bytes: ByteCount,
-    ) : Responded {
-        override fun toString(): String = "Sent($bytes)"
-    }
+    ) : Responded
 
     /** The answer was no response: the stream was reset with [code]. */
+    @Value
     class Reset internal constructor(
         val code: Long,
-    ) : Responded {
-        override fun toString(): String = "Reset($code)"
-    }
+    ) : Responded
 
     /** The stream or connection ended before any of the answer left: [why]. */
+    @Value
     class NotSent internal constructor(
         val why: Failure,
-    ) : Responded {
-        override fun toString(): String = "NotSent($why)"
-    }
+    ) : Responded
 
     /** The stream or connection ended with part of the answer sent, [bytes] of body: [why]. The client does not read the part as the whole. */
+    @Value
     class SentNoAck internal constructor(
         val why: Failure,
         val bytes: ByteCount,
-    ) : Responded {
-        override fun toString(): String = "SentNoAck($why, $bytes)"
-    }
+    ) : Responded
 }
 
 /** The promised request line of a server push, encoded into the PUSH_PROMISE field section. */
