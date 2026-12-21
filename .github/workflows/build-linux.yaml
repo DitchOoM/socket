@@ -1959,16 +1959,18 @@ jobs:
             --continue --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 | tee /tmp/gradle-alloc17.log
           status=${PIPESTATUS[0]}
           # The gates ran on 17: a task that logged another launcher, or none, proves nothing about 17.
-          if grep -E 'TEST LAUNCHER ' /tmp/gradle-alloc17.log | grep -vqE ': JDK 17[.0-9+]*'; then
+          grep -E 'TEST LAUNCHER ' /tmp/gradle-alloc17.log > /tmp/alloc17-launchers.txt || true
+          if grep -vqE ': JDK 17[.0-9+]*' /tmp/alloc17-launchers.txt; then
             echo "::error title=Not JDK 17::an allocation-gate task logged a launcher that is not JDK 17"
             exit 1
           fi
-          for t in $(grep -oE '^> Task :[^ ]*(jvmAllocationTest|http3AllocationTest)$' /tmp/gradle-alloc17.log | sed 's/^> Task //' | sort -u); do
-            if ! grep -qE "TEST LAUNCHER ${t}: JDK 17[.0-9+]*" /tmp/gradle-alloc17.log; then
+          grep -oE '^> Task :[^ ]*(jvmAllocationTest|http3AllocationTest)$' /tmp/gradle-alloc17.log | sed 's/^> Task //' | sort -u > /tmp/alloc17-tasks.txt || true
+          while read -r t; do
+            if ! grep -qE "TEST LAUNCHER ${t}: JDK 17[.0-9+]*" /tmp/alloc17-launchers.txt; then
               echo "::error title=No JDK 17 proof::$t ran without logging a JDK 17 test launcher"
               exit 1
             fi
-          done
+          done < /tmp/alloc17-tasks.txt
           exit "$status"
 
       - name: Runner facts (end)
