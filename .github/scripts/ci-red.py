@@ -695,6 +695,8 @@ def report_job(src, job, a):
                 out(f"      {kind}: ... and {len(paths) - 4} more in {os.path.dirname(paths[4])}")
         out(f"      cell: test-harness/quic-interop, direction={r['direction']} peer={r['peer']} test={r['test']} "
             f"(shard {shard_of(r['test'])})")
+        out(f"      replay the cell's network locally: scripts/interop-to-sim {src.run} {r['direction']}/{r['peer']}/{r['test']} --install"
+            "   (docs/docs/quic/interop-to-sim.md)")
     if parsed["gap"]:
         out(f"  {parsed['gap'][0]}")
     out()

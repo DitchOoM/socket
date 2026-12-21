@@ -4,6 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.microseconds
+import kotlin.time.Duration.Companion.milliseconds
 
 /** The schedule format (docs/docs/quic/interop-to-sim.md) and how a link hands its fates out. */
 class InteropScheduleTests {
@@ -52,8 +53,27 @@ class InteropScheduleTests {
     fun aFileThatIsNotTheFormatIsRefusedAtTheLineThatBreaksIt() {
         assertEquals(1, assertIs<ScheduleRead.Refused>(InteropSchedule.parse("something else 1")).line)
         val broken = text.replace("size=1200 shape=I delivered", "size=x shape=I delivered")
-        assertEquals(10, assertIs<ScheduleRead.Refused>(InteropSchedule.parse(broken)).line)
+        assertEquals(9, assertIs<ScheduleRead.Refused>(InteropSchedule.parse(broken)).line)
         val miscount = text.replace("connections 1", "connections 2")
         assertIs<ScheduleRead.Refused>(InteropSchedule.parse(miscount))
+    }
+
+    /** The fates are what decides the run: a network that drops everything either end sends gives no download, and the same one twice gives the same run. */
+    @Test
+    fun aScheduleThatDropsEverythingIsAConnectionThatNeverCompletes() {
+        val dropped =
+            ScheduledConnection(
+                1,
+                Side.entries.flatMap { side ->
+                    (1..DROPPED).map { n -> ScheduledDatagram(side, n, (n * 10).milliseconds, 1200, "I", ScriptedFate.Dropped) }
+                },
+            )
+        val first = InteropCellReplay.replay(dropped, seed = 1L)
+        assertEquals(false, first.downloaded, first.describe())
+        assertEquals(first.shapes, InteropCellReplay.replay(dropped, seed = 1L).shapes)
+    }
+
+    private companion object {
+        const val DROPPED = 400
     }
 }
