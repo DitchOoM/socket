@@ -605,6 +605,12 @@ public final class com/ditchoom/http/RequestContent$Companion {
 	public final fun getNone ()Lcom/ditchoom/http/RequestContent;
 }
 
+public abstract interface class com/ditchoom/http/RequestEvents {
+	public abstract fun contentEnded (Lcom/ditchoom/outcome/End;Lcom/ditchoom/sansio/Fields;)V
+	public abstract fun ended (Lcom/ditchoom/outcome/End;)V
+	public abstract fun piece-XKxGLLw (J)V
+}
+
 public final class com/ditchoom/http/RequestHead {
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ILcom/ditchoom/sansio/Fields;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getFields ()Lcom/ditchoom/sansio/Fields;
@@ -654,6 +660,15 @@ public final class com/ditchoom/http/RequestUnfinished$SentNoAck : com/ditchoom/
 	public final fun getBodySent-6dmygjs ()J
 	public fun getId ()J
 	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/ResponseContent {
+	public static final field Companion Lcom/ditchoom/http/ResponseContent$Companion;
+	public abstract fun writeTo (Lcom/ditchoom/http/ContentOutlet;)V
+}
+
+public final class com/ditchoom/http/ResponseContent$Companion {
+	public final fun getNone ()Lcom/ditchoom/http/ResponseContent;
 }
 
 public abstract interface class com/ditchoom/http/ResponseEvents {

@@ -505,3 +505,14 @@ An HTTP/2 tunnel is now a stream of an `Http2Connection` (`:http`): the same con
 | (new) kept pieces count against the connection's `Limits.maxHeldBytes` (64 MiB by default) | keep no more than `retainAll`'s `limit`, and give that limit below the held-bytes limit |
 
 `contiguous()` still copies exactly once. HTTP/3 bodies are unchanged: one copy per piece.
+
+## Server lane interfaces moved to http-core
+
+`RequestEvents` and `ResponseContent` are not HTTP/1.1 things (a request's content and end going to a handler; a response's content pulled by the connection), so they now live in `com.ditchoom.http` beside `ResponseEvents` and `RequestContent`, and an HTTP/2 server shares them with the HTTP/1.1 one. Nothing about them changed but the package. `Requests`, `H1Exchange` and `Answered` stay in `http1`, because they name an HTTP/1.1 exchange.
+
+| Was | Now |
+|---|---|
+| `com.ditchoom.http.h1.RequestEvents` | `com.ditchoom.http.RequestEvents` |
+| `com.ditchoom.http.h1.ResponseContent` (and `ResponseContent.None`) | `com.ditchoom.http.ResponseContent` |
+
+Change the two imports; no other code changes.

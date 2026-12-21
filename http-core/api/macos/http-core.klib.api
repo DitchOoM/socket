@@ -193,6 +193,15 @@ abstract fun interface com.ditchoom.http/RequestContent { // com.ditchoom.http/R
     }
 }
 
+abstract fun interface com.ditchoom.http/ResponseContent { // com.ditchoom.http/ResponseContent|null[0]
+    abstract fun writeTo(com.ditchoom.http/ContentOutlet) // com.ditchoom.http/ResponseContent.writeTo|writeTo(com.ditchoom.http.ContentOutlet){}[0]
+
+    final object Companion { // com.ditchoom.http/ResponseContent.Companion|null[0]
+        final val None // com.ditchoom.http/ResponseContent.Companion.None|{}None[0]
+            final fun <get-None>(): com.ditchoom.http/ResponseContent // com.ditchoom.http/ResponseContent.Companion.None.<get-None>|<get-None>(){}[0]
+    }
+}
+
 abstract interface <#A: in com.ditchoom.http/ReceivedHead> com.ditchoom.http/ResponseEvents { // com.ditchoom.http/ResponseEvents|null[0]
     abstract fun ended(com.ditchoom.outcome/End, com.ditchoom.sansio/Fields) // com.ditchoom.http/ResponseEvents.ended|ended(com.ditchoom.outcome.End;com.ditchoom.sansio.Fields){}[0]
     abstract fun head(#A) // com.ditchoom.http/ResponseEvents.head|head(1:0){}[0]
@@ -229,6 +238,12 @@ abstract interface com.ditchoom.http/ReceivedHead { // com.ditchoom.http/Receive
         abstract fun <get-version>(): com.ditchoom.http/HttpVersion // com.ditchoom.http/ReceivedHead.version.<get-version>|<get-version>(){}[0]
 
     abstract fun toHead(com.ditchoom.buffer/BufferFactory): com.ditchoom.http/ResponseHead // com.ditchoom.http/ReceivedHead.toHead|toHead(com.ditchoom.buffer.BufferFactory){}[0]
+}
+
+abstract interface com.ditchoom.http/RequestEvents { // com.ditchoom.http/RequestEvents|null[0]
+    abstract fun contentEnded(com.ditchoom.outcome/End, com.ditchoom.sansio/Fields) // com.ditchoom.http/RequestEvents.contentEnded|contentEnded(com.ditchoom.outcome.End;com.ditchoom.sansio.Fields){}[0]
+    abstract fun ended(com.ditchoom.outcome/End) // com.ditchoom.http/RequestEvents.ended|ended(com.ditchoom.outcome.End){}[0]
+    abstract fun piece(com.ditchoom.buffer.pool/ByteSegments) // com.ditchoom.http/RequestEvents.piece|piece(com.ditchoom.buffer.pool.ByteSegments){}[0]
 }
 
 sealed interface com.ditchoom.http/HttpRejected : com.ditchoom.outcome/Rejected // com.ditchoom.http/HttpRejected|null[0]
