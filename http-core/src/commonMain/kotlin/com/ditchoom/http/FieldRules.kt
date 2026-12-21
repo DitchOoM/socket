@@ -93,7 +93,16 @@ public object FieldRules {
     ): FieldVerdict = nameVerdict(to - from, case) { buffer[from + it].toInt() and 0xFF }
 
     /** The text [value] is a field value in ASCII: a char from U+0080 is not an octet and is [ForbiddenOctet][FieldVerdict.ForbiddenOctet]. */
-    public fun checkValue(value: CharSequence): FieldVerdict = valueVerdict(value.length) { if (value[it].code < 0x80) value[it].code else -1 }
+    public fun checkValue(value: CharSequence): FieldVerdict =
+        valueVerdict(value.length) {
+            if (value[it].code <
+                0x80
+            ) {
+                value[it].code
+            } else {
+                -1
+            }
+        }
 
     /**
      * The decoded text [value] of a field whose octets are UTF-8 is a field value: a char from U+0080 is obs-text and

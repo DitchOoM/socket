@@ -14,7 +14,6 @@ import com.ditchoom.http.ContentLengthMismatch
 import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.FieldList
-import com.ditchoom.http.FieldNames
 import com.ditchoom.http.FieldNotAllowed
 import com.ditchoom.http.FieldRules
 import com.ditchoom.http.NotProcessed
@@ -28,7 +27,6 @@ import com.ditchoom.http.h2.ExtendedConnect
 import com.ditchoom.http.h2.H2Code
 import com.ditchoom.http.h2.H2Stream
 import com.ditchoom.http.h2.H2StreamCode
-import com.ditchoom.http.nameIs
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.ScopedReads

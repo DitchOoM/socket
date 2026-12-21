@@ -183,7 +183,9 @@ class PseudoRulesTests {
     /** RFC 9113 §8.3: all pseudo-header fields precede the regular ones; none appears twice. */
     @Test
     fun aPseudoHeaderAfterARegularFieldOrTwiceIsRefused() {
-        assertIs<PseudoVerdict.AfterRegularField>(PseudoRules.admit(MessageShape.Response, Pseudo.Status, PseudoSeen.None, afterRegular = true))
+        assertIs<PseudoVerdict.AfterRegularField>(
+            PseudoRules.admit(MessageShape.Response, Pseudo.Status, PseudoSeen.None, afterRegular = true),
+        )
         assertIs<PseudoVerdict.Duplicate>(admitAll(MessageShape.Request, ":method", ":method"))
         assertIs<PseudoVerdict.Duplicate>(admitAll(MessageShape.Response, ":status", ":status"))
         // What is not allowed is reported before what is out of place.
@@ -211,7 +213,10 @@ class PseudoRulesTests {
         assertEquals(Pseudo.Authority, assertIs<PseudoVerdict.Missing>(PseudoRules.checkRequestSet(m, connect = true)).pseudo)
         val ma = m + Pseudo.Authority
         assertSame(PseudoVerdict.Accepted, PseudoRules.checkRequestSet(ma, connect = true))
-        assertEquals(Pseudo.Scheme, assertIs<PseudoVerdict.Unexpected>(PseudoRules.checkRequestSet(ma + Pseudo.Scheme, connect = true)).pseudo)
+        assertEquals(
+            Pseudo.Scheme,
+            assertIs<PseudoVerdict.Unexpected>(PseudoRules.checkRequestSet(ma + Pseudo.Scheme, connect = true)).pseudo,
+        )
         assertEquals(Pseudo.Path, assertIs<PseudoVerdict.Unexpected>(PseudoRules.checkRequestSet(ma + Pseudo.Path, connect = true)).pseudo)
     }
 

@@ -13,10 +13,10 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.http.Authority
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.Method
+import com.ditchoom.http.PseudoRules
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.Scheme
 import com.ditchoom.http.Status
-import com.ditchoom.http.PseudoRules
 import com.ditchoom.http.h3.BodyBound
 import com.ditchoom.http.h3.ConnectionAborted
 import com.ditchoom.http.h3.CriticalStreamGuard

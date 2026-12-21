@@ -4,7 +4,6 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.bytes
 import com.ditchoom.http.BodyFit
-import com.ditchoom.http.BodyBound as CoreBodyBound
 import com.ditchoom.http.FieldNames
 import com.ditchoom.http.FieldRules
 import com.ditchoom.http.FieldVerdict
@@ -15,6 +14,7 @@ import com.ditchoom.http.PseudoSeen
 import com.ditchoom.http.PseudoVerdict
 import com.ditchoom.http.valueBytes
 import com.ditchoom.sansio.Fields
+import com.ditchoom.http.BodyBound as CoreBodyBound
 
 /**
  * What a message's `content-length` says about its content (RFC 9114 §4.1.2): nothing, or an exact byte count.
@@ -52,11 +52,19 @@ internal sealed interface BodyBound {
 
         override fun accept(bytes: Int) {
             received += bytes
-            if (declared.fitAfter(received) != BodyFit.Fits) throw Http3StreamException(Http3Fault.ContentLengthMismatch(declared.count, received))
+            if (declared.fitAfter(received) !=
+                BodyFit.Fits
+            ) {
+                throw Http3StreamException(Http3Fault.ContentLengthMismatch(declared.count, received))
+            }
         }
 
         override fun end() {
-            if (declared.fitAtEnd(received) != BodyFit.Fits) throw Http3StreamException(Http3Fault.ContentLengthMismatch(declared.count, received))
+            if (declared.fitAtEnd(received) !=
+                BodyFit.Fits
+            ) {
+                throw Http3StreamException(Http3Fault.ContentLengthMismatch(declared.count, received))
+            }
         }
     }
 }
