@@ -30,8 +30,6 @@ sealed interface InitialCongestionWindow {
         companion object {
             /** The window of [packets], or [Made.NotPositive]. */
             fun of(packets: Long): Made = if (packets > 0) Made.Ok(Packets(packets)) else Made.NotPositive(packets)
-
-            internal fun fixed(packets: Long): Packets = Packets(packets)
         }
     }
 }
