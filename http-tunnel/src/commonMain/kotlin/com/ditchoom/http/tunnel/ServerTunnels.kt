@@ -19,6 +19,7 @@ import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.ScopedSends
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Rejected
+import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.Fields
 
 /** Why [acceptTunnel] opened no tunnel. Nothing was written to the client either way. */
@@ -30,6 +31,7 @@ public sealed interface TunnelNotAccepted : Rejected {
     }
 
     /** The handler answered this exchange already; [first] is how that answer ended. */
+    @Value
     public class AlreadyAnswered(
         public val first: Responded,
     ) : TunnelNotAccepted {
