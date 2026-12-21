@@ -70,20 +70,20 @@ internal fun fieldsOfSection(
     }
     if (count == 0) return H3Fields.None
     val names = Array(count) { "" }
-    val starts = IntArray(count)
-    val ends = IntArray(count)
+    // Start and end of each value, interleaved: one array, not two.
+    val spans = IntArray(count * 2)
     val arena = factory.allocate(total.bytes)
     var at = 0
     for (field in section) {
         if (field.name.startsWith(':')) continue
         names[at] = field.name
-        starts[at] = arena.position()
+        spans[at * 2] = arena.position()
         arena.writeText(field.value, Utf8.Strict)
-        ends[at] = arena.position()
+        spans[at * 2 + 1] = arena.position()
         at++
     }
     arena.resetForRead()
-    return H3Fields.Held(names, starts, ends, arena)
+    return H3Fields.Held(names, spans, arena)
 }
 
 /** The fields of a received head or trailing section, valid until [release]; what a `Fields` of HTTP/3's public shapes is. */
@@ -111,8 +111,7 @@ internal sealed interface H3Fields : NamedFields {
 
     class Held(
         private val names: Array<String>,
-        private val starts: IntArray,
-        private val ends: IntArray,
+        private val spans: IntArray,
         private val arena: PlatformBuffer,
     ) : H3Fields {
         private val released = AtomicInt(0)
@@ -126,7 +125,7 @@ internal sealed interface H3Fields : NamedFields {
 
         override fun value(index: Int): ReadBuffer {
             if (index !in names.indices) throw FieldIndexOutOfRange(index, names.size)
-            return arena.slice(starts[index], ends[index] - starts[index])
+            return arena.slice(spans[index * 2], spans[index * 2 + 1] - spans[index * 2])
         }
 
         override fun nameIs(

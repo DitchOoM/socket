@@ -9,11 +9,12 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.testkit.evidence.PerfEvidence
 import com.ditchoom.testshared.AllocationWindows
+import java.lang.management.ManagementFactory
 import kotlin.test.Test
 import kotlin.test.assertTrue
 
 /**
- * What HTTP/3 allocates for one message head: the request head from its public fields to the encoded QPACK section, and the
+ * What HTTP/3 allocates for one message head: the request head from its public fields to the encoded QPACK section, read as bytes, and the
  * response head from an encoded section to the public fields a response holds (then released, as `close()` does). The fields are
  * those of a typical call: a request of six regular fields, a response of six. The same measurement ran on the commit before the
  * shapes moved to `Fields` (f0b22d443), whose heads were `List<QpackHeaderField>` of Strings; the numbers are in the commit message.
@@ -55,17 +56,17 @@ class Http3HeadAllocationTest {
     fun aRequestHeadEncodesWithABoundedAllocation() {
         val bytes =
             measure {
-                val fields =
-                    ArrayList<QpackHeaderField>(4 + requestFields.size).also {
+                val head =
+                    ArrayList<QpackHeaderField>(4).also {
                         it.add(QpackHeaderField(":method", "GET"))
                         it.add(QpackHeaderField(":scheme", "https"))
                         it.add(QpackHeaderField(":authority", "example.test"))
                         it.add(QpackHeaderField(":path", "/item/1"))
-                        requestFields.addQpackTo(it)
                     }
-                val size = QpackFieldSectionCodec.wireSize(fields, EncodeContext.Empty).min
-                val section = pool.allocate(size)
-                QpackFieldSectionCodec.encode(section, fields, EncodeContext.Empty)
+                Http3MessageRules.checkSendable(head, requestFields, request = true)
+                val size = QpackFieldSectionCodec.wireSizeOf(head, requestFields)
+                val section = pool.allocate(size.bytes)
+                QpackFieldSectionCodec.encodeWith(section, head, requestFields)
                 section.resetForRead()
                 section.freeIfNeeded()
             }
@@ -106,10 +107,13 @@ class Http3HeadAllocationTest {
         const val WARM_UP = 50_000
         const val MEASURED = 20_000
 
-        // A head builds Strings (the QPACK codec's field values) from the public fields' bytes, so the 0 B of the body paths does not
-        // apply to it. These are the measured numbers (C2 1792 / 1192, C1 2192 / 2048) to one allocation unit over, not a loosened
-        // bound; the commit before the shapes moved to Fields measured 696 / 928 (C2).
-        const val MAX_REQUEST_HEAD_BYTES = 2_200.0
-        const val MAX_RESPONSE_HEAD_BYTES = 2_056.0
+        // The bounds are the measured numbers to one allocation unit over, per lane (C1 when the JVM runs with -XX:TieredStopAtLevel=1):
+        // the request head's 184 B are its pseudo-header list (four fields and the list) and the pooled buffer's wrapper; the fields
+        // read as bytes make none. The response head's decode makes a String per value (the codec's own shape) before the arena.
+        // The decode's C2 number moves with the JVM's profile (1176 to 1232 over runs). The commit before the shapes moved to Fields measured
+        // 696 / 928 (C2); the shapes alone 1792 / 1192 (C2), 2192 / 2048 (C1).
+        private val onlyC1 = ManagementFactory.getRuntimeMXBean().inputArguments.any { it == "-XX:TieredStopAtLevel=1" }
+        val MAX_REQUEST_HEAD_BYTES = 192.0
+        val MAX_RESPONSE_HEAD_BYTES = if (onlyC1) 2_040.0 else 1_240.0
     }
 }
