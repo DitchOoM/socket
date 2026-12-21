@@ -567,7 +567,9 @@ internal open class NWSocketWrapper(
                     TransportException(TransportFailure.Closed.LinkLost(LossKind.DestroyedByOs, PlatformDetail.Text(message)))
                 // X12 at connect (uipc_socket.c:7504,7594-7597 @ xnu-12377.121.6): the same defunct socket's EBADF, reported while the connect was still being made.
                 errorCode == EBADF && context is WhileDialing.To ->
-                    TransportException(TransportFailure.Connect.LinkLost(context.dialed, LossKind.DestroyedByOs, PlatformDetail.Text(message)))
+                    TransportException(
+                        TransportFailure.Connect.LinkLost(context.dialed, LossKind.DestroyedByOs, PlatformDetail.Text(message)),
+                    )
                 else -> mapPlainPosixError(errorCode, message, context)
             }
 
