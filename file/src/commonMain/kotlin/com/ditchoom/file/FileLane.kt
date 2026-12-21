@@ -24,14 +24,14 @@ internal class FileLane(
     val busy: Int get() = inFlight.load()
 
     suspend fun <T> run(op: () -> Outcome<T>): Outcome<T> {
-        if (inFlight.incrementAndFetch() > capacity) {
-            inFlight.decrementAndFetch()
+        if (inFlight.addAndFetch(1) > capacity) {
+            inFlight.addAndFetch(-1)
             return Outcome.failed(FileFailure.Busy)
         }
         try {
             return withContext(dispatcher) { op() }
         } finally {
-            inFlight.decrementAndFetch()
+            inFlight.addAndFetch(-1)
         }
     }
 }

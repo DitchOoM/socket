@@ -13,6 +13,7 @@ import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.OsCode
 import com.ditchoom.io.descriptorExhaustion
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.asCoroutineDispatcher
 import java.io.IOException
@@ -186,7 +187,7 @@ private inline fun <T> guard(
     }
 
 /** The typed failure of a JDK file exception. See [JvmFileEngine] for where the reason texts come from. */
-internal fun Exception.toFailure(at: FilePath): FileFailure =
+internal fun Exception.toFailure(at: FilePath): Failure =
     when (this) {
         is NoSuchFileException -> FileFailure.NotFound(at)
         is FileAlreadyExistsException -> FileFailure.AlreadyExists(at)
@@ -204,7 +205,7 @@ private fun reasonFailure(
     at: FilePath,
     reason: String,
     written: ByteCount,
-): FileFailure =
+): Failure =
     when {
         reason.contains("No space left", ignoreCase = true) ||
             reason.contains("Disk quota", ignoreCase = true) ||
@@ -219,7 +220,7 @@ private fun reasonFailure(
         else -> FileFailure.Os(OsCode(0))
     }
 
-private fun WriteBuffer.jvmBytes(): ByteBuffer = (unwrapFully() as BaseJvmBuffer).byteBuffer
+private fun WriteBuffer.jvmBytes(): ByteBuffer = ((this as ReadBuffer).unwrapFully() as BaseJvmBuffer).byteBuffer
 
 private fun ReadBuffer.jvmBytes(): ByteBuffer = (unwrapFully() as BaseJvmBuffer).byteBuffer
 
