@@ -165,7 +165,7 @@ internal fun wrapNodeError(
     val errorStr = e.toString() as String
     val code = errorCode(e)
     val detail = PlatformDetail.Text(errorStr)
-    val raw = PlatformCode.Node(code ?: "")
+    val raw: PlatformCode.Node = if (code == null) PlatformCode.Node.NoCode else PlatformCode.Node.Code(code)
 
     return when {
         code == "ECONNREFUSED" ->

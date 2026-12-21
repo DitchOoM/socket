@@ -24,12 +24,20 @@ sealed interface PlatformCode {
         override fun toString(): String = "NWError domain $domain code $code"
     }
 
-    /** A Node.js error `code` (`ECONNREFUSED`, `ERR_SOCKET_CLOSED`, `UNKNOWN`...). */
-    @Value
-    class Node(
-        val code: String,
-    ) : PlatformCode {
-        override fun toString(): String = "Node $code"
+    /** What Node.js reported for an error: a [Code], or [NoCode] when the error object carried no `code` string. */
+    sealed interface Node : PlatformCode {
+        /** A Node.js error `code` (`ECONNREFUSED`, `ERR_SOCKET_CLOSED`, `UNKNOWN`...). */
+        @Value
+        class Code(
+            val name: String,
+        ) : Node {
+            override fun toString(): String = "Node $name"
+        }
+
+        /** The Node.js error object carried no `code` string, so there is nothing to keep. */
+        data object NoCode : Node {
+            override fun toString(): String = "Node (no code)"
+        }
     }
 
     /** A JDK exception of [className] that the JDK gives no code for: its words travel as the failure's `PlatformDetail`. */

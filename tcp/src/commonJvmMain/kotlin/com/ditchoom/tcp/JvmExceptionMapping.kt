@@ -5,6 +5,7 @@ import com.ditchoom.address.Host
 import com.ditchoom.io.DescriptorErrno
 import com.ditchoom.io.DescriptorExhaustion
 import com.ditchoom.io.DescriptorTable
+import com.ditchoom.io.JdkErrnoTable
 import com.ditchoom.io.descriptorErrnoOf
 import com.ditchoom.io.descriptorExhaustion
 import com.ditchoom.outcome.LossKind
@@ -37,14 +38,14 @@ import javax.net.ssl.SSLHandshakeException
  * @param host the OS the JVM runs on, read once at the edge ([JvmHost.running]): on [JvmHost.Windows] only the JDK's own fixed English
  * texts are matched (see [windowsFixedPhrase]); an error the exception's TYPE does not name and whose text is the system's
  * (`FormatMessage`, in the user's language) is [IoFault.Unmapped], the JDK's message kept as detail
- * @param errnos this process's libc texts ([JdkErrnoTable.current]): the errno behind an IOException whose message is strerror's
+ * @param errnos this process's libc texts ([hostErrnoTable]): the errno behind an IOException whose message is strerror's
  */
 @OptIn(InternalSocketApi::class)
 internal fun wrapJvmException(
     ex: Throwable,
     context: WhileDialing,
     host: JvmHost = JvmHost.running,
-    errnos: JdkErrnoTable = JdkErrnoTable.current,
+    errnos: JdkErrnoTable = hostErrnoTable(),
 ): TransportException {
     // Already wrapped — pass through
     if (ex is TransportException) return ex

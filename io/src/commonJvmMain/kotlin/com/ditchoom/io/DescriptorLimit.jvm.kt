@@ -113,3 +113,25 @@ fun descriptorErrnoOf(thrown: Throwable): DescriptorErrno {
 private const val SYSTEM_TABLE_FULL = "Too many open files in system"
 private const val PROCESS_TABLE_FULL = "Too many open files"
 private const val MAX_CAUSE_DEPTH = 8
+
+/**
+ * [thrown] (or a cause) read as a full descriptor table through [errnos], the process's own libc texts: the errno is exact in any
+ * language. Only a host with no such table ([JdkErrnoTable.NotLocalized], or [JdkErrnoTable.Unavailable] where natives did not load)
+ * falls back to the English words of [descriptorErrnoOf]; a table that read the message and found no errno of ours says [DescriptorErrno.Other].
+ */
+@InternalIoApi
+fun descriptorErrnoOf(
+    thrown: Throwable,
+    errnos: JdkErrnoTable,
+): DescriptorErrno {
+    if (errnos !is JdkErrnoTable.Built) return descriptorErrnoOf(thrown)
+    var at: Throwable? = thrown
+    var depth = 0
+    while (at != null && depth < MAX_CAUSE_DEPTH) {
+        val errno = errnos.errnoOf(at.message.orEmpty())
+        if (errno != JdkErrnoTable.NO_ERRNO) return descriptorErrnoOf(errno)
+        at = at.cause
+        depth++
+    }
+    return DescriptorErrno.Other
+}

@@ -4,6 +4,7 @@ import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
 import com.ditchoom.address.Host
 import com.ditchoom.buffer.writeText
+import com.ditchoom.io.JdkErrnoTable
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.LossKind

@@ -5,6 +5,7 @@ import com.ditchoom.address.Dialed
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
 import com.ditchoom.io.DescriptorTable
+import com.ditchoom.io.JdkErrnoTable
 import com.ditchoom.outcome.FailureFacts
 import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.PlatformCode
