@@ -19,6 +19,7 @@ public final class com/ditchoom/http/tunnel/Http1Tunnels : com/ditchoom/http/tun
 }
 
 public final class com/ditchoom/http/tunnel/Http2Tunnels : com/ditchoom/http/tunnel/TunnelOpener {
+	public fun <init> (Lcom/ditchoom/http/h2/client/Http2Connection;Lkotlinx/coroutines/CoroutineScope;)V
 	public fun <init> (Lcom/ditchoom/sansio/Transport;Lkotlinx/coroutines/CoroutineScope;Lcom/ditchoom/http/h2/H2Settings;Lcom/ditchoom/io/Deadline;)V
 	public synthetic fun <init> (Lcom/ditchoom/sansio/Transport;Lkotlinx/coroutines/CoroutineScope;Lcom/ditchoom/http/h2/H2Settings;Lcom/ditchoom/io/Deadline;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

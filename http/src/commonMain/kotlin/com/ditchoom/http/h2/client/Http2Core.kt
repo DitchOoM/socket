@@ -9,6 +9,7 @@ package com.ditchoom.http.h2.client
 
 import com.ditchoom.http.ContentLengthMismatch
 import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.http.ExtendedConnectNotEnabled
 import com.ditchoom.http.FieldNotAllowed
 import com.ditchoom.http.HttpUnfinished
 import com.ditchoom.http.HttpVersion
@@ -21,7 +22,10 @@ import com.ditchoom.http.Unsupported
 import com.ditchoom.http.client.pumpOf
 import com.ditchoom.http.h2.ConnectNotSupported
 import com.ditchoom.http.h2.ConnectionSpecificField
+import com.ditchoom.http.h2.ExtendedConnect
 import com.ditchoom.http.h2.H2Client
+import com.ditchoom.http.h2.H2Stream
+import com.ditchoom.http.h2.H2TunnelOpen
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
@@ -324,14 +328,62 @@ internal class Http2LaneMachine(
                     live.add(stream)
                 }
                 Opening.Refused -> waiting.removeAt(i)
+                Opening.NotYet -> i++ // A tunnel waiting for the server's SETTINGS: the requests behind it are not held up.
             }
         }
     }
 
-    private fun open(stream: StreamLane): Opening {
+    private fun open(stream: StreamLane): Opening =
+        when (val start = stream.start) {
+            is Start.Plain -> openRequest(stream, start)
+            is Start.Tunnel -> openTunnel(stream, start.connect)
+        }
+
+    // Extended CONNECT (RFC 8441 section 3): nothing is sent for a tunnel before the server's SETTINGS were read, so one asked for
+    // earlier keeps its place and is opened (or refused) at the flush after they are.
+    private fun openTunnel(
+        stream: StreamLane,
+        connect: ExtendedConnect,
+    ): Opening {
         val answer =
             try {
-                client.send(stream.request, stream.content, stream)
+                client.tunnel(connect, stream.content, stream)
+            } catch (e: ConnectionSpecificField) {
+                return refused(stream, FieldNotAllowed(e.name))
+            }
+        return when (answer) {
+            is H2TunnelOpen.Opened -> opened(stream, answer.stream)
+            H2TunnelOpen.NotYetKnown -> if (shutdown) refused(stream, End.WeClosed(EndCode.None)) else Opening.NotYet
+            H2TunnelOpen.NotEnabled -> refused(stream, ExtendedConnectNotEnabled)
+            H2TunnelOpen.Busy -> Opening.Busy
+            H2TunnelOpen.Closed -> refused(stream, closedWhy())
+        }
+    }
+
+    private fun closedWhy(): Failure = if (shutdown) End.WeClosed(EndCode.None) else Http2Core.unprocessed(client.verdict(End.WeFinished))
+
+    private fun opened(
+        stream: StreamLane,
+        id: H2Stream,
+    ): Opening {
+        stream.id = id
+        return if (stream.claim()) {
+            stream.opened.complete(OpenResult.Opened)
+            Opening.Opened
+        } else {
+            // Its caller gave up while it was being opened: nothing was written for it, and nothing will be.
+            client.cancel(id)
+            Opening.Refused
+        }
+    }
+
+    private fun openRequest(
+        stream: StreamLane,
+        start: Start.Plain,
+    ): Opening {
+        val answer =
+            try {
+                client.send(start.request, stream.content, stream)
             } catch (e: ConnectionSpecificField) {
                 return refused(stream, FieldNotAllowed(e.name))
             } catch (_: ConnectNotSupported) {
@@ -340,19 +392,9 @@ internal class Http2LaneMachine(
                 return refused(stream, LengthMismatch(e.declared, e.offered))
             }
         return answer.fold(
-            { id ->
-                stream.id = id
-                if (stream.claim()) {
-                    stream.opened.complete(OpenResult.Opened)
-                    Opening.Opened
-                } else {
-                    // Its caller gave up while it was being opened: nothing was written for it, and nothing will be.
-                    client.cancel(id)
-                    Opening.Refused
-                }
-            },
+            { id -> opened(stream, id) },
             { Opening.Busy },
-            { refused(stream, if (shutdown) End.WeClosed(EndCode.None) else Http2Core.unprocessed(client.verdict(End.WeFinished))) },
+            { refused(stream, closedWhy()) },
         )
     }
 
@@ -395,6 +437,8 @@ internal class Http2LaneMachine(
         object Opened : Opening
 
         object Busy : Opening
+
+        object NotYet : Opening
 
         object Refused : Opening
     }

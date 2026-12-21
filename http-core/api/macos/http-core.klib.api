@@ -1126,6 +1126,10 @@ sealed class com.ditchoom.http/HttpWatch { // com.ditchoom.http/HttpWatch|null[0
     }
 }
 
+final object com.ditchoom.http/ExtendedConnectNotEnabled : com.ditchoom.http/HttpRejected { // com.ditchoom.http/ExtendedConnectNotEnabled|null[0]
+    final fun toString(): kotlin/String // com.ditchoom.http/ExtendedConnectNotEnabled.toString|toString(){}[0]
+}
+
 final object com.ditchoom.http/FieldNames { // com.ditchoom.http/FieldNames|null[0]
     final val Accept // com.ditchoom.http/FieldNames.Accept|{}Accept[0]
         final fun <get-Accept>(): com.ditchoom.sansio/FieldName // com.ditchoom.http/FieldNames.Accept.<get-Accept>|<get-Accept>(){}[0]

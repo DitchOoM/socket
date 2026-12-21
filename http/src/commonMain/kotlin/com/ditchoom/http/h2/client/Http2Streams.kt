@@ -23,6 +23,7 @@ import com.ditchoom.http.RequestHead
 import com.ditchoom.http.ResponseEvents
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Trailers
+import com.ditchoom.http.h2.ExtendedConnect
 import com.ditchoom.http.h2.H2Code
 import com.ditchoom.http.h2.H2Stream
 import com.ditchoom.http.h2.H2StreamCode
@@ -37,12 +38,14 @@ import com.ditchoom.io.pipe.TunnelPipe
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Put
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.atomics.AtomicReference
+import kotlin.time.Duration
 
 /** What the lane learned of the final response head. */
 internal sealed interface HeadResult {
@@ -93,6 +96,23 @@ internal sealed interface ResetAsk {
     ) : ResetAsk
 }
 
+/** What a stream is asked for: an ordinary request, or an extended CONNECT tunnel (RFC 8441). */
+internal sealed interface Start {
+    /** What the head was built from; [Built.Callers] for a tunnel, whose head is the caller's [ExtendedConnect]. */
+    val built: Built
+
+    class Plain(
+        val request: RequestHead,
+        override val built: Built,
+    ) : Start
+
+    class Tunnel(
+        val connect: ExtendedConnect,
+    ) : Start {
+        override val built: Built get() = Built.Callers
+    }
+}
+
 /** What the request's head was built from: the caller's own, or one with the connection's `Host` added (released with the stream). */
 internal sealed interface Built {
     object Callers : Built
@@ -126,13 +146,13 @@ private sealed interface Released {
 @ExperimentalIoApi
 internal class StreamLane(
     val core: Http2Core,
-    val request: RequestHead,
-    val built: Built,
+    val start: Start,
     withBody: Boolean,
 ) : ResponseEvents<ReceivedHead>,
     RequestContent,
     StreamEnder {
     val pipe = TunnelPipe(core.memory, core.clock, H2_FRAME_BYTES)
+    private val built: Built get() = start.built
 
     /** What the lane gave the request: a stream, or why not. Completed once. */
     val opened = CompletableDeferred<OpenResult>()
@@ -242,6 +262,21 @@ internal class StreamLane(
         }
         val kept = trailers.load()
         if (kept is Trailers.Received) kept.fields.let { if (it is FieldList) it.release() }
+    }
+
+    /** A tunnel's goodbye: the peer's end within [bound], or the stream reset with CANCEL and the reads ended `Lost(EndUnconfirmed)`; then released. */
+    suspend fun goodbye(bound: Duration): Goodbye {
+        val answer =
+            if (pipe.awaitReadsOver(bound)) {
+                Goodbye.PeerEnded
+            } else {
+                // The reads end first: once the reset is asked the lane may end them with the reset itself.
+                pipe.readsEnded(End.Lost(LossKind.EndUnconfirmed))
+                askReset(H2Code.Cancel)
+                Goodbye.Unanswered
+            }
+        release()
+        return answer
     }
 
     /** `closeWrite(trailers)`: the fields are lent to the lane, which answers when it wrote them. */
@@ -403,6 +438,20 @@ internal open class CallHandle(
     override suspend fun response(interim: InterimHeads): Outcome<Http2Response> = lane.response(interim)
 
     override fun reset(code: H2StreamCode): Unit = lane.resetBoth(code.code)
+}
+
+/** The handle of a tunnel: an exchange that can say goodbye. */
+@ExperimentalHttpApi
+@ExperimentalIoApi
+internal class TunnelHandle(
+    lane: StreamLane,
+) : CallHandle(lane),
+    Http2Tunnel {
+    override val body: Http2RequestBody = RequestBodyHandle(lane)
+
+    override suspend fun goodbye(bound: Duration): Goodbye = lane.goodbye(bound)
+
+    override fun close(): Unit = lane.release()
 }
 
 /** The handle of a request with content. */

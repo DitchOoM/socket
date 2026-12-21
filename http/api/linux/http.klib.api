@@ -53,6 +53,11 @@ abstract interface com.ditchoom.http.h2.client/Http2RequestBody : com.ditchoom.i
 
 abstract interface com.ditchoom.http.h2.client/Http2ResponseBody : com.ditchoom.io/ReceiveStream // com.ditchoom.http.h2.client/Http2ResponseBody|null[0]
 
+abstract interface com.ditchoom.http.h2.client/Http2Tunnel : com.ditchoom.http.h2.client/Http2Exchange, kotlin/AutoCloseable { // com.ditchoom.http.h2.client/Http2Tunnel|null[0]
+    abstract fun close() // com.ditchoom.http.h2.client/Http2Tunnel.close|close(){}[0]
+    abstract suspend fun goodbye(kotlin.time/Duration): com.ditchoom.http.h2.client/Goodbye // com.ditchoom.http.h2.client/Http2Tunnel.goodbye|goodbye(kotlin.time.Duration){}[0]
+}
+
 sealed interface com.ditchoom.http.client/Lifetime { // com.ditchoom.http.client/Lifetime|null[0]
     final class Bounded : com.ditchoom.http.client/Lifetime { // com.ditchoom.http.client/Lifetime.Bounded|null[0]
         final val lifetime // com.ditchoom.http.client/Lifetime.Bounded.lifetime|{}lifetime[0]
@@ -99,6 +104,16 @@ sealed interface com.ditchoom.http.client/PieceDelivery { // com.ditchoom.http.c
 
         final val each // com.ditchoom.http.client/PieceDelivery.ConnectionThread.each|{}each[0]
             final fun <get-each>(): com.ditchoom.http.client/PieceHandler // com.ditchoom.http.client/PieceDelivery.ConnectionThread.each.<get-each>|<get-each>(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.http.h2.client/Goodbye { // com.ditchoom.http.h2.client/Goodbye|null[0]
+    final object PeerEnded : com.ditchoom.http.h2.client/Goodbye { // com.ditchoom.http.h2.client/Goodbye.PeerEnded|null[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.h2.client/Goodbye.PeerEnded.toString|toString(){}[0]
+    }
+
+    final object Unanswered : com.ditchoom.http.h2.client/Goodbye { // com.ditchoom.http.h2.client/Goodbye.Unanswered|null[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.h2.client/Goodbye.Unanswered.toString|toString(){}[0]
     }
 }
 
@@ -231,6 +246,8 @@ final class com.ditchoom.http.client/Route { // com.ditchoom.http.client/Route|n
 }
 
 final class com.ditchoom.http.h2.client/Http2Connection { // com.ditchoom.http.h2.client/Http2Connection|null[0]
+    final val memory // com.ditchoom.http.h2.client/Http2Connection.memory|{}memory[0]
+        final fun <get-memory>(): com.ditchoom.buffer/BufferFactory // com.ditchoom.http.h2.client/Http2Connection.memory.<get-memory>|<get-memory>(){}[0]
     final val origin // com.ditchoom.http.h2.client/Http2Connection.origin|{}origin[0]
         final fun <get-origin>(): com.ditchoom.http/Origin // com.ditchoom.http.h2.client/Http2Connection.origin.<get-origin>|<get-origin>(){}[0]
 
@@ -239,6 +256,7 @@ final class com.ditchoom.http.h2.client/Http2Connection { // com.ditchoom.http.h
     final suspend fun close(com.ditchoom.transport/Shutdown = ...): com.ditchoom.transport/ShutdownReport // com.ditchoom.http.h2.client/Http2Connection.close|close(com.ditchoom.transport.Shutdown){}[0]
     final suspend fun open(com.ditchoom.http/RequestHead): com.ditchoom.outcome/Outcome<com.ditchoom.http.h2.client/Http2Exchange> // com.ditchoom.http.h2.client/Http2Connection.open|open(com.ditchoom.http.RequestHead){}[0]
     final suspend fun send(com.ditchoom.http/RequestHead): com.ditchoom.outcome/Outcome<com.ditchoom.http.h2.client/Http2Call> // com.ditchoom.http.h2.client/Http2Connection.send|send(com.ditchoom.http.RequestHead){}[0]
+    final suspend fun tunnel(com.ditchoom.http.h2/ExtendedConnect): com.ditchoom.outcome/Outcome<com.ditchoom.http.h2.client/Http2Tunnel> // com.ditchoom.http.h2.client/Http2Connection.tunnel|tunnel(com.ditchoom.http.h2.ExtendedConnect){}[0]
 }
 
 final class com.ditchoom.http.h2.client/Http2Options { // com.ditchoom.http.h2.client/Http2Options|null[0]

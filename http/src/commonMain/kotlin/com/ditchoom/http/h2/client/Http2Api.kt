@@ -9,6 +9,7 @@ import com.ditchoom.io.ReceiveStream
 import com.ditchoom.io.SendStream
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Fields
+import kotlin.time.Duration
 
 /**
  * One HTTP/2 request stream, a handle. The request had no content (its HEADERS carried END_STREAM), so there is no send half to write.
@@ -74,5 +75,41 @@ public fun interface InterimHeads {
     public companion object {
         /** Interim heads are not wanted. */
         public val Ignore: InterimHeads = InterimHeads { }
+    }
+}
+
+/**
+ * One extended CONNECT tunnel (RFC 8441) on an [Http2Connection]: an exchange whose request content is our direction of the tunnel
+ * ([body]) and whose response content is the peer's. [response] answers the server's final head: a 2xx opened the tunnel, any other
+ * status is the server's refusal (its body, if any, is read as any response's). A handle: [close] releases it, and a tunnel still
+ * running is reset with CANCEL (RFC 9113 section 6.4). Requests and tunnels share the connection and its stream limit.
+ */
+@ExperimentalHttpApi
+@ExperimentalIoApi
+public interface Http2Tunnel :
+    Http2Exchange,
+    AutoCloseable {
+    /**
+     * The bounded goodbye of a graceful end, once our direction was ended ([Http2RequestBody.closeWrite]): waits at most [bound] for the
+     * peer to end its direction. A peer that does not has the stream reset with CANCEL and the reads end `End.Lost(EndUnconfirmed)`
+     * ([Goodbye.Unanswered]). Then the tunnel is released, as [close] does.
+     */
+    public suspend fun goodbye(bound: Duration): Goodbye
+
+    /** Releases the tunnel at once: what is unread is closed and a stream still running is reset with CANCEL. Safe to call twice. */
+    override fun close()
+}
+
+/** How a tunnel's goodbye ended. */
+@ExperimentalHttpApi
+public sealed interface Goodbye {
+    /** The peer ended its direction within the bound. */
+    public object PeerEnded : Goodbye {
+        override fun toString(): String = "Goodbye.PeerEnded"
+    }
+
+    /** The peer did not; the stream was reset with CANCEL. */
+    public object Unanswered : Goodbye {
+        override fun toString(): String = "Goodbye.Unanswered"
     }
 }

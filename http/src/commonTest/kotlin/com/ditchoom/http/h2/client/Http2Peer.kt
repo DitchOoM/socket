@@ -188,6 +188,7 @@ internal class Http2Peer(
         const val ACK = 0x1
         const val END_HEADERS = 0x4
         const val SETTINGS_MAX_CONCURRENT_STREAMS = 0x3
+        const val SETTINGS_ENABLE_CONNECT_PROTOCOL = 0x8
         const val SETTINGS_INITIAL_WINDOW_SIZE = 0x4
         const val REFUSED_STREAM = 0x7
         const val CANCEL = 0x8
