@@ -548,6 +548,8 @@ internal abstract class SeatTcpConnection(
             timer.cancel()
         }
         super.closeChannel()
+        // This thread closed the channel, after the seat's close (or abort) asked the loop to cancel its key: tell the loop (see TcpSeat.channelClosed).
+        if (::seat.isInitialized) seat.channelClosed()
     }
 }
 

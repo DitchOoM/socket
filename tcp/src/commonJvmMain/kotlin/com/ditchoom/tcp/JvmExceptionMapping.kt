@@ -30,11 +30,17 @@ import javax.net.ssl.SSLHandshakeException
  *
  * @param ex the original JVM exception
  * @param context whether the exception is the answer to a connect to [Dialed], which a refusal or an unreachable names
+ * @param host the OS the JVM runs on, read once at the edge ([JvmHost.running]): on [JvmHost.Windows] only the JDK's own fixed English
+ * texts are matched (see [windowsFixedPhrase]); an error the exception's TYPE does not name and whose text is the system's
+ * (`FormatMessage`, in the user's language) is [IoFault.Platform], the message kept as detail
+ * @param errnos this process's libc texts ([JdkErrnoTable.current]): the errno behind an IOException whose message is strerror's
  */
 @OptIn(InternalSocketApi::class)
 internal fun wrapJvmException(
     ex: Throwable,
     context: WhileDialing = WhileDialing.Not,
+    host: JvmHost = JvmHost.running,
+    errnos: JdkErrnoTable = JdkErrnoTable.current,
 ): TransportException {
     // Already wrapped — pass through
     if (ex is TransportException) return ex
@@ -48,6 +54,13 @@ internal fun wrapJvmException(
                 TransportException(TransportFailure.Connect.DescriptorsExhausted(it, read.exhaustion, detail), ex)
             }
         }
+    }
+
+    // The JDK's message is strerror(errno) plus a fixed suffix (OpenJDK jni_util_md.c getErrorString), in the process's locale; the
+    // table holds the same call's text, so the errno is exact in any language. Windows words its own errors: no table there.
+    if (ex is java.io.IOException && host !is JvmHost.Windows) {
+        val errno = errnos.errnoOf(ex.message.orEmpty())
+        if (errno != JdkErrnoTable.NO_ERRNO) byErrno(errno, ex, context)?.let { return it }
     }
 
     return when (ex) {
@@ -112,7 +125,7 @@ internal fun wrapJvmException(
         is javax.net.ssl.SSLException ->
             TransportException(TlsFault.Platform(PlatformDetail.of(ex.message)), ex)
         is java.io.IOException -> {
-            val msg = ex.message?.lowercase() ?: ""
+            val msg = ioPhrase(ex, host)
             when {
                 // L18 (fib_semantics.c:121-123, socket.c:1560,2098, tcp_ipv4.c:220 @ linux v6.18): EACCES arrives as a BindException (OpenJDK Net.c:151-155) and
                 // EPERM as a SocketException; the errno cannot tell a prohibit route, a security module or a cgroup program apart.
@@ -148,37 +161,171 @@ internal fun wrapJvmException(
                     )
                 msg.contains("broken pipe") ->
                     TransportException(TransportFailure.Closed.BrokenPipe(), ex)
-                // Windows words WSAECONNRESET (10054) as "An existing connection was forcibly closed by
-                // the remote host" — without this arm its "closed" fell to General below.
-                // WSAECONNABORTED (10053), "An established connection was aborted by the software in your host machine", is what
-                // a write gets once the local stack has aborted a connection the peer reset: the same fact, on the send side.
-                msg.contains("connection reset") ||
-                    msg.contains("forcibly closed by the remote host") ||
-                    msg.contains("established connection was aborted") ->
+                // J6: the JDK's own fixed "Connection reset" (SocketChannelImpl.java:399 on Windows) and "Connection reset by peer" (a Windows write,
+                // SocketDispatcher.c:186,272, and the Winsock table, net_util_md.c:64), and strerror(ECONNRESET). The system-worded Windows texts
+                // (WSAECONNRESET "forcibly closed", WSAECONNABORTED on a read or write, ERROR_CONNECTION_REFUSED) are `FormatMessage`'s, in the
+                // user's language, and are not read.
+                msg.contains("connection reset") ->
                     TransportException(TransportFailure.Closed.ConnectionReset(), ex)
-                // Windows can fail a refused connect with a plain IOException, not a ConnectException: the
-                // system's text for ERROR_CONNECTION_REFUSED (1225), "The remote computer refused the network connection".
-                msg.contains("refused the network connection") ->
-                    connectFailure(
-                        context,
-                        PlatformDetail.of(ex.message),
-                        ex,
-                    ) {
-                        TransportException(
-                            TransportFailure.Connect.Refused(it, PlatformDetail.of(ex.message)),
-                            ex,
-                        )
-                    }
-                msg.contains("closed") ->
-                    TransportException(ClosedFault.Platform(PlatformDetail.of(ex.message)), ex)
                 // The JDK types only EHOSTUNREACH (NoRouteToHostException) and ECONNREFUSED/ETIMEDOUT (ConnectException);
                 // ENETUNREACH arrives as a plain TransportException carrying "Network is unreachable (connect failed)".
                 else ->
-                    unreachableOf(context, ex, msg) ?: TransportException(IoFault.Platform(PlatformDetail.of(ex.message)), ex)
+                    unreachableOf(context, ex, msg) ?: TransportException(IoFault.Platform(unmatchedDetail(ex, host, errnos)), ex)
             }
         }
         else ->
             TransportException(IoFault.Platform(PlatformDetail.of(ex.message)), ex)
+    }
+}
+
+/**
+ * The words of an IOException the English arms read. Windows: only the JDK's own fixed texts ([windowsFixedPhrase]), because every
+ * other Windows text is the system's, in the user's language.
+ */
+private fun ioPhrase(
+    ex: java.io.IOException,
+    host: JvmHost,
+): String =
+    when (host) {
+        JvmHost.Windows -> windowsFixedPhrase(ex.message.orEmpty())
+        JvmHost.Other -> ex.message.orEmpty().lowercase()
+    }
+
+/**
+ * The text of a Windows JDK exception, lowercased, when the JDK wrote it from a table inside itself (the same English in every
+ * display language); "" when it may be the system's (`FormatMessage`), which an arm must not read. Per call on the `SocketChannel`
+ * path, OpenJDK jdk-25.0.4.1-ga (`src/java.base`):
+ *  - connect, finishConnect (`pollConnect`), shutdown, the socket options: `NET_ThrowNew` writes "<table text>: <call>" from
+ *    `winsock_errors` (`windows/native/libnet/net_util_md.c:56-100,126-171`; `windows/native/libnio/ch/Net.c:253,709,726,729,626`).
+ *  - read: `WSAECONNRESET` is the fixed "Connection reset" (`windows/native/libnio/ch/SocketDispatcher.c:75-76,135-136`, then
+ *    `share/classes/sun/nio/ch/SocketChannelImpl.java:399`); every other read error is `FormatMessage` (`SocketDispatcher.c:78,138`).
+ *  - write: `WSAECONNRESET` is the fixed "Connection reset by peer" (`SocketDispatcher.c:185-186,271-272`); every other write error is
+ *    `FormatMessage` (`SocketDispatcher.c:188,274`).
+ *  - accept (`Net.c:283`) and close (`SocketDispatcher.c:286`): `FormatMessage` through `JNU_ThrowIOExceptionWithLastError`
+ *    (`share/native/libjava/jni_util.c:108-118,183-185`, `windows/native/libjava/jni_util_md.c:38-58`).
+ * Only the table entries an arm reads are listed ([WINSOCK_FIXED]).
+ */
+internal fun windowsFixedPhrase(message: String): String {
+    if (message == FIXED_RESET || message == FIXED_RESET_BY_PEER) return message.lowercase()
+    for (phrase in WINSOCK_FIXED) if (message.startsWith("$phrase: ")) return message.lowercase()
+    return ""
+}
+
+/** `SocketChannelImpl.java:399` (the read after a `ConnectionResetException`), `SocketDispatcher.c:76,136`. */
+private const val FIXED_RESET = "Connection reset"
+
+/** `SocketDispatcher.c:186,272`: a write that met `WSAECONNRESET`. */
+private const val FIXED_RESET_BY_PEER = "Connection reset by peer"
+
+/**
+ * The `winsock_errors` texts (`net_util_md.c` lines in the comments, jdk-25.0.4.1-ga) that an arm reads, as `NET_ThrowNew` writes them:
+ * "<text>: <call>" (`net_util_md.c:167`). Not the two Linux-derived access arms' "Permission denied" (57) and "Invalid argument" (71).
+ */
+private val WINSOCK_FIXED: List<String> =
+    listOf(
+        "Software caused connection abort", // net_util_md.c:62 (WSAECONNABORTED)
+        "Connection reset by peer", // net_util_md.c:64 (WSAECONNRESET)
+        "Host is down", // net_util_md.c:67 (WSAEHOSTDOWN)
+        "No route to host", // net_util_md.c:68 (WSAEHOSTUNREACH)
+        "Network is unreachable", // net_util_md.c:77 (WSAENETUNREACH)
+        "Connection timed out", // net_util_md.c:89 (WSAETIMEDOUT)
+    )
+
+/**
+ * An error no arm could name. A Linux JVM that could not build its errno table says so here (its translated messages cannot have
+ * been read), so the loss of the exact path is visible in the failure, not silent.
+ */
+private fun unmatchedDetail(
+    ex: java.io.IOException,
+    host: JvmHost,
+    errnos: JdkErrnoTable,
+): PlatformDetail =
+    when {
+        host !is JvmHost.Windows && errnos is JdkErrnoTable.Unavailable ->
+            PlatformDetail.Text("${ex.message} [errno table unavailable: ${errnos.reason}]")
+        else -> PlatformDetail.of(ex.message)
+    }
+
+/**
+ * The failure an IOException's [errno] names, by the same rules as the English arms below it (which stay for hosts without a table
+ * and for the JDK's fixed English texts); null when the errno means nothing for this exception or context.
+ */
+private fun byErrno(
+    errno: Int,
+    ex: java.io.IOException,
+    context: WhileDialing,
+): TransportException? {
+    val detail = PlatformDetail.of(ex.message)
+    return when (errno) {
+        JdkErrnoTable.ECONNREFUSED ->
+            connectFailure(context, detail, ex) { TransportException(TransportFailure.Connect.Refused(it, detail), ex) }
+        JdkErrnoTable.ETIMEDOUT ->
+            when {
+                ex is ConnectException ->
+                    connectFailure(context, detail, ex) {
+                        TransportException(
+                            TransportFailure.Timeout.Platform(PlatformDetail.Text("Connection timed out: $it"), LocalStall.Unsupported),
+                            ex,
+                        )
+                    }
+                context is WhileDialing.Not -> linkLost(LossKind.PeerUnanswered, detail, ex)
+                else -> null
+            }
+        JdkErrnoTable.ENETUNREACH ->
+            if (ex is ConnectException || context !is WhileDialing.Not) {
+                connectFailure(context, detail, ex) { TransportException(TransportFailure.Connect.NetworkUnreachable(it, detail), ex) }
+            } else {
+                linkLost(LossKind.PeerUnanswered, detail, ex)
+            }
+        JdkErrnoTable.EHOSTUNREACH ->
+            if (ex is ConnectException || context !is WhileDialing.Not) {
+                connectFailure(context, detail, ex) { TransportException(TransportFailure.Connect.HostUnreachable(it, detail), ex) }
+            } else {
+                linkLost(LossKind.PeerUnanswered, detail, ex)
+            }
+        JdkErrnoTable.EHOSTDOWN -> if (context is WhileDialing.Not) linkLost(LossKind.PeerUnanswered, detail, ex) else null
+        JdkErrnoTable.ECONNABORTED -> if (context is WhileDialing.Not) linkLost(LossKind.DestroyedByOs, detail, ex) else null
+        JdkErrnoTable.EPIPE -> TransportException(TransportFailure.Closed.BrokenPipe(), ex)
+        JdkErrnoTable.ECONNRESET -> TransportException(TransportFailure.Closed.ConnectionReset(), ex)
+        JdkErrnoTable.EACCES, JdkErrnoTable.EPERM ->
+            if (context is WhileDialing.To) {
+                TransportException(TransportFailure.Connect.AccessDenied(context.dialed, NetworkAccess.SystemPolicy, detail), ex)
+            } else {
+                null
+            }
+        JdkErrnoTable.EINVAL ->
+            if (context is WhileDialing.To) {
+                TransportException(TransportFailure.Connect.AccessDenied(context.dialed, NetworkAccess.RoutePolicy, detail), ex)
+            } else {
+                null
+            }
+        else -> null
+    }
+}
+
+private fun linkLost(
+    kind: LossKind,
+    detail: PlatformDetail,
+    ex: java.io.IOException,
+): TransportException = TransportException(TransportFailure.Closed.LinkLost(kind, detail), ex)
+
+/**
+ * The OS the JVM runs on, as far as the error mapping cares. The mapper takes it as an input, like Node's `NodeHost`;
+ * [running] is the one place `os.name` is read.
+ *
+ * Windows TCP already runs on our own selector loop over `SocketChannel` (`JvmTcpTransport.OwnedLoop`), and the JDK's `SocketChannel`
+ * path words its errors two ways: from a fixed English table inside the JDK (read, see [windowsFixedPhrase]), or from the system's
+ * `FormatMessage` in the user's language (never read: such an error is named by the exception's type, or is [IoFault.Platform] with
+ * the JDK's message as detail). Nothing here reads the Winsock error number: the JDK does not hand it over.
+ */
+internal sealed interface JvmHost {
+    data object Windows : JvmHost
+
+    data object Other : JvmHost
+
+    companion object {
+        /** Read once at the edge. */
+        val running: JvmHost = if (System.getProperty("os.name").orEmpty().startsWith("Windows")) Windows else Other
     }
 }
 

@@ -42,6 +42,7 @@ internal class SeatTcpClientConnection(
                 close = {
                     it.close()
                     it.nio.close()
+                    it.channelClosed()
                 },
             ) { candidate ->
                 val channel = openSocketChannel()
@@ -61,6 +62,7 @@ internal class SeatTcpClientConnection(
                 } catch (e: Throwable) {
                     attempt.close()
                     channel.close()
+                    attempt.channelClosed()
                     throw e
                 }
             }
@@ -71,6 +73,7 @@ internal class SeatTcpClientConnection(
         } catch (e: Throwable) {
             won.close()
             won.nio.close()
+            won.channelClosed()
             releaseBuffers()
             // A peer that reset the connection as it was made refuses its options with the system's own words: typed, not raw.
             throw if (e is java.io.IOException) wrapJvmException(e, WhileDialing.To(Dialed.Target(to))) else e

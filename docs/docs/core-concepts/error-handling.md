@@ -150,6 +150,26 @@ before the connection was made, for the same `LossKind` (`DestroyedByOs`, such a
 Nothing was sent; `retry` is `OnNetworkChange`; `cause` is `Network`. It is `ECONNABORTED` at a connect on Linux, Android, the JVM and
 Node (not Windows), and `EBADF` from an Apple defunct socket. A connect's `ETIMEDOUT` and `ECONNREFUSED` are unchanged.
 
+### JVM: the errno behind a message, in any language
+
+The JDK builds a socket exception's message from the C library's `strerror(errno)` plus a fixed suffix, and the JVM sets the
+process locale at start, so on Linux with glibc, a non-English `LC_MESSAGES` and the libc catalogs installed, the text is
+translated. On a Linux JVM the library asks the same libc, once and lazily, for the text of each errno it has a rule for (through
+`tcp-natives`: FFM on JDK 21 and newer, JNI before) and matches the message prefix against them, so `Connect.Refused`,
+`ConnectionReset`, `LinkLost` and the rest hold in any language. Android (bionic) and macOS have English-only `strerror`, so
+the English words are exact there. If a Linux JVM cannot load the natives (the `tcp-natives-<host>` artifact is missing), the
+English words are still tried, and an error that is then not recognised says "errno table unavailable" in its detail.
+
+Windows: TCP runs on the same owned selector loop over `SocketChannel` as on Linux, and the JDK words a Windows socket error one
+of two ways. Connect, finishConnect and shutdown build the message from a fixed English table inside the JDK (`NET_ThrowNew`,
+`winsock_errors`), the same in every display language, and a read that meets `WSAECONNRESET` is the fixed `"Connection reset"`,
+and a write the fixed `"Connection reset by peer"`. Those texts are read: `ConnectionReset`, `NetworkUnreachable` (a connect's
+`"Network is unreachable: connect"`), `LinkLost` (`"Software caused connection abort"`, `"Host is down"`) and the rest hold in
+any language. Every other read, write, accept and close error is worded by the system (`FormatMessage`), in the user's language: no
+phrase of it is read, and an error the exception's type does not name (`ConnectException`, `NoRouteToHostException`) is
+`IoFault.Platform`, with the JDK's message as its detail. Nothing here is waiting for a change: the JDK does not hand over the Winsock
+error number, so the text of the fixed table and the exception's type are all there is to read.
+
 ## JVM Interop
 
 On JVM and Android, `SocketException` extends `java.io.IOException` (via `PlatformIOException`), so existing `catch (e: IOException)` blocks will catch socket errors — matching standard Java convention.
