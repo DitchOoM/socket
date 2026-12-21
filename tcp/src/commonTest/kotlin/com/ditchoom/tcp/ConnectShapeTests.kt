@@ -178,7 +178,9 @@ class ConnectShapeTests {
     /**
      * The shape, on the fake network in virtual time: a host that never answers ends the dial at its connect timeout as
      * Unreachable(Timeout.Connect), never as a cancellation and never as anything the outside network decides. That a real
-     * engine enforces the limit is `ConnectTimeoutRealTests` (a destination on this machine that stays silent).
+     * engine enforces the limit is `ConnectTimeoutRealTests` (a destination on this machine that stays silent): JVM in `ConnectTimeoutRealTests`, Apple and Linux native in
+     * `ConnectTimeoutRealNativeTests`. Node has none: it cannot bind a port without listening, and its listener accepts at once, so
+     * no local destination stays silent there; its limit is the virtual-time row above plus Node's own timer in `NodeSocketClient`.
      */
     @Test
     fun aDialPastItsConnectTimeoutIsUnreachableNotACancellation() =

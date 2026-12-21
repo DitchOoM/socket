@@ -147,29 +147,4 @@ class WrapNodeErrorTests {
             server.close()
             serverJob.cancel()
         }
-
-    @Test
-    fun connectionTimeout_producesSocketTimeoutException() =
-        runTestNoTimeSkipping {
-            if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
-            val ex =
-                try {
-                    val socket = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(1.seconds))
-                    socket.open(Dial("10.255.255.1", 80))
-                    socket.close()
-                    fail("Should have thrown")
-                } catch (e: TransportException) {
-                    when (e.failure) {
-                        is TransportFailure.Timeout -> e
-                        // Some environments route 10.255.255.1 and get immediate failure
-                        is TransportFailure.Connect -> return@runTestNoTimeSkipping
-                        else -> throw e
-                    }
-                } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
-                    // Coroutine-level timeout may fire before socket-level timeout
-                    return@runTestNoTimeSkipping
-                }
-            assertIs<TransportFailure.Timeout>(assertIs<TransportException>(ex).failure)
-            assertTrue(ex.message.isNotBlank())
-        }
 }
