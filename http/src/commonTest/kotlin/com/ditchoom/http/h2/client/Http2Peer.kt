@@ -133,6 +133,18 @@ internal class Http2Peer(
         return all
     }
 
+    /** A final head with `:status 200` and one DATA of [bytes] octets ending the stream, on [stream]: built once, to be fed. */
+    fun response(
+        stream: Int,
+        bytes: Int,
+    ): ReadBuffer {
+        val all = frame(HEADERS, END_HEADERS, stream, statusBlock(200)) + frame(DATA, END_STREAM, stream, ByteArray(bytes) { 'x'.code.toByte() })
+        return BufferFactory.managed().allocate(all.size.bytes).also {
+            for (b in all) it.writeByte(b)
+            it.resetForRead()
+        }
+    }
+
     /** Feeds [frames] (from its position; consumed), one turn. */
     fun feed(frames: ReadBuffer) = link.feed(frames)
 

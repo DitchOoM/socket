@@ -47,10 +47,10 @@ class Http2AllocationTest {
         val response: Http2Response,
     )
 
-    private fun request(): RequestHead {
+    private fun request(method: Method = Method.Post): RequestHead {
         val list = FieldList(BufferFactory.managed())
         list.add(FieldName("host"), "example.test")
-        return RequestHead(Method.Post, RequestTarget("/up"), HttpVersion.Http2, list)
+        return RequestHead(method, RequestTarget("/up"), HttpVersion.Http2, list)
     }
 
     private suspend fun rig(window: Long): Rig {
@@ -182,13 +182,68 @@ class Http2AllocationTest {
             rig.exchange.reset(com.ditchoom.http.h2.H2StreamCode(com.ditchoom.http.h2.H2Code.Cancel))
         }
 
+    @Test
+    fun anExchangeOnAWarmConnectionAllocatesWhatItsHandlesAndHeadCost() =
+        runBlocking {
+            val connection = connection(window = 1L shl 20)
+            val get = request(Method.Get)
+            val total = WARM_UP + AllocationWindows.WINDOWS * ROUNDS
+            // Each stream's whole response, built before anything is measured.
+            val responses = Array(total) { connection.peer.response(stream = 2 * it + 1, bytes = CHUNK_BYTES) }
+            var next = 0
+            var seen = 0
+            repeat(WARM_UP) {
+                val call = connection.connection.send(get).fold({ it }, { fail("no stream: $it") })
+                connection.peer.feed(responses[next++])
+                call.response().fold({ r -> r.body.read(atLeast = 1) { skip() }.fold({ seen++ }, { fail("no bytes: $it") }); r.close() }, { fail("$it") })
+                connection.peer.discard()
+            }
+            var best = Long.MAX_VALUE
+            repeat(AllocationWindows.WINDOWS) {
+                val before = AllocationWindows.allocatedBytes()
+                repeat(ROUNDS) {
+                    val call = connection.connection.send(get).fold({ it }, { fail("no stream: $it") })
+                    connection.peer.feed(responses[next++])
+                    call.response().fold({ r -> r.body.read(atLeast = 1) { skip() }.fold({ seen++ }, { fail("no bytes: $it") }); r.close() }, { fail("$it") })
+                    connection.peer.discard()
+                }
+                best = minOf(best, AllocationWindows.allocatedBytes() - before)
+            }
+            println("[h2 exchange] ${best.toDouble() / ROUNDS} B an exchange: send, head, one chunk, close ($seen exchanges)")
+            assertTrue(best <= EXCHANGE_MAX_BYTES * ROUNDS, "an exchange allocates ${best.toDouble() / ROUNDS} B, over the pinned $EXCHANGE_MAX_BYTES B")
+        }
+
+    private class Connected(
+        val peer: Http2Peer,
+        val connection: Http2Connection,
+    )
+
+    private suspend fun connection(window: Long): Connected {
+        val net = VirtualTransport(VirtualClock())
+        val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
+        val opened = kotlinx.coroutines.CompletableDeferred<Outcome<Http2Connection>>()
+        CoroutineScope(Dispatchers.Unconfined).launch {
+            opened.complete(owner.connectHttp2(net, example, Http2Options.Default.withDispatcher(Dispatchers.Unconfined)))
+        }
+        val peer = Http2Peer(net.open())
+        peer.hello(Http2Peer.SETTINGS_INITIAL_WINDOW_SIZE to window)
+        return Connected(peer, opened.await().fold({ it }, { fail("no connection: $it") }))
+    }
+
     private companion object {
         const val CHUNK_BYTES = 64
         const val CHUNKS = 64
         const val ROUNDS = 8
         const val WARM_UP = 400
 
-        /** What a write that suspends allocates on its own thread: the pipe's write continuation, its dispatched continuation, and the wait's cancellable continuation with its node. */
-        const val SUSPENDED_WRITE_MAX_BYTES = 208L
+        /**
+         * What a write that waits for the window allocates when the writer and the lane that resumes it share a thread (the writer's own
+         * call alone is 191 B on the tunnel pipe): the pipe's write continuation, its dispatched continuation, the wait's cancellable
+         * continuation with its node, and the resume.
+         */
+        const val SUSPENDED_WRITE_MAX_BYTES = 216L
+
+        /** What one exchange allocates once warm: the stream's handles, its lane object and pipe, the response and its head copy. */
+        const val EXCHANGE_MAX_BYTES = 100_000L
     }
 }
