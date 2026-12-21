@@ -15,7 +15,6 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.Tallied
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
 
@@ -24,10 +23,7 @@ import kotlinx.coroutines.supervisorScope
 internal class CoreListener(
     private val server: CoreServer,
 ) : QuicListener,
-    Tallied {
-    override val openLinks: StateFlow<Int> get() = server.ledgers.openLinks
-    override val liveConns: StateFlow<Int> get() = server.ledgers.liveConns
-
+    Tallied by server.ledgers {
     override val port: Port get() = Port(server.port)
 
     override suspend fun accept(): QuicAccept =

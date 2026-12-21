@@ -117,21 +117,27 @@ internal fun StackSocket.readiness(): Readiness =
 
 /** Whose socket an io serves: a client's connection, or a server's listener. */
 internal sealed interface SocketRole {
-    /** The endpoint's tally of open sockets: every link made for this role is counted in it. */
-    val ledger: LinkLedger
-
     /** A client's connection; [slabs] makes the block its socket receives into. */
     class Client(
         val slabs: SlabSource,
-        override val ledger: LinkLedger,
+        /** The endpoint's tally of open sockets, which this connection's links are counted in. */
+        val ledger: LinkLedger,
     ) : SocketRole
 
     /** A listener's: one any-peer socket, receiving into the block [slabs] makes. */
     class Server(
         val slabs: SlabSource,
-        override val ledger: LinkLedger,
+        /** The listener's tally of open sockets. */
+        val ledger: LinkLedger,
     ) : SocketRole
 }
+
+/** The tally of open sockets every link of this role is counted in. */
+internal fun SocketRole.ledgerOf(): LinkLedger =
+    when (this) {
+        is SocketRole.Client -> ledger
+        is SocketRole.Server -> ledger
+    }
 
 /** What makes the block a link of this role receives into. */
 internal fun SocketRole.slabsOf(): SlabSource =
@@ -162,7 +168,7 @@ internal fun StackSocket.ioOf(
 ): SocketIo =
     when (this) {
         is StackSocket.Linked -> {
-            val link = socket.io(role.slab(), role.ledger, wake)
+            val link = socket.io(role.slab(), role.ledgerOf(), wake)
             SocketIo(link, SocketRefs(socket.links.watch { link.carryingWaits() }, socket.links.watch { link.secondWaits() }))
         }
         is StackSocket.Lent -> SocketIo(LentIo(channel, peers, factory, drops, wake), SocketRefs(notPolledRef(), notPolledRef()))

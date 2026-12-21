@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalAtomicApi::class)
+@file:OptIn(ExperimentalAtomicApi::class, InternalSocketApi::class)
 
 package com.ditchoom.quic.quiche.core.edge
 
@@ -63,7 +63,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -130,7 +129,6 @@ private const val DATAGRAM_COUNT_CAP = 1_000_000_000L
 
 /** A [CoreConnection] as the public [QuicConnection]: its streams in their public shapes, and its outcomes as values. */
 @Published
-@OptIn(InternalSocketApi::class)
 internal class CoreQuicConnection(
     private val core: CoreConnection,
     override val handshake: QuicHandshakeFacts,
@@ -139,11 +137,8 @@ internal class CoreQuicConnection(
     private val negotiation: Negotiation,
 ) : QuicConnection,
     ObservableQuicLink,
-    Tallied {
+    Tallied by core.ledgers {
     private val streams = PublicStreams(core, codes)
-
-    override val openLinks: StateFlow<Int> get() = core.ledgers.openLinks
-    override val liveConns: StateFlow<Int> get() = core.ledgers.liveConns
 
     override val remotePort: Int get() = core.remoteAddress.port.number
 

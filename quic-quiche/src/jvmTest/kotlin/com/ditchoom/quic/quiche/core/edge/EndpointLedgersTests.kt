@@ -13,6 +13,7 @@ import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
@@ -47,7 +48,10 @@ class EndpointLedgersTests {
                     assertEquals(0, another.links.sockets.value, "another endpoint's ledger holds none of it")
                     assertEquals(0, another.conns.unreleased.value, "another endpoint's ledger holds none of it")
                     connected.value.close(Shutdown.Immediate)
-                    withTimeout(HANG_GUARD) { mine.drained() }
+                    withTimeout(HANG_GUARD) {
+                        mine.links.sockets.first { it == 0 }
+                        mine.conns.unreleased.first { it == 0 }
+                    }
                     assertEquals(0, mine.links.sockets.value)
                     assertEquals(0, mine.conns.unreleased.value)
                 }
