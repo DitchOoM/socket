@@ -1,9 +1,19 @@
-@file:OptIn(InternalIoApi::class, com.ditchoom.tcp.natives.InternalTcpNatApi::class)
+@file:OptIn(InternalIoApi::class)
 
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.JdkErrnoTable
-import com.ditchoom.tcp.natives.HostErrnoTable
 
-internal actual fun hostErrnoTable(): JdkErrnoTable = HostErrnoTable.current
+/**
+ * JDK 17 (the base classes; JDK 21+ loads the multi-release tier's `HostErrno.jvm.kt` instead). The libc texts are read through
+ * `java.lang.foreign`, which JDK 17 does not have, and this module's own JNI library carries no `strerror` export, so a Linux
+ * host is [JdkErrnoTable.Unavailable] here and the English words are read. Known limit: a non-English `LC_MESSAGES` on JDK 17
+ * maps no EMFILE/ENFILE from the text. Darwin's libc is not localized and Windows words its errors its own way.
+ */
+internal actual fun hostErrnoTable(): JdkErrnoTable =
+    if (System.getProperty("os.name") == "Linux") {
+        JdkErrnoTable.Unavailable("JDK 17 has no java.lang.foreign and quic-quiche's JNI library has no strerror")
+    } else {
+        JdkErrnoTable.NotLocalized
+    }

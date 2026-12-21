@@ -32,8 +32,6 @@ layer(LayerGroup.Engines) {
     mayUse(":udp")
     // the JNI/FFM binding of libditchoom_qnet and its load; the library ships in udp-natives-<host>
     mayUse(":udp-natives")
-    // the process's libc texts (HostErrnoTable): the errno behind a JDK socket exception, in any language
-    mayUse(":tcp-natives")
     // the owned loop shared parts: poller seam, port, inbox, deadlines
     mayUse(":io-loop")
     // UDP and QUIC are datagram transports: no runtime path of theirs, however long, may reach :tcp.
@@ -12568,9 +12566,6 @@ kotlin {
         }
         jvmMain.get().dependsOn(commonJvmMain)
         androidMain.get().dependsOn(commonJvmMain)
-        // The libc texts that name the errno behind a JDK socket exception (HostErrnoTable); the library ships in tcp-natives-<host>,
-        // and where it is absent the table is Unavailable and the English words are read. Android has no such library.
-        jvmMain.dependencies { implementation(project(":tcp-natives")) }
         // Apple targets register only when `appleTargets` (see the cinterop block above), so the
         // quicheAppleMain source set — and the embedded Mozilla-CA constant it consumes — exists only then.
         if (appleTargets) {

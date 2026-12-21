@@ -1,0 +1,69 @@
+@file:Suppress("unused") // Loaded at runtime via multi-release JAR, shadows the jvmMain version
+@file:OptIn(InternalIoApi::class)
+
+package com.ditchoom.quic.quiche
+
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.JdkErrnoTable
+import java.lang.foreign.Arena
+import java.lang.foreign.FunctionDescriptor
+import java.lang.foreign.Linker
+import java.lang.foreign.MemorySegment
+import java.lang.foreign.ValueLayout
+import java.nio.charset.Charset
+
+/** This process's [JdkErrnoTable], built once on first use: not on a hot path. */
+private val hostTable: JdkErrnoTable by lazy { buildHostErrnoTable() }
+
+/**
+ * JDK 21+ shadow of the base `hostErrnoTable`: on Linux, libc's own `strerror_r` for each errno of [JdkErrnoTable.LINUX_ERRNOS],
+ * called through `java.lang.foreign` (libc is in the process already: no library of ours), decoded the way the JDK decodes the
+ * same call (`sun.jnu.encoding`, `JNU_NewStringPlatform`). Darwin's libc is not localized and Windows words its errors its own
+ * way, so they are [JdkErrnoTable.NotLocalized].
+ */
+internal fun hostErrnoTable(): JdkErrnoTable = hostTable
+
+private fun buildHostErrnoTable(): JdkErrnoTable {
+    if (System.getProperty("os.name") != "Linux") return JdkErrnoTable.NotLocalized
+    return try {
+        val linker = Linker.nativeLinker()
+        val libc = linker.defaultLookup()
+        // glibc's plain `strerror_r` is the GNU variant (returns char *); its `__xpg_strerror_r` and musl's `strerror_r` are the
+        // POSIX one (returns int, fills the buffer), the one shape both can be called as.
+        val symbol =
+            libc.find("__xpg_strerror_r").or { libc.find("strerror_r") }.orElse(null)
+                ?: return JdkErrnoTable.Unavailable("libc exports neither __xpg_strerror_r nor strerror_r")
+        val call =
+            linker.downcallHandle(
+                symbol,
+                FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG),
+            )
+        val charset = System.getProperty("sun.jnu.encoding")?.let { Charset.forName(it) } ?: Charset.defaultCharset()
+        val errnos = JdkErrnoTable.LINUX_ERRNOS
+        val texts = Array(errnos.size) { "" }
+        Arena.ofConfined().use { arena ->
+            val buffer = arena.allocate(TEXT_BYTES.toLong())
+            for (i in errnos.indices) {
+                buffer.set(ValueLayout.JAVA_BYTE, 0L, 0)
+                val status = call.invokeExact(errnos[i], buffer, TEXT_BYTES.toLong()) as Int
+                if (status != 0) return JdkErrnoTable.Unavailable("strerror_r(${errnos[i]}) answered $status")
+                val length = lengthOfText(buffer)
+                if (length <= 0) return JdkErrnoTable.Unavailable("strerror_r(${errnos[i]}) wrote no text")
+                texts[i] = charset.decode(buffer.asSlice(0L, length.toLong()).asByteBuffer()).toString()
+            }
+        }
+        JdkErrnoTable.Built(texts, errnos)
+    } catch (refused: LinkageError) {
+        JdkErrnoTable.Unavailable("libc strerror_r did not link: ${refused.message}")
+    } catch (refused: IllegalArgumentException) {
+        JdkErrnoTable.Unavailable("sun.jnu.encoding is not a charset: ${refused.message}")
+    }
+}
+
+private fun lengthOfText(buffer: MemorySegment): Int {
+    var length = 0
+    while (length < TEXT_BYTES && buffer.get(ValueLayout.JAVA_BYTE, length.toLong()).toInt() != 0) length++
+    return length
+}
+
+private const val TEXT_BYTES = 512

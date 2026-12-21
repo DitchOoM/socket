@@ -13,7 +13,8 @@ package com.ditchoom.io
  * hosts are [NotLocalized] and the mapping reads the English words there. A Linux JVM whose natives did not load is
  * [Unavailable], which names why; the mapper then falls back to the English words and says so in the failure's detail.
  *
- * The table is built where the natives are (`:tcp-natives`' `HostErrnoTable`); every JVM module that reads a JDK socket exception
+ * The table is built where the host allows it (`:tcp`: `:tcp-natives`' `HostErrnoTable`; `:quic-quiche`: libc through `java.lang.foreign` on
+ * JDK 21+, [Unavailable] on 17); every JVM module that reads a JDK socket exception
  * (`:tcp`, `:quic-quiche`) reads it through this type.
  */
 @InternalIoApi
