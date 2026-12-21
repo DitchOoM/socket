@@ -733,7 +733,9 @@ fun downloadQuicheSource(
     // set (production, qlog, the simulation and diagnostic flavours). Every cargo call below passes `--locked`, so a patch
     // that changes a dependency, or a lock that has drifted, fails the build. Updating it: see docs/docs/quic/cargo-lock.md.
     val cargoLock = projectDir.resolve("cargo/Cargo.lock")
-    if (!cargoLock.isFile) throw GradleException("${cargoLock.absolutePath} is missing: the quiche crates are locked, see docs/docs/quic/cargo-lock.md")
+    if (!cargoLock.isFile) {
+        throw GradleException("${cargoLock.absolutePath} is missing: the quiche crates are locked, see docs/docs/quic/cargo-lock.md")
+    }
     cargoLock.copyTo(sourceDir.resolve("Cargo.lock"), overwrite = true)
 
     // Name the patch set this tree now carries. The tree outlives the run (CI caches it with a

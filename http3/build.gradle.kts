@@ -269,7 +269,11 @@ android {
     (this as com.android.build.api.dsl.LibraryExtension).sourceSets.getByName("main").apply {
         manifest.srcFile("src/androidMain/AndroidManifest.xml")
     }
-    (this as com.android.build.api.dsl.LibraryExtension).sourceSets.getByName("main").resources.srcDir(thirdPartyNoticeFiles)
+    (this as com.android.build.api.dsl.LibraryExtension)
+        .sourceSets
+        .getByName("main")
+        .resources
+        .srcDir(thirdPartyNoticeFiles)
     defaultConfig {
         minSdk = 28
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

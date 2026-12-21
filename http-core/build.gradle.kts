@@ -197,7 +197,11 @@ android {
         .getByName("main")
         .manifest
         .srcFile("src/androidMain/AndroidManifest.xml")
-    (this as com.android.build.api.dsl.LibraryExtension).sourceSets.getByName("main").resources.srcDir(thirdPartyNoticeFiles)
+    (this as com.android.build.api.dsl.LibraryExtension)
+        .sourceSets
+        .getByName("main")
+        .resources
+        .srcDir(thirdPartyNoticeFiles)
     defaultConfig {
         minSdk = 28
     }
