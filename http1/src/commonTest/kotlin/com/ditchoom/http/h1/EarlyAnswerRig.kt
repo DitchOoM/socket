@@ -80,7 +80,7 @@ class H1EarlyAnswerRig : EarlyAnswerRig {
         fun take() {
             val hex = h.writtenHex()
             if (hex.contains("|Finished|")) closed = true
-            val clean = hex.replace("|Finished|", "")
+            val clean = hex.replace(Regex("""\|[A-Za-z]+\|"""), "")
             for (i in clean.indices step 2) out.append(clean.substring(i, i + 2).toInt(16).toChar())
         }
         take()
