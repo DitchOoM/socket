@@ -4,6 +4,7 @@ package com.ditchoom.transport
 
 import com.ditchoom.address.Dialed
 import com.ditchoom.address.Host
+import com.ditchoom.address.LocalPort
 import com.ditchoom.io.DescriptorExhaustion
 import com.ditchoom.io.LocalStall
 import com.ditchoom.outcome.FailureException
@@ -28,13 +29,15 @@ import kotlin.time.Duration
  * TransportFailure
  * ├── Closed    the connection is gone: ConnectionReset, BrokenPipe, EndOfStream, EndUnconfirmed, LinkLost, ClosedFault.*
  * ├── Connect   no connection was made: Refused, NetworkUnreachable, HostUnreachable, ResetWhileConnecting, AccessDenied,
- *               HandshakeClosedByPeer, HandshakeClosedByPeerApplication, OutOfMemory, DescriptorsExhausted, Unclassified
+ *               HandshakeClosedByPeer, HandshakeClosedByPeerApplication, OutOfMemory, DescriptorsExhausted, OsTimedOut,
+ *             NoLocalPort, LinkLost, Unclassified
+ * ├── Listen    AddressInUse, AddressNotLocal, PermissionDenied
  * ├── UnknownHost  NoAddress, ResolveFailed
- * ├── Timeout   Connect, Handshake, Read, Write, StreamOpen, Platform
+ * ├── Timeout   Connect, Handshake, Read, Write, StreamOpen
  * ├── Resource  OutOfMemory, DescriptorsExhausted (outside a dial)
  * ├── Tls       TlsFault.*, NoApplicationProtocol, CertificateHashPinning, ServerCertificateRejected,
  *               ClientCertificateRejected, IdentityUnusable
- * └── Io        IoFault.*
+ * └── Io        IoFault.* (CallRejected and Unmapped among them)
  * ```
  *
  * One final [TransportException] carries a failure where a throw is forced. Match the fine leaf for the detail and read the
@@ -106,7 +109,8 @@ sealed interface TransportFailure : FailureFacts {
          * own words, diagnostic only.
          *
          * Branch on [kind] to choose between "reconnect when the network changes" ([retry] is [Retry.OnNetworkChange]) and a peer
-         * that said something. `LossKind` is an open set: keep an `else`.
+         * that said something. `LossKind` is an open set: keep an `else`. The [cause][FailureFacts.cause] is derived from [kind], never
+         * stored beside it: [LossKind.DestroyedByOs] is [Cause.Local] (this device's system ended it), every other kind is [Cause.Network].
          */
         @Value
         class LinkLost(
@@ -115,7 +119,7 @@ sealed interface TransportFailure : FailureFacts {
         ) : Closed {
             override val description: String get() = "The link was lost: $kind" + platform.suffix()
             override val state: FailureFacts.State get() = TransportStates.endedSentNoAck
-            override val cause: Cause get() = Cause.Network
+            override val cause: Cause get() = kind.causeOfLoss()
             override val retry: Retry get() = Retry.OnNetworkChange
         }
     }
@@ -184,7 +188,7 @@ sealed interface TransportFailure : FailureFacts {
          * The operating system destroyed the socket while it was still connecting, for [kind]: the same reasons as [Closed.LinkLost]
          * on an open connection ([LossKind.DestroyedByOs], such as Android dropping the sockets of a removed address). Not the peer's
          * reset ([ResetWhileConnecting]) and not a timeout. Nothing was sent. Retry when the network changes. `LossKind` is an open set:
-         * keep an `else`.
+         * keep an `else`. The [cause][FailureFacts.cause] is derived from [kind] as in [Closed.LinkLost].
          */
         @Value
         class LinkLost(
@@ -194,7 +198,7 @@ sealed interface TransportFailure : FailureFacts {
         ) : Connect {
             override val description: String get() = "The link was lost while connecting: $kind, $dialed${platform.suffix()}"
             override val state: FailureFacts.State get() = TransportStates.neverOpened
-            override val cause: Cause get() = Cause.Network
+            override val cause: Cause get() = kind.causeOfLoss()
             override val retry: Retry get() = Retry.OnNetworkChange
         }
 
@@ -283,6 +287,37 @@ sealed interface TransportFailure : FailureFacts {
         }
 
         /**
+         * The operating system's own TCP gave up on the connect: its SYN retransmissions went unanswered (ETIMEDOUT at connect). Not
+         * our deadline ([Timeout.Connect], which the caller set and which names it): this is the kernel's, so no deadline is carried.
+         * The path or the peer is silent; try again, or when the network changes.
+         */
+        @Value
+        class OsTimedOut(
+            override val dialed: Dialed,
+            override val platform: PlatformDetail = PlatformDetail.None,
+        ) : Connect {
+            override val description: String get() = "The system gave up connecting: $dialed${platform.suffix()}"
+            override val state: FailureFacts.State get() = TransportStates.neverOpened
+            override val cause: Cause get() = Cause.Network
+            override val retry: Retry get() = Retry.Transient
+        }
+
+        /**
+         * This device has no local port to connect from: its ephemeral range is used up, or the chosen 4-tuple is held by a socket
+         * still in use (EADDRNOTAVAIL at connect). Ports free as sockets close, so a later connect may succeed.
+         */
+        @Value
+        class NoLocalPort(
+            override val dialed: Dialed,
+            override val platform: PlatformDetail = PlatformDetail.None,
+        ) : Connect {
+            override val description: String get() = "No local port was free to connect from: $dialed${platform.suffix()}"
+            override val state: FailureFacts.State get() = TransportStates.neverOpened
+            override val cause: Cause get() = Cause.Local
+            override val retry: Retry get() = Retry.Transient
+        }
+
+        /**
          * A connect failure this library does not (yet) classify; [platform] keeps the platform's own words, diagnostic only. If a
          * new condition needs portable handling, promote it to its own leaf and map it in every platform mapper. Its facts are
          * the cautious ones: the cause is not known, so it is not retried as it is.
@@ -293,6 +328,53 @@ sealed interface TransportFailure : FailureFacts {
             override val platform: PlatformDetail,
         ) : Connect {
             override val description: String get() = "Unclassified connection failure: $dialed${platform.suffix()}"
+            override val state: FailureFacts.State get() = TransportStates.neverOpened
+            override val cause: Cause get() = Cause.Local
+            override val retry: Retry get() = Retry.NotAsIs
+        }
+    }
+
+    /**
+     * A listening socket could not be bound. Always the open phase: nothing was bound and nothing was accepted. [platform] is the
+     * platform's own words, diagnostic only.
+     */
+    sealed interface Listen : TransportFailure {
+        /** What the platform said beyond the leaf. Diagnostic only. */
+        val platform: PlatformDetail
+
+        /** [port] is held by another socket (EADDRINUSE at bind or listen). It may be free later. */
+        @Value
+        class AddressInUse(
+            val port: LocalPort,
+            override val platform: PlatformDetail = PlatformDetail.None,
+        ) : Listen {
+            override val description: String get() = "Address already in use: port $port${platform.suffix()}"
+            override val state: FailureFacts.State get() = TransportStates.neverOpened
+            override val cause: Cause get() = Cause.Local
+            override val retry: Retry get() = Retry.Transient
+        }
+
+        /**
+         * The address to bind is not assigned to this host (EADDRNOTAVAIL at bind). It becomes valid only when the host's addresses
+         * change, so retry when the network does.
+         */
+        @Value
+        class AddressNotLocal(
+            override val platform: PlatformDetail = PlatformDetail.None,
+        ) : Listen {
+            override val description: String get() = "The address is not assigned to this host" + platform.suffix()
+            override val state: FailureFacts.State get() = TransportStates.neverOpened
+            override val cause: Cause get() = Cause.Local
+            override val retry: Retry get() = Retry.OnNetworkChange
+        }
+
+        /** This process may not bind [port]: a reserved port without the privilege, or a security module refused (EACCES at bind). */
+        @Value
+        class PermissionDenied(
+            val port: LocalPort,
+            override val platform: PlatformDetail = PlatformDetail.None,
+        ) : Listen {
+            override val description: String get() = "Permission denied to bind port $port${platform.suffix()}"
             override val state: FailureFacts.State get() = TransportStates.neverOpened
             override val cause: Cause get() = Cause.Local
             override val retry: Retry get() = Retry.NotAsIs
@@ -399,22 +481,6 @@ sealed interface TransportFailure : FailureFacts {
         ) : Timeout {
             override val description: String get() = "Stream open timed out after $deadline waiting for the peer's stream limit"
             override val state: FailureFacts.State get() = TransportStates.usableNotSent
-            override val cause: Cause get() = Cause.Time
-            override val retry: Retry get() = Retry.Transient
-        }
-
-        /**
-         * A timeout surfaced by a platform primitive that gave us only a string (an errno description, a JDK exception message,
-         * the NIO selector), with no structured operation or deadline to recover. A distinct leaf, so "no structured detail"
-         * is never mistaken for a deadline that is absent.
-         */
-        @Value
-        class Platform(
-            val detail: PlatformDetail,
-            override val localStall: LocalStall,
-        ) : Timeout {
-            override val description: String get() = detail.textOr("Operation timed out")
-            override val state: FailureFacts.State get() = TransportStates.endedSentNoAck
             override val cause: Cause get() = Cause.Time
             override val retry: Retry get() = Retry.Transient
         }
@@ -633,3 +699,6 @@ class TransportException(
 
     override fun describe(out: FactWriter) = failure.describeTo(out)
 }
+
+/** Who is behind a lost link, derived from its [LossKind]: the operating system's own destruction is this device's, every other loss the path's. */
+internal fun LossKind.causeOfLoss(): Cause = if (this == LossKind.DestroyedByOs) Cause.Local else Cause.Network

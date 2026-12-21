@@ -204,7 +204,7 @@ from it when you read it. To handle one, read the fact; do not parse the text. A
 | `SocketClosedException.ConnectionReset`, `BrokenPipe` | `ConnectionReset("reset by peer")` | `ConnectionReset(platform = PlatformDetail.of(text))`; the default is `PlatformDetail.None` |
 | `SocketConnectionException` (`Refused`, `NetworkUnreachable`, `HostUnreachable`, `Other`) | `Other("text")` | `Other(...)` with `platform: PlatformDetail`; the text is `platform`, the reason is the subclass |
 | `SocketTimeoutException` | `SocketTimeoutException("text", localStall)` | `SocketTimeoutException(TimeoutContext.Platform(PlatformDetail.of("text")), localStall)`; read `context` |
-| `SocketIOException` | `SocketIOException("text")` | `SocketIOException(IoFault.Platform(PlatformDetail.of("text")))`; the other faults are `ConnectCancelled`, `SendAllocationFailed`, `NoEphemeralPort`, `BufferNotAddressable`, `PortUnavailable`, `InvalidAddress`, `ConnectionNotCreated`, `ListenerNotConfigured` and `StreamFailed` |
+| `SocketIOException` | `SocketIOException("text")` | `SocketIOException(IoFault.Unmapped(site, code, PlatformDetail.of("text")))`; the other faults are `ConnectCancelled`, `SendAllocationFailed`, `NoEphemeralPort`, `BufferNotAddressable`, `PortUnavailable`, `InvalidAddress`, `ConnectionNotCreated`, `ListenerNotConfigured` and `StreamFailed` |
 | `SocketResourceException` | `SocketResourceException(reason, "text")` | `SocketResourceException(reason, PlatformDetail.of("text"))` |
 | `SSLHandshakeFailedException`, `SSLProtocolException` | `...("text")` | `...(TlsFault.Platform(PlatformDetail.of("text")))`; read `fault` (`IoFailed`, `HandshakeTimedOut`, `SetupFailed`, `TrustStoreNotLoaded`, ...) |
 
@@ -212,6 +212,7 @@ from it when you read it. To handle one, read the fact; do not parse the text. A
 |---|---|---|
 | `ECONNABORTED` at a connect (Linux, Android, JVM, Node; not Windows) | `Closed.ConnectionReset` | `Connect.LinkLost(dialed, LossKind.DestroyedByOs)` |
 | Apple defunct socket (`EBADF`) at a connect | `IoFault.Platform` | `Connect.LinkLost(dialed, LossKind.DestroyedByOs)` |
+| `LinkLost` and `Connect.LinkLost` `cause` | `Network` for every kind | derived from the kind: `DestroyedByOs` is `Local`, every other kind `Network` (a `when` on `cause` sees `Local` for an OS-destroyed socket) |
 | `NetworkAccess.RemotePolicy`, `NetworkAccess.InterfaceRestricted` | added and removed inside alpha10 (nothing produced them): not in alpha09 | do not exist; `AccessDenied.cause` is always `Cause.Local`, and a `when` over `NetworkAccess` has no arm for either |
 
 ```kotlin skip="alpha09 API: the code this page replaces"
@@ -241,6 +242,45 @@ replaces `OptionFailed("setTimeToLive(8)", "text")`; `ChannelClosed(operation)` 
 
 Every removed name has a row in [`5.0-reorg.tsv`](https://github.com/DitchOoM/socket/blob/main/docs/migration/5.0-reorg.tsv), which
 `scripts/reorg/migrate-consumer.py` reads.
+
+### Catch-all failure leaves are gone
+
+`IoFault.Platform` and `Timeout.Platform` no longer exist. Every code that produced them maps to a leaf the platform's error table names,
+or to `IoFault.Unmapped(site, code, platform)` with the code kept raw (`Cause.Unknown`, `NotAsIs`). Windows messages that are not in the JDK's
+fixed table are `Unmapped` too. The error-map rows are in the [error handling guide](../core-concepts/error-handling.md).
+
+| Failure | alpha09 / earlier alpha10 | alpha10 |
+|---|---|---|
+| A connect the system's TCP gave up on (`ETIMEDOUT`, `ConnectException` "timed out", Node `ETIMEDOUT`, Apple 60) | `Timeout.Platform` | `Connect.OsTimedOut(dialed)` (`NeverOpened`, `Network`, `Transient`); `Timeout.Connect` stays the deadline you set |
+| `EADDRNOTAVAIL` at a connect | `IoFault.Platform` | `Connect.NoLocalPort(dialed)` (`NeverOpened`, `Local`, `Transient`) |
+| `EADDRINUSE` at a bind or listen | `IoFault.Platform` (message only) | `Listen.AddressInUse(port)` (`NeverOpened`, `Local`, `Transient`) |
+| `EADDRNOTAVAIL` at a bind | `IoFault.Platform` | `Listen.AddressNotLocal` (`NeverOpened`, `Local`, `OnNetworkChange`) |
+| `EACCES` at a bind | `IoFault.Platform` | `Listen.PermissionDenied(port)` (`NeverOpened`, `Local`, `NotAsIs`) |
+| A call the library made wrongly (a recv before the connect finished, `ENOTCONN` on a read, write or shutdown, `EINVAL` on an option, Node `EBADF`...) | `IoFault.Platform` or `Timeout.Platform` (`EAGAIN`, `ETIME`) | `IoFault.CallRejected(operation, code)` (by site, `Defect`, `NotAsIs`) |
+| Any other code or exception no row names | `IoFault.Platform(detail)` | `IoFault.Unmapped(site, code, platform)` (by site, `Unknown`, `NotAsIs`) |
+| `ETIMEDOUT` on a read or write (the system's TCP gave up) | `Timeout.Platform` | `Closed.LinkLost(LossKind.PeerUnanswered)` (unchanged from the earlier alpha10 row above) |
+| JVM `SocketTimeoutException` (only the `java.net` adaptors throw it) | `Timeout.Platform` | `IoFault.Unmapped(site, PlatformCode.Jdk("java.net.SocketTimeoutException"))` |
+| A full descriptor table on a Linux JVM in a non-English locale | `IoFault.Platform` (the English phrase was not found) | `Resource.DescriptorsExhausted` / `Connect.DescriptorsExhausted`, read by errno |
+| `SocketOperation` | `Connect`, `Accept`, `Read`, `Write` | also `Listen`, `Shutdown`, `Open` |
+| `Cause` | `Peer`, `Network`, `Trust`, `Time`, `Caller`, `Local`, `Defect` | also `Unknown` (only an `Unmapped` code has it) |
+
+```kotlin skip="alpha09 API: the code this page replaces"
+// alpha09
+when (failure) {
+    is IoFault.Platform -> log(failure.detail)
+    is TransportFailure.Timeout.Platform -> retryLater()
+}
+```
+
+```kotlin skip="needs the transport module, which the docs samples do not build against"
+// alpha10
+when (failure) {
+    is IoFault.Unmapped -> report(failure.site, failure.code) // the code names the row to add
+    is TransportFailure.Connect.OsTimedOut -> retryLater()
+    is TransportFailure.Listen.AddressInUse -> pickAnotherPort(failure.port)
+    else -> Unit
+}
+```
 
 ## One failure tree, with facts
 

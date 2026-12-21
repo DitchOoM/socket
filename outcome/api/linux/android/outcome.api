@@ -334,6 +334,11 @@ public final class com/ditchoom/outcome/FailureFacts$Cause$Trust : com/ditchoom/
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/outcome/FailureFacts$Cause$Unknown : com/ditchoom/outcome/FailureFacts$Cause {
+	public static final field INSTANCE Lcom/ditchoom/outcome/FailureFacts$Cause$Unknown;
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class com/ditchoom/outcome/FailureFacts$Retry {
 }
 

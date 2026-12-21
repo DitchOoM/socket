@@ -68,6 +68,10 @@ abstract interface com.ditchoom.outcome/FailureFacts { // com.ditchoom.outcome/F
         final object Trust : com.ditchoom.outcome/FailureFacts.Cause { // com.ditchoom.outcome/FailureFacts.Cause.Trust|null[0]
             final fun toString(): kotlin/String // com.ditchoom.outcome/FailureFacts.Cause.Trust.toString|toString(){}[0]
         }
+
+        final object Unknown : com.ditchoom.outcome/FailureFacts.Cause { // com.ditchoom.outcome/FailureFacts.Cause.Unknown|null[0]
+            final fun toString(): kotlin/String // com.ditchoom.outcome/FailureFacts.Cause.Unknown.toString|toString(){}[0]
+        }
     }
 
     sealed interface Retry { // com.ditchoom.outcome/FailureFacts.Retry|null[0]
