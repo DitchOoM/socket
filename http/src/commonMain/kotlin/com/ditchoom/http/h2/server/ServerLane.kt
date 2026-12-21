@@ -109,7 +109,7 @@ internal class ServerLane(
 ) : RequestEvents,
     MessageContent,
     StreamEnder {
-    val pipe = TunnelPipe(core.memory, core.clock, H2_FRAME_BYTES)
+    val pipe = TunnelPipe(core.pipes.factory, core.clock, H2_FRAME_BYTES)
     val respond = AtomicReference<RespondAsk>(RespondAsk.None)
     val reset = AtomicReference<ServerResetAsk>(ServerResetAsk.None)
     val interim = AtomicReference<InterimAsk>(InterimAsk.None)

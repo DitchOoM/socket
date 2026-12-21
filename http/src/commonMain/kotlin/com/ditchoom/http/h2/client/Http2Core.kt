@@ -27,6 +27,7 @@ import com.ditchoom.http.h2.ExtendedConnect
 import com.ditchoom.http.h2.H2Client
 import com.ditchoom.http.h2.H2Stream
 import com.ditchoom.http.h2.H2TunnelOpen
+import com.ditchoom.http.h2.PipeMemory
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
@@ -120,6 +121,7 @@ internal class Http2Core(
 ) : Owned {
     override val at: Where.Link = LinkNames.next("h2")
     val memory = transport.memory
+    val pipes = PipeMemory(memory)
     val clock = transport.clock
     val watch: HttpWatch = HttpWatch.of(transport.watch(), at)
     val asks = Channel<Ask>(Channel.UNLIMITED)
@@ -230,6 +232,7 @@ internal class Http2Core(
         if (!finished.compareAndSet(expectedValue = false, newValue = true)) return OwnedEnd.Clean
         val owing = unfinished.load()
         scope.cancel()
+        pipes.ended()
         if (owing.isEmpty()) return OwnedEnd.Clean
         return OwnedEnd.of(HttpUnfinished(at, why(owing), owing))
     }

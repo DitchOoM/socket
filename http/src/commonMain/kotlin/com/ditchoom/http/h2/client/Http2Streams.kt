@@ -150,7 +150,7 @@ internal class StreamLane(
 ) : ResponseEvents<ReceivedHead>,
     MessageContent,
     StreamEnder {
-    val pipe = TunnelPipe(core.memory, core.clock, H2_FRAME_BYTES)
+    val pipe = TunnelPipe(core.pipes.factory, core.clock, H2_FRAME_BYTES)
     private val built: Built get() = start.built
 
     /** What the lane gave the request: a stream, or why not. Completed once. */
