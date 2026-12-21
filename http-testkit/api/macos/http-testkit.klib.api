@@ -45,6 +45,49 @@ abstract fun interface com.ditchoom.http.testkit.rules/MessageJudge { // com.dit
     abstract fun judge(com.ditchoom.http.testkit.rules/MessageSection): com.ditchoom.http.testkit.rules/Judged // com.ditchoom.http.testkit.rules/MessageJudge.judge|judge(com.ditchoom.http.testkit.rules.MessageSection){}[0]
 }
 
+abstract interface com.ditchoom.http.testkit.server/ServerClient { // com.ditchoom.http.testkit.server/ServerClient|null[0]
+    abstract suspend fun call(com.ditchoom.http/Method, kotlin/String, kotlin/String = ...): com.ditchoom.http.testkit.server/Heard // com.ditchoom.http.testkit.server/ServerClient.call|call(com.ditchoom.http.Method;kotlin.String;kotlin.String){}[0]
+}
+
+abstract interface com.ditchoom.http.testkit.server/ServerRig { // com.ditchoom.http.testkit.server/ServerRig|null[0]
+    abstract val internalErrorCode // com.ditchoom.http.testkit.server/ServerRig.internalErrorCode|{}internalErrorCode[0]
+        abstract fun <get-internalErrorCode>(): kotlin/Long // com.ditchoom.http.testkit.server/ServerRig.internalErrorCode.<get-internalErrorCode>|<get-internalErrorCode>(){}[0]
+    abstract val memory // com.ditchoom.http.testkit.server/ServerRig.memory|{}memory[0]
+        abstract fun <get-memory>(): com.ditchoom.buffer/BufferFactory // com.ditchoom.http.testkit.server/ServerRig.memory.<get-memory>|<get-memory>(){}[0]
+    abstract val version // com.ditchoom.http.testkit.server/ServerRig.version|{}version[0]
+        abstract fun <get-version>(): com.ditchoom.http/HttpVersion // com.ditchoom.http.testkit.server/ServerRig.version.<get-version>|<get-version>(){}[0]
+
+    abstract suspend fun <#A1: kotlin/Any?> serving(kotlin.coroutines/SuspendFunction1<com.ditchoom.http.server/ServerExchange, com.ditchoom.http/Responded>, kotlin.coroutines/SuspendFunction1<com.ditchoom.http.testkit.server/ServerClient, #A1>): #A1 // com.ditchoom.http.testkit.server/ServerRig.serving|serving(kotlin.coroutines.SuspendFunction1<com.ditchoom.http.server.ServerExchange,com.ditchoom.http.Responded>;kotlin.coroutines.SuspendFunction1<com.ditchoom.http.testkit.server.ServerClient,0:0>){0§<kotlin.Any?>}[0]
+}
+
+sealed interface com.ditchoom.http.testkit.server/Heard { // com.ditchoom.http.testkit.server/Heard|null[0]
+    final class Answer : com.ditchoom.http.testkit.server/Heard { // com.ditchoom.http.testkit.server/Heard.Answer|null[0]
+        constructor <init>(kotlin/Int, kotlin/String, kotlin.collections/List<kotlin/Pair<kotlin/String, kotlin/String>> = ...) // com.ditchoom.http.testkit.server/Heard.Answer.<init>|<init>(kotlin.Int;kotlin.String;kotlin.collections.List<kotlin.Pair<kotlin.String,kotlin.String>>){}[0]
+
+        final val body // com.ditchoom.http.testkit.server/Heard.Answer.body|{}body[0]
+            final fun <get-body>(): kotlin/String // com.ditchoom.http.testkit.server/Heard.Answer.body.<get-body>|<get-body>(){}[0]
+        final val status // com.ditchoom.http.testkit.server/Heard.Answer.status|{}status[0]
+            final fun <get-status>(): kotlin/Int // com.ditchoom.http.testkit.server/Heard.Answer.status.<get-status>|<get-status>(){}[0]
+        final val trailers // com.ditchoom.http.testkit.server/Heard.Answer.trailers|{}trailers[0]
+            final fun <get-trailers>(): kotlin.collections/List<kotlin/Pair<kotlin/String, kotlin/String>> // com.ditchoom.http.testkit.server/Heard.Answer.trailers.<get-trailers>|<get-trailers>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.testkit.server/Heard.Answer.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.testkit.server/Heard.Answer.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.testkit.server/Heard.Answer.toString|toString(){}[0]
+    }
+
+    final class Cut : com.ditchoom.http.testkit.server/Heard { // com.ditchoom.http.testkit.server/Heard.Cut|null[0]
+        constructor <init>(kotlin/Long) // com.ditchoom.http.testkit.server/Heard.Cut.<init>|<init>(kotlin.Long){}[0]
+
+        final val code // com.ditchoom.http.testkit.server/Heard.Cut.code|{}code[0]
+            final fun <get-code>(): kotlin/Long // com.ditchoom.http.testkit.server/Heard.Cut.code.<get-code>|<get-code>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.testkit.server/Heard.Cut.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.testkit.server/Heard.Cut.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.testkit.server/Heard.Cut.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.http.testkit/AnswerEnd { // com.ditchoom.http.testkit/AnswerEnd|null[0]
     final class Lost : com.ditchoom.http.testkit/AnswerEnd { // com.ditchoom.http.testkit/AnswerEnd.Lost|null[0]
         constructor <init>(com.ditchoom.outcome/LossKind) // com.ditchoom.http.testkit/AnswerEnd.Lost.<init>|<init>(com.ditchoom.outcome.LossKind){}[0]
@@ -154,6 +197,21 @@ final class com.ditchoom.http.testkit.rules/RuleCase { // com.ditchoom.http.test
         final fun <get-section>(): com.ditchoom.http.testkit.rules/MessageSection // com.ditchoom.http.testkit.rules/RuleCase.section.<get-section>|<get-section>(){}[0]
 
     final fun expected(com.ditchoom.http.testkit.rules/Wire): com.ditchoom.http.testkit.rules/Said // com.ditchoom.http.testkit.rules/RuleCase.expected|expected(com.ditchoom.http.testkit.rules.Wire){}[0]
+}
+
+final class com.ditchoom.http.testkit.server/HttpServerContract { // com.ditchoom.http.testkit.server/HttpServerContract|null[0]
+    constructor <init>(com.ditchoom.http.testkit.server/ServerRig) // com.ditchoom.http.testkit.server/HttpServerContract.<init>|<init>(com.ditchoom.http.testkit.server.ServerRig){}[0]
+
+    final suspend fun aFinalStatusIsNotAnInterimHead() // com.ditchoom.http.testkit.server/HttpServerContract.aFinalStatusIsNotAnInterimHead|aFinalStatusIsNotAnInterimHead(){}[0]
+    final suspend fun aHandlerThatThrewEndsOnlyItsOwnExchange() // com.ditchoom.http.testkit.server/HttpServerContract.aHandlerThatThrewEndsOnlyItsOwnExchange|aHandlerThatThrewEndsOnlyItsOwnExchange(){}[0]
+    final suspend fun aHeadOnlyAnswerEndsTheResponseWithItsHead() // com.ditchoom.http.testkit.server/HttpServerContract.aHeadOnlyAnswerEndsTheResponseWithItsHead|aHeadOnlyAnswerEndsTheResponseWithItsHead(){}[0]
+    final suspend fun aRequestsContentReachesItsHandler() // com.ditchoom.http.testkit.server/HttpServerContract.aRequestsContentReachesItsHandler|aRequestsContentReachesItsHandler(){}[0]
+    final suspend fun aSecondAnswerIsRefusedAndTheFirstOneStands() // com.ditchoom.http.testkit.server/HttpServerContract.aSecondAnswerIsRefusedAndTheFirstOneStands|aSecondAnswerIsRefusedAndTheFirstOneStands(){}[0]
+    final suspend fun aStreamedAnswerIsEndedByTheReturnOfItsBlock() // com.ditchoom.http.testkit.server/HttpServerContract.aStreamedAnswerIsEndedByTheReturnOfItsBlock|aStreamedAnswerIsEndedByTheReturnOfItsBlock(){}[0]
+    final suspend fun aWholeAnswerIsSentAndSaysHowManyBytesWentOut() // com.ditchoom.http.testkit.server/HttpServerContract.aWholeAnswerIsSentAndSaysHowManyBytesWentOut|aWholeAnswerIsSentAndSaysHowManyBytesWentOut(){}[0]
+    final suspend fun anInterimHeadIsWrittenBeforeTheFinalAnswer() // com.ditchoom.http.testkit.server/HttpServerContract.anInterimHeadIsWrittenBeforeTheFinalAnswer|anInterimHeadIsWrittenBeforeTheFinalAnswer(){}[0]
+    final suspend fun theRequestsHeadIsWhatTheClientSent() // com.ditchoom.http.testkit.server/HttpServerContract.theRequestsHeadIsWhatTheClientSent|theRequestsHeadIsWhatTheClientSent(){}[0]
+    final suspend fun trailersEndTheResponseAfterItsBody() // com.ditchoom.http.testkit.server/HttpServerContract.trailersEndTheResponseAfterItsBody|trailersEndTheResponseAfterItsBody(){}[0]
 }
 
 final class com.ditchoom.http.testkit/BodyPiece { // com.ditchoom.http.testkit/BodyPiece|null[0]
