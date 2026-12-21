@@ -40,6 +40,11 @@ class TranslatedStrerrorTests {
         assertTrue(process.waitFor(60, TimeUnit.SECONDS), "child did not finish: $output")
         assertEquals(0, process.exitValue(), output)
         println("TranslatedStrerrorTests locale=${locale ?: "none installed (host default)"} child: $output")
+        // CI's locale step sets SOCKET_EXPECT_TRANSLATED_LOCALE=1: the JDK's words must then really be translated, or a pass proves nothing.
+        if (System.getenv("SOCKET_EXPECT_TRANSLATED_LOCALE") == "1") {
+            assertTrue(locale != null, "no translated locale is installed, but this run was meant to use one")
+            assertTrue(!output.contains("message=Connection refused"), "the JDK's words are still English: $output")
+        }
         assertTrue(output.contains("mapped=Connect.Refused"), output)
         assertTrue(output.contains("table=Built"), output)
     }
@@ -54,6 +59,8 @@ class TranslatedStrerrorTests {
             } catch (_: java.io.IOException) {
                 emptyList()
             }
+        // A locale the run's own environment names (LC_ALL: CI's locale step, or a LOCPATH archive) counts even if `locale -a` omits it.
+        System.getenv("LC_ALL")?.takeIf { it.isNotEmpty() && it != "C" && it != "POSIX" && !it.startsWith("en") }?.let { return it }
         return listOf("de_DE.UTF-8", "fr_FR.UTF-8", "es_ES.UTF-8", "ja_JP.UTF-8").firstOrNull { want ->
             listed.any { it.equals(want, true) || it.equals(want.replace("UTF-8", "utf8"), true) }
         }
