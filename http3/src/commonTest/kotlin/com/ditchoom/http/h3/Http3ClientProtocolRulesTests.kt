@@ -44,11 +44,11 @@ class Http3ClientProtocolRulesTests {
         return code
     }
 
-    /** RFC 9114 §7.2.7: this server never pushes, so a client's MAX_PUSH_ID is ignored, a lower one after a higher one included. */
+    /** RFC 9114 §7.2.7: a MAX_PUSH_ID is accepted and its value ignored (this server never pushes), but it may not go down. */
     @Test
-    fun aMaxPushIdIsIgnored_whateverItsValue() =
+    fun aMaxPushIdThatGoesDownIsAnIdError_oneThatHoldsIsNot() =
         recordedTest {
-            assertEquals(null, closeCodeAfter(listOf(Http3Frame.MaxPushId(5), Http3Frame.MaxPushId(3))))
+            assertEquals(Http3ErrorCode.ID_ERROR, closeCodeAfter(listOf(Http3Frame.MaxPushId(5), Http3Frame.MaxPushId(3))))
             assertEquals(null, closeCodeAfter(listOf(Http3Frame.MaxPushId(5), Http3Frame.MaxPushId(5), Http3Frame.MaxPushId(6))))
         }
 

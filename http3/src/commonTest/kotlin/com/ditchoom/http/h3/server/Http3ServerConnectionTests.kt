@@ -624,16 +624,6 @@ class Http3ServerConnectionTests {
         }
 
     @Test
-    fun control_aLowerMaxPushIdAfterAHigherOneIsIgnored(): TestResult =
-        // This server never pushes, so MAX_PUSH_ID carries nothing it acts on and is ignored (§7.2.7), a lower value after a
-        // higher one included: no state is kept to compare it with.
-        runServer(
-            listOf(clientControl(frameBytes(clientSettings()) + frameBytes(Http3Frame.MaxPushId(8)) + frameBytes(Http3Frame.MaxPushId(2)))),
-        ) { scope ->
-            assertFalse(scope.closeErrorCode.isCompleted, "MAX_PUSH_ID is ignored by a server that never pushes")
-        }
-
-    @Test
     fun control_cancelPushForAPushNeverPromisedIsAnIdError(): TestResult =
         // CANCEL_PUSH naming a push id this server never promised (it promises none) is H3_ID_ERROR (§7.2.3), even after
         // the client granted credit with MAX_PUSH_ID.

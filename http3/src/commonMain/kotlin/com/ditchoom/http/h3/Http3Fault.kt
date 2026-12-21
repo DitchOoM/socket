@@ -170,6 +170,17 @@ public object Http3Fault {
         override fun describe(): String = "PRIORITY_UPDATE (type 0x${frameType.toString(16)}) names element $id, which it cannot prioritize"
     }
 
+    /** A MAX_PUSH_ID of [requested] after one of [previous]: it cannot reduce the maximum (§7.2.7). */
+    @Value
+    public class MaxPushIdDecreased(
+        val previous: Long,
+        val requested: Long,
+    ) : Http3Violation {
+        override val errorCode: Long get() = Http3ErrorCode.ID_ERROR
+
+        override fun describe(): String = "MAX_PUSH_ID $requested is below the $previous received before it"
+    }
+
     /** A GOAWAY of [requested] after one of [previous]: the identifier never goes up (§5.2). */
     @Value
     public class GoawayIncreased(

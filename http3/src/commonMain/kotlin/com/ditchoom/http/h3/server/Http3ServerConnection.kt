@@ -127,7 +127,7 @@ import kotlin.time.Duration
  * a [QpackEncoderDriver]. With capacity 0 (default) it stays static-table-only, which is always legal.
  *
  * This server never pushes (RFC 9114 §4.6): browsers do not accept it and neither endpoint here implements it. A client's
- * MAX_PUSH_ID is ignored (§7.2.7), and a CANCEL_PUSH or PRIORITY_UPDATE naming a push id is H3_ID_ERROR, since none was promised.
+ * MAX_PUSH_ID is accepted and its value ignored (§7.2.7), and a CANCEL_PUSH or PRIORITY_UPDATE naming a push id is H3_ID_ERROR, since none was promised.
  */
 class Http3ServerConnection internal constructor(
     private val scope: CoroutineScope,
@@ -179,6 +179,9 @@ class Http3ServerConnection internal constructor(
     private var qpackDecoderStream: H3Stream? = null
     private val encoderStreamWriteMutex = Mutex()
     // No decoderStreamWriteMutex: [decoderAcks] owns that stream's lock. See [QpackDecoderStream].
+
+    // The largest MAX_PUSH_ID the client sent, or -1: this server never pushes, but a later one may not be lower (§7.2.7).
+    private var clientMaxPushId: Long = -1
 
     // The push id of the client's last GOAWAY (§5.2), which a later one may not exceed; read only by the control reader.
     private var clientGoawayId: Long = Long.MAX_VALUE
@@ -598,8 +601,8 @@ class Http3ServerConnection internal constructor(
     }
 
     /**
-     * Read the client control frames after SETTINGS, enforcing §7.2.4 sequencing. MAX_PUSH_ID is ignored (§7.2.7: this
-     * server never pushes); GOAWAY (client graceful shutdown, §5.2) is accepted; CANCEL_PUSH names a push never promised
+     * Read the client control frames after SETTINGS, enforcing §7.2.4 sequencing. MAX_PUSH_ID is accepted and its value
+     * ignored (§7.2.7: this server never pushes); GOAWAY (client graceful shutdown, §5.2) is accepted; CANCEL_PUSH names a push never promised
      * (§7.2.3); GREASE/unknown frames are ignored (§9).
      * A reserved HTTP/2 frame, a second SETTINGS, a PUSH_PROMISE, or a request-stream frame (DATA/HEADERS)
      * on the control stream is [Http3ErrorCode.FRAME_UNEXPECTED] — thrown for [handleControl] to abort on.
@@ -615,8 +618,11 @@ class Http3ServerConnection internal constructor(
                     criticalStreamClosed(CriticalStreamType.CONTROL)
                     break
                 }
-                // MAX_PUSH_ID is client→server (§7.2.7); this server never pushes, so it is read and ignored.
-                is Http3Frame.MaxPushId -> Unit
+                // MAX_PUSH_ID is client→server (§7.2.7); this server never pushes, so its value is ignored, but it cannot go down.
+                is Http3Frame.MaxPushId -> {
+                    if (frame.pushId < clientMaxPushId) throw Http3StreamException(Http3Fault.MaxPushIdDecreased(clientMaxPushId, frame.pushId))
+                    clientMaxPushId = frame.pushId
+                }
                 // A client's GOAWAY (§5.2) names a push id and never raises it.
                 is Http3Frame.GoAway -> {
                     clientGoawayId = frame.loweringFrom(clientGoawayId)
