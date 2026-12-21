@@ -443,7 +443,6 @@ public final class com/ditchoom/transport/ConnectPacing$Simultaneous : com/ditch
 
 public final class com/ditchoom/transport/ConnectPacing$Staggered : com/ditchoom/transport/ConnectPacing {
 	public static final field Companion Lcom/ditchoom/transport/ConnectPacing$Staggered$Companion;
-	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAttemptDelay-UwyO8pc ()J
 	public fun hashCode ()I
@@ -454,6 +453,34 @@ public final class com/ditchoom/transport/ConnectPacing$Staggered$Companion {
 	public final fun getMAX-UwyO8pc ()J
 	public final fun getMIN-UwyO8pc ()J
 	public final fun getRECOMMENDED ()Lcom/ditchoom/transport/ConnectPacing$Staggered;
+	public final fun of-LRDsOJo (J)Lcom/ditchoom/transport/ConnectPacing$Staggered$Made;
+}
+
+public abstract interface class com/ditchoom/transport/ConnectPacing$Staggered$Made {
+}
+
+public final class com/ditchoom/transport/ConnectPacing$Staggered$Made$Ok : com/ditchoom/transport/ConnectPacing$Staggered$Made {
+	public fun <init> (Lcom/ditchoom/transport/ConnectPacing$Staggered;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getPacing ()Lcom/ditchoom/transport/ConnectPacing$Staggered;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/ConnectPacing$Staggered$Made$TooLong : com/ditchoom/transport/ConnectPacing$Staggered$Made {
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getGiven-UwyO8pc ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/ConnectPacing$Staggered$Made$TooShort : com/ditchoom/transport/ConnectPacing$Staggered$Made {
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getGiven-UwyO8pc ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface class com/ditchoom/transport/ConnectPhase {
@@ -1758,9 +1785,32 @@ public final class com/ditchoom/transport/SlowStep$Allowed : com/ditchoom/transp
 }
 
 public final class com/ditchoom/transport/SlowStep$Over : com/ditchoom/transport/SlowStep {
-	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public static final field Companion Lcom/ditchoom/transport/SlowStep$Over$Companion;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getBound-UwyO8pc ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/SlowStep$Over$Companion {
+	public final fun of-LRDsOJo (J)Lcom/ditchoom/transport/SlowStep$Over$Made;
+}
+
+public abstract interface class com/ditchoom/transport/SlowStep$Over$Made {
+}
+
+public final class com/ditchoom/transport/SlowStep$Over$Made$NotPositive : com/ditchoom/transport/SlowStep$Over$Made {
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getGiven-UwyO8pc ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/SlowStep$Over$Made$Ok : com/ditchoom/transport/SlowStep$Over$Made {
+	public fun <init> (Lcom/ditchoom/transport/SlowStep$Over;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getSlowStep ()Lcom/ditchoom/transport/SlowStep$Over;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }

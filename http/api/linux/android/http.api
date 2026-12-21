@@ -119,9 +119,26 @@ public abstract interface class com/ditchoom/http/client/Lifetime {
 }
 
 public final class com/ditchoom/http/client/Lifetime$Bounded : com/ditchoom/http/client/Lifetime {
-	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public static final field Companion Lcom/ditchoom/http/client/Lifetime$Bounded$Companion;
 	public final fun getLifetime-UwyO8pc ()J
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/client/Lifetime$Bounded$Companion {
+	public final fun of-LRDsOJo (J)Lcom/ditchoom/http/client/Lifetime$Bounded$Made;
+}
+
+public abstract interface class com/ditchoom/http/client/Lifetime$Bounded$Made {
+}
+
+public final class com/ditchoom/http/client/Lifetime$Bounded$Made$NotPositive : com/ditchoom/http/client/Lifetime$Bounded$Made {
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getGiven-UwyO8pc ()J
+}
+
+public final class com/ditchoom/http/client/Lifetime$Bounded$Made$Ok : com/ditchoom/http/client/Lifetime$Bounded$Made {
+	public fun <init> (Lcom/ditchoom/http/client/Lifetime$Bounded;)V
+	public final fun getBounded ()Lcom/ditchoom/http/client/Lifetime$Bounded;
 }
 
 public final class com/ditchoom/http/client/Lifetime$Unbounded : com/ditchoom/http/client/Lifetime {
@@ -146,10 +163,66 @@ public abstract interface class com/ditchoom/http/client/PieceHandler {
 	public abstract fun piece (Lcom/ditchoom/buffer/ReadBuffer;)V
 }
 
-public final class com/ditchoom/http/client/PoolLimitOutOfRange : java/lang/IllegalArgumentException {
-	public synthetic fun <init> (ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun getSetting-tRhMZ2k ()I
+public final class com/ditchoom/http/client/PoolConnections {
+	public static final field Companion Lcom/ditchoom/http/client/PoolConnections$Companion;
+	public static final synthetic fun box-impl (I)Lcom/ditchoom/http/client/PoolConnections;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (ILjava/lang/Object;)Z
+	public static final fun equals-impl0 (II)Z
+	public final fun getCount ()I
+	public fun hashCode ()I
+	public static fun hashCode-impl (I)I
 	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (I)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()I
+}
+
+public final class com/ditchoom/http/client/PoolConnections$Companion {
+	public final fun of (I)Lcom/ditchoom/http/client/PoolConnections$Made;
+}
+
+public abstract interface class com/ditchoom/http/client/PoolConnections$Made {
+}
+
+public final class com/ditchoom/http/client/PoolConnections$Made$BelowOne : com/ditchoom/http/client/PoolConnections$Made {
+	public fun <init> (I)V
+	public final fun getGiven ()I
+}
+
+public final class com/ditchoom/http/client/PoolConnections$Made$Ok : com/ditchoom/http/client/PoolConnections$Made {
+	public synthetic fun <init> (ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getConnections-eIavqnI ()I
+}
+
+public final class com/ditchoom/http/client/PoolIdle {
+	public static final field Companion Lcom/ditchoom/http/client/PoolIdle$Companion;
+	public static final synthetic fun box-impl (J)Lcom/ditchoom/http/client/PoolIdle;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (JLjava/lang/Object;)Z
+	public static final fun equals-impl0 (JJ)Z
+	public final fun getDuration-UwyO8pc ()J
+	public fun hashCode ()I
+	public static fun hashCode-impl (J)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (J)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()J
+}
+
+public final class com/ditchoom/http/client/PoolIdle$Companion {
+	public final fun of-LRDsOJo (J)Lcom/ditchoom/http/client/PoolIdle$Made;
+}
+
+public abstract interface class com/ditchoom/http/client/PoolIdle$Made {
+}
+
+public final class com/ditchoom/http/client/PoolIdle$Made$Negative : com/ditchoom/http/client/PoolIdle$Made {
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getGiven-UwyO8pc ()J
+}
+
+public final class com/ditchoom/http/client/PoolIdle$Made$Ok : com/ditchoom/http/client/PoolIdle$Made {
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getIdle-5I-_TYU ()J
 }
 
 public final class com/ditchoom/http/client/PoolLimits {
@@ -159,34 +232,14 @@ public final class com/ditchoom/http/client/PoolLimits {
 	public final fun getMaxConnections ()I
 	public final fun getWait ()Lcom/ditchoom/io/Deadline;
 	public fun toString ()Ljava/lang/String;
-	public final fun withIdleFor-LRDsOJo (J)Lcom/ditchoom/http/client/PoolLimits;
+	public final fun withIdleFor-_dwYXjY (J)Lcom/ditchoom/http/client/PoolLimits;
 	public final fun withLifetime (Lcom/ditchoom/http/client/Lifetime;)Lcom/ditchoom/http/client/PoolLimits;
-	public final fun withMaxConnections (I)Lcom/ditchoom/http/client/PoolLimits;
+	public final fun withMaxConnections-NyAwT50 (I)Lcom/ditchoom/http/client/PoolLimits;
 	public final fun withWait (Lcom/ditchoom/io/Deadline;)Lcom/ditchoom/http/client/PoolLimits;
 }
 
 public final class com/ditchoom/http/client/PoolLimits$Companion {
 	public final fun getDefault ()Lcom/ditchoom/http/client/PoolLimits;
-}
-
-public final class com/ditchoom/http/client/PoolSetting {
-	public static final field Companion Lcom/ditchoom/http/client/PoolSetting$Companion;
-	public static final synthetic fun box-impl (I)Lcom/ditchoom/http/client/PoolSetting;
-	public fun equals (Ljava/lang/Object;)Z
-	public static fun equals-impl (ILjava/lang/Object;)Z
-	public static final fun equals-impl0 (II)Z
-	public final fun getId ()I
-	public fun hashCode ()I
-	public static fun hashCode-impl (I)I
-	public fun toString ()Ljava/lang/String;
-	public static fun toString-impl (I)Ljava/lang/String;
-	public final synthetic fun unbox-impl ()I
-}
-
-public final class com/ditchoom/http/client/PoolSetting$Companion {
-	public final fun getIdleFor-tRhMZ2k ()I
-	public final fun getLifetime-tRhMZ2k ()I
-	public final fun getMaxConnections-tRhMZ2k ()I
 }
 
 public final class com/ditchoom/http/client/Route {

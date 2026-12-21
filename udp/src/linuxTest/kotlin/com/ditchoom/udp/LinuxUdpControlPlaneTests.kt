@@ -105,7 +105,11 @@ class LinuxUdpControlPlaneTests {
             val a = bind()
             val b = bind()
             // Loopback does not decrement TTL, so the received hop limit equals what b set.
-            b.send(a.localAddress, payload("ttl"), options = DatagramSendOptions.Default.withHopLimit((HopLimitPreference.Hops.of(7) as HopLimitPreference.Hops.Made.Ok).hops))
+            b.send(
+                a.localAddress,
+                payload("ttl"),
+                options = DatagramSendOptions.Default.withHopLimit((HopLimitPreference.Hops.of(7) as HopLimitPreference.Hops.Made.Ok).hops),
+            )
             assertEquals(HopLimit.of(7), a.recvDatagram().hopLimit)
         }
 

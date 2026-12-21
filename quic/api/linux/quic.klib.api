@@ -1604,14 +1604,40 @@ sealed interface com.ditchoom.quic.tuning/HandshakePacing { // com.ditchoom.quic
 
 sealed interface com.ditchoom.quic.tuning/InitialCongestionWindow { // com.ditchoom.quic.tuning/InitialCongestionWindow|null[0]
     final class Packets : com.ditchoom.quic.tuning/InitialCongestionWindow { // com.ditchoom.quic.tuning/InitialCongestionWindow.Packets|null[0]
-        constructor <init>(kotlin/Long) // com.ditchoom.quic.tuning/InitialCongestionWindow.Packets.<init>|<init>(kotlin.Long){}[0]
-
         final val packets // com.ditchoom.quic.tuning/InitialCongestionWindow.Packets.packets|{}packets[0]
             final fun <get-packets>(): kotlin/Long // com.ditchoom.quic.tuning/InitialCongestionWindow.Packets.packets.<get-packets>|<get-packets>(){}[0]
 
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic.tuning/InitialCongestionWindow.Packets.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.quic.tuning/InitialCongestionWindow.Packets.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.quic.tuning/InitialCongestionWindow.Packets.toString|toString(){}[0]
+
+        sealed interface Made { // com.ditchoom.quic.tuning/InitialCongestionWindow.Packets.Made|null[0]
+            final class NotPositive : com.ditchoom.quic.tuning/InitialCongestionWindow.Packets.Made { // com.ditchoom.quic.tuning/InitialCongestionWindow.Packets.Made.NotPositive|null[0]
+                constructor <init>(kotlin/Long) // com.ditchoom.quic.tuning/InitialCongestionWindow.Packets.Made.NotPositive.<init>|<init>(kotlin.Long){}[0]
+
+                final val given // com.ditchoom.quic.tuning/InitialCongestionWindow.Packets.Made.NotPositive.given|{}given[0]
+                    final fun <get-given>(): kotlin/Long // com.ditchoom.quic.tuning/InitialCongestionWindow.Packets.Made.NotPositive.given.<get-given>|<get-given>(){}[0]
+
+                final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic.tuning/InitialCongestionWindow.Packets.Made.NotPositive.equals|equals(kotlin.Any?){}[0]
+                final fun hashCode(): kotlin/Int // com.ditchoom.quic.tuning/InitialCongestionWindow.Packets.Made.NotPositive.hashCode|hashCode(){}[0]
+                final fun toString(): kotlin/String // com.ditchoom.quic.tuning/InitialCongestionWindow.Packets.Made.NotPositive.toString|toString(){}[0]
+            }
+
+            final class Ok : com.ditchoom.quic.tuning/InitialCongestionWindow.Packets.Made { // com.ditchoom.quic.tuning/InitialCongestionWindow.Packets.Made.Ok|null[0]
+                constructor <init>(com.ditchoom.quic.tuning/InitialCongestionWindow.Packets) // com.ditchoom.quic.tuning/InitialCongestionWindow.Packets.Made.Ok.<init>|<init>(com.ditchoom.quic.tuning.InitialCongestionWindow.Packets){}[0]
+
+                final val window // com.ditchoom.quic.tuning/InitialCongestionWindow.Packets.Made.Ok.window|{}window[0]
+                    final fun <get-window>(): com.ditchoom.quic.tuning/InitialCongestionWindow.Packets // com.ditchoom.quic.tuning/InitialCongestionWindow.Packets.Made.Ok.window.<get-window>|<get-window>(){}[0]
+
+                final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic.tuning/InitialCongestionWindow.Packets.Made.Ok.equals|equals(kotlin.Any?){}[0]
+                final fun hashCode(): kotlin/Int // com.ditchoom.quic.tuning/InitialCongestionWindow.Packets.Made.Ok.hashCode|hashCode(){}[0]
+                final fun toString(): kotlin/String // com.ditchoom.quic.tuning/InitialCongestionWindow.Packets.Made.Ok.toString|toString(){}[0]
+            }
+        }
+
+        final object Companion { // com.ditchoom.quic.tuning/InitialCongestionWindow.Packets.Companion|null[0]
+            final fun of(kotlin/Long): com.ditchoom.quic.tuning/InitialCongestionWindow.Packets.Made // com.ditchoom.quic.tuning/InitialCongestionWindow.Packets.Companion.of|of(kotlin.Long){}[0]
+        }
     }
 
     final object EngineDefault : com.ditchoom.quic.tuning/InitialCongestionWindow { // com.ditchoom.quic.tuning/InitialCongestionWindow.EngineDefault|null[0]
@@ -1623,14 +1649,40 @@ sealed interface com.ditchoom.quic.tuning/InitialCongestionWindow { // com.ditch
 
 sealed interface com.ditchoom.quic.tuning/Pacing { // com.ditchoom.quic.tuning/Pacing|null[0]
     final class Limited : com.ditchoom.quic.tuning/Pacing { // com.ditchoom.quic.tuning/Pacing.Limited|null[0]
-        constructor <init>(kotlin/Long) // com.ditchoom.quic.tuning/Pacing.Limited.<init>|<init>(kotlin.Long){}[0]
-
         final val maxBytesPerSec // com.ditchoom.quic.tuning/Pacing.Limited.maxBytesPerSec|{}maxBytesPerSec[0]
             final fun <get-maxBytesPerSec>(): kotlin/Long // com.ditchoom.quic.tuning/Pacing.Limited.maxBytesPerSec.<get-maxBytesPerSec>|<get-maxBytesPerSec>(){}[0]
 
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic.tuning/Pacing.Limited.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.quic.tuning/Pacing.Limited.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.quic.tuning/Pacing.Limited.toString|toString(){}[0]
+
+        sealed interface Made { // com.ditchoom.quic.tuning/Pacing.Limited.Made|null[0]
+            final class NotPositive : com.ditchoom.quic.tuning/Pacing.Limited.Made { // com.ditchoom.quic.tuning/Pacing.Limited.Made.NotPositive|null[0]
+                constructor <init>(kotlin/Long) // com.ditchoom.quic.tuning/Pacing.Limited.Made.NotPositive.<init>|<init>(kotlin.Long){}[0]
+
+                final val given // com.ditchoom.quic.tuning/Pacing.Limited.Made.NotPositive.given|{}given[0]
+                    final fun <get-given>(): kotlin/Long // com.ditchoom.quic.tuning/Pacing.Limited.Made.NotPositive.given.<get-given>|<get-given>(){}[0]
+
+                final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic.tuning/Pacing.Limited.Made.NotPositive.equals|equals(kotlin.Any?){}[0]
+                final fun hashCode(): kotlin/Int // com.ditchoom.quic.tuning/Pacing.Limited.Made.NotPositive.hashCode|hashCode(){}[0]
+                final fun toString(): kotlin/String // com.ditchoom.quic.tuning/Pacing.Limited.Made.NotPositive.toString|toString(){}[0]
+            }
+
+            final class Ok : com.ditchoom.quic.tuning/Pacing.Limited.Made { // com.ditchoom.quic.tuning/Pacing.Limited.Made.Ok|null[0]
+                constructor <init>(com.ditchoom.quic.tuning/Pacing.Limited) // com.ditchoom.quic.tuning/Pacing.Limited.Made.Ok.<init>|<init>(com.ditchoom.quic.tuning.Pacing.Limited){}[0]
+
+                final val pacing // com.ditchoom.quic.tuning/Pacing.Limited.Made.Ok.pacing|{}pacing[0]
+                    final fun <get-pacing>(): com.ditchoom.quic.tuning/Pacing.Limited // com.ditchoom.quic.tuning/Pacing.Limited.Made.Ok.pacing.<get-pacing>|<get-pacing>(){}[0]
+
+                final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic.tuning/Pacing.Limited.Made.Ok.equals|equals(kotlin.Any?){}[0]
+                final fun hashCode(): kotlin/Int // com.ditchoom.quic.tuning/Pacing.Limited.Made.Ok.hashCode|hashCode(){}[0]
+                final fun toString(): kotlin/String // com.ditchoom.quic.tuning/Pacing.Limited.Made.Ok.toString|toString(){}[0]
+            }
+        }
+
+        final object Companion { // com.ditchoom.quic.tuning/Pacing.Limited.Companion|null[0]
+            final fun of(kotlin/Long): com.ditchoom.quic.tuning/Pacing.Limited.Made // com.ditchoom.quic.tuning/Pacing.Limited.Companion.of|of(kotlin.Long){}[0]
+        }
     }
 
     final object Disabled : com.ditchoom.quic.tuning/Pacing { // com.ditchoom.quic.tuning/Pacing.Disabled|null[0]
@@ -1834,14 +1886,40 @@ sealed interface com.ditchoom.quic/HandshakePolicy { // com.ditchoom.quic/Handsh
 
 sealed interface com.ditchoom.quic/IdleTimeout { // com.ditchoom.quic/IdleTimeout|null[0]
     final class After : com.ditchoom.quic/IdleTimeout { // com.ditchoom.quic/IdleTimeout.After|null[0]
-        constructor <init>(kotlin.time/Duration) // com.ditchoom.quic/IdleTimeout.After.<init>|<init>(kotlin.time.Duration){}[0]
-
         final val duration // com.ditchoom.quic/IdleTimeout.After.duration|{}duration[0]
             final fun <get-duration>(): kotlin.time/Duration // com.ditchoom.quic/IdleTimeout.After.duration.<get-duration>|<get-duration>(){}[0]
 
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/IdleTimeout.After.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.quic/IdleTimeout.After.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.quic/IdleTimeout.After.toString|toString(){}[0]
+
+        sealed interface Made { // com.ditchoom.quic/IdleTimeout.After.Made|null[0]
+            final class NotPositive : com.ditchoom.quic/IdleTimeout.After.Made { // com.ditchoom.quic/IdleTimeout.After.Made.NotPositive|null[0]
+                constructor <init>(kotlin.time/Duration) // com.ditchoom.quic/IdleTimeout.After.Made.NotPositive.<init>|<init>(kotlin.time.Duration){}[0]
+
+                final val given // com.ditchoom.quic/IdleTimeout.After.Made.NotPositive.given|{}given[0]
+                    final fun <get-given>(): kotlin.time/Duration // com.ditchoom.quic/IdleTimeout.After.Made.NotPositive.given.<get-given>|<get-given>(){}[0]
+
+                final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/IdleTimeout.After.Made.NotPositive.equals|equals(kotlin.Any?){}[0]
+                final fun hashCode(): kotlin/Int // com.ditchoom.quic/IdleTimeout.After.Made.NotPositive.hashCode|hashCode(){}[0]
+                final fun toString(): kotlin/String // com.ditchoom.quic/IdleTimeout.After.Made.NotPositive.toString|toString(){}[0]
+            }
+
+            final class Ok : com.ditchoom.quic/IdleTimeout.After.Made { // com.ditchoom.quic/IdleTimeout.After.Made.Ok|null[0]
+                constructor <init>(com.ditchoom.quic/IdleTimeout.After) // com.ditchoom.quic/IdleTimeout.After.Made.Ok.<init>|<init>(com.ditchoom.quic.IdleTimeout.After){}[0]
+
+                final val timeout // com.ditchoom.quic/IdleTimeout.After.Made.Ok.timeout|{}timeout[0]
+                    final fun <get-timeout>(): com.ditchoom.quic/IdleTimeout.After // com.ditchoom.quic/IdleTimeout.After.Made.Ok.timeout.<get-timeout>|<get-timeout>(){}[0]
+
+                final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/IdleTimeout.After.Made.Ok.equals|equals(kotlin.Any?){}[0]
+                final fun hashCode(): kotlin/Int // com.ditchoom.quic/IdleTimeout.After.Made.Ok.hashCode|hashCode(){}[0]
+                final fun toString(): kotlin/String // com.ditchoom.quic/IdleTimeout.After.Made.Ok.toString|toString(){}[0]
+            }
+        }
+
+        final object Companion { // com.ditchoom.quic/IdleTimeout.After.Companion|null[0]
+            final fun of(kotlin.time/Duration): com.ditchoom.quic/IdleTimeout.After.Made // com.ditchoom.quic/IdleTimeout.After.Companion.of|of(kotlin.time.Duration){}[0]
+        }
     }
 
     final object Never : com.ditchoom.quic/IdleTimeout { // com.ditchoom.quic/IdleTimeout.Never|null[0]
@@ -1892,51 +1970,42 @@ sealed interface com.ditchoom.quic/Interleaving { // com.ditchoom.quic/Interleav
     }
 }
 
-sealed interface com.ditchoom.quic/InvalidQuicOption { // com.ditchoom.quic/InvalidQuicOption|null[0]
-    final class IdleTimeoutNotPositive : com.ditchoom.quic/InvalidQuicOption { // com.ditchoom.quic/InvalidQuicOption.IdleTimeoutNotPositive|null[0]
-        constructor <init>(kotlin.time/Duration) // com.ditchoom.quic/InvalidQuicOption.IdleTimeoutNotPositive.<init>|<init>(kotlin.time.Duration){}[0]
-
-        final val duration // com.ditchoom.quic/InvalidQuicOption.IdleTimeoutNotPositive.duration|{}duration[0]
-            final fun <get-duration>(): kotlin.time/Duration // com.ditchoom.quic/InvalidQuicOption.IdleTimeoutNotPositive.duration.<get-duration>|<get-duration>(){}[0]
-
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/InvalidQuicOption.IdleTimeoutNotPositive.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.quic/InvalidQuicOption.IdleTimeoutNotPositive.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.quic/InvalidQuicOption.IdleTimeoutNotPositive.toString|toString(){}[0]
-    }
-
-    final class InitialCongestionWindowNotPositive : com.ditchoom.quic/InvalidQuicOption { // com.ditchoom.quic/InvalidQuicOption.InitialCongestionWindowNotPositive|null[0]
-        constructor <init>(kotlin/Long) // com.ditchoom.quic/InvalidQuicOption.InitialCongestionWindowNotPositive.<init>|<init>(kotlin.Long){}[0]
-
-        final val packets // com.ditchoom.quic/InvalidQuicOption.InitialCongestionWindowNotPositive.packets|{}packets[0]
-            final fun <get-packets>(): kotlin/Long // com.ditchoom.quic/InvalidQuicOption.InitialCongestionWindowNotPositive.packets.<get-packets>|<get-packets>(){}[0]
-
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/InvalidQuicOption.InitialCongestionWindowNotPositive.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.quic/InvalidQuicOption.InitialCongestionWindowNotPositive.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.quic/InvalidQuicOption.InitialCongestionWindowNotPositive.toString|toString(){}[0]
-    }
-
-    final class KeepAliveNotPositive : com.ditchoom.quic/InvalidQuicOption { // com.ditchoom.quic/InvalidQuicOption.KeepAliveNotPositive|null[0]
-        constructor <init>(kotlin.time/Duration) // com.ditchoom.quic/InvalidQuicOption.KeepAliveNotPositive.<init>|<init>(kotlin.time.Duration){}[0]
-
-        final val interval // com.ditchoom.quic/InvalidQuicOption.KeepAliveNotPositive.interval|{}interval[0]
-            final fun <get-interval>(): kotlin.time/Duration // com.ditchoom.quic/InvalidQuicOption.KeepAliveNotPositive.interval.<get-interval>|<get-interval>(){}[0]
-
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/InvalidQuicOption.KeepAliveNotPositive.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.quic/InvalidQuicOption.KeepAliveNotPositive.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.quic/InvalidQuicOption.KeepAliveNotPositive.toString|toString(){}[0]
-    }
-}
-
 sealed interface com.ditchoom.quic/KeepAlivePolicy { // com.ditchoom.quic/KeepAlivePolicy|null[0]
     final class Every : com.ditchoom.quic/KeepAlivePolicy { // com.ditchoom.quic/KeepAlivePolicy.Every|null[0]
-        constructor <init>(kotlin.time/Duration) // com.ditchoom.quic/KeepAlivePolicy.Every.<init>|<init>(kotlin.time.Duration){}[0]
-
         final val interval // com.ditchoom.quic/KeepAlivePolicy.Every.interval|{}interval[0]
             final fun <get-interval>(): kotlin.time/Duration // com.ditchoom.quic/KeepAlivePolicy.Every.interval.<get-interval>|<get-interval>(){}[0]
 
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/KeepAlivePolicy.Every.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.quic/KeepAlivePolicy.Every.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.quic/KeepAlivePolicy.Every.toString|toString(){}[0]
+
+        sealed interface Made { // com.ditchoom.quic/KeepAlivePolicy.Every.Made|null[0]
+            final class NotPositive : com.ditchoom.quic/KeepAlivePolicy.Every.Made { // com.ditchoom.quic/KeepAlivePolicy.Every.Made.NotPositive|null[0]
+                constructor <init>(kotlin.time/Duration) // com.ditchoom.quic/KeepAlivePolicy.Every.Made.NotPositive.<init>|<init>(kotlin.time.Duration){}[0]
+
+                final val given // com.ditchoom.quic/KeepAlivePolicy.Every.Made.NotPositive.given|{}given[0]
+                    final fun <get-given>(): kotlin.time/Duration // com.ditchoom.quic/KeepAlivePolicy.Every.Made.NotPositive.given.<get-given>|<get-given>(){}[0]
+
+                final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/KeepAlivePolicy.Every.Made.NotPositive.equals|equals(kotlin.Any?){}[0]
+                final fun hashCode(): kotlin/Int // com.ditchoom.quic/KeepAlivePolicy.Every.Made.NotPositive.hashCode|hashCode(){}[0]
+                final fun toString(): kotlin/String // com.ditchoom.quic/KeepAlivePolicy.Every.Made.NotPositive.toString|toString(){}[0]
+            }
+
+            final class Ok : com.ditchoom.quic/KeepAlivePolicy.Every.Made { // com.ditchoom.quic/KeepAlivePolicy.Every.Made.Ok|null[0]
+                constructor <init>(com.ditchoom.quic/KeepAlivePolicy.Every) // com.ditchoom.quic/KeepAlivePolicy.Every.Made.Ok.<init>|<init>(com.ditchoom.quic.KeepAlivePolicy.Every){}[0]
+
+                final val policy // com.ditchoom.quic/KeepAlivePolicy.Every.Made.Ok.policy|{}policy[0]
+                    final fun <get-policy>(): com.ditchoom.quic/KeepAlivePolicy.Every // com.ditchoom.quic/KeepAlivePolicy.Every.Made.Ok.policy.<get-policy>|<get-policy>(){}[0]
+
+                final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/KeepAlivePolicy.Every.Made.Ok.equals|equals(kotlin.Any?){}[0]
+                final fun hashCode(): kotlin/Int // com.ditchoom.quic/KeepAlivePolicy.Every.Made.Ok.hashCode|hashCode(){}[0]
+                final fun toString(): kotlin/String // com.ditchoom.quic/KeepAlivePolicy.Every.Made.Ok.toString|toString(){}[0]
+            }
+        }
+
+        final object Companion { // com.ditchoom.quic/KeepAlivePolicy.Every.Companion|null[0]
+            final fun of(kotlin.time/Duration): com.ditchoom.quic/KeepAlivePolicy.Every.Made // com.ditchoom.quic/KeepAlivePolicy.Every.Companion.of|of(kotlin.time.Duration){}[0]
+        }
     }
 
     final object Off : com.ditchoom.quic/KeepAlivePolicy { // com.ditchoom.quic/KeepAlivePolicy.Off|null[0]
@@ -2369,14 +2438,40 @@ sealed interface com.ditchoom.quic/QuicCloseFrameType { // com.ditchoom.quic/Qui
 
 sealed interface com.ditchoom.quic/QuicCloseLinger { // com.ditchoom.quic/QuicCloseLinger|null[0]
     final class UntilPeerDone : com.ditchoom.quic/QuicCloseLinger { // com.ditchoom.quic/QuicCloseLinger.UntilPeerDone|null[0]
-        constructor <init>(kotlin.time/Duration) // com.ditchoom.quic/QuicCloseLinger.UntilPeerDone.<init>|<init>(kotlin.time.Duration){}[0]
-
         final val bound // com.ditchoom.quic/QuicCloseLinger.UntilPeerDone.bound|{}bound[0]
             final fun <get-bound>(): kotlin.time/Duration // com.ditchoom.quic/QuicCloseLinger.UntilPeerDone.bound.<get-bound>|<get-bound>(){}[0]
 
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicCloseLinger.UntilPeerDone.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicCloseLinger.UntilPeerDone.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.quic/QuicCloseLinger.UntilPeerDone.toString|toString(){}[0]
+
+        sealed interface Made { // com.ditchoom.quic/QuicCloseLinger.UntilPeerDone.Made|null[0]
+            final class NotPositive : com.ditchoom.quic/QuicCloseLinger.UntilPeerDone.Made { // com.ditchoom.quic/QuicCloseLinger.UntilPeerDone.Made.NotPositive|null[0]
+                constructor <init>(kotlin.time/Duration) // com.ditchoom.quic/QuicCloseLinger.UntilPeerDone.Made.NotPositive.<init>|<init>(kotlin.time.Duration){}[0]
+
+                final val given // com.ditchoom.quic/QuicCloseLinger.UntilPeerDone.Made.NotPositive.given|{}given[0]
+                    final fun <get-given>(): kotlin.time/Duration // com.ditchoom.quic/QuicCloseLinger.UntilPeerDone.Made.NotPositive.given.<get-given>|<get-given>(){}[0]
+
+                final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicCloseLinger.UntilPeerDone.Made.NotPositive.equals|equals(kotlin.Any?){}[0]
+                final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicCloseLinger.UntilPeerDone.Made.NotPositive.hashCode|hashCode(){}[0]
+                final fun toString(): kotlin/String // com.ditchoom.quic/QuicCloseLinger.UntilPeerDone.Made.NotPositive.toString|toString(){}[0]
+            }
+
+            final class Ok : com.ditchoom.quic/QuicCloseLinger.UntilPeerDone.Made { // com.ditchoom.quic/QuicCloseLinger.UntilPeerDone.Made.Ok|null[0]
+                constructor <init>(com.ditchoom.quic/QuicCloseLinger.UntilPeerDone) // com.ditchoom.quic/QuicCloseLinger.UntilPeerDone.Made.Ok.<init>|<init>(com.ditchoom.quic.QuicCloseLinger.UntilPeerDone){}[0]
+
+                final val linger // com.ditchoom.quic/QuicCloseLinger.UntilPeerDone.Made.Ok.linger|{}linger[0]
+                    final fun <get-linger>(): com.ditchoom.quic/QuicCloseLinger.UntilPeerDone // com.ditchoom.quic/QuicCloseLinger.UntilPeerDone.Made.Ok.linger.<get-linger>|<get-linger>(){}[0]
+
+                final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicCloseLinger.UntilPeerDone.Made.Ok.equals|equals(kotlin.Any?){}[0]
+                final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicCloseLinger.UntilPeerDone.Made.Ok.hashCode|hashCode(){}[0]
+                final fun toString(): kotlin/String // com.ditchoom.quic/QuicCloseLinger.UntilPeerDone.Made.Ok.toString|toString(){}[0]
+            }
+        }
+
+        final object Companion { // com.ditchoom.quic/QuicCloseLinger.UntilPeerDone.Companion|null[0]
+            final fun of(kotlin.time/Duration): com.ditchoom.quic/QuicCloseLinger.UntilPeerDone.Made // com.ditchoom.quic/QuicCloseLinger.UntilPeerDone.Companion.of|of(kotlin.time.Duration){}[0]
+        }
     }
 
     final object Companion { // com.ditchoom.quic/QuicCloseLinger.Companion|null[0]
@@ -4510,8 +4605,8 @@ final class com.ditchoom.quic/DatagramOptions { // com.ditchoom.quic/DatagramOpt
     final fun withIncomingMaxAge(com.ditchoom.quic/DatagramMaxAge): com.ditchoom.quic/DatagramOptions // com.ditchoom.quic/DatagramOptions.withIncomingMaxAge|withIncomingMaxAge(com.ditchoom.quic.DatagramMaxAge){}[0]
     final fun withOutgoingMaxAge(com.ditchoom.quic/DatagramMaxAge): com.ditchoom.quic/DatagramOptions // com.ditchoom.quic/DatagramOptions.withOutgoingMaxAge|withOutgoingMaxAge(com.ditchoom.quic.DatagramMaxAge){}[0]
     final fun withOverflow(com.ditchoom.quic/DatagramOverflow): com.ditchoom.quic/DatagramOptions // com.ditchoom.quic/DatagramOptions.withOverflow|withOverflow(com.ditchoom.quic.DatagramOverflow){}[0]
-    final fun withRecvQueueLen(kotlin/Int): com.ditchoom.quic/DatagramOptions // com.ditchoom.quic/DatagramOptions.withRecvQueueLen|withRecvQueueLen(kotlin.Int){}[0]
-    final fun withSendQueueLen(kotlin/Int): com.ditchoom.quic/DatagramOptions // com.ditchoom.quic/DatagramOptions.withSendQueueLen|withSendQueueLen(kotlin.Int){}[0]
+    final fun withRecvQueueLen(com.ditchoom.quic/DatagramQueueLength): com.ditchoom.quic/DatagramOptions // com.ditchoom.quic/DatagramOptions.withRecvQueueLen|withRecvQueueLen(com.ditchoom.quic.DatagramQueueLength){}[0]
+    final fun withSendQueueLen(com.ditchoom.quic/DatagramQueueLength): com.ditchoom.quic/DatagramOptions // com.ditchoom.quic/DatagramOptions.withSendQueueLen|withSendQueueLen(com.ditchoom.quic.DatagramQueueLength){}[0]
 
     final object Companion { // com.ditchoom.quic/DatagramOptions.Companion|null[0]
         final val Default // com.ditchoom.quic/DatagramOptions.Companion.Default|{}Default[0]
@@ -4615,13 +4710,6 @@ final class com.ditchoom.quic/HandshakeStepTaken : com.ditchoom.quic/QuicObserve
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/HandshakeStepTaken.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.quic/HandshakeStepTaken.hashCode|hashCode(){}[0]
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.quic/HandshakeStepTaken.write|write(com.ditchoom.sansio.FactWriter){}[0]
-}
-
-final class com.ditchoom.quic/InvalidQuicOptionException : kotlin/IllegalArgumentException { // com.ditchoom.quic/InvalidQuicOptionException|null[0]
-    constructor <init>(com.ditchoom.quic/InvalidQuicOption) // com.ditchoom.quic/InvalidQuicOptionException.<init>|<init>(com.ditchoom.quic.InvalidQuicOption){}[0]
-
-    final val reason // com.ditchoom.quic/InvalidQuicOptionException.reason|{}reason[0]
-        final fun <get-reason>(): com.ditchoom.quic/InvalidQuicOption // com.ditchoom.quic/InvalidQuicOptionException.reason.<get-reason>|<get-reason>(){}[0]
 }
 
 final class com.ditchoom.quic/InvalidSessionTicketKeyException : kotlin/IllegalArgumentException { // com.ditchoom.quic/InvalidSessionTicketKeyException|null[0]
@@ -5868,6 +5956,43 @@ final value class com.ditchoom.quic.tuning/FlowWindow { // com.ditchoom.quic.tun
 
     final object Companion { // com.ditchoom.quic.tuning/FlowWindow.Companion|null[0]
         final fun of(com.ditchoom.buffer/ByteCount): com.ditchoom.quic.tuning/FlowWindow.Made // com.ditchoom.quic.tuning/FlowWindow.Companion.of|of(com.ditchoom.buffer.ByteCount){}[0]
+    }
+}
+
+final value class com.ditchoom.quic/DatagramQueueLength { // com.ditchoom.quic/DatagramQueueLength|null[0]
+    final val datagrams // com.ditchoom.quic/DatagramQueueLength.datagrams|{}datagrams[0]
+        final fun <get-datagrams>(): kotlin/Int // com.ditchoom.quic/DatagramQueueLength.datagrams.<get-datagrams>|<get-datagrams>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/DatagramQueueLength.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.quic/DatagramQueueLength.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.quic/DatagramQueueLength.toString|toString(){}[0]
+
+    sealed interface Made { // com.ditchoom.quic/DatagramQueueLength.Made|null[0]
+        final class NotPositive : com.ditchoom.quic/DatagramQueueLength.Made { // com.ditchoom.quic/DatagramQueueLength.Made.NotPositive|null[0]
+            constructor <init>(kotlin/Int) // com.ditchoom.quic/DatagramQueueLength.Made.NotPositive.<init>|<init>(kotlin.Int){}[0]
+
+            final val given // com.ditchoom.quic/DatagramQueueLength.Made.NotPositive.given|{}given[0]
+                final fun <get-given>(): kotlin/Int // com.ditchoom.quic/DatagramQueueLength.Made.NotPositive.given.<get-given>|<get-given>(){}[0]
+
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/DatagramQueueLength.Made.NotPositive.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.quic/DatagramQueueLength.Made.NotPositive.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.quic/DatagramQueueLength.Made.NotPositive.toString|toString(){}[0]
+        }
+
+        final class Ok : com.ditchoom.quic/DatagramQueueLength.Made { // com.ditchoom.quic/DatagramQueueLength.Made.Ok|null[0]
+            constructor <init>(com.ditchoom.quic/DatagramQueueLength) // com.ditchoom.quic/DatagramQueueLength.Made.Ok.<init>|<init>(com.ditchoom.quic.DatagramQueueLength){}[0]
+
+            final val length // com.ditchoom.quic/DatagramQueueLength.Made.Ok.length|{}length[0]
+                final fun <get-length>(): com.ditchoom.quic/DatagramQueueLength // com.ditchoom.quic/DatagramQueueLength.Made.Ok.length.<get-length>|<get-length>(){}[0]
+
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/DatagramQueueLength.Made.Ok.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.quic/DatagramQueueLength.Made.Ok.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.quic/DatagramQueueLength.Made.Ok.toString|toString(){}[0]
+        }
+    }
+
+    final object Companion { // com.ditchoom.quic/DatagramQueueLength.Companion|null[0]
+        final fun of(kotlin/Int): com.ditchoom.quic/DatagramQueueLength.Made // com.ditchoom.quic/DatagramQueueLength.Companion.of|of(kotlin.Int){}[0]
     }
 }
 
