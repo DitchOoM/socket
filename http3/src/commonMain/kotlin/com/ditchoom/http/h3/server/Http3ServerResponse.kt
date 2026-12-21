@@ -39,7 +39,7 @@ internal class Http3ServerResponse(
     private val piece = Http3DataPiece()
 
     private var headersSent = false
-    private var answer: Answer = Answer.Open
+    @PublishedApi internal var answer: Answer = Answer.Open
     private var bodyBytes = 0L
 
     /** Send the response HEADERS frame: `:status` first (RFC 9114 §4.3.1), then [headers]. Once only. */
@@ -185,7 +185,7 @@ internal class Http3ServerResponse(
         answer = Answer.Done(Responded.Sent(bodyBytes.bytes))
     }
 
-    private sealed interface Answer {
+    @PublishedApi internal sealed interface Answer {
         object Open : Answer
 
         class Done(
