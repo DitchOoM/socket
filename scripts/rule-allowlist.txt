@@ -532,4 +532,4 @@ webtransport/src/wasmJsMain/kotlin/com/ditchoom/webtransport/WebTransportWasmExt
 webtransport/src/wasmJsMain/kotlin/com/ditchoom/webtransport/WebTransportWasmExternals.kt|Z:nullable|7|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpConfig.kt|Z:nullable|2|burn-down: moved from TransportConfig (the tls / serverTls views), predates the rule, not a measured performance exception
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpReads.kt|Z:nullable|3|burn-down: moved from SocketReads (the unavailable-limit and owner slots), predates the rule, not a measured performance exception
-http-tunnel/src/commonMain/kotlin/com/ditchoom/http/tunnel/PieceInbox.kt|Z:nullable|1|ChunkReads.handOver's own contract: a source whose buffers cannot leave it (views of the connection's memory) answers null and the reader copies
+io/src/commonMain/kotlin/com/ditchoom/io/pipe/PieceInbox.kt|Z:nullable|1|ChunkReads.handOver's own contract: a source whose buffers cannot leave it (views of the connection's memory) answers null and the reader copies
