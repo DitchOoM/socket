@@ -173,7 +173,7 @@ class Http2TunnelTest {
         }
 
     @Test
-    fun aFinalStatusThatIsNotA2xxIsTheServersRefusalAndTheStreamIsReleased() =
+    fun aFinalStatusThatIsNotA2xxIsTheServersRefusalAndLettingGoOfItResetsOurOpenHalf() =
         runTest {
             val rig = connected(hello = arrayOf(enabled))
             val tunnel = rig.connection.tunnel(chat).value()
@@ -181,8 +181,8 @@ class Http2TunnelTest {
             val answer = tunnel.response().value()
             assertEquals(403, answer.head.status.code)
             answer.close()
-            // Its stream ended whole: nothing was reset, and the connection carries on.
-            assertTrue(rig.peer.frames().none { it.type == Http2Peer.RST_STREAM })
+            // The server ended its half; ours was still open, so letting go of the stream resets it with CANCEL (RFC 9113 section 8.1).
+            assertEquals(Http2Peer.CANCEL.toLong(), rig.peer.frames().single { it.type == Http2Peer.RST_STREAM }.code)
             assertEquals(3, rig.connection.send(get("/next")).value().stream.id)
             rig.owner.shutdown().let { }
         }

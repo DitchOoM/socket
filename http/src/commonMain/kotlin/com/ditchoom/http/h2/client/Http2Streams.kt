@@ -270,8 +270,9 @@ internal class StreamLane(
             if (pipe.awaitReadsOver(bound)) {
                 Goodbye.PeerEnded
             } else {
-                askReset(H2Code.Cancel)
+                // The reads end first: once the reset is asked the lane may end them with the reset itself.
                 pipe.readsEnded(End.Lost(LossKind.EndUnconfirmed))
+                askReset(H2Code.Cancel)
                 Goodbye.Unanswered
             }
         release()
