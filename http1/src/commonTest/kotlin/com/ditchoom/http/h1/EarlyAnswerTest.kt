@@ -10,7 +10,6 @@ import com.ditchoom.http.h1.testkit.requestHead
 import com.ditchoom.http.h1.testkit.wire
 import com.ditchoom.http.testkit.client.GatedContent
 import com.ditchoom.http.testkit.client.TrackedPieces
-import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.testkit.EventLog
 import com.ditchoom.sansio.testkit.MachineHarness
 import kotlin.test.Test
@@ -31,10 +30,10 @@ class EarlyAnswerTest {
         h.room(4096)
         h.written()
         content.releaseAll()
-        h.feed(wire(answer.substring(0, 30)))
+        h.feed(wire(answer.substring(0, 38)))
         assertEquals("", h.written(), "the content that was ready is not written once the answer is an error")
         assertEquals(Begun.Busy, client.readiness(), "the answer is still being read")
-        h.feed(wire(answer.substring(30)))
+        h.feed(wire(answer.substring(38)))
         val hex = h.writtenHex()
         assertTrue(hex.contains("|Finished|"), "closed once the answer was whole: $hex")
         assertTrue(!content.finished, "no last chunk: the framing stays incomplete, so the connection cannot be reused")
@@ -67,10 +66,14 @@ class EarlyAnswerTest {
     fun contentWhoseEveryByteIsAlreadyOutHasNothingLeftToStopAndTheConnectionIsReused() {
         val client = H1Client(H1Settings.Default)
         // Every declared byte is offered; only the end of the content has not been taken yet.
+        val tracked = TrackedPieces()
+        var offered = false
         val bytesOnly =
             MessageContent { out: ContentOutlet ->
-                val tracked = TrackedPieces()
-                out.piece(tracked.segments("aaaa"))
+                if (!offered) {
+                    offered = true
+                    out.piece(tracked.segments("aaaa"))
+                }
             }
         client.send(requestHead(Method.Post, "/up", "host" to "h", "content-length" to "4"), bytesOnly, LoggedResponse(EventLog()))
         val h = MachineHarness(client)
@@ -79,6 +82,6 @@ class EarlyAnswerTest {
         h.feed(wire(answer))
         assertEquals(Begun.Started, client.readiness(), "all four declared bytes are in the output: the framing is complete")
         assertTrue(!h.writtenHex().contains("|Finished|"))
-        assertEquals(Fields.Empty.size, 0)
+        assertEquals(0, tracked.out + tracked.freedTwice)
     }
 }
