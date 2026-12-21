@@ -73,7 +73,7 @@ object RefusedChild {
             val mapped = wrapJvmException(e, WhileDialing.To(Dialed.Target(Dial("127.0.0.1", port))))
             val failure = assertIs<TransportException>(mapped).failure
             val name = if (failure is TransportFailure.Connect.Refused) "Connect.Refused" else failure::class.simpleName
-            println("message=${e.message} table=${JdkErrnoTable.current::class.simpleName} mapped=$name")
+            println("message=${e.message} table=${hostErrnoTable()::class.simpleName} mapped=$name")
         }
     }
 }

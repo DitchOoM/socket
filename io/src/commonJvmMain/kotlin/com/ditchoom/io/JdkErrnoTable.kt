@@ -1,4 +1,4 @@
-package com.ditchoom.tcp
+package com.ditchoom.io
 
 /**
  * The errno behind a JDK socket exception's message.
@@ -12,12 +12,18 @@ package com.ditchoom.tcp
  * Linux only: bionic (Android) and Darwin's libc have English-only texts, and Windows' JDK text is its own table, so those
  * hosts are [NotLocalized] and the mapping reads the English words there. A Linux JVM whose natives did not load is
  * [Unavailable], which names why; the mapper then falls back to the English words and says so in the failure's detail.
+ *
+ * The table is built where the host allows it (`:tcp`: `:tcp-natives`' `HostErrnoTable`; `:quic-quiche`: libc through `java.lang.foreign` on
+ * JDK 21+, [Unavailable] on 17); every JVM module that reads a JDK socket exception
+ * (`:tcp`, `:quic-quiche`) reads it through this type.
  */
-internal sealed interface JdkErrnoTable {
+@InternalIoApi
+sealed interface JdkErrnoTable {
     /** The errno [message] starts with the text of, or [NO_ERRNO]. A match ends at the message's end or before the JDK's `" ("` suffix. */
     fun errnoOf(message: String): Int
 
     /** The texts of this process's libc, one per errno in [LINUX_ERRNOS]. */
+    @InternalIoApi
     class Built(
         private val texts: Array<String>,
         private val errnos: IntArray,
@@ -32,11 +38,13 @@ internal sealed interface JdkErrnoTable {
     }
 
     /** This host's libc text is not translated (or is not the JDK's text): nothing to look up. */
+    @InternalIoApi
     data object NotLocalized : JdkErrnoTable {
         override fun errnoOf(message: String): Int = NO_ERRNO
     }
 
     /** A Linux JVM whose natives could not give the table; [reason] is the load refusal. */
+    @InternalIoApi
     class Unavailable(
         val reason: String,
     ) : JdkErrnoTable {
@@ -86,11 +94,5 @@ internal sealed interface JdkErrnoTable {
                 EADDRNOTAVAIL,
                 ENOTCONN,
             )
-
-        /** Built once, on the first mapped exception that needs it: not on a hot path. */
-        val current: JdkErrnoTable by lazy { buildHostErrnoTable() }
     }
 }
-
-/** This process's table: built from the natives on a Linux JVM, [JdkErrnoTable.NotLocalized] everywhere else. */
-internal expect fun buildHostErrnoTable(): JdkErrnoTable

@@ -202,13 +202,13 @@ class WrapNodeErrorMappingTests {
     @Test
     fun theSameCodesOutsideAListenAreNotTheListenLeaves() {
         assertIs<TransportFailure.Connect.NoLocalPort>(failureOf("EADDRNOTAVAIL", dialing))
-        assertEquals(PlatformCode.Node("EADDRINUSE"), assertIs<IoFault.Unmapped>(failureOf("EADDRINUSE", dialing)).code)
-        assertEquals(PlatformCode.Node("EACCES"), assertIs<IoFault.Unmapped>(failureOf("EACCES", dialing)).code)
+        assertEquals(PlatformCode.Node.Code("EADDRINUSE"), assertIs<IoFault.Unmapped>(failureOf("EADDRINUSE", dialing)).code)
+        assertEquals(PlatformCode.Node.Code("EACCES"), assertIs<IoFault.Unmapped>(failureOf("EACCES", dialing)).code)
     }
 
     @Test
     fun n1_aRefusalOutsideAConnectIsACallRejected() {
-        assertEquals(PlatformCode.Node("ECONNREFUSED"), assertIs<IoFault.CallRejected>(failureOf("ECONNREFUSED", reading)).code)
+        assertEquals(PlatformCode.Node.Code("ECONNREFUSED"), assertIs<IoFault.CallRejected>(failureOf("ECONNREFUSED", reading)).code)
     }
 
     @Test
@@ -228,7 +228,7 @@ class WrapNodeErrorMappingTests {
             "EMSGSIZE",
         ).forEach { code ->
             val rejected = assertIs<IoFault.CallRejected>(failureOf(code, reading), code)
-            assertEquals(PlatformCode.Node(code), rejected.code)
+            assertEquals(PlatformCode.Node.Code(code), rejected.code)
             assertEquals(SocketOperation.Read, rejected.operation)
         }
     }
@@ -237,13 +237,13 @@ class WrapNodeErrorMappingTests {
     fun n9_n16_n19_n21_theCodesNoRowNamesAreUnmappedWithTheCodeKept() {
         listOf("ENETDOWN", "ENOBUFS", "ERR_SOCKET_CONNECTION_TIMEOUT", "UNKNOWN", "ENOENT", "EAI_FAIL").forEach { code ->
             val unmapped = assertIs<IoFault.Unmapped>(failureOf(code, reading), code)
-            assertEquals(PlatformCode.Node(code), unmapped.code)
+            assertEquals(PlatformCode.Node.Code(code), unmapped.code)
             assertEquals(FailureFacts.Cause.Unknown, unmapped.cause)
             assertEquals(FailureFacts.Retry.NotAsIs, unmapped.retry)
         }
-        // A code that is missing is kept as the empty code.
+        // A missing code is NoCode, never an empty name.
         assertEquals(
-            PlatformCode.Node(""),
+            PlatformCode.Node.NoCode,
             assertIs<IoFault.Unmapped>(
                 assertIs<TransportException>(wrapNodeError(nodeErrorNoCode("x"), reading, NodeHost.Other)).failure,
             ).code,
