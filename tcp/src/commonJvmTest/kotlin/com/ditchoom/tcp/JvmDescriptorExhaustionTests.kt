@@ -25,7 +25,12 @@ import java.net.SocketException as JdkSocketException
 class JvmDescriptorExhaustionTests {
     @Test
     fun aProcessTableFullNamesTheProcessAndItsLimit() {
-        val mapped = wrapJvmException(JdkSocketException("Too many open files"), WhileDialing.Not(SocketOperation.Read), errnos = JdkErrnoTable.NotLocalized)
+        val mapped =
+            wrapJvmException(
+                JdkSocketException("Too many open files"),
+                WhileDialing.Not(SocketOperation.Read),
+                errnos = JdkErrnoTable.NotLocalized,
+            )
         val exhaustion = exhaustionOf(mapped)
         assertEquals(DescriptorTable.Process, exhaustion.table)
         if (!System.getProperty("os.name").orEmpty().startsWith("Windows")) {
@@ -38,7 +43,13 @@ class JvmDescriptorExhaustionTests {
     fun aSystemTableFullNamesTheSystem() {
         assertEquals(
             DescriptorTable.System,
-            exhaustionOf(wrapJvmException(IOException("Too many open files in system"), WhileDialing.Not(SocketOperation.Read), errnos = JdkErrnoTable.NotLocalized)).table,
+            exhaustionOf(
+                wrapJvmException(
+                    IOException("Too many open files in system"),
+                    WhileDialing.Not(SocketOperation.Read),
+                    errnos = JdkErrnoTable.NotLocalized,
+                ),
+            ).table,
         )
     }
 
