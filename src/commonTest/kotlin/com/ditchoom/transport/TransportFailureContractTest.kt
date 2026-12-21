@@ -5,6 +5,7 @@ package com.ditchoom.transport
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
 import com.ditchoom.address.Host
+import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.DescriptorExhaustion
@@ -27,9 +28,11 @@ import kotlin.time.Duration.Companion.seconds
 class TransportFailureContractTest : FailureTreeContract() {
     override val leaves: List<FailureFacts> = allLeaves()
 
-    override fun isOpenPhase(leaf: FailureFacts): Boolean =
-        when (leaf as TransportFailure) {
+    override fun isOpenPhase(leaf: FailureFacts): Boolean {
+        val failure = leaf as TransportFailure
+        return when (failure) {
             is TransportFailure.Connect,
+            is TransportFailure.Listen,
             is TransportFailure.UnknownHost,
             is TransportFailure.Timeout.Connect,
             is TransportFailure.Timeout.Handshake,
@@ -56,8 +59,11 @@ class TransportFailureContractTest : FailureTreeContract() {
             is TlsFault.NotATlsWireVersion,
             is TlsFault.CertificateTooLarge,
             -> true
+            is IoFault.Unmapped -> failure.site.isOpenPhase()
+            is IoFault.CallRejected -> failure.operation.isOpenPhase()
             else -> false
         }
+    }
 
     override fun exceptionOf(leaf: FailureFacts): Throwable = TransportException(leaf as TransportFailure)
 
@@ -83,10 +89,12 @@ class TransportFailureContractTest : FailureTreeContract() {
     }
 
     @Test
-    fun aLostLinkOfEveryKindEndedWithTheNetworkToBlame() {
+    fun aLostLinkOfEveryKindEndedWithItsCauseDerivedFromTheKind() {
         listOf(LossKind.PeerUnanswered, LossKind.DestroyedByOs).forEach { kind ->
             val leaf = TransportFailure.Closed.LinkLost(kind)
-            assertEquals(FailureFacts.Cause.Network, leaf.cause)
+            val cause = if (kind == LossKind.DestroyedByOs) FailureFacts.Cause.Local else FailureFacts.Cause.Network
+            assertEquals(cause, leaf.cause)
+            assertEquals(cause, TransportFailure.Connect.LinkLost(DIALED, kind).cause)
             assertEquals(FailureFacts.Retry.OnNetworkChange, leaf.retry)
             assertEquals(Delivery.Undelivered.SentNoAck, assertIs<FailureFacts.State.Ended>(leaf.state).delivery)
         }
@@ -103,10 +111,11 @@ class TransportFailureContractTest : FailureTreeContract() {
     }
 
     @Test
-    fun aConnectLinkLostIsTheNetworksAndIsRetriedWhenItChanges() {
+    fun aConnectLinkLostIsThisDevicesWhenTheSystemDestroyedItAndIsRetriedWhenTheNetworkChanges() {
         val leaf = TransportFailure.Connect.LinkLost(DIALED, LossKind.DestroyedByOs, PlatformDetail.Text("errno=103"))
         assertEquals(FailureFacts.State.NeverOpened, leaf.state)
-        assertEquals(FailureFacts.Cause.Network, leaf.cause)
+        assertEquals(FailureFacts.Cause.Local, leaf.cause)
+        assertEquals(FailureFacts.Cause.Network, TransportFailure.Connect.LinkLost(DIALED, LossKind.PeerUnanswered).cause)
         assertEquals(FailureFacts.Retry.OnNetworkChange, leaf.retry)
         assertEquals(leaf, TransportFailure.Connect.LinkLost(DIALED, LossKind.DestroyedByOs, PlatformDetail.Text("errno=103")))
         assertTrue("errno=103" in leaf.description, leaf.description)
@@ -136,10 +145,52 @@ class TransportFailureContractTest : FailureTreeContract() {
     }
 
     @Test
+    fun theNewLeavesCarryTheFactsTheErrorMapNames() {
+        fun facts(
+            leaf: TransportFailure,
+            state: FailureFacts.State,
+            cause: FailureFacts.Cause,
+            retry: FailureFacts.Retry,
+        ) {
+            assertEquals(state, leaf.state, "$leaf")
+            assertEquals(cause, leaf.cause, "$leaf")
+            assertEquals(retry, leaf.retry, "$leaf")
+        }
+        val never = FailureFacts.State.NeverOpened
+        val at80 = LocalPort.At(Port(80))
+        facts(TransportFailure.Connect.OsTimedOut(DIALED), never, FailureFacts.Cause.Network, FailureFacts.Retry.Transient)
+        facts(TransportFailure.Connect.NoLocalPort(DIALED), never, FailureFacts.Cause.Local, FailureFacts.Retry.Transient)
+        facts(TransportFailure.Listen.AddressInUse(at80), never, FailureFacts.Cause.Local, FailureFacts.Retry.Transient)
+        facts(TransportFailure.Listen.AddressNotLocal(), never, FailureFacts.Cause.Local, FailureFacts.Retry.OnNetworkChange)
+        facts(TransportFailure.Listen.PermissionDenied(at80), never, FailureFacts.Cause.Local, FailureFacts.Retry.NotAsIs)
+        SocketOperation.entries.forEach { site ->
+            val unmapped = IoFault.Unmapped(site, PlatformCode.Errno(1))
+            assertEquals(FailureFacts.Cause.Unknown, unmapped.cause, "$site")
+            assertEquals(FailureFacts.Retry.NotAsIs, unmapped.retry, "$site")
+            val rejected = IoFault.CallRejected(site, PlatformCode.Errno(1))
+            assertEquals(FailureFacts.Cause.Defect, rejected.cause, "$site")
+            assertEquals(FailureFacts.Retry.NotAsIs, rejected.retry, "$site")
+            assertEquals(unmapped.state, rejected.state, "$site")
+        }
+        assertEquals(FailureFacts.State.NeverOpened, IoFault.Unmapped(SocketOperation.Connect, PlatformCode.Errno(1)).state)
+        assertEquals(
+            IoFault.Unmapped(SocketOperation.Read, PlatformCode.Errno(5)),
+            IoFault.Unmapped(SocketOperation.Read, PlatformCode.Errno(5)),
+        )
+        assertTrue(
+            IoFault.Unmapped(SocketOperation.Read, PlatformCode.Errno(5)) != IoFault.Unmapped(SocketOperation.Write, PlatformCode.Errno(5)),
+        )
+    }
+
+    @Test
     fun theExceptionDerivesItsMessageFromTheFailure() {
         assertEquals("Connection refused by peer: $DIALED", TransportException(TransportFailure.Connect.Refused(DIALED)).message)
     }
 }
+
+/** The calls that happen before a connection or a listener exists. */
+private fun SocketOperation.isOpenPhase(): Boolean =
+    this == SocketOperation.Connect || this == SocketOperation.Listen || this == SocketOperation.Open
 
 private val DIALED = Dialed.Target(Dial("h", 443))
 private val NAME = Host("h") as Host.Name
@@ -175,7 +226,12 @@ private fun allLeaves(): List<TransportFailure> {
             TransportFailure.Connect.HandshakeClosedByPeerApplication(DIALED, 1L, "x"),
             TransportFailure.Connect.OutOfMemory(DIALED),
             TransportFailure.Connect.DescriptorsExhausted(DIALED, EXHAUSTION),
+            TransportFailure.Connect.OsTimedOut(DIALED),
+            TransportFailure.Connect.NoLocalPort(DIALED),
             TransportFailure.Connect.Unclassified(DIALED, DETAIL),
+            TransportFailure.Listen.AddressInUse(LocalPort.At(Port(80))),
+            TransportFailure.Listen.AddressNotLocal(),
+            TransportFailure.Listen.PermissionDenied(LocalPort.At(Port(80))),
             TransportFailure.UnknownHost.NoAddress(NAME),
             TransportFailure.UnknownHost.ResolveFailed(NAME, ResolveFailure.NoNetwork),
             TransportFailure.Timeout.Connect(1.seconds, DIALED, STALL),
@@ -183,7 +239,6 @@ private fun allLeaves(): List<TransportFailure> {
             TransportFailure.Timeout.Read(1.seconds, STALL),
             TransportFailure.Timeout.Write(1.seconds, STALL),
             TransportFailure.Timeout.StreamOpen(1.seconds, STALL),
-            TransportFailure.Timeout.Platform(DETAIL, STALL),
             TransportFailure.Resource.OutOfMemory(),
             TransportFailure.Resource.DescriptorsExhausted(EXHAUSTION),
             TransportFailure.Tls.NoApplicationProtocol(emptyList<ApplicationProtocol>()),
@@ -203,7 +258,8 @@ private fun allLeaves(): List<TransportFailure> {
             TlsFault.NotATlsVersion("x"),
             TlsFault.NotATlsWireVersion(0),
             TlsFault.CertificateTooLarge(1.bytes),
-            IoFault.Platform(DETAIL),
+            IoFault.Unmapped(SocketOperation.Read, PlatformCode.Errno(1), DETAIL),
+            IoFault.CallRejected(SocketOperation.Connect, PlatformCode.Errno(22), DETAIL),
             IoFault.ConnectCancelled,
             IoFault.SendAllocationFailed(1.bytes),
             IoFault.NoEphemeralPort(1),
@@ -244,7 +300,12 @@ private fun leafName(leaf: TransportFailure): String =
         is TransportFailure.Connect.HandshakeClosedByPeerApplication -> "HandshakeClosedByPeerApplication"
         is TransportFailure.Connect.OutOfMemory -> "ConnectOutOfMemory"
         is TransportFailure.Connect.DescriptorsExhausted -> "ConnectDescriptorsExhausted"
+        is TransportFailure.Connect.OsTimedOut -> "OsTimedOut"
+        is TransportFailure.Connect.NoLocalPort -> "NoLocalPort"
         is TransportFailure.Connect.Unclassified -> "Unclassified"
+        is TransportFailure.Listen.AddressInUse -> "AddressInUse"
+        is TransportFailure.Listen.AddressNotLocal -> "AddressNotLocal"
+        is TransportFailure.Listen.PermissionDenied -> "PermissionDenied"
         is TransportFailure.UnknownHost.NoAddress -> "NoAddress"
         is TransportFailure.UnknownHost.ResolveFailed -> "ResolveFailed"
         is TransportFailure.Timeout.Connect -> "TimeoutConnect"
@@ -252,7 +313,6 @@ private fun leafName(leaf: TransportFailure): String =
         is TransportFailure.Timeout.Read -> "TimeoutRead"
         is TransportFailure.Timeout.Write -> "TimeoutWrite"
         is TransportFailure.Timeout.StreamOpen -> "TimeoutStreamOpen"
-        is TransportFailure.Timeout.Platform -> "TimeoutPlatform"
         is TransportFailure.Resource.OutOfMemory -> "ResourceOutOfMemory"
         is TransportFailure.Resource.DescriptorsExhausted -> "ResourceDescriptorsExhausted"
         is TransportFailure.Tls.NoApplicationProtocol -> "NoApplicationProtocol"
@@ -272,7 +332,8 @@ private fun leafName(leaf: TransportFailure): String =
         is TlsFault.NotATlsVersion -> "NotATlsVersion"
         is TlsFault.NotATlsWireVersion -> "NotATlsWireVersion"
         is TlsFault.CertificateTooLarge -> "CertificateTooLarge"
-        is IoFault.Platform -> "IoPlatform"
+        is IoFault.Unmapped -> "Unmapped"
+        is IoFault.CallRejected -> "CallRejected"
         IoFault.ConnectCancelled -> "ConnectCancelled"
         is IoFault.SendAllocationFailed -> "SendAllocationFailed"
         is IoFault.NoEphemeralPort -> "NoEphemeralPort"

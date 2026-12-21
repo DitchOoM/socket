@@ -37,6 +37,7 @@ import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.PeerCertificateRejection
+import com.ditchoom.transport.PlatformCode
 import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.PlatformVerifyError
 import com.ditchoom.transport.PresentedChain
@@ -55,20 +56,26 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import platform.Network.nw_connection_t
+import platform.posix.EACCES
+import platform.posix.EADDRINUSE
+import platform.posix.EADDRNOTAVAIL
+import platform.posix.EAFNOSUPPORT
 import platform.posix.EBADF
 import platform.posix.ECONNABORTED
 import platform.posix.ECONNREFUSED
 import platform.posix.ECONNRESET
 import platform.posix.EHOSTDOWN
 import platform.posix.EHOSTUNREACH
+import platform.posix.EINVAL
 import platform.posix.EMFILE
+import platform.posix.EMSGSIZE
 import platform.posix.ENETRESET
 import platform.posix.ENETUNREACH
 import platform.posix.ENFILE
 import platform.posix.ENOMEM
 import platform.posix.ENOTCONN
+import platform.posix.EPERM
 import platform.posix.EPIPE
-import platform.posix.ETIME
 import platform.posix.ETIMEDOUT
 import kotlin.concurrent.AtomicReference
 import kotlin.concurrent.Volatile
@@ -297,7 +304,9 @@ internal open class NWSocketWrapper(
                 // ECONNRESET, and reading `is_complete` first turned the reset into a clean EOF.
                 errorDomain != 0 -> {
                     closeInternal()
-                    deferred.completeExceptionally(mapSocketException(errorDomain, errorDesc, errorCode = errorCode))
+                    deferred.completeExceptionally(
+                        mapSocketException(errorDomain, errorDesc, WhileDialing.Not(SocketOperation.Read), errorCode),
+                    )
                 }
                 // The peer's end ends reads only: this side may still write, until it closes.
                 isComplete?.boolValue == true -> deferred.completeExceptionally(TransportException(TransportFailure.Closed.EndOfStream))
@@ -430,7 +439,9 @@ internal open class NWSocketWrapper(
                     ) {
                         sent.complete(Unit)
                     } else {
-                        sent.completeExceptionally(mapSocketException(domain, description, errorCode = code))
+                        sent.completeExceptionally(
+                            mapSocketException(domain, description, WhileDialing.Not(SocketOperation.Shutdown), code),
+                        )
                     }
                 }
                 sent.await()
@@ -517,14 +528,14 @@ internal open class NWSocketWrapper(
         fun mapSocketException(
             errorDomain: Int,
             errorString: String?,
-            context: WhileDialing = WhileDialing.Not,
+            context: WhileDialing,
             errorCode: Int = 0,
         ): TransportException {
             val message = errorString ?: "Socket error"
             // The code decides, never the words of the text: the shim writes "POSIX error %d: strerror", "DNS error %d" and
             // "TLS error %d" (NWHelpers.def), and Darwin's strerror texts name none of the words a text match would look for.
             return when (errorDomain) {
-                SocketErrorTypeDns -> unknownHostOf(context, message, ResolveFailure.Os(errorCode))
+                SocketErrorTypeDns -> unknownHostOf(context, message, errorDomain, errorCode)
                 SocketErrorTypeTls -> {
                     when {
                         context is WhileDialing.To && errorCode in SEC_TRUST_REFUSALS ->
@@ -544,11 +555,11 @@ internal open class NWSocketWrapper(
                     }
                 }
                 SocketErrorTypePosix -> mapPosixError(errorCode, message, context)
-                else -> TransportException(IoFault.Platform(PlatformDetail.Text(message)))
+                else -> TransportException(context.unmapped(PlatformCode.Nw(errorDomain, errorCode), PlatformDetail.Text(message)))
             }
         }
 
-        /** A POSIX failure by its Darwin errno. A code with no row here is [IoFault.Platform]. */
+        /** A POSIX failure by its Darwin errno. A code with no row here is [IoFault.Unmapped], the errno kept raw. */
         @OptIn(InternalSocketApi::class)
         private fun mapPosixError(
             errorCode: Int,
@@ -559,6 +570,9 @@ internal open class NWSocketWrapper(
                 // X4 (tcp_timer.c:1119-1120,1451,1837, tcp_subr.c:1471-1474 @ xnu-12377.121.6): on an established link, the retransmit, persist or keep timer dropped it.
                 errorCode == ETIMEDOUT && context is WhileDialing.Not ->
                     TransportException(TransportFailure.Closed.LinkLost(LossKind.PeerUnanswered, PlatformDetail.Text(message)))
+                // X4 at connect (the same timer, connection establishment): the system gave up, not our deadline.
+                errorCode == ETIMEDOUT && context is WhileDialing.To ->
+                    TransportException(TransportFailure.Connect.OsTimedOut(context.dialed, PlatformDetail.Text(message)))
                 // X5 (tcp_subr.c:2104-2115,1471 @ xnu-12377.121.6): the ICMP errno kept as the soft error when that timer dropped an established link.
                 (errorCode == ENETUNREACH || errorCode == EHOSTUNREACH || errorCode == EHOSTDOWN) && context is WhileDialing.Not ->
                     TransportException(TransportFailure.Closed.LinkLost(LossKind.PeerUnanswered, PlatformDetail.Text(message)))
@@ -570,68 +584,92 @@ internal open class NWSocketWrapper(
                     TransportException(
                         TransportFailure.Connect.LinkLost(context.dialed, LossKind.DestroyedByOs, PlatformDetail.Text(message)),
                     )
+                // X9 (in_pcb.c:995-1001,1012-1013,1047,1075,1100,847,912,978 @ xnu-12377.121.6): at a bind, the reserved port, the port in use, the address not local.
+                context is WhileDialing.Binding -> mapBindError(errorCode, message, context)
+                // X9 at connect (in_pcb.c:1176-1184,1240-1246): the ephemeral range is used up.
+                errorCode == EADDRNOTAVAIL && context is WhileDialing.To ->
+                    TransportException(TransportFailure.Connect.NoLocalPort(context.dialed, PlatformDetail.Text(message)))
                 else -> mapPlainPosixError(errorCode, message, context)
             }
+
+        private fun mapBindError(
+            errorCode: Int,
+            message: String,
+            context: WhileDialing.Binding,
+        ): TransportException {
+            val detail = PlatformDetail.Text(message)
+            return when (errorCode) {
+                EADDRINUSE -> TransportException(TransportFailure.Listen.AddressInUse(context.port, detail))
+                EADDRNOTAVAIL -> TransportException(TransportFailure.Listen.AddressNotLocal(detail))
+                EACCES -> TransportException(TransportFailure.Listen.PermissionDenied(context.port, detail))
+                else -> mapPlainPosixError(errorCode, message, context)
+            }
+        }
 
         private fun mapPlainPosixError(
             errorCode: Int,
             message: String,
             context: WhileDialing,
-        ): TransportException =
-            when (errorCode) {
-                ECONNRESET, ECONNABORTED, ENETRESET ->
-                    TransportException(TransportFailure.Closed.ConnectionReset(PlatformDetail.Text(message)))
-                EPIPE, ENOTCONN -> TransportException(TransportFailure.Closed.BrokenPipe(PlatformDetail.Text(message)))
+        ): TransportException {
+            val detail = PlatformDetail.Text(message)
+            val code = PlatformCode.Errno(errorCode)
+            return when (errorCode) {
+                ECONNRESET, ECONNABORTED, ENETRESET -> TransportException(TransportFailure.Closed.ConnectionReset(detail))
+                EPIPE, ENOTCONN -> TransportException(TransportFailure.Closed.BrokenPipe(detail))
                 EMFILE, ENFILE -> {
                     val exhaustion = descriptorExhaustion(if (errorCode == ENFILE) DescriptorTable.System else DescriptorTable.Process)
-                    val detail = PlatformDetail.Text(message)
                     reasonFailure(context, TransportFailure.Resource.DescriptorsExhausted(exhaustion, detail)) {
                         TransportException(TransportFailure.Connect.DescriptorsExhausted(it, exhaustion, detail))
                     }
                 }
                 // ENOMEM during establishment: a typed connect failure.
                 ENOMEM ->
-                    reasonFailure(context, TransportFailure.Resource.OutOfMemory(PlatformDetail.Text(message))) {
-                        TransportException(TransportFailure.Connect.OutOfMemory(it, PlatformDetail.Text(message)))
+                    reasonFailure(context, TransportFailure.Resource.OutOfMemory(detail)) {
+                        TransportException(TransportFailure.Connect.OutOfMemory(it, detail))
                     }
+                // X1 (tcp_input.c:4192,4521-4524, tcp_subr.c:228-229,2737-2740 @ xnu-12377.121.6): SYN_SENT only, so on any other call an op ran before the connect finished.
                 ECONNREFUSED ->
-                    connectFailure(context, PlatformDetail.Text(message)) {
-                        TransportException(TransportFailure.Connect.Refused(it, PlatformDetail.of(message)))
+                    connectFailure(context, { context.rejected(code, detail) }) {
+                        TransportException(TransportFailure.Connect.Refused(it, detail))
                     }
-                // ETIME (101, a STREAM ioctl timeout) is the other code Darwin's text called a timeout, and stays with it.
-                ETIMEDOUT, ETIME ->
-                    TransportException(TransportFailure.Timeout.Platform(PlatformDetail.Text(message), LocalStall.Unsupported))
                 ENETUNREACH ->
-                    connectFailure(context, PlatformDetail.Text(message)) {
-                        TransportException(TransportFailure.Connect.NetworkUnreachable(it, PlatformDetail.Text(message)))
+                    connectFailure(context, { context.unmapped(code, detail) }) {
+                        TransportException(TransportFailure.Connect.NetworkUnreachable(it, detail))
                     }
                 // Darwin's EHOSTUNREACH reads "No route to host", and EHOSTDOWN "Host is down".
                 EHOSTUNREACH, EHOSTDOWN ->
-                    connectFailure(context, PlatformDetail.Text(message)) {
-                        TransportException(TransportFailure.Connect.HostUnreachable(it, PlatformDetail.Text(message)))
+                    connectFailure(context, { context.unmapped(code, detail) }) {
+                        TransportException(TransportFailure.Connect.HostUnreachable(it, detail))
                     }
-                else -> TransportException(IoFault.Platform(PlatformDetail.Text(message)))
+                // A15, A16 (bind(2), connect(2), send(2) man pages): EACCES is a broadcast without SO_BROADCAST, the rest are arguments or states of our own call.
+                EACCES, EPERM, EAFNOSUPPORT, EINVAL, EBADF, EMSGSIZE -> TransportException(context.rejected(code, detail))
+                // ETIME (101, a STREAM ioctl timeout), ENETDOWN, ENOBUFS, EPROTO, ESHUTDOWN, EAGAIN, EINTR and every other errno: kept raw.
+                else -> TransportException(context.unmapped(code, detail))
             }
+        }
 
         /** The failure of a name that has no address: a name answers it; a literal has no lookup to fail. */
         private fun unknownHostOf(
             context: WhileDialing,
             message: String,
-            why: ResolveFailure,
-        ): TransportException =
-            when (context) {
+            domain: Int,
+            code: Int,
+        ): TransportException {
+            val nw = PlatformCode.Nw(domain, code)
+            val detail = PlatformDetail.Text(message)
+            return when (context) {
                 is WhileDialing.To ->
                     when (val target = context.dialed.dial.identity) {
                         is Host.Name ->
                             TransportException(
-                                TransportFailure.UnknownHost.ResolveFailed(target, why),
-                                TransportException(IoFault.Platform(PlatformDetail.Text(message))),
+                                TransportFailure.UnknownHost.ResolveFailed(target, ResolveFailure.Os(code)),
+                                TransportException(IoFault.Unmapped(SocketOperation.Connect, nw, detail)),
                             )
-                        is Host.Literal ->
-                            TransportException(TransportFailure.Connect.Unclassified(context.dialed, PlatformDetail.Text(message)))
+                        is Host.Literal -> TransportException(TransportFailure.Connect.Unclassified(context.dialed, detail))
                     }
-                WhileDialing.Not -> TransportException(IoFault.Platform(PlatformDetail.Text(message)))
+                is WhileDialing.Binding, is WhileDialing.Not -> TransportException(context.unmapped(nw, detail))
             }
+        }
     }
 }
 

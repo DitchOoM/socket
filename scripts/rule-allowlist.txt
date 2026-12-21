@@ -351,7 +351,7 @@ tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeServerTls.kt|Z:nullable|13|burn-down:
 tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeSocketClient.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
 tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeSocketClient.kt|Z:nullable|8|burn-down: predates the rule, not a measured performance exception
 tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeSocketExtensions.kt|Z:nullable|5|burn-down: predates the rule, not a measured performance exception
-tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeTcpListener.kt|Z:nullable|8|burn-down: predates the rule, not a measured performance exception
+tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeTcpListener.kt|Z:nullable|7|burn-down: predates the rule, not a measured performance exception
 tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeTrust.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 tcp/src/jsMain/kotlin/com/ditchoom/tcp/Socket.kt|Z:bare-exception|2|burn-down: a bare precondition or a generic JDK/Kotlin exception; becomes a sealed outcome or a named exception type with typed fields
 tcp/src/linuxMain/kotlin/com/ditchoom/tcp/CloseDrain.kt|N|1|(b) onEnded releases the descriptor after the drain loop, which keeps its own limit (remaining on the marks clock)

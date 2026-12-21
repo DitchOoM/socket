@@ -254,24 +254,17 @@ class LinuxTcpConnection internal constructor(
             val ret = getaddrinfo(candidate.ip.toString(), candidate.port.number.toString(), hints.ptr, result.ptr)
             if (ret != 0) {
                 // A numeric literal that getaddrinfo refuses names no host to look up: it is a bad address for this socket family.
-                throw connectFailure(
-                    context,
-                    PlatformDetail.Text("getaddrinfo(${candidate.ip}) failed: ${gai_strerror(ret)?.toKString()}"),
-                ) {
-                    TransportException(
-                        TransportFailure.Connect.Unclassified(
-                            it,
-                            PlatformDetail.Text("getaddrinfo(${candidate.ip}) failed: ${gai_strerror(ret)?.toKString() ?: "unknown"}"),
-                        ),
-                    )
-                }
+                throw TransportException(
+                    TransportFailure.Connect.Unclassified(
+                        dialed,
+                        PlatformDetail.Text("getaddrinfo(${candidate.ip}) failed: ${gai_strerror(ret)?.toKString() ?: "unknown"}"),
+                    ),
+                )
             }
             val entry =
-                result.value?.pointed ?: throw connectFailure(context, PlatformDetail.Text("No address found for ${candidate.ip}")) {
-                    TransportException(
-                        TransportFailure.Connect.Unclassified(it, PlatformDetail.Text("No address found for ${candidate.ip}")),
-                    )
-                }
+                result.value?.pointed ?: throw TransportException(
+                    TransportFailure.Connect.Unclassified(dialed, PlatformDetail.Text("No address found for ${candidate.ip}")),
+                )
             try {
                 val fd = socket(entry.ai_family, SOCK_STREAM, 0)
                 if (fd < 0) throw mapErrnoToException(errno, "socket", context)

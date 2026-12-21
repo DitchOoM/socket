@@ -1,6 +1,8 @@
 package com.ditchoom.tcp.internal.nio.util
 
+import com.ditchoom.tcp.WhileDialing
 import com.ditchoom.tcp.wrapJvmException
+import com.ditchoom.transport.SocketOperation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -32,7 +34,7 @@ internal fun NetworkChannel.shutdownOutputNow() {
     try {
         if (this is SocketChannel) shutdownOutput()
     } catch (e: IOException) {
-        throw wrapJvmException(e)
+        throw wrapJvmException(e, WhileDialing.Not(SocketOperation.Shutdown))
     }
 }
 

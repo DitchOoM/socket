@@ -8,6 +8,7 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.PendingWrite
+import com.ditchoom.transport.SocketOperation
 import kotlinx.coroutines.CompletableDeferred
 import org.jetbrains.lincheck.LincheckAssertionError
 import org.jetbrains.lincheck.datastructures.IntGen
@@ -69,7 +70,11 @@ abstract class SeatGathersCloseModel {
         Writev { sources, count ->
             if (closed) {
                 throw com.ditchoom.tcp
-                    .wrapJvmException(IOException("closed"))
+                    .wrapJvmException(
+                        IOException("closed"),
+                        com.ditchoom.tcp.WhileDialing
+                            .Not(SocketOperation.Read),
+                    )
             }
             var left = if (calls.getAndIncrement() % 2 == 0) Long.MAX_VALUE else 1L
             var taken = 0L
