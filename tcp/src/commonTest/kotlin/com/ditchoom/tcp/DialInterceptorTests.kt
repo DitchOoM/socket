@@ -2,6 +2,9 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.testkit.net.connectTcp
+import com.ditchoom.testkit.net.FakeNetwork
+import kotlinx.coroutines.test.runTest
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
@@ -105,10 +108,10 @@ class DialInterceptorTests {
 
     @Test
     fun aSuccessfulDialPassesThroughTheInterceptorOnceAndTheConnectionWorks() =
-        runTestNoTimeSkipping {
-            if (!tcp()) return@runTestNoTimeSkipping
+        runTest {
+            val net = FakeNetwork(this)
             val probe = Probe()
-            val server = TcpListener.bindLoopback(0).orReturn { fail("not bound: $it") }
+            val server = net.bindLoopback(0).orReturn { fail("not bound: $it") }
             try {
                 coroutineScope {
                     val serving =
@@ -121,7 +124,7 @@ class DialInterceptorTests {
                             }
                         }
                     val end =
-                        connectTcp(Dial(LOOPBACK_V4, server.port), TransportConfig.Default.leaked().withInterceptor(probe)) { readEach { } }
+                        net.connectTcp(Dial(FAKE_SERVER, server.port), TransportConfig.Default.leaked().withInterceptor(probe)) { readEach { } }
                             .orReturn { fail("not connected: $it") }
                     assertSame(End.PeerFinished, end)
                     serving.cancelAndJoin()
@@ -136,24 +139,23 @@ class DialInterceptorTests {
 
     @Test
     fun aTlsDialPassesThroughTheInterceptorOnceHandshakeIncluded() =
-        runTestNoTimeSkipping {
-            if (!tcp()) return@runTestNoTimeSkipping
+        runTest {
+            val net = FakeNetwork(this)
             val probe = Probe()
             val server =
-                TcpListener.bindLoopback(0, TransportConfig.Default.leaked(), tls = testServerTls()).fold({ it }, { why ->
+                net.bindLoopback(0, TransportConfig.Default.leaked(), tls = testServerTls()).fold({ it }, { why ->
                     val reason = (why as? NotBound)?.why
                     if (reason ==
                         TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.ServerTlsUnsupported)
                     ) {
-                        return@runTestNoTimeSkipping
+                        return@runTest
                     }
                     fail("not bound: $why")
                 })
             try {
                 coroutineScope {
                     val serving = launch { server.serve { readString(deadline = 5.seconds) } }
-                    connectTcp(
-                        Dial(LOOPBACK_V4, server.port),
+                    net.connectTcp(Dial(FAKE_SERVER, server.port),
                         TransportConfig.Default
                             .leaked()
                             .withInterceptor(probe),
@@ -172,8 +174,8 @@ class DialInterceptorTests {
 
     @Test
     fun retryRepeatsARefusedDialAndEachAttemptTellsItsOwnConnectFailure() =
-        runTestNoTimeSkipping {
-            if (!tcp()) return@runTestNoTimeSkipping
+        runTest {
+            val net = FakeNetwork(this)
             val inner = Probe()
             val told = Told()
             val config =
@@ -194,8 +196,8 @@ class DialInterceptorTests {
 
     @Test
     fun theLastAttemptsFailureIsTheAnswerAsItWasNotReworded() =
-        runTestNoTimeSkipping {
-            if (!tcp()) return@runTestNoTimeSkipping
+        runTest {
+            val net = FakeNetwork(this)
             val plain =
                 TcpConnection.connect(Dial(LOOPBACK_V4, REFUSED_PORT), TransportConfig.Default.leaked().withConnectTimeout(2.seconds))
             val retried =
@@ -211,8 +213,8 @@ class DialInterceptorTests {
 
     @Test
     fun anInterceptorThatAnswersAFailureOfItsOwnDialsNothingAndTellsNoConnectFact() =
-        runTestNoTimeSkipping {
-            if (!tcp()) return@runTestNoTimeSkipping
+        runTest {
+            val net = FakeNetwork(this)
             val told = Told()
             val config =
                 TransportConfig.Default
@@ -226,8 +228,8 @@ class DialInterceptorTests {
 
     @Test
     fun theRetryBudgetBoundsRepeatedDialsAndItsFailureIsTheAnswer() =
-        runTestNoTimeSkipping {
-            if (!tcp()) return@runTestNoTimeSkipping
+        runTest {
+            val net = FakeNetwork(this)
             val noBudget = quick.withBudget(quick.budget.withPercent(0).withMinimum(0))
             val config =
                 TransportConfig.Default
@@ -251,8 +253,8 @@ class DialInterceptorTests {
 
     @Test
     fun aSessionsDialIsWrappedToo() =
-        runTestNoTimeSkipping(timeout = 60.seconds) {
-            if (!tcp()) return@runTestNoTimeSkipping
+        runTest {
+            val net = FakeNetwork(this)
             val inner = Probe()
             val frames = Frames()
             var ends = 0

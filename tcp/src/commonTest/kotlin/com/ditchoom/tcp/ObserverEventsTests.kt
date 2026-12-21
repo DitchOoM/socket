@@ -2,6 +2,9 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.testkit.net.FakeNetwork
+import com.ditchoom.testkit.net.connectTcp
+import kotlinx.coroutines.test.runTest
 import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
 import com.ditchoom.buffer.BufferFactory
@@ -90,10 +93,10 @@ class ObserverEventsTests {
 
     @Test
     fun aConnectThatWins_tellsEachPhase_thenItsSummary_thenItsEndWithItsTotals() =
-        runTestNoTimeSkipping {
-            if (!tcp()) return@runTestNoTimeSkipping
+        runTest {
+            val net = FakeNetwork(this)
             val seen = Seen()
-            val server = TcpListener.bindLoopback(0).orReturn { fail("not bound: $it") }
+            val server = net.bindLoopback(0).orReturn { fail("not bound: $it") }
             val port = server.port // a closed server's port is no longer known
             try {
                 coroutineScope {
@@ -133,8 +136,8 @@ class ObserverEventsTests {
 
     @Test
     fun aConnectThatFails_tellsTheLostAttempt_thenConnectFailed() =
-        runTestNoTimeSkipping {
-            if (!tcp()) return@runTestNoTimeSkipping
+        runTest {
+            val net = FakeNetwork(this)
             val seen = Seen()
             val why =
                 connectTcp(
@@ -153,8 +156,8 @@ class ObserverEventsTests {
 
     @Test
     fun aServerHandlerThatThrows_endsItsConnectionWithThrew_andTheServerGoesOn() =
-        runTestNoTimeSkipping {
-            if (!tcp()) return@runTestNoTimeSkipping
+        runTest {
+            val net = FakeNetwork(this)
             val seen = Seen()
             val bug = IllegalStateException("handler bug")
             val server =
@@ -174,7 +177,7 @@ class ObserverEventsTests {
                             }
                         }
                     repeat(2) {
-                        connectTcp(Dial(LOOPBACK, server.port)) {
+                        net.connectTcp(Dial(FAKE_SERVER, server.port)) {
                             clients.holds()
                             readEach { }
                         }.orReturn { fail("not connected: $it") }

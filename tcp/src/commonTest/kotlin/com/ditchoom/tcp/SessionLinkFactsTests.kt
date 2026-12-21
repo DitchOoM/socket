@@ -2,6 +2,8 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.testkit.net.connectTcp
+import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Clocks
@@ -106,10 +108,10 @@ class SessionLinkFactsTests {
 
     @Test
     fun aSessionOverASocketTransportTellsItsConnectAndItsEnd() =
-        runTestNoTimeSkipping {
-            if (!tcp()) return@runTestNoTimeSkipping
+        runTest {
+            val net = FakeNetwork(this)
             val events = Channel<Observed>(Channel.UNLIMITED)
-            val server = TcpListener.bindLoopback(0).orReturn { fail("not bound: $it") }
+            val server = net.bindLoopback(0).orReturn { fail("not bound: $it") }
             try {
                 coroutineScope {
                     val serving = launch { server.serve { readEach { } } }
