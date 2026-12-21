@@ -53,7 +53,8 @@ class Http3MainThreadSafetyTest {
                 val status =
                     connectHttp3(Quiche, Origin.Https("localhost", port), options, transport.withConnectTimeout(10.seconds)) {
                         assertOnMainLike("connectHttp3")
-                        val response = request(Http3Request(method = Method.Get, authority = Authority("localhost"), path = RequestTarget("/")))
+                        val response =
+                            request(Http3Request(method = Method.Get, authority = Authority("localhost"), path = RequestTarget("/")))
                         assertOnMainLike("request")
                         try {
                             response.body

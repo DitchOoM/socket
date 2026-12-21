@@ -62,6 +62,16 @@ import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.UdpSocket
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
 import java.net.InetAddress
 import java.security.KeyFactory
 import java.security.KeyStore
@@ -81,16 +91,6 @@ import kotlin.test.assertIs
 import kotlin.test.fail
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.asCoroutineDispatcher
-import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
-import org.junit.Before
-import org.junit.Test
-import org.junit.runner.RunWith
 
 /**
  * Every public operation, called from the real Android main thread, must suspend rather than block it.
@@ -241,7 +241,8 @@ class AndroidMainThreadSafetyTests {
             ) {
                 val status =
                     connectHttp3(Quiche, Origin.Https("localhost", port), h3Options, transport.withConnectTimeout(10.seconds)) {
-                        val response = request(Http3Request(method = Method.Get, authority = Authority("localhost"), path = RequestTarget("/")))
+                        val response =
+                            request(Http3Request(method = Method.Get, authority = Authority("localhost"), path = RequestTarget("/")))
                         try {
                             response.body
                                 .retainAll(64.MiB)
