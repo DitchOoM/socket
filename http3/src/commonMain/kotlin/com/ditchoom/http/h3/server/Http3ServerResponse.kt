@@ -156,8 +156,11 @@ internal class Http3ServerResponse(
         }
     }
 
-    /** Whether a response was begun or ended: a second answer is [Responded.AlreadyAnswered] while this holds, never a throw. */
-    fun answeredBefore(): Responded? = (answer as? Answer.Done)?.responded
+    /** [open] when no response was begun or ended; otherwise a second answer is [Responded.AlreadyAnswered], never a throw. */
+    inline fun answeredOr(open: () -> Responded): Responded {
+        val prior = answer
+        return if (prior is Answer.Done) Responded.AlreadyAnswered(prior.responded) else open()
+    }
 
     // Runs [write], the writes of an answer; one that fails because the QUIC stream or connection ended is the answer's typed end.
     // A second answer writes nothing and is the [Responded.AlreadyAnswered] holding the first, however that one ended.

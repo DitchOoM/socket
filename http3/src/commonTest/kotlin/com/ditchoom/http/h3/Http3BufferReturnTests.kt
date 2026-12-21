@@ -2,6 +2,7 @@
 
 package com.ditchoom.http.h3
 
+import com.ditchoom.http.h3.server.h3Response
 import com.ditchoom.http.h3.server.Http3ServerOptions
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.ReadBuffer
@@ -131,7 +132,7 @@ class Http3BufferReturnTests {
                         .freeIfNeeded()
                     respond(h3Head(Status(200)))
                 } catch (_: Http3StreamException) {
-                    response.reset(Http3ErrorCode.MESSAGE_ERROR)
+                    h3Response.reset(Http3ErrorCode.MESSAGE_ERROR)
                 }
             }
         }

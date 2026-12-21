@@ -13,7 +13,7 @@ import sys
 
 root = sys.argv[1] if len(sys.argv) > 1 else "."
 SCAN = ["http3", "testsuite", "webtransport-testkit", "webtransport", "quic-quiche/src", ".ci", "docs", "benchmarks", "http-testkit", "http"]
-OPENERS = re.compile(r"(onRequest\s*=\s*|Http3RequestHandler\s*=\s*|Http3RequestFilter\s*=\s*)\{")
+OPENERS = re.compile(r"(onRequest\s*=\s*|Http3RequestHandler\s*=\s*|Http3RequestFilter\s*=\s*|->\s*Responded\s*=\s*)\{")
 
 
 def balanced(text, start, open_ch, close_ch):
@@ -72,6 +72,8 @@ def convert_sends(body):
 
 def convert_handler(body):
     body = convert_sends(body)
+    # What the shared lane has no verb for (sendHeaders, writeBody, finish, reset with a Long, answeredBefore) stays on the HTTP/3 response.
+    body = re.sub(r"(?<![\w.])response\.", "h3Response.", body)
     body = re.sub(r"(?<![\w.])request\.path\b", "request.head.target", body)
     body = re.sub(r"(?<![\w.])request\.method\b", "request.head.method", body)
     body = re.sub(r"(?<![\w.])request\.headers\b", "request.head.fields", body)
@@ -121,6 +123,11 @@ def convert(text):
         for imp in ["com.ditchoom.http.h3.h3Head"]:
             if pkg and pkg.group(1) != "com.ditchoom.http.h3" and f"import {imp}\n" not in out:
                 out = re.sub(r"^(import [^\n]*\n)", f"import {imp}\n\\1", out, count=1, flags=re.M)
+    if "h3Response." in out:
+        imp = "com.ditchoom.http.h3.server.h3Response"
+        pkg = re.search(r"^package ([\w.]+)", out, re.M)
+        if pkg and pkg.group(1) != "com.ditchoom.http.h3.server" and f"import {imp}\n" not in out:
+            out = re.sub(r"^(import [^\n]*\n)", f"import {imp}\n\\1", out, count=1, flags=re.M)
     return out
 
 

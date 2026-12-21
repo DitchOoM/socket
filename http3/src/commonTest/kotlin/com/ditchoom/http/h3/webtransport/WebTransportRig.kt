@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.http.h3.h3Head
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -110,7 +111,7 @@ internal class WebTransportRig(
 internal fun TestScope.serverRig(
     config: TransportConfig = TransportConfig.Default.leaked(),
     holds: WebTransportStreamHolds = WebTransportStreamHolds.Default,
-    onRequest: suspend Http3ServerExchange.() -> Responded = { response.send(Status(200)) },
+    onRequest: suspend Http3ServerExchange.() -> Responded = { respond(h3Head(Status(200))) },
     bidi: List<QuicStream> = emptyList(),
     limit: WebTransportSessionLimit = WebTransportSessionLimit.WithoutFlowControl,
 ): WebTransportRig {

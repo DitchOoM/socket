@@ -58,7 +58,7 @@ public interface Http3ServerExchange : ServerExchange {
 @ExperimentalIoApi
 internal class H3ServerExchange(
     private val http3Request: Http3ServerRequest,
-    private val response: Http3ServerResponse,
+    internal val response: Http3ServerResponse,
     private val writePolicy: Deadline,
     private val memory: BufferFactory,
 ) : Http3ServerExchange {
@@ -70,39 +70,39 @@ internal class H3ServerExchange(
         head: ResponseHead,
         body: @IoDsl suspend ServerResponseBody.() -> Unit,
     ): Responded {
-        refused(head)?.let { return it }
-        response.answeredBefore()?.let { return Responded.AlreadyAnswered(it) }
-        try {
-            response.sendHeaders(head.status, head.fields)
-        } catch (e: Http3TransportException) {
-            return Responded.NotSent(End.Threw(e))
+        if (head.status.code < 200) return refused(head)
+        return response.answeredOr {
+            try {
+                response.sendHeaders(head.status, head.fields)
+            } catch (e: Http3TransportException) {
+                return Responded.NotSent(End.Threw(e))
+            }
+            val content = H3ResponseBody(response, writePolicy, memory)
+            try {
+                content.body()
+            } finally {
+                content.sends.close()
+            }
+            // The block's return ends the response; a block that closed it itself changes nothing.
+            response.finish()
         }
-        val content = H3ResponseBody(response, writePolicy, memory)
-        try {
-            content.body()
-        } finally {
-            content.sends.close()
-        }
-        // The block's return ends the response; a block that closed it itself changes nothing.
-        return response.finish()
     }
 
     override suspend fun respond(
         head: ResponseHead,
         content: ReadBuffer,
     ): Responded {
-        refused(head)?.let { return it }
+        if (head.status.code < 200) return refused(head)
         return response.send(head.status, head.fields, content)
     }
 
     override suspend fun respond(head: ResponseHead): Responded {
-        refused(head)?.let { return it }
+        if (head.status.code < 200) return refused(head)
         return response.send(head.status, head.fields)
     }
 
     // A final answer is not an interim head: nothing of it is written (RFC 9114 section 4.1).
-    private fun refused(head: ResponseHead): Responded? =
-        if (head.status.code < 200) Responded.NotSent(StatusNotAllowedHere(head.status)) else null
+    private fun refused(head: ResponseHead): Responded = Responded.NotSent(StatusNotAllowedHere(head.status))
 
     override suspend fun interim(head: ResponseHead): Outcome<Unit> = response.interim(head.status, head.fields)
 
@@ -110,6 +110,9 @@ internal class H3ServerExchange(
 
     override fun toString(): String = "Http3ServerExchange(${http3Request.scheme}://${http3Request.authority})"
 }
+
+/** The HTTP/3 response of [this] exchange, with the verbs the shared lane has no name for (`sendHeaders`, `writeBody`, `finish`, `reset` with a raw code): for the wire tests of this module. */
+internal val Http3ServerExchange.h3Response: Http3ServerResponse get() = (this as H3ServerExchange).response
 
 /** The content of a streamed response: DATA frames on the request stream, written under QUIC's flow control. */
 @ExperimentalHttpApi

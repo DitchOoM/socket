@@ -302,7 +302,7 @@ class Http3ServerConnectionTests {
         incoming: List<QuicIncomingStream>,
         qpackCapacity: Long = 0,
         config: TransportConfig = TransportConfig.Default.leaked(),
-        onRequest: suspend Http3ServerExchange.() -> Responded = { response.send(Status(200)) },
+        onRequest: suspend Http3ServerExchange.() -> Responded = { respond(h3Head(Status(200))) },
         assertions: suspend (FakeQuicConnection) -> Unit,
     ): TestResult = runServer(incoming.asFlow(), qpackCapacity, config, onRequest, assertions)
 
@@ -311,7 +311,7 @@ class Http3ServerConnectionTests {
         incoming: Flow<QuicIncomingStream>,
         qpackCapacity: Long = 0,
         config: TransportConfig = TransportConfig.Default.leaked(),
-        onRequest: suspend Http3ServerExchange.() -> Responded = { response.send(Status(200)) },
+        onRequest: suspend Http3ServerExchange.() -> Responded = { respond(h3Head(Status(200))) },
         assertions: suspend (FakeQuicConnection) -> Unit,
     ): TestResult =
         recordedTest {

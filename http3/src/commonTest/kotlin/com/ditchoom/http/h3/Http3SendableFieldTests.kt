@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.http.h3.server.h3Response
 import com.ditchoom.buffer.bytes
 import com.ditchoom.http.Authority
 import com.ditchoom.http.Method
@@ -84,20 +85,20 @@ class Http3SendableFieldTests {
                 Http3ServerConnection(this, QuicLink(connection, config), config, 0.bytes, onRequest = {
                     for ((field, _) in bad) {
                         try {
-                            response.sendHeaders(Status(200), rawFieldsOf(field.name to field.value))
+                            h3Response.sendHeaders(Status(200), rawFieldsOf(field.name to field.value))
                         } catch (e: Http3StreamException) {
                             failures += e.violation
                         }
                     }
                     assertTrue(peer.written.isEmpty(), "nothing of a refused response reached the stream")
                     try {
-                        response.sendHeaders(Status(200))
-                        response.finish(rawFieldsOf("x-t" to "a\nb"))
+                        h3Response.sendHeaders(Status(200))
+                        h3Response.finish(rawFieldsOf("x-t" to "a\nb"))
                     } catch (e: Http3StreamException) {
                         failures += e.violation
                     }
                     done.complete(Unit)
-                    response.reset(Http3ErrorCode.NO_ERROR)
+                    h3Response.reset(Http3ErrorCode.NO_ERROR)
                 }).serve()
             }
             assertTrue(done.isCompleted)
