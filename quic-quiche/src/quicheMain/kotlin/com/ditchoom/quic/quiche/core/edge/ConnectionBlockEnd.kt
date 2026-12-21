@@ -11,11 +11,12 @@ internal sealed interface ConnectionBlockEnd {
     data object Cancelled : ConnectionBlockEnd
 
     data object Threw : ConnectionBlockEnd
-
-    /** What the block's end was: a throw out of a coroutine that was cancelled in the meantime is the cancellation's, not a failure. */
-    suspend fun settled(): ConnectionBlockEnd =
-        when (this) {
-            Returned -> Returned
-            Cancelled, Threw -> if (currentCoroutineContext().isActive) Threw else Cancelled
-        }
 }
+
+/** What the block's end was: a throw out of a coroutine that was cancelled in the meantime is the cancellation's, not a failure. */
+internal suspend fun ConnectionBlockEnd.settled(): ConnectionBlockEnd =
+    when (this) {
+        ConnectionBlockEnd.Returned -> this
+        ConnectionBlockEnd.Cancelled, ConnectionBlockEnd.Threw ->
+            if (currentCoroutineContext().isActive) ConnectionBlockEnd.Threw else ConnectionBlockEnd.Cancelled
+    }
