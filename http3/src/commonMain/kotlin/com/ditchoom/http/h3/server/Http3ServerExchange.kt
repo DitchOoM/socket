@@ -25,6 +25,7 @@ import com.ditchoom.io.chunk.WriteRoute
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.sansio.Fields
 import kotlin.time.Duration
 
@@ -46,10 +47,10 @@ public interface Http3ServerExchange : ServerExchange {
     public val authority: Authority
 
     /**
-     * Answers with no response: the stream's sending side is reset with [code] ([com.ditchoom.http.h3.Http3ErrorCode], e.g. `REQUEST_REJECTED`,
+     * Answers with no response: the stream's sending side is reset with [code] (an HTTP/3 code of [com.ditchoom.http.h3.Http3ErrorCode], e.g. `QuicAppErrorCode(Http3ErrorCode.REQUEST_REJECTED)`,
      * which tells the client the request was not processed and is safe to send again), and the request's receiving side is stopped with it. The first end wins.
      */
-    public suspend fun reset(code: Long): Responded
+    public suspend fun reset(code: QuicAppErrorCode): Responded
 }
 
 /** The exchange a handler is called with: the request stream's request and response, under the shared lane's verbs. */
@@ -105,7 +106,7 @@ internal class H3ServerExchange(
 
     override suspend fun interim(head: ResponseHead): Outcome<Unit> = response.interim(head.status, head.fields)
 
-    override suspend fun reset(code: Long): Responded = response.reset(code)
+    override suspend fun reset(code: QuicAppErrorCode): Responded = response.reset(code.value)
 
     override fun toString(): String = "Http3ServerExchange(${http3Request.scheme}://${http3Request.authority})"
 }
