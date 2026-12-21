@@ -73,7 +73,10 @@ internal class RecordingSeatChannel(
         return taken
     }
 
-    override fun finishConnect(dialing: WhileDialing): Boolean = inner.finishConnect(dialing).also { lane.tell("finish-connect", if (it) 1 else 0) }
+    override fun finishConnect(dialing: WhileDialing): Boolean =
+        inner.finishConnect(dialing).also {
+            lane.tell("finish-connect", if (it) 1 else 0)
+        }
 
     override fun endOutput() {
         inner.endOutput()

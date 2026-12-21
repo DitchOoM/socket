@@ -140,7 +140,11 @@ internal object LiveRun {
                 peerWoke = false
                 val want = (if (gate.readWaits) Ops.READ else 0) or (if (gate.writeWaits) Ops.WRITE else 0)
                 if (!client.isOpen) throw Stuck("${scenario.name}: the seat's socket is closed and the app is not done")
-                if (want == 0 && (peerQuiet || !peerSocket.isOpen)) throw Stuck("${scenario.name}: the seat waits for no readiness and the app is not done")
+                if (want == 0 &&
+                    (peerQuiet || !peerSocket.isOpen)
+                ) {
+                    throw Stuck("${scenario.name}: the seat waits for no readiness and the app is not done")
+                }
                 val (ready, peerReady) = awaitKernel(client, want, if (peerQuiet || !peerSocket.isOpen) null else peerSocket)
                 if (ready == 0) {
                     if (!peerReady) throw Stuck("${scenario.name}: nothing came: the seat waits for $want")
@@ -216,7 +220,11 @@ internal object ReplayRun {
             stuck?.let { problems += it }
             scripted.divergence?.let { problems += it }
             rig.appFailure()?.let { problems += "the app failed: $it" }
-            if (stuck == null && scripted.left().isNotEmpty()) problems += "the seat stopped short: the tape still had ${scripted.left().first()}"
+            if (stuck == null &&
+                scripted.left().isNotEmpty()
+            ) {
+                problems += "the seat stopped short: the tape still had ${scripted.left().first()}"
+            }
             if (saw.size != tape.app.size || saw.indices.any { !saw[it].same(tape.app[it]) }) {
                 problems += "the app saw $saw where the tape had ${tape.app}"
             }

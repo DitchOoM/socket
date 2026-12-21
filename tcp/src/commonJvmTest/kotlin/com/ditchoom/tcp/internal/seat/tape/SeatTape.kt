@@ -261,7 +261,14 @@ internal object SeatTapeFile {
         bytes: ByteArray,
     ): SeatStep =
         when (event) {
-            "read" -> if (a > 0) SeatStep.Read(bytes) else if (a == 0L) SeatStep.ReadNothing else SeatStep.ReadEnd
+            "read" ->
+                if (a > 0) {
+                    SeatStep.Read(bytes)
+                } else if (a == 0L) {
+                    SeatStep.ReadNothing
+                } else {
+                    SeatStep.ReadEnd
+                }
             "read-failed" -> SeatStep.ReadFailed(TapeFault.of(a))
             "write" -> SeatStep.Write(a, bytes)
             "write-failed" -> SeatStep.WriteFailed(a, TapeFault.of(b))

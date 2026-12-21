@@ -39,6 +39,10 @@ class SeatTapeFileTests {
 
     @Test
     fun aFailureATapeHasNoWordForIsRefusedWhenRecording() {
-        assertFailsWith<TapeRefused> { TapeFault.of(com.ditchoom.transport.TransportException(com.ditchoom.transport.ClosedFault.LoopStopped)) }
+        assertFailsWith<TapeRefused> {
+            TapeFault.of(
+                com.ditchoom.transport.TransportException(com.ditchoom.transport.ClosedFault.LoopStopped),
+            )
+        }
     }
 }

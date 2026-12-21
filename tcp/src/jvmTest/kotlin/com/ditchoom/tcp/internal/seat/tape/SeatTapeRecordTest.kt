@@ -17,7 +17,9 @@ class SeatTapeRecordTest {
     fun recordTheTapesOfThisMachine() {
         val dir = System.getenv("SEAT_TAPES_RECORD_DIR")?.takeIf { it.isNotBlank() } ?: return
         val platform = SeatTapes.platform()
-        val commit = System.getenv("SEAT_TAPES_COMMIT")?.takeIf { it.isNotBlank() } ?: error("SEAT_TAPES_COMMIT names the commit the tapes are made from")
+        val commit =
+            System.getenv("SEAT_TAPES_COMMIT")?.takeIf { it.isNotBlank() }
+                ?: error("SEAT_TAPES_COMMIT names the commit the tapes are made from")
         val runtime = "${System.getProperty("os.name")} ${System.getProperty("os.arch")} ${System.getProperty("java.runtime.version")}"
         for (scenario in SeatScenarios.all) {
             val sink = SeatTapeFile.Sink()
@@ -28,12 +30,13 @@ class SeatTapeRecordTest {
             val tape = SeatTapeFile.read(file)
             scenario.needs(tape)?.let { error("${scenario.name} on $platform: $it, so this machine cannot make the tape") }
             val replay = ReplayRun.run(tape, scenario)
-            if (!replay.clean) println("tape ${scenario.name}: seat ${tape.seat} app ${tape.app}")
             assertTrue(replay.clean, "${scenario.name} on $platform does not replay what it recorded: ${replay.problems}")
             val out = File(dir, "$platform/${scenario.name}.rec")
             out.parentFile.mkdirs()
             out.writeBytes(file)
-            println("seat tape ${scenario.name} ($platform): ${tape.seat.size} channel steps, ${tape.app.size} app steps, ${file.size} bytes")
+            println(
+                "seat tape ${scenario.name} ($platform): ${tape.seat.size} channel steps, ${tape.app.size} app steps, ${file.size} bytes",
+            )
         }
     }
 }
