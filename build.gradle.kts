@@ -1527,8 +1527,8 @@ project(":quic-quiche") {
         )
     // The seeded sweeps: hundreds of seeded replays of one configuration each (HandshakeLossSweepTests: 10 tests x 200 seeds, about
     // 38 s of CPU). They need the simulation library as the rest of `seededTests` does, and run in handshakeSweepTest, a task of
-    // their own (still a finalizer of jvmTest, so CI and the pre-merge gates run it), so that jvmSimTest, which every local
-    // check that names it runs, stays short. HandshakeConditionTests is NOT here: it is one 300-seed test among single-seed
+    // their own, which CI names beside jvmTest and `check` depends on, so that jvmTest and jvmSimTest, which every local
+    // check runs, stay short. HandshakeConditionTests is NOT here: it is one 300-seed test among single-seed
     // ones (6.6 s), a mixed class, not a sweep class.
     val sweepTests =
         listOf(
@@ -1887,8 +1887,10 @@ project(":quic-quiche") {
                 qlogTests.forEach(::excludeTestsMatching)
                 isFailOnNoMatchingTests = false
             }
-            finalizedBy("coreAllocationTest", "timingSensitiveTest", "jvmSimTest", "handshakeSweepTest", "jvmDiagTest")
+            finalizedBy("coreAllocationTest", "timingSensitiveTest", "jvmSimTest", "jvmDiagTest")
         }
+        // Not a finalizer of jvmTest: a local jvmTest does not run the sweeps. check and the CI JVM lanes (which name the task beside jvmTest) do.
+        tasks.named("check") { dependsOn("handshakeSweepTest") }
     }
 }
 

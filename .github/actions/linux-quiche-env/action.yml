@@ -46,7 +46,7 @@ inputs:
   simulation-natives:
     description: >-
       Whether this job runs the quiche tests that load the simulation library of :quic-quiche-sim
-      (`:quic-quiche:jvmTest`, which is finalized by `jvmSimTest`, `handshakeSweepTest` and `jvmDiagTest`, or either itself). The diagnostic library of
+      (`:quic-quiche:jvmTest`, which is finalized by `jvmSimTest` and `jvmDiagTest`, or either itself). The diagnostic library of
       :quic-quiche-diag (the shipped source built with qlog) comes with it, as the `quiche-diag-linux-natives` artifact.
       `required` downloads the `quiche-sim-linux-natives` artifact this run's `natives` job uploaded, verifies it and
       makes its markers authoritative; the calling job must therefore list `natives` in its `needs`.
@@ -457,7 +457,7 @@ runs:
           exit 1
         }
 
-    # The simulation natives of :quic-quiche-sim, which the jvmSimTest and handshakeSweepTest tasks of :quic-quiche loads.
+    # The simulation natives of :quic-quiche-sim, which the jvmSimTest and handshakeSweepTest tasks of :quic-quiche load.
     # Same-run only: a standalone workflow that borrows another run's natives builds these itself when it
     # runs that task. The markers are touched for the reason the production ones are: the shim task
     # compares its sources' mtimes with its marker's.

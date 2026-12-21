@@ -65,7 +65,7 @@ grep -q 'unparseable result XML' <<<"$OUT"; check "a truncated result file is re
 OUT=$(bash "$script" lane-plan jdk17)
 grep -q "PREPUSH_SUBSET_ONLY='[^']" <<<"$OUT" && ! grep -q PREPUSH_SUBSET_SKIPPED <<<"$OUT" \
   && grep -q -- '-PjvmTestLauncher=17 ' <<<"$OUT" && ! grep -q quicheJvmBackend <<<"$OUT" \
-  && grep -q -- '-x :quic-quiche:coreAllocationTest -x :quic-quiche:timingSensitiveTest -x :quic-quiche:jvmSimTest -x :quic-quiche:handshakeSweepTest -x :quic-quiche:jvmDiagTest' <<<"$OUT"
+  && grep -q -- '-x :quic-quiche:coreAllocationTest -x :quic-quiche:timingSensitiveTest -x :quic-quiche:jvmSimTest -x :quic-quiche:jvmDiagTest' <<<"$OUT"
 check "jdk17 runs its named classes on a JDK 17 JNI worker, without jvmTest's finalizer suites" $?
 
 OUT=$(bash "$script" lane-plan jdk17 | sed -n "s/.*PREPUSH_SUBSET_ONLY='\([^']*\)'.*/\1/p" | tr ',' '\n')
