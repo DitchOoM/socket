@@ -1,0 +1,222 @@
+// Klib ABI Dump
+// Targets: [js, linuxArm64, linuxX64, wasmJs]
+// Rendering settings:
+// - Signature version: 2
+// - Show manifest properties: true
+// - Show declarations: true
+
+// Library unique name: <com.ditchoom:http2-testkit>
+final enum class com.ditchoom.http.h2.testkit/ClientEnding : kotlin/Enum<com.ditchoom.http.h2.testkit/ClientEnding> { // com.ditchoom.http.h2.testkit/ClientEnding|null[0]
+    enum entry Closed // com.ditchoom.http.h2.testkit/ClientEnding.Closed|null[0]
+    enum entry Open // com.ditchoom.http.h2.testkit/ClientEnding.Open|null[0]
+
+    final val entries // com.ditchoom.http.h2.testkit/ClientEnding.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.http.h2.testkit/ClientEnding> // com.ditchoom.http.h2.testkit/ClientEnding.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.http.h2.testkit/ClientEnding // com.ditchoom.http.h2.testkit/ClientEnding.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.http.h2.testkit/ClientEnding> // com.ditchoom.http.h2.testkit/ClientEnding.values|values#static(){}[0]
+}
+
+abstract interface com.ditchoom.http.h2.testkit/H2ServerEngine { // com.ditchoom.http.h2.testkit/H2ServerEngine|null[0]
+    abstract val hello // com.ditchoom.http.h2.testkit/H2ServerEngine.hello|{}hello[0]
+        abstract fun <get-hello>(): kotlin.collections/List<com.ditchoom.http.h2.testkit/FrameSeen> // com.ditchoom.http.h2.testkit/H2ServerEngine.hello.<get-hello>|<get-hello>(){}[0]
+
+    abstract fun offer(com.ditchoom.buffer/ReadBuffer): kotlin.collections/List<com.ditchoom.http.h2.testkit/FrameSeen> // com.ditchoom.http.h2.testkit/H2ServerEngine.offer|offer(com.ditchoom.buffer.ReadBuffer){}[0]
+}
+
+sealed interface com.ditchoom.http.h2.testkit/FixtureFault { // com.ditchoom.http.h2.testkit/FixtureFault|null[0]
+    final class Damaged : com.ditchoom.http.h2.testkit/FixtureFault { // com.ditchoom.http.h2.testkit/FixtureFault.Damaged|null[0]
+        constructor <init>(kotlin/String, kotlin/String) // com.ditchoom.http.h2.testkit/FixtureFault.Damaged.<init>|<init>(kotlin.String;kotlin.String){}[0]
+
+        final val at // com.ditchoom.http.h2.testkit/FixtureFault.Damaged.at|{}at[0]
+            final fun <get-at>(): kotlin/String // com.ditchoom.http.h2.testkit/FixtureFault.Damaged.at.<get-at>|<get-at>(){}[0]
+        final val failure // com.ditchoom.http.h2.testkit/FixtureFault.Damaged.failure|{}failure[0]
+            final fun <get-failure>(): kotlin/String // com.ditchoom.http.h2.testkit/FixtureFault.Damaged.failure.<get-failure>|<get-failure>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h2.testkit/FixtureFault.Damaged.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.h2.testkit/FixtureFault.Damaged.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.h2.testkit/FixtureFault.Damaged.toString|toString(){}[0]
+    }
+
+    final class Malformed : com.ditchoom.http.h2.testkit/FixtureFault { // com.ditchoom.http.h2.testkit/FixtureFault.Malformed|null[0]
+        constructor <init>(kotlin/String) // com.ditchoom.http.h2.testkit/FixtureFault.Malformed.<init>|<init>(kotlin.String){}[0]
+
+        final val what // com.ditchoom.http.h2.testkit/FixtureFault.Malformed.what|{}what[0]
+            final fun <get-what>(): kotlin/String // com.ditchoom.http.h2.testkit/FixtureFault.Malformed.what.<get-what>|<get-what>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h2.testkit/FixtureFault.Malformed.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.h2.testkit/FixtureFault.Malformed.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.h2.testkit/FixtureFault.Malformed.toString|toString(){}[0]
+    }
+
+    final class WrongCase : com.ditchoom.http.h2.testkit/FixtureFault { // com.ditchoom.http.h2.testkit/FixtureFault.WrongCase|null[0]
+        constructor <init>(kotlin/String, kotlin/String) // com.ditchoom.http.h2.testkit/FixtureFault.WrongCase.<init>|<init>(kotlin.String;kotlin.String){}[0]
+
+        final val named // com.ditchoom.http.h2.testkit/FixtureFault.WrongCase.named|{}named[0]
+            final fun <get-named>(): kotlin/String // com.ditchoom.http.h2.testkit/FixtureFault.WrongCase.named.<get-named>|<get-named>(){}[0]
+        final val said // com.ditchoom.http.h2.testkit/FixtureFault.WrongCase.said|{}said[0]
+            final fun <get-said>(): kotlin/String // com.ditchoom.http.h2.testkit/FixtureFault.WrongCase.said.<get-said>|<get-said>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h2.testkit/FixtureFault.WrongCase.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.h2.testkit/FixtureFault.WrongCase.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.h2.testkit/FixtureFault.WrongCase.toString|toString(){}[0]
+    }
+
+    final class WrongTool : com.ditchoom.http.h2.testkit/FixtureFault { // com.ditchoom.http.h2.testkit/FixtureFault.WrongTool|null[0]
+        constructor <init>(kotlin/String) // com.ditchoom.http.h2.testkit/FixtureFault.WrongTool.<init>|<init>(kotlin.String){}[0]
+
+        final val version // com.ditchoom.http.h2.testkit/FixtureFault.WrongTool.version|{}version[0]
+            final fun <get-version>(): kotlin/String // com.ditchoom.http.h2.testkit/FixtureFault.WrongTool.version.<get-version>|<get-version>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h2.testkit/FixtureFault.WrongTool.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.h2.testkit/FixtureFault.WrongTool.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.h2.testkit/FixtureFault.WrongTool.toString|toString(){}[0]
+    }
+
+    final object Missing : com.ditchoom.http.h2.testkit/FixtureFault { // com.ditchoom.http.h2.testkit/FixtureFault.Missing|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h2.testkit/FixtureFault.Missing.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.h2.testkit/FixtureFault.Missing.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.h2.testkit/FixtureFault.Missing.toString|toString(){}[0]
+    }
+
+    final object NoProvenance : com.ditchoom.http.h2.testkit/FixtureFault { // com.ditchoom.http.h2.testkit/FixtureFault.NoProvenance|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h2.testkit/FixtureFault.NoProvenance.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.h2.testkit/FixtureFault.NoProvenance.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.h2.testkit/FixtureFault.NoProvenance.toString|toString(){}[0]
+    }
+
+    final object NotReplayable : com.ditchoom.http.h2.testkit/FixtureFault { // com.ditchoom.http.h2.testkit/FixtureFault.NotReplayable|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h2.testkit/FixtureFault.NotReplayable.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.h2.testkit/FixtureFault.NotReplayable.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.h2.testkit/FixtureFault.NotReplayable.toString|toString(){}[0]
+    }
+}
+
+abstract class com.ditchoom.http.h2.testkit/Http2ServerMachineContract { // com.ditchoom.http.h2.testkit/Http2ServerMachineContract|null[0]
+    constructor <init>() // com.ditchoom.http.h2.testkit/Http2ServerMachineContract.<init>|<init>(){}[0]
+
+    final val cases // com.ditchoom.http.h2.testkit/Http2ServerMachineContract.cases|{}cases[0]
+        final fun <get-cases>(): kotlin.collections/List<com.ditchoom.http.h2.testkit/H2Fixture> // com.ditchoom.http.h2.testkit/Http2ServerMachineContract.cases.<get-cases>|<get-cases>(){}[0]
+
+    abstract fun engine(com.ditchoom.buffer/ReadBuffer): com.ditchoom.http.h2.testkit/H2ServerEngine // com.ditchoom.http.h2.testkit/Http2ServerMachineContract.engine|engine(com.ditchoom.buffer.ReadBuffer){}[0]
+    final fun failures(): kotlin.collections/List<kotlin/String> // com.ditchoom.http.h2.testkit/Http2ServerMachineContract.failures|failures(){}[0]
+    final fun failuresOf(com.ditchoom.http.h2.testkit/H2Fixture): kotlin.collections/List<kotlin/String> // com.ditchoom.http.h2.testkit/Http2ServerMachineContract.failuresOf|failuresOf(com.ditchoom.http.h2.testkit.H2Fixture){}[0]
+}
+
+final class com.ditchoom.http.h2.testkit/FixtureUnreadable : kotlin/IllegalStateException { // com.ditchoom.http.h2.testkit/FixtureUnreadable|null[0]
+    constructor <init>(kotlin/String, com.ditchoom.http.h2.testkit/FixtureFault) // com.ditchoom.http.h2.testkit/FixtureUnreadable.<init>|<init>(kotlin.String;com.ditchoom.http.h2.testkit.FixtureFault){}[0]
+
+    final val fault // com.ditchoom.http.h2.testkit/FixtureUnreadable.fault|{}fault[0]
+        final fun <get-fault>(): com.ditchoom.http.h2.testkit/FixtureFault // com.ditchoom.http.h2.testkit/FixtureUnreadable.fault.<get-fault>|<get-fault>(){}[0]
+    final val file // com.ditchoom.http.h2.testkit/FixtureUnreadable.file|{}file[0]
+        final fun <get-file>(): kotlin/String // com.ditchoom.http.h2.testkit/FixtureUnreadable.file.<get-file>|<get-file>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.http.h2.testkit/FixtureUnreadable.toString|toString(){}[0]
+}
+
+final class com.ditchoom.http.h2.testkit/FramePacer { // com.ditchoom.http.h2.testkit/FramePacer|null[0]
+    constructor <init>(com.ditchoom.http.h2.testkit/H2Connection) // com.ditchoom.http.h2.testkit/FramePacer.<init>|<init>(com.ditchoom.http.h2.testkit.H2Connection){}[0]
+
+    final val done // com.ditchoom.http.h2.testkit/FramePacer.done|{}done[0]
+        final fun <get-done>(): kotlin/Boolean // com.ditchoom.http.h2.testkit/FramePacer.done.<get-done>|<get-done>(){}[0]
+    final val ready // com.ditchoom.http.h2.testkit/FramePacer.ready|{}ready[0]
+        final fun <get-ready>(): kotlin/Boolean // com.ditchoom.http.h2.testkit/FramePacer.ready.<get-ready>|<get-ready>(){}[0]
+    final val satisfied // com.ditchoom.http.h2.testkit/FramePacer.satisfied|{}satisfied[0]
+        final fun <get-satisfied>(): kotlin/Boolean // com.ditchoom.http.h2.testkit/FramePacer.satisfied.<get-satisfied>|<get-satisfied>(){}[0]
+
+    final fun offer(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.http.h2.testkit/FramePacer.offer|offer(com.ditchoom.buffer.ReadBuffer){}[0]
+    final fun offer(com.ditchoom.http.h2.testkit/FrameSeen) // com.ditchoom.http.h2.testkit/FramePacer.offer|offer(com.ditchoom.http.h2.testkit.FrameSeen){}[0]
+    final fun release(): com.ditchoom.http.h2.testkit/FramePacer.Released // com.ditchoom.http.h2.testkit/FramePacer.release|release(){}[0]
+
+    sealed interface Released { // com.ditchoom.http.h2.testkit/FramePacer.Released|null[0]
+        final class Send : com.ditchoom.http.h2.testkit/FramePacer.Released { // com.ditchoom.http.h2.testkit/FramePacer.Released.Send|null[0]
+            constructor <init>(com.ditchoom.http.h2.testkit/H2Phase) // com.ditchoom.http.h2.testkit/FramePacer.Released.Send.<init>|<init>(com.ditchoom.http.h2.testkit.H2Phase){}[0]
+
+            final val phase // com.ditchoom.http.h2.testkit/FramePacer.Released.Send.phase|{}phase[0]
+                final fun <get-phase>(): com.ditchoom.http.h2.testkit/H2Phase // com.ditchoom.http.h2.testkit/FramePacer.Released.Send.phase.<get-phase>|<get-phase>(){}[0]
+
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h2.testkit/FramePacer.Released.Send.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.http.h2.testkit/FramePacer.Released.Send.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.http.h2.testkit/FramePacer.Released.Send.toString|toString(){}[0]
+        }
+
+        final object Waiting : com.ditchoom.http.h2.testkit/FramePacer.Released { // com.ditchoom.http.h2.testkit/FramePacer.Released.Waiting|null[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h2.testkit/FramePacer.Released.Waiting.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.http.h2.testkit/FramePacer.Released.Waiting.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.http.h2.testkit/FramePacer.Released.Waiting.toString|toString(){}[0]
+        }
+    }
+}
+
+final class com.ditchoom.http.h2.testkit/FrameSeen { // com.ditchoom.http.h2.testkit/FrameSeen|null[0]
+    constructor <init>(kotlin/Int, kotlin/Int, kotlin/Int, kotlin/Int) // com.ditchoom.http.h2.testkit/FrameSeen.<init>|<init>(kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Int){}[0]
+
+    final val flags // com.ditchoom.http.h2.testkit/FrameSeen.flags|{}flags[0]
+        final fun <get-flags>(): kotlin/Int // com.ditchoom.http.h2.testkit/FrameSeen.flags.<get-flags>|<get-flags>(){}[0]
+    final val length // com.ditchoom.http.h2.testkit/FrameSeen.length|{}length[0]
+        final fun <get-length>(): kotlin/Int // com.ditchoom.http.h2.testkit/FrameSeen.length.<get-length>|<get-length>(){}[0]
+    final val stream // com.ditchoom.http.h2.testkit/FrameSeen.stream|{}stream[0]
+        final fun <get-stream>(): kotlin/Int // com.ditchoom.http.h2.testkit/FrameSeen.stream.<get-stream>|<get-stream>(){}[0]
+    final val type // com.ditchoom.http.h2.testkit/FrameSeen.type|{}type[0]
+        final fun <get-type>(): kotlin/Int // com.ditchoom.http.h2.testkit/FrameSeen.type.<get-type>|<get-type>(){}[0]
+    final val wireBytes // com.ditchoom.http.h2.testkit/FrameSeen.wireBytes|{}wireBytes[0]
+        final fun <get-wireBytes>(): kotlin/Int // com.ditchoom.http.h2.testkit/FrameSeen.wireBytes.<get-wireBytes>|<get-wireBytes>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h2.testkit/FrameSeen.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.http.h2.testkit/FrameSeen.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.http.h2.testkit/FrameSeen.toString|toString(){}[0]
+}
+
+final class com.ditchoom.http.h2.testkit/H2Connection { // com.ditchoom.http.h2.testkit/H2Connection|null[0]
+    final val ending // com.ditchoom.http.h2.testkit/H2Connection.ending|{}ending[0]
+        final fun <get-ending>(): com.ditchoom.http.h2.testkit/ClientEnding // com.ditchoom.http.h2.testkit/H2Connection.ending.<get-ending>|<get-ending>(){}[0]
+    final val finished // com.ditchoom.http.h2.testkit/H2Connection.finished|{}finished[0]
+        final fun <get-finished>(): kotlin/Boolean // com.ditchoom.http.h2.testkit/H2Connection.finished.<get-finished>|<get-finished>(){}[0]
+    final val phases // com.ditchoom.http.h2.testkit/H2Connection.phases|{}phases[0]
+        final fun <get-phases>(): kotlin.collections/List<com.ditchoom.http.h2.testkit/H2Phase> // com.ditchoom.http.h2.testkit/H2Connection.phases.<get-phases>|<get-phases>(){}[0]
+    final val serverFrames // com.ditchoom.http.h2.testkit/H2Connection.serverFrames|{}serverFrames[0]
+        final fun <get-serverFrames>(): kotlin.collections/List<com.ditchoom.http.h2.testkit/FrameSeen> // com.ditchoom.http.h2.testkit/H2Connection.serverFrames.<get-serverFrames>|<get-serverFrames>(){}[0]
+
+    final fun hello(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.http.h2.testkit/H2Connection.hello|hello(){}[0]
+    final fun stream(): kotlin.collections/List<com.ditchoom.buffer/ReadBuffer> // com.ditchoom.http.h2.testkit/H2Connection.stream|stream(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.http.h2.testkit/H2Connection.toString|toString(){}[0]
+}
+
+final class com.ditchoom.http.h2.testkit/H2Fixture { // com.ditchoom.http.h2.testkit/H2Fixture|null[0]
+    final val connections // com.ditchoom.http.h2.testkit/H2Fixture.connections|{}connections[0]
+        final fun <get-connections>(): kotlin.collections/List<com.ditchoom.http.h2.testkit/H2Connection> // com.ditchoom.http.h2.testkit/H2Fixture.connections.<get-connections>|<get-connections>(){}[0]
+    final val id // com.ditchoom.http.h2.testkit/H2Fixture.id|{}id[0]
+        final fun <get-id>(): com.ditchoom.sansio.testkit.conformance/CaseId.H2Spec // com.ditchoom.http.h2.testkit/H2Fixture.id.<get-id>|<get-id>(){}[0]
+    final val verdict // com.ditchoom.http.h2.testkit/H2Fixture.verdict|{}verdict[0]
+        final fun <get-verdict>(): com.ditchoom.sansio/CaptureVerdict // com.ditchoom.http.h2.testkit/H2Fixture.verdict.<get-verdict>|<get-verdict>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.http.h2.testkit/H2Fixture.toString|toString(){}[0]
+}
+
+final class com.ditchoom.http.h2.testkit/H2Phase { // com.ditchoom.http.h2.testkit/H2Phase|null[0]
+    final val awaits // com.ditchoom.http.h2.testkit/H2Phase.awaits|{}awaits[0]
+        final fun <get-awaits>(): kotlin.collections/List<com.ditchoom.http.h2.testkit/FrameSeen> // com.ditchoom.http.h2.testkit/H2Phase.awaits.<get-awaits>|<get-awaits>(){}[0]
+    final val size // com.ditchoom.http.h2.testkit/H2Phase.size|{}size[0]
+        final fun <get-size>(): kotlin/Int // com.ditchoom.http.h2.testkit/H2Phase.size.<get-size>|<get-size>(){}[0]
+
+    final fun bytes(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.http.h2.testkit/H2Phase.bytes|bytes(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.http.h2.testkit/H2Phase.toString|toString(){}[0]
+}
+
+final object com.ditchoom.http.h2.testkit/H2SpecFixtures { // com.ditchoom.http.h2.testkit/H2SpecFixtures|null[0]
+    final const val TOOL_VERSION // com.ditchoom.http.h2.testkit/H2SpecFixtures.TOOL_VERSION|{}TOOL_VERSION[0]
+        final fun <get-TOOL_VERSION>(): kotlin/String // com.ditchoom.http.h2.testkit/H2SpecFixtures.TOOL_VERSION.<get-TOOL_VERSION>|<get-TOOL_VERSION>(){}[0]
+
+    final val NOTICE // com.ditchoom.http.h2.testkit/H2SpecFixtures.NOTICE|{}NOTICE[0]
+        final fun <get-NOTICE>(): kotlin/String // com.ditchoom.http.h2.testkit/H2SpecFixtures.NOTICE.<get-NOTICE>|<get-NOTICE>(){}[0]
+    final val all // com.ditchoom.http.h2.testkit/H2SpecFixtures.all|{}all[0]
+        final fun <get-all>(): kotlin.collections/List<com.ditchoom.http.h2.testkit/H2Fixture> // com.ditchoom.http.h2.testkit/H2SpecFixtures.all.<get-all>|<get-all>(){}[0]
+    final val ids // com.ditchoom.http.h2.testkit/H2SpecFixtures.ids|{}ids[0]
+        final fun <get-ids>(): kotlin.collections/List<com.ditchoom.sansio.testkit.conformance/CaseId.H2Spec> // com.ditchoom.http.h2.testkit/H2SpecFixtures.ids.<get-ids>|<get-ids>(){}[0]
+
+    final fun fileBytes(kotlin/String): com.ditchoom.buffer/ReadBuffer // com.ditchoom.http.h2.testkit/H2SpecFixtures.fileBytes|fileBytes(kotlin.String){}[0]
+    final fun fileName(com.ditchoom.sansio.testkit.conformance/CaseId.H2Spec): kotlin/String // com.ditchoom.http.h2.testkit/H2SpecFixtures.fileName|fileName(com.ditchoom.sansio.testkit.conformance.CaseId.H2Spec){}[0]
+    final fun fixture(com.ditchoom.sansio.testkit.conformance/CaseId.H2Spec): com.ditchoom.http.h2.testkit/H2Fixture // com.ditchoom.http.h2.testkit/H2SpecFixtures.fixture|fixture(com.ditchoom.sansio.testkit.conformance.CaseId.H2Spec){}[0]
+    final fun parse(kotlin/String, com.ditchoom.buffer/ReadBuffer): com.ditchoom.http.h2.testkit/H2Fixture // com.ditchoom.http.h2.testkit/H2SpecFixtures.parse|parse(kotlin.String;com.ditchoom.buffer.ReadBuffer){}[0]
+    final fun provenanceOf(com.ditchoom.buffer/ReadBuffer): com.ditchoom.sansio/Provenance // com.ditchoom.http.h2.testkit/H2SpecFixtures.provenanceOf|provenanceOf(com.ditchoom.buffer.ReadBuffer){}[0]
+}

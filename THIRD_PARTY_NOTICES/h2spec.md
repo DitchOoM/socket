@@ -8,6 +8,8 @@
   - `http2/src/commonTest/kotlin/com/ditchoom/http/h2/H2SpecVectors.kt`
   - `http2/src/commonTest/kotlin/com/ditchoom/http/h2/H2SpecRows.kt`
   - `http2/src/commonTest/kotlin/com/ditchoom/http/h2/ServerConformanceTest.kt`
+  - `http2-testkit/fixtures/h2spec` (the 147 recordings of what h2spec v2.6.0 sent to our server and what it was answered; they ship in the http2-testkit jar, with this notice under `META-INF/third-party/`)
+  - `http2-testkit/src/commonMain/kotlin/com/ditchoom/http/h2/testkit/H2SpecFixtureData.kt` (the same recordings as Kotlin source)
 
 ## Upstream licence text
 

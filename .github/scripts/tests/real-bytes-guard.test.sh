@@ -34,7 +34,7 @@ run
 check "an empty repository is clean" 0 "$RC" "$OUT" "ok:"
 
 # A file the way the writer makes it: a text first line, then a binary body.
-printf 'socket-recording v4 REAL-BYTES do not share\nbegan unknown\n---\n\000\001\377\376END\n' > "$tmp/src/test/recordings/orders.rec"
+printf 'socket-recording v5 REAL-BYTES do not share\nbegan unknown\n---\n\000\001\377\376END\n' > "$tmp/src/test/recordings/orders.rec"
 run
 check "a new recording of real bytes (not yet added) turns it red" 1 "$RC" "$OUT" "src/test/recordings/orders.rec: a recording of real bytes"
 git -C "$tmp" add -A
@@ -47,14 +47,15 @@ run
 check "an older version of the file is red too" 1 "$RC" "$OUT" "old.rec"
 rm "$tmp/old.rec"
 
-printf 'socket-recording v4 SCRUBBED check before sharing\nbegan unknown\n---\n' > "$tmp/scrubbed.rec"
-printf 'socket-recording v4 FACTS\nend 0\n' > "$tmp/facts.rec"
-printf '# Recordings\n\nThe first line of a file of real bytes reads:\n\nsocket-recording v4 REAL-BYTES do not share\n' > "$tmp/doc.md"
-printf 'socket-recording v4 REAL-BYTES do not share\n' > "$tmp/build/ignored.rec"
+printf 'socket-recording v5 SCRUBBED check before sharing\nbegan unknown\n---\n' > "$tmp/scrubbed.rec"
+printf 'socket-recording v5 FACTS\nend 0\n' > "$tmp/facts.rec"
+printf 'socket-recording v5 SYNTHETIC test tools only, no user data\nbegan unknown\n---\n' > "$tmp/synthetic.rec"
+printf '# Recordings\n\nThe first line of a file of real bytes reads:\n\nsocket-recording v5 REAL-BYTES do not share\n' > "$tmp/doc.md"
+printf 'socket-recording v5 REAL-BYTES do not share\n' > "$tmp/build/ignored.rec"
 run
-check "scrubbed, facts, a quoting document and an ignored folder are clean" 0 "$RC" "$OUT" "ok:"
+check "scrubbed, synthetic, facts, a quoting document and an ignored folder are clean" 0 "$RC" "$OUT" "ok:"
 
-printf 'x\nsocket-recording v4 REAL-BYTES do not share\n' > "$tmp/second-line.rec"
+printf 'x\nsocket-recording v5 REAL-BYTES do not share\n' > "$tmp/second-line.rec"
 run
 check "the label on a later line is not a recording" 0 "$RC" "$OUT" "ok:"
 

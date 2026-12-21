@@ -13,11 +13,16 @@ import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.WireCode
 
 /**
- * The layout of a `v4` file, in the order it is written:
+ * The layout of a `v5` file, in the order it is written:
  *
  * ```
- * socket-recording v4 REAL-BYTES do not share      one text line: the label (or FACTS, or SCRUBBED)
+ * socket-recording v5 REAL-BYTES do not share      one text line: the label (or FACTS, SCRUBBED or SYNTHETIC)
  * began 1766000000000                              wall clock, milliseconds since 1970; or: began unknown
+ * case h2spec CaseId.H2Spec(...)                   only a SYNTHETIC file: five lines of [Provenance], and every SYNTHETIC file has them
+ * tool h2spec v2.6.0 commit 70ac... sha256 157e...
+ * licence MIT notice third-party/h2spec/LICENSE
+ * plays-at h2-frames
+ * verdict-at-capture passed
  * connections 2                                    one line each, in the order their sessions first appear in the body
  * connection http1-client/1 at api.shop.test:443   the protocol that can play it, and where it went (or: unknown)
  * connection mqtt5-client/1 unknown
@@ -48,7 +53,12 @@ internal object RecordingWriter {
         connections: Connections,
         began: Began,
         label: RecordingLabel,
+        provenance: ToolSource,
     ): PlatformBuffer {
+        if ((label == RecordingLabel.Synthetic) != (provenance is ToolSource.Named)) {
+            throw SyntheticRefused("a file is synthetic exactly when it says where its bytes came from")
+        }
+        if (label == RecordingLabel.Synthetic && began != Began.Unknown) throw SyntheticRefused("a synthetic file keeps no wall clock")
         val facts = recording.all.filter { it.fact is ReplayFact }
         var held = 0L
         val sessions = LinkedHashSet<String>()
@@ -80,7 +90,8 @@ internal object RecordingWriter {
                 is Began.At -> began.epochMillis.toString()
             }
         val head =
-            "${RecordingFile.PREFIX}${RecordingFile.VERSION} ${label.line}\nbegan $start\nconnections ${sessions.size}\n$lines" +
+            "${RecordingFile.PREFIX}${RecordingFile.VERSION} ${label.line}\nbegan $start\n" +
+                "${if (provenance is ToolSource.Named) provenance.provenance.lines() else ""}connections ${sessions.size}\n$lines" +
                 "facts ${facts.size} bytes $held\n$cut\n$SEPARATOR\n"
         val counter = FileCounter()
         Body(counter, base).facts(facts)

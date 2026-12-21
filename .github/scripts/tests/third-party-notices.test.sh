@@ -13,7 +13,7 @@ trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/THIRD_PARTY_NOTICES"
 cp "$root"/THIRD_PARTY_NOTICES/* "$work/THIRD_PARTY_NOTICES/"
 while read -r mode path notice; do
-  case "$mode" in header|listed) mkdir -p "$work/$(dirname "$path")"; cp "$root/$path" "$work/$path" ;; esac
+  case "$mode" in header|listed) mkdir -p "$work/$(dirname "$path")"; cp -R "$root/$path" "$work/$path" ;; esac
 done < <(grep -vE '^(#|$)' "$root/THIRD_PARTY_NOTICES/manifest.txt")
 python3 "$check" "$work" || { echo "FAIL: copy is not clean"; fail=1; }
 

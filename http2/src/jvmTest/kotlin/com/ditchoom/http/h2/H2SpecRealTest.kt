@@ -42,6 +42,23 @@ internal class H2SpecRealTest {
         for (strict in listOf(false, true)) check(bin, strict)
     }
 
+    /**
+     * The drift check: the committed fixtures (`:http2-testkit`) are what the pinned h2spec sends now. Runs the tool once per case,
+     * as the update does, and fails with "fixture stale" naming the cases that differ; `H2SPEC_FRESH_DIR` receives the fresh capture
+     * for the workflow to upload.
+     */
+    @Test
+    fun fixturesAreWhatH2specSendsNow() {
+        val bin = System.getenv("H2SPEC_BIN")?.takeIf { it.isNotBlank() } ?: return
+        val freshDir = System.getenv("H2SPEC_FRESH_DIR")?.takeIf { it.isNotBlank() }?.let { File(it) }
+        val runs = H2SpecCapture(bin).run(H2SpecCapture.pinned)
+        try {
+            H2SpecDrift.check(runs, freshDir)
+        } finally {
+            for (run in runs) run.file.freeNativeMemory()
+        }
+    }
+
     private fun check(
         bin: String,
         strict: Boolean,
