@@ -70,7 +70,8 @@ import kotlin.time.Duration.Companion.nanoseconds
  *   last HEADERS. The response goes to [ResponseEvents]: interim heads, the final head, content as kept pieces (no
  *   copy), then [End.PeerFinished] with its trailers.
  * - Flow control (§5.2, §6.9) follows the caller: a piece's octets are credited back to its stream and the connection
- *   when the caller releases it, on any thread, not when it is handed up. A caller holding one stream's pieces stops
+ *   when the caller releases it, or keeps it past its read (`CreditedRun.payCreditNow`, which the release then does not repeat), on any
+ *   thread, not when it is handed up. A caller holding one stream's pieces stops
  *   that stream at its window; the others run on. A stream reset or refused with pieces still held gives their
  *   connection credit back at once; a response read whole gives it back as its pieces are released.
  * - Streams run at once up to the server's SETTINGS_MAX_CONCURRENT_STREAMS and [H2Settings.maxConcurrentStreams];

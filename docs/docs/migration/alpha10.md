@@ -331,7 +331,7 @@ val whole = body.retainAll(1.MiB).orReturn { return Outcome.failed(it) }.use { i
 whole.freeIfNeeded()
 ```
 
-`retainAll` holds each piece with `Lent.retain()`: a link that can let its buffers go (a socket, a file, an in-memory stream) lends the very buffers the bytes arrived in, so nothing is copied. An HTTP/3 body's bytes are its QUIC stream's own, reused for the next piece, so each piece is copied once as it arrives; `contiguous()` is then one more. `contiguous()` always copies, even for one piece: a piece's memory belongs to the link it came from. The limit still stops growth: the piece that would pass it fails the read with `End.Overrun` (`Limit.MessageBytes`) before it is held, and what was held is released. A use of `KeptBytes` after `close()` throws `KeptBytesClosed`.
+`retainAll` holds each piece with `Lent.retain()`: a link that can let its buffers go (a socket, a file, an in-memory stream) lends the very buffers the bytes arrived in, so nothing is copied. An HTTP/3 body's bytes are its QUIC stream's own, reused for the next piece, so each piece is copied once as it arrives; `contiguous()` is then one more. An HTTP/2 body is not copied (see "HTTP/2 kept bodies" below). `contiguous()` always copies, even for one piece: a piece's memory belongs to the link it came from. The limit still stops growth: the piece that would pass it fails the read with `End.Overrun` (`Limit.MessageBytes`) before it is held, and what was held is released. A use of `KeptBytes` after `close()` throws `KeptBytesClosed`.
 
 ## Message limits have no "unbounded"
 
@@ -477,3 +477,16 @@ RST_STREAM ends both directions of an HTTP/2 stream (RFC 9113 sections 5.1 and 6
 |---|---|
 | `(stream as ResettableSendStream<H2StreamCode>).reset(code)` | `(stream as H2PipeStream).reset(code)` |
 | after a reset, our reads went on until the peer answered | our reads end `End.WeReset(code)` and our writes fail `End.WeReset(code)` at once; the peer reads `End.PeerReset(code)` |
+
+## HTTP/2 kept bodies
+
+`body.retainAll(limit)` and `Lent.retain()` on an HTTP/2 response (and on an HTTP/2 tunnel stream) used to copy every piece, so the peer's window reopened as each piece was read. They now keep the piece's own memory, with no copy, and pay the piece's flow-control credit at the moment it is kept (WINDOW_UPDATE goes out then), so a body larger than the stream window (1 MiB by default) can be kept whole without stalling itself. The memory stays pinned until you close the `KeptBytes`; nothing about calling `retainAll` changes.
+
+| Was | Now |
+|---|---|
+| `retainAll(4.MiB)` of a 3 MiB HTTP/2 body copied 3 MiB (one buffer per piece, from the connection's injected factory) | copies 0 bytes; each piece is the receive chunk it arrived in |
+| the peer's window reopened as pieces were read, whether or not they were kept | the peer's window reopens as pieces are kept; the memory is released when `KeptBytes.close()` runs |
+| (new) a kept piece pins its whole receive chunk | a 100-byte piece pins its chunk until closed; `kept.contiguous()` (one copy) and closing the pieces frees them sooner when the body is small |
+| (new) kept pieces count against the connection's `Limits.maxHeldBytes` (64 MiB by default) | keep no more than `retainAll`'s `limit`, and give that limit below the held-bytes limit |
+
+`contiguous()` still copies exactly once. HTTP/3 bodies are unchanged: one copy per piece.

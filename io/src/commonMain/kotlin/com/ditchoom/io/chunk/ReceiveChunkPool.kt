@@ -10,6 +10,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOfChunk
 import com.ditchoom.sansio.Credit
+import com.ditchoom.sansio.CreditedRun
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.LaneWake
 import kotlin.concurrent.atomics.AtomicInt
@@ -337,7 +338,8 @@ internal class ReceiveChunk internal constructor(
 internal class KeptSlice(
     private val chunk: ReceiveChunk,
     private val view: PlatformBuffer,
-) : PlatformBuffer by view {
+) : PlatformBuffer by view,
+    CreditedRun {
     private val open = AtomicInt(0)
 
     // Set by the lane before the release that reads them can see the slice (its open store publishes them).
@@ -360,6 +362,15 @@ internal class KeptSlice(
         this.credit = credit
         this.wake = wake
         open.store(1)
+    }
+
+    override fun payCreditNow() {
+        // The holder calls this before it releases the slice, itself or on a thread it handed the slice to: the release that follows
+        // then reads Uncounted and pays nothing.
+        val to = credit
+        if (to === Uncounted) return
+        credit = Uncounted
+        to.released(length.bytes, wake)
     }
 
     override fun freeNativeMemory() = release()

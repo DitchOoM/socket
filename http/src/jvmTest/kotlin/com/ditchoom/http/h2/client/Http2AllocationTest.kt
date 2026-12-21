@@ -109,6 +109,52 @@ class Http2AllocationTest {
         }
 
     @Test
+    fun aDataChunkKeptInsteadOfReadCostsOnlyItsSliceAndHandle() =
+        runBlocking {
+            val rig = rig(window = 1L shl 20)
+            val frames = rig.peer.prebuilt(Http2Peer.DATA, stream = 1, bytes = CHUNK_BYTES, count = CHUNKS)
+            val body = rig.response.body
+            var kept = 0
+            // No local suspend function: its own continuation would be charged to every chunk.
+            repeat(WARM_UP) {
+                frames.position(0)
+                rig.peer.feed(frames)
+                repeat(CHUNKS) {
+                    body.read(atLeast = 1) { retain() }.fold({
+                        it.close()
+                        kept++
+                    }, { fail("no bytes: $it") })
+                }
+                rig.peer.discard()
+            }
+            var best = Long.MAX_VALUE
+            repeat(AllocationWindows.WINDOWS) {
+                val before = AllocationWindows.allocatedBytes()
+                repeat(ROUNDS) {
+                    frames.position(0)
+                    rig.peer.feed(frames)
+                    repeat(CHUNKS) {
+                        body.read(atLeast = 1) { retain() }.fold({
+                            it.close()
+                            kept++
+                        }, { fail("no bytes: $it") })
+                    }
+                    rig.peer.discard()
+                }
+                best = minOf(best, AllocationWindows.allocatedBytes() - before)
+            }
+            println("[h2 kept] ${best.toDouble() / (ROUNDS * CHUNKS)} B a DATA chunk kept and closed ($kept kept in all)")
+            assertTrue(
+                best <= KEPT_CHUNK_MAX_BYTES * ROUNDS * CHUNKS,
+                "a kept DATA chunk allocates ${best.toDouble() / (ROUNDS * CHUNKS)} B, over the pinned $KEPT_CHUNK_MAX_BYTES B",
+            )
+            rig.exchange.reset(
+                com.ditchoom.http.h2
+                    .H2StreamCode(com.ditchoom.http.h2.H2Code.Cancel),
+            )
+        }
+
+    @Test
     fun aWriteTheLaneTakesAtOnceCostsNothing() =
         runBlocking {
             val rig = rig(window = Int.MAX_VALUE.toLong())
@@ -263,5 +309,6 @@ class Http2AllocationTest {
 
         /** What one exchange allocates once warm: the stream's handles, its lane object and pipe, the response and its head copy. */
         const val EXCHANGE_MAX_BYTES = 8_192L
+        const val KEPT_CHUNK_MAX_BYTES = 288L
     }
 }

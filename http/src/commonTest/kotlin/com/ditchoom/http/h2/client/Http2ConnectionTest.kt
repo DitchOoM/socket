@@ -3,7 +3,12 @@
 package com.ditchoom.http.h2.client
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.ByteOrder
+import com.ditchoom.buffer.MiB
+import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.FieldNotAllowed
@@ -19,14 +24,17 @@ import com.ditchoom.http.Trailers
 import com.ditchoom.http.client.Http2Alpn
 import com.ditchoom.http.client.HttpBusy
 import com.ditchoom.http.h2.H2Code
+import com.ditchoom.http.h2.H2Settings
 import com.ditchoom.http.h2.H2StreamCode
 import com.ditchoom.io.readEach
+import com.ditchoom.io.retainAll
 import com.ditchoom.io.write
 import com.ditchoom.outcome.Busy
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.FieldName
+import com.ditchoom.sansio.LinkInfo
 import com.ditchoom.sansio.testkit.MachineHarness
 import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
@@ -77,8 +85,9 @@ class Http2ConnectionTest {
     private suspend fun TestScope.connected(
         options: Http2Options = Http2Options.Default,
         vararg hello: Pair<Int, Long>,
+        memory: BufferFactory = BufferFactory.managed(),
     ): Rig {
-        val net = VirtualTransport(VirtualClock())
+        val net = VirtualTransport(VirtualClock(), LinkInfo.ByteStream, HOLD_BOUND, memory)
         val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
         val connecting = async { owner.connectHttp2(net, example, options.withDispatcher(Dispatchers.Unconfined)) }
         runCurrent()
@@ -443,4 +452,109 @@ class Http2ConnectionTest {
             assertEquals(1L, unfinished.requests.single().id)
             assertIs<End>(sent.response().failure())
         }
+
+    /** The injected factory, counting every byte asked of it: what an HTTP/2 connection copies into shows here. */
+    private class CountingFactory(
+        private val inner: BufferFactory = BufferFactory.managed(),
+    ) : BufferFactory by inner {
+        var bytesAsked = 0L
+
+        override fun allocate(
+            size: ByteCount,
+            byteOrder: ByteOrder,
+        ): PlatformBuffer {
+            bytesAsked += size.inWholeBytes
+            return inner.allocate(size, byteOrder)
+        }
+    }
+
+    /**
+     * The scripted server sends [total] octets of body on stream 1 as its window allows (the client's first one: 1 MiB), and takes the
+     * WINDOW_UPDATEs the client sends as the credit for more. A stall (nothing sendable, nothing credited) fails the test.
+     */
+    private fun TestScope.serveBody(
+        rig: Rig,
+        total: Int,
+    ): Int {
+        var allowed = H2Settings.Default.streamWindow.inWholeBytes
+        var sent = 0
+        rig.peer.data(1, "first-piece")
+        sent += "first-piece".length
+        allowed -= "first-piece".length
+        while (sent < total) {
+            var progressed = false
+            while (allowed >= FRAME && sent < total) {
+                val last = sent + FRAME >= total
+                rig.peer.data(1, FRAME, end = last)
+                sent += FRAME
+                allowed -= FRAME
+                progressed = true
+            }
+            runCurrent()
+            for (f in rig.peer.frames()) {
+                if (f.type == Http2Peer.WINDOW_UPDATE && f.stream == 1) {
+                    allowed += f.code
+                    progressed = true
+                }
+            }
+            if (!progressed) fail("stalled at $sent of $total octets: a kept body holds its own stream window shut")
+        }
+        return sent
+    }
+
+    @Test
+    fun aBodyKeptWholeBiggerThanTheWindowIsNotCopiedAndItsWindowKeepsOpening() =
+        runTest {
+            val memory = CountingFactory()
+            val rig = connected(memory = memory)
+            val exchange = rig.connection.open(request()).value()
+            rig.peer.frames()
+            rig.peer.head(1, 200)
+            val response = exchange.response().value()
+            val copiedBefore = memory.bytesAsked
+            val body = 3 * 1024 * 1024
+            val kept = async { response.body.retainAll(4.MiB) }
+            runCurrent()
+            val sent = serveBody(rig, body)
+            runCurrent()
+            val all = kept.await().value()
+            assertEquals(sent.toLong(), all.size.inWholeBytes)
+            assertEquals(0L, memory.bytesAsked - copiedBefore, "retaining a body copies none of its octets")
+            // The first piece is still what it was after two more windows arrived behind it: its memory was pinned, not reused.
+            var first = ""
+            all.forEachRun { run -> if (first.isEmpty()) first = run.readText(11) }
+            assertEquals("first-piece", first)
+            all.close()
+            response.close()
+            rig.owner.shutdown().let { }
+        }
+
+    @Test
+    fun joiningAKeptBodyIsTheOneCopy() =
+        runTest {
+            val memory = CountingFactory()
+            val rig = connected(memory = memory)
+            val exchange = rig.connection.open(request()).value()
+            rig.peer.frames()
+            rig.peer.head(1, 200)
+            val response = exchange.response().value()
+            val kept = async { response.body.retainAll(1.MiB) }
+            runCurrent()
+            rig.peer.data(1, FRAME, end = true)
+            runCurrent()
+            val all = kept.await().value()
+            val before = memory.bytesAsked
+            all.contiguous(memory).freeNativeMemory()
+            assertEquals(FRAME.toLong(), memory.bytesAsked - before, "contiguous() copies the body once")
+            all.close()
+            response.close()
+            rig.owner.shutdown().let { }
+        }
+
+    private companion object {
+        const val FRAME = 16 * 1024
+
+        // What the layer below may hold for the machine (the transport's default is 64 MiB): more than a kept body is.
+        const val HOLD_BOUND = 8 * 1024 * 1024
+    }
 }

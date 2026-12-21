@@ -452,7 +452,7 @@ public class Http2Response internal constructor(
     /** The final head (status and fields), a copy in memory from the connection's factory, valid until [close]. */
     public val head: ResponseHead,
 ) : AutoCloseable {
-    /** The response content: every [com.ditchoom.io.ByteIn] verb, read in place, the piece's flow-control credit returned as it is released. */
+    /** The response content: every [com.ditchoom.io.ByteIn] verb, read in place, the piece's flow-control credit returned as it is released, or when it is kept (`retain()`). */
     public val body: Http2ResponseBody = ResponseBodyHandle(lane)
 
     /**

@@ -102,6 +102,10 @@ abstract interface com.ditchoom.sansio/Clock { // com.ditchoom.sansio/Clock|null
     abstract suspend fun sleepUntil(com.ditchoom.sansio/Nanos) // com.ditchoom.sansio/Clock.sleepUntil|sleepUntil(com.ditchoom.sansio.Nanos){}[0]
 }
 
+abstract interface com.ditchoom.sansio/CreditedRun { // com.ditchoom.sansio/CreditedRun|null[0]
+    abstract fun payCreditNow() // com.ditchoom.sansio/CreditedRun.payCreditNow|payCreditNow(){}[0]
+}
+
 abstract interface com.ditchoom.sansio/Described { // com.ditchoom.sansio/Described|null[0]
     abstract fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.sansio/Described.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
 }

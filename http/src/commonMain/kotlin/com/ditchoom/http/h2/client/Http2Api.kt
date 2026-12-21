@@ -54,7 +54,10 @@ public interface Http2RequestBody : SendStream {
     public suspend fun closeWrite(trailers: Fields): Outcome<Unit>
 }
 
-/** What a response's content is: every [com.ditchoom.io.ByteIn] verb, read in place, credit returned as each piece is released. */
+/**
+ * What a response's content is: every [com.ditchoom.io.ByteIn] verb, read in place, the peer's credit returned as each piece is released,
+ * or at once for a piece `retainAll` / `retain()` keeps (its memory stays pinned until the kept bytes are closed, nothing is copied).
+ */
 @ExperimentalHttpApi
 @ExperimentalIoApi
 public interface Http2ResponseBody : ReceiveStream
