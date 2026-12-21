@@ -2076,6 +2076,24 @@ val allocationGatePatterns: List<String> =
             .map { it.substringBefore('#').trim() }
             .filter { it.isNotEmpty() }
 extra["allocationGatePatterns"] = allocationGatePatterns
+
+// Whether [file], under the test classes directory [dir], is a class an allocation gate pattern names (a nested class counts as its outer one).
+fun hasGateClass(
+    dir: File,
+    file: File,
+    matchers: List<Regex>,
+): Boolean {
+    if (!file.isFile || !file.name.endsWith(".class")) return false
+    val name =
+        file
+            .relativeTo(dir)
+            .path
+            .removeSuffix(".class")
+            .substringBefore('$')
+            .replace(File.separatorChar, '.')
+    return matchers.any { it.matches(name) }
+}
+
 val modulesWithOwnAllocationTask = setOf(":http3", ":quic-quiche")
 subprojects {
     afterEvaluate {
@@ -2117,17 +2135,7 @@ subprojects {
                 // (on a JDK 17 launcher that scan fails outright on a module whose test classpath carries Java 21 or 25 classes).
                 val gateMatchers = allocationGatePatterns.map { Regex(it.split("*").joinToString(".*") { part -> Regex.escape(part) }) }
                 onlyIf("the module has an allocation gate class") {
-                    testClassesDirs.files.any { dir ->
-                        dir.isDirectory &&
-                            dir.walkTopDown().any { file ->
-                                file.isFile && file.name.endsWith(".class") &&
-                                    file.relativeTo(dir).path
-                                        .removeSuffix(".class")
-                                        .substringBefore('$')
-                                        .replace(File.separatorChar, '.')
-                                        .let { name -> gateMatchers.any { it.matches(name) } }
-                            }
-                    }
+                    testClassesDirs.files.any { dir -> dir.isDirectory && dir.walkTopDown().any { hasGateClass(dir, it, gateMatchers) } }
                 }
             }
         jvmTestTask.filter {
