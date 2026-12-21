@@ -12,6 +12,7 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
+import com.ditchoom.testkit.FakeTcpConnection
 import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.testkit.net.bindTcp
 import com.ditchoom.testkit.net.connectTcp
@@ -97,6 +98,48 @@ class FailureReplaysTests {
             FailureReplays.end()
             pingPong(FakeNetwork(this))
             assertEquals(0, FailureReplays.networks())
+        }
+
+    /** The recording is invisible to the test: a kept test's network hands back the same types as an unkept one's, dialled and accepted. */
+    @Test
+    fun aKeptTestsNetworkHandsBackTheSameTypesAsAnUnkeptOne() =
+        runTest {
+            suspend fun typesOn(net: FakeNetwork): List<String?> {
+                val config = TransportConfig.Default
+                val seen = ArrayList<String?>()
+                val bound = CompletableDeferred<Unit>()
+                val accepted = CompletableDeferred<String?>()
+                net.host("types.test") {
+                    launch {
+                        net.bindTcp(BindTo.anyAddress(Port(9101)), config) {
+                            bound.complete(Unit)
+                            serve {
+                                accepted.complete(this::class.simpleName)
+                                readEach { }
+                            }
+                        }
+                    }
+                }
+                bound.await()
+                net.connectTcp(Dial("types.test", 9101), config) {
+                    seen += this::class.simpleName
+                    assertTrue(this is FakeTcpConnection, "the dialled connection is the testkit's own")
+                    write(BufferFactory.Default.allocate(1.bytes).also { it.writeByte(1) }.also { it.resetForRead() })
+                    seen += accepted.await()
+                }
+                testScheduler.runCurrent()
+                return seen
+            }
+            FailureReplays.end()
+            val unkept = typesOn(FakeNetwork(this))
+            FailureReplays.begin()
+            try {
+                val kept = typesOn(FakeNetwork(this))
+                assertEquals(1, FailureReplays.networks(), "the kept network did record")
+                assertEquals(unkept, kept)
+            } finally {
+                FailureReplays.end()
+            }
         }
 
     /** A browser prints a file as one marker line the evidence reader decodes. */

@@ -76,7 +76,13 @@ public class RecordingNetwork private constructor(
 
     override fun allocateClient(config: TcpConfig): TcpClientConnection {
         val session = Where.Session("tcp-${book.numbers.fetchAndAdd(1)}")
-        return RecordedClient(network.allocateClient(config), session, on.lane(session, TcpWire.LAYER), book)
+        val recording = ClientRecording(session, on.lane(session, TcpWire.LAYER), book)
+        val client = network.allocateClient(config)
+        if (client is RecordableClient) {
+            client.recordInto(recording)
+            return client
+        }
+        return RecordedClient(client, recording)
     }
 
     override fun allocateServer(config: TcpConfig): PlatformTcpListener = RecordedListener(network.allocateServer(config), on, book)
@@ -129,17 +135,26 @@ public class RecordingNetwork private constructor(
     }
 }
 
-/** A client socket of the wrapped network that tells its recording how its dial was answered and when we ended our direction. */
-private class RecordedClient(
-    private val socket: TcpClientConnection,
+/**
+ * What one dialled connection tells its recording: the dial and its answer, the read tap once the socket is open, and our half close.
+ * A socket that is [RecordableClient] is told to it by the network and calls it from its own `open` and `closeWrite`, so the test is
+ * handed the very object its network made; any other socket (the operating system's) is wrapped in a delegating [RecordedClient].
+ */
+@InternalSocketApi
+public class ClientRecording internal constructor(
     private val session: Where.Session,
     private val lane: LayerLane,
     private val book: RecordingNetwork.Book,
-) : TcpClientConnection by socket {
-    override suspend fun open(to: Dial) {
+) {
+    /** Runs [dial] (the socket's own open of [to]) and tells how it was answered; once open, taps the reads of [socket]. */
+    public suspend fun open(
+        socket: TcpClientConnection,
+        to: Dial,
+        dial: suspend () -> Unit,
+    ) {
         book.add(RecordedConnection(session, TcpWire.PROTOCOL, originOf(to)))
         try {
-            socket.open(to)
+            dial()
         } catch (e: Throwable) {
             lane.tell(TcpWire.CONNECT, answerOf(e).code)
             throw e
@@ -151,11 +166,31 @@ private class RecordedClient(
         }
     }
 
-    override suspend fun closeWrite(): Outcome<Unit> {
-        val answer = socket.closeWrite()
+    /** Runs [close] (the socket's own half close) and tells the FIN when it succeeded. */
+    public suspend fun closeWrite(close: suspend () -> Outcome<Unit>): Outcome<Unit> {
+        val answer = close()
         answer.fold({ lane.tell(TcpWire.FIN) }, { })
         return answer
     }
+}
+
+/**
+ * A client socket that records itself: [RecordingNetwork] hands it its [ClientRecording] right after the network made it, and the socket
+ * tells it from its own `open` and `closeWrite`. Until then (and for a connection nobody records) it holds nothing and does nothing.
+ */
+@InternalSocketApi
+public interface RecordableClient {
+    public fun recordInto(recording: ClientRecording)
+}
+
+/** A client socket of the wrapped network that tells its recording how its dial was answered and when we ended our direction. */
+private class RecordedClient(
+    private val socket: TcpClientConnection,
+    private val recording: ClientRecording,
+) : TcpClientConnection by socket {
+    override suspend fun open(to: Dial) = recording.open(socket, to) { socket.open(to) }
+
+    override suspend fun closeWrite(): Outcome<Unit> = recording.closeWrite { socket.closeWrite() }
 }
 
 /**

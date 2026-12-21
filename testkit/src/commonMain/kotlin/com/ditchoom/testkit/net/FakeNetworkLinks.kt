@@ -16,8 +16,10 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.tcp.ClientRecording
 import com.ditchoom.tcp.MemoryLink
 import com.ditchoom.tcp.PlatformTcpListener
+import com.ditchoom.tcp.RecordableClient
 import com.ditchoom.tcp.TcpClientConnection
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TcpException
@@ -204,8 +206,14 @@ internal class NetSocket private constructor(
             wire.leg.load()?.carry(it)
         }, net.clocks.monotonic),
     ),
-    TcpClientConnection {
+    TcpClientConnection,
+    RecordableClient {
     constructor(config: TransportConfig, net: FakeNetwork) : this(config, net, Wire())
+
+    /** Where this end tells a failed test's replay, set by the recording network when the test is kept; empty (nothing told) otherwise. */
+    private val recording = AtomicReference<ClientRecording?>(null)
+
+    override fun recordInto(recording: ClientRecording) = this.recording.store(recording)
 
     var local: Int = 0
     var remote: Int = 0
@@ -244,10 +252,20 @@ internal class NetSocket private constructor(
     internal fun resetAfterDelivery() = wire.leg.load()?.reset()
 
     override suspend fun open(to: DialTo) {
-        net.dial(this, currentHost(), to, config)
+        val recorded = recording.load()
+        if (recorded == null) {
+            net.dial(this, currentHost(), to, config)
+        } else {
+            recorded.open(this, to) { net.dial(this, currentHost(), to, config) }
+        }
     }
 
-    override suspend fun closeWrite(): Outcome<Unit> = super<FakeTcpConnection>.closeWrite().also { wire.leg.load()?.close() }
+    override suspend fun closeWrite(): Outcome<Unit> {
+        val recorded = recording.load()
+        return if (recorded == null) halfClose() else recorded.closeWrite { halfClose() }
+    }
+
+    private suspend fun halfClose(): Outcome<Unit> = super<FakeTcpConnection>.closeWrite().also { wire.leg.load()?.close() }
 
     override suspend fun close() {
         super<FakeTcpConnection>.close()
