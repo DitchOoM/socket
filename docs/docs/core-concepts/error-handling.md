@@ -144,10 +144,15 @@ translated. On a Linux JVM the library asks the same libc, once and lazily, for 
 the English words are exact there. If a Linux JVM cannot load the natives (the `tcp-natives-<host>` artifact is missing), the
 English words are still tried, and an error that is then not recognised says "errno table unavailable" in its detail.
 
-Windows (temporary): the JDK there words most errors with the system's text, in the user's language. On Windows the mapping
-reads no phrase: an error the exception's type does not name (`NoRouteToHostException`, and the JDK's own fixed
-`"Connection reset"`) is `IoFault.Platform`, with the JDK's message as its detail. This ends when Windows moves onto our own
-loop, which reads the Winsock error number, not the text.
+Windows: TCP runs on the same owned selector loop over `SocketChannel` as on Linux, and the JDK words a Windows socket error one
+of two ways. Connect, finishConnect and shutdown build the message from a fixed English table inside the JDK (`NET_ThrowNew`,
+`winsock_errors`), the same in every display language, and a read that meets `WSAECONNRESET` is the fixed `"Connection reset"`,
+and a write the fixed `"Connection reset by peer"`. Those texts are read: `ConnectionReset`, `NetworkUnreachable` (a connect's
+`"Network is unreachable: connect"`), `LinkLost` (`"Software caused connection abort"`, `"Host is down"`) and the rest hold in
+any language. Every other read, write, accept and close error is worded by the system (`FormatMessage`), in the user's language: no
+phrase of it is read, and an error the exception's type does not name (`ConnectException`, `NoRouteToHostException`) is
+`IoFault.Platform`, with the JDK's message as its detail. Nothing here is waiting for a change: the JDK does not hand over the Winsock
+error number, so the text of the fixed table and the exception's type are all there is to read.
 
 ## JVM Interop
 

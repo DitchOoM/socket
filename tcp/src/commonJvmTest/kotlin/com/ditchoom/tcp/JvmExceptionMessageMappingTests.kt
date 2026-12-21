@@ -52,30 +52,79 @@ class JvmExceptionMessageMappingTests {
     }
 
     @Test
-    fun onWindowsOnlyTheTypeAndTheJdksFixedResetAreRead() {
-        // The system's words are in the user's language, so no Windows phrase is matched: the message is kept as detail.
+    fun onWindowsTheSystemsWordsAreNotReadAndTheMessageIsKeptAsDetail() {
+        // These come from FormatMessage (SocketDispatcher.c:78,138,188,274, Net.c:283, SocketDispatcher.c:286): the user's language.
         for (text in listOf(
             "An existing connection was forcibly closed by the remote host",
             "An established connection was aborted by the software in your host machine",
             "The remote computer refused the network connection",
-            "Connection reset by peer",
             "Broken pipe",
             "Socket closed",
+            // The Unix JDK's wording, not the Windows JDK's: no Windows path writes it.
+            "Network is unreachable (connect failed)",
+            // A translation of a table text is not the table's text.
+            "Das Netzwerk ist nicht erreichbar: connect",
         )) {
             val failure = assertIs<TransportException>(wrapJvmException(IOException(text), host = JvmHost.Windows)).failure
             assertIs<IoFault.Platform>(failure, text)
             assertEquals(text, failure.description)
         }
-        // SocketChannelImpl's own literal, not the system's.
-        assertIs<TransportFailure.Closed.ConnectionReset>(
-            assertIs<TransportException>(wrapJvmException(java.net.SocketException("Connection reset"), host = JvmHost.Windows)).failure,
-        )
         // A type still names the error.
         assertIs<TransportFailure.Connect.HostUnreachable>(
             assertIs<TransportException>(
                 wrapJvmException(java.net.NoRouteToHostException("anything"), dialing, JvmHost.Windows),
             ).failure,
         )
+    }
+
+    @Test
+    fun onWindowsTheJdksFixedResetsAreRead() {
+        // SocketChannelImpl.java:399 (a read), SocketDispatcher.c:186,272 (a write) and net_util_md.c:64 + 167 (a call's NET_ThrowNew).
+        for (text in listOf("Connection reset", "Connection reset by peer", "Connection reset by peer: shutdown")) {
+            val failure = assertIs<TransportException>(wrapJvmException(IOException(text), host = JvmHost.Windows)).failure
+            assertIs<TransportFailure.Closed.ConnectionReset>(failure, text)
+        }
+    }
+
+    @Test
+    fun onWindowsTheJdksFixedTableTextsAreRead() {
+        // NET_ThrowNew writes "<winsock_errors text>: <call>" (net_util_md.c:56-100,167): the same English in every display language.
+        assertIs<TransportFailure.Connect.NetworkUnreachable>(
+            assertIs<TransportException>(
+                wrapJvmException(java.net.SocketException("Network is unreachable: connect"), dialing, JvmHost.Windows),
+            ).failure,
+        )
+        assertIs<TransportFailure.Connect.NetworkUnreachable>(
+            assertIs<TransportException>(
+                wrapJvmException(java.net.SocketException("Network is unreachable: getsockopt"), dialing, JvmHost.Windows),
+            ).failure,
+        )
+        assertEquals(
+            LossKind.DestroyedByOs,
+            assertIs<TransportFailure.Closed.LinkLost>(
+                assertIs<TransportException>(
+                    wrapJvmException(java.net.SocketException("Software caused connection abort: shutdown"), host = JvmHost.Windows),
+                ).failure,
+            ).kind,
+        )
+        for (text in listOf("Host is down: shutdown", "No route to host: shutdown", "Connection timed out: shutdown")) {
+            assertEquals(
+                LossKind.PeerUnanswered,
+                assertIs<TransportFailure.Closed.LinkLost>(
+                    assertIs<TransportException>(wrapJvmException(IOException(text), host = JvmHost.Windows)).failure,
+                ).kind,
+                text,
+            )
+        }
+    }
+
+    @Test
+    fun theTableTextsNoArmReadsStayDetailOnWindows() {
+        // "Permission denied" and "Invalid argument" arms are Linux-sourced (L18, L23b): not extended to Windows.
+        for (text in listOf("Permission denied: connect", "Invalid argument: connect")) {
+            val failure = assertIs<TransportException>(wrapJvmException(IOException(text), dialing, JvmHost.Windows)).failure
+            assertIs<IoFault.Platform>(failure, text)
+        }
     }
 
     @Test
