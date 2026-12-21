@@ -27,9 +27,8 @@ import com.ditchoom.quic.QuicUnfinished
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.listenedOn
-import com.ditchoom.sansio.Clock
+import com.ditchoom.quic.quiche.core.testing.HandClock
 import com.ditchoom.sansio.ExperimentalSansIoApi
-import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Observer
 import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.transport.ConnectionScope
@@ -49,8 +48,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 import kotlin.concurrent.atomics.AtomicInt
-import kotlin.concurrent.atomics.AtomicLong
-import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.concurrent.atomics.incrementAndFetch
 import kotlin.coroutines.ContinuationInterceptor
@@ -76,42 +73,6 @@ class RollingDeployQuicheVirtualTests {
             .withIdleTimeout((IdleTimeout.After.of(120.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
             .withIncomingStreams(IncomingStreams.Accept())
-
-    /** A clock that moves only when the test moves it; a sleeper wakes exactly when [advance] passes its time. */
-    private class HandClock : Clock {
-        private class Sleeper(
-            val at: Long,
-            val wake: CompletableDeferred<Unit> = CompletableDeferred(),
-        )
-
-        private val time = AtomicLong(0L)
-        private val sleepers = AtomicReference<List<Sleeper>>(emptyList())
-
-        override fun now(): Nanos = Nanos(time.load())
-
-        override suspend fun sleepUntil(time: Nanos) {
-            if (time.raw <= this.time.load()) return
-            val sleeper = Sleeper(time.raw)
-            while (true) {
-                val seen = sleepers.load()
-                if (sleepers.compareAndSet(seen, seen + sleeper)) break
-            }
-            if (time.raw <= this.time.load()) sleeper.wake.complete(Unit)
-            sleeper.wake.await()
-        }
-
-        fun advance(by: Duration) {
-            val now = time.addAndFetch(by.inWholeNanoseconds)
-            while (true) {
-                val seen = sleepers.load()
-                val (due, rest) = seen.partition { it.at <= now }
-                if (sleepers.compareAndSet(seen, rest)) {
-                    due.forEach { it.wake.complete(Unit) }
-                    return
-                }
-            }
-        }
-    }
 
     /** A listener that offers the connections it was given, and serves until they all returned. */
     private class Offered(

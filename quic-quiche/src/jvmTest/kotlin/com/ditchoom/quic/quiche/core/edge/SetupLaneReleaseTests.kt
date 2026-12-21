@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.io.Clocks
 import com.ditchoom.quic.QuicPreSendHold
+import com.ditchoom.quic.quiche.core.testing.HandClock
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -21,6 +22,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -88,6 +90,34 @@ class SetupLaneReleaseTests {
             }
             withTimeout(HANG_GUARD) { OnSetupLane.handedEnded() }
             assertEquals(emptyList(), made.toList(), "step BoundPassedWhileQueued: a block cancelled before its turn made nothing")
+        }
+
+    /**
+     * A bound is counted on the clock the caller's deadline reads, not on the machine's: with a caller's clock that moves
+     * only when told, a caller queued behind a busy lane waits exactly until that clock passes its bound, however much real
+     * time passes meanwhile, and is then told its block was still queued. The caller is started to its first suspension,
+     * so its wait is armed before the clock moves.
+     */
+    @Test
+    fun aBoundIsCountedOnTheCallersClockSoAQueuedCallerLeavesWhenThatClockPassesIt() =
+        recordedBlocking {
+            val made = ConcurrentLinkedQueue<Made>()
+            val clock = HandClock()
+            whileTheLaneIsBusy {
+                val answered = CompletableDeferred<LaneAnswer<Made>>()
+                val caller =
+                    launch(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) {
+                        answered.complete(OnSetupLane.within(1.hours, clock.clocks().marks, release) { Made().also(made::add) })
+                    }
+                assertEquals(1, clock.sleeping(), "step BoundArmed: the caller's wait sleeps on the caller's clock")
+                assertTrue(!answered.isCompleted, "step BoundArmed: the caller still waits, the clock has not moved")
+                clock.advance(1.hours)
+                val late = assertIs<LaneAnswer.Late>(withTimeout(HANG_GUARD) { answered.await() }, "step BoundPassed: the caller's answer")
+                assertIs<QuicPreSendHold.SetupQueued>(late.held, "step BoundPassed: what of the lane held the caller")
+                caller.join()
+            }
+            withTimeout(HANG_GUARD) { OnSetupLane.handedEnded() }
+            assertEquals(emptyList(), made.toList(), "step BoundPassed: a block cancelled before its turn made nothing")
         }
 
     /** Runs [body] while another block holds the lane; the lane is let go once [body] returned. */
