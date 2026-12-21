@@ -157,7 +157,11 @@ public class EarlyAnswerContract(
 
     public suspend fun theAnswerIsReadWholeBeforeTheStreamOrConnectionIsEnded() {
         val run = rig.run(script(413, AnswerAt.WhileAWriteWaits)).answer(413)
-        assertEquals(PeerSaw.StillOpen, run.peerSawMidAnswer, "nothing was closed or reset while the answer was still arriving")
+        // HTTP/3 ends only its sending direction, which cuts nothing of the answer: it may go at once. HTTP/1.1 and HTTP/2 end both
+        // directions (the connection, RST_STREAM), so they wait for the answer's last byte.
+        if (rig.version != HttpVersion.Http3) {
+            assertEquals(PeerSaw.StillOpen, run.peerSawMidAnswer, "nothing was closed or reset while the answer was still arriving")
+        }
         assertNotEquals(PeerSaw.StillOpen, run.peerSaw, "once it was whole the content was ended")
     }
 
