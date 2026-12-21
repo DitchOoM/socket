@@ -310,9 +310,9 @@ internal class StreamLane(
             return
         }
         head.complete(HeadResult.Arrived(response.toHead(core.memory)))
-        // An error status stops the request content (the connection's machine stops framing it too): what the writer still holds goes back,
+        // An error status stops a request's content (the connection's machine stops framing it too; a tunnel's refusal is let go of by its caller): what the writer still holds goes back,
         // and its next write ends with this side's reset, no error (RFC 9113 §8.1). The response is read on.
-        if (stopsRequestContent(response.status.code) && halves.load() === Halves.Open) {
+        if (start is Start.Plain && stopsRequestContent(response.status.code) && halves.load() === Halves.Open) {
             dropHeld()
             requestEnded()
             pipe.endWrites(End.WeReset(H2Code.NoError))

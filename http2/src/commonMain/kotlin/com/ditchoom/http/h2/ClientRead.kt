@@ -63,7 +63,8 @@ internal fun H2Client.onBlock(
     watch.tell(Http2, Level.Info) { link -> H2StreamAnswered(Where.Stream(link, slot.id.toLong()), code) }
     slot.events.head(head)
     if (slot.reset == Owed.Yes || slot.receive == Receive.Done) return STEP_ON
-    if (slot.send != Send.Done && stopsRequestContent(code)) stopContent(slot)
+    // A tunnel's refusal is the caller's to let go of (it resets its open half with CANCEL): only a request's content is stopped here.
+    if (slot.extended === NoExtended && slot.send != Send.Done && stopsRequestContent(code)) stopContent(slot)
     if (endStream) {
         if (slot.expected.fitAtEnd(0) != BodyFit.Fits) return streamError(slot, H2Violation.Message.ContentLength)
         completeResponse(slot, Fields.Empty)
