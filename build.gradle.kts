@@ -8,6 +8,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
 import java.net.URI
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 import java.util.Base64
 import java.util.concurrent.Callable
 import java.util.concurrent.TimeUnit
@@ -1628,7 +1629,7 @@ project(":quic-quiche") {
         // A filter that stops matching (a renamed class) must fail here, not leave a green task that ran nothing; and a sweep
         // class that is excluded from jvmTest and jvmSimTest must run here, so each class of `sweepTests` has to be seen.
         val ran = AtomicLong()
-        val classesRun = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+        val classesRun = ConcurrentHashMap.newKeySet<String>()
         addTestListener(
             object : TestListener {
                 override fun beforeSuite(suite: TestDescriptor) = Unit
@@ -1639,7 +1640,7 @@ project(":quic-quiche") {
                     testDescriptor: TestDescriptor,
                     result: TestResult,
                 ) {
-                    testDescriptor.className?.let(classesRun::add)
+                    testDescriptor.className?.let({ classesRun.add(it) })
                 }
 
                 override fun afterSuite(
