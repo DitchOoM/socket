@@ -90,7 +90,7 @@ internal class H2TestServer(
                             server.respond(stream, head, Once(text))
                         }
 
-                        override fun ended(end: End) = Unit
+                        override fun ended(end: End) = server.handlerReturned(stream)
                     }
                 }
             return server

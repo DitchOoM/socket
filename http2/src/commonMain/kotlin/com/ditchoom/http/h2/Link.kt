@@ -60,8 +60,17 @@ internal class H2Link(
     val extendedConnect: ExtendedConnectUse = ExtendedConnectUse.Off,
     /** How a server waits between its two GOAWAYs. */
     val goodbyeGap: GoodbyeGap = GoodbyeGap.OneRoundTrip,
+    /** What a peer may cost this side before the connection ends (RFC 9113 §10.5); a client keeps the defaults. */
+    val abuse: H2AbuseLimits = H2AbuseLimits.Default,
 ) {
-    val decoder = HpackDecoder(settings.headerTableSize.toIntClamped(), settings.headLimits, factory)
+    // A server answers a header section over its list size with 431 and keeps the connection (it decodes and drops the rest of it).
+    val decoder =
+        HpackDecoder(
+            settings.headerTableSize.toIntClamped(),
+            settings.headLimits,
+            factory,
+            if (role == H2Role.Server) Owed.Yes else Owed.No,
+        )
     val encoder = HpackEncoder(ENCODER_TABLE, factory)
     val endLost = End.Lost(LossKind.Other)
 
@@ -92,13 +101,17 @@ internal class H2Link(
     var peerInitialWindow = H2Settings.DEFAULT_WINDOW.toLong()
     var peerMaxFrame = H2Settings.MIN_FRAME
 
+    // The smallest DATA frame a server writes while more waits; a client writes any size.
+    val minSend = if (role == H2Role.Server) abuse.minDataFrame.toIntClamped() else 1
+    val smallMeter = Meter.of(abuse.smallFrames)
+
     // Flow control: what the peer may still send us, what we may still send it.
     var connReceive = settings.connectionWindow.inWholeBytes
     var connConsumed = 0L
     var connSend = H2Settings.DEFAULT_WINDOW.toLong()
 
     // PING: answers owed (a ring of payloads) and our own probe.
-    val pongs = LongArray(PONGS)
+    val pongs = LongArray(abuse.owedControl)
     var pongFirst = 0
     var pongCount = 0
     var ping = PingState.None
@@ -108,6 +121,21 @@ internal class H2Link(
     // The time of the turn being run, on the session's clock: stalls and pings tell how long they lasted from it. Turn code only.
     var nowRaw = 0L
     var pingSentAt = 0L
+
+    // The bounds of §10.5, counted on the turn's clock: resets (both ways), empty frames, PRIORITY frames.
+    val resetMeter = Meter.of(abuse.resets)
+    val emptyMeter = Meter.of(abuse.emptyFrames)
+    val priorityMeter = Meter.of(abuse.priorityFrames)
+
+    // Whether the observer was told reading is held back for owed answers (once for each stretch of holding).
+    var holdTold = Owed.No
+
+    // The header block being read: the CONTINUATION frames so far, and when it must have ended.
+    var continuations = 0
+    var blockDue = Long.MAX_VALUE
+
+    // The earliest a response waiting for a window is due to be reset: set by the stream table at each flush.
+    var stallDue = Long.MAX_VALUE
 
     // ── reading ──────────────────────────────────────────────────────────────────────────────────────────────────
     var inData = 0
@@ -183,6 +211,11 @@ internal class H2Link(
         now: Nanos,
     ): Next {
         nowRaw = now.raw
+        if (inBlock != 0 && now.raw >= blockDue && (conn == Conn.Open || conn == Conn.Closing || conn == Conn.Draining)) {
+            // The block was not ended in time: a head dribbled in CONTINUATIONs holds its octets and its place for as long as it likes.
+            tripped(H2Flood.Continuation, continuations.toLong(), abuse.headWait.inWholeMilliseconds)
+            fail(H2Violation.Abuse.HeadTimeout).discard()
+        }
         when (conn) {
             Conn.Ended, Conn.EndedFailed -> return Next.Idle
             // Finished in order; a link that cannot half-close (or a peer that keeps it) is let go after closeWait.
@@ -287,6 +320,8 @@ internal class H2Link(
     fun deadlines(now: Nanos): Next {
         var at = Long.MAX_VALUE
         if (goodbye == Goodbye.Announced && goodbyeGap is GoodbyeGap.Fixed) at = goodbyeAt
+        if (inBlock != 0 && blockDue < at) at = blockDue
+        if (stallDue < at) at = stallDue
         if (peerSettings == Owed.No || ourAcked == Owed.No) {
             if (now.raw >= settingsAt) {
                 failBound(End.Lost(LossKind.HandshakeUnanswered)).discard() // the peer's preface, or its ACK of ours
@@ -327,10 +362,45 @@ internal class H2Link(
 
     /** A frame on a closed [stream] that has no place left to carry a reset: RST_STREAM(STREAM_CLOSED) is owed, bounded. */
     fun oweClosed(stream: Int): Int {
-        if (owedClosedCount == OWED_CLOSED) return fail(H2Violation.Frame.StreamClosed)
+        if (owedClosedCount == OWED_CLOSED) {
+            tripped(H2Flood.ResetsOwed, owedClosedCount.toLong(), OWED_CLOSED.toLong())
+            return fail(H2Violation.Abuse.ResetsOwed)
+        }
         owedClosed[owedClosedCount++] = stream
         return STEP_ON
     }
+
+    // ── the bounds of RFC 9113 §10.5 ─────────────────────────────────────────────────────────────────────────────
+
+    /** Tells the observer that [row] reached its bound: [count] against [limit]. */
+    fun tripped(
+        row: H2Flood,
+        count: Long,
+        limit: Long,
+    ) {
+        watch.tell(Http2, Level.Warning) { link -> H2Flooded(link, row, count, limit) }
+    }
+
+    /** One reset spent from the bucket for [row] (rapid reset or "MadeYouReset"): [STEP_ON], or the connection fails when the bucket is empty. */
+    fun chargeReset(
+        row: H2Flood,
+        why: H2Violation,
+    ): Int {
+        if (resetMeter.spend(nowRaw)) return STEP_ON
+        tripped(row, resetMeter.events, resetMeter.limit)
+        return fail(why)
+    }
+
+    /** Reading is held back until the answers owed are written: told once for each stretch, never queued. */
+    fun hold(row: H2Flood): Want {
+        if (holdTold == Owed.No) {
+            holdTold = Owed.Yes
+            tripped(row, owedControlCount().toLong(), abuse.owedControl.toLong())
+        }
+        return Want.Hold
+    }
+
+    fun owedControlCount(): Int = maxOf(pongCount, acksOwed)
 
     // ── failing ──────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -365,7 +435,6 @@ internal class H2Link(
     override fun toString(): String = "H2Link($role, conn=$conn)"
 
     companion object {
-        const val PONGS = 16
         const val PEER_CLOSED = 32
         const val OWED_CLOSED = 8
         const val CLOSED_NOT = 0

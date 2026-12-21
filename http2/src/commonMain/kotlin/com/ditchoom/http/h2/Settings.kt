@@ -218,6 +218,21 @@ public object H2Limit {
 
     /** [H2Settings.headerTableSize]. */
     public val HeaderTable: Limit = Limit(0x4832_0005)
+
+    /** The events of an [H2Rate.Bucket] at once. */
+    public val RateBurst: Limit = Limit(0x4832_0006)
+
+    /** The events an [H2Rate.Bucket] refills each second. */
+    public val RateRefill: Limit = Limit(0x4832_0007)
+
+    /** [H2AbuseLimits.continuations]. */
+    public val Continuations: Limit = Limit(0x4832_0008)
+
+    /** [H2AbuseLimits.owedControl]. */
+    public val OwedControl: Limit = Limit(0x4832_0009)
+
+    /** [H2AbuseLimits.minDataFrame]. */
+    public val MinDataFrame: Limit = Limit(0x4832_000A)
 }
 
 /** A wait of [H2Settings] was given [wait], which is not above zero. */

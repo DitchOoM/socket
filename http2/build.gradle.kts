@@ -342,7 +342,10 @@ afterEvaluate {
     tasks.named<Test>("jvmAllocationC1Test") {
         testClassesDirs = jvmTestTask.testClassesDirs
         classpath = jvmTestTask.classpath
-        filter { includeTestsMatching("*H2AllocationTest") }
+        filter {
+            includeTestsMatching("*H2AllocationTest")
+            includeTestsMatching("*H2ServerAllocationTest")
+        }
     }
 }
 tasks.named("check") { dependsOn(jvmAllocationC1Test) }

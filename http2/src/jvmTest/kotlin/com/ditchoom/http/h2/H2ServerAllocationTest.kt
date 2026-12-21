@@ -77,6 +77,7 @@ class H2ServerAllocationTest {
 
             override fun ended(end: End) {
                 sink += if (end is End.WeFinished) 1 else -1000
+                server.handlerReturned(current)
             }
         }
 

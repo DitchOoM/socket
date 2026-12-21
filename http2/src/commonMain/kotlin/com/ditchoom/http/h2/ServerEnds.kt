@@ -39,7 +39,8 @@ internal fun H2Server.streamError(
     why: H2Violation,
 ): Int {
     resetStream(slot, why.code, why)
-    return STEP_ON
+    // A reset the peer's frame earned costs it nothing: it feeds the bucket of resets ("MadeYouReset", CVE-2025-8671).
+    return link.chargeReset(H2Flood.MadeYouReset, H2Violation.Abuse.MadeYouReset)
 }
 
 // Ends [slot] with RST_STREAM([code]), written by the next flush: both directions end, a response held back is dropped.
@@ -123,6 +124,12 @@ internal fun H2Server.collectCredit() {
 internal fun H2Server.endAll(end: End) {
     for (slot in slots) {
         if (slot.id == 0) continue
+        // The connection is gone: no place is worth holding for a handler.
+        slot.handler = Handler.Returned
+        if (slot.retired == Owed.Yes) {
+            vacate(slot)
+            continue
+        }
         endExchange(slot, end)
         slot.send = Send.Done
         slot.receive = Receive.Done
@@ -131,14 +138,29 @@ internal fun H2Server.endAll(end: End) {
     }
 }
 
+// The stream is over: its state goes, and its place with it unless its handler is still running and the table counts handlers.
 internal fun H2Server.release(slot: ServerSlot) {
-    if (slot.id == 0) return
+    if (slot.id == 0 || slot.retired == Owed.Yes) return
+    clear(slot)
+    if (slot.handler == Handler.Running && settings.abuse.resetAccounting == ResetAccounting.UntilHandlerReturns) {
+        slot.retired = Owed.Yes
+        return
+    }
+    vacate(slot)
+}
+
+internal fun H2Server.vacate(slot: ServerSlot) {
+    slot.id = 0
+    slot.retired = Owed.No
+    active--
+}
+
+internal fun H2Server.clear(slot: ServerSlot) {
     if (slot.flow.held != 0L) {
         // Pieces of this stream are still out: their flow waits for them, and the place takes a free one.
         heldFlows.add(slot.flow)
         slot.flow = if (spareFlows.isEmpty()) Flow() else spareFlows.removeAt(spareFlows.size - 1)
     }
-    slot.id = 0
     slot.events = NoRequestEvents
     slot.content = MessageContent.None
     slot.head = NoResponse.head
@@ -148,8 +170,9 @@ internal fun H2Server.release(slot: ServerSlot) {
     slot.contentEnded = Owed.No
     slot.reset = Owed.No
     slot.stalledAt = NOT_STALLED
+    slot.heldAt = NOT_STALLED
+    slot.starved = Owed.No
     dropPending(slot)
-    active--
 }
 
 internal fun H2Server.freeSlot(): ServerSlot {
@@ -158,8 +181,9 @@ internal fun H2Server.freeSlot(): ServerSlot {
     throw NoFreeSlot()
 }
 
+// The live stream [id]: a retired place (its stream is over, its handler is not) answers nothing.
 internal fun H2Server.find(id: Int): ServerSlot {
-    for (slot in slots) if (slot.id == id) return slot
+    for (slot in slots) if (slot.id == id && slot.retired == Owed.No) return slot
     return NoServerSlot
 }
 
@@ -181,7 +205,15 @@ internal fun H2Server.refuse(
     stream: Int,
     code: H2Code,
 ): Int {
-    if (owedCount == H2Server.OWED_RESETS) return link.fail(H2Violation.Message.TooManyRefused)
+    if (owedCount == H2Server.OWED_RESETS) {
+        link.tripped(H2Flood.ResetsOwed, owedCount.toLong(), H2Server.OWED_RESETS.toLong())
+        return link.fail(H2Violation.Message.TooManyRefused)
+    }
+    // A request the peer got wrong is a reset it earned for nothing; one refused for want of room is not (its owed bound is the cap).
+    if (code != H2Code.RefusedStream) {
+        val step = link.chargeReset(H2Flood.MadeYouReset, H2Violation.Abuse.MadeYouReset)
+        if (step != STEP_ON) return step
+    }
     owedIds[owedCount] = stream
     owedCodes[owedCount] = code
     owedCount++
@@ -206,5 +238,7 @@ internal fun H2Server.closedFrame(
 ): Int {
     if (kind == CLOSED_CONNECTION) return fail(H2Violation.Frame.StreamClosed)
     if (slot !== NoServerSlot) return streamError(slot, H2Violation.Frame.StreamClosed)
-    return link.oweClosed(stream)
+    val owed = link.oweClosed(stream)
+    if (owed != STEP_ON) return owed
+    return link.chargeReset(H2Flood.MadeYouReset, H2Violation.Abuse.MadeYouReset)
 }
