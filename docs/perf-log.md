@@ -37,6 +37,20 @@ Unless an entry says otherwise: Apple silicon desktop Mac, loopback, JDK 25, one
 processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000 streams; "bulk 64" is 64 streams sending at once.
 
 
+## 2026-12-21 b5/qpack-bytes: the QPACK static codec reads a field's value as the bytes it is (0bcf448d5 -> this branch)
+
+The move of HTTP/3's heads to the shared `Fields` type made the request encode turn each public field into a String for the codec (a view, a String and its byte array per field). The static codec now takes the section's pseudo-header list and the `Fields`, reads each value in place (`valueBytes`), matches the static table by octets (`QpackStaticTable.indexOfBytes`), measures and writes Huffman from the octets (`Huffman.encodedLength/encode`), and the send-side checks (names, forbidden octets, edge whitespace, well-formed UTF-8, the peer's section limit) read the same octets. A String is made of a value only for the dynamic table, which keys its entries by text. The static-table lookup of the pseudo-header fields no longer builds a key object either.
+
+Perf: Http3HeadAllocationTest, 6-field heads, warm, bytes per head: request encode 696 (f0b22d443, C2) -> 1792 (shapes, C2) -> 184 (C2), 2192 (shapes, C1) -> 184 (C1); response decode 928 (f0b22d443, C2) -> 1192 (shapes, C2) -> 1176-1232 (C2, moves with the JVM profile), 2048 (shapes, C1) -> 2032 (C1). Request encode: clear, exact counts. Response decode: 16 B off by keeping a value's start and end in one array; still 248 B over f0b22d443 (C2) because every value is still decoded to a String before it is copied into the arena (the codec's list-of-fields shape) and the arena is the retained copy; closing it needs a decode straight into the arena, not done here.
+Rig: laptop (Apple silicon), JDK 25 (Zulu), `http3AllocationTest` (C2, -Xbatch) and `jvmAllocationC1Test` (-XX:TieredStopAtLevel=1), 50,000 warm-up and 20,000 measured heads, smallest window of the allocation counter; base 0bcf448d5, new this branch. Not measured: time per head, native targets.
+
+## 2026-12-21 b5/qpack-bytes: a WebTransport stream read allocates 208 B on the core and 224 B on a session stream, never 0 (0bcf448d5 -> this branch)
+
+`WebTransportStreamAllocationTest.aReadOnASessionStreamLendsGuardedBytesAndAllocatesNothing` failed once on the C1 lane with 280 B a round. Its "0 B" had never been a read's cost: a round read until a running quota of bytes was taken, a read lends everything held (up to 64 KiB, about twice a round's 32 KB), so every second round made no read at all and the smallest round was that empty one. A run whose rounds each needed a read (the peer a little slower) had a smallest round of one read: 280 B. A read on the core costs 208 B (its suspend frames), on a session stream it cost 280 B (C2 and C1): the stream's own `readNext` frame, a continuation per read, 56 to 72 B, and 16 B more for the lease and the answer. Reads made before the code is compiled cost 1.5 to 2.4 KB each (the first 16 on some JVM runs), and the test warmed with 3 rounds of 0 or 1 reads.
+
+Perf: session stream read of held bytes 280 -> 224 B (C2 and C1; the core's 208 B), the frame inlined into `read` as `receive`'s is. Clear: exact counts, every round alike. A read that parks costs a continuation more and was not changed.
+Rig: laptop (Apple silicon), JDK 25 (Zulu), `jvmAllocationC1Test` and `http3AllocationTest`; the test now waits, unmeasured, for the bytes to be held (a keeping read whose block takes none), warms with 24 reads and measures 16, and asserts the stream adds at most 16 B to the core's. Not measured: Android, native.
+
 ## 2026-12-17 a8/fin-with-data: a last read that took every byte leaves the stream spent as its block returns (30df4e5f1 -> this branch)
 
 Perf: quicStreams32x64 p50 460 -> 348 us (-24%), p99 492 -> 385 us, 69.4k -> 91.5k streams/s; quicStreamPerRequest64 p50 101.4 -> 72.4 us (-29%), p99 116.8 -> 86.8 us, 9.8k -> 13.6k ops/s; quicLongLived64 35.6 -> 35.4 us, quicBulk 1618 -> 1630 MiB/s; clear on the two stream rows (ranges 456-489 against 344-365, and 100.2-105.1 against 71.2-75.7), within noise on the other two.

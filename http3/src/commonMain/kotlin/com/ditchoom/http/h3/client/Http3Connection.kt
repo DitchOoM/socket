@@ -6,7 +6,6 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.BufferPool
@@ -577,14 +576,18 @@ class Http3Connection private constructor(
     /** Raises the violation that keeps [fields] from being sent as a request, if one does. */
     internal fun checkRequestSendable(fields: List<QpackHeaderField>) {
         refuseIfAborted()
-        checkSendable(fields)
+        checkSendable(fields, Fields.Empty)
     }
 
     // A request the peer would refuse, for what it holds or for its size, is not sent; the observer is told why first.
-    private fun checkSendable(fields: List<QpackHeaderField>) {
+    // [head] is its pseudo-header fields, [fields] the rest, read as the bytes they are.
+    private fun checkSendable(
+        head: List<QpackHeaderField>,
+        fields: Fields,
+    ) {
         try {
-            Http3MessageRules.checkSendable(fields, request = true)
-            checkFieldSectionSendable(fields, peerFieldSectionLimit)
+            Http3MessageRules.checkSendable(head, fields, request = true)
+            checkFieldSectionSendable(head, fields, peerFieldSectionLimit)
         } catch (refused: Http3StreamException) {
             link.watch.tell { RequestNotSent(it, refused.violation) }
             throw refused
@@ -596,8 +599,8 @@ class Http3Connection private constructor(
         stream: H3Stream,
         fields: List<QpackHeaderField>,
     ) {
-        writeHeadersFrame(stream, fields, SendEnd.More)
-        link.watch.requestStarted(H3Role.Client, stream, fields)
+        writeHeadersFrame(stream, fields, Fields.Empty, SendEnd.More)
+        link.watch.requestStarted(H3Role.Client, stream, fields, Fields.Empty)
     }
 
     /**
@@ -645,20 +648,29 @@ class Http3Connection private constructor(
         connectionErrorOrNull?.let { throw it }
     }
 
-    /** Encode [fields] as a HEADERS field section (dynamic encoder when available) and write the frame. */
+    /**
+     * Encode [head] then [fields] as a HEADERS field section (dynamic encoder when available) and write the frame. The static
+     * codec reads [fields] as the bytes they are; only the dynamic table, which keys its entries by text, makes Strings of them.
+     */
     private suspend fun writeHeadersFrame(
         stream: H3Stream,
-        fields: List<QpackHeaderField>,
+        head: List<QpackHeaderField>,
+        fields: Fields,
         end: SendEnd = SendEnd.More,
     ) {
         val activeEncoder = encoder
         val sectionBuffer =
             if (activeEncoder != null) {
-                activeEncoder.encodeSection(fields, stream.streamId.toHttp3StreamId(), pool)
+                val all =
+                    ArrayList<QpackHeaderField>(head.size + fields.size).also {
+                        it.addAll(head)
+                        fields.addQpackTo(it)
+                    }
+                activeEncoder.encodeSection(all, stream.streamId.toHttp3StreamId(), pool)
             } else {
-                val sectionSize = QpackFieldSectionCodec.wireSize(fields, EncodeContext.Empty).min
-                pool.allocate(sectionSize).also {
-                    QpackFieldSectionCodec.encode(it, fields, EncodeContext.Empty)
+                val sectionSize = QpackFieldSectionCodec.wireSizeOf(head, fields)
+                pool.allocate(sectionSize.bytes).also {
+                    QpackFieldSectionCodec.encodeWith(it, head, fields)
                     it.resetForRead()
                 }
             }
@@ -679,16 +691,15 @@ class Http3Connection private constructor(
         end: SendEnd,
     ): H3Stream {
         refuseIfAborted()
-        val fields =
-            ArrayList<QpackHeaderField>(PSEUDO_FIELDS + headers.size).also {
+        val head =
+            ArrayList<QpackHeaderField>(PSEUDO_FIELDS).also {
                 it.add(QpackHeaderField(":method", method.token))
                 it.add(QpackHeaderField(":scheme", scheme.text))
                 it.add(QpackHeaderField(":authority", authority.text))
                 it.add(QpackHeaderField(":path", path.text))
-                headers.addQpackTo(it)
             }
         // No stream is opened for a request the peer would refuse.
-        checkSendable(fields)
+        checkSendable(head, headers)
         if (!flights.accepting) throw closing()
         val stream = link.openStream()
         if (!stream.joinFlight(flights)) {
@@ -697,9 +708,9 @@ class Http3Connection private constructor(
             throw closing()
         }
         try {
-            writeHeadersFrame(stream, fields, end)
+            writeHeadersFrame(stream, head, headers, end)
             stream.flightSent()
-            link.watch.requestStarted(H3Role.Client, stream, fields)
+            link.watch.requestStarted(H3Role.Client, stream, head, headers)
         } catch (t: Throwable) {
             stream.leaveFlight()
             throw t

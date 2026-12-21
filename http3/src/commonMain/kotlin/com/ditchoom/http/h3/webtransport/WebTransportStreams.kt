@@ -594,8 +594,24 @@ suspend inline fun <R> WebTransportReceiveStream.read(
     block: Lent.() -> R,
 ): WebTransportRead<R> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
-    val got = readNext(policy)
-    if (got !is ReadBuffer) return WebTransportRead.noData(got as WebTransportRead.NoData)
+    // [readNext]'s steps, inlined here: a call of it is a suspend function of its own, a continuation allocated per read.
+    live.readBegan()
+    val ended = live.session.state()
+    val got =
+        try {
+            quic.readNext(if (ended is SessionState.Ended) WebTransportReceiveStream.NOW else policy)
+        } catch (stopped: QuicStreamClosedException) {
+            live.left(LiveStream.RECEIVE)
+            return WebTransportRead.noData(closed(stopped))
+        } finally {
+            live.readEnded()
+        }
+    if (got !is ReadBuffer) {
+        val none = got as ScopedRead.NoData
+        return WebTransportRead.noData(
+            if (ended is SessionState.Ended && none === ScopedRead.DeadlinePassed) goneWithNothingHeld(ended) else noData(none),
+        )
+    }
     val lease = Leases.lend(got, Leases.stripe())
     return try {
         WebTransportRead.data(Lent(lease).block())

@@ -17,9 +17,7 @@ import com.ditchoom.http.h3.Http3StreamWriter
 import com.ditchoom.http.h3.Http3TransportException
 import com.ditchoom.http.h3.QpackHeaderField
 import com.ditchoom.http.h3.ResetWhy
-import com.ditchoom.http.h3.addQpackTo
 import com.ditchoom.http.h3.requestAnswered
-import com.ditchoom.http.h3.toQpack
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Value
@@ -35,7 +33,7 @@ import com.ditchoom.sansio.Fields
 class Http3ServerResponse internal constructor(
     private val stream: H3Stream,
     // Encodes a field section through the server's QPACK (dynamic when capacity > 0, else static).
-    private val encodeSection: suspend (List<QpackHeaderField>) -> ReadBuffer,
+    private val encodeSection: suspend (head: List<QpackHeaderField>, fields: Fields) -> ReadBuffer,
 ) {
     private val piece = Http3DataPiece()
 
@@ -56,12 +54,7 @@ class Http3ServerResponse internal constructor(
     ) {
         check(!headersSent) { "response HEADERS already sent" }
         check(answer === Answer.Open) { "response already finished" }
-        val fields =
-            ArrayList<QpackHeaderField>(1 + headers.size).also {
-                it.add(QpackHeaderField(":status", status.code.toString()))
-                headers.addQpackTo(it)
-            }
-        val section = encodeSection(fields)
+        val section = encodeSection(listOf(QpackHeaderField(":status", status.code.toString())), headers)
         try {
             Http3StreamWriter.writeFrame(stream, Http3Frame.Headers(section), end)
         } finally {
@@ -93,7 +86,7 @@ class Http3ServerResponse internal constructor(
         check(headersSent) { "call sendHeaders before finish" }
         return answering {
             if (trailers.size > 0) {
-                val section = encodeSection(trailers.toQpack())
+                val section = encodeSection(emptyList(), trailers)
                 try {
                     Http3StreamWriter.writeFrame(stream, Http3Frame.Headers(section))
                 } finally {
