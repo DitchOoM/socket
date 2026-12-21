@@ -61,7 +61,18 @@ internal object InteropCellReplay {
                 echoEvery = 1.seconds,
                 idleTimeout = IDLE,
                 // One window for the whole run. Its delay and loss are never drawn: the fates come from the script.
-                link = listOf(LinkWindow.Flowing(Duration.ZERO, connection.span() + AFTER_LAST, connection.typicalDelay().let { DelayRange(it, it) }, PerMille(0), PerMille(0))),
+                link =
+                    listOf(
+                        LinkWindow.Flowing(
+                            Duration.ZERO,
+                            connection.span() + AFTER_LAST,
+                            connection.typicalDelay().let {
+                                DelayRange(it, it)
+                            },
+                            PerMille(0),
+                            PerMille(0),
+                        ),
+                    ),
                 os = emptyList(),
                 runFor = connection.span() + AFTER_LAST,
             )
@@ -99,7 +110,11 @@ internal object InteropCellReplay {
         val again = schedule.connections.map { replay(it, seed = it.ordinal.toLong()) }
         val drifted = runs.indices.filter { runs[it].downloaded != again[it].downloaded || runs[it].shapes != again[it].shapes }
         if (drifted.isNotEmpty()) {
-            throw AssertionError("the replay is not repeatable: connections ${drifted.map { runs[it].connection.ordinal }} differ between two runs of one seed")
+            throw AssertionError(
+                "the replay is not repeatable: connections ${drifted.map {
+                    runs[it].connection.ordinal
+                }} differ between two runs of one seed",
+            )
         }
         val failed = runs.filter { !it.downloaded }
         if (failed.isNotEmpty()) {

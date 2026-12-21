@@ -81,6 +81,7 @@ internal class InteropSchedule(
         /** The schedule in [text], or the first line that is not one. */
         fun parse(text: String): ScheduleRead {
             val lines = text.lines()
+
             fun refuse(
                 at: Int,
                 why: String,
@@ -134,7 +135,11 @@ internal class InteropSchedule(
                 }
             }
             close()
-            if (declared != connections.size) return refuse(lines.size - 1, "the header says $declared connections, the file holds ${connections.size}")
+            if (declared !=
+                connections.size
+            ) {
+                return refuse(lines.size - 1, "the header says $declared connections, the file holds ${connections.size}")
+            }
             return ScheduleRead.Read(InteropSchedule(cell, result, source, ours ?: return refuse(0, "no 'ours' line"), connections))
         }
 
@@ -165,7 +170,9 @@ internal class InteropSchedule(
                 when (words.drop(3).firstOrNull { '=' !in it }) {
                     "dropped" -> ScriptedFate.Dropped
                     "delivered" ->
-                        ScriptedFate.Delivered(((keys["at"]?.toLongOrNull() ?: return DatagramRead.Bad("at= is microseconds")) - at).microseconds)
+                        ScriptedFate.Delivered(
+                            ((keys["at"]?.toLongOrNull() ?: return DatagramRead.Bad("at= is microseconds")) - at).microseconds,
+                        )
                     "corrupted" ->
                         ScriptedFate.Corrupted(
                             ((keys["at"]?.toLongOrNull() ?: return DatagramRead.Bad("at= is microseconds")) - at).microseconds,
@@ -221,13 +228,14 @@ internal class FateScript(
     }
 
     private fun kinds(bytes: ByteArray): String =
-        packetSpans(bytes).joinToString(",") {
-            when (it.kind) {
-                PacketKind.Initial -> "I"
-                PacketKind.ZeroRtt -> "Z"
-                PacketKind.Handshake -> "H"
-                PacketKind.Retry -> "R"
-                PacketKind.OneRtt -> "1"
-            }
-        }.ifEmpty { "?" }
+        packetSpans(bytes)
+            .joinToString(",") {
+                when (it.kind) {
+                    PacketKind.Initial -> "I"
+                    PacketKind.ZeroRtt -> "Z"
+                    PacketKind.Handshake -> "H"
+                    PacketKind.Retry -> "R"
+                    PacketKind.OneRtt -> "1"
+                }
+            }.ifEmpty { "?" }
 }
