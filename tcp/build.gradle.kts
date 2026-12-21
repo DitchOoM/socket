@@ -481,6 +481,8 @@ kotlin {
             dependsOn(seatSharedTest)
         }
         jvmTest.get().dependsOn(commonJvmTest)
+        // The seat tapes (one folder for each operating system they were recorded on) play on the JVM and on Android's unit tests.
+        jvmTest.get().resources.srcDir("src/commonJvmTest/resources")
         jvmTest.dependencies {
             implementation(libs.kotlinx.coroutines.debug)
             implementation(libs.lincheck)
@@ -490,6 +492,7 @@ kotlin {
             implementation("org.jetbrains.kotlin:kotlin-compiler-embeddable:${libs.versions.kotlin.get()}")
         }
         androidUnitTest.dependsOn(commonJvmTest)
+        androidUnitTest.resources.srcDir("src/commonJvmTest/resources")
         androidUnitTest.dependencies {
             implementation(libs.kotlinx.coroutines.debug)
         }
