@@ -1544,7 +1544,7 @@ class Http3ConnectionTests {
                     )
 
                 assertEquals(204, response.status.code)
-                assertEquals(emptyList<QpackHeaderField>(), response.headers)
+                assertEquals(emptyList<Pair<String, String>>(), response.headers.pairs())
                 response.close()
 
                 // Request stream = HEADERS frame, then a DATA frame carrying the body.

@@ -198,7 +198,9 @@ class Http3CutBodyVirtualTest {
                                 BodyEnd.Failed(t)
                             }
                         serverSaw.complete(result)
-                        responseRefusal.complete(runCatching { response.send(Status(200)) }.exceptionOrNull())
+                        val refused = runCatching { response.send(Status(200)) }
+                        responseRefusal.complete(refused.exceptionOrNull())
+                        refused.getOrElse { response.reset(Http3ErrorCode.INTERNAL_ERROR) }
                     }
                 }
             var callerGot: Throwable? = null

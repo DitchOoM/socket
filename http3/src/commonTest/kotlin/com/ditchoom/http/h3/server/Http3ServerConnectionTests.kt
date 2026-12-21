@@ -2,6 +2,7 @@
 
 package com.ditchoom.http.h3.server
 
+import com.ditchoom.http.h3.pairs
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.MiB

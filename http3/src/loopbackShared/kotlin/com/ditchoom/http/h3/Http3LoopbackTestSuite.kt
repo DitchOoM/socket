@@ -854,7 +854,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                     .freeIfNeeded()
                                 pr.close()
                             }
-                            received.map { it.promisedRequest.path }.sorted()
+                            received.map { it.promisedRequest.path.text }.sorted()
                         }
                     assertEquals(listOf("/asset-0.css", "/asset-1.css", "/asset-2.css"), paths)
                 }

@@ -1,5 +1,8 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.Authority
+import com.ditchoom.http.Method
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.ReadBuffer
