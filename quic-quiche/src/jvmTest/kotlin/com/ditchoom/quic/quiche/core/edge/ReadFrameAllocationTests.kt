@@ -14,11 +14,11 @@ import com.ditchoom.quic.read
 import com.ditchoom.quic.write
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testkit.jit.settledRounds
+import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
-import java.lang.management.ManagementFactory
 import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.test.fail
@@ -43,10 +43,8 @@ class ReadFrameAllocationTests {
                     val (send, receive) = client.connection.public().open().getOrElse { fail("no stream: $it") }
                     val stream = client.connection.openStream()
                     val payload = payload()
-                    val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
-                    val me = Thread.currentThread().id
 
-                    fun allocated() = threads.getThreadAllocatedBytes(me)
+                    fun allocated() = AllocationWindows.allocatedBytes()
 
                     suspend fun sendOn(path: Path) {
                         payload.position(0)
