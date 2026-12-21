@@ -727,6 +727,17 @@ fun downloadQuicheSource(
     patchQuicheKeyUpdate(sourceDir)
     if (flavour is QuicheFlavour.Sim) patchQuicheKeyUpdateSimHooks(sourceDir)
 
+    // The Rust crates of every build come from ONE committed lock, `cargo/Cargo.lock`: quiche ships none, so cargo would resolve
+    // the newest compatible crate versions of the day, and a new (or hijacked) crate release would reach our binaries unseen.
+    // The lock covers the whole workspace, so it covers every target (macOS, iOS, Android, Linux, Windows) and every feature
+    // set (production, qlog, the simulation and diagnostic flavours). Every cargo call below passes `--locked`, so a patch
+    // that changes a dependency, or a lock that has drifted, fails the build. Updating it: see docs/docs/quic/cargo-lock.md.
+    val cargoLock = projectDir.resolve("cargo/Cargo.lock")
+    if (!cargoLock.isFile) {
+        throw GradleException("${cargoLock.absolutePath} is missing: the quiche crates are locked, see docs/docs/quic/cargo-lock.md")
+    }
+    cargoLock.copyTo(sourceDir.resolve("Cargo.lock"), overwrite = true)
+
     // Name the patch set this tree now carries. The tree outlives the run (CI caches it with a
     // prefix fallback), so a reader that compiles it outside these tasks checks this stamp rather
     // than trusting whatever a restore left behind.
@@ -9832,6 +9843,7 @@ fun createBuildQuicheSharedTask(
                 ProcessBuilder(
                     rustToolchain.cargo,
                     "build",
+                    "--locked",
                     "--release",
                     "--package",
                     "quiche",
@@ -10068,6 +10080,7 @@ fun createBuildQuicheAppleStaticTask(
                 ProcessBuilder(
                     rustToolchain.cargo,
                     "rustc",
+                    "--locked",
                     "--release",
                     "--package",
                     "quiche",
@@ -11084,6 +11097,7 @@ fun createBuildAndroidJniTask(abi: AndroidAbi): TaskProvider<Task>? {
                     "24",
                     "--",
                     "build",
+                    "--locked",
                     "--release",
                     "--package",
                     "quiche",
@@ -11967,6 +11981,36 @@ val generateMozillaCaRoots =
         }
     }
 
+// --- Third-party notices of the native code inside this module's artifacts ---
+// libquiche (quiche, BoringSSL, the Rust crates) is in the aar's libquiche.so and in the klibs' libquiche.a, and the Apple klibs embed the
+// Mozilla CA bundle. Their licences ask for the notice to travel with the binary: it ships as META-INF/third-party/<file> in the jvm jar and
+// the aar, and in the klibs as the klib resources (the same META-INF/third-party path). The text is THIRD_PARTY_NOTICES/<file>; the
+// natives' own jars (quic-quiche-natives-<host>) carry the same files.
+val thirdPartyNoticesDir = layout.buildDirectory.dir("generated/third-party-notices")
+val syncThirdPartyNotices by tasks.registering(Sync::class) {
+    from(rootProject.file("THIRD_PARTY_NOTICES")) {
+        include("quiche.md", "boringssl.md", "quiche-rust-crates.md", "mozilla-ca.md")
+        into("META-INF/third-party")
+    }
+    into(thirdPartyNoticesDir)
+}
+val thirdPartyNoticeFiles = files(thirdPartyNoticesDir).builtBy(syncThirdPartyNotices)
+// AGP's source set does not carry a file collection's task dependency, nor accept a Provider: the tasks that read Java resources wait for it.
+tasks.configureEach { if (name.contains("JavaRes")) dependsOn(syncThirdPartyNotices) }
+
+// A klib has no place for loose files (see GenerateThirdPartyNoticeHolder), so the klibs carry the same text as `ThirdPartyNotices.TEXTS`.
+val thirdPartyNoticeHolderDir = layout.buildDirectory.dir("generated/third-party-notice-holder/quicheNativeMain")
+val generateThirdPartyNoticeHolder by tasks.registering(com.ditchoom.conventions.GenerateThirdPartyNoticeHolder::class) {
+    notices.from(
+        rootProject.fileTree("THIRD_PARTY_NOTICES") {
+            include("quiche.md", "boringssl.md", "quiche-rust-crates.md", "mozilla-ca.md")
+        },
+    )
+    packageName.set("com.ditchoom.quic.quiche")
+    about.set("The licences of the native code inside this klib (libquiche.a: quiche, BoringSSL, the Rust crates; the Mozilla CA bundle).")
+    outputDir.set(thirdPartyNoticeHolderDir)
+}
+
 // --- QuicHarnessConfig codegen ---
 // quic's quicheTest is a separate source set from the root project's
 // commonTest (so the root's generated HarnessConfig isn't visible here).
@@ -12539,6 +12583,7 @@ kotlin {
             create("quicheNativeMain") {
                 dependsOn(quicheMain)
                 dependsOn(nativeMain.get())
+                kotlin.srcDir(generateThirdPartyNoticeHolder.map { thirdPartyNoticeHolderDir })
             }
             create("quicheNativeTest") {
                 dependsOn(quicheTest)
@@ -12566,6 +12611,7 @@ kotlin {
         }
         jvmMain.get().dependsOn(commonJvmMain)
         androidMain.get().dependsOn(commonJvmMain)
+        commonMain.get().resources.srcDir(thirdPartyNoticeFiles)
         // Apple targets register only when `appleTargets` (see the cinterop block above), so the
         // quicheAppleMain source set — and the embedded Mozilla-CA constant it consumes — exists only then.
         if (appleTargets) {
@@ -12775,6 +12821,7 @@ android {
     (this as com.android.build.api.dsl.LibraryExtension).sourceSets.getByName("main").apply {
         manifest.srcFile("src/androidMain/AndroidManifest.xml")
         jniLibs.srcDirs("src/androidMain/jniLibs")
+        resources.srcDir(thirdPartyNoticeFiles)
         // The baseline profile this module's AAR ships (generated and split by benchmarks/android-app).
         baselineProfiles.srcDir("src/androidMain/baselineProfiles")
     }

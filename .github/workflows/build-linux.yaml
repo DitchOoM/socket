@@ -345,7 +345,7 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-          key: cargo-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
+          key: cargo-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml', 'quic-quiche/cargo/Cargo.lock') }}
           restore-keys: cargo-${{ runner.os }}-
 
       - name: Show pinned version
@@ -690,7 +690,7 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-          key: cargo-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
+          key: cargo-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml', 'quic-quiche/cargo/Cargo.lock') }}
 
       # The datagram engine's library of :udp-natives, for the same fan-out: its own artifact, as it has its own sources and
       # no cargo build, so the quiche caches and the quiche natives artifact never carry it. The `.qnet-built-<digest>`
@@ -2914,7 +2914,7 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-          key: cargo-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
+          key: cargo-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml', 'quic-quiche/cargo/Cargo.lock') }}
           restore-keys: cargo-${{ runner.os }}-
 
       # Retried on a transient repository failure only — see .github/scripts/gradle-retry.sh for

@@ -30,6 +30,8 @@ fresh() { # a copy of the inputs under $work/tree
   cp -R "$repo/quic-quiche/src/qnetMain/." "$work/tree/quic-quiche/src/qnetMain/"
   cp -R "$repo/quic-quiche/src/nativeInterop/." "$work/tree/quic-quiche/src/nativeInterop/"
   cp -R "$repo/quic-quiche/libs/quiche/include/." "$work/tree/quic-quiche/libs/quiche/include/"
+  mkdir -p "$work/tree/quic-quiche/cargo"
+  cp -R "$repo/quic-quiche/cargo/." "$work/tree/quic-quiche/cargo/"
   mkdir -p "$work/tree/quic-quiche-sim/src/jni"
   cp -R "$repo/quic-quiche-sim/src/jni/." "$work/tree/quic-quiche-sim/src/jni/"
 }
@@ -61,6 +63,9 @@ differs "quiche_jni.c moves it"
 fresh
 echo '/* header edit */' >> "$work/tree/quic-quiche/libs/quiche/include/quiche.h"
 differs "quiche.h moves it"
+fresh
+echo '# crate bump' >> "$work/tree/quic-quiche/cargo/Cargo.lock"
+differs "the crate lock moves it"
 fresh
 echo '/* pin edit */' >> "$work/tree/quic-quiche-sim/src/jni/quiche_sim_pin.c"
 differs "the simulation library's pin source moves it"
@@ -127,6 +132,9 @@ lib_same "--lib: a cinterop .def does not move it"
 fresh
 echo '/* header edit */' >> "$work/tree/quic-quiche/libs/quiche/include/quiche.h"
 lib_differs "--lib: quiche.h moves it"
+fresh
+echo '# crate bump' >> "$work/tree/quic-quiche/cargo/Cargo.lock"
+lib_differs "--lib: the crate lock moves it"
 fresh
 sed -i.bak -E 's/^quiche = "[^"]*"/quiche = "9.9.9"/' "$work/tree/gradle/libs.versions.toml"
 lib_differs "--lib: the quiche version moves it"

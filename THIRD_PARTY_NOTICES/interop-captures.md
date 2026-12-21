@@ -1,0 +1,18 @@
+# QUIC interop captures (quic-interop-runner, quic-network-simulator, peer implementations)
+
+The committed interop fixtures under `.github/scripts/tests/fixtures/` (folders `quic-interop-*` and `interop-to-sim`) and `quic-quiche/src/jvmTest/resources/interop-sim/` are cut from the logs of real runs of the QUIC interop gate (`quic-interop-gate.yaml`). This file says who produced each kind of file, under which licence, and what we do about it. It is a classification, not legal advice.
+
+| File kind | Count | Produced by | Licence of that tool | Notice needed? |
+|---|---|---|---|---|
+| `sim/trace_node_left.pcap`, `trace_node_right.pcap` | 14 pairs | the ns-3 network simulator inside `quic-network-simulator`, which records every datagram it forwards. The bytes are QUIC packets (encrypted) sent by our quiche-based endpoint and by the named peer implementation. | quic-network-simulator: Apache-2.0 (`LICENSE.md` of https://github.com/quic-interop/quic-network-simulator). ns-3: GPL-2.0-only (https://www.nsnam.org, `LICENSE` of nsnam/ns-3-dev-git). Peers: see below. | None known: a trace file holds neither tool's code. Credited here. Open question for the owner: whether a recording of another implementation's wire bytes is a derivative of that implementation (we assume not). |
+| `output.txt` | 16 | the runner (`quic-interop-runner`) and the simulator: console lines such as `sim     \| Forwarding 1200 bytes ...` and `Container exits`. | Apache-2.0 (the runner's licence is vendored at `test-harness/quic-interop/runner/LICENSE.md`, see `quic-interop-runner.md`) | Credited here. The lines are program output, not copied source. |
+| `client/log.txt` (3, our-server-quiche cells) | 3 | quiche's own example client (`quiche_apps::client`), run as the peer of our server | BSD-2-Clause (`quiche.md`) | Log lines of a run, no code. Credited here, text of the licence is in `quiche.md`. |
+| `client/multiconnect.out` (1, our-server-lsquic cell) | 1 | LiteSpeed's lsquic test client, the peer of our server | MIT (https://github.com/litespeedtech/lsquic) | Debug log of a run, no code. Credited here. |
+| `*.sqlog` (qlog of the quiche connection) | 16 | our own connection (quiche's `qlog` feature, written by `libquiche_diag`) | ours, written through quiche (BSD-2-Clause) | No. |
+| `*.evidence.json`, `results/*.json`, `quic-interop-loss-cases.py`, `interop-sim/*.isched` | 42 JSON, 1 py, 1 isched | our scripts (`quic-interop-evidence.py`, `interop-to-sim.py`) from the runner's result files | ours | No. |
+| `quic-quiche/src/jvmTest/resources/replay-recordings/*.trace` (26), `walk-traces/*.trace` (7) | 33 | our `socket-recording` writer, from in-process quiche pairs (replay-recordings) and from phone walks (walk-traces) | ours | No. The datagram payloads are encrypted QUIC packets of our own endpoints; a walk's server was the project's own. |
+| `http2-testkit/fixtures/h2spec/**/*.rec` | 147 | our recorder, around the real h2spec | MIT | Yes: `h2spec.md`. |
+
+Peer implementations whose wire bytes or logs appear in the cells (licence from the repository's GitHub licence field on 2026-12-21, unless said otherwise): aioquic BSD-3-Clause, nginx BSD-2-Clause, quiche BSD-2-Clause, s2n-quic Apache-2.0, xquic Apache-2.0, quinn Apache-2.0, neqo Apache-2.0, lsquic MIT, msquic MIT, ngtcp2 MIT, picoquic MIT. Not read from a source: haproxy (GitHub shows no single licence; the project is GPL-2.0 and LGPL-2.1 by file) and kwik (its repository could not be read here; both listed for the owner).
+
+For the owner to decide: whether to ask each peer's licence for the traces. Our reading is that a packet capture of a program's behaviour is not a copy of the program, so no licence text has to travel with it; this file is the credit.

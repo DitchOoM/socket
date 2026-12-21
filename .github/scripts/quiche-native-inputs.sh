@@ -18,6 +18,7 @@
 #     patches and their wiring, the cargo / NDK / clang invocations, the JNI shim build, the BoringSSL
 #     bundle pin. The Gradle build embeds a digest of the same regions in each `.built-` marker, so a key
 #     hit always carries a marker that matches.
+#   * quic-quiche/cargo/Cargo.lock, the locked Rust crates of every quiche build (both scopes)
 #   * EVERY file under the native source directories (--lib: only libs/quiche/include), found by glob, sorted by path, path included in the
 #     hash: quic-quiche/src/jni (the quiche JNI shim's C sources),
 #     quic-quiche/src/nativeInterop (cinterop .def files and headers; qnet is compiled once, into :udp's klib, and is not hashed here),
@@ -51,8 +52,8 @@ done
 
 build=quic-quiche/build.gradle.kts
 case "$scope" in
-  all) NATIVE_DIRS=(quic-quiche/src/jni quic-quiche/src/nativeInterop quic-quiche/src/qnetMain quic-quiche/libs/quiche/include quic-quiche-sim/src/jni) ;;
-  lib) NATIVE_DIRS=(quic-quiche/libs/quiche/include) ;;
+  all) NATIVE_DIRS=(quic-quiche/cargo quic-quiche/src/jni quic-quiche/src/nativeInterop quic-quiche/src/qnetMain quic-quiche/libs/quiche/include quic-quiche-sim/src/jni) ;;
+  lib) NATIVE_DIRS=(quic-quiche/cargo quic-quiche/libs/quiche/include) ;;
 esac
 for f in gradle/libs.versions.toml "$build" settings.gradle.kts; do
   [ -f "$f" ] || { echo "quiche-native-inputs: missing input $f" >&2; exit 1; }

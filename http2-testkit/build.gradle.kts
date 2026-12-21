@@ -48,6 +48,8 @@ val kitResources by tasks.registering(Sync::class) {
     into(kitResourcesDir)
 }
 val kitResourceFiles = files(kitResourcesDir).builtBy(kitResources)
+// AGP's source set does not carry a file collection's task dependency: the tasks that read Java resources wait for it.
+tasks.configureEach { if (name.contains("JavaRes")) dependsOn(kitResources) }
 
 kotlin {
     jvmToolchain(25)
