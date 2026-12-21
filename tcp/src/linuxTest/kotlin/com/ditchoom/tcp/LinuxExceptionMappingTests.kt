@@ -7,6 +7,7 @@ import com.ditchoom.outcome.LossKind
 import com.ditchoom.tcp.linux.*
 import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.NetworkAccess
+import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -69,7 +70,7 @@ class LinuxExceptionMappingTests {
     private fun failureOf(
         errno: Int,
         operation: String,
-        context: WhileDialing = WhileDialing.Not,
+        context: WhileDialing = WhileDialing.Not(SocketOperation.Read),
     ) = assertIs<TransportException>(mapErrnoToException(errno, operation, context)).failure
 
     // Each row below is the row's errno fed to the mapper (pinned): the conditions need a dead peer, a netd, or root, which a loopback test cannot make.
@@ -130,8 +131,8 @@ class LinuxExceptionMappingTests {
 
     @Test
     fun einval_elsewhere_isNotARoutePolicy() {
-        assertIs<IoFault.Platform>(failureOf(EINVAL, "setsockopt"))
-        assertIs<IoFault.Platform>(failureOf(EINVAL, "connect"))
+        assertIs<IoFault.Unmapped>(failureOf(EINVAL, "setsockopt"))
+        assertIs<IoFault.Unmapped>(failureOf(EINVAL, "connect"))
     }
 
     @Test

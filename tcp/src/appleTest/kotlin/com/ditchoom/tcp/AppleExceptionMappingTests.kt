@@ -7,6 +7,7 @@ import com.ditchoom.tcp.nwhelpers.SocketErrorTypeDns
 import com.ditchoom.tcp.nwhelpers.SocketErrorTypePosix
 import com.ditchoom.tcp.nwhelpers.SocketErrorTypeTls
 import com.ditchoom.transport.IoFault
+import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
@@ -58,7 +59,7 @@ class AppleExceptionMappingTests {
 
     private fun tls(
         status: Int,
-        context: WhileDialing = WhileDialing.Not,
+        context: WhileDialing = WhileDialing.Not(SocketOperation.Read),
     ) = assertIs<TransportException>(NWSocketWrapper.mapSocketException(SocketErrorTypeTls, "TLS error $status", context, status)).failure
 
     @Test
@@ -85,7 +86,7 @@ class AppleExceptionMappingTests {
     @Test
     fun tlsError_aWordInTheTextDecidesNothing() {
         // Dead before: the text arms for "certificate" and "handshake" never matched the shim's "TLS error %d".
-        val result = NWSocketWrapper.mapSocketException(SocketErrorTypeTls, "certificate handshake trust", WhileDialing.Not, -9806)
+        val result = NWSocketWrapper.mapSocketException(SocketErrorTypeTls, "certificate handshake trust", WhileDialing.Not(SocketOperation.Read), -9806)
         assertIs<TlsFault.Platform>(assertIs<TransportException>(result).failure)
     }
 
@@ -93,7 +94,7 @@ class AppleExceptionMappingTests {
 
     private fun posix(
         code: Int,
-        context: WhileDialing = WhileDialing.Not,
+        context: WhileDialing = WhileDialing.Not(SocketOperation.Read),
     ) = assertIs<TransportException>(
         NWSocketWrapper.mapSocketException(SocketErrorTypePosix, "POSIX error $code: x", context, code),
     ).failure
@@ -182,7 +183,7 @@ class AppleExceptionMappingTests {
 
     @Test
     fun posixError_unlisted_mapsToIoPlatform() {
-        assertIs<IoFault.Platform>(posix(99))
+        assertIs<IoFault.Unmapped>(posix(99))
     }
 
     @Test
@@ -190,7 +191,7 @@ class AppleExceptionMappingTests {
         // Dead before: no Darwin strerror text says "nodename"; names fail in the DNS domain.
         val result =
             NWSocketWrapper.mapSocketException(SocketErrorTypePosix, "POSIX error 8: nodename nor servname provided", dialing, 8)
-        assertIs<IoFault.Platform>(assertIs<TransportException>(result).failure)
+        assertIs<IoFault.Unmapped>(assertIs<TransportException>(result).failure)
     }
 
     // ==================== Unknown errors ====================

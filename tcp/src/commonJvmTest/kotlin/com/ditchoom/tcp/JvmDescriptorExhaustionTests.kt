@@ -3,6 +3,7 @@ package com.ditchoom.tcp
 import com.ditchoom.io.DescriptorExhaustion
 import com.ditchoom.io.DescriptorLimit
 import com.ditchoom.io.DescriptorTable
+import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import java.io.IOException
@@ -20,7 +21,7 @@ import java.net.SocketException as JdkSocketException
 class JvmDescriptorExhaustionTests {
     @Test
     fun aProcessTableFullNamesTheProcessAndItsLimit() {
-        val mapped = wrapJvmException(JdkSocketException("Too many open files"))
+        val mapped = wrapJvmException(JdkSocketException("Too many open files"), WhileDialing.Not(SocketOperation.Read))
         val exhaustion = exhaustionOf(mapped)
         assertEquals(DescriptorTable.Process, exhaustion.table)
         if (!System.getProperty("os.name").orEmpty().startsWith("Windows")) {
@@ -31,12 +32,12 @@ class JvmDescriptorExhaustionTests {
 
     @Test
     fun aSystemTableFullNamesTheSystem() {
-        assertEquals(DescriptorTable.System, exhaustionOf(wrapJvmException(IOException("Too many open files in system"))).table)
+        assertEquals(DescriptorTable.System, exhaustionOf(wrapJvmException(IOException("Too many open files in system"), WhileDialing.Not(SocketOperation.Read))).table)
     }
 
     @Test
     fun anAcceptRefusalWrappedInACauseIsStillNamed() {
-        val mapped = wrapJvmException(IOException("accept failed", JdkSocketException("Too many open files")))
+        val mapped = wrapJvmException(IOException("accept failed", JdkSocketException("Too many open files")), WhileDialing.Not(SocketOperation.Read))
         assertEquals(DescriptorTable.Process, exhaustionOf(mapped).table)
     }
 

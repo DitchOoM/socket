@@ -11,9 +11,11 @@ import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.HostResolver
 import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.NetworkAccess
+import com.ditchoom.transport.PlatformCode
 import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.Resolution
 import com.ditchoom.transport.ResolveFailure
+import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
@@ -46,7 +48,7 @@ class WrapJvmExceptionTests {
     /** The English-phrase arms, as a host without a translated libc (or a lookup table) reads them. */
     private fun english(
         ex: Throwable,
-        context: WhileDialing = WhileDialing.Not,
+        context: WhileDialing = WhileDialing.Not(SocketOperation.Read),
     ) = wrapJvmException(ex, context, JvmHost.Other, JdkErrnoTable.NotLocalized)
 
     // ==================== ConnectException branches ====================
@@ -241,7 +243,7 @@ class WrapJvmExceptionTests {
         // J15: no Unix JDK path writes "closed" for a local close, and the Windows text is the system's language: the type names a close.
         val original = java.io.IOException("Stream closed")
         val result = english(original)
-        assertIs<com.ditchoom.transport.IoFault.Platform>(assertIs<TransportException>(result).failure)
+        assertIs<com.ditchoom.transport.IoFault.Unmapped>(assertIs<TransportException>(result).failure)
         assertSame(original, result.cause)
     }
 
@@ -267,7 +269,7 @@ class WrapJvmExceptionTests {
 
     @Test
     fun socketException_passesThrough() {
-        val original = TransportException(IoFault.Platform(PlatformDetail.Text("already wrapped")))
+        val original = TransportException(IoFault.Unmapped(SocketOperation.Read, PlatformCode.Errno(5), PlatformDetail.Text("already wrapped")))
         val result = english(original)
         assertSame(original, result, "Already-wrapped SocketException should pass through")
     }

@@ -6,7 +6,9 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.transport.IoFault
+import com.ditchoom.transport.PlatformCode
 import com.ditchoom.transport.PlatformDetail
+import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TransportException
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -87,7 +89,7 @@ class SeatReaderSharedTest {
     @Test
     fun aFailedChannelFailsEveryReadWithTheSameCause() =
         runTest {
-            val cause = TransportException(IoFault.Platform(PlatformDetail.Text("reset")))
+            val cause = TransportException(IoFault.Unmapped(SocketOperation.Read, PlatformCode.Errno(5), PlatformDetail.Text("reset")))
             val reader = SeatReader(Script(failure = cause), Chunks(), NoArms())
             assertSame(cause, assertFailsWith<TransportException> { reader.read { error("eof") } })
             assertSame(cause, assertFailsWith<TransportException> { reader.read { error("eof") } })
