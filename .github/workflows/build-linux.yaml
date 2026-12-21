@@ -1473,6 +1473,24 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
+      # HTTP/2 conformance: the real h2spec (summerwind/h2spec v2.6.0, upstream's own release binary, pinned by sha256 of the
+      # tarball like h3spec above) against the H2Server over h2c. H2SpecRealTest holds all 147 cases to the h2spec-served ledger:
+      # each passes, except the two RFC 7540 priority-tree cases the ledger records as Deviates (RFC 9113 section 5.3).
+      # The earlier :http2:jvmTest skips it (no H2SPEC_BIN), and the env var is not a task input, so the test task is cleaned.
+      - name: HTTP/2 conformance (h2spec vs H2Server)
+        env:
+          H2SPEC_VERSION: v2.6.0
+          H2SPEC_SHA256: 157ee0de702e01ad40e752dbf074b366027e550c8e7504f9450da2809e279318
+        run: |
+          dir="$RUNNER_TEMP/h2spec"
+          mkdir -p "$dir"
+          curl -fsSL --retry 5 --retry-all-errors -o "$dir/h2spec.tar.gz" \
+            "https://github.com/summerwind/h2spec/releases/download/${H2SPEC_VERSION}/h2spec_linux_amd64.tar.gz"
+          echo "${H2SPEC_SHA256}  $dir/h2spec.tar.gz" | sha256sum -c -
+          tar -xzf "$dir/h2spec.tar.gz" -C "$dir" h2spec
+          H2SPEC_BIN="$dir/h2spec" ./gradlew :http2:cleanJvmTest :http2:jvmTest --tests '*H2SpecRealTest' \
+            --no-configuration-cache --no-scan
+
       # Node/JS runs the SAME common QuicHarnessIntegrationTests (via the earlier
       # :quic-quiche:jsNodeTest step), but QUIC isn't implemented on JS yet, so
       # every harness test self-skips with a "platform unsupported" marker —
