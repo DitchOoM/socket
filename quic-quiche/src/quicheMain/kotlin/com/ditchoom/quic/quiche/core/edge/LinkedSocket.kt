@@ -213,8 +213,8 @@ internal fun bindKeyOf(
 @OptIn(InternalDatagramLoopApi::class, InternalIoApi::class)
 internal fun LinkedSocket.io(
     slab: ReceiveSlab,
-    wake: () -> Unit,
     ledger: LinkLedger,
+    wake: () -> Unit,
 ): LinkBatchIo =
     LinkBatchIo(
         opened,

@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.udp
 
+import com.ditchoom.quic.quiche.link.LinkLedger
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.edge.LinkedSocket
 import com.ditchoom.quic.quiche.core.edge.io
@@ -44,7 +45,7 @@ class LinkBatchIoTests {
         val path = SocketPeer.Connected(peer.toPathKey())
         val spec = specOf(LOOPBACK_ANY, path, SocketBuffers.Default, links.clients)
         val made = assertIs<Opened.Link>(links.engine.open(spec))
-        return LinkedSocket(made, links, path, SocketBuffers.Default, UdpBatching.Newest, links.clients).io(slab) {}
+        return LinkedSocket(made, links, path, SocketBuffers.Default, UdpBatching.Newest, links.clients).io(slab, LinkLedger()) {}
     }
 
     @Test

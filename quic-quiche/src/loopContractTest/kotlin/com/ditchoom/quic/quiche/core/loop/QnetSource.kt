@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.loop
 
+import com.ditchoom.quic.quiche.link.LinkLedger
 import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.io.loop.SocketRef
 import com.ditchoom.io.loop.pool.FixedPool
@@ -75,7 +76,7 @@ internal class QnetSource : PollSource {
                 is Opened.Refused -> throw AssertionError("qnet refused a loopback socket: ${made.refusal}")
             }
         val slab = ReceiveSlab(nativeBytes(BATCH * DATAGRAM), BATCH, DATAGRAM)
-        return LinkedSocket(opened, links, peer, SocketBuffers.Default, UdpBatching.Newest, links.clients).io(slab) {} to opened
+        return LinkedSocket(opened, links, peer, SocketBuffers.Default, UdpBatching.Newest, links.clients).io(slab, LinkLedger()) {} to opened
     }
 
     private companion object {

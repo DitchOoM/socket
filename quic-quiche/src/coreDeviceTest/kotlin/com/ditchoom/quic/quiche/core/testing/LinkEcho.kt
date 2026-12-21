@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.testing
 
+import com.ditchoom.quic.quiche.link.LinkLedger
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.loop.Poller
 import com.ditchoom.io.loop.SelectorPoller
@@ -96,7 +97,7 @@ internal class LinkEcho(
     val sink = RecordingSink()
     private val io =
         LinkedSocket(opened, links, SocketPeer.Unconnected, SocketBuffers.Default, UdpBatching.Newest, links.clients)
-            .io(ReceiveSlab(nativeBytes(limits.maxDatagrams * limits.maxDatagramSize), limits.maxDatagrams, limits.maxDatagramSize)) { }
+            .io(ReceiveSlab(nativeBytes(limits.maxDatagrams * limits.maxDatagramSize), limits.maxDatagrams, limits.maxDatagramSize), LinkLedger()) { }
     val loop =
         Loop(
             id = 3,
