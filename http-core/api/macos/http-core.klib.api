@@ -1311,6 +1311,22 @@ final value class com.ditchoom.http/Status : com.ditchoom.outcome/WireCode { // 
     }
 }
 
+final value class com.ditchoom.http/StatusParse { // com.ditchoom.http/StatusParse|null[0]
+    final val isParsed // com.ditchoom.http/StatusParse.isParsed|{}isParsed[0]
+        final fun <get-isParsed>(): kotlin/Boolean // com.ditchoom.http/StatusParse.isParsed.<get-isParsed>|<get-isParsed>(){}[0]
+
+    final fun code(): kotlin/Int // com.ditchoom.http/StatusParse.code|code(){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http/StatusParse.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.http/StatusParse.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.http/StatusParse.toString|toString(){}[0]
+    final inline fun <#A1: kotlin/Any?> fold(kotlin/Function1<com.ditchoom.http/Status, #A1>, kotlin/Function0<#A1>): #A1 // com.ditchoom.http/StatusParse.fold|fold(kotlin.Function1<com.ditchoom.http.Status,0:0>;kotlin.Function0<0:0>){0§<kotlin.Any?>}[0]
+
+    final object Companion { // com.ditchoom.http/StatusParse.Companion|null[0]
+        final val malformed // com.ditchoom.http/StatusParse.Companion.malformed|{}malformed[0]
+            final fun <get-malformed>(): com.ditchoom.http/StatusParse // com.ditchoom.http/StatusParse.Companion.malformed.<get-malformed>|<get-malformed>(){}[0]
+    }
+}
+
 sealed class com.ditchoom.http/HttpWatch { // com.ditchoom.http/HttpWatch|null[0]
     final class On : com.ditchoom.http/HttpWatch { // com.ditchoom.http/HttpWatch.On|null[0]
         final val at // com.ditchoom.http/HttpWatch.On.at|{}at[0]
@@ -1573,8 +1589,8 @@ final object com.ditchoom.http/PseudoRules { // com.ditchoom.http/PseudoRules|nu
     final fun isWebScheme(kotlin/CharSequence): kotlin/Boolean // com.ditchoom.http/PseudoRules.isWebScheme|isWebScheme(kotlin.CharSequence){}[0]
     final fun pseudoOf(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): com.ditchoom.http/Pseudo // com.ditchoom.http/PseudoRules.pseudoOf|pseudoOf(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
     final fun pseudoOf(kotlin/CharSequence): com.ditchoom.http/Pseudo // com.ditchoom.http/PseudoRules.pseudoOf|pseudoOf(kotlin.CharSequence){}[0]
-    final fun statusCode(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): kotlin/Int // com.ditchoom.http/PseudoRules.statusCode|statusCode(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
-    final fun statusCode(kotlin/CharSequence): kotlin/Int // com.ditchoom.http/PseudoRules.statusCode|statusCode(kotlin.CharSequence){}[0]
+    final fun statusCode(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): com.ditchoom.http/StatusParse // com.ditchoom.http/PseudoRules.statusCode|statusCode(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
+    final fun statusCode(kotlin/CharSequence): com.ditchoom.http/StatusParse // com.ditchoom.http/PseudoRules.statusCode|statusCode(kotlin.CharSequence){}[0]
 }
 
 final object com.ditchoom.http/Syntax { // com.ditchoom.http/Syntax|null[0]

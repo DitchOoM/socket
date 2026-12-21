@@ -697,8 +697,8 @@ public final class com/ditchoom/http/PseudoRules {
 	public final fun isWebScheme (Ljava/lang/CharSequence;)Z
 	public final fun pseudoOf (Lcom/ditchoom/buffer/ReadBuffer;II)Lcom/ditchoom/http/Pseudo;
 	public final fun pseudoOf (Ljava/lang/CharSequence;)Lcom/ditchoom/http/Pseudo;
-	public final fun statusCode (Lcom/ditchoom/buffer/ReadBuffer;II)I
-	public final fun statusCode (Ljava/lang/CharSequence;)I
+	public final fun statusCode-afR9USw (Ljava/lang/CharSequence;)I
+	public final fun statusCode-gwAPwbQ (Lcom/ditchoom/buffer/ReadBuffer;II)I
 }
 
 public final class com/ditchoom/http/PseudoSeen {
@@ -1027,6 +1027,26 @@ public final class com/ditchoom/http/StatusOutOfRange : java/lang/IllegalArgumen
 	public fun <init> (I)V
 	public final fun getCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/StatusParse {
+	public static final field Companion Lcom/ditchoom/http/StatusParse$Companion;
+	public static final synthetic fun box-impl (I)Lcom/ditchoom/http/StatusParse;
+	public static final fun code-impl (I)I
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (ILjava/lang/Object;)Z
+	public static final fun equals-impl0 (II)Z
+	public static final fun fold-impl (ILkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;)Ljava/lang/Object;
+	public fun hashCode ()I
+	public static fun hashCode-impl (I)I
+	public static final fun isParsed-impl (I)Z
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (I)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()I
+}
+
+public final class com/ditchoom/http/StatusParse$Companion {
+	public final fun getMalformed-UBnB22w ()I
 }
 
 public final class com/ditchoom/http/Syntax {
