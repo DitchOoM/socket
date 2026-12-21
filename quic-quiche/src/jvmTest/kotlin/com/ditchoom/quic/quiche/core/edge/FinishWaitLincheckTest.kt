@@ -95,6 +95,8 @@ abstract class FinishWaitModel(
             armedFor.set(null)
             return Lease.None
         }
+
+        override fun letWaitAbandon(lease: Lease): Lease = letWaitGo(lease)
     }
 
     private val host = Host()

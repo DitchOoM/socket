@@ -211,6 +211,8 @@ internal class CoreConnection(
 
     override fun letWaitGo(lease: Lease): Lease = deadlines.disarm(lease)
 
+    override fun letWaitAbandon(lease: Lease): Lease = deadlines.abandon(lease)
+
     override fun receiverLeft() = handlers.left()
 
     /** Hands [work] to the connection from a caller at [place]: run in place when the caller may enter. */
