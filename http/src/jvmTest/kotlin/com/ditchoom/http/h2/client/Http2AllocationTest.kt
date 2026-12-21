@@ -304,11 +304,20 @@ class Http2AllocationTest {
         const val WARM_UP = 400
 
         /**
-         * What a write that waits for the window allocates when the writer and the lane that resumes it share a thread (the writer's own
-         * call alone is 191 B on the tunnel pipe): the pipe's write continuation, its dispatched continuation, the wait's cancellable
-         * continuation with its node, and the resume. 240 B an op in every window (1,920 B in 8): the 216 this gate once held was the
-         * average of a measurement whose last window ended the writer, so its final write never waited again, one suspension (192 B) less
-         * in that window only; a run where the writer did not end there failed with the same code, on a loaded machine.
+         * What a write that waits for the window allocates when the writer and the lane that resumes it share a thread: exactly 240 B,
+         * seven objects, found with JFR's in-new-TLAB allocation events (2 KiB TLABs, `-Xint`, 100,000 writes, the phase shifted by an
+         * allocation of varying size so every object is sampled; the count is the same under C1 and C2):
+         *  - `TunnelPipe$lentWrite$1`, 48 B: the continuation of our suspend function that really suspends (ours, unavoidable once it waits);
+         *  - `CancellableContinuationImpl`, 48 B: `suspendCancellableCoroutine` in `Signal.await` (kotlinx);
+         *  - `DispatchedContinuation`, 48 B: `intercepted()` of that continuation on the writer's dispatcher (kotlinx);
+         *  - `ChildContinuation`, 32 B: `installParentHandle`, which hangs the wait under the writer's Job (kotlinx);
+         *  - `CompletedContinuation`, 32 B: `Signal.raise` resuming with `again`, the handler that re-raises when a resumed waiter was
+         *    cancelled (ours; dropping it would lose a raise to a cancelled waiter, so it stays);
+         *  - `CancelHandler$UserSupplied`, 16 B: kotlinx wrapping the `left` handler of `Signal.park`;
+         *  - `CancellableContinuationImpl$$Lambda`, 16 B: kotlinx's own indy lambda of the cancellable continuation.
+         * Feeding the grant alone, with no writer waiting, allocates 0 B. The 216 this gate once held was a measurement artifact: its
+         * writer ended inside the last window, so that window's final write did not wait again and read 192 B less, and "the smallest
+         * window" took it; a run where the writer ended elsewhere failed on every window with this same 240.
          */
         const val SUSPENDED_WRITE_MAX_BYTES = 240L
 
