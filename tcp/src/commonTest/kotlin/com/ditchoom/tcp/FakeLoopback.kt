@@ -7,6 +7,7 @@ import com.ditchoom.outcome.Outcome
 import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 
 /**
@@ -31,5 +32,31 @@ internal fun FakeNetwork.bindLoopback(
     host(FAKE_SERVER) {
         launch { bound = TcpListener.bindLoopback(port, config, backlog, tls, options, Reach.Through(net)) }
     }
+    return checkNotNull(bound) { "the fake bind did not finish" }
+}
+
+/** [PlatformTcpListener.Companion.allocate] on this network. */
+internal fun FakeNetwork.server(config: TcpConfig = TcpConfig.Default): PlatformTcpListener = allocateServer(config)
+
+/** [PlatformTcpListener.Companion.allocate] over [config], on this network. */
+internal fun FakeNetwork.server(config: TransportConfig): PlatformTcpListener = allocateServer(TcpConfig.server(config))
+
+/** [TcpConnection.Companion.allocate] on this network. */
+internal fun FakeNetwork.client(config: TcpConfig = TcpConfig.Default): TcpClientConnection = allocateClient(config)
+
+/** [TcpConnection.Companion.allocate] over [config], on this network. */
+internal fun FakeNetwork.client(config: TransportConfig): TcpClientConnection = allocateClient(TcpConfig.client(config))
+
+/**
+ * [PlatformTcpListener.bindLoopback] of [listener] on this network, as the machine [FAKE_SERVER]; the bind has finished when
+ * this returns.
+ */
+internal fun FakeNetwork.bindLoopback(
+    listener: PlatformTcpListener,
+    port: Int = 0,
+    backlog: Int = 0,
+): Flow<TcpConnection> {
+    var bound: Flow<TcpConnection>? = null
+    host(FAKE_SERVER) { launch { bound = listener.bindLoopback(port, backlog) } }
     return checkNotNull(bound) { "the fake bind did not finish" }
 }

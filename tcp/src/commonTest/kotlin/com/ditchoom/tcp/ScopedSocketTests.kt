@@ -1,5 +1,8 @@
 package com.ditchoom.tcp
 
+import kotlinx.coroutines.test.runTest
+import com.ditchoom.testkit.net.connectTcp
+import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.address.Dial
 import com.ditchoom.io.LinkFailures
 import com.ditchoom.io.read
@@ -32,14 +35,16 @@ import kotlin.time.Duration.Companion.seconds
 
 /** The scoped verbs on real loopback connections, plain and TLS. Every platform with sockets (Node, not the browser). */
 class ScopedSocketTests {
-    private suspend fun withPair(test: suspend CoroutineScope.(client: TcpConnection, served: TcpConnection) -> Unit) =
+    private suspend fun withPair(
+        net: FakeNetwork,
+        test: suspend CoroutineScope.(client: TcpConnection, served: TcpConnection) -> Unit) =
         coroutineScope {
-            val server = PlatformTcpListener.allocate()
+            val server = net.server()
             val accepted = CompletableDeferred<TcpConnection>()
-            val flow = server.bindLoopback()
-            val serving = launch(Dispatchers.Default) { flow.collect { accepted.complete(it) } }
-            val client = TcpConnection.allocate()
-            client.open(Dial(LOOPBACK, server.port()))
+            val flow = net.bindLoopback(server)
+            val serving = launch { flow.collect { accepted.complete(it) } }
+            val client = net.client()
+            client.open(Dial(FAKE_SERVER, server.port()))
             val served = withTimeout(10.seconds) { accepted.await() }
             try {
                 test(client, served)
@@ -62,9 +67,10 @@ class ScopedSocketTests {
 
     @Test
     fun messagesGoThereAndBackUntilThePeerFinishes() =
-        runTestNoTimeSkipping(timeout = 60.seconds) {
-            withPair { client, served ->
-                val echo = async(Dispatchers.Default) { echo(served) }
+        runTest {
+            val net = FakeNetwork(this)
+            withPair(net) { client, served ->
+                val echo = async { echo(served) }
                 for (size in listOf(1, 100, 60_000, 3)) {
                     val text = "m".repeat(size)
                     client.write(text, TextCodec).ok()
@@ -78,10 +84,11 @@ class ScopedSocketTests {
 
     @Test
     fun rawBytesAreReadUntilThePeersEnd() =
-        runTestNoTimeSkipping(timeout = 60.seconds) {
-            withPair { client, served ->
+        runTest {
+            val net = FakeNetwork(this)
+            withPair(net) { client, served ->
                 val got = StringBuilder()
-                val end = async(Dispatchers.Default) { served.readEach { got.append(readString()) } }
+                val end = async { served.readEach { got.append(readString()) } }
                 val sent = bytesOf("hello")
                 client.write(sent).ok()
                 assertEquals(0, sent.remaining(), "the position moved past what was sent")
@@ -96,9 +103,10 @@ class ScopedSocketTests {
 
     @Test
     fun aCloseEndsAWaitingRead() =
-        runTestNoTimeSkipping(timeout = 60.seconds) {
-            withPair { client, _ ->
-                val waiting = async(Dispatchers.Default) { client.readEach { } }
+        runTest {
+            val net = FakeNetwork(this)
+            withPair(net) { client, _ ->
+                val waiting = async { client.readEach { } }
                 delay(100.milliseconds)
                 client.close()
                 assertEquals<Any>(LinkFailures.weClosed, withTimeout(10.seconds) { waiting.await() })
@@ -107,8 +115,9 @@ class ScopedSocketTests {
 
     @Test
     fun theDeprecatedReadAnswersWhatAScopedOneKept() =
-        runTestNoTimeSkipping(timeout = 60.seconds) {
-            withPair { client, served ->
+        runTest {
+            val net = FakeNetwork(this)
+            withPair(net) { client, served ->
                 served.write(bytesOf("abc")).ok()
                 client.read(atLeast = 3) { readByte() }.ok()
                 served.write(bytesOf("d")).ok()
@@ -119,8 +128,9 @@ class ScopedSocketTests {
 
     @Test
     fun concurrentSendsKeepEveryMessageWholeAndEachSendersInOrder() =
-        runTestNoTimeSkipping(timeout = 60.seconds) {
-            withPair { client, served -> sendFromMany(client, served) }
+        runTest {
+            val net = FakeNetwork(this)
+            withPair(net) { client, served -> sendFromMany(client, served) }
         }
 
     @Test
@@ -150,7 +160,7 @@ class ScopedSocketTests {
         from: TcpConnection,
     ) = coroutineScope {
         val reading =
-            async(Dispatchers.Default) {
+            async {
                 val next = IntArray(SENDERS)
                 repeat(SENDERS * EACH) {
                     from
@@ -163,7 +173,7 @@ class ScopedSocketTests {
             }
         (0 until SENDERS)
             .map { sender ->
-                async(Dispatchers.Default) {
+                async {
                     repeat(EACH) { number -> to.write("$sender:$number:${"x".repeat(sizeOf(sender, number))}", TextCodec).ok() }
                 }
             }.awaitAll()
