@@ -12,7 +12,7 @@ import com.ditchoom.sansio.Fields
 @InternalHttpApi
 public sealed interface FieldVerdict {
     /** The field passed the rule. */
-    public data object Accepted : FieldVerdict
+    public object Accepted : FieldVerdict
 
     /** The field broke a rule. */
     public sealed interface Refused : FieldVerdict
@@ -50,7 +50,7 @@ public sealed interface FieldVerdict {
      * Upgrade, or a TE other than `trailers`. HTTP/2 and HTTP/3 carry none (RFC 9113 §8.2.2, RFC 9114 §4.2); HTTP/1.1 may
      * (RFC 9110 §7.6.1), so its callers never ask.
      */
-    public data object ConnectionSpecific : Refused
+    public object ConnectionSpecific : Refused
 }
 
 /** The case a version's field names are in on the wire. */

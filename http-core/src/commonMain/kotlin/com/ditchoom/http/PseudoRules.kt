@@ -45,7 +45,7 @@ public value class PseudoSeen private constructor(
 /** What [PseudoRules] found of a pseudo-header or of the set a section carried. */
 @InternalHttpApi
 public sealed interface PseudoVerdict {
-    public data object Accepted : PseudoVerdict
+    public object Accepted : PseudoVerdict
 
     /** A section that broke a rule: [pseudo] is the one it concerns. */
     public sealed interface Refused : PseudoVerdict {
