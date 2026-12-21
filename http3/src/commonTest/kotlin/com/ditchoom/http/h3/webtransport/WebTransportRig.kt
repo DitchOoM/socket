@@ -137,7 +137,7 @@ internal suspend fun TestScope.clientRig(
     val link = QuicLink(connection, config)
     val sessions = WebTransportSessions(WebTransportSessionLimit.WithoutFlowControl, link)
     val routing = WebTransportRouting.On(WebTransportEndpoint(sessions, holds, config))
-    val client = Http3Connection.bootstrap(this, link, config, -1, routing)
+    val client = Http3Connection.bootstrap(this, link, config, routing)
     return WebTransportRig(connection, peerStreams, sessions, holds, link.pool) to client
 }
 

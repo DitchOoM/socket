@@ -12,8 +12,7 @@ http3/src/commonMain/kotlin/com/ditchoom/http/h3/Http3StreamId.kt|Z:bare-excepti
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/Http3StreamReader.kt|Z:message-exception|2|burn-down: predates the rule, not a measured performance exception
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/Http3StreamReader.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/Http3StreamWriter.kt|Z:lock|2|burn-down: predates the rule, not a measured performance exception
-http3/src/commonMain/kotlin/com/ditchoom/http/h3/Http3Violation.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
-http3/src/commonMain/kotlin/com/ditchoom/http/h3/Http3Violation.kt|Z:nullable|9|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/Http3Violation.kt|Z:nullable|8|burn-down: predates the rule, not a measured performance exception
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/OurBugs.kt|N|1|(b) closeWithError is an immediate QUIC close with an error code: quiche settles an immediate close without the peer (core.close then edge.freed)
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/QpackAcknowledgments.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/QpackDecoder.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
@@ -43,10 +42,10 @@ http3/src/commonMain/kotlin/com/ditchoom/http/h3/QuicSeam.kt|Z:nullable|2|burn-d
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/RequestsInFlight.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/client/ConnectHttp3.kt|N|2|(b) Shutdown.Immediate close during a failed bootstrap: an immediate close never waits for the peer
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/client/Http3Connection.kt|N|1|(b) resetQuietly sends RESET_STREAM/STOP_SENDING and returns; it does not wait for the peer
-http3/src/commonMain/kotlin/com/ditchoom/http/h3/client/Http3Connection.kt|Z:lock|4|burn-down: predates the rule, not a measured performance exception
-http3/src/commonMain/kotlin/com/ditchoom/http/h3/client/Http3Connection.kt|Z:nullable|8|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/client/Http3Connection.kt|Z:lock|3|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/client/Http3Connection.kt|Z:nullable|5|burn-down: predates the rule, not a measured performance exception
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/client/Http3Interception.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
-http3/src/commonMain/kotlin/com/ditchoom/http/h3/client/Http3Response.kt|Z:nullable|5|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/client/Http3Response.kt|Z:nullable|4|burn-down: predates the rule, not a measured performance exception
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/client/Http3Settings.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/client/WebTransportClient.kt|N|1|(b) resetQuietly then notEstablished: a reset and a local state change, no peer wait
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/client/WebTransportClient.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
@@ -54,7 +53,7 @@ http3/src/commonMain/kotlin/com/ditchoom/http/h3/server/BindHttp3.kt|N|2|(a)/(b)
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/server/BindHttp3.kt|Z:lock|2|burn-down: predates the rule, not a measured performance exception
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/server/BindHttp3.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/server/Http3ServerConnection.kt|N|1|(b) resetQuietly cuts one request stream: a reset, no peer wait
-http3/src/commonMain/kotlin/com/ditchoom/http/h3/server/Http3ServerConnection.kt|Z:lock|4|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/server/Http3ServerConnection.kt|Z:lock|3|burn-down: predates the rule, not a measured performance exception
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/server/Http3ServerConnection.kt|Z:nullable|7|burn-down: predates the rule, not a measured performance exception
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/server/Http3ServerRequest.kt|Z:nullable|4|burn-down: predates the rule, not a measured performance exception
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/server/Http3ServerResponse.kt|Z:message-exception|5|burn-down: predates the rule, not a measured performance exception

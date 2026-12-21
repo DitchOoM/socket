@@ -256,5 +256,5 @@ the streams that still owed the peer bytes, and the datagrams that never left. A
 
 ## Next Steps
 
-- [HTTP/3](./intro) — the request/response and server-push layer beneath WebTransport
+- [HTTP/3](./intro) — the request/response layer beneath WebTransport
 - [QUIC: Connections & Streams](../quic/connection) — the stream model WebTransport streams inherit

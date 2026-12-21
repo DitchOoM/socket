@@ -142,7 +142,6 @@ abstract class Http3LoopbackHarness {
         quicOptions: QuicOptions,
         connectionOptions: TransportConfig,
         timeout: Duration,
-        maxPushId: Long = -1,
         webTransport: WebTransportUse = WebTransportUse.Off,
         block: suspend Http3Connection.() -> R,
     ): R =
@@ -152,7 +151,6 @@ abstract class Http3LoopbackHarness {
                 Origin.Https(hostname, port),
                 quicOptions,
                 connectionOptions.withConnectTimeout(timeout),
-                maxPushId = maxPushId,
                 webTransport = webTransport,
                 block = block,
             ).getOrElse { fail("HTTP/3 client to $hostname:$port not connected: $it") }
