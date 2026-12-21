@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.quic.quiche.link.LinkLedger
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.LinkProperties
@@ -280,7 +281,7 @@ class AndroidStandbyLinkTests {
         val spec = specOf(bind, path, SocketBuffers.Default, links.clients, NetworkBinding.DefaultRoute, UdpBatching.OneDatagramPerCall)
         val opened = assertIs<Opened.Link>(links.engine.open(spec))
         return LinkedSocket(opened, links, path, SocketBuffers.Default, UdpBatching.OneDatagramPerCall, links.clients)
-            .io(ReceiveSlab(native(DATAGRAM), 1, DATAGRAM)) {}
+            .io(ReceiveSlab(native(DATAGRAM), 1, DATAGRAM), LinkLedger()) {}
             .also { io -> closing += AutoCloseable { io.close() } }
     }
 
