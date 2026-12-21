@@ -1,6 +1,10 @@
+@file:OptIn(InternalIoApi::class, ExperimentalSansIoApi::class)
+
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.io.Clocks
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.loop.Confined
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.Tracing
@@ -21,17 +25,22 @@ import com.ditchoom.quic.quiche.trace.OffLoopTraceSink
 import com.ditchoom.quic.quiche.trace.QuicTraceRecorder
 import com.ditchoom.quic.quiche.trace.TraceCapture
 import com.ditchoom.quic.quiche.traceRecorderFor
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Nanos
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration
 import kotlin.time.TimeSource
@@ -232,23 +241,24 @@ internal class OnSetupLane private constructor() : SetupLaneProof() {
         suspend fun <T> run(block: suspend OnSetupLane.() -> T): T = withContext(setupLane) { lane.block() }
 
         /**
-         * Runs [block] on the setup lane and waits for it until [bound] passes or the caller is cancelled, whichever is
-         * first, without waiting for the lane to take it: a lane held by a blocking step delays neither. What [block]
+         * Runs [block] on the setup lane and waits for it until [bound] passes on [clocks], the clocks the caller's deadline
+         * reads, or the caller is cancelled, whichever is first, without waiting for the lane to take it: a lane held by a
+         * blocking step delays neither. What [block]
          * returns after its caller left is [release]d on the lane; a block that fails releases what it made itself, and
          * its failure reaches a caller still waiting.
          */
         suspend fun <T> within(
             bound: Duration,
-            marks: TimeSource,
+            clocks: Clocks,
             release: (T) -> Unit,
             block: suspend OnSetupLane.() -> T,
         ): LaneAnswer<T> {
             val hand = LaneHand(release)
-            val turn = LaneTurn(marks)
+            val turn = LaneTurn(clocks.marks)
             val task = handed.async { turn.take { hand.handOver { lane.block() } } }
             var waited = Waited.Cancelled
             try {
-                withTimeoutOrNull(bound) { task.join() }
+                joinWithin(bound, clocks, task)
                 waited = Waited.Ended
                 return when (val closed = hand.close()) {
                     is HandState.Landed -> LaneAnswer.Done(closed.value)
@@ -266,6 +276,34 @@ internal class OnSetupLane private constructor() : SetupLaneProof() {
                             is HandState.Left, is HandState.Failed -> task.cancel()
                         }
                 }
+            }
+        }
+
+        /**
+         * Returns once [task] ended or [bound] passed on [clocks], whichever is first. The bound is counted on the clock the
+         * caller's deadline reads, so a deadline on a clock of its own (a simulation's) and this wait pass together.
+         */
+        private suspend fun joinWithin(
+            bound: Duration,
+            clocks: Clocks,
+            task: Job,
+        ) {
+            if (bound.isInfinite()) return task.join()
+            coroutineScope {
+                // Started now, not dispatched later, so the wait is armed before the caller first suspends.
+                val timer =
+                    launch(start = CoroutineStart.UNDISPATCHED) {
+                        clocks.monotonic.sleepUntil(
+                            Nanos(
+                                clocks.monotonic.now().raw + bound.inWholeNanoseconds,
+                            ),
+                        )
+                    }
+                select<Unit> {
+                    task.onJoin { }
+                    timer.onJoin { }
+                }
+                timer.cancel()
             }
         }
 
