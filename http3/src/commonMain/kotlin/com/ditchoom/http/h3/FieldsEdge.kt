@@ -29,7 +29,11 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
 /** [this] as the codec's field list, the names and the UTF-8 text of the values. A value that is not UTF-8 is a field the peer could not read. */
 internal fun Fields.toQpack(): List<QpackHeaderField> {
     if (size == 0) return emptyList()
-    val out = ArrayList<QpackHeaderField>(size)
+    return ArrayList<QpackHeaderField>(size).also { addQpackTo(it) }
+}
+
+/** [toQpack] added to [out], which a head sizes for its pseudo-header fields and these, so the head's list is built once. */
+internal fun Fields.addQpackTo(out: MutableList<QpackHeaderField>) {
     for (i in 0 until size) {
         val name = name(i).text
         // The value's own view, read in place and put back where it was: a view of the field's bytes is made per call, and a Fields
@@ -46,7 +50,6 @@ internal fun Fields.toQpack(): List<QpackHeaderField> {
             }
         out.add(QpackHeaderField(name, text))
     }
-    return out
 }
 
 /**

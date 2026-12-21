@@ -81,7 +81,7 @@ import com.ditchoom.http.h3.server.Http3ServerConnection
 import com.ditchoom.http.h3.server.Http3ServerPush
 import com.ditchoom.http.h3.tell
 import com.ditchoom.http.h3.toHttp3StreamId
-import com.ditchoom.http.h3.toQpack
+import com.ditchoom.http.h3.addQpackTo
 import com.ditchoom.http.h3.typed
 import com.ditchoom.http.h3.webtransport.PeerTransport
 import com.ditchoom.http.h3.webtransport.ReliableReset
@@ -680,12 +680,12 @@ class Http3Connection private constructor(
     ): H3Stream {
         refuseIfAborted()
         val fields =
-            buildList {
-                add(QpackHeaderField(":method", method.token))
-                add(QpackHeaderField(":scheme", scheme.text))
-                add(QpackHeaderField(":authority", authority.text))
-                add(QpackHeaderField(":path", path.text))
-                addAll(headers.toQpack())
+            ArrayList<QpackHeaderField>(PSEUDO_FIELDS + headers.size).also {
+                it.add(QpackHeaderField(":method", method.token))
+                it.add(QpackHeaderField(":scheme", scheme.text))
+                it.add(QpackHeaderField(":authority", authority.text))
+                it.add(QpackHeaderField(":path", path.text))
+                headers.addQpackTo(it)
             }
         // No stream is opened for a request the peer would refuse.
         checkSendable(fields)
@@ -1624,6 +1624,9 @@ class Http3Connection private constructor(
     }
 
     companion object {
+        /** `:method`, `:scheme`, `:authority` and `:path`: the fields every request head starts with. */
+        private const val PSEUDO_FIELDS = 4
+
         /** [PushEntry.taking]: nobody has taken the pushed response yet. */
         private const val UNTAKEN = 0
 

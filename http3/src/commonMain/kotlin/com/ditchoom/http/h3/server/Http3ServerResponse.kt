@@ -18,6 +18,7 @@ import com.ditchoom.http.h3.Http3TransportException
 import com.ditchoom.http.h3.QpackHeaderField
 import com.ditchoom.http.h3.ResetWhy
 import com.ditchoom.http.h3.requestAnswered
+import com.ditchoom.http.h3.addQpackTo
 import com.ditchoom.http.h3.toQpack
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
@@ -56,9 +57,9 @@ class Http3ServerResponse internal constructor(
         check(!headersSent) { "response HEADERS already sent" }
         check(answer === Answer.Open) { "response already finished" }
         val fields =
-            buildList {
-                add(QpackHeaderField(":status", status.code.toString()))
-                addAll(headers.toQpack())
+            ArrayList<QpackHeaderField>(1 + headers.size).also {
+                it.add(QpackHeaderField(":status", status.code.toString()))
+                headers.addQpackTo(it)
             }
         val section = encodeSection(fields)
         try {

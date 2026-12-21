@@ -58,12 +58,12 @@ class Http3HeadAllocationTest {
         val bytes =
             measure {
                 val fields =
-                    buildList {
-                        add(QpackHeaderField(":method", "GET"))
-                        add(QpackHeaderField(":scheme", "https"))
-                        add(QpackHeaderField(":authority", "example.test"))
-                        add(QpackHeaderField(":path", "/item/1"))
-                        addAll(requestFields.toQpack())
+                    ArrayList<QpackHeaderField>(4 + requestFields.size).also {
+                        it.add(QpackHeaderField(":method", "GET"))
+                        it.add(QpackHeaderField(":scheme", "https"))
+                        it.add(QpackHeaderField(":authority", "example.test"))
+                        it.add(QpackHeaderField(":path", "/item/1"))
+                        requestFields.addQpackTo(it)
                     }
                 val size = QpackFieldSectionCodec.wireSize(fields, EncodeContext.Empty).min
                 val section = pool.allocate(size)
