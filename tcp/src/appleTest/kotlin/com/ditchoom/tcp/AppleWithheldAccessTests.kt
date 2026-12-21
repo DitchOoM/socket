@@ -28,4 +28,14 @@ class AppleWithheldAccessTests {
         val failure = WithheldAccess.Known(NetworkAccess.LocalNetwork).connectFailure(Dialed.Target(Dial("printer.local", 9100)))
         assertEquals(NetworkAccess.LocalNetwork, assertIs<TransportFailure.Connect.AccessDenied>(failure.failure).access)
     }
+
+    @Test
+    fun everyReasonNetworkFrameworkDeclaresIsAnsweredAndNoneIsInterfaceRestricted() {
+        val answers = (0..4).map { withheldAccess(it) }
+        assertEquals(
+            listOf(NetworkAccess.CellularData, NetworkAccess.WifiData, NetworkAccess.LocalNetwork),
+            answers.filterIsInstance<WithheldAccess.Known>().map { it.access },
+        )
+        assertEquals(2, answers.count { it === WithheldAccess.None })
+    }
 }

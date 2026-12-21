@@ -128,6 +128,12 @@ Each platform maps its native errors to the same sealed hierarchy:
 | **Node.js** | `ECONNREFUSED` | `ECONNRESET` | `EPIPE` | `ETIMEDOUT` | `getaddrinfo` | `ERR_TLS` |
 | **Apple** | POSIX "refused" | POSIX "reset" | POSIX "broken pipe" | POSIX "timed out" | DNS error type | TLS error type |
 
+On Apple, a connect that Network.framework holds in `waiting` or fails is first checked against the path's own unsatisfied reason
+(`nw_path_get_unsatisfied_reason`). If the user turned off cellular, Wi-Fi or local-network access for the app, the connect ends at
+once with `Connect.AccessDenied` naming `NetworkAccess.CellularData`, `WifiData` or `LocalNetwork`, not at its deadline. Any other
+reason (none given, an inactive VPN) falls through to the POSIX mapping, where a connect's `EHOSTUNREACH` is `HostUnreachable`.
+Network.framework gives no evidence of a restricted (expensive or constrained) interface, so Apple TCP does not report `InterfaceRestricted`.
+
 ## JVM Interop
 
 On JVM and Android, `SocketException` extends `java.io.IOException` (via `PlatformIOException`), so existing `catch (e: IOException)` blocks will catch socket errors — matching standard Java convention.
