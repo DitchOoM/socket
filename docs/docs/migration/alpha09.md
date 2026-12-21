@@ -93,7 +93,7 @@ A long-lived server, bound on an owner you keep:
 
 ```kotlin
 suspend fun ConnectionScope.run(): Outcome<Unit> {
-    val server = bindTcp(BindTo.anyAddress(Port(8080)), backlog = Backlog.AtMost(128))
+    val server = bindTcp(BindTo.anyAddress(Port(8080)), backlog = Backlog.OsDefault)
         .orReturn { return Outcome.failed(it) }
     println("listening on ${server.port}")
     server.serve { readEach { write(this) } }   // returns once the server stopped accepting and every handler returned
@@ -257,7 +257,7 @@ depend on nothing.
 | `SocketAddress(ip, port)` | one resolved endpoint |
 | `Dial` | where a connect goes: `Dial.HostPort(host, port)`, or `Dial.Endpoints(first, more, identity)` |
 | `BindTo` | where a bind listens: an address (`anyAddress`, `loopback`, `at`) and a `LocalPort` |
-| `Backlog` | `Backlog.OsDefault` or `Backlog.AtMost(n)` |
+| `Backlog` | `Backlog.OsDefault` or `Backlog.AtMost.of(n)` |
 | `Origin`, `Url` | in `http-core` (`com.ditchoom.http`): scheme, host and port, and a request target. `Origin.Https` and `Url.Https` for HTTP/3 and WebTransport |
 
 ### Writing one in code, and parsing one from text
@@ -619,7 +619,7 @@ imports it adds are not sorted.
 | `TcpConnection.connect(<host>, <port>, <config>)` | `connectTcp(Dial(<host>, <port>), <config>)` |
 | `TcpListener.bind(<port>, <config>)` | `bindTcp(BindTo.anyAddress(Port(<port>)), <config>)` |
 | `TcpListener.bind(0)` | `bindTcp(BindTo.Ephemeral)` |
-| `TcpListener.bind(<port>, backlog = <n>)` | `bindTcp(BindTo.anyAddress(Port(<port>)), backlog = Backlog.AtMost(<n>))` |
+| `TcpListener.bind(<port>, backlog = <n>)` | `bindTcp(BindTo.anyAddress(Port(<port>)), backlog = Backlog.AtMost.of(<n>))` |
 | `connectTcp("127.0.0.1", <port>)` | `connectTcp(Dial.loopback(<port>))` |
 | `<config>.withTls(<tls>)` | pass `tls = <tls>` to the connect |
 | `<config>.withServerTls(<tls>)` | pass `tls = <tls>` to the bind |

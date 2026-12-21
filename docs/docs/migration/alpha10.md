@@ -313,7 +313,7 @@ An option value with a rule (a positive duration, a count of one or more, a rang
 | `FirstBytes.range(a, b)` | `FirstBytes.of(a, b)`: `Made.Ok(bytes)`, `Made.FirstOutOfRange(given)` or `Made.LastOutOfRange(given)`; a constant range is `FirstBytes.matching { it in a..b }` |
 | `ShareLimits.Default.withInboxSlots(n)` (and the other two) | `ShareLimits.of(inbox, outbox, slotBytes)`, and the `with` functions, answer `Made.Ok(limits)`, `Made.NoInboxSlots`, `Made.NoOutboxSlots` or `Made.SlotBytesOutOfRange` |
 
-```kotlin given="base: QuicOptions, timeout: Duration"
+```kotlin given="base: QuicOptions, timeout: kotlin.time.Duration"
 val options =
     when (val made = IdleTimeout.After.of(timeout)) {
         is IdleTimeout.After.Made.Ok -> base.withIdleTimeout(made.timeout)
