@@ -28,7 +28,7 @@ import kotlin.time.Duration.Companion.seconds
  * What one read of a stream costs the caller's thread, exactly, by the thread's own allocation counter: the read's suspend
  * frame, the dispatcher's wrapper of the caller's continuation, the parked read, and the job's watch (a node and its handler).
  * Every read parks on the connection's loop for its bytes, so a read that finds them held and one that waits for them make
- * the same objects; both are gated on their own, on the public stream's seam read and on the core's own read, so a frame
+ * the same objects; each is gated on its own, on the seam read, the public stream's scoped read and the core's own read, so a frame
  * that grows for one of the two shows. A gate is the measured number, never raised.
  *
  * Named `*AllocationTests`: `coreAllocationTest` runs it with `-Xbatch`, and a round during which code was compiled is not counted.
@@ -148,9 +148,10 @@ class ReadFrameAllocationTests {
         const val ROUNDS = 20
         const val SETTLE_MILLIS = 2L
 
-        // Set from the first measurement; see the perf log.
-        val SEAM_MAX = Cost(Long.MAX_VALUE, Long.MAX_VALUE)
-        val PUBLIC_MAX = Cost(Long.MAX_VALUE, Long.MAX_VALUE)
-        val CORE_MAX = Cost(Long.MAX_VALUE, Long.MAX_VALUE)
+        // The measured numbers, C2 (`-Xbatch`), smallest of the settled rounds; the seam's frame spills only what it needs after the park.
+        // A window holds the read and what it resumes through (held) or the read up to its park less an empty coroutine's start (waiting).
+        val SEAM_MAX = Cost(held = 256, waiting = 232)
+        val PUBLIC_MAX = Cost(held = 264, waiting = 240)
+        val CORE_MAX = Cost(held = 360, waiting = 304)
     }
 }

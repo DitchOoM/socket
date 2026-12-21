@@ -329,8 +329,8 @@ class WebTransportStreamAllocationTest {
         const val SENT_EXTRA_MAX_BYTES = 0L
         const val RECEIVED_EXTRA_MAX_BYTES = 0L
 
-        // What a read of held bytes adds to the core's own, C2 and C1 alike (224 B against 208 B): the stream's lease and the read's
-        // answer. Its own suspend frame (56 to 72 B) is inlined into `read`, as the frame receive's is.
-        const val READ_EXTRA_MAX_BYTES = 16L
+        // What a read of held bytes adds to the core's own: nothing. The stream's frame is inlined into `read`, and the core seam's own frame
+        // (`CoreReadSeam.inboxRead`) spills what it needs after the park, as the core's read does.
+        const val READ_EXTRA_MAX_BYTES = 0L
     }
 }
