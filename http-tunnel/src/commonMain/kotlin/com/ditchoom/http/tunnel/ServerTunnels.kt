@@ -74,6 +74,8 @@ public suspend fun Http2ServerExchange.serveTunnel(
             when (why) {
                 TunnelNotAccepted.NotATunnelRequest -> reset(H2StreamCode(H2Code.ProtocolError))
                 is TunnelNotAccepted.AlreadyAnswered -> Responded.AlreadyAnswered(why.first)
+                // acceptTunnel answers no other failure.
+                else -> reset(H2StreamCode(H2Code.InternalError))
             }
         },
     )
