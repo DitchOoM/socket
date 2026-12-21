@@ -64,7 +64,7 @@ class LatenessAllocationTest {
         val nodes = Array((ROUNDS + WARM_UP) * FIRES) { port.node(Nanos(1L)) { fired[0]++ } }
         var next = 0
         val bytes = LongArray(ROUNDS)
-        val me = Thread.currentThread().threadId()
+        val me = Thread.currentThread().id
         var clock = 1_000L
 
         fun round() {

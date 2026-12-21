@@ -32,7 +32,8 @@ import kotlin.time.Duration.Companion.seconds
  * The handshake between a read of a session's stream and the session's end, model checked.
  *
  * What is REAL here: the session core (`settle`, `sessionGone`), `LiveStream` (`readBegan`, `readEnded`, `sessionEnded`,
- * `stopUnread`), `WebTransportReceiveStream.readNext`, and `WebTransportSessionStreams.sweep`: the HTTP/3 side runs as shipped.
+ * `stopUnread`), the public inline `WebTransportReceiveStream.read` (called as an app calls it, so the steps that run are the ones
+ * it inlines), and `WebTransportSessionStreams.sweep`: the HTTP/3 side runs as shipped.
  *
  * What is a MODEL: the QUIC stream under it, [EndReadStream]. quic-quiche's `StreamTable`, `StreamEntry` and `ReadInbox` are
  * `@Confined` to one loop thread and cannot be driven from several threads, so the stream is a small model that takes the real
@@ -271,7 +272,7 @@ internal class EndReadRun(
     fun read() {
         if (!outstanding.compareAndSet(null, "out")) return
         started.incrementAndGet()
-        val body: suspend () -> Any = if (swapped) ({ swappedReadNext() }) else ({ receive.readNext(quic.readPolicy) })
+        val body: suspend () -> Any = if (swapped) ({ swappedRead() }) else ({ receive.read(quic.readPolicy) { 1 } })
         body.startCoroutine(
             Continuation(EmptyCoroutineContext) { result ->
                 answers += classify(result.getOrNull(), result.exceptionOrNull())
@@ -280,24 +281,34 @@ internal class EndReadRun(
         )
     }
 
-    // The control: `readNext` with its first two steps swapped, the session's state read before the read says it has begun.
-    private suspend fun swappedReadNext(): Any {
-        val ended = live.session.state() as? SessionState.Ended
+    // The control: the inline `read`'s steps (WebTransportStreams.kt) with its first two swapped, the session's state read before the
+    // read says it has begun. Every step after that is the shipped function the inline `read` calls.
+    private suspend fun swappedRead(): WebTransportRead<Int> {
+        val ended = live.session.state()
         live.readBegan()
-        try {
-            val got =
-                try {
-                    quic.readNext(if (ended == null) quic.readPolicy else WebTransportReceiveStream.NOW)
-                } catch (closed: QuicStreamClosedException) {
-                    return WebTransportRead.End.SessionEnded(live.session.endOr { throw closed })
-                }
-            if (got is ReadBuffer) return got
+        val got =
+            try {
+                quic.readNext(if (ended is SessionState.Ended) WebTransportReceiveStream.NOW else quic.readPolicy)
+            } catch (stopped: QuicStreamClosedException) {
+                live.left(LiveStream.RECEIVE)
+                return WebTransportRead.noData(receive.closed(stopped))
+            } finally {
+                live.readEnded()
+            }
+        if (got !is ReadBuffer) {
             val none = got as ScopedRead.NoData
-            if (ended != null && none === ScopedRead.DeadlinePassed) return receive.goneWithNothingHeld(ended)
-            return receive.noData(none)
-        } finally {
-            live.readEnded()
+            return WebTransportRead.noData(
+                if (ended is SessionState.Ended &&
+                    none === ScopedRead.DeadlinePassed
+                ) {
+                    receive.goneWithNothingHeld(ended)
+                } else {
+                    receive.noData(none)
+                },
+            )
         }
+        receive.readDone(got)
+        return WebTransportRead.data(1)
     }
 
     private fun classify(
@@ -306,9 +317,17 @@ internal class EndReadRun(
     ): String =
         when {
             thrown != null -> "threw ${thrown::class.simpleName}"
-            value is ReadBuffer -> "bytes"
-            value == WebTransportRead.End.PeerFinished -> "fin"
-            value is WebTransportRead.End.SessionEnded -> "session"
+            value is WebTransportRead<*> ->
+                value.fold(
+                    { "bytes" },
+                    {
+                        when (it) {
+                            WebTransportRead.End.PeerFinished -> "fin"
+                            is WebTransportRead.End.SessionEnded -> "session"
+                            else -> "other $it"
+                        }
+                    },
+                )
             else -> "other $value"
         }
 

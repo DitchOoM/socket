@@ -136,12 +136,12 @@ class TcpSuspendHandlerAllocationTest {
         val id = AtomicLong(-1L)
 
         fun mark() {
-            id.set(Thread.currentThread().threadId())
+            id.set(Thread.currentThread().id)
         }
 
         /** For a handler that suspends: only the start of the first one is on the loop's thread for sure. */
         fun markOnce() {
-            id.compareAndSet(-1L, Thread.currentThread().threadId())
+            id.compareAndSet(-1L, Thread.currentThread().id)
         }
     }
 

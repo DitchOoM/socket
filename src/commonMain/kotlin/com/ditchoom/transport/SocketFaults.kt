@@ -17,7 +17,18 @@ enum class SocketOperation(
     Accept("accept"),
     Read("read"),
     Write("write"),
+    Listen("listen"),
+    Shutdown("shutdown"),
+    Open("open"),
 }
+
+/** The state a failure of [this] call leaves: the open phases never opened, an accept leaves the listener usable, the rest ended the link. */
+internal fun SocketOperation.stateAtFailure(): FailureFacts.State =
+    when (this) {
+        SocketOperation.Connect, SocketOperation.Listen, SocketOperation.Open -> TransportStates.neverOpened
+        SocketOperation.Accept -> TransportStates.usableNotSent
+        SocketOperation.Read, SocketOperation.Write, SocketOperation.Shutdown -> TransportStates.endedSentNoAck
+    }
 
 /**
  * Why a connection closed locally or by the platform: the leaves of [TransportFailure.Closed] that name no peer behavior. The message is
@@ -108,15 +119,37 @@ sealed interface ClosedFault : TransportFailure.Closed {
 
 /** Why a socket I/O call failed with no more specific area: the leaves of [TransportFailure.Io]. The message is derived on demand. */
 sealed interface IoFault : TransportFailure.Io {
-    /** The platform failed and said [detail]. */
+    /**
+     * The platform failed [site] with [code], a code this library has no row for. The code is kept raw so a field report can name it and a later
+     * release can map it; [platform] is the platform's own words, diagnostic only. The cause is not known and the call is not retried as it is.
+     * Every unmapped code is counted by the observer.
+     */
     @Value
-    class Platform(
-        val detail: PlatformDetail,
+    class Unmapped(
+        val site: SocketOperation,
+        val code: PlatformCode,
+        val platform: PlatformDetail = PlatformDetail.None,
     ) : IoFault {
-        override val description: String get() = detail.textOr("I/O error")
-        override val state: FailureFacts.State get() = TransportStates.endedSentNoAck
-        override val cause: Cause get() = Cause.Local
-        override val retry: Retry get() = Retry.Transient
+        override val description: String get() = "Unmapped platform failure during ${site.phrase}: $code" + platform.suffix()
+        override val state: FailureFacts.State get() = site.stateAtFailure()
+        override val cause: Cause get() = Cause.Unknown
+        override val retry: Retry get() = Retry.NotAsIs
+    }
+
+    /**
+     * The platform refused [operation] with [code] because of how this library called it (a call before the connect finished, a call
+     * on a socket in the wrong state, a bad argument to our own call): a defect of the library, not of the network or the caller.
+     */
+    @Value
+    class CallRejected(
+        val operation: SocketOperation,
+        val code: PlatformCode,
+        val platform: PlatformDetail = PlatformDetail.None,
+    ) : IoFault {
+        override val description: String get() = "The platform rejected the ${operation.phrase} call: $code" + platform.suffix()
+        override val state: FailureFacts.State get() = operation.stateAtFailure()
+        override val cause: Cause get() = Cause.Defect
+        override val retry: Retry get() = Retry.NotAsIs
     }
 
     /** A connect was cancelled before it finished. */

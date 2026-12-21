@@ -67,7 +67,7 @@ class SeatAllocationTest {
         client.configureBlocking(false)
         val seat = TcpSeat(client, loop) { error("no reads here") }
         val write = Reused(64)
-        val id = Thread.currentThread().threadId()
+        val id = Thread.currentThread().id
         val perRound =
             run {
                 repeat(WARM_UP) { round(seat, write) }
@@ -118,7 +118,7 @@ class SeatAllocationTest {
             if (ready.counted) UnsentLimit.Counted(UnsentRule(), ready.socket) else UnsentLimit.KernelKept(UnsentRule(), ready.socket)
         val seat = TcpSeat(client, loop, limit) { error("no reads here") }
         val write = Reused(64)
-        val id = Thread.currentThread().threadId()
+        val id = Thread.currentThread().id
         val perRound =
             run {
                 repeat(WARM_UP) { round(seat, write) }
@@ -157,7 +157,7 @@ class SeatAllocationTest {
         val header = BufferFactory.Default.allocate(64.bytes)
         val body = BufferFactory.Default.allocate(1024.bytes)
         val group = listOf<com.ditchoom.buffer.ReadBuffer>(header, body)
-        val id = Thread.currentThread().threadId()
+        val id = Thread.currentThread().id
 
         fun groupRound() {
             repeat(WRITES_PER_ROUND) {
@@ -230,7 +230,7 @@ class SeatAllocationTest {
                     // closed by the test
                 }
             }
-        val id = Thread.currentThread().threadId()
+        val id = Thread.currentThread().id
         val h = (header.unwrapFully() as com.ditchoom.buffer.BaseJvmBuffer).byteBuffer
         val b = (body.unwrapFully() as com.ditchoom.buffer.BaseJvmBuffer).byteBuffer
         val both = arrayOf(h, b)
@@ -269,7 +269,7 @@ class SeatAllocationTest {
             .getAllStackTraces()
             .keys
             .single { it.name == loop.name }
-            .threadId()
+            .id
 
     /**
      * A read that waits for the loop costs the loop nothing beyond the JDK's selector: the select, the read into a chunk,
@@ -315,7 +315,7 @@ class SeatAllocationTest {
         val one = ByteBuffer.allocateDirect(1)
         val loopBytes = LongArray(ROUNDS)
         val callerBytes = LongArray(ROUNDS)
-        val caller = Thread.currentThread().threadId()
+        val caller = Thread.currentThread().id
         try {
             runBlocking {
                 suspend fun round() {
@@ -381,7 +381,7 @@ class SeatAllocationTest {
         val one = ByteBuffer.allocateDirect(1)
         val into = ByteBuffer.allocateDirect(CHUNK)
         val ignored = Consumer<SelectionKey> {}
-        val id = Thread.currentThread().threadId()
+        val id = Thread.currentThread().id
 
         fun waits(count: Int) =
             repeat(count) {
@@ -509,7 +509,7 @@ class SeatAllocationTest {
         val selector = Selector.open()
         val key = client.register(selector, SelectionKey.OP_READ)
         val ignored = Consumer<SelectionKey> {}
-        val id = Thread.currentThread().threadId()
+        val id = Thread.currentThread().id
 
         fun readies(count: Int) =
             repeat(count) {

@@ -21,7 +21,9 @@ import com.ditchoom.testkit.FakeTcpConnection
 import com.ditchoom.transport.AcceptFailed
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoFault
+import com.ditchoom.transport.PlatformCode
 import com.ditchoom.transport.PlatformDetail
+import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
@@ -70,7 +72,9 @@ class AcceptedConnectionFailureTests {
             val refused =
                 config.preparingAccepted<String>(remotePort = 4242, serverPort = { 7000 }) {
                     closed++
-                    throw TransportException(IoFault.Platform(PlatformDetail.Text("Invalid argument")))
+                    throw TransportException(
+                        IoFault.Unmapped(SocketOperation.Read, PlatformCode.Errno(5), PlatformDetail.Text("Invalid argument")),
+                    )
                 }
             assertNull(refused)
             assertEquals(1, closed, "what failed was given the one chance to close what it held")

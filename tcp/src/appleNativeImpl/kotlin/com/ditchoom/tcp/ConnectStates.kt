@@ -1,7 +1,9 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.transport.IoFault
+import com.ditchoom.transport.PlatformCode
 import com.ditchoom.transport.PlatformDetail
+import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TransportException
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -100,7 +102,11 @@ internal class ConnectStates(
                             ) {
                                 IoFault.ConnectCancelled
                             } else {
-                                IoFault.Platform(PlatformDetail.Text(errorDesc))
+                                IoFault.Unmapped(
+                                    SocketOperation.Connect,
+                                    PlatformCode.Nw(errorDomain, errorCode),
+                                    PlatformDetail.Text(errorDesc),
+                                )
                             },
                         ),
                     )

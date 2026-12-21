@@ -49,7 +49,7 @@ class ReadScopeAllocationTest {
             val scope = Filled()
             var sum = 0L
             repeat(WARM_UP) { scope.read(FilePosition.Start, MESSAGE.bytes) { sum += remaining + readByte() } }
-            val id = Thread.currentThread().threadId()
+            val id = Thread.currentThread().id
             val rounds =
                 List(ROUNDS) {
                     val before = threads.getThreadAllocatedBytes(id)

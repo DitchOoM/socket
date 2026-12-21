@@ -63,29 +63,34 @@ internal object Http3MessageRules {
     private val REQUEST_MANDATORY = listOf(":method", ":scheme", ":path")
     private val CONNECT_MANDATORY = listOf(":method", ":authority")
 
-    /** A request's, or a PUSH_PROMISE's, field section: the request pseudo-headers, then lower-case regular fields. */
-    fun request(fields: List<QpackHeaderField>): BodyBound {
-        var method: String? = null
-        val scanned = scan(fields, REQUEST_PSEUDO) { if (it.name == ":method") method = it.value }
-        val connect = method == "CONNECT" && fields.none { it.name == ":protocol" }
-        // §4.3.1: exactly one :method, :scheme and :path, except a CONNECT, which names its target in :authority alone.
-        // (Duplicates are refused by the scan; here only the absent ones.)
-        for (mandatory in if (connect) CONNECT_MANDATORY else REQUEST_MANDATORY) {
-            if (fields.none { it.name == mandatory }) throw Http3StreamException(Http3Fault.MissingPseudoHeader(mandatory))
-        }
-        if (connect) {
-            // A CONNECT that is not Extended CONNECT names its target alone (§4.4).
-            for (field in fields) {
-                if (field.name == ":scheme" ||
-                    field.name == ":path"
-                ) {
-                    throw Http3StreamException(Http3Fault.UnexpectedPseudoHeader(field.name))
+    /**
+     * A request's, or a PUSH_PROMISE's, field section: the request pseudo-headers, then lower-case regular fields. A section it
+     * refuses is released.
+     */
+    fun request(section: ReceivedSection): BodyBound =
+        section.releasingOnFailure {
+            val pseudo = section.pseudo
+            val scanned = scan(section, REQUEST_PSEUDO)
+            val method = section.pseudoValue(":method", { it }, { "" })
+            val connect = method == "CONNECT" && pseudo.none { it.name == ":protocol" }
+            // §4.3.1: exactly one :method, :scheme and :path, except a CONNECT, which names its target in :authority alone.
+            // (Duplicates are refused by the scan; here only the absent ones.)
+            for (mandatory in if (connect) CONNECT_MANDATORY else REQUEST_MANDATORY) {
+                if (pseudo.none { it.name == mandatory }) throw Http3StreamException(Http3Fault.MissingPseudoHeader(mandatory))
+            }
+            if (connect) {
+                // A CONNECT that is not Extended CONNECT names its target alone (§4.4).
+                for (field in pseudo) {
+                    if (field.name == ":scheme" ||
+                        field.name == ":path"
+                    ) {
+                        throw Http3StreamException(Http3Fault.UnexpectedPseudoHeader(field.name))
+                    }
                 }
             }
+            checkPath(pseudo)
+            if (connect) BodyBound.Unbounded else scanned.bound()
         }
-        checkPath(fields)
-        return if (connect) BodyBound.Unbounded else scanned.bound()
-    }
 
     /**
      * What a section may not carry to be sent (§4.2, §10.3): a field name that is not a lower-case token, or a value
@@ -225,52 +230,6 @@ internal object Http3MessageRules {
         }
     }
 
-    /** The octets at `[from, to)` are well-formed UTF-8 (RFC 3629): no overlong form, no surrogate, nothing past U+10FFFF. */
-    private fun isWellFormedUtf8(
-        octets: ReadBuffer,
-        from: Int,
-        to: Int,
-    ): Boolean {
-        var i = from
-        while (i < to) {
-            val b = octets[i].toInt() and 0xFF
-            val extra: Int
-            var min: Int
-            var code: Int
-            when {
-                b < 0x80 -> {
-                    i++
-                    continue
-                }
-                b in 0xC2..0xDF -> {
-                    extra = 1
-                    min = 0x80
-                    code = b and 0x1F
-                }
-                b in 0xE0..0xEF -> {
-                    extra = 2
-                    min = 0x800
-                    code = b and 0x0F
-                }
-                b in 0xF0..0xF4 -> {
-                    extra = 3
-                    min = 0x10000
-                    code = b and 0x07
-                }
-                else -> return false
-            }
-            if (i + extra >= to) return false
-            for (k in 1..extra) {
-                val c = octets[i + k].toInt() and 0xFF
-                if (c and 0xC0 != 0x80) return false
-                code = (code shl 6) or (c and 0x3F)
-            }
-            if (code < min || code > 0x10FFFF || code in 0xD800..0xDFFF) return false
-            i += extra + 1
-        }
-        return true
-    }
-
     /** RFC 9110 §5.6.2 `tchar`, lower case only (upper case is refused before this is asked). */
     private fun isTokenChar(c: Char): Boolean =
         c in 'a'..'z' ||
@@ -282,10 +241,10 @@ internal object Http3MessageRules {
 
     /** A response's field section (a final one, [status] its `:status`) answering a request made with [requestMethod]. */
     fun response(
-        fields: List<QpackHeaderField>,
+        section: ReceivedSection,
         status: Int,
         requestMethod: String,
-    ): BodyBound = responseBound(scan(fields, RESPONSE_PSEUDO) {}, status, requestMethod)
+    ): BodyBound = section.releasingOnFailure { responseBound(scan(section, RESPONSE_PSEUDO), status, requestMethod) }
 
     private fun responseBound(
         length: Length,
@@ -307,17 +266,18 @@ internal object Http3MessageRules {
      * of [promisedMethod] only when its content is read, since its push stream may arrive before the promise that names it.
      */
     fun pushedResponse(
-        fields: List<QpackHeaderField>,
+        section: ReceivedSection,
         status: Int,
         promisedMethod: () -> String,
-    ): BodyBound {
-        val length = scan(fields, RESPONSE_PSEUDO) {}
-        return BodyBound.Late { responseBound(length, status, promisedMethod()) }
-    }
+    ): BodyBound =
+        section.releasingOnFailure {
+            val length = scan(section, RESPONSE_PSEUDO)
+            BodyBound.Late { responseBound(length, status, promisedMethod()) }
+        }
 
-    /** A trailer section: regular fields only, so no pseudo-header at all (§4.3). */
-    fun trailers(fields: List<QpackHeaderField>) {
-        scan(fields, emptyList()) {}
+    /** A trailer section: regular fields only, so no pseudo-header at all (§4.3). A section it refuses is released. */
+    fun trailers(section: ReceivedSection) {
+        section.releasingOnFailure { scan(section, emptyList()) }
     }
 
     private val RESPONSE_PSEUDO = listOf(":status")
@@ -330,70 +290,119 @@ internal object Http3MessageRules {
         fun bound(): BodyBound = if (present) BodyBound.Exactly(declared) else BodyBound.Unbounded
     }
 
-    private inline fun scan(
-        fields: List<QpackHeaderField>,
+    /** One pass over [section]: every field's name and value held to the rules, and the `content-length` it declares. */
+    private fun scan(
+        section: ReceivedSection,
         allowedPseudo: List<String>,
-        onPseudo: (QpackHeaderField) -> Unit,
     ): Length {
-        var regular = false
+        var seen = 0 // bit i: the i-th allowed pseudo-header (in iteration order) has appeared
+        val pseudo = section.pseudo
+        for (i in pseudo.indices) {
+            val name = pseudo[i].name
+            checkField(name, pseudo[i].value)
+            if (name !in allowedPseudo) throw Http3StreamException(Http3Fault.UnexpectedPseudoHeader(name))
+            if (section.order.isLate(i)) throw Http3StreamException(Http3Fault.PseudoHeaderAfterRegularField(name))
+            val bit = 1 shl allowedPseudo.indexOf(name)
+            if (seen and bit != 0) throw Http3StreamException(Http3Fault.DuplicatePseudoHeader(name))
+            seen = seen or bit
+        }
         var declared = 0L
         var present = false
-        var seen = 0 // bit i: the i-th allowed pseudo-header (in iteration order) has appeared
-        for (field in fields) {
-            val name = field.name
-            checkField(name, field.value)
-            if (name.startsWith(':')) {
-                if (name !in allowedPseudo) throw Http3StreamException(Http3Fault.UnexpectedPseudoHeader(name))
-                if (regular) throw Http3StreamException(Http3Fault.PseudoHeaderAfterRegularField(name))
-                val bit = 1 shl allowedPseudo.indexOf(name)
-                if (seen and bit != 0) throw Http3StreamException(Http3Fault.DuplicatePseudoHeader(name))
-                seen = seen or bit
-                onPseudo(field)
-                continue
-            }
-            regular = true
-            when (name) {
-                "connection", "keep-alive", "proxy-connection", "transfer-encoding", "upgrade" ->
-                    throw Http3StreamException(Http3Fault.ConnectionSpecificField(name))
-                "te" -> if (field.value.trim() != "trailers") throw Http3StreamException(Http3Fault.ConnectionSpecificField(name))
-                "content-length" -> {
-                    val value = contentLength(field.value)
-                    if (present && value != declared) throw Http3StreamException(Http3Fault.InvalidContentLength(field.value))
-                    declared = value
-                    present = true
+        val fields = section.fields
+        for (i in 0 until fields.size) {
+            val name = fields.name(i).text
+            checkName(name)
+            fields.valueOctets(i) { octets, from, to ->
+                checkValue(name, octets, from, to)
+                when (name) {
+                    "connection", "keep-alive", "proxy-connection", "transfer-encoding", "upgrade" ->
+                        throw Http3StreamException(Http3Fault.ConnectionSpecificField(name))
+                    "te" ->
+                        if (!octetsAre(
+                                octets,
+                                from,
+                                to,
+                                "trailers",
+                            )
+                        ) {
+                            throw Http3StreamException(Http3Fault.ConnectionSpecificField(name))
+                        }
+                    "content-length" -> {
+                        val value = contentLength(octets, from, to)
+                        if (present &&
+                            value != declared
+                        ) {
+                            throw Http3StreamException(Http3Fault.InvalidContentLength(textOf(octets, from, to)))
+                        }
+                        declared = value
+                        present = true
+                    }
                 }
             }
         }
         return Length(declared, present)
     }
 
-    /** One `content-length` value: digits, or a list of digits that all agree (RFC 9110 §8.6). */
-    private fun contentLength(raw: String): Long {
+    private fun textOf(
+        octets: ReadBuffer,
+        from: Int,
+        to: Int,
+    ): String {
+        val text = StringBuilder(to - from)
+        for (i in from until to) text.append((octets[i].toInt() and 0xFF).toChar())
+        return text.toString()
+    }
+
+    /** One `content-length` value held as octets: digits, or a list of digits that all agree (RFC 9110 §8.6). */
+    private fun contentLength(
+        octets: ReadBuffer,
+        from: Int,
+        to: Int,
+    ): Long {
         var value = -1L
-        var start = 0
-        while (start <= raw.length) {
-            var end = raw.indexOf(',', start)
-            if (end < 0) end = raw.length
-            val one = digits(raw.substring(start, end).trim(), raw)
-            if (value >= 0 && one != value) throw Http3StreamException(Http3Fault.InvalidContentLength(raw))
+        var start = from
+        while (start <= to) {
+            var end = start
+            while (end < to && octets[end].toInt() != ','.code) end++
+            val one = digits(octets, start, end, from, to)
+            if (value >= 0 && one != value) throw Http3StreamException(Http3Fault.InvalidContentLength(textOf(octets, from, to)))
             value = one
             start = end + 1
         }
         return value
     }
 
+    /** The digits of one list member `[from, to)`, spaces and tabs around them trimmed; [whole] is the field value, for the refusal. */
     private fun digits(
-        text: String,
-        raw: String,
+        octets: ReadBuffer,
+        from: Int,
+        to: Int,
+        wholeFrom: Int,
+        wholeTo: Int,
     ): Long {
-        if (text.isEmpty() || text.length > 18) throw Http3StreamException(Http3Fault.InvalidContentLength(raw))
+        var start = from
+        var end = to
+        while (start < end && isBlank(octets[start])) start++
+        while (end > start && isBlank(octets[end - 1])) end--
+        if (end == start ||
+            end - start > 18
+        ) {
+            throw Http3StreamException(Http3Fault.InvalidContentLength(textOf(octets, wholeFrom, wholeTo)))
+        }
         var n = 0L
-        for (c in text) {
-            if (c !in '0'..'9') throw Http3StreamException(Http3Fault.InvalidContentLength(raw))
-            n = n * 10 + (c - '0')
+        for (i in start until end) {
+            val c = octets[i].toInt()
+            if (c < '0'.code ||
+                c > '9'.code
+            ) {
+                throw Http3StreamException(Http3Fault.InvalidContentLength(textOf(octets, wholeFrom, wholeTo)))
+            }
+            n = n * 10 + (c - '0'.code)
         }
         return n
     }
+
+    private fun isBlank(octet: Byte): Boolean = octet.toInt() == ' '.code || octet.toInt() == '\t'.code
 }
 
 /**

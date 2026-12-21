@@ -2,33 +2,49 @@ package com.ditchoom.tcp
 
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
 import com.ditchoom.outcome.FailureFacts
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.tcp.linux.*
 import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.NetworkAccess
+import com.ditchoom.transport.PlatformCode
+import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import kotlinx.cinterop.ExperimentalForeignApi
 import platform.posix.EACCES
+import platform.posix.EADDRINUSE
+import platform.posix.EADDRNOTAVAIL
+import platform.posix.EAFNOSUPPORT
 import platform.posix.EAGAIN
+import platform.posix.EALREADY
 import platform.posix.EBADF
 import platform.posix.ECANCELED
 import platform.posix.ECONNABORTED
 import platform.posix.ECONNREFUSED
 import platform.posix.ECONNRESET
+import platform.posix.EDESTADDRREQ
+import platform.posix.EFAULT
 import platform.posix.EHOSTDOWN
 import platform.posix.EHOSTUNREACH
+import platform.posix.EINPROGRESS
+import platform.posix.EINTR
 import platform.posix.EINVAL
+import platform.posix.EISCONN
 import platform.posix.EMSGSIZE
 import platform.posix.ENETUNREACH
 import platform.posix.ENONET
 import platform.posix.ENOPROTOOPT
 import platform.posix.ENOTCONN
+import platform.posix.ENOTSOCK
 import platform.posix.EOPNOTSUPP
 import platform.posix.EPERM
 import platform.posix.EPIPE
 import platform.posix.EPROTO
+import platform.posix.EPROTONOSUPPORT
+import platform.posix.EPROTOTYPE
 import platform.posix.ESHUTDOWN
 import platform.posix.ETIME
 import platform.posix.ETIMEDOUT
@@ -69,7 +85,7 @@ class LinuxExceptionMappingTests {
     private fun failureOf(
         errno: Int,
         operation: String,
-        context: WhileDialing = WhileDialing.Not,
+        context: WhileDialing = WhileDialing.Not(SocketOperation.Read),
     ) = assertIs<TransportException>(mapErrnoToException(errno, operation, context)).failure
 
     // Each row below is the row's errno fed to the mapper (pinned): the conditions need a dead peer, a netd, or root, which a loopback test cannot make.
@@ -89,8 +105,8 @@ class LinuxExceptionMappingTests {
     }
 
     @Test
-    fun l9_etimedout_atConnect_staysATimeout() {
-        assertIs<TransportFailure.Timeout.Platform>(failureOf(ETIMEDOUT, "connect", dialing))
+    fun l9_etimedout_atConnect_isTheSystemGivingUp() {
+        assertIs<TransportFailure.Connect.OsTimedOut>(failureOf(ETIMEDOUT, "connect", dialing))
     }
 
     @Test
@@ -130,8 +146,8 @@ class LinuxExceptionMappingTests {
 
     @Test
     fun einval_elsewhere_isNotARoutePolicy() {
-        assertIs<IoFault.Platform>(failureOf(EINVAL, "setsockopt"))
-        assertIs<IoFault.Platform>(failureOf(EINVAL, "connect"))
+        assertIs<IoFault.CallRejected>(failureOf(EINVAL, "setsockopt"))
+        assertIs<IoFault.Unmapped>(failureOf(EINVAL, "connect"))
     }
 
     @Test
@@ -141,9 +157,10 @@ class LinuxExceptionMappingTests {
     }
 
     @Test
-    fun enotconn_producesBrokenPipe() {
+    fun enotconn_onASend_isACallTheLibraryMadeWrongly() {
+        // L24b (stream.c:69-71 @ v6.18): tcp_sendmsg never returns ENOTCONN, so seeing it means the call itself was wrong.
         val ex = mapErrnoToException(ENOTCONN, "send")
-        assertIs<TransportFailure.Closed.BrokenPipe>(assertIs<TransportException>(ex).failure)
+        assertIs<IoFault.CallRejected>(assertIs<TransportException>(ex).failure)
     }
 
     @Test
@@ -182,28 +199,31 @@ class LinuxExceptionMappingTests {
     }
 
     @Test
-    fun etimedout_atConnect_producesTimeoutPlatform() {
+    fun etimedout_atConnect_producesOsTimedOut() {
         // The kernel's: the SYNs went unanswered. Our own deadlines never arrive as an errno (RingCompletion.DeadlineExpired).
         val ex = mapErrnoToException(ETIMEDOUT, "connect", dialing)
-        assertIs<TransportFailure.Timeout.Platform>(assertIs<TransportException>(ex).failure)
+        assertIs<TransportFailure.Connect.OsTimedOut>(assertIs<TransportException>(ex).failure)
     }
 
     @Test
-    fun etime_producesSocketTimeoutException() {
-        val ex = mapErrnoToException(ETIME, "read")
-        assertIs<TransportFailure.Timeout>(assertIs<TransportException>(ex).failure)
+    fun etime_onARecv_isACallRejected() {
+        // L11: ETIME comes only from io_uring timeout ops, which the repo never submits.
+        val ex = mapErrnoToException(ETIME, "recv")
+        assertIs<IoFault.CallRejected>(assertIs<TransportException>(ex).failure)
     }
 
     @Test
-    fun eagain_producesSocketTimeoutException() {
+    fun eagain_onARecv_isACallRejected() {
+        // L12: io_uring arms a poll and retries EAGAIN itself on the flags the repo passes, so it cannot surface.
         val ex = mapErrnoToException(EAGAIN, "recv")
-        assertIs<TransportFailure.Timeout>(assertIs<TransportException>(ex).failure)
+        assertIs<IoFault.CallRejected>(assertIs<TransportException>(ex).failure)
     }
 
     @Test
-    fun unknownErrno_producesSocketIOException() {
+    fun unknownErrno_isUnmappedWithTheErrnoKept() {
         val ex = mapErrnoToException(999, "op")
-        assertIs<TransportFailure.Io>(assertIs<TransportException>(ex).failure)
+        val unmapped = assertIs<IoFault.Unmapped>(assertIs<TransportException>(ex).failure)
+        assertEquals(PlatformCode.Errno(999), unmapped.code)
     }
 
     @Test
@@ -213,7 +233,84 @@ class LinuxExceptionMappingTests {
         assertTrue(ex.message.contains("errno="), "message should contain errno")
     }
 
-    // ── throwFromResult wiring tests ──────────────────────────────────
+    // ── The new leaves, one row of platform-error-map-2026-12-20 section 11.2 each (L-rows), with their facts ──
+
+    private val at8080 = LocalPort.At(Port(8080))
+    private val binding = WhileDialing.Binding(at8080)
+
+    private fun row(
+        name: String,
+        errno: Int,
+        operation: String,
+        context: WhileDialing,
+        expected: (TransportFailure) -> Unit,
+    ) {
+        try {
+            expected(failureOf(errno, operation, context))
+        } catch (e: AssertionError) {
+            throw AssertionError("$name (errno $errno @ $operation): ${e.message}", e)
+        }
+    }
+
+    @Test
+    fun theNewLeavesRowByRow() {
+        row("L9", ETIMEDOUT, "connect", dialing) { assertIs<TransportFailure.Connect.OsTimedOut>(it) }
+        row("L22", EADDRNOTAVAIL, "connect", dialing) { assertIs<TransportFailure.Connect.NoLocalPort>(it) }
+        row("L19", EACCES, "bind", binding) { assertEquals(at8080, assertIs<TransportFailure.Listen.PermissionDenied>(it).port) }
+        row("L20 bind", EADDRINUSE, "bind", binding) { assertEquals(at8080, assertIs<TransportFailure.Listen.AddressInUse>(it).port) }
+        row("L20 listen", EADDRINUSE, "listen", binding) { assertIs<TransportFailure.Listen.AddressInUse>(it) }
+        row("L21", EADDRNOTAVAIL, "bind", binding) { assertIs<TransportFailure.Listen.AddressNotLocal>(it) }
+        // L22: EADDRINUSE at a connect has no producing path.
+        row(
+            "L22 note",
+            EADDRINUSE,
+            "connect",
+            dialing,
+        ) { assertEquals(PlatformCode.Errno(EADDRINUSE), assertIs<IoFault.Unmapped>(it).code) }
+        // L30, L31, L32: ICMP errors that arrive in SYN_SENT.
+        row("L30", ENOPROTOOPT, "connect", dialing) { assertIs<TransportFailure.Connect.Refused>(it) }
+        row("L31", EOPNOTSUPP, "connect", dialing) { assertIs<TransportFailure.Connect.HostUnreachable>(it) }
+        row("L32 hostdown", EHOSTDOWN, "connect", dialing) { assertIs<TransportFailure.Connect.HostUnreachable>(it) }
+        row("L32 nonet", ENONET, "connect", dialing) { assertIs<TransportFailure.Connect.HostUnreachable>(it) }
+        // L2: a refusal on any call but the connect.
+        row("L2", ECONNREFUSED, "recv", WhileDialing.Not(SocketOperation.Read)) { assertIs<IoFault.CallRejected>(it) }
+        // L23: our own call passed a bad pointer, family, state or option.
+        listOf(EFAULT, ENOTSOCK, EAFNOSUPPORT, EISCONN, EALREADY, EDESTADDRREQ, EPROTOTYPE, EPROTONOSUPPORT, EINPROGRESS, EINVAL).forEach {
+            row("L23/L29", it, "setsockopt", WhileDialing.Not(SocketOperation.Open)) { failure ->
+                assertEquals(PlatformCode.Errno(it), assertIs<IoFault.CallRejected>(failure).code)
+            }
+        }
+        // L24, L24b, L24c: never connected.
+        val calls = listOf("recv" to SocketOperation.Read, "send" to SocketOperation.Write, "shutdown" to SocketOperation.Shutdown)
+        calls.forEach { (op, site) ->
+            row("L24 $op", ENOTCONN, op, WhileDialing.Not(site)) { assertEquals(site, assertIs<IoFault.CallRejected>(it).operation) }
+        }
+        // L12, L11: never the kernel's answer on a recv or send.
+        row("L12 recv", EAGAIN, "recv", WhileDialing.Not(SocketOperation.Read)) { assertIs<IoFault.CallRejected>(it) }
+        row("L12 send", EAGAIN, "send", WhileDialing.Not(SocketOperation.Write)) { assertIs<IoFault.CallRejected>(it) }
+        row("L11", ETIME, "recv", WhileDialing.Not(SocketOperation.Read)) { assertIs<IoFault.CallRejected>(it) }
+        // L13, L25, L28, L33: no producing path found, kept raw at their site.
+        row("L13", EAGAIN, "connect", dialing) { assertEquals(SocketOperation.Connect, assertIs<IoFault.Unmapped>(it).site) }
+        row("L25", ESHUTDOWN, "accept", WhileDialing.Not(SocketOperation.Accept)) { assertIs<TransportFailure.Closed.BrokenPipe>(it) }
+        row("L28", EINTR, "recv", WhileDialing.Not(SocketOperation.Read)) {
+            assertEquals(PlatformCode.Errno(EINTR), assertIs<IoFault.Unmapped>(it).code)
+        }
+        row("L33", EPROTO, "connect", dialing) { assertEquals(PlatformCode.Errno(EPROTO), assertIs<IoFault.Unmapped>(it).code) }
+        // L8 outside an established link: a soft error at an accept names nothing.
+        row("L8 accept", ENETUNREACH, "accept", WhileDialing.Not(SocketOperation.Accept)) { assertIs<IoFault.Unmapped>(it) }
+    }
+
+    @Test
+    fun everyUnmappedAndCallRejectedIsNeverRetriedAsItIs() {
+        val calls = listOf(EAGAIN to "connect", EINTR to "recv", EPROTO to "connect", EINVAL to "bind", ENOTCONN to "recv", 999 to "x")
+        calls.forEach { (errno, op) ->
+            val failure = failureOf(errno, op, notDialing(op))
+            assertEquals(FailureFacts.Retry.NotAsIs, failure.retry, "errno $errno @ $op")
+            assertTrue(failure.cause == FailureFacts.Cause.Unknown || failure.cause == FailureFacts.Cause.Defect, "errno $errno @ $op")
+        }
+    }
+
+    // -- throwFromResult wiring tests --
     // These call the actual production entry point that connectWithIoUring,
     // handleReadError, and handleWriteError delegate to, proving the
     // wiring is correct end-to-end with real platform errno constants.

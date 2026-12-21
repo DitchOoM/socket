@@ -52,6 +52,24 @@ internal object PriorityField {
         }
     }
 
+    /** [of] for the regular fields of a received section: a value is read as text only where the field is a Priority one. */
+    fun of(fields: H3Fields): StreamPriority {
+        var joined = ""
+        var found = false
+        for (i in 0 until fields.size) {
+            if (fields.name(i).text != NAME) continue
+            val view = fields.value(i)
+            val value = view.readText(view.remaining(), Utf8.Lenient)
+            joined = if (found) "$joined, $value" else value
+            found = true
+        }
+        if (!found) return StreamPriority.Default
+        return when (val parsed = parse(joined)) {
+            is Parsed.Priority -> parsed.priority
+            Parsed.Malformed -> StreamPriority.Default
+        }
+    }
+
     /**
      * The text of [priority] as a Priority field value, naming only what differs from the default (§4: a member that is
      * absent has its default): `u=1`, `i`, `u=5, i`, and the empty string for [StreamPriority.Default], which a sender omits.

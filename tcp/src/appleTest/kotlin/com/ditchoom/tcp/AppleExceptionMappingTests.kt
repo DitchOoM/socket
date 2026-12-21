@@ -2,25 +2,44 @@ package com.ditchoom.tcp
 
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
+import com.ditchoom.outcome.FailureFacts
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.tcp.nwhelpers.SocketErrorTypeDns
 import com.ditchoom.tcp.nwhelpers.SocketErrorTypePosix
 import com.ditchoom.tcp.nwhelpers.SocketErrorTypeTls
 import com.ditchoom.transport.IoFault
+import com.ditchoom.transport.PlatformCode
+import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import kotlinx.cinterop.ExperimentalForeignApi
+import platform.posix.EACCES
+import platform.posix.EADDRINUSE
+import platform.posix.EADDRNOTAVAIL
+import platform.posix.EAFNOSUPPORT
+import platform.posix.EAGAIN
 import platform.posix.EBADF
 import platform.posix.ECONNABORTED
 import platform.posix.ECONNREFUSED
 import platform.posix.ECONNRESET
 import platform.posix.EHOSTDOWN
 import platform.posix.EHOSTUNREACH
+import platform.posix.EINTR
+import platform.posix.EINVAL
+import platform.posix.EMSGSIZE
+import platform.posix.ENETDOWN
 import platform.posix.ENETUNREACH
+import platform.posix.ENOBUFS
 import platform.posix.ENOMEM
 import platform.posix.ENOTCONN
+import platform.posix.EPERM
 import platform.posix.EPIPE
+import platform.posix.EPROTO
+import platform.posix.ESHUTDOWN
+import platform.posix.ETIME
 import platform.posix.ETIMEDOUT
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -58,7 +77,7 @@ class AppleExceptionMappingTests {
 
     private fun tls(
         status: Int,
-        context: WhileDialing = WhileDialing.Not,
+        context: WhileDialing = WhileDialing.Not(SocketOperation.Read),
     ) = assertIs<TransportException>(NWSocketWrapper.mapSocketException(SocketErrorTypeTls, "TLS error $status", context, status)).failure
 
     @Test
@@ -78,14 +97,20 @@ class AppleExceptionMappingTests {
 
     @Test
     fun tlsError_withNullMessage_mapsToPlatform() {
-        val result = NWSocketWrapper.mapSocketException(SocketErrorTypeTls, null)
+        val result = NWSocketWrapper.mapSocketException(SocketErrorTypeTls, null, WhileDialing.Not(SocketOperation.Read))
         assertIs<TlsFault.Platform>(assertIs<TransportException>(result).failure)
     }
 
     @Test
     fun tlsError_aWordInTheTextDecidesNothing() {
         // Dead before: the text arms for "certificate" and "handshake" never matched the shim's "TLS error %d".
-        val result = NWSocketWrapper.mapSocketException(SocketErrorTypeTls, "certificate handshake trust", WhileDialing.Not, -9806)
+        val result =
+            NWSocketWrapper.mapSocketException(
+                SocketErrorTypeTls,
+                "certificate handshake trust",
+                WhileDialing.Not(SocketOperation.Read),
+                -9806,
+            )
         assertIs<TlsFault.Platform>(assertIs<TransportException>(result).failure)
     }
 
@@ -93,7 +118,7 @@ class AppleExceptionMappingTests {
 
     private fun posix(
         code: Int,
-        context: WhileDialing = WhileDialing.Not,
+        context: WhileDialing = WhileDialing.Not(SocketOperation.Read),
     ) = assertIs<TransportException>(
         NWSocketWrapper.mapSocketException(SocketErrorTypePosix, "POSIX error $code: x", context, code),
     ).failure
@@ -104,8 +129,8 @@ class AppleExceptionMappingTests {
     }
 
     @Test
-    fun posixError_timedOut_atConnect_mapsToTimeoutPlatform() {
-        assertIs<TransportFailure.Timeout.Platform>(posix(ETIMEDOUT, dialing))
+    fun posixError_timedOut_atConnect_mapsToOsTimedOut() {
+        assertIs<TransportFailure.Connect.OsTimedOut>(posix(ETIMEDOUT, dialing))
     }
 
     // Rows X4, X5, X6 and X12 below feed the row's Darwin errno to the mapper (pinned): the conditions need a dead peer or a
@@ -182,7 +207,7 @@ class AppleExceptionMappingTests {
 
     @Test
     fun posixError_unlisted_mapsToIoPlatform() {
-        assertIs<IoFault.Platform>(posix(99))
+        assertIs<IoFault.Unmapped>(posix(99))
     }
 
     @Test
@@ -190,14 +215,89 @@ class AppleExceptionMappingTests {
         // Dead before: no Darwin strerror text says "nodename"; names fail in the DNS domain.
         val result =
             NWSocketWrapper.mapSocketException(SocketErrorTypePosix, "POSIX error 8: nodename nor servname provided", dialing, 8)
-        assertIs<IoFault.Platform>(assertIs<TransportException>(result).failure)
+        assertIs<IoFault.Unmapped>(assertIs<TransportException>(result).failure)
     }
 
     // ==================== Unknown errors ====================
 
     @Test
-    fun unknownErrorType_mapsToSocketIOException() {
-        val result = NWSocketWrapper.mapSocketException(99, "some unknown error")
-        assertIs<TransportFailure.Io>(assertIs<TransportException>(result).failure)
+    fun unknownErrorType_isUnmappedWithTheDomainAndCodeKept() {
+        val result = NWSocketWrapper.mapSocketException(99, "some unknown error", WhileDialing.Not(SocketOperation.Read), 7)
+        assertEquals(PlatformCode.Nw(99, 7), assertIs<IoFault.Unmapped>(assertIs<TransportException>(result).failure).code)
+    }
+
+    // ==================== The new leaves, row by row (platform-error-map-2026-12-20 section 11.3, A-rows and X-rows) ====================
+
+    private val at8080 = LocalPort.At(Port(8080))
+    private val binding = WhileDialing.Binding(at8080)
+    private val reading = WhileDialing.Not(SocketOperation.Read)
+
+    @Test
+    fun x4_theSystemGivingUpAtAConnectIsOsTimedOutAndItsFactsAreTheNetworks() {
+        val leaf = assertIs<TransportFailure.Connect.OsTimedOut>(posix(ETIMEDOUT, dialing))
+        assertEquals(FailureFacts.Cause.Network, leaf.cause)
+        assertEquals(FailureFacts.Retry.Transient, leaf.retry)
+    }
+
+    @Test
+    fun x9_theBindErrnosAtAListenAreTheListenLeaves() {
+        assertEquals(at8080, assertIs<TransportFailure.Listen.AddressInUse>(posix(EADDRINUSE, binding)).port)
+        assertIs<TransportFailure.Listen.AddressNotLocal>(posix(EADDRNOTAVAIL, binding))
+        assertEquals(at8080, assertIs<TransportFailure.Listen.PermissionDenied>(posix(EACCES, binding)).port)
+    }
+
+    @Test
+    fun x9_theSameErrnosOutsideABindAreNotTheListenLeaves() {
+        assertIs<TransportFailure.Connect.NoLocalPort>(posix(EADDRNOTAVAIL, dialing))
+        assertEquals(PlatformCode.Errno(EADDRINUSE), assertIs<IoFault.Unmapped>(posix(EADDRINUSE, reading)).code)
+        assertEquals(PlatformCode.Errno(EADDRINUSE), assertIs<IoFault.Unmapped>(posix(EADDRINUSE, dialing)).code)
+    }
+
+    @Test
+    fun a15_a16_theArgumentsAndStatesOfOurOwnCallAreCallRejected() {
+        listOf(EACCES, EPERM, EAFNOSUPPORT, EINVAL, EMSGSIZE).forEach {
+            val rejected = assertIs<IoFault.CallRejected>(posix(it, dialing), "errno $it")
+            assertEquals(PlatformCode.Errno(it), rejected.code)
+            assertEquals(SocketOperation.Connect, rejected.operation)
+        }
+        assertIs<IoFault.CallRejected>(posix(EBADF, binding))
+    }
+
+    @Test
+    fun x1_aRefusalOnACallThatIsNoConnectIsCallRejected() {
+        assertIs<IoFault.CallRejected>(posix(ECONNREFUSED, reading))
+    }
+
+    @Test
+    fun theErrnosNoRowNamesAreUnmappedAtTheirSiteWithTheErrnoKept() {
+        // ETIME 101 (T4), ENETDOWN (X14), ENOBUFS (X10), EPROTO, ESHUTDOWN, EAGAIN, EINTR (A21): kept raw.
+        listOf(ETIME, ENETDOWN, ENOBUFS, EPROTO, ESHUTDOWN, EAGAIN, EINTR).forEach {
+            val unmapped = assertIs<IoFault.Unmapped>(posix(it), "errno $it")
+            assertEquals(PlatformCode.Errno(it), unmapped.code)
+            assertEquals(SocketOperation.Read, unmapped.site)
+            assertEquals(FailureFacts.Cause.Unknown, unmapped.cause)
+            assertEquals(FailureFacts.Retry.NotAsIs, unmapped.retry)
+        }
+    }
+
+    @Test
+    fun aDnsOrOtherDomainFailureOutsideADialIsUnmappedWithTheNwCodeKept() {
+        val dns = NWSocketWrapper.mapSocketException(SocketErrorTypeDns, "DNS error -65554", reading, -65554)
+        assertEquals(
+            PlatformCode.Nw(SocketErrorTypeDns, -65554),
+            assertIs<IoFault.Unmapped>(assertIs<TransportException>(dns).failure).code,
+        )
+        val other = NWSocketWrapper.mapSocketException(4, "Network error", binding, 3)
+        val unmapped = assertIs<IoFault.Unmapped>(assertIs<TransportException>(other).failure)
+        assertEquals(PlatformCode.Nw(4, 3), unmapped.code)
+        assertEquals(SocketOperation.Listen, unmapped.site)
+    }
+
+    @Test
+    fun aDnsFailureAtADialKeepsTheNwCodeOnItsCause() {
+        val result = NWSocketWrapper.mapSocketException(SocketErrorTypeDns, "DNS error -65554", dialing, -65554)
+        assertIs<TransportFailure.UnknownHost.ResolveFailed>(assertIs<TransportException>(result).failure)
+        val cause = assertIs<IoFault.Unmapped>(assertIs<TransportException>(result.cause).failure)
+        assertEquals(PlatformCode.Nw(SocketErrorTypeDns, -65554), cause.code)
     }
 }

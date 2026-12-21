@@ -52,8 +52,10 @@ import com.ditchoom.http.h3.QpackEncoderInstruction
 import com.ditchoom.http.h3.QpackFieldSectionCodec
 import com.ditchoom.http.h3.QpackHeaderField
 import com.ditchoom.http.h3.QpackInstructionReader
+import com.ditchoom.http.h3.QpackSectionRead
 import com.ditchoom.http.h3.QpackStream
 import com.ditchoom.http.h3.QuicLink
+import com.ditchoom.http.h3.ReceivedSection
 import com.ditchoom.http.h3.RequestsInFlight
 import com.ditchoom.http.h3.ResetWhy
 import com.ditchoom.http.h3.SettingsReceived
@@ -69,7 +71,6 @@ import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.client.Http3Settings
 import com.ditchoom.http.h3.client.validatePeerSettings
 import com.ditchoom.http.h3.endOnOurBug
-import com.ditchoom.http.h3.fieldsOfSection
 import com.ditchoom.http.h3.isMalformedInput
 import com.ditchoom.http.h3.loweringFrom
 import com.ditchoom.http.h3.rejectIfReservedHttp2Frame
@@ -749,34 +750,43 @@ class Http3ServerConnection internal constructor(
         try {
             val first = readRequestHeaders(reader)
             val streamId = stream.streamId.toHttp3StreamId()
-            val fields = decodeSection(first.encodedFieldSection, streamId, reader)
-            val bound = Http3MessageRules.request(fields)
-            link.watch.requestStarted(H3Role.Server, stream, fields)
-            // The response goes out as the request's Priority header says (RFC 9218 §5), unless a PRIORITY_UPDATE said better.
-            stream.settlePriority(PriorityField.of(fields))
+            val section = decodeSection(first.encodedFieldSection, streamId, reader)
+            val bound = Http3MessageRules.request(section)
+            val connect =
+                section.releasingOnFailure {
+                    link.watch.requestStarted(H3Role.Server, stream, section)
+                    // The response goes out as the request's Priority header says (RFC 9218 §5), unless a PRIORITY_UPDATE said better.
+                    stream.settlePriority(PriorityField.of(section.fields))
+                    hasPseudo(section.pseudo, ":method", "CONNECT")
+                }
             // CONNECT, plain (RFC 9114 §4.4) or extended (RFC 9220): this server is no proxy, advertises no
             // SETTINGS_ENABLE_CONNECT_PROTOCOL and serves no protocol over CONNECT, WebTransport included. A CONNECT
             // names its target in :authority, else it is malformed; either way it is answered 501, the stream ended.
-            if (hasPseudo(fields, ":method", "CONNECT")) {
+            if (connect) {
+                // A CONNECT's head is read as text, whole (WebTransport's, rare): its fields are copied to the heap, the section given back.
+                val all = section.asList()
+                section.release()
                 stream.leaveFlight()
-                pseudo(fields, ":authority")
+                pseudo(all, ":authority")
                 awaitHandshakeConfirmed(stream)
-                if (serveWebTransport(stream, reader, fields) == ConnectServed.NotWebTransport) refuseConnect(stream)
+                if (serveWebTransport(stream, reader, all) == ConnectServed.NotWebTransport) refuseConnect(stream)
                 return
             }
             val request =
-                Http3ServerRequest(
-                    method = typed(":method") { Method(pseudo(fields, ":method")) },
-                    scheme = typed(":scheme") { Scheme(pseudo(fields, ":scheme")) },
-                    authority = typed(":authority") { Authority(pseudo(fields, ":authority")) },
-                    path = typed(":path") { RequestTarget(pseudo(fields, ":path")) },
-                    headerFields = fieldsOfSection(link.bufferFactory, fields),
-                    reader = reader,
-                    readTimeout = config.readPolicy.toDuration(),
-                    decodeFields = { decodeSection(it, streamId, reader) },
-                    bound = bound,
-                    memory = link.bufferFactory,
-                )
+                section.releasingOnFailure {
+                    Http3ServerRequest(
+                        method = typed(":method") { Method(pseudo(section.pseudo, ":method")) },
+                        scheme = typed(":scheme") { Scheme(pseudo(section.pseudo, ":scheme")) },
+                        authority = typed(":authority") { Authority(pseudo(section.pseudo, ":authority")) },
+                        path = typed(":path") { RequestTarget(pseudo(section.pseudo, ":path")) },
+                        headerFields = section.fields,
+                        reader = reader,
+                        readTimeout = config.readPolicy.toDuration(),
+                        decodeFields = { decodeSection(it, streamId, reader) },
+                        bound = bound,
+                        memory = link.bufferFactory,
+                    )
+                }
             try {
                 val response =
                     Http3ServerResponse(stream) { head, sectionFields -> encodeSection(head, sectionFields, streamId) }
@@ -981,12 +991,17 @@ class Http3ServerConnection internal constructor(
         section: ReadBuffer,
         streamId: Http3StreamId,
         reader: Http3StreamReader,
-    ): List<QpackHeaderField> {
+    ): ReceivedSection {
         val decoder = serverDecoder
-        return if (decoder != null) {
-            decoder.decodeSection(section, streamId, pool, reader)
-        } else {
-            QpackFieldSectionCodec.decodeReceived(section, pool, DEFAULT_MAX_FIELD_SECTION_SIZE.bytes)
+        if (decoder != null) return decoder.decodeSection(section, streamId, pool, link.bufferFactory, reader)
+        return when (val read = staticOnlyDecoder.read(section, pool, link.bufferFactory)) {
+            is QpackSectionRead.Fields -> read.section
+            is QpackSectionRead.TooLarge -> throw Http3StreamException(read.violation)
+            // No table holds no insertion to wait for: a section that needs one is refused as it is (RFC 9204 §2.1.2).
+            is QpackSectionRead.Blocked -> {
+                staticOnlyDecoder.unblocked()
+                throw Http3StreamException(Http3Fault.QpackBlockedStreamsExceeded(0))
+            }
         }
     }
 
@@ -1136,6 +1151,9 @@ class Http3ServerConnection internal constructor(
      * end whenever the client likes; a critical stream's ending is the business of the QPACK and control readers.
      */
     private suspend fun drain(stream: H3Stream) = stream.discardToEnd(Duration.INFINITE)
+
+    /** The decoder of a server that keeps no dynamic table: static references and literals, which a section with no insertion count needs. */
+    private val staticOnlyDecoder = QpackDecoder(0, DEFAULT_MAX_FIELD_SECTION_SIZE, 0)
 
     /** A decoder of no dynamic table, for a client's encoder stream on a server that keeps none (RFC 9204 §4.3). */
     private fun noTableDecoder() =

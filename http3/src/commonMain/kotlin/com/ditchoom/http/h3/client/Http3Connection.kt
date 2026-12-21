@@ -56,6 +56,7 @@ import com.ditchoom.http.h3.QpackHeaderField
 import com.ditchoom.http.h3.QpackInstructionReader
 import com.ditchoom.http.h3.QpackStream
 import com.ditchoom.http.h3.QuicLink
+import com.ditchoom.http.h3.ReceivedSection
 import com.ditchoom.http.h3.RequestNotSent
 import com.ditchoom.http.h3.RequestsInFlight
 import com.ditchoom.http.h3.ResetWhy
@@ -69,7 +70,6 @@ import com.ditchoom.http.h3.addQpackTo
 import com.ditchoom.http.h3.alreadyGone
 import com.ditchoom.http.h3.checkFieldSectionSendable
 import com.ditchoom.http.h3.endOnOurBug
-import com.ditchoom.http.h3.fieldsOfSection
 import com.ditchoom.http.h3.isMalformedInput
 import com.ditchoom.http.h3.loweringFrom
 import com.ditchoom.http.h3.rejectIfReservedHttp2Frame
@@ -615,12 +615,23 @@ class Http3Connection private constructor(
             when (val frame = reader.nextFrame(config.readPolicy.toDuration())) {
                 null -> throw Http3StreamException(Http3Violation.StreamEndedBeforeHeaders(Http3FrameContext.BEFORE_RESPONSE_HEADERS))
                 is Http3Frame.Headers -> {
-                    val decoded = decoder.decodeSection(frame.encodedFieldSection, stream.streamId.toHttp3StreamId(), pool, reader)
+                    // A CONNECT's head is read as text (WebTransport's, rare): its arena is the heap's, and nothing holds it.
+                    val decoded =
+                        decoder.decodeSection(
+                            frame.encodedFieldSection,
+                            stream.streamId.toHttp3StreamId(),
+                            pool,
+                            BufferFactory.managed(),
+                            reader,
+                        )
                     val status = parseStatus(decoded)
                     Http3MessageRules.response(decoded, status, "CONNECT")
-                    if (status in 100..199) continue
+                    if (status in 100..199) {
+                        decoded.release()
+                        continue
+                    }
                     link.watch.requestAnswered(H3Role.Client, stream, status)
-                    return ConnectHead(status, decoded.filterNot { it.name.startsWith(":") })
+                    return ConnectHead(status, decoded.regularAsList())
                 }
                 is Http3Frame.Unknown -> frame.rejectIfReservedHttp2Frame()
                 else ->
@@ -765,7 +776,7 @@ class Http3Connection private constructor(
         stream: H3Stream,
         reader: Http3StreamReader,
         onPushPromise: (suspend (Http3Frame.PushPromise) -> Unit)?,
-        boundOf: (List<QpackHeaderField>, Int) -> BodyBound,
+        boundOf: (ReceivedSection, Int) -> BodyBound,
     ): Http3Response {
         while (true) {
             when (val frame = reader.nextFrame(config.readPolicy.toDuration())) {
@@ -776,21 +787,24 @@ class Http3Connection private constructor(
                     )
                 is Http3Frame.Headers -> {
                     val streamId = stream.streamId.toHttp3StreamId()
-                    val decoded = decoder.decodeSection(frame.encodedFieldSection, streamId, pool, reader)
-                    val status = parseStatus(decoded)
+                    val decoded = decoder.decodeSection(frame.encodedFieldSection, streamId, pool, link.bufferFactory, reader)
+                    val status = decoded.releasingOnFailure { parseStatus(decoded) }
                     // An interim response (1xx, §4.1) precedes the final one on the stream: the final one is the response.
                     val bound = boundOf(decoded, status)
-                    if (status in 100..199) continue
+                    if (status in 100..199) {
+                        decoded.release()
+                        continue
+                    }
                     link.watch.requestAnswered(H3Role.Client, stream, status)
                     // Trailers (a later field section on this stream) decode through the same decoder.
                     return Http3Response(
                         Status(status),
-                        fieldsOfSection(link.bufferFactory, decoded),
+                        decoded.fields,
                         stream,
                         reader,
                         config.readPolicy.toDuration(),
                         onPushPromise,
-                        { trailerSection -> decoder.decodeSection(trailerSection, streamId, pool, reader) },
+                        { trailerSection -> decoder.decodeSection(trailerSection, streamId, pool, link.bufferFactory, reader) },
                         bound,
                         { violation -> reactToResponseError(stream, violation) },
                         // A pushed response's priority is the server's: only a request has a priority the client may change.
@@ -905,10 +919,9 @@ class Http3Connection private constructor(
         return out
     }
 
-    private fun parseStatus(fields: List<QpackHeaderField>): Int {
+    private fun parseStatus(section: ReceivedSection): Int {
         val raw =
-            fields.firstOrNull { it.name == ":status" }?.value
-                ?: throw Http3StreamException(Http3Violation.StatusPseudoHeaderMissing)
+            section.pseudoValue(":status", { it }, { throw Http3StreamException(Http3Violation.StatusPseudoHeaderMissing) })
         // Three digits (§4.3.2): 100..599.
         return raw.toIntOrNull()?.takeIf { it in 100..599 }
             ?: throw Http3StreamException(Http3Violation.StatusNotNumeric(raw))
@@ -1464,19 +1477,22 @@ class Http3Connection private constructor(
         streamId: Http3StreamId,
         reader: Http3StreamReader,
     ): Http3PromisedRequest {
-        val fields = decoder.decodeSection(section, streamId, pool, reader)
-        Http3MessageRules.request(fields)
+        // Nobody closes a promise: its fields live on the heap, not in the connection's factory.
+        val received = decoder.decodeSection(section, streamId, pool, BufferFactory.managed(), reader)
+        Http3MessageRules.request(received)
 
         fun pseudo(name: String): String =
-            fields.firstOrNull { it.name == name }?.value
-                ?: throw Http3StreamException(Http3Violation.MissingPseudoHeader(name, inPushPromise = true))
+            received.pseudoValue(
+                name,
+                { it },
+                { throw Http3StreamException(Http3Violation.MissingPseudoHeader(name, inPushPromise = true)) },
+            )
         return Http3PromisedRequest(
             method = typed(":method") { Method(pseudo(":method")) },
             scheme = typed(":scheme") { Scheme(pseudo(":scheme")) },
             authority = typed(":authority") { Authority(pseudo(":authority")) },
             path = typed(":path") { RequestTarget(pseudo(":path")) },
-            // Nobody closes a promise: its fields live on the heap, not in the connection's factory.
-            headers = fieldsOfSection(BufferFactory.managed(), fields),
+            headers = received.fields,
         )
     }
 
