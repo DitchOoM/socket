@@ -7,12 +7,10 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.quiche.QuicByteStream
-import com.ditchoom.quic.read
+import com.ditchoom.io.read
 import com.ditchoom.quic.write
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testkit.jit.settledRounds
@@ -81,7 +79,7 @@ class ReadFrameAllocationTests {
                         }
 
                     suspend fun seamRead() {
-                        receive.read { skip() }.getOrElse { fail("no bytes: $it") }
+                        receive.read { remaining.also { skip() } }.getOrElse { fail("no bytes: $it") }
                     }
 
                     suspend fun coreRead() {
