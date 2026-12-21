@@ -112,6 +112,7 @@ class Http3HeadAllocationTest {
         const val WARM_UP = 50_000
         const val MEASURED = 20_000
         const val ROUNDS = 5
+
         // A head builds Strings (the QPACK codec's field values) from the public fields' bytes, so the 0 B of the body paths does not
         // apply to it. These are the measured numbers (C2 1792 / 1192, C1 2192 / 2048) to one allocation unit over, not a loosened
         // bound; the commit before the shapes moved to Fields measured 696 / 928 (C2).

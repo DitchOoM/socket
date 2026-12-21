@@ -14,8 +14,8 @@ import com.ditchoom.http.Authority
 import com.ditchoom.http.Method
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.Status
-import com.ditchoom.http.h3.client.RequestBody
 import com.ditchoom.http.h3.client.Http3Request
+import com.ditchoom.http.h3.client.RequestBody
 import com.ditchoom.http.h3.client.connectHttp3
 import com.ditchoom.http.h3.client.forHttp3Server
 import com.ditchoom.http.h3.server.bindHttp3

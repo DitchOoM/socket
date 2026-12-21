@@ -17,8 +17,8 @@ import com.ditchoom.http.h3.Http3StreamWriter
 import com.ditchoom.http.h3.Http3TransportException
 import com.ditchoom.http.h3.QpackHeaderField
 import com.ditchoom.http.h3.ResetWhy
-import com.ditchoom.http.h3.requestAnswered
 import com.ditchoom.http.h3.addQpackTo
+import com.ditchoom.http.h3.requestAnswered
 import com.ditchoom.http.h3.toQpack
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure

@@ -1968,7 +1968,12 @@ class Http3ConnectionTests {
 
             val response =
                 connection.request(
-                    Http3Request(method = Method.Post, authority = Authority("example.test"), path = RequestTarget("/"), body = RequestBody.Bytes(body)),
+                    Http3Request(
+                        method = Method.Post,
+                        authority = Authority("example.test"),
+                        path = RequestTarget("/"),
+                        body = RequestBody.Bytes(body),
+                    ),
                 )
             response.close()
 

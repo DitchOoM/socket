@@ -2,7 +2,6 @@
 
 package com.ditchoom.http.h3.client
 
-import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.http.Method
 import com.ditchoom.http.h3.Http3StreamException
 import com.ditchoom.http.h3.Http3TransportException
