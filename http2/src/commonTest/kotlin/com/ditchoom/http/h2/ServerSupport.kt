@@ -8,8 +8,8 @@ import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.HttpWatch
-import com.ditchoom.http.RequestEvents
 import com.ditchoom.http.MessageContent
+import com.ditchoom.http.RequestEvents
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
 import com.ditchoom.outcome.End

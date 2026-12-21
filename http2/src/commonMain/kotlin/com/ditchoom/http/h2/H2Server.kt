@@ -182,7 +182,7 @@ public class H2Server(
         if (slot === NoServerSlot || slot.reset == Owed.Yes || slot.answered == Owed.Yes) return H2Answer.StreamGone
         val declared = checkRequest(head.fields)
         val none = slot.noContent == Owed.Yes || head.status.forbidsContent
-        if (!none && content === MessageContent.None && declared.count > 0) throw ContentLengthMismatch(declared.count, 0)
+        if (!none && content === MessageContent.None && declared.declaresContent) throw declared.mismatch(0)
         slot.head = head
         slot.content = if (none) MessageContent.None else content
         slot.declared = if (none) BodyBound.None else declared

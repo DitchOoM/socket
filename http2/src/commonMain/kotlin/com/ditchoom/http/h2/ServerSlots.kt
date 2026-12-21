@@ -7,8 +7,8 @@ import com.ditchoom.http.BodyBound
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.InternalHttpApi
-import com.ditchoom.http.RequestEvents
 import com.ditchoom.http.MessageContent
+import com.ditchoom.http.RequestEvents
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
 import com.ditchoom.outcome.End
