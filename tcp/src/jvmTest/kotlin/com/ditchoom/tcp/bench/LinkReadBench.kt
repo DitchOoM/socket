@@ -12,12 +12,17 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.io.ByteLink
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LinkReads
+import com.ditchoom.io.LinkWrites
+import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.io.drive
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.Clock
@@ -26,6 +31,7 @@ import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Inlet
 import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.LinkAttempt
+import com.ditchoom.sansio.LinkInfo
 import com.ditchoom.sansio.Machine
 import com.ditchoom.sansio.MachineFactory
 import com.ditchoom.sansio.Mark
@@ -38,30 +44,46 @@ import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.Want
 import com.ditchoom.sansio.Watch
+import com.ditchoom.tcp.AdaptiveReadSize
 import com.ditchoom.tcp.ByteStreamLink
 import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TcpListener
 import com.ditchoom.tcp.TcpOptions
+import com.ditchoom.tcp.TcpReads
 import com.ditchoom.tcp.TlsServerConfig
 import com.ditchoom.tcp.bind
+import com.ditchoom.tcp.internal.seat.ChunkSource
+import com.ditchoom.tcp.internal.seat.PlainChunks
+import com.ditchoom.tcp.internal.seat.TcpSeat
+import com.ditchoom.tcp.internal.seat.Whose
+import com.ditchoom.tcp.internal.seat.sharedSeatReads
+import com.ditchoom.tcp.internal.seat.unsentLimitOf
 import com.ditchoom.tcp.sessionLimits
 import com.ditchoom.tcp.testServerIdentity
+import com.ditchoom.tcp.writeGroupWithin
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.withContext
 import java.io.InputStream
 import java.io.OutputStream
 import java.lang.management.ManagementFactory
+import java.net.InetSocketAddress
 import java.net.Socket
+import java.net.StandardSocketOptions
+import java.nio.channels.ServerSocketChannel
+import java.nio.channels.SocketChannel
 import java.security.cert.X509Certificate
 import java.util.concurrent.atomic.AtomicLong
 import javax.net.ssl.SSLContext
 import javax.net.ssl.X509TrustManager
 import kotlin.concurrent.thread
 import kotlin.system.exitProcess
+import kotlin.time.Duration
 
 /**
  * What a session pumped over an accepted connection costs its SERVER, and what one more copy of every read costs it: the
@@ -71,7 +93,9 @@ import kotlin.system.exitProcess
  * Client args: `plain|tls`, the server's arm, seconds a cell, warm-up seconds a cell, sizes (`128,4096,65536`), shapes
  * (`echo,bulk`). `-Dbench.server=<command prefix and JVM flags, split at spaces>` starts the server (`taskset -c 8-11 java -Xmx1g`).
  *
- * Arms: `base` is the link as it ships; `copyN` copies every read N more times into memory of the same kind.
+ * Arms: `base` is the link as it ships; `copyN` copies every read N more times into memory of the same kind. Two are a link made
+ * here on a bare seat (plain only): `seatcopy` reads the seat's buffer and copies it, `direct` has the seat's channel read
+ * straight into the pump's chunk. Their difference is what a link with no copy could gain.
  *
  * One line a cell: `RESULT tls arm shape size ops/s MiB/s p50us p99us srvCpuUsPerOp srvCpuNsPerByte srvAllocPerOp srvReadsPerOp`.
  */
@@ -217,6 +241,7 @@ private class LinkReadServer(
     fun run() =
         runBlocking {
             val config = TransportConfig.Default
+            if (arm == "seatcopy" || arm == "direct") return@runBlocking onBareSeats(config)
             val options = TcpOptions.Default.withNoDelay()
             val at = BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral)
             val server =
@@ -231,15 +256,33 @@ private class LinkReadServer(
                 bound.serve { Session(EchoOrSink, Limits.Default, Reconnect.Never).runOn(BenchTransport(armed(this), config)) }
             }
             println(bound.port.number)
-            thread(name = "bench-counters") {
-                while (System.`in`.read() >= 0) {
-                    val allocated = threads.getThreadAllocatedBytes(threads.allThreadIds).filter { it >= 0 }.sum()
-                    println("${system.processCpuTime} $allocated ${bytes.get()} ${reads.get()}")
-                }
-                exitProcess(0)
-            }
-            Unit
+            answerCounters()
         }
+
+    private fun answerCounters() {
+        thread(name = "bench-counters") {
+            while (System.`in`.read() >= 0) {
+                val allocated = threads.getThreadAllocatedBytes(threads.allThreadIds).filter { it >= 0 }.sum()
+                println("${system.processCpuTime} $allocated ${bytes.get()} ${reads.get()}")
+            }
+            exitProcess(0)
+        }
+    }
+
+    private suspend fun onBareSeats(config: TransportConfig) {
+        val listener = ServerSocketChannel.open()
+        listener.bind(InetSocketAddress("127.0.0.1", 0))
+        println(listener.socket().localPort)
+        answerCounters()
+        val scope = CoroutineScope(Dispatchers.Default)
+        while (true) {
+            val channel = withContext(Dispatchers.IO) { listener.accept() }
+            channel.configureBlocking(false)
+            channel.setOption(StandardSocketOptions.TCP_NODELAY, true)
+            val link = CopyingLink(BareSeatLink(channel, arm == "direct"), 0, bytes, reads)
+            scope.launch { Session(EchoOrSink, Limits.Default, Reconnect.Never).runOn(BenchTransport(link, config)) }
+        }
+    }
 
     private fun armed(socket: TcpConnection): ByteLink {
         val base = ByteStreamLink(socket)
@@ -249,6 +292,82 @@ private class LinkReadServer(
             else -> error("no arm $arm")
         }
     }
+}
+
+/** The unsent limit tells a connection's reads of itself; a bare seat has none. */
+private object NoReads : ChunkReads {
+    override suspend fun next(deadline: Duration): Any = error("a bare seat has no scoped reads")
+
+    override fun giveBack(bytes: ReadBuffer) = Unit
+}
+
+/** A seat with no connection above it, as a link: reads into the pump's chunk itself ([direct]) or into its own buffer, then copied. */
+private class BareSeatLink(
+    channel: SocketChannel,
+    private val direct: Boolean,
+) : ByteLink {
+    private lateinit var view: PlatformBuffer
+    private val pooled =
+        PlainChunks(sharedSeatReads, AdaptiveReadSize(TransportConfig.Default.io.readBufferSize)).also { it.readFor(Whose.Librarys) }
+    private val lent =
+        object : ChunkSource {
+            override fun take(): PlatformBuffer = view.also { it.resetForWrite() }
+
+            override fun giveBack(buffer: PlatformBuffer) = Unit
+        }
+    private val seat = TcpSeat(channel, TcpSeat.loops.next(), unsentLimitOf(channel, TcpReads(NoReads)), if (direct) lent else pooled)
+
+    override val info: LinkInfo get() = LinkInfo.ByteStream
+
+    override suspend fun read(
+        into: WriteBuffer,
+        to: LinkReads,
+    ) {
+        try {
+            if (direct) {
+                val chunk = into as PlatformBuffer
+                view = chunk.slice()
+                val n = seat.reader.read { EndOfPeer() }.remaining()
+                chunk.position(chunk.position() + n)
+                view.freeIfNeeded()
+                to.bytes(n)
+            } else {
+                val bytes = seat.reader.read { EndOfPeer() }
+                val n = minOf(into.remaining(), bytes.remaining())
+                into.write(bytes, bytes.position(), n)
+                bytes.position(bytes.position() + n)
+                if (bytes.hasRemaining()) seat.reader.unread(bytes) else pooled.giveBack(bytes)
+                to.bytes(n)
+            }
+        } catch (_: EndOfPeer) {
+            to.finished()
+        }
+    }
+
+    override suspend fun write(
+        segments: List<ReadBuffer>,
+        to: LinkWrites,
+    ) {
+        val jvm = segments.map { it.unwrapFully() }
+        seat.writer.writeGroupWithin(jvm, Duration.INFINITE)
+        to.written()
+    }
+
+    override suspend fun finish(to: LinkWrites) {
+        seat.channel.endOutput()
+        to.written()
+    }
+
+    override fun stop(code: EndCode) = Unit
+
+    override suspend fun abort(code: EndCode) = close()
+
+    override suspend fun close() {
+        seat.close()
+        seat.closeChannelFromCaller()
+    }
+
+    private class EndOfPeer : RuntimeException()
 }
 
 /** [link] with every read counted, and copied [extra] more times. */
