@@ -373,12 +373,15 @@ class ListenerGivesBuffersBackTests {
                     .submit(HoldLoop(entered, open))
                 assertTrue(withContext(Dispatchers.IO) { entered.await(10, TimeUnit.SECONDS) }, "the loop was never held")
                 // Queued behind the held loop, in this order: the close the cancel hands to quiche, and the socket's end.
+                // The cancelled connect does not return until its channel is free (its cleanup waits for the claim to let go), and the
+                // claim is let go on the held loop: joining here would wait for the hold's own timeout, so both are issued, then
+                // the loop is opened, then the connect is joined.
                 dialling.cancel()
-                dialling.join()
                 socket.close()
                 step("cancelledAndClosed")
                 placed.running.loop.seatGivenBack()
                 open.countDown()
+                dialling.join()
             } finally {
                 open.countDown()
                 silent.close()
