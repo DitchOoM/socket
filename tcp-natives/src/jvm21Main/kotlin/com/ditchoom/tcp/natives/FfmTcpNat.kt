@@ -6,6 +6,8 @@ import java.lang.foreign.Arena
 import java.lang.foreign.FunctionDescriptor
 import java.lang.foreign.Linker
 import java.lang.foreign.SymbolLookup
+import java.lang.foreign.MemorySegment
+import java.lang.foreign.ValueLayout.ADDRESS
 import java.lang.foreign.ValueLayout.JAVA_INT
 import java.lang.foreign.ValueLayout.JAVA_LONG
 import java.lang.invoke.MethodHandle
@@ -60,6 +62,9 @@ internal object FfmTcpNat : TcpNat {
     val hUnsent: MethodHandle = downcall("tn_unsent", FunctionDescriptor.of(JAVA_LONG, JAVA_INT))
 
     @JvmField
+    val hStrerror: MethodHandle = downcall("tn_strerror", FunctionDescriptor.of(JAVA_INT, JAVA_INT, ADDRESS, JAVA_INT))
+
+    @JvmField
     val hRoundTrip: MethodHandle = downcall("tn_round_trip_nanos", FunctionDescriptor.of(JAVA_LONG, JAVA_INT))
 
     override val backend: TcpNat.Backend get() = TcpNat.Backend.Ffm
@@ -74,6 +79,11 @@ internal object FfmTcpNat : TcpNat {
     override fun unsentLowat(fd: Int): Long = hUnsentLowat.invokeExact(fd) as Long
 
     override fun unsent(fd: Int): Long = hUnsent.invokeExact(fd) as Long
+
+    override fun strerror(
+        errno: Int,
+        into: java.nio.ByteBuffer,
+    ): Int = hStrerror.invokeExact(errno, MemorySegment.ofBuffer(into), into.remaining()) as Int
 
     override fun roundTripNanos(fd: Int): Long = hRoundTrip.invokeExact(fd) as Long
 }

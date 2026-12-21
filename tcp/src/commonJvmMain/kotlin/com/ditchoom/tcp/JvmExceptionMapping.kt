@@ -30,11 +30,16 @@ import javax.net.ssl.SSLHandshakeException
  *
  * @param ex the original JVM exception
  * @param context whether the exception is the answer to a connect to [Dialed], which a refusal or an unreachable names
+ * @param host the OS the JVM runs on, read once at the edge ([JvmHost.running]): on [JvmHost.Windows] no English phrase is matched
+ * (an error the exception's TYPE does not name is [IoFault.Platform], the message kept as detail)
+ * @param errnos this process's libc texts ([JdkErrnoTable.current]): the errno behind an IOException whose message is strerror's
  */
 @OptIn(InternalSocketApi::class)
 internal fun wrapJvmException(
     ex: Throwable,
     context: WhileDialing = WhileDialing.Not,
+    host: JvmHost = JvmHost.running,
+    errnos: JdkErrnoTable = JdkErrnoTable.current,
 ): TransportException {
     // Already wrapped — pass through
     if (ex is TransportException) return ex
@@ -48,6 +53,13 @@ internal fun wrapJvmException(
                 TransportException(TransportFailure.Connect.DescriptorsExhausted(it, read.exhaustion, detail), ex)
             }
         }
+    }
+
+    // The JDK's message is strerror(errno) plus a fixed suffix (OpenJDK jni_util_md.c getErrorString), in the process's locale; the
+    // table holds the same call's text, so the errno is exact in any language. Windows words its own errors: no table there.
+    if (ex is java.io.IOException && host !is JvmHost.Windows) {
+        val errno = errnos.errnoOf(ex.message)
+        if (errno != JdkErrnoTable.NO_ERRNO) byErrno(errno, ex, context)?.let { return it }
     }
 
     return when (ex) {
@@ -112,7 +124,7 @@ internal fun wrapJvmException(
         is javax.net.ssl.SSLException ->
             TransportException(TlsFault.Platform(PlatformDetail.of(ex.message)), ex)
         is java.io.IOException -> {
-            val msg = ex.message?.lowercase() ?: ""
+            val msg = ioPhrase(ex, host)
             when {
                 // L18 (fib_semantics.c:121-123, socket.c:1560,2098, tcp_ipv4.c:220 @ linux v6.18): EACCES arrives as a BindException (OpenJDK Net.c:151-155) and
                 // EPERM as a SocketException; the errno cannot tell a prohibit route, a security module or a cgroup program apart.
@@ -163,16 +175,125 @@ internal fun wrapJvmException(
                             ex,
                         )
                     }
-                msg.contains("closed") ->
-                    TransportException(ClosedFault.Platform(PlatformDetail.of(ex.message)), ex)
                 // The JDK types only EHOSTUNREACH (NoRouteToHostException) and ECONNREFUSED/ETIMEDOUT (ConnectException);
                 // ENETUNREACH arrives as a plain TransportException carrying "Network is unreachable (connect failed)".
                 else ->
-                    unreachableOf(context, ex, msg) ?: TransportException(IoFault.Platform(PlatformDetail.of(ex.message)), ex)
+                    unreachableOf(context, ex, msg) ?: TransportException(IoFault.Platform(unmatchedDetail(ex, host, errnos)), ex)
             }
         }
         else ->
             TransportException(IoFault.Platform(PlatformDetail.of(ex.message)), ex)
+    }
+}
+
+/**
+ * The words of an IOException the English arms read. Windows: none, except the one phrase the JDK's own Java code writes
+ * (`SocketException("Connection reset")`, a fixed literal), because every other Windows text is the system's, in the user's language.
+ */
+private fun ioPhrase(
+    ex: java.io.IOException,
+    host: JvmHost,
+): String =
+    when (host) {
+        JvmHost.Windows -> if (ex.message == FIXED_RESET) FIXED_RESET.lowercase() else ""
+        JvmHost.Other -> ex.message?.lowercase() ?: ""
+    }
+
+private const val FIXED_RESET = "Connection reset"
+
+/**
+ * An error no arm could name. A Linux JVM that could not build its errno table says so here (its translated messages cannot have
+ * been read), so the loss of the exact path is visible in the failure, not silent.
+ */
+private fun unmatchedDetail(
+    ex: java.io.IOException,
+    host: JvmHost,
+    errnos: JdkErrnoTable,
+): PlatformDetail =
+    when {
+        host !is JvmHost.Windows && errnos is JdkErrnoTable.Unavailable ->
+            PlatformDetail.Text("${ex.message} [errno table unavailable: ${errnos.reason}]")
+        else -> PlatformDetail.of(ex.message)
+    }
+
+/**
+ * The failure an IOException's [errno] names, by the same rules as the English arms below it (which stay for hosts without a table
+ * and for the JDK's fixed English texts); null when the errno means nothing for this exception or context.
+ */
+private fun byErrno(
+    errno: Int,
+    ex: java.io.IOException,
+    context: WhileDialing,
+): TransportException? {
+    val detail = PlatformDetail.of(ex.message)
+    return when (errno) {
+        JdkErrnoTable.ECONNREFUSED ->
+            connectFailure(context, detail, ex) { TransportException(TransportFailure.Connect.Refused(it, detail), ex) }
+        JdkErrnoTable.ETIMEDOUT ->
+            when {
+                ex is ConnectException ->
+                    connectFailure(context, detail, ex) {
+                        TransportException(
+                            TransportFailure.Timeout.Platform(PlatformDetail.Text("Connection timed out: $it"), LocalStall.Unsupported),
+                            ex,
+                        )
+                    }
+                context is WhileDialing.Not -> linkLost(LossKind.PeerUnanswered, detail, ex)
+                else -> null
+            }
+        JdkErrnoTable.ENETUNREACH ->
+            if (ex is ConnectException || context !is WhileDialing.Not) {
+                connectFailure(context, detail, ex) { TransportException(TransportFailure.Connect.NetworkUnreachable(it, detail), ex) }
+            } else {
+                linkLost(LossKind.PeerUnanswered, detail, ex)
+            }
+        JdkErrnoTable.EHOSTUNREACH ->
+            if (ex is ConnectException || context !is WhileDialing.Not) {
+                connectFailure(context, detail, ex) { TransportException(TransportFailure.Connect.HostUnreachable(it, detail), ex) }
+            } else {
+                linkLost(LossKind.PeerUnanswered, detail, ex)
+            }
+        JdkErrnoTable.EHOSTDOWN -> if (context is WhileDialing.Not) linkLost(LossKind.PeerUnanswered, detail, ex) else null
+        JdkErrnoTable.ECONNABORTED -> if (context is WhileDialing.Not) linkLost(LossKind.DestroyedByOs, detail, ex) else null
+        JdkErrnoTable.EPIPE -> TransportException(TransportFailure.Closed.BrokenPipe(), ex)
+        JdkErrnoTable.ECONNRESET -> TransportException(TransportFailure.Closed.ConnectionReset(), ex)
+        JdkErrnoTable.EACCES, JdkErrnoTable.EPERM ->
+            if (context is WhileDialing.To) {
+                TransportException(TransportFailure.Connect.AccessDenied(context.dialed, NetworkAccess.SystemPolicy, detail), ex)
+            } else {
+                null
+            }
+        JdkErrnoTable.EINVAL ->
+            if (context is WhileDialing.To) {
+                TransportException(TransportFailure.Connect.AccessDenied(context.dialed, NetworkAccess.RoutePolicy, detail), ex)
+            } else {
+                null
+            }
+        else -> null
+    }
+}
+
+private fun linkLost(
+    kind: LossKind,
+    detail: PlatformDetail,
+    ex: java.io.IOException,
+): TransportException = TransportException(TransportFailure.Closed.LinkLost(kind, detail), ex)
+
+/**
+ * The OS the JVM runs on, as far as the error mapping cares. The mapper takes it as an input, like Node's `NodeHost`;
+ * [running] is the one place `os.name` is read.
+ *
+ * Temporary: Windows errors that the exception's type does not name stay [IoFault.Platform] until Windows moves onto our own loop
+ * (a descriptor-level read of the Winsock error, not the system's localized text).
+ */
+internal sealed interface JvmHost {
+    data object Windows : JvmHost
+
+    data object Other : JvmHost
+
+    companion object {
+        /** Read once at the edge. */
+        val running: JvmHost = if (System.getProperty("os.name").orEmpty().startsWith("Windows")) Windows else Other
     }
 }
 
