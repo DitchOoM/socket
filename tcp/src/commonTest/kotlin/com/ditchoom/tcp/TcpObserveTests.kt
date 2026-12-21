@@ -2,10 +2,6 @@
 
 package com.ditchoom.tcp
 
-import kotlinx.coroutines.test.runTest
-import com.ditchoom.testkit.net.FakeNetwork
-import com.ditchoom.testkit.net.connect
-import com.ditchoom.testkit.net.transport
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
@@ -37,6 +33,9 @@ import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.WhenFull
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.testkit.VirtualClock
+import com.ditchoom.testkit.net.FakeNetwork
+import com.ditchoom.testkit.net.connect
+import com.ditchoom.testkit.net.transport
 import com.ditchoom.transport.AcceptFailed
 import com.ditchoom.transport.Accepted
 import com.ditchoom.transport.Buffers
@@ -68,6 +67,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -125,7 +125,15 @@ class TcpObserveTests {
             assertEquals(sent, received, "the server echoed every byte")
             assertEquals(kept.map { it.seq }.sorted(), kept.map { it.seq }, "in the order recorded")
             val text = kept.joinToString("\n")
-            for (hidden in listOf(secretBody, "localhost", FAKE_SERVER, "127.0.0.1", "::1")) assertFalse(text.contains(hidden), "$hidden is in:\n$text")
+            for (hidden in listOf(
+                secretBody,
+                "localhost",
+                FAKE_SERVER,
+                "127.0.0.1",
+                "::1",
+            )) {
+                assertFalse(text.contains(hidden), "$hidden is in:\n$text")
+            }
         }
 
     @Test
@@ -264,16 +272,16 @@ class TcpObserveTests {
 
     @Test
     fun aCloseTheAppAsksIsToldBeforeTheEnd_gracefulWaitingForNothingOrImmediateOnAbort() =
-        runTest {
-            val net = FakeNetwork(this)
+        runTestNoTimeSkipping {
+            if (!tcp()) return@runTestNoTimeSkipping
             for (abort in listOf(false, true)) {
                 val recorder = Recorder(1.MiB, WhenFull.DropOldest)
-                val server = net.bindLoopback(0).orReturn { fail("not bound: $it") }
+                val server = TcpListener.bindLoopback(0).orReturn { fail("not bound: $it") }
                 try {
                     val serving = launch { server.serve { echoUntilEnd() } }
                     val socket =
-                        net
-                            .connect(Dial(FAKE_SERVER, server.port), TransportConfig.Default.observe(Tcp.Info, recorder))
+                        TcpConnection
+                            .connect(Dial("localhost", server.port), TransportConfig.Default.observe(Tcp.Info, recorder))
                             .orReturn { fail("not connected: $it") }
                     if (abort) socket.abort() else socket.close()
                     val kept = recorder.recording().of(Tcp).map { it.fact }

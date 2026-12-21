@@ -2,8 +2,6 @@
 
 package com.ditchoom.tcp
 
-import com.ditchoom.testkit.net.transport
-import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Clocks
@@ -45,6 +43,8 @@ import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
+import com.ditchoom.testkit.net.FakeNetwork
+import com.ditchoom.testkit.net.transport
 import com.ditchoom.transport.ConnectFailed
 import com.ditchoom.transport.Connected
 import com.ditchoom.transport.Ended
