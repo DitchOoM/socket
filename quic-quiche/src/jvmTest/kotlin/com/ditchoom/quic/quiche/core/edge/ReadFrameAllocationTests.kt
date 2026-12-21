@@ -16,6 +16,7 @@ import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testkit.jit.settledRounds
 import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -66,8 +67,11 @@ class ReadFrameAllocationTests {
                     // The read starts and parks inside the window; the echo is written after it, and the answer lands outside it.
                     suspend fun waiting(path: Path): Long =
                         coroutineScope {
+                            // Made before the window: whether the JIT keeps this lambda's instance (it is a Function2, 40 B) or
+                            // removes it depends on how much of the JVM's profile the earlier tests changed, and it is the test's, not the read's.
+                            val body: suspend CoroutineScope.() -> Unit = { path.read() }
                             val before = allocated()
-                            val pending = async(start = CoroutineStart.UNDISPATCHED) { path.read() }
+                            val pending = async(start = CoroutineStart.UNDISPATCHED, block = body)
                             val cost = allocated() - before
                             sendOn(path)
                             pending.await()
@@ -156,11 +160,10 @@ class ReadFrameAllocationTests {
         const val ROUNDS = 20
         const val SETTLE_MILLIS = 2L
 
-        // The measured numbers, C2 (`-Xbatch`), smallest of the settled rounds. A held read is the same in every JVM (256, 264, 360). A
-        // waiting read's window ends at the park, and what the coroutine builder allocates there follows the JIT's profile of the JVM:
-        // run alone it is 232, 240, 304; after the rest of `coreAllocationTest` it is 272, 280, 344. The gate is the larger.
-        val SEAM_MAX = Cost(held = 256, waiting = 272)
-        val PUBLIC_MAX = Cost(held = 264, waiting = 280)
-        val CORE_MAX = Cost(held = 360, waiting = 344)
+        // The measured numbers, C2 (`-Xbatch`), smallest of the settled rounds, the same run alone and after the rest of
+        // `coreAllocationTest`. A waiting read's window ends at the park.
+        val SEAM_MAX = Cost(held = 256, waiting = 232)
+        val PUBLIC_MAX = Cost(held = 264, waiting = 240)
+        val CORE_MAX = Cost(held = 360, waiting = 304)
     }
 }
