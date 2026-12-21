@@ -1944,6 +1944,33 @@ jobs:
               --continue --no-configuration-cache ${{ inputs.gradle-args }}
           fi
 
+      # Every module's allocation gates on the JDK 17 launcher, the oldest runtime consumers run: the 0 B claims hold there or
+      # they are not claims. jvmAllocationTest is the root build's gate task for each module (the gate classes are kept out of
+      # jvmTest), :http3 and :quic-quiche keep their own (this leg's :quic-quiche:jvmTest already runs coreAllocationTest). A test
+      # that calls a JDK 19+ API (Thread.threadId() once did) crashes here, not in the 25 lanes; CoreDefaultsCheck rule JDK17
+      # rejects those calls at lint time. Only the JDK 17 leg runs it: the launcher is the point.
+      - name: Run every module's allocation gates on JDK 17 (${{ matrix.leg.name }})
+        if: ${{ !cancelled() && matrix.leg.test-launcher-jdk == '17' }}
+        timeout-minutes: 20
+        env:
+          SOCKET_REQUIRE_ALL_TESTS: "1"
+        run: |
+          .github/scripts/gradle-retry.sh jvmAllocationTest :http3:http3AllocationTest ${{ matrix.leg.args }} -PlinuxTargets=false \
+            --continue --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 | tee /tmp/gradle-alloc17.log
+          status=${PIPESTATUS[0]}
+          # The gates ran on 17: a task that logged another launcher, or none, proves nothing about 17.
+          if grep -E 'TEST LAUNCHER ' /tmp/gradle-alloc17.log | grep -vqE ': JDK 17[.0-9+]*'; then
+            echo "::error title=Not JDK 17::an allocation-gate task logged a launcher that is not JDK 17"
+            exit 1
+          fi
+          for t in $(grep -oE '^> Task :[^ ]*(jvmAllocationTest|http3AllocationTest)$' /tmp/gradle-alloc17.log | sed 's/^> Task //' | sort -u); do
+            if ! grep -qE "TEST LAUNCHER ${t}: JDK 17[.0-9+]*" /tmp/gradle-alloc17.log; then
+              echo "::error title=No JDK 17 proof::$t ran without logging a JDK 17 test launcher"
+              exit 1
+            fi
+          done
+          exit "$status"
+
       - name: Runner facts (end)
         if: always()
         continue-on-error: true
