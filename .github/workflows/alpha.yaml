@@ -35,9 +35,13 @@ on:
         type: string
         default: ""
 
+# Least privilege: read-only by default (`actions: read` for `gh run download` and the dry-run lookup in
+# release-promote.sh); write scopes sit on the jobs that need them:
+#   build-linux, build-apple  actions: write    actions/cache/save and the cache delete in the called workflows
+#   tag                       contents: write   `gh release create --target` creates the prerelease and its tag
 permissions:
-  contents: write
-  actions: write
+  contents: read
+  actions: read
 
 concurrency:
   group: deploy
@@ -78,6 +82,10 @@ jobs:
   build-linux:
     needs: plan
     if: inputs.dry_run
+    # actions: write for the cache save and cache delete steps inside build-linux.yaml; the rest of it needs read.
+    permissions:
+      contents: read
+      actions: write
     uses: ./.github/workflows/build-linux.yaml
     with:
       release-measure: true
@@ -86,6 +94,10 @@ jobs:
   build-apple:
     needs: plan
     if: inputs.dry_run
+    # actions: write for the cache save and cache delete steps inside build-apple.yaml; the rest of it needs read.
+    permissions:
+      contents: read
+      actions: write
     uses: ./.github/workflows/build-apple.yaml
     with:
       version: ${{ needs.plan.outputs.version }}
@@ -294,6 +306,8 @@ jobs:
     needs: [plan, publish]
     if: inputs.dry_run == false && needs.publish.result == 'success'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write  # `gh release create --target` creates the prerelease and its tag through the REST API
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
