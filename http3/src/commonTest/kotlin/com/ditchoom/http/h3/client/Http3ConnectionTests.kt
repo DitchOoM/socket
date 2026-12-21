@@ -1539,7 +1539,7 @@ class Http3ConnectionTests {
                             method = Method.Post,
                             authority = Authority("h.test"),
                             path = RequestTarget("/upload"),
-                            body = asciiBuffer("body!"),
+                            body = RequestBody.Bytes(asciiBuffer("body!")),
                         ),
                     )
 
@@ -1968,7 +1968,12 @@ class Http3ConnectionTests {
 
             val response =
                 connection.request(
-                    Http3Request(method = Method.Post, authority = Authority("example.test"), path = RequestTarget("/"), body = body),
+                    Http3Request(
+                        method = Method.Post,
+                        authority = Authority("example.test"),
+                        path = RequestTarget("/"),
+                        body = RequestBody.Bytes(body),
+                    ),
                 )
             response.close()
 

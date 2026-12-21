@@ -212,7 +212,7 @@ class Http3FieldSectionSizeTests {
             val okResponse = H3Wire.headers(":status" to "200")
             client(listOf(okResponse), { c, peer ->
                 c.peerSettings()
-                val tooBig = get.copy(headers = fieldsOf("x-big" to "b".repeat(300)))
+                val tooBig = get.withHeaders(fieldsOf("x-big" to "b".repeat(300)))
                 val e = assertFailsWith<Http3StreamException> { c.request(tooBig) }
                 assertIs<Http3Fault.FieldSectionExceedsPeerLimit>(e.violation)
                 assertTrue(peer.written.isEmpty(), "nothing of it reached the stream")

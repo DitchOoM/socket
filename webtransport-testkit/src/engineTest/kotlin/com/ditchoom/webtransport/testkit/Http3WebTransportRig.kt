@@ -1,4 +1,3 @@
-@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
 
 package com.ditchoom.webtransport.testkit
 

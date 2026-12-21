@@ -66,6 +66,7 @@ import com.ditchoom.http.h3.Waiting
 import com.ditchoom.http.h3.WaitingFor
 import com.ditchoom.http.h3.abandonIfStalled
 import com.ditchoom.http.h3.abandonStalledStream
+import com.ditchoom.http.h3.addQpackTo
 import com.ditchoom.http.h3.alreadyGone
 import com.ditchoom.http.h3.checkFieldSectionSendable
 import com.ditchoom.http.h3.endOnOurBug
@@ -81,7 +82,6 @@ import com.ditchoom.http.h3.server.Http3ServerConnection
 import com.ditchoom.http.h3.server.Http3ServerPush
 import com.ditchoom.http.h3.tell
 import com.ditchoom.http.h3.toHttp3StreamId
-import com.ditchoom.http.h3.toQpack
 import com.ditchoom.http.h3.typed
 import com.ditchoom.http.h3.webtransport.PeerTransport
 import com.ditchoom.http.h3.webtransport.ReliableReset
@@ -392,10 +392,15 @@ class Http3Connection private constructor(
                 request.authority,
                 request.path,
                 request.headers,
-                if (body == null) SendEnd.Finish else SendEnd.More,
+                when (body) {
+                    RequestBody.None -> SendEnd.Finish
+                    is RequestBody.Bytes -> SendEnd.More
+                },
             )
         return inFlight(stream) {
-            if (body != null) cancelOnThrow(stream) { Http3StreamWriter.writeBody(stream, body, Http3DataPiece(), SendEnd.Finish) }
+            if (body is RequestBody.Bytes) {
+                cancelOnThrow(stream) { Http3StreamWriter.writeBody(stream, body.content, Http3DataPiece(), SendEnd.Finish) }
+            }
             readResponse(stream, request.method.token)
         }
     }
@@ -411,7 +416,7 @@ class Http3Connection private constructor(
     ): Http3Response {
         val field = PriorityField.serialize(priority)
         if (field.isEmpty()) return request(request)
-        return request(request.copy(headers = withPriority(request.headers, field)))
+        return request(request.withHeaders(withPriority(request.headers, field)))
     }
 
     /**
@@ -452,7 +457,7 @@ class Http3Connection private constructor(
     ): Http3Response {
         val chain = config.interceptorChain
         if (chain === Interceptors.None) return send(method, authority, path, scheme, headers, body)
-        val open = RequestOpen(null) { send(method, authority, path, scheme, headers, body) }
+        val open = RequestOpen(RequestBody.None) { send(method, authority, path, scheme, headers, body) }
         // A body written in pieces by a function cannot be known to be written twice: only a request that never left is sent again.
         return open.unwrap(
             open.through(chain, OpenCall(OpenKind.Request, OpenTarget.Named("$method $authority$path"), ReplaySafety.Unsafe)),
@@ -675,12 +680,12 @@ class Http3Connection private constructor(
     ): H3Stream {
         refuseIfAborted()
         val fields =
-            buildList {
-                add(QpackHeaderField(":method", method.token))
-                add(QpackHeaderField(":scheme", scheme.text))
-                add(QpackHeaderField(":authority", authority.text))
-                add(QpackHeaderField(":path", path.text))
-                addAll(headers.toQpack())
+            ArrayList<QpackHeaderField>(PSEUDO_FIELDS + headers.size).also {
+                it.add(QpackHeaderField(":method", method.token))
+                it.add(QpackHeaderField(":scheme", scheme.text))
+                it.add(QpackHeaderField(":authority", authority.text))
+                it.add(QpackHeaderField(":path", path.text))
+                headers.addQpackTo(it)
             }
         // No stream is opened for a request the peer would refuse.
         checkSendable(fields)
@@ -1619,6 +1624,9 @@ class Http3Connection private constructor(
     }
 
     companion object {
+        /** `:method`, `:scheme`, `:authority` and `:path`: the fields every request head starts with. */
+        private const val PSEUDO_FIELDS = 4
+
         /** [PushEntry.taking]: nobody has taken the pushed response yet. */
         private const val UNTAKEN = 0
 

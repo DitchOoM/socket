@@ -4,7 +4,6 @@ import com.ditchoom.buffer.ReadBuffer
 import kotlin.jvm.JvmInline
 
 /** Metadata by index over borrowed bytes (headers, trailers, gRPC `-bin` values), valid until the call that handed it returns. */
-@ExperimentalSansIoApi
 public interface Fields {
     public val size: Int
 
@@ -28,7 +27,6 @@ public interface Fields {
 }
 
 /** Adds fields, text or binary. */
-@ExperimentalSansIoApi
 public interface FieldsWriter {
     public fun add(
         name: FieldName,
@@ -42,14 +40,12 @@ public interface FieldsWriter {
 }
 
 /** A field's name, as the protocol spells it. */
-@ExperimentalSansIoApi
 @JvmInline
 public value class FieldName(
     public val text: String,
 )
 
 /** [Fields.name] or [Fields.value] was asked for [index] of fields that hold [size]. */
-@ExperimentalSansIoApi
 public class FieldIndexOutOfRange(
     public val index: Int,
     public val size: Int,

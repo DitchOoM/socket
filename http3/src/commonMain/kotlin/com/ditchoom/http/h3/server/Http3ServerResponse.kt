@@ -17,6 +17,7 @@ import com.ditchoom.http.h3.Http3StreamWriter
 import com.ditchoom.http.h3.Http3TransportException
 import com.ditchoom.http.h3.QpackHeaderField
 import com.ditchoom.http.h3.ResetWhy
+import com.ditchoom.http.h3.addQpackTo
 import com.ditchoom.http.h3.requestAnswered
 import com.ditchoom.http.h3.toQpack
 import com.ditchoom.outcome.End
@@ -39,7 +40,7 @@ class Http3ServerResponse internal constructor(
     private val piece = Http3DataPiece()
 
     private var headersSent = false
-    private var finished = false
+    private var answer: Answer = Answer.Open
     private var bodyBytes = 0L
 
     /** Send the response HEADERS frame: `:status` first (RFC 9114 §4.3.1), then [headers]. Once only. */
@@ -54,11 +55,11 @@ class Http3ServerResponse internal constructor(
         end: SendEnd,
     ) {
         check(!headersSent) { "response HEADERS already sent" }
-        check(!finished) { "response already finished" }
+        check(answer === Answer.Open) { "response already finished" }
         val fields =
-            buildList {
-                add(QpackHeaderField(":status", status.code.toString()))
-                addAll(headers.toQpack())
+            ArrayList<QpackHeaderField>(1 + headers.size).also {
+                it.add(QpackHeaderField(":status", status.code.toString()))
+                headers.addQpackTo(it)
             }
         val section = encodeSection(fields)
         try {
@@ -77,7 +78,7 @@ class Http3ServerResponse internal constructor(
      */
     suspend fun writeBody(chunk: ReadBuffer) {
         check(headersSent) { "call sendHeaders before writeBody" }
-        check(!finished) { "response already finished" }
+        check(answer === Answer.Open) { "response already finished" }
         // Counted before the write, so the write stays the last call: a tail call needs no continuation, which is what keeps
         // the body path allocation-free. A write that failed leaves the count as the bytes this response handed to its stream.
         bodyBytes += chunk.remaining()
@@ -90,7 +91,6 @@ class Http3ServerResponse internal constructor(
      */
     suspend fun finish(trailers: Fields = Fields.Empty): Responded {
         check(headersSent) { "call sendHeaders before finish" }
-        check(!finished) { "response already finished" }
         return answering {
             if (trailers.size > 0) {
                 val section = encodeSection(trailers.toQpack())
@@ -121,7 +121,6 @@ class Http3ServerResponse internal constructor(
                 sendHeaders(status, headers, SendEnd.Finish)
             } else {
                 sendHeaders(status, headers, SendEnd.More)
-                check(!finished) { "response already finished" }
                 val size = content.remaining()
                 Http3StreamWriter.writeBody(stream, content, piece, SendEnd.Finish)
                 bodyBytes += size
@@ -133,28 +132,41 @@ class Http3ServerResponse internal constructor(
      * tells the client the request was not processed and is safe to send again). The request's receiving side is stopped with it.
      */
     suspend fun reset(code: Long): Responded {
-        check(!finished) { "response already finished" }
-        finished = true
+        val prior = answer
+        if (prior is Answer.Done) return Responded.AlreadyAnswered(prior.responded)
         stream.reset(code, ResetWhy.ByApplication)
-        return Responded.Reset(code)
+        return Responded.Reset(code).also { answer = Answer.Done(it) }
     }
 
     // Runs [write], the writes of an answer; one that fails because the QUIC stream or connection ended is the answer's typed end.
-    private suspend inline fun answering(write: () -> Unit): Responded =
-        try {
-            write()
-            finished = true
-            Responded.Sent(bodyBytes.bytes)
-        } catch (e: Http3TransportException) {
-            finished = true
-            if (headersSent) Responded.SentNoAck(End.Threw(e), bodyBytes.bytes) else Responded.NotSent(End.Threw(e))
-        }
+    // A second answer writes nothing and is the [Responded.AlreadyAnswered] holding the first, however that one ended.
+    private suspend inline fun answering(write: () -> Unit): Responded {
+        val prior = answer
+        if (prior is Answer.Done) return Responded.AlreadyAnswered(prior.responded)
+        val responded =
+            try {
+                write()
+                Responded.Sent(bodyBytes.bytes)
+            } catch (e: Http3TransportException) {
+                if (headersSent) Responded.SentNoAck(End.Threw(e), bodyBytes.bytes) else Responded.NotSent(End.Threw(e))
+            }
+        answer = Answer.Done(responded)
+        return responded
+    }
 
     /** FIN the send side if the handler's answer has not (it reset, or a streamed response was ended by the handler's return). Idempotent. */
     internal suspend fun close() {
-        if (finished) return
+        if (answer is Answer.Done) return
         stream.finish()
-        finished = true
+        answer = Answer.Done(Responded.Sent(bodyBytes.bytes))
+    }
+
+    private sealed interface Answer {
+        object Open : Answer
+
+        class Done(
+            val responded: Responded,
+        ) : Answer
     }
 }
 
@@ -180,6 +192,12 @@ sealed interface Responded {
     @Value
     class NotSent internal constructor(
         val why: Failure,
+    ) : Responded
+
+    /** A second answer: nothing was written for it, and [first] is what the first answer became. */
+    @Value
+    class AlreadyAnswered internal constructor(
+        val first: Responded,
     ) : Responded
 
     /** The stream or connection ended with part of the answer sent, [bytes] of body: [why]. The client does not read the part as the whole. */

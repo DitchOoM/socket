@@ -130,4 +130,38 @@ class Http3ServerResponseSendTests {
 
             assertEquals(listOf(Sent.Bytes::class, Sent.Fin::class), stream.sends.map { it::class })
         }
+
+    @Test
+    fun aSecondAnswerWritesNothingAndIsTheFirstOneHeld() =
+        recordedTest {
+            val stream = RecordingStream()
+            val response = response(stream)
+
+            val first = response.send(Status(204))
+            val sentAfterFirst = stream.sends.toList()
+            val again = response.send(Status(500))
+            val finished = response.finish()
+            val reset = response.reset(0x10b)
+
+            assertIs<Responded.Sent>(first)
+            for (second in listOf(again, finished, reset)) {
+                assertIs<Responded.AlreadyAnswered>(second)
+                assertEquals(first, second.first, "the answer held is the first")
+            }
+            assertEquals(sentAfterFirst, stream.sends, "a second answer must write nothing")
+        }
+
+    @Test
+    fun aResetAfterTheResponseIsFinishedIsNotAnotherReset() =
+        recordedTest {
+            val stream = RecordingStream()
+            val response = response(stream)
+
+            response.sendHeaders(Status(200))
+            val first = response.finish()
+            val reset = response.reset(0x10b)
+
+            assertIs<Responded.Sent>(first)
+            assertEquals(Responded.AlreadyAnswered(first), reset)
+        }
 }
