@@ -23,6 +23,7 @@ import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
@@ -199,7 +200,9 @@ class Http2AllocationTest {
             for (i in 0 until CHUNK_BYTES) payload.writeByte(i.toByte())
             val grants = rig.peer.prebuilt(Http2Peer.WINDOW_UPDATE, stream = 1, bytes = CHUNK_BYTES, count = 1)
             val body = rig.exchange.body
-            val total = WARM_UP + AllocationWindows.WINDOWS * ROUNDS
+            // One write more than the grants let through: the writer is still waiting when the last window ends. Were it to end inside
+            // that window, its last write would not wait again and the window would measure one suspension less than the others.
+            val total = WARM_UP + AllocationWindows.WINDOWS * ROUNDS + 1
             var measured = Long.MAX_VALUE
             var writes = 0
             val writer =
@@ -225,7 +228,7 @@ class Http2AllocationTest {
                 }
                 measured = minOf(measured, AllocationWindows.allocatedBytes() - before)
             }
-            writer.join()
+            writer.cancelAndJoin()
             println("[h2 write waiting] ${measured.toDouble() / ROUNDS} B a write that waited for the window ($writes writes)")
             assertTrue(
                 measured <= SUSPENDED_WRITE_MAX_BYTES * ROUNDS,
@@ -303,9 +306,11 @@ class Http2AllocationTest {
         /**
          * What a write that waits for the window allocates when the writer and the lane that resumes it share a thread (the writer's own
          * call alone is 191 B on the tunnel pipe): the pipe's write continuation, its dispatched continuation, the wait's cancellable
-         * continuation with its node, and the resume.
+         * continuation with its node, and the resume. 240 B an op in every window (1,920 B in 8): the 216 this gate once held was the
+         * average of a measurement whose last window ended the writer, so its final write never waited again, one suspension (192 B) less
+         * in that window only; a run where the writer did not end there failed with the same code, on a loaded machine.
          */
-        const val SUSPENDED_WRITE_MAX_BYTES = 216L
+        const val SUSPENDED_WRITE_MAX_BYTES = 240L
 
         /** What one exchange allocates once warm: the stream's handles, its lane object and pipe, the response and its head copy. */
         const val EXCHANGE_MAX_BYTES = 8_192L
