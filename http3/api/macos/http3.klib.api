@@ -304,7 +304,35 @@ sealed interface com.ditchoom.http.h3.client/Http3ConnectionEnd { // com.ditchoo
     }
 }
 
+sealed interface com.ditchoom.http.h3.client/RequestBody { // com.ditchoom.http.h3.client/RequestBody|null[0]
+    final class Bytes : com.ditchoom.http.h3.client/RequestBody { // com.ditchoom.http.h3.client/RequestBody.Bytes|null[0]
+        constructor <init>(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.http.h3.client/RequestBody.Bytes.<init>|<init>(com.ditchoom.buffer.ReadBuffer){}[0]
+
+        final val content // com.ditchoom.http.h3.client/RequestBody.Bytes.content|{}content[0]
+            final fun <get-content>(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.http.h3.client/RequestBody.Bytes.content.<get-content>|<get-content>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3.client/RequestBody.Bytes.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3.client/RequestBody.Bytes.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.h3.client/RequestBody.Bytes.toString|toString(){}[0]
+    }
+
+    final object None : com.ditchoom.http.h3.client/RequestBody { // com.ditchoom.http.h3.client/RequestBody.None|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3.client/RequestBody.None.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3.client/RequestBody.None.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.h3.client/RequestBody.None.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.http.h3.server/Responded { // com.ditchoom.http.h3.server/Responded|null[0]
+    final class AlreadyAnswered : com.ditchoom.http.h3.server/Responded { // com.ditchoom.http.h3.server/Responded.AlreadyAnswered|null[0]
+        final val first // com.ditchoom.http.h3.server/Responded.AlreadyAnswered.first|{}first[0]
+            final fun <get-first>(): com.ditchoom.http.h3.server/Responded // com.ditchoom.http.h3.server/Responded.AlreadyAnswered.first.<get-first>|<get-first>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3.server/Responded.AlreadyAnswered.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3.server/Responded.AlreadyAnswered.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.h3.server/Responded.AlreadyAnswered.toString|toString(){}[0]
+    }
+
     final class NotSent : com.ditchoom.http.h3.server/Responded { // com.ditchoom.http.h3.server/Responded.NotSent|null[0]
         final val why // com.ditchoom.http.h3.server/Responded.NotSent.why|{}why[0]
             final fun <get-why>(): com.ditchoom.outcome/Failure // com.ditchoom.http.h3.server/Responded.NotSent.why.<get-why>|<get-why>(){}[0]
@@ -2582,12 +2610,12 @@ final class com.ditchoom.http.h3.client/Http3Connection { // com.ditchoom.http.h
 }
 
 final class com.ditchoom.http.h3.client/Http3Request { // com.ditchoom.http.h3.client/Http3Request|null[0]
-    constructor <init>(com.ditchoom.http/Method, com.ditchoom.http/Authority, com.ditchoom.http/RequestTarget, com.ditchoom.http/Scheme = ..., com.ditchoom.sansio/Fields = ..., com.ditchoom.buffer/ReadBuffer? = ...) // com.ditchoom.http.h3.client/Http3Request.<init>|<init>(com.ditchoom.http.Method;com.ditchoom.http.Authority;com.ditchoom.http.RequestTarget;com.ditchoom.http.Scheme;com.ditchoom.sansio.Fields;com.ditchoom.buffer.ReadBuffer?){}[0]
+    constructor <init>(com.ditchoom.http/Method, com.ditchoom.http/Authority, com.ditchoom.http/RequestTarget, com.ditchoom.http/Scheme = ..., com.ditchoom.sansio/Fields = ..., com.ditchoom.http.h3.client/RequestBody = ...) // com.ditchoom.http.h3.client/Http3Request.<init>|<init>(com.ditchoom.http.Method;com.ditchoom.http.Authority;com.ditchoom.http.RequestTarget;com.ditchoom.http.Scheme;com.ditchoom.sansio.Fields;com.ditchoom.http.h3.client.RequestBody){}[0]
 
     final val authority // com.ditchoom.http.h3.client/Http3Request.authority|{}authority[0]
         final fun <get-authority>(): com.ditchoom.http/Authority // com.ditchoom.http.h3.client/Http3Request.authority.<get-authority>|<get-authority>(){}[0]
     final val body // com.ditchoom.http.h3.client/Http3Request.body|{}body[0]
-        final fun <get-body>(): com.ditchoom.buffer/ReadBuffer? // com.ditchoom.http.h3.client/Http3Request.body.<get-body>|<get-body>(){}[0]
+        final fun <get-body>(): com.ditchoom.http.h3.client/RequestBody // com.ditchoom.http.h3.client/Http3Request.body.<get-body>|<get-body>(){}[0]
     final val headers // com.ditchoom.http.h3.client/Http3Request.headers|{}headers[0]
         final fun <get-headers>(): com.ditchoom.sansio/Fields // com.ditchoom.http.h3.client/Http3Request.headers.<get-headers>|<get-headers>(){}[0]
     final val method // com.ditchoom.http.h3.client/Http3Request.method|{}method[0]
@@ -2597,13 +2625,6 @@ final class com.ditchoom.http.h3.client/Http3Request { // com.ditchoom.http.h3.c
     final val scheme // com.ditchoom.http.h3.client/Http3Request.scheme|{}scheme[0]
         final fun <get-scheme>(): com.ditchoom.http/Scheme // com.ditchoom.http.h3.client/Http3Request.scheme.<get-scheme>|<get-scheme>(){}[0]
 
-    final fun component1(): com.ditchoom.http/Method // com.ditchoom.http.h3.client/Http3Request.component1|component1(){}[0]
-    final fun component2(): com.ditchoom.http/Authority // com.ditchoom.http.h3.client/Http3Request.component2|component2(){}[0]
-    final fun component3(): com.ditchoom.http/RequestTarget // com.ditchoom.http.h3.client/Http3Request.component3|component3(){}[0]
-    final fun component4(): com.ditchoom.http/Scheme // com.ditchoom.http.h3.client/Http3Request.component4|component4(){}[0]
-    final fun component5(): com.ditchoom.sansio/Fields // com.ditchoom.http.h3.client/Http3Request.component5|component5(){}[0]
-    final fun component6(): com.ditchoom.buffer/ReadBuffer? // com.ditchoom.http.h3.client/Http3Request.component6|component6(){}[0]
-    final fun copy(com.ditchoom.http/Method = ..., com.ditchoom.http/Authority = ..., com.ditchoom.http/RequestTarget = ..., com.ditchoom.http/Scheme = ..., com.ditchoom.sansio/Fields = ..., com.ditchoom.buffer/ReadBuffer? = ...): com.ditchoom.http.h3.client/Http3Request // com.ditchoom.http.h3.client/Http3Request.copy|copy(com.ditchoom.http.Method;com.ditchoom.http.Authority;com.ditchoom.http.RequestTarget;com.ditchoom.http.Scheme;com.ditchoom.sansio.Fields;com.ditchoom.buffer.ReadBuffer?){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3.client/Http3Request.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.http.h3.client/Http3Request.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.http.h3.client/Http3Request.toString|toString(){}[0]
