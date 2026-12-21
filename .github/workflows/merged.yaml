@@ -60,6 +60,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          persist-credentials: false
       - name: Determine release flow
         id: check
         env:
@@ -371,6 +372,8 @@ jobs:
       ORG_GRADLE_PROJECT_version: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Download quic-echo Docker context
         uses: actions/download-artifact@v8

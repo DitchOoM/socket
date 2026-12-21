@@ -121,6 +121,8 @@ jobs:
       LINCHECK_SCALE: ${{ inputs.lincheck_scale || '10' }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - uses: ./.github/actions/setup-jdk
         with:
@@ -220,6 +222,8 @@ jobs:
       FUZZ_MINUTES: ${{ inputs.fuzz_minutes || '40' }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/linux-quiche-env
         with:
           natives-run-id: ${{ needs.find-natives.outputs.linux }}
@@ -304,6 +308,8 @@ jobs:
       FUZZ_MINUTES: ${{ inputs.fuzz_minutes || '40' }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/setup-linux-fuzz
         with:
           cargo-fuzz: "true"
@@ -372,6 +378,8 @@ jobs:
         os: [ubuntu-24.04, macos-15]
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Build, check the control, run the scenarios
         run: scripts/tsan-native.sh "$RUNNER_TEMP/tsan"
       - name: Upload the TSan reports
@@ -399,6 +407,8 @@ jobs:
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/linux-quiche-env
         with:
           natives-run-id: ${{ needs.find-natives.outputs.linux }}
@@ -455,6 +465,8 @@ jobs:
       HARNESS_DISABLED: "true"
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/apple-quiche-env
         with:
           natives-run-id: ${{ needs.find-natives.outputs.apple }}
@@ -516,6 +528,8 @@ jobs:
           [ "$HEAP_VERIFY_MINUTES" -le 100 ] || { echo "::error::heap_verify_minutes must be at most 100 (job timeout is 215)"; exit 1; }
 
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/setup-jdk
         with:
           java-version: '25'
@@ -614,6 +628,8 @@ jobs:
           [ "$HUNT_MINUTES" -le 100 ] || { echo "::error::heap_verify_minutes must be at most 100 (job timeout is 240)"; exit 1; }
 
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/setup-jdk
         with:
           java-version: '25'
@@ -713,6 +729,8 @@ jobs:
       issues: write # the tracking issue
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Tabulate, and file the night's failures
         env:

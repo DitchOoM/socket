@@ -85,6 +85,8 @@ jobs:
       cells: ${{ steps.cells.outputs.cells }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - id: cells
         env:
           ONLY: ${{ inputs.peers }}
@@ -114,6 +116,8 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/linux-quiche-env
         with:
           await-natives-producer: ${{ inputs.await-natives && 'quiche natives (Linux/Android/Windows)' || '' }}
@@ -140,6 +144,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/cache/restore@v6
         with:
           path: /tmp/tshark-last-good
@@ -185,6 +191,8 @@ jobs:
       REPEAT: ${{ inputs.repeat }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       # The runner's docker-compose.yml names each sim interface, which Docker Engine rejects before v28.1.
       - uses: docker/setup-docker-action@v5
@@ -464,6 +472,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       # Two attempts, as for the image above. Each artifact keeps its own directory: a cell's shards write
       # the same file names, which `merge` puts together.
       - id: results

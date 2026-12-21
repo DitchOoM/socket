@@ -21,6 +21,8 @@ jobs:
     steps:
       # The publish jobs upload these well before the test jobs finish.
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       # Toolchain and Gradle caches first: none of it needs this run's artifacts, so with
       # await-producers it overlaps the wait instead of following it.
       - name: Set up JDK 25
@@ -252,6 +254,7 @@ jobs:
             .github/scripts/release-entropy-guard.py
             .github/scripts/release-entropy-lookup.py
           sparse-checkout-cone-mode: false
+          persist-credentials: false
 
       # Nothing staged for publication can seed, pin or replace a QUIC endpoint's randomness: no native has
       # the simulation library's entropy pin (G1), no file has the seeding API's classes (G3), nothing staged
@@ -448,6 +451,8 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
           name: maven-local-merged

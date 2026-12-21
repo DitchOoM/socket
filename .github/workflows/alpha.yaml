@@ -162,6 +162,7 @@ jobs:
             .github/scripts/release-promote.sh
             docs/release-notes
           sparse-checkout-cone-mode: false
+          persist-credentials: false
 
       # The prerelease page is built from this file, so a dry run without it fails here, before staging.
       - name: Release notes exist
@@ -228,6 +229,7 @@ jobs:
         with:
           sparse-checkout: .github/scripts/release-promote.sh
           sparse-checkout-cone-mode: false
+          persist-credentials: false
 
       - name: Find the dry run
         id: find
@@ -298,6 +300,7 @@ jobs:
         with:
           sparse-checkout: docs/release-notes
           sparse-checkout-cone-mode: false
+          persist-credentials: false
 
       - name: Create the prerelease and its tag
         env:

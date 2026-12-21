@@ -54,6 +54,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       # First: native-abort-agent.test.sh builds the agent with a JDK 22+.
       - name: Set up JDK 25
         uses: ./.github/actions/setup-jdk
@@ -153,6 +155,8 @@ jobs:
       ORG_GRADLE_PROJECT_version: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Download merged maven-local
         id: maven-local-download
         continue-on-error: true
@@ -357,6 +361,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Download merged maven-local
         id: maven-local-download
         continue-on-error: true
@@ -449,6 +455,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Download merged maven-local
         id: maven-local-download
         continue-on-error: true
@@ -756,6 +764,8 @@ jobs:
     continue-on-error: true
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       # No `cache: gradle`, and deliberately NO replacement restore either. setup-java's gradle
       # cache stores the whole ~/.gradle/caches tree under `setup-java-Windows-x64-gradle-*`, a
       # ~1GB-class write per PR ref against a repo at the 10GB Actions cache cap. The explicit
@@ -957,6 +967,8 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Download this run's perf gates
         uses: actions/download-artifact@v8
         with:
@@ -989,6 +1001,8 @@ jobs:
       ORG_GRADLE_PROJECT_version: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       # No `cache: gradle` — setup-java's gradle cache stored the whole ~/.gradle/caches tree under
       # `setup-java-macOS-arm64-gradle-*` (measured 1375MB + a 133MB wrapper entry, per PR ref) that
       # is byte-for-byte the same directory build-apple.yaml already caches. The read-only restore
@@ -1063,6 +1077,8 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Download every job's test summary
         continue-on-error: true
         uses: actions/download-artifact@v8

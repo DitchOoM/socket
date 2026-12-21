@@ -55,6 +55,7 @@ jobs:
             .github/scripts/release-entropy-lookup.py
             .github/scripts/release-promote.sh
           sparse-checkout-cone-mode: false
+          persist-credentials: false
 
       - name: Download merged artifacts
         if: ${{ inputs.promote-run-id == '' }}

@@ -76,6 +76,8 @@ jobs:
       LANE: macos-arm64
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       # Setup that needs no artifact of this run goes before the wait, so it overlaps the natives build.
       - name: quic-go's interop endpoints
         uses: ./.github/actions/quic-go-endpoints
@@ -127,6 +129,8 @@ jobs:
       KN_TEST_BINARIES: ${{ inputs.kn-test-binaries }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Check the kn-test-binaries input
         run: |
           case "$KN_TEST_BINARIES" in
@@ -273,6 +277,8 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/await-artifact
         if: ${{ inputs.await-natives }}
         with:
@@ -321,6 +327,8 @@ jobs:
             artifactRoot: .
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v8
         if: ${{ inputs.kn-test-binaries == 'link' }}
         with:
@@ -381,6 +389,8 @@ jobs:
       LANE: windows-x64
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/setup-jdk
         with:
           java-version: '25'
@@ -440,6 +450,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
           pattern: interop-results-native-*

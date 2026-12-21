@@ -84,6 +84,8 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       # NO `cache: gradle` — the caches are saved explicitly below, and setup-java's gradle cache
       # points at the same ~/.gradle/caches directory, so enabling both stored that tree twice.
@@ -574,6 +576,8 @@ jobs:
             prCache: "ios-sim"
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/apple-quiche-env
         id: quiche_env
         with:
@@ -802,6 +806,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Set up JDK 25
         uses: ./.github/actions/setup-jdk
         with:
@@ -884,6 +890,8 @@ jobs:
       QUIC_LOOPBACK_ALIAS_PROVISIONED: "1"
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       # konan: false — this lane is JVM-only (see -PappleTargets=false on the test step), so restoring
       # the ~450MB Kotlin/Native toolchain would be pure download cost.
       - uses: ./.github/actions/apple-quiche-env
@@ -1124,6 +1132,8 @@ jobs:
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/apple-quiche-env
         with:
           await-natives-producer: "Apple quiche natives"
@@ -1227,6 +1237,8 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/apple-quiche-env
         with:
           await-natives-producer: "Apple quiche natives"
@@ -1283,6 +1295,8 @@ jobs:
     continue-on-error: true
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/apple-quiche-env
         with:
           await-natives-producer: "Apple quiche natives"
@@ -1328,6 +1342,8 @@ jobs:
     steps:
       # Checkout supplies the committed <module>/testcerts/ the loopback suites fall back to.
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       # The capture window's marker (what #850's /tmp/macos-arm64.started was) plus a watchdog: at
       # 20 minutes (a healthy run is about 7, the job is cancelled at 30) it samples any live

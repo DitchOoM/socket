@@ -70,6 +70,8 @@ jobs:
     steps:
       - name: checkout
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Set up JDK 25
         uses: ./.github/actions/setup-jdk
         with:
@@ -284,6 +286,8 @@ jobs:
     steps:
       - name: checkout
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Set up JDK 25
         uses: ./.github/actions/setup-jdk
         with:
@@ -404,6 +408,8 @@ jobs:
     steps:
       - name: checkout
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Set up JDK 25
         uses: ./.github/actions/setup-jdk
         with:
@@ -732,6 +738,8 @@ jobs:
     steps:
       - name: checkout
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Set up JDK 25
         uses: ./.github/actions/setup-jdk
         with:

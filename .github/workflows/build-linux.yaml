@@ -122,6 +122,8 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       # NO `cache: gradle` here — see the Gradle cache steps below. setup-java's gradle cache
       # points at ~/.gradle/caches, byte-for-byte the same directory the explicit step already
@@ -998,6 +1000,8 @@ jobs:
       RUST_BACKTRACE: "1"
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       # JDK 25 runs Gradle and the jvmTest suites (the build's default launcher). jvm-jdk21 keeps the 21
       # launcher covered and quiche-jvm's JDK 17 leg the JNI base.
       - uses: ./.github/actions/linux-quiche-env
@@ -1693,6 +1697,8 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/linux-quiche-env
 
       # Same reason as checks-tests: the action's built-in all-licenses pass is the flaky part.
@@ -1844,6 +1850,8 @@ jobs:
             jfr: "true"
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       # Samples the runner's I/O and CPU stalls and records the job's start, so a job that spends half its
       # budget in setup leaves evidence of the host being slow, and the hang dump below fits in the budget.
       - name: Sample the runner
@@ -2340,6 +2348,8 @@ jobs:
             args: "-PlincheckExclude=*SendChunksWrapAroundLincheckTest,*LoopLaneStopLincheckTest,*LaneRingLincheckTest,*SenderGateOwedLincheckTest,*SendChunksEncodeLincheckTest,*HandlerLaneLincheckTest,*FinishWaitLincheckTest,*ReadWaitCancelLincheckTest,*SendChunksLincheckTest,*DatagramQueueLincheckTest,*ReadHoldCellLincheckTest,*CopySlotsLincheckTest"
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       # Records the job's start (and samples the host), so the hang dump below fires inside the job's budget.
       - name: Sample the runner
         run: .github/scripts/runner-health.sh start
@@ -2430,6 +2440,8 @@ jobs:
             tasks: ":http:lincheckTest :http3:lincheckTest"
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       # Records the job's start (and samples the host), so the hang dump below fires inside the job's budget.
       - name: Sample the runner
         run: .github/scripts/runner-health.sh start
@@ -2502,6 +2514,8 @@ jobs:
       RUST_BACKTRACE: "1"
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       # Records the job's start (and samples the host), so the hang dump below fires inside the job's budget.
       - name: Sample the runner
         run: .github/scripts/runner-health.sh start
@@ -2665,6 +2679,8 @@ jobs:
       ORG_GRADLE_PROJECT_linuxTargets: "false"
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/linux-quiche-env
         with:
           konan: "false"
@@ -2712,6 +2728,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/linux-quiche-env
 
       # Build the quic-echo fat jar with BOTH linux-x64 AND linux-arm64 quiche
@@ -2825,6 +2843,8 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       # ⚠️ The composite's artifact download is what makes the quic-quiche-natives-{linux-*,windows-x64}
       # artifacts publishable: each publishes only where its libraries are in libs/quiche/<platform>/lib. Without
       # them this job would publish a maven-local-linux with those artifacts silently missing. The composite
@@ -3002,6 +3022,8 @@ jobs:
       # the binary linked in `link`, bring the Docker harness up at the YAML level
       # (Gradle's harnessUp never fires for a raw .kexe), run, audit.
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Download x64 test binary
         uses: actions/download-artifact@v8
@@ -3159,6 +3181,8 @@ jobs:
       # harnessUp/harnessDown Gradle tasks never fire. We bring the harness
       # up/down at the YAML level instead.
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Download ARM64 test binary
         uses: actions/download-artifact@v8
@@ -3414,6 +3438,8 @@ jobs:
     continue-on-error: true
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/linux-quiche-env
         with:
           # :quic-quiche:jvmTest is finalized by jvmSimTest and jvmDiagTest, which load this run's simulation and diagnostic natives.
@@ -3469,6 +3495,8 @@ jobs:
       RUST_BACKTRACE: "1"
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       # linux-quiche-env, NOT setup-linux-fuzz: this lane is a heap-corruption guard, so it has to
       # run against the SHIPPED libquiche_jni.so/libquiche.so, not a locally rebuilt one (#338).
       - uses: ./.github/actions/linux-quiche-env
@@ -3665,6 +3693,8 @@ jobs:
       RUST_BACKTRACE: "1"
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       # linux-quiche-env, NOT setup-linux-fuzz: the quiche-header leg drives quiche over JNI and
       # must fuzz the binary this run ships; the three http3 legs need no native at all, and the
       # composite's artifact download + marker touch is what keeps prepareQuicheNativeLib from
@@ -3810,6 +3840,8 @@ jobs:
             corpus-dir: "quic-quiche/build/fuzz-native/conn-recv-corpus"
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/setup-linux-fuzz
         with:
           cargo-fuzz: "true"
@@ -3878,6 +3910,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/setup-linux-fuzz
         with:
           cargo-fuzz: "true"
@@ -3926,6 +3960,8 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/setup-jdk
         with:
           java-version: '25'

@@ -28,6 +28,8 @@ jobs:
       version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       # Only a JDK is needed. Deliberately none of the heavy setup the build jobs do (Konan,
       # Android SDK, Rust, cross toolchains, native caches): `nextVersion` is satisfied by

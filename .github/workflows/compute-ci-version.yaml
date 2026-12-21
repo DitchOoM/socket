@@ -25,6 +25,7 @@ jobs:
         with:
           # Full history, so every tag reachable from this commit is present.
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Compute version
         id: version

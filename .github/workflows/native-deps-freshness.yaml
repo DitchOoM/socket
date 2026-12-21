@@ -64,6 +64,8 @@ jobs:
       ISSUE_LABEL: "dependencies"
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Check upstream vs pinned and raise/update tracking issue
         run: |
@@ -178,6 +180,8 @@ jobs:
       ORG_GRADLE_PROJECT_version: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       # No `cache: gradle` — see build-linux.yaml. setup-java's gradle cache points at the same
       # ~/.gradle/caches directory the explicit `gradle-linux-*` entry holds, so enabling it stored
@@ -480,6 +484,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Warm the apt cache
         uses: ./.github/actions/apt-install-cached
         with:
@@ -527,6 +533,8 @@ jobs:
       ORG_GRADLE_PROJECT_version: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       # No `cache: gradle` — see build-apple.yaml. setup-java's gradle cache points at the same
       # ~/.gradle/caches the explicit step below saves, so enabling both stores it twice, and this
