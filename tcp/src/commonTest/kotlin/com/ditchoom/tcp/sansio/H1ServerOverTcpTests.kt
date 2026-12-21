@@ -19,8 +19,6 @@ import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
 import com.ditchoom.http.h1.H1Server
 import com.ditchoom.http.h1.H1ServerSettings
-import com.ditchoom.http.h1.RequestEvents
-import com.ditchoom.http.h1.ResponseContent
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure

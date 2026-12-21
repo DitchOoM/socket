@@ -1,6 +1,5 @@
 package com.ditchoom.http.h1
 
-import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.HeadLimits
 import com.ditchoom.http.HttpLimit

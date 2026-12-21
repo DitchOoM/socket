@@ -21,9 +21,7 @@ import com.ditchoom.http.h1.H1Exchange
 import com.ditchoom.http.h1.H1Server
 import com.ditchoom.http.h1.H1ServerSettings
 import com.ditchoom.http.h1.ReceivedRequest
-import com.ditchoom.http.h1.RequestEvents
 import com.ditchoom.http.h1.Requests
-import com.ditchoom.http.h1.ResponseContent
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.CallBuilder

@@ -15,7 +15,6 @@ import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.ResponseContent
 import com.ditchoom.http.ResponseEvents
 import com.ditchoom.http.h1.ReceivedResponse
-import com.ditchoom.http.h1.ResponseContent
 import com.ditchoom.http.valueText
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
