@@ -144,6 +144,9 @@ internal object LoopSampler {
     /** Runs between the look at a blocked loop and the read of the monitor's holder: a test forces the holder to move on here. */
     @Volatile internal var betweenReads: () -> Unit = {}
 
+    /** Runs after a look has read every loop's stack and before it tells the watches: a test forces a watch to begin here. */
+    @Volatile internal var afterRead: () -> Unit = {}
+
     /** How often it looks: a look reads the stacks of the loops' threads only. */
     private const val EVERY_NANOS = 2_000_000L
     private const val DEPTH = 40
@@ -161,6 +164,11 @@ internal object LoopSampler {
         LockSupport.unpark(thread)
     }
 
+    /** For a test: lists a watch the way [add] does, without starting or waking the sampler's thread. */
+    internal fun joinWithoutWaking(watch: JvmLoopWatch) {
+        watches += watch
+    }
+
     fun remove(watch: JvmLoopWatch) {
         watches.remove(watch)
     }
@@ -172,8 +180,13 @@ internal object LoopSampler {
                 continue
             }
             LockSupport.parkNanos(EVERY_NANOS)
-            look { block -> for (watch in watches) watch.sighted(block) }
+            sampleOnce()
         }
+    }
+
+    /** One look at the loops, its sightings told to the watches. */
+    internal fun sampleOnce() {
+        look { block -> for (watch in watches) watch.sighted(block) }
     }
 
     internal fun look(seen: (BlockedOnLoop) -> Unit) {
@@ -188,6 +201,7 @@ internal object LoopSampler {
             byId[id] = name
         }
         if (count == 0) return
+        val found = ArrayList<BlockedOnLoop>()
         val taken = idsNow.copyOf(count)
         val infos = threads.getThreadInfo(taken, DEPTH)
         for ((index, info) in infos.withIndex()) {
@@ -202,8 +216,10 @@ internal object LoopSampler {
             val call = blockingCallOf(info.threadState, named, monitor) ?: continue
             val block =
                 BlockedOnLoop(byId[info.threadId] ?: info.threadName, call, info.stackTrace.map { it.toString() }, evidenceOf(monitor))
-            seen(block)
+            found += block
         }
+        afterRead()
+        found.forEach(seen)
     }
 
     private fun monitorOf(info: java.lang.management.ThreadInfo): MonitorOwner {
