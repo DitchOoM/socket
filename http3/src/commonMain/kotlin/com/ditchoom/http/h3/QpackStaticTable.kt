@@ -2,7 +2,8 @@ package com.ditchoom.http.h3
 
 import com.ditchoom.http.InternalHttpApi
 
-/** A QPACK header field: a [name] and its [value] (RFC 9204). */
+/** A QPACK header field: a [name] and its [value] (RFC 9204). The codec's own shape: HTTP/3's public API speaks `Fields`. */
+@InternalHttpApi
 public data class QpackHeaderField(
     val name: String,
     val value: String,

@@ -327,6 +327,55 @@ val options =
     }
 ```
 
+## HTTP/3 on the shared HTTP shapes
+
+HTTP/3's requests, responses and server handlers use the types HTTP/1.1 and HTTP/2 use (`Method`, `Authority`, `RequestTarget`, `Scheme`,
+`Status`, `Fields`, and the sealed `Trailers`), and a server handler can no longer leave a request unanswered. `QpackHeaderField` is
+the QPACK codec's own type now (`@InternalHttpApi`): nothing public takes or returns one.
+
+| alpha09 | alpha10 |
+|---|---|
+| `Http3Request("GET", "example.com", "/")` | `Http3Request(Method.Get, Authority("example.com"), RequestTarget.Root)` |
+| `Http3Request(..., headers = listOf(QpackHeaderField("a", "b")))` | `Http3Request(..., headers = fields)`, `fields` a `FieldList` you built (`fields.add(FieldName("a"), "b")`) |
+| `connection.request(method = "POST", authority = a, path = p) { }` | `connection.request(method = Method.Post, authority = Authority(a), path = RequestTarget(p)) { }` |
+| `response.status` (an `Int`) | `response.status` (a `Status`); `response.status.code` is the number |
+| `response.headers` (`List<QpackHeaderField>`) | `response.headers` (`Fields`, valid until `close()`); `headers.nameIs(i, FieldName("x"))`, `headers.valueText(i)` |
+| `response.trailers` (nullable list) | `response.trailers()`: `Trailers.NotReached` until the body ended, then `None` or `Received(fields)` |
+| `request.method`, `.path`, `.authority`, `.scheme` (`String`) | `Method`, `RequestTarget`, `Authority`, `Scheme`; `request.path.text` is the text |
+| `request.headers`, `request.trailers` | `Fields`, `request.trailers()` as on a response |
+| `onRequest: suspend Http3ServerExchange.() -> Unit` | `onRequest: suspend Http3ServerExchange.() -> Responded` (also `Http3RequestHandler`) |
+| `response.send(200, headers, body)` | `response.send(Status.Ok, fields, body)`; a head only is `response.send(Status.NoContent, fields)` |
+| `response.sendHeaders(200, headers)` | `response.sendHeaders(Status.Ok, fields)` |
+| `response.sendTrailers(list)`, then the framework's FIN | `response.finish(trailers)`: ends the response and returns the `Responded` |
+| a handler that answers nothing is answered `500` | does not compile: return what `send`, `finish` or `reset(code)` returned |
+| `push(path = "/a.css", ...)`, `promisedRequest.path` | `push(path = RequestTarget("/a.css"), ...)`, `promisedRequest.path` is a `RequestTarget` |
+| `WebTransportRequest(headers = list)`, `WebTransportAnswer(headers = list)`, `offer.headers` | `Fields` |
+| `offer.reject(403)`, `WebTransportConnectFailure.Rejected(status: Int, headers)` | `offer.reject(Status.Forbidden)`, `Rejected(status: Status, headers: Fields)` |
+
+`Responded` is sealed: `Sent(bytes)` (the whole answer and its FIN went to QUIC), `Reset(code)`, `NotSent(why)` (the stream or connection
+ended before any of it left) and `SentNoAck(why, bytes)` (it ended with part sent). Its constructors are internal, so only a response
+call makes one. A QUIC stream or connection that ends under `send` or `finish` is a `NotSent` or `SentNoAck` with the cause in `why`, not an
+exception; a handler that throws still resets its stream with `H3_INTERNAL_ERROR`. A request whose method, path or authority is not a
+valid `Method`, `RequestTarget` or `Authority` is a malformed message (`H3_MESSAGE_ERROR`): it never reaches the handler.
+
+```kotlin skip="alpha09 API: the code this page replaces"
+// alpha09
+bindHttp3(Quiche, at = BindTo.Ephemeral, tls = tls, onRequest = {
+    if (request.path == "/hello") response.send(200, listOf(QpackHeaderField("content-type", "text/plain")), body)
+}) { awaitCancellation() }
+```
+
+```kotlin given="tls: QuicTlsConfig, body: ReadBuffer, contentType: Fields"
+import com.ditchoom.http.Status
+import com.ditchoom.http.h3.server.bindHttp3
+import com.ditchoom.sansio.Fields
+
+// alpha10: every path answers
+bindHttp3(Quiche, at = BindTo.Ephemeral, tls = tls, onRequest = {
+    if (request.path.text == "/hello") response.send(Status.Ok, contentType, body) else response.send(Status.NotFound)
+}) { awaitCancellation() }
+```
+
 ## Behaviour changes
 
 - A UDP send from the Android main thread now answers what the socket answered (`Dropped.Full`, `TooBig`, `Closed`, or the typed `DatagramSendException`) instead of `Sent` for a datagram queued for later. It costs the platform's 24-byte `StrictMode` policy snapshot per send.

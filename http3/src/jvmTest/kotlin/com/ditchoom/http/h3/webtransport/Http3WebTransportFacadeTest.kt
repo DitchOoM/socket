@@ -10,6 +10,7 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
+import com.ditchoom.http.Status
 import com.ditchoom.http.Url
 import com.ditchoom.http.h3.server.bindHttp3
 import com.ditchoom.io.Arrival
@@ -91,10 +92,10 @@ class Http3WebTransportFacadeTest {
                         }
                     }
                 } else {
-                    offer.reject(403)
+                    offer.reject(Status.Forbidden)
                 }
             },
-            onRequest = { },
+            onRequest = { response.send(Status.NotFound) },
         ) { block(port.number) }.getOrElse { fail("server not serving: $it") }
 
     @Test

@@ -4,7 +4,10 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.http.Authority
+import com.ditchoom.http.Method
 import com.ditchoom.http.Origin
+import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.connectHttp3
@@ -73,7 +76,8 @@ class Http3PublicEndpointInteropTests {
                                 config = connectionOptions.withConnectTimeout(8.seconds),
                             ) {
                                 enter("request")
-                                val response = request(Http3Request(method = "GET", authority = host, path = "/"))
+                                val response =
+                                    request(Http3Request(method = Method.Get, authority = Authority(host), path = RequestTarget("/")))
                                 try {
                                     // Confirm the body is readable (Huffman-coded headers were decoded
                                     // to even parse :status; the body proves the DATA path too).
@@ -83,7 +87,7 @@ class Http3PublicEndpointInteropTests {
                                         .orReturn { throw AssertionError("body: $it") }
                                         .use { it.contiguous() }
                                         .freeIfNeeded()
-                                    response.status
+                                    response.status.code
                                 } finally {
                                     enter("close")
                                     response.close()

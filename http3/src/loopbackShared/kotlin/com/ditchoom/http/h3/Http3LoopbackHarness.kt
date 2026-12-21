@@ -15,6 +15,7 @@ import com.ditchoom.http.h3.client.forHttp3Client
 import com.ditchoom.http.h3.client.forHttp3Server
 import com.ditchoom.http.h3.server.Http3Server
 import com.ditchoom.http.h3.server.Http3ServerExchange
+import com.ditchoom.http.h3.server.Responded
 import com.ditchoom.http.h3.webtransport.WebTransportOffer
 import com.ditchoom.http.h3.webtransport.WebTransportUse
 import com.ditchoom.outcome.getOrElse
@@ -165,7 +166,7 @@ abstract class Http3LoopbackHarness {
         qpackCapacity: Long = 0,
         webTransport: WebTransportUse = WebTransportUse.Off,
         onWebTransport: suspend (WebTransportOffer) -> Unit = {},
-        onRequest: suspend Http3ServerExchange.() -> Unit,
+        onRequest: suspend Http3ServerExchange.() -> Responded,
         block: suspend Http3Server.() -> R,
     ): R =
         com.ditchoom.http.h3.server

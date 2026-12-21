@@ -12,6 +12,10 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.http.Authority
+import com.ditchoom.http.Method
+import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.Scheme
 import com.ditchoom.http.h3.ConnectionAborted
 import com.ditchoom.http.h3.CriticalStreamGuard
 import com.ditchoom.http.h3.CriticalStreamType
@@ -65,6 +69,7 @@ import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.client.Http3Settings
 import com.ditchoom.http.h3.client.validatePeerSettings
 import com.ditchoom.http.h3.endOnOurBug
+import com.ditchoom.http.h3.fieldsOfSection
 import com.ditchoom.http.h3.isMalformedInput
 import com.ditchoom.http.h3.loweringFrom
 import com.ditchoom.http.h3.rejectIfReservedHttp2Frame
@@ -73,6 +78,8 @@ import com.ditchoom.http.h3.requestStarted
 import com.ditchoom.http.h3.resetQuietly
 import com.ditchoom.http.h3.tell
 import com.ditchoom.http.h3.toHttp3StreamId
+import com.ditchoom.http.h3.toQpack
+import com.ditchoom.http.h3.typed
 import com.ditchoom.http.h3.webtransport.StreamRouted
 import com.ditchoom.http.h3.webtransport.WebTransportAdvertisement
 import com.ditchoom.http.h3.webtransport.WebTransportEndpoint
@@ -126,7 +133,7 @@ class Http3ServerConnection internal constructor(
     private val link: QuicLink,
     private val config: TransportConfig,
     private val qpackCapacity: ByteCount,
-    private val onRequest: suspend Http3ServerExchange.() -> Unit,
+    private val onRequest: suspend Http3ServerExchange.() -> Responded,
     // Which requests that arrived as 0-RTT run before the handshake is confirmed; the rest wait for it.
     private val replaySafety: Http3ReplaySafety = Http3ReplaySafety.SafeMethods,
     // Whether client streams naming a WebTransport session are routed to it (draft-ietf-webtrans-http3-17 §4).
@@ -759,50 +766,56 @@ class Http3ServerConnection internal constructor(
             }
             val request =
                 Http3ServerRequest(
-                    method = pseudo(fields, ":method"),
-                    scheme = pseudo(fields, ":scheme"),
-                    authority = pseudo(fields, ":authority"),
-                    path = pseudo(fields, ":path"),
-                    headers = fields.filterNot { it.name.startsWith(":") },
+                    method = typed(":method") { Method(pseudo(fields, ":method")) },
+                    scheme = typed(":scheme") { Scheme(pseudo(fields, ":scheme")) },
+                    authority = typed(":authority") { Authority(pseudo(fields, ":authority")) },
+                    path = typed(":path") { RequestTarget(pseudo(fields, ":path")) },
+                    headerFields = fieldsOfSection(link.bufferFactory, fields),
                     reader = reader,
                     readTimeout = config.readPolicy.toDuration(),
                     decodeFields = { decodeSection(it, streamId, reader) },
                     bound = bound,
                     memory = link.bufferFactory,
                 )
-            val response =
-                Http3ServerResponse(stream) { sectionFields -> encodeSection(sectionFields, streamId) }
-            val exchange =
-                Http3ServerExchange(request, response) { spec, respond -> pushResource(stream, spec, respond) }
-            if (!replaySafety.isReplaySafe(request)) awaitHandshakeConfirmed(stream)
             try {
-                exchange.onRequest()
-            } catch (e: CancellationException) {
-                cutShort(stream, Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.Cancelled)
-                throw e
-            } catch (e: Http3StreamException) {
-                // A violation the handler met reading the request: answered below as reactToRequestError says, which also
-                // ends the response by reset or by the connection's end.
-                throw e
-            } catch (e: Throwable) {
-                cutShort(stream, Http3ErrorCode.INTERNAL_ERROR, ResetWhy.HandlerFailed)
-                throw e
+                val response =
+                    Http3ServerResponse(stream) { sectionFields -> encodeSection(sectionFields, streamId) }
+                val exchange =
+                    Http3ServerExchange(request, response) { spec, respond -> pushResource(stream, spec, respond) }
+                if (!replaySafety.isReplaySafe(request)) awaitHandshakeConfirmed(stream)
+                val responded =
+                    try {
+                        exchange.onRequest()
+                    } catch (e: CancellationException) {
+                        cutShort(stream, Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.Cancelled)
+                        throw e
+                    } catch (e: Http3StreamException) {
+                        // A violation the handler met reading the request: answered below as reactToRequestError says, which also
+                        // ends the response by reset or by the connection's end.
+                        throw e
+                    } catch (e: Throwable) {
+                        cutShort(stream, Http3ErrorCode.INTERNAL_ERROR, ResetWhy.HandlerFailed)
+                        throw e
+                    }
+                // The handler returned: the response is complete. Draining an unread body can surface a connection-level
+                // violation the handler never read (a reserved-HTTP2 / unexpected frame ⇒ FRAME_UNEXPECTED, or a malformed
+                // trailing field section ⇒ QPACK_DECOMPRESSION_FAILED). Route it through reactToRequestError rather
+                // than swallowing it, so the connection still aborts (RFC 9114 §7.1 / RFC 9204 §2.2);
+                // a benign teardown failure (peer reset, connection already gone) is ignored.
+                try {
+                    request.drain()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Http3StreamException) {
+                    reactToRequestError(stream, e)
+                } catch (_: Http3TransportException) {
+                    // The stream or the connection ended, or its read deadline passed, under a body nobody reads.
+                }
+                // A response the handler streamed is ended by its return; one it answered or reset has ended itself.
+                if (responded !is Responded.Reset) runCatching { response.close() }
+            } finally {
+                request.release()
             }
-            // The handler returned: the response is complete. Draining an unread body can surface a connection-level
-            // violation the handler never read (a reserved-HTTP2 / unexpected frame ⇒ FRAME_UNEXPECTED, or a malformed
-            // trailing field section ⇒ QPACK_DECOMPRESSION_FAILED). Route it through reactToRequestError rather
-            // than swallowing it, so the connection still aborts (RFC 9114 §7.1 / RFC 9204 §2.2);
-            // a benign teardown failure (peer reset, connection already gone) is ignored.
-            try {
-                request.drain()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Http3StreamException) {
-                reactToRequestError(stream, e)
-            } catch (_: Http3TransportException) {
-                // The stream or the connection ended, or its read deadline passed, under a body nobody reads.
-            }
-            runCatching { response.finish() }
         } catch (e: Http3TransportException) {
             // readRequestHeaders waiting for HEADERS that never come: a client that opens a stream and says
             // nothing must not be waited on forever. The stall is named and told to the client (RESET_STREAM +
@@ -989,15 +1002,15 @@ class Http3ServerConnection internal constructor(
     private suspend fun pushResource(
         requestStream: H3Stream,
         spec: PushPromiseSpec,
-        respond: suspend Http3ServerResponse.() -> Unit,
+        respond: suspend Http3ServerResponse.() -> Responded,
     ): Boolean {
         val promiseFields =
             buildList {
-                add(QpackHeaderField(":method", spec.method))
-                add(QpackHeaderField(":scheme", spec.scheme))
-                add(QpackHeaderField(":authority", spec.authority))
-                add(QpackHeaderField(":path", spec.path))
-                addAll(spec.promisedHeaders)
+                add(QpackHeaderField(":method", spec.method.token))
+                add(QpackHeaderField(":scheme", spec.scheme.text))
+                add(QpackHeaderField(":authority", spec.authority.text))
+                add(QpackHeaderField(":path", spec.path.text))
+                addAll(spec.promisedHeaders.toQpack())
             }
         // A promise the client would refuse for its path or fields is not made, and takes no push id.
         Http3MessageRules.checkSendable(promiseFields, request = true)
@@ -1031,7 +1044,7 @@ class Http3ServerConnection internal constructor(
                 val pushResponse =
                     Http3ServerResponse(pushStream) { fields -> encodeSection(fields, pushStream.streamId.toHttp3StreamId()) }
                 pushResponse.respond()
-                pushResponse.finish()
+                pushResponse.close()
             } catch (e: CancellationException) {
                 cutShort(pushStream, Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.Cancelled)
                 throw e

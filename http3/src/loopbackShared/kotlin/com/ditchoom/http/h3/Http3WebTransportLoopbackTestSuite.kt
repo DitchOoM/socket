@@ -4,6 +4,10 @@ import com.ditchoom.address.Dial
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.readText
+import com.ditchoom.http.Authority
+import com.ditchoom.http.Method
+import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.Status
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.forHttp3Server
@@ -61,6 +65,7 @@ import com.ditchoom.quic.openSendStream
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.readEach
+import com.ditchoom.sansio.Fields
 import com.ditchoom.testkit.scaled
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
@@ -104,7 +109,7 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
             connectionOptions = connectionOptions,
             webTransport = serverUse,
             onWebTransport = onWebTransport,
-            onRequest = { response.send(404) },
+            onRequest = { response.send(Status(404)) },
         ) {
             val result =
                 connectHttp3(
@@ -213,13 +218,13 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
         runHttp3LoopbackTest {
             wrapTestBody {
                 for (status in listOf(401, 403, 404)) {
-                    viaWebTransport(onWebTransport = { assertEquals(WebTransportReject.Rejected, it.reject(status)) }) {
+                    viaWebTransport(onWebTransport = { assertEquals(WebTransportReject.Rejected, it.reject(Status(status))) }) {
                         // Identical input answers an equal typed failure, every time, on the same connection.
                         repeat(2) {
                             val answer = connectWebTransport(request) { fail("a rejected CONNECT runs no block") }
                             val failed = assertIs<WebTransportConnect.Failed>(answer)
                             val rejected = assertIs<WebTransportConnectFailure.Rejected>(failed.failure)
-                            assertEquals(status, rejected.status)
+                            assertEquals(status, rejected.status.code)
                         }
                     }
                 }
@@ -232,7 +237,7 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
             wrapTestBody {
                 viaWebTransport(onWebTransport = { }) {
                     val failed = assertIs<WebTransportConnect.Failed>(connectWebTransport(request) { })
-                    assertEquals(404, assertIs<WebTransportConnectFailure.Rejected>(failed.failure).status)
+                    assertEquals(404, assertIs<WebTransportConnectFailure.Rejected>(failed.failure).status.code)
                 }
             }
         }
@@ -255,9 +260,10 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                         lacks.missing,
                     )
                     // Nothing was sent: the connection serves its next request as if it had never been asked.
-                    val response = request(Http3Request(method = "GET", authority = "localhost", path = "/after"))
+                    val response =
+                        request(Http3Request(method = Method.Get, authority = Authority("localhost"), path = RequestTarget("/after")))
                     try {
-                        assertEquals(404, response.status)
+                        assertEquals(404, response.status.code)
                     } finally {
                         response.close()
                     }
@@ -706,10 +712,10 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                                                 }
                                             },
                                         ) {
-                                            events.send("h3-request:${request.path}")
-                                            val body = textBuffer("h3:${request.path}")
+                                            events.send("h3-request:${request.path.text}")
+                                            val body = textBuffer("h3:${request.path.text}")
                                             try {
-                                                response.send(200, body = body)
+                                                response.send(Status(200), Fields.Empty, body)
                                             } finally {
                                                 body.freeIfNeeded()
                                             }
@@ -743,7 +749,14 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                                 15.seconds.scaled,
                                 webTransport = on,
                             ) {
-                                val response = request(Http3Request(method = "GET", authority = "localhost", path = "/shared"))
+                                val response =
+                                    request(
+                                        Http3Request(
+                                            method = Method.Get,
+                                            authority = Authority("localhost"),
+                                            path = RequestTarget("/shared"),
+                                        ),
+                                    )
                                 val plain =
                                     try {
                                         val body =
@@ -753,7 +766,7 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                                                 .use { it.contiguous() }
                                         val text = body.readText(body.remaining())
                                         body.freeIfNeeded()
-                                        response.status to text
+                                        response.status.code to text
                                     } finally {
                                         response.close()
                                     }

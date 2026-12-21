@@ -3,8 +3,11 @@ package com.ditchoom.http.h3.client
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.http.Status
+import com.ditchoom.http.Trailers
 import com.ditchoom.http.h3.BodyBound
 import com.ditchoom.http.h3.H3Body
+import com.ditchoom.http.h3.H3Fields
 import com.ditchoom.http.h3.H3Stream
 import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.Http3Frame
@@ -15,6 +18,7 @@ import com.ditchoom.http.h3.Http3StreamException
 import com.ditchoom.http.h3.Http3StreamReader
 import com.ditchoom.http.h3.Http3Violation
 import com.ditchoom.http.h3.QpackHeaderField
+import com.ditchoom.http.h3.fieldsOfSection
 import com.ditchoom.http.h3.rejectIfReservedHttp2Frame
 import com.ditchoom.http.h3.wireType
 import com.ditchoom.io.ByteIn
@@ -23,6 +27,7 @@ import com.ditchoom.io.IoDsl
 import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.outcome.End
 import com.ditchoom.quic.StreamPriority
+import com.ditchoom.sansio.Fields
 import kotlinx.coroutines.CompletableDeferred
 import kotlin.time.Duration
 
@@ -41,8 +46,8 @@ import kotlin.time.Duration
 @IoDsl
 @OptIn(InternalIoApi::class)
 class Http3Response internal constructor(
-    val status: Int,
-    val headers: List<QpackHeaderField>,
+    val status: Status,
+    private val headerFields: H3Fields,
     private val stream: H3Stream,
     private val reader: Http3StreamReader,
     private val readTimeout: Duration,
@@ -60,7 +65,7 @@ class Http3Response internal constructor(
     // Tells the server the request's new priority (a PRIORITY_UPDATE), and schedules our own sends on its stream the same way.
     private val onReprioritize: suspend (StreamPriority) -> Unit,
     // The connection's injected factory: where a body read that keeps pieces copies them (the stream's own bytes are not handed over).
-    memory: BufferFactory,
+    private val memory: BufferFactory,
 ) {
     /**
      * Asks the server to send the rest of this response as [priority] says (RFC 9218 §7.1: a PRIORITY_UPDATE on the control
@@ -68,9 +73,17 @@ class Http3Response internal constructor(
      */
     suspend fun reprioritize(priority: StreamPriority) = onReprioritize(priority)
 
-    /** Trailing header fields, populated once a trailing HEADERS frame is reached (else null). */
-    var trailers: List<QpackHeaderField>? = null
-        private set
+    /** The response's fields other than its pseudo-header fields, valid until [close]. */
+    val headers: Fields get() = headerFields
+
+    private var trailers: Trailers = Trailers.NotReached
+    private var trailerFields: H3Fields = H3Fields.None
+
+    /**
+     * The trailing field section (RFC 9114 §4.1): [Trailers.NotReached] until the body has been read to its end, then
+     * [Trailers.Received] when a trailing HEADERS frame ended it and [Trailers.None] when the stream's last DATA did. Valid until [close].
+     */
+    fun trailers(): Trailers = trailers
 
     private var bodyDone = false
 
@@ -120,6 +133,7 @@ class Http3Response internal constructor(
             when (val frame = reader.nextFrame(readTimeout)) {
                 null -> {
                     bound.end()
+                    trailers = Trailers.None
                     bodyDone = true
                     return null
                 }
@@ -131,7 +145,9 @@ class Http3Response internal constructor(
                     val section = decodeFields(frame.encodedFieldSection)
                     Http3MessageRules.trailers(section)
                     bound.end()
-                    trailers = section
+                    val received = fieldsOfSection(memory, section)
+                    trailerFields = received
+                    trailers = Trailers.Received(received)
                     bodyDone = true
                     return null
                 }
@@ -163,6 +179,8 @@ class Http3Response internal constructor(
     fun close() {
         closedSignal.complete(Unit)
         reader.release()
+        headerFields.release()
+        trailerFields.release()
         stream.leaveFlight()
     }
 
@@ -183,6 +201,8 @@ class Http3Response internal constructor(
         // The reader gives the stream back what it holds before the stream is stopped.
         closedSignal.complete(Unit)
         reader.release()
+        headerFields.release()
+        trailerFields.release()
         stream.reset(Http3ErrorCode.REQUEST_CANCELLED)
         stream.leaveFlight()
     }

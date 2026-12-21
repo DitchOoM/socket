@@ -85,6 +85,7 @@ The **server** supplies an `onWebTransport` handler that receives each CONNECT a
 and runs a block with the session as its receiver; `reject(status)` refuses:
 
 ```kotlin
+import com.ditchoom.http.Status
 import com.ditchoom.http.h3.server.bindHttp3
 import com.ditchoom.http.h3.webtransport.WebTransportUse
 
@@ -100,10 +101,10 @@ bindHttp3(
                 handleStreams { /* this: WebTransportIncomingStream */ }
             }
         } else {
-            offer.reject(404)
+            offer.reject(Status.NotFound)
         }
     },
-    onRequest = { response.send(404) }, // non-WebTransport requests
+    onRequest = { response.send(Status.NotFound) }, // non-WebTransport requests
 ) {
     awaitCancellation()
 }
@@ -116,6 +117,7 @@ A browser can reach a server with no DNS name and no CA-issued certificate throu
 `peerCertificates` mints one; hand its `hash` to the browser over your own signalling channel:
 
 ```kotlin given="signalling: Signalling"
+import com.ditchoom.http.Status
 import com.ditchoom.http.h3.server.bindHttp3
 import com.ditchoom.http.h3.webtransport.WebTransportLimits
 import com.ditchoom.http.h3.webtransport.WebTransportUse
@@ -130,7 +132,7 @@ when (val certificates = Quiche.peerCertificates) {
             at = BindTo.Ephemeral,
             webTransport = WebTransportUse.On(WebTransportLimits.Default.withSessions(4u)),
             onWebTransport = { offer -> offer.accept { awaitEnd() } },
-            onRequest = { response.send(404) },
+            onRequest = { response.send(Status.NotFound) },
         ) {
             awaitCancellation()
         }
