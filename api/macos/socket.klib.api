@@ -85,9 +85,7 @@ final enum class com.ditchoom.transport/InterfaceKind : kotlin/Enum<com.ditchoom
 
 final enum class com.ditchoom.transport/NetworkAccess : kotlin/Enum<com.ditchoom.transport/NetworkAccess> { // com.ditchoom.transport/NetworkAccess|null[0]
     enum entry CellularData // com.ditchoom.transport/NetworkAccess.CellularData|null[0]
-    enum entry InterfaceRestricted // com.ditchoom.transport/NetworkAccess.InterfaceRestricted|null[0]
     enum entry LocalNetwork // com.ditchoom.transport/NetworkAccess.LocalNetwork|null[0]
-    enum entry RemotePolicy // com.ditchoom.transport/NetworkAccess.RemotePolicy|null[0]
     enum entry RoutePolicy // com.ditchoom.transport/NetworkAccess.RoutePolicy|null[0]
     enum entry SystemPolicy // com.ditchoom.transport/NetworkAccess.SystemPolicy|null[0]
     enum entry WifiData // com.ditchoom.transport/NetworkAccess.WifiData|null[0]
@@ -2376,6 +2374,29 @@ sealed interface com.ditchoom.transport/TransportFailure : com.ditchoom.outcome/
             final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/TransportFailure.Connect.HostUnreachable.equals|equals(kotlin.Any?){}[0]
             final fun hashCode(): kotlin/Int // com.ditchoom.transport/TransportFailure.Connect.HostUnreachable.hashCode|hashCode(){}[0]
             final fun toString(): kotlin/String // com.ditchoom.transport/TransportFailure.Connect.HostUnreachable.toString|toString(){}[0]
+        }
+
+        final class LinkLost : com.ditchoom.transport/TransportFailure.Connect { // com.ditchoom.transport/TransportFailure.Connect.LinkLost|null[0]
+            constructor <init>(com.ditchoom.address/Dialed, com.ditchoom.outcome/LossKind, com.ditchoom.transport/PlatformDetail = ...) // com.ditchoom.transport/TransportFailure.Connect.LinkLost.<init>|<init>(com.ditchoom.address.Dialed;com.ditchoom.outcome.LossKind;com.ditchoom.transport.PlatformDetail){}[0]
+
+            final val cause // com.ditchoom.transport/TransportFailure.Connect.LinkLost.cause|{}cause[0]
+                final fun <get-cause>(): com.ditchoom.outcome/FailureFacts.Cause // com.ditchoom.transport/TransportFailure.Connect.LinkLost.cause.<get-cause>|<get-cause>(){}[0]
+            final val description // com.ditchoom.transport/TransportFailure.Connect.LinkLost.description|{}description[0]
+                final fun <get-description>(): kotlin/String // com.ditchoom.transport/TransportFailure.Connect.LinkLost.description.<get-description>|<get-description>(){}[0]
+            final val dialed // com.ditchoom.transport/TransportFailure.Connect.LinkLost.dialed|{}dialed[0]
+                final fun <get-dialed>(): com.ditchoom.address/Dialed // com.ditchoom.transport/TransportFailure.Connect.LinkLost.dialed.<get-dialed>|<get-dialed>(){}[0]
+            final val kind // com.ditchoom.transport/TransportFailure.Connect.LinkLost.kind|{}kind[0]
+                final fun <get-kind>(): com.ditchoom.outcome/LossKind // com.ditchoom.transport/TransportFailure.Connect.LinkLost.kind.<get-kind>|<get-kind>(){}[0]
+            final val platform // com.ditchoom.transport/TransportFailure.Connect.LinkLost.platform|{}platform[0]
+                final fun <get-platform>(): com.ditchoom.transport/PlatformDetail // com.ditchoom.transport/TransportFailure.Connect.LinkLost.platform.<get-platform>|<get-platform>(){}[0]
+            final val retry // com.ditchoom.transport/TransportFailure.Connect.LinkLost.retry|{}retry[0]
+                final fun <get-retry>(): com.ditchoom.outcome/FailureFacts.Retry // com.ditchoom.transport/TransportFailure.Connect.LinkLost.retry.<get-retry>|<get-retry>(){}[0]
+            final val state // com.ditchoom.transport/TransportFailure.Connect.LinkLost.state|{}state[0]
+                final fun <get-state>(): com.ditchoom.outcome/FailureFacts.State // com.ditchoom.transport/TransportFailure.Connect.LinkLost.state.<get-state>|<get-state>(){}[0]
+
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/TransportFailure.Connect.LinkLost.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.transport/TransportFailure.Connect.LinkLost.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.transport/TransportFailure.Connect.LinkLost.toString|toString(){}[0]
         }
 
         final class NetworkUnreachable : com.ditchoom.transport/TransportFailure.Connect { // com.ditchoom.transport/TransportFailure.Connect.NetworkUnreachable|null[0]
