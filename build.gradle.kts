@@ -781,7 +781,6 @@ fun Project.hasJvmTestSources(): Boolean =
         .any { dir -> dir.walkTopDown().any { it.isFile && it.extension == "kt" } }
 allprojects {
     pluginManager.withPlugin("org.jetbrains.kotlin.multiplatform") {
-        if (!hasJvmTestSources()) return@withPlugin
         extensions.configure<org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension> {
             sourceSets.matching { it.name == "jvmTest" }.configureEach {
                 dependencies {
