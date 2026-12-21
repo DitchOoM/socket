@@ -4,7 +4,6 @@ package com.ditchoom.tcp
 
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
-import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.Sni
 import com.ditchoom.address.SocketAddress
@@ -30,7 +29,6 @@ import com.ditchoom.transport.AttemptVerdict
 import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.DialTarget
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.ScopedSends
 import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TlsFault

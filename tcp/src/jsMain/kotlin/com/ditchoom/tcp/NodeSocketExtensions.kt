@@ -1,7 +1,6 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.address.Dialed
-import com.ditchoom.address.Host
 import com.ditchoom.io.DescriptorExhaustion
 import com.ditchoom.io.DescriptorTable
 import com.ditchoom.io.LocalStall
