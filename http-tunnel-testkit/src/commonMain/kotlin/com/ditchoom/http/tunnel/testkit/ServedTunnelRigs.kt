@@ -76,7 +76,7 @@ public class ServedTunnelRigs(
         scopes += scope.coroutineContext[Job]!!
         val transport = TcpConnection.transport(Dial("127.0.0.1", server.port), TransportConfig.Default)
         val request =
-            TunnelRequest.Upgrade(Authority("127.0.0.1:${server.port.value}"), RequestTarget("/chat"), ProtocolName.WebSocket, Scheme.Http)
+            TunnelRequest.Upgrade(Authority("127.0.0.1:${server.port}"), RequestTarget("/chat"), ProtocolName.WebSocket, Scheme.Http)
         return TunnelRig(Http2Tunnels(transport, scope, policy = policy), peer, request)
     }
 
