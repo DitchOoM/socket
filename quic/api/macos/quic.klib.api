@@ -411,6 +411,7 @@ final enum class com.ditchoom.quic/QuicAccessRemedy : kotlin/Enum<com.ditchoom.q
     enum entry AllowLocalNetworkInAppleSettings // com.ditchoom.quic/QuicAccessRemedy.AllowLocalNetworkInAppleSettings|null[0]
     enum entry AllowLocalNetworkInMacosSettings // com.ditchoom.quic/QuicAccessRemedy.AllowLocalNetworkInMacosSettings|null[0]
     enum entry AllowWifiDataInAppleSettings // com.ditchoom.quic/QuicAccessRemedy.AllowWifiDataInAppleSettings|null[0]
+    enum entry ChangeNetworkPolicy // com.ditchoom.quic/QuicAccessRemedy.ChangeNetworkPolicy|null[0]
     enum entry RequestAndroidLocalNetworkPermission // com.ditchoom.quic/QuicAccessRemedy.RequestAndroidLocalNetworkPermission|null[0]
 
     final val entries // com.ditchoom.quic/QuicAccessRemedy.entries|#static{}entries[0]

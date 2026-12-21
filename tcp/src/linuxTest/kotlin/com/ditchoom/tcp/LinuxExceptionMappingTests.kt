@@ -117,12 +117,14 @@ class LinuxExceptionMappingTests {
 
     @Test
     fun l18_eperm_atSocket_isTheSystemsPolicy() {
-        assertEquals(NetworkAccess.SystemPolicy, assertIs<TransportFailure.Connect.AccessDenied>(failureOf(EPERM, "socket", dialing)).access)
+        val denied = assertIs<TransportFailure.Connect.AccessDenied>(failureOf(EPERM, "socket", dialing))
+        assertEquals(NetworkAccess.SystemPolicy, denied.access)
     }
 
     @Test
     fun l23b_einval_atConnect_isARoutePolicy() {
-        assertEquals(NetworkAccess.RoutePolicy, assertIs<TransportFailure.Connect.AccessDenied>(failureOf(EINVAL, "connect", dialing)).access)
+        val denied = assertIs<TransportFailure.Connect.AccessDenied>(failureOf(EINVAL, "connect", dialing))
+        assertEquals(NetworkAccess.RoutePolicy, denied.access)
     }
 
     @Test

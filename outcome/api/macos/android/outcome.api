@@ -479,6 +479,7 @@ public final class com/ditchoom/outcome/LossKind {
 }
 
 public final class com/ditchoom/outcome/LossKind$Companion {
+	public final fun getDestroyedByOs-0OPBoro ()I
 	public final fun getEndUnconfirmed-0OPBoro ()I
 	public final fun getHandshakeUnanswered-0OPBoro ()I
 	public final fun getIdleTimeout-0OPBoro ()I
@@ -486,6 +487,7 @@ public final class com/ditchoom/outcome/LossKind$Companion {
 	public final fun getMessageBoundary-0OPBoro ()I
 	public final fun getNetworkGone-0OPBoro ()I
 	public final fun getOther-0OPBoro ()I
+	public final fun getPeerUnanswered-0OPBoro ()I
 	public final fun getStatelessReset-0OPBoro ()I
 }
 

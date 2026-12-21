@@ -1317,6 +1317,7 @@ public final class com/ditchoom/quic/QuicAccessRemedy : java/lang/Enum {
 	public static final field AllowLocalNetworkInAppleSettings Lcom/ditchoom/quic/QuicAccessRemedy;
 	public static final field AllowLocalNetworkInMacosSettings Lcom/ditchoom/quic/QuicAccessRemedy;
 	public static final field AllowWifiDataInAppleSettings Lcom/ditchoom/quic/QuicAccessRemedy;
+	public static final field ChangeNetworkPolicy Lcom/ditchoom/quic/QuicAccessRemedy;
 	public static final field RequestAndroidLocalNetworkPermission Lcom/ditchoom/quic/QuicAccessRemedy;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/quic/QuicAccessRemedy;
