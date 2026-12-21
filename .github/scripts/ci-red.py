@@ -582,17 +582,28 @@ def interop_evidence(src, row, download):
         name = f"interop-{kind}-{row['direction']}-{row['peer']}-{shard}"
         d = src.artifact_dir(name, download)
         found.append((name, d))
-    files = []
+    files = {"sqlog": [], "pcap": [], "keylog": [], "jfr": [], "log": [], "tarball": []}
     for name, d in found:
         if d is None:
             continue
         for p in find_files(d):
             s = p.as_posix()
-            if p.suffix in (".sqlog", ".qlog", ".pcap", ".jfr") or p.name in ("keys.log", "output.txt", "log.txt") \
-                    or (f"/{row['test']}/" in s and p.name == "container.log") or p.name.endswith((".reasons.txt", ".evidence.json")) \
-                    or p.name == f"{row['test']}.tar.gz":
-                if f"/{row['test']}/" in s or "failed-logs" in s or p.name.startswith(f"{row['direction']}__{row['peer']}"):
-                    files.append(str(p))
+            if f"/{row['test']}/" not in s and "failed-logs" not in s:
+                continue
+            if p.suffix in (".sqlog", ".qlog"):
+                files["sqlog"].append(str(p))
+            elif p.suffix in (".pcap", ".pcapng"):
+                files["pcap"].append(str(p))
+            elif p.name == "keys.log":
+                files["keylog"].append(str(p))
+            elif p.suffix == ".jfr":
+                files["jfr"].append(str(p))
+            elif p.name.endswith(".tar.gz"):
+                files["tarball"].append(str(p))
+            elif p.name in ("output.txt", "log.txt", "container.log"):
+                files["log"].append(str(p))
+    named = re.findall(r"[\w-]+\.sqlog", row["note"])
+    files["sqlog"].sort(key=lambda q: (not any(q.endswith(n) for n in named), q))
     return found, files
 
 
@@ -673,8 +684,11 @@ def report_job(src, job, a):
         found, files = interop_evidence(src, r, a.download)
         for n, d in found:
             out(f"      artifact: {n}" + (f" -> {d}" if d else " (not downloaded: --no-download)" if not a.download else " (not in this run)"))
-        for p in files[:12]:
-            out(f"      evidence: {p}")
+        for kind, paths in files.items():
+            for p in paths[:4]:
+                out(f"      {kind}: {p}")
+            if len(paths) > 4:
+                out(f"      {kind}: ... and {len(paths) - 4} more in {os.path.dirname(paths[4])}")
         out(f"      cell: test-harness/quic-interop, direction={r['direction']} peer={r['peer']} test={r['test']} "
             f"(shard {shard_of(r['test'])})")
     if parsed["gap"]:
