@@ -7,16 +7,10 @@ import kotlin.test.assertIs
 import kotlin.test.assertSame
 
 /**
- * The shape webrtc's `ReceiveMessageLimit` had, in io: `Unbounded` is the wire's `0` and admits everything, `Bytes` cannot hold
- * zero, so the inverted reading ("0 accepts nothing") has no value to be read from.
+ * A limit is a positive number of bytes and nothing else: there is no value for "no ceiling" and none for zero, so neither the
+ * inverted reading ("0 accepts nothing") nor the wire's "0 means everything" has a value to be read from.
  */
 class MessageLimitTest {
-    @Test
-    fun unboundedAdmitsEverything() {
-        assertEquals(true, MessageLimit.Unbounded.admits(0L))
-        assertEquals(true, MessageLimit.Unbounded.admits(Long.MAX_VALUE))
-    }
-
     @Test
     fun aBytesLimitAdmitsUpToAndIncludingItsSize() {
         val limit = assertIs<MessageLimit.Made.Limit>(MessageLimit.of(10.bytes)).limit
@@ -28,6 +22,13 @@ class MessageLimitTest {
     @Test
     fun aLimitOfZeroOrLessIsRefusedNotMadeIntoAnInvertedOne() {
         assertSame(MessageLimit.Made.NotPositive, MessageLimit.of(0.bytes))
+        assertSame(MessageLimit.Made.NotPositive, MessageLimit.of((-1).bytes))
+    }
+
+    @Test
+    fun theLargestLimitStillAdmitsOnlyUpToItself() {
+        val limit = assertIs<MessageLimit.Made.Limit>(MessageLimit.of(Long.MAX_VALUE.bytes)).limit
+        assertEquals(true, limit.admits(Long.MAX_VALUE))
     }
 
     @Test

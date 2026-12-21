@@ -2164,3 +2164,5 @@ report	QuicTraceCapture(	QuicTraceCapture.sharing(sink), QuicTraceCapture.perCon
 builder	com.ditchoom.quic.trace.QuicTraceCapture(recordNetworkObservations = )	QuicTraceCapture.sharing(..).withNetworkObservations(NetworkObservations.Recorded | NetworkObservations.Omitted)
 type	com.ditchoom.io.Gathered	(deleted in alpha10: body.retainAll(limit) answers com.ditchoom.io.KeptBytes you close, the pieces as they arrived with no copy of ours; body.readAll(limit) { all -> } lends the same KeptBytes for the block)
 member	Gathered.copy	(deleted in alpha10: KeptBytes.contiguous(factory), exactly one copy; body.readAll(limit) { it.copy() } is body.retainAll(limit).orReturn { .. }.use { it.contiguous() })
+member	MessageLimit.Unbounded	(deleted in alpha10: no message limit is "no ceiling"; pick MessageLimit.Default (256 KiB) or a size from MessageLimit.of(bytes); read a message larger than memory piece by piece with readEach)
+type	com.ditchoom.io.message.MessageLimit.Bytes	MessageLimit (alpha10: MessageLimit is the one value class; MessageLimit.of(size) still answers Made.Limit(limit) or Made.NotPositive; Made.Limit.limit is a MessageLimit)

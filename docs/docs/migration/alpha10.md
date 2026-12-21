@@ -287,6 +287,10 @@ whole.freeIfNeeded()
 
 `retainAll` holds each piece with `Lent.retain()`: a link that can let its buffers go (a socket, a file, an in-memory stream) lends the very buffers the bytes arrived in, so nothing is copied. An HTTP/3 body's bytes are its QUIC stream's own, reused for the next piece, so each piece is copied once as it arrives; `contiguous()` is then one more. `contiguous()` always copies, even for one piece: a piece's memory belongs to the link it came from. The limit still stops growth: the piece that would pass it fails the read with `End.Overrun` (`Limit.MessageBytes`) before it is held, and what was held is released. A use of `KeptBytes` after `close()` throws `KeptBytesClosed`.
 
+## Message limits have no "unbounded"
+
+`MessageLimit.Unbounded` is gone, and so is `MessageLimit.Bytes`: `MessageLimit` is one value class holding a positive size. Make one with `MessageLimit.of(size)`, which answers `Made.Limit(limit)` or `Made.NotPositive` (never a throw, and zero is not "no limit"). `MessageLimit.Default` (256 KiB) is what an unconfigured channel advertises and enforces; a `when` over `Unbounded` / `Bytes` becomes the one case. A message over the limit ends the reader with `End.Overrun` (`Limit.MessageBytes`), which a WebSocket engine closes with 1009 (RFC 6455 section 7.4.1). Read a message larger than memory a piece at a time with `readEach`; the limit then caps how long one message may run.
+
 ## Behaviour changes
 
 - A UDP send from the Android main thread now answers what the socket answered (`Dropped.Full`, `TooBig`, `Closed`, or the typed `DatagramSendException`) instead of `Sent` for a datagram queued for later. It costs the platform's 24-byte `StrictMode` policy snapshot per send.

@@ -81,7 +81,7 @@ class MessageAllocationTest {
     ) : MessageChannel<Unit, NoCode> {
         override val readPolicy: Deadline = Deadline.UntilClosed
         override val writePolicy: Deadline = Deadline.UntilClosed
-        override val maxMessage: MessageLimit = MessageLimit.Unbounded
+        override val maxMessage: MessageLimit = MessageLimit.Default
 
         @InternalIoApi
         override val scopedMessages: ReceivedMessage<Unit> = view
@@ -94,11 +94,11 @@ class MessageAllocationTest {
         override fun reset(code: NoCode) = Unit
     }
 
-    private fun channel(max: MessageLimit = MessageLimit.Unbounded): Channel {
+    private fun channel(max: MessageLimit = MessageLimit.Default): Channel {
         val bytes = BufferFactory.Default.allocate(MESSAGE.bytes)
         repeat(MESSAGE) { bytes.writeByte(1) }
         bytes.resetForRead()
-        return Channel(ReceivedMessage(Endless(bytes), MessageLimit.Unbounded), max)
+        return Channel(ReceivedMessage(Endless(bytes), MessageLimit.Default), max)
     }
 
     @Test
@@ -116,7 +116,7 @@ class MessageAllocationTest {
     @Test
     fun sendingAMessageAllocatesNothing() =
         runBlocking {
-            val channel = channel(MessageLimit.Unbounded)
+            val channel = channel(MessageLimit.Default)
             val payload = BufferFactory.Default.allocate(MESSAGE.bytes)
             repeat(MESSAGE) { payload.writeByte(2) }
             val least =
@@ -164,7 +164,7 @@ class MessageAllocationTest {
     @Test
     fun sendPiecesBytesPerMessageAreMeasuredAndReported() =
         runBlocking {
-            val channel = channel(MessageLimit.Unbounded)
+            val channel = channel(MessageLimit.Default)
             val payload = BufferFactory.Default.allocate(MESSAGE.bytes)
             repeat(MESSAGE) { payload.writeByte(4) }
             val least =
