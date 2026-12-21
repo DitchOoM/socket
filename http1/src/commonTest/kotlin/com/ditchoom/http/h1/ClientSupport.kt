@@ -1,7 +1,7 @@
 package com.ditchoom.http.h1
 
 import com.ditchoom.buffer.bytes
-import com.ditchoom.http.RequestContent
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.h1.testkit.LoggedResponse
 import com.ditchoom.http.h1.testkit.RecordingMachine
@@ -59,7 +59,7 @@ fun runCaseParts(
 ): Pair<String, String> {
     val log = EventLog()
     val client = H1Client(case.settings)
-    val content = if (case.content.isEmpty()) RequestContent.None else ScriptedContent(case.content)
+    val content = if (case.content.isEmpty()) MessageContent.None else ScriptedContent(case.content)
     val events = LoggedResponse(log)
     if (case.upgrade) client.upgrade(case.request, content, events, RecordingMachine(log)) else client.send(case.request, content, events)
     val h = MachineHarness(LoggedClient(client, log))

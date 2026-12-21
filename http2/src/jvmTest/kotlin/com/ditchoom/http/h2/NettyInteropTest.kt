@@ -8,7 +8,7 @@ import com.ditchoom.buffer.readText
 import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.Method
 import com.ditchoom.http.ReceivedHead
-import com.ditchoom.http.RequestContent
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.ResponseEvents
 import com.ditchoom.http.Scheme
@@ -243,7 +243,7 @@ class NettyInteropTest {
         private val factory: Factory,
         private val session: Session,
         private val head: RequestHead,
-        private val content: RequestContent,
+        private val content: MessageContent,
     ) : Op(),
         ResponseEvents<ReceivedHead> {
         override fun save(into: CallBuilder) = Unit
@@ -295,7 +295,7 @@ class NettyInteropTest {
         size: Int,
         count: Int,
         private val trailers: Fields = Fields.Empty,
-    ) : RequestContent {
+    ) : MessageContent {
         private val pieces: List<ConstantBody> = List(count) { ConstantBody(buffer(ByteArray(size) { 'u'.code.toByte() })) }
         private var next = 0
         private var finished = false
@@ -321,7 +321,7 @@ class NettyInteropTest {
 
         fun exchange(
             head: RequestHead,
-            content: RequestContent = RequestContent.None,
+            content: MessageContent = MessageContent.None,
         ): Exchange {
             val op = Exchange(factory, session, head, content)
             session.reserve(op, { error("full") }, { error("ended $it") }) { op.seq = it }
@@ -427,7 +427,7 @@ class NettyInteropTest {
             val last = withTimeout(10.seconds) { c.closed.await() }.last
             assertTrue(last is End.PeerClosed && last.code == H2Code.NoError, "the session's end is the server's GOAWAY: $last")
             var refused: Failure = End.WeFinished
-            c.session.reserve(Exchange(c.factory, c.session, get("/hello"), RequestContent.None), { error("full") }, { refused = it }) {
+            c.session.reserve(Exchange(c.factory, c.session, get("/hello"), MessageContent.None), { error("full") }, { refused = it }) {
                 error("reserved after the session ended")
             }
             assertEquals<Failure>(last, refused, "a request after the end is refused with that end")

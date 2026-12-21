@@ -15,7 +15,7 @@ import com.ditchoom.http.ContentLengthMismatch
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.HttpWatch
 import com.ditchoom.http.InternalHttpApi
-import com.ditchoom.http.RequestContent
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.h2.H2Wire.CONTINUATION
 import com.ditchoom.http.h2.H2Wire.DATA
 import com.ditchoom.http.h2.H2Wire.END_HEADERS
@@ -114,7 +114,7 @@ internal fun H2Client.writeRequestHead(
 ): Boolean {
     val request = slot.request
     val extended = slot.extended
-    val endStream = slot.content === RequestContent.None
+    val endStream = slot.content === MessageContent.None
     if (!fitsBlock(out, if (extended === NoExtended) requestBound(request) else extendedBound(extended))) return false
     link.encoder.begin()
     if (extended === NoExtended) heads.encodeRequest(request) else heads.encodeExtended(extended)

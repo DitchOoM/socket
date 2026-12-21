@@ -8,7 +8,7 @@ import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Method
 import com.ditchoom.http.RequestEvents
-import com.ditchoom.http.ResponseContent
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
 import com.ditchoom.http.h1.testkit.wire
@@ -65,7 +65,7 @@ class ServerAllocationTest {
     private val pieceB = ConstantBody(wire("\"7\"}"))
 
     private val okContent =
-        object : ResponseContent {
+        object : MessageContent {
             var done = 0
 
             override fun writeTo(out: ContentOutlet) {
@@ -75,7 +75,7 @@ class ServerAllocationTest {
         }
 
     private val createdContent =
-        object : ResponseContent {
+        object : MessageContent {
             var next = 0
 
             override fun writeTo(out: ContentOutlet) {

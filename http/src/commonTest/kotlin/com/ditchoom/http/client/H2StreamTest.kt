@@ -9,7 +9,7 @@ import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Method
 import com.ditchoom.http.ReceivedHead
-import com.ditchoom.http.RequestContent
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.ResponseEvents
@@ -97,7 +97,7 @@ class H2StreamTest {
             val f = FieldList(BufferFactory.managed())
             f.add(FieldName("host"), "h")
             val head = RequestHead(Method.Get, RequestTarget("/"), HttpVersion.Http2, f)
-            return client.send(head, RequestContent.None, events).fold({ it }, { error("busy") }, { error("closed") })
+            return client.send(head, MessageContent.None, events).fold({ it }, { error("busy") }, { error("closed") })
         }
 
         /** The WINDOW_UPDATE increments written for [stream] since the last call. */

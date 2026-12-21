@@ -12,7 +12,7 @@ import com.ditchoom.http.AnsweredBy
 import com.ditchoom.http.HttpCalls
 import com.ditchoom.http.Method
 import com.ditchoom.http.ReceivedHead
-import com.ditchoom.http.RequestContent
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.Scheme
 import com.ditchoom.outcome.EndCode
@@ -76,7 +76,7 @@ class Http2ReplayTest {
                 val _ =
                     client.send(
                         head,
-                        RequestContent.None,
+                        MessageContent.None,
                         AnsweredBy<ReceivedHead> {
                             answered += it
                             val _ = session.settle(seq, OpResult(0))

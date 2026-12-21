@@ -1,6 +1,6 @@
 package com.ditchoom.http.h1
 
-import com.ditchoom.http.RequestContent
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.ResponseEvents
 import com.ditchoom.http.h1.testkit.Http1ClientEngine
@@ -14,13 +14,13 @@ internal class H1ClientEngine(
     Machine by client {
     override fun send(
         request: RequestHead,
-        content: RequestContent,
+        content: MessageContent,
         events: ResponseEvents<ReceivedResponse>,
     ): Begun = client.send(request, content, events)
 
     override fun upgrade(
         request: RequestHead,
-        content: RequestContent,
+        content: MessageContent,
         events: ResponseEvents<ReceivedResponse>,
         then: Machine,
     ): Begun = client.upgrade(request, content, events, then)

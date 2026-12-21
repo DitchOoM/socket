@@ -32,7 +32,7 @@ import com.ditchoom.sansio.UploadStep
  */
 @ExperimentalHttpApi
 public object HttpCalls {
-    /** Writes [head] into [into] as a call of [kind]; [hasContent] says the call uploads content (its [RequestContent] is not [RequestContent.None]). */
+    /** Writes [head] into [into] as a call of [kind]; [hasContent] says the call uploads content (its [MessageContent] is not [MessageContent.None]). */
     public fun describe(
         into: CallBuilder,
         kind: String,
@@ -139,8 +139,8 @@ public class UploadTap(
 @ExperimentalHttpApi
 public class RecordedContent(
     session: Session,
-    private val content: RequestContent,
-) : RequestContent {
+    private val content: MessageContent,
+) : MessageContent {
     private val tap = UploadTap(session)
     private var seq = Seq(-1)
 
@@ -159,7 +159,7 @@ public class RecordedContent(
 @ExperimentalHttpApi
 public class ReplayedContent(
     private val upload: UploadSource,
-) : RequestContent {
+) : MessageContent {
     override fun writeTo(out: ContentOutlet) {
         while (true) {
             when (val step = upload.next()) {
@@ -220,11 +220,11 @@ public class AnsweredBy<H : ReceivedHead>(
 public class HttpCall<H : ReceivedHead>(
     private val kind: String,
     private val head: RequestHead,
-    private val content: RequestContent,
+    private val content: MessageContent,
     private val reply: Reply<Any>,
-    private val send: (RequestHead, RequestContent, ResponseEvents<H>) -> Any,
+    private val send: (RequestHead, MessageContent, ResponseEvents<H>) -> Any,
 ) : Op() {
-    override fun save(into: CallBuilder): Unit = HttpCalls.describe(into, kind, head, content !== RequestContent.None)
+    override fun save(into: CallBuilder): Unit = HttpCalls.describe(into, kind, head, content !== MessageContent.None)
 
     override fun run(now: Nanos) {
         val _ = send(head, content, AnsweredBy<H> { text -> val _ = reply.ok(text) })

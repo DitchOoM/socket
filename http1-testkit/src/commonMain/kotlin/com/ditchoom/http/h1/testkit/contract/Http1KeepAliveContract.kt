@@ -1,7 +1,7 @@
 package com.ditchoom.http.h1.testkit.contract
 
 import com.ditchoom.http.Method
-import com.ditchoom.http.RequestContent
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.ResponseEvents
 import com.ditchoom.http.h1.Begun
 import com.ditchoom.http.h1.H1Settings
@@ -42,8 +42,8 @@ abstract class Http1KeepAliveContract(
 
     @Test
     fun aGetIsWrittenAndItsResponseReadWithTheConnectionKept() {
-        assertEquals(Begun.Started, client.send(get("/a"), RequestContent.None, events))
-        assertEquals(Begun.Busy, client.send(get("/b"), RequestContent.None, events))
+        assertEquals(Begun.Started, client.send(get("/a"), MessageContent.None, events))
+        assertEquals(Begun.Busy, client.send(get("/b"), MessageContent.None, events))
         h.room(Int.MAX_VALUE)
         assertEquals("GET /a HTTP/1.1\r\nhost: h\r\n\r\n", h.written())
         h.feed("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nhi")
@@ -51,24 +51,24 @@ abstract class Http1KeepAliveContract(
             "head 200 [content-length=2] Framing.length(2);message(6869);exchange PeerFinished Failure/End/ByPeer/PeerFinished trailers=;",
             log.transcript(),
         )
-        assertEquals(Begun.Started, client.send(get("/b"), RequestContent.None, events), "the connection is reused")
+        assertEquals(Begun.Started, client.send(get("/b"), MessageContent.None, events), "the connection is reused")
         h.flush()
         assertEquals("GET /b HTTP/1.1\r\nhost: h\r\n\r\n", h.written())
     }
 
     @Test
     fun connectionCloseOnEitherSideClosesAfterTheExchange() {
-        client.send(requestHead(Method.Get, "/", "Host" to "h", "Connection" to "close"), RequestContent.None, events)
+        client.send(requestHead(Method.Get, "/", "Host" to "h", "Connection" to "close"), MessageContent.None, events)
         h.room(Int.MAX_VALUE)
         h.discardOutput()
         h.feed("HTTP/1.1 204 No Content\r\n\r\n")
         assertEquals("|Finished|", h.writtenHex(), "our FIN after the exchange")
-        assertEquals(Begun.Closed, client.send(get(), RequestContent.None, events))
+        assertEquals(Begun.Closed, client.send(get(), MessageContent.None, events))
 
         val log2 = EventLog()
         val c2 = clients.create(H1Settings.Default)
         val h2 = MachineHarness(LoggedEngine(c2, log2))
-        c2.send(get(), RequestContent.None, LoggedResponse(log2))
+        c2.send(get(), MessageContent.None, LoggedResponse(log2))
         h2.room(Int.MAX_VALUE)
         h2.discardOutput()
         h2.feed("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: 0\r\n\r\n")
@@ -77,7 +77,7 @@ abstract class Http1KeepAliveContract(
 
     @Test
     fun aResponseReadUntilCloseEndsInOrderWhenThePeerFinishes() {
-        client.send(get(), RequestContent.None, events)
+        client.send(get(), MessageContent.None, events)
         h.room(Int.MAX_VALUE)
         h.feed("HTTP/1.1 200 OK\r\n\r\nall of it")
         h.finish()
@@ -107,7 +107,7 @@ abstract class Http1KeepAliveContract(
                         to.ended(end, trailers)
                     }
                 }
-            c.send(get(), RequestContent.None, watching)
+            c.send(get(), MessageContent.None, watching)
             harness.room(Int.MAX_VALUE)
             harness.feed("HTTP/1.1 200 OK\r\n$persistence\r\nall of it")
             harness.finish()

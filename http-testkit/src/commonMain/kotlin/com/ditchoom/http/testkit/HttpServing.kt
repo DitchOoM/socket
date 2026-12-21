@@ -14,7 +14,7 @@ import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.RequestEvents
-import com.ditchoom.http.ResponseContent
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
 import com.ditchoom.http.h1.H1Exchange
@@ -405,7 +405,7 @@ internal class HttpServing(
         private val ready: AtomicInt,
         private val mine: Answering,
         private val cutHere: () -> Unit,
-    ) : ResponseContent {
+    ) : MessageContent {
         private var next = 0
         private var ended = false
 

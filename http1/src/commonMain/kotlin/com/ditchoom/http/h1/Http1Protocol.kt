@@ -9,7 +9,7 @@ import com.ditchoom.http.HttpCalls
 import com.ditchoom.http.HttpWatch
 import com.ditchoom.http.RecordedRequest
 import com.ditchoom.http.ReplayedContent
-import com.ditchoom.http.RequestContent
+import com.ditchoom.http.MessageContent
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.BytesEncoding
 import com.ditchoom.sansio.CallParts
@@ -91,5 +91,5 @@ public class Http1Session(
     private fun content(
         request: RecordedRequest,
         call: CallParts,
-    ): RequestContent = if (request.hasContent != 0) ReplayedContent(call.upload) else RequestContent.None
+    ): MessageContent = if (request.hasContent != 0) ReplayedContent(call.upload) else MessageContent.None
 }

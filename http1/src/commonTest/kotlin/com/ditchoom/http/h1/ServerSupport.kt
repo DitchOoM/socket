@@ -7,7 +7,7 @@ import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.RequestEvents
-import com.ditchoom.http.ResponseContent
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
 import com.ditchoom.http.h1.testkit.RecordingMachine
@@ -209,7 +209,7 @@ fun fuzzAnswer(mode: Int): (H1Server, ReceivedRequest, H1Exchange) -> Unit =
                 server.respond(
                     x,
                     responseHead(Status.NotFound, "Content-Length" to "0"),
-                    ResponseContent.None,
+                    MessageContent.None,
                 )
             mode == 1 -> server.respond(x, responseHead(Status.Ok), ScriptedContent(listOf("ab", "c")))
             else -> server.respond(x, responseHead(Status.Ok, "Content-Length" to "2"), ScriptedContent(listOf("ok")))

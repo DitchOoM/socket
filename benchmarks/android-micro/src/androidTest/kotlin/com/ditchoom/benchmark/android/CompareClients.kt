@@ -21,7 +21,7 @@ import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Method
 import com.ditchoom.http.Origin
 import com.ditchoom.http.ReceivedHead
-import com.ditchoom.http.RequestContent
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.ResponseEvents
@@ -283,7 +283,7 @@ internal class OursH2Client(
         private var bytes = 0L
 
         override fun run(now: Nanos) {
-            factory.client.send(head, RequestContent.None, this).fold(
+            factory.client.send(head, MessageContent.None, this).fold(
                 { },
                 { done.completeExceptionally(IllegalStateException("h2 stream refused: busy")) },
                 { done.completeExceptionally(IllegalStateException("h2 connection closed")) },

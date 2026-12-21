@@ -18,7 +18,7 @@ import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.Method
 import com.ditchoom.http.NamedFields
 import com.ditchoom.http.ReceivedHead
-import com.ditchoom.http.RequestContent
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestUnfinished
 import com.ditchoom.http.ResponseEvents
@@ -60,7 +60,7 @@ import com.ditchoom.sansio.Where
  * on the lane (from an operation's `run`); they only record what is owed, and [onFlush] writes it.
  *
  * - [send] opens a stream for a request: its head goes out as HEADERS (HPACK, RFC 7541), its content is pulled from
- *   [RequestContent] as the server's flow-control windows and the link's room allow, as DATA, and its trailers as a
+ *   [MessageContent] as the server's flow-control windows and the link's room allow, as DATA, and its trailers as a
  *   last HEADERS. The response goes to [ResponseEvents]: interim heads, the final head, content as kept pieces (no
  *   copy), then [End.PeerFinished] with its trailers.
  * - Flow control (§5.2, §6.9) follows the caller: a piece's octets are credited back to its stream and the connection
@@ -190,21 +190,21 @@ public class H2Client(
         }
 
     /**
-     * Opens a stream for [request] with [content] ([RequestContent.None] for none), its response to [events].
+     * Opens a stream for [request] with [content] ([MessageContent.None] for none), its response to [events].
      * [H2Open.Busy] while every stream the connection may run is running; [H2Open.Closed] once it opens no more.
      *
      * @throws ConnectionSpecificField when [request] has a field HTTP/2 does not carry.
      * @throws ConnectNotSupported for CONNECT.
-     * @throws ContentLengthMismatch when [request] declares content and [content] is [RequestContent.None].
+     * @throws ContentLengthMismatch when [request] declares content and [content] is [MessageContent.None].
      */
     public fun send(
         request: RequestHead,
-        content: RequestContent,
+        content: MessageContent,
         events: ResponseEvents<ReceivedHead>,
     ): H2Open {
         if (request.method == Method.Connect) throw ConnectNotSupported()
         val declared = checkRequest(request.fields)
-        if (content === RequestContent.None && declared.count > 0) throw ContentLengthMismatch(declared.count, 0)
+        if (content === MessageContent.None && declared.count > 0) throw ContentLengthMismatch(declared.count, 0)
         return open(request, NoExtended, content, events, declared)
     }
 
@@ -229,7 +229,7 @@ public class H2Client(
      */
     public fun tunnel(
         connect: ExtendedConnect,
-        content: RequestContent,
+        content: MessageContent,
         events: ResponseEvents<ReceivedHead>,
     ): H2TunnelOpen {
         when (link.connectProtocol) {
@@ -248,7 +248,7 @@ public class H2Client(
     internal fun open(
         request: RequestHead,
         extended: ExtendedConnect,
-        content: RequestContent,
+        content: MessageContent,
         events: ResponseEvents<ReceivedHead>,
         declared: BodyBound,
     ): H2Open {
@@ -513,7 +513,7 @@ public class H2Client(
     }
 }
 
-/** A [ContentOutlet] was used outside the [RequestContent.writeTo] call that lent it. */
+/** A [ContentOutlet] was used outside the [MessageContent.writeTo] call that lent it. */
 @ExperimentalHttpApi
 public class NoExchangeOutlet : IllegalStateException() {
     override fun toString(): String = "NoExchangeOutlet"

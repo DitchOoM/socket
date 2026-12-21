@@ -58,17 +58,17 @@ public interface ResponseEvents<in H : ReceivedHead> {
  * the sealed pieces a caller encoded; the machine asks for them only on its lane, in its own `onFlush`.
  */
 @ExperimentalHttpApi
-public fun interface RequestContent {
+public fun interface MessageContent {
     /** Offer what is ready to [out]: pieces in order, then `finish` once. Offer nothing when nothing is ready. */
     public fun writeTo(out: ContentOutlet)
 
     public companion object {
         /** No content: the request's own fields say so (no Transfer-Encoding, no Content-Length above zero). */
-        public val None: RequestContent = RequestContent { }
+        public val None: MessageContent = MessageContent { }
     }
 }
 
-/** Where [RequestContent.writeTo] offers the content. The connection frames it as its version does. */
+/** Where [MessageContent.writeTo] offers the content. The connection frames it as its version does. */
 @ExperimentalHttpApi
 public interface ContentOutlet {
     /**

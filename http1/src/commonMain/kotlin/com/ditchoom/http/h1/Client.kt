@@ -15,7 +15,7 @@ import com.ditchoom.http.FieldNames
 import com.ditchoom.http.HttpWatch
 import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.Method
-import com.ditchoom.http.RequestContent
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.ResponseEvents
 import com.ditchoom.http.Scan
@@ -67,7 +67,7 @@ public object H1Frame {
  * pipelining), the connection kept for the next one unless either side asked to close. Its commands run on the lane
  * (from an operation's `run`); they only record what is owed, and [onFlush] writes it.
  *
- * - [send] begins an exchange; its request content is pulled from [RequestContent] as room allows, framed by the
+ * - [send] begins an exchange; its request content is pulled from [MessageContent] as room allows, framed by the
  *   head's Content-Length or chunked (`transfer-encoding: chunked` is added when the head declares neither). A head
  *   with `Expect: 100-continue` holds its content until the interim 100, a final response, or [H1Settings.continueWait].
  * - The response goes to [ResponseEvents]: interim heads, the final head, its content as kept pieces (no copy; holding
@@ -92,7 +92,7 @@ public class H1Client(
     // ── the exchange in flight ───────────────────────────────────────────────────────────────────────────────────
     private var request: RequestHead = NoRequest.head
     private var method: Method = Method.Get
-    private var content: RequestContent = RequestContent.None
+    private var content: MessageContent = MessageContent.None
     private var events: ResponseEvents<ReceivedResponse> = NoEvents
     private var above: Machine = NoMachine
     private var switching = SWITCH_NONE
@@ -134,7 +134,7 @@ public class H1Client(
         }
 
     /**
-     * Begins an exchange of [request] with [content] ([RequestContent.None] for none), its response to [events].
+     * Begins an exchange of [request] with [content] ([MessageContent.None] for none), its response to [events].
      * [Begun.Busy] while another exchange is in flight; [Begun.Closed] once the connection takes no more.
      *
      * @throws UpgradeMismatch when [request] may switch protocols (CONNECT, or an Upgrade field): use [upgrade].
@@ -142,7 +142,7 @@ public class H1Client(
      */
     public fun send(
         request: RequestHead,
-        content: RequestContent,
+        content: MessageContent,
         events: ResponseEvents<ReceivedResponse>,
     ): Begun = begin(request, content, events, NoMachine, SWITCH_NONE)
 
@@ -156,7 +156,7 @@ public class H1Client(
      */
     public fun upgrade(
         request: RequestHead,
-        content: RequestContent,
+        content: MessageContent,
         events: ResponseEvents<ReceivedResponse>,
         then: Machine,
     ): Begun = begin(request, content, events, then, SWITCH_ASKED)
@@ -289,7 +289,7 @@ public class H1Client(
             headOut = true
             requestPhase =
                 when {
-                    content === RequestContent.None -> R_DONE
+                    content === MessageContent.None -> R_DONE
                     expects == EXPECT_CONTINUE -> {
                         continueAt = now.after(continueWait).raw
                         R_CONTINUE
@@ -444,7 +444,7 @@ public class H1Client(
         responsePhase = S_NONE
         requestPhase = R_NONE
         events = NoEvents
-        content = RequestContent.None
+        content = MessageContent.None
         if (conn != C_SWITCH_OWED) above = NoMachine
         request = NoRequest.head
         if (hasPending != 0) byteSegmentsOf(pending).close()
@@ -497,7 +497,7 @@ public class H1Client(
 
     private fun begin(
         head: RequestHead,
-        body: RequestContent,
+        body: MessageContent,
         to: ResponseEvents<ReceivedResponse>,
         then: Machine,
         asked: Int,
@@ -533,8 +533,8 @@ public class H1Client(
         val framing: Int
         var added = H1Writer.NO_LINE
         // RFC 9110 §9.3.6: a CONNECT request has no content, so none is sent and no length or coding is declared.
-        if (head.method == Method.Connect && (body !== RequestContent.None || lengths > 0 || codings > 0)) throw ContentFramingMismatch()
-        if (body === RequestContent.None) {
+        if (head.method == Method.Connect && (body !== MessageContent.None || lengths > 0 || codings > 0)) throw ContentFramingMismatch()
+        if (body === MessageContent.None) {
             if (codings > 0 || length > 0) throw ContentFramingMismatch()
             framing = OUT_NONE
         } else if (codings > 0) {
@@ -754,7 +754,7 @@ internal object NoOutlet : Outlet {
     ): Put = throw NoExchangeOutlet()
 }
 
-/** A [ContentOutlet] was used outside the [RequestContent.writeTo] call that lent it. */
+/** A [ContentOutlet] was used outside the [MessageContent.writeTo] call that lent it. */
 @ExperimentalHttpApi
 public class NoExchangeOutlet : IllegalStateException() {
     override fun toString(): String = "NoExchangeOutlet"

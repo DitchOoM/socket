@@ -11,7 +11,7 @@ import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Method
 import com.ditchoom.http.ReceivedHead
-import com.ditchoom.http.RequestContent
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.ResponseEvents
@@ -123,7 +123,7 @@ class StreamAllocationTest {
         client
             .send(
                 RequestHead(Method.Get, RequestTarget("/"), HttpVersion.Http2, fields),
-                RequestContent.None,
+                MessageContent.None,
                 object : ResponseEvents<ReceivedHead> {
                     override fun head(response: ReceivedHead) = Unit
 

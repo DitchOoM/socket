@@ -1,7 +1,7 @@
 package com.ditchoom.http.h1.testkit.contract
 
 import com.ditchoom.http.Method
-import com.ditchoom.http.RequestContent
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.h1.H1Frame
 import com.ditchoom.http.h1.H1Settings
 import com.ditchoom.http.h1.testkit.Http1ClientFactory
@@ -35,7 +35,7 @@ abstract class Http1TruncationContract(
 
     @Test
     fun theConnectionClosingBeforeAnyResponseByteSaysNothingWasRead() {
-        client.send(get(), RequestContent.None, events)
+        client.send(get(), MessageContent.None, events)
         h.room(Int.MAX_VALUE)
         h.finish()
         val cut = assertIs<End.Truncated>(lastExchangeEnd())
@@ -46,7 +46,7 @@ abstract class Http1TruncationContract(
 
     @Test
     fun aLengthBodyCutShortCountsWhatArrived() {
-        client.send(get(), RequestContent.None, events)
+        client.send(get(), MessageContent.None, events)
         h.room(Int.MAX_VALUE)
         h.feed("HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\nabc")
         h.finish()

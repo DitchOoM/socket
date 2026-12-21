@@ -15,7 +15,7 @@ import com.ditchoom.http.HttpCalls
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Method
 import com.ditchoom.http.ReceivedHead
-import com.ditchoom.http.RequestContent
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.Scheme
@@ -154,7 +154,7 @@ fun recordedHttp2File(note: String = "hi"): PlatformBuffer {
             val _ =
                 client.send(
                     head,
-                    RequestContent.None,
+                    MessageContent.None,
                     AnsweredBy<ReceivedHead> {
                         answered += it
                         val _ = session.settle(seq, OpResult(0))

@@ -12,7 +12,7 @@ import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Method
 import com.ditchoom.http.ReceivedHead
-import com.ditchoom.http.RequestContent
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.ResponseEvents
@@ -70,7 +70,7 @@ class H2AllocationTest {
     private val pieceB = ConstantBody(buffer(ascii("\"thing\"}")))
 
     private val content =
-        object : RequestContent {
+        object : MessageContent {
             var next = 0
 
             override fun writeTo(out: ContentOutlet) {
@@ -135,7 +135,7 @@ class H2AllocationTest {
     private lateinit var responses: Array<com.ditchoom.buffer.ReadBuffer>
 
     private fun exchange() {
-        val opened = client.send(get, RequestContent.None, events).fold({ it.id }, { -1 }, { -2 })
+        val opened = client.send(get, MessageContent.None, events).fold({ it.id }, { -1 }, { -2 })
         check(opened == stream) { "GET opened $opened, expected $stream: $client, verdict ${client.verdict(End.WeFinished)}" }
         h.flush()
         h.discardOutput()

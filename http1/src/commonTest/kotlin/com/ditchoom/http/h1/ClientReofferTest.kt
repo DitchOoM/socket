@@ -1,7 +1,7 @@
 package com.ditchoom.http.h1
 
 import com.ditchoom.http.Method
-import com.ditchoom.http.RequestContent
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.h1.testkit.LoggedResponse
 import com.ditchoom.http.h1.testkit.requestHead
 import com.ditchoom.http.h1.testkit.wire
@@ -78,7 +78,7 @@ class ClientReofferTest {
         val log = EventLog()
         val above = Above()
         val client = H1Client(H1Settings.Default)
-        client.upgrade(upgrade, RequestContent.None, LoggedResponse(log), above).let { check(it == Begun.Started) }
+        client.upgrade(upgrade, MessageContent.None, LoggedResponse(log), above).let { check(it == Begun.Started) }
         val h = MachineHarness(LoggedClient(client, log))
         h.room(Int.MAX_VALUE)
         val bytes = wire(response)

@@ -15,7 +15,7 @@ import com.ditchoom.http.FieldNames
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Method
 import com.ditchoom.http.RequestEvents
-import com.ditchoom.http.ResponseContent
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
 import com.ditchoom.http.nameIs
@@ -42,7 +42,7 @@ import com.ditchoom.sansio.asEnd
  * - Each request head goes to [Requests.request], its content to the [RequestEvents] answered, as kept pieces (no
  *   copy; holding them is the backpressure). Up to [H1ServerSettings.maxInFlight] requests are read ahead of their
  *   responses; a request past that is not read, and the connection closes after the ones before it.
- * - [respond] answers one with a head and [ResponseContent], framed by the head's Content-Length or chunked
+ * - [respond] answers one with a head and [MessageContent], framed by the head's Content-Length or chunked
  *   (`transfer-encoding: chunked` is added when the head declares neither; to an HTTP/1.0 client the connection's close
  *   ends it). HEAD, 204 and 304 responses carry no content (RFC 9112 §6.3).
  * - A request with `Expect: 100-continue` gets `100 Continue` once it is the one being answered and has no response
@@ -76,7 +76,7 @@ public class H1Server(
     private val slotMethod = Array(ring) { Method.Get.token }
     private val slotFlags = IntArray(ring)
     private val slotHead = Array(ring) { NoResponse }
-    private val slotContent = Array(ring) { ResponseContent.None }
+    private val slotContent = Array(ring) { MessageContent.None }
     private val slotThen = Array<Machine>(ring) { NoMachine }
     private val slotFraming = IntArray(ring)
     private val slotDeclared = LongArray(ring)
@@ -137,7 +137,7 @@ public class H1Server(
         }
 
     /**
-     * Answers [exchange] with [head] and [content] ([ResponseContent.None] for none). [Answered.Closed] once the
+     * Answers [exchange] with [head] and [content] ([MessageContent.None] for none). [Answered.Closed] once the
      * connection writes no more responses.
      *
      * @throws AlreadyAnswered when [exchange] has a response.
@@ -153,7 +153,7 @@ public class H1Server(
     public fun respond(
         exchange: H1Exchange,
         head: ResponseHead,
-        content: ResponseContent,
+        content: MessageContent,
     ): Answered {
         val slot = answerable(exchange)
         if (slot < 0) return Answered.Closed
@@ -193,7 +193,7 @@ public class H1Server(
             when {
                 code == 204 && (lengths > 0 || codings > 0) -> throw ContentFramingMismatch()
                 method == Method.Head.token || code == 204 || code == 304 -> {
-                    if (content !== ResponseContent.None) throw ContentFramingMismatch()
+                    if (content !== MessageContent.None) throw ContentFramingMismatch()
                     OUT_NONE
                 }
                 codings > 0 -> {
@@ -201,10 +201,10 @@ public class H1Server(
                     OUT_CHUNKED
                 }
                 lengths > 0 -> {
-                    if (content === ResponseContent.None && length > 0) throw ContentFramingMismatch()
+                    if (content === MessageContent.None && length > 0) throw ContentFramingMismatch()
                     OUT_LENGTH
                 }
-                content === ResponseContent.None -> OUT_LENGTH_ADDED
+                content === MessageContent.None -> OUT_LENGTH_ADDED
                 http10 -> OUT_UNTIL_CLOSE
                 else -> OUT_CHUNKED_ADDED
             }
@@ -444,7 +444,7 @@ public class H1Server(
             }
             if (writePhase == W_CONTENT) {
                 val content = slotContent[slot]
-                if (content === ResponseContent.None) {
+                if (content === MessageContent.None) {
                     if (outFraming == OUT_CHUNKED && H1Writer.writeLastChunk(Fields.Empty, out.buffer()) == Put.Full) return Next.Idle
                     writePhase = W_DONE
                 } else {
@@ -711,7 +711,7 @@ public class H1Server(
         hasPending = NO
         pending = 0L
         slotHead[slot] = NoResponse
-        slotContent[slot] = ResponseContent.None
+        slotContent[slot] = MessageContent.None
         first++
         if (flags and F_REQ_DONE != 0) retire(slot, if (flags and F_REQ_FAILED != 0) failure else End.WeFinished)
         if (closesAfter == YES) {
@@ -783,7 +783,7 @@ public class H1Server(
         slotEvents[slot] = NoRequestEvents
         slotFlags[slot] = 0
         slotHead[slot] = NoResponse
-        slotContent[slot] = ResponseContent.None
+        slotContent[slot] = MessageContent.None
         slotThen[slot] = NoMachine
         events.ended(end)
     }

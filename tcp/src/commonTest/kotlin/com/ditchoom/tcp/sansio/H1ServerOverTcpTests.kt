@@ -14,7 +14,7 @@ import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.RequestEvents
-import com.ditchoom.http.ResponseContent
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
 import com.ditchoom.http.h1.H1Server
@@ -102,7 +102,7 @@ class H1ServerOverTcpTests {
 
     private class Once(
         private val piece: ReadBuffer,
-    ) : ResponseContent {
+    ) : MessageContent {
         private var step = 0
 
         override fun writeTo(out: ContentOutlet) {

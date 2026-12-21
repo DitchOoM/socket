@@ -8,7 +8,7 @@ import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Method
 import com.ditchoom.http.ReceivedHead
-import com.ditchoom.http.RequestContent
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.ResponseEvents
@@ -212,7 +212,7 @@ private class H2Rig : WholeResponseRig {
             val fields = FieldList(BufferFactory.managed())
             fields.add(FieldName("host"), "h")
             val head = RequestHead(Method.Get, RequestTarget("/$number"), HttpVersion.Http2, fields)
-            return client.send(head, RequestContent.None, call).fold({ stream ->
+            return client.send(head, MessageContent.None, call).fold({ stream ->
                 call.sentOn(this, stream)
                 flush()
                 sent.getOrPut(number) { ArrayList() }.add(Asked(this, stream))

@@ -1,7 +1,7 @@
 package com.ditchoom.http.h2
 
 import com.ditchoom.http.Method
-import com.ditchoom.http.RequestContent
+import com.ditchoom.http.MessageContent
 
 /**
  * Runs one server byte stream against a client with one request open, delivered in the pieces [cuts] ends at (each cut
@@ -16,7 +16,7 @@ fun replay(
 ): String {
     val rig = Rig(hello = ByteArray(0))
     val head = if (post) request(Method.Post, "/", "host" to "h") else request(Method.Get, "/", "host" to "h")
-    val content = if (post) Scripted(listOf("ab", "c"), fieldsOf("x-t" to "1")) else RequestContent.None
+    val content = if (post) Scripted(listOf("ab", "c"), fieldsOf("x-t" to "1")) else MessageContent.None
     val (_, events) = rig.open(head, content)
     rig.h.flush()
     var at = 0

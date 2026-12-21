@@ -15,7 +15,7 @@ import com.ditchoom.http.FieldList
 import com.ditchoom.http.FieldNames
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Method
-import com.ditchoom.http.RequestContent
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.ResponseEvents
@@ -211,7 +211,7 @@ internal class Http1TunnelMachine(
         if (abortOwed) return Next.abort(EndCode.None)
         if (!begun) {
             begun = true
-            if (client.upgrade(head, RequestContent.None, events, above) != Begun.Started) abortOwed = true
+            if (client.upgrade(head, MessageContent.None, events, above) != Begun.Started) abortOwed = true
         }
         return client.onFlush(out, now)
     }

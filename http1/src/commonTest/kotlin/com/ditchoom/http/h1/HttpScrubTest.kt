@@ -12,7 +12,7 @@ import com.ditchoom.http.AnsweredBy
 import com.ditchoom.http.HttpCalls
 import com.ditchoom.http.Method
 import com.ditchoom.http.RecordedContent
-import com.ditchoom.http.RequestContent
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.h1.testkit.requestHead
 import com.ditchoom.outcome.Failure
@@ -86,7 +86,7 @@ class HttpScrubTest {
         ) : Op() {
             private val content =
                 if (pieces.isEmpty()) {
-                    RequestContent.None
+                    MessageContent.None
                 } else {
                     RecordedContent(
                         session,

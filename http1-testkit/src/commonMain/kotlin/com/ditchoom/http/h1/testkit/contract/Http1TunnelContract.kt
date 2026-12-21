@@ -1,7 +1,7 @@
 package com.ditchoom.http.h1.testkit.contract
 
 import com.ditchoom.http.Method
-import com.ditchoom.http.RequestContent
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.h1.Begun
 import com.ditchoom.http.h1.H1Settings
 import com.ditchoom.http.h1.testkit.Http1ClientFactory
@@ -40,7 +40,7 @@ abstract class Http1TunnelContract(
     fun anUpgradeHandsEveryLaterByteToTheMachineAbove() {
         val above = RecordingMachine(log)
         val head = requestHead(Method.Get, "/chat", "Host" to "h", "Connection" to "Upgrade", "Upgrade" to "websocket")
-        assertEquals(Begun.Started, client.upgrade(head, RequestContent.None, events, above))
+        assertEquals(Begun.Started, client.upgrade(head, MessageContent.None, events, above))
         h.room(Int.MAX_VALUE)
         h.discardOutput()
         h.feed("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\nframe")
@@ -58,17 +58,17 @@ abstract class Http1TunnelContract(
     @Test
     fun aRefusedUpgradeIsAnOrdinaryExchangeAndTheMachineAboveIsNeverCalled() {
         val above = RecordingMachine(log)
-        client.upgrade(requestHead(Method.Get, "/", "Host" to "h", "Upgrade" to "websocket"), RequestContent.None, events, above)
+        client.upgrade(requestHead(Method.Get, "/", "Host" to "h", "Upgrade" to "websocket"), MessageContent.None, events, above)
         h.room(Int.MAX_VALUE)
         h.feed("HTTP/1.1 426 Upgrade Required\r\nContent-Length: 2\r\n\r\nno")
         assertEquals(0, above.opened)
-        assertEquals(Begun.Started, client.send(get(), RequestContent.None, events))
+        assertEquals(Begun.Started, client.send(get(), MessageContent.None, events))
     }
 
     @Test
     fun aConnectTunnelSwitchesOn2xx() {
         val above = RecordingMachine(log)
-        client.upgrade(requestHead(Method.Connect, "example.org:443", "Host" to "example.org:443"), RequestContent.None, events, above)
+        client.upgrade(requestHead(Method.Connect, "example.org:443", "Host" to "example.org:443"), MessageContent.None, events, above)
         h.room(Int.MAX_VALUE)
         h.feed("HTTP/1.1 200 Connection Established\r\n\r\n\u0016\u0003\u0001")
         h.lose()

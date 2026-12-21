@@ -7,7 +7,7 @@ import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Method
-import com.ditchoom.http.RequestContent
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.ResponseEvents
@@ -70,7 +70,7 @@ class ClientAllocationTest {
     private val pieceB = ConstantBody(wire("\"thing\"}"))
 
     private val content =
-        object : RequestContent {
+        object : MessageContent {
             var next = 0
 
             override fun writeTo(out: ContentOutlet) {
@@ -103,7 +103,7 @@ class ClientAllocationTest {
     private val h = MachineHarness(client)
 
     private fun exchange() {
-        check(client.send(get, RequestContent.None, events) == Begun.Started)
+        check(client.send(get, MessageContent.None, events) == Begun.Started)
         h.flush()
         h.discardOutput()
         lengthResponse.position(0)
