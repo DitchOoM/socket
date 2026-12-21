@@ -25,11 +25,14 @@ case "$1" in
     out=""; target=""
     while [ $# -gt 0 ]; do case "$1" in -o) out="$2"; shift ;; -p) target="$2"; shift ;; esac; shift; done
     n=0
+    # test hook: a recorder that is slow to start (a loaded machine); signals before the traps below kill it
+    [ -n "${FAKEPERF_STARTUP_DELAY:-}" ] && sleep "$FAKEPERF_STARTUP_DELAY"
     snap() { n=$((n + 1)); { printf 'thr 100 [000] 1.000000: sched:sched_switch: prev_comm=thr next_comm=swapper\n\t0 old_frame\n\n'
       printf 'thr 100 [000] 100.000000: sched:sched_switch: prev_comm=thr next_comm=blocked_thread\n\t0 main\n\n'
       printf 'thr 101 [001] 130.000000: cpu-clock:\n\t0 burn_cpu_here\n\n'; } >"$out.2026$n"; }
     trap 'snap' USR2
     trap 'snap; exit 0' INT TERM
+    : >"$out.ready"   # handshake: signals sent before this line would kill the recorder (default USR2 action)
     while kill -0 "$target" 2>/dev/null; do sleep 0.2; done
     snap; exit 0 ;;
 esac
@@ -49,9 +52,10 @@ bash "$script" start "$tmp/d" >"$tmp/log" 2>&1
 grep -q 'armed: perf version fake' "$tmp/log" && [ -f "$tmp/d/watcher.pid" ]; check "start arms the watcher" $?
 "$tmp/test.kexe" &
 kexe=$!; pids="$kexe"
-for _ in $(seq 1 15); do [ -d "$tmp/d/pid-$kexe" ] && break; sleep 1; done
+# wait for the events themselves (the watcher's log line, the recorder's ready handshake), not for time
+for _ in $(seq 1 600); do grep -q "recording pid $kexe" "$tmp/d/watch.log" 2>/dev/null && break; sleep 0.1; done
 [ -d "$tmp/d/pid-$kexe" ] && grep -q "recording pid $kexe" "$tmp/d/watch.log"; check "the watcher attaches to a running test.kexe" $?
-sleep 1
+for _ in $(seq 1 600); do [ -e "$tmp/d/pid-$kexe/perf.data.ready" ] && break; sleep 0.1; done
 pgrep -f "fakeperf record.*-p $kexe" >/dev/null; check "one recorder runs for it" $?
 
 # --- a hung run: collect snapshots the LIVE recorder, then stops it
