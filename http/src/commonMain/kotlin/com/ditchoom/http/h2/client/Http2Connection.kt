@@ -5,6 +5,7 @@
 
 package com.ditchoom.http.h2.client
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.FieldNames
@@ -123,6 +124,9 @@ public class Http2Connection internal constructor(
     /** The origin this connection reaches. A request with no `Host` is sent with this origin's authority. */
     public val origin: Origin get() = core.origin
 
+    /** The factory this connection copies the heads and trailers it hands out into. */
+    public val memory: BufferFactory get() = core.memory
+
     /** A request with no content: its HEADERS carries END_STREAM (GET, HEAD, DELETE without content). */
     public suspend fun send(request: RequestHead): Outcome<Http2Call> {
         val lane = start(request, withBody = false).orReturn { return Outcome.failed(it) }
@@ -177,7 +181,7 @@ public class Http2Connection internal constructor(
      * was sent), `Busy(HttpBusy.Streams)`, [com.ditchoom.http.FieldNotAllowed], or the end the connection came to.
      */
     public suspend fun tunnel(connect: ExtendedConnect): Outcome<Http2Tunnel> {
-        val lane = open(StreamLane(core, Start.Tunnel(connect), withBody = true)).orReturn { return Outcome.failed(it) }
+        val lane = ask(StreamLane(core, Start.Tunnel(connect), withBody = true)).orReturn { return Outcome.failed(it) }
         return Outcome.ok(TunnelHandle(lane))
     }
 
@@ -187,11 +191,11 @@ public class Http2Connection internal constructor(
     ): Outcome<StreamLane> {
         val built = hosted(request)
         val sent = if (built is Built.Hosted) request.withFields(built.fields) else request
-        return open(StreamLane(core, Start.Plain(sent, built), withBody))
+        return ask(StreamLane(core, Start.Plain(sent, built), withBody))
     }
 
     // Asks the lane for a stream and waits for the answer, at most the slot wait.
-    private suspend fun open(lane: StreamLane): Outcome<StreamLane> {
+    private suspend fun ask(lane: StreamLane): Outcome<StreamLane> {
         if (core.asks.trySend(Ask.Open(lane)).isFailure) {
             val why = core.endOfConnection()
             lane.refuse(why)
