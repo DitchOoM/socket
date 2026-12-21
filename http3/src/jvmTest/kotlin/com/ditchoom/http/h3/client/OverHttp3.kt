@@ -16,12 +16,11 @@ import kotlinx.coroutines.withContext
  */
 internal suspend fun <R> QuicConnection.overHttp3(
     config: TransportConfig = TransportConfig.Default,
-    maxPushId: Long = -1,
     webTransport: WebTransportUse = WebTransportUse.Off,
     block: suspend Http3Connection.() -> R,
 ): R {
     val connection =
-        bootstrapped(this, config, maxPushId, webTransport, Dialed.Target(Dial("localhost", 443))).getOrElse {
+        bootstrapped(this, config, webTransport, Dialed.Target(Dial("localhost", 443))).getOrElse {
             error("no HTTP/3 connection over $this: $it")
         }
     var returned = false

@@ -2,6 +2,7 @@
 
 package com.ditchoom.http.h3
 
+import com.ditchoom.http.HttpWatch
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.ObservableQuicLink
 import com.ditchoom.quic.QuicConnection
@@ -48,7 +49,7 @@ class Http3JoinedTests {
             val joined = told.next<Joined>()
             assertEquals(below, joined.on)
             assertTrue(joined.at.toString().startsWith("h3#"), "its own name: ${joined.at}")
-            assertEquals(joined.at, (link.watch as H3Watch.On).link)
+            assertEquals(joined.at, (link.watch as HttpWatch.On).at)
             assertTrue("quic#7" in joined.toString(), joined.toString())
             assertEquals(1, told.all().count { it is Joined })
             println("JOINED: $joined")

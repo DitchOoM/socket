@@ -81,7 +81,7 @@ class HttpReplayTest {
                 val _ =
                     client.send(
                         head,
-                        com.ditchoom.http.RequestContent.None,
+                        com.ditchoom.http.MessageContent.None,
                         AnsweredBy<ReceivedResponse> {
                             answered += it
                             val _ = session.settle(seq, OpResult(0))

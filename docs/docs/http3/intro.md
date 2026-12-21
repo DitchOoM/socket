@@ -5,8 +5,7 @@ title: HTTP/3
 
 # HTTP/3
 
-`http3` implements HTTP/3 (RFC 9114) — including QPACK header compression (RFC 9204), server
-push (§4.6), and the WebTransport extension (RFC 9220) — on top of `quic`. It's a separate
+`http3` implements HTTP/3 (RFC 9114) — including QPACK header compression (RFC 9204), and the WebTransport extension (RFC 9220) — on top of `quic`. It's a separate
 artifact:
 
 ```kotlin skip="Gradle build script"
@@ -128,7 +127,7 @@ each connection a GOAWAY that names the largest possible stream id, which refuse
 clock, a second GOAWAY that names the first request the server did not see. A request at or past that id is refused with
 `H3_REQUEST_REJECTED`, unprocessed, so the client can send it again elsewhere; the requests below it run to
 their end. A graceful `shutdown(Shutdown.Graceful(limit))` of the owner then waits for them and closes the connection, and what did not
-finish by the limit comes back in the report as `Http3Unfinished` (each request `NotSent` or `SentNoAck`), beside the connection's own
+finish by the limit comes back in the report as `HttpUnfinished` (each request `NotSent` or `SentNoAck`), beside the connection's own
 `QuicUnfinished`:
 
 ```kotlin given="owner: ConnectionScope"
@@ -151,25 +150,11 @@ example `H3_REQUEST_REJECTED`, which tells the client the request was not proces
 answer is `Responded.NotSent` or `Responded.SentNoAck`, not an exception. Read a request body with `request.body`, a `ByteIn`: `request.body.readEach { readInto(out) }`, or kept whole with
 `request.body.retainAll(1.MiB)` (close the `KeptBytes`), or read whole in place with `request.body.readAll(1.MiB) { all -> ... }`.
 
-### Server push (RFC 9114 §4.6)
+### Server push
 
-From inside a handler, `push(...)` promises and sends an extra response the client didn't ask for
-(enable it client-side with `maxPushId >= 0` on `connectHttp3`, and collect `connection.pushes`):
-
-```kotlin given="indexHtml: ReadBuffer, css: ReadBuffer"
-import com.ditchoom.http.RequestTarget
-import com.ditchoom.http.Status
-import com.ditchoom.http.h3.server.Http3ServerExchange
-import com.ditchoom.http.h3.server.Responded
-import com.ditchoom.sansio.Fields
-
-val onRequest: suspend Http3ServerExchange.() -> Responded = {
-    push(path = RequestTarget("/style.css")) {
-        send(Status.Ok, Fields.Empty, css) // `this` is the pushed Http3ServerResponse
-    }
-    response.send(Status.Ok, Fields.Empty, indexHtml)
-}
-```
+HTTP/3 server push (RFC 9114 §4.6) is not supported, on the client or the server: browsers do not accept it, and HTTP/2 here has none either.
+A client never sends `MAX_PUSH_ID`, and a server's `PUSH_PROMISE` or push stream ends the connection with `H3_ID_ERROR`. A server accepts a client's
+`MAX_PUSH_ID` and ignores its value (one that goes down is still `H3_ID_ERROR`, §7.2.7), and answers a `CANCEL_PUSH` with `H3_ID_ERROR`, since it promised no push.
 
 ## Next Steps
 

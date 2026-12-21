@@ -50,7 +50,7 @@ class FlowCreditTest {
 
     private fun Rig.hold(name: String): Pair<H2Stream, Holding> {
         val events = Holding()
-        val stream = client.send(get, com.ditchoom.http.RequestContent.None, events).fold({ it }, { error("busy") }, { error("closed") })
+        val stream = client.send(get, com.ditchoom.http.MessageContent.None, events).fold({ it }, { error("busy") }, { error("closed") })
         return stream to events
     }
 

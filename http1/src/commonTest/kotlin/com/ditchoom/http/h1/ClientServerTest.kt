@@ -5,8 +5,9 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.http.FieldList
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.Method
-import com.ditchoom.http.RequestContent
+import com.ditchoom.http.RequestEvents
 import com.ditchoom.http.Status
 import com.ditchoom.http.h1.testkit.LoggedResponse
 import com.ditchoom.http.h1.testkit.RecordingMachine
@@ -56,7 +57,7 @@ class ClientServerTest {
                     val trailers = FieldList(BufferFactory.managed()).also { it.add(FieldName("x-length"), body.length.toString()) }
                     val answer =
                         when {
-                            method == Method.Head -> ResponseContent.None
+                            method == Method.Head -> MessageContent.None
                             body.isEmpty() -> ScriptedContent(listOf("empty"), trailers)
                             else -> ScriptedContent(body.chunked(3), trailers)
                         }
@@ -120,9 +121,9 @@ class ClientServerTest {
     fun getsOnOneKeptConnectionThenAnOrderlyCloseFromTheClient() {
         val p = Pair()
         val events = LoggedResponse(p.log)
-        assertEquals(Begun.Started, p.client.send(requestHead(Method.Get, "/a", "Host" to "h"), RequestContent.None, events))
+        assertEquals(Begun.Started, p.client.send(requestHead(Method.Get, "/a", "Host" to "h"), MessageContent.None, events))
         p.run()
-        assertEquals(Begun.Started, p.client.send(requestHead(Method.Get, "/b", "Host" to "h"), RequestContent.None, events))
+        assertEquals(Begun.Started, p.client.send(requestHead(Method.Get, "/b", "Host" to "h"), MessageContent.None, events))
         p.run()
         p.client.close()
         p.run()
@@ -162,7 +163,7 @@ class ClientServerTest {
         p.run()
         assertTrue(p.log.transcript().contains("head 100 "), p.log.transcript())
         assertTrue(p.log.transcript().contains("message(68656c6c6f)"), p.log.transcript())
-        p.client.send(requestHead(Method.Head, "/x", "Host" to "h"), RequestContent.None, events)
+        p.client.send(requestHead(Method.Head, "/x", "Host" to "h"), MessageContent.None, events)
         p.run()
         assertEquals(2, events.ends)
         assertTrue(events.endList.all { it is End.PeerFinished }, p.log.transcript())
@@ -199,7 +200,7 @@ class ClientServerTest {
         s.room(Int.MAX_VALUE)
         client.upgrade(
             requestHead(Method.Get, "/ws", "Host" to "h", "Upgrade" to "websocket", "Connection" to "upgrade"),
-            RequestContent.None,
+            MessageContent.None,
             LoggedResponse(log),
             clientAbove,
         )
@@ -229,7 +230,7 @@ class ClientServerTest {
                 ),
             )
         val events = LoggedResponse(p.log)
-        p.client.send(requestHead(Method.Get, "/" + "a".repeat(100), "Host" to "h"), RequestContent.None, events)
+        p.client.send(requestHead(Method.Get, "/" + "a".repeat(100), "Host" to "h"), MessageContent.None, events)
         p.run()
         val t = p.log.transcript()
         assertTrue(t.contains("head 414 "), t)

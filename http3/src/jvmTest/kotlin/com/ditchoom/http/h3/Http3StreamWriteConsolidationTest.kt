@@ -16,7 +16,7 @@ import kotlin.test.fail
  */
 class Http3StreamWriteConsolidationTest {
     /** Files permitted to send or write on a stream, and how many times: the writer's six entry points. */
-    private val sendSites = mapOf("Http3StreamWriter.kt" to 6)
+    private val sendSites = mapOf("Http3StreamWriter.kt" to 5)
 
     @Test
     fun onlyTheStreamWriterSendsOnAStream() {
@@ -44,7 +44,7 @@ class Http3StreamWriteConsolidationTest {
                     "expected: $sendSites\n" +
                     "found:    $found\n\n" +
                     "Route the send through Http3StreamWriter (writeFrame / writeBody / writeStreamType / " +
-                    "writePushStreamHeader / writeEncoderInstruction / writeDecoderInstruction).\n\n" +
+                    "writeEncoderInstruction / writeDecoderInstruction).\n\n" +
                     sites.joinToString("\n"),
             )
         }

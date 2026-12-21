@@ -6,7 +6,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.byteSegmentsOfChunk
 import com.ditchoom.http.ContentOutlet
-import com.ditchoom.http.RequestContent
+import com.ditchoom.http.MessageContent
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Put
 
@@ -18,7 +18,7 @@ class PiecesContent(
     private val memory: BufferFactory,
     private val pieces: List<ByteArray>,
     private val cancelAfter: Int = pieces.size + 1,
-) : RequestContent {
+) : MessageContent {
     private var next = 0
     private var finished = false
 

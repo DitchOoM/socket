@@ -15,7 +15,6 @@ import com.ditchoom.http.h3.client.Http3Settings
 import com.ditchoom.http.h3.client.webTransport
 import com.ditchoom.http.h3.fieldsOfSection
 import com.ditchoom.http.h3.resetQuietly
-import com.ditchoom.http.h3.tell
 import com.ditchoom.http.h3.webtransport.AvailableProtocols
 import com.ditchoom.http.h3.webtransport.LinkDatagrams
 import com.ditchoom.http.h3.webtransport.PeerTransportSeen
@@ -30,6 +29,7 @@ import com.ditchoom.http.h3.webtransport.WebTransportOrigin
 import com.ditchoom.http.h3.webtransport.WebTransportPeerSupport
 import com.ditchoom.http.h3.webtransport.WebTransportServerRefusal
 import com.ditchoom.http.h3.webtransport.WebTransportSubprotocols
+import com.ditchoom.http.tell
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CancellationException

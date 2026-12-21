@@ -6,6 +6,7 @@ import com.ditchoom.http.ContentLengthMismatch
 import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.Status
 import com.ditchoom.http.h1.testkit.RecordingMachine
 import com.ditchoom.http.h1.testkit.ScriptedContent
@@ -40,7 +41,7 @@ class ServerTest {
         assertEquals("HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\nhi", rig.h.written())
         assertEquals("exchange 0 Failure/End/ByUs/WeFinished;", rig.requests.ended.toString())
         rig.h.feed("GET /b HTTP/1.1\r\nHost: h\r\n\r\n")
-        rig.server.respond(rig.requests.exchanges[1], responseHead(Status.NoContent), ResponseContent.None)
+        rig.server.respond(rig.requests.exchanges[1], responseHead(Status.NoContent), MessageContent.None)
         rig.h.flush()
         assertEquals("HTTP/1.1 204 No Content\r\n\r\n", rig.h.written(), "the connection is reused")
     }
@@ -67,7 +68,7 @@ class ServerTest {
         rig.h.feed("GET / HTTP/1.1\r\nHost: h\r\n\r\nGET / HTTP/1.1\r\nHost: h\r\n\r\n")
         val (a, b) = rig.requests.exchanges
         val trailers = FieldList(BufferFactory.managed()).also { it.add(FieldName("x-sum"), "9") }
-        rig.server.respond(a, responseHead(Status.Ok), ResponseContent.None)
+        rig.server.respond(a, responseHead(Status.Ok), MessageContent.None)
         rig.server.respond(b, responseHead(Status.Ok), ScriptedContent(listOf("Wiki", "pedia"), trailers))
         rig.h.flush()
         assertEquals(
@@ -153,7 +154,7 @@ class ServerTest {
         rig.server.respond(
             rig.requests.exchanges[0],
             responseHead(Status.Ok, "Connection" to "close", "Content-Length" to "0"),
-            ResponseContent.None,
+            MessageContent.None,
         )
         rig.h.flush()
         assertEquals("HTTP/1.1 200 OK\r\nconnection: close\r\ncontent-length: 0\r\n\r\n|Finished|", hexToText(rig.h.writtenHex()))
@@ -170,12 +171,12 @@ class ServerTest {
         rig.h.feed("HEAD / HTTP/1.1\r\nHost: h\r\n\r\nGET / HTTP/1.1\r\nHost: h\r\n\r\nGET / HTTP/1.1\r\nHost: h\r\n\r\n")
         val (a, b, c) = rig.requests.exchanges
         assertFailsWith<ContentFramingMismatch> { rig.server.respond(a, ok, ScriptedContent(listOf("hi"))) }
-        rig.server.respond(a, responseHead(Status.Ok, "Content-Length" to "50"), ResponseContent.None)
+        rig.server.respond(a, responseHead(Status.Ok, "Content-Length" to "50"), MessageContent.None)
         assertFailsWith<ContentFramingMismatch> {
-            rig.server.respond(b, responseHead(Status.NoContent, "Content-Length" to "0"), ResponseContent.None)
+            rig.server.respond(b, responseHead(Status.NoContent, "Content-Length" to "0"), MessageContent.None)
         }
-        rig.server.respond(b, responseHead(Status.NoContent), ResponseContent.None)
-        rig.server.respond(c, responseHead(Status.NotModified, "ETag" to "\"x\""), ResponseContent.None)
+        rig.server.respond(b, responseHead(Status.NoContent), MessageContent.None)
+        rig.server.respond(c, responseHead(Status.NotModified, "ETag" to "\"x\""), MessageContent.None)
         rig.h.flush()
         assertEquals(
             "HTTP/1.1 200 OK\r\ncontent-length: 50\r\n\r\nHTTP/1.1 204 No Content\r\n\r\nHTTP/1.1 304 Not Modified\r\netag: \"x\"\r\n\r\n",
@@ -212,7 +213,7 @@ class ServerTest {
         rig.h.feed("PUT / HTTP/1.1\r\nHost: h\r\nContent-Length: 3\r\nExpect: 100-continue\r\n\r\n")
         assertEquals("HTTP/1.1 100 Continue\r\n\r\n", rig.h.written())
         rig.h.feed("abc")
-        rig.server.respond(rig.requests.exchanges[0], responseHead(Status.Created, "Content-Length" to "0"), ResponseContent.None)
+        rig.server.respond(rig.requests.exchanges[0], responseHead(Status.Created, "Content-Length" to "0"), MessageContent.None)
         rig.h.flush()
         assertEquals("HTTP/1.1 201 Created\r\ncontent-length: 0\r\n\r\n", rig.h.written(), "the content came: the connection is kept")
     }
@@ -221,7 +222,7 @@ class ServerTest {
     fun aFinalAnswerBeforeTheContinueClosesTheConnectionAfterIt() {
         val rig =
             ServerRig(answer = { server, _, exchange ->
-                server.respond(exchange, responseHead(Status.ContentTooLarge, "Content-Length" to "0"), ResponseContent.None)
+                server.respond(exchange, responseHead(Status.ContentTooLarge, "Content-Length" to "0"), MessageContent.None)
             })
         rig.h.feed("PUT / HTTP/1.1\r\nHost: h\r\nContent-Length: 999\r\nExpect: 100-continue\r\n\r\n")
         assertEquals(
@@ -245,7 +246,7 @@ class ServerTest {
         rig.h.feed("GET /chat HTTP/1.1\r\nHost: h\r\nUpgrade: websocket\r\nConnection: upgrade\r\n\r\n")
         val above = RecordingMachine(log)
         assertFailsWith<UpgradeMismatch> {
-            rig.server.respond(rig.requests.exchanges[0], responseHead(Status.SwitchingProtocols), ResponseContent.None)
+            rig.server.respond(rig.requests.exchanges[0], responseHead(Status.SwitchingProtocols), MessageContent.None)
         }
         assertEquals(
             Answered.Taken,
@@ -284,7 +285,7 @@ class ServerTest {
         val rig = ServerRig()
         rig.h.feed("CONNECT example.com:443 HTTP/1.1\r\nHost: example.com:443\r\n\r\n")
         val x = rig.requests.exchanges[0]
-        assertFailsWith<UpgradeMismatch> { rig.server.respond(x, responseHead(Status.Ok), ResponseContent.None) }
+        assertFailsWith<UpgradeMismatch> { rig.server.respond(x, responseHead(Status.Ok), MessageContent.None) }
         assertFailsWith<ContentFramingMismatch> {
             rig.server.switchTo(
                 x,
@@ -325,7 +326,7 @@ class ServerTest {
         assertFailsWith<UnknownExchange> { rig.server.respond(H1Exchange(5), ok, ScriptedContent(listOf("hi"))) }
         assertFailsWith<NotAFinalStatus> {
             rig.h.feed("GET / HTTP/1.1\r\nHost: h\r\n\r\n")
-            rig.server.respond(rig.requests.exchanges[1], responseHead(Status.EarlyHints), ResponseContent.None)
+            rig.server.respond(rig.requests.exchanges[1], responseHead(Status.EarlyHints), MessageContent.None)
         }
         rig.h.lose()
         assertEquals(Answered.Closed, rig.server.respond(rig.requests.exchanges[1], ok, ScriptedContent(listOf("hi"))))
@@ -369,7 +370,7 @@ class ServerTest {
         val rig2 = ServerRig()
         rig2.h.feed("GET / HTTP/1.1\r\nHost: h\r\n\r\n")
         assertFailsWith<ContentFramingMismatch> {
-            rig2.server.respond(rig2.requests.exchanges[0], ok, ResponseContent.None)
+            rig2.server.respond(rig2.requests.exchanges[0], ok, MessageContent.None)
         }
         assertFailsWith<FramingConflict> {
             rig2.server.respond(
@@ -379,7 +380,7 @@ class ServerTest {
             )
         }
         assertFailsWith<NotHttp1> {
-            rig2.server.respond(rig2.requests.exchanges[0], responseHead(Status.Ok, version = HttpVersion.Http2), ResponseContent.None)
+            rig2.server.respond(rig2.requests.exchanges[0], responseHead(Status.Ok, version = HttpVersion.Http2), MessageContent.None)
         }
     }
 
@@ -451,7 +452,7 @@ class ServerTest {
     private class ThrowsAfterOnePiece(
         piece: String,
         private val bug: Throwable,
-    ) : ResponseContent {
+    ) : MessageContent {
         private val body = ConstantBody(wire(piece))
         private var offered = false
 

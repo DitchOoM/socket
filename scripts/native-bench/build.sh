@@ -26,9 +26,10 @@ case "$target" in
     # A throwaway commit on top of <ref>: alien-run.sh ships a commit, not a working tree.
     (cd "$wt" && git add -A benchmarks/native settings.gradle.kts && git -c user.name=knbench -c user.email=knbench@localhost commit -q --no-verify -m "knbench harness on $label" || true)
     sha="$(git -C "$wt" rev-parse HEAD)"
-    (cd "$wt" && PREPUSH_HOST="$host" timeout "$limit" "$repo/scripts/alien-run.sh" "$sha" -- :benchmark-native:linkReleaseExecutableLinuxX64 -PappleTargets=false --no-scan --no-configuration-cache ${KNB_GRADLE_ARGS:-}) > "$log" 2>&1
-    ssh "$host" "mkdir -p ~/knb && cp ~/prepush/run/${sha:0:12}/benchmarks/native/build/bin/linuxX64/releaseExecutable/knbench.kexe ~/knb/$label-$target.kexe"
-    scp -q "$host:knb/$label-$target.kexe" "$out/$label-$target.kexe"
+    rm -f "$out/$label-$target.kexe"
+    (cd "$wt" && PREPUSH_HOST="$host" timeout "$limit" "$repo/scripts/alien-run.sh" --artifact "benchmarks/native/build/bin/linuxX64/releaseExecutable/knbench.kexe=$out/$label-$target.kexe" "$sha" -- :benchmark-native:linkReleaseExecutableLinuxX64 -PappleTargets=false --no-scan --no-configuration-cache ${KNB_GRADLE_ARGS:-}) > "$log" 2>&1
+    # alien-run.sh removes its copy of the tree when the run ends, so it brings the binary back itself (--artifact).
+    [ -s "$out/$label-$target.kexe" ] || { echo "build: linuxX64 knbench.kexe did not come back; see $log" >&2; exit 1; }
     ;;
   *) echo "build: unknown target $target" >&2; exit 2 ;;
 esac

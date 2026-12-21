@@ -10,10 +10,10 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.openSegmentCount
 import com.ditchoom.http.AnsweredBy
 import com.ditchoom.http.HttpCalls
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.Method
 import com.ditchoom.http.ReceivedHead
 import com.ditchoom.http.RecordedContent
-import com.ditchoom.http.RequestContent
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.Scheme
 import com.ditchoom.outcome.EndCode
@@ -98,7 +98,7 @@ class Http2ScrubTest {
         ) : Op() {
             private val content =
                 if (pieces.isEmpty()) {
-                    RequestContent.None
+                    MessageContent.None
                 } else {
                     RecordedContent(
                         session,

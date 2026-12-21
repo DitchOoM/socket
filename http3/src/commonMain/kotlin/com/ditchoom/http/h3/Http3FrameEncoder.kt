@@ -118,23 +118,5 @@ internal class Http3DataPiece(
     private fun frameBytes(): Int = 1 + VarIntCodec.encodedLength(length.toLong()) + length
 }
 
-/** A push stream's header (RFC 9114 §4.6): the stream type `0x01`, then the push ID this encoder is sent. */
-internal object PushStreamHeader : SizedEncoder<Long> {
-    override fun encode(
-        buffer: WriteBuffer,
-        value: Long,
-        context: EncodeContext,
-    ) {
-        VarIntCodec.encode(buffer, Http3StreamType.PUSH, context)
-        VarIntCodec.encode(buffer, value, context)
-    }
-
-    // The push stream type is the one-byte 0x01.
-    override fun encodedBytes(
-        value: Long,
-        context: EncodeContext,
-    ): Int = 1 + VarIntCodec.encodedLength(value)
-}
-
 /** [source]'s remaining bytes at this buffer's position, moving only this buffer: [WriteBuffer.write] of the range. */
 private fun WriteBuffer.writeRemaining(source: ReadBuffer) = write(source, source.position(), source.remaining())

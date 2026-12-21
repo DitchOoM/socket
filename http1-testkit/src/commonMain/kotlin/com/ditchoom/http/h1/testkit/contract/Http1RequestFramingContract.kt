@@ -6,8 +6,8 @@ import com.ditchoom.http.ContentLengthMismatch
 import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.Method
-import com.ditchoom.http.RequestContent
 import com.ditchoom.http.h1.Begun
 import com.ditchoom.http.h1.ContentFramingMismatch
 import com.ditchoom.http.h1.H1Settings
@@ -120,7 +120,7 @@ abstract class Http1RequestFramingContract(
     @Test
     fun framingAndContentThatDisagreeAreRefusedBeforeAnythingIsSent() {
         assertFailsWith<ContentFramingMismatch> {
-            client.send(requestHead(Method.Post, "/", "Host" to "h", "Content-Length" to "3"), RequestContent.None, events)
+            client.send(requestHead(Method.Post, "/", "Host" to "h", "Content-Length" to "3"), MessageContent.None, events)
         }
         assertFailsWith<ContentFramingMismatch> {
             client.send(
@@ -146,16 +146,16 @@ abstract class Http1RequestFramingContract(
             client.upgrade(connect(), ScriptedContent(listOf("a")), events, RecordingMachine(log))
         }
         assertFailsWith<ContentFramingMismatch> {
-            client.upgrade(connect("Content-Length" to "0"), RequestContent.None, events, RecordingMachine(log))
+            client.upgrade(connect("Content-Length" to "0"), MessageContent.None, events, RecordingMachine(log))
         }
         assertFailsWith<ContentFramingMismatch> {
-            client.upgrade(connect("Transfer-Encoding" to "chunked"), RequestContent.None, events, RecordingMachine(log))
+            client.upgrade(connect("Transfer-Encoding" to "chunked"), MessageContent.None, events, RecordingMachine(log))
         }
         assertFailsWith<UpgradeMismatch> {
-            client.send(requestHead(Method.Get, "/", "Host" to "h", "Upgrade" to "websocket"), RequestContent.None, events)
+            client.send(requestHead(Method.Get, "/", "Host" to "h", "Upgrade" to "websocket"), MessageContent.None, events)
         }
-        assertFailsWith<UpgradeMismatch> { client.upgrade(get(), RequestContent.None, events, RecordingMachine(log)) }
-        assertEquals(Begun.Started, client.send(get(), RequestContent.None, events), "a refused begin changed nothing")
+        assertFailsWith<UpgradeMismatch> { client.upgrade(get(), MessageContent.None, events, RecordingMachine(log)) }
+        assertEquals(Begun.Started, client.send(get(), MessageContent.None, events), "a refused begin changed nothing")
     }
 
     @Test
@@ -169,7 +169,7 @@ abstract class Http1RequestFramingContract(
         assertEquals("data", h.written())
         h.feed("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")
         assertEquals("head 100  Framing.None;head 200 [content-length=0] Framing.length(0);", log.transcript().substringBefore("message"))
-        assertEquals(Begun.Started, client.send(get(), RequestContent.None, events))
+        assertEquals(Begun.Started, client.send(get(), MessageContent.None, events))
     }
 
     @Test
@@ -192,14 +192,14 @@ abstract class Http1RequestFramingContract(
         h.discardOutput()
         h.feed("HTTP/1.1 417 Expectation Failed\r\nContent-Length: 0\r\n\r\n")
         assertEquals("|Finished|", h.writtenHex(), "content never sent; the connection closes since the request was not whole")
-        assertEquals(Begun.Closed, client.send(get(), RequestContent.None, events))
+        assertEquals(Begun.Closed, client.send(get(), MessageContent.None, events))
     }
 
     /** Content that offers [piece] once and throws [bug] when asked again. */
     private class ThrowsAfterOnePiece(
         piece: String,
         private val bug: Throwable,
-    ) : RequestContent {
+    ) : MessageContent {
         private val body = ConstantBody(wire(piece))
         private var offered = false
 

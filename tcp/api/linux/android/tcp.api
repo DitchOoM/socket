@@ -391,8 +391,9 @@ public abstract interface class com/ditchoom/tcp/LoopReceivable {
 
 public final class com/ditchoom/tcp/MemoryLink {
 	public fun <init> ()V
-	public synthetic fun <init> (JLkotlin/jvm/functions/Function1;Lcom/ditchoom/sansio/Clock;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (JLkotlin/jvm/functions/Function1;Lcom/ditchoom/sansio/Clock;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JLkotlin/jvm/functions/Function1;Lcom/ditchoom/sansio/Clock;Lkotlinx/coroutines/CoroutineDispatcher;Lcom/ditchoom/buffer/BufferFactory;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JLkotlin/jvm/functions/Function1;Lcom/ditchoom/sansio/Clock;Lkotlinx/coroutines/CoroutineDispatcher;Lcom/ditchoom/buffer/BufferFactory;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun abort ()V
 	public final fun close ()V
 	public final fun enqueue (Lcom/ditchoom/buffer/ReadBuffer;)V
 	public final fun enqueue (Ljava/lang/String;)V
@@ -736,6 +737,10 @@ public final class com/ditchoom/tcp/TcpConfig$Companion {
 	public final fun getDefault ()Lcom/ditchoom/tcp/TcpConfig;
 	public final fun server (Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/tcp/ServerTls;Lcom/ditchoom/tcp/TcpOptions;)Lcom/ditchoom/tcp/TcpConfig;
 	public static synthetic fun server$default (Lcom/ditchoom/tcp/TcpConfig$Companion;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/tcp/ServerTls;Lcom/ditchoom/tcp/TcpOptions;ILjava/lang/Object;)Lcom/ditchoom/tcp/TcpConfig;
+}
+
+public final class com/ditchoom/tcp/TcpConfigKt {
+	public static final fun forAccepted (Lcom/ditchoom/tcp/TcpConfig;)Lcom/ditchoom/tcp/TcpConfig;
 }
 
 public abstract interface class com/ditchoom/tcp/TcpConnection : com/ditchoom/io/BidiStream, com/ditchoom/io/ByteSink {

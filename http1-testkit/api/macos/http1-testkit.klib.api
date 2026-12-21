@@ -12,8 +12,8 @@ abstract fun interface com.ditchoom.http.h1.testkit/Http1ClientFactory { // com.
 
 abstract interface com.ditchoom.http.h1.testkit/Http1ClientEngine : com.ditchoom.sansio/Machine { // com.ditchoom.http.h1.testkit/Http1ClientEngine|null[0]
     abstract fun readiness(): com.ditchoom.http.h1/Begun // com.ditchoom.http.h1.testkit/Http1ClientEngine.readiness|readiness(){}[0]
-    abstract fun send(com.ditchoom.http/RequestHead, com.ditchoom.http/RequestContent, com.ditchoom.http/ResponseEvents<com.ditchoom.http.h1/ReceivedResponse>): com.ditchoom.http.h1/Begun // com.ditchoom.http.h1.testkit/Http1ClientEngine.send|send(com.ditchoom.http.RequestHead;com.ditchoom.http.RequestContent;com.ditchoom.http.ResponseEvents<com.ditchoom.http.h1.ReceivedResponse>){}[0]
-    abstract fun upgrade(com.ditchoom.http/RequestHead, com.ditchoom.http/RequestContent, com.ditchoom.http/ResponseEvents<com.ditchoom.http.h1/ReceivedResponse>, com.ditchoom.sansio/Machine): com.ditchoom.http.h1/Begun // com.ditchoom.http.h1.testkit/Http1ClientEngine.upgrade|upgrade(com.ditchoom.http.RequestHead;com.ditchoom.http.RequestContent;com.ditchoom.http.ResponseEvents<com.ditchoom.http.h1.ReceivedResponse>;com.ditchoom.sansio.Machine){}[0]
+    abstract fun send(com.ditchoom.http/RequestHead, com.ditchoom.http/MessageContent, com.ditchoom.http/ResponseEvents<com.ditchoom.http.h1/ReceivedResponse>): com.ditchoom.http.h1/Begun // com.ditchoom.http.h1.testkit/Http1ClientEngine.send|send(com.ditchoom.http.RequestHead;com.ditchoom.http.MessageContent;com.ditchoom.http.ResponseEvents<com.ditchoom.http.h1.ReceivedResponse>){}[0]
+    abstract fun upgrade(com.ditchoom.http/RequestHead, com.ditchoom.http/MessageContent, com.ditchoom.http/ResponseEvents<com.ditchoom.http.h1/ReceivedResponse>, com.ditchoom.sansio/Machine): com.ditchoom.http.h1/Begun // com.ditchoom.http.h1.testkit/Http1ClientEngine.upgrade|upgrade(com.ditchoom.http.RequestHead;com.ditchoom.http.MessageContent;com.ditchoom.http.ResponseEvents<com.ditchoom.http.h1.ReceivedResponse>;com.ditchoom.sansio.Machine){}[0]
     abstract fun verdict(com.ditchoom.outcome/Failure): com.ditchoom.outcome/Failure // com.ditchoom.http.h1.testkit/Http1ClientEngine.verdict|verdict(com.ditchoom.outcome.Failure){}[0]
 }
 
@@ -98,7 +98,7 @@ final class com.ditchoom.http.h1.testkit/RecordingMachine : com.ditchoom.sansio/
     final fun onFlush(com.ditchoom.sansio/Outlet, com.ditchoom.sansio/Nanos): com.ditchoom.sansio/Next // com.ditchoom.http.h1.testkit/RecordingMachine.onFlush|onFlush(com.ditchoom.sansio.Outlet;com.ditchoom.sansio.Nanos){}[0]
 }
 
-final class com.ditchoom.http.h1.testkit/ScriptedContent : com.ditchoom.http.h1/ResponseContent, com.ditchoom.http/RequestContent { // com.ditchoom.http.h1.testkit/ScriptedContent|null[0]
+final class com.ditchoom.http.h1.testkit/ScriptedContent : com.ditchoom.http/MessageContent { // com.ditchoom.http.h1.testkit/ScriptedContent|null[0]
     constructor <init>(kotlin.collections/List<kotlin/String>, com.ditchoom.sansio/Fields = ...) // com.ditchoom.http.h1.testkit/ScriptedContent.<init>|<init>(kotlin.collections.List<kotlin.String>;com.ditchoom.sansio.Fields){}[0]
 
     final val finished // com.ditchoom.http.h1.testkit/ScriptedContent.finished|{}finished[0]

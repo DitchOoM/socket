@@ -1,0 +1,22 @@
+# mode  path  notice
+# header: the file's first 8 lines hold "Third-party notice: THIRD_PARTY_NOTICES/<notice>".
+# listed: the file cannot carry a comment (data, archive, PEM, checksummed); the notice names it.
+# scripts/check-third-party-notices.py (run by .github/scripts/tests/third-party-notices.test.sh) enforces this file.
+header http1/src/commonTest/kotlin/com/ditchoom/http/h1/LlhttpVectors.kt llhttp.md
+header http1/src/commonTest/kotlin/com/ditchoom/http/h1/LlhttpTables.kt llhttp.md
+header http2/src/commonTest/kotlin/com/ditchoom/http/h2/H2SpecVectors.kt h2spec.md
+header http2/src/commonTest/kotlin/com/ditchoom/http/h2/H2SpecRows.kt h2spec.md
+header http2/src/commonTest/kotlin/com/ditchoom/http/h2/ServerConformanceTest.kt h2spec.md
+header quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/conformance/H3SpecLedger.kt h3spec.md
+header quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/conformance/H3SpecTransportRows.kt h3spec.md
+listed http3/h3spec/cases.txt h3spec.md
+header http3/src/commonTest/kotlin/com/ditchoom/http/h3/QpackQifVectors.kt qifs.md
+header http2/src/commonTest/kotlin/com/ditchoom/http/h2/HpackVectors.kt hpack-test-case.md
+listed http2/src/jvmTest/resources/hpack-test-case/stories.zip hpack-test-case.md
+listed http2/src/jvmTest/resources/hpack-test-case/LICENSE hpack-test-case.md
+header http1/src/commonTest/kotlin/com/ditchoom/http/h1/Rfc9112Vectors.kt ietf-rfc.md
+header http3/src/commonTest/kotlin/com/ditchoom/http/h3/QpackRfcStaticTable.kt ietf-rfc.md
+listed quic-quiche/mozilla-ca/cacert.pem mozilla-ca.md
+listed quic-quiche/mozilla-ca/cacert.pem.sha256 mozilla-ca.md
+listed test-harness/quic-interop/runner/LICENSE.md quic-interop-runner.md
+listed quic-quiche/libs/quiche/include/quiche.h quiche.md

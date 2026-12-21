@@ -223,7 +223,10 @@ public sealed class H2Violation(
         /** A frame on a stream the peer had already finished (END_STREAM) or reset, other than PRIORITY, WINDOW_UPDATE or RST_STREAM (§5.1). */
         public object StreamClosed : Frame(H2Code.StreamClosed, "RFC 9113 section 5.1", "StreamClosed")
 
-        /** The server sent PUSH_PROMISE while push was disabled (§6.6, §8.4). */
+        /** A HEADERS opened a stream with an id not above the highest one the peer opened (§5.1.1). */
+        public object StreamIdOrder : Frame(H2Code.ProtocolError, "RFC 9113 section 5.1.1", "StreamIdOrder")
+
+        /** PUSH_PROMISE came to an end that disabled push: the server sent one to a client that said no, or a client sent one at all (§6.6, §8.4). */
         public object PushDisabled : Frame(H2Code.ProtocolError, "RFC 9113 section 6.6", "PushDisabled")
 
         /** A header block passed this side's bound on one block's encoded size. */
@@ -281,23 +284,61 @@ public sealed class H2Violation(
         public object TableSize : Hpack(H2Code.CompressionError, "RFC 7541 section 4.2", "TableSize")
     }
 
-    /** A response that is not well formed: its stream is reset, the connection runs on. */
+    /**
+     * A peer used up a bound this side keeps against load that costs it more than the peer (RFC 9113 §10.5): the connection ends with
+     * GOAWAY(ENHANCE_YOUR_CALM), or the stream does, as each leaf says. The bounds are [H2AbuseLimits].
+     */
+    public sealed class Abuse(
+        leaf: String,
+    ) : H2Violation(H2Code.EnhanceYourCalm, SpecRef("RFC 9113 section 10.5"), "Http2/Abuse/$leaf") {
+        /** More RST_STREAMs of streams with a handler than [H2AbuseLimits.resets] allows: rapid reset (CVE-2023-44487). */
+        public object RapidReset : Abuse("RapidReset")
+
+        /** More resets sent for the peer's malformed requests and frames than [H2AbuseLimits.resets] allows: "MadeYouReset" (CVE-2025-8671). */
+        public object MadeYouReset : Abuse("MadeYouReset")
+
+        /** More CONTINUATION frames in one header block than [H2AbuseLimits.continuations] allows (CVE-2024-27316). */
+        public object ContinuationFlood : Abuse("ContinuationFlood")
+
+        /** A header block spread over HEADERS and CONTINUATION grew past the bytes this side keeps for one. */
+        public object ContinuationBytes : Abuse("ContinuationBytes")
+
+        /** A header block was not ended within [H2AbuseLimits.headWait]. */
+        public object HeadTimeout : Abuse("HeadTimeout")
+
+        /** More empty frames than [H2AbuseLimits.emptyFrames] allows (CVE-2019-9518). */
+        public object EmptyFrames : Abuse("EmptyFrames")
+
+        /** More PRIORITY frames than [H2AbuseLimits.priorityFrames] allows (CVE-2019-9513). */
+        public object PriorityFlood : Abuse("PriorityFlood")
+
+        /** A response with content to send waited [H2AbuseLimits.windowStallWait] for a window of at least [H2AbuseLimits.minDataFrame] (CVE-2019-9511). */
+        public object WindowStall : Abuse("WindowStall")
+
+        /** A peer's frames earned more RST_STREAMs than this side keeps unwritten (CVE-2019-9514). */
+        public object ResetsOwed : Abuse("ResetsOwed")
+    }
+
+    /** A message that is not well formed (a response, or a request a server read): its stream is reset, the connection runs on. */
     public sealed class Message(
         code: H2Code,
         section: String,
         leaf: String,
     ) : H2Violation(code, SpecRef(section), "Http2/Message/$leaf") {
-        /** A response's fields broke a rule of §8.2–§8.3: pseudo-fields, upper-case names, connection-specific fields. */
+        /** A message's fields broke a rule of §8.2–§8.3: pseudo-fields (a request's mandatory set included), upper-case names, connection-specific fields. */
         public object MalformedFields : Message(H2Code.ProtocolError, "RFC 9113 section 8.2", "MalformedFields")
 
         /** A response without `:status`, or with a status out of range or 101 (§8.3.2, §8.6). */
         public object MalformedStatus : Message(H2Code.ProtocolError, "RFC 9113 section 8.3.2", "MalformedStatus")
 
-        /** Response content that disagrees with its Content-Length, or content where none may be (§8.1.1). */
+        /** Content that disagrees with its Content-Length, or content where none may be (§8.1.1). */
         public object ContentLength : Message(H2Code.ProtocolError, "RFC 9113 section 8.1.1", "ContentLength")
 
         /** HEADERS after the final response that did not end the stream (trailers end it), or before DATA was due (§8.1). */
         public object UnexpectedHeaders : Message(H2Code.ProtocolError, "RFC 9113 section 8.1", "UnexpectedHeaders")
+
+        /** More streams were refused in one turn than this side keeps the RST_STREAMs of: the peer opens streams it knows it may not (§5.1.2). */
+        public object TooManyRefused : Message(H2Code.EnhanceYourCalm, "RFC 9113 section 5.1.2", "TooManyRefused")
 
         /** DATA before the final response head (§8.1). */
         public object UnexpectedData : Message(H2Code.ProtocolError, "RFC 9113 section 8.1", "UnexpectedData")

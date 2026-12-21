@@ -349,7 +349,7 @@ runs:
         done
         [ "$missing" = 0 ] || { echo "::error::Apple quiche static libs missing from the artifact."; exit 1; }
 
-    # The simulation natives of :quic-quiche-sim, which the jvmSimTest task of :quic-quiche loads.
+    # The simulation natives of :quic-quiche-sim, which the jvmSimTest and handshakeSweepTest tasks of :quic-quiche load.
     # Same-run only: a standalone workflow that borrows another run's natives builds these itself when it
     # runs that task. The markers are touched for the reason the production ones are.
     # A job that waits for this run's natives (await-natives-producer) needs no second wait: the natives job

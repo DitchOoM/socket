@@ -126,7 +126,7 @@ class Http2TunnelTest {
 
             response.close()
             opened.close()
-            rig.owner.shutdown().let { }
+            endAsTheServerDoes(rig.owner, rig.peer)
         }
 
     @Test
@@ -143,7 +143,7 @@ class Http2TunnelTest {
                     .value()
                     .stream.id,
             )
-            rig.owner.shutdown().let { }
+            endAsTheServerDoes(rig.owner, rig.peer)
         }
 
     @Test
@@ -165,7 +165,7 @@ class Http2TunnelTest {
                     .value()
                     .stream.id,
             )
-            rig.owner.shutdown().let { }
+            endAsTheServerDoes(rig.owner, rig.peer)
         }
 
     @Test
@@ -190,7 +190,7 @@ class Http2TunnelTest {
                 com.ditchoom.http.h2
                     .H2StreamCode(com.ditchoom.http.h2.H2Code.Cancel),
             )
-            rig.owner.shutdown().let { }
+            endAsTheServerDoes(rig.owner, rig.peer)
         }
 
     @Test
@@ -217,7 +217,7 @@ class Http2TunnelTest {
                     .value()
                     .stream.id,
             )
-            rig.owner.shutdown().let { }
+            endAsTheServerDoes(rig.owner, rig.peer)
         }
 
     @Test
@@ -247,7 +247,7 @@ class Http2TunnelTest {
                     .code,
             )
             assertEquals(LossKind.EndUnconfirmed, assertIs<End.Lost>(reading.await()).why)
-            rig.owner.shutdown().let { }
+            endAsTheServerDoes(rig.owner, rig.peer)
         }
 
     @Test
@@ -267,7 +267,7 @@ class Http2TunnelTest {
             assertEquals(Goodbye.PeerEnded, saying.await())
             assertTrue(reading.await() === End.PeerFinished)
             assertTrue(rig.peer.frames().none { it.type == Http2Peer.RST_STREAM })
-            rig.owner.shutdown().let { }
+            endAsTheServerDoes(rig.owner, rig.peer)
         }
 }
 

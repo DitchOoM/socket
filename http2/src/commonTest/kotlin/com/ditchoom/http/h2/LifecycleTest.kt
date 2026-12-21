@@ -3,8 +3,9 @@ package com.ditchoom.http.h2
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.http.BodySent
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.Method
-import com.ditchoom.http.RequestContent
 import com.ditchoom.http.RequestUnfinished
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.LossKind
@@ -32,7 +33,7 @@ class LifecycleTest {
         rig.feed(frame(GOAWAY, 0, 0, int32(3) + int32(0) + ascii("bye")))
         assertEquals(H2Code.RefusedStream, assertIs<End.PeerReset>(c.end).code)
         assertEquals(0, a.ended + b.ended)
-        assertEquals(H2Open.Closed, rig.client.send(get, RequestContent.None, Recorded(rig.log, "late")))
+        assertEquals(H2Open.Closed, rig.client.send(get, MessageContent.None, Recorded(rig.log, "late")))
         rig.feed(headers(1, END_STREAM, status200))
         rig.feed(headers(3, END_STREAM, status200))
         assertIs<End.PeerFinished>(a.end)
@@ -61,7 +62,7 @@ class LifecycleTest {
         val rig = Rig()
         rig.frames()
         rig.feed(frame(GOAWAY, 0, 0, int32(0) + int32(0)))
-        assertEquals(H2Open.Closed, rig.client.send(get, RequestContent.None, Recorded(rig.log, "x")))
+        assertEquals(H2Open.Closed, rig.client.send(get, MessageContent.None, Recorded(rig.log, "x")))
     }
 
     @Test
@@ -202,7 +203,7 @@ class LifecycleTest {
     fun streamsOpenedBeforeThePrefaceIsWrittenGoOutAfterIt() {
         val client = H2Client(H2Settings.Default, com.ditchoom.http.Scheme.Http, BufferFactory.managed())
         val events = Recorded(ArrayList(), "a")
-        client.send(get, RequestContent.None, events)
+        client.send(get, MessageContent.None, events)
         val h =
             com.ditchoom.sansio.testkit
                 .MachineHarness(client)
@@ -271,7 +272,7 @@ class LifecycleTest {
         val owed = rig.client.unfinished()
         val only = assertIs<RequestUnfinished.SentNoAck>(owed.single(), "$owed")
         assertEquals(1L, only.id)
-        assertEquals(2L, only.bodySent.inWholeBytes, "what the window let out")
+        assertEquals(2L, assertIs<BodySent.Counted>(only.bodySent).bytes.inWholeBytes, "what the window let out")
     }
 
     @Test

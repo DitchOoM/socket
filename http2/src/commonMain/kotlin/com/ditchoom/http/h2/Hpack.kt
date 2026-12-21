@@ -4,12 +4,21 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.http.BodyBound
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.FieldNames
+import com.ditchoom.http.FieldRules
+import com.ditchoom.http.FieldVerdict
 import com.ditchoom.http.HeadLimits
 import com.ditchoom.http.Huffman
+import com.ditchoom.http.MessageShape
+import com.ditchoom.http.NameCase
 import com.ditchoom.http.NamedFields
 import com.ditchoom.http.PrefixedInteger
+import com.ditchoom.http.Pseudo
+import com.ditchoom.http.PseudoRules
+import com.ditchoom.http.PseudoSeen
+import com.ditchoom.http.PseudoVerdict
 import com.ditchoom.http.Syntax
 import com.ditchoom.http.latin1Of
 import com.ditchoom.http.valueBytes
@@ -186,6 +195,14 @@ internal object HpackStatic {
     const val PATH = 4
     const val METHOD = 2
     const val SCHEME = 6
+    const val STATUS = 8
+    const val STATUS_200 = 8
+    const val STATUS_204 = 9
+    const val STATUS_206 = 10
+    const val STATUS_304 = 11
+    const val STATUS_400 = 12
+    const val STATUS_404 = 13
+    const val STATUS_500 = 14
 }
 
 /**
@@ -396,6 +413,12 @@ internal class HpackDecoder(
     tableCapacity: Int,
     limits: HeadLimits,
     factory: BufferFactory,
+    /**
+     * [Owed.Yes] for a server: a section over the list size or the field count is decoded to its end all the same (the table must follow the
+     * encoder's: RFC 9113 §4.3) with its fields dropped, and [decode] answers [TOO_LARGE] for the 431 (RFC 9113 §10.5.1). [Owed.No]: it
+     * stops at the bound with [OVERRUN].
+     */
+    private val discards: Owed = Owed.No,
 ) {
     val table = DynamicTable(tableCapacity, factory)
 
@@ -416,8 +439,42 @@ internal class HpackDecoder(
 
     private var listSize = 0L
 
+    // Past the bound with [discards]: nothing more of the section is kept, only decoded.
+    private var overflowed = Owed.No
+
+    /** The size of the list of the last section, by RFC 9113 §6.5.2 (octets of names and values, and 32 for each field), when it passed [listBound] or ended. */
+    val listBytes: Long get() = listSize
+
+    /** The bound it is held to. */
+    val listBound: Long get() = listLimit.toLong()
+
+    // The pseudo-fields the section has shown, and where each one's value sits in the arena (a request's: RFC 9113 §8.3.1).
+    private var seen = PseudoSeen.None
+    private val pseudoFrom = IntArray(PSEUDOS)
+    private val pseudoTo = IntArray(PSEUDOS)
+
+    /** Whether the last request block carried [pseudo]. */
+    fun hasPseudo(pseudo: Pseudo): Boolean = seen.has(pseudo)
+
+    /** Where the value of the request pseudo-field [pseudo] of the last block starts in [arena] (see [fields]). */
+    fun pseudoStart(pseudo: Pseudo): Int = pseudoFrom[pseudo.ordinal]
+
+    /** Where that value ends. */
+    fun pseudoEnd(pseudo: Pseudo): Int = pseudoTo[pseudo.ordinal]
+
+    /** The Content-Length of the section just decoded: [BodyBound.None] when absent, [BodyBound.Invalid] when invalid or contradictory. */
+    fun contentLength(): BodyBound {
+        var bound = BodyBound.None
+        for (i in 0 until fields.size) {
+            if (fields.id(i) != CONTENT_LENGTH) continue
+            bound = bound.declare(fields.arena, fields.valueStart(i), fields.valueEnd(i))
+            if (bound.isInvalid) return bound
+        }
+        return bound
+    }
+
     /**
-     * Decodes the block at `[from, to)` of [block] (read by index). [kind] is [RESPONSE] or [TRAILERS]: which
+     * Decodes the block at `[from, to)` of [block] (read by index). [kind] is [RESPONSE], [REQUEST] or [TRAILERS]: which
      * pseudo-fields are allowed. Answers [OK], [OVERRUN] (the section passed the list-size or field-count bound), or an
      * [R] number of a COMPRESSION_ERROR.
      */
@@ -433,11 +490,16 @@ internal class HpackDecoder(
         status = NO_STATUS
         malformed = NO_RULE
         listSize = 0
+        overflowed = Owed.No
+        seen = PseudoSeen.None
         var regular = false
         var at = from
         var first = true
         while (at < to) {
             val b = block[at].toInt() and 0xFF
+            val start = at
+            // Past the bound nothing is kept: each field is read into the arena's start, which the next one overwrites.
+            if (overflowed == Owed.Yes) arena.position(0)
             when {
                 b and 0x80 != 0 -> {
                     val r = PrefixedInteger.read(block, at, to, 7)
@@ -445,12 +507,31 @@ internal class HpackDecoder(
                     at += PrefixedInteger.octets(r)
                     val index = PrefixedInteger.value(r)
                     if (index == 0) return Rule.HPACK_INDEX
+                    if (index > HpackStatic.SIZE + table.count) return Rule.HPACK_INDEX
+                    if (overflowed == Owed.Yes) {
+                        // An indexed field changes no table: nothing to keep.
+                        first = false
+                        continue
+                    }
                     val ns = arena.position()
-                    if (!copyName(index)) return if (index > HpackStatic.SIZE + table.count) Rule.HPACK_INDEX else OVERRUN
+                    if (!copyName(index)) {
+                        if (discards == Owed.No) return OVERRUN
+                        overflowed = Owed.Yes
+                        first = false
+                        continue
+                    }
                     val ne = arena.position()
-                    if (!copyValue(index)) return OVERRUN
+                    if (!copyValue(index)) {
+                        if (discards == Owed.No) return OVERRUN
+                        overflowed = Owed.Yes
+                        first = false
+                        continue
+                    }
                     val step = emit(ns, ne, ne, arena.position(), kind, regular, idOfIndex(index))
-                    if (step == STEP_OVERRUN) return OVERRUN
+                    if (step == STEP_OVERRUN) {
+                        if (discards == Owed.No) return OVERRUN
+                        overflowed = Owed.Yes
+                    }
                     if (step == STEP_REGULAR) regular = true
                 }
                 b and 0xE0 == 0x20 -> {
@@ -475,28 +556,117 @@ internal class HpackDecoder(
                     val ns = arena.position()
                     if (nameIndex == 0) {
                         val read = readString(block, at, to)
-                        if (read < 0) return read.toInt().let { if (it == STRING_NO_ROOM) OVERRUN else -it - 1 }
+                        if (read < 0) {
+                            // No room for the name in what is left of the arena: the section is over the bound; read it again in a clear arena.
+                            if (read.toInt() == STRING_NO_ROOM && discards == Owed.Yes && overflowed == Owed.No) {
+                                overflowed = Owed.Yes
+                                at = start
+                                continue
+                            }
+                            return read.toInt().let { if (it == STRING_NO_ROOM) OVERRUN else -it - 1 }
+                        }
                         at = read.toInt()
                     } else {
                         if (nameIndex > HpackStatic.SIZE + table.count) return Rule.HPACK_INDEX
-                        if (!copyName(nameIndex)) return OVERRUN
+                        if (!copyName(nameIndex)) {
+                            if (discards == Owed.No || overflowed == Owed.Yes) return OVERRUN
+                            overflowed = Owed.Yes
+                            at = start
+                            continue
+                        }
                     }
                     val ne = arena.position()
                     val id = if (nameIndex == 0) FieldNames.idOf(arena, ns, ne) else idOfIndex(nameIndex)
                     val read = readString(block, at, to)
-                    if (read < 0) return read.toInt().let { if (it == STRING_NO_ROOM) OVERRUN else -it - 1 }
+                    if (read < 0) {
+                        if (read.toInt() == STRING_NO_ROOM && discards == Owed.Yes && overflowed == Owed.No) {
+                            overflowed = Owed.Yes
+                            at = start
+                            continue
+                        }
+                        return read.toInt().let { if (it == STRING_NO_ROOM) OVERRUN else -it - 1 }
+                    }
                     at = read.toInt()
                     val ve = arena.position()
                     if (indexing) table.add(arena, ns, ne, ne, ve, id)
                     val step = emit(ns, ne, ne, ve, kind, regular, id)
-                    if (step == STEP_OVERRUN) return OVERRUN
+                    if (step == STEP_OVERRUN) {
+                        if (discards == Owed.No) return OVERRUN
+                        overflowed = Owed.Yes
+                    }
                     if (step == STEP_REGULAR) regular = true
                 }
             }
             first = false
         }
+        if (overflowed == Owed.Yes) {
+            fields.count = 0
+            return TOO_LARGE
+        }
         if (kind == RESPONSE && status == NO_STATUS && malformed == NO_RULE) malformed = Rule.MALFORMED_STATUS
+        if (kind == REQUEST && malformed == NO_RULE) checkRequest()
         return OK
+    }
+
+    // RFC 9113 §8.3.1, §8.5 and RFC 8441 §4: the pseudo-fields a request carried make a request.
+    private fun checkRequest() {
+        val connect = seen.has(Pseudo.Method) && octetsAre(pseudoFrom[Pseudo.Method.ordinal], pseudoTo[Pseudo.Method.ordinal], "CONNECT")
+        val extended = seen.has(Pseudo.Protocol)
+        if (extended && !connect) return markMalformed(Rule.MALFORMED_FIELDS)
+        if (PseudoRules.checkRequestSet(seen, connect && !extended) !== PseudoVerdict.Accepted) return markMalformed(Rule.MALFORMED_FIELDS)
+        if (seen.has(Pseudo.Path)) {
+            val from = pseudoFrom[Pseudo.Path.ordinal]
+            val to = pseudoTo[Pseudo.Path.ordinal]
+            val web = PseudoRules.isWebScheme(arena, pseudoFrom[Pseudo.Scheme.ordinal], pseudoTo[Pseudo.Scheme.ordinal])
+            if (PseudoRules.checkPath(from == to, web) !== PseudoVerdict.Accepted) return markMalformed(Rule.MALFORMED_FIELDS)
+            // A target is never empty here (RequestTarget holds no empty text): a scheme other than http(s) names its path too.
+            if (from == to) return markMalformed(Rule.MALFORMED_FIELDS)
+            for (i in from until to) {
+                val c = arena[i].toInt() and 0xFF
+                if (c <= 0x20 || c >= 0x7F) return markMalformed(Rule.MALFORMED_FIELDS)
+            }
+            // RFC 9113 §8.3.1: an origin-form target, or `*` for an OPTIONS; a plain CONNECT has no path at all (checkRequestSet).
+            val star = to - from == 1 && arena[from].toInt() == '*'.code
+            val options = octetsAre(pseudoFrom[Pseudo.Method.ordinal], pseudoTo[Pseudo.Method.ordinal], "OPTIONS")
+            if (to > from && arena[from].toInt() != '/'.code && !(star && options)) return markMalformed(Rule.MALFORMED_FIELDS)
+        }
+        if (FieldRules.checkName(arena, pseudoFrom[Pseudo.Method.ordinal], pseudoTo[Pseudo.Method.ordinal], NameCase.Any) !==
+            FieldVerdict.Accepted
+        ) {
+            return markMalformed(Rule.MALFORMED_FIELDS)
+        }
+        if (extended && !isProtocolName(pseudoFrom[Pseudo.Protocol.ordinal], pseudoTo[Pseudo.Protocol.ordinal])) {
+            markMalformed(Rule.MALFORMED_FIELDS)
+        }
+    }
+
+    private fun octetsAre(
+        from: Int,
+        to: Int,
+        text: String,
+    ): Boolean {
+        if (to - from != text.length) return false
+        for (i in text.indices) if ((arena[from + i].toInt() and 0xFF) != text[i].code) return false
+        return true
+    }
+
+    // RFC 8441 §4, RFC 9110 §7.8: `protocol-name ["/" protocol-version]`, each a token.
+    private fun isProtocolName(
+        from: Int,
+        to: Int,
+    ): Boolean {
+        if (to == from) return false
+        var slash = -1
+        for (i in from until to) {
+            val c = arena[i].toInt() and 0xFF
+            if (c == '/'.code) {
+                if (slash >= 0 || i == from || i == to - 1) return false
+                slash = i
+            } else if (!Syntax.isTchar(c)) {
+                return false
+            }
+        }
+        return true
     }
 
     // Reads a string literal at [at] into the arena: answers the offset after it, or a negative: -(rule ordinal + 1), or
@@ -586,17 +756,33 @@ internal class HpackDecoder(
             return STEP_PSEUDO
         }
         if (ne > ns && arena[ns].toInt() == ':'.code) {
-            when {
-                kind != RESPONSE || regularSeen -> markMalformed(Rule.MALFORMED_FIELDS)
-                isStatusName(ns, ne) -> {
-                    if (status != NO_STATUS) markMalformed(Rule.MALFORMED_STATUS) else status = parseStatus(vs, ve)
+            val pseudo = PseudoRules.pseudoOf(arena, ns, ne)
+            val shape =
+                when (kind) {
+                    RESPONSE -> MessageShape.Response
+                    REQUEST -> MessageShape.Request
+                    else -> MessageShape.Trailers
                 }
+            when (PseudoRules.admit(shape, pseudo, seen, regularSeen)) {
+                PseudoVerdict.Accepted -> {
+                    seen += pseudo
+                    if (kind == REQUEST) {
+                        pseudoFrom[pseudo.ordinal] = vs
+                        pseudoTo[pseudo.ordinal] = ve
+                        if (FieldRules.checkValue(arena, vs, ve) !== FieldVerdict.Accepted) markMalformed(Rule.MALFORMED_FIELDS)
+                    } else {
+                        status = parseStatus(vs, ve)
+                    }
+                }
+                is PseudoVerdict.Duplicate -> markMalformed(if (kind == RESPONSE) Rule.MALFORMED_STATUS else Rule.MALFORMED_FIELDS)
                 else -> markMalformed(Rule.MALFORMED_FIELDS)
             }
             return STEP_PSEUDO
         }
-        if (!validName(ns, ne) || !validValue(vs, ve)) markMalformed(Rule.MALFORMED_FIELDS)
-        if (id == CONNECTION || id == KEEP_ALIVE || id == PROXY_CONNECTION || id == TRANSFER_ENCODING || id == UPGRADE) {
+        if (FieldRules.checkName(arena, ns, ne, NameCase.Lower) !== FieldVerdict.Accepted ||
+            FieldRules.checkValue(arena, vs, ve) !== FieldVerdict.Accepted ||
+            FieldRules.checkConnectionSpecific(id, arena, vs, ve) !== FieldVerdict.Accepted
+        ) {
             markMalformed(Rule.MALFORMED_FIELDS)
         }
         if (!fields.hasRoom()) return STEP_OVERRUN
@@ -608,68 +794,32 @@ internal class HpackDecoder(
         if (malformed == NO_RULE) malformed = rule
     }
 
-    private fun isStatusName(
-        ns: Int,
-        ne: Int,
-    ): Boolean {
-        if (ne - ns != STATUS.length) return false
-        for (i in STATUS.indices) if (arena[ns + i].toInt() != STATUS[i].code) return false
-        return true
-    }
-
     // Three digits, 100..599 and not 101 (RFC 9113 §8.3.2, §8.6); otherwise INVALID_STATUS.
     private fun parseStatus(
         vs: Int,
         ve: Int,
-    ): Int {
-        if (ve - vs != 3) return INVALID_STATUS
-        var code = 0
-        for (i in vs until ve) {
-            val d = arena[i].toInt() - '0'.code
-            if (d !in 0..9) return INVALID_STATUS
-            code = code * 10 + d
-        }
-        return if (code in 100..599 && code != 101) code else INVALID_STATUS
-    }
-
-    // Lower-case token characters (RFC 9113 §8.2.1: an upper-case name is malformed).
-    private fun validName(
-        ns: Int,
-        ne: Int,
-    ): Boolean {
-        if (ne == ns) return false
-        for (i in ns until ne) {
-            val c = arena[i].toInt() and 0xFF
-            if (c in 'A'.code..'Z'.code || !Syntax.isTchar(c)) return false
-        }
-        return true
-    }
-
-    // No NUL, CR or LF, and no SP or HTAB at either end (RFC 9113 §8.2.1).
-    private fun validValue(
-        vs: Int,
-        ve: Int,
-    ): Boolean {
-        for (i in vs until ve) {
-            val c = arena[i].toInt() and 0xFF
-            if (c == 0 || c == '\r'.code || c == '\n'.code) return false
-        }
-        if (ve > vs) {
-            val first = arena[vs].toInt()
-            val last = arena[ve - 1].toInt()
-            if (first == SP || first == HTAB || last == SP || last == HTAB) return false
-        }
-        return true
-    }
+    ): Int =
+        PseudoRules.statusCode(arena, vs, ve).fold(
+            parsed = { if (it.code != 101) it.code else INVALID_STATUS },
+            malformed = { INVALID_STATUS },
+        )
 
     companion object {
         const val OK = -1
         const val OVERRUN = -2
+
+        /** The section was over the list size or the field count, and was decoded to its end with its fields dropped (a server's). */
+        const val TOO_LARGE = -3
         const val NO_RULE = -1
         const val NO_STATUS = 0
         const val INVALID_STATUS = -1
         const val RESPONSE = 0
         const val TRAILERS = 1
+
+        /** A request's field section (RFC 9113 §8.3.1): `:method`, `:scheme`, `:path` and `:authority` are read, [hasPseudo] tells which. */
+        const val REQUEST = 3
+        private val PSEUDOS = Pseudo.entries.size
+        private val CONTENT_LENGTH = FieldNames.idOf(FieldNames.ContentLength)
 
         /** Every field as decoded, pseudo-fields included, unchecked: for the HPACK vectors. */
         const val RAW = 2
@@ -677,14 +827,6 @@ internal class HpackDecoder(
         private const val STEP_PSEUDO = 0
         private const val STEP_REGULAR = 1
         private const val STEP_OVERRUN = 2
-        private const val STATUS = ":status"
-        private const val SP = 0x20
-        private const val HTAB = 0x09
-        private val CONNECTION = FieldNames.idOf(FieldNames.Connection)
-        private val KEEP_ALIVE = FieldNames.idOf(FieldNames.KeepAlive)
-        private val PROXY_CONNECTION = FieldNames.idOf(FieldNames.ProxyConnection)
-        private val TRANSFER_ENCODING = FieldNames.idOf(FieldNames.TransferEncoding)
-        private val UPGRADE = FieldNames.idOf(FieldNames.Upgrade)
     }
 }
 

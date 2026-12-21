@@ -10,9 +10,9 @@ import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.HeadLimits
 import com.ditchoom.http.HttpVersion
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.Method
 import com.ditchoom.http.ReceivedHead
-import com.ditchoom.http.RequestContent
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.ResponseEvents
@@ -247,7 +247,7 @@ class Recorded(
 class Scripted(
     pieces: List<String>,
     private val trailers: Fields = Fields.Empty,
-) : RequestContent {
+) : MessageContent {
     private val buffers = pieces.map { ConstantBody(buffer(ascii(it))) }
     private var next = 0
     var finished = false
@@ -284,7 +284,7 @@ class Rig(
 
     fun open(
         head: RequestHead,
-        content: RequestContent = RequestContent.None,
+        content: MessageContent = MessageContent.None,
         name: String = "s",
     ): Pair<H2Stream, Recorded> {
         val events = Recorded(log, name)

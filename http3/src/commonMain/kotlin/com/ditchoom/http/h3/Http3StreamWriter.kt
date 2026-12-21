@@ -85,12 +85,6 @@ internal object Http3StreamWriter {
         type: Long,
     ) = stream.send(type, VarIntCodec)
 
-    /** Sends a push stream's header (RFC 9114 §4.6): its type, then [pushId]. */
-    suspend fun writePushStreamHeader(
-        stream: H3Stream,
-        pushId: Long,
-    ) = stream.send(pushId, PushStreamHeader)
-
     /** Sends one QPACK encoder-stream instruction (RFC 9204 §4.3) under [mutex]. */
     suspend fun writeEncoderInstruction(
         stream: H3Stream,

@@ -300,3 +300,58 @@ public class H2CloseAsked internal constructor(
         out.put("streamsInFlight", streamsInFlight)
     }
 }
+
+/** Which bound of [H2AbuseLimits] (or of the connection's own memory) an [H2Flooded] is about. */
+@ExperimentalHttpApi
+public enum class H2Flood {
+    /** Peer RST_STREAMs of streams with a handler (CVE-2023-44487). */
+    RapidReset,
+
+    /** RST_STREAMs this side sent for the peer's malformed requests and frames (CVE-2025-8671). */
+    MadeYouReset,
+
+    /** CONTINUATION frames, or bytes, or time of one header block (CVE-2024-27316). */
+    Continuation,
+
+    /** PING frames the connection owes answers to (CVE-2019-9512); reading stops until they are written. */
+    Ping,
+
+    /** SETTINGS frames the connection owes ACKs to (CVE-2019-9515); reading stops until they are written. */
+    Settings,
+
+    /** RST_STREAMs owed for frames on closed streams (CVE-2019-9514). */
+    ResetsOwed,
+
+    /** Empty frames (CVE-2019-9518). */
+    EmptyFrames,
+
+    /** PRIORITY frames (CVE-2019-9513). */
+    Priority,
+
+    /** A response waiting for a window it will never get (CVE-2019-9511). */
+    WindowStall,
+
+    /** A header section over the list size the connection advertised: answered 431, decoded and dropped. */
+    HeaderList,
+}
+
+/**
+ * A bound of [row] was reached on the connection [at]: [count] events (or octets) against [limit]. A trip that ends the connection is
+ * followed by [H2Refused]; a trip that only holds reading back, or answers one stream, is not. A [Level.Warning].
+ */
+@ExperimentalHttpApi
+public class H2Flooded internal constructor(
+    override val at: Where.Link,
+    public val row: H2Flood,
+    public val count: Long,
+    public val limit: Long,
+) : Fact(),
+    Http2Observed {
+    override val level: Level get() = Level.Warning
+
+    override fun write(out: FactWriter) {
+        out.put("row", Shown(row.name))
+        out.put("count", count)
+        out.put("limit", limit)
+    }
+}

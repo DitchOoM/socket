@@ -1,0 +1,470 @@
+@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class, InternalHttpApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
+
+package com.ditchoom.http.h2
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.http.HttpLimit
+import com.ditchoom.http.HttpWatch
+import com.ditchoom.http.InternalHttpApi
+import com.ditchoom.http.h2.H2Wire.ENCODER_TABLE
+import com.ditchoom.http.tell
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.LossKind
+import com.ditchoom.outcome.PeerReason
+import com.ditchoom.sansio.CloseAsker
+import com.ditchoom.sansio.CloseWaits
+import com.ditchoom.sansio.Level
+import com.ditchoom.sansio.Mark
+import com.ditchoom.sansio.Nanos
+import com.ditchoom.sansio.Next
+import com.ditchoom.sansio.Outlet
+import com.ditchoom.sansio.Want
+import com.ditchoom.sansio.after
+import com.ditchoom.sansio.asEnd
+import com.ditchoom.sansio.peerReasonOf
+
+internal enum class Conn { Preface, Open, Draining, Closing, Closed, Failing, Failed, Ended, EndedFailed }
+
+internal enum class Owed { No, Yes }
+
+internal enum class PingState { None, Owed, Sent }
+
+/**
+ * How far a server's two-step GOAWAY (RFC 9113 §6.8) has come: [None] before it was asked to close, [Announce] while the first
+ * GOAWAY (last-stream-id 2^31-1) is owed, [Announced] once it was written and the connection waits one round trip, and [Final]
+ * once the GOAWAY with the id of the last stream taken is owed or written. A client closes in one step: it stays [None].
+ */
+internal enum class Goodbye { None, Announce, Announced, Final }
+
+/** Whether the client's 24-octet connection preface (RFC 9113 §3.4) is still to be read: only a [H2Role.Server] awaits it. */
+internal enum class Magic { Awaited, Read }
+
+/**
+ * The connection-level half of one HTTP/2 connection (RFC 9113), shared by both roles: frame framing, the preface, the
+ * SETTINGS exchange and its deadline, PING and the PONG ring, GOAWAY state, the connection window, the HPACK pair, the
+ * closed-stream ring and the owed-control bounds. What a frame means for one stream is the [streams] table's, the rules of
+ * one role. A [Machine][com.ditchoom.sansio.Machine]'s three calls are this class's [onBytes], [onFlush] and [onEnd]; the role's
+ * machine delegates to them.
+ */
+internal class H2Link(
+    val role: H2Role,
+    val settings: H2Settings,
+    factory: BufferFactory,
+    val watch: HttpWatch,
+    val streams: H2Streams,
+    /** Whether this side, as a server, enables the extended CONNECT method (RFC 8441 §3): it advertises SETTINGS_ENABLE_CONNECT_PROTOCOL. */
+    val extendedConnect: ExtendedConnectUse = ExtendedConnectUse.Off,
+    /** How a server waits between its two GOAWAYs. */
+    val goodbyeGap: GoodbyeGap = GoodbyeGap.OneRoundTrip,
+    /** What a peer may cost this side before the connection ends (RFC 9113 §10.5); a client keeps the defaults. */
+    val abuse: H2AbuseLimits = H2AbuseLimits.Default,
+) {
+    // A server answers a header section over its list size with 431 and keeps the connection (it decodes and drops the rest of it).
+    val decoder =
+        HpackDecoder(
+            settings.headerTableSize.toIntClamped(),
+            settings.headLimits,
+            factory,
+            if (role == H2Role.Server) Owed.Yes else Owed.No,
+        )
+    val encoder = HpackEncoder(ENCODER_TABLE, factory)
+    val endLost = End.Lost(LossKind.Other)
+
+    // ── the connection ───────────────────────────────────────────────────────────────────────────────────────────
+    var conn = Conn.Preface
+    var magic = if (role == H2Role.Server) Magic.Awaited else Magic.Read
+    var prefaceSent = Owed.No
+    var failure: End = End.WeFinished
+    var failCode: H2Code = H2Code.NoError
+    var goAway: End = End.WeFinished
+    var goAwayLast = Int.MAX_VALUE
+    var goAwayOwed = Owed.No
+    var closeAt = 0L
+    var peerFinished = Owed.No
+    var closedInOrder = Owed.No
+    var goodbye = Goodbye.None
+    var goodbyeAt = 0L
+
+    // Settings: the peer's arrived, ours acknowledged; until both, a deadline runs.
+    var peerSettings = Owed.No
+    var ourAcked = Owed.No
+
+    // RFC 8441 §3: the peer's SETTINGS_ENABLE_CONNECT_PROTOCOL, unknown until its first SETTINGS frame has been read.
+    var connectProtocol: H2ConnectProtocol = H2ConnectProtocol.Unknown
+    var settingsAt = 0L
+    var acksOwed = 0
+    var peerMaxStreams = Int.MAX_VALUE.toLong()
+    var peerInitialWindow = H2Settings.DEFAULT_WINDOW.toLong()
+    var peerMaxFrame = H2Settings.MIN_FRAME
+
+    // The smallest DATA frame a server writes while more waits; a client writes any size.
+    val minSend = if (role == H2Role.Server) abuse.minDataFrame.toIntClamped() else 1
+    val smallMeter = Meter.of(abuse.smallFrames)
+
+    // Flow control: what the peer may still send us, what we may still send it.
+    var connReceive = settings.connectionWindow.inWholeBytes
+    var connConsumed = 0L
+    var connSend = H2Settings.DEFAULT_WINDOW.toLong()
+
+    // PING: answers owed (a ring of payloads) and our own probe.
+    val pongs = LongArray(abuse.owedControl)
+    var pongFirst = 0
+    var pongCount = 0
+    var ping = PingState.None
+    var probePayload = 0L
+    var probeAt = 0L
+
+    // The time of the turn being run, on the session's clock: stalls and pings tell how long they lasted from it. Turn code only.
+    var nowRaw = 0L
+    var pingSentAt = 0L
+
+    // The bounds of §10.5, counted on the turn's clock: resets (both ways), empty frames, PRIORITY frames.
+    val resetMeter = Meter.of(abuse.resets)
+    val emptyMeter = Meter.of(abuse.emptyFrames)
+    val priorityMeter = Meter.of(abuse.priorityFrames)
+
+    // Whether the observer was told reading is held back for owed answers (once for each stretch of holding).
+    var holdTold = Owed.No
+
+    // The header block being read: the CONTINUATION frames so far, and when it must have ended.
+    var continuations = 0
+    var blockDue = Long.MAX_VALUE
+
+    // The earliest a response waiting for a window is due to be reset: set by the stream table at each flush.
+    var stallDue = Long.MAX_VALUE
+
+    // ── reading ──────────────────────────────────────────────────────────────────────────────────────────────────
+    var inData = 0
+    var dataLeft = 0
+    var padLeft = 0
+    var dataFlags = 0
+    var block: PlatformBuffer =
+        factory.allocate(
+            (
+                minOf(settings.maxFrameSize.toIntClamped(), settings.headLimits.maxHeadBytes.toIntClamped()) +
+                    64
+            ).bytes,
+        )
+    var blockStream = 0
+    var blockFlags = 0
+    var inBlock = 0
+
+    // §5.1, closed: the streams whose response the peer finished (END_STREAM) or reset, newest last, bounded: an id is stored as
+    // is when the peer finished it and negated when the peer reset it. Written once per stream that ends and read only when a
+    // frame names a stream with no live response, so the frame path pays nothing. What a frame other than PRIORITY, WINDOW_UPDATE
+    // or RST_STREAM on such a stream earns: after END_STREAM on a stream both sides ended, a connection error of STREAM_CLOSED;
+    // after the peer's RST_STREAM, or while only the peer's side ended, a stream error of STREAM_CLOSED. A stream this side reset
+    // is in neither list: its frames in flight are ignored (their window credited). So is an id that fell out of the bounded
+    // list (older than the last PEER_CLOSED finished streams): that is ignored too, which §5.1 allows a closed stream's late
+    // frames, and costs no connection.
+    val peerClosed = IntArray(PEER_CLOSED)
+    var peerClosedAt = 0
+
+    // Streams whose peer frame earned a stream error with no slot left to carry the RST_STREAM(STREAM_CLOSED): written by the
+    // next flush. More than OWED_CLOSED of them unflushed is a peer flooding a closed stream: it fails the connection.
+    val owedClosed = IntArray(OWED_CLOSED)
+    var owedClosedCount = 0
+
+    // ── commands ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+    /** Closes the connection in order: GOAWAY now, no new streams, the link finished once the streams in flight end. */
+    fun close(by: CloseAsker) {
+        if (conn != Conn.Open && conn != Conn.Preface) return
+        val inFlight = streams.active()
+        watch.tell(Http2, Level.Info) { link ->
+            H2CloseAsked(link, by, if (inFlight == 0) CloseWaits.Nothing else CloseWaits.StreamsInFlight, inFlight)
+        }
+        conn = Conn.Closing
+        goAwayOwed = Owed.Yes
+        failCode = H2Code.NoError
+        if (role == H2Role.Server) goodbye = Goodbye.Announce
+    }
+
+    /**
+     * How the connection ended, given [link], the end its link reported: a failure this side recorded (a violation, a
+     * bound passed, a deadline) when there was one; the peer's GOAWAY when it sent one ([End.PeerClosed] with its
+     * code, the debug data as the reason); else [link] itself.
+     */
+    fun verdict(link: Failure): Failure =
+        when {
+            conn == Conn.Failed || conn == Conn.EndedFailed -> failure
+            goAwayLast != Int.MAX_VALUE -> goAway
+            closedInOrder == Owed.Yes -> End.WeFinished
+            else -> link
+        }
+
+    /** Records a PING as owed; [onFlush] sends it, and fails the connection if its ACK takes [H2Settings.pingWait]. */
+    fun probe() {
+        if (ping == PingState.None) ping = PingState.Owed
+    }
+
+    // ── inbound ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+    // ── outbound ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+    fun onFlush(
+        out: Outlet,
+        now: Nanos,
+    ): Next {
+        nowRaw = now.raw
+        if (inBlock != 0 && now.raw >= blockDue && (conn == Conn.Open || conn == Conn.Closing || conn == Conn.Draining)) {
+            // The block was not ended in time: a head dribbled in CONTINUATIONs holds its octets and its place for as long as it likes.
+            tripped(H2Flood.Continuation, continuations.toLong(), abuse.headWait.inWholeMilliseconds)
+            fail(H2Violation.Abuse.HeadTimeout).discard()
+        }
+        when (conn) {
+            Conn.Ended, Conn.EndedFailed -> return Next.Idle
+            // Finished in order; a link that cannot half-close (or a peer that keeps it) is let go after closeWait.
+            Conn.Closed -> return if (now.raw >= closeAt) Next.abort(H2Code.NoError) else Next.wakeAt(Nanos(closeAt))
+            Conn.Failing -> return failFlush(out, now)
+            Conn.Failed -> return if (now.raw >= closeAt) Next.abort(failCode) else Next.wakeAt(Nanos(closeAt))
+            else -> Unit
+        }
+        if (prefaceSent == Owed.No) {
+            if (!writePreface(out)) return Next.Idle
+            prefaceSent = Owed.Yes
+            if (conn == Conn.Preface) conn = Conn.Open
+            settingsAt = now.after(settings.settingsWait).raw
+        }
+        if (!writeControl(out, now)) return deadlines(now)
+        if (conn == Conn.Failing) return failFlush(out, now)
+        streams.writeStreams(out)
+        if (goodbye == Goodbye.Announced && goodbyeGap is GoodbyeGap.Fixed && now.raw >= goodbyeAt) finalGoAway()
+        if (goodbye == Goodbye.Announced && ping == PingState.Sent && now.raw >= probeAt) {
+            // The goodbye's PING went unanswered: the last GOAWAY goes out all the same, it is no reason to fail the connection.
+            ping = PingState.None
+            finalGoAway()
+        }
+        if (goAwayOwed == Owed.Yes && conn == Conn.Closing) {
+            val announce = goodbye == Goodbye.Announce
+            if (!writeGoAway(out, failCode, if (announce) H2Wire.MAX_STREAM_ID else streams.lastStreamId())) return deadlines(now)
+            goAwayOwed = Owed.No
+            if (announce) announced(out, now)
+        }
+        if ((conn == Conn.Closing || conn == Conn.Draining || peerFinished == Owed.Yes) &&
+            streams.active() == 0 &&
+            goAwayOwed == Owed.No &&
+            (goodbye == Goodbye.None || goodbye == Goodbye.Final)
+        ) {
+            out.cut(Mark.Finished)
+            conn = Conn.Closed
+            closedInOrder = Owed.Yes
+            closeAt = now.after(settings.closeWait).raw
+            return Next.wakeAt(Nanos(closeAt))
+        }
+        return deadlines(now)
+    }
+
+    fun onEnd(
+        end: Failure,
+        now: Nanos,
+    ) {
+        val failed = conn == Conn.Failed || conn == Conn.Failing || conn == Conn.EndedFailed
+        conn = if (failed) Conn.EndedFailed else Conn.Ended
+        val streamEnd: End =
+            when {
+                failed -> failure
+                end == End.PeerFinished -> endLost
+                else -> end.asEnd()
+            }
+        streams.endAll(streamEnd)
+    }
+
+    fun failFlush(
+        out: Outlet,
+        now: Nanos,
+    ): Next {
+        // Our direction already finished in order (GOAWAY written, Finished cut): the outlet takes nothing more.
+        if (closedInOrder == Owed.Yes) {
+            conn = Conn.Failed
+            return Next.abort(failCode)
+        }
+        if (!writeGoAway(out, failCode)) return Next.Idle
+        out.cut(Mark.Finished)
+        conn = Conn.Failed
+        closeAt = now.after(settings.closeWait).raw
+        return Next.wakeAt(Nanos(closeAt))
+    }
+
+    // The first GOAWAY of a server's two is out: one round trip (a PING, whose ACK is the signal) or a fixed wait, then the last one.
+    private fun announced(
+        out: Outlet,
+        now: Nanos,
+    ) {
+        goodbye = Goodbye.Announced
+        when (val gap = goodbyeGap) {
+            GoodbyeGap.OneRoundTrip -> {
+                probe()
+                writeProbe(out, now).discard()
+            }
+            is GoodbyeGap.Fixed -> goodbyeAt = now.after(gap.wait).raw
+        }
+    }
+
+    /** The PING ACK (or the wait) the first GOAWAY awaited came: the GOAWAY with the id of the last stream taken is owed now. */
+    fun finalGoAway() {
+        if (goodbye != Goodbye.Announced) return
+        goodbye = Goodbye.Final
+        goAwayOwed = Owed.Yes
+    }
+
+    fun deadlines(now: Nanos): Next {
+        var at = Long.MAX_VALUE
+        if (goodbye == Goodbye.Announced && goodbyeGap is GoodbyeGap.Fixed) at = goodbyeAt
+        if (inBlock != 0 && blockDue < at) at = blockDue
+        if (stallDue < at) at = stallDue
+        if (peerSettings == Owed.No || ourAcked == Owed.No) {
+            if (now.raw >= settingsAt) {
+                failBound(End.Lost(LossKind.HandshakeUnanswered)).discard() // the peer's preface, or its ACK of ours
+                failCode = H2Code.SettingsTimeout
+                return Next.abort(failCode)
+            }
+            at = settingsAt
+        }
+        if (ping == PingState.Sent) {
+            if (now.raw >= probeAt) {
+                failBound(End.Lost(LossKind.KeepAliveUnanswered)).discard()
+                return Next.abort(failCode)
+            }
+            if (probeAt < at) at = probeAt
+        }
+        return if (at == Long.MAX_VALUE) Next.Idle else Next.wakeAt(Nanos(at))
+    }
+
+    // ── closed streams ───────────────────────────────────────────────────────────────────────────────────────────
+
+    /** A stream's response ended: the peer finished it, or reset it when [reset]. */
+    fun notePeerClosed(
+        stream: Int,
+        reset: Boolean,
+    ) {
+        peerClosed[peerClosedAt] = if (reset) -stream else stream
+        peerClosedAt = (peerClosedAt + 1) % PEER_CLOSED
+    }
+
+    /** What the ring says of [stream], which has no live state: [CLOSED_CONNECTION], [CLOSED_STREAM] or [CLOSED_NOT]. */
+    fun ringKind(stream: Int): Int {
+        for (id in peerClosed) {
+            if (id == stream) return CLOSED_CONNECTION
+            if (id == -stream) return CLOSED_STREAM
+        }
+        return CLOSED_NOT
+    }
+
+    /** A frame on a closed [stream] that has no place left to carry a reset: RST_STREAM(STREAM_CLOSED) is owed, bounded. */
+    fun oweClosed(stream: Int): Int {
+        if (owedClosedCount == OWED_CLOSED) {
+            tripped(H2Flood.ResetsOwed, owedClosedCount.toLong(), OWED_CLOSED.toLong())
+            return fail(H2Violation.Abuse.ResetsOwed)
+        }
+        owedClosed[owedClosedCount++] = stream
+        return STEP_ON
+    }
+
+    // ── the bounds of RFC 9113 §10.5 ─────────────────────────────────────────────────────────────────────────────
+
+    /** Tells the observer that [row] reached its bound: [count] against [limit]. */
+    fun tripped(
+        row: H2Flood,
+        count: Long,
+        limit: Long,
+    ) {
+        watch.tell(Http2, Level.Warning) { link -> H2Flooded(link, row, count, limit) }
+    }
+
+    /** One reset spent from the bucket for [row] (rapid reset or "MadeYouReset"): [STEP_ON], or the connection fails when the bucket is empty. */
+    fun chargeReset(
+        row: H2Flood,
+        why: H2Violation,
+    ): Int {
+        if (resetMeter.spend(nowRaw)) return STEP_ON
+        tripped(row, resetMeter.events, resetMeter.limit)
+        return fail(why)
+    }
+
+    /** Reading is held back until the answers owed are written: told once for each stretch, never queued. */
+    fun hold(row: H2Flood): Want {
+        if (holdTold == Owed.No) {
+            holdTold = Owed.Yes
+            tripped(row, owedControlCount().toLong(), abuse.owedControl.toLong())
+        }
+        return Want.Hold
+    }
+
+    fun owedControlCount(): Int = maxOf(pongCount, acksOwed)
+
+    // ── failing ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+    fun failNow(why: H2Violation): Want {
+        fail(why).discard()
+        return stopped()
+    }
+
+    fun fail(why: H2Violation): Int {
+        failCode = why.code
+        return failBound(why)
+    }
+
+    fun failBound(end: End.Broke): Int {
+        if (conn == Conn.Failing || conn == Conn.Failed) return STEP_FAILED
+        if (end is End.Truncated || end is End.Overrun) failCode = H2Code.ProtocolError
+        watch.tell(Http2, Level.Problem) { link -> H2Refused(link, end) }
+        failure = end
+        conn = Conn.Failing
+        inData = 0
+        inBlock = 0
+        streams.endAll(end)
+        return STEP_FAILED
+    }
+
+    /** A header block overran [HttpLimit.HeadBytes]. */
+    fun overrun(): Int = failBound(End.Overrun(HttpLimit.HeadBytes, settings.headLimits.maxHeadBytes.inWholeBytes))
+
+    fun stopped(): Want = Want.stop(failCode)
+
+    /** The connection's own state, for a machine's `toString`. */
+    override fun toString(): String = "H2Link($role, conn=$conn)"
+
+    companion object {
+        const val PEER_CLOSED = 32
+        const val OWED_CLOSED = 8
+        const val CLOSED_NOT = 0
+        const val CLOSED_CONNECTION = 1
+        const val CLOSED_STREAM = 2
+
+        const val STEP_MORE = 0
+        const val STEP_ON = 1
+        const val STEP_FAILED = 2
+
+        /** [H2Streams.dataBytes]: the octets were handed up or dropped; go on with the frame. */
+        const val DATA_TAKEN = 0
+
+        /** [H2Streams.dataBytes]: the stream ended the frame's reading (a reset); the link re-enters its loop. */
+        const val DATA_STOPPED = 1
+
+        // The GOAWAY debug data as the peer's reason: an owned copy (an end outlives the turn), none when empty.
+        fun reasonOf(
+            b: ReadBuffer,
+            from: Int,
+            to: Int,
+        ): PeerReason {
+            if (to == from) return PeerReason.None
+            val at = b.position()
+            val limit = b.limit()
+            b.position(from)
+            b.setLimit(to)
+            val reason = peerReasonOf(b)
+            b.setLimit(limit)
+            b.position(at)
+            return reason
+        }
+    }
+}
+
+internal fun Int.discard() = Unit
+
+internal fun Boolean.discard() = Unit

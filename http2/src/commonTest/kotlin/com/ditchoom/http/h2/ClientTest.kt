@@ -5,8 +5,8 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.ContentLengthMismatch
 import com.ditchoom.http.ContentOutlet
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.Method
-import com.ditchoom.http.RequestContent
 import com.ditchoom.http.Scheme
 import com.ditchoom.outcome.End
 import com.ditchoom.sansio.Put
@@ -191,7 +191,7 @@ class ClientTest {
     private class ThrowsAfter(
         piece: String,
         private val bug: Throwable,
-    ) : RequestContent {
+    ) : MessageContent {
         private val body = ConstantBody(buffer(ascii(piece)))
         private var offered = false
 
@@ -213,12 +213,12 @@ class ClientTest {
             "te" to "gzip",
         )) {
             assertFailsWith<ConnectionSpecificField>(field.first) {
-                rig.client.send(request(Method.Get, "/", field), com.ditchoom.http.RequestContent.None, Recorded(rig.log, "x"))
+                rig.client.send(request(Method.Get, "/", field), com.ditchoom.http.MessageContent.None, Recorded(rig.log, "x"))
             }
         }
-        rig.client.send(request(Method.Get, "/", "te" to "trailers"), com.ditchoom.http.RequestContent.None, Recorded(rig.log, "ok"))
+        rig.client.send(request(Method.Get, "/", "te" to "trailers"), com.ditchoom.http.MessageContent.None, Recorded(rig.log, "ok"))
         assertFailsWith<ConnectNotSupported> {
-            rig.client.send(request(Method.Connect, "h:443"), com.ditchoom.http.RequestContent.None, Recorded(rig.log, "x"))
+            rig.client.send(request(Method.Connect, "h:443"), com.ditchoom.http.MessageContent.None, Recorded(rig.log, "x"))
         }
     }
 
@@ -226,10 +226,10 @@ class ClientTest {
     fun theServersStreamLimitMakesSendBusy() {
         val rig = Rig(hello = settings(0x3 to 1L) + settingsAck)
         rig.open(request(Method.Get, "/", "host" to "h"))
-        val second = rig.client.send(request(Method.Get, "/", "host" to "h"), com.ditchoom.http.RequestContent.None, Recorded(rig.log, "b"))
+        val second = rig.client.send(request(Method.Get, "/", "host" to "h"), com.ditchoom.http.MessageContent.None, Recorded(rig.log, "b"))
         assertEquals(H2Open.Busy, second)
         rig.feed(headers(1, END_STREAM, status200))
-        val third = rig.client.send(request(Method.Get, "/", "host" to "h"), com.ditchoom.http.RequestContent.None, Recorded(rig.log, "c"))
+        val third = rig.client.send(request(Method.Get, "/", "host" to "h"), com.ditchoom.http.MessageContent.None, Recorded(rig.log, "c"))
         assertEquals(3, third.fold({ it.id }, { -1 }, { -2 }), "a slot frees when its stream closes")
     }
 
@@ -416,7 +416,7 @@ class ClientTest {
         assertEquals(0L, rig.goAwayCode(frames), "GOAWAY(NO_ERROR)")
         assertEquals(
             H2Open.Closed,
-            rig.client.send(request(Method.Get, "/", "host" to "h"), com.ditchoom.http.RequestContent.None, Recorded(rig.log, "late")),
+            rig.client.send(request(Method.Get, "/", "host" to "h"), com.ditchoom.http.MessageContent.None, Recorded(rig.log, "late")),
         )
         rig.feed(headers(1, END_STREAM, status200))
         rig.h.flush()

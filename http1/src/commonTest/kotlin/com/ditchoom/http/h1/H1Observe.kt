@@ -3,6 +3,7 @@ package com.ditchoom.http.h1
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.http.Method
+import com.ditchoom.http.RequestEvents
 import com.ditchoom.http.h1.testkit.requestHead
 import com.ditchoom.http.h1.testkit.wire
 import com.ditchoom.http.valueText
@@ -161,7 +162,7 @@ internal fun clientTrace(steps: List<Step>): WireTrace {
                 if (messages.isNotEmpty()) messages.last().whole = end is End.PeerFinished
             }
         }
-    client.send(requestHead(Method.Get, "/", "Host" to "h"), com.ditchoom.http.RequestContent.None, events)
+    client.send(requestHead(Method.Get, "/", "Host" to "h"), com.ditchoom.http.MessageContent.None, events)
     val h = MachineHarness(LoggedClient(client, log))
     h.metering = Metering.Examined
     h.room(Int.MAX_VALUE)

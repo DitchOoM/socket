@@ -11,6 +11,7 @@ import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
+import com.ditchoom.http.HttpWatch
 import com.ditchoom.http.h3.OwnedStream
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.webtransport.LinkDatagrams
@@ -678,21 +679,19 @@ internal suspend fun bootstrapClient(
     scope: CoroutineScope,
     connection: QuicConnection,
     config: TransportConfig = TransportConfig.Default.leaked(),
-    maxPushId: Long = -1,
-): Http3Connection = Http3Connection.bootstrap(scope, QuicLink(connection, config), config, maxPushId)
+): Http3Connection = Http3Connection.bootstrap(scope, QuicLink(connection, config), config)
 
 /** The client role over [link] for [block], then its connection closed: gracefully after a return, at once after a throw. */
 internal suspend fun <R> runHttp3Client(
     link: QuicLink,
     config: TransportConfig,
-    maxPushId: Long,
     block: suspend Http3Connection.() -> R,
 ): R =
     try {
         coroutineScope {
             var returned = false
             try {
-                Http3Connection.bootstrap(this, link, config, maxPushId).block().also { returned = true }
+                Http3Connection.bootstrap(this, link, config).block().also { returned = true }
             } finally {
                 withContext(NonCancellable) {
                     link.connection.close(if (returned) Shutdown.Graceful() else Shutdown.Immediate)
@@ -708,7 +707,7 @@ internal fun h3StreamOf(
     stream: QuicIncomingStream,
     buffers: BufferFactory,
     config: TransportConfig,
-    watch: H3Watch = H3Watch.Off,
+    watch: HttpWatch = HttpWatch.Off,
 ): H3Stream =
     when (stream) {
         is QuicStream -> H3Stream.both(stream, buffers, config, watch)
