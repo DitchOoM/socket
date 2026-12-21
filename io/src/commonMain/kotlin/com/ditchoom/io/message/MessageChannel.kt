@@ -163,11 +163,7 @@ private class MessageChannelStream<K, C : StreamCode>(
             private fun pieceEnd(
                 bytes: ReadBuffer,
                 limit: Int,
-            ): Int =
-                when (val room = channel.peerMax) {
-                    MessageLimit.Unbounded -> limit
-                    is MessageLimit.Bytes -> minOf(limit.toLong(), bytes.position() + room.size.inWholeBytes).toInt()
-                }
+            ): Int = minOf(limit.toLong(), bytes.position() + channel.peerMax.size.inWholeBytes).toInt()
         }
 
     @InternalIoApi

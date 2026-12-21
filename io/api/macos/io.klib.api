@@ -1257,55 +1257,6 @@ sealed interface com.ditchoom.io.message/MessageEnd { // com.ditchoom.io.message
     }
 }
 
-sealed interface com.ditchoom.io.message/MessageLimit { // com.ditchoom.io.message/MessageLimit|null[0]
-    abstract fun admits(kotlin/Long): kotlin/Boolean // com.ditchoom.io.message/MessageLimit.admits|admits(kotlin.Long){}[0]
-
-    sealed interface Made { // com.ditchoom.io.message/MessageLimit.Made|null[0]
-        final class Limit : com.ditchoom.io.message/MessageLimit.Made { // com.ditchoom.io.message/MessageLimit.Made.Limit|null[0]
-            constructor <init>(com.ditchoom.io.message/MessageLimit.Bytes) // com.ditchoom.io.message/MessageLimit.Made.Limit.<init>|<init>(com.ditchoom.io.message.MessageLimit.Bytes){}[0]
-
-            final val limit // com.ditchoom.io.message/MessageLimit.Made.Limit.limit|{}limit[0]
-                final fun <get-limit>(): com.ditchoom.io.message/MessageLimit.Bytes // com.ditchoom.io.message/MessageLimit.Made.Limit.limit.<get-limit>|<get-limit>(){}[0]
-
-            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.message/MessageLimit.Made.Limit.equals|equals(kotlin.Any?){}[0]
-            final fun hashCode(): kotlin/Int // com.ditchoom.io.message/MessageLimit.Made.Limit.hashCode|hashCode(){}[0]
-            final fun toString(): kotlin/String // com.ditchoom.io.message/MessageLimit.Made.Limit.toString|toString(){}[0]
-        }
-
-        final object NotPositive : com.ditchoom.io.message/MessageLimit.Made { // com.ditchoom.io.message/MessageLimit.Made.NotPositive|null[0]
-            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.message/MessageLimit.Made.NotPositive.equals|equals(kotlin.Any?){}[0]
-            final fun hashCode(): kotlin/Int // com.ditchoom.io.message/MessageLimit.Made.NotPositive.hashCode|hashCode(){}[0]
-            final fun toString(): kotlin/String // com.ditchoom.io.message/MessageLimit.Made.NotPositive.toString|toString(){}[0]
-        }
-    }
-
-    final class Bytes : com.ditchoom.io.message/MessageLimit { // com.ditchoom.io.message/MessageLimit.Bytes|null[0]
-        final val size // com.ditchoom.io.message/MessageLimit.Bytes.size|{}size[0]
-            final fun <get-size>(): com.ditchoom.buffer/ByteCount // com.ditchoom.io.message/MessageLimit.Bytes.size.<get-size>|<get-size>(){}[0]
-
-        final fun admits(kotlin/Long): kotlin/Boolean // com.ditchoom.io.message/MessageLimit.Bytes.admits|admits(kotlin.Long){}[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.message/MessageLimit.Bytes.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.io.message/MessageLimit.Bytes.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.io.message/MessageLimit.Bytes.toString|toString(){}[0]
-
-        final object Companion // com.ditchoom.io.message/MessageLimit.Bytes.Companion|null[0]
-    }
-
-    final object Companion { // com.ditchoom.io.message/MessageLimit.Companion|null[0]
-        final val Default // com.ditchoom.io.message/MessageLimit.Companion.Default|{}Default[0]
-            final fun <get-Default>(): com.ditchoom.io.message/MessageLimit.Bytes // com.ditchoom.io.message/MessageLimit.Companion.Default.<get-Default>|<get-Default>(){}[0]
-
-        final fun of(com.ditchoom.buffer/ByteCount): com.ditchoom.io.message/MessageLimit.Made // com.ditchoom.io.message/MessageLimit.Companion.of|of(com.ditchoom.buffer.ByteCount){}[0]
-    }
-
-    final object Unbounded : com.ditchoom.io.message/MessageLimit { // com.ditchoom.io.message/MessageLimit.Unbounded|null[0]
-        final fun admits(kotlin/Long): kotlin/Boolean // com.ditchoom.io.message/MessageLimit.Unbounded.admits|admits(kotlin.Long){}[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.message/MessageLimit.Unbounded.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.io.message/MessageLimit.Unbounded.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.io.message/MessageLimit.Unbounded.toString|toString(){}[0]
-    }
-}
-
 sealed interface com.ditchoom.io/Deadline { // com.ditchoom.io/Deadline|null[0]
     open fun toDuration(): kotlin.time/Duration // com.ditchoom.io/Deadline.toDuration|toDuration(){}[0]
 
@@ -2288,6 +2239,42 @@ final class com.ditchoom.io.message/LossyLender { // com.ditchoom.io.message/Los
 }
 
 final class com.ditchoom.io.message/MessageAlreadyEnded : kotlin/IllegalStateException // com.ditchoom.io.message/MessageAlreadyEnded|null[0]
+
+final class com.ditchoom.io.message/MessageLimit { // com.ditchoom.io.message/MessageLimit|null[0]
+    final val size // com.ditchoom.io.message/MessageLimit.size|{}size[0]
+        final fun <get-size>(): com.ditchoom.buffer/ByteCount // com.ditchoom.io.message/MessageLimit.size.<get-size>|<get-size>(){}[0]
+
+    final fun admits(kotlin/Long): kotlin/Boolean // com.ditchoom.io.message/MessageLimit.admits|admits(kotlin.Long){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.message/MessageLimit.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.io.message/MessageLimit.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.io.message/MessageLimit.toString|toString(){}[0]
+
+    sealed interface Made { // com.ditchoom.io.message/MessageLimit.Made|null[0]
+        final class Limit : com.ditchoom.io.message/MessageLimit.Made { // com.ditchoom.io.message/MessageLimit.Made.Limit|null[0]
+            constructor <init>(com.ditchoom.io.message/MessageLimit) // com.ditchoom.io.message/MessageLimit.Made.Limit.<init>|<init>(com.ditchoom.io.message.MessageLimit){}[0]
+
+            final val limit // com.ditchoom.io.message/MessageLimit.Made.Limit.limit|{}limit[0]
+                final fun <get-limit>(): com.ditchoom.io.message/MessageLimit // com.ditchoom.io.message/MessageLimit.Made.Limit.limit.<get-limit>|<get-limit>(){}[0]
+
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.message/MessageLimit.Made.Limit.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.io.message/MessageLimit.Made.Limit.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.io.message/MessageLimit.Made.Limit.toString|toString(){}[0]
+        }
+
+        final object NotPositive : com.ditchoom.io.message/MessageLimit.Made { // com.ditchoom.io.message/MessageLimit.Made.NotPositive|null[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.message/MessageLimit.Made.NotPositive.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.io.message/MessageLimit.Made.NotPositive.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.io.message/MessageLimit.Made.NotPositive.toString|toString(){}[0]
+        }
+    }
+
+    final object Companion { // com.ditchoom.io.message/MessageLimit.Companion|null[0]
+        final val Default // com.ditchoom.io.message/MessageLimit.Companion.Default|{}Default[0]
+            final fun <get-Default>(): com.ditchoom.io.message/MessageLimit // com.ditchoom.io.message/MessageLimit.Companion.Default.<get-Default>|<get-Default>(){}[0]
+
+        final fun of(com.ditchoom.buffer/ByteCount): com.ditchoom.io.message/MessageLimit.Made // com.ditchoom.io.message/MessageLimit.Companion.of|of(com.ditchoom.buffer.ByteCount){}[0]
+    }
+}
 
 final class com.ditchoom.io.message/ReceivedLossy { // com.ditchoom.io.message/ReceivedLossy|null[0]
     constructor <init>() // com.ditchoom.io.message/ReceivedLossy.<init>|<init>(){}[0]

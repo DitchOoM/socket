@@ -168,14 +168,7 @@ class PieceWriter<K> internal constructor(
 internal fun messageTooLarge(
     size: Long,
     limit: MessageLimit,
-): TooLarge =
-    TooLarge(
-        size,
-        when (limit) {
-            MessageLimit.Unbounded -> Long.MAX_VALUE
-            is MessageLimit.Bytes -> limit.size.inWholeBytes
-        },
-    )
+): TooLarge = TooLarge(size, limit.size.inWholeBytes)
 
 /** A piece was sent through a [PieceWriter] after the message's last one: the message is over, and a new one is a new send. */
 class MessageAlreadyEnded internal constructor() : IllegalStateException("the message already ended with its last piece")

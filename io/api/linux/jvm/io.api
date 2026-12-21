@@ -2512,25 +2512,17 @@ public final class com/ditchoom/io/message/MessageInKt {
 	public static synthetic fun receiveEach$default (Lcom/ditchoom/io/message/MessageIn;Lcom/ditchoom/io/Deadline;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
-public abstract interface class com/ditchoom/io/message/MessageLimit {
+public final class com/ditchoom/io/message/MessageLimit {
 	public static final field Companion Lcom/ditchoom/io/message/MessageLimit$Companion;
-	public abstract fun admits (J)Z
-}
-
-public final class com/ditchoom/io/message/MessageLimit$Bytes : com/ditchoom/io/message/MessageLimit {
-	public static final field Companion Lcom/ditchoom/io/message/MessageLimit$Bytes$Companion;
-	public fun admits (J)Z
+	public final fun admits (J)Z
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getSize-6dmygjs ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/io/message/MessageLimit$Bytes$Companion {
-}
-
 public final class com/ditchoom/io/message/MessageLimit$Companion {
-	public final fun getDefault ()Lcom/ditchoom/io/message/MessageLimit$Bytes;
+	public final fun getDefault ()Lcom/ditchoom/io/message/MessageLimit;
 	public final fun of-LRkh7Os (J)Lcom/ditchoom/io/message/MessageLimit$Made;
 }
 
@@ -2538,23 +2530,15 @@ public abstract interface class com/ditchoom/io/message/MessageLimit$Made {
 }
 
 public final class com/ditchoom/io/message/MessageLimit$Made$Limit : com/ditchoom/io/message/MessageLimit$Made {
-	public fun <init> (Lcom/ditchoom/io/message/MessageLimit$Bytes;)V
+	public fun <init> (Lcom/ditchoom/io/message/MessageLimit;)V
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getLimit ()Lcom/ditchoom/io/message/MessageLimit$Bytes;
+	public final fun getLimit ()Lcom/ditchoom/io/message/MessageLimit;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/io/message/MessageLimit$Made$NotPositive : com/ditchoom/io/message/MessageLimit$Made {
 	public static final field INSTANCE Lcom/ditchoom/io/message/MessageLimit$Made$NotPositive;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/io/message/MessageLimit$Unbounded : com/ditchoom/io/message/MessageLimit {
-	public static final field INSTANCE Lcom/ditchoom/io/message/MessageLimit$Unbounded;
-	public fun admits (J)Z
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;

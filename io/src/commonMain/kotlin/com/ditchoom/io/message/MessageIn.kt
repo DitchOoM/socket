@@ -342,7 +342,7 @@ class ReceivedMessage<out K>
             total += piece.bytes.remaining()
             if (!limit.admits(total)) {
                 pieces.giveBack(piece.bytes)
-                val overrun = End.Overrun(Limit.MessageBytes, (limit as MessageLimit.Bytes).size.inWholeBytes)
+                val overrun = End.Overrun(Limit.MessageBytes, limit.size.inWholeBytes)
                 over = overrun
                 phase = Phase.Between
                 pieces.stop(overrun)
