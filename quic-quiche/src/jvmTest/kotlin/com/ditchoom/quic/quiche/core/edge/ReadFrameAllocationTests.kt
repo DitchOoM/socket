@@ -7,10 +7,10 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.io.read
+import com.ditchoom.quic.read
 import com.ditchoom.quic.write
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testkit.jit.settledRounds
@@ -41,34 +41,38 @@ class ReadFrameAllocationTests {
                 withEchoServer { port ->
                     val client = connectCore(port, factory = BufferPool.io)
                     val (send, receive) = client.connection.public().open().getOrElse { fail("no stream: $it") }
-                    val core = client.connection.openStream()
+                    val stream = client.connection.openStream()
                     val payload = payload()
                     val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
                     val me = Thread.currentThread().id
 
                     fun allocated() = threads.getThreadAllocatedBytes(me)
-                    suspend fun held(read: suspend () -> Unit): Long {
+
+                    suspend fun sendOn(path: Path) {
                         payload.position(0)
-                        check(send.unmoved(payload))
+                        path.write(payload)
+                    }
+
+                    suspend fun held(path: Path): Long {
+                        sendOn(path)
                         Thread.sleep(SETTLE_MILLIS)
                         val before = allocated()
-                        read()
+                        path.read()
                         return allocated() - before
                     }
 
                     // The read starts and parks inside the window; the echo is written after it, and the answer lands outside it.
-                    suspend fun waiting(read: suspend () -> Unit): Long =
+                    suspend fun waiting(path: Path): Long =
                         coroutineScope {
                             val before = allocated()
-                            val pending = async(start = CoroutineStart.UNDISPATCHED) { read() }
+                            val pending = async(start = CoroutineStart.UNDISPATCHED) { path.read() }
                             val cost = allocated() - before
-                            payload.position(0)
-                            check(send.unmoved(payload))
+                            sendOn(path)
                             pending.await()
                             cost
                         }
 
-                    // What starting a coroutine and awaiting it costs on its own, taken off a waiting read's window.
+                    // What starting a coroutine on its own costs, taken off a waiting read's window.
                     suspend fun empty(): Long =
                         coroutineScope {
                             val before = allocated()
@@ -78,70 +82,58 @@ class ReadFrameAllocationTests {
                             cost
                         }
 
-                    suspend fun seamRead() {
-                        receive.read { remaining.also { skip() } }.getOrElse { fail("no bytes: $it") }
-                    }
-
-                    suspend fun coreRead() {
-                        val bytes = core.read(10.seconds).bufferOrNull() ?: fail("the core's read ended")
-                        bytes.freeIfNeeded()
-                    }
-
-                    // The core stream's own write, for its own reads: a second echo stream beside the public one.
-                    suspend fun coreHeld(): Long {
-                        payload.position(0)
-                        core.writeAvailable(payload, 10.seconds)
-                        Thread.sleep(SETTLE_MILLIS)
-                        val before = allocated()
-                        coreRead()
-                        return allocated() - before
-                    }
-
-                    suspend fun coreWaiting(): Long =
-                        coroutineScope {
-                            val before = allocated()
-                            val pending = async(start = CoroutineStart.UNDISPATCHED) { coreRead() }
-                            val cost = allocated() - before
-                            payload.position(0)
-                            core.writeAvailable(payload, 10.seconds)
-                            pending.await()
-                            cost
-                        }
-
+                    val seam =
+                        Path(
+                            write = { send.write(it, SendEnd.More).fold({ }, { fail("not written: $it") }) },
+                            read = { receive.seam.read { it.position(it.limit()) }.getOrElse { fail("no bytes: $it") } },
+                        )
+                    val public =
+                        Path(
+                            write = { send.write(it, SendEnd.More).fold({ }, { fail("not written: $it") }) },
+                            read = { receive.read { remaining.also { skip() } }.getOrElse { fail("no bytes: $it") } },
+                        )
+                    val core =
+                        Path(
+                            write = { stream.writeAvailable(it, 10.seconds) },
+                            read = { (stream.read(10.seconds).bufferOrNull() ?: fail("the core's read ended")).freeIfNeeded() },
+                        )
+                    val paths = listOf(seam, public, core)
                     repeat(WARM_UP) {
-                        held(::seamRead)
-                        waiting(::seamRead)
-                        coreHeld()
-                        coreWaiting()
+                        paths.forEach {
+                            held(it)
+                            waiting(it)
+                        }
                         empty()
                     }
                     val rows =
                         settledRounds(ROUNDS) {
                             val emptyCost = empty()
-                            Row(held(::seamRead), waiting(::seamRead) - emptyCost, coreHeld(), coreWaiting() - emptyCost)
+                            paths.map { Cost(held(it), waiting(it) - emptyCost) }
                         }
-                    val seamHeld = rows.minOf { it.seamHeld }
-                    val seamWaiting = rows.minOf { it.seamWaiting }
-                    val coreHeld = rows.minOf { it.coreHeld }
-                    val coreWaiting = rows.minOf { it.coreWaiting }
+                    val least = paths.indices.map { path -> Cost(rows.minOf { it[path].held }, rows.minOf { it[path].waiting }) }
                     println(
-                        "[core read allocation] smallest of ${rows.size} rounds: seam held $seamHeld B, seam waiting $seamWaiting B, " +
-                            "core held $coreHeld B, core waiting $coreWaiting B",
+                        "[core read allocation] smallest of ${rows.size} rounds: " +
+                            listOf("seam", "public", "core").zip(least).joinToString("; ") { (name, c) ->
+                                "$name held ${c.held} B, waiting ${c.waiting} B"
+                            },
                     )
                     client.connection.close(QuicError.NoError)
-                    assertTrue(seamHeld <= SEAM_HELD_MAX, "a seam read of held bytes allocated $seamHeld B, more than $SEAM_HELD_MAX")
-                    assertTrue(seamWaiting <= SEAM_WAITING_MAX, "a seam read that waited allocated $seamWaiting B, more than $SEAM_WAITING_MAX")
-                    assertTrue(coreHeld <= CORE_HELD_MAX, "a core read of held bytes allocated $coreHeld B, more than $CORE_HELD_MAX")
-                    assertTrue(coreWaiting <= CORE_WAITING_MAX, "a core read that waited allocated $coreWaiting B, more than $CORE_WAITING_MAX")
+                    listOf("seam" to SEAM_MAX, "public" to PUBLIC_MAX, "core" to CORE_MAX).forEachIndexed { i, (name, max) ->
+                        assertTrue(least[i].held <= max.held, "a $name read of held bytes allocated ${least[i].held} B, more than ${max.held}")
+                        assertTrue(least[i].waiting <= max.waiting, "a $name read that waited allocated ${least[i].waiting} B, more than ${max.waiting}")
+                    }
                 }
             }
         }
 
-    private class Row(
-        val seamHeld: Long,
-        val seamWaiting: Long,
-        val coreHeld: Long,
-        val coreWaiting: Long,
+    private class Cost(
+        val held: Long,
+        val waiting: Long,
+    )
+
+    private class Path(
+        val write: suspend (PlatformBuffer) -> Unit,
+        val read: suspend () -> Unit,
     )
 
     private fun payload(): PlatformBuffer =
@@ -150,11 +142,6 @@ class ReadFrameAllocationTests {
             resetForRead()
         }
 
-    private suspend fun QuicSendStream.unmoved(bytes: PlatformBuffer): Boolean {
-        bytes.position(0)
-        return write(bytes, SendEnd.More).fold({ true }, { false })
-    }
-
     private companion object {
         const val PAYLOAD = 64
         const val WARM_UP = 1_500
@@ -162,9 +149,8 @@ class ReadFrameAllocationTests {
         const val SETTLE_MILLIS = 2L
 
         // Set from the first measurement; see the perf log.
-        const val SEAM_HELD_MAX = Long.MAX_VALUE
-        const val SEAM_WAITING_MAX = Long.MAX_VALUE
-        const val CORE_HELD_MAX = Long.MAX_VALUE
-        const val CORE_WAITING_MAX = Long.MAX_VALUE
+        val SEAM_MAX = Cost(Long.MAX_VALUE, Long.MAX_VALUE)
+        val PUBLIC_MAX = Cost(Long.MAX_VALUE, Long.MAX_VALUE)
+        val CORE_MAX = Cost(Long.MAX_VALUE, Long.MAX_VALUE)
     }
 }
