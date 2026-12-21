@@ -55,7 +55,7 @@ import java.util.stream.Stream;
  * Both rule sets also scan the sans-io contract (sans-io/ and sans-io-testkit/ production sources, `sansioScan`): the
  * seven defaults as text rules, where `throw` (typed wiring errors) and `suspend` (Clock, Transport) are part of the
  * contract, plus its own stability rules: no `data class`/`data object` (R2), no `enum class` in sans-io (open sets are
- * value classes, R2), and no kotlinx.coroutines (the module's promise; its build check is `verifyNoCoroutines`). The
+ * value classes, R2), and no kotlinx.coroutines (the module's promise; its build check is `verifyNoCoroutines`). http1, http2 and http-core's machine side (outside `server`) name none either, by source (`http-machine-coroutines`). The
  * test kit is test support: it may build buffers, carry assertion messages and keep private enums. Rule K does not
  * scan sans-io, whose R2 forbids the data classes K asks for.
  */
@@ -268,6 +268,21 @@ public class CoreDefaultsCheck {
         }
         for (Path file : http3) {
             findings.addAll(checkHttp3(Path.of(root).relativize(file).toString().replace('\\', '/'), Files.readString(file)));
+        }
+        // http1, http2 and the machine side of http-core (everything outside the `server` package) name no kotlinx-coroutines:
+        // :io brings the library to their classpath, so the promise is kept by their sources.
+        List<Path> machines = new ArrayList<>();
+        for (String module : List.of("http-core", "http1", "http2")) {
+            for (Path file : mainSources(Path.of(root), module)) {
+                if (!file.toString().replace('\\', '/').contains("/com/ditchoom/http/server/")) machines.add(file);
+            }
+        }
+        if (machines.isEmpty()) {
+            System.err.println("CoreDefaultsCheck: no http-core, http1 or http2 production source found under " + root + "; refusing to pass an empty scan");
+            System.exit(1);
+        }
+        for (Path file : machines) {
+            findings.addAll(checkHttpMachine(Path.of(root).relativize(file).toString().replace('\\', '/'), Files.readString(file)));
         }
         findings.forEach(System.out::println);
         if (all) {
@@ -3150,6 +3165,20 @@ public class CoreDefaultsCheck {
     }
 
     /**
+     * http1, http2 and the machine side of http-core: kotlinx-coroutines is on their classpath (http-core's `api(:io)`), and no
+     * source names it. This replaced the classpath check `verifyNoCoroutines`, which can no longer hold.
+     */
+    static List<Finding> checkHttpMachine(String path, String source) {
+        List<Finding> findings = new ArrayList<>();
+        String[] raw = source.split("\n", -1);
+        String[] code = strip(source).split("\n", -1);
+        for (int i = 0; i < code.length; i++) {
+            if (COROUTINES.matcher(code[i]).find()) findings.add(new Finding(path, i + 1, "http-machine-coroutines", raw[i]));
+        }
+        return findings;
+    }
+
+    /**
      * The only source allowed to read an exception's message, once: it hands the text on as a `Foreign`, which the fact's
      * disclosure prints or hides. Any other read, or a second one here, is a finding.
      */
@@ -3201,6 +3230,12 @@ public class CoreDefaultsCheck {
         if (checkHttp3("http3/src/commonMain/kotlin/A.kt", "import kotlinx.coroutines.sync.Mutex\n").size() != 1
             || !checkHttp3("http3/src/commonMain/kotlin/A.kt", "// kotlinx.coroutines\ndata object B\n").isEmpty()) {
             System.err.println("SELFTEST: http3-coroutines must catch an import of kotlinx.coroutines and nothing else");
+            failures++;
+        }
+        if (checkHttpMachine("http1/src/commonMain/kotlin/A.kt", "import kotlinx.coroutines.flow.Flow\n").size() != 1
+            || checkHttpMachine("http2/src/commonMain/kotlin/A.kt", "val x = kotlinx.coroutines.Job()\n").size() != 1
+            || !checkHttpMachine("http-core/src/commonMain/kotlin/A.kt", "// kotlinx.coroutines\ndata object B\n").isEmpty()) {
+            System.err.println("SELFTEST: http-machine-coroutines must catch a planted kotlinx.coroutines name and nothing else");
             failures++;
         }
         List<Finding> httpData = checkSansIo("http1/src/commonMain/kotlin/com/ditchoom/http/h1/D.kt", "public data class Head(val a: Int)\n");
