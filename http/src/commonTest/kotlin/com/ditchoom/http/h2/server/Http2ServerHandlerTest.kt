@@ -140,9 +140,14 @@ class Http2ServerHandlerTest {
         frames: List<com.ditchoom.http.h2.client.Frame>,
     ) = frames.filter { it.type == Http2Peer.HEADERS && it.stream == stream }
 
-    // A response head's status, found in the HPACK block: the literal "100" / "417" / static-table 200 (index 8 = 0x88).
+    // A response head's status in the HPACK block: 200 is static-table entry 8 (0x88); 100 is `:status` (name index 8, incremental) with the
+    // Huffman-coded value "100"; a final head ends the stream here (no content), an interim one never does.
     private fun com.ditchoom.http.h2.client.Frame.says(status: String): Boolean =
-        if (status == "200") payload.contains(0x88.toByte()) else payload.decodeToString().contains(status)
+        when (status) {
+            "200" -> payload.contains(0x88.toByte())
+            "100" -> payload.contentEquals(byteArrayOf(0x48, 0x82.toByte(), 0x08, 0x01)) && !endStream
+            else -> endStream && !payload.contains(0x88.toByte())
+        }
 
     @Test
     fun aHandlerThatReadsTheContentOfAnExpectingRequestSends100Continue() {

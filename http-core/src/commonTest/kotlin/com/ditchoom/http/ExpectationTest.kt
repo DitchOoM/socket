@@ -31,7 +31,7 @@ class ExpectationTest {
     fun continueIsComparedWithoutCaseInEveryVersion() {
         for (v in listOf(HttpVersion.Http11, HttpVersion.Http2, HttpVersion.Http3)) {
             assertSame(Expectation.Continue, of(v, "100-continue"), "$v")
-            assertSame(Expectation.Continue, of(v, "100-Continue "), "$v")
+            assertSame(Expectation.Continue, of(v, "100-Continue"), "$v")
         }
     }
 

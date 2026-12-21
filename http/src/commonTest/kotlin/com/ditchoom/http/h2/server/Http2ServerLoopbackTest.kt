@@ -229,4 +229,27 @@ class Http2ServerLoopbackTest {
                 }
             }
         }
+
+    @Test
+    fun anUnknownExpectationIsAnswered417ByTheRealServer() =
+        runTest {
+            withContext(Dispatchers.Default) {
+                withTimeout(30.seconds) {
+                    var ran = false
+                    val rig =
+                        rig {
+                            ran = true
+                            answer("never")
+                        }
+                    val fields = FieldList(BufferFactory.managed())
+                    fields.add(FieldName("expect"), "bogus")
+                    val head = RequestHead(Method.Get, RequestTarget("/x"), HttpVersion.Http2, fields)
+                    val response = rig.client.send(head).value().response().value()
+                    assertEquals(417, response.head.status.code)
+                    assertTrue(!ran, "the handler never ran")
+                    response.close()
+                    rig.owner.shutdown()
+                }
+            }
+        }
 }
