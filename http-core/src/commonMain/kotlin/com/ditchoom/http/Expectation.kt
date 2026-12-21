@@ -13,11 +13,11 @@ import com.ditchoom.sansio.FieldName
  */
 @InternalHttpApi
 public sealed interface Expectation {
-    public data object Absent : Expectation
+    public object Absent : Expectation
 
-    public data object Continue : Expectation
+    public object Continue : Expectation
 
-    public data object Unknown : Expectation
+    public object Unknown : Expectation
 
     public companion object {
         /** Classifies [head]'s `Expect` field(s); allocates nothing when there is none. */
