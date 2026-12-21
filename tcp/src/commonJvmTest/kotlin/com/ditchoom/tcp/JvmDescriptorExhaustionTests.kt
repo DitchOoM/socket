@@ -86,6 +86,22 @@ class JvmDescriptorExhaustionTests {
         )
     }
 
+    @Test
+    fun aCauseIsReadByErrnoWhereTheHostHasATable() {
+        val table =
+            JdkErrnoTable.Built(
+                arrayOf("Zu viele offene Dateien", "Zu viele offene Dateien im System"),
+                intArrayOf(JdkErrnoTable.EMFILE, JdkErrnoTable.ENFILE),
+            )
+        val mapped =
+            wrapJvmException(
+                IOException("accept failed", JdkSocketException("Zu viele offene Dateien")),
+                WhileDialing.Not(SocketOperation.Read),
+                errnos = table,
+            )
+        assertEquals(DescriptorTable.Process, exhaustionOf(mapped).table)
+    }
+
     private fun exhaustionOf(mapped: TransportException): DescriptorExhaustion =
         assertIs<TransportFailure.Resource.DescriptorsExhausted>(mapped.failure, "$mapped").exhaustion
 }

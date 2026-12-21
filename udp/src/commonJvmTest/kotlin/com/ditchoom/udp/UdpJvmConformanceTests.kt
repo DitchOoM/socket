@@ -36,10 +36,11 @@ class UdpJvmConformanceTests {
             // libcore has not got, so the capability is reported as absent there rather than claimed.
             assertTrue((caps[DatagramCapability.EcnSend] == Support.Present), "IP_TOS should be supported")
             assertTrue((caps[DatagramCapability.DscpSend] == Support.Present), "IP_TOS should be supported")
+            // jdk.net.ExtendedSocketOptions.IP_DONTFRAGMENT arrived in JDK 19, so a JDK 17 launcher (the base classes' target) has none either.
             assertEquals(
-                !onAndroidRuntime,
+                !onAndroidRuntime && Runtime.version().feature() >= 19,
                 (caps[DatagramCapability.DontFragment] == Support.Present),
-                "IP_DONTFRAGMENT is supported at the JDK-21 floor and absent on ART",
+                "IP_DONTFRAGMENT is supported from JDK 19 and absent on ART",
             )
             // Receive-side ancillary data is unreachable through NIO — firmly absent (§7.1).
             assertFalse((caps[DatagramCapability.EcnReceive] == Support.Present))

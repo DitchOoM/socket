@@ -57,10 +57,11 @@ internal fun wrapJvmException(
         if (errno != JdkErrnoTable.NO_ERRNO) byErrno(errno, ex, context)?.let { return it }
     }
 
-    // A full descriptor table (`SocketChannel.open`, `accept`) arrives as strerror's phrase in any IOException. A Linux JVM read it by
-    // errno above; this reads the English words, which are the words of every host that has no table (Darwin, Android).
-    if (ex is java.io.IOException && errnos !is JdkErrnoTable.Built) {
-        val read = descriptorErrnoOf(ex)
+    // A full descriptor table (`SocketChannel.open`, `accept`) arrives as strerror's phrase in any IOException, on the exception or on a
+    // cause ("accept failed" wraps it). A host with a table reads the whole cause chain by errno (the message check above sees only the
+    // top exception); a host without one (Darwin, Android) reads the English words.
+    if (ex is java.io.IOException) {
+        val read = descriptorErrnoOf(ex, errnos)
         if (read is DescriptorErrno.Exhausted) {
             return descriptorsExhausted(
                 context,
