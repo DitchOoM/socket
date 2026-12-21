@@ -236,11 +236,16 @@ class Http2TransferProgressTest {
         watch(call.progress.upload, calls)
         submit(call)
         transport.advance(1_000)
+        // Queued, then sent: abc went into a DATA frame (3), def only 2 of its 3 (the window is 5); ghi and the rest are still queued.
+        assertEquals(listOf("0/5 Known(9 B) Known(4 B) moving"), calls)
+        // Nothing moves while the window is shut: no pass moved the transfer, so no call.
+        transport.advance(5_000_000_000)
         assertEquals(1, calls.size, "$calls")
-        assertEquals("0/6 Known(9 B) Known(3 B) moving", calls.single())
+        link.feed(buffer(frame(WINDOW_UPDATE, 0, 1, int32(1))))
+        assertEquals("0/6 Known(9 B) Known(3 B) moving", calls.last())
         link.feed(buffer(frame(WINDOW_UPDATE, 0, 1, int32(10))))
-        link.feed(buffer(frame(WINDOW_UPDATE, 0, 0, int32(10))))
         assertEquals("0/9 Known(9 B) Known(0 B) over(${End.WeFinished})", calls.last())
+        assertEquals(3, calls.size, "$calls")
         assertEquals(TransferCallback.Done, call.progress.upload.callback)
     }
 }
