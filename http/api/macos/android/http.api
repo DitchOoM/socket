@@ -356,3 +356,92 @@ public final class com/ditchoom/http/h2/client/InterimHeads$Companion {
 	public final fun getIgnore ()Lcom/ditchoom/http/h2/client/InterimHeads;
 }
 
+public abstract interface class com/ditchoom/http/h2/server/Http2Security {
+}
+
+public final class com/ditchoom/http/h2/server/Http2Security$Cleartext : com/ditchoom/http/h2/server/Http2Security {
+	public static final field INSTANCE Lcom/ditchoom/http/h2/server/Http2Security$Cleartext;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h2/server/Http2Security$Tls : com/ditchoom/http/h2/server/Http2Security {
+	public fun <init> (Lcom/ditchoom/tcp/TlsServerConfig;)V
+	public final fun getConfig ()Lcom/ditchoom/tcp/TlsServerConfig;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h2/server/Http2ServeKt {
+	public static final fun bindHttp2 (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/http/h2/server/Http2Security;Lcom/ditchoom/address/BindTo;Lcom/ditchoom/http/h2/server/Http2ServerOptions;Lcom/ditchoom/transport/TransportConfig;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun bindHttp2$default (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/http/h2/server/Http2Security;Lcom/ditchoom/address/BindTo;Lcom/ditchoom/http/h2/server/Http2ServerOptions;Lcom/ditchoom/transport/TransportConfig;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun serveHttp2 (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/sansio/Transport;Lcom/ditchoom/http/h2/server/Http2ServerOptions;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun serveHttp2$default (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/sansio/Transport;Lcom/ditchoom/http/h2/server/Http2ServerOptions;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public abstract interface class com/ditchoom/http/h2/server/Http2Server : com/ditchoom/http/server/HttpServer {
+	public abstract fun drain-KLykuaI (JLcom/ditchoom/transport/Shutdown$Graceful;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun drain-KLykuaI$default (Lcom/ditchoom/http/h2/server/Http2Server;JLcom/ditchoom/transport/Shutdown$Graceful;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/http/h2/server/Http2Server$DefaultImpls {
+	public static synthetic fun drain-KLykuaI$default (Lcom/ditchoom/http/h2/server/Http2Server;JLcom/ditchoom/transport/Shutdown$Graceful;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public abstract interface class com/ditchoom/http/h2/server/Http2ServerExchange : com/ditchoom/http/server/ServerExchange {
+	public abstract fun getKind ()Lcom/ditchoom/http/h2/RequestKind;
+	public abstract fun getStream-qXCd8uU ()I
+	public abstract fun reset (Lcom/ditchoom/http/h2/H2StreamCode;)Lcom/ditchoom/http/Responded;
+}
+
+public final class com/ditchoom/http/h2/server/Http2ServerOptions {
+	public static final field Companion Lcom/ditchoom/http/h2/server/Http2ServerOptions$Companion;
+	public final fun getDispatcher ()Lkotlinx/coroutines/CoroutineDispatcher;
+	public final fun getReadPolicy ()Lcom/ditchoom/io/Deadline;
+	public final fun getSettings ()Lcom/ditchoom/http/h2/H2ServerSettings;
+	public final fun getWorkers ()Lkotlinx/coroutines/CoroutineDispatcher;
+	public final fun getWritePolicy ()Lcom/ditchoom/io/Deadline;
+	public fun toString ()Ljava/lang/String;
+	public final fun withDispatcher (Lkotlinx/coroutines/CoroutineDispatcher;)Lcom/ditchoom/http/h2/server/Http2ServerOptions;
+	public final fun withReadPolicy (Lcom/ditchoom/io/Deadline;)Lcom/ditchoom/http/h2/server/Http2ServerOptions;
+	public final fun withSettings (Lcom/ditchoom/http/h2/H2ServerSettings;)Lcom/ditchoom/http/h2/server/Http2ServerOptions;
+	public final fun withWorkers (Lkotlinx/coroutines/CoroutineDispatcher;)Lcom/ditchoom/http/h2/server/Http2ServerOptions;
+	public final fun withWritePolicy (Lcom/ditchoom/io/Deadline;)Lcom/ditchoom/http/h2/server/Http2ServerOptions;
+}
+
+public final class com/ditchoom/http/h2/server/Http2ServerOptions$Companion {
+	public final fun getDefault ()Lcom/ditchoom/http/h2/server/Http2ServerOptions;
+}
+
+public abstract interface class com/ditchoom/http/server/HttpServer {
+	public abstract fun getPort-w_eRqFc ()I
+	public abstract fun stopAccepting (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/http/server/ServedConnection {
+	public fun <init> (Lcom/ditchoom/outcome/Failure;I)V
+	public final fun getCut ()I
+	public final fun getEnd ()Lcom/ditchoom/outcome/Failure;
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/server/ServerExchange {
+	public abstract fun getRequest ()Lcom/ditchoom/http/server/ServerRequest;
+	public abstract fun interim-ogkYw7w (Lcom/ditchoom/http/ResponseHead;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun respond (Lcom/ditchoom/http/ResponseHead;Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun respond (Lcom/ditchoom/http/ResponseHead;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun respond (Lcom/ditchoom/http/ResponseHead;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public abstract interface class com/ditchoom/http/server/ServerRequest {
+	public abstract fun getBody ()Lcom/ditchoom/io/ReceiveStream;
+	public abstract fun getHead ()Lcom/ditchoom/http/RequestHead;
+	public abstract fun trailers ()Lcom/ditchoom/http/Trailers;
+}
+
+public abstract interface class com/ditchoom/http/server/ServerResponseBody : com/ditchoom/io/SendStream {
+	public abstract fun closeWrite-ogkYw7w (Lcom/ditchoom/sansio/Fields;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/http/server/ServerResponseBody$DefaultImpls {
+	public static fun getMemory (Lcom/ditchoom/http/server/ServerResponseBody;)Lcom/ditchoom/buffer/BufferFactory;
+}
+
