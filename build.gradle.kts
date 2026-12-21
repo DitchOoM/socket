@@ -1468,6 +1468,18 @@ project(":quic-quiche") {
             showStandardStreams = true
         }
     }
+    // The core's allocation gates again with C2 off, as the other modules' jvmAllocationC1Test: a 0 B pass that only C2's escape
+    // analysis earns (a boxed value, a held iterator, a closure) shows here as bytes, as on a cold JVM or Android's interpreter.
+    tasks.register<Test>("jvmAllocationC1Test") {
+        description = "Runs the core allocation gates with -XX:TieredStopAtLevel=1 (no C2)"
+        group = "verification"
+        dependsOn("compileTestKotlinJvm", "prepareQuicheNativeLib", "stageQuicheNativeResources")
+        testLogging {
+            events("passed", "skipped", "failed")
+            exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+            showStandardStreams = true
+        }
+    }
     // Tests of behaviour a later step delivers, red until it lands: named Pending*Tests, never in jvmTest. They run on the
     // allocation gates' conditions, since some of them are allocation gates.
     tasks.register<Test>("pendingTest") {
@@ -1745,6 +1757,21 @@ project(":quic-quiche") {
                 allocationGatePatterns.filter { it.startsWith("com.ditchoom.quic.quiche.") }.forEach(::includeTestsMatching)
             }
         }
+        // coreAllocationTest's gates and conditions, with -XX:TieredStopAtLevel=1 in place of C2.
+        tasks.named<Test>("jvmAllocationC1Test") {
+            useJUnitPlatform()
+            testClassesDirs = jvmTestTask.testClassesDirs
+            classpath = files(Callable { jvmTestTask.classpath })
+            javaLauncher.set(jvmTestTask.javaLauncher)
+            jvmArgumentProviders.add(CommandLineArgumentProvider { jvmTestTask.jvmArgs.orEmpty() })
+            doFirst { environment(jvmTestTask.environment - "QUIC_RECVINFO_GUARD") }
+            systemProperty("kotlinx.coroutines.debug", "off")
+            jvmArgs("-XX:TieredStopAtLevel=1", "-Xbatch")
+            filter {
+                includeTestsMatching("com.ditchoom.quic.quiche.core.*AllocationTests")
+                allocationGatePatterns.filter { it.startsWith("com.ditchoom.quic.quiche.") }.forEach(::includeTestsMatching)
+            }
+        }
         tasks.named<Test>("retainedMemoryTest") {
             testClassesDirs = jvmTestTask.testClassesDirs
             classpath = files(Callable { jvmTestTask.classpath })
@@ -1820,7 +1847,7 @@ project(":quic-quiche") {
                 qlogTests.forEach(::excludeTestsMatching)
                 isFailOnNoMatchingTests = false
             }
-            finalizedBy("coreAllocationTest", "timingSensitiveTest", "jvmSimTest", "jvmDiagTest")
+            finalizedBy("coreAllocationTest", "jvmAllocationC1Test", "timingSensitiveTest", "jvmSimTest", "jvmDiagTest")
         }
     }
 }
