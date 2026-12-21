@@ -114,6 +114,8 @@ kotlin {
             implementation(kotlin("test"))
             implementation(libs.kotlinx.coroutines.test)
             implementation(project(":sans-io-testkit"))
+            // The server contract every version's server answers (HttpServerContract), run here against the HTTP/2 server.
+            implementation(project(":http-testkit"))
         }
         // The pump threads under real sockets: a blocked connection thread against the others (PumpedDeliveryTest).
         jvmTest.dependencies {
