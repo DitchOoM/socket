@@ -10,20 +10,20 @@ import org.jetbrains.lincheck.LincheckAssertionError
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
 import org.jetbrains.lincheck.datastructures.Operation
 import org.jetbrains.lincheck.datastructures.Validate
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
 
 /**
  * Streams that join in the connection's one pool while it is being emptied by the connection's end, model checked over the real
- * [PipeMemory]: [join] takes a buffer, writes its own mark, reads it back and gives the buffer back; [end] is the connection ending.
- * [Validate]: no join ever read a mark another wrote, whatever order the pool's takes, give-backs and the trim met in.
+ * [PipeMemory]: [join] takes a buffer, holds it (no other join may hold it too) and gives it back; [end] is the connection ending.
+ * [Validate]: no two joins ever held one buffer, whatever order the pool's takes, give-backs and the trim met in.
  *
  * [GivesBackTwiceModel] is the control: a join that gives its buffer back twice, so two streams can hold one buffer. It MUST fail.
  */
 abstract class PipeMemoryModel {
-    private val marks = AtomicInteger()
+    private val holding = ConcurrentHashMap.newKeySet<Int>()
     private val crossed = AtomicBoolean()
     private val memory = PipeMemory(BufferFactory.managed())
     private val staging = Staging(memory.factory)
@@ -35,11 +35,11 @@ abstract class PipeMemoryModel {
 
     @Operation
     fun join() {
-        val mark = marks.incrementAndGet().toByte()
         val buffer = staging.take(16)
-        buffer.writeByte(mark)
-        buffer.position(0)
-        if (buffer.readByte() != mark) crossed.set(true)
+        val id = System.identityHashCode(buffer)
+        // Two streams holding one buffer at once is one writing over the other's bytes.
+        if (!holding.add(id)) crossed.set(true)
+        holding.remove(id)
         giveBack(staging, buffer)
     }
 
@@ -47,7 +47,7 @@ abstract class PipeMemoryModel {
     fun end() = memory.ended()
 
     @Validate
-    fun noStreamReadAnotherStreamsBytes() = check(!crossed.get()) { "a stream read a mark that another stream wrote" }
+    fun noBufferWasHeldByTwoStreams() = check(!crossed.get()) { "two streams held one staging buffer at once" }
 }
 
 class RealPipeMemoryModel : PipeMemoryModel() {
