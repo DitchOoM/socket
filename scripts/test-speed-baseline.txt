@@ -74,8 +74,8 @@ tcp/src/commonTest/kotlin/com/ditchoom/tcp/RunTestNoTimeSkippingTests.kt|assertF
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/RunTestNoTimeSkippingTests.kt|assertTrue(tookRealTime(waited, WAIT), "the body's delay of $WAIT took $waited: its time was skipped")
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/RunTestNoTimeSkippingTests.kt|delay(WAIT)  // then assertFalse(tookRealTime(waited, WAIT), "a delay of $WAIT that took $waited was skipped, and passed")
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/RunTestNoTimeSkippingTests.kt|delay(WAIT)  // then assertTrue(tookRealTime(waited, WAIT), "the body's delay of $WAIT took $waited: its time was skipped")
-tcp/src/commonTest/kotlin/com/ditchoom/tcp/SocketTransportTests.kt|assertTrue(start.elapsedNow() >= 50.milliseconds, "woke after ${start.elapsedNow()}, asked for 50 ms")
-tcp/src/commonTest/kotlin/com/ditchoom/tcp/SocketTransportTests.kt|assertTrue(took >= 290.milliseconds, "two waits of the plan's 150 ms were slept in full, not cut short: $took")
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/SocketTransportOnOsTests.kt|assertTrue(start.elapsedNow() >= 50.milliseconds, "woke after ${start.elapsedNow()}, asked for 50 ms")
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/SocketTransportOnOsTests.kt|assertTrue(took >= 290.milliseconds, "two waits of the plan's 150 ms were slept in full, not cut short: $took")
 tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeCancelledWriteAliasingTests.kt|delay(500.milliseconds) // the write is now parked: its tail is queued inside Node  // then assertTrue(writer.isActive, "the write must still be parked on back-pressure when it is cancelled")
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/ConnectShapeAllocationTest.kt|allocation read outside AllocationWindows: private fun allThreadsAllocated(): Long = threads.getThreadAllocatedBytes(threads.allThreadIds).sumOf { maxOf(it, 0L) }
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/ServerTlsPerfTest.kt|allocation read outside AllocationWindows: return threads.getThreadAllocatedBytes(ids).filter { it >= 0 }.sum()

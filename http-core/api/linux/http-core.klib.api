@@ -137,6 +137,59 @@ final enum class com.ditchoom.http.api/ReplayAs : kotlin/Enum<com.ditchoom.http.
     final fun values(): kotlin/Array<com.ditchoom.http.api/ReplayAs> // com.ditchoom.http.api/ReplayAs.values|values#static(){}[0]
 }
 
+final enum class com.ditchoom.http/BodyFit : kotlin/Enum<com.ditchoom.http/BodyFit> { // com.ditchoom.http/BodyFit|null[0]
+    enum entry Exceeds // com.ditchoom.http/BodyFit.Exceeds|null[0]
+    enum entry Fits // com.ditchoom.http/BodyFit.Fits|null[0]
+    enum entry Short // com.ditchoom.http/BodyFit.Short|null[0]
+
+    final val entries // com.ditchoom.http/BodyFit.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.http/BodyFit> // com.ditchoom.http/BodyFit.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.http/BodyFit // com.ditchoom.http/BodyFit.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.http/BodyFit> // com.ditchoom.http/BodyFit.values|values#static(){}[0]
+}
+
+final enum class com.ditchoom.http/MessageShape : kotlin/Enum<com.ditchoom.http/MessageShape> { // com.ditchoom.http/MessageShape|null[0]
+    enum entry Request // com.ditchoom.http/MessageShape.Request|null[0]
+    enum entry Response // com.ditchoom.http/MessageShape.Response|null[0]
+    enum entry Trailers // com.ditchoom.http/MessageShape.Trailers|null[0]
+
+    final val entries // com.ditchoom.http/MessageShape.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.http/MessageShape> // com.ditchoom.http/MessageShape.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.http/MessageShape // com.ditchoom.http/MessageShape.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.http/MessageShape> // com.ditchoom.http/MessageShape.values|values#static(){}[0]
+}
+
+final enum class com.ditchoom.http/NameCase : kotlin/Enum<com.ditchoom.http/NameCase> { // com.ditchoom.http/NameCase|null[0]
+    enum entry Any // com.ditchoom.http/NameCase.Any|null[0]
+    enum entry Lower // com.ditchoom.http/NameCase.Lower|null[0]
+
+    final val entries // com.ditchoom.http/NameCase.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.http/NameCase> // com.ditchoom.http/NameCase.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.http/NameCase // com.ditchoom.http/NameCase.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.http/NameCase> // com.ditchoom.http/NameCase.values|values#static(){}[0]
+}
+
+final enum class com.ditchoom.http/Pseudo : kotlin/Enum<com.ditchoom.http/Pseudo> { // com.ditchoom.http/Pseudo|null[0]
+    enum entry Authority // com.ditchoom.http/Pseudo.Authority|null[0]
+    enum entry Method // com.ditchoom.http/Pseudo.Method|null[0]
+    enum entry Path // com.ditchoom.http/Pseudo.Path|null[0]
+    enum entry Protocol // com.ditchoom.http/Pseudo.Protocol|null[0]
+    enum entry Scheme // com.ditchoom.http/Pseudo.Scheme|null[0]
+    enum entry Status // com.ditchoom.http/Pseudo.Status|null[0]
+    enum entry Unknown // com.ditchoom.http/Pseudo.Unknown|null[0]
+
+    final val entries // com.ditchoom.http/Pseudo.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.http/Pseudo> // com.ditchoom.http/Pseudo.entries.<get-entries>|<get-entries>#static(){}[0]
+    final val text // com.ditchoom.http/Pseudo.text|{}text[0]
+        final fun <get-text>(): kotlin/String // com.ditchoom.http/Pseudo.text.<get-text>|<get-text>(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.http/Pseudo // com.ditchoom.http/Pseudo.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.http/Pseudo> // com.ditchoom.http/Pseudo.values|values#static(){}[0]
+}
+
 final enum class com.ditchoom.http/StatusClass : kotlin/Enum<com.ditchoom.http/StatusClass> { // com.ditchoom.http/StatusClass|null[0]
     enum entry ClientError // com.ditchoom.http/StatusClass.ClientError|null[0]
     enum entry Informational // com.ditchoom.http/StatusClass.Informational|null[0]
@@ -246,6 +299,50 @@ abstract interface com.ditchoom.http/RequestEvents { // com.ditchoom.http/Reques
     abstract fun piece(com.ditchoom.buffer.pool/ByteSegments) // com.ditchoom.http/RequestEvents.piece|piece(com.ditchoom.buffer.pool.ByteSegments){}[0]
 }
 
+sealed interface com.ditchoom.http/FieldVerdict { // com.ditchoom.http/FieldVerdict|null[0]
+    sealed interface Refused : com.ditchoom.http/FieldVerdict // com.ditchoom.http/FieldVerdict.Refused|null[0]
+
+    final class EdgeSpace : com.ditchoom.http/FieldVerdict.Refused { // com.ditchoom.http/FieldVerdict.EdgeSpace|null[0]
+        constructor <init>(kotlin/Int) // com.ditchoom.http/FieldVerdict.EdgeSpace.<init>|<init>(kotlin.Int){}[0]
+
+        final val at // com.ditchoom.http/FieldVerdict.EdgeSpace.at|{}at[0]
+            final fun <get-at>(): kotlin/Int // com.ditchoom.http/FieldVerdict.EdgeSpace.at.<get-at>|<get-at>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.http/FieldVerdict.EdgeSpace.toString|toString(){}[0]
+    }
+
+    final class ForbiddenOctet : com.ditchoom.http/FieldVerdict.Refused { // com.ditchoom.http/FieldVerdict.ForbiddenOctet|null[0]
+        constructor <init>(kotlin/Int) // com.ditchoom.http/FieldVerdict.ForbiddenOctet.<init>|<init>(kotlin.Int){}[0]
+
+        final val at // com.ditchoom.http/FieldVerdict.ForbiddenOctet.at|{}at[0]
+            final fun <get-at>(): kotlin/Int // com.ditchoom.http/FieldVerdict.ForbiddenOctet.at.<get-at>|<get-at>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.http/FieldVerdict.ForbiddenOctet.toString|toString(){}[0]
+    }
+
+    final class NotAToken : com.ditchoom.http/FieldVerdict.Refused { // com.ditchoom.http/FieldVerdict.NotAToken|null[0]
+        constructor <init>(kotlin/Int) // com.ditchoom.http/FieldVerdict.NotAToken.<init>|<init>(kotlin.Int){}[0]
+
+        final val at // com.ditchoom.http/FieldVerdict.NotAToken.at|{}at[0]
+            final fun <get-at>(): kotlin/Int // com.ditchoom.http/FieldVerdict.NotAToken.at.<get-at>|<get-at>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.http/FieldVerdict.NotAToken.toString|toString(){}[0]
+    }
+
+    final class NotLowerCase : com.ditchoom.http/FieldVerdict.Refused { // com.ditchoom.http/FieldVerdict.NotLowerCase|null[0]
+        constructor <init>(kotlin/Int) // com.ditchoom.http/FieldVerdict.NotLowerCase.<init>|<init>(kotlin.Int){}[0]
+
+        final val at // com.ditchoom.http/FieldVerdict.NotLowerCase.at|{}at[0]
+            final fun <get-at>(): kotlin/Int // com.ditchoom.http/FieldVerdict.NotLowerCase.at.<get-at>|<get-at>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.http/FieldVerdict.NotLowerCase.toString|toString(){}[0]
+    }
+
+    final object Accepted : com.ditchoom.http/FieldVerdict // com.ditchoom.http/FieldVerdict.Accepted|null[0]
+
+    final object ConnectionSpecific : com.ditchoom.http/FieldVerdict.Refused // com.ditchoom.http/FieldVerdict.ConnectionSpecific|null[0]
+}
+
 sealed interface com.ditchoom.http/HttpRejected : com.ditchoom.outcome/Rejected // com.ditchoom.http/HttpRejected|null[0]
 
 sealed interface com.ditchoom.http/HttpUnavailable : com.ditchoom.outcome/Unavailable // com.ditchoom.http/HttpUnavailable|null[0]
@@ -332,6 +429,60 @@ sealed interface com.ditchoom.http/OriginParse { // com.ditchoom.http/OriginPars
         final fun hashCode(): kotlin/Int // com.ditchoom.http/OriginParse.Parsed.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.http/OriginParse.Parsed.toString|toString(){}[0]
     }
+}
+
+sealed interface com.ditchoom.http/PseudoVerdict { // com.ditchoom.http/PseudoVerdict|null[0]
+    sealed interface Refused : com.ditchoom.http/PseudoVerdict { // com.ditchoom.http/PseudoVerdict.Refused|null[0]
+        abstract val pseudo // com.ditchoom.http/PseudoVerdict.Refused.pseudo|{}pseudo[0]
+            abstract fun <get-pseudo>(): com.ditchoom.http/Pseudo // com.ditchoom.http/PseudoVerdict.Refused.pseudo.<get-pseudo>|<get-pseudo>(){}[0]
+    }
+
+    final class AfterRegularField : com.ditchoom.http/PseudoVerdict.Refused { // com.ditchoom.http/PseudoVerdict.AfterRegularField|null[0]
+        constructor <init>(com.ditchoom.http/Pseudo) // com.ditchoom.http/PseudoVerdict.AfterRegularField.<init>|<init>(com.ditchoom.http.Pseudo){}[0]
+
+        final val pseudo // com.ditchoom.http/PseudoVerdict.AfterRegularField.pseudo|{}pseudo[0]
+            final fun <get-pseudo>(): com.ditchoom.http/Pseudo // com.ditchoom.http/PseudoVerdict.AfterRegularField.pseudo.<get-pseudo>|<get-pseudo>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.http/PseudoVerdict.AfterRegularField.toString|toString(){}[0]
+    }
+
+    final class Duplicate : com.ditchoom.http/PseudoVerdict.Refused { // com.ditchoom.http/PseudoVerdict.Duplicate|null[0]
+        constructor <init>(com.ditchoom.http/Pseudo) // com.ditchoom.http/PseudoVerdict.Duplicate.<init>|<init>(com.ditchoom.http.Pseudo){}[0]
+
+        final val pseudo // com.ditchoom.http/PseudoVerdict.Duplicate.pseudo|{}pseudo[0]
+            final fun <get-pseudo>(): com.ditchoom.http/Pseudo // com.ditchoom.http/PseudoVerdict.Duplicate.pseudo.<get-pseudo>|<get-pseudo>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.http/PseudoVerdict.Duplicate.toString|toString(){}[0]
+    }
+
+    final class Empty : com.ditchoom.http/PseudoVerdict.Refused { // com.ditchoom.http/PseudoVerdict.Empty|null[0]
+        constructor <init>(com.ditchoom.http/Pseudo) // com.ditchoom.http/PseudoVerdict.Empty.<init>|<init>(com.ditchoom.http.Pseudo){}[0]
+
+        final val pseudo // com.ditchoom.http/PseudoVerdict.Empty.pseudo|{}pseudo[0]
+            final fun <get-pseudo>(): com.ditchoom.http/Pseudo // com.ditchoom.http/PseudoVerdict.Empty.pseudo.<get-pseudo>|<get-pseudo>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.http/PseudoVerdict.Empty.toString|toString(){}[0]
+    }
+
+    final class Missing : com.ditchoom.http/PseudoVerdict.Refused { // com.ditchoom.http/PseudoVerdict.Missing|null[0]
+        constructor <init>(com.ditchoom.http/Pseudo) // com.ditchoom.http/PseudoVerdict.Missing.<init>|<init>(com.ditchoom.http.Pseudo){}[0]
+
+        final val pseudo // com.ditchoom.http/PseudoVerdict.Missing.pseudo|{}pseudo[0]
+            final fun <get-pseudo>(): com.ditchoom.http/Pseudo // com.ditchoom.http/PseudoVerdict.Missing.pseudo.<get-pseudo>|<get-pseudo>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.http/PseudoVerdict.Missing.toString|toString(){}[0]
+    }
+
+    final class Unexpected : com.ditchoom.http/PseudoVerdict.Refused { // com.ditchoom.http/PseudoVerdict.Unexpected|null[0]
+        constructor <init>(com.ditchoom.http/Pseudo) // com.ditchoom.http/PseudoVerdict.Unexpected.<init>|<init>(com.ditchoom.http.Pseudo){}[0]
+
+        final val pseudo // com.ditchoom.http/PseudoVerdict.Unexpected.pseudo|{}pseudo[0]
+            final fun <get-pseudo>(): com.ditchoom.http/Pseudo // com.ditchoom.http/PseudoVerdict.Unexpected.pseudo.<get-pseudo>|<get-pseudo>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.http/PseudoVerdict.Unexpected.toString|toString(){}[0]
+    }
+
+    final object Accepted : com.ditchoom.http/PseudoVerdict // com.ditchoom.http/PseudoVerdict.Accepted|null[0]
 }
 
 sealed interface com.ditchoom.http/RequestUnfinished { // com.ditchoom.http/RequestUnfinished|null[0]
@@ -817,6 +968,31 @@ final value class com.ditchoom.http/Authority { // com.ditchoom.http/Authority|n
     final fun toString(): kotlin/String // com.ditchoom.http/Authority.toString|toString(){}[0]
 }
 
+final value class com.ditchoom.http/BodyBound { // com.ditchoom.http/BodyBound|null[0]
+    final val count // com.ditchoom.http/BodyBound.count|{}count[0]
+        final fun <get-count>(): kotlin/Long // com.ditchoom.http/BodyBound.count.<get-count>|<get-count>(){}[0]
+    final val isExact // com.ditchoom.http/BodyBound.isExact|{}isExact[0]
+        final fun <get-isExact>(): kotlin/Boolean // com.ditchoom.http/BodyBound.isExact.<get-isExact>|<get-isExact>(){}[0]
+    final val isInvalid // com.ditchoom.http/BodyBound.isInvalid|{}isInvalid[0]
+        final fun <get-isInvalid>(): kotlin/Boolean // com.ditchoom.http/BodyBound.isInvalid.<get-isInvalid>|<get-isInvalid>(){}[0]
+
+    final fun declare(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): com.ditchoom.http/BodyBound // com.ditchoom.http/BodyBound.declare|declare(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http/BodyBound.equals|equals(kotlin.Any?){}[0]
+    final fun fitAfter(kotlin/Long): com.ditchoom.http/BodyFit // com.ditchoom.http/BodyBound.fitAfter|fitAfter(kotlin.Long){}[0]
+    final fun fitAtEnd(kotlin/Long): com.ditchoom.http/BodyFit // com.ditchoom.http/BodyBound.fitAtEnd|fitAtEnd(kotlin.Long){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.http/BodyBound.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.http/BodyBound.toString|toString(){}[0]
+
+    final object Companion { // com.ditchoom.http/BodyBound.Companion|null[0]
+        final val Invalid // com.ditchoom.http/BodyBound.Companion.Invalid|{}Invalid[0]
+            final fun <get-Invalid>(): com.ditchoom.http/BodyBound // com.ditchoom.http/BodyBound.Companion.Invalid.<get-Invalid>|<get-Invalid>(){}[0]
+        final val None // com.ditchoom.http/BodyBound.Companion.None|{}None[0]
+            final fun <get-None>(): com.ditchoom.http/BodyBound // com.ditchoom.http/BodyBound.Companion.None.<get-None>|<get-None>(){}[0]
+
+        final fun exactly(kotlin/Long): com.ditchoom.http/BodyBound // com.ditchoom.http/BodyBound.Companion.exactly|exactly(kotlin.Long){}[0]
+    }
+}
+
 final value class com.ditchoom.http/ContentCoding { // com.ditchoom.http/ContentCoding|null[0]
     final val token // com.ditchoom.http/ContentCoding.token|{}token[0]
         final fun <get-token>(): kotlin/String // com.ditchoom.http/ContentCoding.token.<get-token>|<get-token>(){}[0]
@@ -944,6 +1120,19 @@ final value class com.ditchoom.http/ProtocolName { // com.ditchoom.http/Protocol
     final object Companion { // com.ditchoom.http/ProtocolName.Companion|null[0]
         final val WebSocket // com.ditchoom.http/ProtocolName.Companion.WebSocket|{}WebSocket[0]
             final fun <get-WebSocket>(): com.ditchoom.http/ProtocolName // com.ditchoom.http/ProtocolName.Companion.WebSocket.<get-WebSocket>|<get-WebSocket>(){}[0]
+    }
+}
+
+final value class com.ditchoom.http/PseudoSeen { // com.ditchoom.http/PseudoSeen|null[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http/PseudoSeen.equals|equals(kotlin.Any?){}[0]
+    final fun has(com.ditchoom.http/Pseudo): kotlin/Boolean // com.ditchoom.http/PseudoSeen.has|has(com.ditchoom.http.Pseudo){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.http/PseudoSeen.hashCode|hashCode(){}[0]
+    final fun plus(com.ditchoom.http/Pseudo): com.ditchoom.http/PseudoSeen // com.ditchoom.http/PseudoSeen.plus|plus(com.ditchoom.http.Pseudo){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.http/PseudoSeen.toString|toString(){}[0]
+
+    final object Companion { // com.ditchoom.http/PseudoSeen.Companion|null[0]
+        final val None // com.ditchoom.http/PseudoSeen.Companion.None|{}None[0]
+            final fun <get-None>(): com.ditchoom.http/PseudoSeen // com.ditchoom.http/PseudoSeen.Companion.None.<get-None>|<get-None>(){}[0]
     }
 }
 
@@ -1309,6 +1498,18 @@ final object com.ditchoom.http/FieldNames { // com.ditchoom.http/FieldNames|null
     final fun of(kotlin/String): com.ditchoom.sansio/FieldName // com.ditchoom.http/FieldNames.of|of(kotlin.String){}[0]
 }
 
+final object com.ditchoom.http/FieldRules { // com.ditchoom.http/FieldRules|null[0]
+    final fun checkConnectionSpecific(com.ditchoom.sansio/Fields, kotlin/Int): com.ditchoom.http/FieldVerdict // com.ditchoom.http/FieldRules.checkConnectionSpecific|checkConnectionSpecific(com.ditchoom.sansio.Fields;kotlin.Int){}[0]
+    final fun checkConnectionSpecific(kotlin/Int, com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): com.ditchoom.http/FieldVerdict // com.ditchoom.http/FieldRules.checkConnectionSpecific|checkConnectionSpecific(kotlin.Int;com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
+    final fun checkDecodedValue(kotlin/CharSequence): com.ditchoom.http/FieldVerdict // com.ditchoom.http/FieldRules.checkDecodedValue|checkDecodedValue(kotlin.CharSequence){}[0]
+    final fun checkName(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int, com.ditchoom.http/NameCase): com.ditchoom.http/FieldVerdict // com.ditchoom.http/FieldRules.checkName|checkName(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int;com.ditchoom.http.NameCase){}[0]
+    final fun checkName(kotlin/CharSequence, com.ditchoom.http/NameCase, kotlin/Int = ...): com.ditchoom.http/FieldVerdict // com.ditchoom.http/FieldRules.checkName|checkName(kotlin.CharSequence;com.ditchoom.http.NameCase;kotlin.Int){}[0]
+    final fun checkValue(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): com.ditchoom.http/FieldVerdict // com.ditchoom.http/FieldRules.checkValue|checkValue(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
+    final fun checkValue(kotlin/CharSequence): com.ditchoom.http/FieldVerdict // com.ditchoom.http/FieldRules.checkValue|checkValue(kotlin.CharSequence){}[0]
+    final fun isConnectionSpecificName(com.ditchoom.sansio/FieldName): kotlin/Boolean // com.ditchoom.http/FieldRules.isConnectionSpecificName|isConnectionSpecificName(com.ditchoom.sansio.FieldName){}[0]
+    final fun isConnectionSpecificName(kotlin/Int): kotlin/Boolean // com.ditchoom.http/FieldRules.isConnectionSpecificName|isConnectionSpecificName(kotlin.Int){}[0]
+}
+
 final object com.ditchoom.http/HttpCalls { // com.ditchoom.http/HttpCalls|null[0]
     final fun describe(com.ditchoom.sansio/CallBuilder, kotlin/String, com.ditchoom.http/RequestHead, kotlin/Boolean = ...) // com.ditchoom.http/HttpCalls.describe|describe(com.ditchoom.sansio.CallBuilder;kotlin.String;com.ditchoom.http.RequestHead;kotlin.Boolean){}[0]
     final fun read(com.ditchoom.sansio/CallParts, com.ditchoom.buffer/BufferFactory): com.ditchoom.http/RecordedRequest // com.ditchoom.http/HttpCalls.read|read(com.ditchoom.sansio.CallParts;com.ditchoom.buffer.BufferFactory){}[0]
@@ -1363,6 +1564,19 @@ final object com.ditchoom.http/PrefixedInteger { // com.ditchoom.http/PrefixedIn
     final fun write(kotlin/Int, kotlin/Int, kotlin/Int, com.ditchoom.buffer/WriteBuffer) // com.ditchoom.http/PrefixedInteger.write|write(kotlin.Int;kotlin.Int;kotlin.Int;com.ditchoom.buffer.WriteBuffer){}[0]
 }
 
+final object com.ditchoom.http/PseudoRules { // com.ditchoom.http/PseudoRules|null[0]
+    final fun admit(com.ditchoom.http/MessageShape, com.ditchoom.http/Pseudo, com.ditchoom.http/PseudoSeen, kotlin/Boolean): com.ditchoom.http/PseudoVerdict // com.ditchoom.http/PseudoRules.admit|admit(com.ditchoom.http.MessageShape;com.ditchoom.http.Pseudo;com.ditchoom.http.PseudoSeen;kotlin.Boolean){}[0]
+    final fun allows(com.ditchoom.http/MessageShape, com.ditchoom.http/Pseudo): kotlin/Boolean // com.ditchoom.http/PseudoRules.allows|allows(com.ditchoom.http.MessageShape;com.ditchoom.http.Pseudo){}[0]
+    final fun checkPath(kotlin/Boolean, kotlin/Boolean): com.ditchoom.http/PseudoVerdict // com.ditchoom.http/PseudoRules.checkPath|checkPath(kotlin.Boolean;kotlin.Boolean){}[0]
+    final fun checkRequestSet(com.ditchoom.http/PseudoSeen, kotlin/Boolean): com.ditchoom.http/PseudoVerdict // com.ditchoom.http/PseudoRules.checkRequestSet|checkRequestSet(com.ditchoom.http.PseudoSeen;kotlin.Boolean){}[0]
+    final fun isWebScheme(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): kotlin/Boolean // com.ditchoom.http/PseudoRules.isWebScheme|isWebScheme(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
+    final fun isWebScheme(kotlin/CharSequence): kotlin/Boolean // com.ditchoom.http/PseudoRules.isWebScheme|isWebScheme(kotlin.CharSequence){}[0]
+    final fun pseudoOf(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): com.ditchoom.http/Pseudo // com.ditchoom.http/PseudoRules.pseudoOf|pseudoOf(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
+    final fun pseudoOf(kotlin/CharSequence): com.ditchoom.http/Pseudo // com.ditchoom.http/PseudoRules.pseudoOf|pseudoOf(kotlin.CharSequence){}[0]
+    final fun statusCode(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): kotlin/Int // com.ditchoom.http/PseudoRules.statusCode|statusCode(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
+    final fun statusCode(kotlin/CharSequence): kotlin/Int // com.ditchoom.http/PseudoRules.statusCode|statusCode(kotlin.CharSequence){}[0]
+}
+
 final object com.ditchoom.http/Syntax { // com.ditchoom.http/Syntax|null[0]
     final const val HTAB // com.ditchoom.http/Syntax.HTAB|{}HTAB[0]
         final fun <get-HTAB>(): kotlin/Int // com.ditchoom.http/Syntax.HTAB.<get-HTAB>|<get-HTAB>(){}[0]
@@ -1382,11 +1596,13 @@ final const val com.ditchoom.http/PORT_OPTIONAL // com.ditchoom.http/PORT_OPTION
 final const val com.ditchoom.http/PORT_REQUIRED // com.ditchoom.http/PORT_REQUIRED|{}PORT_REQUIRED[0]
     final fun <get-PORT_REQUIRED>(): kotlin/Int // com.ditchoom.http/PORT_REQUIRED.<get-PORT_REQUIRED>|<get-PORT_REQUIRED>(){}[0]
 
+final fun (com.ditchoom.http/FieldVerdict).com.ditchoom.http/requireSyntax() // com.ditchoom.http/requireSyntax|requireSyntax@com.ditchoom.http.FieldVerdict(){}[0]
 final fun (com.ditchoom.http/HttpWatch).com.ditchoom.http/wants(com.ditchoom.sansio/Layer<*>, com.ditchoom.sansio/Level): kotlin/Boolean // com.ditchoom.http/wants|wants@com.ditchoom.http.HttpWatch(com.ditchoom.sansio.Layer<*>;com.ditchoom.sansio.Level){}[0]
 final fun (com.ditchoom.sansio/Disclosure).com.ditchoom.http/targetOf(com.ditchoom.http/RequestHead): com.ditchoom.sansio/Target // com.ditchoom.http/targetOf|targetOf@com.ditchoom.sansio.Disclosure(com.ditchoom.http.RequestHead){}[0]
 final fun (com.ditchoom.sansio/Fields).com.ditchoom.http/count(com.ditchoom.sansio/FieldName): kotlin/Int // com.ditchoom.http/count|count@com.ditchoom.sansio.Fields(com.ditchoom.sansio.FieldName){}[0]
 final fun (com.ditchoom.sansio/Fields).com.ditchoom.http/nameIs(kotlin/Int, com.ditchoom.sansio/FieldName): kotlin/Boolean // com.ditchoom.http/nameIs|nameIs@com.ditchoom.sansio.Fields(kotlin.Int;com.ditchoom.sansio.FieldName){}[0]
 final fun (com.ditchoom.sansio/Fields).com.ditchoom.http/valueText(kotlin/Int): kotlin/String // com.ditchoom.http/valueText|valueText@com.ditchoom.sansio.Fields(kotlin.Int){}[0]
+final fun com.ditchoom.http/checkField(com.ditchoom.sansio/FieldName, com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int) // com.ditchoom.http/checkField|checkField(com.ditchoom.sansio.FieldName;com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
 final fun com.ditchoom.http/checkField(com.ditchoom.sansio/FieldName, kotlin/CharSequence) // com.ditchoom.http/checkField|checkField(com.ditchoom.sansio.FieldName;kotlin.CharSequence){}[0]
 final fun com.ditchoom.http/isAlpha(kotlin/Int): kotlin/Boolean // com.ditchoom.http/isAlpha|isAlpha(kotlin.Int){}[0]
 final fun com.ditchoom.http/isHex(kotlin/Int): kotlin/Boolean // com.ditchoom.http/isHex|isHex(kotlin.Int){}[0]

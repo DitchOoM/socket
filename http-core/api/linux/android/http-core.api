@@ -19,6 +19,40 @@ public final class com/ditchoom/http/Authority {
 	public final synthetic fun unbox-impl ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/http/BodyBound {
+	public static final field Companion Lcom/ditchoom/http/BodyBound$Companion;
+	public static final synthetic fun box-impl (J)Lcom/ditchoom/http/BodyBound;
+	public static final fun declare-eNB_Yck (JLcom/ditchoom/buffer/ReadBuffer;II)J
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (JLjava/lang/Object;)Z
+	public static final fun equals-impl0 (JJ)Z
+	public static final fun fitAfter-impl (JJ)Lcom/ditchoom/http/BodyFit;
+	public static final fun fitAtEnd-impl (JJ)Lcom/ditchoom/http/BodyFit;
+	public static final fun getCount-impl (J)J
+	public fun hashCode ()I
+	public static fun hashCode-impl (J)I
+	public static final fun isExact-impl (J)Z
+	public static final fun isInvalid-impl (J)Z
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (J)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()J
+}
+
+public final class com/ditchoom/http/BodyBound$Companion {
+	public final fun exactly-BDeYdhg (J)J
+	public final fun getInvalid-k4zGCL8 ()J
+	public final fun getNone-k4zGCL8 ()J
+}
+
+public final class com/ditchoom/http/BodyFit : java/lang/Enum {
+	public static final field Exceeds Lcom/ditchoom/http/BodyFit;
+	public static final field Fits Lcom/ditchoom/http/BodyFit;
+	public static final field Short Lcom/ditchoom/http/BodyFit;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/http/BodyFit;
+	public static fun values ()[Lcom/ditchoom/http/BodyFit;
+}
+
 public abstract interface class com/ditchoom/http/CodingStep {
 	public abstract fun step-vFX7xzg (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/WriteBuffer;I)I
 }
@@ -117,6 +151,7 @@ public final class com/ditchoom/http/FieldList : com/ditchoom/sansio/Fields, com
 
 public final class com/ditchoom/http/FieldListKt {
 	public static final fun checkField-kN7b4hw (Ljava/lang/String;Ljava/lang/CharSequence;)V
+	public static final fun checkField-og0tuyk (Ljava/lang/String;Lcom/ditchoom/buffer/ReadBuffer;II)V
 }
 
 public final class com/ditchoom/http/FieldLookupKt {
@@ -216,6 +251,62 @@ public final class com/ditchoom/http/FieldNotAllowed : com/ditchoom/http/HttpRej
 	public synthetic fun <init> (Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getName-Ns46VEw ()Ljava/lang/String;
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/FieldRules {
+	public static final field INSTANCE Lcom/ditchoom/http/FieldRules;
+	public final fun checkConnectionSpecific (ILcom/ditchoom/buffer/ReadBuffer;II)Lcom/ditchoom/http/FieldVerdict;
+	public final fun checkConnectionSpecific (Lcom/ditchoom/sansio/Fields;I)Lcom/ditchoom/http/FieldVerdict;
+	public final fun checkDecodedValue (Ljava/lang/CharSequence;)Lcom/ditchoom/http/FieldVerdict;
+	public final fun checkName (Lcom/ditchoom/buffer/ReadBuffer;IILcom/ditchoom/http/NameCase;)Lcom/ditchoom/http/FieldVerdict;
+	public final fun checkName (Ljava/lang/CharSequence;Lcom/ditchoom/http/NameCase;I)Lcom/ditchoom/http/FieldVerdict;
+	public static synthetic fun checkName$default (Lcom/ditchoom/http/FieldRules;Ljava/lang/CharSequence;Lcom/ditchoom/http/NameCase;IILjava/lang/Object;)Lcom/ditchoom/http/FieldVerdict;
+	public final fun checkValue (Lcom/ditchoom/buffer/ReadBuffer;II)Lcom/ditchoom/http/FieldVerdict;
+	public final fun checkValue (Ljava/lang/CharSequence;)Lcom/ditchoom/http/FieldVerdict;
+	public final fun isConnectionSpecificName (I)Z
+	public final fun isConnectionSpecificName-fJ7ppB8 (Ljava/lang/String;)Z
+}
+
+public final class com/ditchoom/http/FieldRulesKt {
+	public static final fun requireSyntax (Lcom/ditchoom/http/FieldVerdict;)V
+}
+
+public abstract interface class com/ditchoom/http/FieldVerdict {
+}
+
+public final class com/ditchoom/http/FieldVerdict$Accepted : com/ditchoom/http/FieldVerdict {
+	public static final field INSTANCE Lcom/ditchoom/http/FieldVerdict$Accepted;
+}
+
+public final class com/ditchoom/http/FieldVerdict$ConnectionSpecific : com/ditchoom/http/FieldVerdict$Refused {
+	public static final field INSTANCE Lcom/ditchoom/http/FieldVerdict$ConnectionSpecific;
+}
+
+public final class com/ditchoom/http/FieldVerdict$EdgeSpace : com/ditchoom/http/FieldVerdict$Refused {
+	public fun <init> (I)V
+	public final fun getAt ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/FieldVerdict$ForbiddenOctet : com/ditchoom/http/FieldVerdict$Refused {
+	public fun <init> (I)V
+	public final fun getAt ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/FieldVerdict$NotAToken : com/ditchoom/http/FieldVerdict$Refused {
+	public fun <init> (I)V
+	public final fun getAt ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/FieldVerdict$NotLowerCase : com/ditchoom/http/FieldVerdict$Refused {
+	public fun <init> (I)V
+	public final fun getAt ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/FieldVerdict$Refused : com/ditchoom/http/FieldVerdict {
 }
 
 public final class com/ditchoom/http/HeadLimits {
@@ -397,6 +488,15 @@ public final class com/ditchoom/http/ListsKt {
 	public static final fun unquote (Lcom/ditchoom/buffer/ReadBuffer;II)Ljava/lang/String;
 }
 
+public final class com/ditchoom/http/MessageShape : java/lang/Enum {
+	public static final field Request Lcom/ditchoom/http/MessageShape;
+	public static final field Response Lcom/ditchoom/http/MessageShape;
+	public static final field Trailers Lcom/ditchoom/http/MessageShape;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/http/MessageShape;
+	public static fun values ()[Lcom/ditchoom/http/MessageShape;
+}
+
 public final class com/ditchoom/http/Method {
 	public static final field Companion Lcom/ditchoom/http/Method$Companion;
 	public static final synthetic fun box-impl (Ljava/lang/String;)Lcom/ditchoom/http/Method;
@@ -425,6 +525,14 @@ public final class com/ditchoom/http/Method$Companion {
 	public final fun getPut-7RUwbHY ()Ljava/lang/String;
 	public final fun getRegistered ()[Lcom/ditchoom/http/Method;
 	public final fun getTrace-7RUwbHY ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/NameCase : java/lang/Enum {
+	public static final field Any Lcom/ditchoom/http/NameCase;
+	public static final field Lower Lcom/ditchoom/http/NameCase;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/http/NameCase;
+	public static fun values ()[Lcom/ditchoom/http/NameCase;
 }
 
 public abstract interface class com/ditchoom/http/NamedFields : com/ditchoom/sansio/Fields {
@@ -563,6 +671,94 @@ public final class com/ditchoom/http/ProtocolName {
 
 public final class com/ditchoom/http/ProtocolName$Companion {
 	public final fun getWebSocket-Q60I6aE ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/Pseudo : java/lang/Enum {
+	public static final field Authority Lcom/ditchoom/http/Pseudo;
+	public static final field Method Lcom/ditchoom/http/Pseudo;
+	public static final field Path Lcom/ditchoom/http/Pseudo;
+	public static final field Protocol Lcom/ditchoom/http/Pseudo;
+	public static final field Scheme Lcom/ditchoom/http/Pseudo;
+	public static final field Status Lcom/ditchoom/http/Pseudo;
+	public static final field Unknown Lcom/ditchoom/http/Pseudo;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun getText ()Ljava/lang/String;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/http/Pseudo;
+	public static fun values ()[Lcom/ditchoom/http/Pseudo;
+}
+
+public final class com/ditchoom/http/PseudoRules {
+	public static final field INSTANCE Lcom/ditchoom/http/PseudoRules;
+	public final fun admit-G2nXd3c (Lcom/ditchoom/http/MessageShape;Lcom/ditchoom/http/Pseudo;IZ)Lcom/ditchoom/http/PseudoVerdict;
+	public final fun allows (Lcom/ditchoom/http/MessageShape;Lcom/ditchoom/http/Pseudo;)Z
+	public final fun checkPath (ZZ)Lcom/ditchoom/http/PseudoVerdict;
+	public final fun checkRequestSet-PmKIoK0 (IZ)Lcom/ditchoom/http/PseudoVerdict;
+	public final fun isWebScheme (Lcom/ditchoom/buffer/ReadBuffer;II)Z
+	public final fun isWebScheme (Ljava/lang/CharSequence;)Z
+	public final fun pseudoOf (Lcom/ditchoom/buffer/ReadBuffer;II)Lcom/ditchoom/http/Pseudo;
+	public final fun pseudoOf (Ljava/lang/CharSequence;)Lcom/ditchoom/http/Pseudo;
+	public final fun statusCode (Lcom/ditchoom/buffer/ReadBuffer;II)I
+	public final fun statusCode (Ljava/lang/CharSequence;)I
+}
+
+public final class com/ditchoom/http/PseudoSeen {
+	public static final field Companion Lcom/ditchoom/http/PseudoSeen$Companion;
+	public static final synthetic fun box-impl (I)Lcom/ditchoom/http/PseudoSeen;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (ILjava/lang/Object;)Z
+	public static final fun equals-impl0 (II)Z
+	public static final fun has-impl (ILcom/ditchoom/http/Pseudo;)Z
+	public fun hashCode ()I
+	public static fun hashCode-impl (I)I
+	public static final fun plus-ujH8_9U (ILcom/ditchoom/http/Pseudo;)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (I)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()I
+}
+
+public final class com/ditchoom/http/PseudoSeen$Companion {
+	public final fun getNone-VWDeO_E ()I
+}
+
+public abstract interface class com/ditchoom/http/PseudoVerdict {
+}
+
+public final class com/ditchoom/http/PseudoVerdict$Accepted : com/ditchoom/http/PseudoVerdict {
+	public static final field INSTANCE Lcom/ditchoom/http/PseudoVerdict$Accepted;
+}
+
+public final class com/ditchoom/http/PseudoVerdict$AfterRegularField : com/ditchoom/http/PseudoVerdict$Refused {
+	public fun <init> (Lcom/ditchoom/http/Pseudo;)V
+	public fun getPseudo ()Lcom/ditchoom/http/Pseudo;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/PseudoVerdict$Duplicate : com/ditchoom/http/PseudoVerdict$Refused {
+	public fun <init> (Lcom/ditchoom/http/Pseudo;)V
+	public fun getPseudo ()Lcom/ditchoom/http/Pseudo;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/PseudoVerdict$Empty : com/ditchoom/http/PseudoVerdict$Refused {
+	public fun <init> (Lcom/ditchoom/http/Pseudo;)V
+	public fun getPseudo ()Lcom/ditchoom/http/Pseudo;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/PseudoVerdict$Missing : com/ditchoom/http/PseudoVerdict$Refused {
+	public fun <init> (Lcom/ditchoom/http/Pseudo;)V
+	public fun getPseudo ()Lcom/ditchoom/http/Pseudo;
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/PseudoVerdict$Refused : com/ditchoom/http/PseudoVerdict {
+	public abstract fun getPseudo ()Lcom/ditchoom/http/Pseudo;
+}
+
+public final class com/ditchoom/http/PseudoVerdict$Unexpected : com/ditchoom/http/PseudoVerdict$Refused {
+	public fun <init> (Lcom/ditchoom/http/Pseudo;)V
+	public fun getPseudo ()Lcom/ditchoom/http/Pseudo;
+	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface class com/ditchoom/http/ReceivedHead {

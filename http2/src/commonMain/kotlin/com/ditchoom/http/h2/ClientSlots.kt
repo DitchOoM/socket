@@ -4,6 +4,7 @@ package com.ditchoom.http.h2
 
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.http.BodyBound
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.Method
@@ -65,7 +66,7 @@ internal class Slot {
     var receiveWindow = 0L
     var consumed = 0L
     var flow = Flow()
-    var declared = -1L
+    var declared = BodyBound.None
     var offered = 0L
 
     // The handle of the content piece the windows hold back (owned: closed once sent, or when the stream goes), and how
@@ -74,7 +75,7 @@ internal class Slot {
     var pendingSent = 0
     var hasPending = Owed.No
     var noContent = Owed.No
-    var expected = -1L
+    var expected = BodyBound.None
     var received = 0L
 
     // When it began to wait for a send window (a time of the connection's clock), and which one; [NOT_STALLED] when it does not.

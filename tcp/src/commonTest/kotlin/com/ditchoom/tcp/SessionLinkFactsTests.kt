@@ -43,6 +43,8 @@ import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
+import com.ditchoom.testkit.net.FakeNetwork
+import com.ditchoom.testkit.net.transport
 import com.ditchoom.transport.ConnectFailed
 import com.ditchoom.transport.Connected
 import com.ditchoom.transport.Ended
@@ -73,8 +75,6 @@ import kotlin.time.Duration.Companion.seconds
 
 /** A session over `TcpConnection.transport(...)` is a link its observer is told about, as a dialled connection is. */
 class SessionLinkFactsTests {
-    private fun tcp() = networkCapabilities().transports.contains(TransportKind.TCP)
-
     /** A protocol that says nothing and reads what comes. */
     private class Quiet : Machine {
         override fun onBytes(
@@ -106,16 +106,16 @@ class SessionLinkFactsTests {
 
     @Test
     fun aSessionOverASocketTransportTellsItsConnectAndItsEnd() =
-        runTestNoTimeSkipping {
-            if (!tcp()) return@runTestNoTimeSkipping
+        runTest {
+            val net = FakeNetwork(this)
             val events = Channel<Observed>(Channel.UNLIMITED)
-            val server = TcpListener.bindLoopback(0).orReturn { fail("not bound: $it") }
+            val server = net.bindLoopback(0).orReturn { fail("not bound: $it") }
             try {
                 coroutineScope {
                     val serving = launch { server.serve { readEach { } } }
                     val config = TransportConfig.Default.observe(AllLayers.Info, Observer { events.trySend(it) })
                     val session = Session(quiet, Limits.Default, Reconnect.Never)
-                    launch { session.runOn(TcpConnection.transport(Dial(LOOPBACK, server.port), config)) }
+                    launch { session.runOn(net.transport(Dial(LOOPBACK, server.port), config)) }
                     val told = ArrayList<Observed>()
                     withTimeout(5.seconds) {
                         while (told.none { it is Connected }) told += events.receive()

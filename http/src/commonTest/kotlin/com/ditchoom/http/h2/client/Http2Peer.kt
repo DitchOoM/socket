@@ -5,8 +5,28 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.sansio.testkit.MachineHarness
+import com.ditchoom.transport.ConnectionScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
 
 internal const val END_STREAM = 0x1
+
+/**
+ * Ends the test's connection as a real server does: the owner's graceful shutdown sends GOAWAY and waits for the server to close its
+ * direction, so the scripted server closes it once it has read the GOAWAY. Without that the shutdown waits its whole 10 s limit.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+internal suspend fun TestScope.endAsTheServerDoes(
+    owner: ConnectionScope,
+    peer: Http2Peer,
+) {
+    val ending = async { owner.shutdown() }
+    runCurrent()
+    peer.finish()
+    ending.await()
+}
 
 /** One frame the client wrote, as the scripted server read it. */
 internal class Frame(

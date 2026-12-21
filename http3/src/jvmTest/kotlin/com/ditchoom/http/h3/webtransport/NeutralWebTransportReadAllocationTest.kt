@@ -282,8 +282,8 @@ class NeutralWebTransportReadAllocationTest {
         const val MAX_FRAME = 64
         val DRAIN = 20.milliseconds
 
-        // Measured on a Mac (JVM 25, `http3AllocationTest`): the neutral stream's read costs 344 B beside the core's 208 B (the QUIC read's own
-        // park on the connection's loop); the stream's layers (the session-aware read, the scoped reads) are the 136 B.
-        const val NEUTRAL_EXTRA_MAX_BYTES = 144L
+        // Measured on a Mac (JVM 25, `http3AllocationTest`): the neutral stream's read costs 328 B beside the core's 208 B (the QUIC read's own
+        // park on the connection's loop); the stream's layers (the session-aware read, the scoped reads) are the 120 B.
+        const val NEUTRAL_EXTRA_MAX_BYTES = 120L
     }
 }

@@ -250,7 +250,7 @@ class TransportConfig private constructor(
     fun withInterceptor(interceptor: Interceptor): TransportConfig = with(interceptors = listOf(interceptor) + interceptors)
 
     private fun observing(next: List<Observation>): TransportConfig =
-        with(observing = next, watch = Watch.of(next, ObserverDrains, clocks.monotonic, disclosure))
+        with(observing = next, watch = Watch.of(next, ObserverDrains.on(endWork), clocks.monotonic, disclosure))
 
     /**
      * This configuration whose facts show the values of the query parameters [names] (`?page=2`); every other query value
@@ -326,12 +326,13 @@ class TransportConfig private constructor(
     fun withClocks(clocks: Clocks): TransportConfig =
         with(
             clocks = clocks,
-            watch = Watch.of(observing, ObserverDrains, clocks.monotonic, disclosure),
+            watch = Watch.of(observing, ObserverDrains.on(endWork), clocks.monotonic, disclosure),
         )
 
     /** This configuration running an owner's ending work on [dispatcher]: a simulation's, which its test steps. Production never sets it. */
     @InternalIoApi
-    fun withEndWork(dispatcher: CoroutineDispatcher): TransportConfig = with(endWork = dispatcher)
+    fun withEndWork(dispatcher: CoroutineDispatcher): TransportConfig =
+        with(endWork = dispatcher, watch = Watch.of(observing, ObserverDrains.on(dispatcher), clocks.monotonic, disclosure))
 
     override fun equals(other: Any?): Boolean =
         other is TransportConfig &&
