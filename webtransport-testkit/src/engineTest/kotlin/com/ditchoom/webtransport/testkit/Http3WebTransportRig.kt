@@ -1,6 +1,7 @@
 
 package com.ditchoom.webtransport.testkit
 
+import com.ditchoom.http.h3.h3Head
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
@@ -99,7 +100,7 @@ internal class Http3WebTransportRig : WebTransportContractRig {
                             session.awaitEnd()
                         }
                     },
-                    onRequest = { response.send(Status.NotFound) },
+                    onRequest = { respond(h3Head(Status.NotFound)) },
                 ) {
                     port.complete(this.port.number)
                     stop.await()
@@ -140,7 +141,7 @@ internal class Http3WebTransportRig : WebTransportContractRig {
                     quicOptions = options,
                     webTransport = WebTransportUse.Off,
                     onWebTransport = { fail("a plain HTTP/3 server serves no WebTransport") },
-                    onRequest = { response.send(Status.NotFound) },
+                    onRequest = { respond(h3Head(Status.NotFound)) },
                 ) {
                     port.complete(this.port.number)
                     stop.await()

@@ -7,6 +7,7 @@
 
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.http.h3.h3Head
 import com.ditchoom.http.Status
 import com.ditchoom.http.h3.Http3Alpn
 import com.ditchoom.http.h3.ManualClock
@@ -109,7 +110,7 @@ class WebTransportOwnerVirtualTest {
                             s.serverEnd.complete(WebTransportSessionEnd.ByLocal(WebTransportClose.Clean))
                         }
                     },
-                    onRequest = { response.send(Status.NotFound) },
+                    onRequest = { respond(h3Head(Status.NotFound)) },
                 )
             }
         val connecting =

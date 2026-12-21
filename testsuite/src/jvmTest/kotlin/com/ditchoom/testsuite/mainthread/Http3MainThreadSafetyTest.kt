@@ -1,6 +1,7 @@
 
 package com.ditchoom.testsuite.mainthread
 
+import com.ditchoom.http.h3.h3Head
 import com.ditchoom.address.BindTo
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.MiB
@@ -46,7 +47,7 @@ class Http3MainThreadSafetyTest {
                 at = BindTo.Ephemeral,
                 quicOptions = options,
                 config = transport,
-                onRequest = { response.send(Status(204)) },
+                onRequest = { respond(h3Head(Status(204))) },
             ) {
                 assertOnMainLike("bindHttp3 bind")
                 val status =

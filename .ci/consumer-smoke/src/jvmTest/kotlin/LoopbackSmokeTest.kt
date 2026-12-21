@@ -1,5 +1,6 @@
 package consumer.smoke
 
+import com.ditchoom.http.h3.h3Head
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.BufferFactory
@@ -65,7 +66,7 @@ class LoopbackSmokeTest {
                     config = connOpts,
                     onRequest = {
                         phase("server answering a request")
-                        response.send(Status(200))
+                        respond(h3Head(Status(200)))
                     },
                 ) {
                     phase("server bound on port $port")

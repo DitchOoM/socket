@@ -2,6 +2,7 @@
 
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.http.h3.h3Head
 import com.ditchoom.address.BindTo
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
@@ -64,7 +65,7 @@ class NativeWebTransportEndsTest {
                         close((made as WebTransportCloseOf.Made).close)
                     }
                 },
-                onRequest = { response.send(Status.NotFound) },
+                onRequest = { respond(h3Head(Status.NotFound)) },
             ) {
                 val session = sessions.connect("https://localhost:$port/wt", client)
                 val end = withTimeout(10.seconds) { session.awaitEnd() }

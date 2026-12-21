@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.http.h3.h3Head
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -237,7 +238,7 @@ class AndroidMainThreadSafetyTests {
                 at = BindTo.Ephemeral,
                 quicOptions = h3Options,
                 config = transport,
-                onRequest = { response.send(Status(204)) },
+                onRequest = { respond(h3Head(Status(204))) },
             ) {
                 val status =
                     connectHttp3(Quiche, Origin.Https("localhost", port), h3Options, transport.withConnectTimeout(10.seconds)) {

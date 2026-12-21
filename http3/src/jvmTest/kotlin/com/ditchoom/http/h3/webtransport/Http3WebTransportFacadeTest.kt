@@ -2,6 +2,7 @@
 
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.http.h3.h3Head
 import com.ditchoom.address.BindTo
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
@@ -95,7 +96,7 @@ class Http3WebTransportFacadeTest {
                     offer.reject(Status.Forbidden)
                 }
             },
-            onRequest = { response.send(Status.NotFound) },
+            onRequest = { respond(h3Head(Status.NotFound)) },
         ) { block(port.number) }.getOrElse { fail("server not serving: $it") }
 
     @Test

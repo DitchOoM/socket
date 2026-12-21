@@ -2,6 +2,7 @@
 
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.http.h3.h3Head
 import com.ditchoom.buffer.Default
 import com.ditchoom.http.Status
 import com.ditchoom.http.h3.ConnectStreamPeer
@@ -87,8 +88,8 @@ class WebTransportServerRoutingTests {
             val rig =
                 serverRig(
                     onRequest = {
-                        path.complete(request.path.text)
-                        response.send(Status(200))
+                        path.complete(request.head.target.text)
+                        respond(h3Head(Status(200)))
                     },
                 )
             rig.arrive(peerStream(0, StalledStream(getRequest())))

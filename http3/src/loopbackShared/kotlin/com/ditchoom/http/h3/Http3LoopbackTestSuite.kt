@@ -188,7 +188,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                     quicOptions = serverQuicOptions,
                     connectionOptions = connectionOptions,
                     qpackCapacity = 4096,
-                    onRequest = { response.send(Status(200)) },
+                    onRequest = { respond(h3Head(Status(200))) },
                 ) {
                     val connection =
                         connectHttp3(
@@ -613,11 +613,11 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                     quicOptions = serverQuicOptions,
                     connectionOptions = connectionOptions,
                     onRequest = {
-                        when (request.method.token) {
+                        when (request.head.method.token) {
                             "GET" -> {
                                 val body = textBuffer("hi from the h3 server")
                                 try {
-                                    response.send(Status(200), fieldsOf("content-type" to "text/plain"), body)
+                                    respond(h3Head(Status(200), fieldsOf("content-type" to "text/plain")), body)
                                 } finally {
                                     body.freeIfNeeded()
                                 }
@@ -633,12 +633,12 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                 reqBody.freeIfNeeded()
                                 val out = textBuffer(echo)
                                 try {
-                                    response.send(Status(201), Fields.Empty, out)
+                                    respond(h3Head(Status(201), Fields.Empty), out)
                                 } finally {
                                     out.freeIfNeeded()
                                 }
                             }
-                            else -> response.send(Status(404))
+                            else -> respond(h3Head(Status(404)))
                         }
                     },
                 ) {
@@ -704,10 +704,10 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                     connectionOptions = connectionOptions,
                     qpackCapacity = 4096,
                     onRequest = {
-                        val echoed = request.headers.text("x-client")
+                        val echoed = request.head.fields.text("x-client")
                         val out = textBuffer("echo:$echoed")
                         try {
-                            response.send(Status(200), fieldsOf("x-server" to "server-token"), out)
+                            respond(h3Head(Status(200), fieldsOf("x-server" to "server-token")), out)
                         } finally {
                             out.freeIfNeeded()
                         }
@@ -813,23 +813,23 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                 val observed = Channel<String>(Channel.UNLIMITED)
                 val observe: Http3RequestFilter = { next ->
                     {
-                        observed.trySend(request.path.text)
+                        observed.trySend(request.head.target.text)
                         next(this)
                     }
                 }
                 val requireToken: Http3RequestFilter = { next ->
                     {
-                        if (request.headers.text("x-token") != null) {
+                        if (request.head.fields.text("x-token") != null) {
                             next(this)
                         } else {
-                            response.send(Status(401)) // short-circuit: inner handler never runs
+                            respond(h3Head(Status(401))) // short-circuit: inner handler never runs
                         }
                     }
                 }
                 val handler: Http3RequestHandler = {
-                    val body = textBuffer("ok:${request.path.text}")
+                    val body = textBuffer("ok:${request.head.target.text}")
                     try {
-                        response.send(Status(200), Fields.Empty, body)
+                        respond(h3Head(Status(200), Fields.Empty), body)
                     } finally {
                         body.freeIfNeeded()
                     }

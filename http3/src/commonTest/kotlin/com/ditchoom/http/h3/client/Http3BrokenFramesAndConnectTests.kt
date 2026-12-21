@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3.client
 
+import com.ditchoom.http.h3.h3Head
 import com.ditchoom.buffer.bytes
 import com.ditchoom.http.Authority
 import com.ditchoom.http.Method
@@ -142,7 +143,7 @@ class Http3BrokenFramesAndConnectTests {
                 )
             Http3ServerConnection(this, QuicLink(connection, config), config, 0.bytes, onRequest = {
                 ran = true
-                response.send(Status.Ok)
+                respond(h3Head(Status.Ok))
             }).serve()
             assertFalse(connection.closeErrorCode.isCompleted, "a CONNECT is never a connection error")
         }

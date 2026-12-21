@@ -12,7 +12,7 @@ import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.server.Http3ServerConnection
 import com.ditchoom.http.h3.server.Http3ServerExchange
-import com.ditchoom.http.h3.server.Responded
+import com.ditchoom.http.Responded
 import com.ditchoom.io.read
 import com.ditchoom.io.retainAll
 import com.ditchoom.leakkit.leaked
@@ -100,7 +100,7 @@ class Http3FieldSectionSizeTests {
                     ),
                     config,
                     0.bytes,
-                    onRequest = { response.send(Status.NotFound) },
+                    onRequest = { respond(h3Head(Status.NotFound)) },
                 ).serve()
             }
             assertEquals(limit, settingsIn(control.written).entries.single { it.identifier == Http3SettingId.MAX_FIELD_SECTION_SIZE }.value)

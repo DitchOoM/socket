@@ -21,7 +21,7 @@ import com.ditchoom.http.h3.StalledStream
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.server.Http3ServerConnection
 import com.ditchoom.http.h3.server.Http3ServerExchange
-import com.ditchoom.http.h3.server.Responded
+import com.ditchoom.http.Responded
 import com.ditchoom.http.h3.varint
 import com.ditchoom.io.Lent
 import com.ditchoom.leakkit.leaked

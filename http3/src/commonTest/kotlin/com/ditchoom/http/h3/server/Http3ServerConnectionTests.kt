@@ -2,6 +2,7 @@
 
 package com.ditchoom.http.h3.server
 
+import com.ditchoom.http.h3.h3Head
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.ReadBuffer
@@ -44,7 +45,7 @@ import com.ditchoom.http.h3.StreamEnding
 import com.ditchoom.http.h3.client.Http3ConnectionTests
 import com.ditchoom.http.h3.pairs
 import com.ditchoom.http.h3.peerStream
-import com.ditchoom.http.h3.server.Responded
+import com.ditchoom.http.Responded
 import com.ditchoom.http.h3.webtransport.read
 import com.ditchoom.http.h3.webtransport.resetCode
 import com.ditchoom.io.Deadline
@@ -501,7 +502,7 @@ class Http3ServerConnectionTests {
                         scope,
                         TransportConfig.Default.leaked(),
                         qpackCapacity = 4096,
-                        onRequest = { response.send(Status(200)) },
+                        onRequest = { respond(h3Head(Status(200))) },
                     ).serve()
                 }
                 served.complete(Unit)
@@ -702,8 +703,8 @@ class Http3ServerConnectionTests {
         return runServer(
             listOf(clientRequest(listOf(0x21, 0x01, 0xAA) + frameBytes(requestHeadersFrame()))),
             onRequest = {
-                handledPath.complete(request.path.text)
-                response.send(Status(200))
+                handledPath.complete(request.head.target.text)
+                respond(h3Head(Status(200)))
             },
         ) { scope ->
             assertTrue(handledPath.isCompleted, "GREASE-before-HEADERS must be skipped and the request handled")
@@ -728,7 +729,7 @@ class Http3ServerConnectionTests {
                         connection,
                         TransportConfig.Default.leaked(),
                         0,
-                        onRequest = { response.send(Status(200)) },
+                        onRequest = { respond(h3Head(Status(200))) },
                     ).serve()
                 }
             assertEquals<QuicConnectionEnd>(end, served)
@@ -763,8 +764,8 @@ class Http3ServerConnectionTests {
                 ),
             )
         return runServer(listOf(peerStream(0, connect)), onRequest = {
-            handled.complete(request.path.text)
-            response.send(Status.Ok)
+            handled.complete(request.head.target.text)
+            respond(h3Head(Status.Ok))
         }) { scope ->
             assertFalse(handled.isCompleted, "an Extended CONNECT reached the request handler")
             val frame = HandwrittenHttp3FrameCodec.decode(rawBuffer(connect.written), DecodeContext.Empty)
@@ -786,7 +787,7 @@ class Http3ServerConnectionTests {
                     .retainAll(64.MiB)
                     .orReturn { throw AssertionError("body: $it") }
                     .use { it.contiguous() }
-                response.send(Status.Ok)
+                respond(h3Head(Status.Ok))
             },
         ) { scope ->
             assertEquals(Http3ErrorCode.FRAME_UNEXPECTED, scope.awaitCloseCode())
@@ -812,7 +813,7 @@ class Http3ServerConnectionTests {
                         .orReturn { throw AssertionError("body: $it") }
                         .use { all -> all.contiguous().let { it.readText(it.remaining()) } }
                 seen.complete(text to assertIs<Trailers.Received>(request.trailers()).fields.pairs())
-                response.send(Status.Ok)
+                respond(h3Head(Status.Ok))
             },
         ) { scope ->
             assertEquals("hi" to listOf("x-trailer" to "done"), withTimeout(5.seconds) { seen.await() })
@@ -826,7 +827,7 @@ class Http3ServerConnectionTests {
         // must still surface it as a connection error (the drain path no longer swallows it).
         runServer(
             listOf(clientRequest(frameBytes(requestHeadersFrame()) + listOf(0x02, 0x00))),
-            onRequest = { response.send(Status(200)) },
+            onRequest = { respond(h3Head(Status(200))) },
         ) { scope ->
             assertEquals(Http3ErrorCode.FRAME_UNEXPECTED, scope.awaitCloseCode())
         }
@@ -970,8 +971,8 @@ class Http3ServerConnectionTests {
                             TransportConfig.Default.leaked(),
                             qpackCapacity = 4096,
                             onRequest = {
-                                decodedHeaders.complete(request.headers.pairs().map { QpackHeaderField(it.first, it.second) })
-                                response.send(Status(200))
+                                decodedHeaders.complete(request.head.fields.pairs().map { QpackHeaderField(it.first, it.second) })
+                                respond(h3Head(Status(200)))
                             },
                         ).serve()
                     }
@@ -1072,7 +1073,7 @@ class Http3ServerConnectionTests {
                             scope,
                             TransportConfig.Default.leaked(),
                             qpackCapacity = 0,
-                            onRequest = { response.send(Status(200)) },
+                            onRequest = { respond(h3Head(Status(200))) },
                         ).serve()
                     }
                 }
@@ -1113,7 +1114,7 @@ class Http3ServerConnectionTests {
                             scope,
                             TransportConfig.Default.leaked(),
                             qpackCapacity = 0,
-                            onRequest = { response.send(Status(200)) },
+                            onRequest = { respond(h3Head(Status(200))) },
                         ).serve()
                         // coroutineScope now waits on the request handler, parked on the stalled peek.
                     }
@@ -1150,7 +1151,7 @@ class Http3ServerConnectionTests {
                         scope,
                         TransportConfig.Default.leaked(),
                         qpackCapacity = 0,
-                        onRequest = { response.send(Status(200)) },
+                        onRequest = { respond(h3Head(Status(200))) },
                     ).serve()
                     // withTimeout's scope waits on its children: the handler, parked on the stalled peek.
                 }
@@ -1190,7 +1191,7 @@ class Http3ServerConnectionTests {
                         scope,
                         TransportConfig.Default.leaked(),
                         qpackCapacity = 4096,
-                        onRequest = { response.send(Status(200)) },
+                        onRequest = { respond(h3Head(Status(200))) },
                     ).serve()
                     // withTimeout's scope waits on its children: the pump, parked on the stalled stream.
                 }
@@ -1366,7 +1367,7 @@ class Http3ServerConnectionTests {
                             scope,
                             TransportConfig.Default.leaked(),
                             qpackCapacity = 4096,
-                            onRequest = { response.send(Status(200)) },
+                            onRequest = { respond(h3Head(Status(200))) },
                         ).serve()
                     }
                 }

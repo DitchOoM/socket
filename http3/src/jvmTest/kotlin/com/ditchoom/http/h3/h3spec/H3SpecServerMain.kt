@@ -2,6 +2,7 @@
 
 package com.ditchoom.http.h3.h3spec
 
+import com.ditchoom.http.h3.h3Head
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Port
 import com.ditchoom.buffer.bytes
@@ -59,7 +60,7 @@ fun main() {
             qpackCapacity = qpackCapacity.bytes,
             // h3spec exercises framing / control-stream / error-path behaviour, not body content, so a
             // minimal always-legal 200 (HEADERS + FIN) is the right baseline for its valid-request cases.
-            onRequest = { response.send(Status(200)) },
+            onRequest = { respond(h3Head(Status(200))) },
         ) {
             // Readiness marker the runner greps for before launching h3spec (port resolves an ephemeral bind).
             println("h3spec server ready on udp/$port")

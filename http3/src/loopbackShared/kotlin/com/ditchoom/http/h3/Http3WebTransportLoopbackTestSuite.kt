@@ -109,7 +109,7 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
             connectionOptions = connectionOptions,
             webTransport = serverUse,
             onWebTransport = onWebTransport,
-            onRequest = { response.send(Status(404)) },
+            onRequest = { respond(h3Head(Status(404))) },
         ) {
             val result =
                 connectHttp3(
