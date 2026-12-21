@@ -209,7 +209,7 @@ class Http3CutBodyVirtualTest {
                     client.overHttp3 {
                         callerGot =
                             runCatching {
-                                request("POST", "localhost", "/up", headers = emptyList()) {
+                                request(Method.Post, Authority("localhost"), RequestTarget("/up"), headers = Fields.Empty) {
                                     val part = chunk("half of an upl")
                                     write(part)
                                     part.freeIfNeeded()

@@ -57,11 +57,10 @@ class Http3SendableFieldTests {
                     val e =
                         assertFailsWith<Http3StreamException>(
                             "${field.name}=${field.value}",
-                        ) { connection.request(get.copy(headers = listOf(field))) }
+                        ) { connection.request(get.copy(headers = rawFieldsOf(field.name to field.value))) }
                     assertEquals(expected, e.violation::class, "${field.name}=${field.value}")
                 }
-                val emptyPath = assertFailsWith<Http3StreamException> { connection.request(get.copy(path = "")) }
-                assertEquals(Http3Fault.EmptyPseudoHeader::class, emptyPath.violation::class)
+                // An empty path cannot be built any more: RequestTarget refuses it before a request exists.
                 assertTrue(peer.written.isEmpty(), "nothing of a refused request reached the stream")
                 // The connection is unharmed: a clean request goes out on it.
                 connection.request(get).close()
@@ -85,7 +84,7 @@ class Http3SendableFieldTests {
                 Http3ServerConnection(this, QuicLink(connection, config), config, 0.bytes, onRequest = {
                     for ((field, _) in bad) {
                         try {
-                            response.sendHeaders(Status(200), listOf(field))
+                            response.sendHeaders(Status(200), rawFieldsOf(field.name to field.value))
                         } catch (e: Http3StreamException) {
                             failures += e.violation
                         }
@@ -93,11 +92,12 @@ class Http3SendableFieldTests {
                     assertTrue(peer.written.isEmpty(), "nothing of a refused response reached the stream")
                     try {
                         response.sendHeaders(Status(200))
-                        response.sendTrailers(listOf(QpackHeaderField("x-t", "a\nb")))
+                        response.finish(rawFieldsOf("x-t" to "a\nb"))
                     } catch (e: Http3StreamException) {
                         failures += e.violation
                     }
                     done.complete(Unit)
+                    response.reset(Http3ErrorCode.NO_ERROR)
                 }).serve()
             }
             assertTrue(done.isCompleted)

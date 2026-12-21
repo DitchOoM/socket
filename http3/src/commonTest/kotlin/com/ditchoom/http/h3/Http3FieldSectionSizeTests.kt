@@ -100,7 +100,7 @@ class Http3FieldSectionSizeTests {
                     ),
                     config,
                     0.bytes,
-                    onRequest = {},
+                    onRequest = { response.send(Status.NotFound) },
                 ).serve()
             }
             assertEquals(limit, settingsIn(control.written).entries.single { it.identifier == Http3SettingId.MAX_FIELD_SECTION_SIZE }.value)
@@ -212,7 +212,7 @@ class Http3FieldSectionSizeTests {
             val okResponse = H3Wire.headers(":status" to "200")
             client(listOf(okResponse), { c, peer ->
                 c.peerSettings()
-                val tooBig = get.copy(headers = listOf(QpackHeaderField("x-big", "b".repeat(300))))
+                val tooBig = get.copy(headers = fieldsOf("x-big" to "b".repeat(300)))
                 val e = assertFailsWith<Http3StreamException> { c.request(tooBig) }
                 assertIs<Http3Fault.FieldSectionExceedsPeerLimit>(e.violation)
                 assertTrue(peer.written.isEmpty(), "nothing of it reached the stream")
@@ -231,7 +231,7 @@ class Http3FieldSectionSizeTests {
                     listOf(H3Wire.headers(requestHead)),
                     {
                         try {
-                            response.send(Status(200), listOf(QpackHeaderField("x-big", "b".repeat(300))))
+                            response.send(Status(200), fieldsOf("x-big" to "b".repeat(300)))
                         } catch (e: Http3StreamException) {
                             failure.complete(e)
                             response.send(Status(204))

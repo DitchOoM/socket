@@ -499,7 +499,7 @@ class Http3MalformedMessageTests {
             val connection = Http3Connection.bootstrap(this, link, TransportConfig.Default.leaked(), -1)
             outcome =
                 try {
-                    val response = connection.request(Http3Request(method = row.method, authority = "h.test", path = "/"))
+                    val response = connection.request(Http3Request(method = Method(row.method), authority = Authority("h.test"), path = RequestTarget("/")))
                     try {
                         Outcome.Complete(
                             readContent(read, {
@@ -638,6 +638,7 @@ class Http3MalformedMessageTests {
                         Outcome.Failed(e)
                     }
                 // The handler saw the message; whatever it concluded, the server owns the stream's fate.
+                response.reset(Http3ErrorCode.NO_ERROR)
             }).serve()
             assertFalse(
                 connection.closeErrorCode.isCompleted && row.violation?.isStreamError() == true,

@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.http.Status
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.PlatformBuffer
@@ -209,7 +210,10 @@ class Http3BlockedSectionTests {
                         uniSinks(*serverUniIds),
                         incoming = flow { for (s in listOf(control, encoder, decoder, peerStream(0, request))) emit(s) },
                     )
-                Http3ServerConnection(this, QuicLink(connection, config), config, 4096.bytes, onRequest = { reached = true }).serve()
+                Http3ServerConnection(this, QuicLink(connection, config), config, 4096.bytes, onRequest = {
+                    reached = true
+                    response.send(Status.Ok)
+                }).serve()
                 assertTrue(!connection.closeErrorCode.isCompleted, "a reset stream is the stream's end, not the connection's")
             }
             assertTrue(!reached)

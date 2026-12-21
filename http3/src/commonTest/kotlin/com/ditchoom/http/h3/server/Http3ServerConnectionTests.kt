@@ -653,7 +653,7 @@ class Http3ServerConnectionTests {
                             TransportConfig.Default.leaked(),
                             0.bytes,
                             onRequest = {
-                                promised = push("/pushed.css") { throw bug }
+                                promised = push(RequestTarget("/pushed.css")) { throw bug }
                                 response.send(Status(200))
                             },
                             pushThrew = { pushId, threw -> reported += pushId to threw },
@@ -796,7 +796,10 @@ class Http3ServerConnectionTests {
                     Outcome.failed(End.PeerFinished),
                 ),
             )
-        return runServer(listOf(peerStream(0, connect)), onRequest = { handled.complete(request.path.text) }) { scope ->
+        return runServer(listOf(peerStream(0, connect)), onRequest = {
+            handled.complete(request.path.text)
+            response.send(Status.Ok)
+        }) { scope ->
             assertFalse(handled.isCompleted, "an Extended CONNECT reached the request handler")
             val frame = HandwrittenHttp3FrameCodec.decode(rawBuffer(connect.written), DecodeContext.Empty)
             val fields = QpackFieldSectionCodec.decode(assertIs<Http3Frame.Headers>(frame).encodedFieldSection, DecodeContext.Empty)
@@ -972,7 +975,7 @@ class Http3ServerConnectionTests {
                             TransportConfig.Default.leaked(),
                             qpackCapacity = 4096,
                             onRequest = {
-                                decodedHeaders.complete(request.headers)
+                                decodedHeaders.complete(request.headers.pairs().map { QpackHeaderField(it.first, it.second) })
                                 response.send(Status(200))
                             },
                         ).serve()

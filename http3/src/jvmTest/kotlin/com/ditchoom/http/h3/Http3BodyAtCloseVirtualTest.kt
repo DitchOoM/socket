@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.sansio.Fields
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.Utf8
@@ -103,11 +104,7 @@ class Http3BodyAtCloseVirtualTest {
                 launch {
                     runCatching {
                         client.overHttp3 {
-                            request(
-                                "POST",
-                                "localhost",
-                                "/up",
-                                headers = emptyList(),
+                            request(Method.Post, Authority("localhost"), RequestTarget("/up"), headers = Fields.Empty,
                                 body = {
                                     bodyGate.await()
                                     val bytes = chunk()

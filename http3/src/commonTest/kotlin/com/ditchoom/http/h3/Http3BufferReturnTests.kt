@@ -130,6 +130,7 @@ class Http3BufferReturnTests {
                         .freeIfNeeded()
                     response.send(Status(200))
                 } catch (_: Http3StreamException) {
+                    response.reset(Http3ErrorCode.MESSAGE_ERROR)
                 }
             }
         }

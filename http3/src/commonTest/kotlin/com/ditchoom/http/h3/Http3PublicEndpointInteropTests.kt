@@ -87,7 +87,7 @@ class Http3PublicEndpointInteropTests {
                                         .orReturn { throw AssertionError("body: $it") }
                                         .use { it.contiguous() }
                                         .freeIfNeeded()
-                                    response.status
+                                    response.status.code
                                 } finally {
                                     enter("close")
                                     response.close()

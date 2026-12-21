@@ -200,7 +200,7 @@ class Http3ObservedTests {
                     ).close()
                 val started = told.next<RequestStarted>()
                 val answered = told.next<RequestAnswered>()
-                assertEquals(204, answered.status.code)
+                assertEquals(204, answered.status)
                 assertEquals(started.at, answered.at)
                 assertFalse(queryValue in started.toString(), started.toString())
             }

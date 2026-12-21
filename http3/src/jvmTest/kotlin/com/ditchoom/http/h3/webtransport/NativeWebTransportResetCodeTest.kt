@@ -2,6 +2,7 @@
 
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.http.Status
 import com.ditchoom.address.BindTo
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
@@ -72,7 +73,7 @@ class NativeWebTransportResetCodeTest {
                     }
                 }
             },
-            onRequest = { },
+            onRequest = { response.send(Status.NotFound) },
         ) { block(port.number) }.getOrElse { fail("server not serving: $it") }
 
     private fun End.resetCode(): Long = ((assertIs<End.PeerReset>(this)).code as WireCode).wire

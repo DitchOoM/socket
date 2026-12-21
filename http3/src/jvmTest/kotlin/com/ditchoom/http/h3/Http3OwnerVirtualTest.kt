@@ -355,7 +355,7 @@ class Http3OwnerVirtualTest {
                         // Only the upload is cancelled: the connection stays, so the reset is what the server sees.
                         val upload =
                             launch {
-                                request("POST", "localhost", "/up", headers = emptyList()) {
+                                request(Method.Post, Authority("localhost"), RequestTarget("/up"), headers = Fields.Empty) {
                                     val part = chunk("half of an upl")
                                     write(part)
                                     part.freeIfNeeded()

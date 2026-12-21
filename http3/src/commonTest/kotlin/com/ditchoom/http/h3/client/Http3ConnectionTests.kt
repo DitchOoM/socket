@@ -1652,7 +1652,7 @@ class Http3ConnectionTests {
                 val connection = bootstrapClient(this, scope, TransportConfig.Default.leaked())
 
                 val response =
-                    connection.request(method = "POST", authority = "h.test", path = "/upload") {
+                    connection.request(method = Method.Post, authority = Authority("h.test"), path = RequestTarget("/upload")) {
                         write(asciiBuffer("chunk-1"))
                         write(asciiBuffer("chunk-2"))
                     }

@@ -110,7 +110,7 @@ class Http3DockerInteropTests {
                                         method = Method.Get,
                                         authority = Authority(host),
                                         path = RequestTarget("/item-$i"),
-                                        headers = fields,
+                                        headers = fields.asFields(),
                                     ),
                                 )
                             try {

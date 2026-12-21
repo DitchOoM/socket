@@ -2,6 +2,7 @@
 
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.http.Status
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.KiB
 import com.ditchoom.buffer.bytes
@@ -98,7 +99,7 @@ class WebTransportSweepVirtualTest {
                             }
                             serverDone[round] = true
                         },
-                        onRequest = { },
+                        onRequest = { response.send(Status.NotFound) },
                     )
                 }
             val clientRun =
