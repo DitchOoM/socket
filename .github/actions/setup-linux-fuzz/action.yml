@@ -42,7 +42,7 @@ runs:
     # do not own — and if the two expressions ever drift by so much as a filename, this composite
     # silently starts its own private cache lineage again, which is #338.
     - name: Restore Gradle build outputs
-      uses: actions/cache/restore@v6
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: ~/.gradle/caches
         key: gradle-linux-${{ hashFiles('gradle/libs.versions.toml', '**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
@@ -57,7 +57,7 @@ runs:
     # back a different Gradle distribution than the wrapper properties ask for, which gradlew would
     # then re-download anyway. Key copied byte-for-byte from `natives`, the single writer.
     - name: Restore Gradle wrapper distribution
-      uses: actions/cache/restore@v6
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: ~/.gradle/wrapper
         key: gradle-wrapper-linux-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties') }}
@@ -73,7 +73,7 @@ runs:
     # cache for as long as it has been measured, and the jobs logged "Path Validation Error … do(es)
     # not exist" for them at post-job.
     - name: Restore Cargo registry
-      uses: actions/cache/restore@v6
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: |
           ~/.cargo/registry
@@ -113,7 +113,9 @@ runs:
           libclang-dev
 
     - name: Install Rust toolchain
-      uses: dtolnay/rust-toolchain@stable
+      uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      with:
+        toolchain: stable
 
     # arm64 Rust target so a cache-miss arm64 quiche build can cross-compile.
     - name: Add Rust aarch64 target
@@ -133,7 +135,7 @@ runs:
     - name: Restore cargo-fuzz binary
       id: restore_cargo_fuzz
       if: inputs.cargo-fuzz == 'true'
-      uses: actions/cache/restore@v6
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: ~/.cargo/bin/cargo-fuzz
         key: cargo-fuzz-bin-${{ runner.os }}-v1
@@ -149,7 +151,7 @@ runs:
     # Never from a ci/** push: its entry would sit in a ref scope no other run reads.
     - name: Save cargo-fuzz binary
       if: inputs.cargo-fuzz == 'true' && steps.restore_cargo_fuzz.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/')
-      uses: actions/cache/save@v6
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: ~/.cargo/bin/cargo-fuzz
         key: cargo-fuzz-bin-${{ runner.os }}-v1

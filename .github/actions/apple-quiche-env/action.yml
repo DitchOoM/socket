@@ -117,7 +117,7 @@ runs:
     # `cache-warm-apple`, the one job that compiles Kotlin/Native on main in a scope that can write.
     - name: Restore Konan cache
       if: inputs.konan == 'true'
-      uses: actions/cache/restore@v6
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: ~/.konan
         key: konan-macos-${{ hashFiles('gradle/libs.versions.toml') }}
@@ -131,7 +131,7 @@ runs:
     # then the natives-only cache, which is still better than nothing for dependency resolution.
     - name: Restore Gradle build outputs
       id: restore_gradle_caches
-      uses: actions/cache/restore@v6
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: ~/.gradle/caches
         key: gradle-macos-kn-${{ hashFiles('gradle/libs.versions.toml', '**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
@@ -146,7 +146,7 @@ runs:
     - name: Retry the Gradle build outputs restore
       id: restore_gradle_caches_retry
       if: steps.restore_gradle_caches.outputs.cache-matched-key == ''
-      uses: actions/cache/restore@v6
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: ~/.gradle/caches
         key: gradle-macos-kn-${{ hashFiles('gradle/libs.versions.toml', '**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
@@ -160,7 +160,7 @@ runs:
       run: echo "::warning::~/.gradle/caches restored nothing (twice); this job resolves its whole dependency graph from the repositories."
 
     - name: Restore Gradle wrapper distribution
-      uses: actions/cache/restore@v6
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: ~/.gradle/wrapper
         key: gradle-wrapper-macos-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties') }}
@@ -183,7 +183,7 @@ runs:
       id: natives-download
       if: inputs.natives-run-id == ''
       continue-on-error: true
-      uses: actions/download-artifact@v8
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
       with:
         name: quiche-apple-natives
         path: quic-quiche/libs/quiche
@@ -192,7 +192,7 @@ runs:
       id: natives-download-run
       if: inputs.natives-run-id != ''
       continue-on-error: true
-      uses: actions/download-artifact@v8
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
       with:
         name: quiche-apple-natives
         path: quic-quiche/libs/quiche
@@ -206,7 +206,7 @@ runs:
       id: qnet-download
       if: inputs.natives-run-id == ''
       continue-on-error: true
-      uses: actions/download-artifact@v8
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
       with:
         name: qnet-apple-natives
         path: udp-natives/libs/qnet
@@ -215,7 +215,7 @@ runs:
       id: qnet-download-run
       if: inputs.natives-run-id != ''
       continue-on-error: true
-      uses: actions/download-artifact@v8
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
       with:
         name: qnet-apple-natives
         path: udp-natives/libs/qnet
@@ -248,7 +248,7 @@ runs:
       id: tcpnat-download
       if: inputs.natives-run-id == ''
       continue-on-error: true
-      uses: actions/download-artifact@v8
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
       with:
         name: tcpnat-apple-natives
         path: tcp-natives/libs/tcpnat
@@ -257,7 +257,7 @@ runs:
       id: tcpnat-download-run
       if: inputs.natives-run-id != ''
       continue-on-error: true
-      uses: actions/download-artifact@v8
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
       with:
         name: tcpnat-apple-natives
         path: tcp-natives/libs/tcpnat
@@ -356,7 +356,7 @@ runs:
     # uploads this artifact before quiche-apple-natives, and fails without the latter if this upload fails.
     - name: Download prebuilt quiche simulation natives
       if: inputs.simulation-natives == 'required' && inputs.natives-run-id == ''
-      uses: actions/download-artifact@v8
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
       with:
         name: quiche-sim-macos-natives
         path: quic-quiche-sim/libs/quiche-sim/macos-arm64/lib
@@ -386,7 +386,7 @@ runs:
     # uploads this artifact before quiche-apple-natives, and fails without the latter if this upload fails.
     - name: Download prebuilt quiche diagnostic natives
       if: inputs.simulation-natives == 'required' && inputs.natives-run-id == ''
-      uses: actions/download-artifact@v8
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
       with:
         name: quiche-diag-macos-natives
         path: quic-quiche-diag/libs/quiche-diag/macos-arm64/lib

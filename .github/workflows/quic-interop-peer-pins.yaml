@@ -22,7 +22,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      # Credential kept: the "Open a pull request" step below runs `git push origin "$branch"` using the persisted checkout credential.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Resolve today's runner commit and image digests
         run: |
           # The runner is vendored (test-harness/quic-interop/runner); only the peer images move.

@@ -120,14 +120,16 @@ jobs:
     env:
       LINCHECK_SCALE: ${{ inputs.lincheck_scale || '10' }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - uses: ./.github/actions/setup-jdk
         with:
           java-version: "25"
 
       - name: Restore Gradle build outputs
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.gradle/caches
           key: gradle-linux-${{ hashFiles('gradle/libs.versions.toml', '**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
@@ -135,7 +137,7 @@ jobs:
             gradle-linux-
 
       - name: Restore Gradle wrapper distribution
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.gradle/wrapper
           key: gradle-wrapper-linux-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties') }}
@@ -174,7 +176,7 @@ jobs:
       - name: Upload Lincheck results
         if: ${{ failure() || cancelled() }}
         continue-on-error: true
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: deep-lincheck
           path: |
@@ -219,7 +221,9 @@ jobs:
       ORG_GRADLE_PROJECT_quicCrashDiag: "1"
       FUZZ_MINUTES: ${{ inputs.fuzz_minutes || '40' }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/linux-quiche-env
         with:
           natives-run-id: ${{ needs.find-natives.outputs.linux }}
@@ -229,7 +233,7 @@ jobs:
       # `fuzz-corpus-jvm-*` keys are neither read nor written here. The save is a separate step so a
       # night that found a crash still keeps what the fuzzer learned.
       - name: Restore the deep corpus
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ matrix.crash-dir }}/corpus
           key: deep-fuzz-corpus-jvm-${{ matrix.lane }}-${{ github.run_id }}
@@ -254,7 +258,7 @@ jobs:
       - name: Save the deep corpus
         if: ${{ !cancelled() }}
         continue-on-error: true
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ matrix.crash-dir }}/corpus
           key: deep-fuzz-corpus-jvm-${{ matrix.lane }}-${{ github.run_id }}
@@ -262,7 +266,7 @@ jobs:
       - name: Upload fuzz crash inputs
         if: ${{ failure() || cancelled() }}
         continue-on-error: true
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: deep-fuzz-crashes-jvm-${{ matrix.lane }}
           path: |
@@ -303,7 +307,9 @@ jobs:
     env:
       FUZZ_MINUTES: ${{ inputs.fuzz_minutes || '40' }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/setup-linux-fuzz
         with:
           cargo-fuzz: "true"
@@ -317,7 +323,7 @@ jobs:
           packages: "clang"
 
       - name: Restore the deep corpus
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ matrix.corpus-dir }}
           key: deep-fuzz-corpus-native-${{ matrix.lane }}-${{ github.run_id }}
@@ -340,7 +346,7 @@ jobs:
       - name: Save the deep corpus
         if: ${{ !cancelled() }}
         continue-on-error: true
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ matrix.corpus-dir }}
           key: deep-fuzz-corpus-native-${{ matrix.lane }}-${{ github.run_id }}
@@ -348,7 +354,7 @@ jobs:
       - name: Upload fuzz crash inputs and ASAN report
         if: ${{ failure() || cancelled() }}
         continue-on-error: true
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: deep-fuzz-crashes-native-${{ matrix.lane }}
           path: |
@@ -371,13 +377,15 @@ jobs:
       matrix:
         os: [ubuntu-24.04, macos-15]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - name: Build, check the control, run the scenarios
         run: scripts/tsan-native.sh "$RUNNER_TEMP/tsan"
       - name: Upload the TSan reports
         if: ${{ failure() || cancelled() }}
         continue-on-error: true
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: deep-tsan-native-${{ matrix.os }}
           path: ${{ runner.temp }}/tsan/*.log
@@ -398,7 +406,9 @@ jobs:
     # 100, which leaves 80 minutes for the link (about 15 on a cold Konan cache) and slack.
     timeout-minutes: 180
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/linux-quiche-env
         with:
           natives-run-id: ${{ needs.find-natives.outputs.linux }}
@@ -435,7 +445,7 @@ jobs:
       - name: Upload the failing run's output
         if: ${{ failure() || cancelled() }}
         continue-on-error: true
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: deep-soak-linux-x64
           # The soak binary runs from the repository root: a failed test's flight recordings land in build/core-flight.
@@ -454,7 +464,9 @@ jobs:
     env:
       HARNESS_DISABLED: "true"
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/apple-quiche-env
         with:
           natives-run-id: ${{ needs.find-natives.outputs.apple }}
@@ -485,7 +497,7 @@ jobs:
       - name: Upload the failing run's output
         if: ${{ failure() || cancelled() }}
         continue-on-error: true
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: deep-soak-macos-arm64
           # The soak binary runs from the repository root: a failed test's flight recordings land in build/core-flight.
@@ -515,19 +527,21 @@ jobs:
           case "$HEAP_VERIFY_MINUTES" in '' | *[!0-9]*) echo "::error::heap_verify_minutes must be a whole number, got '$HEAP_VERIFY_MINUTES'"; exit 1 ;; esac
           [ "$HEAP_VERIFY_MINUTES" -le 100 ] || { echo "::error::heap_verify_minutes must be at most 100 (job timeout is 215)"; exit 1; }
 
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/setup-jdk
         with:
           java-version: '25'
 
       - name: Restore Gradle wrapper distribution
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.gradle/wrapper
           key: gradle-wrapper-linux-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties') }}
 
       - name: Restore Gradle dependency cache
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.gradle/caches
           key: gradle-linux-${{ hashFiles('gradle/libs.versions.toml', '**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
@@ -547,7 +561,9 @@ jobs:
           packages: libclang-dev
 
       - name: Install Rust + cargo-ndk
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
       - run: |
           rustup target add x86_64-linux-android aarch64-linux-android armv7-linux-androideabi
           cargo install cargo-ndk
@@ -562,7 +578,7 @@ jobs:
 
       - name: Loop the benchmark APK under the memory checks
         timeout-minutes: 140
-        uses: reactivecircus/android-emulator-runner@v2
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         env:
           ANDROID_EMULATOR_WAIT_TIME_BEFORE_KILL: 1
         with:
@@ -579,7 +595,7 @@ jobs:
       - name: Upload memory-check evidence
         if: ${{ failure() || cancelled() }}
         continue-on-error: true
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: android-heap-verify
           path: heap-verify/
@@ -613,19 +629,21 @@ jobs:
           case "$HUNT_MINUTES" in '' | *[!0-9]*) echo "::error::heap_verify_minutes must be a whole number, got '$HUNT_MINUTES'"; exit 1 ;; esac
           [ "$HUNT_MINUTES" -le 100 ] || { echo "::error::heap_verify_minutes must be at most 100 (job timeout is 240)"; exit 1; }
 
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/setup-jdk
         with:
           java-version: '25'
 
       - name: Restore Gradle wrapper distribution
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.gradle/wrapper
           key: gradle-wrapper-linux-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties') }}
 
       - name: Restore Gradle dependency cache
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.gradle/caches
           key: gradle-linux-${{ hashFiles('gradle/libs.versions.toml', '**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
@@ -645,7 +663,9 @@ jobs:
           packages: libclang-dev
 
       - name: Install Rust + cargo-ndk
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
       - run: |
           rustup target add x86_64-linux-android aarch64-linux-android armv7-linux-androideabi
           cargo install cargo-ndk
@@ -677,7 +697,7 @@ jobs:
 
       - name: Loop the benchmark APKs under method tracing
         timeout-minutes: 125
-        uses: reactivecircus/android-emulator-runner@v2
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         env:
           ANDROID_EMULATOR_WAIT_TIME_BEFORE_KILL: 1
         with:
@@ -694,7 +714,7 @@ jobs:
       - name: Upload crash evidence
         if: ${{ failure() || cancelled() }}
         continue-on-error: true
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: trace-crash-hunt-api${{ matrix.api-level }}-${{ matrix.shard }}
           path: trace-crash-hunt/
@@ -712,7 +732,9 @@ jobs:
       actions: read
       issues: write # the tracking issue
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Tabulate, and file the night's failures
         env:
