@@ -1,7 +1,11 @@
+<!-- check: .github/scripts/check-quiche-crate-notices.py reads the next two lines against quic-quiche/cargo/Cargo.lock -->
+<!-- linked: bitflags=2.13.2 boring=4.22.0 boring-sys=4.22.0 bytes=1.12.2 debug_panic=0.2.1 either=1.19.0 foreign-types=0.5.0 foreign-types-shared=0.3.1 intrusive-collections=0.10.3 libc=0.2.192 libm=0.2.16 log=0.4.35 once_cell=1.21.4 slab=0.4.12 smallvec=1.16.7 windows-sys=0.59.0 windows-targets=0.52.6 windows_aarch64_gnullvm=0.52.6 windows_aarch64_msvc=0.52.6 windows_i686_gnu=0.52.6 windows_i686_gnullvm=0.52.6 windows_i686_msvc=0.52.6 windows_x86_64_gnu=0.52.6 windows_x86_64_gnullvm=0.52.6 windows_x86_64_msvc=0.52.6 -->
+<!-- not-linked: bindgen cdylib-link-lines cmake enum_dispatch foreign-types-macros fs_extra fslock mio openssl-macros qlog ring rstest serde serde_json serde_with sfv url windows-link (build scripts, proc macros, features the build does not enable, dev dependencies) -->
+
 # Rust crates linked into libquiche
 
 - What this covers: the Rust crates that `libquiche` (every `quic-quiche-natives-<host>` jar, the `libquiche.so` of the Android aar and the `libquiche.a` inside the Apple and Linux klibs) is compiled from, besides quiche itself (BSD-2-Clause, see `quiche.md`) and BoringSSL (see `boringssl.md`).
-- How the list was made: `cargo tree -p quiche --no-default-features --features ffi,boringssl-boring-crate -e normal --target aarch64-apple-darwin` on the quiche 0.30.0 source the build clones, proc-macro and build-time crates removed (they are not linked). `strings libquiche.dylib` of the macOS arm64 build shows `bytes`, `intrusive-collections`, `slab` and `smallvec` source paths; the other crates are inlined by LTO and carry no path. quiche ships no lockfile, so the versions below are the ones cargo resolved on 2026-12-21; a rebuild may resolve newer patch versions with the same licences.
+- How the list was made: `cargo tree -p quiche --no-default-features --features ffi,boringssl-boring-crate -e normal --target aarch64-apple-darwin` on the quiche 0.30.0 source the build clones, proc-macro and build-time crates removed (they are not linked). `strings libquiche.dylib` of the macOS arm64 build shows `bytes`, `intrusive-collections`, `slab` and `smallvec` source paths; the other crates are inlined by LTO and carry no path. quiche ships no lockfile, so the build copies ours, `quic-quiche/cargo/Cargo.lock`, into the clone and runs every cargo call with `--locked`; `.github/scripts/check-quiche-crate-notices.py` (run by its script test) fails when this table and that lock disagree.
 - Where a crate is dual licensed (`MIT OR Apache-2.0`) we use it under the MIT licence, and reproduce that licence. `boring` is Apache-2.0 only, so its Apache-2.0 text is reproduced.
 - `windows-sys` 0.59.0 (`MIT OR Apache-2.0`, Copyright (c) Microsoft Corporation) is linked into the Windows build only; its MIT text is the last entry.
 - `octets` (BSD-2-Clause, Cloudflare) is part of the quiche workspace and is covered by the notice in `quiche.md`.
@@ -24,6 +28,8 @@
 | slab | 0.4.12 | MIT | MIT |
 | smallvec | 1.16.7 | MIT OR Apache-2.0 | MIT |
 | windows-sys (Windows only) | 0.59.0 | MIT OR Apache-2.0 | MIT |
+| windows-targets and the eight windows_* import-library crates (Windows only) | 0.52.6 | MIT OR Apache-2.0 | MIT, the text of windows-sys (Copyright (c) Microsoft Corporation) |
+| the Rust standard library, linked into every libquiche | the rustc that built it | MIT OR Apache-2.0 | MIT, below |
 
 ## bitflags 2.13.2 (MIT OR Apache-2.0, used under MIT)
 
@@ -707,3 +713,33 @@ Source: `license-mit` in https://github.com/microsoft/windows-rs at tag 0.59.0.
         LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
         OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
         SOFTWARE
+
+## The Rust standard library (MIT OR Apache-2.0, used under MIT)
+
+Source: `LICENSE-MIT` of https://github.com/rust-lang/rust. Every libquiche statically links the standard library (`panic = abort` does not remove it). The rust-lang/rust `COPYRIGHT` file lists the third-party code bundled in the standard library (the backtrace support: addr2line, gimli, miniz_oxide, hashbrown, rustc-demangle and others, which show up in `strings` of the alpha09 Linux and macOS libquiche) and their licences, all MIT, Apache-2.0 or both; this file does not repeat them. Open question for the owner whether that list must be reproduced here.
+
+    Copyright (c) The Rust Project Contributors
+
+    Permission is hereby granted, free of charge, to any
+    person obtaining a copy of this software and associated
+    documentation files (the "Software"), to deal in the
+    Software without restriction, including without
+    limitation the rights to use, copy, modify, merge,
+    publish, distribute, sublicense, and/or sell copies of
+    the Software, and to permit persons to whom the Software
+    is furnished to do so, subject to the following
+    conditions:
+
+    The above copyright notice and this permission notice
+    shall be included in all copies or substantial portions
+    of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+    ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+    TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+    PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+    SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+    CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+    OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+    IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+    DEALINGS IN THE SOFTWARE.

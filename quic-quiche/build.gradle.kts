@@ -727,6 +727,15 @@ fun downloadQuicheSource(
     patchQuicheKeyUpdate(sourceDir)
     if (flavour is QuicheFlavour.Sim) patchQuicheKeyUpdateSimHooks(sourceDir)
 
+    // The Rust crates of every build come from ONE committed lock, `cargo/Cargo.lock`: quiche ships none, so cargo would resolve
+    // the newest compatible crate versions of the day, and a new (or hijacked) crate release would reach our binaries unseen.
+    // The lock covers the whole workspace, so it covers every target (macOS, iOS, Android, Linux, Windows) and every feature
+    // set (production, qlog, the simulation and diagnostic flavours). Every cargo call below passes `--locked`, so a patch
+    // that changes a dependency, or a lock that has drifted, fails the build. Updating it: see docs/docs/quic/cargo-lock.md.
+    val cargoLock = projectDir.resolve("cargo/Cargo.lock")
+    if (!cargoLock.isFile) throw GradleException("${cargoLock.absolutePath} is missing: the quiche crates are locked, see docs/docs/quic/cargo-lock.md")
+    cargoLock.copyTo(sourceDir.resolve("Cargo.lock"), overwrite = true)
+
     // Name the patch set this tree now carries. The tree outlives the run (CI caches it with a
     // prefix fallback), so a reader that compiles it outside these tasks checks this stamp rather
     // than trusting whatever a restore left behind.
@@ -9832,6 +9841,7 @@ fun createBuildQuicheSharedTask(
                 ProcessBuilder(
                     rustToolchain.cargo,
                     "build",
+                    "--locked",
                     "--release",
                     "--package",
                     "quiche",
@@ -10068,6 +10078,7 @@ fun createBuildQuicheAppleStaticTask(
                 ProcessBuilder(
                     rustToolchain.cargo,
                     "rustc",
+                    "--locked",
                     "--release",
                     "--package",
                     "quiche",
@@ -11084,6 +11095,7 @@ fun createBuildAndroidJniTask(abi: AndroidAbi): TaskProvider<Task>? {
                     "24",
                     "--",
                     "build",
+                    "--locked",
                     "--release",
                     "--package",
                     "quiche",

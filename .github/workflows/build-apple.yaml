@@ -171,7 +171,7 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-          key: cargo-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
+          key: cargo-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml', 'quic-quiche/cargo/Cargo.lock') }}
           restore-keys: cargo-${{ runner.os }}-
 
       # libquiche for every Apple target: the macOS dylibs (for the JVM JNI/FFM tests) and the macOS + iOS
@@ -276,7 +276,7 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-          key: cargo-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
+          key: cargo-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml', 'quic-quiche/cargo/Cargo.lock') }}
 
       # ⚠️ include-hidden-files IS LOAD-BEARING — do not drop it.
       # The consumers skip their cargo builds via `onlyIf { !markerFile.exists() || ... }`, and every
