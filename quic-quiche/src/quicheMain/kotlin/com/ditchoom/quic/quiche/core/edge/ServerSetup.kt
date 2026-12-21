@@ -95,6 +95,8 @@ internal class ServerSetup(
     private val starter: (Loop, String) -> LoopStart,
     /** Who the server and its connections tell their facts to: nobody unless the serve was observed. */
     private val observe: Watch = Watch.Off,
+    /** The listener's own tallies, made with it: its socket and its connections are counted in them. */
+    private val ledgers: Ledgers,
 ) {
     /** The memory this server holds from [factory]: freed by the setup's [SetupOwner] until the loop is built, then by the loop. */
     private val memory = EdgeMemory(factory)
@@ -140,7 +142,7 @@ internal class ServerSetup(
         val socket = port.open(loopIo, buffers, batching, factory)
         val socketIo =
             socket.ioOf(
-                SocketRole.Server(SlabSource(limits, factory).also { memory.alsoReleases(it::free) }),
+                SocketRole.Server(SlabSource(limits, factory).also { memory.alsoReleases(it::free) }, ledgers.links),
                 poller::wake,
             )
         moved(SetupOwner.Opened(memory, poller, quicheConfig, socketIo.io))
@@ -200,7 +202,7 @@ internal class ServerSetup(
         // given back: what an ended one holds for its readers is freed, and a live one is closed.
         val accepted = Channel<CoreConnection>(Channel.UNLIMITED, onUndeliveredElement = ::givenBack)
         val handlers = ServerHandlers(config.handlers, driver, loop, config.handlerStallBound, clock)
-        val edge = ServerEdge(options, factory, readPolicy, writePolicy, accepted, handlers.seats, config.clocks, observe)
+        val edge = ServerEdge(options, factory, readPolicy, writePolicy, accepted, handlers.seats, config.clocks, observe, ledgers)
         val parts =
             ServerParts(
                 SlotRules.forWaits(
@@ -228,6 +230,7 @@ internal class ServerSetup(
                 config.clocks,
                 observe,
                 passes,
+                ledgers,
             )
         val admission =
             Admission(api, config.admission, backlog, EarlyHold { chunkOf(EarlyHold.BYTES) }, parts, edge.hooks, hold, ids, resets, counts)
@@ -259,7 +262,7 @@ internal class ServerSetup(
             // The caller's first pass would place the socket only after that pass's receive: place it now.
             LoopDriver.Caller -> loop.pass(clock.now())
         }
-        return CoreServer(localKey.port, loop, demux, counts, accepted, socket.report(localKey.port), stopped, handlers.pool, socket.hold())
+        return CoreServer(localKey.port, loop, demux, counts, accepted, socket.report(localKey.port), stopped, handlers.pool, socket.hold(), ledgers)
     }
 
     /** A chunk of the Initial backlog: at setup, then on the loop thread, which owns [memory] from its start. */

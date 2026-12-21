@@ -119,11 +119,15 @@ internal sealed interface SocketRole {
     /** A client's connection; [slabs] makes the block its socket receives into. */
     class Client(
         val slabs: SlabSource,
+        /** The endpoint's tally of open sockets, which this connection's links are counted in. */
+        val ledger: LinkLedger,
     ) : SocketRole
 
     /** A listener's: one any-peer socket, receiving into the block [slabs] makes. */
     class Server(
         val slabs: SlabSource,
+        /** The listener's tally of open sockets. */
+        val ledger: LinkLedger,
     ) : SocketRole
 }
 
@@ -156,7 +160,7 @@ internal fun StackSocket.ioOf(
 ): SocketIo =
     when (this) {
         is StackSocket.Linked -> {
-            val link = socket.io(role.slab(), wake)
+            val link = socket.io(role.slab(), wake, role.ledger)
             SocketIo(link, SocketRefs(socket.links.watch { link.carryingWaits() }, socket.links.watch { link.secondWaits() }))
         }
         is StackSocket.Lent -> SocketIo(LentIo(channel, peers, factory, drops, wake), SocketRefs(notPolledRef(), notPolledRef()))

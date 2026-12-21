@@ -57,6 +57,8 @@ internal class ServerEdge(
     private val clocks: Clocks,
     /** Who the connections' facts go to: with a route for [com.ditchoom.transport.Buffers], each connection takes its memory through its own seat. */
     private val watch: Watch,
+    /** The listener's tallies, which every connection it accepts is counted in. */
+    private val ledgers: Ledgers,
 ) {
     private val marks: TimeSource get() = clocks.marks
 
@@ -97,6 +99,7 @@ internal class ServerEdge(
                 seat,
                 options.abortCodes,
                 clocks = clocks,
+                ledgers = ledgers,
             )
         // Offered once established, or once its 0-RTT is accepted; a connection that ends first, or in the serve that
         // completed its handshake, is never offered. The decision is seen on the loop, with no hop; only then does the

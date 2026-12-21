@@ -14,7 +14,7 @@ import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.OpenHandleMeter
 import com.ditchoom.quic.quiche.candidatesDial
 import com.ditchoom.quic.quiche.connectQuicOnCore
-import com.ditchoom.quic.quiche.link.OpenLinks
+import com.ditchoom.quic.quiche.core.conn.Ledgers
 import com.ditchoom.quic.trust.PeerCertificate
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ConnectPacing
@@ -22,6 +22,7 @@ import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.test.Test
@@ -122,18 +123,19 @@ class CoreRaceLoserFdLeakTests {
                     identity = "localhost",
                 )
             val transport = TransportConfig.Default.leaked().withConnectPacing(ConnectPacing.Simultaneous)
-            val linksBefore = OpenLinks.count
+            // The endpoint's own tallies: every race below runs under them, so they hold nothing of another test's sockets.
+            val ledgers = Ledgers()
             // Pays for the quiche dlopen, the pools and the loop threads before the baseline, so none is read as a leak.
-            repeat(WARMUP_RACES) { race(gate, peer, options, transport) }
-            // The warm-up's sockets are closed by their loops after the races returned: the library says when each is.
-            awaitLinksClosed(linksBefore)
+            repeat(WARMUP_RACES) { withContext(ledgers) { race(gate, peer, options, transport) } }
+            // The warm-up's sockets are closed by their loops after the races returned: the ledger says when each is.
+            awaitLinksClosed(ledgers)
             val before = openHandles()
             val notLive =
                 (1..RACES).mapNotNull { n ->
-                    race(gate, peer, options, transport).takeUnless { it.hadOpenedItsSocket() }?.let { "race $n: $it" }
+                    withContext(ledgers) { race(gate, peer, options, transport) }.takeUnless { it.hadOpenedItsSocket() }?.let { "race $n: $it" }
                 }
             assertEquals(emptyList<String>(), notLive, "every race must have had two live candidates for the measurement to mean anything")
-            check(Measured(before, settledAfter(linksBefore), settledAtThePeer()))
+            check(Measured(before, settledAfter(ledgers), settledAtThePeer()))
         }
     }
 
@@ -167,17 +169,18 @@ class CoreRaceLoserFdLeakTests {
 
     private fun openHandles(): OpenHandleMeter.Handles = OpenHandleMeter.forThisProcess().openHandles()
 
-    /** Suspends until every socket opened since [linksBefore] was counted is closed; [HANG_GUARD] only bounds a socket nobody closes. */
-    private suspend fun awaitLinksClosed(linksBefore: Int) {
-        withTimeoutOrNull(HANG_GUARD) { OpenLinks.sockets.first { it <= linksBefore } }
+    /** Suspends until every socket [ledgers] counted is closed; [HANG_GUARD] only bounds a socket nobody closes. */
+    private suspend fun awaitLinksClosed(ledgers: Ledgers) {
+        withTimeoutOrNull(HANG_GUARD) { ledgers.links.sockets.first { it == 0 } }
     }
 
     /**
      * The handles after the races. A closed socket's descriptor is released by its loop's next selection: the library counts each
-     * close as it ends ([OpenLinks]), so the handles are read once every close that began has ended, not until a clock says.
+     * close as it ends (the endpoint's ledger), so the handles are read once every close that began has ended, not until a clock says.
      */
-    private suspend fun settledAfter(linksBefore: Int): OpenHandleMeter.Handles {
-        awaitLinksClosed(linksBefore)
+    private suspend fun settledAfter(ledgers: Ledgers): OpenHandleMeter.Handles {
+        awaitLinksClosed(ledgers)
+        assertEquals(0, ledgers.links.sockets.value, "the races' own sockets are all closed")
         return openHandles()
     }
 

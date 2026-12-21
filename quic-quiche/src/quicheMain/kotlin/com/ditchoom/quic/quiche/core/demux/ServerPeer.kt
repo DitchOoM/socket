@@ -95,6 +95,8 @@ internal class ServerParts(
     /** Who the server's connections tell their facts to, and the loop's pass count those facts carry. */
     val observe: Watch = Watch.Off,
     val passes: PassCounter = PassCounter(),
+    /** The listener's tallies: every connection it accepts is counted in them. */
+    val ledgers: Ledgers,
 )
 
 /**
@@ -147,6 +149,7 @@ internal class ConnBuild(
             sink = HandshakeSink(sink, inProgress, handshake),
             loopEntrant = parts.loopEntrant,
             counts = ConnCounts(facts),
+            ledger = parts.ledgers.conns,
         )
     }
 }

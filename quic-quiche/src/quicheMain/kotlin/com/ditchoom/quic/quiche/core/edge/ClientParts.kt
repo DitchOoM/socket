@@ -86,7 +86,7 @@ internal class ClientParts(
         }
     private val socketIo =
         w.socket.ioOf(
-            SocketRole.Client(w.running.slabs),
+            SocketRole.Client(w.running.slabs, w.ledgers.links),
             w.running.loop.port::poke,
         )
     private val io = w.wrapIo(socketIo.io)
@@ -178,6 +178,7 @@ internal class ClientParts(
             sink = edge,
             loopEntrant = Entrant.loopTurn(loop.id, 1),
             counts = ConnCounts(ConnFacts.of(w.observe, w.link, w.running.shared.passes)),
+            ledger = w.ledgers.conns,
         )
 
     /** Runs on the loop once the endpoint left it: frees the connection when nobody is inside, then its memory. */
@@ -221,6 +222,7 @@ internal class ClientParts(
             standby,
             w.maxFrameBytes,
             w.clocks,
+            w.ledgers,
         )
 
     private val route = Route.Fixed(conn, SharedBatch(w.running.out), carried)

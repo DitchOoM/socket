@@ -91,4 +91,6 @@ internal class ClientWiring(
     /** Who the connection tells its facts to, and the name they carry: nobody, unless the connect was observed. */
     val observe: Watch = Watch.Off,
     val link: Where.Link = Where.Link("quic"),
+    /** The tallies of the endpoint this connection belongs to: its sockets and its connections are counted in them. */
+    val ledgers: Ledgers,
 )

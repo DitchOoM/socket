@@ -95,7 +95,7 @@ class CoreLentClaimTests {
                         peers,
                         shared.localAddress.toPathKey(),
                         BufferPool.io,
-                    ).ioOf(SocketRole.Client(SlabSource(BatchLimits(1, 1500), BufferPool.io))) { }
+                    ).ioOf(SocketRole.Client(SlabSource(BatchLimits(1, 1500), BufferPool.io), LinkLedger())) { }
                 lent.claim.entryFailed()
                 sender.send(shared.localAddress, quicShaped())
                 val got = assertIs<CopiedReceive.Received>(withTimeout(LENT_WAIT) { shared.quic.receiveCopied() })

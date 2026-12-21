@@ -317,6 +317,7 @@ internal fun replayClient(
             openedOn = openedOn,
             standby = standby,
             sight = sight(clock),
+            ledgers = Ledgers(),
         )
     val parts = ClientParts(wiring, peer, localAddress)
     val connection =

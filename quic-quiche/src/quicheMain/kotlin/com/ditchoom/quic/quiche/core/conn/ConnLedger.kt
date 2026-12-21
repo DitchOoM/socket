@@ -6,18 +6,16 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
 /**
- * The connections this process made and has not yet released: counted when one is made and when the release that frees quiche's
+ * The connections one endpoint made and has not yet released: counted when one is made and when the release that frees quiche's
  * connection and then its memory (the runs it took from its factory) has run. The release runs on the connection's loop after the
- * connection ended and its close returned, so what the memory is back in the pool is told here, by [unreleased] (a caller awaits `first { it <= n }`), and not
- * waited out. A count moves once per connection, never per packet.
+ * connection ended and its close returned, so that the memory is back in the pool is told here, by [unreleased] (a caller
+ * awaits `first { it == 0 }`), and not waited out. The endpoint's own. A count moves once per connection, never per packet.
  */
-internal object LiveConns {
+internal class ConnLedger {
     private val live = MutableStateFlow(0)
 
     /** Connections made and not yet released, as a state a caller can await. */
     val unreleased: StateFlow<Int> = live.asStateFlow()
-
-    val count: Int get() = live.value
 
     fun made() {
         live.update { it + 1 }

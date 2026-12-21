@@ -213,6 +213,7 @@ internal fun bindKeyOf(
 internal fun LinkedSocket.io(
     slab: ReceiveSlab,
     wake: () -> Unit,
+    ledger: LinkLedger,
 ): LinkBatchIo =
     LinkBatchIo(
         opened,
@@ -229,6 +230,7 @@ internal fun LinkedSocket.io(
         links.probe,
         slab,
         wake = wake,
+        ledger = ledger,
         unconnectedTo =
             when (peer) {
                 is SocketPeer.Connected -> if (clients == ClientSockets.UnconnectedNamingPeer) peer.peer else null

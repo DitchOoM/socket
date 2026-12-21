@@ -91,6 +91,8 @@ internal class CoreConnection(
     maxFrameBytes: ByteCount = DEFAULT_MAX_FRAME_BYTES,
     /** The clocks its streams measure what is left of a read's bound on: its connect's or its server's. */
     override val clocks: Clocks,
+    /** The tallies of the endpoint that made it: its client connect's, or its listener's. */
+    internal val ledgers: Ledgers,
 ) : CoroutineScope by scope,
     OutboxHost,
     InboxHost {

@@ -71,6 +71,7 @@ class LinkBatchIoSlabTests {
             { SocketProbe.Open },
             slab,
             unconnectedTo,
+            ledger = LinkLedger(),
         )
 
     private fun batch(): ReceiveBatch =
@@ -253,6 +254,7 @@ class LinkBatchIoSlabTests {
                 },
                 { SocketProbe.Open },
                 slab,
+                ledger = LinkLedger(),
             )
         val second = SocketTicket(1)
         assertIs<com.ditchoom.quic.quiche.core.udp.Beside.Opened>(moved.openBeside(peerPath, second, SocketPin.Default))

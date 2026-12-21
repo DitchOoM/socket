@@ -50,6 +50,7 @@ import com.ditchoom.sansio.Unfinished
 import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
+import com.ditchoom.transport.Counted
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.Shutdown
@@ -62,6 +63,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -128,6 +130,7 @@ private const val DATAGRAM_COUNT_CAP = 1_000_000_000L
 
 /** A [CoreConnection] as the public [QuicConnection]: its streams in their public shapes, and its outcomes as values. */
 @Published
+@OptIn(InternalSocketApi::class)
 internal class CoreQuicConnection(
     private val core: CoreConnection,
     override val handshake: QuicHandshakeFacts,
@@ -135,8 +138,12 @@ internal class CoreQuicConnection(
     /** What the handshake settled of datagrams: the endpoint is handed out only when the peer agreed to them. */
     private val negotiation: Negotiation,
 ) : QuicConnection,
-    ObservableQuicLink {
+    ObservableQuicLink,
+    Counted {
     private val streams = PublicStreams(core, codes)
+
+    override val openLinks: StateFlow<Int> get() = core.ledgers.openLinks
+    override val liveConns: StateFlow<Int> get() = core.ledgers.liveConns
 
     override val remotePort: Int get() = core.remoteAddress.port.number
 

@@ -94,6 +94,10 @@ class ConnectionScope private constructor(
     /** Open, ending (and how), or ended (and what it reported). */
     val state: ScopeState get() = current.load()
 
+    /** What this owner's endpoints hold open, summed: the sockets not yet closed and the connections not yet released. */
+    @InternalSocketApi
+    val facts: ScopeCounts = ScopeCounts()
+
     /** What this owner's facts are named by (`scope#3`). */
     private val at: Where get() = Where.Session("scope#$serial")
 

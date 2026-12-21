@@ -219,6 +219,7 @@ internal fun testConn(
         sink = sink,
         loopEntrant = Entrant.loopTurn(loop.id, 1),
         counts = counts,
+        ledger = ConnLedger(),
     )
 
 /** The rules every core test rig builds its connections with: the production defaults, except that a pacing clock mismatch fails. */

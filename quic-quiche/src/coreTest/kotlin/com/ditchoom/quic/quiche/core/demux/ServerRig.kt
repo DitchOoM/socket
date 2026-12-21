@@ -198,6 +198,7 @@ internal class ServerRig(
             local,
             LOCAL,
             Clocks.System,
+            ledgers = Ledgers(),
         )
     private val hooks =
         ServerHooks(
