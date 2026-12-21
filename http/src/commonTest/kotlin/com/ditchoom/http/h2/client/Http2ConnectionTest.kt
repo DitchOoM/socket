@@ -8,6 +8,7 @@ import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.FieldNotAllowed
@@ -519,7 +520,7 @@ class Http2ConnectionTest {
             assertEquals(0L, memory.bytesAsked - copiedBefore, "retaining a body copies none of its octets")
             // The first piece is still what it was after two more windows arrived behind it: its memory was pinned, not reused.
             var first = ""
-            all.forEachRun { run -> if (first.isEmpty()) first = run.readString(11) }
+            all.forEachRun { run -> if (first.isEmpty()) first = run.readText(11) }
             assertEquals("first-piece", first)
             all.close()
             response.close()
