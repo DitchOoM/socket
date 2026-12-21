@@ -116,6 +116,29 @@ internal class Http2Peer(
 
     fun finish() = link.finish()
 
+    /**
+     * [count] frames built once, to be fed again and again ([feed]) with nothing allocated per feed: DATA of [bytes] octets on [stream]
+     * when [type] is [DATA], WINDOW_UPDATE of [bytes] when it is [WINDOW_UPDATE].
+     */
+    fun prebuilt(
+        type: Int,
+        stream: Int,
+        bytes: Int,
+        count: Int,
+    ): ReadBuffer {
+        val one = if (type == DATA) frame(DATA, 0, stream, ByteArray(bytes) { 'x'.code.toByte() }) else frame(WINDOW_UPDATE, 0, stream, int32(bytes))
+        val all = BufferFactory.managed().allocate((one.size * count).bytes)
+        repeat(count) { for (b in one) all.writeByte(b) }
+        all.resetForRead()
+        return all
+    }
+
+    /** Feeds [frames] (from its position; consumed), one turn. */
+    fun feed(frames: ReadBuffer) = link.feed(frames)
+
+    /** Drops what the client wrote, unread, allocating nothing. */
+    fun discard() = link.discardOutput()
+
     private fun send(bytes: ByteArray) {
         val buffer: ReadBuffer = BufferFactory.managed().allocate(maxOf(1, bytes.size).bytes).also {
             for (b in bytes) it.writeByte(b)
