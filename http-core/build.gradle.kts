@@ -98,6 +98,8 @@ kotlin {
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
+            // The rules of a request's fields every HTTP version answers the same (h2spec's 8.1.2 rows, moved down): the shared rules run them first.
+            implementation(project(":http-testkit"))
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.coroutines.test)
         }
