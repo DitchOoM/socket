@@ -4,7 +4,6 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.http.Authority
 import com.ditchoom.http.RequestHead
-import com.ditchoom.http.server.ServerRequest
 import com.ditchoom.http.Scheme
 import com.ditchoom.http.Trailers
 import com.ditchoom.http.h3.BodyBound
@@ -14,10 +13,10 @@ import com.ditchoom.http.h3.Http3FrameContext
 import com.ditchoom.http.h3.Http3StreamException
 import com.ditchoom.http.h3.Http3StreamReader
 import com.ditchoom.http.h3.ReceivedSection
-import com.ditchoom.io.ReceiveStream
+import com.ditchoom.http.server.ServerRequest
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.ReceiveStream
 import com.ditchoom.outcome.End
-import com.ditchoom.sansio.Fields
 import kotlin.time.Duration
 
 /**

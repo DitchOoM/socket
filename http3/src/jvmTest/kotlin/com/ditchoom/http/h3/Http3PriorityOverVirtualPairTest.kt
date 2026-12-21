@@ -1,6 +1,5 @@
 package com.ditchoom.http.h3
 
-import com.ditchoom.http.h3.server.h3Response
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.bytes
@@ -13,6 +12,7 @@ import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.Http3Response
 import com.ditchoom.http.h3.client.overHttp3
+import com.ditchoom.http.h3.server.h3Response
 import com.ditchoom.http.h3.server.serveHttp3
 import com.ditchoom.io.retainAll
 import com.ditchoom.outcome.orReturn

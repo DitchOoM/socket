@@ -1,11 +1,11 @@
 package com.ditchoom.http.h3.webtransport
 
-import com.ditchoom.http.h3.h3Head
 import com.ditchoom.http.Status
 import com.ditchoom.http.h3.Disposition
 import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.StalledStream
 import com.ditchoom.http.h3.countedPool
+import com.ditchoom.http.h3.h3Head
 import com.ditchoom.http.h3.peerStream
 import com.ditchoom.testkit.flight.recordedTest
 import kotlinx.coroutines.CompletableDeferred

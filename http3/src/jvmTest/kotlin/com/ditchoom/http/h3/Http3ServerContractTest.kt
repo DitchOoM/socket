@@ -2,11 +2,11 @@ package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.MiB
+import com.ditchoom.buffer.Utf8
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.readText
-import com.ditchoom.buffer.Utf8
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.Authority
 import com.ditchoom.http.HttpVersion

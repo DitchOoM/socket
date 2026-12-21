@@ -4,8 +4,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.http.Trailers
-import com.ditchoom.io.ReceiveStream
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.ReceiveStream
 import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.outcome.End
 import kotlin.time.Duration

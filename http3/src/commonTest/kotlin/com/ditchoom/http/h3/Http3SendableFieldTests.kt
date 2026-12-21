@@ -1,6 +1,5 @@
 package com.ditchoom.http.h3
 
-import com.ditchoom.http.h3.server.h3Response
 import com.ditchoom.buffer.bytes
 import com.ditchoom.http.Authority
 import com.ditchoom.http.Method
@@ -8,6 +7,7 @@ import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.Status
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.server.Http3ServerConnection
+import com.ditchoom.http.h3.server.h3Response
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.transport.TransportConfig

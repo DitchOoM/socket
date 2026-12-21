@@ -7,7 +7,6 @@
 
 package com.ditchoom.http.h3
 
-import com.ditchoom.http.h3.server.Http3ServerOptions
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
@@ -23,6 +22,7 @@ import com.ditchoom.http.Status
 import com.ditchoom.http.h3.client.H3
 import com.ditchoom.http.h3.client.forHttp3Client
 import com.ditchoom.http.h3.client.forHttp3Server
+import com.ditchoom.http.h3.server.Http3ServerOptions
 import com.ditchoom.http.h3.server.serveHttp3
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramLender
@@ -186,7 +186,9 @@ class JvmHttp3EarlyDataTest {
                             listener.serve {
                                 val connection = this
                                 connection.serveHttp3(options = Http3ServerOptions.Default.withReplaySafety(replaySafety)) {
-                                    handled.send(Handled(request.head.method.token, request.head.target.text, beforeConfirmation = channel.dropping))
+                                    handled.send(
+                                        Handled(request.head.method.token, request.head.target.text, beforeConfirmation = channel.dropping),
+                                    )
                                     respond(h3Head(Status(200)))
                                 }
                             }

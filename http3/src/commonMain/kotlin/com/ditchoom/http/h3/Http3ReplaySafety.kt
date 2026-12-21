@@ -1,7 +1,7 @@
 package com.ditchoom.http.h3
 
-import com.ditchoom.http.Method
 import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.http.Method
 import com.ditchoom.http.RequestHead
 
 /**

@@ -1,11 +1,9 @@
 package com.ditchoom.http.h3.server
 
-import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.http.InternalHttpApi
-import com.ditchoom.http.Responded
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.http.Responded
 import com.ditchoom.http.Status
 import com.ditchoom.http.StatusNotAllowedHere
 import com.ditchoom.http.h3.H3Role
@@ -18,7 +16,6 @@ import com.ditchoom.http.h3.QpackHeaderField
 import com.ditchoom.http.h3.ResetWhy
 import com.ditchoom.http.h3.requestAnswered
 import com.ditchoom.outcome.End
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.RawCode
@@ -39,6 +36,7 @@ internal class Http3ServerResponse(
     private val piece = Http3DataPiece()
 
     private var headersSent = false
+
     @PublishedApi internal var answer: Answer = Answer.Open
     private var bodyBytes = 0L
 

@@ -1,6 +1,5 @@
 package com.ditchoom.http.h3.client
 
-import com.ditchoom.http.h3.h3Head
 import com.ditchoom.buffer.bytes
 import com.ditchoom.http.Authority
 import com.ditchoom.http.Method
@@ -19,6 +18,7 @@ import com.ditchoom.http.h3.QuicLink
 import com.ditchoom.http.h3.ScriptedPeer
 import com.ditchoom.http.h3.bootstrapClient
 import com.ditchoom.http.h3.clientUniIds
+import com.ditchoom.http.h3.h3Head
 import com.ditchoom.http.h3.peerStream
 import com.ditchoom.http.h3.server.Http3ServerConnection
 import com.ditchoom.http.h3.serverUniIds

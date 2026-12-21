@@ -1,6 +1,5 @@
 package com.ditchoom.http.h3
 
-import com.ditchoom.http.h3.server.Http3ServerOptions
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.freeIfNeeded
@@ -12,6 +11,7 @@ import com.ditchoom.http.Status
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.forHttp3Server
+import com.ditchoom.http.h3.server.Http3ServerOptions
 import com.ditchoom.http.h3.server.serveHttp3
 import com.ditchoom.http.h3.webtransport.DrainBy
 import com.ditchoom.http.h3.webtransport.SessionDatagrams

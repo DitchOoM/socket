@@ -5,6 +5,7 @@ package com.ditchoom.http.h3.server
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.http.Responded
 import com.ditchoom.http.Status
 import com.ditchoom.http.h3.FakeStream
 import com.ditchoom.http.h3.H3Stream
@@ -20,7 +21,6 @@ import com.ditchoom.sansio.Fields
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.http.Responded
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
