@@ -564,8 +564,8 @@ class SeatAllocationTest {
          */
         val INTEGER_BYTES: Long =
             run {
-                val first: Any = java.lang.Integer.valueOf(100_000)
-                val second: Any = java.lang.Integer.valueOf(100_000)
+                val first: Any = java.lang.Integer.valueOf(4_096)
+                val second: Any = java.lang.Integer.valueOf(4_096)
                 if (first === second) 0L else 16L
             }
     }
