@@ -115,13 +115,14 @@ object IoUringManager {
         closingSockets.first { it == 0 }
     }
 
-    /** Called when a socket is opened. */
-    fun onSocketOpened() {
+    /** Called when a socket is opened: counts it, and answers the seat that uncounts it when it closes. */
+    fun onSocketOpened(): SocketSeat {
         activeSocketCount.incrementAndGet()
+        return SocketSeat.Counted()
     }
 
-    /** Called when a socket is closed; the last close asks the loop to release the ring if idle. */
-    fun onSocketClosed() {
+    /** A counted socket closed; the last close asks the loop to release the ring if idle. Reached only through a [SocketSeat]. */
+    internal fun onSocketClosed() {
         if (activeSocketCount.decrementAndGet() <= 0) {
             // Back to 0 after a double close's underflow.
             activeSocketCount.compareAndSet(-1, 0)

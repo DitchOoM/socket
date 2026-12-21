@@ -6,6 +6,7 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.io.loop.uring.SocketSeat
 import com.ditchoom.address.InterfaceIndex
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.IpFamily
@@ -193,6 +194,8 @@ internal abstract class IoUringDatagramChannelCore(
     private val clocks: Clocks,
     private val receiveBufferSize: ByteCount = MAX_UDP_PAYLOAD,
     private val bufferFactory: BufferFactory = defaultDatagramBufferFactory,
+    /** This socket's place in the ring's open-socket count: left once, when the descriptor is released. */
+    private val seat: SocketSeat,
     /**
      * Test seam: runs inside [receive]'s admission, *after* this receiver is counted in and before its
      * submission is handed to the poller. That is the window in which a descriptor number read on
@@ -879,7 +882,7 @@ internal abstract class IoUringDatagramChannelCore(
      * This party's departure. If it was the last one out of a closed channel, it releases the
      * descriptor.
      *
-     * The hop off this thread is not decoration: the release ends in [IoUringManager.onSocketClosed],
+     * The hop off this thread is not decoration: the release ends in [SocketSeat.close],
      * which on the last socket runs `cleanup()`, which `runBlocking`-joins the poller job. A caller
      * that resumed *on* the poller thread — a `Dispatchers.Unconfined` receiver, resumed by the very
      * `deferred.complete()` the poller makes — would otherwise join itself. [NonCancellable] because
@@ -904,7 +907,7 @@ internal abstract class IoUringDatagramChannelCore(
     /** Reached by exactly one party — the CAS that lands the word on closed-and-empty. */
     private fun releaseDescriptor() {
         close(fd)
-        IoUringManager.onSocketClosed()
+        seat.close()
     }
 
     /**
@@ -1007,6 +1010,7 @@ internal class OnePeerIoUringDatagramChannel(
     clocks: Clocks,
     receiveBufferSize: ByteCount = MAX_UDP_PAYLOAD,
     bufferFactory: BufferFactory = defaultDatagramBufferFactory,
+    seat: SocketSeat,
 ) : IoUringDatagramChannelCore(
         fd,
         peer,
@@ -1017,6 +1021,7 @@ internal class OnePeerIoUringDatagramChannel(
         clocks,
         receiveBufferSize,
         bufferFactory,
+        seat,
     ),
     OnePeerDatagramChannel {
     override val peer: SocketAddress = peer
@@ -1040,6 +1045,7 @@ internal class AnyPeerIoUringDatagramChannel(
     clocks: Clocks,
     receiveBufferSize: ByteCount = MAX_UDP_PAYLOAD,
     bufferFactory: BufferFactory = defaultDatagramBufferFactory,
+    seat: SocketSeat,
     beforeSubmit: suspend () -> Unit = {},
 ) : IoUringDatagramChannelCore(
         fd,
@@ -1049,6 +1055,7 @@ internal class AnyPeerIoUringDatagramChannel(
         clocks,
         receiveBufferSize,
         bufferFactory,
+        seat,
         beforeSubmit,
     ),
     AnyPeerDatagramChannel {

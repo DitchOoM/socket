@@ -92,7 +92,8 @@ actual object UdpSocket {
             clocks = datagramClocks,
             receiveBufferSize = receiveBufferSize,
             bufferFactory = bufferFactory,
-        ).also { IoUringManager.onSocketOpened() }
+            seat = IoUringManager.onSocketOpened(),
+        )
     }
 
     @InternalSocketApi
@@ -141,7 +142,8 @@ actual object UdpSocket {
             clocks = datagramClocks,
             receiveBufferSize = receiveBufferSize,
             bufferFactory = bufferFactory,
-        ).also { IoUringManager.onSocketOpened() }
+            seat = IoUringManager.onSocketOpened(),
+        )
     }
 
     @InternalSocketApi
@@ -172,8 +174,8 @@ actual object UdpSocket {
                 clocks = datagramClocks,
                 receiveBufferSize = receiveBufferSize,
                 bufferFactory = bufferFactory,
+                seat = IoUringManager.onSocketOpened(),
             )
-        IoUringManager.onSocketOpened()
         return MulticastIoUringDatagramChannel(ipv6 = v6, base = base)
     }
 
