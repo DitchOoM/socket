@@ -229,6 +229,21 @@ sealed interface com.ditchoom.io.loop.uring/RingCompletion { // com.ditchoom.io.
     }
 }
 
+sealed interface com.ditchoom.io.loop.uring/SocketSeat { // com.ditchoom.io.loop.uring/SocketSeat|null[0]
+    abstract fun close() // com.ditchoom.io.loop.uring/SocketSeat.close|close(){}[0]
+
+    final class Counted : com.ditchoom.io.loop.uring/SocketSeat { // com.ditchoom.io.loop.uring/SocketSeat.Counted|null[0]
+        final fun close() // com.ditchoom.io.loop.uring/SocketSeat.Counted.close|close(){}[0]
+    }
+
+    final object Unopened : com.ditchoom.io.loop.uring/SocketSeat { // com.ditchoom.io.loop.uring/SocketSeat.Unopened|null[0]
+        final fun close() // com.ditchoom.io.loop.uring/SocketSeat.Unopened.close|close(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.loop.uring/SocketSeat.Unopened.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.loop.uring/SocketSeat.Unopened.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.loop.uring/SocketSeat.Unopened.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.io.loop/HostSetting { // com.ditchoom.io.loop/HostSetting|null[0]
     final class Set : com.ditchoom.io.loop/HostSetting { // com.ditchoom.io.loop/HostSetting.Set|null[0]
         constructor <init>(kotlin/String) // com.ditchoom.io.loop/HostSetting.Set.<init>|<init>(kotlin.String){}[0]
@@ -718,8 +733,7 @@ final object com.ditchoom.io.loop.uring/IoUringManager { // com.ditchoom.io.loop
     final fun nextUserData(): kotlin/Long // com.ditchoom.io.loop.uring/IoUringManager.nextUserData|nextUserData(){}[0]
     final fun onCloseBegun() // com.ditchoom.io.loop.uring/IoUringManager.onCloseBegun|onCloseBegun(){}[0]
     final fun onCloseEnded() // com.ditchoom.io.loop.uring/IoUringManager.onCloseEnded|onCloseEnded(){}[0]
-    final fun onSocketClosed() // com.ditchoom.io.loop.uring/IoUringManager.onSocketClosed|onSocketClosed(){}[0]
-    final fun onSocketOpened() // com.ditchoom.io.loop.uring/IoUringManager.onSocketOpened|onSocketOpened(){}[0]
+    final fun onSocketOpened(): com.ditchoom.io.loop.uring/SocketSeat // com.ditchoom.io.loop.uring/IoUringManager.onSocketOpened|onSocketOpened(){}[0]
     final fun registerOperation(): kotlin/Pair<kotlin/Long, kotlinx.coroutines/CompletableDeferred<com.ditchoom.io.loop.uring/RingCompletion>> // com.ditchoom.io.loop.uring/IoUringManager.registerOperation|registerOperation(){}[0]
     final fun submitNoWaitUnsafe(kotlin/Function1<kotlinx.cinterop/CPointer<com.ditchoom.io.loop.uring.linux/io_uring_sqe>, kotlin/Unit>) // com.ditchoom.io.loop.uring/IoUringManager.submitNoWaitUnsafe|submitNoWaitUnsafe(kotlin.Function1<kotlinx.cinterop.CPointer<com.ditchoom.io.loop.uring.linux.io_uring_sqe>,kotlin.Unit>){}[0]
     final suspend fun awaitClosesEnded() // com.ditchoom.io.loop.uring/IoUringManager.awaitClosesEnded|awaitClosesEnded(){}[0]

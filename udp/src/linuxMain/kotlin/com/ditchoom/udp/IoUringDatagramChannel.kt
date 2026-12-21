@@ -6,7 +6,6 @@
 
 package com.ditchoom.udp
 
-import com.ditchoom.io.loop.uring.SocketSeat
 import com.ditchoom.address.InterfaceIndex
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.IpFamily
@@ -31,6 +30,7 @@ import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.io.loop.uring.RingCompletion
+import com.ditchoom.io.loop.uring.SocketSeat
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_cancel64
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_nop
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_recvmsg

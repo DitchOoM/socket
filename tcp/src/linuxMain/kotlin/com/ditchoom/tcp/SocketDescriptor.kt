@@ -1,10 +1,10 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.io.loop.uring.SocketSeat
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.io.loop.uring.RingCompletion
+import com.ditchoom.io.loop.uring.SocketSeat
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_nop
 import com.ditchoom.io.loop.uring.linux.io_uring_sqe
 import com.ditchoom.transport.ClosedFault
@@ -103,7 +103,7 @@ internal class SocketDescriptor(
             throw TransportException(ClosedFault.ClosedDuring(SocketOperation.Connect))
         }
         check(descriptor.compareAndSet(NO_DESCRIPTOR, fd)) { "the socket already holds descriptor ${descriptor.value}" }
-        seat.store(IoUringManager.onSocketOpened())
+        seat.value = IoUringManager.onSocketOpened()
         if (exit()) release()
     }
 
@@ -357,7 +357,7 @@ internal class SocketDescriptor(
     ) {
         if (reset) setLingerReset(fd)
         closeSocket(fd)
-        seat.load().close()
+        seat.value.close()
         IoUringManager.onCloseEnded()
     }
 
