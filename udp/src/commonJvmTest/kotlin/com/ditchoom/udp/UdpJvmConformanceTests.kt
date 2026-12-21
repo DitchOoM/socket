@@ -26,6 +26,9 @@ import kotlin.test.assertTrue
 class UdpJvmConformanceTests {
     private fun jvmUdpTest(body: suspend () -> Unit) = runBlocking(Dispatchers.IO) { withTimeout(20_000) { body() } }
 
+    /** The JDK's feature number. `Runtime.version()` says it too, but this file also compiles against android.jar, which has no such method. */
+    private val jdkFeature: Int get() = System.getProperty("java.specification.version").removePrefix("1.").substringBefore('.').toInt()
+
     @Test
     fun capabilitiesMatchTheJvmNioCeiling() =
         jvmUdpTest {
@@ -38,7 +41,7 @@ class UdpJvmConformanceTests {
             assertTrue((caps[DatagramCapability.DscpSend] == Support.Present), "IP_TOS should be supported")
             // jdk.net.ExtendedSocketOptions.IP_DONTFRAGMENT arrived in JDK 19, so a JDK 17 launcher (the base classes' target) has none either.
             assertEquals(
-                !onAndroidRuntime && Runtime.version().feature() >= 19,
+                !onAndroidRuntime && jdkFeature >= 19,
                 (caps[DatagramCapability.DontFragment] == Support.Present),
                 "IP_DONTFRAGMENT is supported from JDK 19 and absent on ART",
             )
