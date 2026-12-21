@@ -218,13 +218,13 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
         runHttp3LoopbackTest {
             wrapTestBody {
                 for (status in listOf(401, 403, 404)) {
-                    viaWebTransport(onWebTransport = { assertEquals(WebTransportReject.Rejected, it.reject(status)) }) {
+                    viaWebTransport(onWebTransport = { assertEquals(WebTransportReject.Rejected, it.reject(Status(status))) }) {
                         // Identical input answers an equal typed failure, every time, on the same connection.
                         repeat(2) {
                             val answer = connectWebTransport(request) { fail("a rejected CONNECT runs no block") }
                             val failed = assertIs<WebTransportConnect.Failed>(answer)
                             val rejected = assertIs<WebTransportConnectFailure.Rejected>(failed.failure)
-                            assertEquals(status, rejected.status)
+                            assertEquals(status, rejected.status.code)
                         }
                     }
                 }
@@ -237,7 +237,7 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
             wrapTestBody {
                 viaWebTransport(onWebTransport = { }) {
                     val failed = assertIs<WebTransportConnect.Failed>(connectWebTransport(request) { })
-                    assertEquals(404, assertIs<WebTransportConnectFailure.Rejected>(failed.failure).status)
+                    assertEquals(404, assertIs<WebTransportConnectFailure.Rejected>(failed.failure).status.code)
                 }
             }
         }

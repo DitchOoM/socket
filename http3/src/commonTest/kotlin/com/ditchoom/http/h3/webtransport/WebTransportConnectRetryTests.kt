@@ -156,7 +156,7 @@ class WebTransportConnectRetryTests {
             r.peers[1].send(ok)
 
             val answer = assertIs<WebTransportConnect.Failed>(r.client.connectWebTransport(request("/a")))
-            assertEquals(503, assertIs<WebTransportConnectFailure.Rejected>(answer.failure).status)
+            assertEquals(503, assertIs<WebTransportConnectFailure.Rejected>(answer.failure).status.code)
             assertEquals(0, r.connectsOn(1))
             r.end()
         }
