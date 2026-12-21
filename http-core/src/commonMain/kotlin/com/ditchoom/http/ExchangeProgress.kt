@@ -12,6 +12,16 @@ import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.TransferMeter
 import com.ditchoom.sansio.TransferProgress
 
+/** Who counts the bytes of an upload as sent. */
+@ExperimentalHttpApi
+public enum class UploadCount {
+    /** The wrapper: a piece the connection takes is in its output at once (HTTP/1.1). */
+    WhenTaken,
+
+    /** The machine, as bytes go into its output (HTTP/2: a taken piece may wait for a window). */
+    ByMachine,
+}
+
 /**
  * The progress of one exchange, for every HTTP version: how far its request content went out ([upload]) and its response content came
  * in ([download]). A client puts [content] around the request's [MessageContent] and [events] around the exchange's
@@ -36,22 +46,22 @@ public class ExchangeProgress(
     public val download: TransferProgress get() = down.progress
 
     /**
-     * The meter a machine that counts its own writes takes ([content] with `machineCounts`): it adds the bytes as they go into the output
+     * The meter a machine that counts its own writes takes ([content] with [UploadCount.ByMachine]): it adds the bytes as they go into the output
      * handed to the link.
      */
     @InternalHttpApi
     public val uploadMeter: TransferMeter get() = up
 
     /**
-     * [inner] as the exchange of [request] offers its content. One per exchange; offered again each pass. With [machineCounts] false the
-     * bytes a piece offer the connection takes count as sent (HTTP/1.1: a taken piece is in the output at once). With it true the machine
+     * [inner] as the exchange of [request] offers its content. One per exchange; offered again each pass. With [UploadCount.WhenTaken] the
+     * bytes a piece offer the connection takes count as sent (HTTP/1.1: a taken piece is in the output at once). With [UploadCount.ByMachine] the machine
      * counts them itself, as they go into the output ([uploadMeter]): HTTP/2 holds a taken piece back until a window opens, and that
      * piece is still queued.
      */
     public fun content(
         request: RequestHead,
         inner: MessageContent,
-        machineCounts: Boolean = false,
+        counting: UploadCount = UploadCount.WhenTaken,
     ): MessageContent {
         declaredOf(request.fields) { up.declared(it) }
         if (inner === MessageContent.None) {
@@ -59,7 +69,7 @@ public class ExchangeProgress(
             up.over(End.WeFinished)
             return inner
         }
-        return CountedContent(inner, up, machineCounts)
+        return CountedContent(inner, up, counting)
     }
 
     /** [inner] as the response's events: counts the pieces, learns the response's size from its head, and ends both transfers. */
@@ -70,7 +80,7 @@ public class ExchangeProgress(
     private class CountedContent(
         private val inner: MessageContent,
         private val up: TransferMeter,
-        private val machineCounts: Boolean,
+        private val counting: UploadCount,
     ) : MessageContent,
         ContentOutlet {
         private var out: ContentOutlet = Unplaced
@@ -88,7 +98,7 @@ public class ExchangeProgress(
             // The connection may close the piece the moment it takes it: its size is read first.
             val n = piece.size.inWholeBytes
             val put = out.piece(piece)
-            if (put == Put.Taken && !machineCounts) up.sent(n)
+            if (put == Put.Taken && counting == UploadCount.WhenTaken) up.sent(n)
             return put
         }
 

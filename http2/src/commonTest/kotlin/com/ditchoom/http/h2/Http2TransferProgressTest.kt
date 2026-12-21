@@ -57,7 +57,7 @@ class Http2TransferProgressTest {
     ) : Op() {
         val progress = ExchangeProgress(session)
         val recorded = Recorded(log, "x")
-        private val counted = progress.content(head, content, machineCounts = true)
+        private val counted = progress.content(head, content, com.ditchoom.http.UploadCount.ByMachine)
 
         override fun run(now: Nanos) {
             val _ = h2.client.send(head, counted, progress.events(recorded), progress.uploadMeter)
