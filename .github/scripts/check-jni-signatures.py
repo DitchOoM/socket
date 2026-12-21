@@ -66,6 +66,7 @@ JNI_TYPES = {
     "IntArray": "jintArray",
     "ByteArray": "jbyteArray",
     "Any": "jobject",
+    "java.nio.ByteBuffer": "jobject",
 }
 
 
