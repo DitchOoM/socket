@@ -3,7 +3,7 @@
 package com.ditchoom.sansio
 
 import com.ditchoom.outcome.End
-import java.lang.management.ManagementFactory
+import com.ditchoom.testshared.AllocationWindows
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -13,7 +13,6 @@ import kotlin.test.assertEquals
  * `-XX:TieredStopAtLevel=1` too (`jvmAllocationC1Test`).
  */
 class TransferAllocationTest {
-    private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
     private val board = TransferBoard()
     private val plain = board.meter()
     private val watched = board.meter()
@@ -36,14 +35,8 @@ class TransferAllocationTest {
     @Test
     fun aPassThatMovedATransferAllocatesNothingWithOrWithoutACallback() {
         repeat(WARM_UP) { round() }
-        val id = Thread.currentThread().id
-        val perRound =
-            LongArray(ROUNDS) {
-                val before = threads.getThreadAllocatedBytes(id)
-                round()
-                threads.getThreadAllocatedBytes(id) - before
-            }
-        assertEquals(0L, perRound.min(), "bytes per round of $ROUND_PASSES passes: ${perRound.toList()}")
+        val smallest = AllocationWindows.smallestOf { round() }
+        assertEquals(0L, smallest, "bytes per round of $ROUND_PASSES passes")
     }
 
     @Test
@@ -66,7 +59,6 @@ class TransferAllocationTest {
 
     private companion object {
         const val WARM_UP = 2_000
-        const val ROUNDS = 8
         const val ROUND_PASSES = 10_000
     }
 }
