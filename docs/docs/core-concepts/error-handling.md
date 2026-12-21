@@ -125,8 +125,15 @@ Each platform maps its native errors to the same sealed hierarchy:
 |---|---|---|---|---|---|---|
 | **Linux** | `ECONNREFUSED` | `ECONNRESET` | `EPIPE` | `ETIMEDOUT` | `getaddrinfo` | OpenSSL |
 | **JVM** | `ConnectException` | `IOException("reset")` | `IOException("Broken pipe")` | `SocketTimeoutException` | `UnknownHostException` | `SSLException` |
-| **Node.js** | `ECONNREFUSED` | `ECONNRESET` | `EPIPE` | `ETIMEDOUT` | `getaddrinfo` | `ERR_TLS` |
+| **Node.js** | `ECONNREFUSED` | `ECONNRESET` | `EPIPE` | `ETIMEDOUT` | `dns.lookup` (`ENOTFOUND`, `EAI_AGAIN`) | `ERR_TLS` |
 | **Apple** | POSIX "refused" | POSIX "reset" | POSIX "broken pipe" | POSIX "timed out" | DNS error type | TLS error type |
+
+On Node.js the name is resolved by this library (`dns.lookup(host, { all: true, verbatim: true })`, the call net.js makes for its own
+`autoSelectFamily`) and the addresses are raced by the same `connectRace` as on every other platform (RFC 8305 sections 4 and 5, the
+configured `ConnectPacing`). Every attempt dials one literal address with `autoSelectFamily: false`, so Node's own per-attempt timer
+(`net.js:1800-1805`), its `AggregateError` and `ERR_SOCKET_CONNECTION_TIMEOUT` (error-map rows N5 aggregate and N16) no longer occur: a
+connect's deadline is `Timeout.Connect`, a refusal on every address is `Connect.Refused`, and a lookup failure is `UnknownHost`
+(`ENOTFOUND` and `ENODATA` are `NotFound`, `EAI_AGAIN` and `ETIMEOUT` are `TimedOut`). TLS still sends the host name as `servername`.
 
 On Apple, a connect that Network.framework holds in `waiting` or fails is first checked against the path's own unsatisfied reason
 (`nw_path_get_unsatisfied_reason`). If the user turned off cellular, Wi-Fi or local-network access for the app, the connect ends at

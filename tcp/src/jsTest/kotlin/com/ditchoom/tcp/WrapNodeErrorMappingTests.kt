@@ -131,14 +131,6 @@ class WrapNodeErrorMappingTests {
         assertIs<TransportFailure.Connect.HostUnreachable>(assertIs<TransportException>(result).failure)
     }
 
-    // ==================== DNS (getaddrinfo) ====================
-
-    @Test
-    fun getaddrinfo_mapsToSocketUnknownHostException() {
-        val result = wrapNodeError(nodeErrorNoCode("getaddrinfo ENOTFOUND bad.host"), dialing, NodeHost.Other)
-        assertIs<TransportFailure.UnknownHost>(assertIs<TransportException>(result).failure)
-    }
-
     // ==================== TLS errors ====================
 
     @Test
