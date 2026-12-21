@@ -2,14 +2,15 @@
 
 package com.ditchoom.http.tunnel
 
+import com.ditchoom.buffer.writeText
 import com.ditchoom.http.Authority
 import com.ditchoom.http.ProtocolName
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.h2.H2Code
 import com.ditchoom.http.tunnel.testkit.ConnectSetting
 import com.ditchoom.http.tunnel.testkit.Http2TunnelRigs
-import com.ditchoom.io.ResettableSendStream
 import com.ditchoom.io.readEach
+import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.WireCode
 import kotlinx.coroutines.async
@@ -63,11 +64,46 @@ class Http2TunnelTests {
             val opening = async { rig.opener.open(rig.request) }
             val server = rig.peer.accept()
             val stream = assertIs<TunnelOpen.Opened>(opening.await()).stream
-            @Suppress("UNCHECKED_CAST")
-            (stream as ResettableSendStream<H2StreamCode>).reset(H2StreamCode(H2Code.InternalError))
+            assertIs<H2PipeStream>(stream).reset(H2StreamCode(H2Code.InternalError))
             val end = server.readEach { }
             val reset = assertIs<End.PeerReset>(end)
             assertEquals(H2Code.InternalError.wire, (reset.code as WireCode).wire)
+            rigs.dispose()
+        }
+
+    // RFC 9113 sections 5.1 and 6.4: RST_STREAM moves the stream to closed in BOTH directions, so an h2 reset is not a
+    // ResettableSendStream (which leaves the other direction alone).
+    @Test
+    fun aResetEndsBothDirectionsOurWritesFailAndOurReadsEndWeReset() =
+        inTest {
+            val rigs = Http2TunnelRigs()
+            val rig = rigs.create()
+            val opening = async { rig.opener.open(rig.request) }
+            val server = rig.peer.accept()
+            val stream = assertIs<H2PipeStream>(assertIs<TunnelOpen.Opened>(opening.await()).stream)
+            stream.reset(H2StreamCode(H2Code.Cancel))
+            val write = stream.write { writeText("late") }
+            assertEquals(H2Code.Cancel, assertIs<End.WeReset>(write.fold({ null }, { it })).code)
+            val ours = stream.readEach { }
+            assertEquals(H2Code.Cancel, assertIs<End.WeReset>(ours).code)
+            // The peer's direction is gone too: it reads the reset with our code.
+            val reset = assertIs<End.PeerReset>(server.readEach { })
+            assertEquals(H2Code.Cancel.wire, (reset.code as WireCode).wire)
+            rigs.dispose()
+        }
+
+    @Test
+    fun resettingTwiceKeepsTheFirstCode() =
+        inTest {
+            val rigs = Http2TunnelRigs()
+            val rig = rigs.create()
+            val opening = async { rig.opener.open(rig.request) }
+            val server = rig.peer.accept()
+            val stream = assertIs<H2PipeStream>(assertIs<TunnelOpen.Opened>(opening.await()).stream)
+            stream.reset(H2StreamCode(H2Code.InternalError))
+            stream.reset(H2StreamCode(H2Code.Cancel))
+            assertEquals(H2Code.InternalError, assertIs<End.WeReset>(stream.readEach { }).code)
+            assertEquals(H2Code.InternalError.wire, (assertIs<End.PeerReset>(server.readEach { }).code as WireCode).wire)
             rigs.dispose()
         }
 }

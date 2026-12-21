@@ -3,7 +3,7 @@ package com.ditchoom.io
 import com.ditchoom.outcome.End
 
 /**
- * Opens and accepts bidirectional streams of type [S]: QUIC, WebTransport, HTTP/2 and data channels implement it. It says
+ * Opens and accepts bidirectional streams of type [S]: QUIC, WebTransport, HTTP/2 and data channels implement it (HTTP/2's streams reset on the stream, not through ResettableSendStream). It says
  * nothing about resetting or stopping: that is [S]'s own, through [ResettableSendStream] and [StoppableReceiveStream].
  */
 @ExperimentalIoApi

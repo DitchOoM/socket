@@ -23,8 +23,9 @@ interface SendStream : ByteOut {
 }
 
 /**
- * A [SendStream] of a carrier that can abandon one stream without the others: QUIC, WebTransport, HTTP/2, data channels.
- * TCP is not one (a reset kills both directions), so a TCP half has no `reset` to call.
+ * A [SendStream] of a carrier that can abandon one stream without the others: QUIC, WebTransport, data channels.
+ * TCP and HTTP/2 are not (a TCP reset and an HTTP/2 RST_STREAM, RFC 9113 sections 5.1 and 6.4, end both directions), so their
+ * halves have no `reset` to call; an HTTP/2 stream's `reset` lives on the stream, with its own code type.
  */
 @ExperimentalIoApi
 interface ResettableSendStream<in C : StreamCode> : SendStream {

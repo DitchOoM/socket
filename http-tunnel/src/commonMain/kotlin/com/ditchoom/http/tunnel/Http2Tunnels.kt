@@ -25,7 +25,6 @@ import com.ditchoom.http.h2.H2Stream
 import com.ditchoom.http.h2.H2TunnelOpen
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
-import com.ditchoom.io.ResettableSendStream
 import com.ditchoom.io.StreamCode
 import com.ditchoom.io.pipe.StreamEnder
 import com.ditchoom.io.pipe.TunnelPipe
@@ -78,8 +77,8 @@ public class H2StreamCode(
  *
  * A tunnel's bytes are DATA frames in each direction under the stream's flow control. [TunnelStream.closeWrite] is END_STREAM
  * (the peer's bytes keep coming), the peer's END_STREAM is `End.PeerFinished` on a read, and a RST_STREAM either way ends both
- * directions ([TunnelStream.abort] is RST_STREAM(CANCEL); a stream that is a [com.ditchoom.io.ResettableSendStream] resets with
- * any [H2StreamCode]).
+ * directions ([TunnelStream.abort] is RST_STREAM(CANCEL); an [H2PipeStream] resets with any
+ * [H2StreamCode], [H2PipeStream.reset]).
  */
 @ExperimentalHttpApi
 @ExperimentalIoApi
@@ -356,6 +355,12 @@ internal class H2Tunnel(
         held = TunnelPipe.NONE
     }
 
+    /** The caller's reset: RST_STREAM ends BOTH directions (RFC 9113 sections 5.1 and 6.4), so our reads end [End.WeReset] too. */
+    fun resetBoth(code: H2Code) {
+        askReset(code)
+        pipe.readsEnded(End.WeReset(code))
+    }
+
     fun askReset(code: H2Code) {
         reset.compareAndSet(ResetAsk.None, ResetAsk.Asked(code))
         pipe.endWrites(End.WeReset(code))
@@ -416,15 +421,22 @@ internal class H2Tunnel(
     }
 }
 
-/** An HTTP/2 tunnel's stream: a [TunnelStream] that also resets its stream with a code. */
+/**
+ * An HTTP/2 tunnel's stream: a [TunnelStream] that also resets its stream with a code. It is NOT a
+ * [com.ditchoom.io.ResettableSendStream]: that contract leaves the other direction alone, and RST_STREAM ends both (RFC 9113
+ * sections 5.1 and 6.4), so [reset] lives here, on the stream.
+ */
 @ExperimentalHttpApi
 @ExperimentalIoApi
 public class H2PipeStream internal constructor(
     private val base: TunnelStream,
     private val tunnel: H2Tunnel,
-) : TunnelStream by base,
-    ResettableSendStream<H2StreamCode> {
-    override fun reset(code: H2StreamCode) = tunnel.askReset(code.code)
+) : TunnelStream by base {
+    /**
+     * RST_STREAM([code]): BOTH directions end at once. The peer's reads end `End.PeerReset(code)`, our writes fail and our reads
+     * end `End.WeReset(code)`. Never suspends. Idempotent: the first end wins.
+     */
+    public fun reset(code: H2StreamCode) = tunnel.resetBoth(code.code)
 }
 
 /** HTTP/2: closing is a finish (the stream ends when the peer's does too); aborting is RST_STREAM(CANCEL). */
