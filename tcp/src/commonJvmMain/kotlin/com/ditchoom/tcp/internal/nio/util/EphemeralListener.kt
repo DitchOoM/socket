@@ -117,17 +117,33 @@ private fun loopbackAddressOf(listener: NetworkChannel) =
     InetSocketAddress(InetAddress.getByName("127.0.0.1"), (listener.localAddress as InetSocketAddress).port)
 
 /**
+ * Whether this host's kernel lets a SO_REUSEADDR bind sit over a live listener on an overlapping address, so that the probes in
+ * [requirePortNotHeldElsewhere] are needed. Darwin and the BSDs do; Linux (Android included) and Windows refuse the overlap in
+ * `bind` themselves, and there the probes only add false refusals: a wildcard probe is refused by a listener on a different
+ * address that does not overlap the bind at all (`::1:P` held, `127.0.0.1:P` asked for).
+ */
+internal fun hostLetsReuseAddrOverlapListeners(osName: String = System.getProperty("os.name").orEmpty()): Boolean {
+    val os = osName.lowercase()
+    return !(os.startsWith("linux") || os.startsWith("windows"))
+}
+
+/**
  * Refuses a named [port] that another listener holds on any address this process's bind could overlap.
  *
  * A listener the JDK opens has SO_REUSEADDR, and on Darwin a bind with that option goes through next to a listener on the
  * same port at a different address: a wildcard over `127.0.0.1:P` or `127.0.0.1:P` over a wildcard. The newcomer then takes
  * every connection to the overlapped address and the first listener is silently deaf. An exact duplicate is still refused,
  * so a bind of each of the two addresses a client of this host dials, every address and IPv4 loopback, finds a holder of
- * either. Both are closed unlistened, which leaves no TIME_WAIT. Hosts that refuse the overlap themselves refuse here too.
+ * either. Both are closed unlistened, which leaves no TIME_WAIT. Only on a host that needs it
+ * ([hostLetsReuseAddrOverlapListeners]); the others refuse a true overlap in the real bind, and only that.
  *
  * @throws java.net.BindException when a probe is refused.
  */
-internal fun requirePortNotHeldElsewhere(port: Int) {
+internal fun requirePortNotHeldElsewhere(
+    port: Int,
+    probing: Boolean = hostLetsReuseAddrOverlapListeners(),
+) {
+    if (!probing) return
     for (address in listOf(InetSocketAddress(port), InetSocketAddress(InetAddress.getByName("127.0.0.1"), port))) {
         val probe = ServerSocketChannel.open()
         try {
