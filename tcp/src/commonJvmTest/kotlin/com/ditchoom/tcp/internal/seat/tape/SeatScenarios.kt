@@ -65,9 +65,21 @@ internal class AppSide(
     }
 }
 
-/** What the peer of a live run does each time the seat is idle, one stage at a time: true when it did something. Never used by a replay. */
+/** What a peer's turn did. */
+internal enum class Peered {
+    /** Nothing: the peer has nothing to do until the seat does something. */
+    Nothing,
+
+    /** Something the seat cannot see (the peer read what the seat sent): the peer goes on at once. */
+    Silent,
+
+    /** Something the seat will be told of by the kernel (bytes, an end, a reset, room to write): the kernel's turn comes next. */
+    Visible,
+}
+
+/** What the peer of a live run does each time the seat is idle, one stage at a time. Never used by a replay. */
 internal fun interface PeerScript {
-    fun onIdle(): Boolean
+    fun onIdle(): Peered
 }
 
 /** The peer's end of a live run: a real loopback socket, in no mode but non-blocking. */
@@ -130,12 +142,8 @@ internal object SeatScenarios {
                 val got = java.io.ByteArrayOutputStream()
                 PeerScript {
                     val n = peer.drain(got)
-                    if (n > 0) {
-                        check(got.size() <= BIG)
-                        true
-                    } else {
-                        false
-                    }
+                    check(got.size() <= BIG)
+                    if (n > 0) Peered.Visible else Peered.Nothing
                 }
             },
             app = { write(payload(BIG)) },
@@ -152,11 +160,11 @@ internal object SeatScenarios {
                 var sent = false
                 PeerScript {
                     if (sent) {
-                        false
+                        Peered.Nothing
                     } else {
                         peer.write("hello")
                         sent = true
-                        true
+                        Peered.Visible
                     }
                 }
             },
@@ -175,13 +183,13 @@ internal object SeatScenarios {
                     when (stage++) {
                         0 -> {
                             peer.write("data")
-                            true
+                            Peered.Visible
                         }
                         1 -> {
                             peer.reset()
-                            true
+                            Peered.Visible
                         }
-                        else -> false
+                        else -> Peered.Nothing
                     }
                 }
             },
@@ -207,15 +215,15 @@ internal object SeatScenarios {
                             peer.write("bye")
                             peer.halfClose()
                             stage = 1
-                            true
+                            Peered.Visible
                         }
                         1 -> {
                             // The app's "ack" and then, once it finished, its end.
                             val n = peer.drain(got)
                             if (n == -1) stage = 2
-                            n >= 0
+                            if (n != 0) Peered.Silent else Peered.Nothing
                         }
-                        else -> false
+                        else -> Peered.Nothing
                     }
                 }
             },
@@ -244,10 +252,14 @@ internal object SeatScenarios {
                                 peer.write("late")
                                 peer.close()
                                 stage = 1
+                                Peered.Visible
+                            } else if (n > 0) {
+                                Peered.Silent
+                            } else {
+                                Peered.Nothing
                             }
-                            n >= 0
                         }
-                        else -> false
+                        else -> Peered.Nothing
                     }
                 }
             },
@@ -267,11 +279,11 @@ internal object SeatScenarios {
                 var done = false
                 PeerScript {
                     if (done) {
-                        false
+                        Peered.Nothing
                     } else {
                         peer.reset()
                         done = true
-                        true
+                        Peered.Visible
                     }
                 }
             },
@@ -290,7 +302,7 @@ internal object SeatScenarios {
             needs = { tape ->
                 if (tape.seat.none { it === SeatStep.CloseNow }) "the channel was never closed" else null
             },
-            peer = { PeerScript { false } },
+            peer = { PeerScript { Peered.Nothing } },
             app = { scope ->
                 val reading = scope.async(start = CoroutineStart.UNDISPATCHED) { read() }
                 yield()
@@ -307,7 +319,7 @@ internal object SeatScenarios {
             needs = { tape ->
                 if (tape.seat.none { it === SeatStep.AbortNow }) "the connection was never reset by us" else null
             },
-            peer = { PeerScript { false } },
+            peer = { PeerScript { Peered.Nothing } },
             app = { scope ->
                 val reading = scope.async(start = CoroutineStart.UNDISPATCHED) { read() }
                 yield()

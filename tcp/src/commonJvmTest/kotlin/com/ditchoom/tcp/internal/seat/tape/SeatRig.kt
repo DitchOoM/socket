@@ -119,9 +119,15 @@ internal object LiveRun {
             var acted = false
             while (!rig.settle()) {
                 // A peer's action is followed by the kernel's turn, so what it did is seen before it does the next.
-                if (!acted && script.onIdle()) {
-                    acted = true
-                    continue
+                if (!acted) {
+                    when (script.onIdle()) {
+                        Peered.Silent -> continue
+                        Peered.Visible -> {
+                            acted = true
+                            continue
+                        }
+                        Peered.Nothing -> Unit
+                    }
                 }
                 acted = false
                 val want = (if (gate.readWaits) Ops.READ else 0) or (if (gate.writeWaits) Ops.WRITE else 0)
