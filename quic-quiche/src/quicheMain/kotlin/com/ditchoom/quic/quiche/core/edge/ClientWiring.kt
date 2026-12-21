@@ -12,6 +12,7 @@ import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.core.conn.FlightSize
 import com.ditchoom.quic.quiche.core.conn.HandshakeRule
 import com.ditchoom.quic.quiche.core.conn.KeptTicket
+import com.ditchoom.quic.quiche.core.conn.Ledgers
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.conn.Offer
 import com.ditchoom.quic.quiche.core.conn.SendsAccess
@@ -91,4 +92,6 @@ internal class ClientWiring(
     /** Who the connection tells its facts to, and the name they carry: nobody, unless the connect was observed. */
     val observe: Watch = Watch.Off,
     val link: Where.Link = Where.Link("quic"),
+    /** The tallies of the endpoint this connection belongs to: its sockets and its connections are counted in them. */
+    val ledgers: Ledgers,
 )

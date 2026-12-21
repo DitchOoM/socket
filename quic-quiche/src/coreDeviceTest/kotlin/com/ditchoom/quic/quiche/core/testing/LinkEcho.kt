@@ -33,6 +33,7 @@ import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.core.udp.SocketPeer
 import com.ditchoom.quic.quiche.core.udp.toPathKey
 import com.ditchoom.quic.quiche.link.ClientSockets
+import com.ditchoom.quic.quiche.link.LinkLedger
 import com.ditchoom.quic.quiche.link.NativeLinks
 import com.ditchoom.quic.quiche.link.ReceiveSlab
 import com.ditchoom.quic.quiche.link.jdkLinks
@@ -96,7 +97,10 @@ internal class LinkEcho(
     val sink = RecordingSink()
     private val io =
         LinkedSocket(opened, links, SocketPeer.Unconnected, SocketBuffers.Default, UdpBatching.Newest, links.clients)
-            .io(ReceiveSlab(nativeBytes(limits.maxDatagrams * limits.maxDatagramSize), limits.maxDatagrams, limits.maxDatagramSize)) { }
+            .io(
+                ReceiveSlab(nativeBytes(limits.maxDatagrams * limits.maxDatagramSize), limits.maxDatagrams, limits.maxDatagramSize),
+                LinkLedger(),
+            ) { }
     val loop =
         Loop(
             id = 3,

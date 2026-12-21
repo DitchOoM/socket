@@ -105,6 +105,8 @@ internal fun buildConn(
     sink: ConnSink,
     loopEntrant: Entrant,
     counts: ConnCounts,
+    /** The endpoint's tally of connections not yet released: this connection's release counts itself in it. */
+    ledger: ConnLedger,
 ): Conn =
     q.composedAround(SinglePath(q, address.peer, address.local, address.target), qlog) { first ->
         composed(
@@ -123,6 +125,7 @@ internal fun buildConn(
             sink,
             loopEntrant,
             counts,
+            ledger,
             first,
         )
     }
@@ -142,6 +145,7 @@ private fun composed(
     sink: ConnSink,
     loopEntrant: Entrant,
     counts: ConnCounts,
+    ledger: ConnLedger,
     first: SinglePath,
 ): Conn {
     val chosen =
@@ -240,7 +244,7 @@ private fun composed(
             timer = ConnTimer(q, port, WakeSink(), counts.timer),
             ingress = Ingress(q, memory.shared, memory.factory, counts, turnClock),
             egress = Egress(q, counts, turnClock),
-            release = Release(q, qlog, sink),
+            release = Release(q, qlog, sink, ledger),
             network = NetworkWatch(),
             flight = flight,
             inbox = WorkInbox(),

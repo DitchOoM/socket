@@ -24,6 +24,7 @@ import com.ditchoom.quic.quiche.core.loop.SlabSource
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.udp.BatchLimits
+import com.ditchoom.quic.quiche.link.LinkLedger
 import com.ditchoom.quic.quiche.serveQuicOnCore
 import com.ditchoom.quic.quiche.toPathKey
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -95,7 +96,7 @@ class CoreLentClaimTests {
                         peers,
                         shared.localAddress.toPathKey(),
                         BufferPool.io,
-                    ).ioOf(SocketRole.Client(SlabSource(BatchLimits(1, 1500), BufferPool.io))) { }
+                    ).ioOf(SocketRole.Client(SlabSource(BatchLimits(1, 1500), BufferPool.io), LinkLedger())) { }
                 lent.claim.entryFailed()
                 sender.send(shared.localAddress, quicShaped())
                 val got = assertIs<CopiedReceive.Received>(withTimeout(LENT_WAIT) { shared.quic.receiveCopied() })

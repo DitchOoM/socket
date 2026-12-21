@@ -39,7 +39,7 @@ import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.Quiche
-import com.ditchoom.quic.quiche.core.conn.LiveConns
+import com.ditchoom.quic.quiche.core.conn.Ledgers
 import com.ditchoom.quic.quiche.core.demux.AddressValidation
 import com.ditchoom.quic.quiche.core.demux.AdmissionBounds
 import com.ditchoom.quic.quiche.core.demux.FutureTokens
@@ -76,6 +76,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import java.net.InetSocketAddress
@@ -226,11 +227,13 @@ class EndingsGiveRunsBackTests {
         val threw =
             java.util.concurrent.ConcurrentHashMap
                 .newKeySet<String>()
+        // This run's own tallies: every listener and connect of every phase runs under them, so they hold nothing another test made.
+        val ledgers = Ledgers()
 
         suspend fun phase(
             count: Int,
             from: Int,
-        ) = coroutineScope {
+        ) = withContext(ledgers) {
             endings
                 .map { e ->
                     async {
@@ -250,13 +253,12 @@ class EndingsGiveRunsBackTests {
                 }.awaitAll()
         }
         val base = reading().unnamed
-        val connectionsBefore = LiveConns.count
         window.line("phase 1 (warm-up) begins; $base unnamed runs out before it")
         phase(WARM_UP, 0)
-        val warm = quiet(connectionsBefore)
+        val warm = quiet(ledgers)
         window.record("after the warm-up", warm.owners, NAMED_IN_THE_LOG)
         phase(N, WARM_UP)
-        val afterN = quiet(connectionsBefore)
+        val afterN = quiet(ledgers)
         window.record("after phase 2 ($N connections each)", afterN.owners, NAMED_IN_THE_LOG)
         // The last phase, with the runs a planted taker adds to it when asked (the proof that such a run is named): one taken outside
         // any factory by this test, or one taken by a coroutine of another test class.
@@ -268,7 +270,7 @@ class EndingsGiveRunsBackTests {
             phase(3 * N, WARM_UP + N)
         }
         window.record("when the last phase ended, before settling", reading().owners, NAMED_IN_THE_LOG)
-        val last = settle(connectionsBefore)
+        val last = settle(ledgers)
         window.record("after the last phase settled", last.owners, NAMED_IN_THE_LOG)
         return Row(
             name = endings.singleOrNull()?.name ?: "all ${endings.size}",
@@ -333,23 +335,23 @@ class EndingsGiveRunsBackTests {
 
     /**
      * What holds the pool's runs once nothing is running (every round returned, every listener stopped): read once every
-     * connection the phases made has been released, which the library says ([LiveConns]): a connection is released on its loop after
+     * connection the phases made has been released, which the run's own ledger says (every connection it made is released): a connection is released on its loop after
      * its end, with the runs it took going back to the pool in that release. A release that never comes is answered after the guard,
      * which only a failure reaches, with who holds the runs.
      */
-    private suspend fun quiet(connectionsBefore: Int): Reading {
-        awaitReleased(connectionsBefore)
+    private suspend fun quiet(ledgers: Ledgers): Reading {
+        awaitReleased(ledgers)
         return reading()
     }
 
     /** Waits for the same event as [quiet] and answers what is held then, the target's unnamed runs being what the process may keep. */
-    private suspend fun settle(connectionsBefore: Int): Reading {
-        awaitReleased(connectionsBefore)
+    private suspend fun settle(ledgers: Ledgers): Reading {
+        awaitReleased(ledgers)
         return reading()
     }
 
-    private suspend fun awaitReleased(connectionsBefore: Int) {
-        withTimeoutOrNull(HANG_GUARD) { LiveConns.unreleased.first { it <= connectionsBefore } }
+    private suspend fun awaitReleased(ledgers: Ledgers) {
+        withTimeoutOrNull(HANG_GUARD) { ledgers.conns.unreleased.first { it == 0 } }
     }
 
     // ---- the environment ----
