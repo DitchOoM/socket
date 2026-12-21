@@ -2,8 +2,6 @@
 
 package com.ditchoom.http.h3.server
 
-import com.ditchoom.http.h3.pairs
-import com.ditchoom.http.RequestTarget
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.ReadBuffer
@@ -12,6 +10,7 @@ import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeText
+import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.Status
 import com.ditchoom.http.h3.Disposition
 import com.ditchoom.http.h3.FakeQuicConnection
@@ -42,6 +41,7 @@ import com.ditchoom.http.h3.SilentThenSpeakingStream
 import com.ditchoom.http.h3.StalledStream
 import com.ditchoom.http.h3.StreamEnding
 import com.ditchoom.http.h3.client.Http3ConnectionTests
+import com.ditchoom.http.h3.pairs
 import com.ditchoom.http.h3.peerStream
 import com.ditchoom.http.h3.server.Responded
 import com.ditchoom.http.h3.webtransport.read

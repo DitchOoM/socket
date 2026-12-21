@@ -2,7 +2,6 @@
 
 package com.ditchoom.http.h3.server
 
-import com.ditchoom.sansio.Fields
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -18,6 +17,7 @@ import com.ditchoom.io.WriteResult
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.sansio.Fields
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.TransportConfig

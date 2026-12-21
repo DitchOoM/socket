@@ -1,6 +1,5 @@
 package com.ditchoom.http.h3
 
-import com.ditchoom.sansio.Fields
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.Utf8
@@ -25,6 +24,7 @@ import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.core.edge.End
 import com.ditchoom.quic.quiche.core.edge.VirtualPair
 import com.ditchoom.quic.quiche.core.edge.public
+import com.ditchoom.sansio.Fields
 import com.ditchoom.transport.Shutdown
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
@@ -104,7 +104,11 @@ class Http3BodyAtCloseVirtualTest {
                 launch {
                     runCatching {
                         client.overHttp3 {
-                            request(Method.Post, Authority("localhost"), RequestTarget("/up"), headers = Fields.Empty,
+                            request(
+                                Method.Post,
+                                Authority("localhost"),
+                                RequestTarget("/up"),
+                                headers = Fields.Empty,
                                 body = {
                                     bodyGate.await()
                                     val bytes = chunk()

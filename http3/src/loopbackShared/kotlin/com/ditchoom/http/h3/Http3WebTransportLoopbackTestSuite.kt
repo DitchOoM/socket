@@ -1,6 +1,5 @@
 package com.ditchoom.http.h3
 
-import com.ditchoom.sansio.Fields
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.freeIfNeeded
@@ -66,6 +65,7 @@ import com.ditchoom.quic.openSendStream
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.readEach
+import com.ditchoom.sansio.Fields
 import com.ditchoom.testkit.scaled
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol

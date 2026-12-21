@@ -2,8 +2,6 @@
 
 package com.ditchoom.http.h3.client
 
-import com.ditchoom.http.h3.pairs
-import com.ditchoom.http.Trailers
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
@@ -18,6 +16,7 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.http.Authority
 import com.ditchoom.http.Method
 import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.Trailers
 import com.ditchoom.http.h3.CriticalStreamType
 import com.ditchoom.http.h3.Disposition
 import com.ditchoom.http.h3.FakeQuicConnection
@@ -50,6 +49,7 @@ import com.ditchoom.http.h3.StreamEnding
 import com.ditchoom.http.h3.TrackingBuffers
 import com.ditchoom.http.h3.bootstrapClient
 import com.ditchoom.http.h3.outstandingIn
+import com.ditchoom.http.h3.pairs
 import com.ditchoom.http.h3.peerStream
 import com.ditchoom.http.h3.server.Http3ServerPush
 import com.ditchoom.http.h3.webtransport.read

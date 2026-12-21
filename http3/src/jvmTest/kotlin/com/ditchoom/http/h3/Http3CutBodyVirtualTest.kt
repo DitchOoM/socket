@@ -1,6 +1,5 @@
 package com.ditchoom.http.h3
 
-import com.ditchoom.sansio.Fields
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.Utf8
@@ -25,6 +24,7 @@ import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.core.edge.VirtualPair
 import com.ditchoom.quic.quiche.core.edge.public
+import com.ditchoom.sansio.Fields
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch

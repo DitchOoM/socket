@@ -8,7 +8,6 @@
 
 package com.ditchoom.http.h3
 
-import com.ditchoom.sansio.Fields
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.Utf8
@@ -39,6 +38,7 @@ import com.ditchoom.quic.quiche.core.edge.VirtualPair
 import com.ditchoom.quic.quiche.core.edge.public
 import com.ditchoom.quic.takenOnto
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.ScopeEnd
 import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.transport.ConnectionScope

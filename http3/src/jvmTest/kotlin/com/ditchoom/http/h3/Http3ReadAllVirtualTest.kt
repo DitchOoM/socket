@@ -1,6 +1,5 @@
 package com.ditchoom.http.h3
 
-import com.ditchoom.sansio.Fields
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.KiB
 import com.ditchoom.buffer.MiB
@@ -25,6 +24,7 @@ import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.core.edge.VirtualPair
 import com.ditchoom.quic.quiche.core.edge.public
+import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.testkit.conformance.CaseId
 import com.ditchoom.testkit.flight.noteCase
 import kotlinx.coroutines.async

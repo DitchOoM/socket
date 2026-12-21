@@ -1,12 +1,12 @@
 package com.ditchoom.http.h3
 
-import com.ditchoom.http.RequestTarget
-import com.ditchoom.http.Authority
-import com.ditchoom.http.Method
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.http.Authority
+import com.ditchoom.http.Method
+import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.Http3Response
@@ -502,7 +502,10 @@ class Http3MalformedMessageTests {
             val connection = Http3Connection.bootstrap(this, link, TransportConfig.Default.leaked(), -1)
             outcome =
                 try {
-                    val response = connection.request(Http3Request(method = Method(row.method), authority = Authority("h.test"), path = RequestTarget("/")))
+                    val response =
+                        connection.request(
+                            Http3Request(method = Method(row.method), authority = Authority("h.test"), path = RequestTarget("/")),
+                        )
                     try {
                         Outcome.Complete(
                             readContent(read, {
