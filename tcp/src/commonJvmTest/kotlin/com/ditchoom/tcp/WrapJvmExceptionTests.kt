@@ -235,10 +235,11 @@ class WrapJvmExceptionTests {
     }
 
     @Test
-    fun ioException_closed_mapsToSocketClosedGeneral() {
+    fun ioException_closedWordsWithoutAType_areNotACloseButKeepTheMessage() {
+        // J15: no Unix JDK path writes "closed" for a local close, and the Windows text is the system's language: the type names a close.
         val original = java.io.IOException("Stream closed")
         val result = wrapJvmException(original)
-        assertIs<ClosedFault>(assertIs<TransportException>(result).failure)
+        assertIs<com.ditchoom.transport.IoFault.Platform>(assertIs<TransportException>(result).failure)
         assertSame(original, result.cause)
     }
 
