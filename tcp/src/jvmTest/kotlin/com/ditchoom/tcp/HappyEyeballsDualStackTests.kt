@@ -223,6 +223,8 @@ class HappyEyeballsDualStackTests {
                     serving = listener
                     break
                 } catch (e: Throwable) {
+                    System.err.println("HEL bind failed on port ${candidate.localPort}: $e")
+                    e.printStackTrace()
                     candidate.close()
                     listener.close()
                 }
