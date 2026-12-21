@@ -302,7 +302,7 @@ class LinuxExceptionMappingTests {
 
     @Test
     fun everyUnmappedAndCallRejectedIsNeverRetriedAsItIs() {
-        val calls = listOf(EAGAIN to "connect", EINTR to "recv", EPROTO to "connect", EINVAL to "setsockopt", ENOTCONN to "recv", 999 to "op")
+        val calls = listOf(EAGAIN to "connect", EINTR to "recv", EPROTO to "connect", EINVAL to "bind", ENOTCONN to "recv", 999 to "x")
         calls.forEach { (errno, op) ->
             val failure = failureOf(errno, op, notDialing(op))
             assertEquals(FailureFacts.Retry.NotAsIs, failure.retry, "errno $errno @ $op")
