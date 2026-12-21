@@ -23,6 +23,12 @@ object JniTcpNat : TcpNat {
 
     @JvmStatic external fun unsent0(fd: Int): Long
 
+    @JvmStatic external fun strerror0(
+        err: Int,
+        into: java.nio.ByteBuffer,
+        len: Int,
+    ): Int
+
     @JvmStatic external fun roundTripNanos0(fd: Int): Long
 
     override val backend: TcpNat.Backend get() = TcpNat.Backend.Jni
@@ -37,6 +43,11 @@ object JniTcpNat : TcpNat {
     override fun unsentLowat(fd: Int): Long = unsentLowat0(fd)
 
     override fun unsent(fd: Int): Long = unsent0(fd)
+
+    override fun strerror(
+        errno: Int,
+        into: java.nio.ByteBuffer,
+    ): Int = strerror0(errno, into, into.remaining())
 
     override fun roundTripNanos(fd: Int): Long = roundTripNanos0(fd)
 }

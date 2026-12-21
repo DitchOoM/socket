@@ -25,6 +25,16 @@ interface TcpNat {
     /** The bytes in the kernel's send queue never sent, or a negated error. */
     fun unsent(fd: Int): Long
 
+    /**
+     * `strerror_r(errno)` in this process's libc and locale, written into [into] (a direct buffer, from its position, at most its
+     * remaining bytes with the NUL): the number of bytes of text, or a negated error. The text is in the platform's encoding
+     * (`sun.jnu.encoding`), the one the JDK decodes the same call with.
+     */
+    fun strerror(
+        errno: Int,
+        into: java.nio.ByteBuffer,
+    ): Int
+
     /** The smoothed round trip in nanoseconds, 0 when unknown. */
     fun roundTripNanos(fd: Int): Long
 }

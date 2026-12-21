@@ -38,6 +38,12 @@ TN_EXPORT int64_t tn_unsent_lowat(int32_t fd);
  */
 TN_EXPORT int64_t tn_unsent(int32_t fd);
 
+/*
+ * strerror_r(err) into [buf] (at most [len] bytes, NUL included), in this process's locale and libc: the text the JDK puts in a
+ * socket exception's message (jni_util_md.c getErrorString). The number of bytes written without the NUL, or a negated TN_E*.
+ */
+TN_EXPORT int32_t tn_strerror(int32_t err, char *buf, int32_t len);
+
 /* The smoothed round trip in nanoseconds (Linux: microsecond precision, Darwin: millisecond), 0 when the kernel has none yet. */
 TN_EXPORT int64_t tn_round_trip_nanos(int32_t fd);
 

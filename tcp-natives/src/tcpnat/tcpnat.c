@@ -1,6 +1,10 @@
+#if defined(__linux__) && !defined(_GNU_SOURCE)
+#define _GNU_SOURCE /* strerror_r: glibc's GNU variant (returns char *) is the one exported under it */
+#endif
 #include "tcpnat.h"
 
 #include <errno.h>
+#include <string.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <sys/ioctl.h>
@@ -56,6 +60,24 @@ int64_t tn_unsent(int32_t fd) {
 #else
     return -TN_ENOPROTOOPT;
 #endif
+}
+
+int32_t tn_strerror(int32_t err, char *buf, int32_t len) {
+    if (buf == NULL || len < 1) return -TN_EINVAL;
+    buf[0] = '\0';
+#if defined(__GLIBC__) && defined(_GNU_SOURCE)
+    /* glibc under _GNU_SOURCE: char *strerror_r(int, char *, size_t); the text may be a static string, not [buf]. */
+    const char *text = strerror_r(err, buf, (size_t)len);
+    if (text == NULL) return -TN_OTHER;
+    if (text != buf) {
+        strncpy(buf, text, (size_t)len - 1);
+        buf[len - 1] = '\0';
+    }
+#else
+    /* XSI variant (musl, Darwin): int strerror_r(int, char *, size_t). */
+    if (strerror_r(err, buf, (size_t)len) != 0) return -TN_OTHER;
+#endif
+    return (int32_t)strlen(buf);
 }
 
 int64_t tn_round_trip_nanos(int32_t fd) {
