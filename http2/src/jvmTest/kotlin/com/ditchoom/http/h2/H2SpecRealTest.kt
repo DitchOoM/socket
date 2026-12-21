@@ -109,7 +109,7 @@ internal class H2SpecRealTest {
                 Result(
                     group = H2SpecGroup.valueOf(group.replaceFirstChar { it.uppercase() }),
                     section = section,
-                    description = node.getAttribute("classname"),
+                    description = node.getAttribute("classname").replace("&quot;", "'").replace("\"", "'"), // h2spec escapes its report twice; the ledger spells quotes with '
                     passed = !failed,
                 )
         }
@@ -119,7 +119,7 @@ internal class H2SpecRealTest {
     private companion object {
         val pinned: Map<Triple<H2SpecGroup, String, String>, CaseId.H2Spec> =
             (h2specGenericCases + h2specHttp2Cases + h2specHpackCases).entries.associate { (id, text) ->
-                Triple(id.group, id.section, text) to id
+                Triple(id.group, id.section, text.replace("\"", "'")) to id
             }
     }
 }
