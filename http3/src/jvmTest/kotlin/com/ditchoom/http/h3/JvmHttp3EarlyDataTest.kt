@@ -131,8 +131,8 @@ class JvmHttp3EarlyDataTest {
     fun replaySafetyOverridesTheMethodInBothDirections() =
         earlyDataTest(
             Http3ReplaySafety { request ->
-                request.path.text != "/logout" &&
-                    (Http3ReplaySafety.SafeMethods.isReplaySafe(request) || request.headers.text("idempotency-key") != null)
+                request.target.text != "/logout" &&
+                    (Http3ReplaySafety.SafeMethods.isReplaySafe(request) || request.fields.text("idempotency-key") != null)
             },
         ) { port, ticket, channel, handled ->
             val logout =
