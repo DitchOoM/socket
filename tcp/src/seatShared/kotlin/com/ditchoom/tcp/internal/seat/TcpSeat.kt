@@ -243,12 +243,31 @@ internal class TcpSeat(
         return true
     }
 
-    /** Any thread, after the channel's own close returned. */
-    fun channelClosed() = Unit
+    /** Reused: what [channelClosed] queues. Its run does nothing, the loop's select after it is the work. */
+    private val sweep =
+        object : LoopTask() {
+            override fun run(loop: ChannelLoop) = Unit
 
-    /** Any thread: closes the channel here (not on the loop), then tells the loop. */
+            override fun gone(end: LoopStopped) = Unit
+        }
+
+    /**
+     * Any thread, after the channel's own close returned, whenever that close ran on a thread other than the loop's: wakes the
+     * loop to select once more.
+     *
+     * The JDK drops a cancelled key at the next select and frees the descriptor of a closed channel only then, and a cancel
+     * from another thread does not wake a select in progress. `AbstractSelectionKey.cancel` marks the key invalid first and
+     * queues it for the selector second, so the loop's cancel ([detach], run for [close] or [abort]) can find the key already
+     * invalid (the closing thread is between the two steps), queue nothing, and let the loop block before the closing thread's
+     * queueing lands: the key and the descriptor then stay held. This runs after that queueing is complete, so the pass it
+     * causes selects and drops the key. A close on the loop's own thread needs none (its cancel and its close are in order).
+     */
+    fun channelClosed() = loop.submit(sweep)
+
+    /** Any thread: closes the channel on this thread, then tells the loop ([channelClosed]). */
     fun closeChannelFromCaller() {
         channel.closeNow()
+        channelClosed()
     }
 
     /** Any thread: the drain's bound passed; the channel closes now. */
@@ -478,7 +497,7 @@ internal class TcpSeat(
         /** A writer gave up with its bytes in a gather: the seat closes (so a waiting reader learns it), then the channel. */
         override fun closeLink() {
             close(TransportException(ClosedFault.WriteCancelledInFlight))
-            channel.closeNow()
+            closeChannelFromCaller()
         }
     }
 
