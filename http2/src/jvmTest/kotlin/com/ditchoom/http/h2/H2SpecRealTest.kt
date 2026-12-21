@@ -109,7 +109,8 @@ internal class H2SpecRealTest {
                 Result(
                     group = H2SpecGroup.valueOf(group.replaceFirstChar { it.uppercase() }),
                     section = section,
-                    description = node.getAttribute("classname").replace("&quot;", "'").replace("\"", "'"), // h2spec escapes its report twice; the ledger spells quotes with '
+                    // h2spec escapes its report twice; the ledger spells quotes with '
+                    description = node.getAttribute("classname").replace("&quot;", "'").replace("\"", "'"),
                     passed = !failed,
                 )
         }
