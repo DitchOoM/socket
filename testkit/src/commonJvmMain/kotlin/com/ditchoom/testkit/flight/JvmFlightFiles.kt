@@ -86,7 +86,11 @@ internal fun jvmSetting(
 
 internal fun jvmRepoRelative(path: String): String {
     val root = jvmSetting("core.flight.root", "CORE_FLIGHT_ROOT").ifEmpty { System.getProperty("user.dir") }
-    return path.removePrefix("$root/")
+    // Path, not a "$root/" prefix: a Windows path spells its separators with backslashes, and the manifest spells them with slashes.
+    val under = java.nio.file.Path.of(path)
+    val base = java.nio.file.Path.of(root)
+    val relative = if (under.startsWith(base)) base.relativize(under).toString() else path
+    return relative.replace(java.io.File.separatorChar, '/')
 }
 
 internal fun jvmFlightLane(): String =
