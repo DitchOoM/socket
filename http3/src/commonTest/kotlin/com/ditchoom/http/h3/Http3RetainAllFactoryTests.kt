@@ -67,7 +67,7 @@ class Http3RetainAllFactoryTests {
                     bufferFactory = connectionMemory,
                 )
             val config = TransportConfig.Default.leaked().withBufferFactory(other)
-            runHttp3Client(QuicLink(quic, config), config, -1) {
+            runHttp3Client(QuicLink(quic, config), config) {
                 val response = request(Http3Request(method = Method.Get, authority = Authority("h.test"), path = RequestTarget("/")))
                 try {
                     val kept: KeptBytes = response.body.retainAll(64.MiB).orReturn { throw AssertionError("body: $it") }

@@ -44,6 +44,7 @@ class Http3ClientProtocolRulesTests {
         return code
     }
 
+    /** RFC 9114 §7.2.7: a MAX_PUSH_ID is accepted and its value ignored (this server never pushes), but it may not go down. */
     @Test
     fun aMaxPushIdThatGoesDownIsAnIdError_oneThatHoldsIsNot() =
         recordedTest {
@@ -58,6 +59,7 @@ class Http3ClientProtocolRulesTests {
             assertEquals(null, closeCodeAfter(listOf(Http3Frame.GoAway(4), Http3Frame.GoAway(4), Http3Frame.GoAway(0))))
         }
 
+    /** RFC 9114 §7.2.3: CANCEL_PUSH names a push the server promised; this one promises none. */
     @Test
     fun aCancelPushForAPushNeverPromisedIsAnIdError() =
         recordedTest {

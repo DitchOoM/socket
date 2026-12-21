@@ -500,7 +500,7 @@ class Http3MalformedMessageTests {
         val quic = FakeQuicConnection(uniSinks(*clientUniIds), incoming = emptyList(), bidi = ArrayDeque(listOf(FakeStream(0, peer))))
         val link = QuicLink(quic, TransportConfig.Default.leaked())
         coroutineScope {
-            val connection = Http3Connection.bootstrap(this, link, TransportConfig.Default.leaked(), -1)
+            val connection = Http3Connection.bootstrap(this, link, TransportConfig.Default.leaked())
             outcome =
                 try {
                     val response =
