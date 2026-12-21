@@ -209,18 +209,42 @@ internal class CoreQuicConnection(
 
     /**
      * Runs [block] as a served connection's block. When it ends, the plain-form streams still open are cut, and the
-     * connection closes: gracefully after a return, at once with an error after a throw or a cancellation.
+     * connection closes by how the block ended ([BlockEnd]): gracefully after a return; gracefully with NO_ERROR within
+     * the options' close linger after a cancellation, which is no failure of the handler; at once with the handler's
+     * failure code after a throw.
      */
     suspend fun <R> asBlock(block: suspend (QuicConnection) -> R): R {
-        var returned = false
+        var end: BlockEnd = BlockEnd.Threw
         try {
-            return block(this).also { returned = true }
+            return block(this).also { end = BlockEnd.Returned }
+        } catch (cancelled: CancellationException) {
+            end = BlockEnd.Cancelled
+            throw cancelled
         } finally {
+            val how = end
             withContext(NonCancellable) {
                 plain.blockEnded()
-                if (returned) close(Shutdown.Graceful()) else closeAs(Shutdown.Immediate, CloseAsker.App, UnfinishedWhy.Cut)
+                when (how) {
+                    BlockEnd.Returned -> close(Shutdown.Graceful())
+                    BlockEnd.Cancelled -> closeAfterCancel()
+                    BlockEnd.Threw -> closeAs(Shutdown.Immediate, CloseAsker.App, UnfinishedWhy.Cut)
+                }
             }
         }
+    }
+
+    /**
+     * Its block was cancelled: the work will never finish, so its open streams were cut (reset with the write-cut code),
+     * while the connection still ends gracefully with NO_ERROR, after the layer above said its goodbye, within the
+     * options' close linger.
+     */
+    private suspend fun closeAfterCancel(): ShutdownReport {
+        val how = Shutdown.Graceful()
+        ownership.load().layer.let { layer -> withTimeoutOrNull(how.within) { layer.finish() } }
+        val outcome = core.closeAsConfigured(CloseAsker.App)
+        core.edge.freed.await()
+        core.hold.letGo()
+        return reportOf(outcome, CloseAsker.App, how, UnfinishedWhy.Cut)
     }
 
     override fun changeStandbyLink(link: StandbyLink): StandbyLinkChange = core.changeStandbyLink(link)
@@ -568,6 +592,16 @@ internal class CoreQuicConnection(
 private val LONGEST_LIMIT = 365.days
 
 /** What a throw out of a stream's block or handler cuts, once the connection's own choice is resolved. */
+/** How a served connection's block ended. */
+private sealed interface BlockEnd {
+    data object Returned : BlockEnd
+
+    /** Its scope was cancelled: not a failure of the handler. */
+    data object Cancelled : BlockEnd
+
+    data object Threw : BlockEnd
+}
+
 private enum class Thrown { CutsStream, FinishesStream, CutsConnection }
 
 /** What an owner and a protocol above a connection set on it: the throw rule of its stream blocks, and the layer that ends before it. */
