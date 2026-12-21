@@ -113,4 +113,6 @@ internal fun QuicAccessRemedy.summary(): String =
         QuicAccessRemedy.AllowWifiDataInAppleSettings -> "turn on Wi-Fi data for this app in Settings"
         QuicAccessRemedy.AllowLocalNetworkInMacosSettings ->
             "allow the app, or the java binary that runs it, in System Settings > Privacy & Security > Local Network"
+        QuicAccessRemedy.ChangeNetworkPolicy ->
+            "change the firewall, route, security policy or interface restriction that refuses the path"
     }
