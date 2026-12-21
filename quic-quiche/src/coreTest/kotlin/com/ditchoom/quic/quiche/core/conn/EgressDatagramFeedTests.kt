@@ -122,7 +122,11 @@ class EgressDatagramFeedTests {
 
         assertEquals(4, quiche.written, "the datagram queued before, and the three queued while the write ran")
         assertEquals(3, counts.datagramRefillsAfterDry, "each datagram queued while the write ran was fed by one refill after a dry call")
-        assertEquals(quiche.written + counts.datagramRefillsAfterDry + 1, quiche.sends.toLong(), "a call per packet, one per refill, and the last that ended the write")
+        assertEquals(
+            quiche.written + counts.datagramRefillsAfterDry + 1,
+            quiche.sends.toLong(),
+            "a call per packet, one per refill, and the last that ended the write",
+        )
     }
 
     /** A connection's datagrams with [queued] waiting to be sent. */
