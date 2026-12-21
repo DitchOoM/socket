@@ -37,7 +37,9 @@ class OpDeadlinesEndTests {
                     watch = EdgeWatch(Clocks.System.marks),
                 )
             try {
-                val op = ReadOp(stream.streamId, connection.deadlines, rig.conn, own, StreamReads(), Reuse.Once).arm(10.minutes, BufferPool.io)
+                val op =
+                    ReadOp(stream.streamId, connection.deadlines, rig.conn, own, StreamReads(), Reuse.Once)
+                        .arm(10.minutes, BufferPool.io)
                 // The work queued behind the read runs after it parked: the read holds a slot, and the shelf holds one other.
                 rig.conn.submit(op)
                 val shelved = ShelveOne(connection.deadlines)
