@@ -536,8 +536,9 @@ def evidence_for(f, roots):
         for p in find_files(root):
             s = p.as_posix()
             base = p.name
-            in_flight = "/core-flight/" in s
-            if in_flight and base == "manifest.jsonl":
+            # the artifact root of a core-flight-* upload is itself the contents of build/core-flight
+            in_flight = "/core-flight/" in s or "/core-flight-" in s
+            if in_flight and base == "manifest.jsonl" and "core-flight" in s:
                 for ln in p.read_text(errors="replace").splitlines():
                     try:
                         o = json.loads(ln)
@@ -558,8 +559,8 @@ def evidence_for(f, roots):
 
 
 def lacks_listener(f):
-    """Platforms whose test tasks have no flight listener: the JUnit listener runs on the JVM only."""
-    return f["platform"] not in ("jvm", "")
+    """Gradle-run Kotlin/JS and Kotlin/Native tasks have no flight listener (the JUnit listener is JVM-only); a native test binary run by hand does."""
+    return f["platform"] not in ("jvm", "") and not f["gtest"]
 
 
 # ---------------------------------------------------------------- interop cells
@@ -724,9 +725,12 @@ def main(argv):
         tests += [(j["name"], f) for f in t]
         cells += [(j["name"], r) for r in g]
     out("SUMMARY")
+    grouped = {}
     for jn, f in tests:
-        plat = f"[{f['platform']}]" if f["platform"] else ""
-        out(f"  test  {f['cls']}.{f['method']} {plat} <- {jn}")
+        grouped.setdefault((jn, f["cls"], f["method"]), []).append(f["platform"] or "-")
+    for (jn, cls, method), plats in grouped.items():
+        shown = [p for p in plats if p != "-"]
+        out(f"  test  {cls}.{method}" + (f" [{'; '.join(shown)}]" if shown else "") + f" <- {jn}")
     for jn, r in cells:
         out(f"  cell  {r['verdict']} {r['direction']}/{r['peer']}/{r['test']} <- {jn}")
     infra = [j["name"] for j in jobs if not any(jn == j["name"] for jn, _ in tests + cells)]
@@ -737,10 +741,36 @@ def main(argv):
 
 # ---------------------------------------------------------------- which lanes leave evidence
 
+def uploads(body):
+    """[(artifact name, path text)] of the upload-artifact steps in a job's lines."""
+    found = []
+    for i, ln in enumerate(body):
+        if "upload-artifact@" not in ln:
+            continue
+        name, path, j = "", [], i + 1
+        indent = len(ln) - len(ln.lstrip())
+        while j < len(body) and (not body[j].strip() or len(body[j]) - len(body[j].lstrip()) > indent - 2
+                                 and "uses:" not in body[j]):
+            t = body[j].strip()
+            if t.startswith("name:") and not name:
+                name = t[5:].strip().strip("'\"")
+            elif t.startswith("path:"):
+                path.append(t[5:].strip())
+                k = j + 1
+                while t.rstrip().endswith("|") and k < len(body) and (
+                        not body[k].strip() or len(body[k]) - len(body[k].lstrip()) > len(body[j]) - len(body[j].lstrip())):
+                    path.append(body[k].strip())
+                    k += 1
+            j += 1
+        found.append((name, " ".join(path)))
+    return found
+
+
 def coverage():
     """Per workflow job that runs tests: does a failure upload a flight bundle (build/core-flight) and so a replay file?"""
     out("Heuristic, read from the upload-artifact steps of .github/workflows/*.yaml.")
-    out(f"{'workflow : job':52} {'tests':5} {'flight':6} {'replay':6}  uploaded artifacts")
+    out("Jobs that run tests; flight = build/core-flight reaches an uploaded artifact, replay = the same (replay files live there).")
+    out(f"{'workflow : job':46} {'flight':6} {'replay':6}  artifact")
     for wf in sorted(WORKFLOWS.glob("*.y*ml")):
         text = wf.read_text()
         jobs, cur = {}, None
@@ -757,15 +787,16 @@ def coverage():
                 jobs[cur].append(ln)
         for key, body in jobs.items():
             blob = "\n".join(body)
-            runs_tests = bool(re.search(r"gradle(?:w|-retry\.sh)[^\n]*(?:Test\b|allTests|\bcheck\b|lincheck|jvmTest)|test\.kexe|connected\w*AndroidTest", blob))
+            runs_tests = bool(re.search(
+                r"(?:jvm|js|Node|Browser|linux\w*|macos\w*|wasm\w*|ios\w*)Test\b|lincheckTest|allTests|connected\w*AndroidTest|test\.kexe|android-emulator-tests\.sh", blob))
             if not runs_tests:
                 continue
-            ups = re.findall(r"upload-artifact@\S+\s*\n\s+with:\s*\n\s+name:\s*(.+?)\n\s+path:\s*(\|?)\s*\n?((?:\s+[^\n]+\n)*)", blob)
-            ups = [(n.strip(), p) for n, _, p in ups]
-            flight = any("core-flight" in p for _, p in ups)
-            replay = flight  # <method>.replay.recording is written into the test's core-flight directory
-            names = ", ".join(n for n, p in ups if "core-flight" in p) or "-"
-            out(f"{wf.stem + ' : ' + key:52} {'yes':5} {'yes' if flight else 'NO':6} {'yes' if replay else 'NO':6}  {names}")
+            ups = uploads(body)
+            flights = [n for n, p in ups if "core-flight" in p]
+            # <method>.replay.recording is written into the failing test's core-flight directory, so a lane that uploads
+            # build/core-flight uploads its replay files too.
+            out(f"{wf.stem + ' : ' + key:46} {'yes' if flights else 'NO':6} {'yes' if flights else 'NO':6}  "
+                + (", ".join(flights) if flights else ("uploads only " + ", ".join(n for n, _ in ups) if ups else "uploads nothing")))
     return 0
 
 
