@@ -36,7 +36,6 @@ import com.ditchoom.transport.ChainVerdict
 import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoFault
-import com.ditchoom.transport.NetworkAccess
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.PlatformVerifyError
@@ -520,7 +519,6 @@ internal open class NWSocketWrapper(
             errorString: String?,
             context: WhileDialing = WhileDialing.Not,
             errorCode: Int = 0,
-            interfaceUse: InterfaceUse = InterfaceUse.Unrestricted,
         ): TransportException {
             val message = errorString ?: "Socket error"
             // The code decides, never the words of the text: the shim writes "POSIX error %d: strerror", "DNS error %d" and
@@ -545,7 +543,7 @@ internal open class NWSocketWrapper(
                         else -> TransportException(TlsFault.Platform(PlatformDetail.Text(message)))
                     }
                 }
-                SocketErrorTypePosix -> mapPosixError(errorCode, message, context, interfaceUse)
+                SocketErrorTypePosix -> mapPosixError(errorCode, message, context)
                 else -> TransportException(IoFault.Platform(PlatformDetail.Text(message)))
             }
         }
@@ -556,18 +554,8 @@ internal open class NWSocketWrapper(
             errorCode: Int,
             message: String,
             context: WhileDialing,
-            interfaceUse: InterfaceUse,
         ): TransportException =
             when {
-                // X6 (in_pcb.c:1671-1681,1814-1817, tcp_output.c:3542-3548 @ xnu-12377.121.6): the route's interface is one this socket may not use.
-                errorCode == EHOSTUNREACH && interfaceUse == InterfaceUse.Restricted && context is WhileDialing.To ->
-                    TransportException(
-                        TransportFailure.Connect.AccessDenied(
-                            context.dialed,
-                            NetworkAccess.InterfaceRestricted,
-                            PlatformDetail.Text(message),
-                        ),
-                    )
                 // X4 (tcp_timer.c:1119-1120,1451,1837, tcp_subr.c:1471-1474 @ xnu-12377.121.6): on an established link, the retransmit, persist or keep timer dropped it.
                 errorCode == ETIMEDOUT && context is WhileDialing.Not ->
                     TransportException(TransportFailure.Closed.LinkLost(LossKind.PeerUnanswered, PlatformDetail.Text(message)))

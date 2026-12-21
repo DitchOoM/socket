@@ -2,13 +2,11 @@ package com.ditchoom.tcp
 
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
-import com.ditchoom.outcome.FailureFacts
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.tcp.nwhelpers.SocketErrorTypeDns
 import com.ditchoom.tcp.nwhelpers.SocketErrorTypePosix
 import com.ditchoom.tcp.nwhelpers.SocketErrorTypeTls
 import com.ditchoom.transport.IoFault
-import com.ditchoom.transport.NetworkAccess
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
@@ -96,9 +94,8 @@ class AppleExceptionMappingTests {
     private fun posix(
         code: Int,
         context: WhileDialing = WhileDialing.Not,
-        interfaceUse: InterfaceUse = InterfaceUse.Unrestricted,
     ) = assertIs<TransportException>(
-        NWSocketWrapper.mapSocketException(SocketErrorTypePosix, "POSIX error $code: x", context, code, interfaceUse),
+        NWSocketWrapper.mapSocketException(SocketErrorTypePosix, "POSIX error $code: x", context, code),
     ).failure
 
     @Test
@@ -111,8 +108,9 @@ class AppleExceptionMappingTests {
         assertIs<TransportFailure.Timeout.Platform>(posix(ETIMEDOUT, dialing))
     }
 
-    // Rows X4, X5, X6 and X12 below feed the row's Darwin errno to the mapper (pinned): the conditions need a dead peer, a restricted
-    // interface or a defunct socket, which a loopback test cannot make.
+    // Rows X4, X5, X6 and X12 below feed the row's Darwin errno to the mapper (pinned): the conditions need a dead peer or a
+    // defunct socket, which a loopback test cannot make. X6: Network.framework gives no evidence of a restricted interface, so
+    // a connect's EHOSTUNREACH is a missing route.
 
     @Test
     fun x4_timedOut_onAnEstablishedLink_isPeerUnanswered() {
@@ -127,14 +125,7 @@ class AppleExceptionMappingTests {
     }
 
     @Test
-    fun x6_ehostunreach_onARestrictedInterface_isInterfaceRestricted() {
-        val denied = assertIs<TransportFailure.Connect.AccessDenied>(posix(EHOSTUNREACH, dialing, InterfaceUse.Restricted))
-        assertEquals(NetworkAccess.InterfaceRestricted, denied.access)
-        assertEquals(FailureFacts.Cause.Local, denied.cause)
-    }
-
-    @Test
-    fun x6_ehostunreach_withNoRestrictionEvidence_isStillNoRoute() {
+    fun x6_ehostunreach_atConnect_isNoRoute_neverAnInterfaceRefusal() {
         assertIs<TransportFailure.Connect.HostUnreachable>(posix(EHOSTUNREACH, dialing))
     }
 

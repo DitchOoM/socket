@@ -1,6 +1,9 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Dialed
 import com.ditchoom.transport.IoFault
+import com.ditchoom.transport.NetworkAccess
 import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
@@ -62,6 +65,27 @@ class ConnectStatesTests {
                 }
             }
         }
+        release.abort()
+    }
+
+    /** A `waiting` connection whose path the user's settings deny ends the connect at once with the typed refusal, not at its deadline. */
+    @Test
+    fun aWaitingConnectionWhoseAccessIsWithheldFailsAtOnceAsAccessDenied() {
+        val release = NwConnectionRelease(null)
+        val states = states(release)
+        val dialed = Dialed.Target(Dial("printer.local", 9100))
+        val failure =
+            assertFailsWithFailure<TransportFailure.Connect.AccessDenied> {
+                runBlocking {
+                    states.awaitReady(
+                        refusal = { _, _, _ ->
+                            (withheldAccess(NW_UNSATISFIED_LOCAL_NETWORK_DENIED) as WithheldAccess.Known).connectFailure(dialed)
+                        },
+                        start = { states.deliver(1) },
+                    )
+                }
+            }
+        assertEquals(NetworkAccess.LocalNetwork, failure.access)
         release.abort()
     }
 }
