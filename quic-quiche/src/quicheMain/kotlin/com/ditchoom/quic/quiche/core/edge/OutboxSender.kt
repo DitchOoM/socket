@@ -18,7 +18,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonDisposableHandle
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.coroutines.Continuation
@@ -186,7 +185,7 @@ internal class SenderGate(
         var held = SenderClaim.Busy
         var answered = SenderClaim.Busy
         try {
-            withTimeoutOrNull(deadline) {
+            boundedOn(clocks, deadline) {
                 turn()
                 held = SenderClaim.Taken
             }

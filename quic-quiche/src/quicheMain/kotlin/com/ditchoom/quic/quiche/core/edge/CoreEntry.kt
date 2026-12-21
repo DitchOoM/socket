@@ -28,7 +28,6 @@ import com.ditchoom.transport.endpointsOf
 import com.ditchoom.udp.AnyPeerDatagramChannel
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 
 /** Loads the quiche binding of this platform, on the setup lane; the lane loads it once and keeps it. */
 internal expect fun OnSetupLane.loadCoreQuicheApi(): QuicheApi
@@ -53,8 +52,10 @@ internal suspend fun connectOnTheCore(
         is OptionVerdict.Honoured -> Unit
     }
     val candidates =
-        withTimeoutOrNull(deadline.remaining()) { transport.nameResolution.endpointsOf(to) }
-            ?: return QuicConnect.Failed(publicEndOf(deadline.passedBeforeAnySend(QuicPreSendHold.ResolvingName)))
+        when (val resolved = boundedOn(deadline.clocks, deadline.remaining()) { transport.nameResolution.endpointsOf(to) }) {
+            is Bounded.Done -> resolved.value
+            is Bounded.Passed -> return QuicConnect.Failed(publicEndOf(deadline.passedBeforeAnySend(QuicPreSendHold.ResolvingName)))
+        }
     // Nothing of the runtime loads before the options were honoured; the lane's wait is the connect's too.
     val api =
         when (val loaded = quicheApiWithin(deadline)) {
