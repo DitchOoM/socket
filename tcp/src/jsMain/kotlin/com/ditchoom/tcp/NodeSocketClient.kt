@@ -503,16 +503,9 @@ internal class NodeTcpConnection internal constructor(
         val tls = config.tls
         val useTls = tls != null
         val rejectUnauthorized = tls?.let { it.certificateCheck is CertificateCheck.Required } ?: true
-        val endpoints =
-            when (val resolution = config.nameResolution) {
-                // Node resolves a name itself; endpoints given are dialed as they are.
-                NameResolution.Platform ->
-                    when (to) {
-                        is Dial.HostPort -> listOf(NodeEndpoint.Named(to))
-                        is Dial.Endpoints -> to.all.map { NodeEndpoint.Address(it) }
-                    }
-                is NameResolution.Via -> resolution.endpointsOf(to).map { NodeEndpoint.Address(it) }
-            }
+        // A name is resolved here, by the same resolver and in the same RFC 8305 section 4 order as on every platform (Node's
+        // `dns.lookup(host, { all: true, verbatim: true })`, see NodeHostResolver), so every attempt below dials one literal address.
+        val endpoints = config.nameResolution.endpointsOf(to).map { NodeEndpoint(it) }
         // One context for every attempt: the identity and, when the connection checks its server, the trust it checks against.
         val identityContext = tls?.clientIdentity?.let { NodeIdentity.context(it, if (rejectUnauthorized) trust.rootsOrNull() else null) }
         val netSocket =
@@ -542,6 +535,9 @@ internal class NodeTcpConnection internal constructor(
                     )
                 // Half-open: the peer's end ends our reads only, and ours is sent by shutdownWrite or close.
                 options.asDynamic().allowHalfOpen = true
+                // The race is ours: Node's own (net.js autoSelectFamily, with its per-attempt timer) would race a literal against nothing,
+                // and must never be on, whatever `net.setDefaultAutoSelectFamily` says.
+                options.asDynamic().autoSelectFamily = false
                 if (identityContext != null) {
                     options.asDynamic().secureContext = identityContext
                 } else if (useTls && rejectUnauthorized) {
@@ -629,41 +625,18 @@ private fun nodeHandshake(
     return Tls.Negotiated(negotiation, version, resumption)
 }
 
-/** What one attempt of the race dials: a name Node resolves itself, or an address the config's resolver found. */
+/** What one attempt of the race dials: one literal address, which an observed connect tells as its own attempt. */
 @OptIn(InternalSocketApi::class)
-private sealed interface NodeEndpoint {
-    val host: String
-    val port: Int
+private class NodeEndpoint(
+    private val address: SocketAddress,
+) : DialTarget {
+    override val dialAddress: IpAddress get() = address.ip
+    override val dialPort: Int get() = address.port.number
+    val host: String get() = address.ip.toString()
+    val port: Int get() = address.port.number
 
     /** What an attempt at this endpoint tells a failure it was dialing. */
-    fun dialedFor(to: Dial): Dialed
-
-    class Named(
-        private val target: Dial.HostPort,
-    ) : NodeEndpoint {
-        override val host: String
-            get() =
-                when (val name = target.host) {
-                    is Host.Name -> name.ascii
-                    is Host.Literal -> name.address.toString()
-                }
-        override val port: Int get() = target.port.number
-
-        override fun dialedFor(to: Dial): Dialed = Dialed.Target(to)
-    }
-
-    /** An address, which an observed connect tells as its own attempt. */
-    class Address(
-        private val address: SocketAddress,
-    ) : NodeEndpoint,
-        DialTarget {
-        override val dialAddress: IpAddress get() = address.ip
-        override val dialPort: Int get() = address.port.number
-        override val host: String get() = address.ip.toString()
-        override val port: Int get() = address.port.number
-
-        override fun dialedFor(to: Dial): Dialed = Dialed.Endpoint(address, to)
-    }
+    fun dialedFor(to: Dial): Dialed = Dialed.Endpoint(address, to)
 }
 
 /** The TCP options of [io] on this socket: a dialled one's, and an accepted one's (`withNoDelay` is a server's too). */

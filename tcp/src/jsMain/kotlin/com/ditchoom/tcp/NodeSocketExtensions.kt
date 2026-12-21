@@ -57,7 +57,7 @@ internal suspend fun connect(
             val socket =
                 if (tls) {
                     // The TCP socket under the TLS layer is made here, so that an abort can reset it (Node cannot reset a TLSSocket).
-                    // It connects as `tls.connect` would have connected it (same options, so the same lookup and address racing),
+                    // It connects as `tls.connect` would have connected it (same options, a literal address and no Node racing),
                     // and `tls.connect` then runs the handshake over it with the same options and this socket.
                     val transport = Net.connect(tcpOptions) {}
                     val over = js("Object.assign({}, tcpOptions)")
@@ -214,16 +214,6 @@ internal fun wrapNodeError(
                 )
             }
         }
-        errorStr.contains("getaddrinfo") ->
-            when (context) {
-                is WhileDialing.To ->
-                    when (val target = context.dialed.dial.identity) {
-                        is Host.Name -> TransportException(TransportFailure.UnknownHost.NoAddress(target))
-                        is Host.Literal ->
-                            TransportException(TransportFailure.Connect.Unclassified(context.dialed, PlatformDetail.Text(errorStr)))
-                    }
-                WhileDialing.Not -> TransportException(IoFault.Platform(PlatformDetail.Text(errorStr)))
-            }
         // Node.js surfaces TLS cert validation failures with OpenSSL X.509
         // error codes (DEPTH_ZERO_SELF_SIGNED_CERT etc.) — the error message
         // string for these doesn't always contain "ERR_TLS" or "SSL", so the
