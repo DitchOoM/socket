@@ -68,7 +68,17 @@ class NodeClientInteropTests {
     private suspend fun runNodeAgainst(settings: H2ServerSettings): List<String> {
         assumeTrue("node is not on the path: the Node interop cases are skipped", nodeFound())
         val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
-        val handler: suspend Http2ServerExchange.() -> Responded = { serveTunnel { readEach { write { writeText(readString()) }.let { } } } }
+        val handler: suspend Http2ServerExchange.() -> Responded = {
+            serveTunnel {
+                readEach {
+                    write {
+                        writeText(
+                            readString(),
+                        )
+                    }.let { }
+                }
+            }
+        }
         val server =
             owner
                 .bindHttp2(

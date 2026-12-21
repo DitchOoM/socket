@@ -69,7 +69,10 @@ public class ServedTunnelRigs(
                 .bindHttp2(
                     Http2Security.Cleartext,
                     BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral),
-                    Http2ServerOptions.Default.withSettings(settings).withReadPolicy(policy).withWritePolicy(policy),
+                    Http2ServerOptions.Default
+                        .withSettings(settings)
+                        .withReadPolicy(policy)
+                        .withWritePolicy(policy),
                 ) { peer.handle(this) }
                 .fold({ it }, { throw AssertionError("the server did not bind: $it") })
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

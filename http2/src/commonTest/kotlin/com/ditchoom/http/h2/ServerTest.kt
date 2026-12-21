@@ -178,9 +178,16 @@ internal class ServerTest {
             }
         val h =
             com.ditchoom.sansio.testkit
-                .MachineHarness(server, com.ditchoom.sansio.testkit.VirtualClock(), 1 shl 20, 1 shl 20)
+                .MachineHarness(
+                    server,
+                    com.ditchoom.sansio.testkit
+                        .VirtualClock(),
+                    1 shl 20,
+                    1 shl 20,
+                )
         h.room(1 shl 20)
-        val block = method("CONNECT") + bytes(0x86) + literal(":path", "/chat") + literal(":protocol", "websocket") + literal(":authority", "h")
+        val block =
+            method("CONNECT") + bytes(0x86) + literal(":path", "/chat") + literal(":protocol", "websocket") + literal(":authority", "h")
         h.feed(buffer(clientHello + headers(1, END_HEADERS, block)))
         h.flush()
         assertEquals("/chat", seen)

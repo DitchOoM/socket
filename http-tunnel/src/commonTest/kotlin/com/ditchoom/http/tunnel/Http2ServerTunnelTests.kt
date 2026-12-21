@@ -6,29 +6,27 @@ import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
-import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.writeText
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.writeText
 import com.ditchoom.http.Authority
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Method
 import com.ditchoom.http.Origin
-import com.ditchoom.http.RequestHead
-import com.ditchoom.http.ResponseHead
-import com.ditchoom.http.Status
-import com.ditchoom.http.h2.client.connectHttp2
-import com.ditchoom.outcome.Failure
-import com.ditchoom.sansio.Fields
 import com.ditchoom.http.ProtocolName
+import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.Responded
+import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Scheme
+import com.ditchoom.http.Status
 import com.ditchoom.http.h2.ExtendedConnectUse
 import com.ditchoom.http.h2.H2Code
 import com.ditchoom.http.h2.H2ServerSettings
 import com.ditchoom.http.h2.H2StreamCode
+import com.ditchoom.http.h2.client.connectHttp2
 import com.ditchoom.http.h2.server.Http2Security
 import com.ditchoom.http.h2.server.Http2Server
 import com.ditchoom.http.h2.server.Http2ServerExchange
@@ -39,7 +37,9 @@ import com.ditchoom.io.read
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.sansio.Fields
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.transport
 import com.ditchoom.transport.ConnectionScope
@@ -293,7 +293,12 @@ class Http2ServerTunnelTests {
             val transport = TcpConnection.transport(Dial("127.0.0.1", rig.server.port), TransportConfig.Default)
             val client = rig.owner.connectHttp2(transport, Origin.Http("127.0.0.1", rig.server.port)).fold({ it }, { fail("$it") })
             val head = RequestHead(Method.Get, RequestTarget("/"), HttpVersion.Http2, FieldList(BufferFactory.managed()))
-            val response = client.send(head).fold({ it }, { fail("$it") }).response().fold({ it }, { fail("$it") })
+            val response =
+                client
+                    .send(head)
+                    .fold({ it }, { fail("$it") })
+                    .response()
+                    .fold({ it }, { fail("$it") })
             assertEquals(204, response.head.status.code)
             response.close()
             assertEquals(TunnelNotAccepted.NotATunnelRequest, why.await())
@@ -341,7 +346,16 @@ class Http2ServerTunnelTests {
     @Test
     fun aHandlerThatRefusesAnswersAStatusTheClientSeesAsDeclined() =
         inServerTest {
-            val rig = rig { respond(com.ditchoom.http.ResponseHead(com.ditchoom.http.Status(403), com.ditchoom.http.HttpVersion.Http2, com.ditchoom.sansio.Fields.Empty)) }
+            val rig =
+                rig {
+                    respond(
+                        com.ditchoom.http.ResponseHead(
+                            com.ditchoom.http.Status(403),
+                            com.ditchoom.http.HttpVersion.Http2,
+                            com.ditchoom.sansio.Fields.Empty,
+                        ),
+                    )
+                }
             val refused = assertIs<TunnelOpen.Refused>(rig.open())
             assertEquals(403, assertIs<TunnelRefusal.Declined>(refused.why, "refusal: ${refused.why}").head.status.code)
             // The connection is still there for the next one.
