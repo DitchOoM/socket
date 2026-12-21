@@ -23,6 +23,7 @@ import com.ditchoom.http.Syntax
 import com.ditchoom.http.count
 import com.ditchoom.http.forEachListElement
 import com.ditchoom.http.nameIs
+import com.ditchoom.http.stopsRequestContent
 import com.ditchoom.http.targetOf
 import com.ditchoom.http.tell
 import com.ditchoom.http.valueBytes
@@ -357,6 +358,7 @@ public class H1Client(
             )
         }
         events.head(head)
+        if (stopsRequestContent(code)) stopContent()
         responseCloses = if (head.persistence == Persistence.Close) CLOSE else KEEP
         return head.framing.fold(
             none = {
@@ -391,6 +393,21 @@ public class H1Client(
                 STEP_SWITCH
             },
         )
+    }
+
+    /**
+     * An error status came while the request content was going out (RFC 9112 §9.5): no more of it is written, and the connection closes
+     * once the response has been read whole, because the request's framing is incomplete. Content already all in the output is left
+     * to finish: nothing is left to stop, and the connection is judged as for any other response.
+     */
+    private fun stopContent() {
+        if (requestPhase != R_CONTINUE && requestPhase != R_CONTENT) return
+        if (outFraming == OUT_LENGTH && offered == declared && hasPending == 0) return
+        requestPhase = R_STOPPED
+        requestCloses = CLOSE
+        if (hasPending != 0) byteSegmentsOf(pending).close()
+        hasPending = 0
+        pending = 0L
     }
 
     private fun peerFinished(unread: Long): Want {
@@ -622,6 +639,7 @@ public class H1Client(
         const val R_CONTINUE = 2
         const val R_CONTENT = 3
         const val R_DONE = 4
+        const val R_STOPPED = 5
 
         // Response phases.
         const val S_NONE = 0
