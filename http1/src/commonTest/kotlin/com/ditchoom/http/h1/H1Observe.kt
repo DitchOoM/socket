@@ -162,7 +162,7 @@ internal fun clientTrace(steps: List<Step>): WireTrace {
                 if (messages.isNotEmpty()) messages.last().whole = end is End.PeerFinished
             }
         }
-    client.send(requestHead(Method.Get, "/", "Host" to "h"), com.ditchoom.http.RequestContent.None, events)
+    client.send(requestHead(Method.Get, "/", "Host" to "h"), com.ditchoom.http.MessageContent.None, events)
     val h = MachineHarness(LoggedClient(client, log))
     h.metering = Metering.Examined
     h.room(Int.MAX_VALUE)

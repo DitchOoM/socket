@@ -1,8 +1,8 @@
 package com.ditchoom.http.h2
 
 import com.ditchoom.http.Authority
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.ProtocolName
-import com.ditchoom.http.RequestContent
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.Scheme
 import com.ditchoom.outcome.End
@@ -29,7 +29,7 @@ class ExtendedConnectTest {
 
     private fun opened(
         rig: Rig,
-        content: RequestContent = RequestContent.None,
+        content: MessageContent = MessageContent.None,
         name: String = "t",
     ): Pair<H2Stream, Recorded> {
         val events = Recorded(rig.log, name)
@@ -42,7 +42,7 @@ class ExtendedConnectTest {
         // §3: the parameter's initial value is 0, but a client MUST NOT use the method before it has the SETTINGS to know.
         val rig = Rig(hello = ByteArray(0))
         assertEquals(H2ConnectProtocol.Unknown, rig.client.connectProtocol())
-        assertEquals(H2TunnelOpen.NotYetKnown, rig.client.tunnel(connect(), RequestContent.None, Recorded(rig.log, "t")))
+        assertEquals(H2TunnelOpen.NotYetKnown, rig.client.tunnel(connect(), MessageContent.None, Recorded(rig.log, "t")))
         rig.feed(settings(enable))
         assertEquals(H2ConnectProtocol.Enabled, rig.client.connectProtocol())
     }
@@ -52,7 +52,7 @@ class ExtendedConnectTest {
         val rig = Rig()
         assertEquals(H2ConnectProtocol.Disabled, rig.client.connectProtocol())
         rig.frames()
-        assertEquals(H2TunnelOpen.NotEnabled, rig.client.tunnel(connect(), RequestContent.None, Recorded(rig.log, "t")))
+        assertEquals(H2TunnelOpen.NotEnabled, rig.client.tunnel(connect(), MessageContent.None, Recorded(rig.log, "t")))
         assertTrue(rig.frames().none { it.type == HEADERS }, "nothing is sent for a refused tunnel")
     }
 

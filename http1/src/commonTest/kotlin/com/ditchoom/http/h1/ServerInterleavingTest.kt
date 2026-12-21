@@ -1,6 +1,6 @@
 package com.ditchoom.http.h1
 
-import com.ditchoom.http.ResponseContent
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.Status
 import com.ditchoom.http.h1.testkit.RecordingMachine
 import com.ditchoom.http.h1.testkit.ScriptedContent
@@ -139,7 +139,7 @@ class ServerInterleavingTest {
     fun aRequestPipelinedAfterADeclinedUpgradeIsReadWhenTheUpgradeIsAnswered() {
         val rig = ServerRig()
         rig.h.feed("GET / HTTP/1.1\r\nHost: h\r\nUpgrade: h2c\r\n\r\nGET /next HTTP/1.1\r\nHost: h\r\n\r\n")
-        rig.server.respond(rig.requests.exchanges[0], responseHead(Status.Ok, "Content-Length" to "0"), ResponseContent.None)
+        rig.server.respond(rig.requests.exchanges[0], responseHead(Status.Ok, "Content-Length" to "0"), MessageContent.None)
         rig.h.flush()
         assertEquals(2, rig.requests.exchanges.size, "the pipelined request must be read without another byte arriving")
     }

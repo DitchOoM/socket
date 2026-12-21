@@ -2,6 +2,8 @@
 
 package com.ditchoom.http.h3
 
+import com.ditchoom.http.HttpWatch
+import com.ditchoom.http.tell
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Shown
@@ -11,7 +13,7 @@ import com.ditchoom.sansio.Where
 // only when the connection is watched.
 
 /** The request on [stream], whose [section] [role] received, was started. Its text is made only when the connection is watched. */
-internal fun H3Watch.requestStarted(
+internal fun HttpWatch.requestStarted(
     role: H3Role,
     stream: H3Stream,
     section: ReceivedSection,
@@ -21,7 +23,7 @@ internal fun H3Watch.requestStarted(
  * [requestStarted] of a request whose pseudo-header fields are [head] and the rest [rest], as the connection holds them. The text of
  * a field is made only when the connection is watched.
  */
-internal fun H3Watch.requestStarted(
+internal fun HttpWatch.requestStarted(
     role: H3Role,
     stream: H3Stream,
     head: List<QpackHeaderField>,
@@ -52,7 +54,7 @@ internal fun H3Watch.requestStarted(
 }
 
 /** The request on [stream] was answered with [status]. */
-internal fun H3Watch.requestAnswered(
+internal fun HttpWatch.requestAnswered(
     role: H3Role,
     stream: H3Stream,
     status: Int,

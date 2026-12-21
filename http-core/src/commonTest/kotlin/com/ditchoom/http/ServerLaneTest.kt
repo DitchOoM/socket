@@ -10,7 +10,7 @@ import kotlin.test.assertTrue
 
 /**
  * The server lane's interfaces live in http-core, so a server of any HTTP version implements them without `http1`:
- * this file names no HTTP/1.1 type, and compiles only while [RequestEvents] and [ResponseContent] are in `com.ditchoom.http`.
+ * this file names no HTTP/1.1 type, and compiles only while [RequestEvents] and [MessageContent] are in `com.ditchoom.http`.
  */
 class ServerLaneTest {
     private class Recorder : RequestEvents {
@@ -59,14 +59,14 @@ class ServerLaneTest {
     @Test
     fun responseContentNoneOffersNothing() {
         val out = Outlet()
-        ResponseContent.None.writeTo(out)
+        MessageContent.None.writeTo(out)
         assertEquals(emptyList(), out.log)
     }
 
     @Test
     fun responseContentOffersToTheOutlet() {
         val out = Outlet()
-        ResponseContent { it.finish(Fields.Empty) }.writeTo(out)
+        MessageContent { it.finish(Fields.Empty) }.writeTo(out)
         assertEquals(listOf("finish"), out.log)
     }
 }

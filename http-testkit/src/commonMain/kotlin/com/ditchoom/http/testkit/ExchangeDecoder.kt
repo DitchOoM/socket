@@ -11,9 +11,9 @@ import com.ditchoom.buffer.readText
 import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.HttpCalls
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.ReceivedHead
 import com.ditchoom.http.ReplayedContent
-import com.ditchoom.http.RequestContent
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.ResponseEvents
 import com.ditchoom.http.Scheme
@@ -132,7 +132,7 @@ private class Decoded<S : ProtocolSession>(
     private val authority: String,
     private val sink: Sink,
     private val memory: BufferFactory,
-    private val sender: S.(RequestHead, RequestContent, ResponseEvents<ReceivedHead>) -> Any,
+    private val sender: S.(RequestHead, MessageContent, ResponseEvents<ReceivedHead>) -> Any,
 ) : ProtocolSession by inner {
     private val stamp = Stamp()
 
@@ -162,7 +162,7 @@ private class Decoded<S : ProtocolSession>(
 
         override fun run(now: Nanos) {
             started = now
-            val content = if (contentKind != 0) Tap(ReplayedContent(call.upload), upload, memory) else RequestContent.None
+            val content = if (contentKind != 0) Tap(ReplayedContent(call.upload), upload, memory) else MessageContent.None
             val _ = inner.sender(head, content, Events())
         }
 
@@ -276,10 +276,10 @@ private class Stamped(
 
 /** The content a replayed call offers, kept as the connection takes it. */
 private class Tap(
-    private val inner: RequestContent,
+    private val inner: MessageContent,
     private val taken: MutableList<PlatformBuffer>,
     private val memory: BufferFactory,
-) : RequestContent {
+) : MessageContent {
     override fun writeTo(out: ContentOutlet) {
         inner.writeTo(
             object : ContentOutlet {

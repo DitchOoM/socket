@@ -33,8 +33,34 @@ public value class BodyBound private constructor(
     /** Whether the declaration is unusable: a value that is not a count, or values that disagree. */
     public val isInvalid: Boolean get() = raw == INVALID_RAW
 
-    /** The count the content must come to, or -1 when [isExact] is false. */
-    public val count: Long get() = if (raw >= 0) raw else -1
+    /** Whether the declaration is an exact count above zero: content must follow. */
+    public val declaresContent: Boolean get() = raw > 0
+
+    /** [exactly] with the count when the declaration is one, else [none] or [invalid]: the three shapes, with no stand-in value for a count that is not there. */
+    public inline fun <R> fold(
+        none: () -> R,
+        exactly: (count: Long) -> R,
+        invalid: () -> R,
+    ): R =
+        when {
+            isExact -> exactly(rawBits)
+            isInvalid -> invalid()
+            else -> none()
+        }
+
+    @PublishedApi
+    internal val rawBits: Long get() = raw
+
+    /**
+     * The mismatch of [offered] bytes of content with this declaration: [ContentLengthMismatch.Passed] or [ContentLengthMismatch.Short]
+     * for a count, [ContentLengthMismatch.Unreadable] for a declaration that gives no count to compare with (none, which no content
+     * mismatches, or one that cannot be held). Ask after [fitAfter] or [fitAtEnd] said the content does not fit.
+     */
+    public fun mismatch(offered: Long): ContentLengthMismatch =
+        when {
+            raw >= 0 -> ContentLengthMismatch.of(raw, offered)
+            else -> ContentLengthMismatch.Unreadable()
+        }
 
     /**
      * This bound after one more `content-length` value, the octets of [buffer] at `[from, to)`: the value must read as a

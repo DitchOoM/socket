@@ -10,7 +10,7 @@ package com.ditchoom.http.h2
 import com.ditchoom.buffer.bytes
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.InternalHttpApi
-import com.ditchoom.http.ResponseContent
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.h2.H2Link.Companion.CLOSED_CONNECTION
 import com.ditchoom.http.h2.H2Link.Companion.CLOSED_NOT
 import com.ditchoom.http.h2.H2Link.Companion.CLOSED_STREAM
@@ -54,7 +54,7 @@ internal fun H2Server.resetStream(
     slot.receive = Receive.Done
     slot.reset = Owed.Yes
     slot.resetCode = code
-    slot.content = ResponseContent.None
+    slot.content = MessageContent.None
     dropPending(slot)
     if (dataSlot === slot) {
         // The rest of the frame in progress is read and dropped: its window goes back to the connection now.
@@ -140,7 +140,7 @@ internal fun H2Server.release(slot: ServerSlot) {
     }
     slot.id = 0
     slot.events = NoRequestEvents
-    slot.content = ResponseContent.None
+    slot.content = MessageContent.None
     slot.head = NoResponse.head
     slot.interim = NoResponse.head
     slot.interimOwed = Owed.No

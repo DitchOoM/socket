@@ -11,6 +11,7 @@ import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
+import com.ditchoom.http.HttpWatch
 import com.ditchoom.http.h3.OwnedStream
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.webtransport.LinkDatagrams
@@ -706,7 +707,7 @@ internal fun h3StreamOf(
     stream: QuicIncomingStream,
     buffers: BufferFactory,
     config: TransportConfig,
-    watch: H3Watch = H3Watch.Off,
+    watch: HttpWatch = HttpWatch.Off,
 ): H3Stream =
     when (stream) {
         is QuicStream -> H3Stream.both(stream, buffers, config, watch)

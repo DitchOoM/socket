@@ -201,6 +201,7 @@ class HttpCoreTest {
             is FieldNotAllowed -> "field ${why.name.text}"
             is LengthMismatch -> "length ${why.declared} != ${why.sent}"
             ExtendedConnectNotEnabled -> "extended CONNECT not enabled"
+            UnreadableContentLength -> "unreadable content-length"
         }
 
     @Test

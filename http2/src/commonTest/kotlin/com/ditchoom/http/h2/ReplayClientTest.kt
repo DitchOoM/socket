@@ -7,8 +7,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.readText
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.Method
-import com.ditchoom.http.RequestContent
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.Scheme
 import com.ditchoom.outcome.End
@@ -68,7 +68,7 @@ class ReplayClientTest {
             private val head: RequestHead,
         ) : Op() {
             override fun run(now: Nanos) {
-                val _ = client.send(head, RequestContent.None, events)
+                val _ = client.send(head, MessageContent.None, events)
             }
 
             override fun settled(outcome: OpResult) = Unit

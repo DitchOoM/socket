@@ -1,6 +1,6 @@
 package com.ditchoom.http.h1
 
-import com.ditchoom.http.ResponseContent
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.Status
 import com.ditchoom.outcome.End
 import com.ditchoom.sansio.Next
@@ -101,7 +101,7 @@ class ServerTimeoutTest {
     fun chunkedContentThatStopsArrivingAfterItsAnswerClosesWithoutA408() {
         val rig =
             ServerRig(settings, { server, _, x ->
-                server.respond(x, responseHead(Status.Accepted, "Content-Length" to "0"), ResponseContent.None)
+                server.respond(x, responseHead(Status.Accepted, "Content-Length" to "0"), MessageContent.None)
             })
         rig.h.feed("POST / HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: chunked\r\n\r\n4\r\nWi")
         assertEquals("HTTP/1.1 202 Accepted\r\ncontent-length: 0\r\n\r\n", rig.h.written())
