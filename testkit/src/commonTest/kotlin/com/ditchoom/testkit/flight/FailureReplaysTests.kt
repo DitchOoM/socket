@@ -124,7 +124,10 @@ class FailureReplaysTests {
                 net.connectTcp(Dial("types.test", 9101), config) {
                     seen += this::class.simpleName
                     assertTrue(this is FakeTcpConnection, "the dialled connection is the testkit's own")
-                    write(BufferFactory.Default.allocate(1.bytes).also { it.writeByte(1) }.also { it.resetForRead() })
+                    val one = BufferFactory.Default.allocate(1.bytes)
+                    one.writeByte(1)
+                    one.resetForRead()
+                    write(one)
                     seen += accepted.await()
                 }
                 testScheduler.runCurrent()
