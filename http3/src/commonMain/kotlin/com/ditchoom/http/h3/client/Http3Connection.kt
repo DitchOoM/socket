@@ -31,13 +31,11 @@ import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.Http3Fault
 import com.ditchoom.http.h3.Http3Frame
 import com.ditchoom.http.h3.Http3FrameContext
-import com.ditchoom.http.h3.Http3FrameType
 import com.ditchoom.http.h3.Http3Layer
 import com.ditchoom.http.h3.Http3MessageRules
 import com.ditchoom.http.h3.Http3Setting
 import com.ditchoom.http.h3.Http3SettingId
 import com.ditchoom.http.h3.Http3StreamException
-import com.ditchoom.http.h3.Http3StreamId
 import com.ditchoom.http.h3.Http3StreamReader
 import com.ditchoom.http.h3.Http3StreamType
 import com.ditchoom.http.h3.Http3StreamWriter
@@ -76,12 +74,9 @@ import com.ditchoom.http.h3.rejectIfReservedHttp2Frame
 import com.ditchoom.http.h3.requestAnswered
 import com.ditchoom.http.h3.requestStarted
 import com.ditchoom.http.h3.resetQuietly
-import com.ditchoom.http.h3.server.Http3PromisedRequest
 import com.ditchoom.http.h3.server.Http3ServerConnection
-import com.ditchoom.http.h3.server.Http3ServerPush
 import com.ditchoom.http.h3.tell
 import com.ditchoom.http.h3.toHttp3StreamId
-import com.ditchoom.http.h3.typed
 import com.ditchoom.http.h3.webtransport.PeerTransport
 import com.ditchoom.http.h3.webtransport.ReliableReset
 import com.ditchoom.http.h3.webtransport.SettingsSender
@@ -96,7 +91,6 @@ import com.ditchoom.http.h3.webtransport.WebTransportRouting
 import com.ditchoom.http.h3.webtransport.WebTransportSession
 import com.ditchoom.http.h3.webtransport.WebTransportStreamRouter
 import com.ditchoom.http.h3.webtransport.WebTransportWire
-import com.ditchoom.http.h3.webtransport.trySend
 import com.ditchoom.http.h3.wireType
 import com.ditchoom.io.IoDsl
 import com.ditchoom.quic.QuicConnectionEnd
@@ -120,14 +114,10 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
-import kotlinx.coroutines.cancelChildren
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
@@ -135,7 +125,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.Volatile
-import kotlin.concurrent.atomics.AtomicInt
 import kotlin.contracts.ExperimentalContracts
 import kotlin.contracts.InvocationKind
 import kotlin.contracts.contract
@@ -204,11 +193,6 @@ class Http3Connection private constructor(
     private val controlStream: H3Stream,
     private val qpackEncoderStream: H3Stream,
     private val qpackDecoderStream: H3Stream,
-    // The maximum Push ID the client allows the server to use (RFC 9114 §7.2.7), or -1 when server
-    // push is disabled. When >= 0 a MAX_PUSH_ID frame is sent at bootstrap and the server may push
-    // ids 0..maxPushId; when -1 no MAX_PUSH_ID is sent and any PUSH_PROMISE / push stream is an
-    // H3_ID_ERROR connection violation (RFC 9114 §7.2.5 / §4.6).
-    private val maxPushId: Long,
     // Whether server streams naming a WebTransport session are routed to it (draft-ietf-webtrans-http3-17 §4).
     private val webTransport: WebTransportRouting,
 ) {
@@ -230,52 +214,11 @@ class Http3Connection private constructor(
     private val _goAway = MutableStateFlow<Long?>(null)
     private val connectionErrorDeferred = CompletableDeferred<Http3StreamException>()
 
-    // --- Server push (RFC 9114 §4.6) ---
-    // pushEntries correlates a PUSH_PROMISE (promise half, on a request stream) with its push stream
-    // (response half), which may arrive in either order. Each entry's responseDeferred is completed
-    // by whichever push stream carries the matching Push ID. A push is emitted to `pushes` as soon as
-    // its promise is seen. Both halves and cancellation are serialized by pushMutex.
     // RFC 9114 §6.2 / RFC 9204 §4.2: one control and one of each QPACK stream per peer. Every later
     // one is a connection error — see CriticalStreamGuard for what a duplicate actually breaks.
     private val criticalStreams = CriticalStreamGuard()
 
-    private val pushMutex = Mutex()
-    private val pushEntries = mutableMapOf<Long, PushEntry>()
-    private val pushChannel = Channel<Http3ServerPush>(Channel.UNLIMITED)
     private val controlStreamWriteMutex = Mutex()
-
-    // The live push-id limit (RFC 9114 §7.2.7). Starts at the advertised maxPushId and is re-issued
-    // upward (never down) as pushes are observed, so the server keeps a rolling window of credit
-    // rather than a hard lifetime cap of maxPushId+1 pushes. -1 when push is disabled. Guarded by pushMutex.
-    @Volatile
-    private var currentMaxPushId: Long = maxPushId
-
-    private class PushEntry {
-        val responseDeferred = CompletableDeferred<Http3Response>()
-
-        // The method the PUSH_PROMISE named. A push stream may arrive first, but the application only gets the response
-        // through the promise, so the method is set by the time anything asks for it (the response's content bound).
-        @Volatile
-        lateinit var promisedMethod: String
-
-        /** Whether the application took the pushed response, or the connection ended first and its buffers went back. */
-        val taking = AtomicInt(UNTAKEN)
-        var promised = false
-
-        @Volatile
-        var pushStream: H3Stream? = null
-
-        @Volatile
-        var cancelled = false
-    }
-
-    /**
-     * Server pushes (RFC 9114 §4.6), each emitted when its PUSH_PROMISE is received. Empty unless
-     * push was enabled at [bootstrap] (a non-negative `maxPushId`). Consume an [Http3ServerPush] by
-     * awaiting [Http3ServerPush.response] (then reading/closing it) or declining via
-     * [Http3ServerPush.cancel]. The flow completes when the connection closes.
-     */
-    val pushes: Flow<Http3ServerPush> get() = pushChannel.receiveAsFlow()
 
     @Volatile
     private var connectionErrorOrNull: Http3StreamException? = null
@@ -751,14 +694,8 @@ class Http3Connection private constructor(
         requestMethod: String,
     ): Http3Response {
         val reader = Http3StreamReader(stream, StreamFrames.Message)
-        // PUSH_PROMISE on a request stream is decoded against this stream's id (RFC 9204 stream context).
-        val onPushPromise: suspend (Http3Frame.PushPromise) -> Unit = { onPushPromiseFrame(it, stream.streamId.toHttp3StreamId(), reader) }
         try {
-            return readResponseHead(
-                stream,
-                reader,
-                onPushPromise,
-            ) { fields, status -> Http3MessageRules.response(fields, status, requestMethod) }
+            return readResponseHead(stream, reader) { fields, status -> Http3MessageRules.response(fields, status, requestMethod) }
         } catch (t: Throwable) {
             reader.release()
             if (t is Http3StreamException) reactToResponseError(stream, t)
@@ -768,14 +705,12 @@ class Http3Connection private constructor(
 
     /**
      * Reads frames off [reader] until the response's first HEADERS frame, then builds the
-     * [Http3Response] (carrying [onPushPromise] for body-interleaved promises). PUSH_PROMISE frames
-     * before the HEADERS are routed to [onPushPromise]; null (a push stream) rejects them as
-     * H3_FRAME_UNEXPECTED. Does no cleanup — the caller's try/finally owns reader/stream lifetime.
+     * [Http3Response]. A PUSH_PROMISE before the HEADERS is H3_ID_ERROR: this client sends no MAX_PUSH_ID, so it
+     * granted no push (RFC 9114 §7.2.5). Does no cleanup — the caller's try/finally owns reader/stream lifetime.
      */
     private suspend fun readResponseHead(
         stream: H3Stream,
         reader: Http3StreamReader,
-        onPushPromise: (suspend (Http3Frame.PushPromise) -> Unit)?,
         boundOf: (ReceivedSection, Int) -> BodyBound,
     ): Http3Response {
         while (true) {
@@ -803,28 +738,15 @@ class Http3Connection private constructor(
                         stream,
                         reader,
                         config.readPolicy.toDuration(),
-                        onPushPromise,
                         { trailerSection -> decoder.decodeSection(trailerSection, streamId, pool, link.bufferFactory, reader) },
                         bound,
                         { violation -> reactToResponseError(stream, violation) },
-                        // A pushed response's priority is the server's: only a request has a priority the client may change.
-                        if (onPushPromise != null) {
-                            { priority -> reprioritizeRequest(stream, priority) }
-                        } else {
-                            { _ -> }
-                        },
+                        { priority -> reprioritizeRequest(stream, priority) },
                         link.bufferFactory,
                     )
                 }
-                // PUSH_PROMISE may appear on a request stream before/among the response frames
-                // (RFC 9114 §7.2.5): register the promise + emit the push, then keep reading. On a
-                // push stream (onPushPromise == null) it is an invalid sequence (§7.2.5).
-                is Http3Frame.PushPromise ->
-                    (
-                        onPushPromise ?: throw Http3StreamException(
-                            Http3Violation.UnexpectedFrame(Http3FrameType.PUSH_PROMISE, Http3FrameContext.PUSH_STREAM),
-                        )
-                    )(frame)
+                // A PUSH_PROMISE names a push id above the maximum granted; none was (RFC 9114 §7.2.5).
+                is Http3Frame.PushPromise -> throw Http3StreamException(Http3Violation.PushDisabled)
                 // GREASE/unknown frame types are ignored (RFC 9114 §9); a reserved HTTP/2 type is
                 // FRAME_UNEXPECTED.
                 is Http3Frame.Unknown -> frame.rejectIfReservedHttp2Frame()
@@ -856,6 +778,7 @@ class Http3Connection private constructor(
         when (error.errorCode) {
             Http3ErrorCode.FRAME_UNEXPECTED,
             Http3ErrorCode.FRAME_ERROR,
+            Http3ErrorCode.ID_ERROR,
             Http3ErrorCode.QPACK_DECOMPRESSION_FAILED,
             -> abortConnection(error)
             Http3ErrorCode.MESSAGE_ERROR -> stream.resetQuietly(Http3ErrorCode.MESSAGE_ERROR, ResetWhy.MessageMalformed(error.violation))
@@ -935,8 +858,7 @@ class Http3Connection private constructor(
         writeControlStreamHeader()
         writeStreamType(qpackEncoderStream, Http3StreamType.QPACK_ENCODER)
         writeStreamType(qpackDecoderStream, Http3StreamType.QPACK_DECODER)
-        // Enable server push (RFC 9114 §7.2.7): tell the server the highest push id it may use.
-        if (maxPushId >= 0) writeControlFrame(Http3Frame.MaxPushId(maxPushId))
+        // No MAX_PUSH_ID is sent (RFC 9114 §7.2.7): this client grants the server no push.
         startRouter()
         startEncoderSetup()
         when (val wt = webTransport) {
@@ -948,7 +870,7 @@ class Http3Connection private constructor(
         }
     }
 
-    /** Write a frame on the client control stream after its header (MAX_PUSH_ID / CANCEL_PUSH). */
+    /** Write a frame on the client control stream after its header (PRIORITY_UPDATE). */
     private suspend fun writeControlFrame(frame: Http3Frame) {
         controlStreamWriteMutex.withLock { Http3StreamWriter.writeFrame(controlStream, frame) }
     }
@@ -1007,15 +929,13 @@ class Http3Connection private constructor(
     ) = Http3StreamWriter.writeStreamType(stream, type)
 
     /**
-     * Handles every stream the peer opens with [route] until the connection ends; then no push can arrive, so the
-     * pushes flow completes, and a [peerSettings] still waiting learns the connection closed first.
+     * Handles every stream the peer opens with [route] until the connection ends; a [peerSettings] still waiting learns the connection closed first.
      */
     private fun startRouter() {
         scope.launch {
             try {
                 link.handleStreams { stream -> route(stream) }
             } finally {
-                pushChannel.close()
                 if (!peerSettingsDeferred.isCompleted) {
                     peerSettingsDeferred.completeExceptionally(
                         Http3StreamException(Http3Violation.ConnectionClosedBeforeSettings),
@@ -1042,8 +962,6 @@ class Http3Connection private constructor(
         // The type prefix and a control stream's frames are read in place by one reader; what it leaves stays with the
         // stream for the QPACK readers.
         val frames = Http3StreamReader(stream)
-        // A push stream's handler owns the frame reader and the stream, so the generic finally must not touch them.
-        var handlerOwnsStream = false
         try {
             // A server opens no bidirectional stream in HTTP/3 (RFC 9114 §6.1) but WebTransport's (draft-17 §4.3); without
             // WebTransport the limit is 0, and one that arrives anyway is discarded.
@@ -1073,12 +991,8 @@ class Http3Connection private constructor(
                     claimCriticalStream(CriticalStreamType.QPACK_DECODER) {
                         readPeerDecoderInstructions(stream)
                     }
-                // A server-initiated push stream (RFC 9114 §4.6): the handler reads it and parks until
-                // the pushed response is consumed, releasing the frame reader + closing the stream itself.
-                Http3StreamType.PUSH -> {
-                    handlerOwnsStream = true
-                    handlePushStream(stream, frames)
-                }
+                // A push stream (RFC 9114 §4.6) names a push id above the maximum granted; none was: H3_ID_ERROR (§7.2.5).
+                Http3StreamType.PUSH -> abortConnection(Http3StreamException(Http3Violation.PushDisabled))
                 WebTransportWire.WT_UNI_STREAM_TYPE ->
                     when (val wt = webTransport) {
                         WebTransportRouting.Off -> drain(stream)
@@ -1097,10 +1011,8 @@ class Http3Connection private constructor(
             // stream's fault: escaping would fail every sibling handler with it.
             abandonIfStalled(stream, config.readPolicy.toDuration(), e)
         } finally {
-            if (!handlerOwnsStream) {
-                frames.release()
-                stream.close()
-            }
+            frames.release()
+            stream.close()
         }
     }
 
@@ -1332,14 +1244,8 @@ class Http3Connection private constructor(
                         is WebTransportRouting.On -> wt.endpoint.connectionGoingAway()
                     }
                 }
-                // CANCEL_PUSH from the server withdraws a push it promised (RFC 9114 §7.2.3): fail the
-                // matching push so an awaiting Http3ServerPush.response() unblocks.
-                // A push id above the maximum this client allowed is H3_ID_ERROR; one not yet promised is only reordering (§7.2.3).
-                is Http3Frame.CancelPush -> {
-                    val allowed = pushMutex.withLock { currentMaxPushId }
-                    if (frame.pushId > allowed) throw Http3StreamException(Http3Fault.CancelPushAboveAllowed(frame.pushId, allowed))
-                    onServerCancelPush(frame.pushId)
-                }
+                // CANCEL_PUSH (§7.2.3) names a push id above the maximum granted; none was: H3_ID_ERROR.
+                is Http3Frame.CancelPush -> throw Http3StreamException(Http3Fault.CancelPushNotGranted(frame.pushId))
                 // PRIORITY_UPDATE is client→server only (RFC 9218 §7.1).
                 is Http3Frame.PriorityUpdateRequest, is Http3Frame.PriorityUpdatePush ->
                     throw Http3StreamException(Http3Violation.PriorityUpdateFromServer)
@@ -1404,264 +1310,9 @@ class Http3Connection private constructor(
      */
     private suspend fun drain(stream: H3Stream) = stream.discardToEnd(Duration.INFINITE)
 
-    // --- Server push handlers (RFC 9114 §4.6) ---
-
-    /**
-     * Validate a Push ID against the limit this client advertised (RFC 9114 §7.2.5 / §4.6). When push
-     * was never enabled (no MAX_PUSH_ID sent), or the id exceeds the maximum, this is a connection
-     * error of type H3_ID_ERROR: abort the connection (sending CONNECTION_CLOSE with the code) and
-     * throw so the local read unwinds. Aborting here means the violation is signalled regardless of
-     * which path — request stream or push stream — detected it.
-     */
-    private suspend fun validatePushId(pushId: Long) {
-        if (maxPushId >= 0 && pushId in 0..currentMaxPushId) return
-        val error =
-            Http3StreamException(
-                if (maxPushId < 0) {
-                    Http3Violation.PushDisabled
-                } else {
-                    Http3Violation.PushIdExceedsMax(pushId, currentMaxPushId)
-                },
-            )
-        abortConnection(error)
-        throw error
-    }
-
-    /**
-     * Keep a rolling push window open (RFC 9114 §7.2.7): once an observed push id consumes more than
-     * half the credit above the current maximum, re-issue MAX_PUSH_ID to `observed + window` (window =
-     * the initially advertised maxPushId + 1). MAX_PUSH_ID only ever increases, as the RFC requires.
-     * No-op when push is disabled. Call after [validatePushId], outside any pushMutex section.
-     */
-    private suspend fun maybeExtendMaxPushId(observedPushId: Long) {
-        if (maxPushId < 0) return
-        val window = maxPushId + 1
-        val newMax =
-            pushMutex.withLock {
-                if (currentMaxPushId - observedPushId > window / 2) return // ample headroom remains
-                val target = observedPushId + window
-                if (target <= currentMaxPushId) return
-                currentMaxPushId = target
-                target
-            }
-        writeControlFrame(Http3Frame.MaxPushId(newMax))
-    }
-
-    /**
-     * Handle a PUSH_PROMISE (RFC 9114 §7.2.5) received on a request stream [requestStreamId]: validate
-     * the push id, decode the promised request (QPACK, against the request stream's context), and — the
-     * first time this id is promised — emit an [Http3ServerPush] on [pushes]. Duplicate promises for the
-     * same id (permitted by §4.6) are ignored after the first.
-     */
-    private suspend fun onPushPromiseFrame(
-        frame: Http3Frame.PushPromise,
-        requestStreamId: Http3StreamId,
-        reader: Http3StreamReader,
-    ) {
-        validatePushId(frame.pushId)
-        maybeExtendMaxPushId(frame.pushId)
-        val promised = decodePromisedRequest(frame.encodedFieldSection, requestStreamId, reader)
-        pushMutex.withLock {
-            val entry = pushEntries.getOrPut(frame.pushId) { PushEntry() }
-            if (entry.promised) return // already emitted for this id
-            entry.promised = true
-            entry.promisedMethod = promised.method.token
-            val push = Http3ServerPush(frame.pushId, promised, { takePush(entry) }, ::cancelPush)
-            pushChannel.trySend(push) // UNLIMITED — only fails once the channel is closed at teardown
-        }
-    }
-
-    /** Decode a PUSH_PROMISE field section into the promised request's pseudo-headers + headers. */
-    private suspend fun decodePromisedRequest(
-        section: ReadBuffer,
-        streamId: Http3StreamId,
-        reader: Http3StreamReader,
-    ): Http3PromisedRequest {
-        // Nobody closes a promise: its fields live on the heap, not in the connection's factory.
-        val received = decoder.decodeSection(section, streamId, pool, BufferFactory.managed(), reader)
-        Http3MessageRules.request(received)
-
-        fun pseudo(name: String): String =
-            received.pseudoValue(
-                name,
-                { it },
-                { throw Http3StreamException(Http3Violation.MissingPseudoHeader(name, inPushPromise = true)) },
-            )
-        return Http3PromisedRequest(
-            method = typed(":method") { Method(pseudo(":method")) },
-            scheme = typed(":scheme") { Scheme(pseudo(":scheme")) },
-            authority = typed(":authority") { Authority(pseudo(":authority")) },
-            path = typed(":path") { RequestTarget(pseudo(":path")) },
-            headers = received.fields,
-        )
-    }
-
-    /**
-     * Read a server-initiated push stream (RFC 9114 §4.6). The 0x01 type prefix was consumed by the
-     * router; the stream header's remaining field is the Push ID. After validating it and reading the
-     * pushed response's HEADERS, complete the matching push's response, then park until that response
-     * is closed — keeping the stream open so its body streams lazily. This coroutine (not the router)
-     * owns releasing the [frames] reader and closing the [stream]; the reader passes to the [Http3Response]
-     * once it is built (it releases the reader on close), so we only release it ourselves on an early failure.
-     */
-    private suspend fun handlePushStream(
-        stream: H3Stream,
-        frames: Http3StreamReader,
-    ) {
-        var entry: PushEntry? = null
-        var responseOwnsReader = false
-        var streamOwner = PushStreamOwner.Handler
-        try {
-            val pushId = frames.nextVarInt(config.readPolicy.toDuration())
-            validatePushId(pushId)
-            maybeExtendMaxPushId(pushId)
-            entry = pushMutex.withLock { pushEntries.getOrPut(pushId) { PushEntry() }.also { it.pushStream = stream } }
-            if (entry.cancelled) {
-                stream.resetQuietly(Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.Cancelled)
-                return
-            }
-            // A push stream carries a response message but never a PUSH_PROMISE (onPushPromise = null).
-            val response =
-                readResponseHead(stream, frames, onPushPromise = null) { fields, status ->
-                    Http3MessageRules.pushedResponse(fields, status) { entry.promisedMethod }
-                }
-            responseOwnsReader = true
-            entry.responseDeferred.complete(response)
-            when (awaitClosedOrEnded(response)) {
-                PushPark.Closed -> Unit
-                // A response the application took: the bytes the connection still holds are its to read, and its close
-                // is the application's. One it never took gives its buffers back now; nobody can take it any more.
-                PushPark.ConnectionEnded ->
-                    if (entry.taking.compareAndSet(UNTAKEN, ABANDONED)) response.close() else streamOwner = PushStreamOwner.Response
-            }
-        } catch (e: Http3TransportException) {
-            // The Push ID, or the response HEADERS after it, never came: name the stall, tell the peer (RFC 9114
-            // §4.6), and fail the push that was waiting on it. Once the Push ID has arrived there is one; before
-            // that there is nothing to fail, and the reset is the only report the stall can get. Any other
-            // transport failure fails the waiting push as the stream's error.
-            val failure =
-                when (e.failure) {
-                    is Http3TransportFailure.NotNow.ReadDeadlinePassed -> abandonStalledStream(stream, config.readPolicy.toDuration(), e)
-                    is Http3TransportFailure.Gone.ConnectionEnded,
-                    is Http3TransportFailure.Gone.PeerStopped,
-                    is Http3TransportFailure.Gone.WriteDeadlinePassed,
-                    Http3TransportFailure.NotNow.OpenDeadlinePassed,
-                    is Http3TransportFailure.Gone.ReadingStopped,
-                    is Http3TransportFailure.ReadRefused,
-                    is Http3TransportFailure.NotNow.SenderBusy,
-                    is Http3TransportFailure.NeverThis.TooLarge,
-                    -> Http3StreamException(Http3Violation.PushStreamError(e))
-                }
-            entry?.let { if (!it.responseDeferred.isCompleted) it.responseDeferred.completeExceptionally(failure) }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Throwable) {
-            if (!isMalformedInput(e) && !alreadyGone(e)) {
-                // Our own bug, not the peer's push stream: the waiting push gets the bug itself, and the stream's
-                // handler throws it (QUIC resets the stream and reports it).
-                entry?.let { if (!it.responseDeferred.isCompleted) it.responseDeferred.completeExceptionally(e) }
-                throw e
-            }
-            val ex =
-                when (e) {
-                    is Http3StreamException -> e
-                    else -> Http3StreamException(Http3Violation.PushStreamError(e))
-                }
-            // Past its Push ID a push stream's violation is answered as a request stream's (§4.1, §7.1); a stream that
-            // ended inside its header is tolerated (§6.2).
-            entry?.let {
-                if (!it.responseDeferred.isCompleted) it.responseDeferred.completeExceptionally(ex)
-                if (e is Http3StreamException) reactToResponseError(stream, e)
-            }
-        } finally {
-            if (!responseOwnsReader) frames.release()
-            when (streamOwner) {
-                PushStreamOwner.Handler -> stream.close()
-                PushStreamOwner.Response -> Unit
-            }
-        }
-    }
-
-    /** The pushed response of [entry], marked taken; one whose buffers went back at the connection's end is its end. */
-    private suspend fun takePush(entry: PushEntry): Http3Response {
-        val response = entry.responseDeferred.await()
-        entry.taking.compareAndSet(UNTAKEN, TAKEN)
-        return when (entry.taking.load()) {
-            ABANDONED -> throw Http3TransportException(Http3TransportFailure.Gone.ConnectionEnded(link.awaitEnd()))
-            else -> response
-        }
-    }
-
-    /** What woke a push stream's parked handler. */
-    private enum class PushPark { Closed, ConnectionEnded }
-
-    /** Who closes a push stream: its handler, or, once the connection ended under an unread response, nobody else. */
-    private enum class PushStreamOwner { Handler, Response }
-
-    /**
-     * Parks a push stream's handler until the application closes the pushed [response], or the connection ends: a
-     * handler that outlived the connection would keep [QuicLink.handleStreams] from ever returning.
-     */
-    private suspend fun awaitClosedOrEnded(response: Http3Response): PushPark =
-        coroutineScope {
-            val closed = async { response.awaitClosed() }
-            val ended = async { link.awaitEnd() }
-            select {
-                closed.onAwait { PushPark.Closed }
-                ended.onAwait { PushPark.ConnectionEnded }
-            }.also { coroutineContext.cancelChildren() }
-        }
-
-    /**
-     * Decline a server push (RFC 9114 §7.2.3), driven by [Http3ServerPush.cancel]: mark it cancelled,
-     * send CANCEL_PUSH on the control stream, reset the push stream if it has arrived, and fail an
-     * awaiting [Http3ServerPush.response]. Works whether the push stream has arrived yet or not.
-     */
-    private suspend fun cancelPush(pushId: Long) {
-        val entry =
-            pushMutex.withLock {
-                pushEntries.getOrPut(pushId) { PushEntry() }.also { it.cancelled = true }
-            }
-        try {
-            writeControlFrame(Http3Frame.CancelPush(pushId))
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Throwable) {
-            if (!alreadyGone(e)) throw e
-            // Connection already gone — the local cancellation below still applies.
-        }
-        entry.pushStream?.resetQuietly(Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.Cancelled)
-        if (!entry.responseDeferred.isCompleted) {
-            entry.responseDeferred.completeExceptionally(
-                Http3StreamException(Http3Violation.PushCancelledByClient(pushId)),
-            )
-        }
-    }
-
-    /** A server CANCEL_PUSH (RFC 9114 §7.2.3): the server withdrew a promise. Fail any waiter. */
-    private suspend fun onServerCancelPush(pushId: Long) {
-        val entry = pushMutex.withLock { pushEntries[pushId] } ?: return
-        entry.cancelled = true
-        if (!entry.responseDeferred.isCompleted) {
-            entry.responseDeferred.completeExceptionally(
-                Http3StreamException(Http3Violation.PushCancelledByServer(pushId)),
-            )
-        }
-        entry.pushStream?.resetQuietly(Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.Cancelled)
-    }
-
     companion object {
         /** `:method`, `:scheme`, `:authority` and `:path`: the fields every request head starts with. */
         private const val PSEUDO_FIELDS = 4
-
-        /** [PushEntry.taking]: nobody has taken the pushed response yet. */
-        private const val UNTAKEN = 0
-
-        /** [PushEntry.taking]: the application took it, and closes it. */
-        private const val TAKEN = 1
-
-        /** [PushEntry.taking]: the connection ended first, and its buffers went back. */
-        private const val ABANDONED = 2
 
         /** The QPACK dynamic-table capacity we advertise (and cap our encoder at), in octets. */
         private const val QPACK_MAX_TABLE_CAPACITY: Long = 4096
@@ -1674,22 +1325,18 @@ class Http3Connection private constructor(
          * streams, sends the type prefixes and SETTINGS, and starts handling the peer's streams in [scope].
          * Returns once those are sent; [peerSettings] then resolves when the peer's control stream arrives.
          *
-         * Server push (RFC 9114 §4.6) is opt-in via [maxPushId]: the default -1 disables it (no
-         * MAX_PUSH_ID is sent, so the server may not push and any push is an H3_ID_ERROR). A value
-         * >= 0 sends MAX_PUSH_ID and lets the server push ids `0..maxPushId`; consume the pushes via
-         * [pushes].
+         * Server push is not supported (RFC 9114 §4.6): no MAX_PUSH_ID is sent, so any push is an H3_ID_ERROR.
          */
         internal suspend fun bootstrap(
             scope: CoroutineScope,
             link: QuicLink,
             options: TransportConfig,
-            maxPushId: Long,
             webTransport: WebTransportRouting = WebTransportRouting.Off,
         ): Http3Connection {
             val control = link.openUniStream()
             val qpackEncoder = link.openUniStream()
             val qpackDecoder = link.openUniStream()
-            return Http3Connection(scope, link, options, control, qpackEncoder, qpackDecoder, maxPushId, webTransport)
+            return Http3Connection(scope, link, options, control, qpackEncoder, qpackDecoder, webTransport)
                 .also {
                     it.start()
                     link.connection.layerAbove(it.layer)

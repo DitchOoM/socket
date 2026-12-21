@@ -1,5 +1,6 @@
 package com.ditchoom.http.h1
 
+import com.ditchoom.http.ResponseContent
 import com.ditchoom.http.Status
 import com.ditchoom.http.h1.testkit.RecordingMachine
 import com.ditchoom.http.h1.testkit.ScriptedContent

@@ -86,7 +86,7 @@ class Http3BufferReturnTests {
             )
         val config = TransportConfig.Default.leaked()
         val role: suspend () -> Unit = {
-            runHttp3Client(QuicLink(connection, config), config, -1) {
+            runHttp3Client(QuicLink(connection, config), config) {
                 try {
                     val response = request(Http3Request(method = Method.Get, authority = Authority("h.test"), path = RequestTarget("/")))
                     try {

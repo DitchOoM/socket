@@ -109,8 +109,8 @@ private val HTTP3_ABORT_CODES =
  * server may open unidirectional streams whatever [QuicOptions.incomingStreams] says, unless it says [IncomingStreams.Accept]: HTTP/3
  * needs them.
  *
- * Server push (RFC 9114 §4.6) is opt-in via [maxPushId] (default -1 = disabled): set it >= 0 to send MAX_PUSH_ID and consume
- * server pushes through [Http3Connection.pushes].
+ * Server push (RFC 9114 §4.6) is not supported: no MAX_PUSH_ID is sent, and a server that pushes anyway ends the connection
+ * with `H3_ID_ERROR`.
  *
  * With [WebTransportUse.On] the client advertises WebTransport, turns QUIC datagrams on and lets the server open bidirectional
  * streams, so [Http3Connection.connectWebTransport] can open sessions.
@@ -121,12 +121,11 @@ suspend fun ConnectionScope.connectHttp3(
     quicOptions: QuicOptions = QuicOptions.Default,
     config: TransportConfig = this.config,
     onThrow: OnThrow = this.onThrow,
-    maxPushId: Long = -1,
     webTransport: WebTransportUse = WebTransportUse.Off,
 ): Outcome<Http3Connection> =
     connectQuic(engine, origin.dial, H3, quicOptions.forHttp3Client(webTransport.transport()), config, onThrow)
         .fold(
-            { connection -> bootstrapped(connection, config, maxPushId, webTransport, Dialed.Target(origin.dial)) },
+            { connection -> bootstrapped(connection, config, webTransport, Dialed.Target(origin.dial)) },
             { Outcome.failed(it) },
         )
 
@@ -142,11 +141,10 @@ suspend fun <R> ConnectionScope.connectHttp3(
     quicOptions: QuicOptions = QuicOptions.Default,
     config: TransportConfig = this.config,
     onThrow: OnThrow = this.onThrow,
-    maxPushId: Long = -1,
     webTransport: WebTransportUse = WebTransportUse.Off,
     block: @IoDsl suspend Http3Connection.() -> R,
 ): Outcome<R> =
-    connectHttp3(engine, origin, quicOptions, config, onThrow, maxPushId, webTransport)
+    connectHttp3(engine, origin, quicOptions, config, onThrow, webTransport)
         .fold({ connection -> Outcome.ok(connection.ran(onThrow, block)) }, { Outcome.failed(it) })
 
 /** [connectHttp3] with an owner of its own for [block]: the connection ends when [block] does. The owner's [config] and [onThrow] are the connect's. */
@@ -156,12 +154,11 @@ suspend fun <R> connectHttp3(
     quicOptions: QuicOptions = QuicOptions.Default,
     config: TransportConfig = TransportConfig.Default,
     onThrow: OnThrow = OnThrow.Cut,
-    maxPushId: Long = -1,
     webTransport: WebTransportUse = WebTransportUse.Off,
     block: @IoDsl suspend Http3Connection.() -> R,
 ): Outcome<R> =
     connectionScope(config, onThrow) {
-        connectHttp3(engine, origin, quicOptions, config, onThrow, maxPushId, webTransport, block)
+        connectHttp3(engine, origin, quicOptions, config, onThrow, webTransport, block)
     }
 
 /** How a connection's block ended. */
@@ -202,7 +199,6 @@ private suspend fun <R> Http3Connection.ran(
 internal suspend fun bootstrapped(
     connection: QuicConnection,
     config: TransportConfig,
-    maxPushId: Long,
     webTransport: WebTransportUse,
     dialed: Dialed,
 ): Outcome<Http3Connection> {
@@ -213,7 +209,7 @@ internal suspend fun bootstrapped(
     job.invokeOnCompletion { link.releasePool() }
     connection.onEnded { job.complete() }
     try {
-        return Outcome.ok(Http3Connection.bootstrap(scope, link, config, maxPushId, webTransport.routing(link, config)))
+        return Outcome.ok(Http3Connection.bootstrap(scope, link, config, webTransport.routing(link, config)))
     } catch (e: CancellationException) {
         withContext(NonCancellable) { connection.close(Shutdown.Immediate) }
         throw e

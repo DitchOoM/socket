@@ -64,7 +64,7 @@ internal object Http3MessageRules {
     private val CONNECT_MANDATORY = listOf(":method", ":authority")
 
     /**
-     * A request's, or a PUSH_PROMISE's, field section: the request pseudo-headers, then lower-case regular fields. A section it
+     * A request's field section: the request pseudo-headers, then lower-case regular fields. A section it
      * refuses is released.
      */
     fun request(section: ReceivedSection): BodyBound =
@@ -260,20 +260,6 @@ internal object Http3MessageRules {
                 (requestMethod == "CONNECT" && status in 200..299)
         return if (none) BodyBound.Unbounded else length.bound()
     }
-
-    /**
-     * A pushed response's field section (RFC 9114 §4.6): the rules of [response], with the method it answers asked
-     * of [promisedMethod] only when its content is read, since its push stream may arrive before the promise that names it.
-     */
-    fun pushedResponse(
-        section: ReceivedSection,
-        status: Int,
-        promisedMethod: () -> String,
-    ): BodyBound =
-        section.releasingOnFailure {
-            val length = scan(section, RESPONSE_PSEUDO)
-            BodyBound.Late { responseBound(length, status, promisedMethod()) }
-        }
 
     /** A trailer section: regular fields only, so no pseudo-header at all (§4.3). A section it refuses is released. */
     fun trailers(section: ReceivedSection) {

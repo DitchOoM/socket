@@ -53,17 +53,6 @@ class Http3SendEncoderTests {
     }
 
     @Test
-    fun aPushStreamHeaderIsItsTypeThenThePushId() {
-        for (pushId in listOf(0L, 63L, 64L, 16_383L, 16_384L, 1L shl 30, VarIntCodec.MAX_VALUE)) {
-            val expected = FixtureBuffers.allocate(16.bytes)
-            VarIntCodec.encode(expected, Http3StreamType.PUSH, EncodeContext.Empty)
-            VarIntCodec.encode(expected, pushId, EncodeContext.Empty)
-            expected.resetForRead()
-            assertEquals(expected.bytesAndFree(), encoded(pushId, PushStreamHeader), "push id $pushId")
-        }
-    }
-
-    @Test
     fun everyEncoderInstructionIsTheCodecsBytesAtItsStatedSize() {
         val strings = listOf("", "a", "www.example.com", "x".repeat(200), "ünïcödé", "custom-value-" + "z".repeat(40))
         val instructions =

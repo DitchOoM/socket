@@ -391,7 +391,6 @@ the QPACK codec's own type now (`@InternalHttpApi`): nothing public takes or ret
 | `response.sendHeaders(200, headers)` | `response.sendHeaders(Status.Ok, fields)` |
 | `response.sendTrailers(list)`, then the framework's FIN | `response.finish(trailers)`: ends the response and returns the `Responded` |
 | a handler that answers nothing is answered `500` | does not compile: return what `send`, `finish` or `reset(code)` returned |
-| `push(path = "/a.css", ...)`, `promisedRequest.path` | `push(path = RequestTarget("/a.css"), ...)`, `promisedRequest.path` is a `RequestTarget` |
 | `WebTransportRequest(headers = list)`, `WebTransportAnswer(headers = list)`, `offer.headers` | `Fields` |
 | `offer.reject(403)`, `WebTransportConnectFailure.Rejected(status: Int, headers)` | `offer.reject(Status.Forbidden)`, `Rejected(status: Status, headers: Fields)` |
 
@@ -418,6 +417,24 @@ bindHttp3(Quiche, at = BindTo.Ephemeral, tls = tls, onRequest = {
     if (request.path.text == "/hello") response.send(Status.Ok, contentType, body) else response.send(Status.NotFound)
 }) { awaitCancellation() }
 ```
+
+## Server push removed
+
+HTTP/3 server push is gone, client and server, to match HTTP/2: browsers do not support it, so nothing sent a `MAX_PUSH_ID` we could use.
+The frames are still parsed so that a peer's push is refused as RFC 9114 says: a client never sends `MAX_PUSH_ID`, and a server's `PUSH_PROMISE`,
+push stream or `CANCEL_PUSH` ends the connection with `H3_ID_ERROR` (§7.2.5, §4.6, §7.2.3); a server accepts a client's `MAX_PUSH_ID` and ignores its value (it still refuses one that goes down, §7.2.7), and answers
+a `CANCEL_PUSH` or push `PRIORITY_UPDATE` with `H3_ID_ERROR`, since it promised no push.
+
+| alpha09 | alpha10 |
+|---|---|
+| `exchange.push(path = ..., respond = { ... })` | deleted: send the resource when the client asks for it, or have the page link it |
+| `connectHttp3(..., maxPushId = 8)` | the parameter is deleted; no `MAX_PUSH_ID` is sent |
+| `connection.pushes`, `Http3ServerPush`, `Http3PromisedRequest` | deleted |
+| `Http3Violation.PushIdExceedsMax`, `PushCancelledByClient`, `PushCancelledByServer`, `PushStreamError` | deleted; a push on a client is `Http3Violation.PushDisabled` (`H3_ID_ERROR`) |
+| `Http3Fault.CancelPushAboveAllowed` | deleted; a server's `CANCEL_PUSH` to a client is `Http3Fault.CancelPushNotGranted` |
+| `Http3Violation.MissingPseudoHeader(name, inPushPromise)` | `MissingPseudoHeader(name)` |
+| `Http3ServerExchange` constructor with a push function | `Http3ServerExchange(request, response)` (internal) |
+| the `pushThrew` hook of the server connection | deleted |
 
 ## HTTP/2 client connections (new)
 
@@ -505,3 +522,14 @@ An HTTP/2 tunnel is now a stream of an `Http2Connection` (`:http`): the same con
 | (new) kept pieces count against the connection's `Limits.maxHeldBytes` (64 MiB by default) | keep no more than `retainAll`'s `limit`, and give that limit below the held-bytes limit |
 
 `contiguous()` still copies exactly once. HTTP/3 bodies are unchanged: one copy per piece.
+
+## Server lane interfaces moved to http-core
+
+`RequestEvents` and `ResponseContent` are not HTTP/1.1 things (a request's content and end going to a handler; a response's content pulled by the connection), so they now live in `com.ditchoom.http` beside `ResponseEvents` and `RequestContent`, and an HTTP/2 server shares them with the HTTP/1.1 one. Nothing about them changed but the package. `Requests`, `H1Exchange` and `Answered` stay in `http1`, because they name an HTTP/1.1 exchange.
+
+| Was | Now |
+|---|---|
+| `com.ditchoom.http.h1.RequestEvents` | `com.ditchoom.http.RequestEvents` |
+| `com.ditchoom.http.h1.ResponseContent` (and `ResponseContent.None`) | `com.ditchoom.http.ResponseContent` |
+
+Change the two imports; no other code changes.

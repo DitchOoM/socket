@@ -4,10 +4,6 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.http.Authority
-import com.ditchoom.http.Method
-import com.ditchoom.http.RequestTarget
-import com.ditchoom.http.Scheme
 import com.ditchoom.http.Status
 import com.ditchoom.http.h3.H3Role
 import com.ditchoom.http.h3.H3Stream
@@ -201,43 +197,8 @@ sealed interface Responded {
     ) : Responded
 }
 
-/** The promised request line of a server push, encoded into the PUSH_PROMISE field section. */
-internal data class PushPromiseSpec(
-    val method: Method,
-    val scheme: Scheme,
-    val authority: Authority,
-    val path: RequestTarget,
-    val promisedHeaders: Fields,
-)
-
 /** A server-side request/response pair handed to the `bindHttp3` request handler. */
 class Http3ServerExchange internal constructor(
     val request: Http3ServerRequest,
     val response: Http3ServerResponse,
-    // Sends a PUSH_PROMISE on this request stream + a push stream carrying the pushed response;
-    // returns false when the client has not granted (enough) push credit. Provided by the connection.
-    private val pushFn: suspend (PushPromiseSpec, suspend Http3ServerResponse.() -> Responded) -> Boolean,
-) {
-    /**
-     * Initiate a server push (RFC 9114 §4.6) for [path]: send a PUSH_PROMISE on this request stream
-     * and write the pushed response via [respond] on a fresh push stream. Returns `true` if the push
-     * was promised, or `false` if the client granted no (or insufficient) push credit.
-     *
-     * Call this before finishing [response] — the PUSH_PROMISE rides this request stream before its
-     * FIN. It returns as soon as the promise is on the wire; the pushed [respond] body is written
-     * **concurrently** on the push stream, so pushing several resources doesn't block the main response.
-     *
-     * [authority] and [scheme] default to the originating request's. The pushed [respond] writes a
-     * normal response (`send` or streaming, returning its [Responded]); the framework FINs the push stream when it returns. When it
-     * throws, that push alone ends: its stream is reset with `H3_INTERNAL_ERROR`, and the connection and
-     * this request go on.
-     */
-    suspend fun push(
-        path: RequestTarget,
-        authority: Authority = request.authority,
-        method: Method = Method.Get,
-        scheme: Scheme = request.scheme,
-        promisedHeaders: Fields = Fields.Empty,
-        respond: suspend Http3ServerResponse.() -> Responded,
-    ): Boolean = pushFn(PushPromiseSpec(method, scheme, authority, path, promisedHeaders), respond)
-}
+)
