@@ -261,11 +261,19 @@ internal class NetSocket private constructor(
     /** The stream is reset, as a path fault says, once the bytes this end wrote have arrived at the other. */
     internal fun resetAfterDelivery() = wire.leg.load()?.reset()
 
+    /** Whether this end has a peer: a client before its connect is not open, as a real one is not. */
+    private val connected = AtomicReference(false)
+
+    internal fun connected() = connected.store(true)
+
+    override val isOpen: Boolean get() = connected.load() && super<FakeTcpConnection>.isOpen
+
     override suspend fun open(to: DialTo) {
         when (val recorded = recording.load()) {
             Recorded.Off -> net.dial(this, currentHost(), to, config)
             is Recorded.On -> recorded.into.open(this, to) { net.dial(this, currentHost(), to, config) }
         }
+        connected()
     }
 
     override suspend fun closeWrite(): Outcome<Unit> =
@@ -281,9 +289,10 @@ internal class NetSocket private constructor(
         wire.leg.load()?.close()
     }
 
+    /** A reset, as a real abort is: the peer reads what was sent, then `PeerReset`, not the end of a finished stream. */
     override fun abort() {
         super<FakeTcpConnection>.abort()
-        wire.leg.load()?.close()
+        wire.leg.load()?.reset()
     }
 
     override suspend fun localPort(): Int = local

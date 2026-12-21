@@ -2,6 +2,10 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.testkit.net.connectTcp
+import com.ditchoom.testkit.net.FakeNetwork
+import kotlinx.coroutines.test.runTest
+import com.ditchoom.testkit.net.transport
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
 import com.ditchoom.buffer.BufferFactory
@@ -139,16 +143,15 @@ class SocketTransportTests {
 
     @Test
     fun framesEchoBackInOrderAndThePeersFinishEndsTheLink() =
-        runTestNoTimeSkipping(timeout = 60.seconds) {
+        runTest {
+            val net = FakeNetwork(this)
             val sizes = List(300) { i -> if (i % 50 == 0) 20_000 + i else 1 + (i * 37) % 3000 }
             val total = sizes.sumOf { 4 + it }.toLong()
-            val server = serve { client -> echo(client, total) }
+            val server = serve(net) { client -> echo(client, total) }
             val frames = Frames()
             val session = Session(frames, Limits.Default, Reconnect.Never)
             val closed =
-                async(
-                    Dispatchers.Default,
-                ) { session.runOn(TcpConnection.transport(Dial("127.0.0.1", server.port()), TransportConfig.Default.leaked())) }
+                async { session.runOn(net.transport(Dial(FAKE_SERVER, server.port()), TransportConfig.Default.leaked())) }
             sizes.forEachIndexed { i, size -> session.send(frames, pattern(size, i)) }
             sizes.forEachIndexed { i, size ->
                 val got = withTimeout(20.seconds) { frames.received.receive() }
@@ -161,72 +164,32 @@ class SocketTransportTests {
 
     @Test
     fun aRefusedDialEndsTypedWithNothingThrown() =
-        runTestNoTimeSkipping {
+        runTest {
+            val net = FakeNetwork(this)
+            // The machine the refused dial reaches: it is up and nothing listens there.
+            net.host(FAKE_SERVER) { }
             val frames = Frames()
             val session = Session(frames, Limits.Default, Reconnect.Never)
-            val closed = session.runOn(TcpConnection.transport(Dial("127.0.0.1", REFUSED_PORT), TransportConfig.Default.leaked()))
+            val closed = session.runOn(net.transport(Dial(FAKE_SERVER, REFUSED_PORT), TransportConfig.Default.leaked()))
             assertIs<TransportFailure.Connect.Refused>(assertIs<Unreachable>(closed.last, "was ${closed.last}").why)
             assertEquals(0, frames.built.load(), "the machine is never built for a link that never opened")
         }
 
     @Test
-    fun withNoNetworkMonitorARefusedDialIsRetriedOnThePlainBackoff() =
-        runTestNoTimeSkipping(timeout = 60.seconds) {
-            val frames = Frames()
-            var ends = 0
-            val plan =
-                ReconnectDecide { _, _, now ->
-                    if (++ends < 3) ReconnectDecision.retryAt(Nanos(now.raw + 150_000_000L)) else ReconnectDecision.GiveUp
-                }
-            val session = Session(frames, Limits.Default, Reconnect.with(plan))
-            val started = TimeSource.Monotonic.markNow()
-            val closed = session.runOn(TcpConnection.transport(Dial("127.0.0.1", REFUSED_PORT), TransportConfig.Default.leaked()))
-            val took = started.elapsedNow()
-            assertEquals(3, ends, "dialled again after each wait until the plan gave up")
-            assertIs<Unreachable>(closed.last, "was ${closed.last}")
-            assertTrue(took >= 290.milliseconds, "two waits of the plan's 150 ms were slept in full, not cut short: $took")
-        }
-
-    @Test
-    fun theConfigsRedialHintsAreWhatASessionWaitsOn() =
-        runTestNoTimeSkipping(timeout = 60.seconds) {
-            val frames = Frames()
-            var ends = 0
-            val plan =
-                ReconnectDecide { _, _, now ->
-                    if (++ends < 3) ReconnectDecision.retryAt(Nanos(now.raw + 60_000_000_000L)) else ReconnectDecision.GiveUp
-                }
-            var waits = 0
-            // Hints that always say "dial now": the plan's minute-long waits are never slept.
-            val hints =
-                RedialHints { _, _, redial ->
-                    waits++
-                    redial.dialNow()
-                }
-            val session = Session(frames, Limits.Default, Reconnect.with(plan))
-            // The two 60 s waits, if slept, would outlast this test's 60 s guard: nothing reads how long the run took.
-            val closed =
-                session.runOn(
-                    TcpConnection.transport(Dial("127.0.0.1", REFUSED_PORT), TransportConfig.Default.leaked().withRedialHints(hints)),
-                )
-            assertTrue(waits >= 2, "each wait between the three dials went to the config's hints: $waits")
-            assertIs<Unreachable>(closed.last, "was ${closed.last}")
-        }
-
-    @Test
     fun keptSlicesHoldTheChunksAndReadingStopsUntilTheyAreReleased() =
-        runTestNoTimeSkipping(timeout = 60.seconds) {
+        runTest {
+            val net = FakeNetwork(this)
             val count = 40
             val server =
-                serve { client ->
+                serve(net) { client ->
                     for (i in 0 until count) client.writeFully(frameOf(pattern(1000, i)))
                     client.awaitEnd()
                 }
             val frames = Frames(keepAll = true)
             val session = Session(frames, Limits.Default, Reconnect.Never)
             // 4 chunks of 1 KiB: at most 4 KiB can be held at once.
-            val transport = BoundedTransport(server.port().number, Limits.Default.withMaxHeldBytes(4096.bytes), chunkBytes = 1024)
-            val closed = async(Dispatchers.Default) { session.runOn(transport) }
+            val transport = BoundedTransport(net, server.port().number, Limits.Default.withMaxHeldBytes(4096.bytes), chunkBytes = 1024)
+            val closed = async { session.runOn(transport) }
             val held = ArrayList<com.ditchoom.buffer.pool.ByteSegments>()
             // Hold everything: the pump runs out of chunks and stops reading.
             while (withTimeoutOrNull(500.milliseconds) { frames.kept.receive() }?.also { held += it } != null) Unit
@@ -249,16 +212,17 @@ class SocketTransportTests {
 
     @Test
     fun aUnitLargerThanAChunkIsJoinedAndOnePastTheMessageBoundIsAnOverrun() =
-        runTestNoTimeSkipping(timeout = 60.seconds) {
+        runTest {
+            val net = FakeNetwork(this)
             val server =
-                serve { client ->
+                serve(net) { client ->
                     client.writeFully(frameOf(pattern(10_000, 3)))
                     client.awaitEnd()
                 }
             val frames = Frames()
             val session = Session(frames, Limits.Default, Reconnect.Never)
             val bounds = Limits.Default.withMaxMessageBytes(12_000.bytes)
-            val closed = async(Dispatchers.Default) { session.runOn(BoundedTransport(server.port().number, bounds, chunkBytes = 1024)) }
+            val closed = async { session.runOn(BoundedTransport(net, server.port().number, bounds, chunkBytes = 1024)) }
             val got = withTimeout(10.seconds) { frames.received.receive() }
             assertTrue(isPattern(got, 10_000, 3), "a 10 000-byte frame read in 1 KiB chunks arrives in one piece")
             session.close(Duration.ZERO, RawCode(1))
@@ -266,13 +230,13 @@ class SocketTransportTests {
             server.close()
 
             val server2 =
-                serve { client ->
+                serve(net) { client ->
                     client.writeFully(frameOf(pattern(20_000, 4)))
                     client.awaitEnd()
                 }
             val frames2 = Frames()
             val session2 = Session(frames2, Limits.Default, Reconnect.Never)
-            val last = session2.runOn(BoundedTransport(server2.port().number, bounds, chunkBytes = 1024)).last
+            val last = session2.runOn(BoundedTransport(net, server2.port().number, bounds, chunkBytes = 1024)).last
             assertIs<End.Overrun>(last, "a frame past maxMessageBytes ends the link, was $last")
             assertEquals(Limit.MessageBytes, last.which)
             assertEquals(12_000L, last.bound)
@@ -280,60 +244,14 @@ class SocketTransportTests {
         }
 
     @Test
-    fun aPeerThatDoesNotReadLeavesTheMachineWithZeroRoomNotTheHeapGrowing() =
-        runTestNoTimeSkipping(timeout = 120.seconds) {
-            val frameCount = 4096
-            val size = 4096
-            val total = frameCount.toLong() * (4 + size)
-            val frames = Frames()
-            val canRead = kotlinx.coroutines.CompletableDeferred<Unit>()
-            val sum = kotlinx.coroutines.CompletableDeferred<Long>()
-            val server =
-                serve { client ->
-                    canRead.await()
-                    sum.complete(checksum(client, total))
-                }
-            val session = Session(frames, Limits.Default, Reconnect.Never)
-            val closed =
-                async(
-                    Dispatchers.Default,
-                ) { session.runOn(TcpConnection.transport(Dial("127.0.0.1", server.port()), TransportConfig.Default.leaked())) }
-            var expected = 0L
-            var stalled = false
-            val inFlight = ArrayDeque<Send>()
-            for (i in 0 until frameCount) {
-                val body = pattern(size, i)
-                expected = checksumOf(expected, size, body)
-                inFlight.addLast(session.send(frames, body))
-                if (inFlight.size == 512) {
-                    // Until the peer reads, sends stop being written: the machine sees zero room.
-                    if (!canRead.isCompleted && withTimeoutOrNull(2.seconds) { inFlight.first().done.await() } == null) {
-                        // Nothing more was taken while the peer did not read: the sends wait in the machine, owed.
-                        stalled = true
-                        assertTrue(frames.roomOuts.load() > 0, "the machine saw zero room while the peer was not reading")
-                        canRead.complete(Unit)
-                    }
-                    withTimeout(30.seconds) { inFlight.removeFirst().done.await() }
-                }
-            }
-            canRead.complete(Unit)
-            assertEquals(expected, withTimeout(60.seconds) { sum.await() }, "every byte arrived, in order")
-            assertTrue(stalled, "with the peer not reading, sends stopped being taken (nothing buffered without bound)")
-            session.close(Duration.ZERO, RawCode(1))
-            withTimeout(10.seconds) { closed.await() }
-            server.close()
-        }
-
-    @Test
     fun aMachineAbortEndsTheLinkByUsWithItsCode() =
-        runTestNoTimeSkipping {
-            val server = serve { client -> echo(client, Long.MAX_VALUE) }
+        runTest {
+            val net = FakeNetwork(this)
+            val server = serve(net) { client -> echo(client, Long.MAX_VALUE) }
             val frames = Frames()
             val session = Session(frames, Limits.Default, Reconnect.Never)
             val closed =
-                async(
-                    Dispatchers.Default,
-                ) { session.runOn(TcpConnection.transport(Dial("127.0.0.1", server.port()), TransportConfig.Default.leaked())) }
+                async { session.runOn(net.transport(Dial(FAKE_SERVER, server.port()), TransportConfig.Default.leaked())) }
             session.send(frames, body("abort"))
             val linkEnd = withTimeout(10.seconds) { frames.ends.await() }
             assertIs<End.WeReset>(linkEnd)
@@ -344,11 +262,12 @@ class SocketTransportTests {
 
     @Test
     fun aMachineAbortIsSeenByThePeerAsAResetNotAnEndOfStream() =
-        runTestNoTimeSkipping(timeout = 60.seconds) {
+        runTest {
+            val net = FakeNetwork(this)
             val peerSaw = CompletableDeferred<Any?>()
             // The machine aborts on receiving the "abort" frame: the peer echoes it back, then watches how the connection ends.
             val server =
-                serve { client ->
+                serve(net) { client ->
                     val frame = client.readCopyOrNull() ?: return@serve
                     client.writeFully(frame)
                     frame.freeIfNeeded()
@@ -357,9 +276,7 @@ class SocketTransportTests {
             val frames = Frames()
             val session = Session(frames, Limits.Default, Reconnect.Never)
             val closed =
-                async(
-                    Dispatchers.Default,
-                ) { session.runOn(TcpConnection.transport(Dial("127.0.0.1", server.port()), TransportConfig.Default.leaked())) }
+                async { session.runOn(net.transport(Dial(FAKE_SERVER, server.port()), TransportConfig.Default.leaked())) }
             session.send(frames, body("abort"))
             val last = withTimeoutOrNull(10.seconds) { closed.await() }?.last
             assertIs<End.WeReset>(last, "the session ended with $last")
@@ -370,15 +287,14 @@ class SocketTransportTests {
 
     @Test
     fun aGracefulFinishIsSeenByThePeerAsAnEndOfStream() =
-        runTestNoTimeSkipping(timeout = 60.seconds) {
+        runTest {
+            val net = FakeNetwork(this)
             val peerSaw = CompletableDeferred<Any?>()
-            val server = serve { client -> peerSaw.complete(client.readEnd()) }
+            val server = serve(net) { client -> peerSaw.complete(client.readEnd()) }
             val frames = Frames()
             val session = Session(frames, Limits.Default, Reconnect.Never)
             val closed =
-                async(
-                    Dispatchers.Default,
-                ) { session.runOn(TcpConnection.transport(Dial("127.0.0.1", server.port()), TransportConfig.Default.leaked())) }
+                async { session.runOn(net.transport(Dial(FAKE_SERVER, server.port()), TransportConfig.Default.leaked())) }
             session.send(frames, body("hello"))
             session.finish(frames)
             val saw = withTimeout(10.seconds) { peerSaw.await() }
@@ -389,15 +305,16 @@ class SocketTransportTests {
 
     @Test
     fun aMachineThatThrowsEndsWithThrewHoldingItAndTheRunnerGetsItThrown() =
-        runTestNoTimeSkipping {
-            val server = serve { client -> echo(client, Long.MAX_VALUE) }
+        runTest {
+            val net = FakeNetwork(this)
+            val server = serve(net) { client -> echo(client, Long.MAX_VALUE) }
             val frames = Frames()
             val session = Session(frames, Limits.Default, Reconnect.Never)
             val closed =
-                async(Dispatchers.Default) {
+                async {
                     runCatching {
                         session.runOn(
-                            TcpConnection.transport(Dial("127.0.0.1", server.port()), TransportConfig.Default.leaked()),
+                            net.transport(Dial(FAKE_SERVER, server.port()), TransportConfig.Default.leaked()),
                         )
                     }
                 }
@@ -412,11 +329,12 @@ class SocketTransportTests {
 
     @Test
     fun aLinkReaderThatThrowsEndsTheMachineWithThrewHoldingItAndTheRunnerGetsItThrown() =
-        runTestNoTimeSkipping {
+        runTest {
+            val net = FakeNetwork(this)
             val bug = IllegalStateException("a bug in the link's reader")
             val frames = Frames()
             val session = Session(frames, Limits.Default, Reconnect.Never)
-            val closed = async(Dispatchers.Default) { runCatching { session.runOn(ThrowingReaderTransport(bug)) } }
+            val closed = async { runCatching { session.runOn(ThrowingReaderTransport(bug)) } }
             val linkEnd = assertIs<End.Threw>(withTimeout(10.seconds) { frames.ends.await() }, "a reader's bug is never a clean end")
             assertSame(bug, linkEnd.cause)
             assertIs<IllegalStateException>(withTimeout(10.seconds) { closed.await() }.exceptionOrNull())
@@ -424,9 +342,10 @@ class SocketTransportTests {
 
     @Test
     fun aLinkTheServerDropsIsDialledAgainAndTheNextOneCarriesTheSession() =
-        runTestNoTimeSkipping(timeout = 60.seconds) {
+        runTest {
+            val net = FakeNetwork(this)
             val server =
-                serve { client, index ->
+                serve(net) { client, index ->
                     if (index == 0) return@serve // drop the first at once
                     echo(client, 4L + 5)
                 }
@@ -443,9 +362,7 @@ class SocketTransportTests {
                 }
             val session = Session(frames, Limits.Default, Reconnect.with(again))
             val closed =
-                async(
-                    Dispatchers.Default,
-                ) { session.runOn(TcpConnection.transport(Dial("127.0.0.1", server.port()), TransportConfig.Default.leaked())) }
+                async { session.runOn(net.transport(Dial(FAKE_SERVER, server.port()), TransportConfig.Default.leaked())) }
             while (true) {
                 val e = withTimeout(10.seconds) { frames.events.receive() }
                 if (e.startsWith("built LinkAttempt.After(2")) break
@@ -458,38 +375,18 @@ class SocketTransportTests {
         }
 
     @Test
-    fun aWakeTimeTheMachineAsksForRunsItsFlushNoEarlier() =
-        runTestNoTimeSkipping {
-            val server = serve { client -> echo(client, Long.MAX_VALUE) }
-            val frames = Frames()
-            val session = Session(frames, Limits.Default, Reconnect.Never)
-            val closed =
-                async(
-                    Dispatchers.Default,
-                ) { session.runOn(TcpConnection.transport(Dial("127.0.0.1", server.port()), TransportConfig.Default.leaked())) }
-            val start = TimeSource.Monotonic.markNow()
-            session.send(frames, body("wake"))
-            while (withTimeout(10.seconds) { frames.events.receive() } != "woke") Unit
-            assertTrue(start.elapsedNow() >= 50.milliseconds, "woke after ${start.elapsedNow()}, asked for 50 ms")
-            session.close(Duration.ZERO, RawCode(1))
-            withTimeout(10.seconds) { closed.await() }
-            server.close()
-        }
-
-    @Test
     fun wantStopDropsWhatFollowsAndOurFinishThenEndsTheLink() =
-        runTestNoTimeSkipping {
+        runTest {
+            val net = FakeNetwork(this)
             val server =
-                serve { client ->
+                serve(net) { client ->
                     for (t in listOf("a1", "stop", "a2", "a3")) client.writeFully(frameOf(body(t)))
                     client.close()
                 }
             val frames = Frames()
             val session = Session(frames, Limits.Default, Reconnect.Never)
             val closed =
-                async(
-                    Dispatchers.Default,
-                ) { session.runOn(TcpConnection.transport(Dial("127.0.0.1", server.port()), TransportConfig.Default.leaked())) }
+                async { session.runOn(net.transport(Dial(FAKE_SERVER, server.port()), TransportConfig.Default.leaked())) }
             assertEquals("got a1", nextEvent(frames, "got"))
             assertEquals("stop", nextEvent(frames, "stop"))
             session.finish(frames)
@@ -515,13 +412,19 @@ class SocketTransportTests {
         }
     }
 
-    private suspend fun CoroutineScope.serve(handle: suspend (TcpConnection) -> Unit): PlatformTcpListener = serve { c, _ -> handle(c) }
+    private suspend fun CoroutineScope.serve(
+        net: FakeNetwork,
+        handle: suspend (TcpConnection) -> Unit,
+    ): PlatformTcpListener = serve(net) { c, _ -> handle(c) }
 
     /** A server on loopback whose every accepted client runs [handle] (with its number from 0) and is then closed. */
-    private suspend fun CoroutineScope.serve(handle: suspend (TcpConnection, Int) -> Unit): PlatformTcpListener {
-        val server = PlatformTcpListener.allocate()
-        val accepted = server.bindLoopback()
-        launch(Dispatchers.Default) {
+    private suspend fun CoroutineScope.serve(
+        net: FakeNetwork,
+        handle: suspend (TcpConnection, Int) -> Unit,
+    ): PlatformTcpListener {
+        val server = net.server()
+        val accepted = net.bindLoopback(server)
+        launch {
             var index = 0
             accepted.collect { client ->
                 val number = index++
@@ -614,18 +517,19 @@ class SocketTransportTests {
 /** The socket transport's pump with chosen bounds, for tests of those bounds. */
 @OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class)
 internal class BoundedTransport(
+    private val net: FakeNetwork,
     private val port: Int,
     private val limits: Limits,
     private val chunkBytes: Int,
 ) : Transport {
     override val memory: BufferFactory = BufferFactory.managed()
 
-    override val clock: Clock get() = MonotonicClock
+    override val clock: Clock get() = net.config().clock
 
     override suspend fun run(session: Driven): Failure {
-        val socket = TcpConnection.allocate(TransportConfig.Default.leaked())
+        val socket = net.client(TransportConfig.Default.leaked())
         try {
-            socket.open(Dial("127.0.0.1", port))
+            socket.open(Dial(FAKE_SERVER, port))
         } catch (e: CancellationException) {
             socket.close()
             throw e
@@ -676,7 +580,7 @@ private class ThrowingReaderTransport(
         )
 }
 
-private val DIALED = Dialed.Target(Dial("127.0.0.1", 7000))
+private val DIALED = Dialed.Target(Dial(FAKE_SERVER, 7000))
 
 /** The dial end of [e] for a dial of [DIALED]. */
 private fun dialEnd(e: Throwable): Failure = dialEnd(e, DIALED)

@@ -53,6 +53,17 @@ internal fun FakeNetwork.bindLoopback(
     backlog: Int = 0,
 ): Flow<TcpConnection> {
     var bound: Flow<TcpConnection>? = null
-    host(FAKE_SERVER) { launch { bound = listener.bindLoopback(port, backlog) } }
+    var failed: Throwable? = null
+    host(FAKE_SERVER) {
+        launch {
+            try {
+                bound = listener.bindLoopback(port, backlog)
+            } catch (e: Throwable) {
+                failed = e
+            }
+        }
+    }
+    // A bind that fails throws to its caller, as the operating system's does.
+    failed?.let { throw it }
     return checkNotNull(bound) { "the fake bind did not finish" }
 }

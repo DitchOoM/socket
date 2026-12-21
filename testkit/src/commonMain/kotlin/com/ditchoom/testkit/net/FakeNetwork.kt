@@ -324,6 +324,7 @@ class FakeNetwork(
             client.remote = port
             server.local = port
             server.remote = client.local
+            server.connected()
             listener.accepted.trySend(server)
         }
     }
