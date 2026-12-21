@@ -15,18 +15,18 @@ import kotlinx.coroutines.selects.select
 import kotlin.time.Duration
 
 /** What a wait bounded on a clock came to. */
-internal sealed interface Bounded<out T> {
+internal sealed interface OnClock<out T> {
     /** The block returned [value] within its bound. */
     class Done<T>(
         val value: T,
-    ) : Bounded<T>
+    ) : OnClock<T>
 
     /** The bound passed first; the block was cancelled. */
-    data object Passed : Bounded<Nothing>
+    data object Passed : OnClock<Nothing>
 }
 
 /**
- * [block]'s result, or [Bounded.Passed] once [bound] has passed on [clocks]: the clocks a connect's deadline reads, so a
+ * [block]'s result, or [OnClock.Passed] once [bound] has passed on [clocks]: the clocks a connect's deadline reads, so a
  * wait and its deadline pass together on a clock of the config's own (a simulation's) as on the machine's. An infinite
  * [bound] waits for [block]. Both sides start before this first suspends, so the wait is armed when its caller is.
  */
@@ -34,17 +34,17 @@ internal suspend fun <T> boundedOn(
     clocks: Clocks,
     bound: Duration,
     block: suspend CoroutineScope.() -> T,
-): Bounded<T> {
-    if (bound.isInfinite()) return Bounded.Done(coroutineScope(block))
+): OnClock<T> {
+    if (bound.isInfinite()) return OnClock.Done(coroutineScope(block))
     return coroutineScope {
         val timer =
             launch(start = CoroutineStart.UNDISPATCHED) {
                 clocks.monotonic.sleepUntil(Nanos(clocks.monotonic.now().raw + bound.inWholeNanoseconds))
             }
         val work = async(start = CoroutineStart.UNDISPATCHED, block = block)
-        select<Bounded<T>> {
-            work.onAwait { Bounded.Done(it) }
-            timer.onJoin { Bounded.Passed }
+        select<OnClock<T>> {
+            work.onAwait { OnClock.Done(it) }
+            timer.onJoin { OnClock.Passed }
         }.also {
             timer.cancel()
             work.cancel()

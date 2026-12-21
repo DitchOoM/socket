@@ -53,8 +53,8 @@ internal suspend fun connectOnTheCore(
     }
     val candidates =
         when (val resolved = boundedOn(deadline.clocks, deadline.remaining()) { transport.nameResolution.endpointsOf(to) }) {
-            is Bounded.Done -> resolved.value
-            is Bounded.Passed -> return QuicConnect.Failed(publicEndOf(deadline.passedBeforeAnySend(QuicPreSendHold.ResolvingName)))
+            is OnClock.Done -> resolved.value
+            is OnClock.Passed -> return QuicConnect.Failed(publicEndOf(deadline.passedBeforeAnySend(QuicPreSendHold.ResolvingName)))
         }
     // Nothing of the runtime loads before the options were honoured; the lane's wait is the connect's too.
     val api =
