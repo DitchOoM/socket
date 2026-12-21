@@ -1,10 +1,13 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.utf8Size
@@ -246,9 +249,16 @@ internal class Http3LoopbackServer(
             val decoder = serverDecoder
             val fields =
                 if (decoder != null) {
-                    decoder.decodeSection(first.encodedFieldSection, Http3StreamId(stream.streamId.id), pool)
+                    val received =
+                        decoder.decodeSection(
+                            first.encodedFieldSection,
+                            Http3StreamId(stream.streamId.id),
+                            pool,
+                            BufferFactory.managed(),
+                        )
+                    received.asList().also { received.release() }
                 } else {
-                    QpackFieldSectionCodec.decodeReceived(first.encodedFieldSection, pool, Long.MAX_VALUE.bytes)
+                    QpackFieldSectionCodec.decode(first.encodedFieldSection, DecodeContext.Empty.with(QpackScratchPoolKey, pool))
                 }
             // Drain request DATA frames (the body) until the client's FIN ends the stream.
             val body = StringBuilder()

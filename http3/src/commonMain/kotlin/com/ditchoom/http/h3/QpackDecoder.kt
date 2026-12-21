@@ -1,10 +1,10 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DecodeException
 import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.outcome.Value
 
 /**
@@ -23,8 +23,7 @@ import com.ditchoom.outcome.Value
  * One instance per connection; [maxCapacity] is the `SETTINGS_QPACK_MAX_TABLE_CAPACITY` *we* advertise
  * (the ceiling the peer's encoder must respect).
  */
-@InternalHttpApi
-public class QpackDecoder(
+internal class QpackDecoder(
     maxCapacity: Long,
     // The most a field section may decode to (RFC 9114 §4.2.2), checked field by field while it decodes.
     private val maxFieldSectionSize: Long = DEFAULT_MAX_FIELD_SECTION_SIZE,
@@ -77,6 +76,7 @@ public class QpackDecoder(
     public fun read(
         section: ReadBuffer,
         scratchPool: BufferPool?,
+        memory: BufferFactory,
     ): QpackSectionRead {
         val prefix =
             try {
@@ -86,7 +86,7 @@ public class QpackDecoder(
                 throw Http3StreamException(Http3Violation.QpackDecompressionFailed(e))
             }
         if (prefix.requiredInsertCount <= table.insertCount) {
-            return readLines(section, prefix.requiredInsertCount, prefix.base, scratchPool)
+            return readLines(section, prefix.requiredInsertCount, prefix.base, scratchPool, memory)
         }
         if (!blocked.tryEnter(maxBlockedStreams)) {
             throw Http3StreamException(Http3Fault.QpackBlockedStreamsExceeded(maxBlockedStreams))
@@ -99,9 +99,10 @@ public class QpackDecoder(
         waited: QpackSectionRead.Blocked,
         section: ReadBuffer,
         scratchPool: BufferPool?,
+        memory: BufferFactory,
     ): QpackSectionRead.Read {
         check(waited.requiredInsertCount <= table.insertCount) { "the section still waits for ${waited.requiredInsertCount}" }
-        return readLines(section, waited.requiredInsertCount, waited.base, scratchPool)
+        return readLines(section, waited.requiredInsertCount, waited.base, scratchPool, memory)
     }
 
     /** A [QpackSectionRead.Blocked] section's wait ended, however it did: once for each. Safe from any thread. */
@@ -114,68 +115,97 @@ public class QpackDecoder(
         requiredInsertCount: InsertCount,
         base: Long,
         scratchPool: BufferPool?,
-    ): QpackSectionRead.Read =
-        try {
-            var left = maxFieldSectionSize
-            val fields =
-                buildList {
-                    while (section.hasRemaining()) {
-                        val field = decodeFieldLine(section, base, requiredInsertCount.value, scratchPool, left)
-                        left -= qpackEntrySize(field.name, field.value)
-                        if (left < 0) throw FieldSectionOverrun()
-                        add(field)
-                    }
-                }
-            QpackSectionRead.Fields(fields, requiredInsertCount)
+        memory: BufferFactory,
+    ): QpackSectionRead.Read {
+        val into = SectionBuilder(memory, section.remaining(), maxFieldSectionSize)
+        return try {
+            while (section.hasRemaining()) readLine(section, base, requiredInsertCount.value, scratchPool, into)
+            QpackSectionRead.Fields(into.finish(), requiredInsertCount)
         } catch (e: FieldSectionOverrun) {
+            into.abandon()
             QpackSectionRead.TooLarge(Http3Fault.FieldSectionTooLarge(maxFieldSectionSize.bytes), requiredInsertCount)
         } catch (e: Throwable) {
+            into.abandon()
             if (!isMalformedInput(e)) throw e // our own bug, not the peer's section
             throw Http3StreamException(Http3Violation.QpackDecompressionFailed(e))
         }
+    }
 
-    private fun decodeFieldLine(
+    /** One field line of a section (RFC 9204 §4.5), into [into]: a regular field's value is never made a String. */
+    private fun readLine(
         buffer: ReadBuffer,
         base: Long,
         required: Long,
         scratchPool: BufferPool?,
-        left: Long,
-    ): QpackHeaderField {
+        into: SectionBuilder,
+    ) {
         val first = buffer.readByte().toInt() and 0xFF
-        return when {
-            // Indexed Field Line (§4.5.2): 1 T index:6 — T=1 static, T=0 dynamic (relative to Base).
-            first and 0x80 != 0 -> {
-                val index = QpackPrefixedInteger.decodeFromFirstByte(buffer, first, prefixBits = 6)
-                if (first and 0x40 != 0) staticEntry(buffer, index) else dynamicRelativeToBase(buffer, base, required, index)
-            }
-            // Literal with Name Reference (§4.5.4): 0 1 N T nameIndex:4 — T=1 static, T=0 dynamic.
-            first and 0x40 != 0 -> {
-                val nameIndex = QpackPrefixedInteger.decodeFromFirstByte(buffer, first, prefixBits = 4)
-                val name =
+        // The name of a line that carries a value (a literal one), or the end of a line that is a whole entry.
+        val name =
+            when {
+                // Indexed Field Line (§4.5.2): 1 T index:6 — T=1 static, T=0 dynamic (relative to Base).
+                first and 0x80 != 0 -> {
+                    val index = QpackPrefixedInteger.decodeFromFirstByte(buffer, first, prefixBits = 6)
+                    val entry =
+                        if (first and 0x40 != 0) {
+                            staticEntry(buffer, index)
+                        } else {
+                            dynamicRelativeToBase(buffer, base, required, index)
+                        }
+                    addEntry(into, entry)
+                    return
+                }
+                // Literal with Name Reference (§4.5.4): 0 1 N T nameIndex:4 — T=1 static, T=0 dynamic.
+                first and 0x40 != 0 -> {
+                    val nameIndex = QpackPrefixedInteger.decodeFromFirstByte(buffer, first, prefixBits = 4)
                     if (first and 0x10 != 0) {
                         staticEntry(buffer, nameIndex).name
                     } else {
                         dynamicRelativeToBase(buffer, base, required, nameIndex).name
                     }
-                QpackHeaderField(name, QpackStringLiteral.read(buffer, prefixBits = 7, "QpackFieldSection.value", scratchPool, left))
+                }
+                // Literal with Literal Name (§4.5.6): 0 0 1 N H nameLen:3.
+                first and 0x20 != 0 ->
+                    QpackStringLiteral.readFromFirstByte(buffer, first, prefixBits = 3, "QpackFieldSection.name", scratchPool, into.left)
+                // Indexed Field Line with Post-Base Index (§4.5.3): 0 0 0 1 index:4 — absolute = Base + index.
+                first and 0x10 != 0 -> {
+                    val index = QpackPrefixedInteger.decodeFromFirstByte(buffer, first, prefixBits = 4)
+                    addEntry(into, dynamicPostBase(buffer, base, required, index))
+                    return
+                }
+                // Literal with Post-Base Name Reference (§4.5.5): 0 0 0 0 N nameIndex:3.
+                else -> {
+                    val nameIndex = QpackPrefixedInteger.decodeFromFirstByte(buffer, first, prefixBits = 3)
+                    dynamicPostBaseEntry(buffer, base, required, nameIndex).name
+                }
             }
-            // Literal with Literal Name (§4.5.6): 0 0 1 N H nameLen:3.
-            first and 0x20 != 0 -> {
-                val name = QpackStringLiteral.readFromFirstByte(buffer, first, prefixBits = 3, "QpackFieldSection.name", scratchPool, left)
-                QpackHeaderField(name, QpackStringLiteral.read(buffer, prefixBits = 7, "QpackFieldSection.value", scratchPool, left))
-            }
-            // Indexed Field Line with Post-Base Index (§4.5.3): 0 0 0 1 index:4 — absolute = Base + index.
-            first and 0x10 != 0 -> {
-                val index = QpackPrefixedInteger.decodeFromFirstByte(buffer, first, prefixBits = 4)
-                dynamicPostBase(buffer, base, required, index)
-            }
-            // Literal with Post-Base Name Reference (§4.5.5): 0 0 0 0 N nameIndex:3.
-            else -> {
-                val nameIndex = QpackPrefixedInteger.decodeFromFirstByte(buffer, first, prefixBits = 3)
-                val name = dynamicPostBaseEntry(buffer, base, required, nameIndex).name
-                QpackHeaderField(name, QpackStringLiteral.read(buffer, prefixBits = 7, "QpackFieldSection.value", scratchPool, left))
-            }
+        // The value string literal (7-bit length prefix): text for a pseudo-header, the octets as they are otherwise.
+        if (name.startsWith(':')) {
+            into.addPseudo(
+                QpackHeaderField(name, QpackStringLiteral.read(buffer, prefixBits = 7, "QpackFieldSection.value", scratchPool, into.left)),
+            )
+            return
         }
+        val valueFirst = buffer.readByte().toInt() and 0xFF
+        val length = QpackPrefixedInteger.decodeFromFirstByte(buffer, valueFirst, prefixBits = 7)
+        // A literal longer than what the section may still hold is refused before a copy is made of it (RFC 9114 §4.2.2).
+        if (length > into.left) throw FieldSectionOverrun()
+        if (length > buffer.remaining()) {
+            throw DecodeException(
+                fieldPath = "QpackFieldSection.value",
+                bufferPosition = buffer.position(),
+                expected = "$length string byte(s) available",
+                actual = "${buffer.remaining()} byte(s) remaining",
+            )
+        }
+        if (valueFirst and 0x80 != 0) into.addHuffman(name, buffer, length.toInt()) else into.addRaw(name, buffer, length.toInt())
+    }
+
+    private fun addEntry(
+        into: SectionBuilder,
+        entry: QpackHeaderField,
+    ) {
+        if (entry.name.startsWith(':')) into.addPseudo(entry) else into.addText(entry.name, entry.value)
     }
 
     // --- dynamic-table resolution (field section, relative to Base) ---
@@ -260,8 +290,7 @@ public class QpackDecoder(
 }
 
 /** What [QpackDecoder.read] made of a field section. */
-@InternalHttpApi
-public sealed interface QpackSectionRead {
+internal sealed interface QpackSectionRead {
     /**
      * The insertions the section's references need; zero when it has none. A section with any is outstanding at the
      * peer's encoder until it is acknowledged or cancelled.
@@ -271,10 +300,10 @@ public sealed interface QpackSectionRead {
     /** The section has been read to its end. */
     public sealed interface Read : QpackSectionRead
 
-    /** The section's [fields]: to be acknowledged if it has references (RFC 9204 §4.4.1). */
+    /** The section, read: to be acknowledged if it has references (RFC 9204 §4.4.1). Its arena is the holder's to [ReceivedSection.release]. */
     @Value
-    public class Fields internal constructor(
-        public val fields: List<QpackHeaderField>,
+    class Fields internal constructor(
+        val section: ReceivedSection,
         override val requiredInsertCount: InsertCount,
     ) : Read
 

@@ -17,8 +17,7 @@ import com.ditchoom.http.h3.Http3MessageRules
 import com.ditchoom.http.h3.Http3StreamException
 import com.ditchoom.http.h3.Http3StreamReader
 import com.ditchoom.http.h3.Http3Violation
-import com.ditchoom.http.h3.QpackHeaderField
-import com.ditchoom.http.h3.fieldsOfSection
+import com.ditchoom.http.h3.ReceivedSection
 import com.ditchoom.http.h3.rejectIfReservedHttp2Frame
 import com.ditchoom.http.h3.wireType
 import com.ditchoom.io.ByteIn
@@ -57,7 +56,7 @@ class Http3Response internal constructor(
     private val onPushPromise: (suspend (Http3Frame.PushPromise) -> Unit)?,
     // Decodes a trailing field section through the connection's QPACK decoder (so dynamic-table
     // references in trailers resolve, and the decoder emits a Section Ack for the trailer section).
-    private val decodeFields: suspend (ReadBuffer) -> List<QpackHeaderField>,
+    private val decodeFields: suspend (ReadBuffer) -> ReceivedSection,
     // What the response's content-length holds its content to (RFC 9114 §4.1.2).
     private val bound: BodyBound,
     // Answers a body the peer got wrong as RFC 9114 says: the connection's end, or this stream's reset.
@@ -144,8 +143,13 @@ class Http3Response internal constructor(
                 is Http3Frame.Headers -> {
                     val section = decodeFields(frame.encodedFieldSection)
                     Http3MessageRules.trailers(section)
-                    bound.end()
-                    val received = fieldsOfSection(memory, section)
+                    val received = section.fields
+                    try {
+                        bound.end()
+                    } catch (t: Throwable) {
+                        received.release()
+                        throw t
+                    }
                     trailerFields = received
                     trailers = Trailers.Received(received)
                     bodyDone = true

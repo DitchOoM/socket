@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
@@ -62,18 +63,26 @@ internal class QpackDecoderDriver(
         buffer: ReadBuffer,
         streamId: Http3StreamId,
         scratchPool: BufferPool?,
+        memory: BufferFactory,
         stream: BlockedSection = BlockedSection.Unwatched,
-    ): List<QpackHeaderField> {
+    ): ReceivedSection {
         val read =
-            when (val first = mutex.withLock { decoder.read(buffer, scratchPool) }) {
+            when (val first = mutex.withLock { decoder.read(buffer, scratchPool, memory) }) {
                 is QpackSectionRead.Read -> first
-                is QpackSectionRead.Blocked -> unblock(first, buffer, streamId, scratchPool, stream)
+                is QpackSectionRead.Blocked -> unblock(first, buffer, streamId, scratchPool, memory, stream)
             }
         val referencesTable = read.requiredInsertCount > InsertCount.ZERO
         when (read) {
             is QpackSectionRead.Fields -> {
-                if (referencesTable) decoderStream.acknowledgeSection(streamId, read.requiredInsertCount)
-                return read.fields
+                if (referencesTable) {
+                    try {
+                        decoderStream.acknowledgeSection(streamId, read.requiredInsertCount)
+                    } catch (t: Throwable) {
+                        read.section.release()
+                        throw t
+                    }
+                }
+                return read.section
             }
             is QpackSectionRead.TooLarge -> {
                 if (referencesTable) decoderStream.cancelStream(streamId)
@@ -87,6 +96,7 @@ internal class QpackDecoderDriver(
         buffer: ReadBuffer,
         streamId: Http3StreamId,
         scratchPool: BufferPool?,
+        memory: BufferFactory,
         stream: BlockedSection,
     ): QpackSectionRead.Read {
         var section = buffer
@@ -100,7 +110,7 @@ internal class QpackDecoderDriver(
                     decoder.unblocked()
                 }
             when (wait) {
-                SectionWait.Inserted -> return mutex.withLock { decoder.resume(blocked, section, scratchPool) }
+                SectionWait.Inserted -> return mutex.withLock { decoder.resume(blocked, section, scratchPool, memory) }
                 is SectionWait.Abandoned -> {
                     cancelAbandoned(streamId)
                     throw wait.why

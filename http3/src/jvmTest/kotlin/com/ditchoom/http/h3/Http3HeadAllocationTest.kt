@@ -23,6 +23,8 @@ class Http3HeadAllocationTest {
     private val factory = BufferFactory.managed()
     private val pool = BufferPool(threadingMode = ThreadingMode.MultiThreaded, factory = factory)
 
+    private val decoder = QpackDecoder(0)
+
     private val requestFields =
         fieldsOf(
             "user-agent" to "ditchoom-socket/5.0",
@@ -78,11 +80,11 @@ class Http3HeadAllocationTest {
         val bytes =
             measure {
                 responseSection.position(0)
-                val decoded = QpackFieldSectionCodec.decodeReceived(responseSection, pool, 64.bytes * 1024)
-                val status = decoded.first { it.name == ":status" }.value.toInt()
-                val held = fieldsOfSection(factory, decoded)
-                check(status == 200 && held.size == 6)
-                held.release()
+                val read = decoder.read(responseSection, pool, factory) as QpackSectionRead.Fields
+                val section = read.section
+                val status = section.pseudoValue(":status", { it.toInt() }, { -1 })
+                check(status == 200 && section.fields.size == 6)
+                section.release()
             }
         report("responseHeadDecode", "bytes per response head decoded", bytes, MAX_RESPONSE_HEAD_BYTES)
     }
@@ -107,13 +109,14 @@ class Http3HeadAllocationTest {
         const val WARM_UP = 50_000
         const val MEASURED = 20_000
 
-        // The bounds are the measured numbers to one allocation unit over, per lane (C1 when the JVM runs with -XX:TieredStopAtLevel=1):
+        // The bounds are the measured numbers to one allocation unit (8 B) over, per lane (C1 when the JVM runs with -XX:TieredStopAtLevel=1):
         // the request head's 184 B are its pseudo-header list (four fields and the list) and the pooled buffer's wrapper; the fields
-        // read as bytes make none. The response head's decode makes a String per value (the codec's own shape) before the arena.
-        // The decode's C2 number moves with the JVM's profile (1176 to 1232 over runs). The commit before the shapes moved to Fields measured
-        // 696 / 928 (C2); the shapes alone 1792 / 1192 (C2), 2192 / 2048 (C1).
+        // read as bytes make none. The response head's 672 B (C2) / 704 B (C1) are the section's own objects: the builder, the
+        // pseudo-header list, the names and spans arrays, the arena and its wrapper, the held fields and the literal name's String; no String is
+        // made of a value (the decode copies octets straight into the arena). The same decode into Strings first measured 1176 / 2032.
+        // The commit before the shapes moved to Fields measured 696 / 928 (C2); the shapes alone 1792 / 1192 (C2), 2192 / 2048 (C1).
         private val onlyC1 = ManagementFactory.getRuntimeMXBean().inputArguments.any { it == "-XX:TieredStopAtLevel=1" }
         val MAX_REQUEST_HEAD_BYTES = 192.0
-        val MAX_RESPONSE_HEAD_BYTES = if (onlyC1) 2_040.0 else 1_240.0
+        val MAX_RESPONSE_HEAD_BYTES = if (onlyC1) 712.0 else 680.0
     }
 }
