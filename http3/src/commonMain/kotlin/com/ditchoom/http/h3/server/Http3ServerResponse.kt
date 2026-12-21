@@ -77,9 +77,10 @@ class Http3ServerResponse internal constructor(
     suspend fun writeBody(chunk: ReadBuffer) {
         check(headersSent) { "call sendHeaders before writeBody" }
         check(!finished) { "response already finished" }
-        val size = chunk.remaining()
+        // Counted before the write, so the write stays the last call: a tail call needs no continuation, which is what keeps
+        // the body path allocation-free. A write that failed leaves the count as the bytes this response handed to its stream.
+        bodyBytes += chunk.remaining()
         Http3StreamWriter.writeBody(stream, chunk, piece, SendEnd.More)
-        bodyBytes += size
     }
 
     /**
