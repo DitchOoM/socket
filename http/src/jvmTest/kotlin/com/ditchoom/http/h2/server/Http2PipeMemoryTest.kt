@@ -206,7 +206,7 @@ class Http2PipeMemoryTest {
         const val IDLE_JOIN_BYTES = 8192
         const val FEW_IDLE = 500
         const val MANY_IDLE = 2500
-        const val NO_POOL_MAX_BYTES = 1_000_000L
-        const val JOINED_MAX_BYTES = 1_000_000L
+        const val NO_POOL_MAX_BYTES = 256L
+        const val JOINED_MAX_BYTES = 15_000L
     }
 }
