@@ -27,7 +27,14 @@ class ClosedKeyProbe {
                 assertEquals(Readiness.Closed, withTimeout(5_000) { waiting.await() })
                 val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(500)
                 while (channel.isRegistered && System.nanoTime() < deadline) Thread.onSpinWait()
-                if (channel.isRegistered) stuck++
+                if (channel.isRegistered) {
+                    stuck++
+                    val t = Thread.getAllStackTraces().entries.filter { it.key.name.contains("probe") }
+                    println("PROBE stuck open=${channel.isOpen} threads=" + t.joinToString { e -> e.key.name + ":" + e.key.state + ":" + e.value.take(8).joinToString("|") })
+                    val more = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)
+                    while (channel.isRegistered && System.nanoTime() < more) Thread.onSpinWait()
+                    println("PROBE after3s registered=" + channel.isRegistered)
+                }
             }
         }
         println("PROBE stuck=$stuck")
