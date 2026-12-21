@@ -26,7 +26,7 @@ private const val BAD_LENGTH = -2L
 
 private val CONTENT_LENGTH = FieldNames.idOf(FieldNames.ContentLength)
 
-/** The client's reading of a response: header blocks to heads and trailers, DATA to pieces (RFC 9113 §8.1, §8.3.2, §6.1). */
+// The client's reading of a response: header blocks to heads and trailers, DATA to pieces (RFC 9113 §8.1, §8.3.2, §6.1).
 
 // A whole header block for [stream]: decoded always (the table must follow the encoder), delivered when it is live.
 internal fun H2Client.onBlock(

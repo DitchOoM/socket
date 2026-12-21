@@ -27,7 +27,7 @@ import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Outlet
 import com.ditchoom.sansio.after
 
-/** What the link writes: the preface, the control frames owed, GOAWAY (RFC 9113 §3.4, §6). */
+// What the link writes: the preface, the control frames owed, GOAWAY (RFC 9113 §3.4, §6).
 
 // §3.4: the client writes the magic then SETTINGS; the server writes SETTINGS first. Both raise the connection window.
 internal fun H2Link.writePreface(out: Outlet): Boolean {
