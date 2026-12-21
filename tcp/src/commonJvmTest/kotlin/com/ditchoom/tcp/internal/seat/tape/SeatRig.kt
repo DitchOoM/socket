@@ -116,23 +116,38 @@ internal object LiveRun {
                 }
             val script = scenario.peer(LivePeer(peerSocket))
             var acted = false
+            // The peer's own socket becoming readable (the seat's end or bytes arriving) is a signal for the peer's next turn too.
+            var peerWoke = false
+            var peerQuiet = false
             while (!rig.settle()) {
                 // A peer's action is followed by the kernel's turn, so what it did is seen before it does the next.
                 if (!acted) {
                     when (script.onIdle()) {
-                        Peered.Silent -> continue
-                        Peered.Visible -> {
-                            acted = true
+                        Peered.Silent -> {
+                            peerQuiet = false
                             continue
                         }
-                        Peered.Nothing -> Unit
+                        Peered.Visible -> {
+                            acted = true
+                            peerQuiet = false
+                            continue
+                        }
+                        // A turn the peer's own socket woke it for, which did nothing: it is not woken by that socket again until the seat moves.
+                        Peered.Nothing -> peerQuiet = peerWoke
                     }
                 }
                 acted = false
+                peerWoke = false
                 val want = (if (gate.readWaits) Ops.READ else 0) or (if (gate.writeWaits) Ops.WRITE else 0)
-                if (want == 0 || !client.isOpen) throw Stuck("${scenario.name}: the seat waits for no readiness and the app is not done")
-                val ready = awaitKernel(client, want)
-                if (ready == 0) throw Stuck("${scenario.name}: the kernel never made the socket ready for $want")
+                if (!client.isOpen) throw Stuck("${scenario.name}: the seat's socket is closed and the app is not done")
+                if (want == 0 && (peerQuiet || !peerSocket.isOpen)) throw Stuck("${scenario.name}: the seat waits for no readiness and the app is not done")
+                val (ready, peerReady) = awaitKernel(client, want, if (peerQuiet || !peerSocket.isOpen) null else peerSocket)
+                if (ready == 0) {
+                    if (!peerReady) throw Stuck("${scenario.name}: nothing came: the seat waits for $want")
+                    peerWoke = true
+                    continue
+                }
+                peerQuiet = false
                 sink.seat.tell("ready", ready.toLong())
                 rig.ready(ready)
             }
@@ -151,14 +166,20 @@ internal object LiveRun {
         return out
     }
 
-    /** What the kernel says is ready of [want] ([Ops] bits): a selector's signal, with a bound only so a hang ends. */
+    /** What the kernel says is ready of [want] ([Ops] bits) and whether [peer] is readable: a selector's signal, with a bound only so a hang ends. */
     private fun awaitKernel(
         client: SocketChannel,
         want: Int,
-    ): Int =
+        peer: SocketChannel?,
+    ): Pair<Int, Boolean> =
         Selector.open().use { selector ->
-            val key = client.register(selector, want)
-            if (selector.select(WAIT_MILLIS) == 0) 0 else key.readyOps()
+            val key = if (want != 0) client.register(selector, want) else null
+            val peerKey = peer?.register(selector, SelectionKey.OP_READ)
+            if (selector.select(WAIT_MILLIS) == 0) {
+                0 to false
+            } else {
+                (key?.readyOps() ?: 0) to (peerKey?.isReadable ?: false)
+            }
         }
 }
 
