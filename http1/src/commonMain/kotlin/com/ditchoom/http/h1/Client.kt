@@ -402,13 +402,16 @@ public class H1Client(
      */
     private fun stopContent() {
         if (requestPhase != R_CONTINUE && requestPhase != R_CONTENT) return
-        if (outFraming == OUT_LENGTH && offered == declared && hasPending == 0) return
+        if (contentAllOut()) return
         requestPhase = R_STOPPED
         requestCloses = CLOSE
         if (hasPending != 0) byteSegmentsOf(pending).close()
         hasPending = 0
         pending = 0L
     }
+
+    // Every byte the request's Content-Length declared is in the output: the framing is complete whether or not the sender has said it is done.
+    private fun contentAllOut(): Boolean = outFraming == OUT_LENGTH && offered == declared && hasPending == 0
 
     private fun peerFinished(unread: Long): Want {
         when (responsePhase) {
@@ -446,7 +449,7 @@ public class H1Client(
 
     /** The response was read whole: the exchange ends with its [trailers]; the connection closes if either side asked. */
     private fun complete(trailers: Fields) {
-        if (requestPhase != R_DONE || responseCloses == CLOSE || requestCloses == CLOSE) {
+        if (!(requestPhase == R_DONE || (requestPhase == R_CONTENT && contentAllOut())) || responseCloses == CLOSE || requestCloses == CLOSE) {
             if (conn == C_OPEN) conn = C_CLOSE_OWED
         }
         endExchange(End.PeerFinished, trailers)
