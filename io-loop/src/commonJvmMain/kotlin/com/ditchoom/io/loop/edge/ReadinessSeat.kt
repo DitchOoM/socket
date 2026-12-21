@@ -34,7 +34,7 @@ private sealed interface Key {
 }
 
 /** What a seat task does on the loop. */
-private enum class Job { ArmIncoming, ArmWrite, Detach }
+private enum class Job { ArmIncoming, ArmWrite, Detach, Sweep }
 
 /**
  * A channel's place on a [ChannelLoop] for callers that do their own I/O: the caller reads, accepts or writes on its
@@ -94,6 +94,19 @@ class ReadinessSeat(
         writes.shut()
         submit(Job.Detach)
     }
+
+    /**
+     * Any thread, after the channel's own close returned (and after [close]): wakes the loop to select once more.
+     *
+     * The JDK drops a cancelled key at the start of the next select ([sun.nio.ch.SelectorImpl.processDeregisterQueue],
+     * run by `EPollSelectorImpl.doSelect` before and after it blocks) and frees the descriptor of a closed channel only
+     * then, but a cancel from another thread does not wake a select in progress. `AbstractSelectionKey.cancel` marks the
+     * key invalid first and queues it for the selector second, so [close]'s cancel on the loop can find the key already
+     * invalid (the closing thread is between the two steps), queue nothing, and let the loop block before the closing
+     * thread's queueing lands. Nothing then wakes the loop, and the key and the descriptor stay held. This runs after
+     * the closing thread's queueing is complete, so the pass it causes selects, and drops the key.
+     */
+    fun channelClosed() = submit(Job.Sweep)
 
     override fun ready(ops: Int) {
         if (ops and incomingOp != 0) {
@@ -158,6 +171,8 @@ class ReadinessSeat(
             Job.ArmIncoming -> want(incomingOp)
             Job.ArmWrite -> want(SelectionKey.OP_WRITE)
             Job.Detach -> detach()
+            // Nothing to do: the loop's select after this task is the work.
+            Job.Sweep -> Unit
         }
     }
 
