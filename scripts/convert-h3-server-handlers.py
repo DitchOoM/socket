@@ -80,49 +80,56 @@ def convert_handler(body):
     return body
 
 
-CALL = re.compile(r"(?<![\w.])serveHttp3\(")
+CALL = re.compile(r"(?<![\w])(serveHttp3|serverOver|serveRequest)\b")
 
 
-def next_handler(text, i):
-    """The next handler lambda at or after i: (index of its opening brace) or None. A trailing lambda of serveHttp3(..) counts."""
+def next_region(text, i):
+    """The next handler region at or after i as (start, end): a lambda after `onRequest =` and friends, or a whole call of a helper
+    that takes a handler (`serveHttp3(..) { }`, `serverOver(..) { }`, `serveRequest(.., { })`) with its trailing lambda."""
     best = None
     m = OPENERS.search(text, i)
     if m:
-        best = m.end() - 1
+        brace = m.end() - 1
+        end = balanced(text, brace, "{", "}")
+        if end > 0:
+            best = (brace, end)
     c = CALL.search(text, i)
     while c:
-        close = balanced(text, c.end() - 1, "(", ")")
-        if close < 0:
-            break
-        rest = re.match(r"\s*\{", text[close:])
+        j = c.end()
+        end = j
+        if text[j:j + 1] == "(":
+            end = balanced(text, j, "(", ")")
+            if end < 0:
+                break
+        rest = re.match(r"\s*\{", text[end:])
         if rest:
-            b = close + rest.end() - 1
-            if best is None or b < best:
-                best = b
+            end = balanced(text, end + rest.end() - 1, "{", "}")
+            if end < 0:
+                break
+        if end > j and (best is None or c.start() < best[0]):
+            best = (c.start(), end)
+        if best is not None and best[0] <= c.start():
             break
-        c = CALL.search(text, close)
+        c = CALL.search(text, c.end())
     return best
 
 
 def convert(text):
     out, i = "", 0
     while True:
-        brace = next_handler(text, i)
-        if brace is None:
+        region = next_region(text, i)
+        if region is None:
             out += text[i:]
             break
-        end = balanced(text, brace, "{", "}")
-        if end < 0:
-            out += text[i:]
-            break
-        out += text[i:brace] + convert_handler(text[brace:end])
+        start, end = region
+        out += text[i:start] + convert_handler(text[start:end])
         i = end
     out = out.replace("import com.ditchoom.http.h3.server.Responded\n", "import com.ditchoom.http.Responded\n")
     if "h3Head(" in out:
         pkg = re.search(r"^package ([\w.]+)", out, re.M)
-        for imp in ["com.ditchoom.http.h3.h3Head"]:
-            if pkg and pkg.group(1) != "com.ditchoom.http.h3" and f"import {imp}\n" not in out:
-                out = re.sub(r"^(import [^\n]*\n)", f"import {imp}\n\\1", out, count=1, flags=re.M)
+        imp = "com.ditchoom.http.h3.h3Head"
+        if pkg and pkg.group(1) != "com.ditchoom.http.h3" and f"import {imp}\n" not in out:
+            out = re.sub(r"^(import [^\n]*\n)", f"import {imp}\n\\1", out, count=1, flags=re.M)
     if "h3Response." in out:
         imp = "com.ditchoom.http.h3.server.h3Response"
         pkg = re.search(r"^package ([\w.]+)", out, re.M)
@@ -141,7 +148,7 @@ for top in SCAN:
                 continue
             p = os.path.join(dp, f)
             s = open(p).read()
-            if "onRequest" not in s and "Http3Request" not in s and "h3.server.Responded" not in s:
+            if not re.search(r"onRequest|Http3Request|h3\.server\.Responded|serveHttp3|serverOver|serveRequest", s):
                 continue
             t = convert(s)
             if t != s:

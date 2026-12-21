@@ -61,7 +61,7 @@ class Http3GoodbyeBeforeControlVirtualTest {
                         config,
                         Http3ServerOptions.Default,
                         live = live,
-                    ) { response.send(Status.NotFound) }
+                    ) { respond(h3Head(Status.NotFound)) }
                 }
             yield()
             val goodbye = async { live.sayGoodbyeToAll() }

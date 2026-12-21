@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.http.h3.server.h3Response
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.bytes
@@ -77,13 +78,13 @@ class Http3PriorityOverVirtualPairTest {
             val serving =
                 launch {
                     server.serveHttp3 {
-                        response.sendHeaders(Status(200))
+                        h3Response.sendHeaders(Status(200))
                         bodyGate.await()
                         val body = BufferFactory.deterministic().allocate(BODY_BYTES.bytes)
                         repeat(BODY_BYTES / 8) { body.writeLong(0x0123456789ABCDEFL) }
                         body.resetForRead()
-                        response.writeBody(body)
-                        response.finish()
+                        h3Response.writeBody(body)
+                        h3Response.finish()
                     }
                 }
             val responses = mutableMapOf<String, Http3Response>()

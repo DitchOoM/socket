@@ -135,7 +135,7 @@ class Http3FieldSectionSizeTests {
                 val peer =
                     serveRequest(listOf(H3Wire.headers(sizedTo(size, requestHead))), {
                         ran = true
-                        response.send(Status(200))
+                        respond(h3Head(Status(200)))
                     })
                 assertEquals(served, ran, "a request head of $size bytes against the limit $limit")
                 if (!served) {
@@ -231,10 +231,10 @@ class Http3FieldSectionSizeTests {
                     listOf(H3Wire.headers(requestHead)),
                     {
                         try {
-                            response.send(Status(200), fieldsOf("x-big" to "b".repeat(300)))
+                            respond(h3Head(Status(200), fieldsOf("x-big" to "b".repeat(300))))
                         } catch (e: Http3StreamException) {
                             failure.complete(e)
-                            response.send(Status(204))
+                            respond(h3Head(Status(204)))
                         }
                     },
                     Http3Setting(Http3SettingId.MAX_FIELD_SECTION_SIZE, 200L),

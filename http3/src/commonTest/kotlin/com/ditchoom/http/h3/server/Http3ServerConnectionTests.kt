@@ -373,7 +373,7 @@ class Http3ServerConnectionTests {
             val fake = FakeQuicConnection(serverOutgoing(), listOf(control).asFlow())
             val thrown =
                 runCatching {
-                    coroutineScope { serverOver(this, fake, TransportConfig.Default.leaked(), 0) { response.send(Status(200)) }.serve() }
+                    coroutineScope { serverOver(this, fake, TransportConfig.Default.leaked(), 0) { respond(h3Head(Status(200))) }.serve() }
                 }.exceptionOrNull()
             assertIs<IllegalStateException>(thrown, "the bug, never a violation wrapping it")
             assertTrue(thrown === bug || thrown.cause === bug, "the bug, to whoever serves the connection: $thrown")
@@ -660,7 +660,7 @@ class Http3ServerConnectionTests {
             val fake = FakeQuicConnection(serverOutgoing(), listOf(peerStream(0, request)))
             val thrown =
                 runCatching {
-                    coroutineScope { serverOver(this, fake, TransportConfig.Default.leaked(), 0) { response.send(Status(200)) }.serve() }
+                    coroutineScope { serverOver(this, fake, TransportConfig.Default.leaked(), 0) { respond(h3Head(Status(200))) }.serve() }
                 }.exceptionOrNull()
             assertNotNull(thrown, "a reset that failed with our own bug must not be swallowed")
             assertTrue(thrown === bug || thrown.cause === bug, "the bug itself: $thrown")
@@ -1754,7 +1754,7 @@ class Http3ServerConnectionTests {
                 scope = FakeQuicConnection(serverOutgoing(), incoming)
                 serverOver(this, scope, TransportConfig.Default.leaked(), 0L) {
                     gate.await()
-                    response.send(Status.Ok)
+                    respond(h3Head(Status.Ok))
                 }.serve()
             }
             assertEquals(listOf(priorityOf(5, Interleaving.WholeFirst), priorityOf(2, Interleaving.WholeFirst)), request.scheduled())

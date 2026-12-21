@@ -186,8 +186,8 @@ class JvmHttp3EarlyDataTest {
                             listener.serve {
                                 val connection = this
                                 connection.serveHttp3(options = Http3ServerOptions.Default.withReplaySafety(replaySafety)) {
-                                    handled.send(Handled(request.method.token, request.path.text, beforeConfirmation = channel.dropping))
-                                    response.send(Status(200))
+                                    handled.send(Handled(request.head.method.token, request.head.target.text, beforeConfirmation = channel.dropping))
+                                    respond(h3Head(Status(200)))
                                 }
                             }
                         }
