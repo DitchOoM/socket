@@ -373,7 +373,7 @@ class Http3Connection private constructor(
         val chain = config.interceptorChain
         // No interceptor: the request itself, with no wrapper and no extra suspension.
         if (chain === Interceptors.None) return send(request)
-        val open = RequestOpen(request.body) { send(request) }
+        val open = RequestOpen((request.body as? RequestBody.Bytes)?.content) { send(request) }
         val call =
             OpenCall(
                 OpenKind.Request,
@@ -384,7 +384,7 @@ class Http3Connection private constructor(
     }
 
     private suspend fun send(request: Http3Request): Http3Response {
-        val body = request.body
+        val body = (request.body as? RequestBody.Bytes)?.content
         val stream =
             openRequestStream(
                 request.method,
@@ -411,7 +411,7 @@ class Http3Connection private constructor(
     ): Http3Response {
         val field = PriorityField.serialize(priority)
         if (field.isEmpty()) return request(request)
-        return request(request.copy(headers = withPriority(request.headers, field)))
+        return request(request.withHeaders(withPriority(request.headers, field)))
     }
 
     /**

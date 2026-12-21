@@ -57,7 +57,7 @@ class Http3SendableFieldTests {
                     val e =
                         assertFailsWith<Http3StreamException>(
                             "${field.name}=${field.value}",
-                        ) { connection.request(get.copy(headers = rawFieldsOf(field.name to field.value))) }
+                        ) { connection.request(get.withHeaders(rawFieldsOf(field.name to field.value))) }
                     assertEquals(expected, e.violation::class, "${field.name}=${field.value}")
                 }
                 // An empty path cannot be built any more: RequestTarget refuses it before a request exists.
