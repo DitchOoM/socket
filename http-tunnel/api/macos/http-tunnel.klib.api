@@ -128,7 +128,7 @@ sealed interface com.ditchoom.http.tunnel/TunnelRequest { // com.ditchoom.http.t
     }
 }
 
-final class com.ditchoom.http.tunnel/H2PipeStream : com.ditchoom.http.tunnel/TunnelStream, com.ditchoom.io/ResettableSendStream<com.ditchoom.http.tunnel/H2StreamCode> { // com.ditchoom.http.tunnel/H2PipeStream|null[0]
+final class com.ditchoom.http.tunnel/H2PipeStream : com.ditchoom.http.tunnel/TunnelStream { // com.ditchoom.http.tunnel/H2PipeStream|null[0]
     final val maxFrameBytes // com.ditchoom.http.tunnel/H2PipeStream.maxFrameBytes|{}maxFrameBytes[0]
         final fun <get-maxFrameBytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.http.tunnel/H2PipeStream.maxFrameBytes.<get-maxFrameBytes>|<get-maxFrameBytes>(){}[0]
     final val memory // com.ditchoom.http.tunnel/H2PipeStream.memory|{}memory[0]
