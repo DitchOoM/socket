@@ -25,3 +25,12 @@ internal class ChosenCloseWork(
 
     override fun gone(end: ConnEnd) = Unit
 }
+
+/** The close point of a NO_ERROR close as the connection's configured close linger asks for it, inside the connection. */
+internal class ConfiguredCloseWork(
+    private val by: CloseAsker,
+) : ConnWork() {
+    override fun run(inside: Inside) = inside.closeAsConfigured(by)
+
+    override fun gone(end: ConnEnd) = Unit
+}

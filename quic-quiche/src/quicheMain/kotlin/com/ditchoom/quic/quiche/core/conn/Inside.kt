@@ -68,6 +68,9 @@ internal class Inside(
         by: CloseAsker = CloseAsker.App,
     ) = c.close(choice, ConnEnd.ByLocal(errorOf(choice)), clock.now(), by)
 
+    /** The close point of a NO_ERROR close as the connection's configured close linger asks for it, whoever [by] asked. */
+    fun closeAsConfigured(by: CloseAsker) = c.close(life.noError, ConnEnd.ByLocal(QuicError.NoError), clock.now(), by)
+
     /** The close point of the close its server asks for, as the connection's [ConnLife.noError] choice says. */
     fun closeForServer() = c.close(life.noError, ConnEnd.ServerClosed, clock.now(), CloseAsker.App)
 

@@ -382,6 +382,7 @@ bindHttp3(Quiche, at = BindTo.Ephemeral, tls = tls, onRequest = {
 ## Behaviour changes
 
 - A UDP send from the Android main thread now answers what the socket answered (`Dropped.Full`, `TooBig`, `Closed`, or the typed `DatagramSendException`) instead of `Sent` for a datagram queued for later. It costs the platform's 24-byte `StrictMode` policy snapshot per send.
+- Cancelling the scope of a QUIC connection block (a `serve { }` handler or a `connectQuic { }` block) no longer tells the peer the handler failed. Before, the connection closed at once with application error `handlerFailed` (0x2 by default). Now the plain-form streams still open are reset with the write-cut code, and the connection closes gracefully with NO_ERROR within the options' close linger. A block that throws still closes with `handlerFailed`. Code that caught `CancellationException` in a handler only to close with NO_ERROR can delete that.
 - HTTP/3 streams now follow RFC 9218 priority by default: urgency 3, delivered whole before the next stream starts (`Interleaving.WholeFirst`). Before, quiche's own default applied (urgency 127, incremental, so streams of equal priority shared the link). Code that never set a priority keeps compiling, but which of several concurrent responses finishes first can change. To get the old sharing back, open with `StreamPriority.Default.withInterleaving(Interleaving.Incremental)`.
 
 ## Stream priority (new)

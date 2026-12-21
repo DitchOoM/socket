@@ -46,7 +46,8 @@ internal class CoreListener(
     }
 
     /**
-     * Each handler runs on its own: one that throws has its connection closed at once by its block, and the listener
+     * Each handler runs on its own: one that throws has its connection closed at once by its block, one that is
+     * cancelled (its listener's scope ended) has its connection closed gracefully with NO_ERROR, and the listener
      * and the other connections go on. [group] and [onDrain] are the owner's: the owner's listener takes them and calls
      * this with its own handler only, so a listener is never served unowned.
      */
