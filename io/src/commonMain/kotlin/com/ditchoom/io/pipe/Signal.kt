@@ -1,7 +1,8 @@
 @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
 
-package com.ditchoom.http.tunnel
+package com.ditchoom.io.pipe
 
+import com.ditchoom.io.InternalIoApi
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CompletionHandler
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -16,7 +17,8 @@ import kotlin.coroutines.resume
  * A raise is a hint: a waiter re-looks at what it waits for, so a spurious wake-up costs a look, and no raise is ever lost to a waiter
  * that was cancelled (it is raised again).
  */
-internal class Signal {
+@InternalIoApi
+class Signal {
     // Idle, Raised, or the one waiting continuation itself: a wait that suspends allocates nothing of its own beyond the continuation.
     private val state = AtomicReference<Any>(Idle)
 

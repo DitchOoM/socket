@@ -5,8 +5,9 @@
     kotlin.concurrent.atomics.ExperimentalAtomicApi::class,
 )
 
-package com.ditchoom.http.tunnel
+package com.ditchoom.io.pipe
 
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.pool.ByteSegments
@@ -14,7 +15,6 @@ import com.ditchoom.buffer.pool.RunRelease
 import com.ditchoom.buffer.pool.byteSegmentsOf
 import com.ditchoom.buffer.pool.byteSegmentsOfRun
 import com.ditchoom.buffer.pool.handleOf
-import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.io.ChunkedReads
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
@@ -51,7 +51,8 @@ import kotlin.time.Duration.Companion.seconds
  * [piece] is the most bytes one handover carries: a protocol that frames (HTTP/2) names its default frame size, so a large write goes
  * out as frames that are views of the caller's buffer; HTTP/1.1 carries any size.
  */
-internal class TunnelPipe(
+@InternalIoApi
+class TunnelPipe(
     private val memory: BufferFactory,
     clock: Clock,
     private val piece: Int,
@@ -338,61 +339,9 @@ internal class TunnelPipe(
     }
 }
 
-/**
- * The stream of a tunnel: its reads and sends are the pipe's, its ends are the carrier's. A graceful [close] says our finish and
- * returns; the goodbye then runs in [scope], bounded by [goodbye]: the peer's end ends it, and an end that does not come in time is
- * [StreamEnder.unanswered] (the stream is reset and its reads end typed). Whatever the reader left unread is closed then.
- */
-@ExperimentalHttpApi
-@ExperimentalIoApi
-internal open class PipeStream(
-    private val pipe: TunnelPipe,
-    private val ender: StreamEnder,
-    private val scope: CoroutineScope,
-    private val policy: Deadline,
-) : TunnelStream {
-    init {
-        pipe.endWith(ender)
-    }
-
-    override val readPolicy: Deadline = Deadline.UntilClosed
-    override val writePolicy: Deadline = policy
-
-    @com.ditchoom.io.InternalIoApi
-    override val scopedReads: ScopedReads get() = pipe.reads
-
-    @com.ditchoom.io.InternalIoApi
-    override val scopedSends: ScopedSends get() = pipe.sends
-
-    override suspend fun closeWrite(): Outcome<Unit> = pipe.closeWrite()
-
-    override suspend fun close() {
-        pipe.closeWrite().fold({ }, { })
-        ender.closed()
-        val bound = goodbyeLimit(policy)
-        scope.launch {
-            if (!pipe.awaitReadsOver(bound)) ender.unanswered()
-            pipe.leave()
-        }
-    }
-
-    override fun abort() {
-        ender.aborted()
-        pipe.leave()
-    }
-}
-
-/**
- * How long the goodbye of a graceful close may take once everything written is on its way: the stream's write policy, at most
- * [GOODBYE_LIMIT], so a peer that never answers our finish never keeps a closed tunnel's memory or its stream. The same bound the
- * TCP connection's goodbye takes (its policy, at most five seconds).
- */
-internal fun goodbyeLimit(policy: Deadline): Duration = minOf(policy.toDuration(), GOODBYE_LIMIT)
-
-internal val GOODBYE_LIMIT = 5.seconds
-
 /** What a carrier does when its tunnel's stream is closed or aborted. */
-internal interface StreamEnder {
+@InternalIoApi
+interface StreamEnder {
     /** [TunnelStream.close] wrote our finish: the carrier ends the tunnel once the peer's end is read. */
     fun closed()
 

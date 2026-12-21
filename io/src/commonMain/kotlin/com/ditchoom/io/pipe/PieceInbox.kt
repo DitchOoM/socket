@@ -4,8 +4,9 @@
     kotlin.concurrent.atomics.ExperimentalAtomicApi::class,
 )
 
-package com.ditchoom.http.tunnel
+package com.ditchoom.io.pipe
 
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOf
@@ -31,7 +32,8 @@ import kotlin.time.Duration
  * When the reader leaves ([gone]) the pieces it never took are closed (their credit goes back to the peer) by whoever is there: the
  * leaving caller, or the lane when a piece arrives after.
  */
-internal class PieceInbox {
+@InternalIoApi
+class PieceInbox {
     /** Whether the peer's direction ended, and how. */
     sealed interface Peer {
         data object Open : Peer
@@ -131,7 +133,8 @@ internal class PieceInbox {
  * in), and given back run by run as the reader reads past it, which is when the peer's flow-control credit goes back. Only a read that
  * spans two pieces copies, as every scoped read does.
  */
-internal class PieceSource(
+@InternalIoApi
+class PieceSource(
     private val inbox: PieceInbox,
 ) : ChunkReads {
     // The piece being served, run by run.

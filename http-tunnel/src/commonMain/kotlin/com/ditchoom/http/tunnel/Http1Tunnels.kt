@@ -6,6 +6,8 @@
 
 package com.ditchoom.http.tunnel
 
+import com.ditchoom.io.pipe.StreamEnder
+import com.ditchoom.io.pipe.TunnelPipe
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.ByteSegments
