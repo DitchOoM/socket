@@ -584,7 +584,7 @@ internal class NodeTcpConnection internal constructor(
         netSocket.on("end") { _ -> endIncoming(TransportException(TransportFailure.Closed.EndOfStream)) }
         netSocket.on("error") { e ->
             hadTransmissionError = true
-            endIncoming(wrapNodeError(e, WhileDialing.Not, NodeHost.running))
+            endIncoming(wrapNodeError(e, WhileDialing.Not(SocketOperation.Read), NodeHost.running))
             cleanSocket(netSocket)
         }
         netSocket.on("close") { transmissionError ->

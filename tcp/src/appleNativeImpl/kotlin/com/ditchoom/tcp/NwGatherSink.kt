@@ -3,6 +3,7 @@ package com.ditchoom.tcp
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.io.chunk.PendingWrite
 import com.ditchoom.tcp.nwhelpers.nw_helper_send_tcp_gather
+import com.ditchoom.transport.SocketOperation
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.CPointerVar
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -34,7 +35,7 @@ internal class NwGatherSink(
     private var held = arrayOfNulls<NSData>(0)
 
     private val completion: (Int, Int, String?) -> Unit = { domain, code, description ->
-        sink.completed(if (domain != 0) NWSocketWrapper.mapSocketException(domain, description, errorCode = code) else null)
+        sink.completed(if (domain != 0) NWSocketWrapper.mapSocketException(domain, description, WhileDialing.Not(SocketOperation.Write), code) else null)
     }
 
     override fun send(

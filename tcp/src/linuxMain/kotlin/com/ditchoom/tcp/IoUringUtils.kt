@@ -1,7 +1,6 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.io.DescriptorTable
-import com.ditchoom.io.LocalStall
 import com.ditchoom.io.descriptorExhaustion
 import com.ditchoom.io.loop.uring.linux.linger
 import com.ditchoom.io.loop.uring.linux.sockaddr
@@ -13,13 +12,26 @@ import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.NetworkAccess
+import com.ditchoom.transport.PlatformCode
 import com.ditchoom.transport.PlatformDetail
+import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import kotlinx.cinterop.*
 import platform.posix.AF_INET
 import platform.posix.AF_INET6
 import platform.posix.EACCES
+import platform.posix.EADDRINUSE
+import platform.posix.EADDRNOTAVAIL
+import platform.posix.EAFNOSUPPORT
+import platform.posix.EALREADY
+import platform.posix.EDESTADDRREQ
+import platform.posix.EFAULT
+import platform.posix.EINPROGRESS
+import platform.posix.EISCONN
+import platform.posix.ENOTSOCK
+import platform.posix.EPROTONOSUPPORT
+import platform.posix.EPROTOTYPE
 import platform.posix.EAGAIN
 import platform.posix.EBADF
 import platform.posix.ECANCELED
@@ -73,7 +85,7 @@ import platform.posix.strerror
 internal fun throwUnlessConnected(
     fd: Int,
     result: Int,
-    context: WhileDialing = WhileDialing.Not,
+    context: WhileDialing,
 ) {
     if (result < 0) throw mapErrnoToException(-result, "connect", context)
     val parked =
@@ -91,19 +103,21 @@ internal fun throwUnlessConnected(
  *
  * This is the single source of truth for errno → exception mapping on Linux.
  * All call sites (throwSocketException, throwFromResult, handleReadError,
- * handleWriteError, connectWithIoUring) delegate here.
+ * handleWriteError, connectWithIoUring) delegate here. Each row cites its condition in the kernel (linux v6.18) as
+ * platform-error-map-2026-12-20 section 11.2 names it (L-rows). A code with no row is [IoFault.Unmapped], the errno kept raw.
  */
 @OptIn(ExperimentalForeignApi::class)
 internal fun mapErrnoToException(
     errorCode: Int,
     operation: String,
-    context: WhileDialing = WhileDialing.Not,
+    context: WhileDialing = notDialing(operation),
 ): TransportException {
     val errorMessage = strerror(errorCode)?.toKString() ?: "Unknown error"
     val message = "$operation failed: $errorMessage (errno=$errorCode)"
     val established = endsAnEstablishedLink(context, operation)
     val opening = isConnectCall(operation)
     val detail = PlatformDetail.Text(message)
+    val code = PlatformCode.Errno(errorCode)
     return when {
         // L10 (tcp_timer.c:263-294,431,820-838 @ v6.18) and L8 (tcp_timer.c:75-77, tcp_ipv4.c:646-652,390): the kernel's timer gave up, with ETIMEDOUT
         // or with the ICMP errno it kept as the soft error (platform-error-map-2026-12-20 section 11.1 finding 1: the same event).
@@ -115,14 +129,47 @@ internal fun mapErrnoToException(
         // L26b (af_inet.c:733-736 @ v6.18): a connect that ended in CLOSE with no error pending; a SOCK_DESTROY during the connect lands here with ECONNABORTED set.
         opening && errorCode == ECONNABORTED && context is WhileDialing.To ->
             TransportException(TransportFailure.Connect.LinkLost(context.dialed, LossKind.DestroyedByOs, detail))
+        // L9 (tcp_timer.c:249-261,291-294,75-77 @ v6.18): the SYN retransmissions reached tcp_syn_retries with no ICMP soft error recorded.
+        opening && errorCode == ETIMEDOUT && context is WhileDialing.To ->
+            TransportException(TransportFailure.Connect.OsTimedOut(context.dialed, detail))
+        // L22 (inet_hashtables.c:1140-1147,596-603 @ v6.18): no free ephemeral port, or the 4-tuple is held by a socket not in TIME_WAIT.
+        opening && errorCode == EADDRNOTAVAIL && context is WhileDialing.To ->
+            TransportException(TransportFailure.Connect.NoLocalPort(context.dialed, detail))
+        // L30, L31, L32 (icmp.c:131-132,143-144,151-156 + tcp_ipv4.c:613-627 @ v6.18): an ICMP protocol-unreachable, source-route-failed or
+        // host-unknown/isolated arrived in SYN_SENT.
+        opening && errorCode == ENOPROTOOPT && context is WhileDialing.To ->
+            TransportException(TransportFailure.Connect.Refused(context.dialed, detail))
+        opening && (errorCode == EOPNOTSUPP || errorCode == EHOSTDOWN || errorCode == ENONET) && context is WhileDialing.To ->
+            TransportException(TransportFailure.Connect.HostUnreachable(context.dialed, detail))
         // L18 (fib_semantics.c:121-123, ipv6/route.c:307-313,1086, ipv6/icmp.c:1113-1115,1129-1135, socket.c:1560,2098, tcp_ipv4.c:220 @ v6.18): EACCES is a
         // prohibit route, an ICMPv6 admin-prohibited or a security module, and EPERM a cgroup BPF program or a security module; the errno cannot tell them apart.
-        opening && (errorCode == EACCES || errorCode == EPERM) -> accessDenied(context, NetworkAccess.SystemPolicy, detail)
+        opening && (errorCode == EACCES || errorCode == EPERM) -> accessDenied(context, NetworkAccess.SystemPolicy, code, detail)
         // L23b (fib_semantics.c:113-115,129-135, fib_trie.c:1578-1581, ipv6/route.c:319-325,1084 @ v6.18): a blackhole route; our sockaddr cannot fail the argument checks.
-        operation == "connect" && errorCode == EINVAL -> accessDenied(context, NetworkAccess.RoutePolicy, detail)
+        operation == "connect" && errorCode == EINVAL -> accessDenied(context, NetworkAccess.RoutePolicy, code, detail)
+        // L19, L20, L21 (af_inet.c:509-514, inet_connection_sock.c:520, af_inet.c:504-507 @ v6.18): at a bind or listen.
+        context is WhileDialing.Binding && errorCode == EACCES ->
+            TransportException(TransportFailure.Listen.PermissionDenied(context.port, detail))
+        context is WhileDialing.Binding && errorCode == EADDRINUSE ->
+            TransportException(TransportFailure.Listen.AddressInUse(context.port, detail))
+        context is WhileDialing.Binding && errorCode == EADDRNOTAVAIL -> TransportException(TransportFailure.Listen.AddressNotLocal(detail))
         else -> mapPlainErrno(errorCode, operation, message, context)
     }
 }
+
+/** The context of a call that is no connect and no bind, named by the [operation] it is. */
+internal fun notDialing(operation: String): WhileDialing = WhileDialing.Not(siteOf(operation))
+
+/** The [SocketOperation] a call of this name is, for the failure of an errno no row names. */
+internal fun siteOf(operation: String): SocketOperation =
+    when (operation) {
+        "connect" -> SocketOperation.Connect
+        "accept" -> SocketOperation.Accept
+        "recv" -> SocketOperation.Read
+        "send", "sendmsg" -> SocketOperation.Write
+        "shutdown" -> SocketOperation.Shutdown
+        "bind", "listen" -> SocketOperation.Listen
+        else -> SocketOperation.Open
+    }
 
 /** The errno table for everything the rows in [mapErrnoToException] do not claim. */
 private fun mapPlainErrno(
@@ -130,15 +177,22 @@ private fun mapPlainErrno(
     operation: String,
     message: String,
     context: WhileDialing,
-): TransportException =
-    when (errorCode) {
-        ECONNREFUSED ->
-            connectFailure(
-                context,
-                PlatformDetail.Text(message),
-            ) { TransportException(TransportFailure.Connect.Refused(it, PlatformDetail.of(message))) }
-        ECONNRESET, ECONNABORTED -> TransportException(TransportFailure.Closed.ConnectionReset(PlatformDetail.Text(message)))
-        ENOTCONN, EPIPE, ESHUTDOWN -> TransportException(TransportFailure.Closed.BrokenPipe(PlatformDetail.Text(message)))
+): TransportException {
+    val detail = PlatformDetail.Text(message)
+    val code = PlatformCode.Errno(errorCode)
+    return when (errorCode) {
+        // L2 (tcp.c:2745-2747,1158-1162 @ v6.18): TCP sets ECONNREFUSED only for SYN_SENT, so on any other call an op ran before the connect finished.
+        ECONNREFUSED -> connectFailure(context, { context.rejected(code, detail) }) { TransportException(TransportFailure.Connect.Refused(it, detail)) }
+        ECONNRESET, ECONNABORTED -> TransportException(TransportFailure.Closed.ConnectionReset(detail))
+        // L24, L24b, L24c (tcp.c:2650-2652,2753-2758, stream.c:69-71, af_inet.c:916-918 @ v6.18): never connected, so the call itself was wrong.
+        ENOTCONN ->
+            TransportException(
+                when (context.site) {
+                    SocketOperation.Read, SocketOperation.Write, SocketOperation.Shutdown -> context.rejected(code, detail)
+                    else -> context.unmapped(code, detail)
+                },
+            )
+        EPIPE, ESHUTDOWN -> TransportException(TransportFailure.Closed.BrokenPipe(detail))
         // The socket's fd is gone underneath an in-flight op — the connection is closed.
         // EBADF: the read path won the peer-close race, ran closeInternal() (fd → -1), and a
         //   concurrent send/recv then hit the closed fd; io_uring finds the number closed when it picks the
@@ -150,38 +204,35 @@ private fun mapPlainErrno(
         //   before reaching here.) Both mean "socket closed", so they must surface as a closed link — not the
         //   generic IoFault — to honour the read/write contract regardless of which errno the kernel happens to
         //   deliver. See LinuxConcurrentCloseTests + LinuxExceptionMappingTests.
-        EBADF, ECANCELED -> TransportException(ClosedFault.Platform(PlatformDetail.Text(message)))
-        ENETUNREACH ->
-            connectFailure(context, PlatformDetail.Text(message)) {
-                TransportException(
-                    TransportFailure.Connect.NetworkUnreachable(it, PlatformDetail.Text(message)),
-                )
-            }
-        EHOSTUNREACH ->
-            connectFailure(context, PlatformDetail.Text(message)) {
-                TransportException(
-                    TransportFailure.Connect.HostUnreachable(it, PlatformDetail.Text(message)),
-                )
-            }
-        // The kernel's own: TCP gave up (its retransmission, zero-window probe or keepalive timer), or a connect's SYNs went unanswered.
-        // Our deadlines never arrive as an errno: they are RingCompletion.DeadlineExpired.
-        ETIMEDOUT, ETIME ->
+        EBADF, ECANCELED -> TransportException(ClosedFault.Platform(detail))
+        ENETUNREACH -> connectFailure(context, { context.unmapped(code, detail) }) { TransportException(TransportFailure.Connect.NetworkUnreachable(it, detail)) }
+        EHOSTUNREACH -> connectFailure(context, { context.unmapped(code, detail) }) { TransportException(TransportFailure.Connect.HostUnreachable(it, detail)) }
+        // L11, L12 (timeout.c:78,272,337,341, io_uring.c:2044-2049, net.c:427-428,793-794 @ v6.18): ETIME comes only from io_uring timeout ops and EAGAIN is
+        // retried by io_uring itself on the flags the repo passes, so on a recv or send neither can be the kernel's answer: a call the library made wrongly.
+        // At a connect (L13, net.c:1797-1803) no path was found for EAGAIN, so it stays raw.
+        ETIME, EAGAIN, EWOULDBLOCK ->
             TransportException(
-                TransportFailure.Timeout.Platform(PlatformDetail.Text("$operation timed out"), LocalStall.Unsupported),
+                when (context.site) {
+                    SocketOperation.Read, SocketOperation.Write -> context.rejected(code, detail)
+                    else -> context.unmapped(code, detail)
+                },
             )
-        EAGAIN, EWOULDBLOCK ->
-            TransportException(
-                TransportFailure.Timeout.Platform(PlatformDetail.Text("$operation timed out"), LocalStall.Unsupported),
-            )
+        // L10 outside an established link: ETIMEDOUT at an accept, a bind or an open has no row.
         // The kernel could not allocate memory for the operation — a typed connect failure
         // rather than an opaque I/O error, so callers can branch on TransportFailure.Connect.OutOfMemory.
         ENOMEM ->
-            reasonFailure(context, TransportFailure.Resource.OutOfMemory(PlatformDetail.Text(message))) {
-                TransportException(TransportFailure.Connect.OutOfMemory(it, PlatformDetail.Text(message)))
+            reasonFailure(context, TransportFailure.Resource.OutOfMemory(detail)) {
+                TransportException(TransportFailure.Connect.OutOfMemory(it, detail))
             }
         EMFILE, ENFILE -> descriptorsExhausted(errorCode, message, context)
-        else -> TransportException(IoFault.Platform(PlatformDetail.Text(message)))
+        // L23 (tcp_ipv4.c:239,242,249, af_inet.c:656-669,198-199 @ v6.18): our own call passed a bad pointer, family, state or option.
+        EFAULT, ENOTSOCK, EAFNOSUPPORT, EISCONN, EALREADY, EDESTADDRREQ, EPROTOTYPE, EPROTONOSUPPORT, EINPROGRESS ->
+            TransportException(context.rejected(code, detail))
+        EINVAL -> TransportException(context.rejected(code, detail))
+        // L13, L15, L25, L28, L33 and every errno no row names: kept raw, never retried as it is.
+        else -> TransportException(context.unmapped(code, detail))
     }
+}
 
 /** Whether [operation] under [context] is a read or write on a link that was up, rather than a connect, a socket, a bind or an accept. */
 private fun endsAnEstablishedLink(
@@ -200,8 +251,10 @@ private val TIMER_GAVE_UP =
 private fun accessDenied(
     context: WhileDialing,
     access: NetworkAccess,
+    code: PlatformCode,
     detail: PlatformDetail,
-): TransportException = connectFailure(context, detail) { TransportException(TransportFailure.Connect.AccessDenied(it, access, detail)) }
+): TransportException =
+    connectFailure(context, { context.unmapped(code, detail) }) { TransportException(TransportFailure.Connect.AccessDenied(it, access, detail)) }
 
 /** `EMFILE` / `ENFILE` as the exhaustion it is, with the process's limit read now. */
 @OptIn(InternalSocketApi::class, ExperimentalForeignApi::class)
@@ -221,7 +274,10 @@ private fun descriptorsExhausted(
  * Maps POSIX errno values to appropriate socket exceptions.
  */
 @OptIn(ExperimentalForeignApi::class)
-internal fun throwSocketException(operation: String): Nothing = throw mapErrnoToException(errno, operation)
+internal fun throwSocketException(
+    operation: String,
+    context: WhileDialing = notDialing(operation),
+): Nothing = throw mapErrnoToException(errno, operation, context)
 
 /**
  * Throw exception from a negative result code.
@@ -229,7 +285,7 @@ internal fun throwSocketException(operation: String): Nothing = throw mapErrnoTo
 internal fun throwFromResult(
     result: Int,
     operation: String,
-    context: WhileDialing = WhileDialing.Not,
+    context: WhileDialing = notDialing(operation),
 ): Nothing = throw mapErrnoToException(-result, operation, context)
 
 /**
@@ -239,9 +295,10 @@ internal fun throwFromResult(
 internal inline fun checkSocketResult(
     result: Int,
     operation: String,
+    context: WhileDialing = notDialing(operation),
 ): Int {
     if (result < 0) {
-        throwSocketException(operation)
+        throwSocketException(operation, context)
     }
     return result
 }
