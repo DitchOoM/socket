@@ -21,40 +21,28 @@ class JvmExceptionMessageMappingTests {
     @Test
     fun aPosixResetIsConnectionReset() {
         assertIs<TransportFailure.Closed.ConnectionReset>(
-            assertIs<TransportException>(wrapJvmException(IOException("Connection reset by peer"))).failure,
-        )
-    }
-
-    @Test
-    fun aWindowsResetIsConnectionResetNotAGenericClose() {
-        // WSAECONNRESET (10054), from Windows JVM Tests on PR #797. Its "closed" used to map to General.
-        assertIs<TransportFailure.Closed.ConnectionReset>(
             assertIs<TransportException>(
-                wrapJvmException(IOException("An existing connection was forcibly closed by the remote host")),
-            ).failure,
-        )
-    }
-
-    @Test
-    fun aWindowsLocalAbortIsConnectionResetNotAGenericIoError() {
-        // WSAECONNABORTED (10053): Windows words a write on a connection its own stack aborted (the peer reset it first) this way.
-        assertIs<TransportFailure.Closed.ConnectionReset>(
-            assertIs<TransportException>(
-                wrapJvmException(IOException("An established connection was aborted by the software in your host machine")),
+                wrapJvmException(IOException("Connection reset by peer"), host = JvmHost.Other, errnos = JdkErrnoTable.NotLocalized),
             ).failure,
         )
     }
 
     @Test
     fun aBrokenPipeIsBrokenPipe() {
-        assertIs<TransportFailure.Closed.BrokenPipe>(assertIs<TransportException>(wrapJvmException(IOException("Broken pipe"))).failure)
+        assertIs<TransportFailure.Closed.BrokenPipe>(
+            assertIs<TransportException>(
+                wrapJvmException(IOException("Broken pipe"), host = JvmHost.Other, errnos = JdkErrnoTable.NotLocalized),
+            ).failure,
+        )
     }
 
     @Test
     fun aWordIsNotACloseWithoutAType() {
         // J15: no Unix JDK path writes "closed" for a local close (those are AsynchronousCloseException / ClosedChannelException).
         assertIs<IoFault.Platform>(
-            assertIs<TransportException>(wrapJvmException(IOException("Socket closed"), host = JvmHost.Other)).failure,
+            assertIs<TransportException>(
+                wrapJvmException(IOException("Socket closed"), host = JvmHost.Other, errnos = JdkErrnoTable.NotLocalized),
+            ).failure,
         )
     }
 
@@ -93,7 +81,9 @@ class JvmExceptionMessageMappingTests {
     @Test
     fun otherHostsKeepTheEnglishPhrasesWhereNoTableExists() {
         assertIs<TransportFailure.Closed.ConnectionReset>(
-            assertIs<TransportException>(wrapJvmException(IOException("Connection reset by peer"), host = JvmHost.Other)).failure,
+            assertIs<TransportException>(
+                wrapJvmException(IOException("Connection reset by peer"), host = JvmHost.Other, errnos = JdkErrnoTable.NotLocalized),
+            ).failure,
         )
     }
 

@@ -154,27 +154,10 @@ internal fun wrapJvmException(
                     TransportException(TransportFailure.Closed.LinkLost(LossKind.DestroyedByOs, PlatformDetail.of(ex.message)), ex)
                 msg.contains("broken pipe") ->
                     TransportException(TransportFailure.Closed.BrokenPipe(), ex)
-                // Windows words WSAECONNRESET (10054) as "An existing connection was forcibly closed by
-                // the remote host" — without this arm its "closed" fell to General below.
-                // WSAECONNABORTED (10053), "An established connection was aborted by the software in your host machine", is what
-                // a write gets once the local stack has aborted a connection the peer reset: the same fact, on the send side.
-                msg.contains("connection reset") ||
-                    msg.contains("forcibly closed by the remote host") ||
-                    msg.contains("established connection was aborted") ->
+                // J6: the JDK's own fixed "Connection reset" (SocketChannelImpl) and strerror(ECONNRESET). The system-worded Windows texts
+                // (WSAECONNRESET "forcibly closed", WSAECONNABORTED, ERROR_CONNECTION_REFUSED) are not read: they are in the user's language.
+                msg.contains("connection reset") ->
                     TransportException(TransportFailure.Closed.ConnectionReset(), ex)
-                // Windows can fail a refused connect with a plain IOException, not a ConnectException: the
-                // system's text for ERROR_CONNECTION_REFUSED (1225), "The remote computer refused the network connection".
-                msg.contains("refused the network connection") ->
-                    connectFailure(
-                        context,
-                        PlatformDetail.of(ex.message),
-                        ex,
-                    ) {
-                        TransportException(
-                            TransportFailure.Connect.Refused(it, PlatformDetail.of(ex.message)),
-                            ex,
-                        )
-                    }
                 // The JDK types only EHOSTUNREACH (NoRouteToHostException) and ECONNREFUSED/ETIMEDOUT (ConnectException);
                 // ENETUNREACH arrives as a plain TransportException carrying "Network is unreachable (connect failed)".
                 else ->
