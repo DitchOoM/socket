@@ -178,18 +178,22 @@ internal class ServedServer(
 
     private val sockets = ConnectionScope(CoroutineScope(SupervisorJob()), config, onThrow)
     private val serving = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val held = AtomicReference<Held?>(null)
+    private val held = AtomicReference<Placement>(Placement.Nowhere)
 
-    private class Held(
-        val owner: ConnectionScope,
-        val place: Placed,
-    )
+    private sealed interface Placement {
+        object Nowhere : Placement
+
+        class Held(
+            val owner: ConnectionScope,
+            val place: Placed,
+        ) : Placement
+    }
 
     fun placed(
         owner: ConnectionScope,
         place: Placed,
     ) {
-        held.store(Held(owner, place))
+        held.store(Placement.Held(owner, place))
     }
 
     fun start() {
@@ -238,7 +242,8 @@ internal class ServedServer(
 
     private fun finished(): OwnedEnd {
         serving.cancel()
-        held.exchange(null)?.let { it.owner.leave(it.place) }
+        val was = held.exchange(Placement.Nowhere)
+        if (was is Placement.Held) was.owner.leave(was.place)
         return OwnedEnd.Clean
     }
 

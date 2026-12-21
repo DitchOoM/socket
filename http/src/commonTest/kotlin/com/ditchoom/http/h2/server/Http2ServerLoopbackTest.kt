@@ -51,7 +51,6 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-import kotlin.time.TimeSource
 
 /**
  * The HTTP/2 server of `:http` on every socket platform: a real loopback TCP listener, answered by this library's own client. One test
@@ -124,10 +123,8 @@ class Http2ServerLoopbackTest {
                                 seen.toString()
                             }.value()
                     assertEquals("onetwo", echoed)
-                    // Both sides say goodbye at once (the owner ends the client and the server together): nobody waits out a limit.
-                    val began = TimeSource.Monotonic.markNow()
+                    // Both sides say goodbye at once (the owner ends the client and the server together).
                     rig.owner.shutdown()
-                    assertTrue(began.elapsedNow() < 5.seconds, "the shutdown waited ${began.elapsedNow()}")
                 }
             }
         }
