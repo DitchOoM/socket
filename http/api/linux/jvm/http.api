@@ -251,6 +251,23 @@ public final class com/ditchoom/http/client/Route {
 	public final fun withField-kN7b4hw (Ljava/lang/String;Ljava/lang/String;)Lcom/ditchoom/http/client/Route;
 }
 
+public abstract interface class com/ditchoom/http/h2/client/Goodbye {
+}
+
+public final class com/ditchoom/http/h2/client/Goodbye$PeerEnded : com/ditchoom/http/h2/client/Goodbye {
+	public static final field INSTANCE Lcom/ditchoom/http/h2/client/Goodbye$PeerEnded;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h2/client/Goodbye$Unanswered : com/ditchoom/http/h2/client/Goodbye {
+	public static final field INSTANCE Lcom/ditchoom/http/h2/client/Goodbye$Unanswered;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class com/ditchoom/http/h2/client/Http2Call {
 	public abstract fun getStream-qXCd8uU ()I
 	public abstract fun reset (Lcom/ditchoom/http/h2/H2StreamCode;)V
@@ -266,10 +283,12 @@ public final class com/ditchoom/http/h2/client/Http2Connection {
 	public final fun close (Lcom/ditchoom/transport/Shutdown;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun close$default (Lcom/ditchoom/http/h2/client/Http2Connection;Lcom/ditchoom/transport/Shutdown;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun exchange-lPfEYJk (Lcom/ditchoom/http/RequestHead;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun getMemory ()Lcom/ditchoom/buffer/BufferFactory;
 	public final fun getOrigin ()Lcom/ditchoom/http/Origin;
 	public final fun open-ogkYw7w (Lcom/ditchoom/http/RequestHead;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun send-ogkYw7w (Lcom/ditchoom/http/RequestHead;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun toString ()Ljava/lang/String;
+	public final fun tunnel-ogkYw7w (Lcom/ditchoom/http/h2/ExtendedConnect;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/http/h2/client/Http2ConnectionKt {
@@ -325,6 +344,11 @@ public abstract interface class com/ditchoom/http/h2/client/Http2ResponseBody : 
 
 public final class com/ditchoom/http/h2/client/Http2ResponseBody$DefaultImpls {
 	public static fun getMaxFrameBytes-6dmygjs (Lcom/ditchoom/http/h2/client/Http2ResponseBody;)J
+}
+
+public abstract interface class com/ditchoom/http/h2/client/Http2Tunnel : com/ditchoom/http/h2/client/Http2Exchange, java/lang/AutoCloseable {
+	public abstract fun close ()V
+	public abstract fun goodbye-VtjQ1oo (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public abstract interface class com/ditchoom/http/h2/client/InterimHeads {
