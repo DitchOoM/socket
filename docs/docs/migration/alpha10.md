@@ -490,7 +490,7 @@ An HTTP/2 tunnel is now a stream of an `Http2Connection` (`:http`): the same con
 | a tunnel asked for when every stream was in use answered `TunnelRefusal.Busy` at once | it waits for a free stream, at most `Http2Options.slotWait` (30 seconds by default), then answers `TunnelRefusal.Busy` |
 | the server's refusal of an extended CONNECT (a non-2xx status), our send half open | the stream is reset with CANCEL when the refusal is released, so the server does not hold our open half |
 | `:http-tunnel` in the Protocols layer group, depending on `:http-core`, `:http1`, `:http2` | ClientsAndAdapters, and it also depends on `:http` (an `api` dependency) |
-| (new) `com.ditchoom.http.ExtendedConnectNotEnabled` | the failure `Http2Connection.tunnel` answers when the server's SETTINGS did not enable extended CONNECT; nothing was sent |
+| (new) `com.ditchoom.http.ExtendedConnectNotEnabled`, a new leaf of the sealed `HttpRejected` | the failure `Http2Connection.tunnel` answers when the server's SETTINGS did not enable extended CONNECT; nothing was sent. A `when` over every `HttpRejected` with no `else` needs a branch for it |
 | (new) `Http2Tunnel`, `Goodbye`, `Http2Connection.tunnel`, `Http2Connection.memory` | the tunnel handle (`goodbye(bound)` waits for the peer's end, then resets with CANCEL), how its goodbye ended, and the factory heads are copied into |
 
 ## HTTP/2 kept bodies

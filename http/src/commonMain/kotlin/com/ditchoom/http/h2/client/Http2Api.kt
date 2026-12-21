@@ -104,8 +104,12 @@ public interface Http2Tunnel :
 @ExperimentalHttpApi
 public sealed interface Goodbye {
     /** The peer ended its direction within the bound. */
-    public data object PeerEnded : Goodbye
+    public object PeerEnded : Goodbye {
+        override fun toString(): String = "Goodbye.PeerEnded"
+    }
 
     /** The peer did not; the stream was reset with CANCEL. */
-    public data object Unanswered : Goodbye
+    public object Unanswered : Goodbye {
+        override fun toString(): String = "Goodbye.Unanswered"
+    }
 }

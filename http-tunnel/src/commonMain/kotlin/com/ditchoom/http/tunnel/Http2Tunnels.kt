@@ -83,7 +83,7 @@ public class Http2Tunnels private constructor(
             Http2Options.Default
                 .withSettings(settings)
                 .withWritePolicy(policy)
-                .withDispatcher(scope.coroutineContext[ContinuationInterceptor] as? CoroutineDispatcher ?: Dispatchers.Default),
+                .withDispatcher(pumpedBy(scope)),
             ConnectionScope(scope),
         ),
         scope,
@@ -262,3 +262,11 @@ public class H2PipeStream internal constructor(
      */
     public fun reset(code: H2StreamCode) = tunnel.reset(code)
 }
+
+// Where the opener's scope runs, so a connection it dials is pumped there (a test scope keeps its virtual time); a scope with no
+// dispatcher of its own pumps on the default one.
+private fun pumpedBy(scope: CoroutineScope): CoroutineDispatcher =
+    when (val running = scope.coroutineContext[ContinuationInterceptor]) {
+        is CoroutineDispatcher -> running
+        else -> Dispatchers.Default
+    }

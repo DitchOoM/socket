@@ -131,7 +131,7 @@ public class FieldNotAllowed(
  * section 3), so a client must not use it. Nothing was sent for the tunnel; another version or connection may do it.
  */
 @ExperimentalHttpApi
-public data object ExtendedConnectNotEnabled : HttpRejected {
+public object ExtendedConnectNotEnabled : HttpRejected {
     override fun toString(): String = "Failure/Rejected/Http/ExtendedConnectNotEnabled"
 }
 
