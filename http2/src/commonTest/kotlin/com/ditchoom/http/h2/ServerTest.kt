@@ -3,6 +3,7 @@ package com.ditchoom.http.h2
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.MessageContent
+import com.ditchoom.http.ProtocolName
 import com.ditchoom.http.Status
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -145,6 +146,29 @@ internal class ServerTest {
         assertEquals(H2Answer.StreamGone, rig.server.respond(H2Stream(1), responseHead(), MessageContent.None))
         assertEquals(H2Answer.StreamGone, rig.server.respond(H2Stream(9), responseHead(), MessageContent.None))
         assertEquals(H2Answer.WrongStatus, rig.server.respond(H2Stream(1), responseHead(Status.Continue), MessageContent.None))
+    }
+
+    @Test
+    fun anExtendedConnectHasAHeadTheHandlerCanReadWithItsPathAndItsKind() {
+        var seen = ""
+        var kind: RequestKind = RequestKind.Plain
+        val server =
+            H2Server(H2ServerSettings.Default.withExtendedConnect(ExtendedConnectUse.On), BufferFactory.managed()) { request, _ ->
+                // RFC 8441 section 4: CONNECT with a :path is no authority-form target; the head must still be made (it was a thrown InvalidSyntax).
+                val head = request.toHead(BufferFactory.managed())
+                seen = head.target.text
+                kind = request.kind
+                NoRequestEvents
+            }
+        val h =
+            com.ditchoom.sansio.testkit
+                .MachineHarness(server, com.ditchoom.sansio.testkit.VirtualClock(), 1 shl 20, 1 shl 20)
+        h.room(1 shl 20)
+        val block = method("CONNECT") + bytes(0x86) + literal(":path", "/chat") + literal(":protocol", "websocket") + literal(":authority", "h")
+        h.feed(buffer(clientHello + headers(1, END_HEADERS, block)))
+        h.flush()
+        assertEquals("/chat", seen)
+        assertEquals(RequestKind.ExtendedConnect(ProtocolName("websocket")), kind)
     }
 
     @Test

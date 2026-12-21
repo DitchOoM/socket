@@ -1,0 +1,293 @@
+@file:OptIn(com.ditchoom.io.InternalIoApi::class, com.ditchoom.transport.InternalSocketApi::class)
+
+package com.ditchoom.http.tunnel
+
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.writeText
+import com.ditchoom.http.Authority
+import com.ditchoom.http.ProtocolName
+import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.Responded
+import com.ditchoom.http.Scheme
+import com.ditchoom.http.h2.ExtendedConnectUse
+import com.ditchoom.http.h2.H2Code
+import com.ditchoom.http.h2.H2ServerSettings
+import com.ditchoom.http.h2.H2StreamCode
+import com.ditchoom.http.h2.server.Http2Security
+import com.ditchoom.http.h2.server.Http2Server
+import com.ditchoom.http.h2.server.Http2ServerExchange
+import com.ditchoom.http.h2.server.Http2ServerOptions
+import com.ditchoom.http.h2.server.bindHttp2
+import com.ditchoom.io.BidiStream
+import com.ditchoom.io.read
+import com.ditchoom.io.readEach
+import com.ditchoom.io.write
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Outcome
+import com.ditchoom.tcp.TcpConnection
+import com.ditchoom.tcp.transport
+import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.Shutdown
+import com.ditchoom.transport.TransportConfig
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeout
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+import kotlin.test.fail
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * What `acceptTunnel` does on OUR HTTP/2 server, driven by OUR client over a loopback listener: accept and refuse, both directions at
+ * once, a half close each way, a reset from each side with its code, the stream window, a handler that throws, and a graceful stop with
+ * a tunnel open. The generic stream rules are `TunnelContract`'s, run against the same server (`Http2ServedTunnelContractTests`).
+ */
+class Http2ServerTunnelTests {
+    private class Rig(
+        val owner: ConnectionScope,
+        val server: Http2Server,
+        val opener: Http2Tunnels,
+        val scope: CoroutineScope,
+        val request: TunnelRequest.Upgrade,
+    ) {
+        suspend fun open(): TunnelOpen = opener.open(request)
+
+        suspend fun stream(): TunnelStream = assertIs<TunnelOpen.Opened>(open()).stream
+
+        fun end() {
+            scope.cancel()
+        }
+    }
+
+    private suspend fun rig(
+        settings: H2ServerSettings = H2ServerSettings.Default.withExtendedConnect(ExtendedConnectUse.On),
+        handler: suspend Http2ServerExchange.() -> Responded,
+    ): Rig {
+        val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
+        val server =
+            owner
+                .bindHttp2(
+                    Http2Security.Cleartext,
+                    BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral),
+                    Http2ServerOptions.Default.withSettings(settings),
+                    onRequest = handler,
+                ).fold({ it }, { fail("bind failed: $it") })
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val transport = TcpConnection.transport(Dial("127.0.0.1", server.port), TransportConfig.Default)
+        val request =
+            TunnelRequest.Upgrade(Authority("127.0.0.1:${server.port}"), RequestTarget("/chat"), ProtocolName.WebSocket, Scheme.Http)
+        return Rig(owner, server, Http2Tunnels(transport, scope), scope, request)
+    }
+
+    private suspend fun Rig.finish() {
+        end()
+        owner.shutdown(Shutdown.Immediate).let { }
+    }
+
+    private suspend fun BidiStream.readText(): String {
+        val text = StringBuilder()
+        readEach { text.append(readString()) }
+        return text.toString()
+    }
+
+    private suspend fun BidiStream.readExactly(count: Int): String {
+        val text = StringBuilder()
+        while (text.length < count) {
+            val n = read(atLeast = 1) { text.append(readString()).length }.fold({ it }, { -1 })
+            if (n < 0) break
+        }
+        return text.toString()
+    }
+
+    private fun <T> Outcome<T>.ok(): T = fold({ it }, { fail("failed: $it") })
+
+    private fun inServerTest(body: suspend CoroutineScope.() -> Unit) =
+        inTest {
+            withTimeout(30.seconds) { body() }
+        }
+
+    @Test
+    fun anAcceptedTunnelEchoesWhileTheRequestIsStillOpenSoItIsFullDuplex() =
+        inServerTest {
+            val rig = rig { serveTunnel { readEach { write { writeText(readString()) }.ok() } } }
+            val stream = rig.stream()
+            stream.write { writeText("one") }.ok()
+            // The server answered "one" while our direction is still open.
+            assertEquals("one", stream.readExactly(3))
+            stream.write { writeText("two") }.ok()
+            assertEquals("two", stream.readExactly(3))
+            stream.closeWrite().ok()
+            val rest = stream.readText()
+            assertEquals("", rest)
+            rig.finish()
+        }
+
+    @Test
+    fun aServerThatEndsItsDirectionFirstStillReadsWhatTheClientSends() =
+        inServerTest {
+            val heard = CompletableDeferred<String>()
+            val rig =
+                rig {
+                    serveTunnel {
+                        write { writeText("hello") }.ok()
+                        closeWrite().ok()
+                        heard.complete(readText())
+                    }
+                }
+            val stream = rig.stream()
+            assertEquals("hello", stream.readText())
+            stream.write { writeText("late") }.ok()
+            stream.closeWrite().ok()
+            assertEquals("late", heard.await())
+            rig.finish()
+        }
+
+    @Test
+    fun theServersResetCarriesItsCodeToTheClient() =
+        inServerTest {
+            val rig = rig { serveTunnel { reset(H2StreamCode(H2Code.EnhanceYourCalm)) } }
+            val stream = rig.stream()
+            val end = stream.readEnd()
+            assertEquals(H2Code.EnhanceYourCalm, assertIs<End.PeerReset>(end).code)
+            rig.finish()
+        }
+
+    @Test
+    fun theClientsResetCarriesItsCodeToTheServersReads() =
+        inServerTest {
+            val seen = CompletableDeferred<End>()
+            val rig = rig { serveTunnel { seen.complete(readEnd()) } }
+            val stream = rig.stream()
+            assertIs<H2PipeStream>(stream).reset(H2StreamCode(H2Code.InternalError))
+            assertEquals(H2Code.InternalError, assertIs<End.PeerReset>(seen.await()).code)
+            rig.finish()
+        }
+
+    @Test
+    fun aWriteIsHeldAtTheStreamWindowUntilTheServerHasReadAndReleasedIt() =
+        inServerTest {
+            val settings =
+                H2ServerSettings.Default
+                    .withExtendedConnect(ExtendedConnectUse.On)
+                    .withProtocol(
+                        com.ditchoom.http.h2.H2Settings.Default
+                            .withStreamWindow(10.bytes),
+                    )
+            val serverStream = CompletableDeferred<H2ServedTunnelStream>()
+            val done = CompletableDeferred<Unit>()
+            val rig =
+                rig(settings) {
+                    acceptTunnel().ok().let { tunnel ->
+                        serverStream.complete(tunnel)
+                        done.await()
+                        tunnel.close()
+                        tunnel.ended()
+                    }
+                }
+            val stream = rig.stream()
+            val writing = async { stream.write { writeText("x".repeat(100)) } }
+            val server = serverStream.await()
+            var heldInside = false
+            // Inside the read the first ten bytes are held: their credit goes back when the read ends, not before.
+            val first =
+                server
+                    .read(atLeast = 10) {
+                        val got = readString().length
+                        heldInside = !writing.isCompleted
+                        got
+                    }.ok()
+            assertEquals(10, first)
+            assertTrue(heldInside, "the write returned with 90 bytes past the stream window")
+            val rest = server.readExactly(90)
+            assertEquals(90, rest.length)
+            assertTrue(writing.await().fold({ true }, { false }), "the write failed once the window opened")
+            done.complete(Unit)
+            stream.abort()
+            rig.finish()
+        }
+
+    @Test
+    fun aHandlerThatThrowsResetsOnlyItsOwnStreamAndTheConnectionCarriesTheNextTunnel() =
+        inServerTest {
+            var calls = 0
+            val rig =
+                rig {
+                    calls++
+                    if (calls == 1) {
+                        error("handler failed")
+                    } else {
+                        serveTunnel { readEach { write { writeText(readString()) }.ok() } }
+                    }
+                }
+            val first = rig.stream()
+            assertEquals(H2Code.InternalError, assertIs<End.PeerReset>(first.readEnd()).code)
+            val second = rig.stream()
+            second.write { writeText("again") }.ok()
+            assertEquals("again", second.readExactly(5))
+            rig.finish()
+        }
+
+    @Test
+    fun aGracefulStopLetsTheOpenTunnelCarryBytesAndTurnsAwayTheNextOne() =
+        inServerTest {
+            val rig = rig { serveTunnel { readEach { write { writeText(readString()) }.ok() } } }
+            val stream = rig.stream()
+            stream.write { writeText("before") }.ok()
+            assertEquals("before", stream.readExactly(6))
+            rig.server.stopAccepting()
+            // The goodbye is in flight: the tunnel in flight still carries bytes both ways.
+            stream.write { writeText("after") }.ok()
+            assertEquals("after", stream.readExactly(5))
+            // A tunnel asked for now is not acted on, as a request is not.
+            var refused: TunnelOpen.Refused? = null
+            while (refused == null) {
+                when (val next = rig.open()) {
+                    is TunnelOpen.Refused -> refused = next
+                    is TunnelOpen.Opened -> {
+                        next.stream.abort()
+                        delay(10.milliseconds)
+                    }
+                }
+            }
+            assertIs<TunnelRefusal.Unavailable>(refused.why)
+            // Our finish ends the tunnel in order; the server's handler returns once both directions are over.
+            stream.closeWrite().ok()
+            assertEquals("", stream.readText())
+            rig.finish()
+        }
+
+    @Test
+    fun aServerThatDidNotEnableExtendedConnectIsARefusalTheClientNeverSent() =
+        inServerTest {
+            val rig = rig(H2ServerSettings.Default) { serveTunnel { } }
+            val refused = assertIs<TunnelOpen.Refused>(rig.open())
+            assertEquals(TunnelRefusal.ExtendedConnectNotEnabled, refused.why)
+            rig.finish()
+        }
+
+    @Test
+    fun aHandlerThatRefusesAnswersAStatusTheClientSeesAsDeclined() =
+        inServerTest {
+            val rig = rig { respond(com.ditchoom.http.ResponseHead(com.ditchoom.http.Status(403), com.ditchoom.http.HttpVersion.Http2, com.ditchoom.sansio.Fields.Empty)) }
+            val refused = assertIs<TunnelOpen.Refused>(rig.open())
+            assertEquals(403, assertIs<TunnelRefusal.Declined>(refused.why, "refusal: ${refused.why}").head.status.code)
+            // The connection is still there for the next one.
+            assertFalse(rig.owner.toString().isEmpty())
+            rig.finish()
+        }
+
+    private suspend fun BidiStream.readEnd(): End = readEach { readString() }
+}

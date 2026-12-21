@@ -79,7 +79,10 @@ internal class ServerRequestView(
         if (crumbs > 0) joinCrumbs(list, factory, crumbs, crumbBytes)
         val plainConnect = kind == RequestKind.Connect
         val target = RequestTarget(latin1Of(arena, pseudoStartOf(plainConnect), pseudoEndOf(plainConnect)))
-        return RequestHead(method, target, HttpVersion.Http2, list)
+        // An extended CONNECT (RFC 8441 section 4) names a :path, and a CONNECT head takes only an authority-form target (RFC 9110 section
+        // 9.3.6): its head is the GET it stands for (RFC 8441 section 5 maps it to GET + Upgrade), and [kind] says it is a tunnel.
+        val headMethod = if (kind is RequestKind.ExtendedConnect) Method.Get else method
+        return RequestHead(headMethod, target, HttpVersion.Http2, list)
     }
 
     // RFC 9113 §8.2.3: the crumbs of one Cookie field are joined with "; " in the order they came.
