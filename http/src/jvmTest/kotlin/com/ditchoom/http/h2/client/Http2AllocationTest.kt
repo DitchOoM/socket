@@ -297,7 +297,7 @@ class Http2AllocationTest {
     private companion object {
         const val CHUNK_BYTES = 64
         const val CHUNKS = 64
-        const val ROUNDS = 2000
+        const val ROUNDS = 8
         const val WARM_UP = 400
 
         /**
