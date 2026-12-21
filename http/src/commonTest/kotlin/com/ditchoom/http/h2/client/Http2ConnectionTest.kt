@@ -475,7 +475,7 @@ class Http2ConnectionTest {
     private fun TestScope.serveBody(
         rig: Rig,
         total: Int,
-    ) {
+    ): Int {
         var allowed = H2Settings.Default.streamWindow.inWholeBytes
         var sent = 0
         rig.peer.data(1, "first-piece")
@@ -499,6 +499,7 @@ class Http2ConnectionTest {
             }
             if (!progressed) fail("stalled at $sent of $total octets: a kept body holds its own stream window shut")
         }
+        return sent
     }
 
     @Test
@@ -514,10 +515,10 @@ class Http2ConnectionTest {
             val body = 3 * 1024 * 1024
             val kept = async { response.body.retainAll(4.MiB) }
             runCurrent()
-            serveBody(rig, body)
+            val sent = serveBody(rig, body)
             runCurrent()
             val all = kept.await().value()
-            assertEquals(body.toLong(), all.size.inWholeBytes)
+            assertEquals(sent.toLong(), all.size.inWholeBytes)
             assertEquals(0L, memory.bytesAsked - copiedBefore, "retaining a body copies none of its octets")
             // The first piece is still what it was after two more windows arrived behind it: its memory was pinned, not reused.
             var first = ""
