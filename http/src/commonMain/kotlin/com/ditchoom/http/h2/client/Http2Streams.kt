@@ -443,7 +443,7 @@ internal open class CallHandle(
 @ExperimentalHttpApi
 @ExperimentalIoApi
 internal class TunnelHandle(
-    private val lane: StreamLane,
+    lane: StreamLane,
 ) : CallHandle(lane),
     Http2Tunnel {
     override val body: Http2RequestBody = RequestBodyHandle(lane)
