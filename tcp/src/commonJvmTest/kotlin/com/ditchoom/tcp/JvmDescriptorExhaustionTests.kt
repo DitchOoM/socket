@@ -3,6 +3,7 @@ package com.ditchoom.tcp
 import com.ditchoom.io.DescriptorExhaustion
 import com.ditchoom.io.DescriptorLimit
 import com.ditchoom.io.DescriptorTable
+import com.ditchoom.io.JdkErrnoTable
 import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
@@ -44,6 +45,22 @@ class JvmDescriptorExhaustionTests {
             wrapJvmException(
                 IOException("accept failed", JdkSocketException("Too many open files")),
                 WhileDialing.Not(SocketOperation.Read),
+            )
+        assertEquals(DescriptorTable.Process, exhaustionOf(mapped).table)
+    }
+
+    @Test
+    fun aCauseIsReadByErrnoWhereTheHostHasATable() {
+        val table =
+            JdkErrnoTable.Built(
+                arrayOf("Zu viele offene Dateien", "Zu viele offene Dateien im System"),
+                intArrayOf(JdkErrnoTable.EMFILE, JdkErrnoTable.ENFILE),
+            )
+        val mapped =
+            wrapJvmException(
+                IOException("accept failed", JdkSocketException("Zu viele offene Dateien")),
+                WhileDialing.Not(SocketOperation.Read),
+                errnos = table,
             )
         assertEquals(DescriptorTable.Process, exhaustionOf(mapped).table)
     }
