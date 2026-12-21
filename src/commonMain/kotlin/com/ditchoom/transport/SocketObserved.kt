@@ -555,11 +555,29 @@ sealed interface StepSite {
 sealed interface SlowStep {
     /** A step that holds its thread longer than [bound] is reported. */
     @Value
-    class Over(
+    class Over private constructor(
         val bound: Duration,
     ) : SlowStep {
-        init {
-            require(bound > Duration.ZERO) { "a slow-step bound is positive; Allowed reports none" }
+        /** What [of] made: the bound, or the refusal of one that is not positive. */
+        sealed interface Made {
+            /** [slowStep] is the bound asked for. */
+            @Value
+            class Ok(
+                val slowStep: Over,
+            ) : Made
+
+            /** The bound was zero or below; [given] is what was asked for. [Allowed] reports none. */
+            @Value
+            class NotPositive(
+                val given: Duration,
+            ) : Made
+        }
+
+        companion object {
+            /** The bound of [bound], or [Made.NotPositive]. */
+            fun of(bound: Duration): Made = if (bound > Duration.ZERO) Made.Ok(Over(bound)) else Made.NotPositive(bound)
+
+            internal fun fixed(bound: Duration): Over = Over(bound)
         }
     }
 

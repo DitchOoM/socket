@@ -65,14 +65,30 @@ sealed interface Dscp {
 
     /** Stamp the DiffServ codepoint [value] (0..63, the upper 6 bits of the TOS / Traffic Class octet). */
     @Value
-    class Code(
+    class Code private constructor(
         val value: Int,
     ) : Dscp {
-        init {
-            require(value in 0..DSCP_MAX) { "dscp must be 0..63: $value" }
+        /** What [of] made: the codepoint, or the refusal of a value outside 0..63. */
+        sealed interface Made {
+            /** [dscp] is the codepoint asked for. */
+            @Value
+            class Ok(
+                val dscp: Code,
+            ) : Made
+
+            /** The value was outside 0..63; [given] is what was asked for. [OsDefault] leaves the marking alone. */
+            @Value
+            class OutOfRange(
+                val given: Int,
+            ) : Made
         }
 
         override fun toString(): String = "Dscp.Code($value)"
+
+        companion object {
+            /** The codepoint of [value], or [Made.OutOfRange]. */
+            fun of(value: Int): Made = if (value in 0..DSCP_MAX) Made.Ok(Code(value)) else Made.OutOfRange(value)
+        }
     }
 }
 
@@ -106,14 +122,30 @@ sealed interface HopLimitPreference {
 
     /** Send with a TTL / hop limit of [value] (0..255). */
     @Value
-    class Hops(
+    class Hops private constructor(
         val value: Int,
     ) : HopLimitPreference {
-        init {
-            require(value in 0..HOP_LIMIT_MAX) { "hop limit must be 0..255: $value" }
+        /** What [of] made: the preference, or the refusal of a value outside 0..255. */
+        sealed interface Made {
+            /** [hops] is the preference asked for. */
+            @Value
+            class Ok(
+                val hops: Hops,
+            ) : Made
+
+            /** The value was outside 0..255; [given] is what was asked for. [OsDefault] leaves the OS default. */
+            @Value
+            class OutOfRange(
+                val given: Int,
+            ) : Made
         }
 
         override fun toString(): String = "HopLimitPreference.Hops($value)"
+
+        companion object {
+            /** The preference of [value], or [Made.OutOfRange]. */
+            fun of(value: Int): Made = if (value in 0..HOP_LIMIT_MAX) Made.Ok(Hops(value)) else Made.OutOfRange(value)
+        }
     }
 }
 

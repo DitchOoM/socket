@@ -54,7 +54,7 @@ abstract class QuicDatagramTestSuite {
 
     /** Datagrams disabled — the default. */
     private val noDgramOptions =
-        QuicOptions.Default.withPeerVerification(PeerVerification.Skipped).withIdleTimeout(IdleTimeout.After(10.seconds))
+        QuicOptions.Default.withPeerVerification(PeerVerification.Skipped).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
 
     /** Datagrams enabled on both ends. */
     private val dgramOptions = noDgramOptions.withDatagrams(DatagramSupport.Enabled())

@@ -57,7 +57,7 @@ fun main(args: Array<String>) {
         QuicOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
             .withPeerVerification(PeerVerification.Skipped)
-            .withIdleTimeout(IdleTimeout.After(30.seconds))
+            .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
             // Advertise RFC 9221 DATAGRAM support so datagram-enabled clients (incl.
             // the Apple group path, issue #109) can round-trip. Stream-only clients
             // are unaffected — this only advertises the transport parameter.

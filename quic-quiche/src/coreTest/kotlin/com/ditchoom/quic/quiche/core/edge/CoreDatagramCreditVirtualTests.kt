@@ -45,6 +45,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.quic.DatagramQueueLength
 
 /**
  * The receive side of a connection's datagrams against quiche's receive queue on a virtual link: a receiver that holds
@@ -59,12 +60,12 @@ class CoreDatagramCreditVirtualTests {
         recvQueueLen: Int,
         datagrams: DatagramSupport =
             DatagramSupport.Enabled(
-                DatagramOptions.Default.withRecvQueueLen(recvQueueLen).withSendQueueLen(SEND_QUEUE),
+                DatagramOptions.Default.withRecvQueueLen((DatagramQueueLength.of(recvQueueLen) as DatagramQueueLength.Made.Ok).length).withSendQueueLen((DatagramQueueLength.of(SEND_QUEUE) as DatagramQueueLength.Made.Ok).length),
             ),
     ) = QuicOptions.Default
         .withApplicationProtocols(listOf(ApplicationProtocol("test")))
         .withPeerVerification(PeerVerification.Skipped)
-        .withIdleTimeout(IdleTimeout.After(30.seconds))
+        .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
         .withPmtuDiscovery(PmtuDiscovery.Off)
         .withDatagrams(datagrams)
 

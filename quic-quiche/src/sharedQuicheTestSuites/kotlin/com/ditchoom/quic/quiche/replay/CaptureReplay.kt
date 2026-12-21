@@ -257,7 +257,7 @@ internal suspend fun replayCapture(
 
 internal fun TransportSetup.toOptions(alpn: String): QuicOptions =
     migrationSimOptions(
-        idleTimeout = IdleTimeout.After(idleTimeout),
+        idleTimeout = (IdleTimeout.After.of(idleTimeout) as IdleTimeout.After.Made.Ok).timeout,
         migration =
             when (activeMigration) {
                 ActiveMigration.Allowed -> MigrationPolicy.Manual

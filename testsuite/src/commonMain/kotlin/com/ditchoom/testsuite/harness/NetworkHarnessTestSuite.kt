@@ -228,7 +228,7 @@ abstract class NetworkHarnessTestSuite {
                             QuicOptions.Default
                                 .withPeerVerification(
                                     PeerVerification.Skipped,
-                                ).withIdleTimeout(IdleTimeout.After(10.seconds)),
+                                ).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout),
                             within(10.seconds.scaled),
                         ) {
                             val connection = this

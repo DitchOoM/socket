@@ -65,7 +65,7 @@ class AndroidQuicMigrationTests {
         QuicOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
             .withPeerVerification(PeerVerification.Skipped)
-            .withIdleTimeout(IdleTimeout.After(10.seconds))
+            .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
 
     private var networkControl: NetworkControl? = null
 
@@ -208,7 +208,7 @@ class AndroidQuicMigrationTests {
     fun connectionSurvivesTemporaryNetworkLoss() =
         recordedBlocking(Dispatchers.IO) {
             // Keep-alive PINGs are what the block drops here; the connection must outlive them.
-            withServerConnection(testQuicOptions.withKeepAlive(KeepAlivePolicy.Every(500.milliseconds))) { connection ->
+            withServerConnection(testQuicOptions.withKeepAlive((KeepAlivePolicy.Every.of(500.milliseconds) as KeepAlivePolicy.Every.Made.Ok).policy)) { connection ->
                 withStream(connection) { stream ->
                     stream.assertEchoes("before")
                     control.blockUdp()
@@ -228,9 +228,9 @@ class AndroidQuicMigrationTests {
             // what this test holds, so it does not move.
             val options =
                 testQuicOptions
-                    .withIdleTimeout(IdleTimeout.After(3.seconds))
+                    .withIdleTimeout((IdleTimeout.After.of(3.seconds) as IdleTimeout.After.Made.Ok).timeout)
                     .withMigration(MigrationPolicy.Forbidden)
-                    .withKeepAlive(KeepAlivePolicy.Every(500.milliseconds))
+                    .withKeepAlive((KeepAlivePolicy.Every.of(500.milliseconds) as KeepAlivePolicy.Every.Made.Ok).policy)
             val ended =
                 withServerConnection(options) { connection ->
                     withStream(connection) { stream ->

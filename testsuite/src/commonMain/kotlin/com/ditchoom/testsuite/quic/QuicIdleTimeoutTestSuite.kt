@@ -71,7 +71,7 @@ abstract class QuicIdleTimeoutTestSuite {
     private fun options(idleTimeout: Duration) =
         QuicOptions.Default
             .withPeerVerification(PeerVerification.Skipped)
-            .withIdleTimeout(IdleTimeout.After(idleTimeout))
+            .withIdleTimeout((IdleTimeout.After.of(idleTimeout) as IdleTimeout.After.Made.Ok).timeout)
             .withTraceRing("idle-timeout")
 
     // ---- tests -------------------------------------------------------------------------------------

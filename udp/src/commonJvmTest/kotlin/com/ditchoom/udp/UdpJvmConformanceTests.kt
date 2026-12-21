@@ -65,7 +65,7 @@ class UdpJvmConformanceTests {
                     DatagramSendOptions.Default
                         .withEcn(
                             EcnPreference.Ect0,
-                        ).withHopLimit(HopLimitPreference.Hops(55))
+                        ).withHopLimit((HopLimitPreference.Hops.of(55) as HopLimitPreference.Hops.Made.Ok).hops)
                         .withSource(SourceAddress.From(b.localAddress)),
             )
             val d = assertIs<CopiedReceive.Received>(withTimeout(5_000) { a.receiveCopied() }).datagram

@@ -51,7 +51,7 @@ fun main(args: Array<String>) {
         QuicOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("bench")))
             .withPeerVerification(PeerVerification.Skipped)
-            .withIdleTimeout(IdleTimeout.After(10.minutes))
+            .withIdleTimeout((IdleTimeout.After.of(10.minutes) as IdleTimeout.After.Made.Ok).timeout)
             .withFlowControl(
                 FlowControl.Default
                     .withInitialMaxData((64L * 1024 * 1024).bytes)

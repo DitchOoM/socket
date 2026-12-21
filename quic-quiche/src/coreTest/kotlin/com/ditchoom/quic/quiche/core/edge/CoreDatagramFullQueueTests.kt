@@ -25,6 +25,7 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.quic.DatagramQueueLength
 
 /**
  * A datagram send over a full send queue is refused at once, typed, and never waits for the queue to drain: the
@@ -35,9 +36,9 @@ class CoreDatagramFullQueueTests {
         QuicOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
             .withPeerVerification(PeerVerification.Skipped)
-            .withIdleTimeout(IdleTimeout.After(30.seconds))
+            .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
-            .withDatagrams(DatagramSupport.Enabled(DatagramOptions.Default.withSendQueueLen(DEPTH)))
+            .withDatagrams(DatagramSupport.Enabled(DatagramOptions.Default.withSendQueueLen((DatagramQueueLength.of(DEPTH) as DatagramQueueLength.Made.Ok).length)))
 
     @Test
     fun aSendOverAFullQueueIsRefusedAtOnceAndRoomIsAwaitedNotPolled() =

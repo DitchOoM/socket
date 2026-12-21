@@ -550,7 +550,7 @@ class PublicPathAllocationTests {
         ;
 
         fun on(connection: QuicConnection) {
-            if (this == Yes) (connection as ObservableQuicLink).observe(watch, LinkNames.next("quic"), SlowStep.Over(100.milliseconds))
+            if (this == Yes) (connection as ObservableQuicLink).observe(watch, LinkNames.next("quic"), (SlowStep.Over.of(100.milliseconds) as SlowStep.Over.Made.Ok).slowStep)
         }
 
         override fun toString(): String = label

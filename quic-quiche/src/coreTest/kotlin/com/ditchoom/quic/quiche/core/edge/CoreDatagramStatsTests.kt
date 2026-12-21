@@ -36,6 +36,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.quic.DatagramQueueLength
 
 /**
  * What a connection's statistics say of the datagrams it could not carry: those its sender was refused because the send
@@ -68,7 +69,7 @@ class CoreDatagramStatsTests {
     @Test
     fun aBurstWhileTheConnectionIsBusyIsTakenUpToTheWholeSendQueue() =
         recordedBlocking {
-            val options = coreTestOptions.withDatagrams(DatagramSupport.Enabled(DatagramOptions.Default.withSendQueueLen(SEND_QUEUE)))
+            val options = coreTestOptions.withDatagrams(DatagramSupport.Enabled(DatagramOptions.Default.withSendQueueLen((DatagramQueueLength.of(SEND_QUEUE) as DatagramQueueLength.Made.Ok).length)))
             val stall = AtomicReference<Stall>(Stall.Off)
             val serverSide = CompletableDeferred<CoreConnection>()
             withCoreServer(options = options, onConnection = { serverSide.complete(it) }) { server ->
@@ -114,7 +115,7 @@ class CoreDatagramStatsTests {
         recordedBlocking {
             val options =
                 coreTestOptions.withDatagrams(
-                    DatagramSupport.Enabled(DatagramOptions.Default.withRecvQueueLen(RECV_QUEUE).withSendQueueLen(SEND_QUEUE)),
+                    DatagramSupport.Enabled(DatagramOptions.Default.withRecvQueueLen((DatagramQueueLength.of(RECV_QUEUE) as DatagramQueueLength.Made.Ok).length).withSendQueueLen((DatagramQueueLength.of(SEND_QUEUE) as DatagramQueueLength.Made.Ok).length)),
                 )
             val acks = AtomicReference<Acks>(Acks.Flowing)
             val serverSide = CompletableDeferred<CoreConnection>()

@@ -27,7 +27,7 @@ class ServerHandshakeIdleTests {
         QuicOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
             .withPeerVerification(PeerVerification.Skipped)
-            .withIdleTimeout(IdleTimeout.After(CLIENT_IDLE))
+            .withIdleTimeout((IdleTimeout.After.of(CLIENT_IDLE) as IdleTimeout.After.Made.Ok).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
             // As s2n-quic's client: no deadline of its own, and probes on RFC 9002's backoff, which outgrows the server's idle timeout.
             .withHandshakePolicy(HandshakePolicy.UntilClosed)
@@ -38,7 +38,7 @@ class ServerHandshakeIdleTests {
         VirtualPair.with(
             options,
             start = PairStart.Started,
-            serverOptions = { it.withIdleTimeout(IdleTimeout.After(SERVER_IDLE)) },
+            serverOptions = { it.withIdleTimeout((IdleTimeout.After.of(SERVER_IDLE) as IdleTimeout.After.Made.Ok).timeout) },
             // Nothing the server sends reaches the client: it never learns the server's id and keeps retransmitting.
             network = { impair(End.Client) { drop(probability = 1.0) } },
         ) { pair ->

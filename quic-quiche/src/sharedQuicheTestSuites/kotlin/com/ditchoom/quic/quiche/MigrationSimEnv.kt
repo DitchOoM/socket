@@ -48,7 +48,7 @@ internal fun simNullTerminated(
  * supplied [NetworkMonitor.AlwaysAvailable], so the harness never resolves a real platform monitor.
  */
 internal fun migrationSimOptions(
-    idleTimeout: IdleTimeout = IdleTimeout.After(120.seconds),
+    idleTimeout: IdleTimeout = (IdleTimeout.After.of(120.seconds) as IdleTimeout.After.Made.Ok).timeout,
     keepAlive: KeepAlivePolicy = KeepAlivePolicy.Off,
     migration: MigrationPolicy = MigrationPolicy.Manual,
     networkMonitor: NetworkMonitorSource = NetworkMonitorSource.Supplied(NetworkMonitor.AlwaysAvailable),

@@ -359,7 +359,7 @@ class BatchedSendLanMeasurement {
             QuicOptions.Default
                 .withApplicationProtocols(listOf(ApplicationProtocol("bench")))
                 .withPeerVerification(PeerVerification.Skipped)
-                .withIdleTimeout(IdleTimeout.After(10.minutes))
+                .withIdleTimeout((IdleTimeout.After.of(10.minutes) as IdleTimeout.After.Made.Ok).timeout)
                 .withMigration(MigrationPolicy.Forbidden)
                 .withFlowControl(
                     FlowControl.Default

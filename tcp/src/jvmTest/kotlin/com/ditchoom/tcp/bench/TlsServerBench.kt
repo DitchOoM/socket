@@ -165,7 +165,7 @@ private class TlsServerBench(
                                 tls = TlsServerConfig.of(testServerIdentity()),
                                 options = TcpOptions.Default.withNoDelay(),
                             ),
-                            Backlog.AtMost(1024),
+                            (Backlog.AtMost.of(1024) as Backlog.AtMost.Made.Ok).backlog,
                         ).orReturn { error("not bound: $it") }
                 val serving = launch(Dispatchers.Default) { bound.serve { echoUntilEnd() } }
                 port = bound.port.number

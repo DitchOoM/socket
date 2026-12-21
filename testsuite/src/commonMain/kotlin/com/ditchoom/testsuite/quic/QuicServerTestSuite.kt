@@ -119,7 +119,7 @@ abstract class QuicServerTestSuite {
     val testQuicOptions =
         QuicOptions.Default
             .withPeerVerification(PeerVerification.Skipped)
-            .withIdleTimeout(IdleTimeout.After(10.seconds))
+            .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withTraceRing("server-suite")
 
     @Test
@@ -226,7 +226,7 @@ abstract class QuicServerTestSuite {
         runQuicTest {
             wrapTestBody {
                 val serverOptions =
-                    QuicOptions.Default.withPeerVerification(PeerVerification.Skipped).withIdleTimeout(IdleTimeout.After(10.seconds))
+                    QuicOptions.Default.withPeerVerification(PeerVerification.Skipped).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
                 withListener(testTlsConfig(), serverOptions, alpn = Alpn(PROTO_A, listOf(PROTO_B))) { listener ->
                     val serving =
                         launch {
@@ -266,7 +266,7 @@ abstract class QuicServerTestSuite {
         host: String = "localhost",
     ): Pair<String, ApplicationProtocol> {
         val clientOptions =
-            QuicOptions.Default.withPeerVerification(PeerVerification.Skipped).withIdleTimeout(IdleTimeout.After(10.seconds))
+            QuicOptions.Default.withPeerVerification(PeerVerification.Skipped).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
         return withConnection(host, port, clientOptions, timeout = 10.seconds, alpn = Alpn(alpn)) { connection ->
             pingOn(connection) to connection.handshake.applicationProtocol
         }
@@ -316,7 +316,7 @@ abstract class QuicServerTestSuite {
                     }
 
                 val serverOptions =
-                    QuicOptions.Default.withPeerVerification(PeerVerification.Skipped).withIdleTimeout(IdleTimeout.After(10.seconds))
+                    QuicOptions.Default.withPeerVerification(PeerVerification.Skipped).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
                 val ownerEnd = CompletableDeferred<Unit>()
                 val listenerHeld = CompletableDeferred<Unit>()
                 // The listener's owner lives in its own task: it ends (listener, connections) before the shared port closes.
@@ -383,7 +383,7 @@ abstract class QuicServerTestSuite {
         runQuicTest {
             wrapTestBody {
                 val options =
-                    QuicOptions.Default.withPeerVerification(PeerVerification.Skipped).withIdleTimeout(IdleTimeout.After(10.seconds))
+                    QuicOptions.Default.withPeerVerification(PeerVerification.Skipped).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
                 withListener(testTlsConfig(), options, host = "127.0.0.1", alpn = Alpn("client-shared")) { listener ->
                     val serving = launch { listener.serve { handleStreams { replyTagged(this, "quic") } } }
 
@@ -823,7 +823,7 @@ abstract class QuicServerTestSuite {
                     val clientOptions =
                         QuicOptions.Default
                             .withIdleTimeout(
-                                IdleTimeout.After(10.seconds),
+                                (IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout,
                             ).withTrustedCaCertificatesPem(listOf(localhostCertPem()))
                     val echoed =
                         withConnection("localhost", port, clientOptions, timeout = 10.seconds) { connection ->
@@ -849,7 +849,7 @@ abstract class QuicServerTestSuite {
                     val clientOptions =
                         QuicOptions.Default
                             .withIdleTimeout(
-                                IdleTimeout.After(10.seconds),
+                                (IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout,
                             ).withTrustedCaCertificatesPem(listOf(unrelatedCaPem()))
                     try {
                         var blockRan = false

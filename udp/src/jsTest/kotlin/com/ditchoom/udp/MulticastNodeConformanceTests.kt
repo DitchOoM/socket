@@ -11,6 +11,7 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
+import kotlin.test.assertIs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.GlobalScope
@@ -80,7 +81,7 @@ class MulticastNodeConformanceTests {
     fun ttlAndLoopbackOptionsApplyWithoutThrowing() =
         mcTest {
             val ch = bindMc(0)
-            ch.setTimeToLive(HopLimitPreference.Hops(1))
+            ch.setTimeToLive((HopLimitPreference.Hops.of(1) as HopLimitPreference.Hops.Made.Ok).hops)
             ch.setLoopback(MulticastLoopback.Delivered)
             ch.setLoopback(MulticastLoopback.Suppressed)
         }
@@ -89,7 +90,7 @@ class MulticastNodeConformanceTests {
     fun outOfRangeTtlIsRejected() =
         mcTest {
             val ch = bindMc(0)
-            assertFailsWith<IllegalArgumentException> { ch.setTimeToLive(HopLimitPreference.Hops(999)) }
+            assertIs<HopLimitPreference.Hops.Made.OutOfRange>(HopLimitPreference.Hops.of(999))
         }
 
     @Test
@@ -120,7 +121,7 @@ class MulticastNodeConformanceTests {
                     val group = UdpSocket.resolve(Host("239.59.59.59"), Port(port))
                     receiver.joinGroup(MulticastMembership.of(group))
                     sender.setLoopback(MulticastLoopback.Delivered)
-                    sender.setTimeToLive(HopLimitPreference.Hops(1))
+                    sender.setTimeToLive((HopLimitPreference.Hops.of(1) as HopLimitPreference.Hops.Made.Ok).hops)
                     sender.send(group, payload("mc-node"))
                     withTimeoutOrNull(2_000) { receiver.receiveCopied() }
                 } catch (_: Throwable) {
@@ -153,7 +154,7 @@ class MulticastNodeConformanceTests {
                     val group = UdpSocket.resolve(Host("ff02::114"), Port(port)) // unassigned link-local group
                     receiver.joinGroup(MulticastMembership.of(group))
                     sender.setLoopback(MulticastLoopback.Delivered)
-                    sender.setTimeToLive(HopLimitPreference.Hops(1))
+                    sender.setTimeToLive((HopLimitPreference.Hops.of(1) as HopLimitPreference.Hops.Made.Ok).hops)
                     sender.send(group, payload("mc-node-v6"))
                     withTimeoutOrNull(2_000) { receiver.receiveCopied() }
                 } catch (_: Throwable) {

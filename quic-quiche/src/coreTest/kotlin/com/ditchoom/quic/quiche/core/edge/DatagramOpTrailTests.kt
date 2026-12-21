@@ -17,6 +17,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.quic.DatagramQueueLength
 
 /** A datagram send's completion in the operation trail counts the bytes queued, whether the encoder stated them or not. */
 class DatagramOpTrailTests {
@@ -50,8 +51,8 @@ class DatagramOpTrailTests {
             QuicOptions.Default
                 .withApplicationProtocols(listOf(ApplicationProtocol("test")))
                 .withPeerVerification(PeerVerification.Skipped)
-                .withIdleTimeout(IdleTimeout.After(30.seconds))
+                .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
                 .withPmtuDiscovery(PmtuDiscovery.Off)
-                .withDatagrams(DatagramSupport.Enabled(DatagramOptions.Default.withSendQueueLen(8)))
+                .withDatagrams(DatagramSupport.Enabled(DatagramOptions.Default.withSendQueueLen((DatagramQueueLength.of(8) as DatagramQueueLength.Made.Ok).length)))
     }
 }

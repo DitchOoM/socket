@@ -56,7 +56,7 @@ object ManyConnectionEcho {
                 tcpOwner
                     .bindTcp(
                         BindTo.loopback(LocalPort.Ephemeral),
-                        backlog = Backlog.AtMost(4096),
+                        backlog = (Backlog.AtMost.of(4096) as Backlog.AtMost.Made.Ok).backlog,
                     ).orReturn { error("not bound: $it") }
             }
         scope.launch {

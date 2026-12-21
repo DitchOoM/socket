@@ -22,6 +22,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.quic.DatagramQueueLength
 
 /**
  * Every datagram a send accepted, accounted for when the connection closes with quiche's own queue still full behind a
@@ -32,13 +33,13 @@ class CoreDatagramCloseAccountingTests {
         QuicOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
             .withPeerVerification(PeerVerification.Skipped)
-            .withIdleTimeout(IdleTimeout.After(30.seconds))
+            .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
             .withDatagrams(DatagramSupport.Enabled(datagrams))
 
     @Test
     fun aCloseWithQuichesQueueHeldByAFullWindowCountsEveryAcceptedDatagram() =
-        VirtualPair.with(options(DatagramOptions.Default.withSendQueueLen(DEPTH))) { pair ->
+        VirtualPair.with(options(DatagramOptions.Default.withSendQueueLen((DatagramQueueLength.of(DEPTH) as DatagramQueueLength.Made.Ok).length))) { pair ->
             pair.accept()
             val connection = pair.client.connection
             val channel = connection.coreDatagrams

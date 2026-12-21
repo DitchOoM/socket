@@ -31,14 +31,30 @@ public sealed interface Lifetime {
     }
 
     /** Retired when idle once it is [lifetime] old, or after the exchange it carries then. */
-    public class Bounded(
+    public class Bounded private constructor(
         public val lifetime: Duration,
     ) : Lifetime {
-        init {
-            if (!lifetime.isPositive()) throw PoolLimitOutOfRange(PoolSetting.Lifetime)
+        /** What [of] made: the lifetime, or the refusal of one that is not positive. */
+        public sealed interface Made {
+            /** [bounded] is the lifetime asked for. */
+            public class Ok(
+                public val bounded: Bounded,
+            ) : Made
+
+            /** The lifetime was zero or below; [given] is what was asked for. [Unbounded] keeps a connection while it works. */
+            public class NotPositive(
+                public val given: Duration,
+            ) : Made
         }
 
         override fun toString(): String = "Lifetime.Bounded($lifetime)"
+
+        public companion object {
+            /** The lifetime of [lifetime], or [Made.NotPositive]. */
+            public fun of(lifetime: Duration): Made = if (lifetime.isPositive()) Made.Ok(Bounded(lifetime)) else Made.NotPositive(lifetime)
+
+            internal fun fixed(lifetime: Duration): Bounded = Bounded(lifetime)
+        }
     }
 }
 
@@ -60,17 +76,11 @@ public class PoolLimits private constructor(
     /** How long a call waits for a connection when all are busy. */
     public val wait: Deadline,
 ) {
-    /** @throws PoolLimitOutOfRange when [count] is below 1. */
-    public fun withMaxConnections(count: Int): PoolLimits {
-        if (count < 1) throw PoolLimitOutOfRange(PoolSetting.MaxConnections)
-        return PoolLimits(count, idleFor, lifetime, wait)
-    }
+    /** These limits with [connections] connections per origin at once. */
+    public fun withMaxConnections(connections: PoolConnections): PoolLimits = PoolLimits(connections.count, idleFor, lifetime, wait)
 
-    /** @throws PoolLimitOutOfRange when [time] is negative. */
-    public fun withIdleFor(time: Duration): PoolLimits {
-        if (time.isNegative()) throw PoolLimitOutOfRange(PoolSetting.IdleFor)
-        return PoolLimits(maxConnections, time, lifetime, wait)
-    }
+    /** These limits keeping an idle connection for [time]. */
+    public fun withIdleFor(time: PoolIdle): PoolLimits = PoolLimits(maxConnections, time.duration, lifetime, wait)
 
     public fun withLifetime(lifetime: Lifetime): PoolLimits = PoolLimits(maxConnections, idleFor, lifetime, wait)
 
@@ -80,42 +90,60 @@ public class PoolLimits private constructor(
 
     public companion object {
         /** 6 connections (the browsers' figure), idle for 55 s (under common 60–75 s server timeouts), 10 min old at most, waiting until closed. */
-        public val Default: PoolLimits = PoolLimits(6, 55.seconds, Lifetime.Bounded(10.minutes), Deadline.UntilClosed)
+        public val Default: PoolLimits = PoolLimits(6, 55.seconds, Lifetime.Bounded.fixed(10.minutes), Deadline.UntilClosed)
     }
 }
 
-/** Which setting of a [PoolLimits] was refused. An open set: a later release may add one. */
+/** A count of connections per origin: one or more. [of] answers [Made.BelowOne] for a count below that, as a pool of none could carry no call. */
 @ExperimentalHttpApi
 @JvmInline
-public value class PoolSetting private constructor(
-    public val id: Int,
+public value class PoolConnections private constructor(
+    /** The count, one or more. */
+    public val count: Int,
 ) {
-    override fun toString(): String =
-        when (this) {
-            MaxConnections -> "PoolSetting.MaxConnections"
-            IdleFor -> "PoolSetting.IdleFor"
-            Lifetime -> "PoolSetting.Lifetime"
-            else -> "PoolSetting($id)"
-        }
+    /** What [of] made: the count, or the refusal of one below 1. */
+    public sealed interface Made {
+        /** [connections] is the count asked for. */
+        public class Ok(
+            public val connections: PoolConnections,
+        ) : Made
+
+        /** The count was below 1; [given] is what was asked for. */
+        public class BelowOne(
+            public val given: Int,
+        ) : Made
+    }
 
     public companion object {
-        /** [PoolLimits.withMaxConnections]. */
-        public val MaxConnections: PoolSetting = PoolSetting(0)
-
-        /** [PoolLimits.withIdleFor]. */
-        public val IdleFor: PoolSetting = PoolSetting(1)
-
-        /** [Lifetime.Bounded]. */
-        public val Lifetime: PoolSetting = PoolSetting(2)
+        /** The count of [count], or [Made.BelowOne]. */
+        public fun of(count: Int): Made = if (count >= 1) Made.Ok(PoolConnections(count)) else Made.BelowOne(count)
     }
 }
 
-/** A `with…` of [PoolLimits] or a [Lifetime] was given a value outside the range of [setting]. */
+/** How long a pool keeps an idle connection: zero or more, [Duration.INFINITE] included. [of] answers [Made.Negative] below zero. */
 @ExperimentalHttpApi
-public class PoolLimitOutOfRange(
-    public val setting: PoolSetting,
-) : IllegalArgumentException() {
-    override fun toString(): String = "PoolLimitOutOfRange($setting)"
+@JvmInline
+public value class PoolIdle private constructor(
+    /** The time, not below zero. */
+    public val duration: Duration,
+) {
+    /** What [of] made: the time, or the refusal of a negative one. */
+    public sealed interface Made {
+        /** [idle] is the time asked for. */
+        public class Ok(
+            public val idle: PoolIdle,
+        ) : Made
+
+        /** The time was below zero; [given] is what was asked for. */
+        public class Negative(
+            public val given: Duration,
+        ) : Made
+    }
+
+    public companion object {
+        /** The idle time of [duration], or [Made.Negative]. */
+        public fun of(duration: Duration): Made = if (duration.isNegative()) Made.Negative(duration) else Made.Ok(PoolIdle(duration))
+    }
 }
 
 /** Whether a client keeps the inputs of its connections, to replay them: nothing, or everything in a recorder. */

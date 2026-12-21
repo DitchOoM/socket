@@ -38,7 +38,7 @@ abstract class QuicMalformedPacketTestSuite {
     )
 
     private val options =
-        QuicOptions.Default.withPeerVerification(PeerVerification.Skipped).withIdleTimeout(IdleTimeout.After(10.seconds))
+        QuicOptions.Default.withPeerVerification(PeerVerification.Skipped).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
 
     // ---- tests -------------------------------------------------------------------------------------
 

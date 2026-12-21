@@ -44,7 +44,7 @@ abstract class QuicPassiveMigrationTestSuite {
     private val testQuicOptions =
         QuicOptions.Default
             .withPeerVerification(PeerVerification.Skipped)
-            .withIdleTimeout(IdleTimeout.After(10.seconds))
+            .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withTraceRing("passive-migration")
 
     @Test

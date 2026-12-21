@@ -24,18 +24,18 @@ import com.ditchoom.udp.FirstBytes
  */
 object Rfc9443Claims {
     /** STUN (RFC 8489), ICE connectivity checks and TURN control messages: the first two bits are zero. */
-    val Stun: ChannelClaim = ChannelClaim("STUN", FirstBytes.range(0, 3))
+    val Stun: ChannelClaim = ChannelClaim("STUN", FirstBytes.matching { it in 0..3 })
 
     /** ZRTP (RFC 6189) key agreement. */
-    val Zrtp: ChannelClaim = ChannelClaim("ZRTP", FirstBytes.range(16, 19))
+    val Zrtp: ChannelClaim = ChannelClaim("ZRTP", FirstBytes.matching { it in 16..19 })
 
     /** DTLS (RFC 9147): content types 20 to 63. */
-    val Dtls: ChannelClaim = ChannelClaim("DTLS", FirstBytes.range(20, 63))
+    val Dtls: ChannelClaim = ChannelClaim("DTLS", FirstBytes.matching { it in 20..63 })
 
     /** RTP/RTCP and SRTP/SRTCP (RFC 3550): version 2 in the top two bits. */
     val RtpRtcp: ChannelClaim = ChannelClaim("RTP/RTCP", FirstBytes.matching { (it shr 6) == 2 })
 
     /** TURN ChannelData (RFC 8656 §12): channel numbers 0x4000..0x4FFF, so first byte 64..79, only from the [relays] allocated on. */
     fun turnChannel(relays: Set<SocketAddress>): ChannelClaim =
-        ChannelClaim("TURN ChannelData", FirstBytes.range(64, 79), ClaimSources.Only(relays))
+        ChannelClaim("TURN ChannelData", FirstBytes.matching { it in 64..79 }, ClaimSources.Only(relays))
 }

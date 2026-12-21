@@ -185,7 +185,7 @@ class CoreRaceLoserFdLeakTests {
         const val WARMUP_RACES = 4
 
         /** An idle timeout far past the measurement, so a connection nobody closed holds its socket the whole window. */
-        val quiet = coreTestOptions.withIdleTimeout(IdleTimeout.After(60.seconds))
+        val quiet = coreTestOptions.withIdleTimeout((IdleTimeout.After.of(60.seconds) as IdleTimeout.After.Made.Ok).timeout)
 
         /** Enough that a one-socket-per-race leak is clear of the tolerance. */
         const val RACES = 8

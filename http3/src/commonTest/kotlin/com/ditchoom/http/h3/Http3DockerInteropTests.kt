@@ -60,7 +60,7 @@ class Http3DockerInteropTests {
         QuicOptions.Default
             .withPeerVerification(PeerVerification.Skipped)
 // the local server uses a self-signed cert; we are testing QPACK, not PKI
-            .withIdleTimeout(IdleTimeout.After(20.seconds))
+            .withIdleTimeout((IdleTimeout.After.of(20.seconds) as IdleTimeout.After.Made.Ok).timeout)
             // A server that is not there never refuses a UDP client: the handshake runs to its bound. The running one
             // answers in milliseconds, so the bound is what a missing server costs.
             .withHandshakePolicy(HandshakePolicy.Bounded(4.seconds))

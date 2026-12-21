@@ -61,7 +61,7 @@ class QuicPublicEndpointInteropTests {
             .withApplicationProtocols(listOf(ApplicationProtocol("h3")))
             .withPeerVerification(PeerVerification.Required)
             // exercise real CT-logged cert validation, the production path
-            .withIdleTimeout(IdleTimeout.After(10.seconds))
+            .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
             // An h3 client lets the server open its control and QPACK streams (RFC 9114 §6.2); www.google.com closes the
             // handshake of one that does not with PROTOCOL_VIOLATION, blaming the CRYPTO frame.
             .withIncomingStreams(IncomingStreams.Accept(bidirectional = QuicStreamLimit(0u), unidirectional = H3_UNIDIRECTIONAL))

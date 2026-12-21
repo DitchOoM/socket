@@ -217,24 +217,58 @@ class ShareLimits private constructor(
     /** The largest datagram a handle's inbox or outbox takes: a larger one received is dropped ([SharedDropCounts.oversize]); a larger one sent while the socket is busy answers Full. */
     val slotBytes: ByteCount,
 ) {
-    /** These limits with another [inboxSlots]. */
-    fun withInboxSlots(inboxSlots: Int): ShareLimits = ShareLimits(inboxSlots, outboxSlots, slotBytes)
+    /** These limits with another [inboxSlots], or the refusal [of] gives. */
+    fun withInboxSlots(inboxSlots: Int): Made = of(inboxSlots, outboxSlots, slotBytes)
 
-    /** These limits with another [outboxSlots]. */
-    fun withOutboxSlots(outboxSlots: Int): ShareLimits = ShareLimits(inboxSlots, outboxSlots, slotBytes)
+    /** These limits with another [outboxSlots], or the refusal [of] gives. */
+    fun withOutboxSlots(outboxSlots: Int): Made = of(inboxSlots, outboxSlots, slotBytes)
 
-    /** These limits with another [slotBytes]. */
-    fun withSlotBytes(slotBytes: ByteCount): ShareLimits = ShareLimits(inboxSlots, outboxSlots, slotBytes)
+    /** These limits with another [slotBytes], or the refusal [of] gives. */
+    fun withSlotBytes(slotBytes: ByteCount): Made = of(inboxSlots, outboxSlots, slotBytes)
 
-    init {
-        if (inboxSlots < 1) throw ClaimValueOutOfRange("inbox slots", inboxSlots.toLong())
-        if (outboxSlots < 1) throw ClaimValueOutOfRange("outbox slots", outboxSlots.toLong())
-        if (slotBytes.inWholeBytes !in 1..Int.MAX_VALUE.toLong()) throw ClaimValueOutOfRange("slot bytes", slotBytes.inWholeBytes)
+    /** What [of] made: the limits, or the refusal of the first size that holds nothing. */
+    sealed interface Made {
+        /** [limits] are the limits asked for. */
+        @Value
+        class Ok(
+            val limits: ShareLimits,
+        ) : Made
+
+        /** The inbox had no slot; [given] is the count asked for. */
+        @Value
+        class NoInboxSlots(
+            val given: Int,
+        ) : Made
+
+        /** The outbox had no slot; [given] is the count asked for. */
+        @Value
+        class NoOutboxSlots(
+            val given: Int,
+        ) : Made
+
+        /** A slot of [given] bytes holds nothing, or more than an `Int` counts. */
+        @Value
+        class SlotBytesOutOfRange(
+            val given: ByteCount,
+        ) : Made
     }
 
     companion object {
         /** 64 inbox slots and 16 outbox slots of 4 KiB per handle: 320 KiB a handle. */
         val Default: ShareLimits = ShareLimits(inboxSlots = 64, outboxSlots = 16, slotBytes = 4096.bytes)
+
+        /** The limits of the three sizes, or the refusal of the first that holds nothing. */
+        fun of(
+            inboxSlots: Int,
+            outboxSlots: Int,
+            slotBytes: ByteCount,
+        ): Made =
+            when {
+                inboxSlots < 1 -> Made.NoInboxSlots(inboxSlots)
+                outboxSlots < 1 -> Made.NoOutboxSlots(outboxSlots)
+                slotBytes.inWholeBytes !in 1..Int.MAX_VALUE.toLong() -> Made.SlotBytesOutOfRange(slotBytes)
+                else -> Made.Ok(ShareLimits(inboxSlots, outboxSlots, slotBytes))
+            }
     }
 }
 
@@ -276,15 +310,4 @@ class ClaimIsEmpty internal constructor(
     val name: String,
 ) : ShareRejected {
     override fun toString(): String = "Failure/Rejected/ClaimIsEmpty(name=$name)"
-}
-
-/**
- * A value built outside what the type holds: a first byte beyond 0 to 255 ([FirstBytes.range]), or a [ShareLimits] with no slot or a
- * slot of no bytes. Thrown where the value is made, never while routing; [what] names the value and [value] is what was given.
- */
-class ClaimValueOutOfRange internal constructor(
-    val what: String,
-    val value: Long,
-) : IllegalArgumentException() {
-    override val message: String get() = "$what is out of range: $value"
 }

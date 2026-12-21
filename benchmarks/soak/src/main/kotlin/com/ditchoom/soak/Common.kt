@@ -303,7 +303,7 @@ class Memory(
     fun config(base: TransportConfig = TransportConfig.Default): TransportConfig =
         base
             .withBufferFactory(factory)
-            .withSlowStep(SlowStep.Over(50.milliseconds))
+            .withSlowStep((SlowStep.Over.of(50.milliseconds) as SlowStep.Over.Made.Ok).slowStep)
             .observe(AllLayers.Info, tap)
 
     /** The TCP options of every socket of the run: the send buffer of `-Dsoak.tcpSendKiB`, if set. */

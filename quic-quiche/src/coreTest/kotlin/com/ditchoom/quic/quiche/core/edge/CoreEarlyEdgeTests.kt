@@ -86,7 +86,7 @@ class CoreEarlyEdgeTests {
         QuicOptions.Default
             .withApplicationProtocols(listOf(PROTOCOL))
             .withPeerVerification(PeerVerification.Skipped)
-            .withIdleTimeout(IdleTimeout.After(10.seconds))
+            .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withMigration(MigrationPolicy.Manual)
             .withDatagrams(DatagramSupport.Enabled())
 
@@ -231,7 +231,7 @@ class CoreEarlyEdgeTests {
     fun anEarlyStreamOfAHandshakeThatNeverCompletedTakesNoReceiver() =
         recordedBlocking {
             withTimeout(60.seconds) {
-                withHeldServer(serverOptions.withIdleTimeout(IdleTimeout.After(SHORT_IDLE))) { server, hold ->
+                withHeldServer(serverOptions.withIdleTimeout((IdleTimeout.After.of(SHORT_IDLE) as IdleTimeout.After.Made.Ok).timeout)) { server, hold ->
                     // Each stream with the end of its own connection.
                     val streams = Channel<Pair<QuicIncomingStream, CompletableDeferred<Unit>>>(Channel.UNLIMITED)
                     val serving =

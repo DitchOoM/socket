@@ -75,12 +75,12 @@ class CoreDatagramSizeTests {
     fun aProbedEndpointsFirstWindowIsTwelveDatagramsUnlessTheOptionsNameOne() {
         val plain = QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("test")))
         assertEquals<InitialCongestionWindow>(
-            InitialCongestionWindow.Packets(12L),
+            (InitialCongestionWindow.Packets.of(12L) as InitialCongestionWindow.Packets.Made.Ok).window,
             plain.sizedBy(DatagramSize.Probed).initialCongestionWindow,
         )
         assertEquals<InitialCongestionWindow>(
-            InitialCongestionWindow.Packets(40L),
-            plain.withInitialCongestionWindow(InitialCongestionWindow.Packets(40L)).sizedBy(DatagramSize.Probed).initialCongestionWindow,
+            (InitialCongestionWindow.Packets.of(40L) as InitialCongestionWindow.Packets.Made.Ok).window,
+            plain.withInitialCongestionWindow((InitialCongestionWindow.Packets.of(40L) as InitialCongestionWindow.Packets.Made.Ok).window).sizedBy(DatagramSize.Probed).initialCongestionWindow,
         )
     }
 
@@ -98,7 +98,7 @@ class CoreDatagramSizeTests {
                     echoesOverTheSmallLink(
                         DatagramSize.Configured,
                         NEGATIVE,
-                        coreTestOptions.withIdleTimeout(IdleTimeout.After(NEGATIVE_SERVER_IDLE)),
+                        coreTestOptions.withIdleTimeout((IdleTimeout.After.of(NEGATIVE_SERVER_IDLE) as IdleTimeout.After.Made.Ok).timeout),
                     ),
                     "the 1350-byte datagrams never cross it",
                 )

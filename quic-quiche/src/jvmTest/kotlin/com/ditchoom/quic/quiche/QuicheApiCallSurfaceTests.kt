@@ -34,7 +34,7 @@ class QuicheApiCallSurfaceTests {
     private val factory = leakedMemory()
 
     // Not the 120 s default: the assertion cannot pass against a zeroed struct.
-    private val options = migrationSimOptions(idleTimeout = IdleTimeout.After(77.seconds))
+    private val options = migrationSimOptions(idleTimeout = (IdleTimeout.After.of(77.seconds) as IdleTimeout.After.Made.Ok).timeout)
 
     private fun readNative(call: (address: Long, capacity: Int) -> Int): ByteArray {
         val buf = factory.allocate(CAPACITY.bytes)

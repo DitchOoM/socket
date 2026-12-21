@@ -200,7 +200,7 @@ class RetainedMemoryTest {
         val config = TransportConfig.Default.leaked()
         val serverTls: ServerTls = if (tls) TlsServerConfig.of(testServerIdentity()) else ServerTls.Plaintext
         val server =
-            TcpListener.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), config, Backlog.AtMost(4096), serverTls).orReturn {
+            TcpListener.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), config, (Backlog.AtMost.of(4096) as Backlog.AtMost.Made.Ok).backlog, serverTls).orReturn {
                 fail("not bound: $it")
             }
         val serving =

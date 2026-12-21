@@ -149,7 +149,7 @@ class PoolObservedTests {
     @Test
     fun aConnectionPastItsLifetimeWhileIdleIsRetiredWhenItIsDueToBeLentWithThatWhy() =
         runTest {
-            val o = origin(PoolLimits.Default.withLifetime(Lifetime.Bounded(kotlin.time.Duration.parse("1s"))))
+            val o = origin(PoolLimits.Default.withLifetime((Lifetime.Bounded.of(kotlin.time.Duration.parse("1s")) as Lifetime.Bounded.Made.Ok).bounded))
             // Older than its lifetime, but not idle long enough for the reaper: the lend finds it too old.
             idleThenAnotherCall(o, 2_000_000_000L)
             assertEquals(listOf(H1RetiredWhy.TooOldToLend), told().filterIsInstance<H1Retired>().map { it.why })
@@ -158,7 +158,7 @@ class PoolObservedTests {
     @Test
     fun aConnectionAlreadyPastItsLifetimeWhenItsExchangeEndsIsRetiredWithNoRoomToKeep() =
         runTest {
-            val o = origin(PoolLimits.Default.withLifetime(Lifetime.Bounded(kotlin.time.Duration.parse("1s"))))
+            val o = origin(PoolLimits.Default.withLifetime((Lifetime.Bounded.of(kotlin.time.Duration.parse("1s")) as Lifetime.Bounded.Made.Ok).bounded))
             val first = async { o.get("/a") }
             runCurrent()
             val link = o.open()

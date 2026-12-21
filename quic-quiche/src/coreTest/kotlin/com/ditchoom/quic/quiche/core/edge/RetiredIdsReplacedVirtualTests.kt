@@ -115,7 +115,7 @@ class RetiredIdsReplacedVirtualTests {
             QuicOptions.Default
                 .withApplicationProtocols(listOf(ApplicationProtocol("test")))
                 .withPeerVerification(PeerVerification.Skipped)
-                .withIdleTimeout(IdleTimeout.After(60.seconds))
+                .withIdleTimeout((IdleTimeout.After.of(60.seconds) as IdleTimeout.After.Made.Ok).timeout)
                 .withPmtuDiscovery(PmtuDiscovery.Off)
                 .withStandbyLink(StandbyLink.OnDemand)
     }

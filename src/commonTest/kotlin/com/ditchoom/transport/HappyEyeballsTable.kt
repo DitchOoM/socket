@@ -343,14 +343,14 @@ internal class HappyEyeballsTable : ConformanceTable<Raced>("happy-eyeballs-8305
             row(
                 "5",
                 "a Connection Attempt Delay below 10 ms is refused",
-                Scenario(Answer.Records(listOf(v6(1), v4(1))), allSilent, pacing = { ConnectPacing.Staggered(9.milliseconds) }),
+                Scenario(Answer.Records(listOf(v6(1), v4(1))), allSilent, pacing = { (ConnectPacing.Staggered.of(9.milliseconds) as ConnectPacing.Staggered.Made.Ok).pacing }),
                 1.seconds,
                 raced(emptyList(), ended = RaceEnd.PacingRefused),
             ),
             row(
                 "5",
                 "a Connection Attempt Delay above 2 s is refused",
-                Scenario(Answer.Records(listOf(v6(1), v4(1))), allSilent, pacing = { ConnectPacing.Staggered(2001.milliseconds) }),
+                Scenario(Answer.Records(listOf(v6(1), v4(1))), allSilent, pacing = { (ConnectPacing.Staggered.of(2001.milliseconds) as ConnectPacing.Staggered.Made.Ok).pacing }),
                 1.seconds,
                 raced(emptyList(), ended = RaceEnd.PacingRefused),
             ),
@@ -360,7 +360,7 @@ internal class HappyEyeballsTable : ConformanceTable<Raced>("happy-eyeballs-8305
                 Scenario(
                     Answer.Records(listOf(v6(1), v4(1))),
                     allSilent,
-                    pacing = { ConnectPacing.Staggered(ConnectPacing.Staggered.MIN) },
+                    pacing = { (ConnectPacing.Staggered.of(ConnectPacing.Staggered.MIN) as ConnectPacing.Staggered.Made.Ok).pacing },
                 ),
                 1.seconds,
                 raced(starts(v6(1) to 0L, v4(1) to 10L)),
@@ -371,7 +371,7 @@ internal class HappyEyeballsTable : ConformanceTable<Raced>("happy-eyeballs-8305
                 Scenario(
                     Answer.Records(listOf(v6(1), v4(1))),
                     allSilent,
-                    pacing = { ConnectPacing.Staggered(ConnectPacing.Staggered.MAX) },
+                    pacing = { (ConnectPacing.Staggered.of(ConnectPacing.Staggered.MAX) as ConnectPacing.Staggered.Made.Ok).pacing },
                 ),
                 3.seconds,
                 raced(starts(v6(1) to 0L, v4(1) to 2000L)),
@@ -379,7 +379,7 @@ internal class HappyEyeballsTable : ConformanceTable<Raced>("happy-eyeballs-8305
             row(
                 "5",
                 "a Connection Attempt Delay inside 10 ms to 2 s is used as given",
-                Scenario(Answer.Records(listOf(v6(1), v4(1))), allSilent, pacing = { ConnectPacing.Staggered(75.milliseconds) }),
+                Scenario(Answer.Records(listOf(v6(1), v4(1))), allSilent, pacing = { (ConnectPacing.Staggered.of(75.milliseconds) as ConnectPacing.Staggered.Made.Ok).pacing }),
                 1.seconds,
                 raced(starts(v6(1) to 0L, v4(1) to 75L)),
             ),

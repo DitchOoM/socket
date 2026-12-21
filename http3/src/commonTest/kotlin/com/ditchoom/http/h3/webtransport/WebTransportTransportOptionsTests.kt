@@ -9,6 +9,7 @@ import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStreamLimit
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import com.ditchoom.quic.DatagramQueueLength
 
 /** What WebTransport changes in the QUIC options HTTP/3 derives: datagrams on, and the client's bidirectional accept limit. */
 class WebTransportTransportOptionsTests {
@@ -38,7 +39,7 @@ class WebTransportTransportOptionsTests {
 
     @Test
     fun aCallersOwnDatagramBoundsAndStreamLimitsAreKept() {
-        val bounds = DatagramSupport.Enabled(DatagramOptions.Default.withRecvQueueLen(7))
+        val bounds = DatagramSupport.Enabled(DatagramOptions.Default.withRecvQueueLen((DatagramQueueLength.of(7) as DatagramQueueLength.Made.Ok).length))
         val limits = IncomingStreams.Accept(bidirectional = QuicStreamLimit(3u), unidirectional = QuicStreamLimit(5u))
         val own = base.withDatagrams(bounds).withIncomingStreams(limits)
         assertEquals(bounds, own.forHttp3Client(WebTransportTransport.On).datagrams)

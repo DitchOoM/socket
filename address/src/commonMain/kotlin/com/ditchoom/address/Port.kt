@@ -92,11 +92,22 @@ public sealed interface Backlog {
 
     /** At most [connections] queued; at least 1. */
     @Value
-    public class AtMost(
+    public class AtMost private constructor(
         public val connections: Int,
     ) : Backlog {
-        init {
-            if (connections < 1) throw BacklogOutOfRange(connections)
+        /** What [of] made: the backlog, or the refusal of a count below one. */
+        public sealed interface Made {
+            /** [backlog] is the backlog asked for. */
+            @Value
+            public class Ok(
+                public val backlog: AtMost,
+            ) : Made
+
+            /** The count was below 1; [given] is what was asked for. [OsDefault] is the system's own backlog. */
+            @Value
+            public class BelowOne(
+                public val given: Int,
+            ) : Made
         }
 
         override fun equals(other: Any?): Boolean = other is AtMost && other.connections == connections
@@ -104,6 +115,11 @@ public sealed interface Backlog {
         override fun hashCode(): Int = connections
 
         override fun toString(): String = "AtMost($connections)"
+
+        public companion object {
+            /** The backlog of [connections], or [Made.BelowOne]. */
+            public fun of(connections: Int): Made = if (connections >= 1) Made.Ok(AtMost(connections)) else Made.BelowOne(connections)
+        }
     }
 }
 

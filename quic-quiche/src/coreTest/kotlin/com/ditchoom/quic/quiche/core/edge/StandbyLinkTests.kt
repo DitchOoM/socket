@@ -191,7 +191,7 @@ class StandbyLinkTests {
     @Test
     fun aReturnWithNoSpareIdLeavesAnIdleConnectionUp() {
         val spares = SpareIds()
-        standbyRun(options = STANDBY_OPTIONS.withIdleTimeout(IdleTimeout.After(10.minutes)), clientApi = { spares.over(it) }) { run ->
+        standbyRun(options = STANDBY_OPTIONS.withIdleTimeout((IdleTimeout.After.of(10.minutes) as IdleTimeout.After.Made.Ok).timeout), clientApi = { spares.over(it) }) { run ->
             run.onStandby()
             run.stopEcho()
             spares.none = true

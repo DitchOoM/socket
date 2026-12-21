@@ -213,7 +213,7 @@ class QuicObserverEventsTests {
                     .observe(
                         AllLayers.Info,
                         seen.observer,
-                    ).withSlowStep(SlowStep.Over(20.milliseconds))
+                    ).withSlowStep((SlowStep.Over.of(20.milliseconds) as SlowStep.Over.Made.Ok).slowStep)
             bindQuic(Quiche, BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral), ALPN, platformTlsConfig(), options, config = config) {
                 val serving =
                     launch {
@@ -242,6 +242,6 @@ class QuicObserverEventsTests {
         const val LOOPBACK = "127.0.0.1"
         val ALPN = Alpn("test")
         val WAIT = 10.seconds
-        val options = QuicOptions.Default.withPeerVerification(PeerVerification.Skipped).withIdleTimeout(IdleTimeout.After(10.seconds))
+        val options = QuicOptions.Default.withPeerVerification(PeerVerification.Skipped).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
     }
 }

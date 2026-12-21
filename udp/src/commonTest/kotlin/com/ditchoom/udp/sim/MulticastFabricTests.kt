@@ -25,6 +25,7 @@ import com.ditchoom.udp.MulticastInterface
 import com.ditchoom.udp.MulticastLoopback
 import com.ditchoom.udp.MulticastMembership
 import com.ditchoom.udp.Support
+import kotlin.test.assertIs
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -386,9 +387,9 @@ class MulticastFabricTests {
             val fabric = MulticastFabric(BufferFactory.Default, scope = this)
             val e = fabric.open(addr(1))
             assertTrue((e.capabilities[DatagramCapability.Multicast] == Support.Present))
-            e.setTimeToLive(HopLimitPreference.Hops(4))
+            e.setTimeToLive((HopLimitPreference.Hops.of(4) as HopLimitPreference.Hops.Made.Ok).hops)
             e.setOutboundInterface(MulticastInterface.ByName("lo"))
-            assertFailsWith<IllegalArgumentException> { e.setTimeToLive(HopLimitPreference.Hops(999)) }
+            assertIs<HopLimitPreference.Hops.Made.OutOfRange>(HopLimitPreference.Hops.of(999))
             fabric.close()
         }
 

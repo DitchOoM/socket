@@ -341,7 +341,7 @@ internal suspend fun openPair(
     val clientBuffers = OpenLiveFactory()
     val serverCore = CompletableDeferred<CoreConnection>()
     val limits = IncomingStreams.Accept(QuicStreamLimit(ending.limit), QuicStreamLimit(ending.limit))
-    val options = ending.options(coreTestOptions.withIncomingStreams(limits).withIdleTimeout(IdleTimeout.After(60.seconds)))
+    val options = ending.options(coreTestOptions.withIncomingStreams(limits).withIdleTimeout((IdleTimeout.After.of(60.seconds) as IdleTimeout.After.Made.Ok).timeout))
     val runs = CompletableDeferred<OpenRun>()
     val loops =
         com.ditchoom.quic.quiche.core.loop

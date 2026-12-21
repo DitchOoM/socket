@@ -37,7 +37,7 @@ class CoreRetryDatagramsTests {
     private fun options(on: Boolean): QuicOptions =
         coreTestOptions
             .withDatagrams(if (on) DatagramSupport.Enabled(DatagramOptions.Default) else DatagramSupport.Disabled)
-            .withIdleTimeout(IdleTimeout.After(30.seconds))
+            .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
 
     private fun retried(
         serverDatagrams: Boolean,

@@ -81,7 +81,7 @@ class CoreEarlyDataServerTests {
         QuicOptions.Default
             .withApplicationProtocols(listOf(PROTOCOL))
             .withPeerVerification(PeerVerification.Skipped)
-            .withIdleTimeout(IdleTimeout.After(10.seconds))
+            .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withMigration(MigrationPolicy.Manual)
 
     private val serverOptions = clientOptions.withEarlyData(ServerEarlyData.Accepted)
@@ -243,7 +243,7 @@ class CoreEarlyDataServerTests {
     fun aHandshakeThatFailsAfterTheHandlerStartedClosesItTypedAndTheServerServesTheNext() =
         recordedBlocking {
             withTimeout(60.seconds) {
-                withHeldServer(serverOptions.withIdleTimeout(IdleTimeout.After(SHORT_IDLE))) { server, hold ->
+                withHeldServer(serverOptions.withIdleTimeout((IdleTimeout.After.of(SHORT_IDLE) as IdleTimeout.After.Made.Ok).timeout)) { server, hold ->
                     val outcomes = Channel<HandlerOutcome>(Channel.UNLIMITED)
                     val serving =
                         serve(server) {

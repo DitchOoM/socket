@@ -107,7 +107,7 @@ class StandbyChangeTests {
             val standby = ScriptedStandby().apply { attach() }
             val start = if (end == Ending.HandshakeFails) PairStart.Started else PairStart.Established
             VirtualPair.with(
-                STANDBY_OPTIONS.withIdleTimeout(IdleTimeout.After(5.seconds)),
+                STANDBY_OPTIONS.withIdleTimeout((IdleTimeout.After.of(5.seconds) as IdleTimeout.After.Made.Ok).timeout),
                 standby = standby.source,
                 start = start,
             ) { pair ->

@@ -246,7 +246,7 @@ class DatagramChannelConformanceTests {
                 DatagramSendOptions.Default
                     .withEcn(
                         EcnPreference.Ect0,
-                    ).withHopLimit(HopLimitPreference.Hops(55))
+                    ).withHopLimit((HopLimitPreference.Hops.of(55) as HopLimitPreference.Hops.Made.Ok).hops)
                     .withSource(SourceAddress.From(addrB))
             b.send(addrA, payload("cp"), options = opts)
             val d = assertIs<CopiedReceive.Received>(a.receiveCopied()).datagram
@@ -279,7 +279,7 @@ class DatagramChannelConformanceTests {
                     DatagramSendOptions.Default
                         .withEcn(
                             EcnPreference.Ect0,
-                        ).withHopLimit(HopLimitPreference.Hops(55))
+                        ).withHopLimit((HopLimitPreference.Hops.of(55) as HopLimitPreference.Hops.Made.Ok).hops)
                         .withSource(SourceAddress.From(addrB)),
             )
             val d = assertIs<CopiedReceive.Received>(a.receiveCopied()).datagram

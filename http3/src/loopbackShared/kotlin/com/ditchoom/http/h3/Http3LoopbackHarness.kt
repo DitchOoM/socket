@@ -87,7 +87,7 @@ abstract class Http3LoopbackHarness {
         QuicOptions.Default
             .withPeerVerification(PeerVerification.Skipped)
             .withIdleTimeout(
-                IdleTimeout.After(10.seconds.scaled),
+                (IdleTimeout.After.of(10.seconds.scaled) as IdleTimeout.After.Made.Ok).timeout,
             ).withTrace(Tracing.Captured(QuicTraceCapture.sharing(diagnostics.serverSink)))
             .forHttp3Server()
 
@@ -95,7 +95,7 @@ abstract class Http3LoopbackHarness {
         QuicOptions.Default
             .withPeerVerification(PeerVerification.Skipped)
             .withIdleTimeout(
-                IdleTimeout.After(10.seconds.scaled),
+                (IdleTimeout.After.of(10.seconds.scaled) as IdleTimeout.After.Made.Ok).timeout,
             ).withTrace(Tracing.Captured(QuicTraceCapture.sharing(diagnostics.clientSink)))
             .forHttp3Client()
 

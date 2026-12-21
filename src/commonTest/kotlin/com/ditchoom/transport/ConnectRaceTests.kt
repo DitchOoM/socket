@@ -3,6 +3,8 @@ package com.ditchoom.transport
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
 import com.ditchoom.outcome.FailureFacts
+import kotlin.test.assertIs
+import kotlin.time.Duration.Companion.nanoseconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
@@ -117,7 +119,7 @@ class ConnectRaceTests {
 
     private suspend fun TestScope.race(
         vararg addresses: Address,
-        pacing: ConnectPacing = ConnectPacing.Staggered(250.milliseconds),
+        pacing: ConnectPacing = (ConnectPacing.Staggered.of(250.milliseconds) as ConnectPacing.Staggered.Made.Ok).pacing,
         script: Script = Script(this),
     ): Pair<Connection, Script> =
         connectRace(addresses.toList(), { DIALED }, pacing, AttemptVerdict::of, script::close, script::attempt) to script
@@ -150,7 +152,7 @@ class ConnectRaceTests {
                 TransportException(
                     TransportFailure.Connect.NetworkUnreachable(DIALED, PlatformDetail.Text("Network is unreachable (errno=101)")),
                 )
-            for (pacing in listOf(ConnectPacing.Staggered(250.milliseconds), ConnectPacing.Sequential, ConnectPacing.Simultaneous)) {
+            for (pacing in listOf((ConnectPacing.Staggered.of(250.milliseconds) as ConnectPacing.Staggered.Made.Ok).pacing, ConnectPacing.Sequential, ConnectPacing.Simultaneous)) {
                 val started = ArrayList<Int>()
                 val won =
                     connectRace(listOf(0, 1), { DIALED }, pacing, AttemptVerdict::of, close = { _: Int -> }) { candidate ->
@@ -197,7 +199,7 @@ class ConnectRaceTests {
                     connectRace(
                         listOf(Address.ConnectsRegardless(100.milliseconds)),
                         { DIALED },
-                        ConnectPacing.Staggered(250.milliseconds),
+                        (ConnectPacing.Staggered.of(250.milliseconds) as ConnectPacing.Staggered.Made.Ok).pacing,
                         AttemptVerdict::of,
                         script::close,
                         script::attempt,
@@ -342,8 +344,19 @@ class ConnectRaceTests {
 
     @Test
     fun anAttemptDelayIsWithinTheRfcBounds() {
-        assertFailsWith<IllegalArgumentException> { ConnectPacing.Staggered(Duration.ZERO) }
-        assertFailsWith<IllegalArgumentException> { ConnectPacing.Staggered(ConnectPacing.Staggered.MAX + 1.milliseconds) }
+        assertEquals(Duration.ZERO, assertIs<ConnectPacing.Staggered.Made.TooShort>(ConnectPacing.Staggered.of(Duration.ZERO)).given)
+        val belowMin = ConnectPacing.Staggered.MIN - 1.nanoseconds
+        assertEquals(belowMin, assertIs<ConnectPacing.Staggered.Made.TooShort>(ConnectPacing.Staggered.of(belowMin)).given)
+        val aboveMax = ConnectPacing.Staggered.MAX + 1.nanoseconds
+        assertEquals(aboveMax, assertIs<ConnectPacing.Staggered.Made.TooLong>(ConnectPacing.Staggered.of(aboveMax)).given)
+        assertEquals(
+            ConnectPacing.Staggered.MIN,
+            assertIs<ConnectPacing.Staggered.Made.Ok>(ConnectPacing.Staggered.of(ConnectPacing.Staggered.MIN)).pacing.attemptDelay,
+        )
+        assertEquals(
+            ConnectPacing.Staggered.MAX,
+            assertIs<ConnectPacing.Staggered.Made.Ok>(ConnectPacing.Staggered.of(ConnectPacing.Staggered.MAX)).pacing.attemptDelay,
+        )
         assertSame(ConnectPacing.Staggered.RECOMMENDED, ConnectPacing.Staggered.RECOMMENDED)
     }
 }

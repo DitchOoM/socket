@@ -34,7 +34,7 @@ internal fun QuicOptions.sizedBy(size: DatagramSize): QuicOptions =
             withPmtuDiscovery(PmtuDiscovery.Probing)
                 .withInitialCongestionWindow(
                     when (val window = initialCongestionWindow) {
-                        is InitialCongestionWindow.EngineDefault -> InitialCongestionWindow.Packets(PROBED_FIRST_WINDOW_DATAGRAMS)
+                        is InitialCongestionWindow.EngineDefault -> InitialCongestionWindow.Packets.fixed(PROBED_FIRST_WINDOW_DATAGRAMS)
                         is InitialCongestionWindow.Packets -> window
                     },
                 )

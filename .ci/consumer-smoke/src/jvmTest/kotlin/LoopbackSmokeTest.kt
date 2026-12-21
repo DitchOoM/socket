@@ -42,9 +42,9 @@ import kotlin.time.Duration.Companion.seconds
 @OptIn(com.ditchoom.http.ExperimentalHttpApi::class)
 class LoopbackSmokeTest {
     private val serverOpts =
-        QuicOptions.Default.withPeerVerification(PeerVerification.Skipped).withIdleTimeout(IdleTimeout.After(10.seconds))
+        QuicOptions.Default.withPeerVerification(PeerVerification.Skipped).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
     private val clientOpts =
-        QuicOptions.Default.withPeerVerification(PeerVerification.Skipped).withIdleTimeout(IdleTimeout.After(10.seconds))
+        QuicOptions.Default.withPeerVerification(PeerVerification.Skipped).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
     private val connOpts = TransportConfig.Default.withBufferFactory(BufferFactory.deterministic())
     private val tls = QuicTlsConfig.of("testcerts/cert.crt", "testcerts/cert.key")
 

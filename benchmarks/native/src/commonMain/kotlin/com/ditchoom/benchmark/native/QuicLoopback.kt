@@ -126,7 +126,7 @@ internal class QuicLoopback(
         val OPTIONS =
             QuicOptions.Default
                 .withPeerVerification(PeerVerification.Skipped)
-                .withIdleTimeout(IdleTimeout.After(10.minutes))
+                .withIdleTimeout((IdleTimeout.After.of(10.minutes) as IdleTimeout.After.Made.Ok).timeout)
                 .withMigration(MigrationPolicy.Forbidden)
                 .withUdpBatching(udpBatchingOverride)
                 .withFlowControl(

@@ -41,18 +41,35 @@ sealed interface ConnectPacing {
      * attempt is cancelled. One that completes after losing is closed, never leaked.
      *
      * The delay is within RFC 8305 section 5's bounds, [MIN] (10 ms) to [MAX] (2 s): below the lower bound the stagger
-     * becomes a flood, above the upper one the fallback never comes in time. A value outside them is refused here, not
+     * becomes a flood, above the upper one the fallback never comes in time. A value outside them is refused by [of], not
      * adjusted. [Simultaneous] is the one pacing outside the RFC.
      */
     @Value
-    class Staggered(
+    class Staggered private constructor(
         val attemptDelay: Duration,
     ) : ConnectPacing {
-        init {
-            require(attemptDelay in MIN..MAX) {
-                "an attempt delay is within RFC 8305 section 5's $MIN to $MAX, was $attemptDelay; " +
-                    "Sequential waits for a failure instead, Simultaneous starts every attempt at once"
-            }
+        /** What [of] made: the pacing, or the refusal of a delay outside RFC 8305 section 5's bounds. */
+        sealed interface Made {
+            /** [pacing] is the pacing asked for. */
+            @Value
+            class Ok(
+                val pacing: Staggered,
+            ) : Made
+
+            /**
+             * The delay was below [MIN]; [given] is what was asked for. Below it the stagger becomes a flood; [Simultaneous]
+             * starts every attempt at once.
+             */
+            @Value
+            class TooShort(
+                val given: Duration,
+            ) : Made
+
+            /** The delay was above [MAX]; [given] is what was asked for. Above it the fallback never comes in time; [Sequential] waits for a failure instead. */
+            @Value
+            class TooLong(
+                val given: Duration,
+            ) : Made
         }
 
         companion object {
@@ -64,6 +81,14 @@ sealed interface ConnectPacing {
 
             /** The RFC's recommended Connection Attempt Delay. */
             val RECOMMENDED: Staggered = Staggered(250.milliseconds)
+
+            /** The pacing of [attemptDelay], or [Made.TooShort] or [Made.TooLong]. */
+            fun of(attemptDelay: Duration): Made =
+                when {
+                    attemptDelay < MIN -> Made.TooShort(attemptDelay)
+                    attemptDelay > MAX -> Made.TooLong(attemptDelay)
+                    else -> Made.Ok(Staggered(attemptDelay))
+                }
         }
     }
 }

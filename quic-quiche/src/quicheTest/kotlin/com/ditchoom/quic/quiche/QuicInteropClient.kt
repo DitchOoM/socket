@@ -163,7 +163,7 @@ internal fun interopBaseOptions(streams: InteropStreamLimit = InteropStreamLimit
     QuicOptions.Default
         .withApplicationProtocols(listOf(HQ))
         .withPeerVerification(PeerVerification.Skipped)
-        .withIdleTimeout(IdleTimeout.After(30.seconds))
+        .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
         // The runner's loss and corruption tests stretch a handshake over many PTOs: only the idle timeout ends one on the
         // server, as the runner's own endpoints do; the client bounds its own ([interopClientOptions]).
         .withHandshakePolicy(HandshakePolicy.UntilClosed)

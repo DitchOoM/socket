@@ -157,7 +157,7 @@ class CorePinnedRadioLifeTests {
                 val radios = FakeRadios()
                 var silent: Silent? = null
                 val client =
-                    pinnedConnect(server.port, pinnedWifi.withIdleTimeout(IdleTimeout.After(1.seconds)), radios.source, jdkLoops) { io ->
+                    pinnedConnect(server.port, pinnedWifi.withIdleTimeout((IdleTimeout.After.of(1.seconds) as IdleTimeout.After.Made.Ok).timeout), radios.source, jdkLoops) { io ->
                         Silent(io).also { silent = it }
                     }
                 silent?.dead = true

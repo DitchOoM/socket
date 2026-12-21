@@ -52,7 +52,7 @@ class QuicIdleTimeoutVirtualTests {
     ) = QuicOptions.Default
         .withApplicationProtocols(listOf(ApplicationProtocol("test")))
         .withPeerVerification(PeerVerification.Skipped)
-        .withIdleTimeout(IdleTimeout.After(idle))
+        .withIdleTimeout((IdleTimeout.After.of(idle) as IdleTimeout.After.Made.Ok).timeout)
         .withPmtuDiscovery(PmtuDiscovery.Off)
         .withIncomingStreams(IncomingStreams.Accept())
         .configure()
@@ -123,7 +123,7 @@ class QuicIdleTimeoutVirtualTests {
         wait: Duration,
         sent: List<Long>,
     ) = VirtualPair.with(
-        options(idle) { withStreamReadPolicy(Deadline.UntilClosed).withKeepAlive(KeepAlivePolicy.Every(interval)) },
+        options(idle) { withStreamReadPolicy(Deadline.UntilClosed).withKeepAlive((KeepAlivePolicy.Every.of(interval) as KeepAlivePolicy.Every.Made.Ok).policy) },
     ) { pair ->
         val server = pair.accept().public()
         val client = pair.client.connection.public()
@@ -151,7 +151,7 @@ class QuicIdleTimeoutVirtualTests {
 
     @Test
     fun aSilentPeersStreamStarvesTheDefaultReadAtItsDeadlineWhileTheConnectionStaysHealthy() =
-        VirtualPair.with(options(SILENCE_IDLE) { withKeepAlive(KeepAlivePolicy.Every(500.milliseconds)) }) { pair ->
+        VirtualPair.with(options(SILENCE_IDLE) { withKeepAlive((KeepAlivePolicy.Every.of(500.milliseconds) as KeepAlivePolicy.Every.Made.Ok).policy) }) { pair ->
             val server = pair.accept().public()
             val client = pair.client.connection.public()
             val never = CompletableDeferred<Unit>()
