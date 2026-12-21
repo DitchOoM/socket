@@ -9,3 +9,6 @@ class Http1TunnelContractTests : TunnelContract(Http1TunnelRigs())
 
 /** The tunnel suite on HTTP/2: an extended CONNECT answered 200 (RFC 8441 section 4). */
 class Http2TunnelContractTests : TunnelContract(Http2TunnelRigs())
+
+/** The tunnel suite on HTTP/2 against OUR server: an extended CONNECT accepted by `acceptTunnel` on a loopback listener. */
+class Http2ServedTunnelContractTests : TunnelContract(com.ditchoom.http.tunnel.testkit.ServedTunnelRigs())
