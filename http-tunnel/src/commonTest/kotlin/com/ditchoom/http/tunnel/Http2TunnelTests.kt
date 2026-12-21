@@ -8,7 +8,14 @@ import com.ditchoom.http.ProtocolName
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.h2.H2Code
 import com.ditchoom.http.h2.H2StreamCode
+import com.ditchoom.http.Origin
+import com.ditchoom.http.h2.client.connectHttp2
 import com.ditchoom.http.tunnel.testkit.ConnectSetting
+import com.ditchoom.http.tunnel.testkit.Http2Peer
+import com.ditchoom.http.tunnel.testkit.ScriptedLink
+import com.ditchoom.http.tunnel.testkit.ScriptedTransport
+import com.ditchoom.transport.ConnectionScope
+import kotlin.test.fail
 import com.ditchoom.http.tunnel.testkit.Http2TunnelRigs
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
@@ -106,5 +113,29 @@ class Http2TunnelTests {
             assertEquals(H2Code.InternalError, assertIs<End.WeReset>(stream.readEach { }).code)
             assertEquals(H2Code.InternalError.wire, (assertIs<End.PeerReset>(server.readEach { }).code as WireCode).wire)
             rigs.dispose()
+        }
+
+    // One connection for requests and tunnels: an opener made over a connection uses it as it is, and does not end it.
+    @Test
+    fun anOpenerOverAGivenConnectionOpensOnItAndLeavesItRunningWhenClosed() =
+        inTest {
+            val link = ScriptedLink()
+            val peer = Http2Peer(link, this)
+            val owner = ConnectionScope(this)
+            val connection =
+                owner
+                    .connectHttp2(ScriptedTransport(link), Origin.Https("example.com"))
+                    .fold({ it }, { fail("no connection: $it") })
+            val opener = Http2Tunnels(connection, this)
+            val opening = async { opener.open(TunnelRequest.Upgrade(Authority("example.com"), RequestTarget("/chat"), ProtocolName.WebSocket)) }
+            val server = peer.accept()
+            val stream = assertIs<TunnelOpen.Opened>(opening.await()).stream
+            opener.close()
+            stream.write { writeText("still here") }
+            stream.closeWrite()
+            val text = StringBuilder()
+            assertIs<End.PeerFinished>(server.readEach { text.append(readString()) })
+            assertEquals("still here", text.toString())
+            owner.shutdown().let { }
         }
 }
