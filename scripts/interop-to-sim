@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# A failed QUIC interop cell's network as a schedule file a local test replays.
+#   scripts/interop-to-sim <run-id> <direction>/<peer>/<test>     e.g. 50719209450 our-server/quiche/handshakeloss
+#   scripts/interop-to-sim <downloaded cell dir> <direction>/<peer>/<test> [--results DIR]
+# See .github/scripts/interop-to-sim.py and docs/docs/quic/interop-to-sim.md.
+set -euo pipefail
+exec python3 -I "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/.github/scripts/interop-to-sim.py" "$@"
