@@ -28,6 +28,7 @@ class SeatTapeRecordTest {
             val tape = SeatTapeFile.read(file)
             scenario.needs(tape)?.let { error("${scenario.name} on $platform: $it, so this machine cannot make the tape") }
             val replay = ReplayRun.run(tape, scenario)
+            if (!replay.clean) println("tape ${scenario.name}: seat ${tape.seat} app ${tape.app}")
             assertTrue(replay.clean, "${scenario.name} on $platform does not replay what it recorded: ${replay.problems}")
             val out = File(dir, "$platform/${scenario.name}.rec")
             out.parentFile.mkdirs()
