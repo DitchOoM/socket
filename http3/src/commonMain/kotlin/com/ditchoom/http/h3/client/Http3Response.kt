@@ -12,7 +12,6 @@ import com.ditchoom.http.h3.H3Stream
 import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.Http3Frame
 import com.ditchoom.http.h3.Http3FrameContext
-import com.ditchoom.http.h3.Http3FrameType
 import com.ditchoom.http.h3.Http3MessageRules
 import com.ditchoom.http.h3.Http3StreamException
 import com.ditchoom.http.h3.Http3StreamReader
@@ -27,7 +26,6 @@ import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.outcome.End
 import com.ditchoom.quic.StreamPriority
 import com.ditchoom.sansio.Fields
-import kotlinx.coroutines.CompletableDeferred
 import kotlin.time.Duration
 
 /**

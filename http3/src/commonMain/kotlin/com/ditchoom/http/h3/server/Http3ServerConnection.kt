@@ -88,7 +88,6 @@ import com.ditchoom.http.h3.webtransport.WebTransportRouting
 import com.ditchoom.http.h3.webtransport.WebTransportStreamRouter
 import com.ditchoom.http.h3.webtransport.WebTransportWire
 import com.ditchoom.http.h3.wireType
-import com.ditchoom.outcome.End
 import com.ditchoom.quic.QuicActivePathStats
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicStatsRead
@@ -620,7 +619,11 @@ class Http3ServerConnection internal constructor(
                 }
                 // MAX_PUSH_ID is client→server (§7.2.7); this server never pushes, so its value is ignored, but it cannot go down.
                 is Http3Frame.MaxPushId -> {
-                    if (frame.pushId < clientMaxPushId) throw Http3StreamException(Http3Fault.MaxPushIdDecreased(clientMaxPushId, frame.pushId))
+                    if (frame.pushId <
+                        clientMaxPushId
+                    ) {
+                        throw Http3StreamException(Http3Fault.MaxPushIdDecreased(clientMaxPushId, frame.pushId))
+                    }
                     clientMaxPushId = frame.pushId
                 }
                 // A client's GOAWAY (§5.2) names a push id and never raises it.

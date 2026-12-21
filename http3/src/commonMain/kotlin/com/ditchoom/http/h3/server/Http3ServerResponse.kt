@@ -4,10 +4,6 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.http.Authority
-import com.ditchoom.http.Method
-import com.ditchoom.http.RequestTarget
-import com.ditchoom.http.Scheme
 import com.ditchoom.http.Status
 import com.ditchoom.http.h3.H3Role
 import com.ditchoom.http.h3.H3Stream

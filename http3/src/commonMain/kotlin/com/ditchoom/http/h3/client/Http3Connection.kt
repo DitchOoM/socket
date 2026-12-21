@@ -31,13 +31,11 @@ import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.Http3Fault
 import com.ditchoom.http.h3.Http3Frame
 import com.ditchoom.http.h3.Http3FrameContext
-import com.ditchoom.http.h3.Http3FrameType
 import com.ditchoom.http.h3.Http3Layer
 import com.ditchoom.http.h3.Http3MessageRules
 import com.ditchoom.http.h3.Http3Setting
 import com.ditchoom.http.h3.Http3SettingId
 import com.ditchoom.http.h3.Http3StreamException
-import com.ditchoom.http.h3.Http3StreamId
 import com.ditchoom.http.h3.Http3StreamReader
 import com.ditchoom.http.h3.Http3StreamType
 import com.ditchoom.http.h3.Http3StreamWriter
@@ -79,7 +77,6 @@ import com.ditchoom.http.h3.resetQuietly
 import com.ditchoom.http.h3.server.Http3ServerConnection
 import com.ditchoom.http.h3.tell
 import com.ditchoom.http.h3.toHttp3StreamId
-import com.ditchoom.http.h3.typed
 import com.ditchoom.http.h3.webtransport.PeerTransport
 import com.ditchoom.http.h3.webtransport.ReliableReset
 import com.ditchoom.http.h3.webtransport.SettingsSender
@@ -94,7 +91,6 @@ import com.ditchoom.http.h3.webtransport.WebTransportRouting
 import com.ditchoom.http.h3.webtransport.WebTransportSession
 import com.ditchoom.http.h3.webtransport.WebTransportStreamRouter
 import com.ditchoom.http.h3.webtransport.WebTransportWire
-import com.ditchoom.http.h3.webtransport.trySend
 import com.ditchoom.http.h3.wireType
 import com.ditchoom.io.IoDsl
 import com.ditchoom.quic.QuicConnectionEnd
@@ -118,14 +114,10 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
-import kotlinx.coroutines.cancelChildren
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
@@ -133,7 +125,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.Volatile
-import kotlin.concurrent.atomics.AtomicInt
 import kotlin.contracts.ExperimentalContracts
 import kotlin.contracts.InvocationKind
 import kotlin.contracts.contract

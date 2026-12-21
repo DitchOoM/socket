@@ -10,7 +10,6 @@ import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeText
-import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.Status
 import com.ditchoom.http.h3.Disposition
 import com.ditchoom.http.h3.FakeQuicConnection
@@ -628,7 +627,9 @@ class Http3ServerConnectionTests {
         // CANCEL_PUSH naming a push id this server never promised (it promises none) is H3_ID_ERROR (§7.2.3), even after
         // the client granted credit with MAX_PUSH_ID.
         runServer(
-            listOf(clientControl(frameBytes(clientSettings()) + frameBytes(Http3Frame.MaxPushId(8)) + frameBytes(Http3Frame.CancelPush(0)))),
+            listOf(
+                clientControl(frameBytes(clientSettings()) + frameBytes(Http3Frame.MaxPushId(8)) + frameBytes(Http3Frame.CancelPush(0))),
+            ),
         ) { scope ->
             assertEquals(Http3ErrorCode.ID_ERROR, scope.awaitCloseCode())
         }

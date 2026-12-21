@@ -2,7 +2,6 @@
 
 package com.ditchoom.http.h3.client
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.MiB
@@ -10,7 +9,6 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.EncodeContext
-import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.Authority
@@ -42,13 +40,10 @@ import com.ditchoom.http.h3.QpackEncoderInstruction
 import com.ditchoom.http.h3.QpackEncoderInstructionCodec
 import com.ditchoom.http.h3.QpackFieldSectionCodec
 import com.ditchoom.http.h3.QpackHeaderField
-import com.ditchoom.http.h3.QuicLink
 import com.ditchoom.http.h3.SilentThenSpeakingStream
 import com.ditchoom.http.h3.StalledStream
 import com.ditchoom.http.h3.StreamEnding
-import com.ditchoom.http.h3.TrackingBuffers
 import com.ditchoom.http.h3.bootstrapClient
-import com.ditchoom.http.h3.outstandingIn
 import com.ditchoom.http.h3.pairs
 import com.ditchoom.http.h3.peerStream
 import com.ditchoom.http.h3.webtransport.read
@@ -958,7 +953,8 @@ class Http3ConnectionTests {
                             ),
                         ),
                     )
-                val response = RecordingByteStream(listOf(dataChunk(frameBytes(promise) + okResponseBytes()), Outcome.failed(End.PeerFinished)))
+                val response =
+                    RecordingByteStream(listOf(dataChunk(frameBytes(promise) + okResponseBytes()), Outcome.failed(End.PeerFinished)))
                 val scope =
                     FakeQuicConnection(
                         ClientStreams().outgoing(),
@@ -968,7 +964,10 @@ class Http3ConnectionTests {
 
                 val connection = bootstrapClient(this, scope, TransportConfig.Default.leaked())
                 runCatching {
-                    connection.request(Http3Request(method = Method.Get, authority = Authority("h.test"), path = RequestTarget("/"))).close()
+                    connection
+                        .request(
+                            Http3Request(method = Method.Get, authority = Authority("h.test"), path = RequestTarget("/")),
+                        ).close()
                 }
                 val error = withTimeout(5.seconds) { connection.awaitConnectionError() }
                 assertEquals(Http3ErrorCode.ID_ERROR, error.errorCode, "PUSH_PROMISE without MAX_PUSH_ID ⇒ H3_ID_ERROR (§7.2.5)")
