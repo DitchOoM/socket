@@ -93,7 +93,7 @@ class LinuxConnectCompletionTests {
     fun aSocketWithNoParkedErrorPasses() {
         val fd = socket(AF_INET, SOCK_STREAM or SOCK_NONBLOCK, 0)
         try {
-            throwUnlessConnected(fd, 0)
+            throwUnlessConnected(fd, 0, dialing)
         } finally {
             close(fd)
         }
