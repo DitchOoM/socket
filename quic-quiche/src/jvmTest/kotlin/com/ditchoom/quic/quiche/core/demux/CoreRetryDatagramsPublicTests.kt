@@ -10,8 +10,8 @@ import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.DatagramOptions
 import com.ditchoom.quic.DatagramSupport
-import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.HandshakePolicy
+import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.connectQuic

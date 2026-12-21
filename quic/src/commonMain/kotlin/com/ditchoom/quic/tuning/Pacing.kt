@@ -33,7 +33,14 @@ sealed interface Pacing {
 
         companion object {
             /** The limit of [maxBytesPerSec], or [Made.NotPositive]. */
-            fun of(maxBytesPerSec: Long): Made = if (maxBytesPerSec > 0) Made.Ok(Limited(maxBytesPerSec)) else Made.NotPositive(maxBytesPerSec)
+            fun of(maxBytesPerSec: Long): Made =
+                if (maxBytesPerSec >
+                    0
+                ) {
+                    Made.Ok(Limited(maxBytesPerSec))
+                } else {
+                    Made.NotPositive(maxBytesPerSec)
+                }
         }
     }
 }

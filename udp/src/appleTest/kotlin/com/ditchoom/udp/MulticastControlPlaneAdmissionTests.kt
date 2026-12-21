@@ -74,7 +74,13 @@ class MulticastControlPlaneAdmissionTests {
             val fresh = ArrayList<Int>()
             try {
                 val control =
-                    async(Dispatchers.Default) { runCatching { bound.channel.setTimeToLive((HopLimitPreference.Hops.of(ATTEMPTED_TTL) as HopLimitPreference.Hops.Made.Ok).hops) } }
+                    async(Dispatchers.Default) {
+                        runCatching {
+                            bound.channel.setTimeToLive(
+                                (HopLimitPreference.Hops.of(ATTEMPTED_TTL) as HopLimitPreference.Hops.Made.Ok).hops,
+                            )
+                        }
+                    }
                 withTimeout(WAIT) { parked.await() }
                 bound.channel.close()
                 assertFalse(bound.channel.isOpen, "close() must refuse every later party")
@@ -127,7 +133,13 @@ class MulticastControlPlaneAdmissionTests {
                 )
             try {
                 val control =
-                    async(Dispatchers.Default) { runCatching { bound.channel.setTimeToLive((HopLimitPreference.Hops.of(ATTEMPTED_TTL) as HopLimitPreference.Hops.Made.Ok).hops) } }
+                    async(Dispatchers.Default) {
+                        runCatching {
+                            bound.channel.setTimeToLive(
+                                (HopLimitPreference.Hops.of(ATTEMPTED_TTL) as HopLimitPreference.Hops.Made.Ok).hops,
+                            )
+                        }
+                    }
                 withTimeout(WAIT) { parked.await() }
                 bound.channel.close()
                 assertFalse(bound.channel.isOpen, "close() must refuse every later party")

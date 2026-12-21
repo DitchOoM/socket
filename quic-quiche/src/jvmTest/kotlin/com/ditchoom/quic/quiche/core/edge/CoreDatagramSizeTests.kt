@@ -80,7 +80,11 @@ class CoreDatagramSizeTests {
         )
         assertEquals<InitialCongestionWindow>(
             (InitialCongestionWindow.Packets.of(40L) as InitialCongestionWindow.Packets.Made.Ok).window,
-            plain.withInitialCongestionWindow((InitialCongestionWindow.Packets.of(40L) as InitialCongestionWindow.Packets.Made.Ok).window).sizedBy(DatagramSize.Probed).initialCongestionWindow,
+            plain
+                .withInitialCongestionWindow(
+                    (InitialCongestionWindow.Packets.of(40L) as InitialCongestionWindow.Packets.Made.Ok).window,
+                ).sizedBy(DatagramSize.Probed)
+                .initialCongestionWindow,
         )
     }
 

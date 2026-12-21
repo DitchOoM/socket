@@ -93,7 +93,10 @@ abstract class QuicCertificateHashPinningTestSuite {
         get() = this::class.simpleName
 
     private fun options() =
-        QuicOptions.Default.withPeerVerification(PeerVerification.Skipped).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
+        QuicOptions.Default
+            .withPeerVerification(
+                PeerVerification.Skipped,
+            ).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
 
     /** A pin that does NOT match the server's leaf (32 zero bytes) — must be rejected. */
     private fun wrongHash(): CertificateHash {

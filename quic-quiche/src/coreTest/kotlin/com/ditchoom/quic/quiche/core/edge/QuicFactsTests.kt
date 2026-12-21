@@ -215,6 +215,10 @@ class QuicFactsTests {
         const val PAYLOAD = "SECRET-PAYLOAD-0123456789"
         val ALPN = Alpn("test")
         val WAIT = 10.seconds
-        val options = QuicOptions.Default.withPeerVerification(PeerVerification.Skipped).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
+        val options =
+            QuicOptions.Default
+                .withPeerVerification(
+                    PeerVerification.Skipped,
+                ).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
     }
 }

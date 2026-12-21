@@ -80,7 +80,10 @@ class QuicOptionsTests {
         assertEquals(1.nanoseconds, assertIs<IdleTimeout.After.Made.Ok>(IdleTimeout.After.of(1.nanoseconds)).timeout.duration)
         assertEquals(1.nanoseconds, assertIs<KeepAlivePolicy.Every.Made.Ok>(KeepAlivePolicy.Every.of(1.nanoseconds)).policy.interval)
         assertEquals(1L, assertIs<InitialCongestionWindow.Packets.Made.Ok>(InitialCongestionWindow.Packets.of(1)).window.packets)
-        assertEquals(1.nanoseconds, assertIs<QuicCloseLinger.UntilPeerDone.Made.Ok>(QuicCloseLinger.UntilPeerDone.of(1.nanoseconds)).linger.bound)
+        assertEquals(
+            1.nanoseconds,
+            assertIs<QuicCloseLinger.UntilPeerDone.Made.Ok>(QuicCloseLinger.UntilPeerDone.of(1.nanoseconds)).linger.bound,
+        )
         assertEquals(1L, assertIs<Pacing.Limited.Made.Ok>(Pacing.Limited.of(1)).pacing.maxBytesPerSec)
         assertEquals(1, assertIs<DatagramQueueLength.Made.Ok>(DatagramQueueLength.of(1)).length.datagrams)
     }
@@ -136,10 +139,21 @@ class QuicOptionsTests {
     fun keepAliveAndIdleTimeoutBuildInEitherOrderToEqualOptionsWhateverTheirValues() {
         val base = QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("h3")))
         for (interval in listOf(9.seconds, 10.seconds, 11.seconds)) {
-            val keepAliveFirst = base.withKeepAlive((KeepAlivePolicy.Every.of(interval) as KeepAlivePolicy.Every.Made.Ok).policy).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
-            val idleFirst = base.withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout).withKeepAlive((KeepAlivePolicy.Every.of(interval) as KeepAlivePolicy.Every.Made.Ok).policy)
+            val keepAliveFirst =
+                base
+                    .withKeepAlive(
+                        (KeepAlivePolicy.Every.of(interval) as KeepAlivePolicy.Every.Made.Ok).policy,
+                    ).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
+            val idleFirst =
+                base
+                    .withIdleTimeout(
+                        (IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout,
+                    ).withKeepAlive((KeepAlivePolicy.Every.of(interval) as KeepAlivePolicy.Every.Made.Ok).policy)
             assertEquals(keepAliveFirst, idleFirst)
-            assertEquals<KeepAlivePolicy>((KeepAlivePolicy.Every.of(interval) as KeepAlivePolicy.Every.Made.Ok).policy, keepAliveFirst.keepAlive)
+            assertEquals<KeepAlivePolicy>(
+                (KeepAlivePolicy.Every.of(interval) as KeepAlivePolicy.Every.Made.Ok).policy,
+                keepAliveFirst.keepAlive,
+            )
         }
     }
 

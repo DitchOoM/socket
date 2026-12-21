@@ -6,6 +6,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.DatagramOptions
+import com.ditchoom.quic.DatagramQueueLength
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
@@ -19,7 +20,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertSame
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.quic.DatagramQueueLength
 
 /**
  * Datagrams that sit in a connection's send queue when it closes were copied out of the caller's buffer into pooled runs.
@@ -32,7 +32,11 @@ class DatagramsQueuedAtCloseGiveRunsBackTests {
             .withPeerVerification(PeerVerification.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
-            .withDatagrams(DatagramSupport.Enabled(DatagramOptions.Default.withSendQueueLen((DatagramQueueLength.of(DEPTH) as DatagramQueueLength.Made.Ok).length)))
+            .withDatagrams(
+                DatagramSupport.Enabled(
+                    DatagramOptions.Default.withSendQueueLen((DatagramQueueLength.of(DEPTH) as DatagramQueueLength.Made.Ok).length),
+                ),
+            )
 
     /** The runs a pair that queued [queued] datagrams and closed leaves out, over what the pair's own end leaves out. */
     private fun leftOutAfter(

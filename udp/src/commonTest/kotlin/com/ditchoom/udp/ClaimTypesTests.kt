@@ -34,7 +34,13 @@ class ClaimTypesTests {
         assertTrue(((FirstBytes.of(0, 63) as FirstBytes.Made.Ok).bytes intersect quic).isEmpty)
         assertEquals(FirstBytes.matching { it in 64..127 || it in 192..255 }, quic, "equal sets are equal however built")
         assertEquals("FirstBytes(64..127, 192..255)", quic.toString())
-        assertEquals("FirstBytes(7, 9..10)", ((FirstBytes.of(7, 7) as FirstBytes.Made.Ok).bytes + (FirstBytes.of(9, 10) as FirstBytes.Made.Ok).bytes).toString())
+        assertEquals(
+            "FirstBytes(7, 9..10)",
+            (
+                (FirstBytes.of(7, 7) as FirstBytes.Made.Ok).bytes +
+                    (FirstBytes.of(9, 10) as FirstBytes.Made.Ok).bytes
+            ).toString(),
+        )
         assertEquals("FirstBytes()", FirstBytes.None.toString())
     }
 

@@ -13,6 +13,7 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramReceipt
 import com.ditchoom.io.datagram.receiveEach
 import com.ditchoom.quic.DatagramOptions
+import com.ditchoom.quic.DatagramQueueLength
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
@@ -33,7 +34,6 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.quic.DatagramQueueLength
 
 /**
  * RFC 9221 datagrams a connection had received and no receive had taken when it ended are still read after the end,
@@ -49,7 +49,14 @@ class DatagramsAfterEndVirtualTests {
             .withPeerVerification(PeerVerification.Skipped)
             .withIdleTimeout(idle)
             .withPmtuDiscovery(PmtuDiscovery.Off)
-            .withDatagrams(DatagramSupport.Enabled(DatagramOptions.Default.withRecvQueueLen((DatagramQueueLength.of(QUEUE) as DatagramQueueLength.Made.Ok).length).withSendQueueLen((DatagramQueueLength.of(SEND_QUEUE) as DatagramQueueLength.Made.Ok).length)))
+            .withDatagrams(
+                DatagramSupport.Enabled(
+                    DatagramOptions.Default
+                        .withRecvQueueLen(
+                            (DatagramQueueLength.of(QUEUE) as DatagramQueueLength.Made.Ok).length,
+                        ).withSendQueueLen((DatagramQueueLength.of(SEND_QUEUE) as DatagramQueueLength.Made.Ok).length),
+                ),
+            )
 
     @Test
     fun datagramsHeldWhenThePeerClosesAreReadAfterTheEndThenTheEnd() =

@@ -335,7 +335,9 @@ class QuicConnectRaceTests {
                     engine.connectRacing(
                         candidatesDial(listOf(v6(1), v4(2)), "peer.example"),
                         options,
-                        TransportConfig.Default.leaked().withConnectPacing((ConnectPacing.Staggered.of(250.milliseconds) as ConnectPacing.Staggered.Made.Ok).pacing),
+                        TransportConfig.Default.leaked().withConnectPacing(
+                            (ConnectPacing.Staggered.of(250.milliseconds) as ConnectPacing.Staggered.Made.Ok).pacing,
+                        ),
                         30.seconds,
                     )
                 }

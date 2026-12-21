@@ -824,8 +824,8 @@ type	com.ditchoom.socket.quic.HandshakePolicy	com.ditchoom.quic.HandshakePolicy
 type	com.ditchoom.socket.quic.IdleTimeout	com.ditchoom.quic.IdleTimeout
 type	com.ditchoom.socket.quic.IncomingStreams	com.ditchoom.quic.IncomingStreams
 type	com.ditchoom.socket.quic.InternalQuicApi	com.ditchoom.quic.InternalQuicApi
-type	com.ditchoom.socket.quic.InvalidQuicOption	com.ditchoom.quic.InvalidQuicOption
-type	com.ditchoom.socket.quic.InvalidQuicOptionException	com.ditchoom.quic.InvalidQuicOptionException
+type	com.ditchoom.socket.quic.InvalidQuicOption	(deleted in alpha10: IdleTimeout.After.of, KeepAlivePolicy.Every.of and InitialCongestionWindow.Packets.of answer a sealed Made whose refusal case names the rule broken; nothing throws)
+type	com.ditchoom.socket.quic.InvalidQuicOptionException	(deleted in alpha10: the checked factories answer a Made, they do not throw)
 type	com.ditchoom.socket.quic.InvalidSessionTicketKeyException	com.ditchoom.quic.InvalidSessionTicketKeyException
 type	com.ditchoom.socket.quic.KeepAlivePolicy	com.ditchoom.quic.KeepAlivePolicy
 type	com.ditchoom.socket.quic.KeyMaterialPart	com.ditchoom.quic.KeyMaterialPart
@@ -2166,3 +2166,24 @@ type	com.ditchoom.io.Gathered	(deleted in alpha10: body.retainAll(limit) answers
 member	Gathered.copy	(deleted in alpha10: KeptBytes.contiguous(factory), exactly one copy; body.readAll(limit) { it.copy() } is body.retainAll(limit).orReturn { .. }.use { it.contiguous() })
 member	MessageLimit.Unbounded	(deleted in alpha10: no message limit is "no ceiling"; pick MessageLimit.Default (256 KiB) or a size from MessageLimit.of(bytes); read a message larger than memory piece by piece with readEach)
 type	com.ditchoom.io.message.MessageLimit.Bytes	MessageLimit (alpha10: MessageLimit is the one value class; MessageLimit.of(size) still answers Made.Limit(limit) or Made.NotPositive; Made.Limit.limit is a MessageLimit)
+report	IdleTimeout.After(	IdleTimeout.After.of(duration): Made.Ok(timeout) or Made.NotPositive(given) (alpha10 checked factories: the constructor is private, nothing throws)
+report	KeepAlivePolicy.Every(	KeepAlivePolicy.Every.of(interval): Made.Ok(policy) or Made.NotPositive(given)
+report	InitialCongestionWindow.Packets(	InitialCongestionWindow.Packets.of(packets): Made.Ok(window) or Made.NotPositive(given)
+report	QuicCloseLinger.UntilPeerDone(	QuicCloseLinger.UntilPeerDone.of(bound): Made.Ok(linger) or Made.NotPositive(given)
+report	Pacing.Limited(	Pacing.Limited.of(maxBytesPerSec): Made.Ok(pacing) or Made.NotPositive(given)
+report	DatagramOptions.withRecvQueueLen(Int)	withRecvQueueLen(length: DatagramQueueLength); DatagramQueueLength.of(datagrams) answers Made.Ok(length) or Made.NotPositive(given)
+report	DatagramOptions.withSendQueueLen(Int)	withSendQueueLen(length: DatagramQueueLength); DatagramQueueLength.of(datagrams) answers Made.Ok(length) or Made.NotPositive(given)
+report	ConnectPacing.Staggered(	ConnectPacing.Staggered.of(attemptDelay): Made.Ok(pacing), Made.TooShort(given) below 10 ms or Made.TooLong(given) above 2 s (RFC 8305 section 5); ConnectPacing.Staggered.RECOMMENDED stays
+report	SlowStep.Over(	SlowStep.Over.of(bound): Made.Ok(slowStep) or Made.NotPositive(given)
+report	Lifetime.Bounded(	Lifetime.Bounded.of(lifetime): Made.Ok(bounded) or Made.NotPositive(given)
+report	PoolLimits.withMaxConnections(Int)	withMaxConnections(connections: PoolConnections); PoolConnections.of(count) answers Made.Ok(connections) or Made.BelowOne(given)
+report	PoolLimits.withIdleFor(Duration)	withIdleFor(time: PoolIdle); PoolIdle.of(duration) answers Made.Ok(idle) or Made.Negative(given)
+type	com.ditchoom.http.client.PoolSetting	(deleted in alpha10: nothing throws a PoolLimitOutOfRange any more)
+type	com.ditchoom.http.client.PoolLimitOutOfRange	(deleted in alpha10: PoolConnections.of, PoolIdle.of and Lifetime.Bounded.of answer a Made)
+report	Backlog.AtMost(	Backlog.AtMost.of(connections): Made.Ok(backlog) or Made.BelowOne(given)
+type	com.ditchoom.address.BacklogOutOfRange	(deleted in alpha10: Backlog.AtMost.of answers Made.BelowOne)
+report	Dscp.Code(	Dscp.Code.of(value): Made.Ok(dscp) or Made.OutOfRange(given), 0..63
+report	HopLimitPreference.Hops(	HopLimitPreference.Hops.of(value): Made.Ok(hops) or Made.OutOfRange(given), 0..255
+report	FirstBytes.range(	FirstBytes.of(first, last): Made.Ok(bytes), Made.FirstOutOfRange(given) or Made.LastOutOfRange(given); a constant range is FirstBytes.matching { it in first..last }
+report	ShareLimits.withInboxSlots(Int)	ShareLimits.of(inboxSlots, outboxSlots, slotBytes): Made.Ok(limits), Made.NoInboxSlots, Made.NoOutboxSlots or Made.SlotBytesOutOfRange; the with functions answer the same Made
+type	com.ditchoom.udp.ClaimValueOutOfRange	(deleted in alpha10: FirstBytes.of and ShareLimits.of answer a Made)

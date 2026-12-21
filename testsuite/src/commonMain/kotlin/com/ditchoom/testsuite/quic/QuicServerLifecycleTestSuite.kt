@@ -34,7 +34,10 @@ abstract class QuicServerLifecycleTestSuite {
     protected open suspend fun wrapTestBody(block: suspend () -> Unit): Unit = block()
 
     protected val testQuicOptions =
-        QuicOptions.Default.withPeerVerification(PeerVerification.Skipped).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
+        QuicOptions.Default
+            .withPeerVerification(
+                PeerVerification.Skipped,
+            ).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
 
     @Test
     fun serverCloseReturnsWithinTwoSeconds() =

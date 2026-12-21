@@ -129,7 +129,11 @@ class CoreBackendBindingTests {
     @Test
     fun thePeersTransportParametersAreReadAtTheOffsetsTheHeaderDeclares() =
         recordedBlocking {
-            val options = coreTestOptions.withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout).withActiveConnectionIdLimit(ACTIVE_ID_LIMIT)
+            val options =
+                coreTestOptions
+                    .withIdleTimeout(
+                        (IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout,
+                    ).withActiveConnectionIdLimit(ACTIVE_ID_LIMIT)
             val taken = AtomicReference<PeerTransportParams>(PeerTransportParams.NotYetNegotiated)
             withCoreEchoServer(options = options) { server ->
                 val client = connectCore(server.port, loops = loops, options = options, api = TakesParams(platformQuicheApi(), taken))

@@ -343,14 +343,18 @@ internal class HappyEyeballsTable : ConformanceTable<Raced>("happy-eyeballs-8305
             row(
                 "5",
                 "a Connection Attempt Delay below 10 ms is refused",
-                Scenario(Answer.Records(listOf(v6(1), v4(1))), allSilent, pacing = { (ConnectPacing.Staggered.of(9.milliseconds) as ConnectPacing.Staggered.Made.Ok).pacing }),
+                Scenario(Answer.Records(listOf(v6(1), v4(1))), allSilent, pacing = {
+                    (ConnectPacing.Staggered.of(9.milliseconds) as ConnectPacing.Staggered.Made.Ok).pacing
+                }),
                 1.seconds,
                 raced(emptyList(), ended = RaceEnd.PacingRefused),
             ),
             row(
                 "5",
                 "a Connection Attempt Delay above 2 s is refused",
-                Scenario(Answer.Records(listOf(v6(1), v4(1))), allSilent, pacing = { (ConnectPacing.Staggered.of(2001.milliseconds) as ConnectPacing.Staggered.Made.Ok).pacing }),
+                Scenario(Answer.Records(listOf(v6(1), v4(1))), allSilent, pacing = {
+                    (ConnectPacing.Staggered.of(2001.milliseconds) as ConnectPacing.Staggered.Made.Ok).pacing
+                }),
                 1.seconds,
                 raced(emptyList(), ended = RaceEnd.PacingRefused),
             ),
@@ -379,7 +383,9 @@ internal class HappyEyeballsTable : ConformanceTable<Raced>("happy-eyeballs-8305
             row(
                 "5",
                 "a Connection Attempt Delay inside 10 ms to 2 s is used as given",
-                Scenario(Answer.Records(listOf(v6(1), v4(1))), allSilent, pacing = { (ConnectPacing.Staggered.of(75.milliseconds) as ConnectPacing.Staggered.Made.Ok).pacing }),
+                Scenario(Answer.Records(listOf(v6(1), v4(1))), allSilent, pacing = {
+                    (ConnectPacing.Staggered.of(75.milliseconds) as ConnectPacing.Staggered.Made.Ok).pacing
+                }),
                 1.seconds,
                 raced(starts(v6(1) to 0L, v4(1) to 75L)),
             ),

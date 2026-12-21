@@ -8,6 +8,7 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.quic.DatagramOptions
+import com.ditchoom.quic.DatagramQueueLength
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicError
@@ -39,7 +40,6 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.quic.DatagramQueueLength
 
 /**
  * RFC 9221 datagrams on the core over a real loopback socket, on every platform: echoed in both directions, a send
@@ -151,7 +151,15 @@ class CoreDatagramTests {
     @Test
     fun aReceiverThatStopsReadingKeepsTheNewestDatagramsAndCountsTheRest() =
         recordedBlocking {
-            val small = on.withDatagrams(DatagramSupport.Enabled(DatagramOptions.Default.withRecvQueueLen((DatagramQueueLength.of(QUEUE) as DatagramQueueLength.Made.Ok).length).withSendQueueLen((DatagramQueueLength.of(SENT) as DatagramQueueLength.Made.Ok).length)))
+            val small =
+                on.withDatagrams(
+                    DatagramSupport.Enabled(
+                        DatagramOptions.Default
+                            .withRecvQueueLen(
+                                (DatagramQueueLength.of(QUEUE) as DatagramQueueLength.Made.Ok).length,
+                            ).withSendQueueLen((DatagramQueueLength.of(SENT) as DatagramQueueLength.Made.Ok).length),
+                    ),
+                )
             withCoreServer(options = small, onConnection = { connection ->
                 val channel = connection.datagramChannel()
                 send(channel, payloadOf(SERVER_FIRST, 0))
@@ -190,7 +198,12 @@ class CoreDatagramTests {
     @Test
     fun aServerHandlerSendingWhileItsLoopIsBusyHasTheWholeSendQueue() =
         recordedBlocking {
-            val small = on.withDatagrams(DatagramSupport.Enabled(DatagramOptions.Default.withSendQueueLen((DatagramQueueLength.of(SENT) as DatagramQueueLength.Made.Ok).length)))
+            val small =
+                on.withDatagrams(
+                    DatagramSupport.Enabled(
+                        DatagramOptions.Default.withSendQueueLen((DatagramQueueLength.of(SENT) as DatagramQueueLength.Made.Ok).length),
+                    ),
+                )
             val stall = AtomicReference<Stall>(Stall.Off)
             val go = CompletableDeferred<Unit>()
             val refused = CompletableDeferred<List<Int>>()

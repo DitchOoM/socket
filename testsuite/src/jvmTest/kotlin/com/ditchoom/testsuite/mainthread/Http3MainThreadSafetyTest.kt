@@ -26,7 +26,10 @@ import kotlin.time.Duration.Companion.seconds
 /** An HTTP/3 server and a GET against it, both from the main-like thread, in a JVM that has never used QUIC. */
 class Http3MainThreadSafetyTest {
     private val options =
-        QuicOptions.Default.withPeerVerification(PeerVerification.Skipped).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
+        QuicOptions.Default
+            .withPeerVerification(
+                PeerVerification.Skipped,
+            ).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
     private val transport = TransportConfig.Default.withBufferFactory(BufferFactory.deterministic())
 
     @Test

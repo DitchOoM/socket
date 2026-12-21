@@ -3,8 +3,6 @@ package com.ditchoom.transport
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
 import com.ditchoom.outcome.FailureFacts
-import kotlin.test.assertIs
-import kotlin.time.Duration.Companion.nanoseconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
@@ -19,9 +17,11 @@ import kotlinx.coroutines.withContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -152,7 +152,11 @@ class ConnectRaceTests {
                 TransportException(
                     TransportFailure.Connect.NetworkUnreachable(DIALED, PlatformDetail.Text("Network is unreachable (errno=101)")),
                 )
-            for (pacing in listOf((ConnectPacing.Staggered.of(250.milliseconds) as ConnectPacing.Staggered.Made.Ok).pacing, ConnectPacing.Sequential, ConnectPacing.Simultaneous)) {
+            for (pacing in listOf(
+                (ConnectPacing.Staggered.of(250.milliseconds) as ConnectPacing.Staggered.Made.Ok).pacing,
+                ConnectPacing.Sequential,
+                ConnectPacing.Simultaneous,
+            )) {
                 val started = ArrayList<Int>()
                 val won =
                     connectRace(listOf(0, 1), { DIALED }, pacing, AttemptVerdict::of, close = { _: Int -> }) { candidate ->

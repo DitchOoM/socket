@@ -5,6 +5,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.DatagramOptions
+import com.ditchoom.quic.DatagramQueueLength
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.core.loop.LoopSet
@@ -22,7 +23,6 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.test.fail
-import com.ditchoom.quic.DatagramQueueLength
 
 /**
  * A sender that keeps the core's datagram send queue backed up, over loopback, waiting for room each time it is told
@@ -98,7 +98,12 @@ class CoreDatagramFlowTests {
     ) = recordedBlocking {
         withDescriptorsAbove127 {
             skipOnMissingNativeLib(CoreDatagramFlowTests::class) {
-                val options = coreTestOptions.withDatagrams(DatagramSupport.Enabled(DatagramOptions.Default.withSendQueueLen((DatagramQueueLength.of(DEPTH) as DatagramQueueLength.Made.Ok).length)))
+                val options =
+                    coreTestOptions.withDatagrams(
+                        DatagramSupport.Enabled(
+                            DatagramOptions.Default.withSendQueueLen((DatagramQueueLength.of(DEPTH) as DatagramQueueLength.Made.Ok).length),
+                        ),
+                    )
                 withCoreServer(options = options, onConnection = { drain(it) }) { server ->
                     val client = connectCore(server.port, loops = loops, api = api, options = options)
                     val channel = client.connection.coreDatagrams

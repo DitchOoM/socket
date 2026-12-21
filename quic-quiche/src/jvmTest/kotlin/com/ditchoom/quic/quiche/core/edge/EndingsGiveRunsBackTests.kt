@@ -701,7 +701,10 @@ class EndingsGiveRunsBackTests {
             },
             Ending.Alone("server stopped while connections linger", env) { _ ->
                 val released = CompletableDeferred<Unit>()
-                val lingering = env.options(idle = 1.seconds) { it.withCloseLinger((QuicCloseLinger.UntilPeerDone.of(60.seconds) as QuicCloseLinger.UntilPeerDone.Made.Ok).linger) }
+                val lingering =
+                    env.options(idle = 1.seconds) {
+                        it.withCloseLinger((QuicCloseLinger.UntilPeerDone.of(60.seconds) as QuicCloseLinger.UntilPeerDone.Made.Ok).linger)
+                    }
                 env.serving(lingering, {
                     env.unread(this)
                     released.await()

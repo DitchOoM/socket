@@ -29,7 +29,9 @@ class CoreKeepAliveVirtualTests {
 
     @Test
     fun anIdleConnectionWithKeepaliveOutlivesItsIdleTimeoutManyTimesOver() =
-        VirtualPair.with(options.withKeepAlive((KeepAlivePolicy.Every.of(500.milliseconds) as KeepAlivePolicy.Every.Made.Ok).policy)) { pair ->
+        VirtualPair.with(
+            options.withKeepAlive((KeepAlivePolicy.Every.of(500.milliseconds) as KeepAlivePolicy.Every.Made.Ok).policy),
+        ) { pair ->
             val serverSide = pair.accept()
             val from = pair.now()
             pair.runFor(idle * 5)
@@ -41,7 +43,9 @@ class CoreKeepAliveVirtualTests {
 
     @Test
     fun aPingGoesOutOnlyAfterTheIntervalOfSilence() =
-        VirtualPair.with(options.withKeepAlive((KeepAlivePolicy.Every.of(800.milliseconds) as KeepAlivePolicy.Every.Made.Ok).policy)) { pair ->
+        VirtualPair.with(
+            options.withKeepAlive((KeepAlivePolicy.Every.of(800.milliseconds) as KeepAlivePolicy.Every.Made.Ok).policy),
+        ) { pair ->
             pair.accept()
             val from = pair.now()
             pair.runFor(700.milliseconds)

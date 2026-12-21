@@ -40,24 +40,30 @@ public final class OptionsGrowthCheck {
         new String[] {"tcp/api/macos/jvm/tcp.api", "com/ditchoom/tcp/TlsConfig", "com/ditchoom/tcp/TcpConfig", "com/ditchoom/tcp/TlsServerConfig",
             "com/ditchoom/tcp/TcpOptions"},
         new String[] {"udp/api/macos/jvm/udp.api", "com/ditchoom/udp/DatagramSendOptions", "com/ditchoom/udp/MulticastMembership",
-            "com/ditchoom/udp/ShareLimits"},
-        new String[] {"api/macos/jvm/socket.api", "com/ditchoom/transport/TransportConfig", "com/ditchoom/transport/IoTuning"},
+            "com/ditchoom/udp/ShareLimits", "com/ditchoom/udp/FirstBytes", "com/ditchoom/udp/Dscp$Code",
+            "com/ditchoom/udp/HopLimitPreference$Hops"},
+        new String[] {"api/macos/jvm/socket.api", "com/ditchoom/transport/TransportConfig", "com/ditchoom/transport/IoTuning",
+            "com/ditchoom/transport/ConnectPacing$Staggered", "com/ditchoom/transport/SlowStep$Over"},
         new String[] {"http1/api/macos/jvm/http1.api", "com/ditchoom/http/h1/H1Settings", "com/ditchoom/http/h1/H1ServerSettings"},
         new String[] {"http-core/api/macos/jvm/http-core.api", "com/ditchoom/http/HeadLimits"},
         new String[] {"quic/api/macos/jvm/quic.api", "com/ditchoom/quic/DatagramOptions", "com/ditchoom/quic/QuicTlsConfig",
             "com/ditchoom/quic/StreamPriority", "com/ditchoom/quic/QuicAbortCodes", "com/ditchoom/quic/trace/QlogBudget",
-            "com/ditchoom/quic/tuning/FlowControl",
+            "com/ditchoom/quic/tuning/FlowControl", "com/ditchoom/quic/IdleTimeout$After", "com/ditchoom/quic/KeepAlivePolicy$Every",
+            "com/ditchoom/quic/QuicCloseLinger$UntilPeerDone", "com/ditchoom/quic/tuning/InitialCongestionWindow$Packets",
+            "com/ditchoom/quic/tuning/Pacing$Limited", "com/ditchoom/quic/DatagramQueueLength",
             "com/ditchoom/quic/QuicOptions", "com/ditchoom/quic/trace/QuicTraceCapture"},
         new String[] {"http3/api/macos/jvm/http3.api", "com/ditchoom/http/h3/DatagramQueueBound",
             "com/ditchoom/http/h3/webtransport/WebTransportLimits"},
         new String[] {"webtransport/api/macos/jvm/webtransport.api", "com/ditchoom/webtransport/WebTransportOptions"},
         new String[] {"http2/api/macos/jvm/http2.api", "com/ditchoom/http/h2/H2Settings"},
-        new String[] {"http/api/macos/jvm/http.api", "com/ditchoom/http/client/HttpSettings", "com/ditchoom/http/client/PoolLimits"});
+        new String[] {"http/api/macos/jvm/http.api", "com/ditchoom/http/client/HttpSettings", "com/ditchoom/http/client/PoolLimits",
+            "com/ditchoom/http/client/Lifetime$Bounded", "com/ditchoom/http/client/PoolConnections", "com/ditchoom/http/client/PoolIdle"},
+        new String[] {"address/api/macos/jvm/address.api", "com/ditchoom/address/Backlog$AtMost"});
 
     /** Dumps scanned for any further public class named like an options type: it must be covered, or be given the shape. */
     static final List<String> SCANNED = List.of("io/api/macos/jvm/io.api", "tcp/api/macos/jvm/tcp.api", "udp/api/macos/jvm/udp.api",
         "api/macos/jvm/socket.api", "http1/api/macos/jvm/http1.api", "http-core/api/macos/jvm/http-core.api", "quic/api/macos/jvm/quic.api",
-        "http3/api/macos/jvm/http3.api", "webtransport/api/macos/jvm/webtransport.api", "http2/api/macos/jvm/http2.api", "http/api/macos/jvm/http.api");
+        "http3/api/macos/jvm/http3.api", "webtransport/api/macos/jvm/webtransport.api", "http2/api/macos/jvm/http2.api", "http/api/macos/jvm/http.api", "address/api/macos/jvm/address.api");
 
     /** Named like an options type, left alone on purpose (see the class comment): the scan skips it. */
     static final Set<String> EXEMPT = Set.of();

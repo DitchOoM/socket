@@ -243,7 +243,9 @@ class CoreEarlyDataServerTests {
     fun aHandshakeThatFailsAfterTheHandlerStartedClosesItTypedAndTheServerServesTheNext() =
         recordedBlocking {
             withTimeout(60.seconds) {
-                withHeldServer(serverOptions.withIdleTimeout((IdleTimeout.After.of(SHORT_IDLE) as IdleTimeout.After.Made.Ok).timeout)) { server, hold ->
+                withHeldServer(
+                    serverOptions.withIdleTimeout((IdleTimeout.After.of(SHORT_IDLE) as IdleTimeout.After.Made.Ok).timeout),
+                ) { server, hold ->
                     val outcomes = Channel<HandlerOutcome>(Channel.UNLIMITED)
                     val serving =
                         serve(server) {

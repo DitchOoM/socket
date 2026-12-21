@@ -13,6 +13,7 @@ import com.ditchoom.io.datagram.DatagramReceipt
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.quic.DatagramOptions
+import com.ditchoom.quic.DatagramQueueLength
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
@@ -45,7 +46,6 @@ import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.quic.DatagramQueueLength
 
 /**
  * The receive side of a connection's datagrams against quiche's receive queue on a virtual link: a receiver that holds
@@ -60,7 +60,10 @@ class CoreDatagramCreditVirtualTests {
         recvQueueLen: Int,
         datagrams: DatagramSupport =
             DatagramSupport.Enabled(
-                DatagramOptions.Default.withRecvQueueLen((DatagramQueueLength.of(recvQueueLen) as DatagramQueueLength.Made.Ok).length).withSendQueueLen((DatagramQueueLength.of(SEND_QUEUE) as DatagramQueueLength.Made.Ok).length),
+                DatagramOptions.Default
+                    .withRecvQueueLen(
+                        (DatagramQueueLength.of(recvQueueLen) as DatagramQueueLength.Made.Ok).length,
+                    ).withSendQueueLen((DatagramQueueLength.of(SEND_QUEUE) as DatagramQueueLength.Made.Ok).length),
             ),
     ) = QuicOptions.Default
         .withApplicationProtocols(listOf(ApplicationProtocol("test")))

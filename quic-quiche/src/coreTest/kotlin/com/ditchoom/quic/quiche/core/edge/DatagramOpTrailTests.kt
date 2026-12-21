@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.quic.DatagramOptions
+import com.ditchoom.quic.DatagramQueueLength
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
@@ -17,7 +18,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.quic.DatagramQueueLength
 
 /** A datagram send's completion in the operation trail counts the bytes queued, whether the encoder stated them or not. */
 class DatagramOpTrailTests {
@@ -53,6 +53,10 @@ class DatagramOpTrailTests {
                 .withPeerVerification(PeerVerification.Skipped)
                 .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
                 .withPmtuDiscovery(PmtuDiscovery.Off)
-                .withDatagrams(DatagramSupport.Enabled(DatagramOptions.Default.withSendQueueLen((DatagramQueueLength.of(8) as DatagramQueueLength.Made.Ok).length)))
+                .withDatagrams(
+                    DatagramSupport.Enabled(
+                        DatagramOptions.Default.withSendQueueLen((DatagramQueueLength.of(8) as DatagramQueueLength.Made.Ok).length),
+                    ),
+                )
     }
 }

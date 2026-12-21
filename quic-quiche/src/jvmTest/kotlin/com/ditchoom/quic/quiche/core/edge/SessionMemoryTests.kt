@@ -80,7 +80,14 @@ class SessionMemoryTests {
 
     @Test
     fun aKeyIsTheServerItsProtocolsAndHowItsCertificateIsChecked() {
-        assertEquals(key, QuicSessionKey.of(Host("example.test"), Port(443), options.withIdleTimeout((IdleTimeout.After.of(1.minutes) as IdleTimeout.After.Made.Ok).timeout)))
+        assertEquals(
+            key,
+            QuicSessionKey.of(
+                Host("example.test"),
+                Port(443),
+                options.withIdleTimeout((IdleTimeout.After.of(1.minutes) as IdleTimeout.After.Made.Ok).timeout),
+            ),
+        )
         assertNotEquals(key, QuicSessionKey.of(Host("example.test"), Port(8443), options))
         assertNotEquals(key, QuicSessionKey.of(Host("other.test"), Port(443), options))
         assertNotEquals(

@@ -208,7 +208,9 @@ class AndroidQuicMigrationTests {
     fun connectionSurvivesTemporaryNetworkLoss() =
         recordedBlocking(Dispatchers.IO) {
             // Keep-alive PINGs are what the block drops here; the connection must outlive them.
-            withServerConnection(testQuicOptions.withKeepAlive((KeepAlivePolicy.Every.of(500.milliseconds) as KeepAlivePolicy.Every.Made.Ok).policy)) { connection ->
+            withServerConnection(
+                testQuicOptions.withKeepAlive((KeepAlivePolicy.Every.of(500.milliseconds) as KeepAlivePolicy.Every.Made.Ok).policy),
+            ) { connection ->
                 withStream(connection) { stream ->
                     stream.assertEchoes("before")
                     control.blockUdp()

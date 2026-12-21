@@ -163,7 +163,10 @@ class NeutralWebTransportReadAllocationTest {
         recordedBlocking {
             withTimeout(60.seconds) {
                 val options =
-                    QuicOptions.Default.withPeerVerification(PeerVerification.Skipped).withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
+                    QuicOptions.Default
+                        .withPeerVerification(
+                            PeerVerification.Skipped,
+                        ).withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
                 connectionScope {
                     val listener =
                         bindQuic(

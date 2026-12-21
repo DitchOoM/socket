@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.quic.DatagramOptions
+import com.ditchoom.quic.DatagramQueueLength
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.KeepAlivePolicy
@@ -20,7 +21,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.quic.DatagramQueueLength
 
 /** Each case of the sealed [QuicOptions] choices, as the quiche config and the core's rules receive it. */
 class QuicOptionsAtTheQuicheEdgeTests {
@@ -28,8 +28,18 @@ class QuicOptionsAtTheQuicheEdgeTests {
 
     @Test
     fun aBoundedIdleTimeoutIsHandedToQuicheInMilliseconds() {
-        assertEquals(listOf("idle 12000"), handed(base.withIdleTimeout((IdleTimeout.After.of(12.seconds) as IdleTimeout.After.Made.Ok).timeout)).filter { it.startsWith("idle") })
-        assertEquals(12.seconds.inWholeNanoseconds, probeCapOf(base.withIdleTimeout((IdleTimeout.After.of(12.seconds) as IdleTimeout.After.Made.Ok).timeout)).nanos)
+        assertEquals(
+            listOf(
+                "idle 12000",
+            ),
+            handed(base.withIdleTimeout((IdleTimeout.After.of(12.seconds) as IdleTimeout.After.Made.Ok).timeout)).filter {
+                it.startsWith("idle")
+            },
+        )
+        assertEquals(
+            12.seconds.inWholeNanoseconds,
+            probeCapOf(base.withIdleTimeout((IdleTimeout.After.of(12.seconds) as IdleTimeout.After.Made.Ok).timeout)).nanos,
+        )
     }
 
     @Test
@@ -41,7 +51,10 @@ class QuicOptionsAtTheQuicheEdgeTests {
     @Test
     fun theEngineDefaultWindowSetsNothingAndAnExplicitOneIsHandedThrough() {
         assertEquals(emptyList(), handed(base).filter { it.startsWith("cwnd") })
-        val explicit = base.withInitialCongestionWindow((InitialCongestionWindow.Packets.of(40) as InitialCongestionWindow.Packets.Made.Ok).window)
+        val explicit =
+            base.withInitialCongestionWindow(
+                (InitialCongestionWindow.Packets.of(40) as InitialCongestionWindow.Packets.Made.Ok).window,
+            )
         assertEquals(listOf("cwnd 40"), handed(explicit).filter { it.startsWith("cwnd") })
     }
 
@@ -49,7 +62,15 @@ class QuicOptionsAtTheQuicheEdgeTests {
     fun disabledDatagramsEnableNothingAndEnabledOnesHandTheirQueueLengths() {
         assertEquals(emptyList(), handed(base).filter { it.startsWith("dgram") })
         assertIs<DatagramRule.Off>(datagramRuleOf(base))
-        val enabled = base.withDatagrams(DatagramSupport.Enabled(DatagramOptions.Default.withRecvQueueLen((DatagramQueueLength.of(7) as DatagramQueueLength.Made.Ok).length).withSendQueueLen((DatagramQueueLength.of(5) as DatagramQueueLength.Made.Ok).length)))
+        val enabled =
+            base.withDatagrams(
+                DatagramSupport.Enabled(
+                    DatagramOptions.Default
+                        .withRecvQueueLen(
+                            (DatagramQueueLength.of(7) as DatagramQueueLength.Made.Ok).length,
+                        ).withSendQueueLen((DatagramQueueLength.of(5) as DatagramQueueLength.Made.Ok).length),
+                ),
+            )
         assertEquals(listOf("dgram 7 5"), handed(enabled).filter { it.startsWith("dgram") })
         val rule = assertIs<DatagramRule.On>(datagramRuleOf(enabled))
         assertEquals(7, rule.bound)
@@ -59,7 +80,10 @@ class QuicOptionsAtTheQuicheEdgeTests {
     @Test
     fun noKeepAliveIsTheOffRuleAndAnIntervalIsItsNanoseconds() {
         assertIs<KeepAliveRule.Off>(keepAliveRuleOf(base))
-        val every = assertIs<KeepAliveRule.Every>(keepAliveRuleOf(base.withKeepAlive((KeepAlivePolicy.Every.of(5.seconds) as KeepAlivePolicy.Every.Made.Ok).policy)))
+        val every =
+            assertIs<KeepAliveRule.Every>(
+                keepAliveRuleOf(base.withKeepAlive((KeepAlivePolicy.Every.of(5.seconds) as KeepAlivePolicy.Every.Made.Ok).policy)),
+            )
         assertEquals(5.seconds.inWholeNanoseconds, every.intervalNanos)
     }
 

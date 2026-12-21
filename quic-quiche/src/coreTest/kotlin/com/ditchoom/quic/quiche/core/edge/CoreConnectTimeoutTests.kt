@@ -84,7 +84,11 @@ class CoreConnectTimeoutTests {
     fun aTimeoutBeyondTheClocksRangeNeverEndsAHandshake() =
         recordedBlocking {
             silentPeer { port ->
-                val unbounded = options.withHandshakePolicy(HandshakePolicy.UntilClosed).withIdleTimeout((IdleTimeout.After.of(60.seconds) as IdleTimeout.After.Made.Ok).timeout)
+                val unbounded =
+                    options
+                        .withHandshakePolicy(
+                            HandshakePolicy.UntilClosed,
+                        ).withIdleTimeout((IdleTimeout.After.of(60.seconds) as IdleTimeout.After.Made.Ok).timeout)
                 for (beyond in listOf(Int.MAX_VALUE.days, Long.MAX_VALUE.nanoseconds)) {
                     // Only the caller's own bound ends this connect: the handshake's never falls due.
                     val connect =
@@ -162,6 +166,10 @@ class CoreConnectTimeoutTests {
                 .withIdleTimeout((IdleTimeout.After.of(IDLE) as IdleTimeout.After.Made.Ok).timeout)
 
         /** Nothing but the connect's own timeout (or a bound a test adds) ends a handshake: no policy bound, an idle timer far off. */
-        val onlyTheConnectBounds = options.withHandshakePolicy(HandshakePolicy.UntilClosed).withIdleTimeout((IdleTimeout.After.of(FAR) as IdleTimeout.After.Made.Ok).timeout)
+        val onlyTheConnectBounds =
+            options
+                .withHandshakePolicy(
+                    HandshakePolicy.UntilClosed,
+                ).withIdleTimeout((IdleTimeout.After.of(FAR) as IdleTimeout.After.Made.Ok).timeout)
     }
 }

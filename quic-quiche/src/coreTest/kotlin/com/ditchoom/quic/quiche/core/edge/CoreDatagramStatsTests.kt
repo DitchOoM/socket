@@ -6,6 +6,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.DatagramOptions
+import com.ditchoom.quic.DatagramQueueLength
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.QuicConnectionStats
 import com.ditchoom.quic.QuicError
@@ -36,7 +37,6 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.quic.DatagramQueueLength
 
 /**
  * What a connection's statistics say of the datagrams it could not carry: those its sender was refused because the send
@@ -69,7 +69,14 @@ class CoreDatagramStatsTests {
     @Test
     fun aBurstWhileTheConnectionIsBusyIsTakenUpToTheWholeSendQueue() =
         recordedBlocking {
-            val options = coreTestOptions.withDatagrams(DatagramSupport.Enabled(DatagramOptions.Default.withSendQueueLen((DatagramQueueLength.of(SEND_QUEUE) as DatagramQueueLength.Made.Ok).length)))
+            val options =
+                coreTestOptions.withDatagrams(
+                    DatagramSupport.Enabled(
+                        DatagramOptions.Default.withSendQueueLen(
+                            (DatagramQueueLength.of(SEND_QUEUE) as DatagramQueueLength.Made.Ok).length,
+                        ),
+                    ),
+                )
             val stall = AtomicReference<Stall>(Stall.Off)
             val serverSide = CompletableDeferred<CoreConnection>()
             withCoreServer(options = options, onConnection = { serverSide.complete(it) }) { server ->
@@ -115,7 +122,12 @@ class CoreDatagramStatsTests {
         recordedBlocking {
             val options =
                 coreTestOptions.withDatagrams(
-                    DatagramSupport.Enabled(DatagramOptions.Default.withRecvQueueLen((DatagramQueueLength.of(RECV_QUEUE) as DatagramQueueLength.Made.Ok).length).withSendQueueLen((DatagramQueueLength.of(SEND_QUEUE) as DatagramQueueLength.Made.Ok).length)),
+                    DatagramSupport.Enabled(
+                        DatagramOptions.Default
+                            .withRecvQueueLen(
+                                (DatagramQueueLength.of(RECV_QUEUE) as DatagramQueueLength.Made.Ok).length,
+                            ).withSendQueueLen((DatagramQueueLength.of(SEND_QUEUE) as DatagramQueueLength.Made.Ok).length),
+                    ),
                 )
             val acks = AtomicReference<Acks>(Acks.Flowing)
             val serverSide = CompletableDeferred<CoreConnection>()

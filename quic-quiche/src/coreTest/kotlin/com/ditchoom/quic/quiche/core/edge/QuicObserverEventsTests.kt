@@ -242,6 +242,10 @@ class QuicObserverEventsTests {
         const val LOOPBACK = "127.0.0.1"
         val ALPN = Alpn("test")
         val WAIT = 10.seconds
-        val options = QuicOptions.Default.withPeerVerification(PeerVerification.Skipped).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
+        val options =
+            QuicOptions.Default
+                .withPeerVerification(
+                    PeerVerification.Skipped,
+                ).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
     }
 }

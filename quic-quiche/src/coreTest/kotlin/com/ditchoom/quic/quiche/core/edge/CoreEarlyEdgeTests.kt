@@ -231,7 +231,9 @@ class CoreEarlyEdgeTests {
     fun anEarlyStreamOfAHandshakeThatNeverCompletedTakesNoReceiver() =
         recordedBlocking {
             withTimeout(60.seconds) {
-                withHeldServer(serverOptions.withIdleTimeout((IdleTimeout.After.of(SHORT_IDLE) as IdleTimeout.After.Made.Ok).timeout)) { server, hold ->
+                withHeldServer(
+                    serverOptions.withIdleTimeout((IdleTimeout.After.of(SHORT_IDLE) as IdleTimeout.After.Made.Ok).timeout),
+                ) { server, hold ->
                     // Each stream with the end of its own connection.
                     val streams = Channel<Pair<QuicIncomingStream, CompletableDeferred<Unit>>>(Channel.UNLIMITED)
                     val serving =

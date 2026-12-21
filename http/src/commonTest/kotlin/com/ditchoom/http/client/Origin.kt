@@ -51,7 +51,12 @@ internal class Origin(
                 HttpSettings.Default
                     .withMaxContentBytes(maxContentBytes.bytes)
                     .withDispatcher(Dispatchers.Unconfined)
-                    .withPool(limits.withMaxConnections((PoolConnections.of(maxConnections) as PoolConnections.Made.Ok).connections).withWait(wait)),
+                    .withPool(
+                        limits
+                            .withMaxConnections(
+                                (PoolConnections.of(maxConnections) as PoolConnections.Made.Ok).connections,
+                            ).withWait(wait),
+                    ),
             ),
             pause,
         )

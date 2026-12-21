@@ -13,7 +13,8 @@ class UnboundedIdleTest {
     @Test
     fun aConnectionKeptIdleForEverIsReused() =
         runTest {
-            val o = Origin(limits = PoolLimits.Default.withIdleFor((PoolIdle.of(Duration.INFINITE) as PoolIdle.Made.Ok).idle), startAt = 1_000)
+            val o =
+                Origin(limits = PoolLimits.Default.withIdleFor((PoolIdle.of(Duration.INFINITE) as PoolIdle.Made.Ok).idle), startAt = 1_000)
             val first = async { o.get("/a") }
             runCurrent()
             val link = o.open()

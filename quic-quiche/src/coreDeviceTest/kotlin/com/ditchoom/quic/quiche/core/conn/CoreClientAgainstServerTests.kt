@@ -54,7 +54,10 @@ class CoreClientAgainstServerTests {
      * linger it closed once its echo was acknowledged, racing the client's close: a host slow to call close() (the
      * Windows JFR-ring lane) saw the server's close first, and ByPeer was the right answer to a test asking ByLocal.
      */
-    private val serverOptions = options.withCloseLinger((QuicCloseLinger.UntilPeerDone.of(10.seconds) as QuicCloseLinger.UntilPeerDone.Made.Ok).linger)
+    private val serverOptions =
+        options.withCloseLinger(
+            (QuicCloseLinger.UntilPeerDone.of(10.seconds) as QuicCloseLinger.UntilPeerDone.Made.Ok).linger,
+        )
 
     @Test
     fun aCoreClientEchoesOneMebibyteByteExactAndClosesItsConnection() =

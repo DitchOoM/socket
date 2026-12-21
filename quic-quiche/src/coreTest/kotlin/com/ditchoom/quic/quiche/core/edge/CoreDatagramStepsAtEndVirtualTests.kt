@@ -13,6 +13,7 @@ import com.ditchoom.io.datagram.DatagramReceipt
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.quic.DatagramOptions
+import com.ditchoom.quic.DatagramQueueLength
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
@@ -26,7 +27,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.quic.DatagramQueueLength
 
 /**
  * The datagrams a connection lent to a receiver as one batch and the receiver had not taken yet when the connection
@@ -40,7 +40,14 @@ class CoreDatagramStepsAtEndVirtualTests {
             .withPeerVerification(PeerVerification.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
-            .withDatagrams(DatagramSupport.Enabled(DatagramOptions.Default.withRecvQueueLen((DatagramQueueLength.of(QUEUE) as DatagramQueueLength.Made.Ok).length).withSendQueueLen((DatagramQueueLength.of(QUEUE) as DatagramQueueLength.Made.Ok).length)))
+            .withDatagrams(
+                DatagramSupport.Enabled(
+                    DatagramOptions.Default
+                        .withRecvQueueLen(
+                            (DatagramQueueLength.of(QUEUE) as DatagramQueueLength.Made.Ok).length,
+                        ).withSendQueueLen((DatagramQueueLength.of(QUEUE) as DatagramQueueLength.Made.Ok).length),
+                ),
+            )
 
     @Test
     fun datagramsLentAndUnreadWhenThePeerClosesBetweenTwoStepsAreReadAfterTheEndThenTheEnd() =
