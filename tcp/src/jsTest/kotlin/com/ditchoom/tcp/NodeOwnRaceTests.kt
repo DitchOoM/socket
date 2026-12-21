@@ -61,7 +61,7 @@ class NodeOwnRaceTests {
         server.on("error") { _: dynamic -> up.complete(false) }
         server.listen(0, host) { up.complete(true) }
         if (!up.await()) return null
-        return server to (server.address().port as Number).toInt()
+        return Pair(server, (server.address().port as Number).toInt())
     }
 
     private val config = TransportConfig.Default.leaked().withConnectTimeout(5.seconds)
