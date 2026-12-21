@@ -163,7 +163,7 @@ internal fun H2Server.admit(
 // RFC 9113 §8.5: a plain CONNECT names `host:port` in `:authority`, which is a request target of the authority form.
 private fun H2Server.connectTargetOk(): Boolean =
     try {
-        TargetForm.of(Method.Connect, RequestTarget(view.tunnelAuthority() ?: return false)) == TargetForm.Authority
+        TargetForm.of(Method.Connect, RequestTarget(view.tunnelAuthority())) == TargetForm.Authority
     } catch (_: InvalidSyntax) {
         false
     }

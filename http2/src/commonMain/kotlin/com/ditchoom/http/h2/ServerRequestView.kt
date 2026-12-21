@@ -80,14 +80,11 @@ internal class ServerRequestView(
         }
         if (!hasHost && (decoder.hasPseudo(Pseudo.Authority))) list.addBinary(FieldNames.Host, pseudoView(Pseudo.Authority))
         if (crumbs > 0) joinCrumbs(list, factory, crumbs, crumbBytes)
-        val tunnel = tunnelAuthority()
         val target =
-            if (tunnel ==
-                null
-            ) {
+            if (kind === RequestKind.Plain) {
                 RequestTarget(latin1Of(arena, decoder.pseudoStart(Pseudo.Path), decoder.pseudoEnd(Pseudo.Path)))
             } else {
-                RequestTarget(tunnel)
+                RequestTarget(tunnelAuthority())
             }
         return RequestHead(method, target, HttpVersion.Http2, list)
     }
@@ -119,12 +116,12 @@ internal class ServerRequestView(
 
     /**
      * The authority-form target (`host:port`) of a CONNECT or an extended CONNECT, which is a CONNECT with its path beside it in [kind]
-     * (RFC 8441 section 4); null for any other request. An extended CONNECT's `:authority` may carry no port (RFC 8441 examples do not): it
+     * (RFC 8441 section 4); empty for any other request. An extended CONNECT's `:authority` may carry no port (RFC 8441 examples do not): it
      * then takes its scheme's default, as RFC 3986 section 6.2.3 normalises it.
      */
-    fun tunnelAuthority(): String? {
+    fun tunnelAuthority(): String {
         val k = kind
-        if (k === RequestKind.Plain) return null
+        if (k === RequestKind.Plain) return ""
         if (!decoder.hasPseudo(Pseudo.Authority)) return ""
         val text = latin1Of(arena, decoder.pseudoStart(Pseudo.Authority), decoder.pseudoEnd(Pseudo.Authority))
         if (k !is RequestKind.ExtendedConnect || hasPort(text)) return text
