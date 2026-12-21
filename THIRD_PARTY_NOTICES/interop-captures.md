@@ -9,7 +9,7 @@ The committed interop fixtures under `.github/scripts/tests/fixtures/` (folders 
 | `client/log.txt` (3, our-server-quiche cells) | 3 | quiche's own example client (`quiche_apps::client`), run as the peer of our server | BSD-2-Clause (`quiche.md`) | Log lines of a run, no code. Credited here, text of the licence is in `quiche.md`. |
 | `client/multiconnect.out` (1, our-server-lsquic cell) | 1 | LiteSpeed's lsquic test client, the peer of our server | MIT (https://github.com/litespeedtech/lsquic) | Debug log of a run, no code. Credited here. |
 | `*.sqlog` (qlog of the quiche connection) | 16 | our own connection (quiche's `qlog` feature, written by `libquiche_diag`) | ours, written through quiche (BSD-2-Clause) | No. |
-| `*.evidence.json`, `results/*.json`, `quic-interop-loss-cases.py`, `interop-sim/*.isched` | evidence and result JSON (count below) | our scripts (`quic-interop-evidence.py`, `interop-to-sim.py`) from the runner's result files | ours | No. |
+| `*.evidence.json`, `results/*.json`, `quic-interop-loss-cases.py`, `interop-sim/*.isched` | 42 JSON, 1 py, 1 isched | our scripts (`quic-interop-evidence.py`, `interop-to-sim.py`) from the runner's result files | ours | No. |
 | `quic-quiche/src/jvmTest/resources/replay-recordings/*.trace` (26), `walk-traces/*.trace` (7) | 33 | our `socket-recording` writer, from in-process quiche pairs (replay-recordings) and from phone walks (walk-traces) | ours | No. The datagram payloads are encrypted QUIC packets of our own endpoints; a walk's server was the project's own. |
 | `http2-testkit/fixtures/h2spec/**/*.rec` | 147 | our recorder, around the real h2spec | MIT | Yes: `h2spec.md`. |
 
