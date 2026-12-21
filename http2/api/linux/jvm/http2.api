@@ -32,9 +32,9 @@ public final class com/ditchoom/http/h2/H2Client : com/ditchoom/sansio/Machine, 
 	public fun onFlush-Qtm7MI8 (Lcom/ditchoom/sansio/Outlet;J)J
 	public fun probe-H1eA7l0 (J)V
 	public final fun reset-JnodIo8 (ILcom/ditchoom/http/h2/H2Code;)V
-	public final fun send-hfqGVj4 (Lcom/ditchoom/http/RequestHead;Lcom/ditchoom/http/RequestContent;Lcom/ditchoom/http/ResponseEvents;)I
+	public final fun send-hfqGVj4 (Lcom/ditchoom/http/RequestHead;Lcom/ditchoom/http/MessageContent;Lcom/ditchoom/http/ResponseEvents;)I
 	public fun toString ()Ljava/lang/String;
-	public final fun tunnel (Lcom/ditchoom/http/h2/ExtendedConnect;Lcom/ditchoom/http/RequestContent;Lcom/ditchoom/http/ResponseEvents;)Lcom/ditchoom/http/h2/H2TunnelOpen;
+	public final fun tunnel (Lcom/ditchoom/http/h2/ExtendedConnect;Lcom/ditchoom/http/MessageContent;Lcom/ditchoom/http/ResponseEvents;)Lcom/ditchoom/http/h2/H2TunnelOpen;
 	public final fun unfinished ()Ljava/util/List;
 	public final fun verdict (Lcom/ditchoom/outcome/Failure;)Lcom/ditchoom/outcome/Failure;
 }

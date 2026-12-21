@@ -1473,55 +1473,6 @@ sealed interface com.ditchoom.http.h3/Http3Frame { // com.ditchoom.http.h3/Http3
 
 sealed interface com.ditchoom.http.h3/Http3Observed : com.ditchoom.sansio/Observed // com.ditchoom.http.h3/Http3Observed|null[0]
 
-sealed interface com.ditchoom.http.h3/Http3RequestDelivery { // com.ditchoom.http.h3/Http3RequestDelivery|null[0]
-    sealed interface Undelivered : com.ditchoom.http.h3/Http3RequestDelivery // com.ditchoom.http.h3/Http3RequestDelivery.Undelivered|null[0]
-
-    final object NotSent : com.ditchoom.http.h3/Http3RequestDelivery.Undelivered { // com.ditchoom.http.h3/Http3RequestDelivery.NotSent|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/Http3RequestDelivery.NotSent.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/Http3RequestDelivery.NotSent.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.http.h3/Http3RequestDelivery.NotSent.toString|toString(){}[0]
-    }
-
-    final object SentNoAck : com.ditchoom.http.h3/Http3RequestDelivery.Undelivered { // com.ditchoom.http.h3/Http3RequestDelivery.SentNoAck|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/Http3RequestDelivery.SentNoAck.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/Http3RequestDelivery.SentNoAck.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.http.h3/Http3RequestDelivery.SentNoAck.toString|toString(){}[0]
-    }
-}
-
-sealed interface com.ditchoom.http.h3/Http3RequestUnfinished { // com.ditchoom.http.h3/Http3RequestUnfinished|null[0]
-    abstract val delivery // com.ditchoom.http.h3/Http3RequestUnfinished.delivery|{}delivery[0]
-        abstract fun <get-delivery>(): com.ditchoom.http.h3/Http3RequestDelivery.Undelivered // com.ditchoom.http.h3/Http3RequestUnfinished.delivery.<get-delivery>|<get-delivery>(){}[0]
-    abstract val streamId // com.ditchoom.http.h3/Http3RequestUnfinished.streamId|{}streamId[0]
-        abstract fun <get-streamId>(): com.ditchoom.quic/QuicStreamId // com.ditchoom.http.h3/Http3RequestUnfinished.streamId.<get-streamId>|<get-streamId>(){}[0]
-
-    final class NotSent : com.ditchoom.http.h3/Http3RequestUnfinished { // com.ditchoom.http.h3/Http3RequestUnfinished.NotSent|null[0]
-        constructor <init>(com.ditchoom.quic/QuicStreamId) // com.ditchoom.http.h3/Http3RequestUnfinished.NotSent.<init>|<init>(com.ditchoom.quic.QuicStreamId){}[0]
-
-        final val delivery // com.ditchoom.http.h3/Http3RequestUnfinished.NotSent.delivery|{}delivery[0]
-            final fun <get-delivery>(): com.ditchoom.http.h3/Http3RequestDelivery.Undelivered // com.ditchoom.http.h3/Http3RequestUnfinished.NotSent.delivery.<get-delivery>|<get-delivery>(){}[0]
-        final val streamId // com.ditchoom.http.h3/Http3RequestUnfinished.NotSent.streamId|{}streamId[0]
-            final fun <get-streamId>(): com.ditchoom.quic/QuicStreamId // com.ditchoom.http.h3/Http3RequestUnfinished.NotSent.streamId.<get-streamId>|<get-streamId>(){}[0]
-
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/Http3RequestUnfinished.NotSent.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/Http3RequestUnfinished.NotSent.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.http.h3/Http3RequestUnfinished.NotSent.toString|toString(){}[0]
-    }
-
-    final class SentNoAck : com.ditchoom.http.h3/Http3RequestUnfinished { // com.ditchoom.http.h3/Http3RequestUnfinished.SentNoAck|null[0]
-        constructor <init>(com.ditchoom.quic/QuicStreamId) // com.ditchoom.http.h3/Http3RequestUnfinished.SentNoAck.<init>|<init>(com.ditchoom.quic.QuicStreamId){}[0]
-
-        final val delivery // com.ditchoom.http.h3/Http3RequestUnfinished.SentNoAck.delivery|{}delivery[0]
-            final fun <get-delivery>(): com.ditchoom.http.h3/Http3RequestDelivery.Undelivered // com.ditchoom.http.h3/Http3RequestUnfinished.SentNoAck.delivery.<get-delivery>|<get-delivery>(){}[0]
-        final val streamId // com.ditchoom.http.h3/Http3RequestUnfinished.SentNoAck.streamId|{}streamId[0]
-            final fun <get-streamId>(): com.ditchoom.quic/QuicStreamId // com.ditchoom.http.h3/Http3RequestUnfinished.SentNoAck.streamId.<get-streamId>|<get-streamId>(){}[0]
-
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/Http3RequestUnfinished.SentNoAck.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/Http3RequestUnfinished.SentNoAck.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.http.h3/Http3RequestUnfinished.SentNoAck.toString|toString(){}[0]
-    }
-}
-
 sealed interface com.ditchoom.http.h3/Http3TransportFailure { // com.ditchoom.http.h3/Http3TransportFailure|null[0]
     sealed interface Gone : com.ditchoom.http.h3/Http3TransportFailure { // com.ditchoom.http.h3/Http3TransportFailure.Gone|null[0]
         final class ConnectionEnded : com.ditchoom.http.h3/Http3TransportFailure.Gone { // com.ditchoom.http.h3/Http3TransportFailure.Gone.ConnectionEnded|null[0]
@@ -3140,18 +3091,6 @@ final class com.ditchoom.http.h3/Http3TransportException : kotlin/Exception { //
 
     final val failure // com.ditchoom.http.h3/Http3TransportException.failure|{}failure[0]
         final fun <get-failure>(): com.ditchoom.http.h3/Http3TransportFailure // com.ditchoom.http.h3/Http3TransportException.failure.<get-failure>|<get-failure>(){}[0]
-}
-
-final class com.ditchoom.http.h3/Http3Unfinished : com.ditchoom.sansio/Unfinished { // com.ditchoom.http.h3/Http3Unfinished|null[0]
-    final val at // com.ditchoom.http.h3/Http3Unfinished.at|{}at[0]
-        final fun <get-at>(): com.ditchoom.sansio/Where.Link // com.ditchoom.http.h3/Http3Unfinished.at.<get-at>|<get-at>(){}[0]
-    final val requests // com.ditchoom.http.h3/Http3Unfinished.requests|{}requests[0]
-        final fun <get-requests>(): kotlin.collections/List<com.ditchoom.http.h3/Http3RequestUnfinished> // com.ditchoom.http.h3/Http3Unfinished.requests.<get-requests>|<get-requests>(){}[0]
-    final val why // com.ditchoom.http.h3/Http3Unfinished.why|{}why[0]
-        final fun <get-why>(): com.ditchoom.sansio/UnfinishedWhy // com.ditchoom.http.h3/Http3Unfinished.why.<get-why>|<get-why>(){}[0]
-
-    final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.http.h3/Http3Unfinished.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
-    final fun toString(): kotlin/String // com.ditchoom.http.h3/Http3Unfinished.toString|toString(){}[0]
 }
 
 final class com.ditchoom.http.h3/Joined : com.ditchoom.http.h3/Http3Observed, com.ditchoom.sansio/Fact { // com.ditchoom.http.h3/Joined|null[0]

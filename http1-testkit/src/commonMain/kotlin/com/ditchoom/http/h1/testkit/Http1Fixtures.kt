@@ -95,8 +95,7 @@ class LoggedEngine(
 class ScriptedContent(
     private val pieces: List<String>,
     private val trailers: Fields = Fields.Empty,
-) : MessageContent,
-    MessageContent {
+) : MessageContent {
     private var next = 0
     private var phase = Phase.Offering
 
