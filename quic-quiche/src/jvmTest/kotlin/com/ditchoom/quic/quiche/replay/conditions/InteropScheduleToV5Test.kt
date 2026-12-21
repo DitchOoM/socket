@@ -13,7 +13,8 @@ class InteropScheduleToV5Test {
     fun writeTheRecording() {
         val input = System.getenv("INTEROP_SCHEDULE_IN")?.takeIf { it.isNotBlank() } ?: return
         val output = System.getenv("INTEROP_SCHEDULE_OUT")?.takeIf { it.isNotBlank() } ?: return
-        val commit = System.getenv("INTEROP_COMMIT")?.takeIf { it.isNotBlank() } ?: error("INTEROP_COMMIT names the commit the file is made at")
+        val commit =
+            System.getenv("INTEROP_COMMIT")?.takeIf { it.isNotBlank() } ?: error("INTEROP_COMMIT names the commit the file is made at")
         val text = File(input).readText()
         val file = InteropScheduleRecording.write(InteropCellReplay.parseText(text), commit, sha256(text))
         File(output).also { it.parentFile?.mkdirs() }.writeBytes(file)

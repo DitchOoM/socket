@@ -80,7 +80,9 @@ internal object InteropScheduleRecording {
             val ordinals = Side.entries.associateWith { 0 }.toMutableMap()
             for (d in connection.datagrams) {
                 ordinals[d.sender] = ordinals.getValue(d.sender) + 1
-                require(d.ordinal == ordinals.getValue(d.sender)) { "connection ${connection.ordinal}: datagrams are not numbered in sending order" }
+                require(
+                    d.ordinal == ordinals.getValue(d.sender),
+                ) { "connection ${connection.ordinal}: datagrams are not numbered in sending order" }
                 clock.now = d.at.inWholeMicroseconds * 1000
                 lane.tell(if (d.sender == Side.Client) "sent-c2s" else "sent-s2c", text(memory, d.shape), d.size.toLong())
                 when (val fate = d.fate) {
