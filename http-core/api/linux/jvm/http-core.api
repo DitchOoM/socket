@@ -164,6 +164,26 @@ public final class com/ditchoom/http/ContentTooLarge : com/ditchoom/http/HttpRej
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface class com/ditchoom/http/Expectation {
+	public static final field Companion Lcom/ditchoom/http/Expectation$Companion;
+}
+
+public final class com/ditchoom/http/Expectation$Absent : com/ditchoom/http/Expectation {
+	public static final field INSTANCE Lcom/ditchoom/http/Expectation$Absent;
+}
+
+public final class com/ditchoom/http/Expectation$Companion {
+	public final fun of (Lcom/ditchoom/http/RequestHead;)Lcom/ditchoom/http/Expectation;
+}
+
+public final class com/ditchoom/http/Expectation$Continue : com/ditchoom/http/Expectation {
+	public static final field INSTANCE Lcom/ditchoom/http/Expectation$Continue;
+}
+
+public final class com/ditchoom/http/Expectation$Unknown : com/ditchoom/http/Expectation {
+	public static final field INSTANCE Lcom/ditchoom/http/Expectation$Unknown;
+}
+
 public abstract interface annotation class com/ditchoom/http/ExperimentalHttpApi : java/lang/annotation/Annotation {
 }
 

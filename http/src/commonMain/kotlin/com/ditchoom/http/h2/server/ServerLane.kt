@@ -3,6 +3,7 @@
     com.ditchoom.io.InternalIoApi::class,
     com.ditchoom.buffer.InternalBufferApi::class,
     kotlin.concurrent.atomics.ExperimentalAtomicApi::class,
+    InternalHttpApi::class,
 )
 
 package com.ditchoom.http.h2.server
@@ -13,15 +14,18 @@ import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOf
 import com.ditchoom.http.ContentLengthMismatch
 import com.ditchoom.http.ContentOutlet
+import com.ditchoom.http.Expectation
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.FieldNotAllowed
 import com.ditchoom.http.FieldRules
+import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.MessageContent
 import com.ditchoom.http.RequestEvents
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.Responded
 import com.ditchoom.http.ResponseHead
+import com.ditchoom.http.Status
 import com.ditchoom.http.StatusNotAllowedHere
 import com.ditchoom.http.Trailers
 import com.ditchoom.http.h2.H2Code
@@ -78,6 +82,15 @@ internal sealed interface InterimAsk {
     ) : InterimAsk
 }
 
+/** Whether the handler wanted the request's content on a request that expects `100 Continue` (RFC 9110 section 10.1.1), and whether it was told. */
+internal sealed interface ContinueAsk {
+    object Not : ContinueAsk
+
+    object Wanted : ContinueAsk
+
+    object Applied : ContinueAsk
+}
+
 /** Where the handler of a stream is: running, returned (the lane is to be told), or the machine was told. */
 private sealed interface HandlerState {
     object Running : HandlerState
@@ -113,6 +126,8 @@ internal class ServerLane(
     val respond = AtomicReference<RespondAsk>(RespondAsk.None)
     val reset = AtomicReference<ServerResetAsk>(ServerResetAsk.None)
     val interim = AtomicReference<InterimAsk>(InterimAsk.None)
+    val expectation: Expectation = Expectation.of(head)
+    private val continueAsk = AtomicReference<ContinueAsk>(ContinueAsk.Not)
 
     /** How the answer ended: completed on the lane, once. */
     val responded = CompletableDeferred<Responded>()
@@ -165,6 +180,15 @@ internal class ServerLane(
         head.fields.let { if (it is FieldList) it.release() }
     }
 
+    /**
+     * The handler asked for the request's content (the first read). On a request that expects `100 Continue` the connection says so at its next
+     * flush; on any other, nothing happens. A handler that answers without reading never calls this, so the client's content is never invited.
+     */
+    fun contentWanted() {
+        if (expectation !== Expectation.Continue) return
+        if (continueAsk.compareAndSet(ContinueAsk.Not, ContinueAsk.Wanted)) pipe.wake()
+    }
+
     fun trailers(): Trailers = if (pipe.endRead() is PieceInbox.Peer.Over) trailers.load() else Trailers.NotReached
 
     val reads: ScopedReads get() = pipe.reads
@@ -207,6 +231,22 @@ internal class ServerLane(
         }
         val interimAsk = interim.load()
         if (interimAsk is InterimAsk.Head) applyInterim(server, interimAsk)
+        if (continueAsk.load() === ContinueAsk.Wanted) applyContinue(server)
+    }
+
+    // 100 Continue (RFC 9110 section 10.1.1): only while the request's content is still owed and no final head was asked. The machine itself
+    // refuses an interim head once the stream is answered.
+    private fun applyContinue(server: com.ditchoom.http.h2.H2Server) {
+        if (respond.load() !== RespondAsk.None || pipe.endRead() is PieceInbox.Peer.Over) {
+            continueAsk.store(ContinueAsk.Applied)
+            return
+        }
+        // Busy: another interim head is waiting to be written; asked again at the next flush.
+        if (server.interim(id, ResponseHead(Status.Continue, com.ditchoom.http.HttpVersion.Http2, Fields.Empty)) !==
+            com.ditchoom.http.h2.H2Answer.Busy
+        ) {
+            continueAsk.store(ContinueAsk.Applied)
+        }
     }
 
     private fun applyHead(
@@ -392,7 +432,12 @@ private class RequestBodyView(
     override val readPolicy: Deadline get() = lane.core.options.readPolicy
 
     @com.ditchoom.io.InternalIoApi
-    override val scopedReads: ScopedReads get() = lane.reads
+    override val scopedReads: ScopedReads
+        get() {
+            // Every read verb comes through here: the first one is the handler asking for the content.
+            lane.contentWanted()
+            return lane.reads
+        }
 }
 
 @ExperimentalHttpApi

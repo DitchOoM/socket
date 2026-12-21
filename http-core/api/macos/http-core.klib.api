@@ -305,6 +305,18 @@ sealed interface com.ditchoom.http/BodySent { // com.ditchoom.http/BodySent|null
     }
 }
 
+sealed interface com.ditchoom.http/Expectation { // com.ditchoom.http/Expectation|null[0]
+    final object Absent : com.ditchoom.http/Expectation // com.ditchoom.http/Expectation.Absent|null[0]
+
+    final object Companion { // com.ditchoom.http/Expectation.Companion|null[0]
+        final fun of(com.ditchoom.http/RequestHead): com.ditchoom.http/Expectation // com.ditchoom.http/Expectation.Companion.of|of(com.ditchoom.http.RequestHead){}[0]
+    }
+
+    final object Continue : com.ditchoom.http/Expectation // com.ditchoom.http/Expectation.Continue|null[0]
+
+    final object Unknown : com.ditchoom.http/Expectation // com.ditchoom.http/Expectation.Unknown|null[0]
+}
+
 sealed interface com.ditchoom.http/FieldVerdict { // com.ditchoom.http/FieldVerdict|null[0]
     sealed interface Refused : com.ditchoom.http/FieldVerdict // com.ditchoom.http/FieldVerdict.Refused|null[0]
 

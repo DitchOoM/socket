@@ -126,6 +126,17 @@ internal class ServerTest {
         assertEquals(listOf("1:100", "1:204"), heads(rig, rig.frames()))
     }
 
+    // The forced interleaving: the final answer is taken first and the 100 is asked for in the same window, before any flush. The machine
+    // refuses the 100 (the stream is answered), so only the final head is written; and an interim taken before the answer is written before it.
+    @Test
+    fun aHundredAskedForAfterTheFinalAnswerWasTakenIsRefusedAndNeverWritten() {
+        val rig = ServerRig()
+        rig.feed(post(1))
+        assertEquals(H2Answer.Taken, rig.server.respond(H2Stream(1), responseHead(Status.NoContent), MessageContent.None))
+        assertEquals(H2Answer.StreamGone, rig.server.interim(H2Stream(1), responseHead(Status.Continue)))
+        assertEquals(listOf("1:204"), heads(rig, rig.frames()))
+    }
+
     @Test
     fun aHeadResponseCarriesNoContentWhateverTheHandlerOffers() {
         val rig = ServerRig()
