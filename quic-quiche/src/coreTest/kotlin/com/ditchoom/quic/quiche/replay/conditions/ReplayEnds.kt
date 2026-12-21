@@ -1,6 +1,5 @@
 package com.ditchoom.quic.quiche.replay.conditions
 
-import com.ditchoom.quic.quiche.core.conn.Ledgers
 import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.Port
@@ -30,6 +29,7 @@ import com.ditchoom.quic.quiche.ReceiveCeiling
 import com.ditchoom.quic.quiche.applyQuicOptions
 import com.ditchoom.quic.quiche.core.conn.ClientSession
 import com.ditchoom.quic.quiche.core.conn.FlightArena
+import com.ditchoom.quic.quiche.core.conn.Ledgers
 import com.ditchoom.quic.quiche.core.conn.LoopMemory
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.conn.Offer

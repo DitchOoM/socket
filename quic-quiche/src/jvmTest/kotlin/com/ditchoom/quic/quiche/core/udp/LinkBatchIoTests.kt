@@ -1,6 +1,5 @@
 package com.ditchoom.quic.quiche.core.udp
 
-import com.ditchoom.quic.quiche.link.LinkLedger
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.edge.LinkedSocket
 import com.ditchoom.quic.quiche.core.edge.io
@@ -8,6 +7,7 @@ import com.ditchoom.quic.quiche.core.edge.specOf
 import com.ditchoom.quic.quiche.core.ready.jdkStackOfThisRuntime
 import com.ditchoom.quic.quiche.core.testing.nativeBytes
 import com.ditchoom.quic.quiche.link.LinkBatchIo
+import com.ditchoom.quic.quiche.link.LinkLedger
 import com.ditchoom.quic.quiche.link.ReceiveSlab
 import com.ditchoom.quic.quiche.link.channelOf
 import com.ditchoom.quic.quiche.link.jdkLinks

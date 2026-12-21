@@ -1,6 +1,5 @@
 package com.ditchoom.quic.quiche.core.udp
 
-import com.ditchoom.quic.quiche.link.LinkLedger
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.io.InternalIoApi
@@ -32,6 +31,7 @@ import com.ditchoom.quic.quiche.core.testing.nativeBytes
 import com.ditchoom.quic.quiche.link.BatchNotEmpty
 import com.ditchoom.quic.quiche.link.BesideLink
 import com.ditchoom.quic.quiche.link.LinkBatchIo
+import com.ditchoom.quic.quiche.link.LinkLedger
 import com.ditchoom.quic.quiche.link.LinkRefused
 import com.ditchoom.quic.quiche.link.ReceiveSlab
 import com.ditchoom.quic.quiche.link.SlabDoesNotFit

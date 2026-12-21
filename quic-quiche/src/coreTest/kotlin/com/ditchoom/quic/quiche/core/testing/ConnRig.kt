@@ -1,6 +1,5 @@
 package com.ditchoom.quic.quiche.core.testing
 
-import com.ditchoom.quic.quiche.core.conn.ConnLedger
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.NextDue
@@ -22,6 +21,7 @@ import com.ditchoom.quic.quiche.core.conn.ChainSource
 import com.ditchoom.quic.quiche.core.conn.ClientSession
 import com.ditchoom.quic.quiche.core.conn.Conn
 import com.ditchoom.quic.quiche.core.conn.ConnAddress
+import com.ditchoom.quic.quiche.core.conn.ConnLedger
 import com.ditchoom.quic.quiche.core.conn.ConnMemory
 import com.ditchoom.quic.quiche.core.conn.ConnSide
 import com.ditchoom.quic.quiche.core.conn.ConnSink
