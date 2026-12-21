@@ -338,17 +338,9 @@ sealed interface com.ditchoom.http/FieldVerdict { // com.ditchoom.http/FieldVerd
         final fun toString(): kotlin/String // com.ditchoom.http/FieldVerdict.NotLowerCase.toString|toString(){}[0]
     }
 
-    final object Accepted : com.ditchoom.http/FieldVerdict { // com.ditchoom.http/FieldVerdict.Accepted|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http/FieldVerdict.Accepted.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.http/FieldVerdict.Accepted.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.http/FieldVerdict.Accepted.toString|toString(){}[0]
-    }
+    final object Accepted : com.ditchoom.http/FieldVerdict // com.ditchoom.http/FieldVerdict.Accepted|null[0]
 
-    final object ConnectionSpecific : com.ditchoom.http/FieldVerdict.Refused { // com.ditchoom.http/FieldVerdict.ConnectionSpecific|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http/FieldVerdict.ConnectionSpecific.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.http/FieldVerdict.ConnectionSpecific.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.http/FieldVerdict.ConnectionSpecific.toString|toString(){}[0]
-    }
+    final object ConnectionSpecific : com.ditchoom.http/FieldVerdict.Refused // com.ditchoom.http/FieldVerdict.ConnectionSpecific|null[0]
 }
 
 sealed interface com.ditchoom.http/HttpRejected : com.ditchoom.outcome/Rejected // com.ditchoom.http/HttpRejected|null[0]
@@ -490,11 +482,7 @@ sealed interface com.ditchoom.http/PseudoVerdict { // com.ditchoom.http/PseudoVe
         final fun toString(): kotlin/String // com.ditchoom.http/PseudoVerdict.Unexpected.toString|toString(){}[0]
     }
 
-    final object Accepted : com.ditchoom.http/PseudoVerdict { // com.ditchoom.http/PseudoVerdict.Accepted|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http/PseudoVerdict.Accepted.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.http/PseudoVerdict.Accepted.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.http/PseudoVerdict.Accepted.toString|toString(){}[0]
-    }
+    final object Accepted : com.ditchoom.http/PseudoVerdict // com.ditchoom.http/PseudoVerdict.Accepted|null[0]
 }
 
 sealed interface com.ditchoom.http/RequestUnfinished { // com.ditchoom.http/RequestUnfinished|null[0]
