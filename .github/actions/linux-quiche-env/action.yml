@@ -457,7 +457,7 @@ runs:
           exit 1
         }
 
-    # The simulation natives of :quic-quiche-sim, which the jvmSimTest task of :quic-quiche loads.
+    # The simulation natives of :quic-quiche-sim, which the jvmSimTest and handshakeSweepTest tasks of :quic-quiche load.
     # Same-run only: a standalone workflow that borrows another run's natives builds these itself when it
     # runs that task. The markers are touched for the reason the production ones are: the shim task
     # compares its sources' mtimes with its marker's.

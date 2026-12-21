@@ -1015,7 +1015,7 @@ jobs:
           SOCKET_REQUIRE_ALL_TESTS: "1"
         run: |
           set -o pipefail
-          .github/scripts/gradle-retry.sh :quic-quiche:jvmTest ${{ matrix.backend.args }} -PappleTargets=false --continue \
+          .github/scripts/gradle-retry.sh :quic-quiche:jvmTest :quic-quiche:handshakeSweepTest ${{ matrix.backend.args }} -PappleTargets=false --continue \
             ${{ matrix.backend.jfr == 'true' && '-PjfrEvidence' || '-PoomEvidence' }} \
             --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 |
             python3 -I .github/scripts/gradle-test-progress.py stamp "$RUNNER_TEMP/gradle-test-step.log"
