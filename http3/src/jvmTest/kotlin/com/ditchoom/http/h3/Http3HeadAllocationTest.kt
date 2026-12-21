@@ -8,8 +8,7 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.testkit.evidence.PerfEvidence
-import com.ditchoom.testkit.jit.settledRounds
-import java.lang.management.ManagementFactory
+import com.ditchoom.testshared.AllocationWindows
 import kotlin.test.Test
 import kotlin.test.assertTrue
 
@@ -22,7 +21,6 @@ import kotlin.test.assertTrue
 class Http3HeadAllocationTest {
     private val factory = BufferFactory.managed()
     private val pool = BufferPool(threadingMode = ThreadingMode.MultiThreaded, factory = factory)
-    private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
 
     private val requestFields =
         fieldsOf(
@@ -90,11 +88,7 @@ class Http3HeadAllocationTest {
 
     private inline fun measure(work: () -> Unit): Double {
         repeat(WARM_UP) { work() }
-        return settledRounds(ROUNDS) {
-            val before = threads.getThreadAllocatedBytes(Thread.currentThread().threadId())
-            repeat(MEASURED) { work() }
-            (threads.getThreadAllocatedBytes(Thread.currentThread().threadId()) - before).toDouble() / MEASURED
-        }.min()
+        return AllocationWindows.smallestOf { repeat(MEASURED) { work() } }.toDouble() / MEASURED
     }
 
     private fun report(
@@ -111,7 +105,6 @@ class Http3HeadAllocationTest {
     private companion object {
         const val WARM_UP = 50_000
         const val MEASURED = 20_000
-        const val ROUNDS = 5
 
         // A head builds Strings (the QPACK codec's field values) from the public fields' bytes, so the 0 B of the body paths does not
         // apply to it. These are the measured numbers (C2 1792 / 1192, C1 2192 / 2048) to one allocation unit over, not a loosened
