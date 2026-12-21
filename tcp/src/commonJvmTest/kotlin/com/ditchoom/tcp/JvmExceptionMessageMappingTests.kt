@@ -140,7 +140,7 @@ class JvmExceptionMessageMappingTests {
         assertEquals(JdkErrnoTable.ECONNREFUSED, german.errnoOf("Verbindungsaufbau abgelehnt (connect failed)"))
         assertEquals(JdkErrnoTable.NO_ERRNO, german.errnoOf("Verbindungsaufbau abgelehnte Sache"))
         assertEquals(JdkErrnoTable.NO_ERRNO, german.errnoOf("Connection refused"))
-        assertEquals(JdkErrnoTable.NO_ERRNO, german.errnoOf(null))
+        assertEquals(JdkErrnoTable.NO_ERRNO, german.errnoOf(""))
     }
 
     @Test

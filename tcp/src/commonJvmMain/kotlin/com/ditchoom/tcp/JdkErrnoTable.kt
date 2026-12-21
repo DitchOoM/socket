@@ -15,15 +15,14 @@ package com.ditchoom.tcp
  */
 internal sealed interface JdkErrnoTable {
     /** The errno [message] starts with the text of, or [NO_ERRNO]. A match ends at the message's end or before the JDK's `" ("` suffix. */
-    fun errnoOf(message: String?): Int
+    fun errnoOf(message: String): Int
 
     /** The texts of this process's libc, one per errno in [LINUX_ERRNOS]. */
     class Built(
         private val texts: Array<String>,
         private val errnos: IntArray,
     ) : JdkErrnoTable {
-        override fun errnoOf(message: String?): Int {
-            if (message == null) return NO_ERRNO
+        override fun errnoOf(message: String): Int {
             for (i in texts.indices) {
                 val text = texts[i]
                 if (message.startsWith(text) && (message.length == text.length || message.startsWith(" (", text.length))) return errnos[i]
@@ -34,14 +33,14 @@ internal sealed interface JdkErrnoTable {
 
     /** This host's libc text is not translated (or is not the JDK's text): nothing to look up. */
     data object NotLocalized : JdkErrnoTable {
-        override fun errnoOf(message: String?): Int = NO_ERRNO
+        override fun errnoOf(message: String): Int = NO_ERRNO
     }
 
     /** A Linux JVM whose natives could not give the table; [reason] is the load refusal. */
     class Unavailable(
         val reason: String,
     ) : JdkErrnoTable {
-        override fun errnoOf(message: String?): Int = NO_ERRNO
+        override fun errnoOf(message: String): Int = NO_ERRNO
     }
 
     companion object {

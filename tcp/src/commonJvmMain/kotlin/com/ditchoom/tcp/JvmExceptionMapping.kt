@@ -58,7 +58,7 @@ internal fun wrapJvmException(
     // The JDK's message is strerror(errno) plus a fixed suffix (OpenJDK jni_util_md.c getErrorString), in the process's locale; the
     // table holds the same call's text, so the errno is exact in any language. Windows words its own errors: no table there.
     if (ex is java.io.IOException && host !is JvmHost.Windows) {
-        val errno = errnos.errnoOf(ex.message)
+        val errno = errnos.errnoOf(ex.message.orEmpty())
         if (errno != JdkErrnoTable.NO_ERRNO) byErrno(errno, ex, context)?.let { return it }
     }
 
@@ -196,7 +196,7 @@ private fun ioPhrase(
 ): String =
     when (host) {
         JvmHost.Windows -> if (ex.message == FIXED_RESET) FIXED_RESET.lowercase() else ""
-        JvmHost.Other -> ex.message?.lowercase() ?: ""
+        JvmHost.Other -> ex.message.orEmpty().lowercase()
     }
 
 private const val FIXED_RESET = "Connection reset"
