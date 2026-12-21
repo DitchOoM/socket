@@ -32,14 +32,17 @@ internal fun Fields.toQpack(): List<QpackHeaderField> {
     val out = ArrayList<QpackHeaderField>(size)
     for (i in 0 until size) {
         val name = name(i).text
-        val view = value(i).slice()
+        // The value's own view, read in place and put back where it was: a view of the field's bytes is made per call, and a Fields
+        // that lent one shared view would be left as found. A slice of it here was a second object per field.
+        val view = value(i)
+        val start = view.position()
         val text =
             try {
                 view.readText(view.remaining(), Utf8.Strict)
             } catch (_: MalformedTextException) {
                 throw Http3StreamException(Http3Fault.InvalidFieldValue(name, Http3Fault.FieldValueFault.ForbiddenCharacter))
             } finally {
-                view.freeIfNeeded()
+                view.position(start)
             }
         out.add(QpackHeaderField(name, text))
     }
