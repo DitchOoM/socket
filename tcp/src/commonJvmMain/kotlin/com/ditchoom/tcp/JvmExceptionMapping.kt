@@ -178,7 +178,9 @@ private fun linkLostOf(
 ): TransportException? =
     when {
         // L10 and L8 (tcp_timer.c:75-77,263-294 @ linux v6.18; xnu tcp_subr.c:1471-1474): the kernel's TCP gave up, with ETIMEDOUT or the ICMP errno it kept.
-        msg.contains("connection timed out") || msg.contains("no route to host") || msg.contains("network is unreachable") ||
+        msg.contains("connection timed out") ||
+            msg.contains("no route to host") ||
+            msg.contains("network is unreachable") ||
             msg.contains("host is down") ->
             TransportException(TransportFailure.Closed.LinkLost(LossKind.PeerUnanswered, PlatformDetail.of(ex.message)), ex)
         // L26 (tcp_diag.c:642-653 @ linux v6.18; Android netd NetlinkHandler.cpp:124-155): the system destroyed the socket (ECONNABORTED).

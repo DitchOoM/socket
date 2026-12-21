@@ -70,7 +70,11 @@ class WrapNodeErrorMappingTests {
     fun n6_theKeptIcmpCodesOnReadOrWrite_arePeerUnanswered() {
         listOf("ENETUNREACH", "EHOSTUNREACH", "EHOSTDOWN").forEach { code ->
             val result = wrapNodeError(nodeError(code, "write $code"), WhileDialing.Not)
-            assertEquals(LossKind.PeerUnanswered, assertIs<TransportFailure.Closed.LinkLost>(assertIs<TransportException>(result).failure).kind, code)
+            assertEquals(
+                LossKind.PeerUnanswered,
+                assertIs<TransportFailure.Closed.LinkLost>(assertIs<TransportException>(result).failure).kind,
+                code,
+            )
         }
     }
 

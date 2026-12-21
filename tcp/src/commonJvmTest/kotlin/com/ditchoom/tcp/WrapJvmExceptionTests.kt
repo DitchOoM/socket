@@ -218,7 +218,8 @@ class WrapJvmExceptionTests {
 
     @Test
     fun l18_epermAtConnect_isTheSystemsPolicy() {
-        val result = wrapJvmException(java.net.SocketException("Operation not permitted"), WhileDialing.To(Dialed.Target(Dial("example.com", 80))))
+        val result =
+            wrapJvmException(java.net.SocketException("Operation not permitted"), WhileDialing.To(Dialed.Target(Dial("example.com", 80))))
         assertEquals(NetworkAccess.SystemPolicy, assertIs<TransportFailure.Connect.AccessDenied>(result.failure).access)
     }
 

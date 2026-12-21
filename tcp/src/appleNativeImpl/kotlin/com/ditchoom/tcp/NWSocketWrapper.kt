@@ -562,7 +562,11 @@ internal open class NWSocketWrapper(
                 // X6 (in_pcb.c:1671-1681,1814-1817, tcp_output.c:3542-3548 @ xnu-12377.121.6): the route's interface is one this socket may not use.
                 errorCode == EHOSTUNREACH && interfaceUse == InterfaceUse.Restricted && context is WhileDialing.To ->
                     TransportException(
-                        TransportFailure.Connect.AccessDenied(context.dialed, NetworkAccess.InterfaceRestricted, PlatformDetail.Text(message)),
+                        TransportFailure.Connect.AccessDenied(
+                            context.dialed,
+                            NetworkAccess.InterfaceRestricted,
+                            PlatformDetail.Text(message),
+                        ),
                     )
                 // X4 (tcp_timer.c:1119-1120,1451,1837, tcp_subr.c:1471-1474 @ xnu-12377.121.6): on an established link, the retransmit, persist or keep timer dropped it.
                 errorCode == ETIMEDOUT && context is WhileDialing.Not ->

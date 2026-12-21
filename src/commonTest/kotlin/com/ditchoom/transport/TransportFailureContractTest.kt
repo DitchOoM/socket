@@ -115,9 +115,13 @@ class TransportFailureContractTest : FailureTreeContract() {
 
     @Test
     fun theFourPolicyAccessesSayWhatRefuses() {
-        val said = listOf(
-            NetworkAccess.RemotePolicy, NetworkAccess.SystemPolicy, NetworkAccess.RoutePolicy, NetworkAccess.InterfaceRestricted,
-        ).map { it.description }
+        val said =
+            listOf(
+                NetworkAccess.RemotePolicy,
+                NetworkAccess.SystemPolicy,
+                NetworkAccess.RoutePolicy,
+                NetworkAccess.InterfaceRestricted,
+            ).map { it.description }
         assertEquals(said.size, said.toSet().size)
         assertTrue(said.all { it.isNotBlank() })
     }

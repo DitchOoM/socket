@@ -18,10 +18,10 @@ sealed TransportFailure : FailureFacts          — one tree, coarse to fine; th
 ├── sealed Closed      — the connection is gone
 │   ├── ConnectionReset, BrokenPipe, EndOfStream
 │   ├── EndUnconfirmed — TLS connection ended without close_notify: data may be whole or cut short
-│   ├── LinkLost       — the network under the connection went away
+│   ├── LinkLost       — nobody ended it: the OS gave up on a silent peer (LossKind.PeerUnanswered) or destroyed the socket (DestroyedByOs)
 │   └── ClosedFault.*  — closed by this side, not connected, loop stopped, ...
 ├── sealed Connect     — no connection was made: Refused, NetworkUnreachable, HostUnreachable, ResetWhileConnecting,
-│                        AccessDenied, OutOfMemory, DescriptorsExhausted, Unclassified
+│                        AccessDenied (a setting, a policy or a restricted interface: NetworkAccess), OutOfMemory, DescriptorsExhausted, Unclassified
 ├── sealed UnknownHost — NoAddress, ResolveFailed
 ├── sealed Timeout     — Connect, Handshake, Read, Write, StreamOpen, Platform
 ├── sealed Resource    — OutOfMemory, DescriptorsExhausted outside a dial
