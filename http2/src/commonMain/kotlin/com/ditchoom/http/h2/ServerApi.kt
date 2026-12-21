@@ -14,7 +14,9 @@ import kotlin.time.Duration
 /**
  * Where an HTTP/2 server connection hands each request it reads, on the lane. [request] runs once per stream whose request head is
  * well formed (RFC 9113 §8.1.1: a malformed request is reset before any handler is called), and answers where its content and end go.
- * The machine side of the raw `suspend (Request) -> Response` seam; implemented by the call layer.
+ * The machine side of the raw `suspend (Request) -> Response` seam; implemented by the call layer. With [ResetAccounting.UntilHandlerReturns]
+ * (the default) the layer tells [H2Server.handlerReturned] when each request's handler is done: until then a stream's place in the table is taken
+ * even after the stream ended.
  */
 @ExperimentalHttpApi
 public fun interface H2Requests {
