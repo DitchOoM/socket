@@ -8,7 +8,19 @@ import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeText
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.managed
 import com.ditchoom.http.Authority
+import com.ditchoom.http.FieldList
+import com.ditchoom.http.HttpVersion
+import com.ditchoom.http.Method
+import com.ditchoom.http.Origin
+import com.ditchoom.http.RequestHead
+import com.ditchoom.http.ResponseHead
+import com.ditchoom.http.Status
+import com.ditchoom.http.h2.client.connectHttp2
+import com.ditchoom.outcome.Failure
+import com.ditchoom.sansio.Fields
 import com.ditchoom.http.ProtocolName
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.Responded
@@ -65,7 +77,10 @@ class Http2ServerTunnelTests {
     ) {
         suspend fun open(): TunnelOpen = opener.open(request)
 
-        suspend fun stream(): TunnelStream = assertIs<TunnelOpen.Opened>(open()).stream
+        suspend fun stream(): TunnelStream {
+            val opened = open()
+            return assertIs<TunnelOpen.Opened>(opened, "open answered $opened").stream
+        }
 
         fun end() {
             scope.cancel()
@@ -158,8 +173,16 @@ class Http2ServerTunnelTests {
     @Test
     fun theServersResetCarriesItsCodeToTheClient() =
         inServerTest {
-            val rig = rig { serveTunnel { reset(H2StreamCode(H2Code.EnhanceYourCalm)) } }
+            // The server resets once the tunnel is open and the client has spoken: a reset before the answer is a refusal instead.
+            val rig =
+                rig {
+                    serveTunnel {
+                        readExactly(2)
+                        reset(H2StreamCode(H2Code.EnhanceYourCalm))
+                    }
+                }
             val stream = rig.stream()
+            stream.write { writeText("go") }.ok()
             val end = stream.readEnd()
             assertEquals(H2Code.EnhanceYourCalm, assertIs<End.PeerReset>(end).code)
             rig.finish()
@@ -232,11 +255,48 @@ class Http2ServerTunnelTests {
                         serveTunnel { readEach { write { writeText(readString()) }.ok() } }
                     }
                 }
-            val first = rig.stream()
-            assertEquals(H2Code.InternalError, assertIs<End.PeerReset>(first.readEnd()).code)
+            // The handler threw before it answered: that stream is reset (a refusal with the code), the connection is not.
+            val first = assertIs<TunnelOpen.Refused>(rig.open())
+            val lost = assertIs<TunnelRefusal.Unavailable>(first.why).failure
+            assertEquals(H2Code.InternalError, assertIs<End.PeerReset>(lost).code)
             val second = rig.stream()
             second.write { writeText("again") }.ok()
             assertEquals("again", second.readExactly(5))
+            rig.finish()
+        }
+
+    @Test
+    fun aHandlerThatThrowsAfterTheTunnelOpenedResetsItWithInternalError() =
+        inServerTest {
+            val rig =
+                rig {
+                    serveTunnel {
+                        readExactly(2)
+                        error("handler failed")
+                    }
+                }
+            val stream = rig.stream()
+            stream.write { writeText("go") }.ok()
+            assertEquals(H2Code.InternalError, assertIs<End.PeerReset>(stream.readEnd()).code)
+            rig.finish()
+        }
+
+    @Test
+    fun aPlainRequestIsNotATunnelRequestAndNothingWasWritten() =
+        inServerTest {
+            val why = CompletableDeferred<Failure>()
+            val rig =
+                rig {
+                    acceptTunnel().fold({ fail("accepted a plain request") }, { why.complete(it) })
+                    respond(ResponseHead(Status.NoContent, HttpVersion.Http2, Fields.Empty))
+                }
+            val transport = TcpConnection.transport(Dial("127.0.0.1", rig.server.port), TransportConfig.Default)
+            val client = rig.owner.connectHttp2(transport, Origin.Http("127.0.0.1", rig.server.port)).fold({ it }, { fail("$it") })
+            val head = RequestHead(Method.Get, RequestTarget("/"), HttpVersion.Http2, FieldList(BufferFactory.managed()))
+            val response = client.send(head).fold({ it }, { fail("$it") }).response().fold({ it }, { fail("$it") })
+            assertEquals(204, response.head.status.code)
+            response.close()
+            assertEquals(TunnelNotAccepted.NotATunnelRequest, why.await())
             rig.finish()
         }
 
