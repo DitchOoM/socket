@@ -168,16 +168,16 @@ sha=$(git rev-parse --verify "$ref^{commit}") || die "not a commit: $ref"
 tree=$(git rev-parse "$sha^{tree}")
 short=${sha:0:12}
 ssh_opts=(-o BatchMode=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=4 -o RemoteCommand=none -o RequestTTY=no)
+stamp=$(date -u +%Y%m%dT%H%M%SZ)-$$
 echo "alien-run $sha tree $tree: ./gradlew $*"
 ssh "${ssh_opts[@]}" "$host" true 2>/dev/null ||
   die "ssh $host failed without prompting (BatchMode) — a security-key touch may be needed; open a ControlMaster first"
-ssh "${ssh_opts[@]}" "$host" "mkdir -p $rdir && { [ -d $rdir/repo.git ] || git init -q --bare $rdir/repo.git; } && cat > $rdir/alien-run.sh" < "$0"
+ssh "${ssh_opts[@]}" "$host" "mkdir -p $rdir && { [ -d $rdir/repo.git ] || git init -q --bare $rdir/repo.git; } && cat > $rdir/alien-run-$stamp.sh" < "$0"
 git push -q --no-verify "$host:$rdir/repo.git" "+$sha:refs/alien-run/$short"
 rc=0
-stamp=$(date -u +%Y%m%dT%H%M%SZ)-$$
 rels="" a=""
 for a in ${artifacts[@]+"${artifacts[@]}"}; do rels="$rels ${a%%=*}"; done
-ssh "${ssh_opts[@]}" "$host" "ALIEN_ARTIFACTS=$(printf '%q' "${rels# }") bash $rdir/alien-run.sh remote-run $rdir $sha $stamp $harness $keep $(printf '%q ' "$@")" < /dev/null || rc=$?
+ssh "${ssh_opts[@]}" "$host" "ALIEN_ARTIFACTS=$(printf '%q' "${rels# }") bash $rdir/alien-run-$stamp.sh remote-run $rdir $sha $stamp $harness $keep $(printf '%q ' "$@")" < /dev/null || rc=$?
 fetched=1
 if [ "$rc" -ne 0 ]; then
   evid="$HOME/git/socket-ci-evidence/alien-run-$short-$stamp"
@@ -189,5 +189,6 @@ for a in ${artifacts[@]+"${artifacts[@]}"}; do
   ssh "${ssh_opts[@]}" "$host" "cat $rdir/run-out/$short-$stamp/artifacts/$(basename "${a%%=*}")" > "${a#*=}" 2>/dev/null || { echo "alien-run: artifact ${a%%=*} did not come back"; fetched=0; }
 done
 # What came back is here; the run's folder on the box (this run's own stamp) is not needed there any more.
+ssh "${ssh_opts[@]}" "$host" "rm -f $rdir/alien-run-$stamp.sh" 2>/dev/null || true
 [ "$keep" = 1 ] || [ "$fetched" = 0 ] || ssh "${ssh_opts[@]}" "$host" "rm -rf $rdir/run-out/$short-$stamp" 2>/dev/null || true
 exit "$rc"
