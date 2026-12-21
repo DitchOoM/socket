@@ -143,3 +143,14 @@ public class LengthMismatch(
 ) : HttpRejected {
     override fun toString(): String = "Failure/Rejected/Http/LengthMismatch(declared=$declared, sent=$sent)"
 }
+
+/**
+ * A response was given with a status of the wrong class for the call: a final answer takes 200 to 599, an interim head 100 to 199
+ * but 101 (switching protocols is not an interim head). Nothing was sent.
+ */
+@ExperimentalHttpApi
+public class StatusNotAllowedHere(
+    public val status: Status,
+) : HttpRejected {
+    override fun toString(): String = "Failure/Rejected/Http/StatusNotAllowedHere(status=$status)"
+}

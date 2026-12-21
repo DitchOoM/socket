@@ -200,6 +200,11 @@ internal class H2Link(
         if (!writeControl(out, now)) return deadlines(now)
         if (conn == Conn.Failing) return failFlush(out, now)
         streams.writeStreams(out)
+        // A peer that finished its direction answers no PING: the round trip the goodbye waits for is not coming, and the last GOAWAY goes out.
+        if (goodbye == Goodbye.Announced && peerFinished == Owed.Yes) {
+            ping = PingState.None
+            finalGoAway()
+        }
         if (goodbye == Goodbye.Announced && goodbyeGap is GoodbyeGap.Fixed && now.raw >= goodbyeAt) finalGoAway()
         if (goodbye == Goodbye.Announced && ping == PingState.Sent && now.raw >= probeAt) {
             // The goodbye's PING went unanswered: the last GOAWAY goes out all the same, it is no reason to fail the connection.

@@ -189,6 +189,18 @@ internal class ServerTest {
     }
 
     @Test
+    fun aPeerThatFinishesWhileTheGoodbyeWaitsForItsPingIsStillSentTheLastGoAway() {
+        // Both sides say goodbye at once: a client with nothing in flight finishes its direction at its own GOAWAY and answers no PING.
+        val rig = ServerRig()
+        rig.frames()
+        rig.server.close()
+        assertEquals(2147483647L, rig.goAwayLast(rig.frames()))
+        rig.h.finish()
+        val second = rig.frames()
+        assertEquals(0L, rig.goAwayLast(second), "the last GOAWAY goes out without waiting for an ACK that cannot come (no stream was taken)")
+    }
+
+    @Test
     fun aFixedGapSendsTheSecondGoAwayWhenItHasPassed() {
         val rig = ServerRig(settings = H2ServerSettings.Default.withGoodbyeGap(GoodbyeGap.Fixed(1.seconds)))
         rig.feed(post(1))

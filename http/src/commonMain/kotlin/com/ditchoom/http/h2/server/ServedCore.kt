@@ -1,0 +1,296 @@
+@file:OptIn(
+    com.ditchoom.sansio.ExperimentalSansIoApi::class,
+    com.ditchoom.io.InternalIoApi::class,
+    com.ditchoom.transport.InternalSocketApi::class,
+    kotlin.concurrent.atomics.ExperimentalAtomicApi::class,
+)
+
+package com.ditchoom.http.h2.server
+
+import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.http.HttpUnfinished
+import com.ditchoom.http.HttpWatch
+import com.ditchoom.http.RequestEvents
+import com.ditchoom.http.RequestUnfinished
+import com.ditchoom.http.client.pumpOf
+import com.ditchoom.http.h2.H2Code
+import com.ditchoom.http.h2.H2ReceivedRequest
+import com.ditchoom.http.h2.H2Requests
+import com.ditchoom.http.h2.H2Server
+import com.ditchoom.http.h2.H2Stream
+import com.ditchoom.http.server.ServedConnection
+import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.LossKind
+import com.ditchoom.sansio.Inlet
+import com.ditchoom.sansio.Limits
+import com.ditchoom.sansio.LinkAttempt
+import com.ditchoom.sansio.Machine
+import com.ditchoom.sansio.MachineFactory
+import com.ditchoom.sansio.Mark
+import com.ditchoom.sansio.Nanos
+import com.ditchoom.sansio.Next
+import com.ditchoom.sansio.Outlet
+import com.ditchoom.sansio.Reconnect
+import com.ditchoom.sansio.ScopeEnd
+import com.ditchoom.sansio.Session
+import com.ditchoom.sansio.Transport
+import com.ditchoom.sansio.UnfinishedWhy
+import com.ditchoom.sansio.Want
+import com.ditchoom.sansio.Where
+import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.LinkNames
+import com.ditchoom.transport.OnThrow
+import com.ditchoom.transport.Owned
+import com.ditchoom.transport.OwnedEnd
+import com.ditchoom.transport.Placed
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.concurrent.atomics.AtomicBoolean
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.time.Duration
+
+private sealed interface Over {
+    object No : Over
+
+    class Yes(
+        val failure: Failure,
+    ) : Over
+}
+
+private sealed interface Placement {
+    object Nowhere : Placement
+
+    class Held(
+        val owner: ConnectionScope,
+        val place: Placed,
+    ) : Placement
+}
+
+/**
+ * What one served HTTP/2 connection is, as its owner holds it: the transport it runs on, the session that pumps it, the handler it
+ * calls for each request, and its place in the owner. Every end may come twice or at once (the owner's graceful end, then its immediate
+ * one, then the link's own): the first to finish reports, a later one answers [OwnedEnd.Clean].
+ *
+ * It is also the [H2Requests] of its machine: each request the machine reads becomes a [ServerLane] and a handler running on the
+ * workers, never on the connection's thread.
+ */
+@ExperimentalHttpApi
+@ExperimentalIoApi
+internal class ServedCore(
+    private val transport: Transport,
+    val options: Http2ServerOptions,
+    private val handler: suspend Http2ServerExchange.() -> com.ditchoom.http.Responded,
+    override val onThrow: OnThrow,
+) : Owned,
+    H2Requests {
+    override val at: Where.Link = LinkNames.next("h2s")
+    val memory = transport.memory
+    val clock = transport.clock
+    val watch: HttpWatch = HttpWatch.of(transport.watch(), at)
+    val session = Session(ServedMachines(this), Limits.Default, Reconnect.Never)
+
+    /** Set by [serve]'s caller side ([close]) and read by the lane: the connection says its goodbye. */
+    val closing = AtomicBoolean(false)
+
+    /** What the lane saw unanswered when the link ended. */
+    val unfinished = AtomicReference<List<RequestUnfinished>>(emptyList())
+
+    private val work = CoroutineScope(SupervisorJob() + options.workers)
+    private val over = AtomicReference<Over>(Over.No)
+    private val ended = CompletableDeferred<Failure>()
+    private val held = AtomicReference<Placement>(Placement.Nowhere)
+    private val finished = AtomicBoolean(false)
+
+    // An end asked for (the owner's) reports what it cut itself; only a link that ended by itself reports from [serve].
+    private val asked = AtomicBoolean(false)
+
+    /** Puts this connection on [owner]: false when the owner began ending, which closed it at once. */
+    fun takenOnto(owner: ConnectionScope): Boolean {
+        val place = owner.admit(this) ?: return false
+        held.store(Placement.Held(owner, place))
+        return true
+    }
+
+    /** Runs the session on the transport until its link ends, and answers how it ended. */
+    suspend fun serve(): ServedConnection {
+        var end: Failure = End.WeFinished
+        try {
+            end = withContext(pumpOf(options.dispatcher)) { session.runOn(transport).last }
+        } catch (e: CancellationException) {
+            over.store(Over.Yes(End.Lost(LossKind.Other)))
+            ended.complete(End.Lost(LossKind.Other))
+            finish { UnfinishedWhy.Immediate }.let { }
+            throw e
+        } catch (t: Throwable) {
+            end = End.Threw(t)
+        }
+        over.store(Over.Yes(end))
+        ended.complete(end)
+        val cut = unfinished.load().size
+        if (!asked.load()) finish { UnfinishedWhy.PeerGone(if (end is End) end else End.Lost(LossKind.Other)) }.let { }
+        return ServedConnection(end, cut)
+    }
+
+    /** Why a response written now has no connection: the end it ended with. */
+    fun endOfConnection(): Failure =
+        when (val now = over.load()) {
+            is Over.Yes -> now.failure
+            Over.No -> End.Lost(LossKind.Other)
+        }
+
+    // ── requests, on the lane ────────────────────────────────────────────────────────────────────────────────────────
+
+    override fun request(
+        request: H2ReceivedRequest,
+        stream: H2Stream,
+    ): RequestEvents {
+        val lane = ServerLane(this, stream, request.toHead(memory), request.kind)
+        lanes.add(lane)
+        work.launch { runHandler(lane) }
+        return lane
+    }
+
+    // Lane only: the exchanges the machine handed out and that are not over.
+    val lanes = ArrayList<ServerLane>()
+
+    private suspend fun runHandler(lane: ServerLane) {
+        val exchange = ServerExchangeHandle(lane)
+        try {
+            exchange.handler().let { }
+        } catch (e: CancellationException) {
+            lane.askReset(H2Code.Cancel)
+            throw e
+        } catch (_: Throwable) {
+            // A handler that threw has its own stream reset (RFC 9113 section 5.4.2), never the connection.
+            lane.askReset(H2Code.InternalError)
+        } finally {
+            lane.release()
+        }
+    }
+
+    // ── ending ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    override suspend fun endGracefully(
+        by: ScopeEnd,
+        within: Duration,
+    ): OwnedEnd = graceful(within)
+
+    override suspend fun endImmediately(
+        by: ScopeEnd,
+        why: UnfinishedWhy,
+    ): OwnedEnd = immediate(why)
+
+    /** The two-step GOAWAY and the streams in flight finish; what is still running at [within] is cut. */
+    suspend fun graceful(within: Duration): OwnedEnd {
+        asked.store(true)
+        closing.store(true)
+        session.laneWake.wake()
+        session.close(within, EndCode.None)
+        val end = ended.await()
+        return finish { gracefulWhy(end) }
+    }
+
+    private suspend fun immediate(why: UnfinishedWhy): OwnedEnd {
+        asked.store(true)
+        session.close(Duration.ZERO, EndCode.None)
+        ended.await()
+        return finish { why }
+    }
+
+    private fun gracefulWhy(end: Failure): UnfinishedWhy = if (end is End.ByPeer || end is End.Lost) UnfinishedWhy.PeerGone(end) else UnfinishedWhy.LimitReached
+
+    /** Over: the connection leaves its owner and its coroutines end. [why] says what cut what the connection still owed. */
+    private fun finish(why: (List<RequestUnfinished>) -> UnfinishedWhy): OwnedEnd {
+        val was = held.exchange(Placement.Nowhere)
+        val end = endReport(why)
+        if (was is Placement.Held) was.owner.leave(was.place, end)
+        return end
+    }
+
+    private fun endReport(why: (List<RequestUnfinished>) -> UnfinishedWhy): OwnedEnd {
+        if (!finished.compareAndSet(expectedValue = false, newValue = true)) return OwnedEnd.Clean
+        val owing = unfinished.load()
+        work.cancel()
+        if (owing.isEmpty()) return OwnedEnd.Clean
+        return OwnedEnd.of(HttpUnfinished(at, why(owing), owing))
+    }
+
+    override fun toString(): String = "ServedCore($at)"
+}
+
+/** Builds the lane's machine for each link of a served connection (it has one: no reconnect). */
+@ExperimentalHttpApi
+@ExperimentalIoApi
+internal class ServedMachines(
+    private val core: ServedCore,
+) : MachineFactory {
+    override fun machine(
+        session: Session,
+        link: LinkAttempt,
+    ): Machine = ServedMachine(H2Server(core.options.settings, core.memory, core.watch, core), core)
+
+    override fun verdict(end: Failure): Failure = end
+}
+
+/** One served connection's machine: the server, plus what its handlers asked, applied at each flush. */
+@ExperimentalHttpApi
+@ExperimentalIoApi
+internal class ServedMachine(
+    private val server: H2Server,
+    private val core: ServedCore,
+) : Machine {
+    private var said = false
+
+    override fun onBytes(
+        input: Inlet,
+        mark: Mark,
+        now: Nanos,
+    ): Want = server.onBytes(input, mark, now)
+
+    override fun onFlush(
+        out: Outlet,
+        now: Nanos,
+    ): Next {
+        if (!said && core.closing.load()) {
+            said = true
+            server.close()
+        }
+        val lanes = core.lanes
+        var i = 0
+        while (i < lanes.size) {
+            val lane = lanes[i]
+            lane.apply(server)
+            if (lane.isOver()) {
+                // The last lane takes the freed place: order does not matter.
+                lanes[i] = lanes[lanes.size - 1]
+                lanes.removeAt(lanes.size - 1)
+            } else {
+                i++
+            }
+        }
+        return server.onFlush(out, now)
+    }
+
+    override fun onEnd(
+        end: Failure,
+        now: Nanos,
+    ) {
+        server.onEnd(end, now)
+        val owing = ArrayList<RequestUnfinished>()
+        for (lane in core.lanes) {
+            if (lane.wasSent()) continue
+            val id = lane.id.id.toLong()
+            owing.add(if (lane.taken()) RequestUnfinished.SentNoAck(id, lane.sentBytes()) else RequestUnfinished.NotSent(id))
+        }
+        core.unfinished.store(owing)
+        core.lanes.clear()
+    }
+}

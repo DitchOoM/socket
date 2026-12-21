@@ -1,0 +1,389 @@
+@file:OptIn(
+    com.ditchoom.sansio.ExperimentalSansIoApi::class,
+    com.ditchoom.io.InternalIoApi::class,
+    com.ditchoom.buffer.InternalBufferApi::class,
+    kotlin.concurrent.atomics.ExperimentalAtomicApi::class,
+)
+
+package com.ditchoom.http.h2.server
+
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.buffer.pool.byteSegmentsOf
+import com.ditchoom.http.ContentLengthMismatch
+import com.ditchoom.http.ContentOutlet
+import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.http.FieldList
+import com.ditchoom.http.FieldNotAllowed
+import com.ditchoom.http.FieldRules
+import com.ditchoom.http.InternalHttpApi
+import com.ditchoom.http.RequestEvents
+import com.ditchoom.http.RequestHead
+import com.ditchoom.http.ResponseContent
+import com.ditchoom.http.ResponseHead
+import com.ditchoom.http.Responded
+import com.ditchoom.http.StatusNotAllowedHere
+import com.ditchoom.http.Trailers
+import com.ditchoom.http.h2.H2Code
+import com.ditchoom.http.h2.H2Stream
+import com.ditchoom.http.h2.H2StreamCode
+import com.ditchoom.http.h2.RequestKind
+import com.ditchoom.http.server.ServerRequest
+import com.ditchoom.http.server.ServerResponseBody
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.io.ReceiveStream
+import com.ditchoom.io.ScopedReads
+import com.ditchoom.io.ScopedSends
+import com.ditchoom.io.pipe.PieceInbox
+import com.ditchoom.io.pipe.StreamEnder
+import com.ditchoom.io.pipe.TunnelPipe
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.Outcome
+import com.ditchoom.sansio.Fields
+import com.ditchoom.sansio.Put
+import kotlinx.coroutines.CompletableDeferred
+import kotlin.concurrent.atomics.AtomicLong
+import kotlin.concurrent.atomics.AtomicReference
+
+/** What the handler asked of the lane for the final response: nothing yet, the head, or already applied. */
+internal sealed interface RespondAsk {
+    object None : RespondAsk
+
+    class Head(
+        val head: ResponseHead,
+        val content: ResponseContent,
+    ) : RespondAsk
+
+    object Applied : RespondAsk
+}
+
+/** A reset the handler asked for, or the stream's release asked for. */
+internal sealed interface ServerResetAsk {
+    object None : ServerResetAsk
+
+    class Asked(
+        val code: H2Code,
+    ) : ServerResetAsk
+
+    object Applied : ServerResetAsk
+}
+
+/** An interim head the handler waits to have written, and its answer. */
+internal sealed interface InterimAsk {
+    object None : InterimAsk
+
+    class Head(
+        val head: ResponseHead,
+        val answer: CompletableDeferred<Outcome<Unit>>,
+    ) : InterimAsk
+}
+
+private sealed interface Done {
+    object Not : Done
+
+    object Yes : Done
+}
+
+/**
+ * One request stream of the server, as the lane and its handler share it: the lane's side is the request's events and the response's
+ * content (the connection's [com.ditchoom.http.h2.H2Server] calls them on its lane); the handler's side is [pipe], which carries the
+ * request's pieces in place and the response's pieces lent as they are, and three atomic asks the lane applies at its next flush. No
+ * lock: the words the two sides share are atomics, and no piece is wrapped or copied.
+ */
+@ExperimentalHttpApi
+@ExperimentalIoApi
+internal class ServerLane(
+    val core: ServedCore,
+    val id: H2Stream,
+    val head: RequestHead,
+    val kind: RequestKind,
+) : RequestEvents,
+    ResponseContent,
+    StreamEnder {
+    val pipe = TunnelPipe(core.memory, core.clock, H2_FRAME_BYTES)
+    val respond = AtomicReference<RespondAsk>(RespondAsk.None)
+    val reset = AtomicReference<ServerResetAsk>(ServerResetAsk.None)
+    val interim = AtomicReference<InterimAsk>(InterimAsk.None)
+
+    /** How the answer ended: completed on the lane, once. */
+    val responded = CompletableDeferred<Responded>()
+    private val over = AtomicReference<Done>(Done.Not)
+    private val trailers = AtomicReference<Trailers>(Trailers.NotReached)
+    private val sent = AtomicLong(0L)
+    private val taken = AtomicReference<Done>(Done.Not)
+    private val whole = AtomicReference<Done>(Done.Not)
+    private val released = AtomicReference<Done>(Done.Not)
+
+    // Lane only: the lent segments the connection had no room for (their handle), offered again at the next flush.
+    private var held = TunnelPipe.NONE
+    private var finished = false
+
+    init {
+        pipe.wakeWith(core.session.laneWake)
+        pipe.endWith(this)
+    }
+
+    // ── the handler's side ───────────────────────────────────────────────────────────────────────────────────────────
+
+    /** The handler's answer: false when it already answered (its first one stands). */
+    fun answer(
+        with: ResponseHead,
+        content: ResponseContent,
+    ): Boolean {
+        if (!respond.compareAndSet(RespondAsk.None, RespondAsk.Head(with, content))) return false
+        pipe.wake()
+        return true
+    }
+
+    fun askReset(code: H2Code) {
+        if (reset.compareAndSet(ServerResetAsk.None, ServerResetAsk.Asked(code))) {
+            pipe.endWrites(End.WeReset(code))
+            pipe.wake()
+        }
+    }
+
+    /** The handler is done with the stream: what is unread is closed, and a stream still running is reset with CANCEL. Safe to call twice. */
+    fun release() {
+        if (!released.compareAndSet(Done.Not, Done.Yes)) return
+        pipe.leave()
+        if (over.load() === Done.Not) askReset(H2Code.Cancel)
+        val kept = trailers.load()
+        if (kept is Trailers.Received) kept.fields.let { if (it is FieldList) it.release() }
+        head.fields.let { if (it is FieldList) it.release() }
+    }
+
+    fun trailers(): Trailers = if (pipe.endRead() is PieceInbox.Peer.Over) trailers.load() else Trailers.NotReached
+
+    val reads: ScopedReads get() = pipe.reads
+    val sends: ScopedSends get() = pipe.sends
+
+    suspend fun closeWrite(fields: Fields): Outcome<Unit> {
+        for (i in 0 until fields.size) {
+            val name = fields.name(i)
+            if (name.text.startsWith(':') || FieldRules.isConnectionSpecificName(name)) return Outcome.failed(FieldNotAllowed(name))
+        }
+        if (fields.size == 0) return pipe.closeWrite()
+        pendingTrailers.store(fields)
+        return pipe.closeWrite()
+    }
+
+    private val pendingTrailers = AtomicReference<Fields>(Fields.Empty)
+
+    /** The final response was handed to the connection (true) or refused (false, [responded] says why): the handler may write the content now. */
+    fun taken(): Boolean = taken.load() === Done.Yes
+
+    // ── the lane's side: asks applied at a flush ────────────────────────────────────────────────────────────────────
+
+    /** Applies what the handler asked since the last flush to [server]. Lane only. */
+    fun apply(server: com.ditchoom.http.h2.H2Server) {
+        val resetAsk = reset.load()
+        if (resetAsk is ServerResetAsk.Asked) {
+            reset.store(ServerResetAsk.Applied)
+            respond.store(RespondAsk.Applied)
+            server.reset(id, resetAsk.code)
+            return
+        }
+        val answerAsk = respond.load()
+        if (answerAsk is RespondAsk.Head) {
+            respond.store(RespondAsk.Applied)
+            applyHead(server, answerAsk.head, answerAsk.content)
+        }
+        val interimAsk = interim.load()
+        if (interimAsk is InterimAsk.Head) applyInterim(server, interimAsk)
+    }
+
+    private fun applyHead(
+        server: com.ditchoom.http.h2.H2Server,
+        with: ResponseHead,
+        content: ResponseContent,
+    ) {
+        val answer =
+            try {
+                server.respond(id, with, content)
+            } catch (e: com.ditchoom.http.h2.ConnectionSpecificField) {
+                responded.complete(Responded.NotSent(FieldNotAllowed(e.name)))
+                pipe.endWrites(End.WeReset(H2Code.InternalError))
+                return
+            } catch (e: ContentLengthMismatch) {
+                responded.complete(Responded.NotSent(com.ditchoom.http.LengthMismatch(e.declared, e.offered)))
+                pipe.endWrites(End.WeReset(H2Code.InternalError))
+                return
+            }
+        when (answer) {
+            com.ditchoom.http.h2.H2Answer.Taken -> taken.store(Done.Yes)
+            // The stream is over (reset by the peer, or by us): its end completes [responded].
+            com.ditchoom.http.h2.H2Answer.StreamGone -> Unit
+            com.ditchoom.http.h2.H2Answer.Closed -> responded.complete(Responded.NotSent(core.endOfConnection()))
+            com.ditchoom.http.h2.H2Answer.WrongStatus -> {
+                responded.complete(Responded.NotSent(StatusNotAllowedHere(with.status)))
+                pipe.endWrites(End.WeReset(H2Code.InternalError))
+            }
+            com.ditchoom.http.h2.H2Answer.Busy -> Unit
+        }
+    }
+
+    private fun applyInterim(
+        server: com.ditchoom.http.h2.H2Server,
+        ask: InterimAsk.Head,
+    ) {
+        val answer =
+            try {
+                server.interim(id, ask.head)
+            } catch (e: com.ditchoom.http.h2.ConnectionSpecificField) {
+                interim.store(InterimAsk.None)
+                ask.answer.complete(Outcome.failed(FieldNotAllowed(e.name)))
+                return
+            }
+        when (answer) {
+            com.ditchoom.http.h2.H2Answer.Busy -> return // Asked again at the next flush.
+            com.ditchoom.http.h2.H2Answer.Taken -> ask.answer.complete(Outcome.Ok)
+            com.ditchoom.http.h2.H2Answer.WrongStatus -> ask.answer.complete(Outcome.failed(StatusNotAllowedHere(ask.head.status)))
+            com.ditchoom.http.h2.H2Answer.StreamGone -> ask.answer.complete(Outcome.failed(End.Lost(com.ditchoom.outcome.LossKind.Other)))
+            com.ditchoom.http.h2.H2Answer.Closed -> ask.answer.complete(Outcome.failed(core.endOfConnection()))
+        }
+        interim.store(InterimAsk.None)
+    }
+
+    /** The whole response was written, its end included. */
+    fun wasSent(): Boolean = whole.load() === Done.Yes
+
+    /** How many content bytes the connection took. */
+    fun sentBytes(): ByteCount = sent.load().bytes
+
+    /** The stream is over, as the lane saw it. */
+    fun isOver(): Boolean = over.load() === Done.Yes
+
+    // ── the request, on the lane ─────────────────────────────────────────────────────────────────────────────────────
+
+    override fun piece(content: ByteSegments) = pipe.deliver(content)
+
+    override fun contentEnded(
+        end: End,
+        trailers: Fields,
+    ) {
+        if (end === End.PeerFinished) this.trailers.store(if (trailers.size == 0) Trailers.None else Trailers.Received(copyOf(trailers)))
+        pipe.readsEnded(end)
+    }
+
+    override fun ended(end: End) {
+        over.store(Done.Yes)
+        dropHeld()
+        if (end !== End.WeFinished) pipe.endWrites(end)
+        if (end === End.WeFinished) whole.store(Done.Yes)
+        val answer =
+            when {
+                end === End.WeFinished -> Responded.Sent(sent.load().bytes)
+                end is End.WeReset -> Responded.Reset(end.code)
+                end is End.PeerReset -> Responded.Reset(end.code)
+                taken.load() === Done.Yes -> Responded.SentNoAck(end, sent.load().bytes)
+                else -> Responded.NotSent(end)
+            }
+        responded.complete(answer)
+        val waiting = interim.load()
+        if (waiting is InterimAsk.Head) waiting.answer.complete(Outcome.failed(end))
+    }
+
+    private fun copyOf(fields: Fields): FieldList {
+        val list = FieldList(core.memory)
+        for (i in 0 until fields.size) list.addBinary(fields.name(i), fields.value(i))
+        return list
+    }
+
+    // What the connection never took is the writer's again: closed, which lets the writer go.
+    private fun dropHeld() {
+        if (held > TunnelPipe.NONE) byteSegmentsOf(held).close()
+        held = TunnelPipe.NONE
+    }
+
+    // ── the response's content, on the lane ──────────────────────────────────────────────────────────────────────────
+
+    override fun writeTo(out: ContentOutlet) {
+        try {
+            offer(out)
+        } catch (_: ContentLengthMismatch) {
+            // The content is not the length its head declared: the stream ends, and the writer's next write fails with our reset.
+            dropHeld()
+            askReset(H2Code.InternalError)
+        }
+    }
+
+    private fun offer(out: ContentOutlet) {
+        while (!finished) {
+            val step = if (held != TunnelPipe.NONE) held else pipe.takeOutbound()
+            held = TunnelPipe.NONE
+            when (step) {
+                TunnelPipe.NONE -> return
+                TunnelPipe.FINISH ->
+                    if (out.finish(pendingTrailers.load()) == Put.Full) {
+                        held = step
+                        return
+                    } else {
+                        finished = true
+                    }
+                else -> {
+                    val segments = byteSegmentsOf(step)
+                    val size = segments.size
+                    if (out.piece(segments) == Put.Full) {
+                        held = step
+                        return
+                    }
+                    sent.addAndFetch(size.inWholeBytes)
+                }
+            }
+        }
+    }
+
+    // ── the stream's ends, for the pipe: a write that cannot be taken back resets the stream ────────────────────────
+
+    override fun closed() = Unit
+
+    override fun aborted() = askReset(H2Code.Cancel)
+
+    companion object {
+        /** RFC 9113 section 4.2: no peer asks for less than this, so a piece of this size is never split by a frame. */
+        const val H2_FRAME_BYTES = 16384
+    }
+}
+
+/** The request a handler reads. */
+@ExperimentalHttpApi
+@ExperimentalIoApi
+internal class ServerRequestHandle(
+    private val lane: ServerLane,
+) : ServerRequest {
+    override val head: RequestHead get() = lane.head
+
+    override val body: ReceiveStream = RequestBodyView(lane)
+
+    override fun trailers(): Trailers = lane.trailers()
+}
+
+@ExperimentalHttpApi
+@ExperimentalIoApi
+private class RequestBodyView(
+    private val lane: ServerLane,
+) : ReceiveStream {
+    override val readPolicy: Deadline get() = lane.core.options.readPolicy
+
+    @com.ditchoom.io.InternalIoApi
+    override val scopedReads: ScopedReads get() = lane.reads
+}
+
+@ExperimentalHttpApi
+@ExperimentalIoApi
+internal class ResponseBodyHandle(
+    private val lane: ServerLane,
+) : ServerResponseBody {
+    override val writePolicy: Deadline get() = lane.core.options.writePolicy
+
+    @com.ditchoom.io.InternalIoApi
+    override val scopedSends: ScopedSends get() = lane.sends
+
+    override suspend fun closeWrite(): Outcome<Unit> = lane.pipe.closeWrite()
+
+    override suspend fun closeWrite(trailers: Fields): Outcome<Unit> = lane.closeWrite(trailers)
+}
