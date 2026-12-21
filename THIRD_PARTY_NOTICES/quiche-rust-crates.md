@@ -1,6 +1,9 @@
-<!-- check: .github/scripts/check-quiche-crate-notices.py reads the next two lines against quic-quiche/cargo/Cargo.lock -->
+<!-- check: .github/scripts/check-quiche-crate-notices.py reads the next two lines against quic-quiche/cargo/Cargo.lock, and the std lines against a toolchain's library/Cargo.lock when given one -->
 <!-- linked: bitflags=2.13.2 boring=4.22.0 boring-sys=4.22.0 bytes=1.12.2 debug_panic=0.2.1 either=1.19.0 foreign-types=0.5.0 foreign-types-shared=0.3.1 intrusive-collections=0.10.3 libc=0.2.192 libm=0.2.16 log=0.4.35 once_cell=1.21.4 slab=0.4.12 smallvec=1.16.7 windows-sys=0.59.0 windows-targets=0.52.6 windows_aarch64_gnullvm=0.52.6 windows_aarch64_msvc=0.52.6 windows_i686_gnu=0.52.6 windows_i686_gnullvm=0.52.6 windows_i686_msvc=0.52.6 windows_x86_64_gnu=0.52.6 windows_x86_64_gnullvm=0.52.6 windows_x86_64_msvc=0.52.6 -->
 <!-- not-linked: bindgen cdylib-link-lines cmake enum_dispatch foreign-types-macros fs_extra fslock mio openssl-macros qlog ring rstest serde serde_json serde_with sfv url windows-link (build scripts, proc macros, features the build does not enable, dev dependencies) -->
+<!-- std-linked: addr2line=0.27.1 adler2=2.0.1 cfg-if=1.0.4 gimli=0.34.0 hashbrown=0.17.1 libc=0.2.189 memchr=2.8.3 miniz_oxide=0.9.1 object=0.39.1 rustc-demangle=0.1.28 -->
+<!-- std-not-linked: cc dlmalloc find-msvc-tools foldhash fortanix-sgx-abi getopts hermit-abi moto-rt r-efi r-efi-alloc rand rand_core rand_xorshift rustc-literal-escaper shlex unwinding vex-sdk wasip1 wasip2 wasip3 wit-bindgen (other operating systems, dev dependencies, build scripts, features the standard library does not enable) -->
+<!-- std-in-tree: backtrace std::sync::mpmc Unicode compiler-builtins -->
 
 # Rust crates linked into libquiche
 
@@ -30,6 +33,8 @@
 | windows-sys (Windows only) | 0.59.0 | MIT OR Apache-2.0 | MIT |
 | windows-targets and the eight windows_* import-library crates (Windows only) | 0.52.6 | MIT OR Apache-2.0 | MIT, the text of windows-sys (Copyright (c) Microsoft Corporation) |
 | the Rust standard library, linked into every libquiche | the rustc that built it | MIT OR Apache-2.0 | MIT, below |
+| the standard library's own third-party crates: addr2line, adler2, cfg-if, gimli, hashbrown, libc (a second copy), memchr, miniz_oxide, object, rustc-demangle | Rust 1.100.1: 0.27.1, 2.0.1, 1.0.4, 0.34.0, 0.17.1, 0.2.189, 2.8.3, 0.9.1, 0.39.1, 0.1.28 | each MIT OR Apache-2.0 (adler2 also 0BSD, memchr also Unlicense, miniz_oxide also Zlib) | MIT, one section each below |
+| third-party code inside the standard library's own tree: backtrace, std::sync::mpmc (crossbeam), the Unicode tables of core, compiler-builtins | Rust 1.100.1 | MIT OR Apache-2.0; Unicode-3.0; MIT AND Apache-2.0 WITH LLVM-exception | as named, one section each below |
 
 ## bitflags 2.13.2 (MIT OR Apache-2.0, used under MIT)
 
@@ -716,7 +721,7 @@ Source: `license-mit` in https://github.com/microsoft/windows-rs at tag 0.59.0.
 
 ## The Rust standard library (MIT OR Apache-2.0, used under MIT)
 
-Source: `LICENSE-MIT` of https://github.com/rust-lang/rust. Every libquiche statically links the standard library (`panic = abort` does not remove it). The rust-lang/rust `COPYRIGHT` file lists the third-party code bundled in the standard library (the backtrace support: addr2line, gimli, miniz_oxide, hashbrown, rustc-demangle and others, which show up in `strings` of the alpha09 Linux and macOS libquiche) and their licences, all MIT, Apache-2.0 or both; this file does not repeat them. Open question for the owner whether that list must be reproduced here.
+Source: `LICENSE-MIT` of https://github.com/rust-lang/rust. Every libquiche statically links the standard library (`panic = abort` does not remove it), built with its `backtrace` feature, which is why addr2line, gimli, miniz_oxide, hashbrown and rustc-demangle show up in `strings` of the Linux and macOS libquiche. Its third-party parts are reproduced in the sections after this one: the ten crates of its dependency graph that are linked on our targets (Linux, macOS, iOS, Android, Windows gnu), then the third-party code inside the standard library's own source tree.
 
     Copyright (c) The Rust Project Contributors
 
@@ -743,3 +748,455 @@ Source: `LICENSE-MIT` of https://github.com/rust-lang/rust. Every libquiche stat
     OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
     IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
     DEALINGS IN THE SOFTWARE.
+
+### How the standard library's third-party list was made
+
+- The toolchain's own files, read from the Rust 1.100.1 install (the `rust-src` component): `lib/rustlib/src/rust/library/Cargo.lock` and `library/std/Cargo.toml` give the crates and the `[target.'cfg(...)'.dependencies]` conditions; `library/vendor/<crate>/LICENSE-*` give the texts below; `share/doc/rustc/licenses/Unicode-3.0.txt` gives the Unicode text; `library/compiler-builtins/LICENSE.txt` gives the compiler-builtins text. `share/doc/rustc/COPYRIGHT-library.html` names the in-tree exceptions (backtrace, mpmc, unicode, compiler-builtins); its out-of-tree table is empty in that install, so the Cargo.lock and Cargo.toml are the source for the crates.
+- Linked for our targets: addr2line, adler2, cfg-if, gimli, hashbrown, libc, memchr, miniz_oxide, object and rustc-demangle. Not linked: foldhash (hashbrown's `default-hasher` feature is off in std), dlmalloc, fortanix-sgx-abi, hermit-abi, moto-rt, r-efi, r-efi-alloc, vex-sdk, wasip1/2/3 and wit-bindgen, unwinding (other operating systems), rand, rand_core and rand_xorshift (std's dev-dependencies), cc, shlex and find-msvc-tools (compiler-builtins' build script), getopts and rustc-literal-escaper (the test and proc_macro crates, not part of std).
+- `libc` here is std's own copy (0.2.189), separate from the `libc` quiche links above.
+- The CI toolchain is `stable` (dtolnay/rust-toolchain), so these versions move with it. `.github/scripts/check-quiche-crate-notices.py --std-lock <library/Cargo.lock>` compares a toolchain's lock with the list above; the script test runs it on the installed toolchain when one has `rust-src`.
+- This is a record of what the sources say, not legal advice.
+
+## addr2line 0.27.1 (Rust standard library; Apache-2.0 OR MIT, used under MIT)
+
+Source: the crate's `LICENSE-MIT`, from `library/vendor/addr2line-0.27.1` of the Rust 1.100.1 `rust-src`.
+
+    Copyright (c) 2016-2018 The gimli Developers
+
+    Permission is hereby granted, free of charge, to any
+    person obtaining a copy of this software and associated
+    documentation files (the "Software"), to deal in the
+    Software without restriction, including without
+    limitation the rights to use, copy, modify, merge,
+    publish, distribute, sublicense, and/or sell copies of
+    the Software, and to permit persons to whom the Software
+    is furnished to do so, subject to the following
+    conditions:
+
+    The above copyright notice and this permission notice
+    shall be included in all copies or substantial portions
+    of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+    ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+    TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+    PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+    SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+    CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+    OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+    IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+    DEALINGS IN THE SOFTWARE.
+
+## adler2 2.0.1 (Rust standard library; 0BSD OR MIT OR Apache-2.0, used under MIT)
+
+Source: the crate's `LICENSE-MIT`, from `library/vendor/adler2-2.0.1` of the Rust 1.100.1 `rust-src`.
+
+    Permission is hereby granted, free of charge, to any
+    person obtaining a copy of this software and associated
+    documentation files (the "Software"), to deal in the
+    Software without restriction, including without
+    limitation the rights to use, copy, modify, merge,
+    publish, distribute, sublicense, and/or sell copies of
+    the Software, and to permit persons to whom the Software
+    is furnished to do so, subject to the following
+    conditions:
+
+    The above copyright notice and this permission notice
+    shall be included in all copies or substantial portions
+    of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+    ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+    TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+    PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+    SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+    CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+    OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+    IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+    DEALINGS IN THE SOFTWARE.
+
+## cfg-if 1.0.4 (Rust standard library; MIT OR Apache-2.0, used under MIT)
+
+Source: the crate's `LICENSE-MIT`, from `library/vendor/cfg-if-1.0.4` of the Rust 1.100.1 `rust-src`.
+
+    Copyright (c) 2014 Alex Crichton
+
+    Permission is hereby granted, free of charge, to any
+    person obtaining a copy of this software and associated
+    documentation files (the "Software"), to deal in the
+    Software without restriction, including without
+    limitation the rights to use, copy, modify, merge,
+    publish, distribute, sublicense, and/or sell copies of
+    the Software, and to permit persons to whom the Software
+    is furnished to do so, subject to the following
+    conditions:
+
+    The above copyright notice and this permission notice
+    shall be included in all copies or substantial portions
+    of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+    ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+    TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+    PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+    SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+    CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+    OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+    IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+    DEALINGS IN THE SOFTWARE.
+
+## gimli 0.34.0 (Rust standard library; MIT OR Apache-2.0, used under MIT)
+
+Source: the crate's `LICENSE-MIT`, from `library/vendor/gimli-0.34.0` of the Rust 1.100.1 `rust-src`.
+
+    Copyright (c) 2015 The Rust Project Developers
+
+    Permission is hereby granted, free of charge, to any
+    person obtaining a copy of this software and associated
+    documentation files (the "Software"), to deal in the
+    Software without restriction, including without
+    limitation the rights to use, copy, modify, merge,
+    publish, distribute, sublicense, and/or sell copies of
+    the Software, and to permit persons to whom the Software
+    is furnished to do so, subject to the following
+    conditions:
+
+    The above copyright notice and this permission notice
+    shall be included in all copies or substantial portions
+    of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+    ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+    TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+    PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+    SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+    CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+    OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+    IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+    DEALINGS IN THE SOFTWARE.
+
+## hashbrown 0.17.1 (Rust standard library; MIT OR Apache-2.0, used under MIT)
+
+Source: the crate's `LICENSE-MIT`, from `library/vendor/hashbrown-0.17.1` of the Rust 1.100.1 `rust-src`.
+
+    Copyright (c) 2016 Amanieu d'Antras
+
+    Permission is hereby granted, free of charge, to any
+    person obtaining a copy of this software and associated
+    documentation files (the "Software"), to deal in the
+    Software without restriction, including without
+    limitation the rights to use, copy, modify, merge,
+    publish, distribute, sublicense, and/or sell copies of
+    the Software, and to permit persons to whom the Software
+    is furnished to do so, subject to the following
+    conditions:
+
+    The above copyright notice and this permission notice
+    shall be included in all copies or substantial portions
+    of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+    ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+    TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+    PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+    SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+    CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+    OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+    IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+    DEALINGS IN THE SOFTWARE.
+
+## libc 0.2.189 (Rust standard library; MIT OR Apache-2.0, used under MIT)
+
+Source: the crate's `LICENSE-MIT`, from `library/vendor/libc-0.2.189` of the Rust 1.100.1 `rust-src`.
+
+    Copyright (c) The Rust Project Developers
+
+    Permission is hereby granted, free of charge, to any
+    person obtaining a copy of this software and associated
+    documentation files (the "Software"), to deal in the
+    Software without restriction, including without
+    limitation the rights to use, copy, modify, merge,
+    publish, distribute, sublicense, and/or sell copies of
+    the Software, and to permit persons to whom the Software
+    is furnished to do so, subject to the following
+    conditions:
+
+    The above copyright notice and this permission notice
+    shall be included in all copies or substantial portions
+    of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+    ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+    TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+    PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+    SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+    CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+    OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+    IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+    DEALINGS IN THE SOFTWARE.
+
+## memchr 2.8.3 (Rust standard library; Unlicense OR MIT, used under MIT)
+
+Source: the crate's `LICENSE-MIT`, from `library/vendor/memchr-2.8.3` of the Rust 1.100.1 `rust-src`.
+
+    The MIT License (MIT)
+
+    Copyright (c) 2015 Andrew Gallant
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in
+    all copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+    THE SOFTWARE.
+
+## miniz_oxide 0.9.1 (Rust standard library; MIT OR Zlib OR Apache-2.0, used under MIT)
+
+Source: the crate's `LICENSE-MIT.md`, from `library/vendor/miniz_oxide-0.9.1` of the Rust 1.100.1 `rust-src`.
+
+    MIT License
+
+    Copyright 2013-2014 RAD Game Tools and Valve Software
+    Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC
+    Copyright (c) 2017 Frommi
+    Copyright (c) 2017-2024 oyvindln
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+    SOFTWARE.
+
+## object 0.39.1 (Rust standard library; Apache-2.0 OR MIT, used under MIT)
+
+Source: the crate's `LICENSE-MIT`, from `library/vendor/object-0.39.1` of the Rust 1.100.1 `rust-src`.
+
+    Copyright (c) 2015 The Gimli Developers
+
+    Permission is hereby granted, free of charge, to any
+    person obtaining a copy of this software and associated
+    documentation files (the "Software"), to deal in the
+    Software without restriction, including without
+    limitation the rights to use, copy, modify, merge,
+    publish, distribute, sublicense, and/or sell copies of
+    the Software, and to permit persons to whom the Software
+    is furnished to do so, subject to the following
+    conditions:
+
+    The above copyright notice and this permission notice
+    shall be included in all copies or substantial portions
+    of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+    ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+    TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+    PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+    SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+    CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+    OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+    IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+    DEALINGS IN THE SOFTWARE.
+
+## rustc-demangle 0.1.28 (Rust standard library; MIT/Apache-2.0, used under MIT)
+
+Source: the crate's `LICENSE-MIT`, from `library/vendor/rustc-demangle-0.1.28` of the Rust 1.100.1 `rust-src`.
+
+    Copyright (c) 2014 Alex Crichton
+
+    Permission is hereby granted, free of charge, to any
+    person obtaining a copy of this software and associated
+    documentation files (the "Software"), to deal in the
+    Software without restriction, including without
+    limitation the rights to use, copy, modify, merge,
+    publish, distribute, sublicense, and/or sell copies of
+    the Software, and to permit persons to whom the Software
+    is furnished to do so, subject to the following
+    conditions:
+
+    The above copyright notice and this permission notice
+    shall be included in all copies or substantial portions
+    of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+    ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+    TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+    PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+    SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+    CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+    OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+    IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+    DEALINGS IN THE SOFTWARE.
+
+## backtrace (inside the standard library; Apache-2.0 OR MIT, used under MIT)
+
+Source: `library/backtrace/LICENSE-MIT` of the Rust 1.100.1 `rust-src`. `COPYRIGHT-library.html` lists `library/backtrace` with Copyright 2014 Alex Crichton.
+
+    Copyright (c) 2014 Alex Crichton
+
+    Permission is hereby granted, free of charge, to any
+    person obtaining a copy of this software and associated
+    documentation files (the "Software"), to deal in the
+    Software without restriction, including without
+    limitation the rights to use, copy, modify, merge,
+    publish, distribute, sublicense, and/or sell copies of
+    the Software, and to permit persons to whom the Software
+    is furnished to do so, subject to the following
+    conditions:
+
+    The above copyright notice and this permission notice
+    shall be included in all copies or substantial portions
+    of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+    ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+    TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+    PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+    SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+    CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+    OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+    IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+    DEALINGS IN THE SOFTWARE.
+
+## std::sync::mpmc, from crossbeam (inside the standard library; MIT OR Apache-2.0, used under MIT)
+
+Source: `COPYRIGHT-library.html` lists `library/std/src/sync/mpmc` with Copyright 2019 The Crossbeam Project Developers, and `mpmc/mod.rs` carries that line. The text is the MIT text the toolchain ships as `share/doc/rustc/licenses/MIT.txt`, whose copyright line is a placeholder (`<year> <copyright holders>`); the line below replaces it with the one `mod.rs` names.
+
+    Copyright (c) 2019 The Crossbeam Project Developers
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+## Unicode tables of core (inside the standard library; Unicode-3.0)
+
+Source: `COPYRIGHT-library.html` lists `library/core/src/unicode` (the generated `unicode_data.rs` tables) as Unicode-3.0, Copyright 1991-2024 Unicode, Inc. The text is the toolchain's `share/doc/rustc/licenses/Unicode-3.0.txt`.
+
+    UNICODE LICENSE V3
+
+    COPYRIGHT AND PERMISSION NOTICE
+
+    Copyright © 1991-2024 Unicode, Inc.
+
+    NOTICE TO USER: Carefully read the following legal agreement. BY
+    DOWNLOADING, INSTALLING, COPYING OR OTHERWISE USING DATA FILES, AND/OR
+    SOFTWARE, YOU UNEQUIVOCALLY ACCEPT, AND AGREE TO BE BOUND BY, ALL OF THE
+    TERMS AND CONDITIONS OF THIS AGREEMENT. IF YOU DO NOT AGREE, DO NOT
+    DOWNLOAD, INSTALL, COPY, DISTRIBUTE OR USE THE DATA FILES OR SOFTWARE.
+
+    Permission is hereby granted, free of charge, to any person obtaining a
+    copy of data files and any associated documentation (the "Data Files") or
+    software and any associated documentation (the "Software") to deal in the
+    Data Files or Software without restriction, including without limitation
+    the rights to use, copy, modify, merge, publish, distribute, and/or sell
+    copies of the Data Files or Software, and to permit persons to whom the
+    Data Files or Software are furnished to do so, provided that either (a)
+    this copyright and permission notice appear with all copies of the Data
+    Files or Software, or (b) this copyright and permission notice appear in
+    associated Documentation.
+
+    THE DATA FILES AND SOFTWARE ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY
+    KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+    MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF
+    THIRD PARTY RIGHTS.
+
+    IN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS INCLUDED IN THIS NOTICE
+    BE LIABLE FOR ANY CLAIM, OR ANY SPECIAL INDIRECT OR CONSEQUENTIAL DAMAGES,
+    OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,
+    WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,
+    ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THE DATA
+    FILES OR SOFTWARE.
+
+    Except as contained in this notice, the name of a copyright holder shall
+    not be used in advertising or otherwise to promote the sale, use or other
+    dealings in these Data Files or Software without prior written
+    authorization of the copyright holder.
+
+## compiler-builtins (inside the standard library; MIT AND Apache-2.0 WITH LLVM-exception AND (MIT OR Apache-2.0))
+
+Source: `library/compiler-builtins/LICENSE.txt` of the Rust 1.100.1 `rust-src`. The Apache-2.0 text it carries is the one reproduced in the `boring` section above. Its MIT text, the LLVM exception and its note on derived works follow.
+
+    MIT License
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+    SOFTWARE.
+
+    ---- LLVM Exceptions to the Apache 2.0 License ----
+
+    As an exception, if, as a result of your compiling your source code, portions
+    of this Software are embedded into an Object form of such source code, you
+    may redistribute such embedded portions in such Object form without complying
+    with the conditions of Sections 4(a), 4(b) and 4(d) of the License.
+
+    In addition, if you combine or link compiled forms of this Software with
+    software that is licensed under the GPLv2 ("Combined Software") and if a
+    court of competent jurisdiction determines that the patent provision (Section
+    3), the indemnity provision (Section 9) or other Section of the License
+    conflicts with the conditions of the GPLv2, you may retroactively and
+    prospectively choose to deem waived or otherwise exclude such Section(s) of
+    the License, but only in their entirety and only with respect to the Combined
+    Software.
+    ------------------------------------------------------------------------------
+
+    Portions of this software are derived from third-party works licensed under
+    terms compatible with the above Apache-2.0 WITH LLVM-exception AND MIT
+    license:
+
+    * compiler-builtins is derived from LLVM's compiler-rt (https://llvm.org/).
+      Work derived from compiler-rt prior to 2019-01-19 is usable under the MIT
+      license, with the following copyright:
+
+          Copyright (c) 2009-2016 by the contributors listed in CREDITS.TXT
+
+      The relevant CREDITS.TXT is located at
+      https://github.com/llvm/llvm-project/blob/main/compiler-rt/CREDITS.TXT.
+
+    * Work derived from compiler-rt after 2019-01-19 is usable under the
+      Apache-2.0 license with the LLVM exception.
+
+    * The bundled `math` module is from the libm crate, usable under the MIT
+      license. For further details and copyrights, see see libm/LICENSE.txt at
+      https://github.com/rust-lang/compiler-builtins.
+
+    Additionally, some source files may contain comments with specific copyrights
+    or licenses.
+
