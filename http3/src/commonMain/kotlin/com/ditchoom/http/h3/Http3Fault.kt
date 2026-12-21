@@ -159,7 +159,7 @@ public object Http3Fault {
         override fun describe(): String = "more than $limit streams blocked on the QPACK encoder stream"
     }
 
-    /** A PRIORITY_UPDATE of [frameType] named [id], which is no request stream (not `0, 4, 8, ...`) or no push this server made (RFC 9218 §7.1). */
+    /** A PRIORITY_UPDATE of [frameType] named [id], which is no request stream (not `0, 4, 8, ...`) or a push (this server makes none, RFC 9218 §7.1). */
     @Value
     public class PriorityUpdateIdInvalid(
         val frameType: Long,
@@ -168,17 +168,6 @@ public object Http3Fault {
         override val errorCode: Long get() = Http3ErrorCode.ID_ERROR
 
         override fun describe(): String = "PRIORITY_UPDATE (type 0x${frameType.toString(16)}) names element $id, which it cannot prioritize"
-    }
-
-    /** A MAX_PUSH_ID of [requested] after one of [previous]: it cannot reduce the maximum (§7.2.7). */
-    @Value
-    public class MaxPushIdDecreased(
-        val previous: Long,
-        val requested: Long,
-    ) : Http3Violation {
-        override val errorCode: Long get() = Http3ErrorCode.ID_ERROR
-
-        override fun describe(): String = "MAX_PUSH_ID $requested is below the $previous received before it"
     }
 
     /** A GOAWAY of [requested] after one of [previous]: the identifier never goes up (§5.2). */
@@ -192,7 +181,7 @@ public object Http3Fault {
         override fun describe(): String = "GOAWAY $requested is above the $previous sent before it"
     }
 
-    /** A CANCEL_PUSH for [pushId], which no PUSH_PROMISE of this server has mentioned (§7.2.3). */
+    /** A client's CANCEL_PUSH for [pushId]: this server promises no push, so none was mentioned (§7.2.3). */
     @Value
     public class CancelPushNotPromised(
         val pushId: Long,
@@ -202,15 +191,14 @@ public object Http3Fault {
         override fun describe(): String = "CANCEL_PUSH for push id $pushId, which no PUSH_PROMISE has mentioned"
     }
 
-    /** A CANCEL_PUSH for [pushId], above the [allowed] maximum push id the client has granted: -1 when it granted none (§7.2.3). */
+    /** A server's CANCEL_PUSH for [pushId], when this client sent no MAX_PUSH_ID and so granted no push (§7.2.3). */
     @Value
-    public class CancelPushAboveAllowed(
+    public class CancelPushNotGranted(
         val pushId: Long,
-        val allowed: Long,
     ) : Http3Violation {
         override val errorCode: Long get() = Http3ErrorCode.ID_ERROR
 
-        override fun describe(): String = "CANCEL_PUSH for push id $pushId, above the allowed maximum $allowed"
+        override fun describe(): String = "CANCEL_PUSH for push id $pushId, though no push was granted"
     }
 
     /** A client opened a push stream: only a server does (§6.2.2). */

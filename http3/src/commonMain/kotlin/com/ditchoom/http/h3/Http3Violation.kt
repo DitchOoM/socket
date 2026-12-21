@@ -17,7 +17,7 @@ import kotlin.time.Duration
 /**
  * A typed HTTP/3 (RFC 9114 §8.1) / QPACK (RFC 9204 §8.3) protocol violation. This is the reason an
  * [Http3StreamException] is raised — every distinct violation is its own variant carrying its structured
- * context (push ids, setting/frame type codes, an underlying buffer cause, …) rather than a hand-written
+ * context (setting/frame type codes, an underlying buffer cause, …) rather than a hand-written
  * message string. The RFC application [errorCode] an endpoint puts on the wire is *derived* from the
  * variant, and [describe] renders the human-readable diagnostic from the typed fields. Errors stay typed,
  * never stringly — mirroring the transport layer's sealed error convention.
@@ -183,15 +183,14 @@ public sealed interface Http3Violation : End.Violated {
         override fun describe(): String = "response :status was not a number: \"$raw\""
     }
 
-    /** A required pseudo-header [name] was absent ([inPushPromise] distinguishes request vs PUSH_PROMISE). */
+    /** A required pseudo-header [name] was absent from a request's HEADERS. */
     @Value
     public class MissingPseudoHeader(
         val name: String,
-        val inPushPromise: Boolean,
     ) : Http3Violation {
         override val errorCode: Long get() = Http3ErrorCode.MESSAGE_ERROR
 
-        override fun describe(): String = "${if (inPushPromise) "PUSH_PROMISE" else "request HEADERS"} missing the $name pseudo-header"
+        override fun describe(): String = "request HEADERS missing the $name pseudo-header"
     }
 
     // --- SETTINGS (RFC 9114 §7.2.4.1) — H3_SETTINGS_ERROR -----------------------------------------
@@ -294,51 +293,20 @@ public sealed interface Http3Violation : End.Violated {
         override fun describe(): String = "peer closed its ${type.label} stream, which must stay open for the life of the connection"
     }
 
-    // --- Push (RFC 9114 §4.6 / §7.2.7) — H3_ID_ERROR / H3_REQUEST_CANCELLED -----------------------
+    // --- Push (RFC 9114 §4.6 / §7.2.5) — H3_ID_ERROR -------------------------------------------------
 
-    /** A server push arrived though MAX_PUSH_ID was never sent (push disabled). */
+    /** A server push (a PUSH_PROMISE or a push stream) arrived though this client never sent MAX_PUSH_ID: it granted no push. */
     public data object PushDisabled : Http3Violation {
         override val errorCode: Long get() = Http3ErrorCode.ID_ERROR
 
         override fun describe(): String = "received a push but MAX_PUSH_ID was never sent (push disabled)"
     }
 
-    /** A push id exceeded the current maximum the client advertised. */
-    @Value
-    public class PushIdExceedsMax(
-        val pushId: Long,
-        val max: Long,
-    ) : Http3Violation {
-        override val errorCode: Long get() = Http3ErrorCode.ID_ERROR
-
-        override fun describe(): String = "push id $pushId exceeds the current maximum ($max)"
-    }
-
-    /** The client cancelled a server push. */
-    @Value
-    public class PushCancelledByClient(
-        val pushId: Long,
-    ) : Http3Violation {
-        override val errorCode: Long get() = Http3ErrorCode.REQUEST_CANCELLED
-
-        override fun describe(): String = "server push $pushId cancelled by the client"
-    }
-
-    /** The server withdrew a push it had promised (CANCEL_PUSH). */
-    @Value
-    public class PushCancelledByServer(
-        val pushId: Long,
-    ) : Http3Violation {
-        override val errorCode: Long get() = Http3ErrorCode.REQUEST_CANCELLED
-
-        override fun describe(): String = "server cancelled push $pushId"
-    }
-
     // --- Peer-stream router — H3_REQUEST_CANCELLED ------------------------------------------------
 
     /**
      * A peer-initiated [streamId] said nothing for [deadline] before the router could tell what it was:
-     * a bidirectional stream's WebTransport signal, or a push stream's Push ID / response HEADERS, never
+     * a bidirectional stream's WebTransport signal, or a unidirectional stream's type, never
      * arrived. Unlike the QPACK pumps these streams are *not* idle by design — a peer that opens a
      * stream and says nothing must not be waited on forever — so the deadline is right; what must not
      * happen is for its expiry to look like cancellation.
@@ -350,8 +318,7 @@ public sealed interface Http3Violation : End.Violated {
      * leaving the peer's half of the stream open. Naming it lets the router abandon the stream out loud:
      * [errorCode]
      * is `H3_REQUEST_CANCELLED`, the code RFC 9114 §4.1.1 / §4.6 gives a client for "data no longer
-     * needed", sent as RESET_STREAM + STOP_SENDING; a push whose Push ID had already arrived fails its
-     * awaiting [com.ditchoom.http.h3.server.Http3ServerPush.response] with this. The connection survives.
+     * needed", sent as RESET_STREAM + STOP_SENDING; The connection survives.
      *
      * The server has the same two shapes — the WebTransport peek on a client bidirectional stream,
      * and a request stream whose HEADERS never arrive — and abandons them the same way. §4.1.1 gives a
@@ -535,16 +502,6 @@ public sealed interface Http3Violation : End.Violated {
         override val errorCode: Long get() = Http3ErrorCode.GENERAL_PROTOCOL_ERROR
 
         override fun describe(): String = "control stream error" + (cause?.message?.let { ": $it" } ?: "")
-    }
-
-    /** A non-typed error surfaced while reading a server push stream. */
-    @Value
-    public class PushStreamError(
-        val cause: Throwable? = null,
-    ) : Http3Violation {
-        override val errorCode: Long get() = Http3ErrorCode.GENERAL_PROTOCOL_ERROR
-
-        override fun describe(): String = "push stream error" + (cause?.message?.let { ": $it" } ?: "")
     }
 
     /** A server's `SETTINGS_WT_ENABLED` was [value], above the 1 that draft-ietf-webtrans-http3-17 §3.1 allows. */

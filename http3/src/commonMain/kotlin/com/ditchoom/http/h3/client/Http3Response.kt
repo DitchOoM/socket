@@ -50,10 +50,6 @@ class Http3Response internal constructor(
     private val stream: H3Stream,
     private val reader: Http3StreamReader,
     private val readTimeout: Duration,
-    // Handles a PUSH_PROMISE frame interleaved in the response (RFC 9114 §7.2.5): registers the
-    // promise on the connection and emits the push. Null for a *pushed* response's own body — a
-    // push stream MUST NOT carry PUSH_PROMISE, so one there is H3_FRAME_UNEXPECTED.
-    private val onPushPromise: (suspend (Http3Frame.PushPromise) -> Unit)?,
     // Decodes a trailing field section through the connection's QPACK decoder (so dynamic-table
     // references in trailers resolve, and the decoder emits a Section Ack for the trailer section).
     private val decodeFields: suspend (ReadBuffer) -> ReceivedSection,
@@ -68,7 +64,7 @@ class Http3Response internal constructor(
 ) {
     /**
      * Asks the server to send the rest of this response as [priority] says (RFC 9218 §7.1: a PRIORITY_UPDATE on the control
-     * stream, which replaces the request's Priority header). A pushed response's priority is the server's, so this does nothing there.
+     * stream, which replaces the request's Priority header).
      */
     suspend fun reprioritize(priority: StreamPriority) = onReprioritize(priority)
 
@@ -88,11 +84,6 @@ class Http3Response internal constructor(
 
     // The failure that ended the body, kept: every later read fails with it, so a body that failed never reads as complete.
     private var failure: Http3StreamException? = null
-
-    // Completed by close()/cancel(). For a *pushed* response the push-stream coroutine awaits this
-    // ([awaitClosed]) before its stream ends, so the body can stream lazily
-    // while the stream stays open. For a normal response nothing awaits it — completing is harmless.
-    private val closedSignal = CompletableDeferred<Unit>()
 
     /**
      * The body, with every [ByteIn] verb: each read lends the next piece as it arrived, a DATA frame's payload or part
@@ -155,17 +146,8 @@ class Http3Response internal constructor(
                     bodyDone = true
                     return null
                 }
-                // PUSH_PROMISE may be interleaved among a request-stream response's body frames
-                // (RFC 9114 §7.2.5). Route it to the connection's handler and keep reading the body;
-                // on a pushed response (onPushPromise == null) it is H3_FRAME_UNEXPECTED instead.
-                is Http3Frame.PushPromise -> {
-                    val handler =
-                        onPushPromise
-                            ?: throw Http3StreamException(
-                                Http3Violation.UnexpectedFrame(Http3FrameType.PUSH_PROMISE, Http3FrameContext.PUSH_STREAM),
-                            )
-                    handler(frame)
-                }
+                // A PUSH_PROMISE names a push id above the maximum granted; none was (RFC 9114 §7.2.5).
+                is Http3Frame.PushPromise -> throw Http3StreamException(Http3Violation.PushDisabled)
                 // GREASE/unknown frame types are ignored (RFC 9114 §9); a reserved HTTP/2 type is
                 // FRAME_UNEXPECTED.
                 is Http3Frame.Unknown -> frame.rejectIfReservedHttp2Frame()
@@ -181,19 +163,11 @@ class Http3Response internal constructor(
 
     /** Release the underlying reader's buffers. Idempotent at the [Http3StreamReader] level. */
     fun close() {
-        closedSignal.complete(Unit)
         reader.release()
         headerFields.release()
         trailerFields.release()
         stream.leaveFlight()
     }
-
-    /**
-     * Suspends until [close] or [cancel] is called. Used by the push-stream handler to keep a pushed
-     * response's stream alive until the application is done reading its body. Internal — not part of
-     * the response-consumer API.
-     */
-    internal suspend fun awaitClosed() = closedSignal.await()
 
     /**
      * Cancel the request/response: reset the request stream with [Http3ErrorCode.REQUEST_CANCELLED]
@@ -203,7 +177,6 @@ class Http3Response internal constructor(
      */
     suspend fun cancel() {
         // The reader gives the stream back what it holds before the stream is stopped.
-        closedSignal.complete(Unit)
         reader.release()
         headerFields.release()
         trailerFields.release()
