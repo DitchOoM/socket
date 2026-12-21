@@ -898,6 +898,50 @@ public final class com/ditchoom/http/RequestUnfinished$SentNoAck : com/ditchoom/
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface class com/ditchoom/http/Responded {
+}
+
+public final class com/ditchoom/http/Responded$AlreadyAnswered : com/ditchoom/http/Responded {
+	public fun <init> (Lcom/ditchoom/http/Responded;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFirst ()Lcom/ditchoom/http/Responded;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/Responded$NotSent : com/ditchoom/http/Responded {
+	public fun <init> (Lcom/ditchoom/outcome/Failure;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getWhy ()Lcom/ditchoom/outcome/Failure;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/Responded$Reset : com/ditchoom/http/Responded {
+	public fun <init> (Lcom/ditchoom/outcome/EndCode;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCode ()Lcom/ditchoom/outcome/EndCode;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/Responded$Sent : com/ditchoom/http/Responded {
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBytes-6dmygjs ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/Responded$SentNoAck : com/ditchoom/http/Responded {
+	public synthetic fun <init> (Lcom/ditchoom/outcome/Failure;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBytes-6dmygjs ()J
+	public final fun getWhy ()Lcom/ditchoom/outcome/Failure;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class com/ditchoom/http/ResponseEvents {
 	public abstract fun ended (Lcom/ditchoom/outcome/End;Lcom/ditchoom/sansio/Fields;)V
 	public abstract fun head (Lcom/ditchoom/http/ReceivedHead;)V
@@ -1052,6 +1096,12 @@ public final class com/ditchoom/http/StatusClass : java/lang/Enum {
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/http/StatusClass;
 	public static fun values ()[Lcom/ditchoom/http/StatusClass;
+}
+
+public final class com/ditchoom/http/StatusNotAllowedHere : com/ditchoom/http/HttpRejected {
+	public synthetic fun <init> (ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getStatus-kktcdmY ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/http/StatusOutOfRange : java/lang/IllegalArgumentException {
