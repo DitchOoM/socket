@@ -266,12 +266,11 @@ internal class NetSocket private constructor(
         }
     }
 
-    override suspend fun closeWrite(): Outcome<Unit> {
-        return when (val recorded = recording.load()) {
+    override suspend fun closeWrite(): Outcome<Unit> =
+        when (val recorded = recording.load()) {
             Recorded.Off -> halfClose()
             is Recorded.On -> recorded.into.closeWrite { halfClose() }
         }
-    }
 
     private suspend fun halfClose(): Outcome<Unit> = super<FakeTcpConnection>.closeWrite().also { wire.leg.load()?.close() }
 
