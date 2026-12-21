@@ -2331,6 +2331,12 @@ sealed interface com.ditchoom.http.h3/ResetWhy { // com.ditchoom.http.h3/ResetWh
         final fun toString(): kotlin/String // com.ditchoom.http.h3/ResetWhy.PeerStalled.toString|toString(){}[0]
     }
 
+    final object AnsweredEarly : com.ditchoom.http.h3/ResetWhy { // com.ditchoom.http.h3/ResetWhy.AnsweredEarly|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/ResetWhy.AnsweredEarly.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/ResetWhy.AnsweredEarly.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.h3/ResetWhy.AnsweredEarly.toString|toString(){}[0]
+    }
+
     final object ByApplication : com.ditchoom.http.h3/ResetWhy { // com.ditchoom.http.h3/ResetWhy.ByApplication|null[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/ResetWhy.ByApplication.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/ResetWhy.ByApplication.hashCode|hashCode(){}[0]

@@ -164,6 +164,10 @@ public final class com/ditchoom/http/ContentTooLarge : com/ditchoom/http/HttpRej
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/http/ExchangeKt {
+	public static final fun stopsRequestContent (I)Z
+}
+
 public abstract interface annotation class com/ditchoom/http/ExperimentalHttpApi : java/lang/annotation/Annotation {
 }
 

@@ -181,6 +181,109 @@ public final class com/ditchoom/http/testkit/Repeats$Recorded : com/ditchoom/htt
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/http/testkit/client/AfterAnswer : java/lang/Enum {
+	public static final field Nothing Lcom/ditchoom/http/testkit/client/AfterAnswer;
+	public static final field StopsReading Lcom/ditchoom/http/testkit/client/AfterAnswer;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/http/testkit/client/AfterAnswer;
+	public static fun values ()[Lcom/ditchoom/http/testkit/client/AfterAnswer;
+}
+
+public final class com/ditchoom/http/testkit/client/AnswerAt : java/lang/Enum {
+	public static final field AfterTheLastPiece Lcom/ditchoom/http/testkit/client/AnswerAt;
+	public static final field WhileAWriteWaits Lcom/ditchoom/http/testkit/client/AnswerAt;
+	public static final field WithTheLastPiece Lcom/ditchoom/http/testkit/client/AnswerAt;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/http/testkit/client/AnswerAt;
+	public static fun values ()[Lcom/ditchoom/http/testkit/client/AnswerAt;
+}
+
+public final class com/ditchoom/http/testkit/client/EarlyAnswerContract {
+	public fun <init> (Lcom/ditchoom/http/testkit/client/EarlyAnswerRig;)V
+	public final fun aRedirectWhileAWriteWaitsKeepsSendingToo (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun aServerStopAfterACompleteErrorAnswerIsASuccessOfTheCall (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun aServerStopAfterACompleteSuccessAnswerIsASuccessOfTheCall (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun aSuccessAnswerWhileAWriteWaitsKeepsSending (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun anErrorAnswerAfterTheLastPieceChangesNothing (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun anErrorAnswerInTheSameTurnAsTheLastPieceStopsBeforeItIsFramed (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun anErrorAnswerWhileAWriteWaitsIsTheAppsAtOnceAndNoMoreContentIsSent (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun theAnswerIsReadWholeBeforeTheStreamOrConnectionIsEnded (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public abstract interface class com/ditchoom/http/testkit/client/EarlyAnswerRig {
+	public abstract fun getVersion-oZG0mM8 ()I
+	public abstract fun run (Lcom/ditchoom/http/testkit/client/EarlyAnswerScript;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/http/testkit/client/EarlyAnswerRun {
+	public fun <init> (Lcom/ditchoom/http/testkit/server/Heard$Answer;ZLjava/lang/String;ZLcom/ditchoom/http/testkit/client/PeerSaw;Lcom/ditchoom/http/testkit/client/PeerSaw;ZI)V
+	public final fun getBuffersOut ()I
+	public final fun getContentFinished ()Z
+	public final fun getHeard ()Lcom/ditchoom/http/testkit/server/Heard$Answer;
+	public final fun getHeardBeforeRoomOpened ()Z
+	public final fun getPeerGot ()Ljava/lang/String;
+	public final fun getPeerSaw ()Lcom/ditchoom/http/testkit/client/PeerSaw;
+	public final fun getPeerSawMidAnswer ()Lcom/ditchoom/http/testkit/client/PeerSaw;
+	public final fun getReusable ()Z
+}
+
+public final class com/ditchoom/http/testkit/client/EarlyAnswerScript {
+	public fun <init> (ILjava/lang/String;Lcom/ditchoom/http/testkit/client/AnswerAt;Lcom/ditchoom/http/testkit/client/AfterAnswer;Ljava/util/List;)V
+	public synthetic fun <init> (ILjava/lang/String;Lcom/ditchoom/http/testkit/client/AnswerAt;Lcom/ditchoom/http/testkit/client/AfterAnswer;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAfter ()Lcom/ditchoom/http/testkit/client/AfterAnswer;
+	public final fun getAnswer ()Ljava/lang/String;
+	public final fun getAt ()Lcom/ditchoom/http/testkit/client/AnswerAt;
+	public final fun getPieces ()Ljava/util/List;
+	public final fun getStatus ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/testkit/client/GatedContent : com/ditchoom/http/MessageContent {
+	public fun <init> (Ljava/util/List;Lcom/ditchoom/http/testkit/client/TrackedPieces;I)V
+	public synthetic fun <init> (Ljava/util/List;Lcom/ditchoom/http/testkit/client/TrackedPieces;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getFinished ()Z
+	public final fun releaseAll ()V
+	public fun writeTo (Lcom/ditchoom/http/ContentOutlet;)V
+}
+
+public abstract interface class com/ditchoom/http/testkit/client/PeerSaw {
+}
+
+public final class com/ditchoom/http/testkit/client/PeerSaw$ClosedConnection : com/ditchoom/http/testkit/client/PeerSaw {
+	public static final field INSTANCE Lcom/ditchoom/http/testkit/client/PeerSaw$ClosedConnection;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/testkit/client/PeerSaw$StillOpen : com/ditchoom/http/testkit/client/PeerSaw {
+	public static final field INSTANCE Lcom/ditchoom/http/testkit/client/PeerSaw$StillOpen;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/testkit/client/PeerSaw$StoppedNoError : com/ditchoom/http/testkit/client/PeerSaw {
+	public static final field INSTANCE Lcom/ditchoom/http/testkit/client/PeerSaw$StoppedNoError;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/testkit/client/PeerSaw$Whole : com/ditchoom/http/testkit/client/PeerSaw {
+	public static final field INSTANCE Lcom/ditchoom/http/testkit/client/PeerSaw$Whole;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/testkit/client/TrackedPieces {
+	public fun <init> ()V
+	public final fun getFreedTwice ()I
+	public final fun getOut ()I
+	public final fun segments-wlGDZ5Q (Ljava/lang/String;)J
+}
+
 public final class com/ditchoom/http/testkit/rules/Judged : java/lang/Enum {
 	public static final field Accepted Lcom/ditchoom/http/testkit/rules/Judged;
 	public static final field Malformed Lcom/ditchoom/http/testkit/rules/Judged;
