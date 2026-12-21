@@ -163,14 +163,14 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                             .use { it.contiguous() }
                                     val text = body.readText(body.remaining())
                                     body.freeIfNeeded()
-                                    Triple(response.status.code, response.headers, text)
+                                    Triple(response.status.code, response.headers.text("content-type"), text)
                                 } finally {
                                     response.close()
                                 }
                             }
                         assertEquals(200, result.first)
                         assertEquals("hello from h3 loopback", result.third)
-                        assertEquals("text/plain", result.second.text("content-type"))
+                        assertEquals("text/plain", result.second)
                     } finally {
                         serverJob.cancel()
                     }
