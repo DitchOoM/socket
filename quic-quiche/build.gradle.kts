@@ -11980,7 +11980,9 @@ val syncThirdPartyNotices by tasks.registering(Sync::class) {
     }
     into(thirdPartyNoticesDir)
 }
-val thirdPartyNoticeFiles = syncThirdPartyNotices.map { thirdPartyNoticesDir.get().asFile }
+val thirdPartyNoticeFiles = files(thirdPartyNoticesDir).builtBy(syncThirdPartyNotices)
+// AGP's source set does not carry a file collection's task dependency, nor accept a Provider: the tasks that read Java resources wait for it.
+tasks.configureEach { if (name.contains("JavaRes")) dependsOn(syncThirdPartyNotices) }
 
 // A klib has no place for loose files (see GenerateThirdPartyNoticeHolder), so the klibs carry the same text as `ThirdPartyNotices.TEXTS`.
 val thirdPartyNoticeHolderDir = layout.buildDirectory.dir("generated/third-party-notice-holder/quicheNativeMain")
