@@ -12,9 +12,11 @@ import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
+import com.ditchoom.http.HttpWatch
 import com.ditchoom.http.h3.webtransport.RawStream
 import com.ditchoom.http.h3.webtransport.StreamHandOver
 import com.ditchoom.http.h3.webtransport.read
+import com.ditchoom.http.tell
 import com.ditchoom.io.Arrival
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ReplaySafe
@@ -70,8 +72,8 @@ internal class QuicLink(
     internal val connection: QuicConnection = given.withoutInterceptors()
 
     /** What this connection tells its config's observer: nothing, or facts about [watch]'s link. */
-    internal val watch: H3Watch =
-        H3Watch.of(config).also { watch ->
+    internal val watch: HttpWatch =
+        h3Watch(config).also { watch ->
             // The QUIC connection says its own name when it was built watched: this connection joins it, once.
             when (val below = (connection as? ObservableQuicLink)?.name) {
                 is QuicName.Named -> watch.tell { Joined(it, below.link) }
@@ -184,7 +186,7 @@ internal class H3Stream private constructor(
     private val buffers: BufferFactory,
     private val readPolicy: Deadline,
     private val writePolicy: Deadline,
-    internal val watch: H3Watch,
+    internal val watch: HttpWatch,
     /** Whether the stream arrived in 0-RTT data, and the handle that waits for the handshake if so. */
     val origin: H3Origin,
 ) : Resettable {
@@ -225,7 +227,7 @@ internal class H3Stream private constructor(
         if (slot != NO_FLIGHT) flights?.settle(slot, header) else reprioritize(header)
     }
 
-    /** The request has started to reach the peer: ended now, it is [Http3RequestUnfinished.SentNoAck]. */
+    /** The request has started to reach the peer: ended now, it is [RequestUnfinished.SentNoAck]. */
     fun flightSent() {
         val slot = flightSlot.load()
         if (slot != NO_FLIGHT) flights?.markSent(slot)
@@ -525,7 +527,7 @@ internal class H3Stream private constructor(
             stream: QuicStream,
             buffers: BufferFactory,
             config: TransportConfig,
-            watch: H3Watch = H3Watch.Off,
+            watch: HttpWatch = HttpWatch.Off,
         ): H3Stream =
             H3Stream(
                 stream.id,
@@ -542,7 +544,7 @@ internal class H3Stream private constructor(
             stream: QuicSendStream,
             buffers: BufferFactory,
             config: TransportConfig,
-            watch: H3Watch = H3Watch.Off,
+            watch: HttpWatch = HttpWatch.Off,
         ): H3Stream =
             H3Stream(
                 stream.id,
@@ -564,7 +566,7 @@ internal class H3Stream private constructor(
             arrival: Arrival<QuicStream>,
             buffers: BufferFactory,
             config: TransportConfig,
-            watch: H3Watch = H3Watch.Off,
+            watch: HttpWatch = HttpWatch.Off,
         ): H3Stream =
             when (arrival) {
                 is Arrival.Confirmed -> both(arrival.stream, buffers, config, watch)
@@ -588,7 +590,7 @@ internal class H3Stream private constructor(
             arrival: Arrival<QuicReceiveStream>,
             buffers: BufferFactory,
             config: TransportConfig,
-            watch: H3Watch = H3Watch.Off,
+            watch: HttpWatch = HttpWatch.Off,
         ): H3Stream =
             when (arrival) {
                 is Arrival.Confirmed -> receiveOnly(arrival.stream, buffers, config, watch, H3Origin.Confirmed)
@@ -606,7 +608,7 @@ internal class H3Stream private constructor(
             stream: QuicReceiveStream,
             buffers: BufferFactory,
             config: TransportConfig,
-            watch: H3Watch,
+            watch: HttpWatch,
             origin: H3Origin,
         ): H3Stream =
             H3Stream(stream.id, Sending.Absent, Receiving.From(stream), buffers, config.readPolicy, config.writePolicy, watch, origin)

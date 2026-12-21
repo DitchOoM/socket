@@ -1,7 +1,7 @@
 package com.ditchoom.http.h1.testkit.contract
 
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.Method
-import com.ditchoom.http.RequestContent
 import com.ditchoom.http.h1.Begun
 import com.ditchoom.http.h1.H1Settings
 import com.ditchoom.http.h1.H1Violation
@@ -45,7 +45,7 @@ abstract class Http1ResponseFramingContract(
             val l = EventLog()
             val c = clients.create(H1Settings.Default)
             val hh = MachineHarness(LoggedEngine(c, l))
-            c.send(requestHead(method, "/", "Host" to "h"), RequestContent.None, LoggedResponse(l))
+            c.send(requestHead(method, "/", "Host" to "h"), MessageContent.None, LoggedResponse(l))
             hh.room(Int.MAX_VALUE)
             hh.feed(response)
             assertTrue(
@@ -54,7 +54,7 @@ abstract class Http1ResponseFramingContract(
             )
             assertEquals(
                 Begun.Started,
-                c.send(get(), RequestContent.None, LoggedResponse(l)),
+                c.send(get(), MessageContent.None, LoggedResponse(l)),
                 "$method $response leaves the connection reusable",
             )
         }
@@ -62,7 +62,7 @@ abstract class Http1ResponseFramingContract(
 
     @Test
     fun aResponseByteBeforeTheRequestWentOutIsRefused() {
-        client.send(get(), RequestContent.None, events)
+        client.send(get(), MessageContent.None, events)
         h.room(0)
         h.feed("HTTP/1.1 200 OK\r\n\r\n")
         assertViolation(H1Violation.Response.UnexpectedResponse)
@@ -70,17 +70,17 @@ abstract class Http1ResponseFramingContract(
 
     @Test
     fun aByteAfterTheResponseIsNeverTheNextRequestsAnswer() {
-        client.send(get(), RequestContent.None, events)
+        client.send(get(), MessageContent.None, events)
         h.room(Int.MAX_VALUE)
         // A server (or a smuggled body) answering twice: the second answer must not wait for our next request.
         h.feed("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nokHTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\nevil")
         assertViolation(H1Violation.Response.UnexpectedResponse, exchangeEnded = 1)
-        assertEquals(Begun.Closed, client.send(get(), RequestContent.None, events))
+        assertEquals(Begun.Closed, client.send(get(), MessageContent.None, events))
     }
 
     @Test
     fun aSwitchNobodyAskedForIsRefused() {
-        client.send(get(), RequestContent.None, events)
+        client.send(get(), MessageContent.None, events)
         h.room(Int.MAX_VALUE)
         h.feed("HTTP/1.1 101 Switching Protocols\r\nUpgrade: h2c\r\n\r\n")
         assertViolation(H1Violation.Response.UnrequestedSwitch)

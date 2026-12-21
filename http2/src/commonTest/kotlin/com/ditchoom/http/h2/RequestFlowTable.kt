@@ -99,7 +99,7 @@ internal class RequestFlowTable : ConformanceTable<BodyFlow>("h2-request") {
         if (row.second) {
             busy =
                 rig.client
-                    .send(request(Method.Get, "/", "host" to "h"), com.ditchoom.http.RequestContent.None, Recorded(rig.log, "t"))
+                    .send(request(Method.Get, "/", "host" to "h"), com.ditchoom.http.MessageContent.None, Recorded(rig.log, "t"))
                     .fold({ false }, { true }, { false })
         }
         for (step in steps) if (step is Step.Peer && !rig.h.isEnded) rig.h.feed(step.bytes)

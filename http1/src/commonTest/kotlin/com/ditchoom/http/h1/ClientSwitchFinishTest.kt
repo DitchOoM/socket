@@ -1,7 +1,7 @@
 package com.ditchoom.http.h1
 
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.Method
-import com.ditchoom.http.RequestContent
 import com.ditchoom.http.h1.testkit.LoggedResponse
 import com.ditchoom.http.h1.testkit.requestHead
 import com.ditchoom.http.h1.testkit.wire
@@ -64,7 +64,7 @@ class ClientSwitchFinishTest {
         val log = EventLog()
         val seen = Seen()
         val client = H1Client(H1Settings.Default)
-        client.upgrade(request, RequestContent.None, LoggedResponse(log), seen)
+        client.upgrade(request, MessageContent.None, LoggedResponse(log), seen)
         val h = MachineHarness(LoggedClient(client, log))
         h.room(Int.MAX_VALUE)
         val bytes = wire(response)

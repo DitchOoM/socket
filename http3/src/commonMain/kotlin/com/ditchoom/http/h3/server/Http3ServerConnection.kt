@@ -77,7 +77,6 @@ import com.ditchoom.http.h3.rejectIfReservedHttp2Frame
 import com.ditchoom.http.h3.requestAnswered
 import com.ditchoom.http.h3.requestStarted
 import com.ditchoom.http.h3.resetQuietly
-import com.ditchoom.http.h3.tell
 import com.ditchoom.http.h3.toHttp3StreamId
 import com.ditchoom.http.h3.typed
 import com.ditchoom.http.h3.webtransport.StreamRouted
@@ -88,6 +87,7 @@ import com.ditchoom.http.h3.webtransport.WebTransportRouting
 import com.ditchoom.http.h3.webtransport.WebTransportStreamRouter
 import com.ditchoom.http.h3.webtransport.WebTransportWire
 import com.ditchoom.http.h3.wireType
+import com.ditchoom.http.tell
 import com.ditchoom.quic.QuicActivePathStats
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicStatsRead

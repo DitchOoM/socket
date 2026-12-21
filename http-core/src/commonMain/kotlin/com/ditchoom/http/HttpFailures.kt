@@ -154,3 +154,9 @@ public class StatusNotAllowedHere(
 ) : HttpRejected {
     override fun toString(): String = "Failure/Rejected/Http/StatusNotAllowedHere(status=$status)"
 }
+
+/** The request's Content-Length is not a count, or its values disagree, so there is no length to hold its content to. Nothing was sent. */
+@ExperimentalHttpApi
+public object UnreadableContentLength : HttpRejected {
+    override fun toString(): String = "Failure/Rejected/Http/UnreadableContentLength"
+}

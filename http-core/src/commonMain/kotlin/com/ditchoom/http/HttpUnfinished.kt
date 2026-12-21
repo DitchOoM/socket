@@ -32,14 +32,30 @@ public sealed interface RequestUnfinished {
     }
 
     /**
-     * The head, and maybe [bodySent] bytes of the body, left and no answer came: the server may have acted on it. Send again
+     * The head, and maybe [bodySent] of the body, left and no answer came: the server may have acted on it. Send again
      * only a request that is safe to repeat.
      */
     public class SentNoAck(
         override val id: Long,
-        public val bodySent: ByteCount,
+        public val bodySent: BodySent,
     ) : RequestUnfinished {
         override fun toString(): String = "SentNoAck($id, bodySent=$bodySent)"
+    }
+}
+
+/** How much of a request's body a connection can say it sent when it ended. */
+@ExperimentalHttpApi
+public sealed interface BodySent {
+    /** The connection counts a body as it hands it to the link: [bytes] left, at most. */
+    public class Counted(
+        public val bytes: ByteCount,
+    ) : BodySent {
+        override fun toString(): String = "Counted($bytes)"
+    }
+
+    /** The connection does not count a body's bytes (HTTP/3 hands them to QUIC, which does not report them back by request): only that the head left is known. */
+    public object Uncounted : BodySent {
+        override fun toString(): String = "Uncounted"
     }
 }
 
@@ -66,7 +82,10 @@ public class HttpUnfinished
                     is RequestUnfinished.SentNoAck ->
                         out.group("request${request.id}", Shown("SentNoAck")) {
                             put("id", request.id)
-                            put("bodySent", request.bodySent)
+                            when (val sent = request.bodySent) {
+                                is BodySent.Counted -> put("bodySent", sent.bytes)
+                                BodySent.Uncounted -> Unit
+                            }
                         }
                 }
             }

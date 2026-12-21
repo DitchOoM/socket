@@ -7,9 +7,9 @@ import com.ditchoom.http.HeadTooLarge
 import com.ditchoom.http.HttpLimit
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Later
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.Method
 import com.ditchoom.http.NotProcessed
-import com.ditchoom.http.RequestContent
 import com.ditchoom.http.RetryHint
 import com.ditchoom.http.Status
 import com.ditchoom.http.Unsupported
@@ -48,7 +48,7 @@ internal val oversizedResponseHead: ReadBuffer = wire("HTTP/1.1 200 OK\r\nX-Long
 class ClientChunkedContractTest : ContractSuite() {
     override fun machine(log: EventLog): Machine {
         val client = H1Client(contractSettings)
-        val begun = client.send(requestHead(Method.Get, "/wiki", "Host" to "example.org"), RequestContent.None, LoggedResponse(log))
+        val begun = client.send(requestHead(Method.Get, "/wiki", "Host" to "example.org"), MessageContent.None, LoggedResponse(log))
         check(begun == Begun.Started)
         return LoggedClient(client, log)
     }
@@ -84,7 +84,7 @@ class ClientLengthContractTest : ContractSuite() {
 class ClientHeadContractTest : ContractSuite() {
     override fun machine(log: EventLog): Machine {
         val client = H1Client(contractSettings)
-        check(client.send(requestHead(Method.Head, "/", "Host" to "h"), RequestContent.None, LoggedResponse(log)) == Begun.Started)
+        check(client.send(requestHead(Method.Head, "/", "Host" to "h"), MessageContent.None, LoggedResponse(log)) == Begun.Started)
         return LoggedClient(client, log)
     }
 

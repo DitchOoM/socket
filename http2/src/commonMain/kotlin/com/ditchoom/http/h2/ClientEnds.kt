@@ -10,7 +10,7 @@ package com.ditchoom.http.h2
 import com.ditchoom.buffer.bytes
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.InternalHttpApi
-import com.ditchoom.http.RequestContent
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.h2.H2Link.Companion.CLOSED_CONNECTION
 import com.ditchoom.http.h2.H2Link.Companion.CLOSED_NOT
 import com.ditchoom.http.h2.H2Link.Companion.CLOSED_STREAM
@@ -127,7 +127,7 @@ internal fun H2Client.release(slot: Slot) {
         slot.flow = if (spareFlows.isEmpty()) Flow() else spareFlows.removeAt(spareFlows.size - 1)
     }
     slot.id = 0
-    slot.content = RequestContent.None
+    slot.content = MessageContent.None
     slot.events = NoEvents
     slot.request = NoRequest.head
     slot.extended = NoExtended

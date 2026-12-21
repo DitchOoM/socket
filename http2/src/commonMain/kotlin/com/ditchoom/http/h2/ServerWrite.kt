@@ -11,7 +11,7 @@ import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.HttpWatch
 import com.ditchoom.http.InternalHttpApi
-import com.ditchoom.http.ResponseContent
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.h2.H2Wire.END_STREAM
 import com.ditchoom.http.h2.H2Wire.FRAME_HEADER
 import com.ditchoom.http.h2.H2Wire.RST_STREAM
@@ -133,7 +133,7 @@ internal fun H2Server.writeResponseHead(
     slot: ServerSlot,
 ): Boolean {
     val head = slot.head
-    val endStream = slot.content === ResponseContent.None
+    val endStream = slot.content === MessageContent.None
     if (!link.fitsBlock(out, responseBound(head))) return false
     link.encoder.begin()
     heads.encodeResponse(head)

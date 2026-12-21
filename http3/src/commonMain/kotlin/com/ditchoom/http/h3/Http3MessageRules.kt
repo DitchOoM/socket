@@ -47,6 +47,7 @@ internal sealed interface BodyBound {
     /** The count-keeping around the shared rule: [declared] holds each piece and the end to [CoreBodyBound] (RFC 9114 §4.1.2). */
     class Exactly(
         private val declared: CoreBodyBound,
+        private val count: Long,
     ) : BodyBound {
         private var received = 0L
 
@@ -55,7 +56,7 @@ internal sealed interface BodyBound {
             if (declared.fitAfter(received) !=
                 BodyFit.Fits
             ) {
-                throw Http3StreamException(Http3Fault.ContentLengthMismatch(declared.count, received))
+                throw Http3StreamException(Http3Fault.ContentLengthMismatch(count, received))
             }
         }
 
@@ -63,7 +64,7 @@ internal sealed interface BodyBound {
             if (declared.fitAtEnd(received) !=
                 BodyFit.Fits
             ) {
-                throw Http3StreamException(Http3Fault.ContentLengthMismatch(declared.count, received))
+                throw Http3StreamException(Http3Fault.ContentLengthMismatch(count, received))
             }
         }
     }
@@ -257,7 +258,12 @@ internal object Http3MessageRules {
     private class Length(
         val declared: CoreBodyBound,
     ) {
-        fun bound(): BodyBound = if (declared.isExact) BodyBound.Exactly(declared) else BodyBound.Unbounded
+        fun bound(): BodyBound =
+            declared.fold(
+                none = { BodyBound.Unbounded },
+                exactly = { count -> BodyBound.Exactly(declared, count) },
+                invalid = { BodyBound.Unbounded },
+            )
     }
 
     /** One pass over [section]: every field's name and value held to the rules, and the `content-length` it declares. */

@@ -7,7 +7,7 @@ import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.Http3Violation
 import com.ditchoom.http.h3.QuicLink
 import com.ditchoom.http.h3.ResetWhy
-import com.ditchoom.http.h3.tell
+import com.ditchoom.http.tell
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.QuicLeft
 import com.ditchoom.quic.QuicStreamId

@@ -8,11 +8,10 @@ import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.Method
-import com.ditchoom.http.RequestContent
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
-import com.ditchoom.http.ResponseContent
 import com.ditchoom.http.ResponseEvents
 import com.ditchoom.http.h1.ReceivedResponse
 import com.ditchoom.http.valueText
@@ -96,8 +95,7 @@ class LoggedEngine(
 class ScriptedContent(
     private val pieces: List<String>,
     private val trailers: Fields = Fields.Empty,
-) : RequestContent,
-    ResponseContent {
+) : MessageContent {
     private var next = 0
     private var phase = Phase.Offering
 

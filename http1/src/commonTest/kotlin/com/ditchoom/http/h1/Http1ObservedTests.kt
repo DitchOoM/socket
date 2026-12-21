@@ -4,8 +4,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.HttpWatch
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.Method
-import com.ditchoom.http.RequestContent
 import com.ditchoom.http.h1.testkit.requestHead
 import com.ditchoom.outcome.End
 import com.ditchoom.sansio.AllLayers
@@ -83,7 +83,7 @@ class Http1ObservedTests {
     @Test
     fun withNoObserverNothingIsToldAndTheExchangeStillEnds() {
         val (client, h) = rig(HttpWatch.Off)
-        client.send(get(), RequestContent.None, events)
+        client.send(get(), MessageContent.None, events)
         h.flush()
         h.feed("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nhi")
         assertIs<End.PeerFinished>(ends.single())
@@ -93,7 +93,7 @@ class Http1ObservedTests {
     @Test
     fun aWholeExchangeIsToldRequestResponseEndAndKeepsTheConnectionWithoutSecrets() {
         val (client, h) = rig()
-        client.send(get("Authorization" to "pencil"), RequestContent.None, events)
+        client.send(get("Authorization" to "pencil"), MessageContent.None, events)
         h.flush()
         h.feed("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nhi")
         val facts = told()
@@ -115,7 +115,7 @@ class Http1ObservedTests {
     @Test
     fun aResponseThatAsksCloseTellsWhyTheConnectionIsNotReused() {
         val (client, h) = rig()
-        client.send(get(), RequestContent.None, events)
+        client.send(get(), MessageContent.None, events)
         h.flush()
         h.feed("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: 2\r\n\r\nhi")
         val ended = told().one<H1ExchangeEnded>()
@@ -126,7 +126,7 @@ class Http1ObservedTests {
     @Test
     fun aRequestThatAsksCloseTellsItToo() {
         val (client, h) = rig()
-        client.send(get("Connection" to "close"), RequestContent.None, events)
+        client.send(get("Connection" to "close"), MessageContent.None, events)
         h.flush()
         h.feed("HTTP/1.1 204 No Content\r\n\r\n")
         assertEquals(H1Then.Closing(H1CloseReason.RequestAsked), told().one<H1ExchangeEnded>().then)
@@ -136,7 +136,7 @@ class Http1ObservedTests {
     @Test
     fun aBodyCutShortOfItsLengthIsToldAsCutNeverAsWhole() {
         val (client, h) = rig()
-        client.send(get(), RequestContent.None, events)
+        client.send(get(), MessageContent.None, events)
         h.flush()
         h.feed("HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\nabc")
         h.finish()
@@ -152,7 +152,7 @@ class Http1ObservedTests {
     @Test
     fun aChunkedBodyCutBeforeItsLastChunkIsToldAsCut() {
         val (client, h) = rig()
-        client.send(get(), RequestContent.None, events)
+        client.send(get(), MessageContent.None, events)
         h.flush()
         h.feed("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n")
         h.finish()
@@ -162,7 +162,7 @@ class Http1ObservedTests {
     @Test
     fun aBodyThatRunsUntilTheServerClosesIsToldAsWholeOnlyByClose() {
         val (client, h) = rig()
-        client.send(get(), RequestContent.None, events)
+        client.send(get(), MessageContent.None, events)
         h.flush()
         h.feed("HTTP/1.1 200 OK\r\nConnection: close\r\n\r\nabc")
         h.finish()
@@ -176,7 +176,7 @@ class Http1ObservedTests {
     @Test
     fun aRuleThePeerBrokeIsToldAsRefusedBeforeTheExchangeEnds() {
         val (client, h) = rig()
-        client.send(get(), RequestContent.None, events)
+        client.send(get(), MessageContent.None, events)
         h.flush()
         h.feed("this is not http\r\n\r\n")
         val facts = told()
@@ -188,7 +188,7 @@ class Http1ObservedTests {
     @Test
     fun anInterimResponseIsToldAtDebugBeforeTheFinalOne() {
         val (client, h) = rig()
-        client.send(get(), RequestContent.None, events)
+        client.send(get(), MessageContent.None, events)
         h.flush()
         h.feed("HTTP/1.1 102 Processing\r\n\r\nHTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")
         val facts = told()
@@ -201,7 +201,7 @@ class Http1ObservedTests {
     @Test
     fun aCloseAskedWhileAnExchangeRunsTellsItWaitsForTheExchange() {
         val (client, h) = rig()
-        client.send(get(), RequestContent.None, events)
+        client.send(get(), MessageContent.None, events)
         h.flush()
         client.close()
         val asked = told().one<H1CloseAsked>()
@@ -222,7 +222,7 @@ class Http1ObservedTests {
     @Test
     fun theFactsGoThroughTheRecordingFileWithoutAnySecret() {
         val (client, h) = rig()
-        client.send(get("Authorization" to "pencil"), RequestContent.None, events)
+        client.send(get("Authorization" to "pencil"), MessageContent.None, events)
         h.flush()
         h.feed("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nhi")
         val file = recorder.recording().encodeFacts(BufferFactory.managed())

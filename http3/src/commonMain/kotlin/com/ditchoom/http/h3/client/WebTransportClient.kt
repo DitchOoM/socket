@@ -18,7 +18,6 @@ import com.ditchoom.http.h3.Waiting
 import com.ditchoom.http.h3.WaitingFor
 import com.ditchoom.http.h3.fieldsOfSection
 import com.ditchoom.http.h3.resetQuietly
-import com.ditchoom.http.h3.tell
 import com.ditchoom.http.h3.toQpack
 import com.ditchoom.http.h3.webtransport.LinkDatagrams
 import com.ditchoom.http.h3.webtransport.PeerTransportSeen
@@ -50,6 +49,7 @@ import com.ditchoom.http.h3.webtransport.WebTransportWire
 import com.ditchoom.http.h3.webtransport.handOverBoth
 import com.ditchoom.http.h3.webtransport.run
 import com.ditchoom.http.h3.webtransport.tell
+import com.ditchoom.http.tell
 import com.ditchoom.sansio.Where
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope

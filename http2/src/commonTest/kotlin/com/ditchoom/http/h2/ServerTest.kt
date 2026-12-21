@@ -2,7 +2,7 @@ package com.ditchoom.http.h2
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
-import com.ditchoom.http.ResponseContent
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.Status
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -121,7 +121,7 @@ internal class ServerTest {
         assertEquals(H2Answer.Taken, rig.server.interim(H2Stream(1), responseHead(Status.Continue)))
         assertEquals(
             H2Answer.Taken,
-            rig.server.respond(H2Stream(1), responseHead(Status.NoContent), ResponseContent.None),
+            rig.server.respond(H2Stream(1), responseHead(Status.NoContent), MessageContent.None),
         )
         assertEquals(listOf("1:100", "1:204"), heads(rig, rig.frames()))
     }
@@ -141,10 +141,10 @@ internal class ServerTest {
     fun respondingTwiceOrToAnUnknownStreamIsStreamGone() {
         val rig = ServerRig()
         rig.feed(get(1))
-        assertEquals(H2Answer.Taken, rig.server.respond(H2Stream(1), responseHead(), ResponseContent.None))
-        assertEquals(H2Answer.StreamGone, rig.server.respond(H2Stream(1), responseHead(), ResponseContent.None))
-        assertEquals(H2Answer.StreamGone, rig.server.respond(H2Stream(9), responseHead(), ResponseContent.None))
-        assertEquals(H2Answer.WrongStatus, rig.server.respond(H2Stream(1), responseHead(Status.Continue), ResponseContent.None))
+        assertEquals(H2Answer.Taken, rig.server.respond(H2Stream(1), responseHead(), MessageContent.None))
+        assertEquals(H2Answer.StreamGone, rig.server.respond(H2Stream(1), responseHead(), MessageContent.None))
+        assertEquals(H2Answer.StreamGone, rig.server.respond(H2Stream(9), responseHead(), MessageContent.None))
+        assertEquals(H2Answer.WrongStatus, rig.server.respond(H2Stream(1), responseHead(Status.Continue), MessageContent.None))
     }
 
     @Test
@@ -228,7 +228,7 @@ internal class ServerTest {
         val rig = ServerRig()
         rig.feed(post(1) + frame(GOAWAY, 0, 0, int32(0) + int32(0)))
         rig.frames()
-        assertEquals(H2Answer.Taken, rig.server.respond(H2Stream(1), responseHead(Status.NoContent), ResponseContent.None))
+        assertEquals(H2Answer.Taken, rig.server.respond(H2Stream(1), responseHead(Status.NoContent), MessageContent.None))
         assertEquals(listOf("1:204"), heads(rig, rig.frames()))
     }
 
@@ -238,7 +238,7 @@ internal class ServerTest {
         val frames = rig.frames()
         assertTrue(frames.none { it.type == GOAWAY || it.type == PUSH_PROMISE })
         rig.feed(get(1))
-        rig.server.respond(H2Stream(1), responseHead(Status.NoContent), ResponseContent.None)
+        rig.server.respond(H2Stream(1), responseHead(Status.NoContent), MessageContent.None)
         assertTrue(rig.frames().none { it.type == PUSH_PROMISE })
     }
 

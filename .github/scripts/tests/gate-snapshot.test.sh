@@ -41,6 +41,7 @@ cat > "$bin/scp" <<'STUB'
 #!/usr/bin/env bash
 args=()
 for a in "$@"; do case "$a" in -q) ;; *) args+=("${a#*:}") ;; esac; done
+[ -z "${SCP_LOG:-}" ] || wc -c < "${args[0]}" | tr -d ' ' >> "$SCP_LOG"
 cp "${args[0]}" "${args[1]}"
 STUB
 chmod +x "$bin"/*
@@ -186,6 +187,45 @@ OUT="$(gate --host fakehost --remote-repo "$tmp/nope" --log "$logs/remote-n" "$s
 check "remote: a host without the clone is refused" "$([ "$rc" -eq 2 ] && echo 0 || echo 1)"
 OUT="$(bash "$script" --repo "$repo" --host fakehost --sweep 2>&1)"; rc=$?
 check "remote: --sweep runs on the host" "$([ "$rc" -eq 0 ] && echo 0 || echo 1)"
+
+# --- remote object transfer: only tips the host has are excluded; completeness, not the commit alone, decides
+pk="$tmp/r2/pk"
+mkdir -p "$pk"
+git -C "$pk" init -q -b main
+git -C "$pk" config user.email t@example.com
+git -C "$pk" config user.name t
+cp "$repo/gradlew" "$pk/gradlew"
+head -c 300000 /dev/urandom > "$pk/big1.bin"
+git -C "$pk" add -A; git -C "$pk" commit -q -m c1
+echo two > "$pk/small.txt"; git -C "$pk" add -A; git -C "$pk" commit -q -m c2
+c2="$(git -C "$pk" rev-parse HEAD)"
+git clone -q "$pk" "$rhome/git/pk"
+git -C "$pk" update-ref refs/remotes/origin/main "$c2"
+hostcomplete() { [ -z "$(git -C "$rhome/git/pk" rev-list --objects --missing=print "$1" 2>&1 | grep -v '^[0-9a-f]\{40\}')" ] && git -C "$rhome/git/pk" cat-file -e "$1^{commit}"; }
+
+# the normal fast path still sends a thin pack (the 300 KB blob the host has is not resent)
+echo three > "$pk/small.txt"; git -C "$pk" commit -q -am c3
+c3="$(git -C "$pk" rev-parse HEAD)"
+rm -f "$tmp/scp.log"
+OUT="$(SCP_LOG="$tmp/scp.log" bash "$script" --repo "$pk" --host fakehost --log "$logs/pk-fast" "$c3" -- :t 2>&1)"; rc=$?
+check "remote objects: fast path sends a thin pack and passes" "$([ "$rc" -eq 0 ] && has "result=PASS" && ! has "full history" && [ "$(head -1 "$tmp/scp.log")" -lt 50000 ] && hostcomplete "$c3" && echo 0 || echo 1)"
+
+# the host lacks one of our remote-tracking tips (and a big blob only that tip has)
+git -C "$pk" checkout -q -b side
+head -c 300000 /dev/urandom > "$pk/big2.bin"; git -C "$pk" add -A; git -C "$pk" commit -q -m side
+git -C "$pk" update-ref refs/remotes/origin/side HEAD
+echo four > "$pk/small.txt"; git -C "$pk" commit -q -am c4
+c4="$(git -C "$pk" rev-parse HEAD)"
+OUT="$(bash "$script" --repo "$pk" --host fakehost --log "$logs/pk-tips" "$c4" -- :t 2>&1)"; rc=$?
+check "remote objects: host missing some remote tips still gets a complete commit" "$([ "$rc" -eq 0 ] && has "result=PASS" && ! has "sending the full history" && hostcomplete "$c4" && echo 0 || echo 1)"
+
+# the host holds a half-imported commit: the commit object alone, no trees
+echo five > "$pk/small.txt"; git -C "$pk" commit -q -am c5
+c5="$(git -C "$pk" rev-parse HEAD)"
+echo "$c5" | git -C "$pk" pack-objects --stdout | git -C "$rhome/git/pk" index-pack --stdin >/dev/null
+check "setup: half-imported commit is present but incomplete" "$(git -C "$rhome/git/pk" cat-file -e "$c5^{commit}" && ! hostcomplete "$c5" && echo 0 || echo 1)"
+OUT="$(bash "$script" --repo "$pk" --host fakehost --log "$logs/pk-half" "$c5" -- :t 2>&1)"; rc=$?
+check "remote objects: a half-imported commit is completed, not skipped" "$([ "$rc" -eq 0 ] && has "result=PASS" && hostcomplete "$c5" && echo 0 || echo 1)"
 
 echo "passed=$pass failed=$fail"
 [ "$fail" -eq 0 ]

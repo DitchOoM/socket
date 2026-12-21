@@ -18,6 +18,7 @@ import com.ditchoom.http.LengthMismatch
 import com.ditchoom.http.NotProcessed
 import com.ditchoom.http.Origin
 import com.ditchoom.http.RequestUnfinished
+import com.ditchoom.http.UnreadableContentLength
 import com.ditchoom.http.Unsupported
 import com.ditchoom.http.client.pumpOf
 import com.ditchoom.http.h2.ConnectNotSupported
@@ -389,7 +390,13 @@ internal class Http2LaneMachine(
             } catch (_: ConnectNotSupported) {
                 return refused(stream, Unsupported(HttpVersion.Http2))
             } catch (e: ContentLengthMismatch) {
-                return refused(stream, LengthMismatch(e.declared, e.offered))
+                return refused(
+                    stream,
+                    when (e) {
+                        is ContentLengthMismatch.Counted -> LengthMismatch(e.declared, e.offered)
+                        is ContentLengthMismatch.Unreadable -> UnreadableContentLength
+                    },
+                )
             }
         return answer.fold(
             { id -> opened(stream, id) },

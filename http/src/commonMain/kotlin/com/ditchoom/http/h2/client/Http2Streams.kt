@@ -16,9 +16,9 @@ import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.FieldNotAllowed
 import com.ditchoom.http.FieldRules
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.NotProcessed
 import com.ditchoom.http.ReceivedHead
-import com.ditchoom.http.RequestContent
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.ResponseEvents
 import com.ditchoom.http.ResponseHead
@@ -148,7 +148,7 @@ internal class StreamLane(
     val start: Start,
     withBody: Boolean,
 ) : ResponseEvents<ReceivedHead>,
-    RequestContent,
+    MessageContent,
     StreamEnder {
     val pipe = TunnelPipe(core.memory, core.clock, H2_FRAME_BYTES)
     private val built: Built get() = start.built
@@ -167,7 +167,7 @@ internal class StreamLane(
     private val trailersTaken = CompletableDeferred<Outcome<Unit>>()
 
     /** What the lane runs the request's content from: this stream's writes, or none (HEADERS carries END_STREAM). */
-    val content: RequestContent = if (withBody) this else RequestContent.None
+    val content: MessageContent = if (withBody) this else MessageContent.None
 
     /** The stream's id, set on the lane before [opened] completes. */
     var id: H2Stream = H2Stream(0)
