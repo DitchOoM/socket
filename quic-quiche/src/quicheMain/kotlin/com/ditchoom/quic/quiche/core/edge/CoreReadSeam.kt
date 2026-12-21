@@ -110,10 +110,42 @@ internal class CoreReadSeam(
         return ScopedRead.Broken(failure)
     }
 
+    /**
+     * A plain read. Where its inbox is there (every read but an early stream's first), it goes straight to [inboxRead], a tail
+     * call: this function suspends nowhere itself, so it makes no suspend frame, and the read's one frame is [inboxRead]'s, which
+     * holds only what it needs after the park.
+     */
     private suspend fun next(
         policy: Deadline,
         want: ReadWant,
+    ): Any =
+        when (val now = stream.openedWithoutWaiting()) {
+            is ReadInbox -> inboxRead(now, policy, want)
+            is Reading.AtEnd -> now.end
+            is Reading.Gated, is Reading.Open, is Reading.Receiver, is Reading.Received -> waitedNext(policy, want)
+        }
+
+    /** A plain read of a stream that may wait for its handshake first: the frame of the rare read. */
+    private suspend fun waitedNext(
+        policy: Deadline,
+        want: ReadWant,
     ): Any = parked(policy, want) { NoQuestion }
+
+    /** The parked read of [inbox]: what the loop answers is taken here, on the caller's thread. */
+    private suspend fun inboxRead(
+        inbox: ReadInbox,
+        policy: Deadline,
+        want: ReadWant,
+    ): Any {
+        if (!stream.half.isOpen()) {
+            inbox.letGo()
+            raise(Raised.StreamClosed(id, QuicStreamSide.Read), QuicCloseCircumstance.Ended)
+        }
+        val place = stream.connection.placeOf(currentCoroutineContext())
+        // Nothing is held on the operand stack across the park: what a suspend frame spills is what is live there.
+        val parked = inbox.next(deadlineOf(policy), place, want, NoQuestion)
+        return answered(inbox.took(parked))
+    }
 
     /** A receive's read: the loop may decode its frame while the read is parked, and the ask is let go when the read comes back. */
     private suspend fun nextFrame(
@@ -143,7 +175,12 @@ internal class CoreReadSeam(
         val place = stream.connection.placeOf(currentCoroutineContext())
         // What the loop may do for this read is fixed here, and travels with the read: nothing the next read asks changes it.
         val question = asking(inbox)
-        return when (val next = inbox.took(inbox.next(deadlineOf(policy), place, want, question))) {
+        return answered(inbox.took(inbox.next(deadlineOf(policy), place, want, question)))
+    }
+
+    /** What a read's caller does with [next], the loop's answer, which it took: the bytes or the end, or the raise. */
+    private fun answered(next: ReadNext): Any =
+        when (next) {
             is ReadNext.Lent -> next.bytes
             is ReadNext.Held -> next.bytes
             is ReadNext.Ended -> stream.ended(next.end)
@@ -155,7 +192,6 @@ internal class CoreReadSeam(
             is ReadNext.Busy -> raise(Raised.ReadInProgress(id), QuicCloseCircumstance.Ended)
             is ReadNext.Refused -> raise(next.failure, QuicCloseCircumstance.Ended)
         }
-    }
 
     override fun stop(code: QuicAppErrorCode) = stream.stop(code)
 
