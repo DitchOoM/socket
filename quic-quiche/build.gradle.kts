@@ -11980,7 +11980,7 @@ val syncThirdPartyNotices by tasks.registering(Sync::class) {
     }
     into(thirdPartyNoticesDir)
 }
-val thirdPartyNoticeFiles = files(thirdPartyNoticesDir).builtBy(syncThirdPartyNotices)
+val thirdPartyNoticeFiles = syncThirdPartyNotices.map { thirdPartyNoticesDir.get().asFile }
 
 // A klib has no place for loose files (see GenerateThirdPartyNoticeHolder), so the klibs carry the same text as `ThirdPartyNotices.TEXTS`.
 val thirdPartyNoticeHolderDir = layout.buildDirectory.dir("generated/third-party-notice-holder/quicheNativeMain")

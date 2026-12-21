@@ -4,9 +4,12 @@
 - Licence: code components of an RFC are licensed under the Revised (3-clause) BSD licence by the IETF Trust Legal Provisions (TLP) section 4 and BCP 78. Text outside code components is not licensed for modification and is not copied here.
 - What we took: the ABNF productions of RFC 9112 and RFC 9110 (turned into grammar test rows by `scripts/conformance/rfc9112_grammar.py`), and the QPACK static table of RFC 9204 Appendix A (`scripts/conformance/qpack_static_table.py`).
 - Our changes: re-encoded as Kotlin test data; rows are generated from the productions.
+- Also copied by hand (vectors and tables, each file's header names the RFC and the appendix): RFC 7541 Appendix A (HPACK static table), Appendix B (Huffman code table), Appendix C (worked examples); RFC 9204 Appendix A (QPACK static table) and Appendix B (examples); RFC 9000 Appendix A.1 (variable-length integers). No RFC 9001 / RFC 8448 (TLS, QUIC key) vectors are copied in this repository.
+- Three of those are compiled into published artifacts, not only tests: the HPACK static table (`Hpack.kt`), the Huffman table (`FieldCompression.kt`) and the QPACK static table (`QpackStaticTable.kt`). A binary distribution of code components under the Revised BSD licence has to reproduce the notice below; today the artifacts of `http-core`, `http2` and `http3` do not carry this file (open item for the owner, see the report of branch b5/native-notices).
 - Files carrying this notice:
   - `http1/src/commonTest/kotlin/com/ditchoom/http/h1/Rfc9112Vectors.kt`
   - `http3/src/commonTest/kotlin/com/ditchoom/http/h3/QpackRfcStaticTable.kt`
+  - the files listed for `ietf-rfc.md` in `manifest.txt` (HPACK, QPACK and variable-length integer tests and tables)
 
 ## Licence text (IETF Trust Legal Provisions, section 4.e)
 
