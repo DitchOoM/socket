@@ -43,7 +43,7 @@ val rotatedThisBuild: MutableSet<String> = ConcurrentHashMap.newKeySet()
 fun sizeOf(directory: File): Long = directory.walkTopDown().filter { it.isFile }.sumOf { it.length() }
 
 fun rotatePreviousRun(flight: File) {
-    if (onCi.get() || !rotatedThisBuild.add(flight.path)) return
+    if (onCi || !rotatedThisBuild.add(flight.path)) return
     val files = flight.walkTopDown().filter { it.isFile }.toList()
     val runs = File(flight.parentFile, "core-flight-runs")
     if (files.isNotEmpty()) {
@@ -254,16 +254,21 @@ allprojects {
                 }.start()
             }
         }
-        // A finalizer runs after the task whether it passed, failed or crashed: it writes the note only when the task did not pass.
-        val note =
-            project.tasks.register("evidenceNote${name.replaceFirstChar { it.uppercase() }}") {
-                description = "Writes core-flight/REPRODUCE.$name.txt when $name did not pass"
-                onlyIf { self.state.failure != null || facts.failed.isNotEmpty() }
-                doLast {
-                    flight.mkdirs()
-                    File(flight, "REPRODUCE.${self.name}.txt").writeText(reproduceText(self, facts, flight))
-                }
-            }
-        finalizedBy(note)
+        // The project's one note task runs after this task whether it passed, failed or crashed (a finalizer always runs).
+        finalizedBy("evidenceNote")
+    }
+}
+
+allprojects {
+    // One per project, so that no task is registered while another task set is being configured.
+    val flight = layout.buildDirectory.dir("core-flight").get().asFile
+    tasks.register("evidenceNote") {
+        description = "Writes core-flight/REPRODUCE.<task>.txt for each test task of this project that did not pass"
+        val failing = { tasks.withType<AbstractTestTask>().filter { it.state.executed && (it.state.failure != null || factsByTask[it.path]?.failed?.isNotEmpty() == true) } }
+        onlyIf { failing().isNotEmpty() }
+        doLast {
+            flight.mkdirs()
+            failing().forEach { File(flight, "REPRODUCE.${it.name}.txt").writeText(reproduceText(it, factsByTask.getValue(it.path), flight)) }
+        }
     }
 }
