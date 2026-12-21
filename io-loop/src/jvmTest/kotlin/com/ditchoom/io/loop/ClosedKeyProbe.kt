@@ -1,0 +1,36 @@
+package com.ditchoom.io.loop
+
+import com.ditchoom.io.loop.edge.ReadinessSeat
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import java.net.InetSocketAddress
+import java.util.concurrent.TimeUnit
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import java.nio.channels.DatagramChannel as NioChannel
+
+class ClosedKeyProbe {
+    @Test
+    fun probe() {
+        val loop = ChannelLoop("probe").also { it.start() }
+        var stuck = 0
+        repeat(4000) {
+            val channel = NioChannel.open().bind(InetSocketAddress("127.0.0.1", 0)).also { it.configureBlocking(false) }
+            val seat = ReadinessSeat(channel, loop) { error("stopped") }
+            runBlocking(Dispatchers.Default) {
+                val waiting = async { seat.awaitIncoming() }
+                while (!channel.isRegistered) Thread.onSpinWait()
+                seat.close()
+                channel.close()
+                assertEquals(Readiness.Closed, withTimeout(5_000) { waiting.await() })
+                val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(500)
+                while (channel.isRegistered && System.nanoTime() < deadline) Thread.onSpinWait()
+                if (channel.isRegistered) stuck++
+            }
+        }
+        println("PROBE stuck=$stuck")
+        assertEquals(0, stuck)
+    }
+}
