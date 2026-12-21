@@ -38,9 +38,9 @@ class Http3WriteAllocationTest {
                 repeat(WARM_UP) { response.writeBody(chunk) }
                 // The least of rounds run on settled code: a one-off charge (a JIT compile request) lands in one round, not all.
                 settledRounds(ROUNDS) {
-                    val before = threads.getThreadAllocatedBytes(Thread.currentThread().threadId())
+                    val before = threads.getThreadAllocatedBytes(Thread.currentThread().id)
                     repeat(MEASURED) { response.writeBody(chunk) }
-                    (threads.getThreadAllocatedBytes(Thread.currentThread().threadId()) - before).toDouble() / MEASURED
+                    (threads.getThreadAllocatedBytes(Thread.currentThread().id) - before).toDouble() / MEASURED
                 }.min()
             }
         println("[http3 send allocation, $through] %.1f bytes per %d-byte DATA chunk".format(perChunk, PAYLOAD))

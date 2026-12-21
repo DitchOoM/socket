@@ -250,7 +250,7 @@ class WebTransportStreamAllocationTest {
     private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
 
     // Of the test's one thread: reading it allocates nothing.
-    private fun allocated(): Long = threads.getThreadAllocatedBytes(Thread.currentThread().threadId())
+    private fun allocated(): Long = threads.getThreadAllocatedBytes(Thread.currentThread().id)
 
     private fun tlsConfig(): QuicTlsConfig {
         fun path(name: String) =

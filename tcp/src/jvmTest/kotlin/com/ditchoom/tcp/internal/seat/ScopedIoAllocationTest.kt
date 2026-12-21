@@ -101,7 +101,7 @@ open class ScopedIoAllocationTest {
             between()
             round()
         }
-        val id = Thread.currentThread().threadId()
+        val id = Thread.currentThread().id
         return List(ROUNDS) {
             between()
             val before = threads.getThreadAllocatedBytes(id)

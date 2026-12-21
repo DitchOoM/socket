@@ -74,7 +74,7 @@ class WebTransportDatagramAllocationTest {
         var seen = 0L
         demux.registerDirect(core, link.carried()) { seen += remaining }
         val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
-        val id = Thread.currentThread().threadId()
+        val id = Thread.currentThread().id
 
         val perRound =
             recordedBlocking {
@@ -108,7 +108,7 @@ class WebTransportDatagramAllocationTest {
         val queued = demux.registerQueued(core, link.carried(), bound)
         var seen = 0L
         val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
-        val id = Thread.currentThread().threadId()
+        val id = Thread.currentThread().id
 
         val perRound =
             recordedBlocking {
@@ -146,7 +146,7 @@ class WebTransportDatagramAllocationTest {
         val core = (table.admit(QuicStreamId(0)) as SessionAdmit.Admitted).session.also { it.opened() }
         val queued = demux.registerQueued(core, link.carried())
         val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
-        val id = Thread.currentThread().threadId()
+        val id = Thread.currentThread().id
 
         val perRound =
             recordedBlocking {
@@ -197,7 +197,7 @@ class WebTransportDatagramAllocationTest {
                                 repeat(SENT_PAYLOAD) { payload.writeByte(it.toByte()) }
                                 payload.resetForRead()
                                 val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
-                                val id = Thread.currentThread().threadId()
+                                val id = Thread.currentThread().id
                                 var sent = 0
                                 val rounds =
                                     (1..WARM_UP + SEND_ROUNDS).map {

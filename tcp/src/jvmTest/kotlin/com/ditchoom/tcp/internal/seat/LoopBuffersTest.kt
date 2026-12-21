@@ -22,7 +22,7 @@ class LoopBuffersTest {
     @Test
     fun aTakeAndGiveBackAllocateNothingOnceWarm() {
         val loop = buffers()
-        val id = Thread.currentThread().threadId()
+        val id = Thread.currentThread().id
 
         fun round() =
             repeat(TAKES) {

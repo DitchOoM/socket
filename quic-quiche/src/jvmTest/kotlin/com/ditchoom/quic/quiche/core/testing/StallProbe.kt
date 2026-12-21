@@ -51,7 +51,7 @@ class StallProbe private constructor(
     private val ps = ProcessCpuSampler.start(PS_PERIOD_MILLIS)
 
     private fun sample() {
-        // Thread.threadId() is JDK 19+, and a CI lane runs the tests on a JDK 17 launcher.
+        // Thread.id is JDK 19+, and a CI lane runs the tests on a JDK 17 launcher.
         @Suppress("DEPRECATION")
         val targetId = target.id
         while (!stopping.get() && count < CAPACITY) {

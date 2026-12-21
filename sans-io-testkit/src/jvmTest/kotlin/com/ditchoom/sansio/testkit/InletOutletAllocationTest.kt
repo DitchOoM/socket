@@ -53,7 +53,7 @@ class InletOutletAllocationTest {
     fun theSteadyStatePathAllocatesNothing() {
         h.room(Int.MAX_VALUE)
         repeat(WARM_UP) { round() }
-        val id = Thread.currentThread().threadId()
+        val id = Thread.currentThread().id
         val perRound =
             LongArray(ROUNDS) {
                 val before = threads.getThreadAllocatedBytes(id)
