@@ -46,9 +46,9 @@ class TcpNatTests {
             into.limit(length)
             val text = Charsets.UTF_8.decode(into).toString()
             assertTrue(text.isNotEmpty() && !text.contains('\u0000'), "${nat.backend}: $text")
-            // A buffer too small to hold the text still ends in a NUL and answers a length that fits.
-            val small = ByteBuffer.allocateDirect(4)
-            assertTrue(nat.strerror(2, small) in 0..3, "${nat.backend}: small buffer")
+            // A buffer too small for the text answers a refusal (XSI ERANGE: negative) or a truncated text, never past its end.
+            val cut = nat.strerror(2, ByteBuffer.allocateDirect(4))
+            assertTrue(cut < 4, "${nat.backend}: small buffer answered $cut")
         }
     }
 
