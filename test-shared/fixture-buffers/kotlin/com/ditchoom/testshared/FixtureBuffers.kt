@@ -25,15 +25,16 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  *
  * Buffers are allocated and freed from whatever thread the code under test runs on (connection loops, dispatcher workers), while
  * the test thread calls [releaseAll], so the record is lock-free: a push-only stack drained by one atomic exchange. A buffer
- * freed early stays on the stack as a freed entry (its memory is already given back) and is dropped at the next [releaseAll];
- * one allocated while a [releaseAll] is draining lands on the stack for the next one, never lost.
+ * freed early empties its entry (a platform whose garbage collector reclaims buffers must not find them kept reachable) and the
+ * empty entry is dropped at the next [releaseAll]; one allocated while a [releaseAll] is draining lands on the stack for the next one, never lost.
  */
 @OptIn(InternalBufferApi::class, ExperimentalAtomicApi::class)
 internal open class TrackedBufferFactory(
     private val source: BufferFactory,
 ) : BufferFactory {
+    /** A stack entry; its [slot] is emptied when the buffer is freed, so a freed buffer is not kept reachable by the record. */
     private class Node(
-        val buffer: Tracked,
+        val slot: AtomicReference<Tracked?>,
         val next: Node?,
     )
 
@@ -45,10 +46,12 @@ internal open class TrackedBufferFactory(
         size: ByteCount,
         byteOrder: ByteOrder,
     ): PlatformBuffer {
-        val buffer = Tracked(source.allocate(size, byteOrder))
+        val slot = AtomicReference<Tracked?>(null)
+        val buffer = Tracked(source.allocate(size, byteOrder), slot)
+        slot.store(buffer)
         while (true) {
             val head = out.load()
-            if (out.compareAndSet(head, Node(buffer, head))) return buffer
+            if (out.compareAndSet(head, Node(slot, head))) return buffer
         }
     }
 
@@ -61,13 +64,14 @@ internal open class TrackedBufferFactory(
     fun releaseAll() {
         var node = out.exchange(null)
         while (node != null) {
-            node.buffer.freeNativeMemory()
+            node.slot.exchange(null)?.freeNativeMemory()
             node = node.next
         }
     }
 
     private class Tracked(
         private val inner: PlatformBuffer,
+        private val slot: AtomicReference<Tracked?>,
     ) : PlatformBuffer by inner,
         CloseableBuffer,
         BufferWrapper {
@@ -79,6 +83,7 @@ internal open class TrackedBufferFactory(
 
         override fun freeNativeMemory() {
             if (!freed.compareAndSet(expectedValue = false, newValue = true)) return
+            slot.store(null)
             inner.freeNativeMemory()
         }
     }
