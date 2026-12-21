@@ -2075,6 +2075,20 @@ public final class com/ditchoom/sansio/Submitted : com/ditchoom/sansio/ReplayInp
 	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
 }
 
+public abstract interface class com/ditchoom/sansio/Subscribed {
+}
+
+public final class com/ditchoom/sansio/Subscribed$Live : com/ditchoom/sansio/Subscribed {
+	public static final field INSTANCE Lcom/ditchoom/sansio/Subscribed$Live;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/Subscribed$TooLate : com/ditchoom/sansio/Subscribed {
+	public fun <init> (Lcom/ditchoom/outcome/End;)V
+	public final fun getEnd ()Lcom/ditchoom/outcome/End;
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/sansio/SyntheticRefused : java/lang/IllegalStateException {
 	public fun <init> (Ljava/lang/String;)V
 	public final fun getWhy ()Ljava/lang/String;
@@ -2165,6 +2179,7 @@ public abstract interface class com/ditchoom/sansio/TransferChange {
 }
 
 public final class com/ditchoom/sansio/TransferMeter : com/ditchoom/sansio/Queued {
+	public static final field Companion Lcom/ditchoom/sansio/TransferMeter$Companion;
 	public final fun acked (J)V
 	public final fun declared (J)V
 	public final fun getProgress ()Lcom/ditchoom/sansio/TransferProgress;
@@ -2172,6 +2187,10 @@ public final class com/ditchoom/sansio/TransferMeter : com/ditchoom/sansio/Queue
 	public final fun received (J)V
 	public final fun sent (J)V
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/TransferMeter$Companion {
+	public final fun getOff ()Lcom/ditchoom/sansio/TransferMeter;
 }
 
 public final class com/ditchoom/sansio/TransferProgress {
@@ -2182,7 +2201,7 @@ public final class com/ditchoom/sansio/TransferProgress {
 	public final fun getSent-6dmygjs ()J
 	public final fun getState ()Lcom/ditchoom/sansio/TransferState;
 	public final fun getTotal ()Lcom/ditchoom/sansio/TransferTotal;
-	public final fun onChange (Lcom/ditchoom/sansio/TransferChange;)V
+	public final fun onChange (Lcom/ditchoom/sansio/TransferChange;)Lcom/ditchoom/sansio/Subscribed;
 	public fun toString ()Ljava/lang/String;
 }
 

@@ -166,10 +166,12 @@ public final class com/ditchoom/http/ContentTooLarge : com/ditchoom/http/HttpRej
 
 public final class com/ditchoom/http/ExchangeProgress {
 	public fun <init> (Lcom/ditchoom/sansio/Session;)V
-	public final fun content (Lcom/ditchoom/http/RequestHead;Lcom/ditchoom/http/MessageContent;)Lcom/ditchoom/http/MessageContent;
+	public final fun content (Lcom/ditchoom/http/RequestHead;Lcom/ditchoom/http/MessageContent;Z)Lcom/ditchoom/http/MessageContent;
+	public static synthetic fun content$default (Lcom/ditchoom/http/ExchangeProgress;Lcom/ditchoom/http/RequestHead;Lcom/ditchoom/http/MessageContent;ZILjava/lang/Object;)Lcom/ditchoom/http/MessageContent;
 	public final fun events (Lcom/ditchoom/http/ResponseEvents;)Lcom/ditchoom/http/ResponseEvents;
 	public final fun getDownload ()Lcom/ditchoom/sansio/TransferProgress;
 	public final fun getUpload ()Lcom/ditchoom/sansio/TransferProgress;
+	public final fun getUploadMeter ()Lcom/ditchoom/sansio/TransferMeter;
 	public fun toString ()Ljava/lang/String;
 }
 

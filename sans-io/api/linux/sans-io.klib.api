@@ -855,6 +855,21 @@ sealed interface com.ditchoom.sansio/SessionState { // com.ditchoom.sansio/Sessi
 
 sealed interface com.ditchoom.sansio/SessionUnavailable : com.ditchoom.outcome/Unavailable // com.ditchoom.sansio/SessionUnavailable|null[0]
 
+sealed interface com.ditchoom.sansio/Subscribed { // com.ditchoom.sansio/Subscribed|null[0]
+    final class TooLate : com.ditchoom.sansio/Subscribed { // com.ditchoom.sansio/Subscribed.TooLate|null[0]
+        constructor <init>(com.ditchoom.outcome/End) // com.ditchoom.sansio/Subscribed.TooLate.<init>|<init>(com.ditchoom.outcome.End){}[0]
+
+        final val end // com.ditchoom.sansio/Subscribed.TooLate.end|{}end[0]
+            final fun <get-end>(): com.ditchoom.outcome/End // com.ditchoom.sansio/Subscribed.TooLate.end.<get-end>|<get-end>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.sansio/Subscribed.TooLate.toString|toString(){}[0]
+    }
+
+    final object Live : com.ditchoom.sansio/Subscribed { // com.ditchoom.sansio/Subscribed.Live|null[0]
+        final fun toString(): kotlin/String // com.ditchoom.sansio/Subscribed.Live.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.sansio/ToolSource { // com.ditchoom.sansio/ToolSource|null[0]
     final class Named : com.ditchoom.sansio/ToolSource { // com.ditchoom.sansio/ToolSource.Named|null[0]
         constructor <init>(com.ditchoom.sansio/Provenance) // com.ditchoom.sansio/ToolSource.Named.<init>|<init>(com.ditchoom.sansio.Provenance){}[0]
@@ -2182,6 +2197,11 @@ final class com.ditchoom.sansio/TransferMeter : com.ditchoom.sansio/Queued { // 
     final fun received(kotlin/Long) // com.ditchoom.sansio/TransferMeter.received|received(kotlin.Long){}[0]
     final fun sent(kotlin/Long) // com.ditchoom.sansio/TransferMeter.sent|sent(kotlin.Long){}[0]
     final fun toString(): kotlin/String // com.ditchoom.sansio/TransferMeter.toString|toString(){}[0]
+
+    final object Companion { // com.ditchoom.sansio/TransferMeter.Companion|null[0]
+        final val Off // com.ditchoom.sansio/TransferMeter.Companion.Off|{}Off[0]
+            final fun <get-Off>(): com.ditchoom.sansio/TransferMeter // com.ditchoom.sansio/TransferMeter.Companion.Off.<get-Off>|<get-Off>(){}[0]
+    }
 }
 
 final class com.ditchoom.sansio/TransferProgress { // com.ditchoom.sansio/TransferProgress|null[0]
@@ -2200,7 +2220,7 @@ final class com.ditchoom.sansio/TransferProgress { // com.ditchoom.sansio/Transf
     final val total // com.ditchoom.sansio/TransferProgress.total|{}total[0]
         final fun <get-total>(): com.ditchoom.sansio/TransferTotal // com.ditchoom.sansio/TransferProgress.total.<get-total>|<get-total>(){}[0]
 
-    final fun onChange(com.ditchoom.sansio/TransferChange) // com.ditchoom.sansio/TransferProgress.onChange|onChange(com.ditchoom.sansio.TransferChange){}[0]
+    final fun onChange(com.ditchoom.sansio/TransferChange): com.ditchoom.sansio/Subscribed // com.ditchoom.sansio/TransferProgress.onChange|onChange(com.ditchoom.sansio.TransferChange){}[0]
     final fun toString(): kotlin/String // com.ditchoom.sansio/TransferProgress.toString|toString(){}[0]
 }
 
