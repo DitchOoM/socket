@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 #
-# Tests for scripts/alien-run.sh's housekeeping on the Linux box, against a fake box (a directory under a temp
-# HOME, reached through a stub `ssh` that runs the command locally): the run's copy of the tree is removed when
-# the run ends on success, failure and interrupt, but not with --keep; the evidence and --artifact files come
-# back first; two runs of one commit do not share or remove each other's copy; an old orphaned copy is swept;
-# and the size guard stops a run, naming the folder and its size, before it creates a copy.
+# Tests for scripts/alien-run.sh's copies of the tree on the Linux box, against a fake box (a directory under a
+# temp HOME, reached through a stub `ssh` that runs the command locally): a copy stays warm and is reused by the
+# next run of its commit; only KEEP_COPIES unpinned copies stay, least recently used first out; a copy whose lock
+# is held, or that --keep pinned, is never evicted (--unpin releases a pin); two runs of one commit at once use
+# two copies; evidence and --artifact files come back on success, failure and interrupt; free space under the
+# size guard evicts idle copies and then stops a run, naming the folder and its size, before it creates a copy.
 set -uo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -65,6 +66,7 @@ done
 GRADLEW
 chmod +x "$src/gradlew"
 echo x > "$src/mod/file"
+echo build/ > "$src/.gitignore"
 git -C "$src" add -A && git -C "$src" -c user.name=t -c user.email=t@t commit -q -m c
 sha=$(git -C "$src" rev-parse HEAD)
 short=${sha:0:12}
@@ -75,74 +77,114 @@ run() { # <alien-run args...>: sets OUT and RC; the Mac side's HOME is its own
   RC=0
   OUT=$(cd "$src" && HOME="$mac" PREPUSH_HOST=fakebox bash "$script" "$@" 2>&1) || RC=$?
 }
-copies() { find "$R/run" -mindepth 1 -maxdepth 1 -name "$short-*" ! -name '*.lock' 2>/dev/null | wc -l | tr -d ' '; }
-locks() { find "$R/run" -mindepth 1 -maxdepth 1 -name "$short-*.lock" 2>/dev/null | wc -l | tr -d ' '; }
+all_copies() { find "$R/run" -mindepth 1 -maxdepth 1 -name '????????????-*' ! -name '*.lock' ! -name '*.pin' 2>/dev/null | wc -l | tr -d ' '; }
+copies_of() { find "$R/run" -mindepth 1 -maxdepth 1 -name "${1:0:12}-*" ! -name '*.lock' ! -name '*.pin' 2>/dev/null | wc -l | tr -d ' '; }
+copy_of() { find "$R/run" -mindepth 1 -maxdepth 1 -name "${1:0:12}-*" ! -name '*.lock' ! -name '*.pin' 2>/dev/null | head -1; }
+new_commit() { echo "$1" > "$src/mod/file"; git -C "$src" -c user.name=t -c user.email=t@t commit -qam "$1"; git -C "$src" rev-parse HEAD; }
 wait_for() { local i; for i in $(seq 1 150); do eval "$1" && return 0; sleep 0.2; done; return 1; }
 
 run "$sha" -- ok
-[ "$RC" -eq 0 ] && [ "$(copies)" = 0 ] && [ "$(locks)" = 0 ]; check "success: exit 0 and the copy and its lock are gone" $?
-[ "$(find "$R/run-out" -mindepth 1 | wc -l | tr -d ' ')" = 0 ]; check "success: the run's own run-out folder is gone too" $?
+[ "$RC" -eq 0 ] && [ "$(copies_of "$sha")" = 1 ]; check "success: exit 0 and the copy stays warm" $?
+[ "$(find "$R/run-out" -mindepth 1 | wc -l | tr -d ' ')" = 0 ]; check "success: the run's own run-out folder is gone" $?
 [ -s "$R/run-size" ]; check "the copy's size is recorded for the next run's guard" $?
+
+copy=$(copy_of "$sha")
+mkdir -p "$copy/mod/build" && echo warm > "$copy/mod/build/warm"
+run "$sha" -- ok
+[ "$RC" -eq 0 ] && grep -q "reusing warm copy $copy" <<<"$OUT" && [ "$(copies_of "$sha")" = 1 ] && [ "$(cat "$copy/mod/build/warm")" = warm ]
+check "reuse: the next run of that commit uses the same copy, build outputs intact" $?
 
 run "$sha" -- fail
 evid=$(ls -d "$mac"/git/socket-ci-evidence/alien-run-"$short"-* | head -1)
-[ "$RC" -eq 1 ] && [ "$(copies)" = 0 ] && [ -e "$evid/mod/build/test-results/jvmTest/TEST-x.xml" ]
-check "failure: exit status kept, test reports came back, the copy is gone" $?
+[ "$RC" -eq 1 ] && [ -e "$evid/mod/build/test-results/jvmTest/TEST-x.xml" ] && [ "$(copies_of "$sha")" = 1 ]
+check "failure: exit status kept, test reports came back, the copy stays" $?
 
 run --artifact "mod/out.bin=$tmp/got.bin" "$sha" -- ok
-[ "$RC" -eq 0 ] && [ "$(cat "$tmp/got.bin" 2>/dev/null)" = built ] && [ "$(copies)" = 0 ]
-check "--artifact: the file came back before the copy was removed" $?
+[ "$RC" -eq 0 ] && [ "$(cat "$tmp/got.bin" 2>/dev/null)" = built ]
+check "--artifact: the file came back" $?
 
-run --keep "$sha" -- ok
-[ "$RC" -eq 0 ] && [ "$(copies)" = 1 ] && grep -q 'kept .*--keep' <<<"$OUT" && [ -e "$(find "$R/run" -maxdepth 1 -name "$short-*" ! -name '*.lock')/mod/file" ]
-check "--keep: the copy stays, with its path printed" $?
-rm -rf "${R:?}/run/$short-"* # only the copy this test just kept
+# LRU: KEEP_COPIES=2, three commits.
+export ALIEN_RUN_KEEP_COPIES=2
+rm -rf "${R:?}/run/"*
+s1=$(new_commit one); s2=$(new_commit two); s3=$(new_commit three); s4=$(new_commit four)
+run "$s1" -- ok; sleep 1; run "$s2" -- ok; sleep 1
+[ "$(all_copies)" = 2 ]; check "lru: two commits, two copies" $?
+run "$s3" -- ok; sleep 1
+[ "$(all_copies)" = 2 ] && [ "$(copies_of "$s1")" = 0 ] && [ "$(copies_of "$s2")" = 1 ] && [ "$(copies_of "$s3")" = 1 ]
+check "lru: a third commit evicts the least recently used (the first)" $?
+run "$s2" -- ok; sleep 1   # touches s2, so s3 is now the oldest
+run "$s4" -- ok
+[ "$(copies_of "$s3")" = 0 ] && [ "$(copies_of "$s2")" = 1 ] && [ "$(copies_of "$s4")" = 1 ]
+check "lru: reuse refreshes a copy, so the unused one goes" $?
 
-# Interrupt: the box's script gets SIGTERM mid-Gradle.
+# A held lock is never evicted: s2's copy is busy, older than the rest, and the limit is 1.
+export ALIEN_RUN_KEEP_COPIES=1
 rm -rf "$MARKS" && mkdir -p "$MARKS"
-( cd "$src" && HOME="$mac" PREPUSH_HOST=fakebox bash "$script" "$sha" -- wait > "$tmp/int.out" 2>&1; echo $? > "$tmp/int.rc" ) &
+( cd "$src" && HOME="$mac" PREPUSH_HOST=fakebox bash "$script" "$s2" -- wait > "$tmp/h.out" 2>&1; echo $? > "$tmp/h.rc" ) &
 cleanup_pids+=($!)
-wait_for '[ "$(ls "$MARKS" | wc -l | tr -d " ")" = 1 ]'; check "interrupt: gradle started on the box" $?
-[ "$(copies)" = 1 ]; check "interrupt: the copy exists while the run is live" $?
-kill -TERM "$(cat "$MARKS"/[0-9]*)"
-wait_for '[ -e "$tmp/int.rc" ]'; check "interrupt: the run ended" $?
-OUT=$(cat "$tmp/int.out")
-[ "$(cat "$tmp/int.rc")" != 0 ] && [ "$(copies)" = 0 ] && [ "$(locks)" = 0 ]; check "interrupt: non-zero exit and the copy is gone" $?
-ls -d "$mac"/git/socket-ci-evidence/alien-run-"$short"-*/mod/build/test-results/jvmTest/TEST-w.xml > /dev/null 2>&1; check "interrupt: the evidence came back first" $?
+wait_for '[ "$(ls "$MARKS" | wc -l | tr -d " ")" = 1 ]'; check "held: a run is live in its copy" $?
+run "$s3" -- ok; sleep 1
+run "$s4" -- ok
+OUT=$(ls "$R/run")
+[ "$(copies_of "$s2")" = 1 ] && [ "$(all_copies)" -le 2 ]; check "held: a copy whose lock is held is never evicted, though over the limit" $?
+touch "$MARKS/release"
+wait_for '[ -e "$tmp/h.rc" ]'
+[ "$(cat "$tmp/h.rc")" = 0 ]; check "held: the live run was not disturbed" $?
 
-# Two runs of the same commit at once.
-rm -rf "$MARKS" && mkdir -p "$MARKS" "$tmp/c"
+# Same commit twice at once: two copies.
+rm -rf "$MARKS" "${R:?}/run/"* && mkdir -p "$MARKS" "$tmp/c"
+export ALIEN_RUN_KEEP_COPIES=4
 for n in 1 2; do
-  ( cd "$src" && HOME="$mac" PREPUSH_HOST=fakebox bash "$script" "$sha" -- wait > "$tmp/c/$n.out" 2>&1; echo $? > "$tmp/c/$n.rc" ) &
+  ( cd "$src" && HOME="$mac" PREPUSH_HOST=fakebox bash "$script" "$s1" -- wait > "$tmp/c/$n.out" 2>&1; echo $? > "$tmp/c/$n.rc" ) &
   cleanup_pids+=($!)
 done
 wait_for '[ "$(ls "$MARKS" | wc -l | tr -d " ")" = 2 ]'; check "concurrent: both runs started" $?
-[ "$(copies)" = 2 ]; check "concurrent: each run has its own copy" $?
+[ "$(copies_of "$s1")" = 2 ]; check "concurrent: the busy copy is not shared; the second run made its own" $?
 touch "$MARKS/release"
 wait_for '[ -e "$tmp/c/1.rc" ] && [ -e "$tmp/c/2.rc" ]'
 OUT=$(cat "$tmp/c/1.out" "$tmp/c/2.out")
-[ "$(cat "$tmp/c/1.rc")" = 0 ] && [ "$(cat "$tmp/c/2.rc")" = 0 ] && [ "$(copies)" = 0 ]
-check "concurrent: both finished green and neither clobbered the other" $?
+[ "$(cat "$tmp/c/1.rc")" = 0 ] && [ "$(cat "$tmp/c/2.rc")" = 0 ] && [ "$(copies_of "$s1")" = 2 ]
+check "concurrent: both finished green, neither clobbered the other, both stay (within the limit)" $?
 
-# An old orphan (its run was killed outright) goes; an older-style bare folder, and a fresh orphan, stay.
-orph="$R/run/aaaaaaaaaaaa-20200101T000000Z-1"
-fresh="$R/run/bbbbbbbbbbbb-20991231T000000Z-1"
-mkdir -p "$orph" "$fresh" "$R/run/legacysha1234"
-touch "$orph.lock" "$fresh.lock" "$R/run/legacysha1234.lock"
-touch -t 202001010000 "$orph.lock"
-run "$sha" -- ok
-[ ! -e "$orph" ] && [ ! -e "$orph.lock" ] && [ -d "$fresh" ] && [ -d "$R/run/legacysha1234" ]
-check "orphan sweep: only an old per-run copy with a free lock goes" $?
-rm -rf "$fresh" "$fresh.lock" "$R/run/legacysha1234" "$R/run/legacysha1234.lock"
+# Pin: --keep survives the limit; --unpin releases it.
+rm -rf "$MARKS" "${R:?}/run/"*
+export ALIEN_RUN_KEEP_COPIES=1
+run --keep "$s1" -- ok; sleep 1
+pinned=$(copy_of "$s1")
+[ -e "$pinned.pin" ] && grep -q 'pinned' <<<"$OUT"; check "pin: --keep pins the copy and says so" $?
+run "$s2" -- ok; sleep 1; run "$s3" -- ok
+[ "$(copies_of "$s1")" = 1 ] && [ "$(copies_of "$s2")" = 0 ] && [ "$(copies_of "$s3")" = 1 ]
+check "pin: a pinned copy is never evicted and does not count toward the limit" $?
+run --unpin "$s1" -- ok; sleep 1
+[ ! -e "$pinned.pin" ]; check "pin: --unpin removes the pin" $?
+run "$s4" -- ok
+[ "$(copies_of "$s1")" = 0 ] && [ "$(copies_of "$s4")" = 1 ]; check "pin: once unpinned, the copy is evicted like any other" $?
 
-# Size guard.
+# Interrupt: SIGTERM to the box's script mid-Gradle.
+export ALIEN_RUN_KEEP_COPIES=4
+rm -rf "$MARKS" && mkdir -p "$MARKS"
+( cd "$src" && HOME="$mac" PREPUSH_HOST=fakebox bash "$script" "$s2" -- wait > "$tmp/int.out" 2>&1; echo $? > "$tmp/int.rc" ) &
+cleanup_pids+=($!)
+wait_for '[ "$(ls "$MARKS" | wc -l | tr -d " ")" = 1 ]'; check "interrupt: gradle started on the box" $?
+kill -TERM "$(cat "$MARKS"/[0-9]*)"
+wait_for '[ -e "$tmp/int.rc" ]'; check "interrupt: the run ended" $?
+OUT=$(cat "$tmp/int.out")
+[ "$(cat "$tmp/int.rc")" != 0 ] && ls -d "$mac"/git/socket-ci-evidence/alien-run-"${s2:0:12}"-*/mod/build/test-results/jvmTest/TEST-w.xml > /dev/null 2>&1
+check "interrupt: non-zero exit and the evidence came back" $?
+touch "$MARKS/release"; run "$s2" -- ok
+grep -q 'reusing warm copy' <<<"$OUT"; check "interrupt: its lock was released, the copy is reusable" $?
+
+# Free space: idle copies go first, then the guard stops the run.
+rm -rf "$MARKS" "${R:?}/run/"*
+run "$s1" -- ok; sleep 1; run "$s2" -- ok; sleep 1
+mkdir -p "$R/run/legacysha1234"
 echo 400000000 > "$R/run-size"
-mkdir -p "$R/run/other-folder"
-ALIEN_RUN_FREE_BYTES=1000000000 run "$sha" -- ok
-[ "$RC" -eq 2 ] && grep -q "only .* free where $R/run lives" <<<"$OUT" && grep -q 'last copy (0.4 GiB) = 1.1 GiB' <<<"$OUT" && grep -q "$R/run holds" <<<"$OUT" && [ "$(copies)" = 0 ]
-check "size guard: under 3x the last copy, fails naming the folder and its size, creates nothing" $?
-ALIEN_RUN_FREE_BYTES=1300000000 run "$sha" -- ok
-[ "$RC" -eq 0 ]; check "size guard: at or over 3x the last copy, the run goes ahead" $?
+ALIEN_RUN_FREE_BYTES=1000000000 run "$s3" -- ok
+[ "$RC" -eq 2 ] && grep -q "only .* free where $R/run lives" <<<"$OUT" && grep -q 'last copy (0.4 GiB) = 1.1 GiB' <<<"$OUT" && grep -q "$R/run holds" <<<"$OUT" &&
+  [ "$(all_copies)" = 0 ] && [ -d "$R/run/legacysha1234" ]
+check "size guard: idle copies evicted, then it fails naming the folder and its size; nothing created, legacy folder untouched" $?
+ALIEN_RUN_FREE_BYTES=1300000000 run "$s3" -- ok
+[ "$RC" -eq 0 ] && [ "$(copies_of "$s3")" = 1 ]; check "size guard: at or over 3x the last copy, the run goes ahead" $?
 
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]
