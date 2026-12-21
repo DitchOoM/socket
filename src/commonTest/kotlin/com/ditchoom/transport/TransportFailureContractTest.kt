@@ -28,8 +28,9 @@ import kotlin.time.Duration.Companion.seconds
 class TransportFailureContractTest : FailureTreeContract() {
     override val leaves: List<FailureFacts> = allLeaves()
 
-    override fun isOpenPhase(leaf: FailureFacts): Boolean =
-        when (leaf as TransportFailure) {
+    override fun isOpenPhase(leaf: FailureFacts): Boolean {
+        val failure = leaf as TransportFailure
+        return when (failure) {
             is TransportFailure.Connect,
             is TransportFailure.Listen,
             is TransportFailure.UnknownHost,
@@ -58,8 +59,11 @@ class TransportFailureContractTest : FailureTreeContract() {
             is TlsFault.NotATlsWireVersion,
             is TlsFault.CertificateTooLarge,
             -> true
+            is IoFault.Unmapped -> failure.site.isOpenPhase()
+            is IoFault.CallRejected -> failure.operation.isOpenPhase()
             else -> false
         }
+    }
 
     override fun exceptionOf(leaf: FailureFacts): Throwable = TransportException(leaf as TransportFailure)
 
@@ -178,6 +182,9 @@ class TransportFailureContractTest : FailureTreeContract() {
         assertEquals("Connection refused by peer: $DIALED", TransportException(TransportFailure.Connect.Refused(DIALED)).message)
     }
 }
+
+/** The calls that happen before a connection or a listener exists. */
+private fun SocketOperation.isOpenPhase(): Boolean = this == SocketOperation.Connect || this == SocketOperation.Listen || this == SocketOperation.Open
 
 private val DIALED = Dialed.Target(Dial("h", 443))
 private val NAME = Host("h") as Host.Name

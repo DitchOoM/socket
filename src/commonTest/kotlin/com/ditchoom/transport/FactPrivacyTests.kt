@@ -173,7 +173,7 @@ class FactPrivacyTests {
             Disclosure.Default.print(Defect(connect, at)),
         )
         assertEquals(
-            "Problem tcp#1 Defect(cause=TransportException(failure=Unmapped, site=read, code=errno 5, platform=<22 B>, message=<MSG B>))",
+            "Problem tcp#1 Defect(cause=TransportException(failure=Unmapped, site=read, code=errno 5, platform=<22 B>, message=<71 B>))",
             Disclosure.Default.print(Defect(platform, at)),
         )
     }

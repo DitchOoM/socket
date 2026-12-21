@@ -21,13 +21,15 @@ sealed TransportFailure : FailureFacts          — one tree, coarse to fine; th
 │   ├── LinkLost       — nobody ended it: the OS gave up on a silent peer (LossKind.PeerUnanswered) or destroyed the socket (DestroyedByOs)
 │   └── ClosedFault.*  — closed by this side, not connected, loop stopped, ...
 ├── sealed Connect     — no connection was made: Refused, NetworkUnreachable, HostUnreachable, ResetWhileConnecting,
-│                        LinkLost (the OS destroyed the socket while connecting: LossKind), AccessDenied (a setting or a policy of this host: NetworkAccess), OutOfMemory, DescriptorsExhausted, Unclassified
+│                        LinkLost (the OS destroyed the socket while connecting: LossKind), AccessDenied (a setting or a policy of this host: NetworkAccess), OutOfMemory, DescriptorsExhausted,
+│                        OsTimedOut (the system's TCP gave up connecting), NoLocalPort (no local port to connect from), Unclassified
+├── sealed Listen      — AddressInUse(port), AddressNotLocal, PermissionDenied(port): a bind or listen that failed
 ├── sealed UnknownHost — NoAddress, ResolveFailed
-├── sealed Timeout     — Connect, Handshake, Read, Write, StreamOpen, Platform
+├── sealed Timeout     — Connect, Handshake, Read, Write, StreamOpen
 ├── sealed Resource    — OutOfMemory, DescriptorsExhausted outside a dial
 ├── sealed Tls         — TlsFault.*, NoApplicationProtocol, CertificateHashPinning, ServerCertificateRejected,
 │                        ClientCertificateRejected, IdentityUnusable
-└── sealed Io          — IoFault.*
+└── sealed Io          — IoFault.*: CallRejected(operation, code), Unmapped(site, code) and the rest
 ```
 
 Each leaf sets all three facts, so a caller decides without knowing the leaf:
@@ -123,7 +125,7 @@ Each platform maps its native errors to the same sealed hierarchy:
 
 | Platform | Connection Refused | Connection Reset | Broken Pipe | Timeout | DNS Failure | TLS Error |
 |---|---|---|---|---|---|---|
-| **Linux** | `ECONNREFUSED` | `ECONNRESET` | `EPIPE` | `ETIMEDOUT` | `getaddrinfo` | OpenSSL |
+| **Linux** | `ECONNREFUSED` | `ECONNRESET` | `EPIPE` | `ETIMEDOUT` (at a connect: `Connect.OsTimedOut`) | `getaddrinfo` | OpenSSL |
 | **JVM** | `ConnectException` | `IOException("reset")` | `IOException("Broken pipe")` | `SocketTimeoutException` | `UnknownHostException` | `SSLException` |
 | **Node.js** | `ECONNREFUSED` | `ECONNRESET` | `EPIPE` | `ETIMEDOUT` | `dns.lookup` (`ENOTFOUND`, `EAI_AGAIN`) | `ERR_TLS` |
 | **Apple** | POSIX "refused" | POSIX "reset" | POSIX "broken pipe" | POSIX "timed out" | DNS error type | TLS error type |
@@ -147,7 +149,8 @@ XNU: `ECONNREFUSED`), so `NetworkAccess` has no value for it.
 
 `Connect.LinkLost(dialed, kind, platform)` is the connect-time twin of `Closed.LinkLost`: the operating system destroyed the socket
 before the connection was made, for the same `LossKind` (`DestroyedByOs`, such as Android dropping the sockets of a removed address).
-Nothing was sent; `retry` is `OnNetworkChange`; `cause` is `Network`. It is `ECONNABORTED` at a connect on Linux, Android, the JVM and
+Nothing was sent; `retry` is `OnNetworkChange`. The `cause` is derived from `kind`, never stored beside it: `DestroyedByOs` is `Local`
+(this device's system ended it), `PeerUnanswered` and every other kind is `Network`; `Closed.LinkLost` does the same. It is `ECONNABORTED` at a connect on Linux, Android, the JVM and
 Node (not Windows), and `EBADF` from an Apple defunct socket. A connect's `ETIMEDOUT` and `ECONNREFUSED` are unchanged.
 
 ### JVM: the errno behind a message, in any language
@@ -167,8 +170,27 @@ and a write the fixed `"Connection reset by peer"`. Those texts are read: `Conne
 `"Network is unreachable: connect"`), `LinkLost` (`"Software caused connection abort"`, `"Host is down"`) and the rest hold in
 any language. Every other read, write, accept and close error is worded by the system (`FormatMessage`), in the user's language: no
 phrase of it is read, and an error the exception's type does not name (`ConnectException`, `NoRouteToHostException`) is
-`IoFault.Platform`, with the JDK's message as its detail. Nothing here is waiting for a change: the JDK does not hand over the Winsock
-error number, so the text of the fixed table and the exception's type are all there is to read.
+`IoFault.Unmapped` (the exception's class as its code, the JDK's message as its detail). Nothing here is waiting for a change: the JDK does not hand
+over the Winsock error number, so the text of the fixed table and the exception's type are all there is to read. At a bind the fixed
+table's `"Address already in use"`, `"Cannot assign requested address"` and `"Permission denied"` are read (`Listen.*`).
+
+### Bind failures: `Listen`
+
+A server that cannot bind or listen fails with a `Listen` leaf (inside `NotBound` from `bindTcp`), by the platform's errno or code, never by
+its words: `AddressInUse(port)` (`EADDRINUSE`: it may be free later, `retry` is `Transient`), `AddressNotLocal` (`EADDRNOTAVAIL`: the address is
+not assigned to this host, `retry` is `OnNetworkChange`) and `PermissionDenied(port)` (`EACCES`: a reserved port without the privilege, or a
+security module; `retry` is `NotAsIs`). All three are `NeverOpened` and `Local`. A connect that finds no local port to connect from
+(`EADDRNOTAVAIL` at a connect: the ephemeral range is used up) is `Connect.NoLocalPort`, and one the system's own TCP gave up on
+(the SYNs went unanswered, `ETIMEDOUT` at a connect) is `Connect.OsTimedOut`, which is not `Timeout.Connect`: that is the deadline you set.
+
+### What no row names: `CallRejected` and `Unmapped`
+
+No leaf is a catch-all with guessed facts. A platform code with no row is `IoFault.Unmapped(site, code, platform)`: `site` is the call
+(`SocketOperation.Connect`, `Read`, `Write`, `Accept`, `Listen`, `Shutdown`, `Open`), `code` is the raw `PlatformCode` (`Errno`, `Nw`,
+`Node`, or `Jdk` for a JDK exception that carries none) and `platform` is the platform's words, diagnostic only. Its `cause` is `Cause.Unknown`,
+its `retry` is `NotAsIs`, and its `state` follows the site. A field report that names the code gets it a row in the next release.
+`IoFault.CallRejected(operation, code)` is the platform refusing a call because of how this library made it (an operation before the connect
+finished, a bad argument to our own call): `Cause.Defect`, `NotAsIs`.
 
 ## JVM Interop
 
