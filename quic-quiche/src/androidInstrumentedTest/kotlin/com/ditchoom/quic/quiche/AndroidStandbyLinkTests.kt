@@ -1,6 +1,5 @@
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.quic.quiche.link.LinkLedger
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.LinkProperties
@@ -41,6 +40,7 @@ import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.core.udp.handleOf
 import com.ditchoom.quic.quiche.link.LinkBatchIo
+import com.ditchoom.quic.quiche.link.LinkLedger
 import com.ditchoom.quic.quiche.link.ReceiveSlab
 import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.testkit.flight.recordedBlocking
