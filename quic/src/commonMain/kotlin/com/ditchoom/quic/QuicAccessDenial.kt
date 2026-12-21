@@ -58,10 +58,8 @@ sealed interface QuicAccessDenial {
                     NetworkAccess.LocalNetwork -> QuicAccessRemedy.AllowLocalNetworkInAppleSettings
                     NetworkAccess.CellularData -> QuicAccessRemedy.AllowCellularDataInAppleSettings
                     NetworkAccess.WifiData -> QuicAccessRemedy.AllowWifiDataInAppleSettings
-                    // Policies are not one of the user's Settings switches: a firewall, a route, a security module, or an interface the system restricts.
-                    NetworkAccess.RemotePolicy, NetworkAccess.SystemPolicy, NetworkAccess.RoutePolicy,
-                    NetworkAccess.InterfaceRestricted,
-                    -> QuicAccessRemedy.ChangeNetworkPolicy
+                    // Policies are not one of the user's Settings switches: a route or a security module.
+                    NetworkAccess.SystemPolicy, NetworkAccess.RoutePolicy -> QuicAccessRemedy.ChangeNetworkPolicy
                 }
     }
 

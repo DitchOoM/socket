@@ -174,6 +174,9 @@ internal fun wrapNodeError(
         // N22 (linux tcp_diag.c:642-653, android netd NetlinkHandler.cpp:124-155): the system destroyed the socket. On Windows the Win32 meaning was not read, so it stays unmapped.
         code == "ECONNABORTED" && context is WhileDialing.Not && host is NodeHost.Other ->
             TransportException(TransportFailure.Closed.LinkLost(LossKind.DestroyedByOs, PlatformDetail.Text(errorStr)))
+        // N22 at connect (linux af_inet.c:733-736; libuv unix/tcp.c passes the connect errno through): destroyed while connecting. Not on Windows, as above.
+        code == "ECONNABORTED" && context is WhileDialing.To && host is NodeHost.Other ->
+            TransportException(TransportFailure.Connect.LinkLost(context.dialed, LossKind.DestroyedByOs, PlatformDetail.Text(errorStr)))
         code == "ETIMEDOUT" ->
             TransportException(
                 TransportFailure.Timeout.Platform(PlatformDetail.Text("Connection timed out: $errorStr"), LocalStall.Unsupported),

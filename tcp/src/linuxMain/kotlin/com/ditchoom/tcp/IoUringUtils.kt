@@ -112,6 +112,9 @@ internal fun mapErrnoToException(
         // L26 (tcp_diag.c:642-653, tcp.c:5014-5060 @ v6.18; Android netd NetlinkHandler.cpp:124-155): SOCK_DESTROY, as netd does to a removed address's sockets.
         established && errorCode == ECONNABORTED ->
             TransportException(TransportFailure.Closed.LinkLost(LossKind.DestroyedByOs, detail))
+        // L26b (af_inet.c:733-736 @ v6.18): a connect that ended in CLOSE with no error pending; a SOCK_DESTROY during the connect lands here with ECONNABORTED set.
+        opening && errorCode == ECONNABORTED && context is WhileDialing.To ->
+            TransportException(TransportFailure.Connect.LinkLost(context.dialed, LossKind.DestroyedByOs, detail))
         // L18 (fib_semantics.c:121-123, ipv6/route.c:307-313,1086, ipv6/icmp.c:1113-1115,1129-1135, socket.c:1560,2098, tcp_ipv4.c:220 @ v6.18): EACCES is a
         // prohibit route, an ICMPv6 admin-prohibited or a security module, and EPERM a cgroup BPF program or a security module; the errno cannot tell them apart.
         opening && (errorCode == EACCES || errorCode == EPERM) -> accessDenied(context, NetworkAccess.SystemPolicy, detail)

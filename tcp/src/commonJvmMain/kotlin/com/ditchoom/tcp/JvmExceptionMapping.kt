@@ -140,6 +140,12 @@ internal fun wrapJvmException(
                 // L26 (tcp_diag.c:642-653 @ linux v6.18; Android netd NetlinkHandler.cpp:124-155): the system destroyed the socket (ECONNABORTED).
                 context is WhileDialing.Not && msg.contains("software caused connection abort") ->
                     TransportException(TransportFailure.Closed.LinkLost(LossKind.DestroyedByOs, PlatformDetail.of(ex.message)), ex)
+                // L26b (af_inet.c:733-736 @ linux v6.18; OpenJDK Net.c:156-158 throws a SocketException for ECONNABORTED at finishConnect): destroyed while connecting.
+                context is WhileDialing.To && msg.contains("software caused connection abort") ->
+                    TransportException(
+                        TransportFailure.Connect.LinkLost(context.dialed, LossKind.DestroyedByOs, PlatformDetail.of(ex.message)),
+                        ex,
+                    )
                 msg.contains("broken pipe") ->
                     TransportException(TransportFailure.Closed.BrokenPipe(), ex)
                 // Windows words WSAECONNRESET (10054) as "An existing connection was forcibly closed by

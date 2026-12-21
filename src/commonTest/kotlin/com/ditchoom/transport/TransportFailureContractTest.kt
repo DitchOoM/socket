@@ -103,25 +103,18 @@ class TransportFailureContractTest : FailureTreeContract() {
     }
 
     @Test
-    fun aRefusalTheRemoteNetworkSentIsTheNetworksAndEveryOtherIsOurs() {
+    fun everyWithheldAccessIsOursAndNeverRetriedAsItIs() {
         NetworkAccess.entries.forEach { access ->
-            val expected = if (access == NetworkAccess.RemotePolicy) FailureFacts.Cause.Network else FailureFacts.Cause.Local
             val leaf = TransportFailure.Connect.AccessDenied(DIALED, access)
-            assertEquals(expected, leaf.cause, "$access")
+            assertEquals(FailureFacts.Cause.Local, leaf.cause, "$access")
             assertEquals(FailureFacts.State.NeverOpened, leaf.state, "$access")
             assertEquals(FailureFacts.Retry.NotAsIs, leaf.retry, "$access")
         }
     }
 
     @Test
-    fun theFourPolicyAccessesSayWhatRefuses() {
-        val said =
-            listOf(
-                NetworkAccess.RemotePolicy,
-                NetworkAccess.SystemPolicy,
-                NetworkAccess.RoutePolicy,
-                NetworkAccess.InterfaceRestricted,
-            ).map { it.description }
+    fun theTwoPolicyAccessesSayWhatRefuses() {
+        val said = listOf(NetworkAccess.SystemPolicy, NetworkAccess.RoutePolicy).map { it.description }
         assertEquals(said.size, said.toSet().size)
         assertTrue(said.all { it.isNotBlank() })
     }

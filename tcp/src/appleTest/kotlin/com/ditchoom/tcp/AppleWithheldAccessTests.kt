@@ -30,7 +30,7 @@ class AppleWithheldAccessTests {
     }
 
     @Test
-    fun everyReasonNetworkFrameworkDeclaresIsAnsweredAndNoneIsInterfaceRestricted() {
+    fun everyReasonNetworkFrameworkDeclaresIsAnswered() {
         val answers = (0..4).map { withheldAccess(it) }
         assertEquals(
             listOf(NetworkAccess.CellularData, NetworkAccess.WifiData, NetworkAccess.LocalNetwork),

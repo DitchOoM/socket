@@ -181,6 +181,24 @@ sealed interface TransportFailure : FailureFacts {
         }
 
         /**
+         * The operating system destroyed the socket while it was still connecting, for [kind]: the same reasons as [Closed.LinkLost]
+         * on an open connection ([LossKind.DestroyedByOs], such as Android dropping the sockets of a removed address). Not the peer's
+         * reset ([ResetWhileConnecting]) and not a timeout. Nothing was sent. Retry when the network changes. `LossKind` is an open set:
+         * keep an `else`.
+         */
+        @Value
+        class LinkLost(
+            override val dialed: Dialed,
+            val kind: LossKind,
+            override val platform: PlatformDetail = PlatformDetail.None,
+        ) : Connect {
+            override val description: String get() = "The link was lost while connecting: $kind, $dialed${platform.suffix()}"
+            override val state: FailureFacts.State get() = TransportStates.neverOpened
+            override val cause: Cause get() = Cause.Network
+            override val retry: Retry get() = Retry.OnNetworkChange
+        }
+
+        /**
          * The peer answered the handshake with a CONNECTION_CLOSE carrying transport error [code] (RFC 9000 §20.1, frame type 0x1c)
          * and said [reason], its reason phrase (empty when it sent none): a peer that cannot serve the connection, not one that is
          * absent. [Refused] is the network's answer and stays for ECONNREFUSED or an ICMP port-unreachable.
@@ -223,10 +241,9 @@ sealed interface TransportFailure : FailureFacts {
 
         /**
          * Something withholds [access] from this app, so there is no path until it changes: the user's settings (Apple's Local Network
-         * privacy grant, cellular or Wi-Fi data turned off), or a policy ([NetworkAccess.SystemPolicy], [NetworkAccess.RoutePolicy],
-         * [NetworkAccess.InterfaceRestricted], or a firewall on the path, [NetworkAccess.RemotePolicy]). Retrying cannot help; say what
-         * to change. The [cause][FailureFacts.cause] follows [access]: [Cause.Network] when the remote network refused, else
-         * [Cause.Local].
+         * privacy grant, cellular or Wi-Fi data turned off), or a policy of this host ([NetworkAccess.SystemPolicy],
+         * [NetworkAccess.RoutePolicy]). Retrying cannot help; say what to change. Every one of them is on this side, so the
+         * [cause][FailureFacts.cause] is [Cause.Local].
          */
         @Value
         class AccessDenied(
@@ -236,14 +253,7 @@ sealed interface TransportFailure : FailureFacts {
         ) : Connect {
             override val description: String get() = "${access.description}: $dialed${platform.suffix()}"
             override val state: FailureFacts.State get() = TransportStates.neverOpened
-            override val cause: Cause
-                get() =
-                    when (access) {
-                        NetworkAccess.RemotePolicy -> Cause.Network
-                        NetworkAccess.LocalNetwork, NetworkAccess.CellularData, NetworkAccess.WifiData,
-                        NetworkAccess.SystemPolicy, NetworkAccess.RoutePolicy, NetworkAccess.InterfaceRestricted,
-                        -> Cause.Local
-                    }
+            override val cause: Cause get() = Cause.Local
             override val retry: Retry get() = Retry.NotAsIs
         }
 
@@ -545,7 +555,15 @@ sealed interface PlatformDetail {
     fun suffix(): String = if (this is Text) " ($text)" else ""
 }
 
-/** A kind of network access a user can withhold from one app in the system's settings. */
+/**
+ * A kind of network access a user or this host can withhold from one app.
+ *
+ * Two values were considered and have no producer, so they do not exist. A firewall on the path (an ICMP admin-prohibited) is
+ * not seen as such: Linux IPv4 reports it as EHOSTUNREACH (`icmp.c:175-176`), Linux IPv6 as EACCES (`ipv6/icmp.c:1113-1115,1129-1135`,
+ * which is [SystemPolicy]) and XNU as ECONNREFUSED (`ip_input.c:3008-3015`, `tcp_subr.c:2737-2740`). A restricted interface
+ * (XNU's `inp_restricted_send`, `in_pcb.c:1671-1681,1814-1817`) is never reported: Network.framework reports the denied cellular or Wi-Fi as
+ * [CellularData] or [WifiData] (`nw_path_unsatisfied_reason_t`), and the shim sets no prohibit-expensive or prohibit-constrained.
+ */
 enum class NetworkAccess(
     val description: String,
 ) {
@@ -561,17 +579,11 @@ enum class NetworkAccess(
     /** Wi-Fi for this app. */
     WifiData("Wi-Fi is turned off for this app"),
 
-    /** The network answered that the destination is administratively prohibited (an ICMP admin-prohibited: a firewall on the path). */
-    RemotePolicy("A firewall on the path refuses the destination"),
-
     /** This host's own policy refuses the connection: a Linux security module (SELinux, AppArmor), a cgroup BPF program or a local firewall. */
     SystemPolicy("This system's security policy refuses the connection"),
 
     /** A route on this host refuses the destination: a `prohibit` or `blackhole` route. */
     RoutePolicy("A route on this system prohibits the destination"),
-
-    /** The route leaves through an interface the system keeps this app off: Apple's cellular, expensive or constrained restriction. */
-    InterfaceRestricted("The system keeps this app off the interface that route uses"),
 }
 
 /** Why a [TlsIdentity] cannot be used. */

@@ -21,7 +21,7 @@ sealed TransportFailure : FailureFacts          — one tree, coarse to fine; th
 │   ├── LinkLost       — nobody ended it: the OS gave up on a silent peer (LossKind.PeerUnanswered) or destroyed the socket (DestroyedByOs)
 │   └── ClosedFault.*  — closed by this side, not connected, loop stopped, ...
 ├── sealed Connect     — no connection was made: Refused, NetworkUnreachable, HostUnreachable, ResetWhileConnecting,
-│                        AccessDenied (a setting, a policy or a restricted interface: NetworkAccess), OutOfMemory, DescriptorsExhausted, Unclassified
+│                        LinkLost (the OS destroyed the socket while connecting: LossKind), AccessDenied (a setting or a policy of this host: NetworkAccess), OutOfMemory, DescriptorsExhausted, Unclassified
 ├── sealed UnknownHost — NoAddress, ResolveFailed
 ├── sealed Timeout     — Connect, Handshake, Read, Write, StreamOpen, Platform
 ├── sealed Resource    — OutOfMemory, DescriptorsExhausted outside a dial
@@ -132,7 +132,16 @@ On Apple, a connect that Network.framework holds in `waiting` or fails is first 
 (`nw_path_get_unsatisfied_reason`). If the user turned off cellular, Wi-Fi or local-network access for the app, the connect ends at
 once with `Connect.AccessDenied` naming `NetworkAccess.CellularData`, `WifiData` or `LocalNetwork`, not at its deadline. Any other
 reason (none given, an inactive VPN) falls through to the POSIX mapping, where a connect's `EHOSTUNREACH` is `HostUnreachable`.
-Network.framework gives no evidence of a restricted (expensive or constrained) interface, so Apple TCP does not report `InterfaceRestricted`.
+A restricted (expensive or constrained) interface is reported as the denied `CellularData` or `WifiData`; there is no separate value.
+A firewall's ICMP admin-prohibited is not told from other failures by any platform (Linux IPv4: `EHOSTUNREACH`, Linux IPv6: `EACCES`,
+XNU: `ECONNREFUSED`), so `NetworkAccess` has no value for it.
+
+### The OS destroys a socket while it connects
+
+`Connect.LinkLost(dialed, kind, platform)` is the connect-time twin of `Closed.LinkLost`: the operating system destroyed the socket
+before the connection was made, for the same `LossKind` (`DestroyedByOs`, such as Android dropping the sockets of a removed address).
+Nothing was sent; `retry` is `OnNetworkChange`; `cause` is `Network`. It is `ECONNABORTED` at a connect on Linux, Android, the JVM and
+Node (not Windows), and `EBADF` from an Apple defunct socket. A connect's `ETIMEDOUT` and `ECONNREFUSED` are unchanged.
 
 ## JVM Interop
 
