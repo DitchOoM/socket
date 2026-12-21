@@ -2402,19 +2402,11 @@ public final class com/ditchoom/http/h3/client/Http3ConnectionEnd$ProtocolError 
 }
 
 public final class com/ditchoom/http/h3/client/Http3Request {
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcom/ditchoom/sansio/Fields;Lcom/ditchoom/buffer/ReadBuffer;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcom/ditchoom/sansio/Fields;Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-7RUwbHY ()Ljava/lang/String;
-	public final fun component2-CWHblLA ()Ljava/lang/String;
-	public final fun component3-gQ8cwuM ()Ljava/lang/String;
-	public final fun component4-Dap4Ng8 ()Ljava/lang/String;
-	public final fun component5 ()Lcom/ditchoom/sansio/Fields;
-	public final fun component6 ()Lcom/ditchoom/buffer/ReadBuffer;
-	public final fun copy-LYFWdxY (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcom/ditchoom/sansio/Fields;Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/http/h3/client/Http3Request;
-	public static synthetic fun copy-LYFWdxY$default (Lcom/ditchoom/http/h3/client/Http3Request;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcom/ditchoom/sansio/Fields;Lcom/ditchoom/buffer/ReadBuffer;ILjava/lang/Object;)Lcom/ditchoom/http/h3/client/Http3Request;
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcom/ditchoom/sansio/Fields;Lcom/ditchoom/http/h3/client/RequestBody;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcom/ditchoom/sansio/Fields;Lcom/ditchoom/http/h3/client/RequestBody;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAuthority-CWHblLA ()Ljava/lang/String;
-	public final fun getBody ()Lcom/ditchoom/buffer/ReadBuffer;
+	public final fun getBody ()Lcom/ditchoom/http/h3/client/RequestBody;
 	public final fun getHeaders ()Lcom/ditchoom/sansio/Fields;
 	public final fun getMethod-7RUwbHY ()Ljava/lang/String;
 	public final fun getPath-gQ8cwuM ()Ljava/lang/String;
@@ -2455,6 +2447,24 @@ public final class com/ditchoom/http/h3/client/Http3Settings {
 	public final fun getQpackBlockedStreams ()J
 	public final fun getQpackMaxTableCapacity-6dmygjs ()J
 	public final fun getWtMaxSessions ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/h3/client/RequestBody {
+}
+
+public final class com/ditchoom/http/h3/client/RequestBody$Bytes : com/ditchoom/http/h3/client/RequestBody {
+	public fun <init> (Lcom/ditchoom/buffer/ReadBuffer;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getContent ()Lcom/ditchoom/buffer/ReadBuffer;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/client/RequestBody$None : com/ditchoom/http/h3/client/RequestBody {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/client/RequestBody$None;
+	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -2546,6 +2556,13 @@ public final class com/ditchoom/http/h3/server/Http3ServerResponse {
 }
 
 public abstract interface class com/ditchoom/http/h3/server/Responded {
+}
+
+public final class com/ditchoom/http/h3/server/Responded$AlreadyAnswered : com/ditchoom/http/h3/server/Responded {
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFirst ()Lcom/ditchoom/http/h3/server/Responded;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/http/h3/server/Responded$NotSent : com/ditchoom/http/h3/server/Responded {
