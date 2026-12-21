@@ -7,6 +7,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOf
+import com.ditchoom.http.BodyBound
 import com.ditchoom.http.ContentLengthMismatch
 import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.ExperimentalHttpApi
@@ -203,7 +204,7 @@ public class H2Client(
     ): H2Open {
         if (request.method == Method.Connect) throw ConnectNotSupported()
         val declared = checkRequest(request.fields)
-        if (content === RequestContent.None && declared > 0) throw ContentLengthMismatch(declared, 0)
+        if (content === RequestContent.None && declared.count > 0) throw ContentLengthMismatch(declared.count, 0)
         return open(request, NoExtended, content, events, declared)
     }
 
@@ -249,7 +250,7 @@ public class H2Client(
         extended: ExtendedConnect,
         content: RequestContent,
         events: ResponseEvents<ReceivedHead>,
-        declared: Long,
+        declared: BodyBound,
     ): H2Open {
         if (link.conn != Conn.Preface && link.conn != Conn.Open) return H2Open.Closed
         if (nextId > MAX_STREAM_ID) return H2Open.Closed
@@ -280,7 +281,7 @@ public class H2Client(
         slot.offered = 0
         slot.hasPending = Owed.No
         slot.noContent = if (request.method == Method.Head) Owed.Yes else Owed.No
-        slot.expected = -1
+        slot.expected = BodyBound.None
         slot.received = 0
         slot.stalledAt = NOT_STALLED
         active++

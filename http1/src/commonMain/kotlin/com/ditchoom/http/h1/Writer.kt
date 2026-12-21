@@ -8,8 +8,7 @@ import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.InvalidSyntax
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.ResponseHead
-import com.ditchoom.http.Syntax
-import com.ditchoom.http.SyntaxKind
+import com.ditchoom.http.checkField
 import com.ditchoom.http.count
 import com.ditchoom.http.valueBytes
 import com.ditchoom.sansio.Fields
@@ -250,24 +249,7 @@ public object H1Writer {
     }
 
     private fun checkNames(fields: Fields) {
-        for (i in 0 until fields.size) {
-            val name = fields.name(i).text
-            if (!Syntax.isToken(name)) throw InvalidSyntax(SyntaxKind.FieldName, maxOf(0, name.indexOfFirst { !Syntax.isTchar(it.code) }))
-            val bad =
-                fields.valueBytes(i) { value, from, to ->
-                    var at = -1
-                    for (k in from until to) {
-                        val c = value[k].toInt() and 0xFF
-                        val edge = (k == from || k == to - 1) && (c == 0x20 || c == 0x09)
-                        if (!Syntax.isFieldValueOctet(c) || edge) {
-                            at = k - from
-                            break
-                        }
-                    }
-                    at
-                }
-            if (bad >= 0) throw InvalidSyntax(SyntaxKind.FieldValue, bad)
-        }
+        for (i in 0 until fields.size) fields.valueBytes(i) { value, from, to -> checkField(fields.name(i), value, from, to) }
     }
 
     private fun fieldLines(

@@ -16,6 +16,7 @@ import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.FieldNames
 import com.ditchoom.http.FieldNotAllowed
+import com.ditchoom.http.FieldRules
 import com.ditchoom.http.NotProcessed
 import com.ditchoom.http.ReceivedHead
 import com.ditchoom.http.RequestContent
@@ -283,7 +284,7 @@ internal class StreamLane(
     suspend fun closeWrite(fields: Fields): Outcome<Unit> {
         for (i in 0 until fields.size) {
             val name = fields.name(i)
-            if (name.text.startsWith(':') || isConnectionSpecific(fields, i)) return Outcome.failed(FieldNotAllowed(name))
+            if (name.text.startsWith(':') || FieldRules.isConnectionSpecificName(name)) return Outcome.failed(FieldNotAllowed(name))
         }
         if (fields.size == 0) return pipe.closeWrite()
         pendingTrailers.store(fields)
@@ -410,16 +411,6 @@ internal class StreamLane(
         /** RFC 9113 section 4.2: no peer asks for less than this, so a piece of this size is never split by a frame. */
         const val H2_FRAME_BYTES = 16384
         private const val FINAL_STATUS = 200
-
-        fun isConnectionSpecific(
-            fields: Fields,
-            index: Int,
-        ): Boolean =
-            fields.nameIs(index, FieldNames.Connection) ||
-                fields.nameIs(index, FieldNames.TransferEncoding) ||
-                fields.nameIs(index, FieldNames.Upgrade) ||
-                fields.nameIs(index, FieldNames.KeepAlive) ||
-                fields.nameIs(index, FieldNames.ProxyConnection)
     }
 }
 

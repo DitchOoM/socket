@@ -67,8 +67,7 @@ public class FieldList(
     ) {
         checkName(name)
         val from = value.position()
-        val bad = invalidValueAt(value.remaining()) { value[from + it].toInt() and 0xFF }
-        if (bad >= 0) throw InvalidSyntax(SyntaxKind.FieldValue, bad)
+        FieldRules.checkValue(value, from, from + value.remaining()).requireSyntax()
         val start = reserve(value.remaining())
         // A view of the caller's value holds a share of its run if it is pooled: given back once copied.
         val view = value.slice()
@@ -143,23 +142,26 @@ public fun checkField(
     value: CharSequence,
 ) {
     checkName(name)
-    val bad = invalidValueAt(value.length) { if (value[it].code < 0x80) value[it].code else -1 }
-    if (bad >= 0) throw InvalidSyntax(SyntaxKind.FieldValue, bad)
+    FieldRules.checkValue(value).requireSyntax()
+}
+
+/**
+ * What [FieldList.addBinary] checks of [name] and the octets of [value] at `[from, to)`, with nothing stored. The one
+ * check every version's writer makes of a field it is about to send.
+ *
+ * @throws InvalidSyntax when [name] is not a token or the octets are not a field value.
+ */
+@InternalHttpApi
+public fun checkField(
+    name: FieldName,
+    value: ReadBuffer,
+    from: Int,
+    to: Int,
+) {
+    checkName(name)
+    FieldRules.checkValue(value, from, to).requireSyntax()
 }
 
 private fun checkName(name: FieldName) {
-    if (!Syntax.isToken(name.text)) throw InvalidSyntax(SyntaxKind.FieldName, firstNonToken(name.text))
-}
-
-// The first offset that breaks the field-value grammar, or -1. [octet] answers -1 for a char that is not an octet.
-private inline fun invalidValueAt(
-    length: Int,
-    octet: (Int) -> Int,
-): Int {
-    for (i in 0 until length) {
-        val o = octet(i)
-        if (o < 0 || !Syntax.isFieldValueOctet(o)) return i
-        if ((i == 0 || i == length - 1) && (o == Syntax.SP || o == Syntax.HTAB)) return i
-    }
-    return -1
+    FieldRules.checkName(name.text, NameCase.Any).requireSyntax()
 }
