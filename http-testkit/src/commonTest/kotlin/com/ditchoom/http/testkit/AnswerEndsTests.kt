@@ -11,6 +11,7 @@ import com.ditchoom.http.client.Http
 import com.ditchoom.http.client.HttpSettings
 import com.ditchoom.http.client.http
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.sansio.RunsWhere
 import com.ditchoom.sansio.testkit.RecordingSource
 import com.ditchoom.sansio.testkit.recordingOf
 import com.ditchoom.testkit.app.AppFiles
@@ -108,7 +109,7 @@ class AnswerEndsTests {
         runTest {
             val files = ScrubbedFiles()
             val saved =
-                recordAppOn(cannedNetwork(Streamed), "streamed.rec", HttpPeer.Default, files = files) {
+                recordAppOn(cannedNetwork(Streamed), "streamed.rec", HttpPeer.Default, files = files, where = RunsWhere.Local) {
                     val owner = ConnectionScope(backgroundScope, config)
                     val http = owner.http(transport(ShopOrigin.dial), ShopOrigin, settings = httpSettings)
                     Shop(http).place("{}").text()

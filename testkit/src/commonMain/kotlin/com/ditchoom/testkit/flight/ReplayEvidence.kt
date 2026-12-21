@@ -12,6 +12,7 @@ import com.ditchoom.sansio.RealBytesRefusedOnCi
 import com.ditchoom.sansio.Recorder
 import com.ditchoom.sansio.RecordsRealBytes
 import com.ditchoom.sansio.Replayable
+import com.ditchoom.sansio.RunsWhere
 import com.ditchoom.sansio.encode
 import com.ditchoom.sansio.finish
 import com.ditchoom.sansio.testkit.RecordingSource
@@ -58,6 +59,7 @@ class ReplayEvidence(
     private val protocol: Protocol,
     private val memory: BufferFactory,
     private val onCi: RealBytesOnCi = RealBytesOnCi.Refuse,
+    private val where: RunsWhere = RunsWhere.Detected,
 ) {
     /** Writes the recording of a failed test [test] and says what happened to it. */
     internal fun save(test: TestName): ReplaySaved {
@@ -68,7 +70,7 @@ class ReplayEvidence(
         val path = "$directory/${test.method}.replay.recording"
         val file =
             try {
-                recorder.recording().encode(memory, protocol.name, onCi)
+                recorder.recording().encode(memory, protocol.name, onCi, where)
             } catch (refused: RealBytesRefusedOnCi) {
                 return ReplaySaved.RealBytesOnCi
             }

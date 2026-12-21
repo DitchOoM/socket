@@ -377,7 +377,7 @@ public sealed interface ReadFailure {
  * The file of a recording of real bytes, to save where the app chose (a private file, a database, a bug report), made in
  * [memory]; give the buffer back with `freeNativeMemory()` once it is saved. [connections] name the protocol that can play each
  * session ([Protocol.name]) and where it went; [began] is when the recording began. Refused on a CI machine unless [onCi] says
- * [RealBytesOnCi.Allow]. Times in the file are the differences between facts: the clock the recorder read is not in it.
+ * [RealBytesOnCi.Allow]; [where] says whether this is a CI machine (by default the environment says). Times in the file are the differences between facts: the clock the recorder read is not in it.
  *
  * A recording that was cut is written as cut. Nothing here writes a file by itself: this is the only place the real bytes
  * leave the recorder, and the compiler asks for the opt-in.
@@ -392,8 +392,9 @@ public fun Recording<out Replayable>.encode(
     connections: Connections,
     began: Began = Began.Unknown,
     onCi: RealBytesOnCi = RealBytesOnCi.Refuse,
+    where: RunsWhere = RunsWhere.Detected,
 ): PlatformBuffer {
-    if (onCi.refuses && runsOnCi()) throw RealBytesRefusedOnCi()
+    if (onCi.refuses && where.isCi()) throw RealBytesRefusedOnCi()
     return RecordingWriter.real(this, memory, connections, began, RecordingLabel.RealBytes)
 }
 
@@ -410,7 +411,8 @@ public fun Recording<out Replayable>.encode(
     memory: BufferFactory,
     protocol: String,
     onCi: RealBytesOnCi = RealBytesOnCi.Refuse,
-): PlatformBuffer = encode(memory, Connections.speaking(this, protocol), Began.Unknown, onCi)
+    where: RunsWhere = RunsWhere.Detected,
+): PlatformBuffer = encode(memory, Connections.speaking(this, protocol), Began.Unknown, onCi, where)
 
 /**
  * The facts of this recording as a file to read: one line each, as a log prints them, so no real bytes are in it. A file of
@@ -436,7 +438,8 @@ public fun Recording<*>.encodeFacts(memory: BufferFactory): PlatformBuffer = Rec
 public fun ReadBack.Replayable.encode(
     memory: BufferFactory,
     onCi: RealBytesOnCi = RealBytesOnCi.Refuse,
+    where: RunsWhere = RunsWhere.Detected,
 ): PlatformBuffer {
-    if (label == RecordingLabel.RealBytes && onCi.refuses && runsOnCi()) throw RealBytesRefusedOnCi()
+    if (label == RecordingLabel.RealBytes && onCi.refuses && where.isCi()) throw RealBytesRefusedOnCi()
     return RecordingWriter.real(recorder.recording(), memory, connections, began, label)
 }
