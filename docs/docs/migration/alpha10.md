@@ -478,6 +478,21 @@ RST_STREAM ends both directions of an HTTP/2 stream (RFC 9113 sections 5.1 and 6
 | `(stream as ResettableSendStream<H2StreamCode>).reset(code)` | `(stream as H2PipeStream).reset(code)` |
 | after a reset, our reads went on until the peer answered | our reads end `End.WeReset(code)` and our writes fail `End.WeReset(code)` at once; the peer reads `End.PeerReset(code)` |
 
+## HTTP/2 tunnels on the connection
+
+An HTTP/2 tunnel is now a stream of an `Http2Connection` (`:http`): the same connection carries requests and tunnels, and `:http-tunnel` depends on `:http`
+(it moved from the Protocols layer group to ClientsAndAdapters). `Http2Tunnels(transport, scope, settings, policy)` still dials one connection at the first
+`open`; the connection is now an `Http2Connection` pumped where `scope` runs.
+
+| Was | Now |
+|---|---|
+| a tunnel had an HTTP/2 connection of its own; requests could not share it | `Http2Tunnels(connection, scope)` opens tunnels on a connection that also carries requests; `connection.tunnel(ExtendedConnect(...))` answers an `Http2Tunnel` |
+| a tunnel asked for when every stream was in use answered `TunnelRefusal.Busy` at once | it waits for a free stream, at most `Http2Options.slotWait` (30 seconds by default), then answers `TunnelRefusal.Busy` |
+| the server's refusal of an extended CONNECT (a non-2xx status), our send half open | the stream is reset with CANCEL when the refusal is released, so the server does not hold our open half |
+| `:http-tunnel` in the Protocols layer group, depending on `:http-core`, `:http1`, `:http2` | ClientsAndAdapters, and it also depends on `:http` (an `api` dependency) |
+| (new) `com.ditchoom.http.ExtendedConnectNotEnabled` | the failure `Http2Connection.tunnel` answers when the server's SETTINGS did not enable extended CONNECT; nothing was sent |
+| (new) `Http2Tunnel`, `Goodbye`, `Http2Connection.tunnel`, `Http2Connection.memory` | the tunnel handle (`goodbye(bound)` waits for the peer's end, then resets with CANCEL), how its goodbye ended, and the factory heads are copied into |
+
 ## HTTP/2 kept bodies
 
 `body.retainAll(limit)` and `Lent.retain()` on an HTTP/2 response (and on an HTTP/2 tunnel stream) used to copy every piece, so the peer's window reopened as each piece was read. They now keep the piece's own memory, with no copy, and pay the piece's flow-control credit at the moment it is kept (WINDOW_UPDATE goes out then), so a body larger than the stream window (1 MiB by default) can be kept whole without stalling itself. The memory stays pinned until you close the `KeptBytes`; nothing about calling `retainAll` changes.
