@@ -188,7 +188,7 @@ internal class NodeTcpListener(
             clientSocket.removeAllListeners()
             clientSocket.on("error") { _ -> }
             nodeSocket.hadTransmissionError = true
-            nodeSocket.endIncoming(wrapNodeError(e, WhileDialing.Not))
+            nodeSocket.endIncoming(wrapNodeError(e, WhileDialing.Not, NodeHost.running))
             nodeSocket.isClosed = true
         }
         // A flow already ending takes no more: this connection is closed alone, not thrown from Node's event loop.

@@ -45,7 +45,7 @@ class WrapNodeErrorMappingTests {
 
     @Test
     fun econnrefused_mapsToSocketConnectionRefused() {
-        val result = wrapNodeError(nodeError("ECONNREFUSED", "connect ECONNREFUSED 127.0.0.1:8080"), dialing)
+        val result = wrapNodeError(nodeError("ECONNREFUSED", "connect ECONNREFUSED 127.0.0.1:8080"), dialing, NodeHost.Other)
         assertIs<TransportFailure.Connect.Refused>(assertIs<TransportException>(result).failure)
     }
 
@@ -53,7 +53,7 @@ class WrapNodeErrorMappingTests {
 
     @Test
     fun etimedout_mapsToSocketTimeoutException() {
-        val result = wrapNodeError(nodeError("ETIMEDOUT", "connect ETIMEDOUT 10.0.0.1:443"), dialing)
+        val result = wrapNodeError(nodeError("ETIMEDOUT", "connect ETIMEDOUT 10.0.0.1:443"), dialing, NodeHost.Other)
         assertIs<TransportFailure.Timeout>(assertIs<TransportException>(result).failure)
         assertTrue(result.message.contains("timed out", ignoreCase = true))
     }
@@ -62,14 +62,14 @@ class WrapNodeErrorMappingTests {
 
     @Test
     fun n5b_etimedoutOnReadOrWrite_isPeerUnanswered() {
-        val result = wrapNodeError(nodeError("ETIMEDOUT", "read ETIMEDOUT"), WhileDialing.Not)
+        val result = wrapNodeError(nodeError("ETIMEDOUT", "read ETIMEDOUT"), WhileDialing.Not, NodeHost.Other)
         assertEquals(LossKind.PeerUnanswered, assertIs<TransportFailure.Closed.LinkLost>(assertIs<TransportException>(result).failure).kind)
     }
 
     @Test
     fun n6_theKeptIcmpCodesOnReadOrWrite_arePeerUnanswered() {
         listOf("ENETUNREACH", "EHOSTUNREACH", "EHOSTDOWN").forEach { code ->
-            val result = wrapNodeError(nodeError(code, "write $code"), WhileDialing.Not)
+            val result = wrapNodeError(nodeError(code, "write $code"), WhileDialing.Not, NodeHost.Other)
             assertEquals(
                 LossKind.PeerUnanswered,
                 assertIs<TransportFailure.Closed.LinkLost>(assertIs<TransportException>(result).failure).kind,
@@ -79,21 +79,22 @@ class WrapNodeErrorMappingTests {
     }
 
     @Test
-    fun n22_econnabortedOnReadOrWrite_isDestroyedByOsExceptOnWindows() {
-        val result = wrapNodeError(nodeError("ECONNABORTED", "read ECONNABORTED"), WhileDialing.Not)
-        val failure = assertIs<TransportException>(result).failure
-        if (js("process.platform") == "win32") {
-            assertIs<IoFault.Platform>(failure)
-        } else {
-            assertEquals(LossKind.DestroyedByOs, assertIs<TransportFailure.Closed.LinkLost>(failure).kind)
-        }
+    fun n22_econnabortedOnReadOrWrite_isDestroyedByOsOnEveryHostButWindows() {
+        val result = wrapNodeError(nodeError("ECONNABORTED", "read ECONNABORTED"), WhileDialing.Not, NodeHost.Other)
+        assertEquals(LossKind.DestroyedByOs, assertIs<TransportFailure.Closed.LinkLost>(assertIs<TransportException>(result).failure).kind)
+    }
+
+    @Test
+    fun n22_econnabortedOnReadOrWriteOnWindows_staysUnmapped() {
+        val result = wrapNodeError(nodeError("ECONNABORTED", "read ECONNABORTED"), WhileDialing.Not, NodeHost.Windows)
+        assertIs<IoFault.Platform>(assertIs<TransportException>(result).failure)
     }
 
     // ==================== ECONNRESET ====================
 
     @Test
     fun econnreset_mapsToConnectionReset() {
-        val result = wrapNodeError(nodeError("ECONNRESET", "read ECONNRESET"), WhileDialing.Not)
+        val result = wrapNodeError(nodeError("ECONNRESET", "read ECONNRESET"), WhileDialing.Not, NodeHost.Other)
         assertIs<TransportFailure.Closed.ConnectionReset>(assertIs<TransportException>(result).failure)
     }
 
@@ -101,7 +102,7 @@ class WrapNodeErrorMappingTests {
 
     @Test
     fun epipe_mapsToBrokenPipe() {
-        val result = wrapNodeError(nodeError("EPIPE", "write EPIPE"), WhileDialing.Not)
+        val result = wrapNodeError(nodeError("EPIPE", "write EPIPE"), WhileDialing.Not, NodeHost.Other)
         assertIs<TransportFailure.Closed.BrokenPipe>(assertIs<TransportException>(result).failure)
     }
 
@@ -109,7 +110,7 @@ class WrapNodeErrorMappingTests {
 
     @Test
     fun enetunreach_mapsToNetworkUnreachable() {
-        val result = wrapNodeError(nodeError("ENETUNREACH", "connect ENETUNREACH 192.0.2.1:80"), dialing)
+        val result = wrapNodeError(nodeError("ENETUNREACH", "connect ENETUNREACH 192.0.2.1:80"), dialing, NodeHost.Other)
         assertIs<TransportFailure.Connect.NetworkUnreachable>(assertIs<TransportException>(result).failure)
     }
 
@@ -117,7 +118,7 @@ class WrapNodeErrorMappingTests {
 
     @Test
     fun ehostunreach_mapsToHostUnreachable() {
-        val result = wrapNodeError(nodeError("EHOSTUNREACH", "connect EHOSTUNREACH 198.51.100.1:80"), dialing)
+        val result = wrapNodeError(nodeError("EHOSTUNREACH", "connect EHOSTUNREACH 198.51.100.1:80"), dialing, NodeHost.Other)
         assertIs<TransportFailure.Connect.HostUnreachable>(assertIs<TransportException>(result).failure)
     }
 
@@ -125,7 +126,7 @@ class WrapNodeErrorMappingTests {
 
     @Test
     fun getaddrinfo_mapsToSocketUnknownHostException() {
-        val result = wrapNodeError(nodeErrorNoCode("getaddrinfo ENOTFOUND bad.host"), dialing)
+        val result = wrapNodeError(nodeErrorNoCode("getaddrinfo ENOTFOUND bad.host"), dialing, NodeHost.Other)
         assertIs<TransportFailure.UnknownHost>(assertIs<TransportException>(result).failure)
     }
 
@@ -133,13 +134,13 @@ class WrapNodeErrorMappingTests {
 
     @Test
     fun errTls_mapsToSSLProtocolException() {
-        val result = wrapNodeError(nodeErrorNoCode("ERR_TLS_CERT_ALTNAME_INVALID"), WhileDialing.Not)
+        val result = wrapNodeError(nodeErrorNoCode("ERR_TLS_CERT_ALTNAME_INVALID"), WhileDialing.Not, NodeHost.Other)
         assertIs<TlsFault>(assertIs<TransportException>(result).failure)
     }
 
     @Test
     fun sslError_mapsToSSLProtocolException() {
-        val result = wrapNodeError(nodeErrorNoCode("SSL routines:ssl3_get_record:wrong version number"), WhileDialing.Not)
+        val result = wrapNodeError(nodeErrorNoCode("SSL routines:ssl3_get_record:wrong version number"), WhileDialing.Not, NodeHost.Other)
         assertIs<TlsFault>(assertIs<TransportException>(result).failure)
     }
 
@@ -147,13 +148,13 @@ class WrapNodeErrorMappingTests {
 
     @Test
     fun unknownError_mapsToSocketIOException() {
-        val result = wrapNodeError(nodeErrorNoCode("something unexpected"), WhileDialing.Not)
+        val result = wrapNodeError(nodeErrorNoCode("something unexpected"), WhileDialing.Not, NodeHost.Other)
         assertIs<TransportFailure.Io>(assertIs<TransportException>(result).failure)
     }
 
     @Test
     fun errorWithUnknownCode_mapsToSocketIOException() {
-        val result = wrapNodeError(nodeError("ENOENT", "ENOENT: no such file"), WhileDialing.Not)
+        val result = wrapNodeError(nodeError("ENOENT", "ENOENT: no such file"), WhileDialing.Not, NodeHost.Other)
         assertIs<TransportFailure.Io>(assertIs<TransportException>(result).failure)
     }
 
@@ -164,7 +165,7 @@ class WrapNodeErrorMappingTests {
         // wrapNodeError has no explicit "General" path — unknown errors become SocketIOException
         // SocketClosedException.General is produced by the read/write paths in NodeSocketClient,
         // not by wrapNodeError. This test documents that wrapNodeError's fallback is SocketIOException.
-        val result = wrapNodeError(nodeErrorNoCode("channel closed"), WhileDialing.Not)
+        val result = wrapNodeError(nodeErrorNoCode("channel closed"), WhileDialing.Not, NodeHost.Other)
         assertIs<TransportFailure.Io>(assertIs<TransportException>(result).failure)
     }
 }
