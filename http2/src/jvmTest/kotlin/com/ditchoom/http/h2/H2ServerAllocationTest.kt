@@ -117,7 +117,13 @@ class H2ServerAllocationTest {
         val total = 2 * (1 + WARM_UP + ROUNDS) * PER_ROUND + 4
         requests =
             Array(2 * total + 2) { id ->
-                if (id % 4 == 1) getRequest(id) else if (id % 4 == 3) postRequest(id) else buffer(ByteArray(0))
+                if (id % 4 == 1) {
+                    getRequest(id)
+                } else if (id % 4 == 3) {
+                    postRequest(id)
+                } else {
+                    buffer(ByteArray(0))
+                }
             }
         h.room(Int.MAX_VALUE)
         h.feed(buffer(clientHello))
@@ -125,7 +131,7 @@ class H2ServerAllocationTest {
         val before = sink
         exchange()
         // GET: 4 fields + 1, answered; POST: 5 fields + 1 + 16 octets, 1 trailer + 1, answered.
-        check(sink > before) { "the handler saw nothing: ${server}" }
+        check(sink > before) { "the handler saw nothing: $server" }
         assertEquals(3, content.next)
         repeat(WARM_UP) { round() }
         val id = Thread.currentThread().id

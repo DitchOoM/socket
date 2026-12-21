@@ -1,13 +1,13 @@
 package com.ditchoom.http.h2
 
-import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.managed
 import com.ditchoom.http.ResponseContent
 import com.ditchoom.http.Status
-import kotlin.time.Duration.Companion.seconds
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 
 /** Named rules of RFC 9113 and RFC 8441 as the server reads and writes them, one behaviour per test. */
 internal class ServerTest {
@@ -24,9 +24,22 @@ internal class ServerTest {
         val rig = ServerRig(hello = ByteArray(0))
         val settings = rig.frames().first { it.type == SETTINGS && it.flags and ACK == 0 }
         assertEquals(0x3, (settings.payload[0].toInt() shl 8) or settings.payload[1].toInt(), "RFC 9113 §6.5.2 the first setting")
-        val ids = (0 until settings.payload.size step 6).map { (settings.payload[it].toInt() shl 8) or (settings.payload[it + 1].toInt() and 0xFF) }
+        val ids =
+            (0 until settings.payload.size step 6).map {
+                (settings.payload[it].toInt() shl 8) or
+                    (settings.payload[it + 1].toInt() and 0xFF)
+            }
         assertTrue(0x8 !in ids, "SETTINGS_ENABLE_CONNECT_PROTOCOL is not advertised until extended CONNECT is on")
-        assertTrue(0x2 !in ids || settings.payload.toList().chunked(6).first { it[1].toInt() == 2 }.last().toInt() == 0, "no push")
+        assertTrue(
+            0x2 !in ids ||
+                settings.payload
+                    .toList()
+                    .chunked(6)
+                    .first { it[1].toInt() == 2 }
+                    .last()
+                    .toInt() == 0,
+            "no push",
+        )
     }
 
     @Test
@@ -145,7 +158,15 @@ internal class ServerTest {
                 value = seen.joinToString("|")
                 NoRequestEvents
             }
-        val h = com.ditchoom.sansio.testkit.MachineHarness(server, com.ditchoom.sansio.testkit.VirtualClock(), 1 shl 20, 1 shl 20)
+        val h =
+            com.ditchoom.sansio.testkit
+                .MachineHarness(
+                    server,
+                    com.ditchoom.sansio.testkit
+                        .VirtualClock(),
+                    1 shl 20,
+                    1 shl 20,
+                )
         h.room(1 shl 20)
         h.feed(buffer(clientHello + get(1, END_STREAM, literal("cookie", "a=1"), literal("cookie", "b=2"))))
         h.flush()
