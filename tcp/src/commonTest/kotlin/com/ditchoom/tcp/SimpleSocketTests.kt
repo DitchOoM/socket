@@ -28,7 +28,6 @@ import com.ditchoom.transport.readBuffer
 import com.ditchoom.transport.readInto
 import com.ditchoom.transport.readString
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
