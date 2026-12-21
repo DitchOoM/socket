@@ -558,10 +558,20 @@ final class com.ditchoom.http/FieldList : com.ditchoom.sansio/Fields, com.ditcho
     final fun addBinary(com.ditchoom.sansio/FieldName, com.ditchoom.buffer/ReadBuffer) // com.ditchoom.http/FieldList.addBinary|addBinary(com.ditchoom.sansio.FieldName;com.ditchoom.buffer.ReadBuffer){}[0]
     final fun clear() // com.ditchoom.http/FieldList.clear|clear(){}[0]
     final fun name(kotlin/Int): com.ditchoom.sansio/FieldName // com.ditchoom.http/FieldList.name|name(kotlin.Int){}[0]
+    final fun release() // com.ditchoom.http/FieldList.release|release(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.http/FieldList.toString|toString(){}[0]
     final fun value(kotlin/Int): com.ditchoom.buffer/ReadBuffer // com.ditchoom.http/FieldList.value|value(kotlin.Int){}[0]
     final fun valueEnd(kotlin/Int): kotlin/Int // com.ditchoom.http/FieldList.valueEnd|valueEnd(kotlin.Int){}[0]
     final fun valueStart(kotlin/Int): kotlin/Int // com.ditchoom.http/FieldList.valueStart|valueStart(kotlin.Int){}[0]
+}
+
+final class com.ditchoom.http/FieldNotAllowed : com.ditchoom.http/HttpRejected { // com.ditchoom.http/FieldNotAllowed|null[0]
+    constructor <init>(com.ditchoom.sansio/FieldName) // com.ditchoom.http/FieldNotAllowed.<init>|<init>(com.ditchoom.sansio.FieldName){}[0]
+
+    final val name // com.ditchoom.http/FieldNotAllowed.name|{}name[0]
+        final fun <get-name>(): com.ditchoom.sansio/FieldName // com.ditchoom.http/FieldNotAllowed.name.<get-name>|<get-name>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.http/FieldNotAllowed.toString|toString(){}[0]
 }
 
 final class com.ditchoom.http/HeadLimits { // com.ditchoom.http/HeadLimits|null[0]
@@ -641,6 +651,17 @@ final class com.ditchoom.http/Later : com.ditchoom.http/HttpUnavailable, com.dit
         final fun <get-status>(): com.ditchoom.http/Status // com.ditchoom.http/Later.status.<get-status>|<get-status>(){}[0]
 
     final fun toString(): kotlin/String // com.ditchoom.http/Later.toString|toString(){}[0]
+}
+
+final class com.ditchoom.http/LengthMismatch : com.ditchoom.http/HttpRejected { // com.ditchoom.http/LengthMismatch|null[0]
+    constructor <init>(kotlin/Long, kotlin/Long) // com.ditchoom.http/LengthMismatch.<init>|<init>(kotlin.Long;kotlin.Long){}[0]
+
+    final val declared // com.ditchoom.http/LengthMismatch.declared|{}declared[0]
+        final fun <get-declared>(): kotlin/Long // com.ditchoom.http/LengthMismatch.declared.<get-declared>|<get-declared>(){}[0]
+    final val sent // com.ditchoom.http/LengthMismatch.sent|{}sent[0]
+        final fun <get-sent>(): kotlin/Long // com.ditchoom.http/LengthMismatch.sent.<get-sent>|<get-sent>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.http/LengthMismatch.toString|toString(){}[0]
 }
 
 final class com.ditchoom.http/NotProcessed : com.ditchoom.http/HttpUnavailable { // com.ditchoom.http/NotProcessed|null[0]

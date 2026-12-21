@@ -18,6 +18,9 @@ import kotlin.coroutines.cancellation.CancellationException
 public object HttpBusy {
     /** Every connection of the origin was lent for as long as [PoolLimits.wait] allows. */
     public val Connections: BusyKind = BusyKind(0x4854_0001)
+
+    /** Every stream an HTTP/2 connection may run (the peer's and our concurrent-stream limits) was running for as long as `Http2Options.slotWait` allows. */
+    public val Streams: BusyKind = BusyKind(0x4854_0002)
 }
 
 /**

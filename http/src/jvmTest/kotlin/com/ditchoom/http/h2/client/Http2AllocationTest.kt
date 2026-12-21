@@ -1,0 +1,267 @@
+@file:OptIn(com.ditchoom.io.InternalIoApi::class)
+
+package com.ditchoom.http.h2.client
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.managed
+import com.ditchoom.http.FieldList
+import com.ditchoom.http.HttpVersion
+import com.ditchoom.http.Method
+import com.ditchoom.http.Origin
+import com.ditchoom.http.RequestHead
+import com.ditchoom.http.RequestTarget
+import com.ditchoom.io.read
+import com.ditchoom.io.write
+import com.ditchoom.outcome.Outcome
+import com.ditchoom.sansio.FieldName
+import com.ditchoom.sansio.testkit.VirtualClock
+import com.ditchoom.sansio.testkit.VirtualTransport
+import com.ditchoom.testshared.AllocationWindows
+import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.TransportConfig
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.test.fail
+
+/**
+ * What a DATA chunk costs the HTTP/2 client connection's io, on the thread that carries it, once warm, over a scripted server.
+ *
+ * Reads: a DATA frame goes from the link's receive chunk to the caller's block as a piece of that memory, 0 B: no wrapper, no copy.
+ * Writes: the caller's own buffer is lent to the lane, framed where it lies and let go of by the link; a write the lane took at once
+ * allocates 0 B. One that waits for the peer's window allocates what any call that suspends does, `SUSPENDED_WRITE_MAX_BYTES`, and
+ * nothing of the bytes'. `jvmAllocationC1Test` runs all of them with C2 off.
+ */
+class Http2AllocationTest {
+    private val example = Origin.Https("example.test")
+
+    private class Rig(
+        val peer: Http2Peer,
+        val exchange: Http2Exchange,
+        val response: Http2Response,
+    )
+
+    private fun request(method: Method = Method.Post): RequestHead {
+        val list = FieldList(BufferFactory.managed())
+        list.add(FieldName("host"), "example.test")
+        return RequestHead(method, RequestTarget("/up"), HttpVersion.Http2, list)
+    }
+
+    private suspend fun rig(window: Long): Rig {
+        val net = VirtualTransport(VirtualClock())
+        val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
+        val options = Http2Options.Default.withDispatcher(Dispatchers.Unconfined)
+        val connecting = CoroutineScope(Dispatchers.Unconfined).launch { }
+        connecting.join()
+        val opened = kotlinx.coroutines.CompletableDeferred<Outcome<Http2Connection>>()
+        CoroutineScope(Dispatchers.Unconfined).launch { opened.complete(owner.connectHttp2(net, example, options)) }
+        val link = net.open()
+        val peer = Http2Peer(link)
+        peer.hello(Http2Peer.SETTINGS_INITIAL_WINDOW_SIZE to window)
+        val connection = opened.await().fold({ it }, { fail("no connection: $it") })
+        // The connection's own window: a gigabyte more than the protocol's first 65,535.
+        peer.windowUpdate(0, 1 shl 30)
+        val exchange = connection.open(request()).fold({ it }, { fail("no stream: $it") })
+        peer.frames()
+        peer.head(1, 200)
+        val response = exchange.response().fold({ it }, { fail("no response: $it") })
+        return Rig(peer, exchange, response)
+    }
+
+    @Test
+    fun aDataChunkReadThroughTheResponseBodyCostsNothing() =
+        runBlocking {
+            val rig = rig(window = 1L shl 20)
+            val frames = rig.peer.prebuilt(Http2Peer.DATA, stream = 1, bytes = CHUNK_BYTES, count = CHUNKS)
+            val body = rig.response.body
+            var chunks = 0
+            // No local suspend function: its own continuation would be charged to every chunk.
+            repeat(WARM_UP) {
+                frames.position(0)
+                rig.peer.feed(frames)
+                repeat(CHUNKS) { body.read(atLeast = 1) { skip() }.fold({ chunks++ }, { fail("no bytes: $it") }) }
+                rig.peer.discard()
+            }
+            var best = Long.MAX_VALUE
+            repeat(AllocationWindows.WINDOWS) {
+                val before = AllocationWindows.allocatedBytes()
+                repeat(ROUNDS) {
+                    frames.position(0)
+                    rig.peer.feed(frames)
+                    repeat(CHUNKS) { body.read(atLeast = 1) { skip() }.fold({ chunks++ }, { fail("no bytes: $it") }) }
+                    rig.peer.discard()
+                }
+                best = minOf(best, AllocationWindows.allocatedBytes() - before)
+            }
+            println("[h2 read] $best B over ${ROUNDS * CHUNKS} DATA chunks fed and read ($chunks read in all)")
+            assertTrue(chunks >= (WARM_UP + ROUNDS) * CHUNKS)
+            assertEquals(0L, best, "a DATA chunk fed and read allocates: a wrapper, a box or a copy per chunk")
+            rig.exchange.reset(
+                com.ditchoom.http.h2
+                    .H2StreamCode(com.ditchoom.http.h2.H2Code.Cancel),
+            )
+        }
+
+    @Test
+    fun aWriteTheLaneTakesAtOnceCostsNothing() =
+        runBlocking {
+            val rig = rig(window = Int.MAX_VALUE.toLong())
+            val payload = BufferFactory.managed().allocate(CHUNK_BYTES.bytes)
+            for (i in 0 until CHUNK_BYTES) payload.writeByte(i.toByte())
+            val body = rig.exchange.body
+            repeat(WARM_UP) {
+                repeat(CHUNKS) {
+                    payload.position(0)
+                    payload.setLimit(CHUNK_BYTES)
+                    body.write(payload).fold({ }, { fail("write failed: $it") })
+                }
+                rig.peer.discard()
+            }
+            var best = Long.MAX_VALUE
+            repeat(AllocationWindows.WINDOWS) {
+                val before = AllocationWindows.allocatedBytes()
+                repeat(ROUNDS) {
+                    repeat(CHUNKS) {
+                        payload.position(0)
+                        payload.setLimit(CHUNK_BYTES)
+                        body.write(payload).fold({ }, { fail("write failed: $it") })
+                    }
+                    rig.peer.discard()
+                }
+                best = minOf(best, AllocationWindows.allocatedBytes() - before)
+            }
+            println("[h2 write] $best B over ${ROUNDS * CHUNKS} writes the lane took at once")
+            assertEquals(0L, best, "a write the lane took at once allocates: a continuation, a waiter or a wrapper")
+            rig.exchange.reset(
+                com.ditchoom.http.h2
+                    .H2StreamCode(com.ditchoom.http.h2.H2Code.Cancel),
+            )
+        }
+
+    @Test
+    fun aWriteThatWaitsForTheWindowCostsOnlyWhatASuspendedCallCosts() =
+        runBlocking {
+            // The stream's window is 0: every write waits, and the peer's WINDOW_UPDATE (fed again and again, built once) lets one through.
+            val rig = rig(window = 0L)
+            val payload = BufferFactory.managed().allocate(CHUNK_BYTES.bytes)
+            for (i in 0 until CHUNK_BYTES) payload.writeByte(i.toByte())
+            val grants = rig.peer.prebuilt(Http2Peer.WINDOW_UPDATE, stream = 1, bytes = CHUNK_BYTES, count = 1)
+            val body = rig.exchange.body
+            val total = WARM_UP + AllocationWindows.WINDOWS * ROUNDS
+            var measured = Long.MAX_VALUE
+            var writes = 0
+            val writer =
+                launch(Dispatchers.Unconfined) {
+                    repeat(total) {
+                        payload.position(0)
+                        payload.setLimit(CHUNK_BYTES)
+                        body.write(payload).fold({ writes++ }, { fail("write failed: $it") })
+                    }
+                }
+            // Each grant resumes the writer, inline on this thread, which writes the next chunk and waits again.
+            repeat(WARM_UP) {
+                grants.position(0)
+                rig.peer.feed(grants)
+                rig.peer.discard()
+            }
+            repeat(AllocationWindows.WINDOWS) {
+                val before = AllocationWindows.allocatedBytes()
+                repeat(ROUNDS) {
+                    grants.position(0)
+                    rig.peer.feed(grants)
+                    rig.peer.discard()
+                }
+                measured = minOf(measured, AllocationWindows.allocatedBytes() - before)
+            }
+            writer.join()
+            println("[h2 write waiting] ${measured.toDouble() / ROUNDS} B a write that waited for the window ($writes writes)")
+            assertTrue(
+                measured <= SUSPENDED_WRITE_MAX_BYTES * ROUNDS,
+                "a write that waits for the window allocates ${measured.toDouble() / ROUNDS} B, over the $SUSPENDED_WRITE_MAX_BYTES B a suspended call needs",
+            )
+            rig.exchange.reset(
+                com.ditchoom.http.h2
+                    .H2StreamCode(com.ditchoom.http.h2.H2Code.Cancel),
+            )
+        }
+
+    @Test
+    fun anExchangeOnAWarmConnectionAllocatesWhatItsHandlesAndHeadCost() =
+        runBlocking {
+            val connection = connection(window = 1L shl 20)
+            val get = request(Method.Get)
+            val total = WARM_UP + AllocationWindows.WINDOWS * ROUNDS
+            // Each stream's whole response, built before anything is measured.
+            val responses = Array(total) { connection.peer.response(stream = 2 * it + 1, bytes = CHUNK_BYTES) }
+            var next = 0
+            var seen = 0
+            repeat(WARM_UP) {
+                val call = connection.connection.send(get).fold({ it }, { fail("no stream: $it") })
+                connection.peer.feed(responses[next++])
+                call.response().fold({ r ->
+                    r.body.read(atLeast = 1) { skip() }.fold({ seen++ }, { fail("no bytes: $it") })
+                    r.close()
+                }, { fail("$it") })
+                connection.peer.discard()
+            }
+            var best = Long.MAX_VALUE
+            repeat(AllocationWindows.WINDOWS) {
+                val before = AllocationWindows.allocatedBytes()
+                repeat(ROUNDS) {
+                    val call = connection.connection.send(get).fold({ it }, { fail("no stream: $it") })
+                    connection.peer.feed(responses[next++])
+                    call.response().fold({ r ->
+                        r.body.read(atLeast = 1) { skip() }.fold({ seen++ }, { fail("no bytes: $it") })
+                        r.close()
+                    }, { fail("$it") })
+                    connection.peer.discard()
+                }
+                best = minOf(best, AllocationWindows.allocatedBytes() - before)
+            }
+            println("[h2 exchange] ${best.toDouble() / ROUNDS} B an exchange: send, head, one chunk, close ($seen exchanges)")
+            assertTrue(
+                best <= EXCHANGE_MAX_BYTES * ROUNDS,
+                "an exchange allocates ${best.toDouble() / ROUNDS} B, over the pinned $EXCHANGE_MAX_BYTES B",
+            )
+        }
+
+    private class Connected(
+        val peer: Http2Peer,
+        val connection: Http2Connection,
+    )
+
+    private suspend fun connection(window: Long): Connected {
+        val net = VirtualTransport(VirtualClock())
+        val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
+        val opened = kotlinx.coroutines.CompletableDeferred<Outcome<Http2Connection>>()
+        CoroutineScope(Dispatchers.Unconfined).launch {
+            opened.complete(owner.connectHttp2(net, example, Http2Options.Default.withDispatcher(Dispatchers.Unconfined)))
+        }
+        val peer = Http2Peer(net.open())
+        peer.hello(Http2Peer.SETTINGS_INITIAL_WINDOW_SIZE to window)
+        return Connected(peer, opened.await().fold({ it }, { fail("no connection: $it") }))
+    }
+
+    private companion object {
+        const val CHUNK_BYTES = 64
+        const val CHUNKS = 64
+        const val ROUNDS = 8
+        const val WARM_UP = 400
+
+        /**
+         * What a write that waits for the window allocates when the writer and the lane that resumes it share a thread (the writer's own
+         * call alone is 191 B on the tunnel pipe): the pipe's write continuation, its dispatched continuation, the wait's cancellable
+         * continuation with its node, and the resume.
+         */
+        const val SUSPENDED_WRITE_MAX_BYTES = 216L
+
+        /** What one exchange allocates once warm: the stream's handles, its lane object and pipe, the response and its head copy. */
+        const val EXCHANGE_MAX_BYTES = 8_192L
+    }
+}

@@ -7,6 +7,7 @@ import com.ditchoom.http.Authority
 import com.ditchoom.http.ProtocolName
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.h2.H2Code
+import com.ditchoom.http.h2.H2StreamCode
 import com.ditchoom.http.tunnel.testkit.ConnectSetting
 import com.ditchoom.http.tunnel.testkit.Http2TunnelRigs
 import com.ditchoom.io.readEach

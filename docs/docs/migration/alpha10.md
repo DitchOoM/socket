@@ -379,6 +379,39 @@ bindHttp3(Quiche, at = BindTo.Ephemeral, tls = tls, onRequest = {
 }) { awaitCancellation() }
 ```
 
+## HTTP/2 client connections (new)
+
+`:http` has an HTTP/2 client: `connectHttp2` over any sans-io `Transport` that negotiated `h2`, then `send`, `open` and `exchange`. It uses the
+types of HTTP/1.1 and HTTP/3 (`Method`, `RequestTarget`, `Status`, `Fields`, `Trailers`), a stream is a plain `SendStream` and `ReceiveStream`
+that read and write the link's memory without a copy, and `reset(code)` ends both directions of the stream. Nothing here changes an existing
+call except what the table lists.
+
+| Was | Now |
+|---|---|
+| `H2StreamCode` in `com.ditchoom.http.tunnel` (a `StreamCode`) | `com.ditchoom.http.h2.H2StreamCode`, in `:http2`; a class holding `code: H2Code`, not a `StreamCode` |
+| a request with a connection-specific field | `Outcome` failure `FieldNotAllowed(name)`; so is a `:`-named or connection-specific trailer in `closeWrite(trailers)` |
+| a body longer or shorter than its `Content-Length` | `LengthMismatch(declared, sent)` |
+| (new) no free stream under the peer's `MAX_CONCURRENT_STREAMS` | the call waits up to `Http2Options.slotWait`, then `Busy(HttpBusy.Streams)` |
+| a stream refused (`REFUSED_STREAM`) or above the peer's GOAWAY | `NotProcessed(code)`: nothing ran, any method may be sent again |
+| (new) `FieldList.release()` | frees a head or trailers the caller took from `Http2Response`; `response.close()` does it for you |
+
+```kotlin given="owner: ConnectionScope, transport: Transport, origin: Origin, request: RequestHead"
+import com.ditchoom.http.h2.client.connectHttp2
+import com.ditchoom.http.RequestHead
+import com.ditchoom.sansio.Transport
+
+// alpha10: the response is read in place; its trailers are known once the body ended
+val connection = owner.connectHttp2(transport, origin)
+connection.fold({ open ->
+    open.send(request).fold({ call ->
+        call.response().fold({ response ->
+            println(response.head.status.code)
+            response.close()
+        }, { println("no response: $it") })
+    }, { println("not sent: $it") })
+}, { println("no connection: $it") })
+```
+
 ## Behaviour changes
 
 - A UDP send from the Android main thread now answers what the socket answered (`Dropped.Full`, `TooBig`, `Closed`, or the typed `DatagramSendException`) instead of `Sent` for a datagram queued for later. It costs the platform's 24-byte `StrictMode` policy snapshot per send.

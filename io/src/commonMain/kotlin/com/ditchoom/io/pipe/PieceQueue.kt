@@ -9,8 +9,9 @@ import kotlin.concurrent.atomics.AtomicReference
 /**
  * The pieces the lane hands a tunnel's reader: one producer (the lane) and one consumer (the reader, one turn at a time), no lock.
  * An entry is the handle of a `ByteSegments` (a plain `Long`), so a piece costs no wrapper and no box; the queue grows in chunks of
- * [CHUNK] entries, and the chunk the consumer finishes goes back to the producer for the next growth, so a tunnel that carries piece
- * after piece allocates nothing once its first two chunks exist.
+ * [CHUNK] entries, and the chunks the consumer finishes go back to the producer for the next growth (up to [SPARES] wait), so a stream
+ * that carries piece after piece, with up to about `CHUNK * (SPARES + 1)` pieces waiting at once, allocates nothing once those chunks
+ * exist. Deeper than that a chunk is allocated for each [CHUNK] entries more.
  */
 @InternalIoApi
 class PieceQueue {
@@ -41,13 +42,12 @@ class PieceQueue {
     private val pushed = AtomicLong(0)
 
     /** The chunk the consumer finished with, for the producer's next one. */
-    private val spare = AtomicReference<Chunk>(NoChunk)
+    private val spares = Array(SPARES) { AtomicReference<Chunk>(NoChunk) }
 
     /** Appends [handle], which is not 0. Producer only. */
     fun push(handle: Long) {
         if (tailAt == CHUNK) {
-            val reused = spare.exchange(NoChunk)
-            val next = if (reused === NoChunk) Chunk(CHUNK) else reused
+            val next = takeSpare()
             tail.next.store(next)
             tail = next
             tailAt = 0
@@ -64,10 +64,24 @@ class PieceQueue {
             head = finished.next.load()
             headAt = 0
             finished.next.store(finished)
-            spare.store(finished)
+            giveSpare(finished)
         }
         popped.store(++poppedLocal)
         return head.handles[headAt++]
+    }
+
+    // The producer's: a spare the consumer gave back, or a new chunk.
+    private fun takeSpare(): Chunk {
+        for (cell in spares) {
+            val reused = cell.exchange(NoChunk)
+            if (reused !== NoChunk) return reused
+        }
+        return Chunk(CHUNK)
+    }
+
+    // The consumer's: the first empty cell keeps the chunk; with every cell full it is let go.
+    private fun giveSpare(chunk: Chunk) {
+        for (cell in spares) if (cell.compareAndSet(NoChunk, chunk)) return
     }
 
     /** Whether no entry waits, as of now: from any thread. */
@@ -76,5 +90,8 @@ class PieceQueue {
     companion object {
         const val NONE = 0L
         private const val CHUNK = 32
+
+        /** How many finished chunks wait for the producer's next growth. */
+        private const val SPARES = 4
     }
 }
