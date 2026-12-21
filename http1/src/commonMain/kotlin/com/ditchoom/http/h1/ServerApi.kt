@@ -1,14 +1,12 @@
 package com.ditchoom.http.h1
 
-import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.HeadLimits
 import com.ditchoom.http.HttpLimit
-import com.ditchoom.http.RequestContent
+import com.ditchoom.http.RequestEvents
 import com.ditchoom.http.Status
 import com.ditchoom.outcome.End
-import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.LimitOutOfRange
 import kotlin.jvm.JvmInline
 import kotlin.time.Duration
@@ -28,47 +26,6 @@ public fun interface Requests {
         request: ReceivedRequest,
         exchange: H1Exchange,
     ): RequestEvents
-}
-
-/**
- * One request's content and the exchange's end, in order: [piece] for each run of content, [contentEnded] once, then
- * [ended] once, last.
- */
-@ExperimentalHttpApi
-public interface RequestEvents {
-    /** Content of the request, kept without a copy. Release it once done; held pieces count against the link's bound. */
-    public fun piece(content: ByteSegments)
-
-    /**
-     * The request content is over: [End.PeerFinished] when read whole (at once for a request without content), with its
-     * [trailers] ([Fields.Empty] for none, or for any other end; valid only inside this call); [End.WeFinished] when
-     * this side stopped reading it (the connection closed after the response); a failure or the link's end otherwise.
-     */
-    public fun contentEnded(
-        end: End,
-        trailers: Fields,
-    )
-
-    /**
-     * The exchange is over: `End.WeFinished` once its response was written whole (a switch of protocols included) and
-     * its content ended; otherwise the connection's verdict when it ended first.
-     */
-    public fun ended(end: End)
-}
-
-/**
- * The response content, pulled when the connection can write it, framed by the head's Content-Length, chunked, or (to
- * an HTTP/1.0 client, with neither) by closing the connection. As [RequestContent], on the lane, in `onFlush`.
- */
-@ExperimentalHttpApi
-public fun interface ResponseContent {
-    /** Offer what is ready to [out]: pieces in order, then `finish` once. Offer nothing when nothing is ready. */
-    public fun writeTo(out: ContentOutlet)
-
-    public companion object {
-        /** No content: `content-length: 0` is added unless the head frames it or the response has none (HEAD, 204, 304). */
-        public val None: ResponseContent = ResponseContent { }
-    }
 }
 
 /** One request on an HTTP/1.1 server connection: its place in the connection's order, counted from zero. */
