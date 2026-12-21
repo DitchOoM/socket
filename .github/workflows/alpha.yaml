@@ -157,8 +157,18 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          sparse-checkout: .github/scripts/release-promote.sh
+          sparse-checkout: |
+            .github/scripts/release-promote.sh
+            docs/release-notes
           sparse-checkout-cone-mode: false
+
+      # The prerelease page is built from this file, so a dry run without it fails here, before staging.
+      - name: Release notes exist
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          set -euo pipefail
+          [ -f "docs/release-notes/${VERSION}.md" ] || { echo "::error::no release notes at docs/release-notes/${VERSION}.md"; exit 1; }
 
       - name: Download merged artifacts
         uses: actions/download-artifact@v8
@@ -283,15 +293,26 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: docs/release-notes
+          sparse-checkout-cone-mode: false
+
       - name: Create the prerelease and its tag
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ needs.plan.outputs.version }}
         run: |
           set -euo pipefail
+          notes="docs/release-notes/${VERSION}.md"
+          [ -f "$notes" ] || { echo "::error::no release notes at $notes"; exit 1; }
+          {
+            printf '**Maven Central:** [com.ditchoom:socket-bom:%s](https://central.sonatype.com/artifact/com.ditchoom/socket-bom/%s): import the BOM, then add the modules you use without versions.\n\n' "$VERSION" "$VERSION"
+            cat "$notes"
+          } > release-body.md
           gh release create "v${VERSION}" \
             --repo="$GITHUB_REPOSITORY" \
             --target="$GITHUB_SHA" \
             --prerelease \
             --title="v${VERSION}" \
-            --notes="**Maven Central:** [com.ditchoom:socket:${VERSION}](https://central.sonatype.com/artifact/com.ditchoom/socket/${VERSION})"
+            --notes-file=release-body.md
