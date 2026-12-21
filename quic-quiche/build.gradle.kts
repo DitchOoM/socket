@@ -10608,6 +10608,21 @@ val buildPoolTapJar =
     }
 
 afterEvaluate {
+    // The root build gives these tasks jvmTest's own classpath, but a Callable of files carries no task dependency: each one waits
+    // for what builds that classpath itself, so it also runs without jvmTest, or beside it, on a fresh checkout.
+    listOf(
+        "coreAllocationTest",
+        "jvmAllocationC1Test",
+        "timingSensitiveTest",
+        "jvmSimTest",
+        "handshakeSweepTest",
+        "releaseMeasureTest",
+        "jvmDiagTest",
+    ).forEach { sharesJvmTestClasspath ->
+        tasks.named(sharesJvmTestClasspath).configure {
+            dependsOn("prepareQuicheNativeLib", "stageQuicheNativeResources", buildPoolTapJar)
+        }
+    }
     tasks.named<Test>("jvmTest").configure {
         dependsOn("prepareQuicheNativeLib", "stageQuicheNativeResources", buildPoolTapJar)
         classpath = files(layout.buildDirectory.file("pool-tap/buffer-pool-tapped.jar")) + classpath
