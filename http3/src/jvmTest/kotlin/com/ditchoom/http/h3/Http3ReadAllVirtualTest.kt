@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.sansio.Fields
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.KiB
 import com.ditchoom.buffer.MiB
@@ -78,7 +79,7 @@ class Http3ReadAllVirtualTest {
                         val body = BufferFactory.deterministic().allocate(size.bytes)
                         repeat(size) { body.writeByte((it and 0x7F).toByte()) }
                         body.resetForRead()
-                        response.send(Status(200), body = body)
+                        response.send(Status(200), Fields.Empty, body)
                     }
                 }
             var done = false

@@ -2,6 +2,7 @@
 
 package com.ditchoom.http.h3
 
+import com.ditchoom.sansio.Fields
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ByteOrder
@@ -55,7 +56,7 @@ class Http3BodySendTests {
         recordedTest {
             val wire = WireRecorder()
             val response = response(wire, FixtureBuffers)
-            response.send(Status(200), body = bodyOf(BODY))
+            response.send(Status(200), Fields.Empty, bodyOf(BODY))
 
             assertEquals(listOf(16_384, 16_384, BODY - 32_768), wire.frames().drop(1).map { it.payload.size })
             assertEquals(true, wire.finished, "the FIN leaves with the last DATA frame")

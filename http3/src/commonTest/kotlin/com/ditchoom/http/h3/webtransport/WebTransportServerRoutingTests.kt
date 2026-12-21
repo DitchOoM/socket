@@ -87,7 +87,7 @@ class WebTransportServerRoutingTests {
             val rig =
                 serverRig(
                     onRequest = {
-                        path.complete(request.path)
+                        path.complete(request.path.text)
                         response.send(Status(200))
                     },
                 )

@@ -736,7 +736,7 @@ class Http3ServerConnectionTests {
         return runServer(
             listOf(clientRequest(listOf(0x21, 0x01, 0xAA) + frameBytes(requestHeadersFrame()))),
             onRequest = {
-                handledPath.complete(request.path)
+                handledPath.complete(request.path.text)
                 response.send(Status(200))
             },
         ) { scope ->
@@ -796,7 +796,7 @@ class Http3ServerConnectionTests {
                     Outcome.failed(End.PeerFinished),
                 ),
             )
-        return runServer(listOf(peerStream(0, connect)), onRequest = { handled.complete(request.path) }) { scope ->
+        return runServer(listOf(peerStream(0, connect)), onRequest = { handled.complete(request.path.text) }) { scope ->
             assertFalse(handled.isCompleted, "an Extended CONNECT reached the request handler")
             val frame = HandwrittenHttp3FrameCodec.decode(rawBuffer(connect.written), DecodeContext.Empty)
             val fields = QpackFieldSectionCodec.decode(assertIs<Http3Frame.Headers>(frame).encodedFieldSection, DecodeContext.Empty)

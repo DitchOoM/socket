@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.sansio.Fields
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.freeIfNeeded
@@ -262,7 +263,7 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                     val response =
                         request(Http3Request(method = Method.Get, authority = Authority("localhost"), path = RequestTarget("/after")))
                     try {
-                        assertEquals(404, response.status)
+                        assertEquals(404, response.status.code)
                     } finally {
                         response.close()
                     }
@@ -711,10 +712,10 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                                                 }
                                             },
                                         ) {
-                                            events.send("h3-request:${request.path}")
-                                            val body = textBuffer("h3:${request.path}")
+                                            events.send("h3-request:${request.path.text}")
+                                            val body = textBuffer("h3:${request.path.text}")
                                             try {
-                                                response.send(Status(200), body = body)
+                                                response.send(Status(200), Fields.Empty, body)
                                             } finally {
                                                 body.freeIfNeeded()
                                             }

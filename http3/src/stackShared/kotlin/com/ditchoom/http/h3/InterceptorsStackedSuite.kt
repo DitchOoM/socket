@@ -243,7 +243,7 @@ abstract class InterceptorsStackedSuite : Http3LoopbackHarness() {
                     val response =
                         request(Http3Request(method = Method.Get, authority = Authority("localhost"), path = RequestTarget("/stack")))
                     try {
-                        assertEquals(404, response.status)
+                        assertEquals(404, response.status.code)
                     } finally {
                         response.close()
                     }

@@ -114,15 +114,15 @@ class Http3DockerInteropTests {
                                     ),
                                 )
                             try {
-                                assertEquals(200, response.status, "request $i status")
+                                assertEquals(200, response.status.code, "request $i status")
                                 assertEquals(
                                     value,
-                                    response.headers.firstOrNull { it.name == "echo-x-evict-$i" }?.value,
+                                    response.headers.text("echo-x-evict-$i"),
                                     "request $i: server (lsqpack) must decode our evicting encoder's x-evict-$i",
                                 )
                                 assertEquals(
                                     recurring.value,
-                                    response.headers.firstOrNull { it.name == "echo-x-recurring" }?.value,
+                                    response.headers.text("echo-x-recurring"),
                                     "request $i: x-recurring must survive table churn",
                                 )
                                 response.body

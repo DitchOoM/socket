@@ -130,7 +130,7 @@ class JvmHttp3EarlyDataTest {
     fun replaySafetyOverridesTheMethodInBothDirections() =
         earlyDataTest(
             Http3ReplaySafety { request ->
-                request.path != "/logout" &&
+                request.path.text != "/logout" &&
                     (Http3ReplaySafety.SafeMethods.isReplaySafe(request) || request.headers.any { it.name == "idempotency-key" })
             },
         ) { port, ticket, channel, handled ->
@@ -185,7 +185,7 @@ class JvmHttp3EarlyDataTest {
                             listener.serve {
                                 val connection = this
                                 connection.serveHttp3(replaySafety = replaySafety) {
-                                    handled.send(Handled(request.method, request.path, beforeConfirmation = channel.dropping))
+                                    handled.send(Handled(request.method.token, request.path.text, beforeConfirmation = channel.dropping))
                                     response.send(Status(200))
                                 }
                             }
@@ -290,10 +290,10 @@ class JvmHttp3EarlyDataTest {
     private fun requestBytes(request: Request): ReadBuffer {
         val fields =
             listOf(
-                QpackHeaderField(":method", request.method),
+                QpackHeaderField(":method", request.method.token),
                 QpackHeaderField(":scheme", "https"),
                 QpackHeaderField(":authority", "localhost"),
-                QpackHeaderField(":path", request.path),
+                QpackHeaderField(":path", request.path.text),
             ) + request.headers
         val size = QpackFieldSectionCodec.wireSize(fields, EncodeContext.Empty).min
         check(size < 64.bytes) { "a one-byte frame length is all this writes" }

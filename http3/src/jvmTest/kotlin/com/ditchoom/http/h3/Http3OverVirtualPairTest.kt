@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.sansio.Fields
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.Utf8
@@ -78,12 +79,12 @@ class Http3OverVirtualPairTest {
         val serving =
             launch {
                 server.serveHttp3 {
-                    assertEquals("GET", request.method)
-                    assertEquals("/hello", request.path)
+                    assertEquals("GET", request.method.token)
+                    assertEquals("/hello", request.path.text)
                     val body = BufferFactory.deterministic().allocate(5.bytes)
                     body.writeText("hello", Utf8.Strict)
                     body.resetForRead()
-                    response.send(Status(200), body = body)
+                    response.send(Status(200), Fields.Empty, body)
                 }
             }
         var status = -1

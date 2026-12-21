@@ -389,7 +389,7 @@ class Http3ConnectionTests {
             )
             assertNull(connection.connectionError, "one stalled push stream must not become a connection error")
             val ok = connection.request(Http3Request(method = Method.Get, authority = Authority("h.test"), path = RequestTarget("/")))
-            assertEquals(200, ok.status, "the connection must still serve a request after abandoning the stalled push stream")
+            assertEquals(200, ok.status.code, "the connection must still serve a request after abandoning the stalled push stream")
             ok.close()
         }
 
@@ -1491,7 +1491,7 @@ class Http3ConnectionTests {
                         Http3Request(method = Method.Get, authority = Authority("example.com"), path = RequestTarget("/")),
                     )
 
-                assertEquals(200, response.status)
+                assertEquals(200, response.status.code)
                 assertEquals(listOf(QpackHeaderField("content-type", "text/plain")), response.headers)
                 val body =
                     response.body
@@ -1541,7 +1541,7 @@ class Http3ConnectionTests {
                         ),
                     )
 
-                assertEquals(204, response.status)
+                assertEquals(204, response.status.code)
                 assertEquals(emptyList<QpackHeaderField>(), response.headers)
                 response.close()
 
@@ -1602,7 +1602,7 @@ class Http3ConnectionTests {
                     connection.request(
                         Http3Request(method = Method.Get, authority = Authority("h.test"), path = RequestTarget("/")),
                     )
-                assertEquals(200, response.status)
+                assertEquals(200, response.status.code)
                 val body =
                     response.body
                         .retainAll(64.MiB)
@@ -1656,7 +1656,7 @@ class Http3ConnectionTests {
                         write(asciiBuffer("chunk-1"))
                         write(asciiBuffer("chunk-2"))
                     }
-                assertEquals(200, response.status)
+                assertEquals(200, response.status.code)
                 response.close()
 
                 // Request stream = HEADERS, then one DATA frame per write() call, in order.
@@ -1725,7 +1725,7 @@ class Http3ConnectionTests {
                     connection.request(
                         Http3Request(method = Method.Get, authority = Authority("h.test"), path = RequestTarget("/")),
                     )
-                assertEquals(200, response.status)
+                assertEquals(200, response.status.code)
                 val e =
                     assertFailsWith<Http3StreamException> {
                         response.body
@@ -1791,7 +1791,7 @@ class Http3ConnectionTests {
                     connection.request(
                         Http3Request(method = Method.Get, authority = Authority("h.test"), path = RequestTarget("/")),
                     )
-                assertEquals(200, response.status)
+                assertEquals(200, response.status.code)
                 response.cancel()
                 // The request's FIN already ended our sending direction, so the cancel reaches the peer as STOP_SENDING.
                 assertEquals(Http3ErrorCode.REQUEST_CANCELLED, recording.stopCode)

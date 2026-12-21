@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.sansio.Fields
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.Utf8
@@ -85,8 +86,8 @@ class Http3CutBodyVirtualTest {
             val serving =
                 launch {
                     server.serveHttp3 {
-                        if (request.path == "/ok") {
-                            response.send(Status(200), body = chunk("fine"))
+                        if (request.path.text == "/ok") {
+                            response.send(Status(200), Fields.Empty, chunk("fine"))
                             okServed = true
                             return@serveHttp3
                         }
@@ -180,8 +181,8 @@ class Http3CutBodyVirtualTest {
             val serving =
                 launch {
                     server.serveHttp3 {
-                        if (request.path == "/ok") {
-                            response.send(Status(200), body = chunk("fine"))
+                        if (request.path.text == "/ok") {
+                            response.send(Status(200), Fields.Empty, chunk("fine"))
                             return@serveHttp3
                         }
                         handlerStarted.complete(Unit)

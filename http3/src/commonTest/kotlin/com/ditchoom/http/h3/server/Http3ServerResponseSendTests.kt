@@ -2,6 +2,7 @@
 
 package com.ditchoom.http.h3.server
 
+import com.ditchoom.sansio.Fields
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -109,7 +110,7 @@ class Http3ServerResponseSendTests {
             repeat(5) { body.writeByte(7) }
             body.resetForRead()
 
-            response.send(Status(200), body = body)
+            response.send(Status(200), Fields.Empty, body)
             response.finish()
 
             assertEquals(2, stream.sends.size, "sending calls for a response with a body: ${stream.sends}")

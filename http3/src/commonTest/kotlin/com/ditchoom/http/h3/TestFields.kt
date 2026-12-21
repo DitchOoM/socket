@@ -2,6 +2,7 @@ package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Utf8
+import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.readText
 import com.ditchoom.http.FieldList
 import com.ditchoom.sansio.FieldName
@@ -20,3 +21,6 @@ fun Fields.pairs(): List<Pair<String, String>> =
         val view = value(i).slice()
         name(i).text to view.readText(view.remaining(), Utf8.Strict)
     }
+
+/** The text of the first field named [name], or null when there is none. */
+fun Fields.text(name: String): String? = pairs().firstOrNull { it.first == name }?.second

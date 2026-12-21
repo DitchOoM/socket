@@ -176,7 +176,7 @@ class Http3BlockedSectionTests {
             val body =
                 client(response, listOf(peerEncoder(silence = 1.seconds, afterSilence = insert)), liveFor = 5.seconds) { c ->
                     val r = c.request(get)
-                    assertEquals(200, r.status)
+                    assertEquals(200, r.status.code)
                     val b =
                         r.body
                             .retainAll(64.MiB)

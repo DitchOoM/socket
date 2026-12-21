@@ -8,6 +8,7 @@
 
 package com.ditchoom.http.h3
 
+import com.ditchoom.sansio.Fields
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.Utf8
@@ -125,11 +126,11 @@ class Http3OwnerVirtualTest {
             launch {
                 server.serveHttp3(config) {
                     drain.handled++
-                    if (request.path == "/slow") {
+                    if (request.path.text == "/slow") {
                         drain.handlerStarted.complete(Unit)
                         drain.release.await()
-                        response.send(Status(200), body = chunk("finished"))
-                    } else if (request.path == "/stuck") {
+                        response.send(Status(200), Fields.Empty, chunk("finished"))
+                    } else if (request.path.text == "/stuck") {
                         drain.stuckStarted.complete(Unit)
                         awaitCancellation()
                     } else {
