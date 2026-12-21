@@ -1,14 +1,12 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.testkit.net.connectTcp
-import com.ditchoom.testkit.net.FakeNetwork
-import kotlinx.coroutines.test.runTest
-import com.ditchoom.testkit.net.transport
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.testkit.net.FakeNetwork
+import com.ditchoom.testkit.net.connectTcp
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.assertFailsWithFailure
@@ -17,10 +15,10 @@ import com.ditchoom.transport.readBuffer
 import com.ditchoom.transport.readString
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -59,12 +57,13 @@ class ResourceCleanupTests {
 
             var socketRef: TcpConnection? = null
 
-            net.connectTcp(Dial(FAKE_SERVER, server.port()), TransportConfig.Default.leaked().withConnectTimeout(5.seconds)) {
-                val socket = this
-                socketRef = socket
-                assertTrue(socket.isOpen, "Socket should be open inside use block")
-                socket.readString(deadline = 1.seconds)
-            }.orReturn { error("no connection: $it") }
+            net
+                .connectTcp(Dial(FAKE_SERVER, server.port()), TransportConfig.Default.leaked().withConnectTimeout(5.seconds)) {
+                    val socket = this
+                    socketRef = socket
+                    assertTrue(socket.isOpen, "Socket should be open inside use block")
+                    socket.readString(deadline = 1.seconds)
+                }.orReturn { error("no connection: $it") }
 
             // After the block, socket should be closed
             assertFalse(socketRef?.isOpen ?: true, "Socket should be closed after use block")
@@ -96,11 +95,12 @@ class ResourceCleanupTests {
             var socketWasOpen = false
 
             try {
-                net.connectTcp(Dial(FAKE_SERVER, server.port()), TransportConfig.Default.leaked().withConnectTimeout(5.seconds)) {
-                    val socket = this
-                    socketWasOpen = socket.isOpen
-                    throw RuntimeException("Test exception")
-                }.orReturn { error("no connection: $it") }
+                net
+                    .connectTcp(Dial(FAKE_SERVER, server.port()), TransportConfig.Default.leaked().withConnectTimeout(5.seconds)) {
+                        val socket = this
+                        socketWasOpen = socket.isOpen
+                        throw RuntimeException("Test exception")
+                    }.orReturn { error("no connection: $it") }
                 fail("Should have thrown")
             } catch (e: RuntimeException) {
                 // Expected
@@ -248,10 +248,11 @@ class ResourceCleanupTests {
 
             // Connect once
             // Not a timing test: a 1 s read deadline failed once locally on a loaded host.
-            net.connectTcp(Dial(FAKE_SERVER, server.port()), TransportConfig.Default.leaked().withConnectTimeout(5.seconds)) {
-                val socket = this
-                socket.readString(deadline = 10.seconds)
-            }.orReturn { error("no connection: $it") }
+            net
+                .connectTcp(Dial(FAKE_SERVER, server.port()), TransportConfig.Default.leaked().withConnectTimeout(5.seconds)) {
+                    val socket = this
+                    socket.readString(deadline = 10.seconds)
+                }.orReturn { error("no connection: $it") }
 
             firstClientHandled.awaitOrFail("the server to finish with its one client, after which it cancels its own collect")
 

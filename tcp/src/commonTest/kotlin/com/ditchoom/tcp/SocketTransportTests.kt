@@ -2,10 +2,6 @@
 
 package com.ditchoom.tcp
 
-import com.ditchoom.testkit.net.connectTcp
-import com.ditchoom.testkit.net.FakeNetwork
-import kotlinx.coroutines.test.runTest
-import com.ditchoom.testkit.net.transport
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
 import com.ditchoom.buffer.BufferFactory
@@ -36,19 +32,19 @@ import com.ditchoom.sansio.Driven
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.LinkInfo
-import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Reconnect
 import com.ditchoom.sansio.ReconnectDecide
 import com.ditchoom.sansio.ReconnectDecision
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.testkit.view
+import com.ditchoom.testkit.net.FakeNetwork
+import com.ditchoom.testkit.net.transport
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.PlatformCode
 import com.ditchoom.transport.PlatformDetail
-import com.ditchoom.transport.RedialHints
 import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TransportConfig
@@ -62,7 +58,6 @@ import com.ditchoom.transport.linkEnd
 import com.ditchoom.transport.readCopyOrNull
 import com.ditchoom.transport.sansio.Frames
 import com.ditchoom.transport.sansio.MachineBug
-import com.ditchoom.transport.sansio.Send
 import com.ditchoom.transport.sansio.body
 import com.ditchoom.transport.sansio.finish
 import com.ditchoom.transport.sansio.isPattern
@@ -71,10 +66,10 @@ import com.ditchoom.transport.sansio.send
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -87,7 +82,6 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-import kotlin.time.TimeSource
 
 /**
  * Sessions run over real loopback sockets through the pump: [TcpConnection.transport] (and the same pump with small

@@ -1,9 +1,5 @@
 package com.ditchoom.tcp
 
-import kotlinx.coroutines.test.runTest
-import com.ditchoom.testkit.net.transport
-import com.ditchoom.testkit.net.FakeNetwork
-import com.ditchoom.testkit.net.connectTcp
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
@@ -13,6 +9,7 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.io.testkit.wroteBytes
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.testkit.scaled
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
@@ -21,10 +18,10 @@ import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readBuffer
 import com.ditchoom.transport.readString
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.test.runTest
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertContentEquals

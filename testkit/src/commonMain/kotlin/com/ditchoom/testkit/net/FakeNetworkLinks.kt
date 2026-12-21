@@ -21,8 +21,6 @@ import com.ditchoom.tcp.MemoryLink
 import com.ditchoom.tcp.PlatformTcpListener
 import com.ditchoom.tcp.RecordableClient
 import com.ditchoom.tcp.TcpClientConnection
-import com.ditchoom.tcp.TcpConfig
-import com.ditchoom.tcp.forAccepted
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TcpException
 import com.ditchoom.tcp.TcpFailure

@@ -2,10 +2,7 @@
 
 package com.ditchoom.tcp
 
-import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
-import com.ditchoom.address.IpAddress
-import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Clocks

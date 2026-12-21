@@ -1,13 +1,6 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.testkit.net.transport
-import kotlinx.coroutines.test.runTest
-import com.ditchoom.testkit.net.connectTcp
-import com.ditchoom.testkit.net.FakeNetwork
-import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
-import com.ditchoom.address.IpAddress
-import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
@@ -23,7 +16,8 @@ import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.harness.HarnessConfig
-import com.ditchoom.testkit.scaled
+import com.ditchoom.testkit.net.FakeNetwork
+import com.ditchoom.testkit.net.connectTcp
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
@@ -36,22 +30,19 @@ import com.ditchoom.transport.readString
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
-import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 
 class SimpleSocketTests {
@@ -106,13 +97,14 @@ class SimpleSocketTests {
                     }
                 }
             repeat(clientCount) { index ->
-                net.connectTcp(Dial(FAKE_SERVER, server.port())) {
-                    val clientToServer = this
-                    clientToServer.write { writeText(index.toString()) }.orThrow()
-                    val read = clientToServer.readString()
-                    assertEquals("ack $index", read)
-                    clientToServer.close()
-                }.orReturn { error("no connection: $it") }
+                net
+                    .connectTcp(Dial(FAKE_SERVER, server.port())) {
+                        val clientToServer = this
+                        clientToServer.write { writeText(index.toString()) }.orThrow()
+                        val read = clientToServer.readString()
+                        assertEquals("ack $index", read)
+                        clientToServer.close()
+                    }.orReturn { error("no connection: $it") }
             }
             processedClients.lockWithTimeout()
             server.close()
@@ -297,8 +289,7 @@ expect fun supportsIPv6(): Boolean
  * (#518); until then it connected over IPv4 twice over — once in the name and never in the body —
  * so a listener that was quietly IPv4-only satisfied it.
  */
-class IPv6SocketTests {
-}
+class IPv6SocketTests
 
 class ServerCancellationTests {
     @Test
