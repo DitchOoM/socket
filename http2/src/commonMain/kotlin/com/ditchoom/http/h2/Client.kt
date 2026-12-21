@@ -238,7 +238,7 @@ public class H2Client(
             H2ConnectProtocol.Enabled -> Unit
         }
         checkRequest(connect.fields)
-        return open(NoRequest.head, connect, content, events, -1L).fold(
+        return open(NoRequest.head, connect, content, events, BodyBound.None).fold(
             { stream -> H2TunnelOpen.Opened(stream) },
             { H2TunnelOpen.Busy },
             { H2TunnelOpen.Closed },
