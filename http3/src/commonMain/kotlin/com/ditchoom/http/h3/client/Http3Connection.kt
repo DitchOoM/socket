@@ -847,9 +847,10 @@ class Http3Connection private constructor(
         val raw =
             section.pseudoValue(":status", { it }, { throw Http3StreamException(Http3Violation.StatusPseudoHeaderMissing) })
         // Three digits (§4.3.2): 100..599.
-        val code = PseudoRules.statusCode(raw)
-        if (code < 0) throw Http3StreamException(Http3Violation.StatusNotNumeric(raw))
-        return code
+        return PseudoRules.statusCode(raw).fold(
+            parsed = { it.code },
+            malformed = { throw Http3StreamException(Http3Violation.StatusNotNumeric(raw)) },
+        )
     }
 
     /**

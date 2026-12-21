@@ -235,14 +235,16 @@ class PseudoRulesTests {
     /** RFC 9113 §8.3.2 / RFC 9114 §4.3.2: `:status` is three digits. This is the 100..599 range; HTTP/2 further excludes 101 (§8.6). */
     @Test
     fun aStatusIsThreeDigitsFrom100To599() {
-        assertEquals(200, PseudoRules.statusCode("200"))
-        assertEquals(599, PseudoRules.statusCode(octets("599"), 0, 3))
-        assertEquals(101, PseudoRules.statusCode("101"))
+        assertEquals(200, code(PseudoRules.statusCode("200")))
+        assertEquals(599, code(PseudoRules.statusCode(octets("599"), 0, 3)))
+        assertEquals(101, code(PseudoRules.statusCode("101")))
         for (bad in listOf("99", "600", "20", "2000", "+20", "20x", "", "0200", "-10")) {
-            assertEquals(-1, PseudoRules.statusCode(bad), bad)
-            assertEquals(-1, PseudoRules.statusCode(octets(bad), 0, bad.length), bad)
+            assertEquals(-1, code(PseudoRules.statusCode(bad)), bad)
+            assertEquals(-1, code(PseudoRules.statusCode(octets(bad), 0, bad.length)), bad)
         }
     }
+
+    private fun code(parse: StatusParse): Int = parse.fold(parsed = { it.code }, malformed = { -1 })
 }
 
 /** RFC 9110 §8.6, RFC 9113 §8.1.1, RFC 9114 §4.1.2: the content must equal the declared length. */

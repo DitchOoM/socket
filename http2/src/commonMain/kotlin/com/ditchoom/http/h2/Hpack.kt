@@ -624,8 +624,10 @@ internal class HpackDecoder(
         vs: Int,
         ve: Int,
     ): Int {
-        val code = PseudoRules.statusCode(arena, vs, ve)
-        return if (code != -1 && code != 101) code else INVALID_STATUS
+        return PseudoRules.statusCode(arena, vs, ve).fold(
+            parsed = { if (it.code != 101) it.code else INVALID_STATUS },
+            malformed = { INVALID_STATUS },
+        )
     }
 
     companion object {

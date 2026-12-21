@@ -178,28 +178,28 @@ public object PseudoRules {
         to: Int,
     ): Boolean = octetsAre(buffer, from, to, "http") || octetsAre(buffer, from, to, "https")
 
-    /** The `:status` code of [text]: exactly three digits, 100 to 599 (RFC 9113 §8.3.2, RFC 9114 §4.3.2), or -1. */
-    public fun statusCode(text: CharSequence): Int = statusOf(text.length) { text[it].code }
+    /** The `:status` of [text]: exactly three digits, 100 to 599 (RFC 9113 §8.3.2, RFC 9114 §4.3.2), else [StatusParse.malformed]. */
+    public fun statusCode(text: CharSequence): StatusParse = statusOf(text.length) { text[it].code }
 
-    /** The `:status` code of the octets of [buffer] at `[from, to)`, or -1; as [statusCode]. */
+    /** The `:status` of the octets of [buffer] at `[from, to)`; as [statusCode]. */
     public fun statusCode(
         buffer: ReadBuffer,
         from: Int,
         to: Int,
-    ): Int = statusOf(to - from) { buffer[from + it].toInt() and 0xFF }
+    ): StatusParse = statusOf(to - from) { buffer[from + it].toInt() and 0xFF }
 
     private inline fun statusOf(
         length: Int,
         octet: (Int) -> Int,
-    ): Int {
-        if (length != 3) return -1
+    ): StatusParse {
+        if (length != 3) return StatusParse.malformed
         var code = 0
         for (i in 0 until 3) {
             val d = octet(i) - '0'.code
-            if (d !in 0..9) return -1
+            if (d !in 0..9) return StatusParse.malformed
             code = code * 10 + d
         }
-        return if (code in 100..599) code else -1
+        return if (code in 100..599) StatusParse.of(code) else StatusParse.malformed
     }
 
     private fun octetsAre(
@@ -225,4 +225,36 @@ public object PseudoRules {
     private val KNOWN = Pseudo.entries.filter { it != Pseudo.Unknown }.toTypedArray()
     private val REQUEST_MANDATORY = arrayOf(Pseudo.Method, Pseudo.Scheme, Pseudo.Path)
     private val CONNECT_MANDATORY = arrayOf(Pseudo.Method, Pseudo.Authority)
+}
+
+/**
+ * The outcome of reading a `:status`: a [Status], or malformed. One `Int` and no object, so the hot decode paths stay
+ * allocation-free; the code is reachable only through [fold], which makes the caller answer for the malformed case.
+ */
+@InternalHttpApi
+@JvmInline
+public value class StatusParse private constructor(
+    private val raw: Int,
+) {
+    /** [parsed] with the status when it read as one, else [malformed]. */
+    public inline fun <R> fold(
+        parsed: (Status) -> R,
+        malformed: () -> R,
+    ): R = if (isParsed) parsed(Status(code())) else malformed()
+
+    @PublishedApi
+    internal val isParsed: Boolean get() = raw != MALFORMED
+
+    @PublishedApi
+    internal fun code(): Int = raw
+
+    public companion object {
+        private const val MALFORMED = 0
+
+        /** Not three digits in 100..599. */
+        public val malformed: StatusParse = StatusParse(MALFORMED)
+
+        /** A status read from the wire; [code] is in 100..599. */
+        internal fun of(code: Int): StatusParse = StatusParse(code)
+    }
 }
