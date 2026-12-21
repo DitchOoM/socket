@@ -7,6 +7,7 @@ import com.ditchoom.buffer.CloseableBuffer
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -66,11 +67,11 @@ class FixtureBuffersRaceTests {
                 }
             }
         val fixtures = TrackedBufferFactory(spy)
-        fixtures.allocate(ByteCount(8))
+        fixtures.allocate(8.bytes)
         val releasing = thread { fixtures.releaseAll() }
         assertTrue(insideFree.await(10, TimeUnit.SECONDS))
         // releaseAll is parked at its first free; a worker of the code under test allocates now.
-        fixtures.allocate(ByteCount(8))
+        fixtures.allocate(8.bytes)
         resume.countDown()
         releasing.join(10_000)
         fixtures.releaseAll()
@@ -89,8 +90,8 @@ class FixtureBuffersRaceTests {
                 }
             }
         val fixtures = TrackedBufferFactory(spy)
-        fixtures.allocate(ByteCount(8))
-        val second = fixtures.allocate(ByteCount(8)) as CloseableBuffer
+        fixtures.allocate(8.bytes)
+        val second = fixtures.allocate(8.bytes)
         val releasing = thread { fixtures.releaseAll() }
         assertTrue(insideFree.await(10, TimeUnit.SECONDS))
         second.freeNativeMemory()
