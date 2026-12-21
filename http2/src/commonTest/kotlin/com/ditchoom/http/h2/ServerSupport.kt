@@ -106,6 +106,15 @@ internal fun describe(end: End): String =
         else -> end::class.simpleName ?: "End"
     }
 
+/** What the rig's handlers do when their exchange ends. */
+internal enum class Handlers {
+    /** Tell the server the handler returned ([H2Server.handlerReturned]). */
+    Return,
+
+    /** Never return: the places they hold stay taken. */
+    Run,
+}
+
 /** A server on a scripted link, past the client's preface. */
 internal class ServerRig(
     settings: H2ServerSettings = H2ServerSettings.Default,
@@ -114,6 +123,8 @@ internal class ServerRig(
     bound: Int = 1 shl 20,
     watch: HttpWatch = HttpWatch.Off,
     var respond: Respond = Respond.Never,
+    /** Whether the handlers return when their exchange ends, as the call layer's do. */
+    val handlers: Handlers = Handlers.Return,
 ) {
     /** What the handler saw, in order: `request 1 GET /`, `contentEnded 1 PeerFinished bytes=4`, `ended 1 WeFinished`. */
     val log = ArrayList<String>()
@@ -177,6 +188,7 @@ internal class ServerRig(
 
         override fun ended(end: End) {
             log.add("ended ${stream.id} ${describe(end)}")
+            if (handlers == Handlers.Return) server.handlerReturned(stream)
         }
     }
 

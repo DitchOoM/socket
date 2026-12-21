@@ -182,6 +182,10 @@ class ClosedStreamTest {
         assertFalse(rig.h.isEnded)
         assertEquals(8, rig.frames().count { it.type == RST_STREAM && it.stream == 1 && it.int(0) == H2Code.StreamClosed.wire })
         rig.feed(eight + data(1, "x"))
-        assertEquals(H2Code.StreamClosed.wire, rig.goAwayCode(rig.frames()))
+        assertEquals(
+            H2Code.EnhanceYourCalm.wire,
+            rig.goAwayCode(rig.frames()),
+            "a peer flooding a closed stream is told to calm down (CVE-2019-9514)",
+        )
     }
 }

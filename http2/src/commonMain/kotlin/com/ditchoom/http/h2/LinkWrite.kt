@@ -3,7 +3,6 @@
 package com.ditchoom.http.h2
 
 import com.ditchoom.http.InternalHttpApi
-import com.ditchoom.http.h2.H2Link.Companion.PONGS
 import com.ditchoom.http.h2.H2Wire.ACK
 import com.ditchoom.http.h2.H2Wire.DEFAULT_TABLE
 import com.ditchoom.http.h2.H2Wire.FRAME_HEADER
@@ -96,7 +95,7 @@ internal fun H2Link.writeControl(
         if (w.remaining() < FRAME_HEADER + 8) return false
         frameHeader(w, 8, PING, ACK, 0)
         w.writeLong(pongs[pongFirst])
-        pongFirst = (pongFirst + 1) % PONGS
+        pongFirst = (pongFirst + 1) % pongs.size
         pongCount--
     }
     if (ping == PingState.Owed && !writeProbe(out, now)) return false
@@ -116,6 +115,7 @@ internal fun H2Link.writeControl(
         frameHeader(w, 4, RST_STREAM, 0, owedClosed[--owedClosedCount])
         w.writeInt(H2Code.StreamClosed.wire.toInt())
     }
+    if (pongCount == 0 && acksOwed == 0) holdTold = Owed.No
     return streams.writeControl(out)
 }
 

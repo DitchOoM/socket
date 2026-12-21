@@ -39,7 +39,19 @@ internal class ServerSlot : SendSide() {
     var flow = Flow()
     var expected = BodyBound.None
     var received = 0L
+
+    // Whether the handler the call layer started for this stream has returned ([H2Server.handlerReturned]).
+    var handler = Handler.Running
+
+    // The stream is over but its handler is not (with [ResetAccounting.UntilHandlerReturns]): the place stays taken and answers no frame.
+    var retired = Owed.No
+
+    // When the response began to wait for a window of a useful size, on the connection's clock; [NOT_STALLED] when it does not.
+    var heldAt = NOT_STALLED
 }
+
+/** Whether the call layer's handler of one stream has returned. */
+internal enum class Handler { Running, Returned }
 
 internal val NoServerSlot = ServerSlot()
 
@@ -56,4 +68,9 @@ internal object NoRequestEvents : RequestEvents {
 
 internal object NoResponse {
     val head: ResponseHead = ResponseHead(Status.Ok, HttpVersion.Http2, Fields.Empty)
+}
+
+/** The answer to a request whose head was over the list size (RFC 9113 §10.5.1): no field, no content. */
+internal object TooLarge {
+    val head: ResponseHead = ResponseHead(Status.RequestHeaderFieldsTooLarge, HttpVersion.Http2, Fields.Empty)
 }

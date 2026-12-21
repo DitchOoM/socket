@@ -284,6 +284,41 @@ public sealed class H2Violation(
         public object TableSize : Hpack(H2Code.CompressionError, "RFC 7541 section 4.2", "TableSize")
     }
 
+    /**
+     * A peer used up a bound this side keeps against load that costs it more than the peer (RFC 9113 §10.5): the connection ends with
+     * GOAWAY(ENHANCE_YOUR_CALM), or the stream does, as each leaf says. The bounds are [H2AbuseLimits].
+     */
+    public sealed class Abuse(
+        leaf: String,
+    ) : H2Violation(H2Code.EnhanceYourCalm, SpecRef("RFC 9113 section 10.5"), "Http2/Abuse/$leaf") {
+        /** More RST_STREAMs of streams with a handler than [H2AbuseLimits.resets] allows: rapid reset (CVE-2023-44487). */
+        public object RapidReset : Abuse("RapidReset")
+
+        /** More resets sent for the peer's malformed requests and frames than [H2AbuseLimits.resets] allows: "MadeYouReset" (CVE-2025-8671). */
+        public object MadeYouReset : Abuse("MadeYouReset")
+
+        /** More CONTINUATION frames in one header block than [H2AbuseLimits.continuations] allows (CVE-2024-27316). */
+        public object ContinuationFlood : Abuse("ContinuationFlood")
+
+        /** A header block spread over HEADERS and CONTINUATION grew past the bytes this side keeps for one. */
+        public object ContinuationBytes : Abuse("ContinuationBytes")
+
+        /** A header block was not ended within [H2AbuseLimits.headWait]. */
+        public object HeadTimeout : Abuse("HeadTimeout")
+
+        /** More empty frames than [H2AbuseLimits.emptyFrames] allows (CVE-2019-9518). */
+        public object EmptyFrames : Abuse("EmptyFrames")
+
+        /** More PRIORITY frames than [H2AbuseLimits.priorityFrames] allows (CVE-2019-9513). */
+        public object PriorityFlood : Abuse("PriorityFlood")
+
+        /** A response with content to send waited [H2AbuseLimits.windowStallWait] for a window of at least [H2AbuseLimits.minDataFrame] (CVE-2019-9511). */
+        public object WindowStall : Abuse("WindowStall")
+
+        /** A peer's frames earned more RST_STREAMs than this side keeps unwritten (CVE-2019-9514). */
+        public object ResetsOwed : Abuse("ResetsOwed")
+    }
+
     /** A message that is not well formed (a response, or a request a server read): its stream is reset, the connection runs on. */
     public sealed class Message(
         code: H2Code,
