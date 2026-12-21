@@ -356,6 +356,8 @@ final class com.ditchoom.http.h2.client/Http2Response : kotlin/AutoCloseable { /
 final class com.ditchoom.http.h2.server/Http2ServerOptions { // com.ditchoom.http.h2.server/Http2ServerOptions|null[0]
     final val dispatcher // com.ditchoom.http.h2.server/Http2ServerOptions.dispatcher|{}dispatcher[0]
         final fun <get-dispatcher>(): kotlinx.coroutines/CoroutineDispatcher // com.ditchoom.http.h2.server/Http2ServerOptions.dispatcher.<get-dispatcher>|<get-dispatcher>(){}[0]
+    final val idleWait // com.ditchoom.http.h2.server/Http2ServerOptions.idleWait|{}idleWait[0]
+        final fun <get-idleWait>(): com.ditchoom.io/Deadline // com.ditchoom.http.h2.server/Http2ServerOptions.idleWait.<get-idleWait>|<get-idleWait>(){}[0]
     final val readPolicy // com.ditchoom.http.h2.server/Http2ServerOptions.readPolicy|{}readPolicy[0]
         final fun <get-readPolicy>(): com.ditchoom.io/Deadline // com.ditchoom.http.h2.server/Http2ServerOptions.readPolicy.<get-readPolicy>|<get-readPolicy>(){}[0]
     final val settings // com.ditchoom.http.h2.server/Http2ServerOptions.settings|{}settings[0]
@@ -367,6 +369,7 @@ final class com.ditchoom.http.h2.server/Http2ServerOptions { // com.ditchoom.htt
 
     final fun toString(): kotlin/String // com.ditchoom.http.h2.server/Http2ServerOptions.toString|toString(){}[0]
     final fun withDispatcher(kotlinx.coroutines/CoroutineDispatcher): com.ditchoom.http.h2.server/Http2ServerOptions // com.ditchoom.http.h2.server/Http2ServerOptions.withDispatcher|withDispatcher(kotlinx.coroutines.CoroutineDispatcher){}[0]
+    final fun withIdleWait(com.ditchoom.io/Deadline): com.ditchoom.http.h2.server/Http2ServerOptions // com.ditchoom.http.h2.server/Http2ServerOptions.withIdleWait|withIdleWait(com.ditchoom.io.Deadline){}[0]
     final fun withReadPolicy(com.ditchoom.io/Deadline): com.ditchoom.http.h2.server/Http2ServerOptions // com.ditchoom.http.h2.server/Http2ServerOptions.withReadPolicy|withReadPolicy(com.ditchoom.io.Deadline){}[0]
     final fun withSettings(com.ditchoom.http.h2/H2ServerSettings): com.ditchoom.http.h2.server/Http2ServerOptions // com.ditchoom.http.h2.server/Http2ServerOptions.withSettings|withSettings(com.ditchoom.http.h2.H2ServerSettings){}[0]
     final fun withWorkers(kotlinx.coroutines/CoroutineDispatcher): com.ditchoom.http.h2.server/Http2ServerOptions // com.ditchoom.http.h2.server/Http2ServerOptions.withWorkers|withWorkers(kotlinx.coroutines.CoroutineDispatcher){}[0]

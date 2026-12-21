@@ -395,12 +395,14 @@ public abstract interface class com/ditchoom/http/h2/server/Http2ServerExchange 
 public final class com/ditchoom/http/h2/server/Http2ServerOptions {
 	public static final field Companion Lcom/ditchoom/http/h2/server/Http2ServerOptions$Companion;
 	public final fun getDispatcher ()Lkotlinx/coroutines/CoroutineDispatcher;
+	public final fun getIdleWait ()Lcom/ditchoom/io/Deadline;
 	public final fun getReadPolicy ()Lcom/ditchoom/io/Deadline;
 	public final fun getSettings ()Lcom/ditchoom/http/h2/H2ServerSettings;
 	public final fun getWorkers ()Lkotlinx/coroutines/CoroutineDispatcher;
 	public final fun getWritePolicy ()Lcom/ditchoom/io/Deadline;
 	public fun toString ()Ljava/lang/String;
 	public final fun withDispatcher (Lkotlinx/coroutines/CoroutineDispatcher;)Lcom/ditchoom/http/h2/server/Http2ServerOptions;
+	public final fun withIdleWait (Lcom/ditchoom/io/Deadline;)Lcom/ditchoom/http/h2/server/Http2ServerOptions;
 	public final fun withReadPolicy (Lcom/ditchoom/io/Deadline;)Lcom/ditchoom/http/h2/server/Http2ServerOptions;
 	public final fun withSettings (Lcom/ditchoom/http/h2/H2ServerSettings;)Lcom/ditchoom/http/h2/server/Http2ServerOptions;
 	public final fun withWorkers (Lkotlinx/coroutines/CoroutineDispatcher;)Lcom/ditchoom/http/h2/server/Http2ServerOptions;
