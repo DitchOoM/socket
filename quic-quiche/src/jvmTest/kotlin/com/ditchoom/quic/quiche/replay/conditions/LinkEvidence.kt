@@ -222,9 +222,9 @@ internal object LinkEvidence {
             val last = out.lastOrNull()
             out +=
                 when {
-                    last is LinkWindow.Outage && window is LinkWindow.Outage -> LinkWindow.Outage(out.removeLast().from, window.until)
+                    last is LinkWindow.Outage && window is LinkWindow.Outage -> LinkWindow.Outage(out.removeAt(out.lastIndex).from, window.until)
                     last is LinkWindow.Flowing && window is LinkWindow.Flowing && last.sameAs(window) ->
-                        window.copy(from = (out.removeLast() as LinkWindow.Flowing).from)
+                        window.copy(from = (out.removeAt(out.lastIndex) as LinkWindow.Flowing).from)
                     else -> window
                 }
         }
