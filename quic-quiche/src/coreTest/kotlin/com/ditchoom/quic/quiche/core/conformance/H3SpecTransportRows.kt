@@ -1,3 +1,4 @@
+// Third-party notice: THIRD_PARTY_NOTICES/h3spec.md
 package com.ditchoom.quic.quiche.core.conformance
 
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN

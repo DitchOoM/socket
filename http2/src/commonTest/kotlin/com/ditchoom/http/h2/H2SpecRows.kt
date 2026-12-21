@@ -1,3 +1,4 @@
+// Third-party notice: THIRD_PARTY_NOTICES/h2spec.md
 package com.ditchoom.http.h2
 
 import com.ditchoom.http.Method

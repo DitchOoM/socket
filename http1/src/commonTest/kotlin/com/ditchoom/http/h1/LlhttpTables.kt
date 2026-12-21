@@ -1,3 +1,4 @@
+// Third-party notice: THIRD_PARTY_NOTICES/llhttp.md
 package com.ditchoom.http.h1
 
 import com.ditchoom.http.h1.testkit.wire
