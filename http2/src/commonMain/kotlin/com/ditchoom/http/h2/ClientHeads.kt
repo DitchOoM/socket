@@ -107,46 +107,46 @@ internal fun fieldsBound(fields: Fields): Int {
 
 /** What a request's fields must not carry (RFC 9113 §8.2.2), and its Content-Length: -1 when it has none. */
 internal fun checkRequest(fields: Fields): Long {
-        var length = -1L
-        for (i in 0 until fields.size) {
-            when {
-                fields.nameIs(i, FieldNames.Connection) ||
-                    fields.nameIs(i, FieldNames.KeepAlive) ||
-                    fields.nameIs(i, FieldNames.ProxyConnection) ||
-                    fields.nameIs(i, FieldNames.TransferEncoding) ||
-                    fields.nameIs(i, FieldNames.Upgrade) -> throw ConnectionSpecificField(fields.name(i))
-                fields.nameIs(i, FieldNames.Te) ->
-                    if (!fields.valueBytes(i) { b, from, to -> isTrailers(b, from, to) }) throw ConnectionSpecificField(fields.name(i))
-                fields.nameIs(i, FieldNames.ContentLength) -> {
-                    val one = fields.valueBytes(i) { b, from, to -> ContentLength.read(b, from, to).fold({ it }, { -1L }) }
-                    if (one < 0 || (length >= 0 && one != length)) throw ContentLengthMismatch(length, one)
-                    length = one
-                }
+    var length = -1L
+    for (i in 0 until fields.size) {
+        when {
+            fields.nameIs(i, FieldNames.Connection) ||
+                fields.nameIs(i, FieldNames.KeepAlive) ||
+                fields.nameIs(i, FieldNames.ProxyConnection) ||
+                fields.nameIs(i, FieldNames.TransferEncoding) ||
+                fields.nameIs(i, FieldNames.Upgrade) -> throw ConnectionSpecificField(fields.name(i))
+            fields.nameIs(i, FieldNames.Te) ->
+                if (!fields.valueBytes(i) { b, from, to -> isTrailers(b, from, to) }) throw ConnectionSpecificField(fields.name(i))
+            fields.nameIs(i, FieldNames.ContentLength) -> {
+                val one = fields.valueBytes(i) { b, from, to -> ContentLength.read(b, from, to).fold({ it }, { -1L }) }
+                if (one < 0 || (length >= 0 && one != length)) throw ContentLengthMismatch(length, one)
+                length = one
             }
         }
-        return length
     }
+    return length
+}
 
 internal fun checkTrailers(fields: Fields) {
-        for (i in 0 until fields.size) {
-            if (fields.nameIs(i, FieldNames.Connection) ||
-                fields.nameIs(i, FieldNames.TransferEncoding) ||
-                fields.nameIs(i, FieldNames.Upgrade) ||
-                fields.nameIs(i, FieldNames.KeepAlive) ||
-                fields.nameIs(i, FieldNames.ProxyConnection)
-            ) {
-                throw ConnectionSpecificField(fields.name(i))
-            }
+    for (i in 0 until fields.size) {
+        if (fields.nameIs(i, FieldNames.Connection) ||
+            fields.nameIs(i, FieldNames.TransferEncoding) ||
+            fields.nameIs(i, FieldNames.Upgrade) ||
+            fields.nameIs(i, FieldNames.KeepAlive) ||
+            fields.nameIs(i, FieldNames.ProxyConnection)
+        ) {
+            throw ConnectionSpecificField(fields.name(i))
         }
     }
+}
 
 private fun isTrailers(
-            b: ReadBuffer,
-            from: Int,
-            to: Int,
-        ): Boolean {
-            val t = "trailers"
-            if (to - from != t.length) return false
-            for (i in t.indices) if ((b[from + i].toInt() or 0x20) != t[i].code) return false
-            return true
-        }
+    b: ReadBuffer,
+    from: Int,
+    to: Int,
+): Boolean {
+    val t = "trailers"
+    if (to - from != t.length) return false
+    for (i in t.indices) if ((b[from + i].toInt() or 0x20) != t[i].code) return false
+    return true
+}

@@ -2,37 +2,19 @@
 
 package com.ditchoom.http.h2
 
-import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.http.HttpLimit
-import com.ditchoom.http.HttpWatch
 import com.ditchoom.http.InternalHttpApi
-import com.ditchoom.http.tell
-import com.ditchoom.http.wants
-import com.ditchoom.outcome.End
-import com.ditchoom.outcome.Failure
-import com.ditchoom.outcome.LossKind
-import com.ditchoom.outcome.PeerReason
-import com.ditchoom.sansio.CloseAsker
-import com.ditchoom.sansio.CloseWaits
-import com.ditchoom.sansio.Inlet
-import com.ditchoom.sansio.Level
-import com.ditchoom.sansio.Mark
-import com.ditchoom.sansio.Nanos
-import com.ditchoom.sansio.Next
-import com.ditchoom.sansio.Outlet
-import com.ditchoom.sansio.Want
-import com.ditchoom.sansio.after
-import com.ditchoom.sansio.asEnd
-import com.ditchoom.sansio.peerReasonOf
+import com.ditchoom.http.h2.H2Link.Companion.DATA_STOPPED
+import com.ditchoom.http.h2.H2Link.Companion.PONGS
+import com.ditchoom.http.h2.H2Link.Companion.STEP_FAILED
+import com.ditchoom.http.h2.H2Link.Companion.STEP_MORE
+import com.ditchoom.http.h2.H2Link.Companion.STEP_ON
+import com.ditchoom.http.h2.H2Link.Companion.reasonOf
 import com.ditchoom.http.h2.H2Wire.ACK
 import com.ditchoom.http.h2.H2Wire.CONTINUATION
 import com.ditchoom.http.h2.H2Wire.DATA
-import com.ditchoom.http.h2.H2Wire.DEFAULT_TABLE
 import com.ditchoom.http.h2.H2Wire.END_HEADERS
-import com.ditchoom.http.h2.H2Wire.ENCODER_TABLE
 import com.ditchoom.http.h2.H2Wire.FRAME_HEADER
 import com.ditchoom.http.h2.H2Wire.GOAWAY
 import com.ditchoom.http.h2.H2Wire.HEADERS
@@ -41,7 +23,6 @@ import com.ditchoom.http.h2.H2Wire.PADDED
 import com.ditchoom.http.h2.H2Wire.PING
 import com.ditchoom.http.h2.H2Wire.PREFACE
 import com.ditchoom.http.h2.H2Wire.PRIORITY_FLAG
-import com.ditchoom.http.h2.H2Wire.RST_STREAM
 import com.ditchoom.http.h2.H2Wire.SETTINGS
 import com.ditchoom.http.h2.H2Wire.SETTINGS_ENABLE_CONNECT_PROTOCOL
 import com.ditchoom.http.h2.H2Wire.SETTINGS_ENABLE_PUSH
@@ -49,10 +30,15 @@ import com.ditchoom.http.h2.H2Wire.SETTINGS_HEADER_TABLE_SIZE
 import com.ditchoom.http.h2.H2Wire.SETTINGS_INITIAL_WINDOW_SIZE
 import com.ditchoom.http.h2.H2Wire.SETTINGS_MAX_CONCURRENT_STREAMS
 import com.ditchoom.http.h2.H2Wire.SETTINGS_MAX_FRAME_SIZE
-import com.ditchoom.http.h2.H2Wire.SETTINGS_MAX_HEADER_LIST_SIZE
 import com.ditchoom.http.h2.H2Wire.WINDOW_UPDATE
-import com.ditchoom.http.h2.H2Wire.frameHeader
-import com.ditchoom.http.h2.H2Wire.setting
+import com.ditchoom.http.tell
+import com.ditchoom.http.wants
+import com.ditchoom.outcome.End
+import com.ditchoom.sansio.Inlet
+import com.ditchoom.sansio.Level
+import com.ditchoom.sansio.Mark
+import com.ditchoom.sansio.Nanos
+import com.ditchoom.sansio.Want
 import kotlin.time.Duration.Companion.nanoseconds
 
 /** What the link reads: frames, whole or in pieces, and what each means for the connection (RFC 9113 §4, §6). */

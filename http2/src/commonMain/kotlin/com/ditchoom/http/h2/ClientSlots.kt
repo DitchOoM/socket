@@ -4,8 +4,8 @@ package com.ditchoom.http.h2
 
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.pool.ByteSegments
-import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.HttpVersion
+import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.Method
 import com.ditchoom.http.ReceivedHead
 import com.ditchoom.http.RequestContent
