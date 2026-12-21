@@ -3,6 +3,7 @@ package com.ditchoom.http.h2
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.http.BodySent
 import com.ditchoom.http.Method
 import com.ditchoom.http.MessageContent
 import com.ditchoom.http.RequestUnfinished
@@ -271,7 +272,7 @@ class LifecycleTest {
         val owed = rig.client.unfinished()
         val only = assertIs<RequestUnfinished.SentNoAck>(owed.single(), "$owed")
         assertEquals(1L, only.id)
-        assertEquals(2L, only.bodySent.inWholeBytes, "what the window let out")
+        assertEquals(2L, assertIs<BodySent.Counted>(only.bodySent).bytes.inWholeBytes, "what the window let out")
     }
 
     @Test

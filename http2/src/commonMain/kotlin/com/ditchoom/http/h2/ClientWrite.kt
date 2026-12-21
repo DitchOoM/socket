@@ -162,7 +162,7 @@ internal fun H2Client.offerPiece(piece: ByteSegments): Put {
     if (slot === NoSlot) throw NoExchangeOutlet()
     if (slot.hasPending == Owed.Yes || slot.send != Send.Content) return Put.Full
     val n = piece.size.inWholeBytes.toInt()
-    if (slot.declared.fitAfter(slot.offered + n) == BodyFit.Exceeds) throw ContentLengthMismatch(slot.declared.count, slot.offered + n)
+    if (slot.declared.fitAfter(slot.offered + n) == BodyFit.Exceeds) throw slot.declared.mismatch(slot.offered + n)
     if (n == 0) {
         piece.close()
         return Put.Taken
@@ -187,7 +187,7 @@ internal fun H2Client.offerFinish(trailers: Fields): Put {
     val slot = writing
     if (slot === NoSlot) throw NoExchangeOutlet()
     if (slot.hasPending == Owed.Yes || slot.send != Send.Content) return Put.Full
-    if (slot.declared.fitAtEnd(slot.offered) != BodyFit.Fits) throw ContentLengthMismatch(slot.declared.count, slot.offered)
+    if (slot.declared.fitAtEnd(slot.offered) != BodyFit.Fits) throw slot.declared.mismatch(slot.offered)
     if (trailers.size == 0) {
         val w = out.buffer()
         if (w.remaining() < FRAME_HEADER) return Put.Full

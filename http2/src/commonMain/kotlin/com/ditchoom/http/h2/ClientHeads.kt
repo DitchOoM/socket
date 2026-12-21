@@ -113,7 +113,7 @@ internal fun checkRequest(fields: Fields): BodyBound {
         if (FieldRules.checkConnectionSpecific(fields, i) !== FieldVerdict.Accepted) throw ConnectionSpecificField(fields.name(i))
         if (fields.nameIs(i, FieldNames.ContentLength)) {
             val next = fields.valueBytes(i) { b, from, to -> bound.declare(b, from, to) }
-            if (next.isInvalid) throw ContentLengthMismatch(bound.count, -1L)
+            if (next.isInvalid) throw ContentLengthMismatch.Unreadable()
             bound = next
         }
     }

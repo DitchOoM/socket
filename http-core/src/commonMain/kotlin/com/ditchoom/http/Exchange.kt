@@ -54,8 +54,10 @@ public interface ResponseEvents<in H : ReceivedHead> {
 }
 
 /**
- * The request content, pulled when the connection can write it. Implemented by the call layer, whose operations record
- * the sealed pieces a caller encoded; the machine asks for them only on its lane, in its own `onFlush`.
+ * The content of one message, a request's or a response's, pulled when the connection can write it, framed as its version does
+ * (HTTP/1.1: by the head's Content-Length, chunked, or for an HTTP/1.0 client with neither by closing the connection; HTTP/2:
+ * DATA frames, then END_STREAM). Implemented by the call layer for a request, whose operations record the sealed pieces a caller
+ * encoded, and by the server's handler for a response; the machine asks for the pieces only on its lane, in its own `onFlush`.
  */
 @ExperimentalHttpApi
 public fun interface MessageContent {
@@ -63,7 +65,7 @@ public fun interface MessageContent {
     public fun writeTo(out: ContentOutlet)
 
     public companion object {
-        /** No content: the request's own fields say so (no Transfer-Encoding, no Content-Length above zero). */
+        /** No content: the head's own fields say so (no Transfer-Encoding, no Content-Length above zero), or the response has none (HEAD, 204, 304). */
         public val None: MessageContent = MessageContent { }
     }
 }
@@ -87,11 +89,44 @@ public interface ContentOutlet {
     public fun finish(trailers: Fields): Put
 }
 
-/** The content offered passes, or falls short of, the request's Content-Length: [declared] bytes, [offered] offered. */
+/**
+ * The content offered does not fit what the request's Content-Length said: [Passed] or [Short] of the [Counted] declaration, or the
+ * declaration itself is [Unreadable]. Each carries only what is known.
+ */
 @ExperimentalHttpApi
-public class ContentLengthMismatch(
-    public val declared: Long,
-    public val offered: Long,
-) : IllegalStateException() {
-    override fun toString(): String = "ContentLengthMismatch(declared=$declared, offered=$offered)"
+public sealed class ContentLengthMismatch : IllegalStateException() {
+    /** A declaration that counts bytes: [declared] of them, and [offered] were offered. */
+    public sealed class Counted(
+        public val declared: Long,
+        public val offered: Long,
+    ) : ContentLengthMismatch()
+
+    /** More content than the Content-Length declared: [offered] passes [declared]. */
+    public class Passed(
+        declared: Long,
+        offered: Long,
+    ) : Counted(declared, offered) {
+        override fun toString(): String = "ContentLengthMismatch.Passed(declared=$declared, offered=$offered)"
+    }
+
+    /** Less content than the Content-Length declared: [offered] falls short of [declared]. */
+    public class Short(
+        declared: Long,
+        offered: Long,
+    ) : Counted(declared, offered) {
+        override fun toString(): String = "ContentLengthMismatch.Short(declared=$declared, offered=$offered)"
+    }
+
+    /** The Content-Length is not a count, or its values disagree: there is no declared length to compare with. */
+    public class Unreadable : ContentLengthMismatch() {
+        override fun toString(): String = "ContentLengthMismatch.Unreadable"
+    }
+
+    public companion object {
+        /** [Passed] when [offered] is above [declared], else [Short]. */
+        public fun of(
+            declared: Long,
+            offered: Long,
+        ): Counted = if (offered > declared) Passed(declared, offered) else Short(declared, offered)
+    }
 }

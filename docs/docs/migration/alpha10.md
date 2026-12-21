@@ -525,11 +525,22 @@ An HTTP/2 tunnel is now a stream of an `Http2Connection` (`:http`): the same con
 
 ## Server lane interfaces moved to http-core
 
-`RequestEvents` and `MessageContent` are not HTTP/1.1 things (a request's content and end going to a handler; a response's content pulled by the connection), so they now live in `com.ditchoom.http` beside `ResponseEvents` and `MessageContent`, and an HTTP/2 server shares them with the HTTP/1.1 one. Nothing about them changed but the package. `Requests`, `H1Exchange` and `Answered` stay in `http1`, because they name an HTTP/1.1 exchange.
+`RequestEvents` and `ResponseContent` are not HTTP/1.1 things (a request's content and end going to a handler; a response's content pulled by the connection), so they now live in `com.ditchoom.http` beside `ResponseEvents` and `RequestContent`, and an HTTP/2 server shares them with the HTTP/1.1 one. Nothing about them changed but the package. `Requests`, `H1Exchange` and `Answered` stay in `http1`, because they name an HTTP/1.1 exchange.
 
 | Was | Now |
 |---|---|
 | `com.ditchoom.http.h1.RequestEvents` | `com.ditchoom.http.RequestEvents` |
-| `com.ditchoom.http.h1.MessageContent` (and `MessageContent.None`) | `com.ditchoom.http.MessageContent` |
+| `com.ditchoom.http.h1.ResponseContent` (and `ResponseContent.None`) | `com.ditchoom.http.ResponseContent` |
 
 Change the two imports; no other code changes.
+
+## One content type, one watch, one unfinished report for every HTTP version
+
+| Was | Now |
+|---|---|
+| `com.ditchoom.http.RequestContent` and `com.ditchoom.http.ResponseContent` (and each `.None`) | `com.ditchoom.http.MessageContent` (and `MessageContent.None`): one interface, the pulled content of a request or of a response |
+| `com.ditchoom.http.h3.Http3Unfinished`, `Http3RequestUnfinished` (`NotSent`, `SentNoAck`), `Http3RequestDelivery` | `com.ditchoom.http.HttpUnfinished` with its `requests` as `RequestUnfinished.NotSent(id)` and `RequestUnfinished.SentNoAck(id, bodySent)`, the types HTTP/1.1 and HTTP/2 already report. An HTTP/3 request's `bodySent` is `BodySent.Uncounted`, because that connection does not count the bytes of a body it hands to QUIC |
+| `RequestUnfinished.SentNoAck(id, bodySent: ByteCount)` | `RequestUnfinished.SentNoAck(id, bodySent: BodySent)`: `BodySent.Counted(bytes)` where the connection counts the body (HTTP/2), `BodySent.Uncounted` where it does not (HTTP/3) |
+| `ContentLengthMismatch(declared: Long, offered: Long)` | `ContentLengthMismatch.Passed(declared, offered)` (more content than declared) and `ContentLengthMismatch.Short(declared, offered)` (less); a mismatch caught at the send of a head, before any content, is `ContentLengthMismatch.Declared(declared)` |
+
+`H3Watch` was internal; it is now the shared `HttpWatch`, and the HTTP/3 link names (`h3#N`) do not change.

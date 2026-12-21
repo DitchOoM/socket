@@ -794,7 +794,7 @@ public class H1Server(
         if (hasPending != NO || writePhase != W_CONTENT) return Put.Full
         val n = piece.size.inWholeBytes.toInt()
         if (outFraming != OUT_CHUNKED) {
-            if (outFraming == OUT_LENGTH && offered + n > declared) throw ContentLengthMismatch(declared, offered + n)
+            if (outFraming == OUT_LENGTH && offered + n > declared) throw ContentLengthMismatch.Passed(declared, offered + n)
             if (n == 0) return Put.Taken.also { piece.close() }
             if (out.link(piece, Mark.None) == Put.Full) return Put.Full
             offered += n
@@ -818,7 +818,7 @@ public class H1Server(
         if (hasPending != NO || writePhase != W_CONTENT) return Put.Full
         if (outFraming != OUT_CHUNKED) {
             if (trailers.size > 0) throw TrailersNeedChunked()
-            if (outFraming == OUT_LENGTH && offered != declared) throw ContentLengthMismatch(declared, offered)
+            if (outFraming == OUT_LENGTH && offered != declared) throw ContentLengthMismatch.of(declared, offered)
             writePhase = W_DONE
             return Put.Taken
         }

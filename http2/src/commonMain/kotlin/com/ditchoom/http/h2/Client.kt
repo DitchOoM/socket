@@ -8,6 +8,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOf
 import com.ditchoom.http.BodyBound
+import com.ditchoom.http.BodySent
 import com.ditchoom.http.ContentLengthMismatch
 import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.ExperimentalHttpApi
@@ -204,7 +205,7 @@ public class H2Client(
     ): H2Open {
         if (request.method == Method.Connect) throw ConnectNotSupported()
         val declared = checkRequest(request.fields)
-        if (content === MessageContent.None && declared.count > 0) throw ContentLengthMismatch(declared.count, 0)
+        if (content === MessageContent.None && declared.declaresContent) throw declared.mismatch(0)
         return open(request, NoExtended, content, events, declared)
     }
 
@@ -352,7 +353,7 @@ public class H2Client(
                 if (slot.send == Send.Head) {
                     RequestUnfinished.NotSent(slot.id.toLong())
                 } else {
-                    RequestUnfinished.SentNoAck(slot.id.toLong(), contentOut(slot).bytes)
+                    RequestUnfinished.SentNoAck(slot.id.toLong(), BodySent.Counted(contentOut(slot).bytes))
                 },
             )
         }

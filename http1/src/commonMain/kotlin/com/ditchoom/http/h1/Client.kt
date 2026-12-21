@@ -573,7 +573,7 @@ public class H1Client(
         if (hasPending != 0 || requestPhase != R_CONTENT) return Put.Full
         val n = piece.size.inWholeBytes.toInt()
         if (outFraming == OUT_LENGTH) {
-            if (offered + n > declared) throw ContentLengthMismatch(declared, offered + n)
+            if (offered + n > declared) throw ContentLengthMismatch.Passed(declared, offered + n)
             if (n == 0) return Put.Taken.also { piece.close() }
             if (out.link(piece, Mark.None) == Put.Full) return Put.Full
             offered += n
@@ -598,7 +598,7 @@ public class H1Client(
         if (hasPending != 0 || requestPhase != R_CONTENT) return Put.Full
         if (outFraming == OUT_LENGTH) {
             if (trailers.size > 0) throw TrailersNeedChunked()
-            if (offered != declared) throw ContentLengthMismatch(declared, offered)
+            if (offered != declared) throw ContentLengthMismatch.of(declared, offered)
             requestPhase = R_DONE
             return Put.Taken
         }

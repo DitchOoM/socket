@@ -11,6 +11,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
@@ -254,18 +255,26 @@ class BodyBoundTests {
         value: String,
     ) = bound.declare(octets(value), 0, value.length)
 
+    private fun exactCount(bound: BodyBound): Long? = bound.fold(none = { null }, exactly = { it }, invalid = { null })
+
     @Test
     fun noDeclarationHoldsNothing() {
         assertTrue(!BodyBound.None.isExact && !BodyBound.None.isInvalid)
         assertEquals(BodyFit.Fits, BodyBound.None.fitAfter(1L shl 40))
         assertEquals(BodyFit.Fits, BodyBound.None.fitAtEnd(7))
-        assertEquals(-1, BodyBound.None.count)
+        assertNull(exactCount(BodyBound.None))
+        assertIs<ContentLengthMismatch.Unreadable>(BodyBound.Invalid.mismatch(3))
     }
 
     @Test
     fun anExactBoundFitsUpToItsCountAndIsShortBelowIt() {
         val bound = declare(BodyBound.None, "10")
-        assertEquals(10, bound.count)
+        assertEquals(10L, exactCount(bound))
+        assertTrue(bound.declaresContent && !BodyBound.None.declaresContent && !declare(BodyBound.None, "0").declaresContent)
+        val over = assertIs<ContentLengthMismatch.Passed>(bound.mismatch(11))
+        assertEquals(10L to 11L, over.declared to over.offered)
+        val short = assertIs<ContentLengthMismatch.Short>(bound.mismatch(9))
+        assertEquals(10L to 9L, short.declared to short.offered)
         assertEquals(BodyFit.Fits, bound.fitAfter(10))
         assertEquals(BodyFit.Exceeds, bound.fitAfter(11))
         assertEquals(BodyFit.Fits, bound.fitAtEnd(10))
@@ -278,8 +287,8 @@ class BodyBoundTests {
     /** RFC 9110 §8.6: several values must agree; a list of equal counts is that count. */
     @Test
     fun valuesThatAgreeAreOneBoundAndValuesThatDisagreeAreInvalid() {
-        assertEquals(42, declare(declare(BodyBound.None, "42"), "42").count)
-        assertEquals(42, declare(BodyBound.None, "42, 42").count)
+        assertEquals(42L, exactCount(declare(declare(BodyBound.None, "42"), "42")))
+        assertEquals(42L, exactCount(declare(BodyBound.None, "42, 42")))
         assertTrue(declare(declare(BodyBound.None, "42"), "43").isInvalid)
         assertTrue(declare(BodyBound.None, "42, 43").isInvalid)
         // Invalid stays invalid whatever follows.
@@ -290,6 +299,6 @@ class BodyBoundTests {
     fun aValueThatIsNotACountIsInvalid() {
         for (bad in listOf("", "-1", "+1", "1x", "1 2", "99999999999999999999")) assertTrue(declare(BodyBound.None, bad).isInvalid, bad)
         assertTrue(BodyBound.exactly(-5).isInvalid)
-        assertEquals(5, BodyBound.exactly(5).count)
+        assertEquals(5L, exactCount(BodyBound.exactly(5)))
     }
 }

@@ -16,7 +16,7 @@ import com.ditchoom.sansio.tell
 /**
  * Whether one HTTP connection tells facts, and as which link: [Off] (what a connection nobody observes has: one type check at each
  * trace point, nothing built) or [On], the observer routes of the transport's config with the name the connection's facts share
- * (`h1#4`, `h2#2`). HTTP/1.1 and HTTP/2 connections both use it, each with its own layer.
+ * (`h1#4`, `h2#2`, `h3#1`). HTTP/1.1, HTTP/2 and HTTP/3 connections all use it, each with its own layer.
  */
 @ExperimentalHttpApi
 public sealed class HttpWatch {
@@ -28,7 +28,8 @@ public sealed class HttpWatch {
     /** Facts go to [watch], about the link [at]. */
     public class On internal constructor(
         @PublishedApi internal val watch: Watch.On,
-        @PublishedApi internal val at: Where.Link,
+        /** The link the facts are about. */
+        public val at: Where.Link,
     ) : HttpWatch() {
         override fun toString(): String = "HttpWatch.On($at)"
     }
@@ -58,6 +59,16 @@ public inline fun HttpWatch.tell(
     crossinline make: Disclosure.(Where.Link) -> Fact,
 ) {
     if (this is HttpWatch.On) watch.tell(layer, level) { make(at) }
+}
+
+/**
+ * Tells what [make] builds, about this connection, to every route that admits it by the fact's own layer and level, for a notable fact;
+ * with [HttpWatch.Off] nothing is built. A Debug fact uses the form that names its layer and level.
+ */
+@ExperimentalHttpApi
+@InternalHttpApi
+public inline fun HttpWatch.tell(crossinline make: Disclosure.(Where.Link) -> Fact) {
+    if (this is HttpWatch.On) watch.tell { make(at) }
 }
 
 /** Whether a route takes a fact of [layer] at [level]: for a trace point that must keep state only when somebody watches. */
