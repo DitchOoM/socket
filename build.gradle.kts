@@ -1534,6 +1534,15 @@ project(":quic-quiche") {
         listOf(
             "com.ditchoom.quic.quiche.replay.conditions.HandshakeLossSweepTests",
         )
+    // Pre-release measurements: tests that MEASURE (memory per connection and the like) and print the numbers. They are not a
+    // correctness check of a change, so jvmTest excludes them and neither `check` nor a PR lane runs them: releaseMeasureTest does,
+    // in the release workflows (alpha.yaml, merged.yaml) before anything is published. A class joins this list to leave jvmTest;
+    // the task fails if it ran no test or missed a listed class.
+    val releaseMeasureTests =
+        listOf(
+            // The server's heap, factory memory and resident growth per idle connection (about 22 s). Printed, not gated.
+            "com.ditchoom.quic.quiche.core.edge.IdleConnectionMemoryTests",
+        )
     // Tests that need a real qlog (a file quiche wrote, its budget, its rotation, the qlog directory door) need the diagnostic
     // library, `libquiche_diag` of :quic-quiche-diag: the shipped library is built without qlog, and its
     // `quiche_conn_set_qlog_path` answers false for every path. They run in a JVM of their own whose classpath puts that
@@ -1659,6 +1668,49 @@ project(":quic-quiche") {
             }
         }
     }
+    tasks.register<Test>("releaseMeasureTest") {
+        description = "Runs the pre-release measurements (memory per idle connection and the like), in the release workflows only"
+        group = "verification"
+        dependsOn("compileTestKotlinJvm", "prepareQuicheNativeLib", "stageQuicheNativeResources")
+        maxParallelForks = 1
+        testLogging {
+            events("passed", "skipped", "failed")
+            exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+            showStandardStreams = true
+        }
+        // A filter that stops matching (a renamed class) must fail here, not leave a green task that ran nothing; and a measurement
+        // class that jvmTest excludes must run here, so each class of `releaseMeasureTests` has to be seen.
+        val ran = AtomicLong()
+        val classesRun = ConcurrentHashMap.newKeySet<String>()
+        addTestListener(
+            object : TestListener {
+                override fun beforeSuite(suite: TestDescriptor) = Unit
+
+                override fun beforeTest(testDescriptor: TestDescriptor) = Unit
+
+                override fun afterTest(
+                    testDescriptor: TestDescriptor,
+                    result: TestResult,
+                ) {
+                    testDescriptor.className?.let({ classesRun.add(it) })
+                }
+
+                override fun afterSuite(
+                    suite: TestDescriptor,
+                    result: TestResult,
+                ) {
+                    if (suite.parent == null) ran.set(result.testCount)
+                }
+            },
+        )
+        doLast {
+            check(ran.get() > 0) { "releaseMeasureTest ran no test: its filter matches no class" }
+            val missing = releaseMeasureTests.filter { it !in classesRun }
+            check(missing.isEmpty()) {
+                "releaseMeasureTest did not run $missing: a measurement class is in no task (jvmTest excludes it)"
+            }
+        }
+    }
     tasks.register<Test>("timingSensitiveTest") {
         description = "Runs the wall-clock timing gates alone, after every other Test task"
         group = "verification"
@@ -1748,6 +1800,7 @@ project(":quic-quiche") {
                 "timingSensitiveTest",
                 "jvmSimTest",
                 "handshakeSweepTest",
+                "releaseMeasureTest",
                 "jvmDiagTest",
                 "pendingTest",
             )
@@ -1853,6 +1906,16 @@ project(":quic-quiche") {
                 sweepTests.forEach(::excludeTestsMatching)
             }
         }
+        // jvmTest's own conditions and the published library, for the pre-release measurements alone.
+        tasks.named<Test>("releaseMeasureTest") {
+            testClassesDirs = jvmTestTask.testClassesDirs
+            classpath = files(Callable { jvmTestTask.classpath })
+            javaLauncher.set(jvmTestTask.javaLauncher)
+            jvmArgumentProviders.add(CommandLineArgumentProvider { jvmTestTask.jvmArgs.orEmpty() })
+            systemProperties(jvmTestTask.systemProperties)
+            doFirst { environment(jvmTestTask.environment) }
+            filter { releaseMeasureTests.forEach(::includeTestsMatching) }
+        }
         // jvmSimTest's own conditions and image: the same JVM as the seeded tests, for the sweeps alone.
         tasks.named<Test>("handshakeSweepTest") {
             onlyIf("simulation natives exist for macOS and Linux hosts only") { simHost }
@@ -1885,6 +1948,7 @@ project(":quic-quiche") {
                 timingSensitive.forEach(::excludeTestsMatching)
                 seededTests.forEach(::excludeTestsMatching)
                 qlogTests.forEach(::excludeTestsMatching)
+                releaseMeasureTests.forEach(::excludeTestsMatching)
                 isFailOnNoMatchingTests = false
             }
             finalizedBy("coreAllocationTest", "timingSensitiveTest", "jvmSimTest", "jvmDiagTest")
@@ -2229,7 +2293,7 @@ val jfrEvidence = providers.gradleProperty("jfrEvidence").isPresent
 // `-PoomEvidence` (implied by -PjfrEvidence) alone: a lane that must stay untraced still keeps the heap of a JVM that ran
 // out of it, and the JVM exits at once, where it would collect garbage until the lane's time is up.
 val oomEvidence = jfrEvidence || providers.gradleProperty("oomEvidence").isPresent
-val jfrEvidenceExcluded = setOf("lincheckTest", "timingSensitiveTest", "jvmSimTest", "handshakeSweepTest")
+val jfrEvidenceExcluded = setOf("lincheckTest", "timingSensitiveTest", "jvmSimTest", "handshakeSweepTest", "releaseMeasureTest")
 if (oomEvidence) {
     allprojects {
         tasks.withType<Test>().configureEach {
