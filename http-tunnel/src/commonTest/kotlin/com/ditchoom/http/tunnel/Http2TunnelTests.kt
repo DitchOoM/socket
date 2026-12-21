@@ -15,6 +15,7 @@ import com.ditchoom.http.tunnel.testkit.Http2Peer
 import com.ditchoom.http.tunnel.testkit.ScriptedLink
 import com.ditchoom.http.tunnel.testkit.ScriptedTransport
 import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.Shutdown
 import kotlin.test.fail
 import com.ditchoom.http.tunnel.testkit.Http2TunnelRigs
 import com.ditchoom.io.readEach
@@ -136,6 +137,6 @@ class Http2TunnelTests {
             val text = StringBuilder()
             assertIs<End.PeerFinished>(server.readEach { text.append(readString()) })
             assertEquals("still here", text.toString())
-            owner.shutdown().let { }
+            owner.shutdown(Shutdown.Immediate).let { }
         }
 }
