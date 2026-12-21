@@ -17,7 +17,7 @@ import kotlin.time.Duration
  * and for what. A closed set; the code that went on the wire is told beside it.
  */
 sealed interface ResetWhy {
-    /** The caller gave up on the request, push or session. */
+    /** The caller gave up on the request or session. */
     data object Cancelled : ResetWhy
 
     /** The application reset or stopped a WebTransport stream, with a code of its own. */
@@ -50,7 +50,7 @@ sealed interface ResetWhy {
     /** The peer ended or reset the stream inside its own header. */
     data object HeaderIncomplete : ResetWhy
 
-    /** The handler of a request or a push threw. */
+    /** The handler of a request threw. */
     data object HandlerFailed : ResetWhy
 
     /** A WebTransport CONNECT came while the connection carries as many sessions as its limit. */

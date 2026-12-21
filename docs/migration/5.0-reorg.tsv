@@ -708,7 +708,7 @@ type	com.ditchoom.socket.benchmark.app.MainActivity	com.ditchoom.benchmark.app.M
 type	com.ditchoom.socket.benchmark.baselineprofile.BaselineProfileGenerator	com.ditchoom.benchmark.baselineprofile.BaselineProfileGenerator
 type	com.ditchoom.socket.benchmark.baselineprofile.FirstRequestBenchmark	com.ditchoom.benchmark.baselineprofile.FirstRequestBenchmark
 type	com.ditchoom.socket.http3.Http3Connection	com.ditchoom.http.h3.client.Http3Connection
-type	com.ditchoom.socket.http3.Http3PromisedRequest	com.ditchoom.http.h3.server.Http3PromisedRequest
+type	com.ditchoom.socket.http3.Http3PromisedRequest	(deleted in alpha10: Server push removed)
 type	com.ditchoom.socket.http3.Http3ReplaySafety	com.ditchoom.http.h3.Http3ReplaySafety
 type	com.ditchoom.socket.http3.Http3Request	com.ditchoom.http.h3.client.Http3Request
 type	com.ditchoom.socket.http3.Http3RequestFilter	com.ditchoom.http.h3.Http3RequestFilter
@@ -717,7 +717,7 @@ type	com.ditchoom.socket.http3.Http3Response	com.ditchoom.http.h3.client.Http3Re
 type	com.ditchoom.socket.http3.Http3Server	com.ditchoom.http.h3.server.Http3Server
 type	com.ditchoom.socket.http3.Http3ServerConnection	com.ditchoom.http.h3.server.Http3ServerConnection
 type	com.ditchoom.socket.http3.Http3ServerExchange	com.ditchoom.http.h3.server.Http3ServerExchange
-type	com.ditchoom.socket.http3.Http3ServerPush	com.ditchoom.http.h3.server.Http3ServerPush
+type	com.ditchoom.socket.http3.Http3ServerPush	(deleted in alpha10: HTTP/3 server push is removed, client and server; browsers do not support it)
 type	com.ditchoom.socket.http3.Http3ServerRequest	com.ditchoom.http.h3.server.Http3ServerRequest
 type	com.ditchoom.socket.http3.Http3ServerResponse	com.ditchoom.http.h3.server.Http3ServerResponse
 type	com.ditchoom.socket.http3.Http3Settings	com.ditchoom.http.h3.client.Http3Settings
@@ -2203,8 +2203,20 @@ member	Http3ServerResponse.sendHeaders(Int, List<QpackHeaderField>)	Http3ServerR
 member	Http3ServerResponse.sendTrailers	(deleted in alpha10: Http3ServerResponse.finish(trailers: Fields): Responded ends a streamed response with its trailers)
 report	a handler that sends nothing is answered 500	(deleted in alpha10: onRequest returns Responded, which only Http3ServerResponse.send, finish and reset create; a handler that answers nothing does not compile)
 report	onRequest: suspend Http3ServerExchange.() -> Unit	onRequest: suspend Http3ServerExchange.() -> Responded (alpha10); Http3RequestHandler is the same type
-member	Http3ServerExchange.push(path: String, authority: String, method: String, scheme: String, promisedHeaders: List<QpackHeaderField>, respond)	Http3ServerExchange.push(path: RequestTarget, authority: Authority, method: Method, scheme: Scheme, promisedHeaders: Fields, respond: suspend Http3ServerResponse.() -> Responded) (alpha10)
-type	com.ditchoom.http.h3.Http3PromisedRequest	com.ditchoom.http.h3.server.Http3PromisedRequest (alpha10: method, scheme, authority and path are Method, Scheme, Authority and RequestTarget; headers is Fields)
+member	Http3ServerExchange.push	(deleted in alpha10: HTTP/3 server push is removed, as HTTP/2 has none)
+type	com.ditchoom.http.h3.server.Http3ServerPush	(deleted in alpha10: Server push removed; a peer's push is refused with H3_ID_ERROR)
+member	Http3Connection.pushes	(deleted in alpha10: Server push removed)
+member	connectHttp3(maxPushId)	(deleted in alpha10: Server push removed; no MAX_PUSH_ID is sent)
+type	com.ditchoom.http.h3.Http3Violation.PushIdExceedsMax	(deleted in alpha10: Server push removed; a push on a client is Http3Violation.PushDisabled)
+type	com.ditchoom.http.h3.Http3Violation.PushCancelledByClient	(deleted in alpha10: Server push removed)
+type	com.ditchoom.http.h3.Http3Violation.PushCancelledByServer	(deleted in alpha10: Server push removed)
+type	com.ditchoom.http.h3.Http3Violation.PushStreamError	(deleted in alpha10: Server push removed)
+type	com.ditchoom.socket.http3.codec.Http3Violation.PushIdExceedsMax	(deleted in alpha10: Server push removed; a push on a client is Http3Violation.PushDisabled)
+type	com.ditchoom.socket.http3.codec.Http3Violation.PushCancelledByClient	(deleted in alpha10: Server push removed)
+type	com.ditchoom.socket.http3.codec.Http3Violation.PushCancelledByServer	(deleted in alpha10: Server push removed)
+type	com.ditchoom.socket.http3.codec.Http3Violation.PushStreamError	(deleted in alpha10: Server push removed)
+type	com.ditchoom.http.h3.Http3Fault.CancelPushAboveAllowed	com.ditchoom.http.h3.Http3Fault.CancelPushNotGranted (alpha10: no push is ever granted)
+type	com.ditchoom.http.h3.Http3PromisedRequest	(deleted in alpha10: Server push removed)
 member	WebTransportRequest.headers	WebTransportRequest.headers is Fields (alpha10: was List<QpackHeaderField>)
 member	WebTransportAnswer.headers	WebTransportAnswer.headers is Fields (alpha10: was List<QpackHeaderField>)
 member	WebTransportOffer.headers	WebTransportOffer.headers is Fields (alpha10: was List<QpackHeaderField>)

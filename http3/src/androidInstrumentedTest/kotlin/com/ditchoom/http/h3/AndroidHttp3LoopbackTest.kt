@@ -8,7 +8,7 @@ import java.io.File
 
 /**
  * Android instrumented subclass of [Http3LoopbackTestSuite] — the on-device HTTP/3 loopback parity run
- * (plain GET/POST, dynamic QPACK, server push, the full WebTransport stream matrix, close/drain/reset,
+ * (plain GET/POST, dynamic QPACK, the full WebTransport stream matrix, close/drain/reset,
  * middleware). It closes the gap where Android ran only the 4-test `WebTransportTestSuite` while
  * JVM/Linux/Apple ran this comprehensive 27-test suite.
  *
