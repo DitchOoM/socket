@@ -20,6 +20,7 @@ import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
 /** The shared failure-tree contract over every leaf of [TransportFailure], plus what each family's facts promise. */
@@ -79,6 +80,46 @@ class TransportFailureContractTest : FailureTreeContract() {
     @Test
     fun aLostLinkWaitsForTheNetworkOrABackoff() {
         assertEquals(FailureFacts.Retry.OnNetworkChange, TransportFailure.Closed.LinkLost(LossKind.NetworkGone).retry)
+    }
+
+    @Test
+    fun aLostLinkOfEveryKindEndedWithTheNetworkToBlame() {
+        listOf(LossKind.PeerUnanswered, LossKind.DestroyedByOs).forEach { kind ->
+            val leaf = TransportFailure.Closed.LinkLost(kind)
+            assertEquals(FailureFacts.Cause.Network, leaf.cause)
+            assertEquals(FailureFacts.Retry.OnNetworkChange, leaf.retry)
+            assertEquals(Delivery.Undelivered.SentNoAck, assertIs<FailureFacts.State.Ended>(leaf.state).delivery)
+        }
+        assertEquals("PeerUnanswered", LossKind.PeerUnanswered.toString())
+        assertEquals("DestroyedByOs", LossKind.DestroyedByOs.toString())
+        assertTrue(LossKind.PeerUnanswered != LossKind.DestroyedByOs)
+    }
+
+    @Test
+    fun aLostLinkIsEqualByItsKindAndKeepsThePlatformsWords() {
+        assertEquals(TransportFailure.Closed.LinkLost(LossKind.PeerUnanswered), TransportFailure.Closed.LinkLost(LossKind.PeerUnanswered))
+        val leaf = TransportFailure.Closed.LinkLost(LossKind.PeerUnanswered, PlatformDetail.Text("errno=110"))
+        assertTrue("errno=110" in leaf.description, leaf.description)
+    }
+
+    @Test
+    fun aRefusalTheRemoteNetworkSentIsTheNetworksAndEveryOtherIsOurs() {
+        NetworkAccess.entries.forEach { access ->
+            val expected = if (access == NetworkAccess.RemotePolicy) FailureFacts.Cause.Network else FailureFacts.Cause.Local
+            val leaf = TransportFailure.Connect.AccessDenied(DIALED, access)
+            assertEquals(expected, leaf.cause, "$access")
+            assertEquals(FailureFacts.State.NeverOpened, leaf.state, "$access")
+            assertEquals(FailureFacts.Retry.NotAsIs, leaf.retry, "$access")
+        }
+    }
+
+    @Test
+    fun theFourPolicyAccessesSayWhatRefuses() {
+        val said = listOf(
+            NetworkAccess.RemotePolicy, NetworkAccess.SystemPolicy, NetworkAccess.RoutePolicy, NetworkAccess.InterfaceRestricted,
+        ).map { it.description }
+        assertEquals(said.size, said.toSet().size)
+        assertTrue(said.all { it.isNotBlank() })
     }
 
     @Test

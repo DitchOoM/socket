@@ -6,9 +6,11 @@ import com.ditchoom.address.Host
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.outcome.LossKind
 import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.HostResolver
 import com.ditchoom.transport.IoFault
+import com.ditchoom.transport.NetworkAccess
 import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.Resolution
 import com.ditchoom.transport.ResolveFailure
@@ -181,6 +183,54 @@ class WrapJvmExceptionTests {
         assertEquals("127.0.0.1", refused.dialedHost())
         assertEquals(9, refused.dialedPort())
         assertSame(original, result.cause)
+    }
+
+    // The rows below feed the JDK's exception for the row's errno to the mapper (pinned): the conditions need a dead peer, a netd or
+    // root (a prohibit or blackhole route), which a loopback test cannot make. The JDK's class and strerror text are from OpenJDK Net.c:130-167.
+
+    @Test
+    fun l10_etimedoutOnReadOrWrite_isPeerUnanswered() {
+        val result = wrapJvmException(java.io.IOException("Connection timed out"))
+        assertEquals(LossKind.PeerUnanswered, assertIs<TransportFailure.Closed.LinkLost>(result.failure).kind)
+    }
+
+    @Test
+    fun l8_theKeptIcmpErrnosOnReadOrWrite_arePeerUnanswered() {
+        listOf("No route to host", "Network is unreachable", "Host is down").forEach { text ->
+            val result = wrapJvmException(java.io.IOException(text))
+            assertEquals(LossKind.PeerUnanswered, assertIs<TransportFailure.Closed.LinkLost>(result.failure).kind, text)
+        }
+    }
+
+    @Test
+    fun l26_econnabortedOnReadOrWrite_isDestroyedByOs() {
+        val result = wrapJvmException(java.io.IOException("Software caused connection abort"))
+        assertEquals(LossKind.DestroyedByOs, assertIs<TransportFailure.Closed.LinkLost>(result.failure).kind)
+    }
+
+    @Test
+    fun l18_eaccesAtConnect_arrivesAsABindException_andIsTheSystemsPolicy() {
+        val original = java.net.BindException("Permission denied (connect failed)")
+        val result = wrapJvmException(original, WhileDialing.To(Dialed.Target(Dial("example.com", 80))))
+        assertEquals(NetworkAccess.SystemPolicy, assertIs<TransportFailure.Connect.AccessDenied>(result.failure).access)
+        assertSame(original, result.cause)
+    }
+
+    @Test
+    fun l18_epermAtConnect_isTheSystemsPolicy() {
+        val result = wrapJvmException(java.net.SocketException("Operation not permitted"), WhileDialing.To(Dialed.Target(Dial("example.com", 80))))
+        assertEquals(NetworkAccess.SystemPolicy, assertIs<TransportFailure.Connect.AccessDenied>(result.failure).access)
+    }
+
+    @Test
+    fun l23b_einvalAtConnect_isARoutePolicy() {
+        val result = wrapJvmException(java.net.SocketException("Invalid argument"), WhileDialing.To(Dialed.Target(Dial("example.com", 80))))
+        assertEquals(NetworkAccess.RoutePolicy, assertIs<TransportFailure.Connect.AccessDenied>(result.failure).access)
+    }
+
+    @Test
+    fun theSamePhrasesOutsideAConnect_areNotAccessDenied() {
+        assertIs<TransportFailure.Io>(wrapJvmException(java.net.SocketException("Invalid argument")).failure)
     }
 
     @Test
