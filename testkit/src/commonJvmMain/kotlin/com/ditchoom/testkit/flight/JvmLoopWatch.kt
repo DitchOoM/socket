@@ -184,9 +184,14 @@ internal object LoopSampler {
         }
     }
 
-    /** One look at the loops, its sightings told to the watches. */
+    /**
+     * One look at the loops, its sightings told to the watches that were listed before it read a stack. A watch listed later (the
+     * next test's, begun while this look was between reading and telling) is not told: the stack is from before it began, perhaps
+     * of a loop the previous test was still ending, and a guard cancelled by it would never see its own loop.
+     */
     internal fun sampleOnce() {
-        look { block -> for (watch in watches) watch.sighted(block) }
+        val watching = watches.toList()
+        look { block -> for (watch in watching) watch.sighted(block) }
     }
 
     internal fun look(seen: (BlockedOnLoop) -> Unit) {
