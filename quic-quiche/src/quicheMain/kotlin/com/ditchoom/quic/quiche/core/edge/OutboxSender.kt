@@ -1,8 +1,10 @@
-@file:OptIn(ExperimentalAtomicApi::class)
+@file:OptIn(ExperimentalAtomicApi::class, InternalIoApi::class)
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.Clocks
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.loop.Published
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.NotNow
@@ -110,7 +112,10 @@ internal enum class SenderClaim { Taken, Busy }
  * [wake] answers that wait. It holds no queue of bytes. Lock-free: one atomic state, changed by compare-and-set.
  */
 @Published
-internal class SenderGate {
+internal class SenderGate(
+    /** The clocks a call's wait for its turn is counted on: the connection's. */
+    private val clocks: Clocks = Clocks.System,
+) {
     private val state = AtomicReference<OutboxSender>(OutboxSender.Free)
 
     /** Takes the sender for one sending call, which gives it back with [release]; never waits, nor gets ahead of the line. */
