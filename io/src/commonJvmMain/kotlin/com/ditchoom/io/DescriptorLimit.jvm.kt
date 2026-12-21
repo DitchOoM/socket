@@ -125,13 +125,9 @@ fun descriptorErrnoOf(
     errnos: JdkErrnoTable,
 ): DescriptorErrno {
     if (errnos !is JdkErrnoTable.Built) return descriptorErrnoOf(thrown)
-    var at: Throwable? = thrown
-    var depth = 0
-    while (at != null && depth < MAX_CAUSE_DEPTH) {
-        val errno = errnos.errnoOf(at.message.orEmpty())
+    for (cause in generateSequence(thrown) { it.cause }.take(MAX_CAUSE_DEPTH)) {
+        val errno = errnos.errnoOf(cause.message.orEmpty())
         if (errno != JdkErrnoTable.NO_ERRNO) return descriptorErrnoOf(errno)
-        at = at.cause
-        depth++
     }
     return DescriptorErrno.Other
 }

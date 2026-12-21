@@ -1546,6 +1546,25 @@ sealed interface com.ditchoom.transport/PhaseKind { // com.ditchoom.transport/Ph
 }
 
 sealed interface com.ditchoom.transport/PlatformCode { // com.ditchoom.transport/PlatformCode|null[0]
+    sealed interface Node : com.ditchoom.transport/PlatformCode { // com.ditchoom.transport/PlatformCode.Node|null[0]
+        final class Code : com.ditchoom.transport/PlatformCode.Node { // com.ditchoom.transport/PlatformCode.Node.Code|null[0]
+            constructor <init>(kotlin/String) // com.ditchoom.transport/PlatformCode.Node.Code.<init>|<init>(kotlin.String){}[0]
+
+            final val name // com.ditchoom.transport/PlatformCode.Node.Code.name|{}name[0]
+                final fun <get-name>(): kotlin/String // com.ditchoom.transport/PlatformCode.Node.Code.name.<get-name>|<get-name>(){}[0]
+
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/PlatformCode.Node.Code.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.transport/PlatformCode.Node.Code.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.transport/PlatformCode.Node.Code.toString|toString(){}[0]
+        }
+
+        final object NoCode : com.ditchoom.transport/PlatformCode.Node { // com.ditchoom.transport/PlatformCode.Node.NoCode|null[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/PlatformCode.Node.NoCode.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.transport/PlatformCode.Node.NoCode.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.transport/PlatformCode.Node.NoCode.toString|toString(){}[0]
+        }
+    }
+
     final class Errno : com.ditchoom.transport/PlatformCode { // com.ditchoom.transport/PlatformCode.Errno|null[0]
         constructor <init>(kotlin/Int) // com.ditchoom.transport/PlatformCode.Errno.<init>|<init>(kotlin.Int){}[0]
 
@@ -1566,17 +1585,6 @@ sealed interface com.ditchoom.transport/PlatformCode { // com.ditchoom.transport
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/PlatformCode.Jdk.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/PlatformCode.Jdk.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/PlatformCode.Jdk.toString|toString(){}[0]
-    }
-
-    final class Node : com.ditchoom.transport/PlatformCode { // com.ditchoom.transport/PlatformCode.Node|null[0]
-        constructor <init>(kotlin/String) // com.ditchoom.transport/PlatformCode.Node.<init>|<init>(kotlin.String){}[0]
-
-        final val code // com.ditchoom.transport/PlatformCode.Node.code|{}code[0]
-            final fun <get-code>(): kotlin/String // com.ditchoom.transport/PlatformCode.Node.code.<get-code>|<get-code>(){}[0]
-
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/PlatformCode.Node.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.transport/PlatformCode.Node.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.transport/PlatformCode.Node.toString|toString(){}[0]
     }
 
     final class Nw : com.ditchoom.transport/PlatformCode { // com.ditchoom.transport/PlatformCode.Nw|null[0]

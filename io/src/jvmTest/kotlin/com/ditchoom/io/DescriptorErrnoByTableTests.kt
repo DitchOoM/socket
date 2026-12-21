@@ -19,7 +19,8 @@ class DescriptorErrnoByTableTests {
     fun aTranslatedMessageNamesTheTableByErrno() {
         val process = assertIs<DescriptorErrno.Exhausted>(descriptorErrnoOf(SocketException("Zu viele offene Dateien"), translated))
         assertEquals(DescriptorTable.Process, process.exhaustion.table)
-        val system = assertIs<DescriptorErrno.Exhausted>(descriptorErrnoOf(SocketException("Zu viele offene Dateien im System (x)"), translated))
+        val inSystem = SocketException("Zu viele offene Dateien im System (x)")
+        val system = assertIs<DescriptorErrno.Exhausted>(descriptorErrnoOf(inSystem, translated))
         assertEquals(DescriptorTable.System, system.exhaustion.table)
     }
 
