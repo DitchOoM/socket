@@ -7,9 +7,9 @@ import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.counting
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
+import com.ditchoom.buffer.pool.counting
 import com.ditchoom.io.Deadline
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
