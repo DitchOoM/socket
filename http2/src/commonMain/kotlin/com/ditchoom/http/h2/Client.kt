@@ -106,24 +106,24 @@ import kotlin.time.Duration.Companion.nanoseconds
  */
 @ExperimentalHttpApi
 public class H2Client(
-    private val settings: H2Settings,
+    internal val settings: H2Settings,
     /** `:scheme` for an origin-form target: [Scheme.Https] over TLS, [Scheme.Http] over cleartext. */
-    private val scheme: Scheme,
+    internal val scheme: Scheme,
     /** Where the connection's own buffers come from: its HPACK tables and arena, its header block, a GOAWAY's text. */
-    private val factory: BufferFactory,
+    internal val factory: BufferFactory,
     /**
      * Whether this connection tells facts ([Http2]), and as which link. The client never reads a transport's config: whoever
      * builds it passes `HttpWatch.of(transport.watch(), <a link name of its own per connection>)`, as the HTTP/1.1 pool does for
      * each connection it opens. Nothing in the library builds an [H2Client] for an application yet, so until something does,
      * only the builder of a client (a test, a replay's [Http2Protocol]) can switch the facts on; the default tells nothing.
      */
-    private val watch: HttpWatch = HttpWatch.Off,
+    internal val watch: HttpWatch = HttpWatch.Off,
 ) : Machine,
     Probe {
 
     // The connection's rules (framing, SETTINGS, PING, GOAWAY, the connection window, HPACK) are the link's; this table is the
     // client's stream rules, which the link asks as it reads and writes.
-    private val rules =
+    internal val rules =
         object : H2Streams {
             override fun isIdle(stream: Int): Boolean = stream >= nextId || stream and 1 == 0
 
@@ -187,27 +187,27 @@ public class H2Client(
             override fun lastStreamId(): Int = 0
         }
 
-    private val link = H2Link(H2Role.Client, settings, factory, watch, rules)
-    private val heads = ClientHeads(link.encoder, scheme)
-    private val head = Head(link.decoder)
-    private val endCancelled = End.WeReset(H2Code.Cancel)
+    internal val link = H2Link(H2Role.Client, settings, factory, watch, rules)
+    internal val heads = ClientHeads(link.encoder, scheme)
+    internal val head = Head(link.decoder)
+    internal val endCancelled = End.WeReset(H2Code.Cancel)
 
-    private val slots = Array(settings.maxConcurrentStreams) { Slot() }
-    private var active = 0
-    private var nextId = 1
-    private var turn = 0
+    internal val slots = Array(settings.maxConcurrentStreams) { Slot() }
+    internal var active = 0
+    internal var nextId = 1
+    internal var turn = 0
 
     // Flows of ended streams whose pieces are still held, and flows free for a stream's next place.
-    private val heldFlows = ArrayList<Flow>()
-    private val spareFlows = ArrayList<Flow>()
+    internal val heldFlows = ArrayList<Flow>()
+    internal val spareFlows = ArrayList<Flow>()
 
     // The DATA frame being read: the stream its octets go to, [NoSlot] when they are dropped.
-    private var dataSlot: Slot = NoSlot
+    internal var dataSlot: Slot = NoSlot
 
     // ── writing content ──────────────────────────────────────────────────────────────────────────────────────────
-    private var out: Outlet = NoOutlet
-    private var writing: Slot = NoSlot
-    private val contentOutlet =
+    internal var out: Outlet = NoOutlet
+    internal var writing: Slot = NoSlot
+    internal val contentOutlet =
         object : ContentOutlet {
             override fun piece(piece: ByteSegments): Put = offerPiece(piece)
 
@@ -270,7 +270,7 @@ public class H2Client(
         )
     }
 
-    private fun open(
+    internal fun open(
         request: RequestHead,
         extended: ExtendedConnect,
         content: RequestContent,
@@ -385,7 +385,7 @@ public class H2Client(
     }
 
     /** The content bytes of [slot]'s request that went into DATA frames: what it offered, less the part of a held piece still held back. */
-    private fun contentOut(slot: Slot): Long =
+    internal fun contentOut(slot: Slot): Long =
         if (slot.hasPending == Owed.Yes) {
             slot.offered - (byteSegmentsOf(slot.pending).size.inWholeBytes - slot.pendingSent)
         } else {
@@ -416,11 +416,11 @@ public class H2Client(
 
     // ── frames in ────────────────────────────────────────────────────────────────────────────────────────────────
 
-    private fun fail(why: H2Violation): Int = link.fail(why)
+    internal fun fail(why: H2Violation): Int = link.fail(why)
 
     // The frames the link leaves to the stream rules: RST_STREAM, PRIORITY, PUSH_PROMISE (never sent to a client that disabled it)
     // and the unknown, which §4.1 and §5.5 say to ignore.
-    private fun onOtherFrame(
+    internal fun onOtherFrame(
         b: ReadBuffer,
         type: Int,
         stream: Int,
@@ -448,149 +448,8 @@ public class H2Client(
             else -> STEP_ON // §4.1, §5.5: unknown frame types are ignored.
         }
 
-    // A whole header block for [stream]: decoded always (the table must follow the encoder), delivered when it is live.
-    private fun onBlock(
-        b: ReadBuffer,
-        from: Int,
-        to: Int,
-        stream: Int,
-        flags: Int,
-    ): Int {
-        val slot = find(stream)
-        val kind = if (slot !== NoSlot && slot.receive == Receive.Body) HpackDecoder.TRAILERS else HpackDecoder.RESPONSE
-        val decoded = link.decoder.decode(b, from, to, kind)
-        if (decoded == HpackDecoder.OVERRUN) {
-            return link.overrun()
-        }
-        if (decoded != HpackDecoder.OK) return link.fail(Rule.violations[decoded])
-        if (slot === NoSlot || slot.receive == Receive.Done) return STEP_ON
-        val endStream = flags and END_STREAM != 0
-        if (link.decoder.malformed != HpackDecoder.NO_RULE) return streamError(slot, Rule.violations[link.decoder.malformed])
-        if (slot.receive == Receive.Body) {
-            if (!endStream) return streamError(slot, H2Violation.Message.UnexpectedHeaders)
-            if (slot.expected >= 0 && slot.expected != slot.received) return streamError(slot, H2Violation.Message.ContentLength)
-            completeResponse(slot, link.decoder.fields)
-            return STEP_ON
-        }
-        val code = link.decoder.status
-        if (code == HpackDecoder.INVALID_STATUS) return streamError(slot, H2Violation.Message.MalformedStatus)
-        if (code < 200) {
-            if (endStream) return streamError(slot, H2Violation.Message.MalformedStatus)
-            slot.events.head(head)
-            return STEP_ON
-        }
-        val expected = expectedLength()
-        if (expected == BAD_LENGTH) return streamError(slot, H2Violation.Message.ContentLength)
-        if (code == 204 || code == 304) slot.noContent = Owed.Yes
-        slot.expected = if (slot.noContent == Owed.Yes) 0 else expected
-        watch.tell(Http2, Level.Info) { link -> H2StreamAnswered(Where.Stream(link, slot.id.toLong()), code) }
-        slot.events.head(head)
-        if (slot.reset == Owed.Yes || slot.receive == Receive.Done) return STEP_ON
-        if (endStream) {
-            if (slot.expected > 0) return streamError(slot, H2Violation.Message.ContentLength)
-            completeResponse(slot, Fields.Empty)
-        } else {
-            slot.receive = Receive.Body
-        }
-        return STEP_ON
-    }
-
-    // The Content-Length of the head just decoded: -1 when absent, BAD_LENGTH when invalid or contradictory.
-    private fun expectedLength(): Long {
-        val f = link.decoder.fields
-        var length = -1L
-        for (i in 0 until f.size) {
-            if (f.id(i) != CONTENT_LENGTH) continue
-            val one = ContentLength.read(f.arena, f.valueStart(i), f.valueEnd(i)).fold({ it }, { BAD_LENGTH })
-            if (one == BAD_LENGTH || (length >= 0 && one != length)) return BAD_LENGTH
-            length = one
-        }
-        return length
-    }
-
-    private fun beginData(
-        stream: Int,
-        length: Int,
-        padded: Boolean,
-        pad: Int,
-    ): Int {
-        val slot = find(stream)
-        var target: Slot = NoSlot
-        val closed = closedKind(stream, slot)
-        if (slot !== NoSlot && slot.receive != Receive.Done && slot.reset == Owed.No) {
-            when {
-                slot.receive == Receive.Head -> {
-                    link.connConsumed += length
-                    streamError(slot, H2Violation.Message.UnexpectedData)
-                }
-                length > slot.receiveWindow -> {
-                    link.connConsumed += length
-                    streamError(slot, H2Violation.Flow.WindowExceeded)
-                }
-                else -> {
-                    slot.receiveWindow -= length
-                    target = slot
-                }
-            }
-        } else {
-            // A closed stream's DATA still spends the connection's window: credit it back as it is read (§6.9). That holds for a
-            // stream this side reset too (§5.1: frames in flight when it did are ignored), which is why only the streams the
-            // peer ended are answered below.
-            link.connConsumed += length
-            if (closed != CLOSED_NOT) {
-                val step = closedFrame(stream, slot, closed)
-                if (step != STEP_ON) return step
-            }
-        }
-        if (target !== NoSlot && padded) {
-            // The pad-length octet and the padding are never handed up: credit them now.
-            link.connConsumed += 1 + pad
-            target.consumed += 1 + pad
-        }
-        dataSlot = target
-        return STEP_ON
-    }
-
-    // [n] octets of the frame's content: handed up as a kept piece, or dropped (credited already: when the frame began, or when its
-    // stream was reset).
-    private fun readData(
-        input: Inlet,
-        n: Int,
-    ): Int {
-        val b = input.bytes
-        val slot = dataSlot
-        if (slot !== NoSlot && slot.receive == Receive.Body && slot.reset == Owed.No) {
-            slot.received += n
-            if (slot.expected >= 0 && slot.received > slot.expected) {
-                b.position(b.position() + n)
-                link.connConsumed += n
-                link.dataLeft -= n
-                streamError(slot, H2Violation.Message.ContentLength)
-                return H2Link.DATA_STOPPED
-            }
-            slot.flow.held += n
-            slot.events.piece(input.keep(n, slot.flow.credit))
-        } else {
-            b.position(b.position() + n)
-        }
-        return H2Link.DATA_TAKEN
-    }
-
-    private fun endData(flags: Int): Int {
-        val slot = dataSlot
-        dataSlot = NoSlot
-        if (flags and END_STREAM != 0 && slot !== NoSlot && slot.receive == Receive.Body && slot.reset == Owed.No) {
-            if (slot.expected >= 0 && slot.expected != slot.received) {
-                streamError(slot, H2Violation.Message.ContentLength)
-                return STEP_ON
-            }
-            completeResponse(slot, Fields.Empty)
-        }
-        return STEP_ON
-    }
-
     // §6.9.2: a change of the peer's INITIAL_WINDOW_SIZE moves every open stream's send window by the difference.
-    private fun shiftWindows(delta: Long): Int {
+    internal fun shiftWindows(delta: Long): Int {
         for (slot in slots) {
             if (slot.id == 0) continue
             slot.sendWindow += delta
@@ -600,7 +459,7 @@ public class H2Client(
     }
 
     // §6.8: streams above the last id were not processed; any method may be sent again.
-    private fun cutAbove(last: Int): Int {
+    internal fun cutAbove(last: Int): Int {
         val refused = End.PeerReset(H2Code.RefusedStream)
         var cut = 0
         for (slot in slots) {
@@ -613,7 +472,7 @@ public class H2Client(
         return cut
     }
 
-    private fun onWindowUpdate(
+    internal fun onWindowUpdate(
         stream: Int,
         increment: Long,
     ): Int {
@@ -626,7 +485,7 @@ public class H2Client(
     }
 
     // The control frames the streams owe: their RST_STREAMs, and the credit of a stream read from. False when [out] has no room.
-    private fun writeStreamControl(out: Outlet): Boolean {
+    internal fun writeStreamControl(out: Outlet): Boolean {
         for (slot in slots) {
             if (slot.id == 0) continue
             if (slot.reset == Owed.Yes) {
@@ -645,7 +504,7 @@ public class H2Client(
         return true
     }
 
-    private fun onReset(
+    internal fun onReset(
         slot: Slot,
         code: H2Code,
     ) {
@@ -659,236 +518,9 @@ public class H2Client(
         release(slot)
     }
 
-    private fun writeStreams(out: Outlet) {
-        this.out = out
-        // Heads go out in stream order: a higher id first would close every lower idle one (§5.1.1).
-        while (true) {
-            var next: Slot = NoSlot
-            for (slot in slots) {
-                if (slot.id != 0 && slot.send == Send.Head && slot.reset == Owed.No && (next === NoSlot || slot.id < next.id)) next = slot
-            }
-            if (next === NoSlot || !writeRequestHead(out, next)) break
-        }
-        val n = slots.size
-        val first = turn
-        turn = (turn + 1) % n
-        for (k in 0 until n) {
-            val slot = slots[(first + k) % n]
-            if (slot.id == 0 || slot.reset == Owed.Yes) continue
-            if (slot.send == Send.Content) {
-                writing = slot
-                if (slot.hasPending == Owed.No || drainPending(slot)) writeContent(slot)
-                writing = NoSlot
-            }
-            if (watch !== HttpWatch.Off) noteStall(slot)
-            if (slot.send == Send.Done && slot.receive == Receive.Done) release(slot)
-        }
-        this.out = NoOutlet
-    }
-
-    // Tells when [slot] begins to wait for a window to open, and when it may send again: told only for a watched connection.
-    private fun noteStall(slot: Slot) {
-        val blocked = slot.send == Send.Content && allowed(slot) == 0
-        val which = if (link.connSend <= 0) H2Window.Connection else H2Window.Stream
-        if (blocked && slot.stalledAt == NOT_STALLED) {
-            slot.stalledAt = link.nowRaw
-            slot.stalledOn = which
-            watch.tell(Http2, Level.Warning) { link -> H2WindowStalled(Where.Stream(link, slot.id.toLong()), which) }
-        } else if (!blocked && slot.stalledAt != NOT_STALLED) {
-            val took = (link.nowRaw - slot.stalledAt).nanoseconds
-            val on = slot.stalledOn
-            slot.stalledAt = NOT_STALLED
-            watch.tell(Http2, Level.Info) { link -> H2WindowOpened(Where.Stream(link, slot.id.toLong()), on, took) }
-        }
-    }
-
-    // The RST_STREAM [slot] owes, and the slot with it; false when [out] has no room yet.
-    private fun writeReset(
-        out: Outlet,
-        slot: Slot,
-    ): Boolean {
-        val w = out.buffer()
-        if (w.remaining() < FRAME_HEADER + 4) return false
-        frameHeader(w, 4, RST_STREAM, 0, slot.id)
-        w.writeInt(slot.resetCode.wire.toInt())
-        slot.reset = Owed.No
-        release(slot)
-        return true
-    }
-
-    // A source that throws (or a piece past the request's Content-Length) ends its own stream: RST_STREAM(INTERNAL_ERROR) goes out,
-    // so the server never reads the cut content as complete, and the stream's events end with the throw. Nothing else ends.
-    private fun writeContent(slot: Slot) {
-        try {
-            slot.content.writeTo(contentOutlet)
-        } catch (e: Exception) {
-            resetStream(slot, H2Code.InternalError, End.Threw(e))
-            writeReset(out, slot) // else the next flush sends it
-        }
-    }
-
-    private fun writeRequestHead(
-        out: Outlet,
-        slot: Slot,
-    ): Boolean {
-        val request = slot.request
-        val extended = slot.extended
-        val endStream = slot.content === RequestContent.None
-        if (!fitsBlock(out, if (extended === NoExtended) requestBound(request) else extendedBound(extended))) return false
-        link.encoder.begin()
-        if (extended === NoExtended) heads.encodeRequest(request) else heads.encodeExtended(extended)
-        link.encoder.end()
-        writeBlock(out, slot.id, if (endStream) END_STREAM else 0)
-        slot.send = if (endStream) Send.Done else Send.Content
-        return true
-    }
-
-    private fun drainPending(slot: Slot): Boolean {
-        val piece = byteSegmentsOf(slot.pending)
-        val n = piece.size.inWholeBytes.toInt()
-        while (slot.pendingSent < n) {
-            val allowed = allowed(slot)
-            if (allowed == 0) return false
-            val left = n - slot.pendingSent
-            if (slot.pendingSent == 0 && left <= allowed) {
-                // Whole, by reference: the link owns the piece from here.
-                if (!linkData(slot, piece, 0)) return false
-                slot.hasPending = Owed.No
-                return true
-            }
-            val w = out.buffer()
-            val take = minOf(allowed, left, w.remaining() - FRAME_HEADER)
-            if (take <= 0) return false
-            frameHeader(w, take, DATA, 0, slot.id)
-            copyRange(piece, slot.pendingSent, take, w)
-            slot.pendingSent += take
-            spend(slot, take)
-        }
-        dropPending(slot)
-        return true
-    }
-
-    // The piece the windows held back goes: closed, as every owned piece is once the stream is done with it.
-    private fun dropPending(slot: Slot) {
-        if (slot.hasPending == Owed.Yes) byteSegmentsOf(slot.pending).close()
-        slot.hasPending = Owed.No
-        slot.pending = 0L
-        slot.pendingSent = 0
-    }
-
-    private fun offerPiece(piece: ByteSegments): Put {
-        val slot = writing
-        if (slot === NoSlot) throw NoExchangeOutlet()
-        if (slot.hasPending == Owed.Yes || slot.send != Send.Content) return Put.Full
-        val n = piece.size.inWholeBytes.toInt()
-        if (slot.declared >= 0 && slot.offered + n > slot.declared) throw ContentLengthMismatch(slot.declared, slot.offered + n)
-        if (n == 0) {
-            piece.close()
-            return Put.Taken
-        }
-        val allowed = allowed(slot)
-        if (allowed == 0) return Put.Full
-        if (n <= allowed) {
-            if (!linkData(slot, piece, 0)) return Put.Full
-            slot.offered += n
-            return Put.Taken
-        }
-        // Larger than the windows allow now: it is the stream's, sent as credit and room come.
-        slot.offered += n
-        slot.pending = handleOf(piece)
-        slot.pendingSent = 0
-        slot.hasPending = Owed.Yes
-        drainPending(slot).discard()
-        return Put.Taken
-    }
-
-    private fun offerFinish(trailers: Fields): Put {
-        val slot = writing
-        if (slot === NoSlot) throw NoExchangeOutlet()
-        if (slot.hasPending == Owed.Yes || slot.send != Send.Content) return Put.Full
-        if (slot.declared >= 0 && slot.offered != slot.declared) throw ContentLengthMismatch(slot.declared, slot.offered)
-        if (trailers.size == 0) {
-            val w = out.buffer()
-            if (w.remaining() < FRAME_HEADER) return Put.Full
-            frameHeader(w, 0, DATA, END_STREAM, slot.id)
-        } else {
-            checkTrailers(trailers)
-            if (!fitsBlock(out, fieldsBound(trailers))) return Put.Full
-            link.encoder.begin()
-            for (i in 0 until trailers.size) link.encoder.field(trailers, i)
-            link.encoder.end()
-            writeBlock(out, slot.id, END_STREAM)
-        }
-        slot.send = Send.Done
-        return Put.Taken
-    }
-
-    // What the stream may send now: both windows and the server's frame size.
-    private fun allowed(slot: Slot): Int {
-        val window = minOf(slot.sendWindow, link.connSend)
-        if (window <= 0) return 0
-        return minOf(window, link.peerMaxFrame.toLong()).toInt()
-    }
-
-    // DATA framing [piece] whole, linked by reference after its header (the link takes it over); false (nothing written,
-    // [piece] still the caller's) without room.
-    private fun linkData(
-        slot: Slot,
-        piece: ByteSegments,
-        flags: Int,
-    ): Boolean {
-        val w = out.buffer()
-        if (w.remaining() < FRAME_HEADER) return false
-        val n = piece.size.inWholeBytes.toInt()
-        val mark = w.position()
-        frameHeader(w, n, DATA, flags, slot.id)
-        if (out.link(piece, Mark.None) == Put.Full) {
-            w.position(mark)
-            return false
-        }
-        spend(slot, n)
-        return true
-    }
-
-    private fun spend(
-        slot: Slot,
-        n: Int,
-    ) {
-        slot.sendWindow -= n
-        link.connSend -= n
-    }
-
-    // Whether a block of at most [bound] octets fits now, as HEADERS and CONTINUATION frames.
-    private fun fitsBlock(
-        out: Outlet,
-        bound: Int,
-    ): Boolean = out.buffer().remaining() >= bound + FRAME_HEADER * (bound / link.peerMaxFrame + 1)
-
-    private fun writeBlock(
-        out: Outlet,
-        stream: Int,
-        endStream: Int,
-    ) {
-        val block = link.encoder.block
-        val total = block.remaining()
-        val w = out.buffer()
-        var at = 0
-        var type = HEADERS
-        while (true) {
-            val n = minOf(total - at, link.peerMaxFrame)
-            val last = at + n == total
-            val flags = (if (last) END_HEADERS else 0) or (if (type == HEADERS) endStream else 0)
-            frameHeader(w, n, type, flags, stream)
-            w.write(block, at, n)
-            at += n
-            if (last) return
-            type = CONTINUATION
-        }
-    }
-
     // ── streams ──────────────────────────────────────────────────────────────────────────────────────────────────
 
-    private fun completeResponse(
+    internal fun completeResponse(
         slot: Slot,
         trailers: Fields,
     ) {
@@ -899,7 +531,7 @@ public class H2Client(
         if (slot.send == Send.Done) release(slot)
     }
 
-    private fun streamError(
+    internal fun streamError(
         slot: Slot,
         why: H2Violation,
     ): Int {
@@ -907,7 +539,7 @@ public class H2Client(
         return STEP_ON
     }
 
-    private fun resetStream(
+    internal fun resetStream(
         slot: Slot,
         code: H2Code,
         end: End,
@@ -927,7 +559,7 @@ public class H2Client(
 
     // The response did not complete: what the caller still holds of it is the connection's again now (Netty's rule on
     // a stream's close), so a reset stream's pieces never hold the connection's window; their releases credit nothing.
-    private fun endExchange(
+    internal fun endExchange(
         slot: Slot,
         end: End,
     ) {
@@ -935,7 +567,7 @@ public class H2Client(
         tellEnd(slot, end, Fields.Empty)
     }
 
-    private fun tellEnd(
+    internal fun tellEnd(
         slot: Slot,
         end: End,
         trailers: Fields,
@@ -948,7 +580,7 @@ public class H2Client(
     }
 
     // Takes the octets callers released since the last flush: to the stream still reading them and to the connection.
-    private fun collectCredit() {
+    internal fun collectCredit() {
         for (slot in slots) {
             if (slot.id == 0) continue
             val flow = slot.flow
@@ -974,7 +606,7 @@ public class H2Client(
         }
     }
 
-    private fun endAll(end: End) {
+    internal fun endAll(end: End) {
         for (slot in slots) {
             if (slot.id == 0) continue
             if (slot.receive != Receive.Done) endExchange(slot, end)
@@ -984,7 +616,7 @@ public class H2Client(
         }
     }
 
-    private fun release(slot: Slot) {
+    internal fun release(slot: Slot) {
         if (slot.id == 0) return
         if (slot.flow.held != 0L) {
             // Pieces of this stream are still out: their flow waits for them, and the place takes a free one.
@@ -1000,22 +632,22 @@ public class H2Client(
         active--
     }
 
-    private fun freeSlot(): Slot {
+    internal fun freeSlot(): Slot {
         for (slot in slots) if (slot.id == 0) return slot
         // send checks active against the slots before it asks: a slot is always free here.
         throw NoFreeSlot()
     }
 
-    private fun find(id: Int): Slot {
+    internal fun find(id: Int): Slot {
         for (slot in slots) if (slot.id == id) return slot
         return NoSlot
     }
 
     // A stream this side has not opened: an id at or above the next one (server-opened ids are even: never valid).
-    private fun isIdle(stream: Int): Boolean = stream >= nextId || stream and 1 == 0
+    internal fun isIdle(stream: Int): Boolean = stream >= nextId || stream and 1 == 0
 
     // §5.1, closed: a live stream whose response ended is closed to the peer's frames; one with no state is asked of the link's ring.
-    private fun closedKind(
+    internal fun closedKind(
         stream: Int,
         slot: Slot,
     ): Int {
@@ -1023,7 +655,7 @@ public class H2Client(
         return link.ringKind(stream)
     }
 
-    private fun closedFrame(
+    internal fun closedFrame(
         stream: Int,
         slot: Slot,
         kind: Int,
@@ -1033,17 +665,8 @@ public class H2Client(
         return link.oweClosed(stream)
     }
 
-    private companion object {
-        const val BAD_LENGTH = -2L
-        val CONTENT_LENGTH = FieldNames.idOf(FieldNames.ContentLength)
-
-        fun Put.discard() = Unit
-
-        fun Boolean.discard() = Unit
-    }
-
     // The final response head as the decoder last read it.
-    private class Head(
+    internal class Head(
         private val decoder: HpackDecoder,
     ) : ReceivedHead {
         override val status: Status get() = Status(decoder.status)
