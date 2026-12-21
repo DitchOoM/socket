@@ -123,7 +123,7 @@ class FakeNetwork(
     @OptIn(InternalIoApi::class)
     internal val clocks: Clocks = test.testScheduler.virtualClocks()
 
-    private val dispatcher: CoroutineDispatcher = StandardTestDispatcher(test.testScheduler)
+    internal val dispatcher: CoroutineDispatcher = StandardTestDispatcher(test.testScheduler)
 
     private val time: NetworkTime = NetworkTime.Simulated(clocks, dispatcher)
 

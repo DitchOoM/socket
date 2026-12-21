@@ -33,6 +33,8 @@ import com.ditchoom.transport.ScopedSends
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ChannelResult
 import kotlinx.coroutines.withTimeoutOrNull
@@ -56,6 +58,8 @@ class MemoryLink(
     private val onSent: (ReadBuffer) -> Unit = {},
     /** The clock a read's deadline is measured on: the process's, unless a test's virtual time drives it. */
     clock: Clock = MonotonicClock,
+    /** Where a value too large for a run is encoded: the test's dispatcher under a simulation, so its time does not pass while a real thread works. */
+    worker: CoroutineDispatcher = Dispatchers.Default,
 ) {
     /** What the peer's side does, in the order the test scripted it. */
     private sealed interface Step {
@@ -100,7 +104,7 @@ class MemoryLink(
     val scopedReads: ScopedReads get() = linkReads
     private val writes = Writes()
 
-    val scopedSends: ScopedSends = ScopedSends(writes, linkReads)
+    val scopedSends: ScopedSends = ScopedSends(writes, linkReads, worker = worker)
 
     // The chunks are heap memory: a test double has no use for native memory, and wasm's linear memory (which a native buffer
     // takes there) is not garbage collected, so nothing here would ever give it back.

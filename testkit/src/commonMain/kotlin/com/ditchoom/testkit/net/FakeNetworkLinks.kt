@@ -204,7 +204,7 @@ internal class NetSocket private constructor(
         config.writePolicy,
         MemoryLink(DEFAULT_MAX_FRAME_BYTES, {
             wire.leg.load()?.carry(it)
-        }, net.clocks.monotonic),
+        }, net.clocks.monotonic, net.dispatcher),
     ),
     TcpClientConnection,
     RecordableClient {
