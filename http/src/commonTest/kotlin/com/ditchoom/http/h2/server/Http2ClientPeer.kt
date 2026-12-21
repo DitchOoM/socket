@@ -107,6 +107,22 @@ internal class Http2ClientPeer(
         }
     }
 
+    /** A request with [pieces] DATA frames of [bytes] octets on [stream] (the last ends it), built once, to be fed. */
+    fun prebuiltPost(
+        stream: Int,
+        pieces: Int,
+        bytes: Int,
+    ): ReadBuffer {
+        var all = requestFrames(stream, "POST", "/", emptyArray(), end = false)
+        repeat(pieces) {
+            all += frame(Http2Peer.DATA, if (it == pieces - 1) END_STREAM else 0, stream, ByteArray(bytes) { 'x'.code.toByte() })
+        }
+        return BufferFactory.managed().allocate(all.size.bytes).also {
+            for (b in all) it.writeByte(b)
+            it.resetForRead()
+        }
+    }
+
     fun feed(frames: ReadBuffer) = link.feed(frames)
 
     /** Drops what the server wrote, unread, allocating nothing. */
