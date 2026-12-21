@@ -154,18 +154,18 @@ class ReadinessSeatTests {
     fun aCloseRacingTheChannelsCloseNeverLeavesTheKey() {
         val loop = ChannelLoop("seat-close-race").also { it.start() }
         repeat(CLOSE_RACES) {
-                val channel = NioChannel.open().bind(InetSocketAddress("127.0.0.1", 0)).also { it.configureBlocking(false) }
-                val seat = ReadinessSeat(channel, loop) { error("the loop stopped: ${it.cause}") }
-                runBlocking(Dispatchers.Default) {
-                    val waiting = async(start = CoroutineStart.UNDISPATCHED) { seat.awaitIncoming() }
-                    seat.close()
-                    channel.close()
-                    seat.channelClosed()
-                    assertEquals(Readiness.Closed, withTimeout(5_000) { waiting.await() })
-                    loop.settle()
-                    assertTrue(!channel.isRegistered, "race $it: the loop still holds the closed channel's key")
-                }
+            val channel = NioChannel.open().bind(InetSocketAddress("127.0.0.1", 0)).also { it.configureBlocking(false) }
+            val seat = ReadinessSeat(channel, loop) { error("the loop stopped: ${it.cause}") }
+            runBlocking(Dispatchers.Default) {
+                val waiting = async(start = CoroutineStart.UNDISPATCHED) { seat.awaitIncoming() }
+                seat.close()
+                channel.close()
+                seat.channelClosed()
+                assertEquals(Readiness.Closed, withTimeout(5_000) { waiting.await() })
+                loop.settle()
+                assertTrue(!channel.isRegistered, "race $it: the loop still holds the closed channel's key")
             }
+        }
     }
 
     @Test

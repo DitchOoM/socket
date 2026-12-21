@@ -265,6 +265,8 @@ class SelectorTcpListener(
     private suspend fun closeBound(bound: Listener.Bound) {
         if (bound.closing.compareAndSet(Closing.Open, Closing.Closed)) bound.seat.close()
         offTheAndroidMainThread { bound.channel.aClose() }
+        // The channel is closed: the loop is told to drop its key (see ReadinessSeat.channelClosed).
+        bound.seat.channelClosed()
     }
 
     private companion object {
