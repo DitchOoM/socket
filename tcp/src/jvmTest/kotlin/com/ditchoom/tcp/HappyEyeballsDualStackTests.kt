@@ -62,13 +62,15 @@ class HappyEyeballsDualStackTests {
         refusedHost: String,
         body: suspend (port: Int) -> Unit,
     ) {
+        val failures = ArrayList<String>()
         repeat(20) {
             val serving = PlatformTcpListener.allocate()
             val accepted =
                 try {
                     serving.bind(BindTo.at(IpAddress(servingHost), LocalPort.Ephemeral))
                 } catch (e: Throwable) {
-                    return // no such family on this host (a container without IPv6)
+                    println("SKIPPED: this host cannot bind $servingHost, so there is no $refusedHost/$servingHost pair to race ($e)")
+                    return
                 }
             val blocker = java.net.Socket()
             val held =
@@ -77,6 +79,7 @@ class HappyEyeballsDualStackTests {
                     blocker.bind(InetSocketAddress(InetAddress.getByName(refusedHost), serving.port().number))
                     true
                 } catch (e: Throwable) {
+                    failures += "${serving.port().number}: $e"
                     false
                 }
             if (!held) {
@@ -92,7 +95,7 @@ class HappyEyeballsDualStackTests {
             }
             return
         }
-        error("no port free on both $refusedHost and $servingHost after 20 tries")
+        error("no port free on both $refusedHost and $servingHost after 20 tries; the $refusedHost bind failed with: ${failures.joinToString("; ")}")
     }
 
     private suspend fun serveAndRun(
@@ -203,18 +206,24 @@ class HappyEyeballsDualStackTests {
     @Test
     fun aFirstFamilyWhoseSynIsDroppedFallsBackAfterTheAttemptDelay() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
-            if (!tcpAvailable() || !System.getProperty("os.name").orEmpty().startsWith("Linux")) return@runTestNoTimeSkipping
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
+            if (!System.getProperty("os.name").orEmpty().startsWith("Linux")) {
+                println("SKIPPED aFirstFamilyWhoseSynIsDropped...: only Linux drops the SYN of a full accept queue; macOS answers a reset")
+                return@runTestNoTimeSkipping
+            }
             // A JDK listener on IPv6 that never accepts, queue of one; fill it so the next SYN is dropped. Its port number must
             // also be free on IPv4 for the serving side: when another process holds it there, pick another number.
             var stalled: java.net.ServerSocket? = null
             var serving: PlatformTcpListener? = null
             var accepted: kotlinx.coroutines.flow.Flow<TcpConnection>? = null
+            val failures = ArrayList<String>()
             for (attempt in 0 until 20) {
                 val candidate =
                     try {
                         java.net.ServerSocket(0, 1, InetAddress.getByName(v6))
                     } catch (e: Throwable) {
-                        return@runTestNoTimeSkipping // no IPv6 on this host
+                        println("SKIPPED aFirstFamilyWhoseSynIsDropped...: this host has no IPv6 loopback ($e)")
+                        return@runTestNoTimeSkipping
                     }
                 val listener = PlatformTcpListener.allocate()
                 try {
@@ -223,13 +232,12 @@ class HappyEyeballsDualStackTests {
                     serving = listener
                     break
                 } catch (e: Throwable) {
-                    System.err.println("HEL bind failed on port ${candidate.localPort}: $e")
-                    e.printStackTrace()
+                    failures += "port ${candidate.localPort}: $e"
                     candidate.close()
                     listener.close()
                 }
             }
-            val stalledSocket = stalled ?: error("no port free on both $v6 and $v4 after 20 tries")
+            val stalledSocket = stalled ?: error("no port free on both $v6 and $v4 after 20 tries; the $v4 bind failed with: ${failures.joinToString("; ")}")
             val held = ArrayList<java.net.Socket>()
             try {
                 repeat(6) {

@@ -3,10 +3,13 @@ package com.ditchoom.tcp
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.Port
+import com.ditchoom.tcp.internal.nio.util.hostLetsReuseAddrOverlapListeners
 import java.net.InetAddress
 import java.net.ServerSocket
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 
 /**
@@ -35,4 +38,12 @@ class NamedPortOtherFamilyTests {
                 }
             }
         }
+
+    @Test
+    fun theOverlapProbesRunOnlyWhereTheKernelWouldLetTheOverlapThrough() {
+        assertTrue(hostLetsReuseAddrOverlapListeners("Mac OS X"))
+        assertTrue(hostLetsReuseAddrOverlapListeners("FreeBSD"))
+        assertFalse(hostLetsReuseAddrOverlapListeners("Linux"))
+        assertFalse(hostLetsReuseAddrOverlapListeners("Windows 11"))
+    }
 }

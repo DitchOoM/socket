@@ -303,6 +303,13 @@ internal sealed interface NodeHost {
         /** Read once at the edge: `process` does not exist in a browser, which is not Windows. */
         val running: NodeHost =
             if (js("typeof process !== 'undefined' && process.platform === 'win32'") as Boolean) Windows else Other
+
+        /**
+         * Whether this OS lets a SO_REUSEADDR listen sit over a live listener on an overlapping address (Darwin and the BSDs do;
+         * Linux and Windows refuse in `listen` themselves). Read once at the edge, as [running] is.
+         */
+        val reuseAddrOverlapsListeners: Boolean =
+            js("typeof process !== 'undefined' && process.platform !== 'linux' && process.platform !== 'win32'") as Boolean
     }
 }
 
