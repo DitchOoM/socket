@@ -29,3 +29,14 @@ internal fun withheldAccess(reason: Int): WithheldAccess =
 internal const val NW_UNSATISFIED_CELLULAR_DENIED = 1
 internal const val NW_UNSATISFIED_WIFI_DENIED = 2
 internal const val NW_UNSATISFIED_LOCAL_NETWORK_DENIED = 3
+
+/**
+ * What is known of the interface a failed connect's route leaves through. [Restricted] is the evidence XNU's `inp_restricted_send`
+ * gives (the `SO_FILT_HINT_IFDENIED` socket event): the interface is one this socket may not use (cellular, expensive or constrained).
+ * An EHOSTUNREACH alone cannot say so, so nothing is [Restricted] without that evidence.
+ */
+internal sealed interface InterfaceUse {
+    data object Unrestricted : InterfaceUse
+
+    data object Restricted : InterfaceUse
+}

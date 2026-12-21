@@ -6,6 +6,7 @@ import com.ditchoom.io.DescriptorExhaustion
 import com.ditchoom.io.DescriptorTable
 import com.ditchoom.io.LocalStall
 import com.ditchoom.io.readDescriptorLimit
+import com.ditchoom.outcome.LossKind
 import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.TlsFault
@@ -163,6 +164,15 @@ internal fun wrapNodeError(
             connectFailure(context, PlatformDetail.Text(errorStr)) {
                 TransportException(TransportFailure.Connect.Refused(it, PlatformDetail.of(errorStr)))
             }
+        // N5b (libuv unix/stream.c, linux tcp_timer.c:263-294 / xnu tcp_timer.c:1119-1120; win/error.c:165-166): the kernel's TCP gave up on a read or write.
+        code == "ETIMEDOUT" && context is WhileDialing.Not ->
+            TransportException(TransportFailure.Closed.LinkLost(LossKind.PeerUnanswered, PlatformDetail.Text(errorStr)))
+        // N6 (win/error.c:100-101,131-132): on a read or write these are L8 / X5, the ICMP errno the kernel kept when its timer gave up.
+        (code == "ENETUNREACH" || code == "EHOSTUNREACH" || code == "EHOSTDOWN") && context is WhileDialing.Not ->
+            TransportException(TransportFailure.Closed.LinkLost(LossKind.PeerUnanswered, PlatformDetail.Text(errorStr)))
+        // N22 (linux tcp_diag.c:642-653, android netd NetlinkHandler.cpp:124-155): the system destroyed the socket. On Windows the Win32 meaning was not read, so it stays unmapped.
+        code == "ECONNABORTED" && context is WhileDialing.Not && !runsOnWindows() ->
+            TransportException(TransportFailure.Closed.LinkLost(LossKind.DestroyedByOs, PlatformDetail.Text(errorStr)))
         code == "ETIMEDOUT" ->
             TransportException(
                 TransportFailure.Timeout.Platform(PlatformDetail.Text("Connection timed out: $errorStr"), LocalStall.Unsupported),
@@ -231,6 +241,8 @@ internal fun wrapNodeError(
             TransportException(IoFault.Platform(PlatformDetail.Text(errorStr)))
     }
 }
+
+private fun runsOnWindows(): Boolean = js("process.platform") == "win32"
 
 /** Node's `code` for the error [e], when it has one. */
 private fun errorCode(e: dynamic): String? =

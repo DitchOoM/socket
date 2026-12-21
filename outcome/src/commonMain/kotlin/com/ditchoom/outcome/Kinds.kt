@@ -50,6 +50,8 @@ public value class LossKind(
             MessageBoundary -> "MessageBoundary"
             EndUnconfirmed -> "EndUnconfirmed"
             HandshakeUnanswered -> "HandshakeUnanswered"
+            PeerUnanswered -> "PeerUnanswered"
+            DestroyedByOs -> "DestroyedByOs"
             else -> "LossKind($id)"
         }
 
@@ -74,6 +76,21 @@ public value class LossKind(
          * HTTP/2 server preface, a QUIC handshake.
          */
         public val HandshakeUnanswered: LossKind = LossKind(8)
+
+        /**
+         * The operating system's TCP gave up on a peer that stopped answering: its retransmissions, its zero-window probes or its
+         * keep-alive probes went unanswered. The kernel reports it as `ETIMEDOUT`, or as the last ICMP error it heard while it kept
+         * retrying (host or network unreachable), so those are the same event. Retrying on the same network may work; a change of
+         * network is the better hint.
+         */
+        public val PeerUnanswered: LossKind = LossKind(9)
+
+        /**
+         * The operating system destroyed the socket itself: Android's `netd` closing the sockets of an address that was removed or of
+         * an app that lost network access, Linux's `SOCK_DESTROY`, or Apple's defunct sockets. Neither side ended it, and the peer
+         * said nothing.
+         */
+        public val DestroyedByOs: LossKind = LossKind(10)
     }
 }
 
