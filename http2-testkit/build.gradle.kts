@@ -119,6 +119,9 @@ kotlin {
         androidMain.dependencies {
             compileOnly(kotlin("test-junit"))
         }
+        commonTest.dependencies {
+            implementation(kotlin("test"))
+        }
         // JVM and Android share one source set; the default hierarchy template has no such intermediate.
         val commonJvmMain by creating {
             dependsOn(commonMain.get())
