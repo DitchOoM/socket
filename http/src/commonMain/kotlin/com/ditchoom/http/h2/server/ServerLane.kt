@@ -8,7 +8,6 @@
 package com.ditchoom.http.h2.server
 
 import com.ditchoom.buffer.ByteCount
-import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOf
@@ -18,17 +17,15 @@ import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.FieldNotAllowed
 import com.ditchoom.http.FieldRules
-import com.ditchoom.http.InternalHttpApi
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.RequestEvents
 import com.ditchoom.http.RequestHead
-import com.ditchoom.http.MessageContent
-import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Responded
+import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.StatusNotAllowedHere
 import com.ditchoom.http.Trailers
 import com.ditchoom.http.h2.H2Code
 import com.ditchoom.http.h2.H2Stream
-import com.ditchoom.http.h2.H2StreamCode
 import com.ditchoom.http.h2.RequestKind
 import com.ditchoom.http.server.ServerRequest
 import com.ditchoom.http.server.ServerResponseBody
@@ -41,7 +38,6 @@ import com.ditchoom.io.pipe.PieceInbox
 import com.ditchoom.io.pipe.StreamEnder
 import com.ditchoom.io.pipe.TunnelPipe
 import com.ditchoom.outcome.End
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Put

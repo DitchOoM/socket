@@ -4,8 +4,8 @@ import com.ditchoom.address.Port
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.RequestHead
-import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Responded
+import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Trailers
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.IoDsl

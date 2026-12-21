@@ -16,8 +16,8 @@ import com.ditchoom.http.NotProcessed
 import com.ditchoom.http.Origin
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
-import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Responded
+import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
 import com.ditchoom.http.Trailers
 import com.ditchoom.http.h2.H2Code
@@ -142,7 +142,12 @@ class Http2ServerLoopbackTest {
                             if (request.head.target.toString() == "/boom") error("handler failed")
                             answer("fine")
                         }
-                    val boom = rig.client.send(request(Method.Get, "/boom")).value().response().failure()
+                    val boom =
+                        rig.client
+                            .send(request(Method.Get, "/boom"))
+                            .value()
+                            .response()
+                            .failure()
                     val reset = assertIs<End.PeerReset>(boom)
                     assertEquals(H2Code.InternalError, reset.code)
                     // The connection and its other streams go on.
@@ -210,7 +215,12 @@ class Http2ServerLoopbackTest {
                                 closeWrite(trailers).value()
                             }
                         }
-                    val response = rig.client.send(request(Method.Get, "/t")).value().response().value()
+                    val response =
+                        rig.client
+                            .send(request(Method.Get, "/t"))
+                            .value()
+                            .response()
+                            .value()
                     val text = StringBuilder()
                     response.body.readEach { text.append(readString()) }
                     assertEquals("body", text.toString())

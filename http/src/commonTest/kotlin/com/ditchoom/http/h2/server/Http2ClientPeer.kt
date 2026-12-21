@@ -28,7 +28,17 @@ internal class Http2ClientPeer(
             val id =
                 ((bytes[at + 5].toInt() and 0x7F) shl 24) or ((bytes[at + 6].toInt() and 0xFF) shl 16) or
                     ((bytes[at + 7].toInt() and 0xFF) shl 8) or (bytes[at + 8].toInt() and 0xFF)
-            found.add(Frame(bytes[at + 3].toInt() and 0xFF, bytes[at + 4].toInt() and 0xFF, id, bytes.copyOfRange(at + HEADER, at + HEADER + n)))
+            found.add(
+                Frame(
+                    bytes[at + 3].toInt() and 0xFF,
+                    bytes[at + 4].toInt() and 0xFF,
+                    id,
+                    bytes.copyOfRange(
+                        at + HEADER,
+                        at + HEADER + n,
+                    ),
+                ),
+            )
             at += HEADER + n
         }
         return found
@@ -119,7 +129,16 @@ internal class Http2ClientPeer(
         end: Boolean,
     ): ByteArray {
         // :method GET and POST are static table entries 2 and 3, :scheme http entry 6, :path / entry 4; the rest are literals.
-        val methodBlock = if (method == "GET") byteArrayOf(0x82.toByte()) else if (method == "POST") byteArrayOf(0x83.toByte()) else literalName(0x02, method)
+        val methodBlock =
+            if (method ==
+                "GET"
+            ) {
+                byteArrayOf(0x82.toByte())
+            } else if (method == "POST") {
+                byteArrayOf(0x83.toByte())
+            } else {
+                literalName(0x02, method)
+            }
         val pathBlock = if (path == "/") byteArrayOf(0x84.toByte()) else literalName(0x04, path)
         val block = methodBlock + byteArrayOf(0x86.toByte()) + pathBlock + literalName(0x01, "example.test") + literals(fields)
         return frame(Http2Peer.HEADERS, Http2Peer.END_HEADERS or if (end) END_STREAM else 0, stream, block)

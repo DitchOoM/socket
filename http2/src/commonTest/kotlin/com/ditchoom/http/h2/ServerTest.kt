@@ -197,7 +197,11 @@ internal class ServerTest {
         assertEquals(2147483647L, rig.goAwayLast(rig.frames()))
         rig.h.finish()
         val second = rig.frames()
-        assertEquals(0L, rig.goAwayLast(second), "the last GOAWAY goes out without waiting for an ACK that cannot come (no stream was taken)")
+        assertEquals(
+            0L,
+            rig.goAwayLast(second),
+            "the last GOAWAY goes out without waiting for an ACK that cannot come (no stream was taken)",
+        )
     }
 
     @Test

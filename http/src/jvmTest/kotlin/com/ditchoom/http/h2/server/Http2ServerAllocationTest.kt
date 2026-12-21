@@ -12,7 +12,6 @@ import com.ditchoom.http.h2.H2Code
 import com.ditchoom.http.h2.client.Http2Peer
 import com.ditchoom.io.read
 import com.ditchoom.io.write
-import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
@@ -144,6 +143,7 @@ class Http2ServerAllocationTest {
             val requests = Array(total) { rig.peer.prebuiltRequest(stream = 2 * it + 1) }
             var next = 0
             var seen = 0
+
             fun one() {
                 rig.peer.feed(requests[next++])
                 val exchange = rig.exchanges.tryReceive().getOrNull() ?: fail("no exchange was handed out")
@@ -162,7 +162,9 @@ class Http2ServerAllocationTest {
                 repeat(ROUNDS) { one() }
                 best = minOf(best, AllocationWindows.allocatedBytes() - before)
             }
-            println("[h2 server exchange] ${best.toDouble() / ROUNDS} B an exchange: request head, handler, head-only answer ($seen exchanges)")
+            println(
+                "[h2 server exchange] ${best.toDouble() / ROUNDS} B an exchange: request head, handler, head-only answer ($seen exchanges)",
+            )
             assertTrue(
                 best <= EXCHANGE_MAX_BYTES * ROUNDS,
                 "an exchange allocates ${best.toDouble() / ROUNDS} B, over the pinned $EXCHANGE_MAX_BYTES B",

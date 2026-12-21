@@ -206,7 +206,14 @@ internal class ServedCore(
         return finish { why }
     }
 
-    private fun gracefulWhy(end: Failure): UnfinishedWhy = if (end is End.ByPeer || end is End.Lost) UnfinishedWhy.PeerGone(end) else UnfinishedWhy.LimitReached
+    private fun gracefulWhy(end: Failure): UnfinishedWhy =
+        if (end is End.ByPeer ||
+            end is End.Lost
+        ) {
+            UnfinishedWhy.PeerGone(end)
+        } else {
+            UnfinishedWhy.LimitReached
+        }
 
     /** Over: the connection leaves its owner and its coroutines end. [why] says what cut what the connection still owed. */
     private fun finish(why: (List<RequestUnfinished>) -> UnfinishedWhy): OwnedEnd {
@@ -289,7 +296,9 @@ internal class ServedMachine(
         for (lane in core.lanes) {
             if (lane.wasSent()) continue
             val id = lane.id.id.toLong()
-            owing.add(if (lane.taken()) RequestUnfinished.SentNoAck(id, BodySent.Counted(lane.sentBytes())) else RequestUnfinished.NotSent(id))
+            owing.add(
+                if (lane.taken()) RequestUnfinished.SentNoAck(id, BodySent.Counted(lane.sentBytes())) else RequestUnfinished.NotSent(id),
+            )
         }
         core.unfinished.store(owing)
         core.lanes.clear()

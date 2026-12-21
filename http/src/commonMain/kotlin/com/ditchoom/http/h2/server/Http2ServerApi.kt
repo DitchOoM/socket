@@ -71,7 +71,8 @@ public class Http2ServerOptions private constructor(
     /** Where handlers run: suspend code never runs on the connection's thread. `Dispatchers.Default` by default. */
     public val workers: CoroutineDispatcher,
 ) {
-    public fun withSettings(settings: H2ServerSettings): Http2ServerOptions = Http2ServerOptions(settings, readPolicy, writePolicy, dispatcher, workers)
+    public fun withSettings(settings: H2ServerSettings): Http2ServerOptions =
+        Http2ServerOptions(settings, readPolicy, writePolicy, dispatcher, workers)
 
     public fun withReadPolicy(policy: Deadline): Http2ServerOptions = Http2ServerOptions(settings, policy, writePolicy, dispatcher, workers)
 
