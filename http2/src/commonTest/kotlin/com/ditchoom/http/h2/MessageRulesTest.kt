@@ -28,7 +28,7 @@ class MessageRulesTest {
                     return@MessageJudge Judged.Malformed
                 }
             val trailers = section.trailers
-            if (trailers != null) {
+            if (trailers.isNotEmpty()) {
                 val t = HpackDecoder(4096, HeadLimits.Default, BufferFactory.managed())
                 val tb = literalBlock(trailers)
                 val tr = t.decode(buffer(tb), 0, tb.size, HpackDecoder.TRAILERS)

@@ -80,7 +80,7 @@ class RecordingFileV5Tests {
         assertEquals("connection h2-server/1 unknown", head[8])
         val back = assertIs<ReadBack.Replayable>(read(file))
         assertEquals(RecordingLabel.Synthetic, back.label)
-        assertEquals(provenance, back.provenance)
+        assertEquals(ToolSource.Named(provenance), back.provenance)
         assertEquals(Began.Unknown, back.began)
         // A read-back file written again is the same file.
         val again = back.encode(memory)

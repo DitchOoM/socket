@@ -41,9 +41,10 @@ public abstract class Http2ServerMachineContract {
             engine.hello.forEach { pacer.offer(it) }
             var phase = 0
             while (true) {
-                val next = pacer.release() ?: break
+                val next = pacer.release()
+                if (next !is FramePacer.Released.Send) break
                 phase++
-                engine.offer(next.bytes()).forEach { pacer.offer(it) }
+                engine.offer(next.phase.bytes()).forEach { pacer.offer(it) }
             }
             if (!pacer.satisfied) {
                 val waited =

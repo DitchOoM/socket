@@ -6,6 +6,13 @@ import com.ditchoom.sansio.testkit.conformance.H2SpecGroup
 /** What a version's rules made of a request: it took it, or called it malformed (a stream error in HTTP/2 and HTTP/3, a 400 in HTTP/1.1). */
 public enum class Judged { Accepted, Malformed }
 
+/** What a version says of a row: one of the two verdicts, or nothing where the row has no meaning in it (a pseudo-header set is not an HTTP/1.1 notion). */
+public enum class Said {
+    Accepted,
+    Malformed,
+    Meaningless,
+}
+
 /** The HTTP versions that run the table. */
 public enum class Wire { Http1, Http2, Http3 }
 
@@ -17,7 +24,8 @@ public enum class Wire { Http1, Http2, Http3 }
 public class MessageSection(
     public val fields: List<Pair<String, String>>,
     public val data: List<String> = emptyList(),
-    public val trailers: List<Pair<String, String>>? = null,
+    /** The fields of the last field section, or none: a message with no trailers is the same as one with an empty trailer section. */
+    public val trailers: List<Pair<String, String>> = emptyList(),
 ) {
     override fun toString(): String = "MessageSection($fields, data=$data, trailers=$trailers)"
 }
@@ -28,11 +36,18 @@ public class RuleCase(
     public val section: MessageSection,
     /** HTTP/2 and HTTP/3 say the same of every row. */
     public val h2h3: Judged,
-    /** What HTTP/1.1 says of the same fields, or null where the row has no meaning there (a pseudo-header set is not an HTTP/1.1 notion). */
-    public val h1: Judged?,
+    /** What HTTP/1.1 says of the same fields. */
+    public val h1: Said,
 ) {
-    /** What [wire] must answer, or null where it is not asked. */
-    public fun expected(wire: Wire): Judged? = if (wire == Wire.Http1) h1 else h2h3
+    /** What [wire] must answer. */
+    public fun expected(wire: Wire): Said =
+        if (wire == Wire.Http1) {
+            h1
+        } else if (h2h3 == Judged.Accepted) {
+            Said.Accepted
+        } else {
+            Said.Malformed
+        }
 }
 
 /** What every version answers about a request's fields, the same words in every version's own rules. */
@@ -61,13 +76,13 @@ public object MessageRules {
     private fun bad(
         id: CaseId.H2Spec,
         section: MessageSection,
-        h1: Judged? = null,
+        h1: Said = Said.Meaningless,
     ) = RuleCase(id, section, Judged.Malformed, h1)
 
     private fun fine(
         id: CaseId.H2Spec,
         section: MessageSection,
-    ) = RuleCase(id, section, Judged.Accepted, null)
+    ) = RuleCase(id, section, Judged.Accepted, Said.Meaningless)
 
     private fun without(vararg names: String) = base.filter { it.first !in names }
 
@@ -75,10 +90,10 @@ public object MessageRules {
     public val cases: List<RuleCase> =
         listOf(
             // 8.1.2: a field name is lower case on the wire; HTTP/1.1 compares names without case
-            bad(http("8.1.2", 1), MessageSection(base + ("X-Upper" to "1")), h1 = Judged.Accepted),
+            bad(http("8.1.2", 1), MessageSection(base + ("X-Upper" to "1")), h1 = Said.Accepted),
             // 8.1.2.1: pseudo-header fields: only the request's, only before the regular fields, none that is unknown
-            bad(http("8.1.2.1", 1), MessageSection(base + (":foo" to "1")), h1 = Judged.Malformed),
-            bad(http("8.1.2.1", 2), MessageSection(base + (":status" to "200")), h1 = Judged.Malformed),
+            bad(http("8.1.2.1", 1), MessageSection(base + (":foo" to "1")), h1 = Said.Malformed),
+            bad(http("8.1.2.1", 2), MessageSection(base + (":status" to "200")), h1 = Said.Malformed),
             bad(http("8.1.2.1", 3), MessageSection(base, data = listOf("x"), trailers = listOf(":method" to "GET"))),
             bad(
                 http("8.1.2.1", 4),
@@ -93,8 +108,8 @@ public object MessageRules {
                 ),
             ),
             // 8.1.2.2: a field that belongs to the connection is not sent; HTTP/1.1 sends them
-            bad(http("8.1.2.2", 1), MessageSection(base + ("connection" to "keep-alive")), h1 = Judged.Accepted),
-            bad(http("8.1.2.2", 2), MessageSection(base + ("te" to "trailers, deflate")), h1 = Judged.Accepted),
+            bad(http("8.1.2.2", 1), MessageSection(base + ("connection" to "keep-alive")), h1 = Said.Accepted),
+            bad(http("8.1.2.2", 2), MessageSection(base + ("te" to "trailers, deflate")), h1 = Said.Accepted),
             // 8.1.2.3: the request's pseudo-header set: the three, each once, :path not empty
             bad(http("8.1.2.3", 1), MessageSection(listOf(":method" to "GET", ":scheme" to "https", ":path" to "", ":authority" to "h"))),
             bad(http("8.1.2.3", 2), MessageSection(without(":method"))),
@@ -123,7 +138,8 @@ public object MessageRules {
     ): List<String> {
         val out = ArrayList<String>()
         for (case in cases) {
-            val expected = case.expected(wire) ?: continue
+            val expected = case.expected(wire)
+            if (expected == Said.Meaningless) continue
             val got =
                 try {
                     judge.judge(case.section)
@@ -131,7 +147,7 @@ public object MessageRules {
                     out += "${case.id.source}: $wire threw $e (wanted $expected)"
                     continue
                 }
-            if (got != expected) out += "${case.id.source}: $wire said $got, the rule says $expected: ${case.section}"
+            if (got.name != expected.name) out += "${case.id.source}: $wire said $got, the rule says $expected: ${case.section}"
         }
         return out
     }

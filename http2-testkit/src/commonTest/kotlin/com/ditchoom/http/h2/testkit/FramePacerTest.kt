@@ -9,8 +9,7 @@ import com.ditchoom.sansio.testkit.conformance.CaseId
 import com.ditchoom.sansio.testkit.conformance.H2SpecGroup
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
+import kotlin.test.assertIs
 
 /** What a peer replaying a fixture does as the server answers: the frame pacer plays on a server whose bytes changed; a byte pacer does not. */
 class FramePacerTest {
@@ -47,19 +46,19 @@ class FramePacerTest {
     @Test
     fun theFirstPhaseWaitsForTheServersHelloAndNoMore() {
         val pacer = FramePacer(connection)
-        assertNull(pacer.release(), "nothing was sent by the server yet")
+        assertEquals(FramePacer.Released.Waiting, pacer.release(), "nothing was sent by the server yet")
         hello(1).forEach { pacer.offer(it) }
-        assertNotNull(pacer.release())
+        assertIs<FramePacer.Released.Send>(pacer.release())
     }
 
     @Test
     fun theSecondPhaseWaitsForTheFrameTheToolWaitedFor() {
         val pacer = FramePacer(connection)
         hello(1).forEach { pacer.offer(it) }
-        assertNotNull(pacer.release())
-        assertNull(pacer.release(), "the response is not here")
+        assertIs<FramePacer.Released.Send>(pacer.release())
+        assertEquals(FramePacer.Released.Waiting, pacer.release(), "the response is not here")
         pacer.offer(responseHeaders())
-        assertNotNull(pacer.release())
+        assertIs<FramePacer.Released.Send>(pacer.release())
         assertEquals(true, pacer.done)
     }
 
@@ -68,24 +67,24 @@ class FramePacerTest {
         val pacer = FramePacer(connection)
         // two more values than the capture's: 12 more bytes before the first frame of the answer
         hello(3).forEach { pacer.offer(it) }
-        assertNotNull(pacer.release())
-        assertNull(pacer.release(), "the extra bytes of the preface must not stand in for the response")
+        assertIs<FramePacer.Released.Send>(pacer.release())
+        assertEquals(FramePacer.Released.Waiting, pacer.release(), "the extra bytes of the preface must not stand in for the response")
         pacer.offer(responseHeaders())
-        assertNotNull(pacer.release())
+        assertIs<FramePacer.Released.Send>(pacer.release())
     }
 
     @Test
     fun theFramesMayComeInAnyChunking() {
         val pacer = FramePacer(connection)
         hello(1).forEach { f -> while (f.hasRemaining()) pacer.offer(oneByte(f.readByte())) }
-        assertNotNull(pacer.release())
+        assertIs<FramePacer.Released.Send>(pacer.release())
         val response = responseHeaders()
         repeat(8) {
             pacer.offer(oneByte(response.readByte()))
-            assertNull(pacer.release(), "a part of the frame's header is not the frame")
+            assertEquals(FramePacer.Released.Waiting, pacer.release(), "a part of the frame's header is not the frame")
         }
         pacer.offer(oneByte(response.readByte()))
-        assertNotNull(pacer.release(), "the header says what the frame is")
+        assertIs<FramePacer.Released.Send>(pacer.release(), "the header says what the frame is")
     }
 
     private fun oneByte(b: Byte): ReadBuffer =

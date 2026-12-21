@@ -324,7 +324,7 @@ public sealed interface ReadBack {
         public val label: RecordingLabel,
         public val recorder: Recorder<FromStart>,
         /** Where a [RecordingLabel.Synthetic] file's bytes came from; none for every other label. */
-        public val provenance: Provenance? = null,
+        public val provenance: ToolSource = ToolSource.None,
     ) : ReadBack {
         /** Gives every copy back; the recording is empty after it. */
         public fun release(): Unit = recorder.release()
@@ -405,7 +405,7 @@ public fun Recording<out Replayable>.encode(
     where: RunsWhere = RunsWhere.Detected,
 ): PlatformBuffer {
     if (onCi.refuses && where.isCi()) throw RealBytesRefusedOnCi()
-    return RecordingWriter.real(this, memory, connections, began, RecordingLabel.RealBytes, null)
+    return RecordingWriter.real(this, memory, connections, began, RecordingLabel.RealBytes, ToolSource.None)
 }
 
 /**

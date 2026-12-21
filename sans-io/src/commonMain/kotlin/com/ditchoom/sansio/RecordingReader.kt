@@ -242,15 +242,15 @@ internal class RecordingReader(
     private fun real(label: RecordingLabel): ReadBack {
         val began: Began
         val header: Header
-        var provenance: Provenance? = null
+        var provenance: ToolSource = ToolSource.None
         try {
             began = began(mustLine())
             var next = mustLine()
             if (next.startsWith("case ")) {
-                provenance = Provenance.read(listOf(next, mustLine(), mustLine(), mustLine(), mustLine()))
+                provenance = ToolSource.Named(Provenance.read(listOf(next, mustLine(), mustLine(), mustLine(), mustLine())))
                 next = mustLine()
             }
-            if ((label == RecordingLabel.Synthetic) != (provenance != null)) {
+            if ((label == RecordingLabel.Synthetic) != (provenance is ToolSource.Named)) {
                 throw Damage("a file is synthetic exactly when it says where its bytes came from")
             }
             if (label == RecordingLabel.Synthetic && began != Began.Unknown) throw Damage("a synthetic file keeps no wall clock")

@@ -1,6 +1,7 @@
 package com.ditchoom.http.h2.testkit
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.outcome.Value
 
 /**
  * Paces a replayed peer by the server's FRAMES, not by its bytes: it releases the next [H2Phase] of a captured [connection] once the
@@ -24,7 +25,7 @@ public class FramePacer(
 
     private var seen = 0
     private var next = 0
-    private var waitingFor: FrameSeen? = null
+    private var waitingFor: FrameSeen = NOTHING
 
     // The frame being read from the server's bytes: its 9-byte header, then its payload.
     private val header = IntArray(FrameSeen.HEADER)
@@ -62,24 +63,40 @@ public class FramePacer(
     ) {
         seen++
         val w = waitingFor
-        if (w != null && w.type == type && w.stream == stream) waitingFor = null
+        if (w !== NOTHING && w.type == type && w.stream == stream) waitingFor = NOTHING
     }
 
     /** Whether the next phase may be sent now. */
-    public val ready: Boolean
-        get() = next < connection.phases.size && waitingFor == null && seen >= helloFrames
+    public val ready: Boolean get() = next < connection.phases.size && waitingFor === NOTHING && seen >= helloFrames
 
     /** Whether every phase has been released and the server has written what the last one waited for. */
-    public val satisfied: Boolean get() = next >= connection.phases.size && waitingFor == null && seen >= helloFrames
+    public val satisfied: Boolean get() = next >= connection.phases.size && waitingFor === NOTHING && seen >= helloFrames
 
     /** Whether every phase has been released. */
     public val done: Boolean get() = next >= connection.phases.size
 
-    /** The next phase if the server has written what the one before it waited for, else null. */
-    public fun release(): H2Phase? {
-        if (!ready) return null
+    /** What [release] found. */
+    public sealed interface Released {
+        /** The server has not yet written what the last phase waited for (or its hello), or every phase is out. */
+        public data object Waiting : Released
+
+        /** The next phase, to send now. */
+        @Value
+        public class Send(
+            public val phase: H2Phase,
+        ) : Released
+    }
+
+    /** The next phase if the server has written what the one before it waited for, else [Released.Waiting]. */
+    public fun release(): Released {
+        if (!ready) return Released.Waiting
         val phase = connection.phases[next++]
-        waitingFor = phase.awaits.firstOrNull()
-        return phase
+        waitingFor = if (phase.awaits.isEmpty()) NOTHING else phase.awaits[0]
+        return Released.Send(phase)
+    }
+
+    private companion object {
+        // No frame awaited: a frame type the wire has no number for.
+        val NOTHING = FrameSeen(-1, 0, 0, 0)
     }
 }

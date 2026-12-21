@@ -53,9 +53,9 @@ internal object RecordingWriter {
         connections: Connections,
         began: Began,
         label: RecordingLabel,
-        provenance: Provenance?,
+        provenance: ToolSource,
     ): PlatformBuffer {
-        if ((label == RecordingLabel.Synthetic) != (provenance != null)) {
+        if ((label == RecordingLabel.Synthetic) != (provenance is ToolSource.Named)) {
             throw SyntheticRefused("a file is synthetic exactly when it says where its bytes came from")
         }
         if (label == RecordingLabel.Synthetic && began != Began.Unknown) throw SyntheticRefused("a synthetic file keeps no wall clock")
@@ -91,7 +91,7 @@ internal object RecordingWriter {
             }
         val head =
             "${RecordingFile.PREFIX}${RecordingFile.VERSION} ${label.line}\nbegan $start\n" +
-                "${provenance?.lines().orEmpty()}connections ${sessions.size}\n$lines" +
+                "${if (provenance is ToolSource.Named) provenance.provenance.lines() else ""}connections ${sessions.size}\n$lines" +
                 "facts ${facts.size} bytes $held\n$cut\n$SEPARATOR\n"
         val counter = FileCounter()
         Body(counter, base).facts(facts)

@@ -1232,11 +1232,11 @@ public final class com/ditchoom/sansio/ReadBack$ForReading : com/ditchoom/sansio
 }
 
 public final class com/ditchoom/sansio/ReadBack$Replayable : com/ditchoom/sansio/ReadBack {
-	public synthetic fun <init> (Lcom/ditchoom/sansio/Connections;Lcom/ditchoom/sansio/Began;Ljava/lang/String;Lcom/ditchoom/sansio/Recorder;Lcom/ditchoom/sansio/Provenance;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lcom/ditchoom/sansio/Connections;Lcom/ditchoom/sansio/Began;Ljava/lang/String;Lcom/ditchoom/sansio/Recorder;Lcom/ditchoom/sansio/ToolSource;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getBegan ()Lcom/ditchoom/sansio/Began;
 	public final fun getConnections ()Lcom/ditchoom/sansio/Connections;
 	public final fun getLabel-mzooJw4 ()Ljava/lang/String;
-	public final fun getProvenance ()Lcom/ditchoom/sansio/Provenance;
+	public final fun getProvenance ()Lcom/ditchoom/sansio/ToolSource;
 	public final fun getRecorder ()Lcom/ditchoom/sansio/Recorder;
 	public final fun release ()V
 	public fun toString ()Ljava/lang/String;
@@ -2096,6 +2096,22 @@ public final class com/ditchoom/sansio/Tolerance {
 
 public final class com/ditchoom/sansio/Tolerance$Companion {
 	public final fun none ()Lcom/ditchoom/sansio/Tolerance;
+}
+
+public abstract interface class com/ditchoom/sansio/ToolSource {
+}
+
+public final class com/ditchoom/sansio/ToolSource$Named : com/ditchoom/sansio/ToolSource {
+	public fun <init> (Lcom/ditchoom/sansio/Provenance;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getProvenance ()Lcom/ditchoom/sansio/Provenance;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/ToolSource$None : com/ditchoom/sansio/ToolSource {
+	public static final field INSTANCE Lcom/ditchoom/sansio/ToolSource$None;
+	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface class com/ditchoom/sansio/Transport : com/ditchoom/sansio/LinkMemory {

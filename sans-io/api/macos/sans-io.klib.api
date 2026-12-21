@@ -540,7 +540,7 @@ sealed interface com.ditchoom.sansio/ReadBack { // com.ditchoom.sansio/ReadBack|
         final val label // com.ditchoom.sansio/ReadBack.Replayable.label|{}label[0]
             final fun <get-label>(): com.ditchoom.sansio/RecordingLabel // com.ditchoom.sansio/ReadBack.Replayable.label.<get-label>|<get-label>(){}[0]
         final val provenance // com.ditchoom.sansio/ReadBack.Replayable.provenance|{}provenance[0]
-            final fun <get-provenance>(): com.ditchoom.sansio/Provenance? // com.ditchoom.sansio/ReadBack.Replayable.provenance.<get-provenance>|<get-provenance>(){}[0]
+            final fun <get-provenance>(): com.ditchoom.sansio/ToolSource // com.ditchoom.sansio/ReadBack.Replayable.provenance.<get-provenance>|<get-provenance>(){}[0]
         final val recorder // com.ditchoom.sansio/ReadBack.Replayable.recorder|{}recorder[0]
             final fun <get-recorder>(): com.ditchoom.sansio/Recorder<com.ditchoom.sansio/FromStart> // com.ditchoom.sansio/ReadBack.Replayable.recorder.<get-recorder>|<get-recorder>(){}[0]
 
@@ -831,6 +831,23 @@ sealed interface com.ditchoom.sansio/SessionState { // com.ditchoom.sansio/Sessi
 }
 
 sealed interface com.ditchoom.sansio/SessionUnavailable : com.ditchoom.outcome/Unavailable // com.ditchoom.sansio/SessionUnavailable|null[0]
+
+sealed interface com.ditchoom.sansio/ToolSource { // com.ditchoom.sansio/ToolSource|null[0]
+    final class Named : com.ditchoom.sansio/ToolSource { // com.ditchoom.sansio/ToolSource.Named|null[0]
+        constructor <init>(com.ditchoom.sansio/Provenance) // com.ditchoom.sansio/ToolSource.Named.<init>|<init>(com.ditchoom.sansio.Provenance){}[0]
+
+        final val provenance // com.ditchoom.sansio/ToolSource.Named.provenance|{}provenance[0]
+            final fun <get-provenance>(): com.ditchoom.sansio/Provenance // com.ditchoom.sansio/ToolSource.Named.provenance.<get-provenance>|<get-provenance>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.sansio/ToolSource.Named.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.sansio/ToolSource.Named.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.sansio/ToolSource.Named.toString|toString(){}[0]
+    }
+
+    final object None : com.ditchoom.sansio/ToolSource { // com.ditchoom.sansio/ToolSource.None|null[0]
+        final fun toString(): kotlin/String // com.ditchoom.sansio/ToolSource.None.toString|toString(){}[0]
+    }
+}
 
 sealed interface com.ditchoom.sansio/UnfinishedWhy { // com.ditchoom.sansio/UnfinishedWhy|null[0]
     final class CloseFailed : com.ditchoom.sansio/UnfinishedWhy { // com.ditchoom.sansio/UnfinishedWhy.CloseFailed|null[0]

@@ -275,5 +275,24 @@ public fun Recording<out Replayable>.recordConformance(
     } finally {
         checked.release()
     }
-    return RecordingWriter.real(this, memory, connections, Began.Unknown, RecordingLabel.Synthetic, provenance)
+    return RecordingWriter.real(this, memory, connections, Began.Unknown, RecordingLabel.Synthetic, ToolSource.Named(provenance))
+}
+
+/** Where a file's bytes came from: [Named] for a [RecordingLabel.Synthetic] file (its [Provenance]), [None] for every other one. */
+public sealed interface ToolSource {
+    /** The file says nothing of a tool: bytes of a real session, or a test's own. */
+    public object None : ToolSource {
+        override fun toString(): String = "None"
+    }
+
+    /** The five provenance lines of a conformance fixture. */
+    public class Named(
+        public val provenance: Provenance,
+    ) : ToolSource {
+        override fun equals(other: Any?): Boolean = other is Named && other.provenance == provenance
+
+        override fun hashCode(): Int = provenance.hashCode()
+
+        override fun toString(): String = "Named(${provenance.case.id})"
+    }
 }

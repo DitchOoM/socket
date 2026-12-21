@@ -54,7 +54,7 @@ class MessageRulesTest {
         ) {
             return true
         }
-        section.trailers?.let { for ((name, _) in it) if (name.startsWith(':')) return true }
+        for ((name, _) in section.trailers) if (name.startsWith(':')) return true
         return declared.isInvalid || declared.fitAtEnd(section.data.sumOf { it.length.toLong() }) != BodyFit.Fits
     }
 

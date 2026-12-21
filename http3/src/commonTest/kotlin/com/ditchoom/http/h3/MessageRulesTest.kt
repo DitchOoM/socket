@@ -15,7 +15,7 @@ class MessageRulesTest {
             try {
                 val bound = rules.request(sectionOf(section.fields.map { (n, v) -> QpackHeaderField(n, v) }))
                 for (chunk in section.data) bound.accept(chunk.length)
-                section.trailers?.let { rules.trailers(sectionOf(it.map { (n, v) -> QpackHeaderField(n, v) })) }
+                if (section.trailers.isNotEmpty()) rules.trailers(sectionOf(section.trailers.map { (n, v) -> QpackHeaderField(n, v) }))
                 bound.end()
                 Judged.Accepted
             } catch (e: Http3StreamException) {

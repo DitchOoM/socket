@@ -5,6 +5,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.sansio.CaptureVerdict
 import com.ditchoom.sansio.Provenance
+import com.ditchoom.sansio.ToolSource
 import com.ditchoom.sansio.testkit.conformance.CaseId
 import com.ditchoom.sansio.testkit.conformance.H2SpecGroup
 import kotlin.io.encoding.Base64
@@ -44,7 +45,7 @@ public object H2SpecFixtures {
     public fun fixture(id: CaseId.H2Spec): H2Fixture {
         val name = fileName(id)
         cache[name]?.let { return it }
-        val base64 = H2SpecFixtureData.files[name] ?: throw FixtureUnreadable(name, "no such fixture")
+        val base64 = H2SpecFixtureData.files[name] ?: throw FixtureUnreadable(name, FixtureFault.Missing)
         return parse(name, decode(base64)).also { cache[name] = it }
     }
 
@@ -52,7 +53,10 @@ public object H2SpecFixtures {
     public fun provenanceOf(file: com.ditchoom.buffer.ReadBuffer): Provenance {
         val back = H2FixtureReader.read("a file", file)
         try {
-            return back.provenance ?: throw FixtureUnreadable("a file", "no provenance")
+            return when (val source = back.provenance) {
+                is ToolSource.Named -> source.provenance
+                ToolSource.None -> throw FixtureUnreadable("a file", FixtureFault.NoProvenance)
+            }
         } finally {
             back.release()
         }
@@ -60,7 +64,7 @@ public object H2SpecFixtures {
 
     /** The bytes of the file [name], as the generated holder keeps them. */
     public fun fileBytes(name: String): com.ditchoom.buffer.ReadBuffer =
-        decode(H2SpecFixtureData.files[name] ?: throw FixtureUnreadable(name, "no such fixture"))
+        decode(H2SpecFixtureData.files[name] ?: throw FixtureUnreadable(name, FixtureFault.Missing))
 
     /** The fixture a file's [bytes] hold; [name] only names it in a failure. */
     public fun parse(
@@ -69,12 +73,16 @@ public object H2SpecFixtures {
     ): H2Fixture {
         val back = H2FixtureReader.read(name, bytes)
         try {
-            val provenance = back.provenance ?: throw FixtureUnreadable(name, "no provenance")
+            val provenance =
+                when (val source = back.provenance) {
+                    is ToolSource.Named -> source.provenance
+                    ToolSource.None -> throw FixtureUnreadable(name, FixtureFault.NoProvenance)
+                }
             val id = idOf(name)
             if (provenance.case.id != id.source || provenance.case.suite != id.suite) {
-                throw FixtureUnreadable(name, "the file says ${provenance.case.suite} ${provenance.case.id}, its name says ${id.source}")
+                throw FixtureUnreadable(name, FixtureFault.WrongCase("${provenance.case.suite} ${provenance.case.id}", id.source))
             }
-            if (provenance.tool.version != TOOL_VERSION) throw FixtureUnreadable(name, "made by ${provenance.tool.version}")
+            if (provenance.tool.version != TOOL_VERSION) throw FixtureUnreadable(name, FixtureFault.WrongTool(provenance.tool.version))
             val verdict: CaptureVerdict = provenance.verdict
             return H2Fixture(id, verdict, H2FixtureReader.connectionsOf(name, back))
         } finally {

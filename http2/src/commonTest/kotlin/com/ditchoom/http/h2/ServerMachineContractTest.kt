@@ -47,14 +47,14 @@ internal class ServerMachineContractTest {
     @Test
     fun anEngineThatLeavesOutOneReactionFailsExactlyThoseCases() {
         // an engine that never answers a PING with its PONG: the cases whose phases waited for one, and no other
-        val failures = OnServer { it.type == PING && it.flags and 1 != 0 }.failures()
+        val failures = OnServer(wrong = { it.type == PING && (it.flags and 1) != 0 }).failures()
         assertTrue(failures.isNotEmpty(), "a missing PONG must be seen")
         assertTrue(failures.all { "frame type 6" in it }, failures.toString())
     }
 
     @Test
     fun anEngineThatNeverRefusesAFrameFailsTheCasesThatWaitedForTheReset() {
-        val failures = OnServer { it.type == RST_STREAM }.failures()
+        val failures = OnServer(wrong = { it.type == RST_STREAM }).failures()
         assertTrue(failures.isNotEmpty(), "a missing RST_STREAM must be seen")
         assertTrue(failures.all { "frame type 3" in it }, failures.toString())
     }
