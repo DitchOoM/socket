@@ -27,7 +27,13 @@ class UdpJvmConformanceTests {
     private fun jvmUdpTest(body: suspend () -> Unit) = runBlocking(Dispatchers.IO) { withTimeout(20_000) { body() } }
 
     /** The JDK's feature number. `Runtime.version()` says it too, but this file also compiles against android.jar, which has no such method. */
-    private val jdkFeature: Int get() = System.getProperty("java.specification.version").removePrefix("1.").substringBefore('.').toInt()
+    private val jdkFeature: Int
+        get() =
+            System
+                .getProperty("java.specification.version")
+                .removePrefix("1.")
+                .substringBefore('.')
+                .toInt()
 
     @Test
     fun capabilitiesMatchTheJvmNioCeiling() =
