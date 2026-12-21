@@ -4,7 +4,10 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.http.Authority
+import com.ditchoom.http.Method
 import com.ditchoom.http.Origin
+import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.connectHttp3
 import com.ditchoom.io.retainAll
@@ -101,17 +104,25 @@ class Http3DockerInteropTests {
                                 fields += QpackHeaderField("x-evict-$old", "x".repeat(180) + "-$old")
                             }
 
-                            val response = request(Http3Request("GET", host, "/item-$i", headers = fields))
+                            val response =
+                                request(
+                                    Http3Request(
+                                        method = Method.Get,
+                                        authority = Authority(host),
+                                        path = RequestTarget("/item-$i"),
+                                        headers = fields.asFields(),
+                                    ),
+                                )
                             try {
-                                assertEquals(200, response.status, "request $i status")
+                                assertEquals(200, response.status.code, "request $i status")
                                 assertEquals(
                                     value,
-                                    response.headers.firstOrNull { it.name == "echo-x-evict-$i" }?.value,
+                                    response.headers.text("echo-x-evict-$i"),
                                     "request $i: server (lsqpack) must decode our evicting encoder's x-evict-$i",
                                 )
                                 assertEquals(
                                     recurring.value,
-                                    response.headers.firstOrNull { it.name == "echo-x-recurring" }?.value,
+                                    response.headers.text("echo-x-recurring"),
                                     "request $i: x-recurring must survive table churn",
                                 )
                                 response.body

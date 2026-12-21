@@ -10,6 +10,10 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
+import com.ditchoom.http.Authority
+import com.ditchoom.http.Method
+import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.Status
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.connectHttp3
 import com.ditchoom.http.h3.client.forHttp3Server
@@ -36,6 +40,7 @@ import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.readEach
 import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.quic.tuning.FlowWindow
+import com.ditchoom.sansio.Fields
 import com.ditchoom.testkit.scaled
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
@@ -141,7 +146,14 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                 connectionOptions = connectionOptions,
                                 timeout = 15.seconds.scaled,
                             ) {
-                                val response = request(Http3Request(method = "GET", authority = "localhost", path = "/hello"))
+                                val response =
+                                    request(
+                                        Http3Request(
+                                            method = Method.Get,
+                                            authority = Authority("localhost"),
+                                            path = RequestTarget("/hello"),
+                                        ),
+                                    )
                                 try {
                                     val body =
                                         response.body
@@ -151,14 +163,14 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                             .use { it.contiguous() }
                                     val text = body.readText(body.remaining())
                                     body.freeIfNeeded()
-                                    Triple(response.status, response.headers, text)
+                                    Triple(response.status.code, response.headers.text("content-type"), text)
                                 } finally {
                                     response.close()
                                 }
                             }
                         assertEquals(200, result.first)
                         assertEquals("hello from h3 loopback", result.third)
-                        assertEquals("text/plain", result.second.firstOrNull { it.name == "content-type" }?.value)
+                        assertEquals("text/plain", result.second)
                     } finally {
                         serverJob.cancel()
                     }
@@ -182,7 +194,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                     quicOptions = serverQuicOptions,
                     connectionOptions = connectionOptions,
                     qpackCapacity = 4096,
-                    onRequest = { response.send(200) },
+                    onRequest = { response.send(Status(200)) },
                 ) {
                     val connection =
                         connectHttp3(
@@ -234,7 +246,12 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                 try {
                                     val response =
                                         request(
-                                            Http3Request(method = "POST", authority = "localhost", path = "/echo", body = bodyBuf),
+                                            Http3Request(
+                                                method = Method.Post,
+                                                authority = Authority("localhost"),
+                                                path = RequestTarget("/echo"),
+                                                body = bodyBuf,
+                                            ),
                                         )
                                     try {
                                         val body =
@@ -244,7 +261,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                                 .use { it.contiguous() }
                                         val out = body.readText(body.remaining())
                                         body.freeIfNeeded()
-                                        response.status to out
+                                        response.status.code to out
                                     } finally {
                                         response.close()
                                     }
@@ -290,7 +307,13 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                 diagnostics.mark("connected; sending the request the server will answer malformed")
                                 val e =
                                     assertFailsWith<Http3StreamException> {
-                                        request(Http3Request(method = "GET", authority = "localhost", path = "/"))
+                                        request(
+                                            Http3Request(
+                                                method = Method.Get,
+                                                authority = Authority("localhost"),
+                                                path = RequestTarget("/"),
+                                            ),
+                                        )
                                     }
                                 diagnostics.mark("client raised ${e.violation}")
                                 e.errorCode
@@ -335,7 +358,9 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                             diagnostics.mark("first request: the server answers malformed")
                             val first =
                                 assertFailsWith<Http3StreamException> {
-                                    request(Http3Request(method = "GET", authority = "localhost", path = "/"))
+                                    request(
+                                        Http3Request(method = Method.Get, authority = Authority("localhost"), path = RequestTarget("/")),
+                                    )
                                 }
                             assertEquals(Http3ErrorCode.FRAME_UNEXPECTED, first.errorCode)
                             val recorded = connectionError ?: fail("the violation must have aborted the connection: $first")
@@ -345,7 +370,13 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                     "a request on a connection this endpoint aborted must fail with the recorded " +
                                         "violation, not with the transport's close (#537)",
                                 ) {
-                                    request(Http3Request(method = "GET", authority = "localhost", path = "/again"))
+                                    request(
+                                        Http3Request(
+                                            method = Method.Get,
+                                            authority = Authority("localhost"),
+                                            path = RequestTarget("/again"),
+                                        ),
+                                    )
                                 }
                             assertEquals(recorded.violation, second.violation, "the second request must carry the recorded violation")
                             assertEquals(Http3ErrorCode.FRAME_UNEXPECTED, second.errorCode)
@@ -415,7 +446,13 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                             ) {
                                 val e =
                                     assertFailsWith<Http3StreamException> {
-                                        request(Http3Request(method = "GET", authority = "localhost", path = "/"))
+                                        request(
+                                            Http3Request(
+                                                method = Method.Get,
+                                                authority = Authority("localhost"),
+                                                path = RequestTarget("/"),
+                                            ),
+                                        )
                                     }
                                 e.errorCode
                             }
@@ -456,11 +493,24 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                             ) {
                                 val bad =
                                     assertFailsWith<Http3StreamException> {
-                                        request(Http3Request(method = "GET", authority = "localhost", path = "/bad"))
+                                        request(
+                                            Http3Request(
+                                                method = Method.Get,
+                                                authority = Authority("localhost"),
+                                                path = RequestTarget("/bad"),
+                                            ),
+                                        )
                                     }
                                 // A stream-scoped reset must NOT have aborted the whole connection.
                                 assertNull(connectionError, "malformed message must reset the stream, not close the connection")
-                                val response = request(Http3Request(method = "GET", authority = "localhost", path = "/good"))
+                                val response =
+                                    request(
+                                        Http3Request(
+                                            method = Method.Get,
+                                            authority = Authority("localhost"),
+                                            path = RequestTarget("/good"),
+                                        ),
+                                    )
                                 try {
                                     val body =
                                         response.body
@@ -470,7 +520,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                             .use { it.contiguous() }
                                     val text = body.readText(body.remaining())
                                     body.freeIfNeeded()
-                                    Triple(bad.errorCode, response.status, text)
+                                    Triple(bad.errorCode, response.status.code, text)
                                 } finally {
                                     response.close()
                                 }
@@ -521,10 +571,10 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                 val response =
                                     request(
                                         Http3Request(
-                                            method = "GET",
-                                            authority = "localhost",
-                                            path = "/item-$i",
-                                            headers = listOf(QpackHeaderField("x-client", "client-token")),
+                                            method = Method.Get,
+                                            authority = Authority("localhost"),
+                                            path = RequestTarget("/item-$i"),
+                                            headers = fieldsOf("x-client" to "client-token"),
                                         ),
                                     )
                                 try {
@@ -536,10 +586,10 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                             .use { it.contiguous() }
                                     val text = body.readText(body.remaining())
                                     body.freeIfNeeded()
-                                    assertEquals(200, response.status, "request $i status")
+                                    assertEquals(200, response.status.code, "request $i status")
                                     assertEquals(
                                         "server-token",
-                                        response.headers.firstOrNull { it.name == "x-server" }?.value,
+                                        response.headers.text("x-server"),
                                         "request $i x-server",
                                     )
                                     assertEquals("echo:client-token", text, "request $i body (server decoded our x-client)")
@@ -606,7 +656,14 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                 settleClientControlStream()
                                 // Collect the first push concurrently — the promise arrives during request().
                                 val pushDeferred = async { withTimeout(10.seconds.scaled) { pushes.first() } }
-                                val response = request(Http3Request(method = "GET", authority = "localhost", path = "/index.html"))
+                                val response =
+                                    request(
+                                        Http3Request(
+                                            method = Method.Get,
+                                            authority = Authority("localhost"),
+                                            path = RequestTarget("/index.html"),
+                                        ),
+                                    )
                                 val mainBody =
                                     response.body
                                         .retainAll(
@@ -626,10 +683,10 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                         .use { it.contiguous() }
                                 val pushText = pushBody.readText(pushBody.remaining())
                                 pushBody.freeIfNeeded()
-                                val contentType = pushResponse.headers.firstOrNull { it.name == "content-type" }?.value
+                                val contentType = pushResponse.headers.text("content-type")
                                 pushResponse.close()
                                 assertNull(connectionError, "server push must not raise a connection error")
-                                PushResult(mainText, push.promisedRequest.path, pushResponse.status, pushText, contentType)
+                                PushResult(mainText, push.promisedRequest.path.text, pushResponse.status.code, pushText, contentType)
                             }
                         assertEquals("<html>", result.mainBody)
                         assertEquals("/style.css", result.promisedPath)
@@ -656,11 +713,11 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                     quicOptions = serverQuicOptions,
                     connectionOptions = connectionOptions,
                     onRequest = {
-                        if (request.path == "/index.html") {
-                            push(path = "/style.css") {
+                        if (request.path.text == "/index.html") {
+                            push(path = RequestTarget("/style.css")) {
                                 val css = textBuffer("body{color:green}")
                                 try {
-                                    send(200, listOf(QpackHeaderField("content-type", "text/css")), css)
+                                    send(Status(200), fieldsOf("content-type" to "text/css"), css)
                                 } finally {
                                     css.freeIfNeeded()
                                 }
@@ -668,7 +725,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                         }
                         val html = textBuffer("<html>")
                         try {
-                            response.send(200, body = html)
+                            response.send(Status(200), Fields.Empty, html)
                         } finally {
                             html.freeIfNeeded()
                         }
@@ -687,7 +744,14 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                             withTimeout(5.seconds.scaled) { peerSettings() }
                             settleClientControlStream()
                             val pushDeferred = async { withTimeout(10.seconds.scaled) { pushes.first() } }
-                            val r = request(Http3Request(method = "GET", authority = "localhost", path = "/index.html"))
+                            val r =
+                                request(
+                                    Http3Request(
+                                        method = Method.Get,
+                                        authority = Authority("localhost"),
+                                        path = RequestTarget("/index.html"),
+                                    ),
+                                )
                             val htmlBody =
                                 r.body
                                     .retainAll(64.MiB)
@@ -707,10 +771,10 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                     .use { it.contiguous() }
                             val pText = pb.readText(pb.remaining())
                             pb.freeIfNeeded()
-                            val ct = pushResponse.headers.firstOrNull { it.name == "content-type" }?.value
+                            val ct = pushResponse.headers.text("content-type")
                             pushResponse.close()
                             assertNull(connectionError, "server-initiated push must not raise a connection error")
-                            PushResult(htmlText, push.promisedRequest.path, pushResponse.status, pText, ct)
+                            PushResult(htmlText, push.promisedRequest.path.text, pushResponse.status.code, pText, ct)
                         }
                     assertEquals("<html>", result.mainBody)
                     assertEquals("/style.css", result.promisedPath)
@@ -734,12 +798,12 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                     quicOptions = serverQuicOptions,
                     connectionOptions = connectionOptions,
                     onRequest = {
-                        if (request.path == "/index.html") {
+                        if (request.path.text == "/index.html") {
                             repeat(3) { i ->
-                                push(path = "/asset-$i.css") {
+                                push(path = RequestTarget("/asset-$i.css")) {
                                     val b = textBuffer("asset-$i")
                                     try {
-                                        send(200, body = b)
+                                        send(Status(200), Fields.Empty, b)
                                     } finally {
                                         b.freeIfNeeded()
                                     }
@@ -748,7 +812,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                         }
                         val html = textBuffer("<html>")
                         try {
-                            response.send(200, body = html)
+                            response.send(Status(200), Fields.Empty, html)
                         } finally {
                             html.freeIfNeeded()
                         }
@@ -766,7 +830,14 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                             withTimeout(5.seconds.scaled) { peerSettings() }
                             settleClientControlStream()
                             val collected = async { withTimeout(10.seconds.scaled) { pushes.take(3).toList() } }
-                            val r = request(Http3Request(method = "GET", authority = "localhost", path = "/index.html"))
+                            val r =
+                                request(
+                                    Http3Request(
+                                        method = Method.Get,
+                                        authority = Authority("localhost"),
+                                        path = RequestTarget("/index.html"),
+                                    ),
+                                )
                             r.body
                                 .retainAll(64.MiB)
                                 .orReturn { throw AssertionError("body: $it") }
@@ -783,7 +854,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                     .freeIfNeeded()
                                 pr.close()
                             }
-                            received.map { it.promisedRequest.path }.sorted()
+                            received.map { it.promisedRequest.path.text }.sorted()
                         }
                     assertEquals(listOf("/asset-0.css", "/asset-1.css", "/asset-2.css"), paths)
                 }
@@ -845,7 +916,14 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                 var i = 0
                                 while (received.size < 2 && i < 6) {
                                     val before = received.size
-                                    val r = request(Http3Request(method = "GET", authority = "localhost", path = "/p$i"))
+                                    val r =
+                                        request(
+                                            Http3Request(
+                                                method = Method.Get,
+                                                authority = Authority("localhost"),
+                                                path = RequestTarget("/p$i"),
+                                            ),
+                                        )
                                     r.body
                                         .retainAll(64.MiB)
                                         .orReturn { throw AssertionError("body: $it") }
@@ -881,11 +959,11 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                     quicOptions = serverQuicOptions,
                     connectionOptions = connectionOptions,
                     onRequest = {
-                        when (request.method) {
+                        when (request.method.token) {
                             "GET" -> {
                                 val body = textBuffer("hi from the h3 server")
                                 try {
-                                    response.send(200, listOf(QpackHeaderField("content-type", "text/plain")), body)
+                                    response.send(Status(200), fieldsOf("content-type" to "text/plain"), body)
                                 } finally {
                                     body.freeIfNeeded()
                                 }
@@ -901,18 +979,19 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                 reqBody.freeIfNeeded()
                                 val out = textBuffer(echo)
                                 try {
-                                    response.send(201, body = out)
+                                    response.send(Status(201), Fields.Empty, out)
                                 } finally {
                                     out.freeIfNeeded()
                                 }
                             }
-                            else -> response.send(404)
+                            else -> response.send(Status(404))
                         }
                     },
                 ) {
                     val result =
                         connectHttp3("localhost", port.number, clientQuicOptions, connectionOptions, 15.seconds.scaled) {
-                            val g = request(Http3Request(method = "GET", authority = "localhost", path = "/hi"))
+                            val g =
+                                request(Http3Request(method = Method.Get, authority = Authority("localhost"), path = RequestTarget("/hi")))
                             val gBody =
                                 g.body
                                     .retainAll(64.MiB)
@@ -920,13 +999,20 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                     .use { it.contiguous() }
                             val gText = gBody.readText(gBody.remaining())
                             gBody.freeIfNeeded()
-                            val gOut = Triple(g.status, gText, g.headers.firstOrNull { it.name == "content-type" }?.value)
+                            val gOut = Triple(g.status.code, gText, g.headers.text("content-type"))
                             g.close()
 
                             val reqBuf = textBuffer("server-echo-me")
                             val p =
                                 try {
-                                    request(Http3Request(method = "POST", authority = "localhost", path = "/echo", body = reqBuf))
+                                    request(
+                                        Http3Request(
+                                            method = Method.Post,
+                                            authority = Authority("localhost"),
+                                            path = RequestTarget("/echo"),
+                                            body = reqBuf,
+                                        ),
+                                    )
                                 } finally {
                                     reqBuf.freeIfNeeded()
                                 }
@@ -937,7 +1023,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                     .use { it.contiguous() }
                             val pText = pBody.readText(pBody.remaining())
                             pBody.freeIfNeeded()
-                            val pStatus = p.status
+                            val pStatus = p.status.code
                             p.close()
                             ServerRoleResult(gOut.first, gOut.second, gOut.third, pStatus, pText)
                         }
@@ -964,10 +1050,10 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                     connectionOptions = connectionOptions,
                     qpackCapacity = 4096,
                     onRequest = {
-                        val echoed = request.headers.firstOrNull { it.name == "x-client" }?.value
+                        val echoed = request.headers.text("x-client")
                         val out = textBuffer("echo:$echoed")
                         try {
-                            response.send(200, listOf(QpackHeaderField("x-server", "server-token")), out)
+                            response.send(Status(200), fieldsOf("x-server" to "server-token"), out)
                         } finally {
                             out.freeIfNeeded()
                         }
@@ -988,10 +1074,10 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                             val response =
                                 request(
                                     Http3Request(
-                                        method = "GET",
-                                        authority = "localhost",
-                                        path = "/item-$i",
-                                        headers = listOf(QpackHeaderField("x-client", "client-token")),
+                                        method = Method.Get,
+                                        authority = Authority("localhost"),
+                                        path = RequestTarget("/item-$i"),
+                                        headers = fieldsOf("x-client" to "client-token"),
                                     ),
                                 )
                             try {
@@ -1004,10 +1090,10 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                         .use { it.contiguous() }
                                 val text = body.readText(body.remaining())
                                 body.freeIfNeeded()
-                                assertEquals(200, response.status, "request $i status")
+                                assertEquals(200, response.status.code, "request $i status")
                                 assertEquals(
                                     "server-token",
-                                    response.headers.firstOrNull { it.name == "x-server" }?.value,
+                                    response.headers.text("x-server"),
                                     "request $i x-server",
                                 )
                                 assertEquals("echo:client-token", text, "request $i body")
@@ -1073,23 +1159,23 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                 val observed = Channel<String>(Channel.UNLIMITED)
                 val observe: Http3RequestFilter = { next ->
                     {
-                        observed.trySend(request.path)
+                        observed.trySend(request.path.text)
                         next(this)
                     }
                 }
                 val requireToken: Http3RequestFilter = { next ->
                     {
-                        if (request.headers.any { it.name == "x-token" }) {
+                        if (request.headers.text("x-token") != null) {
                             next(this)
                         } else {
-                            response.send(401) // short-circuit: inner handler never runs
+                            response.send(Status(401)) // short-circuit: inner handler never runs
                         }
                     }
                 }
                 val handler: Http3RequestHandler = {
-                    val body = textBuffer("ok:${request.path}")
+                    val body = textBuffer("ok:${request.path.text}")
                     try {
-                        response.send(200, body = body)
+                        response.send(Status(200), Fields.Empty, body)
                     } finally {
                         body.freeIfNeeded()
                     }
@@ -1108,10 +1194,10 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                             val ok =
                                 request(
                                     Http3Request(
-                                        method = "GET",
-                                        authority = "localhost",
-                                        path = "/ok",
-                                        headers = listOf(QpackHeaderField("x-token", "secret")),
+                                        method = Method.Get,
+                                        authority = Authority("localhost"),
+                                        path = RequestTarget("/ok"),
+                                        headers = fieldsOf("x-token" to "secret"),
                                     ),
                                 )
                             val okBody =
@@ -1121,16 +1207,19 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                     .use { it.contiguous() }
                             val okText = okBody.readText(okBody.remaining())
                             okBody.freeIfNeeded()
-                            val okStatus = ok.status
+                            val okStatus = ok.status.code
                             ok.close()
                             // 2) without the token → auth filter short-circuits → 401, handler skipped.
-                            val denied = request(Http3Request(method = "GET", authority = "localhost", path = "/denied"))
+                            val denied =
+                                request(
+                                    Http3Request(method = Method.Get, authority = Authority("localhost"), path = RequestTarget("/denied")),
+                                )
                             denied.body
                                 .retainAll(64.MiB)
                                 .orReturn { throw AssertionError("body: $it") }
                                 .use { it.contiguous() }
                                 .freeIfNeeded()
-                            val deniedStatus = denied.status
+                            val deniedStatus = denied.status.code
                             denied.close()
                             Triple(okStatus, okText, deniedStatus)
                         }
@@ -1179,9 +1268,9 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                 when (handshake.applicationProtocol) {
                                     Http3Alpn ->
                                         serveHttp3(connectionOptions = connectionOptions) {
-                                            val body = textBuffer("h3:${request.path}")
+                                            val body = textBuffer("h3:${request.path.text}")
                                             try {
-                                                response.send(200, body = body)
+                                                response.send(Status(200), Fields.Empty, body)
                                             } finally {
                                                 body.freeIfNeeded()
                                             }
@@ -1205,7 +1294,14 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                         // HTTP/3 client → the h3 route (production client + production serveHttp3).
                         val h3Result =
                             connectHttp3("localhost", port, clientQuicOptions, connectionOptions, 15.seconds.scaled) {
-                                val response = request(Http3Request(method = "GET", authority = "localhost", path = "/shared"))
+                                val response =
+                                    request(
+                                        Http3Request(
+                                            method = Method.Get,
+                                            authority = Authority("localhost"),
+                                            path = RequestTarget("/shared"),
+                                        ),
+                                    )
                                 try {
                                     val body =
                                         response.body
@@ -1215,7 +1311,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                             .use { it.contiguous() }
                                     val text = body.readText(body.remaining())
                                     body.freeIfNeeded()
-                                    response.status to text
+                                    response.status.code to text
                                 } finally {
                                     response.close()
                                 }

@@ -1,7 +1,11 @@
 package com.ditchoom.http.h3.client
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.http.h3.QpackHeaderField
+import com.ditchoom.http.Authority
+import com.ditchoom.http.Method
+import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.Scheme
+import com.ditchoom.sansio.Fields
 
 /**
  * An HTTP/3 request (RFC 9114 §4.1).
@@ -12,10 +16,10 @@ import com.ditchoom.http.h3.QpackHeaderField
  * of at most 16 KiB; the streaming `request` overload writes a body in pieces.
  */
 data class Http3Request(
-    val method: String,
-    val authority: String,
-    val path: String,
-    val scheme: String = "https",
-    val headers: List<QpackHeaderField> = emptyList(),
+    val method: Method,
+    val authority: Authority,
+    val path: RequestTarget,
+    val scheme: Scheme = Scheme.Https,
+    val headers: Fields = Fields.Empty,
     val body: ReadBuffer? = null,
 )

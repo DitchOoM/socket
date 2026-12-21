@@ -6,11 +6,11 @@ import kotlin.contracts.InvocationKind
 import kotlin.contracts.contract
 
 /**
- * Sends [request], runs [block] with the response as its receiver (`status`, `headers`, `trailers` and `body`, a
+ * Sends [request], runs [block] with the response as its receiver (`status`, `headers`, `trailers()` and `body`, a
  * [com.ditchoom.io.ByteIn]) and releases the response however [block] ends, so there is nothing to close:
  *
  * ```
- * connection.request(Http3Request("GET", authority, "/")) { body.readEach { readInto(out) } }
+ * connection.request(Http3Request(Method.Get, authority, RequestTarget.Root)) { body.readEach { readInto(out) } }
  * ```
  *
  * [block] runs exactly once, and the bytes a read of the body lends are valid only inside it. A failure to send is thrown

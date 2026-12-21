@@ -1,6 +1,7 @@
 package com.ditchoom.http.h3
 
 import com.ditchoom.http.h3.server.Http3ServerExchange
+import com.ditchoom.http.h3.server.Responded
 import com.ditchoom.http.h3.server.bindHttp3
 
 /*
@@ -14,14 +15,16 @@ import com.ditchoom.http.h3.server.bindHttp3
  *
  *   val timing: Http3RequestFilter = { next -> {
  *       val start = monotonicNow()         // this: Http3ServerExchange
- *       try { next(this) } finally { record(request.path, monotonicNow() - start) }
+ *       try { next(this) } finally { record(request.path.text, monotonicNow() - start) }
  *   } }
  *   val requireApiKey: Http3RequestFilter = { next -> {
- *       if (request.headers.none { it.name == "x-api-key" }) response.send(401)  // short-circuit: skip next
+ *       if ((0 until request.headers.size).none { request.headers.nameIs(it, FieldName("x-api-key")) }) response.send(Status.Unauthorized)  // short-circuit: skip next
  *       else next(this)
  *   } }
  *
- *   bindHttp3(Quiche, ..., at = BindTo.Ephemeral, onRequest = timing.then(requireApiKey).then { response.send(200) }) { ... }
+ *   bindHttp3(Quiche, ..., at = BindTo.Ephemeral, onRequest = timing.then(requireApiKey).then { response.send(Status.Ok) }) { ... }
+ *
+ * A handler returns the Responded its response call gave, so a filter that does not call `next` answers itself and one that does returns what `next` returned.
  *
  * Because handlers write to Http3ServerExchange.response IMPERATIVELY (zero-copy — there is no
  * materialized response *value* to transform), a filter runs *around* the inner handler. It can act
@@ -32,7 +35,7 @@ import com.ditchoom.http.h3.server.bindHttp3
  */
 
 /** The request-handler shape [bindHttp3] already accepts for `onRequest`. */
-typealias Http3RequestHandler = suspend Http3ServerExchange.() -> Unit
+typealias Http3RequestHandler = suspend Http3ServerExchange.() -> Responded
 
 /** Wraps a [Http3RequestHandler] to produce another. Compose with [then]; apply by [then]-ing a handler. */
 typealias Http3RequestFilter = (Http3RequestHandler) -> Http3RequestHandler

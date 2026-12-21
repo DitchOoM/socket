@@ -95,6 +95,38 @@ class LoopGuardTests {
         }
     }
 
+    /**
+     * The JDK 21 red: a look read a loop's blocked stack while the previous test's watch was ending, and told the next test's watch
+     * (begun after the read) of it, so that test's guard cancelled its body on a sighting of a loop that was not its own and never
+     * saw its loop. A stack read before a watch began is not that watch's sighting. Forced: the watch begins between read and tell.
+     */
+    @Test
+    fun aWatchBegunAfterALoopsStackWasReadIsNotToldOfThatStack() {
+        val gate = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val (loop, ticket) =
+            loopThread("stale-loop") {
+                gate.countDown()
+                release.await()
+            }
+        loop.start()
+        val late = JvmLoopWatch {}
+        try {
+            assertTrue(gate.await(10, TimeUnit.SECONDS))
+            while (loop.state != Thread.State.WAITING) Thread.onSpinWait()
+            // Joined without waking the sampler's own thread, so the only look in this test is the one made here.
+            LoopSampler.afterRead = { LoopSampler.joinWithoutWaking(late) }
+            LoopSampler.sampleOnce()
+            assertEquals(emptyList(), late.found().map { it.toString() })
+        } finally {
+            LoopSampler.afterRead = {}
+            LoopSampler.remove(late)
+            release.countDown()
+            loop.join(30_000)
+            ticket.stopped()
+        }
+    }
+
     @Test
     fun aMonitorHeldForWorkIsReportedWithItsLockAndHolderStack() {
         val held = CountDownLatch(1)

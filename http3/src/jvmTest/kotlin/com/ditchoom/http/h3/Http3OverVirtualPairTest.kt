@@ -7,6 +7,10 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
+import com.ditchoom.http.Authority
+import com.ditchoom.http.Method
+import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.Status
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.overHttp3
 import com.ditchoom.http.h3.server.serveHttp3
@@ -19,6 +23,7 @@ import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.core.edge.VirtualPair
 import com.ditchoom.quic.quiche.core.edge.public
+import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.testkit.conformance.CaseId
 import com.ditchoom.testkit.flight.noteCase
 import kotlinx.coroutines.async
@@ -74,12 +79,12 @@ class Http3OverVirtualPairTest {
         val serving =
             launch {
                 server.serveHttp3 {
-                    assertEquals("GET", request.method)
-                    assertEquals("/hello", request.path)
+                    assertEquals("GET", request.method.token)
+                    assertEquals("/hello", request.path.text)
                     val body = BufferFactory.deterministic().allocate(5.bytes)
                     body.writeText("hello", Utf8.Strict)
                     body.resetForRead()
-                    response.send(200, body = body)
+                    response.send(Status(200), Fields.Empty, body)
                 }
             }
         var status = -1
@@ -87,7 +92,8 @@ class Http3OverVirtualPairTest {
         var done = false
         launch {
             client.overHttp3 {
-                val response = request(Http3Request(method = "GET", authority = "localhost", path = "/hello"))
+                val response =
+                    request(Http3Request(method = Method.Get, authority = Authority("localhost"), path = RequestTarget("/hello")))
                 try {
                     val full =
                         response.body
@@ -95,7 +101,7 @@ class Http3OverVirtualPairTest {
                             .orReturn { throw AssertionError("body: $it") }
                             .use { it.contiguous() }
                     text = full.readText(full.remaining())
-                    status = response.status
+                    status = response.status.code
                 } finally {
                     response.close()
                 }

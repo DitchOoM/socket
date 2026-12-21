@@ -723,6 +723,8 @@ def report_job(src, job, a):
                 out(f"      {kind}: ... and {len(paths) - 4} more in {os.path.dirname(paths[4])}")
         out(f"      cell: test-harness/quic-interop, direction={r['direction']} peer={r['peer']} test={r['test']} "
             f"(shard {shard_of(r['test'])})")
+        out(f"      replay the cell's network locally: scripts/interop-to-sim {src.run} {r['direction']}/{r['peer']}/{r['test']} --install"
+            "   (docs/docs/quic/interop-to-sim.md)")
     if fails:
         if roots:
             out(f"  evidence check here: {gapless} of {len(seen)} failed test(s) have a flight bundle or replay file in the downloaded artifacts")

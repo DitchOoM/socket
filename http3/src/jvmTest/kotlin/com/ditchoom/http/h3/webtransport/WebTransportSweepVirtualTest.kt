@@ -7,6 +7,7 @@ import com.ditchoom.buffer.KiB
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.http.Status
 import com.ditchoom.http.h3.Http3Alpn
 import com.ditchoom.http.h3.client.forHttp3Server
 import com.ditchoom.http.h3.client.overHttp3
@@ -98,7 +99,7 @@ class WebTransportSweepVirtualTest {
                             }
                             serverDone[round] = true
                         },
-                        onRequest = { },
+                        onRequest = { response.send(Status.NotFound) },
                     )
                 }
             val clientRun =

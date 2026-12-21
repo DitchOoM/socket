@@ -45,6 +45,7 @@ has "$tmp/out" "more evidence, not downloaded: leakkit-linux-quiche-jvm-3, jfr-r
 check "the lane's other artifacts are named, not downloaded" $?
 has "$tmp/out" "note: attempt 1: OurFault(close): quiche-server-3d0a13097d20565f580e13257607bfae.sqlog"; check "the cell's verdict note is printed" $?
 has "$tmp/out" "(shard loss)"; check "the cell's interop shard comes from shards.json" $?
+has "$tmp/out" "scripts/interop-to-sim offline our-server/quiche/handshakeloss --install"; check "a gating cell prints the command that replays its network" $?
 
 # --- run 2: Lincheck, scrub tests on every platform, wasm guard, browser N22, macOS native
 red "$fx/scrub-wave"

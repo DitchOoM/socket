@@ -3,6 +3,9 @@
 package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.bytes
+import com.ditchoom.http.Authority
+import com.ditchoom.http.Method
+import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.quic.Bytes
 import com.ditchoom.quic.QuicAppErrorCode
@@ -191,7 +194,10 @@ class Http3ObservedTests {
                 val control = H3Wire.control(3)
                 val quic = FakeQuicConnection(uniSinks(2, 6, 10), incoming = listOf(control), bidi = ArrayDeque(listOf(bidi)))
                 val connection = bootstrapClient(this, quic, told.config)
-                connection.request(Http3Request(method = "GET", authority = "h.test", path = "/a?q=$queryValue")).close()
+                connection
+                    .request(
+                        Http3Request(method = Method.Get, authority = Authority("h.test"), path = RequestTarget("/a?q=$queryValue")),
+                    ).close()
                 val started = told.next<RequestStarted>()
                 val answered = told.next<RequestAnswered>()
                 assertEquals(204, answered.status)

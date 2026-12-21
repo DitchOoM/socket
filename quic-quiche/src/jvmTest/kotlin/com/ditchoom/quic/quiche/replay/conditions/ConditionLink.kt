@@ -51,6 +51,8 @@ internal class ConditionLink(
     private val clock: LoopClock,
     /** How many of the first datagrams the server sends to a moved client address the link loses. */
     private var loseToMoved: Int = 0,
+    /** When given, each datagram's fate is the next one of its direction here, in the order sent, and no random draw is made. */
+    private val fates: FateScript? = null,
 ) {
     /** Where each end's datagrams come from, as the other end's socket reports them; set once both are bound. */
     var client = PathKey(family = 4, port = 0, hi = 0L, lo = 0L)
@@ -188,6 +190,21 @@ internal class ConditionLink(
         if (from == Side.Client && !clientSocketTakes(clientAddress)) return
         if (from == Side.Server && clientAddress == movedTo && loseToMoved > 0) {
             loseToMoved--
+            return
+        }
+        val scripted = fates
+        if (scripted != null) {
+            val to = if (from == Side.Client) Side.Server else Side.Client
+            when (val fate = scripted.next(from, bytes)) {
+                ScriptedFate.Dropped -> Unit
+                is ScriptedFate.Delivered ->
+                    inFlight.add(InFlight(now + fate.delay.inWholeNanoseconds, order++, to, clientAddress, bytes))
+                is ScriptedFate.Corrupted -> {
+                    val damaged = bytes.copyOf()
+                    if (fate.first in damaged.indices) damaged[fate.first] = (damaged[fate.first].toInt() xor 0xFF).toByte()
+                    inFlight.add(InFlight(now + fate.delay.inWholeNanoseconds, order++, to, clientAddress, damaged))
+                }
+            }
             return
         }
         val window = windowAt(now)

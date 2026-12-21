@@ -15,10 +15,13 @@ import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.http.Authority
 import com.ditchoom.http.HttpWatch
 import com.ditchoom.http.Method
 import com.ditchoom.http.Origin
+import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.Scheme
+import com.ditchoom.http.Status
 import com.ditchoom.http.client.Bodies
 import com.ditchoom.http.client.Http
 import com.ditchoom.http.client.Route
@@ -247,12 +250,13 @@ abstract class AllLayersStackedSuite : Http3LoopbackHarness() {
             connectionOptions = config,
             webTransport = on,
             onWebTransport = { offer -> offer.accept { awaitEnd() } },
-            onRequest = { response.send(404) },
+            onRequest = { response.send(Status(404)) },
         ) {
             connectHttp3("localhost", port.number, clientQuicOptions, config, 15.seconds.scaled, webTransport = on) {
-                val response = request(Http3Request(method = "GET", authority = "localhost", path = "/stack"))
+                val response =
+                    request(Http3Request(method = Method.Get, authority = Authority("localhost"), path = RequestTarget("/stack")))
                 try {
-                    assertEquals(404, response.status)
+                    assertEquals(404, response.status.code)
                 } finally {
                     response.close()
                 }

@@ -16,6 +16,10 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
+import com.ditchoom.http.Authority
+import com.ditchoom.http.Method
+import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.Status
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.overHttp3
@@ -34,6 +38,7 @@ import com.ditchoom.quic.quiche.core.edge.VirtualPair
 import com.ditchoom.quic.quiche.core.edge.public
 import com.ditchoom.quic.takenOnto
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.ScopeEnd
 import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.transport.ConnectionScope
@@ -121,15 +126,15 @@ class Http3OwnerVirtualTest {
             launch {
                 server.serveHttp3(config) {
                     drain.handled++
-                    if (request.path == "/slow") {
+                    if (request.path.text == "/slow") {
                         drain.handlerStarted.complete(Unit)
                         drain.release.await()
-                        response.send(200, body = chunk("finished"))
-                    } else if (request.path == "/stuck") {
+                        response.send(Status(200), Fields.Empty, chunk("finished"))
+                    } else if (request.path.text == "/stuck") {
                         drain.stuckStarted.complete(Unit)
                         awaitCancellation()
                     } else {
-                        response.send(200)
+                        response.send(Status(200))
                     }
                 }
             }
@@ -138,13 +143,14 @@ class Http3OwnerVirtualTest {
                 client.overHttp3(config) {
                     drain.connection.complete(this)
                     try {
-                        val response = request(Http3Request("GET", "localhost", "/slow"))
+                        val response =
+                            request(Http3Request(method = Method.Get, authority = Authority("localhost"), path = RequestTarget("/slow")))
                         val full =
                             response.body
                                 .retainAll(64.MiB)
                                 .orReturn { throw AssertionError("body: $it") }
                                 .use { it.contiguous() }
-                        drain.slowStatus = response.status
+                        drain.slowStatus = response.status.code
                         drain.slowBody = full.readText(full.remaining())
                         full.freeIfNeeded()
                         response.close()
@@ -196,7 +202,15 @@ class Http3OwnerVirtualTest {
         VirtualPair.with(options, oneWay = 5.milliseconds) { pair ->
             drained(pair) {
                 pair.runUntil(within = 30.seconds) { handlerStarted.isCompleted }
-                val stuck = async { runCatching { h3.request(Http3Request("GET", "localhost", "/stuck")).close() } }
+                val stuck =
+                    async {
+                        runCatching {
+                            h3
+                                .request(
+                                    Http3Request(method = Method.Get, authority = Authority("localhost"), path = RequestTarget("/stuck")),
+                                ).close()
+                        }
+                    }
                 pair.runUntil(within = 30.seconds) { stuckStarted.isCompleted }
                 // A rolling deploy's drain: opens are refused at once, and the connection's own graceful end follows, with its goodbye.
                 val draining = async { owner.drain(over = 10.seconds, each = Shutdown.Graceful(60.seconds)) }
@@ -235,7 +249,15 @@ class Http3OwnerVirtualTest {
                 clock.advance(10.seconds)
                 pair.runUntil(within = 30.seconds) { h3.goAway.value == 4L }
                 // A client that did not honour the GOAWAY: its request names stream 4, which the second GOAWAY refused.
-                val late = async { runCatching { h3.request(Http3Request("GET", "localhost", "/late")).close() }.exceptionOrNull() }
+                val late =
+                    async {
+                        runCatching {
+                            h3
+                                .request(
+                                    Http3Request(method = Method.Get, authority = Authority("localhost"), path = RequestTarget("/late")),
+                                ).close()
+                        }.exceptionOrNull()
+                    }
                 pair.runUntil(within = 30.seconds) { late.isCompleted }
                 val stream = assertIs<Http3StreamException>(late.await(), "the request is refused, not answered")
                 val reset = assertIs<Http3Violation.StreamResetByPeer>(stream.violation)
@@ -322,6 +344,7 @@ class Http3OwnerVirtualTest {
                                     .freeIfNeeded()
                             }.exceptionOrNull(),
                         )
+                        response.send(Status.Ok)
                     }
                 }
             val partWritten = CompletableDeferred<Unit>()
@@ -333,7 +356,7 @@ class Http3OwnerVirtualTest {
                         // Only the upload is cancelled: the connection stays, so the reset is what the server sees.
                         val upload =
                             launch {
-                                request("POST", "localhost", "/up", headers = emptyList()) {
+                                request(Method.Post, Authority("localhost"), RequestTarget("/up"), headers = Fields.Empty) {
                                     val part = chunk("half of an upl")
                                     write(part)
                                     part.freeIfNeeded()

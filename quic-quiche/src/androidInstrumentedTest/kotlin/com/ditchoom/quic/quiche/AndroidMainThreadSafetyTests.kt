@@ -21,7 +21,11 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
+import com.ditchoom.http.Authority
+import com.ditchoom.http.Method
 import com.ditchoom.http.Origin
+import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.Status
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.connectHttp3
 import com.ditchoom.http.h3.server.bindHttp3
@@ -233,18 +237,19 @@ class AndroidMainThreadSafetyTests {
                 at = BindTo.Ephemeral,
                 quicOptions = h3Options,
                 config = transport,
-                onRequest = { response.send(204) },
+                onRequest = { response.send(Status(204)) },
             ) {
                 val status =
                     connectHttp3(Quiche, Origin.Https("localhost", port), h3Options, transport.withConnectTimeout(10.seconds)) {
-                        val response = request(Http3Request(method = "GET", authority = "localhost", path = "/"))
+                        val response =
+                            request(Http3Request(method = Method.Get, authority = Authority("localhost"), path = RequestTarget("/")))
                         try {
                             response.body
                                 .retainAll(64.MiB)
                                 .orReturn { throw AssertionError("body: $it") }
                                 .use { it.contiguous() }
                                 .freeIfNeeded()
-                            response.status
+                            response.status.code
                         } finally {
                             response.close()
                         }

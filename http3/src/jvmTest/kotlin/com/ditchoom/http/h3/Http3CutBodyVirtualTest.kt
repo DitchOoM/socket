@@ -8,10 +8,16 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
+import com.ditchoom.http.Authority
+import com.ditchoom.http.Method
+import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.Status
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.overHttp3
+import com.ditchoom.http.h3.server.Responded
 import com.ditchoom.http.h3.server.serveHttp3
 import com.ditchoom.io.retainAll
+import com.ditchoom.outcome.End
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
@@ -20,6 +26,7 @@ import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.core.edge.VirtualPair
 import com.ditchoom.quic.quiche.core.edge.public
+import com.ditchoom.sansio.Fields
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
@@ -81,12 +88,12 @@ class Http3CutBodyVirtualTest {
             val serving =
                 launch {
                     server.serveHttp3 {
-                        if (request.path == "/ok") {
-                            response.send(200, body = chunk("fine"))
+                        if (request.path.text == "/ok") {
+                            val answered = response.send(Status(200), Fields.Empty, chunk("fine"))
                             okServed = true
-                            return@serveHttp3
+                            return@serveHttp3 answered
                         }
-                        response.sendHeaders(200)
+                        response.sendHeaders(Status(200))
                         val part = chunk("half of a bo")
                         response.writeBody(part)
                         part.freeIfNeeded()
@@ -107,7 +114,8 @@ class Http3CutBodyVirtualTest {
             val requesting =
                 launch {
                     client.overHttp3 {
-                        val response = request(Http3Request("GET", "localhost", "/cut"))
+                        val response =
+                            request(Http3Request(method = Method.Get, authority = Authority("localhost"), path = RequestTarget("/cut")))
                         headRead = true
                         end =
                             try {
@@ -123,7 +131,7 @@ class Http3CutBodyVirtualTest {
                             } finally {
                                 response.close()
                             }
-                        val ok = request(Http3Request("GET", "localhost", "/ok"))
+                        val ok = request(Http3Request(method = Method.Get, authority = Authority("localhost"), path = RequestTarget("/ok")))
                         val full =
                             ok.body
                                 .retainAll(64.MiB)
@@ -169,15 +177,14 @@ class Http3CutBodyVirtualTest {
             val client = pair.client.connection.public()
             val bug = IllegalStateException("the upload source failed")
             val serverSaw = CompletableDeferred<BodyEnd>()
-            val responseRefusal = CompletableDeferred<Throwable?>()
+            val responseRefusal = CompletableDeferred<Responded>()
             val handlerStarted = CompletableDeferred<Unit>()
             val cutNow = CompletableDeferred<Unit>()
             val serving =
                 launch {
                     server.serveHttp3 {
-                        if (request.path == "/ok") {
-                            response.send(200, body = chunk("fine"))
-                            return@serveHttp3
+                        if (request.path.text == "/ok") {
+                            return@serveHttp3 response.send(Status(200), Fields.Empty, chunk("fine"))
                         }
                         handlerStarted.complete(Unit)
                         val result =
@@ -193,7 +200,9 @@ class Http3CutBodyVirtualTest {
                                 BodyEnd.Failed(t)
                             }
                         serverSaw.complete(result)
-                        responseRefusal.complete(runCatching { response.send(200) }.exceptionOrNull())
+                        val answered = response.send(Status(200))
+                        responseRefusal.complete(answered)
+                        answered
                     }
                 }
             var callerGot: Throwable? = null
@@ -203,7 +212,7 @@ class Http3CutBodyVirtualTest {
                     client.overHttp3 {
                         callerGot =
                             runCatching {
-                                request("POST", "localhost", "/up", headers = emptyList()) {
+                                request(Method.Post, Authority("localhost"), RequestTarget("/up"), headers = Fields.Empty) {
                                     val part = chunk("half of an upl")
                                     write(part)
                                     part.freeIfNeeded()
@@ -211,7 +220,7 @@ class Http3CutBodyVirtualTest {
                                     throw bug
                                 }
                             }.exceptionOrNull()
-                        val ok = request(Http3Request("GET", "localhost", "/ok"))
+                        val ok = request(Http3Request(method = Method.Get, authority = Authority("localhost"), path = RequestTarget("/ok")))
                         val full =
                             ok.body
                                 .retainAll(64.MiB)
@@ -232,7 +241,8 @@ class Http3CutBodyVirtualTest {
                 val reset = assertIs<Http3Violation.StreamResetByPeer>(stream.violation)
                 assertEquals(Http3ErrorCode.INTERNAL_ERROR, reset.resetCode, "the server's typed end of the request")
                 pair.runUntil(within = 30.seconds) { responseRefusal.isCompleted }
-                val refused = assertIs<Http3TransportException>(responseRefusal.await(), "the response is not wanted")
+                val notSent = assertIs<Responded.NotSent>(responseRefusal.await(), "the response is not wanted")
+                val refused = assertIs<Http3TransportException>(assertIs<End.Threw>(notSent.why).cause)
                 assertIs<Http3TransportFailure.Gone.PeerStopped>(refused.failure, "the client's STOP_SENDING for the response")
                 assertSame(bug, callerGot, "the caller gets its own exception")
                 pair.runUntil(within = 30.seconds) { second != null }
