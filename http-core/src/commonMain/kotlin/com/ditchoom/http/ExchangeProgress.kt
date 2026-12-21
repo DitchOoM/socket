@@ -35,10 +35,23 @@ public class ExchangeProgress(
     /** The response content's progress: [TransferProgress.received]. */
     public val download: TransferProgress get() = down.progress
 
-    /** [inner] as the exchange of [request] offers its content: counts what the connection takes. One per exchange; offered again each pass. */
+    /**
+     * The meter a machine that counts its own writes takes ([content] with `machineCounts`): it adds the bytes as they go into the output
+     * handed to the link.
+     */
+    @InternalHttpApi
+    public val uploadMeter: TransferMeter get() = up
+
+    /**
+     * [inner] as the exchange of [request] offers its content. One per exchange; offered again each pass. With [machineCounts] false the
+     * bytes a piece offer the connection takes count as sent (HTTP/1.1: a taken piece is in the output at once). With it true the machine
+     * counts them itself, as they go into the output ([uploadMeter]): HTTP/2 holds a taken piece back until a window opens, and that
+     * piece is still queued.
+     */
     public fun content(
         request: RequestHead,
         inner: MessageContent,
+        machineCounts: Boolean = false,
     ): MessageContent {
         declaredOf(request.fields) { up.declared(it) }
         if (inner === MessageContent.None) {
@@ -46,7 +59,7 @@ public class ExchangeProgress(
             up.over(End.WeFinished)
             return inner
         }
-        return CountedContent(inner, up)
+        return CountedContent(inner, up, machineCounts)
     }
 
     /** [inner] as the response's events: counts the pieces, learns the response's size from its head, and ends both transfers. */
@@ -57,6 +70,7 @@ public class ExchangeProgress(
     private class CountedContent(
         private val inner: MessageContent,
         private val up: TransferMeter,
+        private val machineCounts: Boolean,
     ) : MessageContent,
         ContentOutlet {
         private var out: ContentOutlet = Unplaced
@@ -74,7 +88,7 @@ public class ExchangeProgress(
             // The connection may close the piece the moment it takes it: its size is read first.
             val n = piece.size.inWholeBytes
             val put = out.piece(piece)
-            if (put == Put.Taken) up.sent(n)
+            if (put == Put.Taken && !machineCounts) up.sent(n)
             return put
         }
 

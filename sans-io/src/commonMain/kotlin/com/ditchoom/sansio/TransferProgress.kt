@@ -84,6 +84,22 @@ public sealed interface TransferCallback {
     public object Done : TransferCallback
 }
 
+/** The answer to [TransferProgress.onChange]: whether the callback will be called. */
+@ExperimentalSansIoApi
+public sealed interface Subscribed {
+    /** The callback is set: it is called for each pass that moves the transfer and once more when it is over. */
+    public object Live : Subscribed {
+        override fun toString(): String = "Live"
+    }
+
+    /** The transfer was over when it was set: the callback is not set and is never called. [end] is how it ended; read the counters. */
+    public class TooLate(
+        public val end: End,
+    ) : Subscribed {
+        override fun toString(): String = "TooLate($end)"
+    }
+}
+
 /** The callback of [TransferProgress.onChange]. Not suspend and quick: it runs on the connection's thread. */
 @ExperimentalSansIoApi
 public fun interface TransferChange {
@@ -134,12 +150,12 @@ public class TransferProgress internal constructor(
     /**
      * Calls [change] on the connection's thread at the end of each loop pass in which this transfer moved, and once more when it is
      * over: exactly one last call, with [state] [TransferState.Over]. It must be quick and must not block; it does not suspend. A
-     * throw ends the callback, not the transfer ([callback] says). Replaces an earlier one. A transfer already over calls nothing:
-     * read the counters.
+     * throw ends the callback, not the transfer ([callback] says). Replaces an earlier one.
+     *
+     * The answer is exact, whatever the loop is doing meanwhile: [Subscribed.Live] means the callback is called for the end (its last
+     * call, [state] `Over`), [Subscribed.TooLate] means the transfer was over first and the callback is never called. Never both, never neither.
      */
-    public fun onChange(change: TransferChange) {
-        meter.setChange(change)
-    }
+    public fun onChange(change: TransferChange): Subscribed = meter.subscribe(change)
 
     override fun toString(): String = "TransferProgress(sent=${sent.inWholeBytes}, received=${received.inWholeBytes}, total=$total, $state)"
 }
@@ -221,16 +237,34 @@ public class TransferMeter internal constructor(
 
     internal fun callbackNow(): TransferCallback = called.load()
 
-    internal fun setChange(c: TransferChange) {
+    internal fun subscribe(c: TransferChange): Subscribed = confirm(c, install(c))
+
+    // Step one of a subscription: the callback is visible to the loop.
+    internal fun install(c: TransferChange): TransferChange {
         called.store(TransferCallback.Active)
         change.store(c)
+        return c
+    }
+
+    // Step two: the transfer may have ended between the two steps. The loop claims a callback for the end with one exchange, so either it
+    // has it (and calls it: Live), or this takes it back first (and it is never called: TooLate).
+    internal fun confirm(
+        c: TransferChange,
+        installed: TransferChange,
+    ): Subscribed {
+        val s = state.load()
+        if (s !is TransferState.Over) return Subscribed.Live
+        if (!change.compareAndSet(installed, NoChange)) return Subscribed.Live
+        called.store(TransferCallback.NotSet)
+        return Subscribed.TooLate(s.end)
     }
 
     // The pass ended: tell the callback once for this pass. Loop only.
     internal fun deliver() {
-        val c = change.load()
-        if (c === NoChange) return
         val over = state.load() is TransferState.Over
+        // The end claims the callback, so a subscriber racing the end learns exactly whether it will be called.
+        val c = if (over) change.exchange(NoChange) else change.load()
+        if (c === NoChange) return
         try {
             c.changed(progress)
         } catch (e: Throwable) {
@@ -238,17 +272,17 @@ public class TransferMeter internal constructor(
             called.store(TransferCallback.Threw(e))
             return
         }
-        if (over) {
-            change.store(NoChange)
-            called.store(TransferCallback.Done)
-        }
+        if (over) called.store(TransferCallback.Done)
     }
 
     override fun toString(): String = "TransferMeter($progress)"
 
-    private companion object {
+    public companion object {
+        /** A meter of no transfer: a machine writes to it when its call asked for no progress. Never queued; nobody reads it. */
+        public val Off: TransferMeter = TransferMeter(TransferBoard())
+
         // Acked when counted: one object for every transfer, with the count read from the meter, not stored in it.
-        val ACKS_COUNTED: Acked = Acked.Bytes(0L.bytes)
+        internal val ACKS_COUNTED: Acked = Acked.Bytes(0L.bytes)
     }
 }
 

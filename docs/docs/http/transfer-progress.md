@@ -9,7 +9,7 @@ An upload or a download has a `TransferProgress`: plain counters the connection'
 
 | Read | Means |
 |---|---|
-| `sent` | bytes the connection took of an upload (on TCP this can run ahead of the network by the operating system's buffer) |
+| `sent` | bytes that went into the output handed to the link (on TCP this can run ahead of the network by the operating system's buffer); a piece HTTP/2 holds for window credit is still queued, so it is in `pending`, not `sent` |
 | `acked` | `Acked.Bytes` where the protocol reports acknowledgements (QUIC, HTTP/3), else `Acked.NotTracked` |
 | `received` | bytes of a download that arrived |
 | `total` | `TransferTotal.Known(bytes)` when a Content-Length said so, else `TransferTotal.Unknown` (a chunked body is unknown; a compressed body counts the compressed bytes) |
@@ -41,14 +41,14 @@ suspend fun showBar(progress: TransferProgress) {
 
 ## Being told
 
-`onChange` sets one callback for the transfer. It runs on the connection's thread at the end of each loop pass in which this transfer moved (not every tick), and once more when the transfer is over, with `state` `Over`. It does not suspend and must be quick: hand the numbers on and return. A throw ends the callback (`progress.callback` says `Threw`), never the transfer. A transfer with no callback pays one check per pass and allocates nothing.
+`onChange` sets one callback for the transfer. It runs on the connection's thread at the end of each loop pass in which this transfer moved (not every tick), and once more when the transfer is over, with `state` `Over`. It does not suspend and must be quick: hand the numbers on and return. A throw ends the callback (`progress.callback` says `Threw`), never the transfer. `onChange` answers `Subscribed.Live` (the callback will get the end) or `Subscribed.TooLate` (the transfer was over first: it is never called, so read the counters); never both, never neither. A transfer with no callback pays one check per pass and allocates nothing.
 
 ```kotlin
+import com.ditchoom.sansio.Subscribed
 import com.ditchoom.sansio.TransferProgress
 
-fun follow(progress: TransferProgress, bar: (Long) -> Unit) {
+fun follow(progress: TransferProgress, bar: (Long) -> Unit): Subscribed =
     progress.onChange { p -> bar(p.received.inWholeBytes) }
-}
 ```
 
 We give no `Flow`. To have one, build it on `onChange`:
@@ -58,7 +58,7 @@ import com.ditchoom.sansio.TransferProgress
 
 fun TransferProgress.bytes(): Flow<Long> =
     callbackFlow {
-        onChange { p -> trySend(p.received.inWholeBytes) }
+        onChange { p -> trySend(p.received.inWholeBytes) }.let { }
         awaitClose { }
     }.conflate()
 ```

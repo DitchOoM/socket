@@ -3,6 +3,7 @@
     com.ditchoom.sansio.ExperimentalSansIoApi::class,
     com.ditchoom.sansio.InternalSansIoApi::class,
     com.ditchoom.http.ExperimentalHttpApi::class,
+    com.ditchoom.http.InternalHttpApi::class,
 )
 
 package com.ditchoom.http.h2
@@ -56,10 +57,10 @@ class Http2TransferProgressTest {
     ) : Op() {
         val progress = ExchangeProgress(session)
         val recorded = Recorded(log, "x")
-        private val counted = progress.content(head, content)
+        private val counted = progress.content(head, content, machineCounts = true)
 
         override fun run(now: Nanos) {
-            val _ = h2.client.send(head, counted, progress.events(recorded))
+            val _ = h2.client.send(head, counted, progress.events(recorded), progress.uploadMeter)
         }
 
         override fun settled(outcome: OpResult) = Unit
