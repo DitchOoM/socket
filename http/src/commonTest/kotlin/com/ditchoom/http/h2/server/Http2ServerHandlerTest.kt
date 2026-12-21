@@ -172,13 +172,21 @@ class Http2ServerHandlerTest {
     fun aHandlerThatAnswersWithoutReadingNeverSends100Continue() {
         val net = VirtualTransport(VirtualClock())
         val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
-        owner.serving(net, Http2ServerOptions.Default) { respond(ok) }
+        // The handler is still deciding when the request's head has been flushed: an invitation sent now would be sent for nothing.
+        val decided = kotlinx.coroutines.CompletableDeferred<Unit>()
+        owner.serving(net, Http2ServerOptions.Default) {
+            decided.await()
+            respond(ok)
+        }
         val peer = Http2ClientPeer(net.open())
         peer.hello()
         peer.request(1, "POST", "/", "expect" to "100-continue", end = false)
-        val heads = peer.headsOn(1, peer.frames())
-        assertTrue(heads.none { it.says("100") }, "no invitation for content nobody reads: $heads")
-        assertEquals(1, heads.count { it.says("200") })
+        val waiting = peer.headsOn(1, peer.frames())
+        assertTrue(waiting.none { it.says("100") }, "no 100 while the handler has not asked for the content: $waiting")
+        decided.complete(Unit)
+        val answered = peer.headsOn(1, peer.frames())
+        assertTrue(answered.none { it.says("100") }, "no 100 for content nobody reads: $answered")
+        assertEquals(1, answered.count { it.says("200") })
     }
 
     @Test
@@ -187,15 +195,19 @@ class Http2ServerHandlerTest {
         val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
         owner.serving(net, Http2ServerOptions.Default) {
             val answered = respond(ok)
+            // The final head is flushed by now; the request's content is still owed.
             request.body.readEach { }
             answered
         }
         val peer = Http2ClientPeer(net.open())
         peer.hello()
         peer.request(1, "POST", "/", "expect" to "100-continue", end = false)
+        val first = peer.headsOn(1, peer.frames())
+        assertEquals(1, first.count { it.says("200") }, "the final head went out: $first")
+        val later = peer.headsOn(1, peer.frames())
+        assertTrue((first + later).none { it.says("100") }, "no 100 after a final head: $first $later")
         peer.data(1, "body", end = true)
-        val heads = peer.headsOn(1, peer.frames())
-        assertTrue(heads.none { it.says("100") }, "no 100 after a final head: $heads")
+        assertTrue(peer.headsOn(1, peer.frames()).none { it.says("100") })
     }
 
     // Both orders of "the first read" and "the final answer" inside ONE flush window (the handler's two coroutines both run before the
