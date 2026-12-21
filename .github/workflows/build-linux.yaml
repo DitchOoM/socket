@@ -1405,6 +1405,23 @@ jobs:
       - uses: ./.github/actions/skip-inventory
         if: ${{ !cancelled() }}
 
+      # The OS error phrase tables (:tcp-natives' strerror table, :io's descriptor table, :tcp's mapping of a JDK
+      # exception; :quic-quiche's FFM table has its own step in quiche-jvm, which has that module's natives) must find the errno behind a JDK message when glibc words it in German. glibc translates
+      # strerror text only where the language catalog (libc.mo) is installed; language-pack-de-base brings the catalog and the
+      # de_DE locale. Only these classes run, in the classes the step above compiled. SOCKET_EXPECT_TRANSLATED_LOCALE=1 makes
+      # the tests fail when the JDK's words are still English, so a runner that lost the catalog is red, not a silent English pass.
+      - name: OS error phrase tables under a translated locale (de_DE)
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y --no-install-recommends language-pack-de-base
+          locale -a | grep -ix 'de_DE.utf-\?8'
+          export LC_ALL=de_DE.UTF-8 LANG=de_DE.UTF-8 SOCKET_EXPECT_TRANSLATED_LOCALE=1 JAVA_TOOL_OPTIONS='-Duser.language=de -Duser.country=DE'
+          .github/scripts/gradle-retry.sh \
+            :tcp:jvmTest --tests '*JvmDescriptorExhaustionTests' --tests '*JvmErrorLeavesTests' --tests '*JvmExceptionMessageMappingTests' --tests '*WrapJvmExceptionTests' --tests '*TranslatedStrerrorTests' \
+            :tcp-natives:jvmTest --tests '*TcpNatTests' \
+            :io:jvmTest --tests '*DescriptorErrnoByTableTests' \
+            -PlinuxTargets=false --continue --no-configuration-cache ${{ inputs.gradle-args }}
+
       # Exercise the REAL Linux route-resolution paths against controlled network namespaces — the
       # integration paths unit tests cannot reach (netlink always answers on a normal host, so the
       # fallback tier never runs and the route table is whatever the host has). Two implementations run
@@ -1944,6 +1961,18 @@ jobs:
             .github/scripts/gradle-retry.sh :quic-quiche:jvmTest ${{ matrix.leg.args }} -PlinuxTargets=false -PjfrEvidence \
               --continue --no-configuration-cache ${{ inputs.gradle-args }}
           fi
+
+      # :quic-quiche's FFM strerror table under a translated locale (the :tcp-natives table's own step is in checks-tests). The FFM leg
+      # only: JDK 17 has no table (Unavailable), and one leg is enough to prove the words. Same catalog and expectation as there.
+      - name: OS error phrase table under a translated locale (de_DE, ${{ matrix.leg.name }})
+        if: ${{ !cancelled() && matrix.leg.name == 'FFM' }}
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y --no-install-recommends language-pack-de-base
+          locale -a | grep -ix 'de_DE.utf-\?8'
+          export LC_ALL=de_DE.UTF-8 LANG=de_DE.UTF-8 SOCKET_EXPECT_TRANSLATED_LOCALE=1 JAVA_TOOL_OPTIONS='-Duser.language=de -Duser.country=DE'
+          .github/scripts/gradle-retry.sh :quic-quiche:jvmTest --tests '*HostErrnoTableTests' ${{ matrix.leg.args }} \
+            -PlinuxTargets=false --continue --no-configuration-cache ${{ inputs.gradle-args }}
 
       # Every module's allocation gates on the JDK 17 launcher, the oldest runtime consumers run: the 0 B claims hold there or
       # they are not claims. jvmAllocationTest is the root build's gate task for each module (the gate classes are kept out of

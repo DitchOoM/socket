@@ -40,6 +40,11 @@ class TranslatedStrerrorTests {
         assertTrue(process.waitFor(60, TimeUnit.SECONDS), "child did not finish: $output")
         assertEquals(0, process.exitValue(), output)
         println("TranslatedStrerrorTests locale=${locale ?: "none installed (host default)"} child: $output")
+        // CI's locale step sets SOCKET_EXPECT_TRANSLATED_LOCALE=1: the JDK's words must then really be translated, or a pass proves nothing.
+        if (System.getenv("SOCKET_EXPECT_TRANSLATED_LOCALE") == "1") {
+            assertTrue(locale != null, "no translated locale is installed, but this run was meant to use one")
+            assertTrue(!output.contains("message=Connection refused"), "the JDK's words are still English: $output")
+        }
         assertTrue(output.contains("mapped=Connect.Refused"), output)
         assertTrue(output.contains("table=Built"), output)
     }
