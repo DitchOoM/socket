@@ -16,7 +16,7 @@ import java.net.SocketException as JdkSocketException
 /**
  * The JDK reports a full descriptor table as strerror's phrase in a `TransportException` (`SocketChannel.open`,
  * `ServerSocketChannel.accept`) or an `IOException`. [wrapJvmException] names it, with the process's limit, instead of
- * an opaque [IoFault.Platform].
+ * an opaque [IoFault.Unmapped].
  */
 class JvmDescriptorExhaustionTests {
     @Test

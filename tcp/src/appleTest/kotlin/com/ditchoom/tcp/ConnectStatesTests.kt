@@ -4,7 +4,9 @@ import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
 import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.NetworkAccess
+import com.ditchoom.transport.PlatformCode
 import com.ditchoom.transport.PlatformDetail
+import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.assertFailsWithFailure
@@ -16,7 +18,7 @@ class ConnectStatesTests {
     private fun states(release: NwConnectionRelease) = ConnectStates(release, NwStateTrace("test"))
 
     private suspend fun ConnectStates.awaitReady(start: () -> Unit) =
-        awaitReady({ _, _, desc -> TransportException(IoFault.Platform(PlatformDetail.of(desc))) }, start)
+        awaitReady({ _, _, desc -> TransportException(IoFault.Unmapped(SocketOperation.Connect, PlatformCode.Nw(0, 0), PlatformDetail.of(desc))) }, start)
 
     private fun ConnectStates.deliver(state: Int) = onState(state, errorDomain = 0, errorCode = 0, errorDesc = null, nwEntryNs = 0)
 
