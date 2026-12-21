@@ -209,10 +209,10 @@ private class AppScrub(
         raw: ReadBack.Replayable,
         why: HeldBack,
     ): AppRecorded {
-        val where = files.rawDirectory + "/" + path.substringAfterLast('/')
+        val rawPath = files.rawDirectory + "/" + path.substringAfterLast('/')
         val bytes = raw.encode(memory, RealBytesOnCi.Refuse, where)
         try {
-            return AppRecorded.Held(why, if (files.write(where, bytes)) RawFile.At(where) else RawFile.NotKept)
+            return AppRecorded.Held(why, if (files.write(rawPath, bytes)) RawFile.At(rawPath) else RawFile.NotKept)
         } finally {
             bytes.freeNativeMemory()
         }
