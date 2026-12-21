@@ -111,7 +111,13 @@ class Http2TunnelTest {
             assertEquals(200, opened.head.status.code)
 
             tunnel.body.write { writeText("ping") }.value()
-            assertEquals("ping", rig.peer.frames().single { it.type == Http2Peer.DATA }.text())
+            assertEquals(
+                "ping",
+                rig.peer
+                    .frames()
+                    .single { it.type == Http2Peer.DATA }
+                    .text(),
+            )
             rig.peer.data(3, "pong", end = true)
             val text = StringBuilder()
             assertIs<End.PeerFinished>(opened.body.readEach { text.append(readString()) })
@@ -130,7 +136,13 @@ class Http2TunnelTest {
             assertSame(ExtendedConnectNotEnabled, rig.connection.tunnel(chat).failure())
             assertTrue(rig.peer.frames().none { it.type == Http2Peer.HEADERS }, "RFC 8441 section 3: no HEADERS may be sent")
             // A request on the same connection is not affected.
-            assertEquals(1, rig.connection.send(get("/")).value().stream.id)
+            assertEquals(
+                1,
+                rig.connection
+                    .send(get("/"))
+                    .value()
+                    .stream.id,
+            )
             rig.owner.shutdown().let { }
         }
 
@@ -146,7 +158,13 @@ class Http2TunnelTest {
             assertEquals(1, rig.peer.frames().count { it.type == Http2Peer.HEADERS })
             rig.peer.hello(enabled)
             runCurrent()
-            assertEquals(3, asking.await().value().stream.id)
+            assertEquals(
+                3,
+                asking
+                    .await()
+                    .value()
+                    .stream.id,
+            )
             rig.owner.shutdown().let { }
         }
 
@@ -168,7 +186,10 @@ class Http2TunnelTest {
             advanceTimeBy(1.seconds)
             runCurrent()
             assertEquals(HttpBusy.Streams, assertIs<Busy>(second.await().failure()).what)
-            first.reset(com.ditchoom.http.h2.H2StreamCode(com.ditchoom.http.h2.H2Code.Cancel))
+            first.reset(
+                com.ditchoom.http.h2
+                    .H2StreamCode(com.ditchoom.http.h2.H2Code.Cancel),
+            )
             rig.owner.shutdown().let { }
         }
 
@@ -182,8 +203,20 @@ class Http2TunnelTest {
             assertEquals(403, answer.head.status.code)
             answer.close()
             // The server ended its half; ours was still open, so letting go of the stream resets it with CANCEL (RFC 9113 section 8.1).
-            assertEquals(Http2Peer.CANCEL.toLong(), rig.peer.frames().single { it.type == Http2Peer.RST_STREAM }.code)
-            assertEquals(3, rig.connection.send(get("/next")).value().stream.id)
+            assertEquals(
+                Http2Peer.CANCEL.toLong(),
+                rig.peer
+                    .frames()
+                    .single { it.type == Http2Peer.RST_STREAM }
+                    .code,
+            )
+            assertEquals(
+                3,
+                rig.connection
+                    .send(get("/next"))
+                    .value()
+                    .stream.id,
+            )
             rig.owner.shutdown().let { }
         }
 
@@ -206,7 +239,13 @@ class Http2TunnelTest {
             advanceTimeBy(2.milliseconds)
             runCurrent()
             assertEquals(Goodbye.Unanswered, saying.await())
-            assertEquals(Http2Peer.CANCEL.toLong(), rig.peer.frames().single { it.type == Http2Peer.RST_STREAM }.code)
+            assertEquals(
+                Http2Peer.CANCEL.toLong(),
+                rig.peer
+                    .frames()
+                    .single { it.type == Http2Peer.RST_STREAM }
+                    .code,
+            )
             assertEquals(LossKind.EndUnconfirmed, assertIs<End.Lost>(reading.await()).why)
             rig.owner.shutdown().let { }
         }

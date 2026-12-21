@@ -8,8 +8,8 @@
 package com.ditchoom.http.h2.client
 
 import com.ditchoom.http.ContentLengthMismatch
-import com.ditchoom.http.ExtendedConnectNotEnabled
 import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.http.ExtendedConnectNotEnabled
 import com.ditchoom.http.FieldNotAllowed
 import com.ditchoom.http.HttpUnfinished
 import com.ditchoom.http.HttpVersion

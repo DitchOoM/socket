@@ -109,10 +109,11 @@ public class Http2Tunnels private constructor(
                 tunnel.close()
                 throw cancelled
             }
-        val response = answer.orReturn { why ->
-            tunnel.close()
-            return TunnelOpen.Refused(TunnelRefusal.Unavailable(why))
-        }
+        val response =
+            answer.orReturn { why ->
+                tunnel.close()
+                return TunnelOpen.Refused(TunnelRefusal.Unavailable(why))
+            }
         // RFC 8441 section 4: a 2xx opens the tunnel; any other final status is the server's refusal.
         if (response.head.status.code in 200..299) return TunnelOpen.Opened(H2PipeStream(tunnel, response, scope))
         val declined = declinedBy(response, connection)
