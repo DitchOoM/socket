@@ -217,7 +217,7 @@ internal class WriteOp(
     }
 
     override fun connectionEnded(end: ConnEnd) {
-        lease = deadlines.disarm(lease)
+        lease = deadlines.abandon(lease)
         settle(WriteAnswer.Failed(Raised.ConnEnded(end), QuicCloseCircumstance.Ended))
     }
 
@@ -338,7 +338,9 @@ internal class WriteOp(
         }
 
         override fun gone(end: ConnEnd) {
-            if (inFlight(of)) settle(WriteAnswer.Cancelled)
+            if (!inFlight(of)) return
+            lease = deadlines.abandon(lease)
+            settle(WriteAnswer.Cancelled)
         }
     }
 }

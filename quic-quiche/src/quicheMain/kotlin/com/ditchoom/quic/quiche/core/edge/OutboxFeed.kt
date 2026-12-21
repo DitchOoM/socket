@@ -114,7 +114,10 @@ internal class OutboxFeed(
     }
 
     override fun connectionEnded(end: ConnEnd) {
-        letLeaseGo()
+        if (leaseFor !== OutboxSender.Free) {
+            lease = host.letWaitAbandon(lease)
+            leaseFor = OutboxSender.Free
+        }
         outbox.over(Gone.ConnectionEnded(publicEndOf(end)))
     }
 

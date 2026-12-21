@@ -175,7 +175,10 @@ internal class OpenOp(
         }
     }
 
-    override fun connectionEnded(end: ConnEnd) = settle(OpenAnswer.Failed(Raised.ConnEnded(end), QuicCloseCircumstance.Ended))
+    override fun connectionEnded(end: ConnEnd) {
+        lease = deadlines.abandon(lease)
+        settle(OpenAnswer.Failed(Raised.ConnEnded(end), QuicCloseCircumstance.Ended))
+    }
 
     override fun gone(end: ConnEnd) = connectionEnded(end)
 

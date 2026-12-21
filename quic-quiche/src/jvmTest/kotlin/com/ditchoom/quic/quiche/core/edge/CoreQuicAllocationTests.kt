@@ -23,10 +23,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import java.lang.management.ManagementFactory
 import java.time.Instant
-import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReferenceArray
 import java.util.concurrent.locks.LockSupport
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.CoroutineContext
@@ -301,7 +302,13 @@ private suspend fun roundTrip(
 internal class ArrayQueueDispatcher(
     name: String,
 ) : CoroutineDispatcher() {
-    private val queue = ArrayBlockingQueue<Runnable>(CAPACITY)
+    /**
+     * A ring of [CAPACITY] slots, claimed by a compare-and-set on [tail] and read by the one thread: no lock, so the thread
+     * that hands a task (the loop's) never parks, and nothing is allocated for a task.
+     */
+    private val ring = AtomicReferenceArray<Runnable>(CAPACITY)
+    private val tail = AtomicLong()
+    private val head = AtomicLong()
 
     /** Tasks dispatched and not yet taken, counted beside the queue so a probe reads it without taking the queue's lock. */
     private val queued = AtomicInteger()
@@ -311,7 +318,7 @@ internal class ArrayQueueDispatcher(
         Thread({
             val me = Thread.currentThread()
             while (!me.isInterrupted) {
-                val task = queue.poll()
+                val task = take()
                 if (task == null) {
                     LockSupport.park(this)
                 } else {
@@ -332,9 +339,26 @@ internal class ArrayQueueDispatcher(
         context: CoroutineContext,
         block: Runnable,
     ) {
-        queued.incrementAndGet()
-        queue.put(block)
+        while (true) {
+            val at = tail.get()
+            check(at - head.get() < CAPACITY) { "the dispatcher holds $CAPACITY tasks: its thread is not keeping up" }
+            if (tail.compareAndSet(at, at + 1)) {
+                queued.incrementAndGet()
+                ring.set((at % CAPACITY).toInt(), block)
+                break
+            }
+        }
         LockSupport.unpark(thread)
+    }
+
+    /** The thread's: the oldest task handed and published, or none. */
+    private fun take(): Runnable? {
+        val at = head.get()
+        val slot = (at % CAPACITY).toInt()
+        val task = ring.get(slot) ?: return null
+        ring.set(slot, null)
+        head.set(at + 1)
+        return task
     }
 
     fun close() = thread.interrupt()
