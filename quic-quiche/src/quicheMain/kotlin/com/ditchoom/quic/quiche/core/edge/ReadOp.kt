@@ -180,7 +180,7 @@ internal class ReadOp(
 
     /** The connection ended first: the read gets what the end held for its stream, or the close. */
     override fun connectionEnded(end: ConnEnd) {
-        lease = deadlines.disarm(lease)
+        lease = deadlines.abandon(lease)
         release()
         settle(
             when (val held = edge.take(stream)) {
@@ -333,6 +333,7 @@ internal class ReadOp(
 
         override fun gone(end: ConnEnd) {
             if (!inFlight(of)) return
+            lease = deadlines.abandon(lease)
             release()
             settle(ReadAnswer.Cancelled)
         }

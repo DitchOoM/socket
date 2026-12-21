@@ -185,6 +185,9 @@ internal interface OutboxHost {
 
     /** Inside: takes back what [lease] holds; returns [Lease.None]. */
     fun letWaitGo(lease: Lease): Lease = Lease.None
+
+    /** Any thread: lets go of what [lease] holds for a wait the connection's end reaches, without keeping it for another; returns [Lease.None]. */
+    fun letWaitAbandon(lease: Lease): Lease = Lease.None
 }
 
 /** What a move of the direction's state came to: this call moved it, or the state was already past it. */

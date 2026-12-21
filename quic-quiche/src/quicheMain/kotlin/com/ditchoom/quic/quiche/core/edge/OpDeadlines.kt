@@ -89,6 +89,12 @@ internal class DeadlineSlot(
         armed = Wanted.None
     }
 
+    /**
+     * Any thread, for an operation the connection's end reaches: disarms the deadline and keeps the slot. It is not taken
+     * back for the next holder, since that is inside only, and an end is also answered on the callers' threads.
+     */
+    fun abandon() = deadline.disarm()
+
     /** The loop: an arming fell due; the connection expires the holder from inside. */
     override fun fired(due: Long) {
         if (record.fell(due)) conn.submit(this, CallerPlace.HandToLoop)
@@ -147,6 +153,19 @@ internal class OpDeadlines(
                 lease.letGo()
                 spare.add(lease)
             }
+        }
+        return Lease.None
+    }
+
+    /**
+     * Any thread: lets go of what [lease] holds for an operation the connection's end reaches, which runs inside or, when
+     * the end came first, on the thread that submitted it, concurrently with inside. The slot is not kept for another
+     * operation (the list of spares is inside only): the connection has ended, so none arms again. Returns [Lease.None].
+     */
+    fun abandon(lease: Lease): Lease {
+        when (lease) {
+            is Lease.None -> Unit
+            is DeadlineSlot -> lease.abandon()
         }
         return Lease.None
     }
