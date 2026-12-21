@@ -23,10 +23,11 @@ internal class FileLane(
     /** Calls queued or running now. */
     val busy: Int get() = inFlight.load()
 
-    suspend fun <T> run(op: () -> Outcome<T>): Outcome<T> {
+    suspend fun <R : Outcome<*>> run(op: () -> R): R {
         if (inFlight.addAndFetch(1) > capacity) {
             inFlight.addAndFetch(-1)
-            return Outcome.failed(FileFailure.Busy)
+            @Suppress("UNCHECKED_CAST")
+            return Outcome.failed(FileFailure.Busy) as R
         }
         try {
             return withContext(dispatcher) { op() }
