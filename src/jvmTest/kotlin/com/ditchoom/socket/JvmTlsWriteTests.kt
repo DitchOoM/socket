@@ -6,12 +6,10 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.data.readBuffer
 import java.io.File
+import java.net.InetAddress
 import java.nio.file.Files
-import java.security.KeyStore
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
-import javax.net.ssl.KeyManagerFactory
-import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLServerSocket
 import kotlin.concurrent.thread
 import kotlin.test.AfterTest
@@ -78,8 +76,13 @@ open class JvmTlsWriteTests {
         expectedBytes: Int,
     ) : AutoCloseable {
         private val keyStoreDir: File = Files.createTempDirectory("jvm-tls-write").toFile()
+
+        // On the address the clients connect to: a wildcard listener can share its port with another process's listener on 127.0.0.1,
+        // and the clients then reach that one.
         private val serverSocket: SSLServerSocket =
-            serverContext(keyStoreDir).serverSocketFactory.createServerSocket(0) as SSLServerSocket
+            loopbackServerContext(keyStoreDir)
+                .serverSocketFactory
+                .createServerSocket(0, 1, InetAddress.getByName(LOOPBACK)) as SSLServerSocket
         private val receivedBytes = CompletableFuture<ByteArray>()
         val port: Int = serverSocket.localPort
 
@@ -119,43 +122,7 @@ open class JvmTlsWriteTests {
         }
 
         private companion object {
-            const val PASSWORD = "loopback"
             const val ACK = 1
-
-            fun serverContext(dir: File): SSLContext {
-                val keyStoreFile = File(dir, "server.p12")
-                val keytool = File(System.getProperty("java.home"), "bin/keytool").path
-                val process =
-                    ProcessBuilder(
-                        keytool,
-                        "-genkeypair",
-                        "-alias",
-                        "server",
-                        "-keyalg",
-                        "EC",
-                        "-groupname",
-                        "secp256r1",
-                        "-dname",
-                        "CN=$LOOPBACK",
-                        "-validity",
-                        "1",
-                        "-storetype",
-                        "PKCS12",
-                        "-keystore",
-                        keyStoreFile.path,
-                        "-storepass",
-                        PASSWORD,
-                        "-keypass",
-                        PASSWORD,
-                    ).redirectErrorStream(true).start()
-                val output = process.inputStream.bufferedReader().readText()
-                check(process.waitFor() == 0) { "keytool failed: $output" }
-                val keyStore = KeyStore.getInstance("PKCS12")
-                keyStoreFile.inputStream().use { keyStore.load(it, PASSWORD.toCharArray()) }
-                val keyManagers = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm())
-                keyManagers.init(keyStore, PASSWORD.toCharArray())
-                return SSLContext.getInstance("TLS").apply { init(keyManagers.keyManagers, null, null) }
-            }
         }
     }
 
