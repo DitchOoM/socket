@@ -34,6 +34,13 @@ inputs:
     description: "save only: the restore call's `exact-hit` output. 'true' skips the save."
     required: false
     default: ""
+  commit-key:
+    description: >-
+      "true": the key also holds the commit (github.sha), so what one job of THIS run saved is found exactly by the other jobs of the run
+      (a compile done once and restored by the shards), while an older commit's entry of the lane is still restored through the prefix.
+      "false" (default): the lane's usual key, one entry per build-script hash.
+    required: false
+    default: "false"
   max-save-mb:
     description: "save only: skip the save, loudly, when build-cache-1 is larger than this (the repo's Actions cache is 10 GB)."
     required: false
@@ -66,17 +73,24 @@ runs:
         PR: ${{ github.event.pull_request.number }}
         BUILD_HASH: ${{ hashFiles('gradle/libs.versions.toml', 'gradle.properties', '**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
         LANE: gradle-bc-${{ inputs.os }}-${{ inputs.lane }}
+        COMMIT_KEY: ${{ inputs.commit-key }}
+        HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
       run: |
         set -euo pipefail
         if [ "$EVENT" = "pull_request" ]; then
           prefix="${LANE}-pr${PR}-"
-          { echo "enabled=true"; echo "prefix=${prefix}"; echo "key=${prefix}${BUILD_HASH}"; echo "ref=refs/pull/${PR}/merge"; } >>"$GITHUB_OUTPUT"
+          key="${prefix}${BUILD_HASH}"
+          [ "$COMMIT_KEY" != "true" ] || key="${key}-${GITHUB_SHA}"
+          # A fork's run may read what the PR's lane holds and never write it: its code is not ours to cache.
+          writable=true
+          [ "$HEAD_REPO" = "$GITHUB_REPOSITORY" ] || writable=false
+          { echo "enabled=true"; echo "writable=${writable}"; echo "prefix=${prefix}"; echo "key=${key}"; echo "ref=refs/pull/${PR}/merge"; } >>"$GITHUB_OUTPUT"
           exit 0
         fi
         case "$GITHUB_REF" in
           refs/heads/integrate/*)
             prefix="${LANE}-${GITHUB_REF_NAME}-"
-            { echo "enabled=true"; echo "prefix=${prefix}"; echo "key=${prefix}${BUILD_HASH}-${GITHUB_SHA}"; echo "ref=${GITHUB_REF}"; } >>"$GITHUB_OUTPUT" ;;
+            { echo "enabled=true"; echo "writable=true"; echo "prefix=${prefix}"; echo "key=${prefix}${BUILD_HASH}-${GITHUB_SHA}"; echo "ref=${GITHUB_REF}"; } >>"$GITHUB_OUTPUT" ;;
           *)
             echo "enabled=false" >>"$GITHUB_OUTPUT"
             echo "build cache: off for ${EVENT} on ${GITHUB_REF} (pull requests and integrate/* branches only)" ;;
@@ -105,7 +119,7 @@ runs:
 
     - name: Prune lock and GC files from the build cache
       id: prune
-      if: ${{ !cancelled() && inputs.mode == 'save' && steps.scope.outputs.enabled == 'true' && inputs.restored-exact != 'true' }}
+      if: ${{ !cancelled() && inputs.mode == 'save' && steps.scope.outputs.enabled == 'true' && steps.scope.outputs.writable == 'true' && inputs.restored-exact != 'true' }}
       shell: bash
       run: |
         bc="$HOME/.gradle/caches/build-cache-1"
@@ -123,7 +137,7 @@ runs:
     # never redden the job.
     - name: Save the PR's Gradle build cache
       id: save
-      if: ${{ !cancelled() && inputs.mode == 'save' && steps.scope.outputs.enabled == 'true' && !startsWith(github.ref, 'refs/heads/ci/') && inputs.restored-exact != 'true' && steps.prune.outputs.mb != '0' && steps.prune.outputs.mb != '' && fromJSON(steps.prune.outputs.mb) <= fromJSON(inputs.max-save-mb) }}
+      if: ${{ !cancelled() && inputs.mode == 'save' && steps.scope.outputs.enabled == 'true' && steps.scope.outputs.writable == 'true' && !startsWith(github.ref, 'refs/heads/ci/') && inputs.restored-exact != 'true' && steps.prune.outputs.mb != '0' && steps.prune.outputs.mb != '' && fromJSON(steps.prune.outputs.mb) <= fromJSON(inputs.max-save-mb) }}
       continue-on-error: true
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
