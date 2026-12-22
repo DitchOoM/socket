@@ -2252,6 +2252,17 @@ public final class com/ditchoom/http/h3/client/Http3ConnectionEnd$ProtocolError 
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/http/h3/client/Http3Connector : com/ditchoom/http/ClientConnector {
+	public fun <init> (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/quic/QuicEngine;Lcom/ditchoom/quic/QuicOptions;)V
+	public fun connect-ogkYw7w (Lcom/ditchoom/http/Origin;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun getVersion-oZG0mM8 ()I
+}
+
+public final class com/ditchoom/http/h3/client/Http3ConnectorKt {
+	public static final fun Http3Connector (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/quic/QuicEngine;Lcom/ditchoom/quic/QuicOptions;)Lcom/ditchoom/http/h3/client/Http3Connector;
+	public static synthetic fun Http3Connector$default (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/quic/QuicEngine;Lcom/ditchoom/quic/QuicOptions;ILjava/lang/Object;)Lcom/ditchoom/http/h3/client/Http3Connector;
+}
+
 public final class com/ditchoom/http/h3/client/Http3Request {
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcom/ditchoom/sansio/Fields;Lcom/ditchoom/http/h3/client/RequestBody;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcom/ditchoom/sansio/Fields;Lcom/ditchoom/http/h3/client/RequestBody;Lkotlin/jvm/internal/DefaultConstructorMarker;)V

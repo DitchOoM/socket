@@ -4,6 +4,15 @@ import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.unwrapFully
 
+/** Whether [MachineHarness] checks what a machine does with a slice of the lent bytes. */
+public enum class Lending {
+    /** A slice used after the call that took it breaks [ContractRule.LentAfterCall]. */
+    Checked,
+
+    /** Not checked, and nothing made for it: for a gate on what the machine itself allocates. */
+    Unchecked,
+}
+
 /**
  * The lent bytes as the harness offers them: every read goes straight through, and a [slice] is lent for the call that takes it.
  * A slice read after that call is the layer below's memory read by a machine that held a view of it: [ContractRule.LentAfterCall].

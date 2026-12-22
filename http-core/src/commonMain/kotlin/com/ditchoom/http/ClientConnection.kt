@@ -16,9 +16,8 @@ public sealed interface Versions {
      * failed. The first connection that is up carries the call, and the other dial is given up; no request is ever sent on both. An origin where
      * TCP was first is asked over TCP alone for the next minute, and twice as long after each further loss, an hour at most.
      *
-     * Not public until it has run with a real connector.
+     * Without a connector for HTTP/3 in the settings it is [Auto]. See the guide page `http/http3-first`.
      */
-    @InternalHttpApi
     public object Http3First : Versions {
         override fun toString(): String = "Versions.Http3First"
     }

@@ -1713,16 +1713,6 @@ final suspend fun <#A: kotlin/Any?> com.ditchoom.udp/bindUdpMulticast(com.ditcho
 final suspend fun <#A: kotlin/Any?> com.ditchoom.udp/connectUdp(com.ditchoom.address/Dial.HostPort, com.ditchoom.address/BindTo = ..., com.ditchoom.buffer/ByteCount = ..., com.ditchoom.transport/TransportConfig = ..., com.ditchoom.transport/OnThrow = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.udp/OnePeerDatagramChannel, #A>): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.udp/connectUdp|connectUdp(com.ditchoom.address.Dial.HostPort;com.ditchoom.address.BindTo;com.ditchoom.buffer.ByteCount;com.ditchoom.transport.TransportConfig;com.ditchoom.transport.OnThrow;kotlin.coroutines.SuspendFunction1<com.ditchoom.udp.OnePeerDatagramChannel,0:0>){0§<kotlin.Any?>}[0]
 
 // Targets: [linux]
-final class com.ditchoom.udp/IoUringUnavailableException : kotlin/RuntimeException { // com.ditchoom.udp/IoUringUnavailableException|null[0]
-    constructor <init>(kotlin/Int) // com.ditchoom.udp/IoUringUnavailableException.<init>|<init>(kotlin.Int){}[0]
-
-    final val errno // com.ditchoom.udp/IoUringUnavailableException.errno|{}errno[0]
-        final fun <get-errno>(): kotlin/Int // com.ditchoom.udp/IoUringUnavailableException.errno.<get-errno>|<get-errno>(){}[0]
-    final val message // com.ditchoom.udp/IoUringUnavailableException.message|{}message[0]
-        final fun <get-message>(): kotlin/String // com.ditchoom.udp/IoUringUnavailableException.message.<get-message>|<get-message>(){}[0]
-}
-
-// Targets: [linux]
 final class com.ditchoom.udp/DatagramLoops { // com.ditchoom.udp/DatagramLoops|null[0]
     constructor <init>(com.ditchoom.udp/DatagramEngine, com.ditchoom.sansio/Clock, com.ditchoom.buffer/BufferFactory, kotlin/Int = ..., com.ditchoom.io.datagram/DatagramSlots = ..., kotlin/String = ...) // com.ditchoom.udp/DatagramLoops.<init>|<init>(com.ditchoom.udp.DatagramEngine;com.ditchoom.sansio.Clock;com.ditchoom.buffer.BufferFactory;kotlin.Int;com.ditchoom.io.datagram.DatagramSlots;kotlin.String){}[0]
 
@@ -1733,6 +1723,16 @@ final class com.ditchoom.udp/DatagramLoops { // com.ditchoom.udp/DatagramLoops|n
 
     final fun close() // com.ditchoom.udp/DatagramLoops.close|close(){}[0]
     final fun host(com.ditchoom.io.datagram/DatagramMachine, com.ditchoom.sansio/Watch = ..., com.ditchoom.udp/LoopEnded = ...): com.ditchoom.udp/DatagramLoop // com.ditchoom.udp/DatagramLoops.host|host(com.ditchoom.io.datagram.DatagramMachine;com.ditchoom.sansio.Watch;com.ditchoom.udp.LoopEnded){}[0]
+}
+
+// Targets: [linux]
+final class com.ditchoom.udp/IoUringUnavailableException : kotlin/RuntimeException { // com.ditchoom.udp/IoUringUnavailableException|null[0]
+    constructor <init>(kotlin/Int) // com.ditchoom.udp/IoUringUnavailableException.<init>|<init>(kotlin.Int){}[0]
+
+    final val errno // com.ditchoom.udp/IoUringUnavailableException.errno|{}errno[0]
+        final fun <get-errno>(): kotlin/Int // com.ditchoom.udp/IoUringUnavailableException.errno.<get-errno>|<get-errno>(){}[0]
+    final val message // com.ditchoom.udp/IoUringUnavailableException.message|{}message[0]
+        final fun <get-message>(): kotlin/String // com.ditchoom.udp/IoUringUnavailableException.message.<get-message>|<get-message>(){}[0]
 }
 
 // Targets: [linux]

@@ -7,9 +7,11 @@ import com.ditchoom.quic.AddressProof
 import com.ditchoom.quic.AddressProven
 import com.ditchoom.quic.DropReason
 import com.ditchoom.quic.Dropped
+import com.ditchoom.quic.ServerReceivePaused
 import com.ditchoom.quic.StatelessAnswer
 import com.ditchoom.quic.StatelessReplied
 import com.ditchoom.quic.quiche.PathKey
+import kotlin.time.Duration
 
 /** What a server did with the datagrams that reached it: its loop counts, any thread reads. */
 internal class ServerCounts(
@@ -123,6 +125,12 @@ internal class ServerCounts(
         acceptRefused.increment()
         facts.told { at -> AcceptRefused(at, AcceptRefusal.QuicheDeclined, from.label()) }
     }
+
+    /** Reading the socket failed [failures] times in a row with an error that has no name: it is read again after [pause]. */
+    fun receiveRests(
+        pause: Duration,
+        failures: Int,
+    ) = facts.warning { at -> ServerReceivePaused(at, pause, failures) }
 
     fun admissionDropped() {
         admission.increment()

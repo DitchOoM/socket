@@ -664,9 +664,9 @@ private class OneRecord : SendRecords {
 internal fun udpErrorOf(refusal: DatagramRefusal): UdpError =
     when (refusal) {
         DatagramRefusal.PeerRefusal.Unreachable.Port -> UdpError.PortUnreachable
-        // QUIC names no interface on a send, so this is a scope or a route that went: the same to it as a host out of reach.
-        DatagramRefusal.PeerRefusal.Unreachable.Host, DatagramRefusal.PeerRefusal.Unreachable.Interface -> UdpError.HostUnreachable
-        DatagramRefusal.LinkRefusal.NetworkGone -> UdpError.NetworkUnreachable
+        DatagramRefusal.PeerRefusal.Unreachable.Host -> UdpError.HostUnreachable
+        // The address or interface the datagram was to leave by is gone or has no route: this path's network, not the peer's host.
+        DatagramRefusal.LinkRefusal.NetworkGone, DatagramRefusal.PeerRefusal.Unreachable.Interface -> UdpError.NetworkUnreachable
         is DatagramRefusal.PeerRefusal.TooLarge -> UdpError.MessageTooLarge
         DatagramRefusal.PeerRefusal.NotPermitted -> UdpError.PermissionDenied
         DatagramRefusal.NotNow.WouldBlock -> UdpError.WouldBlock

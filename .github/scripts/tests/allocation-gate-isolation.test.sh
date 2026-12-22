@@ -22,7 +22,7 @@ expect() { # <name> <expected-exit> <needle> <args...>
   echo "ok: $name"; pass=$((pass + 1))
 }
 
-expect "the selftest" 0 "planted 7/7, clean 8/8" --selftest
+expect "the selftest" 0 "planted 8/8, clean 9/9" --selftest
 expect "the real tree" 0 "every allocation gate is outside the instrumented tasks" "$root"
 
 copy="$(mktemp -d)"
