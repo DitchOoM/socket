@@ -123,6 +123,12 @@ static int64_t fb_evict(const char *path) {
 }
 
 #ifdef __linux__
+// Puts count bytes at at (0: all) out of the page cache and has the kernel read nothing ahead.
+static inline void fb_forget(int fd, int64_t at, int64_t count) {
+    if (count == 0) posix_fadvise(fd, 0, 0, POSIX_FADV_RANDOM);
+    posix_fadvise(fd, at, count, POSIX_FADV_DONTNEED);
+}
+
 // A read that answers only what the page cache holds: -EAGAIN when it would have to wait for the drive.
 static inline int64_t fb_read_nowait(int fd, void *into, int64_t count, int64_t at) {
     struct iovec part = {into, (size_t)count};

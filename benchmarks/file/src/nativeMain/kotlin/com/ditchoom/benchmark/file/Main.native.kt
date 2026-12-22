@@ -27,12 +27,19 @@ import kotlin.time.Duration
 
 fun main(args: Array<String>) =
     runBlocking {
+        if (args.size > 1) return@runBlocking alone(args[1], args[0])
         serve(
             NativeMachine,
             listOf(CLoop, Ours(NativeMachine), Ours(NativeMachine, Caller.Default)) + platformContenders(NativeMachine),
             args[0],
         )
     }
+
+/** Runs the measurement [name], one that is no row of the comparison, on the files in [dir]. */
+internal expect suspend fun alone(
+    name: String,
+    dir: String,
+)
 
 /** What only this system has. */
 internal expect fun platformContenders(machine: Machine): List<Contender>

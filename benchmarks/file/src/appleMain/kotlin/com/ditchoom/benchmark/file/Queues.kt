@@ -25,6 +25,11 @@ internal actual fun platformContenders(machine: Machine): List<Contender> =
         SuspendedOnQueue(Caller.Default),
     )
 
+internal actual suspend fun alone(
+    name: String,
+    dir: String,
+): Unit = error("no such measurement here: $name")
+
 /** Positioned calls from a serial queue, as a connection's: on a disk queue and back, or through a `dispatch_io` channel. */
 private class Queued(
     override val name: String,

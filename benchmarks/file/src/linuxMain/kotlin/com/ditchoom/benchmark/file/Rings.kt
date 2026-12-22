@@ -64,6 +64,14 @@ internal actual fun platformContenders(machine: Machine): List<Contender> =
         CachedRead,
     )
 
+internal actual suspend fun alone(
+    name: String,
+    dir: String,
+) {
+    check(name == "ring-delay") { "no such measurement: $name" }
+    ringDelay(dir)
+}
+
 private const val DATASYNC = 1u
 
 /** `fdatasync` or `fsync` of [fd] on a ring. */
