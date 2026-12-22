@@ -120,6 +120,15 @@ internal class LoopSet<I : LoopIdle>(
         }
     }
 
+    /** Any thread: the idle read buffers of each started loop, for a test or a report to read. */
+    fun idleBanks(): List<I> =
+        (0 until size).mapNotNull { i ->
+            when (val slot = slots.loadAt(i)) {
+                is Slot.Running -> slot.running.idle
+                is Slot.Unstarted, is Slot.Closed -> null
+            }
+        }
+
     /** Any thread: what each started loop has done so far, for a test or a report to read. */
     fun countsOfStarted(): List<LoopCounts> =
         (0 until size).mapNotNull { i ->

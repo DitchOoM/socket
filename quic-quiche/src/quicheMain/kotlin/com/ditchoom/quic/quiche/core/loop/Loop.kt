@@ -114,6 +114,9 @@ internal class Loop(
     /** Whether the last pass ran a step of application code on this thread. */
     private var steps = Turned.NoWork
 
+    /** Any thread: how many idle read buffers rest in this loop's bank now (a count for a test or a report). */
+    fun idleResting(): Int = idle.resting()
+
     /** Any thread: [endpoint] joins this loop; its connection may start once this returns. */
     fun place(endpoint: Endpoint) = port.submit(PlaceWork(this, endpoint))
 

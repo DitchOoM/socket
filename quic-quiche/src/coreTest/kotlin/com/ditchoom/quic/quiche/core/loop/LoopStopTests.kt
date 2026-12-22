@@ -110,6 +110,8 @@ class LoopStopTests {
         override fun close() {
             closes++
         }
+
+        override fun resting() = 0
     }
 
     private fun loop(

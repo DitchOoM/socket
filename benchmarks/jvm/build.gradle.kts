@@ -123,6 +123,38 @@ tasks.register<JavaExec>("httpClientCompare") {
     systemProperty("compare.cert", rootDir.resolve("quic-quiche/testcerts/cert.crt").path)
 }
 
+// SCRATCH, for the idle-bank sizing (alpha12): stream-per-request and bulk at 1/8/64/256 connections for each bank size, one JVM per size,
+// interleaved, only on a quiet machine (exit 75 otherwise), ending VALID or NOT VALID.
+// -PbankArgs="<rounds=3> <bits=0,3,5,8> <connections=1,8,64,256> <warm-up s=2> <measured s=5>".
+tasks.register<JavaExec>("quicBankCompare") {
+    description = "Stream-per-request and bulk cost at each idle-bank size (SCRATCH_BANK_BITS) and connection count, interleaved."
+    group = "benchmark"
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("com.ditchoom.benchmark.QuicBankCompareKt")
+    args(
+        providers
+            .gradleProperty("bankArgs")
+            .getOrElse("")
+            .split(' ')
+            .filter { it.isNotBlank() },
+    )
+    jvmArgs(
+        "--enable-native-access=ALL-UNNAMED",
+        "--add-opens",
+        "java.base/java.nio=ALL-UNNAMED",
+        "-Dquiche.expectedJvmBackend=$expectedBackend",
+        "-Dbench.certDir=${certDir.asFile.absolutePath}",
+    )
+    if (!multiRelease) jvmArgs("-Djdk.util.jar.enableMultiRelease=false")
+    if (quicheBackend == "jni") {
+        dependsOn(quicheJniOnlyJar)
+        val replacement = quicheJniOnlyJar.flatMap { it.archiveFile }
+        classpath = files(replacement) + classpath.filter { !it.isQuicheJvmJar() }
+    }
+    javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(benchLauncherVersion)) })
+    outputs.upToDateWhen { false }
+}
+
 // The comparison benchmarks (other stacks, plus this library's own matching shapes as the reference) run in
 // their own configuration: the PR A/B lane and the nightly compare this library against itself and must not
 // pay for, or be moved by, a third-party stack.

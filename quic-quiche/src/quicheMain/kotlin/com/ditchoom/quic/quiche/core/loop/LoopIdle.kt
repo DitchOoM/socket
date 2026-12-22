@@ -12,6 +12,9 @@ internal interface LoopIdle {
     fun sweep()
 
     fun close()
+
+    /** How many buffers rest in the bank now: for a test or a report. */
+    fun resting(): Int
 }
 
 /** A loop that keeps no idle read buffers for its connections (a test's). */
@@ -21,4 +24,6 @@ internal data object NoIdle : LoopIdle {
     override fun sweep() = Unit
 
     override fun close() = Unit
+
+    override fun resting() = 0
 }

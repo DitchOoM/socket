@@ -149,6 +149,13 @@ internal class IdleReadBank(
         return n
     }
 
+    /** How many buffers rest in the bank now: a count for a test or a report, which a claim or a park moving at the same moment may change. */
+    override fun resting(): Int {
+        var n = 0
+        for (at in 0 until slotCount) if (cells.load(at) is ReadAnswer.Data) n++
+        return n
+    }
+
     /** Frees every buffer kept, for a process or test that wants its direct memory back; later reads allocate again. */
     fun drain() {
         for (at in 0 until slotCount) {
@@ -176,6 +183,19 @@ internal class IdleReadBank(
         /** The bank of a connection no loop owns (a test's): it keeps buffers, and nothing sweeps it. */
         val process = IdleReadBank()
 
+        /**
+         * SCRATCH, for the sizing measurement of alpha12 (`:benchmark-jvm:quicBankCompare` sets it by reflection (askForSlotBits) from `SCRATCH_BANK_BITS`);
+         * removed or replaced by the measured constant before anything ships: the base-2 logarithm of the slots a loop's bank is asked for.
+         */
+        @kotlin.concurrent.Volatile
+        var scratchBankBits: Int = PER_LOOP_BITS
+            private set
+
+        /** SCRATCH, with [scratchBankBits]: the sizing run asks every loop's bank for 2 to the [bits] slots from here on. */
+        fun askForSlotBits(bits: Int) {
+            scratchBankBits = bits
+        }
+
         /** The most slots one loop's bank has: 2 to the [PER_LOOP_BITS]. */
         const val PER_LOOP_BITS = 5
 
@@ -184,7 +204,7 @@ internal class IdleReadBank(
          * that, so the process never keeps more than [SLOTS] buffers (16 MiB) however many loops it runs. The loop that is given it sweeps it.
          */
         fun forLoop(): IdleReadBank {
-            val granted = Budget.take(1 shl PER_LOOP_BITS)
+            val granted = Budget.take(1 shl scratchBankBits)
             return IdleReadBank(if (granted == 0) -1 else 31 - granted.countLeadingZeroBits())
         }
     }

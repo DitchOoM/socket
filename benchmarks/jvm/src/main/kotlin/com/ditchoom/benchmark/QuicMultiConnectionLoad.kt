@@ -40,6 +40,7 @@ import kotlin.concurrent.thread
  * default `rt,spr,bulk`). The cert directory comes from `-Dbench.certDir`, as for the JMH benchmarks.
  */
 fun main(args: Array<String>) {
+    System.getenv("SCRATCH_BANK_BITS")?.let(::setScratchBankBits)
     val counts = args.getOrElse(0) { "1,4,16,64" }.split(',').map { it.trim().toInt() }
     val warmupS = args.getOrElse(1) { "2" }.toLong()
     val measureS = args.getOrElse(2) { "5" }.toLong()
@@ -364,4 +365,11 @@ private fun threadCensus(): String {
         kinds[kind] = (kinds[kind] ?: 0) + 1
     }
     return kinds.entries.joinToString(" ") { "${it.key}=${it.value}" }
+}
+
+/** SCRATCH with `IdleReadBank.scratchBankBits` (the idle-bank sizing run, [QuicBankCompare]): sets how many slots a loop's bank is asked for, when the library has the knob. */
+private fun setScratchBankBits(bits: String) {
+    val bank = Class.forName("com.ditchoom.quic.quiche.core.edge.IdleReadBank")
+    val companion = bank.getField("Companion").get(null)
+    companion.javaClass.getMethod("askForSlotBits", Int::class.javaPrimitiveType).invoke(companion, bits.toInt())
 }
