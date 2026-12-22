@@ -1,9 +1,9 @@
 package com.ditchoom.api.ksp
 
-import com.ditchoom.buffer.codec.processor.ResolvedUseCodec
-import com.ditchoom.buffer.codec.processor.UseCodecSource
-import com.ditchoom.buffer.codec.processor.codecClass
-import com.ditchoom.buffer.codec.processor.resolveUseCodec
+import com.ditchoom.buffer.codec.processor.ProcessorSupportApi
+import com.ditchoom.buffer.codec.processor.UseCodecLookup
+import com.ditchoom.buffer.codec.processor.UseCodecSite
+import com.ditchoom.buffer.codec.processor.lookupUseCodec
 import com.google.devtools.ksp.symbol.KSAnnotated
 import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSNode
@@ -23,7 +23,7 @@ public sealed interface CodecRef {
     public class Named(
         override val type: KSType,
         public val codec: KSClassDeclaration,
-        public val source: UseCodecSource,
+        public val source: CodecSite,
     ) : CodecRef {
         /** The object, to call as `Codec.decode(...)`. */
         public val className: ClassName get() = codec.toClassName()
@@ -45,6 +45,9 @@ public sealed interface CodecRef {
         public val what: Any,
     ) : CodecRef
 }
+
+/** Where a `@UseCodec` was written: the closest wins, parameter, then interface, then type. */
+public enum class CodecSite { Parameter, Interface, Type }
 
 /** What [CodecLookup.find] found. */
 public sealed interface CodecLookupResult {
@@ -73,6 +76,7 @@ public fun interface BuiltInCodecs {
  * or a `@Packed` type, else the protocol's own ([BuiltInCodecs]). The first three are buffer-codec's own rule
  * (`resolveUseCodec`). None is a build error at the line of [find]'s `at`: there is no list of converters at run time.
  */
+@OptIn(ProcessorSupportApi::class)
 public class CodecLookup(
     private val diagnostics: Diagnostics,
     private val builtIns: BuiltInCodecs,
@@ -85,10 +89,17 @@ public class CodecLookup(
         api: KSClassDeclaration?,
         at: KSNode,
     ): CodecLookupResult {
-        val named: ResolvedUseCodec? = resolveUseCodec(type, parameter, api)
-        if (named != null) {
-            val codec = named.annotation.codecClass()
-            if (codec != null) return CodecLookupResult.Found(CodecRef.Named(type, codec, named.source))
+        when (val named = lookupUseCodec(type, parameter, api)) {
+            is UseCodecLookup.Named -> return CodecLookupResult.Found(CodecRef.Named(type, named.codec, named.site.toCodecSite()))
+            is UseCodecLookup.NotAnObject -> {
+                val written = named.annotation.arguments.firstOrNull()?.value
+                diagnostics.error(
+                    "@UseCodec($written) names something that is not a Kotlin `object`: the generated code calls its decode directly",
+                    named.annotation,
+                )
+                return CodecLookupResult.Missing
+            }
+            UseCodecLookup.None -> Unit
         }
         val declaration = type.declaration as? KSClassDeclaration
         if (declaration != null && declaration.hasAnnotation(PROTOCOL_MESSAGE, PACKED)) {
@@ -115,4 +126,12 @@ public fun KSAnnotated.hasAnnotation(vararg qualifiedNames: String): Boolean =
             .resolve()
             .declaration.qualifiedName
             ?.asString() in qualifiedNames
+    }
+
+@OptIn(ProcessorSupportApi::class)
+private fun UseCodecSite.toCodecSite(): CodecSite =
+    when (this) {
+        UseCodecSite.Parameter -> CodecSite.Parameter
+        UseCodecSite.Interface -> CodecSite.Interface
+        UseCodecSite.Type -> CodecSite.Type
     }

@@ -328,6 +328,7 @@ internal class Analyzer(
                 is PartRule.Text -> Scalar.Text
                 is PartRule.EnumName -> Scalar.Enum
                 is PartRule.Display -> Scalar.Other
+                is PartRule.Levels -> throw IllegalStateException("the HTTP rule has no composite part")
             }
         return (scalar to rule) to false
     }

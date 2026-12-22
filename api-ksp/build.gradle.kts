@@ -34,6 +34,8 @@ repositories {
 // The public lookup this module calls was added to buffer's processor after alpha08 (branch a11/api-ksp-support of buffer). Until buffer
 // ships it, -PbufferCodecProcessorVersion=<version> takes a snapshot published with publishToMavenLocal; it is resolved from ~/.m2 for
 // that one artifact and never put in the version catalog.
+// The buffer-codec annotations and schema: the catalog's buffer, or -PbufferCodecVersion while the catalog still pins an older alpha.
+val bufferCodecVersion = providers.gradleProperty("bufferCodecVersion").orElse(libs.versions.buffer)
 val bufferProcessorVersion = providers.gradleProperty("bufferCodecProcessorVersion").orElse(libs.versions.buffer)
 
 kotlin {
@@ -52,11 +54,11 @@ dependencies {
     // find a codec exactly as buffer-codec does. Only the processor's classes are needed, not its buffer-codec dependencies.
     implementation("com.ditchoom:buffer-codec-processor:${bufferProcessorVersion.get()}") { isTransitive = false }
     // What that processor's own classes load (its model of a codec); at the catalog's buffer version.
-    implementation("com.ditchoom:buffer-codec-schema:${libs.versions.buffer.get()}")
+    implementation("com.ditchoom:buffer-codec-schema:${bufferCodecVersion.get()}")
     testImplementation(kotlin("test"))
     testImplementation("dev.zacsweers.kctfork:ksp:${providers.gradleProperty("kctforkVersion").get()}")
     // The annotations the tests' sources use (@ProtocolMessage, @UseCodec, @Packed) and the codec interfaces.
-    testImplementation("com.ditchoom:buffer-codec:${libs.versions.buffer.get()}")
+    testImplementation("com.ditchoom:buffer-codec:${bufferCodecVersion.get()}")
 }
 
 // kctfork's KotlinCompilation is behind the compiler's ExperimentalCompilerApi; only the tests use it.

@@ -3,12 +3,14 @@ package com.ditchoom.api.ksp
 import com.google.devtools.ksp.symbol.ClassKind
 import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSType
+import com.google.devtools.ksp.symbol.Modifier
 import com.squareup.kotlinpoet.ClassName
 import com.squareup.kotlinpoet.CodeBlock
 import com.squareup.kotlinpoet.FunSpec
 import com.squareup.kotlinpoet.KModifier
 import com.squareup.kotlinpoet.ParameterSpec
 import com.squareup.kotlinpoet.asClassName
+import com.squareup.kotlinpoet.joinToCode
 import com.squareup.kotlinpoet.ksp.toClassName
 
 /**
@@ -55,6 +57,19 @@ public sealed interface PartRule {
         public val entries: List<String>,
     ) : Readable
 
+    /**
+     * Several levels from one small `data class` whose every property is a part of its own (a whole number, text, an enum, or a value class
+     * around one): `Floor(building, level)` is two levels, in the order the properties are declared. Only where [PartPolicy.composite]
+     * allows. The front end hands each level to the reader as its own text, so nothing is split here and no level holds a separator.
+     */
+    public class Levels(
+        override val type: KSType,
+        public val declaration: KSClassDeclaration,
+        public val fields: List<Level>,
+    ) : PartRule {
+        override val wrappers: List<ValueClass> get() = emptyList()
+    }
+
     /** A `Boolean`, `Double`, `Float` or `Char`, written as `toString()` writes it: only where [PartPolicy.displayScalars] allows; never read back. */
     public class Display(
         override val type: KSType,
@@ -62,16 +77,27 @@ public sealed interface PartRule {
     ) : PartRule
 }
 
+/** One level of a [PartRule.Levels]: the property's [name] and the single-part [rule] that writes and reads it. */
+public class Level(
+    public val name: String,
+    public val rule: PartRule.Readable,
+)
+
 /** What one protocol allows beyond the common rule. */
 public class PartPolicy(
     /** True where the protocol escapes the text (an HTTP path part): `/`, `+` and `#` may be in it. */
     public val separatorsInText: Boolean,
     /** True where a `Boolean`, `Double`, `Float` or `Char` may be written with `toString()` (an HTTP query value). */
     public val displayScalars: Boolean,
+    /** True where one small data class may stand for several levels (a topic filter): [PartRule.Levels]. */
+    public val composite: Boolean = false,
 ) {
     public companion object {
         /** The rule for a topic level: no separators, nothing but the three kinds. */
         public val Strict: PartPolicy = PartPolicy(separatorsInText = false, displayScalars = false)
+
+        /** [Strict], and a small data class of such parts may stand for several levels. */
+        public val Topic: PartPolicy = PartPolicy(separatorsInText = false, displayScalars = false, composite = true)
     }
 }
 
@@ -123,6 +149,8 @@ private fun partRuleOf(
             val around = type.valueClass()
             if (around != null) {
                 partRuleOf(written, around.underlying, policy, wrappers + around)
+            } else if (policy.composite && wrappers.isEmpty() && (type.declaration as? KSClassDeclaration)?.isPlainData() == true) {
+                levelsOf(written, type.declaration as KSClassDeclaration, policy)
             } else {
                 PartLookup.Refused(
                     "$q cannot be a path part or topic level: use a whole number (Long, Int, Short, Byte), a String, an enum, " +
@@ -131,6 +159,28 @@ private fun partRuleOf(
             }
         }
     }
+}
+
+private fun KSClassDeclaration.isPlainData(): Boolean = Modifier.DATA in modifiers && primaryConstructor?.parameters?.isNotEmpty() == true
+
+private fun levelsOf(
+    written: KSType,
+    declaration: KSClassDeclaration,
+    policy: PartPolicy,
+): PartLookup {
+    val levels = ArrayList<Level>()
+    for (p in declaration.primaryConstructor!!.parameters) {
+        val name = p.name?.asString() ?: return PartLookup.Refused("${declaration.simpleName.asString()} has a parameter without a name")
+        when (val field = partRuleOf(p.type.resolve(), p.type.resolve(), policy, emptyList())) {
+            is PartLookup.Found ->
+                when (val rule = field.rule) {
+                    is PartRule.Readable -> levels += Level(name, rule)
+                    else -> return PartLookup.Refused("${declaration.simpleName.asString()}.$name is not one level: use a whole number, a String, an enum or a value class around one")
+                }
+            is PartLookup.Refused -> return PartLookup.Refused("${declaration.simpleName.asString()}.$name: ${field.why}")
+        }
+    }
+    return PartLookup.Found(PartRule.Levels(written, declaration, levels))
 }
 
 /** The code a front end puts in its generated functions for a [PartRule]. Pure KotlinPoet: no library at run time. */
@@ -173,7 +223,50 @@ public class PartCode(
             is PartRule.Text -> held(rule, value)
             is PartRule.EnumName -> CodeBlock.of("%L.name", held(rule, value))
             is PartRule.Display -> CodeBlock.of("%L.toString()", held(rule, value))
+            is PartRule.Levels -> throw IllegalArgumentException("a composite is several levels: use levelTexts")
         }
+
+    /** The text of each level of [rule] for the value named [value], in order: a composite's properties, or the one part. */
+    public fun levelTexts(
+        rule: PartRule,
+        value: String,
+    ): List<CodeBlock> =
+        when (rule) {
+            is PartRule.Levels -> rule.fields.map { asText(it.rule, "$value.${it.name}") }
+            else -> listOf(asText(rule, value))
+        }
+
+    /** The `Boolean` expressions that must all hold before [rule]'s value for [value] is written (the text of a topic level is not empty and has no separator). */
+    public fun checks(
+        rule: PartRule,
+        policy: PartPolicy,
+        value: String,
+    ): List<CodeBlock> =
+        when (rule) {
+            is PartRule.Levels -> rule.fields.filter { needsCheck(it.rule, policy) }.map { check(it.rule as PartRule.Text, "$value.${it.name}") }
+            is PartRule.Text -> if (needsCheck(rule, policy)) listOf(check(rule, value)) else emptyList()
+            else -> emptyList()
+        }
+
+    /**
+     * Statements that read the levels of a [PartRule.Levels] from [texts] (one `CharSequence` expression for each level, in order) into
+     * [bind], then run [onValue]; [onInvalid] runs, and must leave, when a level is not exactly what the rule writes.
+     */
+    public fun readLevels(
+        rule: PartRule.Levels,
+        texts: List<String>,
+        bind: String,
+        policy: PartPolicy,
+        onValue: CodeBlock,
+        onInvalid: CodeBlock,
+    ): CodeBlock {
+        require(texts.size == rule.fields.size) { "${rule.fields.size} levels need ${rule.fields.size} texts, not ${texts.size}" }
+        val b = CodeBlock.builder()
+        rule.fields.forEachIndexed { i, level -> b.add(read(level.rule, texts[i], "${bind}Level$i", policy, CodeBlock.of(""), onInvalid)) }
+        val arguments = rule.fields.mapIndexed { i, level -> CodeBlock.of("%N = %N", level.name, "${bind}Level$i") }
+        b.addStatement("val %N = %T(%L)", bind, rule.declaration.toClassName(), arguments.joinToCode())
+        return b.add(onValue).build()
+    }
 
     /** Whether writing [rule] under [policy] has something to check: only text for a topic level. */
     public fun needsCheck(
@@ -258,7 +351,10 @@ public class PartCode(
     public fun needsHelpers(
         rules: Collection<PartRule>,
         policy: PartPolicy,
-    ): Boolean = rules.any { it is PartRule.Decimal || (it is PartRule.Text && !policy.separatorsInText) }
+    ): Boolean =
+        rules
+            .flatMap { if (it is PartRule.Levels) it.fields.map { f -> f.rule } else listOf(it) }
+            .any { it is PartRule.Decimal || (it is PartRule.Text && !policy.separatorsInText) }
 
     /** The three file-private functions the generated reading and checking call. Written into a file once. */
     public fun helpers(): List<FunSpec> {

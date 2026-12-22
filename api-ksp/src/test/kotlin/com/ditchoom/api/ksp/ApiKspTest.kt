@@ -32,7 +32,7 @@ private val RUNTIME_STUB =
         }
         """.trimIndent()
 
-private fun compile(
+internal fun compile(
     provider: SymbolProcessorProvider,
     vararg sources: Pair<String, String>,
     classpath: List<File> = emptyList(),
@@ -56,7 +56,7 @@ private fun compile(
     return result to generated
 }
 
-private fun JvmCompilationResult.call(
+internal fun JvmCompilationResult.call(
     className: String,
     method: String,
 ): Any? = classLoader.loadClass(className).getMethod(method).invoke(null)
@@ -189,18 +189,7 @@ private const val CODEC_PRELUDE = """
     }
 """
 
-private fun withPrelude(source: String) = CODEC_PRELUDE.trimIndent() + "\n" + source.trimIndent()
-
-/** What buffer's `@UseCodec` is on its integration branch (a class or interface target, repeatable); the published alpha has a parameter target only. */
-private val USE_CODEC_SHIM =
-    "UseCodecShim.kt" to
-        """
-        package com.ditchoom.buffer.codec.annotations
-        @Target(AnnotationTarget.VALUE_PARAMETER, AnnotationTarget.CLASS)
-        @Retention(AnnotationRetention.BINARY)
-        @Repeatable
-        annotation class UseCodec(val codec: kotlin.reflect.KClass<*>)
-        """.trimIndent()
+internal fun withPrelude(source: String) = CODEC_PRELUDE.trimIndent() + "\n" + source.trimIndent()
 
 class CodecLookupTest {
     @Test
@@ -208,7 +197,6 @@ class CodecLookupTest {
         val (result, generated) =
             compile(
                 CodecsProvider(),
-                USE_CODEC_SHIM,
                 "Api.kt" to
                     withPrelude(
                         """
@@ -256,7 +244,6 @@ class CodecLookupTest {
         val (result, generated) =
             compile(
                 CodecsProvider(),
-                USE_CODEC_SHIM,
                 "Api.kt" to
                     withPrelude(
                         """
