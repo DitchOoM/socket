@@ -3,7 +3,6 @@
 package com.ditchoom.http.h3.client
 
 import com.ditchoom.buffer.MiB
-import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
@@ -15,12 +14,11 @@ import com.ditchoom.http.h3.FakeQuicConnection
 import com.ditchoom.http.h3.FakeStream
 import com.ditchoom.http.h3.H3Wire
 import com.ditchoom.http.h3.Http3ErrorCode
-import com.ditchoom.http.h3.OwnedStream
-import com.ditchoom.http.h3.PeerSees
 import com.ditchoom.http.h3.TrackingBuffers
 import com.ditchoom.http.h3.bootstrapClient
 import com.ditchoom.http.h3.clientUniIds
 import com.ditchoom.http.h3.uniSinks
+import com.ditchoom.http.stopsRequestContent
 import com.ditchoom.http.testkit.client.AfterAnswer
 import com.ditchoom.http.testkit.client.AnswerAt
 import com.ditchoom.http.testkit.client.AnsweredWhile
@@ -33,94 +31,16 @@ import com.ditchoom.http.testkit.client.EarlyAnswerScript
 import com.ditchoom.http.testkit.client.PeerSaw
 import com.ditchoom.http.testkit.client.WriterSaw
 import com.ditchoom.http.testkit.server.Heard
-import com.ditchoom.io.Deadline
-import com.ditchoom.io.WriteResult
 import com.ditchoom.io.retainAll
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
-import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.seconds
-
-/** A request stream the test feeds: reads wait until a chunk is pushed, and what the client wrote, reset and finished is kept. */
-private class PushedStream :
-    OwnedStream,
-    PeerSees {
-    private val inbound = Channel<Outcome<ReadBuffer>>(Channel.UNLIMITED)
-    val written = mutableListOf<Int>()
-    var resetCode: Long? = null
-    var finished = false
-    override val isOpen: Boolean get() = true
-    override val readPolicy: Deadline = Deadline.Within(15.seconds)
-    override val writePolicy: Deadline = Deadline.Within(15.seconds)
-
-    fun push(bytes: List<Int>) {
-        inbound.trySend(H3Wire.chunk(bytes))
-    }
-
-    fun finish() {
-        inbound.trySend(Outcome.failed(End.PeerFinished))
-    }
-
-    override suspend fun read(deadline: Duration): Outcome<ReadBuffer> = inbound.receive()
-
-    override suspend fun writeAvailable(
-        buffer: ReadBuffer,
-        deadline: Duration,
-    ): WriteResult {
-        val n = buffer.remaining()
-        repeat(n) { written += buffer.readByte().toInt() and 0xFF }
-        return WriteResult.Wrote.of(n, 0)
-    }
-
-    override fun written(
-        bytes: ReadBuffer,
-        fin: Boolean,
-    ) {
-        repeat(bytes.remaining()) { written += bytes.readByte().toInt() and 0xFF }
-        if (fin) finished = true
-    }
-
-    override fun finished() {
-        finished = true
-    }
-
-    override fun reset(code: Long) {
-        resetCode = code
-    }
-
-    override suspend fun close() = Unit
-
-    /** The payloads of the DATA frames written, in order: the request's content as the server received it. */
-    fun content(): String {
-        val out = StringBuilder()
-        var at = 0
-
-        fun varint(): Long {
-            val first = written[at++]
-            var value = (first and 0x3F).toLong()
-            repeat((1 shl (first ushr 6)) - 1) { value = (value shl 8) or written[at++].toLong() }
-            return value
-        }
-        while (at < written.size) {
-            val type = varint()
-            val length = varint().toInt()
-            if (type == 0L) for (i in 0 until length) out.append(written[at + i].toChar())
-            at += length
-        }
-        return out.toString()
-    }
-}
 
 /** The HTTP/3 client over a scripted QUIC connection: the request stream is fed by the row, the write that waits is held at the send fake. */
 class H3EarlyAnswerRig : EarlyAnswerRig {
@@ -176,11 +96,12 @@ class H3EarlyAnswerRig : EarlyAnswerRig {
                         }
                     }
                 }
-            if (holding) request.send.gateReached.await() else delay(10.milliseconds)
+            if (holding) request.send.gateReached.await() else wire.sendingOver.await()
             val first = script.answer.length / 2
             wire.push(H3Wire.headers(":status" to script.status.toString()) + H3Wire.data(script.answer.substring(0, first)))
-            // A row that has the answer at once (an error status) hears it here; the others are held until the content is out.
-            delay(10.milliseconds)
+            // An error status is the app's at once: the call returns while the write still waits (it never would if the connection did not
+            // answer early). Any other status is returned once the content is out, which needs the room that opens below.
+            if (holding && stopsRequestContent(script.status)) upload.await()
             val heardBeforeRoom = upload.isCompleted
             val mid = seen(wire)
             val stops = script.after == AfterAnswer.StopsReading
@@ -201,20 +122,12 @@ class H3EarlyAnswerRig : EarlyAnswerRig {
                     .use { it.contiguous().let { all -> all.readText(all.remaining()) } }
             val status = response.status.code
             response.close()
-            val reusable =
-                try {
-                    http3
-                        .request(
-                            com.ditchoom.http.h3.client
-                                .Http3Request(Method.Get, Authority("h.test"), RequestTarget("/next")),
-                        ).let {
-                            it.close()
-                            true
-                        }
-                    // swallowed-cause-ok: a connection that cannot take the next request is reported as not reusable
-                } catch (_: Exception) {
-                    false
-                }
+            // The connection takes the next request: a request that cannot start would throw here, and fail the row with that.
+            http3
+                .request(
+                    com.ditchoom.http.h3.client
+                        .Http3Request(Method.Get, Authority("h.test"), RequestTarget("/next")),
+                ).close()
             EarlyAnswerRun(
                 heard = AppHeard.Answered(Heard.Answer(status, body)),
                 answeredWhile = if (heardBeforeRoom) AnsweredWhile.WritesHeld else AnsweredWhile.AfterRoomOpened,
@@ -222,7 +135,7 @@ class H3EarlyAnswerRig : EarlyAnswerRig {
                 contentEnd = if (wire.finished) ContentEnd.Finished else ContentEnd.Open,
                 peerSaw = seen(wire),
                 peerSawMidAnswer = mid,
-                connection = if (reusable) ConnectionAfter.CarriesNext else ConnectionAfter.Ended,
+                connection = ConnectionAfter.CarriesNext,
                 writerSaw = writerSaw,
                 buffersOut = pieceMemory.live.size + pieceMemory.freedTwice,
             )

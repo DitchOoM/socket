@@ -77,8 +77,11 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.withContext
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -569,7 +572,30 @@ internal class FakeQuicConnection(
 
     override suspend fun awaitEnd(): QuicConnectionEnd = ended.await()
 
-    override suspend fun open(wait: Deadline): StreamOpen<QuicStream> =
+    private var bidiCredits = Semaphore(Int.MAX_VALUE)
+
+    /** The peer lets this side have [streams] bidirectional streams open until it grants more: an open waits for credit, as QUIC's does. */
+    fun limitBidiStreamsTo(streams: Int) {
+        bidiCredits = Semaphore(streams)
+    }
+
+    /** The peer's MAX_STREAMS: one more bidirectional stream may be opened. */
+    fun grantBidiStream() = bidiCredits.release()
+
+    /** How many opens wait for credit now: a test learns that a call reached its open without guessing how long that takes. */
+    val opensWaiting = MutableStateFlow(0)
+
+    override suspend fun open(wait: Deadline): StreamOpen<QuicStream> {
+        opensWaiting.update { it + 1 }
+        try {
+            bidiCredits.acquire()
+        } finally {
+            opensWaiting.update { it - 1 }
+        }
+        return openScripted()
+    }
+
+    private fun openScripted(): StreamOpen<QuicStream> =
         if (bidi.isEmpty()) {
             throw UnsupportedOperationException(
                 "no scripted bidirectional stream",
@@ -672,6 +698,8 @@ internal class FakeQuicConnection(
 
     override suspend fun close(how: Shutdown): ShutdownReport {
         closeErrorCode.complete(0L)
+        // A closed connection is an ended one: whoever waits for its end hears it.
+        ended.complete(QuicConnectionEnd.ByASide.ByLocal(QuicError.NoError))
         return ShutdownReport.Clean
     }
 
