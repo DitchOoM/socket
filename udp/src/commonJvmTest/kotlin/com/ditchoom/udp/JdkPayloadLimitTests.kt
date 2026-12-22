@@ -57,16 +57,16 @@ class JdkPayloadLimitTests {
         (links + later).forEach { it.close() }
     }
 
-    /** A target no socket of this kind can reach is refused by the system in a word that has nothing to do with sizes. */
+    /** Every system refuses the broadcast address to a socket that did not ask for broadcast, before anything leaves the host. */
     @Test
     fun aSendRefusedForAnotherReasonThanItsSizeEnumeratesNothing() {
         val rig = LinkRig(openOn(engine, specOf(loopback4())), slots = 1)
         try {
-            rig.queue(PeerKey.v4(9, 0x08080808L), bytesOf(1))
+            rig.queue(PeerKey.v4(9, 0xFFFFFFFFL), bytesOf(1))
             val sent = rig.link.send(rig.outbox)
             check(
                 sent is SendResult.Refused || rig.outbox.outcome(0) is RecordOutcome.Refused,
-            ) { "a loopback socket reached another network" }
+            ) { "the system let a socket broadcast that had not asked to" }
             assertEquals(0, enumerations.get())
         } finally {
             rig.close()

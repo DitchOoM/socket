@@ -360,21 +360,6 @@ android {
 afterEvaluate {
     tasks.named<Test>("jvmTest").configure {
         dependsOn(":udp-natives:stageQnetNativeResources")
-        // libditchoom_qnet is built for Linux and macOS (QnetHost); on Windows the JDK engine is the engine, and the engine suites over qnet
-        // have no engine to open. That a Windows host has none, and falls back to the JDK engine saying so, is NativeFirstEngineTests' to assert.
-        if (org.gradle.internal.os.OperatingSystem
-                .current()
-                .isWindows
-        ) {
-            filter.excludeTestsMatching("com.ditchoom.udp.Qnet*EngineTests")
-            filter.excludeTestsMatching("com.ditchoom.udp.QnetEarlyRefusalTests")
-            filter.excludeTestsMatching("com.ditchoom.udp.QnetGroupLinkTests")
-            filter.excludeTestsMatching("com.ditchoom.udp.QnetLinkFactsTests")
-            filter.excludeTestsMatching("com.ditchoom.udp.QnetSharedLoopTests")
-            filter.excludeTestsMatching("com.ditchoom.udp.QnetPayloadLimitTests")
-            filter.excludeTestsMatching("com.ditchoom.udp.LinkBatchSizeAllocationTest")
-            filter.excludeTestsMatching("com.ditchoom.udp.LinkPeerCountAllocationTest.theQnetEngine*")
-        }
         classpath += files(project(":udp-natives").layout.buildDirectory.dir("generated-native-resources/jvmMain"))
         if (javaLauncher
                 .get()
@@ -383,6 +368,24 @@ afterEvaluate {
         ) {
             jvmArgs("--enable-native-access=ALL-UNNAMED")
         }
+    }
+}
+
+// libditchoom_qnet is built for Linux and macOS (QnetHost); on Windows the JDK engine is the engine, and the suites and gates over qnet have no
+// engine to open. That a Windows host has none, and falls back to the JDK engine saying so, is NativeFirstEngineTests' to assert.
+if (org.gradle.internal.os.OperatingSystem
+        .current()
+        .isWindows
+) {
+    tasks.withType<Test>().matching { it.name in setOf("jvmTest", "jvmAllocationTest", "jvmAllocationC1Test") }.configureEach {
+        filter.excludeTestsMatching("com.ditchoom.udp.Qnet*EngineTests")
+        filter.excludeTestsMatching("com.ditchoom.udp.QnetEarlyRefusalTests")
+        filter.excludeTestsMatching("com.ditchoom.udp.QnetGroupLinkTests")
+        filter.excludeTestsMatching("com.ditchoom.udp.QnetLinkFactsTests")
+        filter.excludeTestsMatching("com.ditchoom.udp.QnetSharedLoopTests")
+        filter.excludeTestsMatching("com.ditchoom.udp.QnetPayloadLimitTests")
+        filter.excludeTestsMatching("com.ditchoom.udp.LinkBatchSizeAllocationTest")
+        filter.excludeTestsMatching("com.ditchoom.udp.LinkPeerCountAllocationTest.theQnetEngine*")
     }
 }
 
