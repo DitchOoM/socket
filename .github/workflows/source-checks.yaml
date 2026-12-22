@@ -1,0 +1,37 @@
+name: Source checks
+
+# The source checks that need no build (real bytes, allocation-gate isolation, entry points, options growth, deleted 4.x names, HTTP3
+# codec isolation, the seven defaults). They used to live in the preflight job, where one red stopped the whole run; they run beside
+# the build now and the run's summary job (review.yaml) or the publish job (alpha.yaml) still waits for them.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  source-checks:
+    name: "Source checks (no build)"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Set up JDK 25
+        uses: ./.github/actions/setup-jdk
+        with:
+          java-version: '25'
+      - name: Seven defaults in the QUIC core
+        run: |
+          set -euo pipefail
+          java scripts/CoreDefaultsCheck.java --selftest
+          java scripts/CoreDefaultsCheck.java --rules=all .
+      - name: Source checks (no build)
+        run: |
+          set -euo pipefail
+          bash .github/scripts/real-bytes-guard.sh .
+          for c in AllocationGateIsolationCheck EntryPointIsolationCheck OptionsGrowthCheck DeletedFourXNamesCheck Http3CodecIsolationCheck; do
+            java "scripts/$c.java" --selftest
+            java "scripts/$c.java" .
+          done

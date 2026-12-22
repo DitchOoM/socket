@@ -42,8 +42,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Everything that needs no build, in minutes (preflight.yaml). `version` waits for it, and every job that takes the version waits
-  # behind that, so a run of 50 jobs is not started for something a 2-minute job names.
+  # Only what makes a run worthless (preflight.yaml: workflows parse, local uses resolve, version inputs exist). `version` waits for it,
+  # and every job that takes the version waits behind that. Script tests and source checks do NOT stop the run: they are jobs below.
   preflight:
     uses: ./.github/workflows/preflight.yaml
 
@@ -52,6 +52,9 @@ jobs:
   version:
     needs: preflight
     uses: ./.github/workflows/compute-ci-version.yaml
+
+  source-checks:
+    uses: ./.github/workflows/source-checks.yaml
 
   ci-scripts:
     name: "CI script tests"
@@ -81,7 +84,7 @@ jobs:
           done
           [ ${#failed[@]} -eq 0 ] || { printf 'failed: %s\n' "${failed[@]}"; exit 1; }
       # The source checks (real bytes, allocation-gate isolation, entry points, options growth, deleted 4.x names, HTTP3 codec isolation)
-      # run in the preflight job, which every other job waits for.
+      # run in the source-checks job beside this one.
 
   build-linux:
     needs: version
@@ -1056,7 +1059,7 @@ jobs:
   # row per job and the jobs that failed without one. Never fails the run; the jobs' own results do that.
   run-summary:
     name: "Run summary"
-    needs: [ci-scripts, build-linux, build-apple, build-windows, validate, consumer-smoke, consumer-smoke-apple, android-minsdk-consumer, quic-interop, quic-interop-native, perf-trend, docs]
+    needs: [ci-scripts, source-checks, build-linux, build-apple, build-windows, validate, consumer-smoke, consumer-smoke-apple, android-minsdk-consumer, quic-interop, quic-interop-native, perf-trend, docs]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
