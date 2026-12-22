@@ -11,7 +11,7 @@ import java.util.concurrent.atomic.AtomicLong
  * names, and counted. A summary line (calls checked, handles seen, overlaps) is appended when the JVM ends. Wrapping is done by a
  * local patch of the api loader that is never committed: the run that proved the claim is described in the design note.
  */
-object OverlapCheck {
+internal object OverlapCheck {
     private val file: File? = System.getProperty("quic.overlapCheck")?.let(::File)
 
     @JvmStatic
