@@ -6,6 +6,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.KiB
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
@@ -21,6 +22,7 @@ import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.io.chunk.Leases
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Outcome
 import kotlin.concurrent.atomics.AtomicReference
@@ -120,8 +122,11 @@ suspend inline fun <R> ReadScope.read(
     val want = length.toIntOrThrow()
     val chunk = ScratchChunks.take(want, memory)
     try {
-        val got = read(at, chunk).fold({ it }, { return Outcome.failed(it) })
-        if (got.isEnd) return Outcome.failed(End.PeerFinished)
+        // The suspension is in a function of its own: an inline body that suspends and then reads a value-class answer is
+        // mis-compiled (Kotlin 2.5), so the answer is a failure or nothing, and the position says whether bytes came.
+        val failed = readOrFailure(at, chunk)
+        if (failed != null) return Outcome.failed(failed)
+        if (chunk.position() == 0) return Outcome.failed(End.PeerFinished)
         chunk.resetForRead()
         val lease = Leases.lend(chunk, Leases.stripe())
         try {
@@ -133,6 +138,13 @@ suspend inline fun <R> ReadScope.read(
         ScratchChunks.giveBack(chunk)
     }
 }
+
+/** Reads into [into] at [at]: null when it read (see its position) or reached the end (position unmoved), else why not. */
+@PublishedApi
+internal suspend fun ReadScope.readOrFailure(
+    at: FilePosition,
+    into: WriteBuffer,
+): Failure? = read(at, into).fold({ null }, { it })
 
 /**
  * The one chunk a positioned read lends from, kept between reads. A read takes it (leaving the slot empty), so two reads at
