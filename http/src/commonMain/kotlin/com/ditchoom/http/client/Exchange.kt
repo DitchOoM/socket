@@ -85,6 +85,9 @@ public class Exchange internal constructor(
     private var hasContent = 0
     private var decoder: BodyDecoder<Any> = Bodies.Discard
 
+    /** Whether a success keeps its head's fields too: [readHeaded] asks. */
+    private var headWanted = HeadWanted.OnFailure
+
     /** The handler of a streamed call ([receiveEach]), or [NoHandler] for a decoded one; [OnLane] for one on the lane. */
     private var handler: FlowCollector<ReadBuffer> = NoHandler
 
@@ -237,6 +240,19 @@ public class Exchange internal constructor(
         return take() as Outcome<T>
     }
 
+    /**
+     * As [read], and the answer's head: its fields in managed memory for every answer (a failure's always are kept; a success's are
+     * kept because this asks). The redirect hop's call.
+     */
+    internal suspend fun readHeaded(decoder: BodyDecoder<*>): Headed {
+        headWanted = HeadWanted.Always
+        if (start(decoder)) suspendCancellableCoroutine { submit(it) }
+        if (!settle(currentCoroutineContext())) finish()
+        val kept = reception.keptHead()
+        val status = reception.status
+        return Headed(take(), status, kept)
+    }
+
     /** The first attempt sent without waiting: false when there is nothing to wait for yet. */
     @PublishedApi
     internal fun start(decoder: BodyDecoder<*>): Boolean {
@@ -343,7 +359,7 @@ public class Exchange internal constructor(
         if (last.fields !== fields || last.method != route.method || !last.target.text.contentEquals(text)) {
             head = RequestHead(route.method, RequestTarget(text.toString()), HttpVersion.Http11, fields)
         }
-        reception.carry(head, content, hasContent)
+        reception.carry(head, content, hasContent, headWanted)
     }
 
     // ── Attempt ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -439,7 +455,7 @@ public class Exchange internal constructor(
     private fun freshReception(): Reception {
         val fresh = Reception(pool, buffers, maxContent)
         if (hasContent == 0) {
-            fresh.carry(head, ReadBuffer.EMPTY_BUFFER, 0)
+            fresh.carry(head, ReadBuffer.EMPTY_BUFFER, 0, headWanted)
         } else {
             val copy = buffers.allocate((contentTo - contentFrom).bytes)
             copy.write(content, contentFrom, contentTo - contentFrom)
@@ -575,6 +591,7 @@ public class Exchange internal constructor(
         reception.rest()
         content = ReadBuffer.EMPTY_BUFFER
         decoder = Bodies.Discard
+        headWanted = HeadWanted.OnFailure
         handler = NoHandler
         onLane = NoPieceHandler
         claimed.store(0)
@@ -673,3 +690,10 @@ private fun timeoutParam(
     }
     return Pool.NO_KEEP_ALIVE
 }
+
+/** What [Exchange.readHeaded] answers: the call's outcome, the code of the final response (0 when none came) and the fields of its head. */
+internal class Headed(
+    val outcome: Outcome<Any>,
+    val code: Int,
+    val head: HeadKept,
+)
