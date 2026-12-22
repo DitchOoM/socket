@@ -107,7 +107,7 @@ class LinuxExceptionMappingTests {
     @Test
     fun anOptionOrFlagThatTheSystemRefusesIsNotALostLink() {
         listOf("setsockopt(TCP_NODELAY)", "setsockopt(SO_KEEPALIVE)", "fcntl(F_SETFL)").forEach { op ->
-            listOf(ETIMEDOUT, ENOPROTOOPT, ECONNABORTED).forEach { errno ->
+            listOf(ETIMEDOUT, ENOPROTOOPT, EHOSTUNREACH).forEach { errno ->
                 val failure = failureOf(errno, op)
                 assertTrue(failure !is TransportFailure.Closed, "$op errno $errno answered $failure")
             }
@@ -406,7 +406,7 @@ class LinuxExceptionMappingTests {
     fun throwFromResult_etimedout() {
         val ex =
             try {
-                throwFromResult(-ETIMEDOUT, "read")
+                throwFromResult(-ETIMEDOUT, "recv")
             } catch (e: TransportException) {
                 e
             }
