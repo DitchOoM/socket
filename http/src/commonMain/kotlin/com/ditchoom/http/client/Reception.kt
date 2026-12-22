@@ -689,6 +689,14 @@ internal class Reception(
         return Answered
     }
 
+    /**
+     * Lane, or the thread of the caller that left: the connection's place for [turn] is over. When its caller left and nothing finished
+     * the turn (no link ran it, so no end of it is told), what it held is released now; any other turn is as it was.
+     */
+    fun placeOver(turn: Turn) {
+        if (handover.admit(turn) == Admission.Left) finish(turn).let { }
+    }
+
     private fun silentInContent(): Boolean = verdict.load() == V_SILENT && fault === Fault.None
 
     /** [turn]'s content is over with [end], for the block that had begun to read it ([begun], read before [finish] let the caller go). */
