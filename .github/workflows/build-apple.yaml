@@ -697,6 +697,8 @@ jobs:
       # Every Apple test task the build declares is run by a workflow or listed with a reason (.github/test-elsewhere.txt): a module
       # added later cannot go untested unseen. A Mac declares the Apple targets, so the listing has to be taken here.
       - name: Every Apple test task is run by a workflow or listed with a reason
+        id: pre_coverage
+        continue-on-error: true # reported by the step that gathers these, after the tests: one stale line must not cost the test results
         if: ${{ matrix.shard.name == 'ktlint' }}
         run: |
           .github/scripts/gradle-retry.sh help --init-script scripts/gate-graph.init.gradle -Dgate.graph.out=/tmp/apple-test-tasks.txt --no-configuration-cache ${{ inputs.gradle-args }}
@@ -705,6 +707,8 @@ jobs:
       # What each shard waits for is what its task graph reads. A dry run per shard (about a minute each once the daemon is warm), here
       # because this shard waits for nothing: tvOS, watchOS and this one declare `natives: none`, the rest list the libraries they need.
       - name: Every shard waits for the quiche natives it reads and no others
+        id: pre_waits
+        continue-on-error: true # reported by the step that gathers these, after the tests: one stale line must not cost the test results
         if: ${{ matrix.shard.name == 'ktlint' }}
         run: |
           scripts/apple-natives-graphs.sh /tmp/apple-natives-graphs ${{ inputs.gradle-args }}
@@ -868,6 +872,13 @@ jobs:
             build/reports/ktlint/
           retention-days: 7
           if-no-files-found: ignore
+
+      - name: Checks that run before the tests ended red
+        if: ${{ !cancelled() && (steps.pre_coverage.outcome == 'failure' || steps.pre_waits.outcome == 'failure') }}
+        run: |
+          [ "${{ steps.pre_coverage.outcome }}" != failure ] || echo "::error::the check 'pre_coverage' failed (its own step has the log); the tests ran regardless"
+          [ "${{ steps.pre_waits.outcome }}" != failure ] || echo "::error::the check 'pre_waits' failed (its own step has the log); the tests ran regardless"
+          exit 1
 
       # Last step, after the artifact uploads, so the summary can link what they stored.
       - name: Test summary

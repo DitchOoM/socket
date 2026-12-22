@@ -87,10 +87,19 @@ internal class NeutralWebTransportSession(
 
     private suspend fun hold(incoming: WebTransportIncomingStream) {
         val done = CompletableDeferred<Unit>()
-        when (incoming) {
-            is RichBidi -> bidi.send(Held(NeutralStream(incoming, session), done))
-            is RichReceive -> uni.send(Held(NeutralReceiveStream(incoming), done))
-        }
+        // The stream ends as this returns: what a codec write still owes leaves first, within the time a write is given.
+        val flush: suspend () -> Unit =
+            when (incoming) {
+                is RichBidi -> {
+                    val stream = NeutralStream(incoming, session)
+                    bidi.send(Held(stream, done))
+                    suspend { stream.send.scopedSends.flushed(stream.send.writePolicy) }
+                }
+                is RichReceive -> {
+                    uni.send(Held(NeutralReceiveStream(incoming), done))
+                    suspend { }
+                }
+            }
         coroutineScope {
             val ended =
                 launch {
@@ -98,6 +107,7 @@ internal class NeutralWebTransportSession(
                     done.complete(Unit)
                 }
             done.await()
+            flush()
             ended.cancel()
         }
     }
@@ -241,7 +251,9 @@ private class NeutralSendStream(
 
     override val writePolicy: Deadline get() = rich.writePolicy
 
-    override val scopedSends: ScopedSends = ScopedSends({ session.bufferFactory }) { buffer, wait -> write(buffer, wait) }
+    // Closed by the stream when its sending direction is over, however it ends.
+    override val scopedSends: ScopedSends =
+        ScopedSends({ session.bufferFactory }) { buffer, wait -> write(buffer, wait) }.also { rich.live.sendsBy(it) }
 
     // Settles the direction as over with [end]; the first end stays.
     private fun over(end: End): End {

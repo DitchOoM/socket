@@ -182,7 +182,7 @@ class AnswerEndsTests {
 }
 
 /** Files in memory: what `recordApp` wrote. */
-private class ScrubbedFiles : AppFiles {
+internal class ScrubbedFiles : AppFiles {
     val written = LinkedHashMap<String, PlatformBuffer>()
 
     override val rawDirectory: String = "scratch/raw"

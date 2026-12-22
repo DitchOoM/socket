@@ -403,6 +403,7 @@ public class CoreDefaultsCheck {
         names.add("X");
         for (Rule rule : LINE_RULES) names.add("Z:" + rule.name());
         names.add("Z:bare-exception");
+        names.add("Z:buffer-hides-memory");
         ALLOWLISTED_RULES = names;
     }
 
@@ -670,6 +671,56 @@ public class CoreDefaultsCheck {
         return out;
     }
 
+    // ── Z:buffer-hides-memory ──
+    /**
+     * A class of ours that is a buffer names the memory it reads or writes: it is a BufferWrapper or a ViewWrapper (buffer's `unwrapFully`
+     * follows both), or offers the memory itself. Code that hands bytes to the platform (zlib, a cipher, a socket) refuses or copies one
+     * that does not, far from where it was made: a WebSocket's compressed messages were lost on Apple that way (954fd9718). A writer or a
+     * meter that must see every access is on the allow-list with that reason.
+     */
+    static final Pattern BUFFER_SUPER = Pattern.compile("(?:^|[:,])\\s*(?:com\\.ditchoom\\.buffer\\.)?(?:Read|Write|ReadWrite|Platform)Buffer\\b(?!\\s*[=.])");
+    static final Pattern NAMES_MEMORY = Pattern.compile("\\b(?:BufferWrapper|ViewWrapper|CheckedView|NativeMemoryAccess|ManagedMemoryAccess)\\b");
+    static final Pattern TYPE_HEAD = Pattern.compile("(?<![\\w.])(?:class\\s+\\w+\\s*(?:<[^>]*>)?|object(?:\\s+\\w+)?(?=\\s*:))");
+
+    static List<Finding> ruleBufferHidesMemory(String path, String source) {
+        List<Finding> out = new ArrayList<>();
+        String code = strip(source);
+        String[] raw = source.split("\n", -1);
+        Matcher m = TYPE_HEAD.matcher(code);
+        while (m.find()) {
+            String supers = supertypes(code, m.end());
+            if (!BUFFER_SUPER.matcher(supers).find() || NAMES_MEMORY.matcher(supers).find()) continue;
+            int line = (int) code.substring(0, m.start()).chars().filter(ch -> ch == '\n').count();
+            out.add(new Finding(path, line + 1, "Z:buffer-hides-memory", raw[line].strip()));
+        }
+        return out;
+    }
+
+    /** What stands between the constructor of the declaration whose name ends at [at] and its body, from its colon on; empty when it has no supertypes. Arguments are left out. */
+    static String supertypes(String code, int at) {
+        StringBuilder head = new StringBuilder();
+        for (int i = at; i < code.length(); i++) {
+            char c = code.charAt(i);
+            if (c == '{' || c == '=' || c == ';' || c == '}' || c == ')') break;
+            if (c == '(') {
+                int end = balancedEnd(code, i, '(', ')');
+                if (end < 0) break;
+                i = end;
+                continue;
+            }
+            if (c == '\n') {
+                String rest = code.substring(i, Math.min(code.length(), i + 400)).stripLeading();
+                String soFar = head.toString().stripTrailing();
+                boolean goesOn = soFar.endsWith(",") || soFar.endsWith(":") || soFar.endsWith(" by") || rest.startsWith(":") || rest.startsWith(",") || rest.startsWith("(")
+                    || rest.startsWith("{") || rest.startsWith("by ") || rest.matches("(?s)(private|internal|protected|public)?\\s*constructor\\b.*");
+                if (!goesOn) break;
+            }
+            head.append(c);
+        }
+        int colon = head.indexOf(":");
+        return colon < 0 ? "" : head.substring(colon);
+    }
+
     // ── Z:string-exception-ctor ──
     /**
      * A public exception class whose constructor takes a message-like String is stringly: the typed facts belong in fields and the
@@ -778,6 +829,8 @@ public class CoreDefaultsCheck {
                 hits.addAll(ruleOneImplementation(path, text));
                 hits.addAll(ruleNonCancellable(path, text));
                 hits.addAll(ruleFoldReturn(path, text));
+                // Everywhere, the engines and the test kits too: a kit that hides memory tests another machine than the real lane runs.
+                hits.addAll(ruleBufferHidesMemory(path, text));
                 if (!zCovered(path)) {
                     for (Finding hit : ruleStrict(path, text)) {
                         hits.add(hit);
@@ -879,6 +932,25 @@ public class CoreDefaultsCheck {
         if (allowListGrowth(held, Map.of("a/A.kt|Z:nullable", 3, "b/B.kt|Z:lock", 1)).size() != 1) {
             System.err.println("SELFTEST: the allow-list writer let an entry be added");
             failures++;
+        }
+        String[][] hidden = {
+            {"class A(\n    private val inner: ReadBuffer,\n) : ReadBuffer by inner {\n", "1"},
+            {"internal class A private constructor() : WriteBuffer {\n", "1"},
+            {"class A(val b: PlatformBuffer) :\n    PlatformBuffer by b,\n    CloseableBuffer {\n", "1"},
+            {"val a = object : ReadBuffer by inner {\n", "1"},
+            {"class A<T>(val f: () -> Unit) : Run, com.ditchoom.buffer.PlatformBuffer by view {\n", "1"},
+            {"class A(val b: ReadBuffer) : ReadBuffer by b,\n    ViewWrapper {\n", "0"},
+            {"class A(val b: PlatformBuffer) : PlatformBuffer by b, BufferWrapper {\n", "0"},
+            {"class A(val b: WriteBuffer) : WriteBuffer by b,\n    NativeMemoryAccess {\n", "0"},
+            {"class A(\n    val b: ReadBuffer,\n) : Codec<ReadBuffer> {\n", "0"},
+            {"class A(val b: ReadBuffer)\n\nval c: ReadBuffer = b\n", "0"},
+            {"// class A(b: ReadBuffer) : ReadBuffer by b {\nclass B\n", "0"},
+        };
+        for (String[] one : hidden) {
+            if (ruleBufferHidesMemory("io/src/commonMain/kotlin/A.kt", one[0]).size() != Integer.parseInt(one[1])) {
+                System.err.println("SELFTEST: Z:buffer-hides-memory must answer " + one[1] + " for " + one[0]);
+                failures++;
+            }
         }
         String prod = "tcp/src/commonMain/kotlin/A.kt";
         if (ruleOneImplementation("quic/src/commonMain/kotlin/A.kt", "import java.nio.channels.DatagramChannel\n").isEmpty()) {

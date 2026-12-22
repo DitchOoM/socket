@@ -51,6 +51,7 @@ import com.ditchoom.quic.quiche.core.udp.SocketClosed
 import com.ditchoom.quic.quiche.core.udp.SocketErrors
 import com.ditchoom.quic.quiche.core.udp.SocketPeers
 import com.ditchoom.quic.quiche.core.udp.SocketProbe
+import com.ditchoom.quic.quiche.core.udp.UdpError
 import com.ditchoom.sansio.PassCounter
 import com.ditchoom.sansio.SystemEntropy
 import com.ditchoom.sansio.Watch
@@ -93,8 +94,12 @@ internal class BoundedIo(
     @Volatile
     var onSend: () -> Unit = {}
 
+    /** While set, the socket's send buffer is full: a send takes nothing. */
+    var sendBufferFull = false
+
     override fun send(batch: SendBatch): SendBatchResult {
         onSend()
+        if (sendBufferFull) return SendBatchResult.Partial(0, UdpError.WouldBlock)
         for (n in 0 until batch.pending) {
             val storage = batch.storage.owner
             storage.setLimit(batch.offsetOf(n) + batch.lengthOf(n))
@@ -242,6 +247,7 @@ internal class ServerRig(
             SystemEntropy.shared,
             resets,
             counts,
+            (tokens as? Tokens.Of)?.validation ?: AddressValidation.Off,
         )
     val demux =
         Demux(

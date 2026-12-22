@@ -17,7 +17,7 @@ need() {
 }
 
 need .github/workflows/build-linux.yaml ':jvmTest :tcp:jvmTest :tcp:jvmAllocationC1Test :tcp:jvmAllocationNarrowCacheTest :jsTest :tcp:jsTest' 40
-need .github/workflows/review.yaml 'run: ./gradlew :jvmTest :tcp:jvmTest :quic-quiche:jvmTest' 0
+need .github/workflows/review.yaml 'run: ./gradlew :jvmTest :tcp:jvmTest :udp:jvmTest :quic-quiche:jvmTest' 0
 need .github/workflows/build-apple.yaml '${{ matrix.shard.testArgs }}' 2
 need scripts/android-emulator-tests.sh './gradlew $SHARD_TASKS $SHARD_ARGS' 0
 # The lanes that already had it keep it.

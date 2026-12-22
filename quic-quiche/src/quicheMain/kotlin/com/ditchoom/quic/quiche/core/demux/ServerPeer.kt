@@ -209,6 +209,8 @@ internal class ServerPeer(
     claim: MemoryHold<*>.Claim,
     /** Whether the connection's handshake completed. */
     val handshake: HandshakeMark,
+    /** The address its first Initial came from. */
+    val from: PathKey,
 ) {
     var scidRoute: RouteLink<ServerPeer> = RouteLink.End
         private set
