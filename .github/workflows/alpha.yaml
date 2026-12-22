@@ -53,8 +53,13 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Everything that needs no build, in minutes (preflight.yaml); `plan`, and so every job of the run, waits for it.
+  preflight:
+    uses: ./.github/workflows/preflight.yaml
+
   plan:
     name: "Plan"
+    needs: preflight
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:

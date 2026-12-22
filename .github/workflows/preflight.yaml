@@ -1,0 +1,49 @@
+name: Preflight
+
+# Everything that needs no build, in one short job every other job of review.yaml and alpha.yaml waits for. A run of about 50 jobs
+# used to die, twice in one night, of things this job names in minutes: a core-defaults violation, an options type that broke a
+# compiled caller, a script test. A budget, not a hope: timeout-minutes is 3, and scripts/preflight.test.sh (the script test of
+# this workflow) fails if the job grows past what the test list below measures.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  preflight:
+    name: "Preflight (no build, 2 min)"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Set up JDK 25
+        uses: ./.github/actions/setup-jdk
+        with:
+          java-version: '25'
+      - name: Seven defaults in the QUIC core
+        run: |
+          set -euo pipefail
+          java scripts/CoreDefaultsCheck.java --selftest
+          java scripts/CoreDefaultsCheck.java --rules=all .
+      - name: Source checks (no build)
+        run: |
+          set -euo pipefail
+          bash .github/scripts/real-bytes-guard.sh .
+          for c in AllocationGateIsolationCheck EntryPointIsolationCheck OptionsGrowthCheck DeletedFourXNamesCheck Http3CodecIsolationCheck; do
+            java "scripts/$c.java" --selftest
+            java "scripts/$c.java" .
+          done
+      # The script tests of .github/preflight-tests.txt: each needs no build, no Rust and no network, and runs in seconds. The rest run in
+      # review.yaml's "CI script tests" job beside the build.
+      - name: Script tests that need no build
+        run: |
+          failed=()
+          while read -r _ t; do
+            case "$_" in ''|'#'*) continue ;; esac
+            echo "== $t"
+            bash ".github/scripts/tests/$t" || { failed+=("$t"); echo "::error title=Preflight script test::$t failed"; }
+          done < .github/preflight-tests.txt
+          [ ${#failed[@]} -eq 0 ] || { printf 'failed: %s\n' "${failed[@]}"; exit 1; }
