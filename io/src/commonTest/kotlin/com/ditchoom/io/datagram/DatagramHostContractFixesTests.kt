@@ -36,7 +36,9 @@ class DatagramHostContractFixesTests {
 
         override fun onFlush(out: DatagramOutlet, now: Nanos): DatagramWake {
             while (sent < total) {
-                out.buffer(local).writeByte(sent.toByte())
+                val room = out.buffer(local)
+                if (room.remaining() == 0) break
+                room.writeByte(sent.toByte())
                 if (out.cut(peer) == Put.Full) break
                 sent++
             }
@@ -79,7 +81,7 @@ class DatagramHostContractFixesTests {
         }
     }
 
-    /** A17: asking for a buffer on an unroutable end is not a send: no refusal, and no extra flush rounds. */
+    /** A17: asking for a buffer on an unroutable end is not a send: told once, counted as no datagram, and no extra flush rounds. */
     @Test
     fun askingForABufferOnAnUnroutableEndIsNotARefusalAndDrivesNoRounds() {
         val net = VirtualDatagramNet(memory)
@@ -87,8 +89,8 @@ class DatagramHostContractFixesTests {
         val host = DatagramHost(machine, memory).also { it.add(a, net.link(a)) }
         host.turn(Nanos(0))
         assertEquals(1, machine.flushes, "one flush, not up to eight rounds")
-        assertTrue(machine.refusals.isEmpty())
-        assertEquals(0L, host.datagramsRefused + host.datagramsDropped)
+        assertEquals(1, machine.refusals.size, "told once, as the machine asked on an end no link carries")
+        assertEquals(0L, host.datagramsRefused + host.datagramsDropped, "no datagram was refused or dropped")
     }
 
     private class SendsFromTo(private val from: PeerKey, private val to: PeerKey) : Recording() {

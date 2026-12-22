@@ -210,6 +210,7 @@ class DatagramHost(
             round++
             val moreToRead = receiveAll(now)
             wake = machine.onFlush(outlet, now)
+            tellAsked(now)
             val owed = outlet.takeFull()
             val sentBefore = datagramsOut
             val told = sendAll(now) + tellUnrouted(now)
@@ -424,6 +425,14 @@ class DatagramHost(
         return told
     }
 
+    private fun tellAsked(now: Nanos) {
+        if (!outlet.askedAny) return
+        val end = outlet.askedUnroutable
+        outlet.askedAny = false
+        outlet.askedUnroutable = PeerKey.Unknown
+        machine.onPeerRefused(PeerKey.Unknown, end, DatagramRefusal.Address.Unavailable, now)
+    }
+
     /** The end the machine wrote from when it named one, else the key the link is hosted under. */
     private fun endOf(
         entry: Hosted,
@@ -533,7 +542,10 @@ class DatagramHost(
         private val none = factory.allocate(1.bytes).also { it.setLimit(0) }
 
         private var full = false
-        private var unroutedFrom: PeerKey = PeerKey.Unknown
+
+        /** The end the machine last asked room on that no link carries, until the host has told it; [PeerKey.Unknown] when none. */
+        var askedUnroutable: PeerKey = PeerKey.Unknown
+        var askedAny = false
 
         /** Whether a datagram was refused as [Put.Full] since the last call: the machine owes more than the outbox held. */
         fun takeFull(): Boolean {
@@ -545,8 +557,12 @@ class DatagramHost(
         override fun buffer(from: PeerKey): WriteBuffer {
             val entry = route(from)
             lent = entry
-            // An end no link carries gives no room to write into; asking is not sending, so nothing is told until a datagram is cut.
-            unroutedFrom = if (entry == null) from else PeerKey.Unknown
+            // An end no link carries gives no room to write into. Asking is not sending: the machine is told once after the flush,
+            // and it is no datagram refused, dropped or counted, and no reason for another round.
+            if (entry == null) {
+                askedUnroutable = from
+                askedAny = true
+            }
             return entry?.outbox?.buffer(from) ?: none
         }
 
@@ -554,15 +570,8 @@ class DatagramHost(
             to: PeerKey,
             mark: Ecn,
         ): Put {
-            val entry = lent
+            val entry = lent ?: return Put.Full
             lent = null
-            if (entry == null) {
-                val end = unroutedFrom
-                if (end.family == PeerFamily.Unknown) return Put.Full
-                unroutedFrom = PeerKey.Unknown
-                unroutable(to, end)
-                return Put.Taken
-            }
             return note(entry.outbox.cut(to, mark))
         }
 
