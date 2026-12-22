@@ -80,6 +80,9 @@ public class MachineHarness(
 
     /** What an offer is charged to the run's work meter: every byte shown, or the bytes the machine looked at. Set before the first call. */
     public var metering: Metering = Metering.Shown
+
+    /** Whether a slice of the lent bytes is checked to be used only in the call that took it. Off only to measure what a machine allocates by itself: the check is an object for each slice (24 B on the JVM). */
+    public var lending: Lending = Lending.Checked
     private var head = 0
     private var tail = 0
     private var freshBytes = 0
@@ -163,7 +166,13 @@ public class MachineHarness(
 
     private val inlet =
         object : Inlet {
-            override val bytes: ReadBuffer get() = if (metering == Metering.Examined) lentSeen else lentView
+            override val bytes: ReadBuffer
+                get() =
+                    when {
+                        metering == Metering.Examined -> lentSeen
+                        lending == Lending.Unchecked -> inView
+                        else -> lentView
+                    }
 
             override fun keep(length: Int): ByteSegments = keepSlice(length, Uncounted)
 

@@ -12,12 +12,12 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.http.Method
 import com.ditchoom.http.Origin
+import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.client.Http
 import com.ditchoom.http.client.HttpSettings
-import com.ditchoom.http.client.PieceDelivery
 import com.ditchoom.http.client.Route
 import com.ditchoom.http.client.http
-import com.ditchoom.outcome.Outcome
+import com.ditchoom.io.readEach
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TcpOptions
@@ -38,15 +38,14 @@ import kotlin.coroutines.CoroutineContext
 /**
  * The consumer [Http] client's cost per request against an external HTTP/1.1 server, driven as the Android Cronet
  * comparison drives it: `runBlocking(Dispatchers.Default)`, C coroutines each looping `begin(route)`, the path,
- * `receiveEach`. Prints requests per second, p50/p99 and this process's CPU (and bytes allocated) per request.
+ * `readLent`. Prints requests per second, p50/p99 and this process's CPU (and bytes allocated) per request.
  *
  *   java -cp <runtime classpath> com.ditchoom.benchmark.HttpRequestLoadKt <host> <port> <path> [c=1] [warm s=3] [measure s=10] [rounds=1]
  *
  * `-Dhrl.count=true` runs the caller and the pool on a
  * dispatcher that counts its dispatches (a thread hop each), printed per request as `hops`. `-Dhrl.pool=single` pumps the
  * connections on one thread of their own instead of `Dispatchers.Default` (`HttpSettings.dispatcher`); `-Dhrl.caller`
- * (`default`, `single`, or `pool` for the pool's) is where the calling coroutines run; `-Dhrl.delivery=connection`
- * hands the pieces over on the connection's thread (`PieceDelivery.ConnectionThread`).
+ * (`default`, `single`, or `pool` for the pool's) is where the calling coroutines run.
  */
 fun main(args: Array<String>) {
     val host = args[0]
@@ -86,7 +85,6 @@ fun main(args: Array<String>) {
             HttpSettings.Default.withDispatcher(pool),
         )
     val route = Route(Method.Get, ReplaySafety.Safe)
-    val onConnection = System.getProperty("hrl.delivery") == "connection"
     val os = ManagementFactory.getOperatingSystemMXBean() as com.sun.management.OperatingSystemMXBean
     val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
 
@@ -95,12 +93,13 @@ fun main(args: Array<String>) {
         val ex = http.begin(route)
         ex.path(path)
         val result =
-            if (onConnection) {
-                ex.readEach(PieceDelivery.ConnectionThread { total += it.remaining() })
-            } else {
-                ex.readEach { total += it.remaining() }
+            ex.readLent {
+                body.readEach {
+                    total += remaining
+                    skip()
+                }
             }
-        check(result == Outcome.Ok) { "GET: $result" }
+        check(result is HttpResult.Success) { "GET: $result" }
         return total
     }
 

@@ -25,7 +25,8 @@ interface ChunkReads {
     /**
      * The next bytes, waiting at most [deadline]; throws as the link's reads do. The answer is an `Outcome<ReadBuffer>`
      * erased with [erased]: a [ReadBuffer] or the [Failure]. A suspend function that returns an inline class is never a
-     * tail call, so its caller kept a continuation of its own for every wait; a plain reference is one.
+     * tail call, so its caller kept a continuation of its own for every wait; a plain reference is one. It may answer [NotNow]
+     * too: something may be there, and [now] is asked again.
      */
     suspend fun next(deadline: Duration): Any
 

@@ -129,6 +129,11 @@ internal class ReadTurn(
         }
     }
 
+    /** The link is another's now: turns again. Only from [State.Closed]. */
+    fun renew() {
+        state.compareAndSet(State.Closed, State.Free).let { }
+    }
+
     /** This side closed the link: no more turns, and what is held goes back once no read has it. */
     fun close() {
         while (true) {

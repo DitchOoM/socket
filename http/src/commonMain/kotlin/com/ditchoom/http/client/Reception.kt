@@ -72,9 +72,6 @@ internal class Reception(
 ) : Receiver {
     private val handover = Handover()
 
-    /** A streamed call's content, on its way to the caller. */
-    val stream = BodyStream()
-
     /** [Unasked] until the caller waits, then the caller, then [Answered]: whoever takes the caller out resumes it. */
     private val waiter = AtomicReference<Continuation<Unit>>(Unasked)
 
@@ -176,14 +173,11 @@ internal class Reception(
 
     /**
      * Where the content goes, once a 2xx head arrived whose content goes somewhere as it comes; [Delivery.Decoded] before that, and for
-     * every other answer. The caller was resumed then, or, for [Delivery.OnConnection], is when the content ends.
+     * every other answer. The caller was resumed then.
      */
     var begun: Delivery = Delivery.Decoded
         private set
 
-    /** What the handler on the lane did: [LaneHandled.Threw] once it threw. */
-    var laneHandled: LaneHandled = LaneHandled.Clean
-        private set
     private var offered = OFFER_NONE
     private var pieces = 0
 
@@ -197,10 +191,7 @@ internal class Reception(
     // ── the caller ───────────────────────────────────────────────────────────────────────────────────────────────
 
     /** Whether the next attempt may use it: the lane is done with the last one, and nobody left it. */
-    val isReusable: Boolean get() = handover.isDone && turn.number < BodyStream.LAST_TURN
-
-    /** Whether the attempt's handler had pieces, or may have. */
-    val mayHaveHandled: Boolean get() = handover.hasStreamed(turn)
+    val isReusable: Boolean get() = handover.isDone
 
     /** The request of the next attempts: [head], and its content, which no other reception reads. */
     fun carry(
@@ -239,10 +230,8 @@ internal class Reception(
         interims = 0
         tooLarge = 0
         begun = Delivery.Decoded
-        laneHandled = LaneHandled.Clean
         waiter.store(Unasked)
         turn = handover.begin()
-        if (delivery is Delivery.ToCaller) stream.begin(turn)
         return turn
     }
 
@@ -385,8 +374,7 @@ internal class Reception(
         // A caller that left before its head streams nothing: its pieces are released as they come.
         if (!handover.stream(turn)) return
         begun = to
-        // The pieces go to the handler here, as they come; the caller is resumed when the content ends.
-        if (to is Delivery.OnConnection) return
+        if (to is Delivery.ToBlock) to.content.begins()
         // The caller takes the content from here, as it comes.
         if (to is Delivery.ToBlock) declaredLength(response.fields) { to.content.expects(it) }
         waiter.exchange(Answered).resume(Unit)
@@ -402,15 +390,9 @@ internal class Reception(
         if (isAnswer(status)) tracking.received(n.toLong())
         when (val to = begun) {
             Delivery.Decoded -> Unit
-            is Delivery.OnConnection -> return handle(to, content, n)
             is Delivery.ToBlock -> {
                 received += n
                 return to.content.deliver(content)
-            }
-            is Delivery.ToCaller -> {
-                received += n
-                if (stream.offer(turn, content) == Admission.Late) pool.refuseLate()
-                return
             }
         }
         if (tooLarge != 0) return content.close()
@@ -454,25 +436,6 @@ internal class Reception(
         pieces++
         // It left as the piece was stored: the lane releases what it holds.
         if (handover.admit(turn) == Admission.Left) releaseContent()
-    }
-
-    /** A piece of a call handled on the lane, to its handler; once it threw (or the caller left), released unread. */
-    private fun handle(
-        to: Delivery.OnConnection,
-        content: ByteSegments,
-        n: Int,
-    ) {
-        received += n
-        if (laneHandled !== LaneHandled.Clean) return content.close()
-        try {
-            content.forEachRun { to.each.piece(it) }
-        } catch (e: Throwable) {
-            laneHandled = LaneHandled.Threw(e)
-            // The caller rethrows it now and ends the connection; the rest of the content is released as it comes.
-            waiter.exchange(Answered).resume(Unit)
-        } finally {
-            content.close()
-        }
     }
 
     /** What is ready of [turn]'s request content. */
@@ -585,25 +548,12 @@ internal class Reception(
         return Answered
     }
 
-    /** [turn]'s stream is over with [end]. After [finish], last: once it ends, its caller may return. */
-    fun endStream(
-        turn: Turn,
-        end: End,
-    ) {
-        if (stream.end(turn, end) == Admission.Late) pool.refuseLate()
-    }
-
-    /** As [endStream], for whichever reader the attempt had when it ended: [begun], read before [finish] let its caller go. */
+    /** [turn]'s content is over with [end], for the block that had begun to read it ([begun], read before [finish] let the caller go). */
     fun endDelivery(
-        turn: Turn,
         begun: Delivery,
         end: End,
     ) {
-        when (begun) {
-            is Delivery.ToCaller -> endStream(turn, end)
-            is Delivery.ToBlock -> begun.content.ended(end)
-            is Delivery.OnConnection, Delivery.Decoded -> Unit
-        }
+        if (begun is Delivery.ToBlock) begun.content.ended(end)
     }
 
     private fun admits(turn: Turn): Boolean {
@@ -692,22 +642,6 @@ private inline fun declaredLength(
         if (fields.nameIs(i, FieldNames.ContentLength)) bound = fields.valueBytes(i) { b, from, to -> bound.declare(b, from, to) }
     }
     bound.fold(none = { }, exactly = { known(it.bytes) }, invalid = { })
-}
-
-/** No handler on the lane. */
-internal object NoPieceHandler : PieceHandler {
-    override fun piece(bytes: ReadBuffer) = Unit
-}
-
-/** What a handler on the lane did with a call's pieces. */
-internal sealed interface LaneHandled {
-    /** Took every piece it was given. */
-    object Clean : LaneHandled
-
-    /** Threw [error]: the caller rethrows it. */
-    class Threw(
-        val error: Throwable,
-    ) : LaneHandled
 }
 
 /** Which answers keep the fields of their head: a failure's always; a success's only when the call asked. */

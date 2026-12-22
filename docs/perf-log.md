@@ -39,6 +39,26 @@ processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000
 
 
 
+## 2026-12-22 a11/http-client: an answer read by a block costs what the old streaming form cost, not 8 KB (60d72cd54 -> this commit)
+
+Bytes allocated on the calling thread per call, warm, one thread, a scripted connection (`:http:jvmAllocationTest`, and `jvmAllocationC1Test`
+with C2 off). Before, the block form had no gate; the old form (`Exchange.readEach` into `BodyStream`) is deleted in this commit.
+
+| what | old form | block form before | block form now |
+|---|---|---|---|
+| pooled call, C2 | 376 B | 8,072 B | 368 B |
+| pooled call, C1 | 376 B | 8,416 B | 424 B |
+| each further piece, C1 and C2 | 0 B | 168 B | 0 B |
+| generated GET of a lent answer, C2 | - | 8,144 B | 456 B |
+| `HttpClient.get(url) { }`, C2 / C1 | - | not measured | at most 424 B / 480 B |
+
+What it was: a buffer pool made for each content over a factory that is no pool (4.4 KB; the client has one now), the content's reads and queue
+made anew for each call (renewed now, one per exchange), a head and progress counters nobody asked for (made when asked), a cancellable
+continuation for each wait (`LookWait` waits on the reader's own), and four suspend frames. With C1 48 B more than the old form remain: a slice
+of the content (88 B), because head and content came in one chunk and the link keeps a share of it. A caller on a dispatcher that runs after the
+connection's turn gets the same slice (measured with C1; the guess had been that it would not).
+Rig: Apple silicon desktop Mac, JDK 21. Not measured: time, a real network, Android, Apple native, JS, wasm.
+
 ## 2026-12-22 a11/api-ksp: a receive loop with a value-class route costs 0 bytes a message
 
 `api-ksp` writes one inline loop for each pair of route value and message (`readEach { id, reading -> }`). The route text is read in

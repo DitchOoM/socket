@@ -28,6 +28,7 @@ import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.ResponseEvents
 import com.ditchoom.http.Scheme
 import com.ditchoom.http.Status
+import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.client.Http
 import com.ditchoom.http.client.Route
 import com.ditchoom.http.client.http
@@ -236,8 +237,14 @@ internal class OursH1Client(
         var total = 0L
         val ex = http.begin(route)
         ex.path(path)
-        val result = ex.readEach { total += it.remaining() }
-        check(result == com.ditchoom.outcome.Outcome.Ok) { "h1 GET: $result" }
+        val result =
+            ex.readLent {
+                body.readEach {
+                    total += remaining
+                    skip()
+                }
+            }
+        check(result is HttpResult.Success) { "h1 GET: $result" }
         return total
     }
 
