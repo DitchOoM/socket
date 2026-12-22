@@ -169,7 +169,13 @@ private class MessageChannelStream<K, C : StreamCode>(
     @InternalIoApi
     override val scopedSends: ScopedSends = ChunkedSends(route, route)
 
-    override suspend fun closeWrite(): Outcome<Unit> = channel.closeWrite()
+    // As every byte stream's closeWrite: what a codec write still owes leaves before our direction ends.
+    @OptIn(InternalIoApi::class)
+    override suspend fun closeWrite(): Outcome<Unit> {
+        val owed = scopedSends.flushed(Deadline.UntilClosed)
+        if (owed is Failure) return Outcome.failed(owed)
+        return channel.closeWrite()
+    }
 
     override fun reset(code: C) = channel.reset(code)
 }
