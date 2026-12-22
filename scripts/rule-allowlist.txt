@@ -618,7 +618,7 @@ tcp/src/jvmTest/kotlin/com/ditchoom/tcp/internal/seat/SeatDrainParkedWriteTests.
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/internal/seat/SeatGathersInterleavingTest.kt|RT|5|burn-down: convert to virtual time, no real I/O marker; waits via runBlocking,latch.await
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/internal/seat/SeatTlsRawReadTests.kt|RT|1|burn-down: convert to virtual time, no real I/O marker; waits via runBlocking,withTimeout,sleep
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/internal/seat/UnsentLimitSocketTest.kt|RT|1|real integration or CPU proof: real sockets with a non-draining peer; test-chosen bounds (shorten)
-tcp/src/jvmTest/kotlin/com/ditchoom/tcp/retained/RetainedMemoryTest.kt|RT|5|real integration or CPU proof: real sockets / OS / foreign peer markers: 11
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/retained/RetainedMemoryTest.kt|RT|4|real integration or CPU proof: real sockets / OS / foreign peer markers: 11
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/retained/RetainedMeter.kt|RT|2|burn-down: convert to virtual time, no real I/O marker; waits via sleep
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/retained/RetainedPeer.kt|RT|1|real integration or CPU proof: real sockets / OS / foreign peer markers: 7
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/sansio/BlockedPumpTest.kt|RT|3|real integration or CPU proof: a machine that blocks a real pump thread is the subject; the bounded await is for that thread to enter

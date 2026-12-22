@@ -263,11 +263,11 @@ class RetainedMemoryTest {
         count: Int,
         before: Long = openDescriptors(),
     ) {
-        val deadline = System.nanoTime() + CONNECT_TIMEOUT_SECONDS * 1_000_000_000L
-        while (openDescriptors() < before + count) {
-            check(System.nanoTime() < deadline) { "$count sessions did not connect in $CONNECT_TIMEOUT_SECONDS s (${openDescriptors() - before} did)" }
-            Thread.sleep(50)
+        repeat(CONNECT_POLLS) {
+            if (openDescriptors() >= before + count) return
+            Thread.sleep(CONNECT_POLL_MS)
         }
+        error("$count sessions did not connect (${openDescriptors() - before} did)")
     }
 
     private fun serverCase(
@@ -447,7 +447,8 @@ class RetainedMemoryTest {
         private const val WARM_UP = 40
         private const val IDLE_MS = 1_500L
         private const val LINE_TIMEOUT_SECONDS = 180L
-        private const val CONNECT_TIMEOUT_SECONDS = 900L
+        private const val CONNECT_POLLS = 18_000
+        private const val CONNECT_POLL_MS = 50L
 
         // Gates, in bytes per idle connection: measured at 1,000 -> 10,000 connections (Mac Studio, JDK 25, 2026-12-11, two runs)
         // plus about 20% (heap) or one 4 KiB page (direct). They are new gates; docs/perf-log.md has the measured values.
