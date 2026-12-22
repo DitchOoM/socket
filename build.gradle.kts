@@ -1472,7 +1472,12 @@ project(":quic-quiche") {
 // CPUs less one, capped at 4 and by 3 GB of RAM per fork, so a 3-core CI runner stays at 2 and a Mac gets 4. The allocation,
 // timing, memory and Lincheck tasks keep a process of their own: they are other tasks and are not given forks here.
 fun testForks(property: String): Int {
-    providers.gradleProperty(property).orNull?.toIntOrNull()?.let { return it.coerceAtLeast(1) }
+    val requested =
+        providers
+            .gradleProperty(property)
+            .orNull
+            ?.toIntOrNull()
+    if (requested != null) return requested.coerceAtLeast(1)
     val cpus = Runtime.getRuntime().availableProcessors()
     val ramGb =
         (ManagementFactory.getOperatingSystemMXBean() as? com.sun.management.OperatingSystemMXBean)
