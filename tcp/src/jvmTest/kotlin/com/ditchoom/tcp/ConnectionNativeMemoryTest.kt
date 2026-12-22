@@ -57,7 +57,7 @@ class ConnectionNativeMemoryTest {
                 assertEquals(0L, perConnection, "direct bytes left behind per closed connection")
             } finally {
                 serving.cancel()
-                server.close()
+                server.stopAccepting()
             }
         }
 
