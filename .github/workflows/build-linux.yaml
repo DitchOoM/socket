@@ -1420,6 +1420,7 @@ jobs:
             :address:wasmJsNodeTest :file:wasmJsNodeTest :io-testkit:wasmJsNodeTest :http2-testkit:wasmJsNodeTest :quic:wasmJsNodeTest \
             :tcp-testkit:wasmJsNodeTest \
             :address:jsNodeTest :file:jsNodeTest :http2-testkit:jsNodeTest :io-testkit:jsNodeTest :quic:jsNodeTest :tcp-testkit:jsNodeTest :address:testDebugUnitTest :file:testDebugUnitTest :http-testkit:testDebugUnitTest :http-tunnel:testDebugUnitTest :http2-testkit:testDebugUnitTest :io-testkit:testDebugUnitTest :quic:testDebugUnitTest :tcp-testkit:testDebugUnitTest \
+            :address:jvmTest :file:jvmTest :quic:jvmTest :io-testkit:jvmTest :http2-testkit:jvmTest :io-loop-testkit:jvmTest \
             :docs-samples:checkDocSamples :docs-samples:ktlintCheck \
             -x jvmAllocationTest \
             -PquicEchoAllArches=true -PjfrEvidence \

@@ -57,6 +57,15 @@ grep -v ':js-slice:jsNodeTest' "$else" >"$tmp/else4"
 runit --tasks jsNodeTest --listing "$here/fixtures/test-tasks-linux.txt" --workflows "$wfdir" --elsewhere "$tmp/else4"
 check "an entry removed from the list: a module nobody runs is named again" "$([ "$RC" -ne 0 ] && printf '%s' "$OUT" | grep -q ':js-slice:jsNodeTest exists but' && echo 0 || echo 1)"
 
+# A step's printed text runs nothing: `echo "::error::a jvmTest task logged ..."` hid that six modules' jvmTest ran in no lane.
+printf 'task :a jvmTest\n' >"$tmp/one"; mkdir -p "$tmp/said"
+printf 'jobs:\n  a:\n    steps:\n      - run: |\n          echo "::error title=x::a jvmTest task logged \\"y\\" jvmTest"\n          for t in $S; do echo "${t%%jvmTest}cleanJvmTest"; done\n' >"$tmp/said/w.yaml"
+runit --tasks jvmTest --listing "$tmp/one" --workflows "$tmp/said" --elsewhere "$tmp/empty"
+check "RED CASE: a task named only in a printed text is not run" "$([ "$RC" -ne 0 ] && printf '%s' "$OUT" | grep -q ':a:jvmTest exists but no workflow runs it' && echo 0 || echo 1)"
+printf '          echo "now"; ./gradlew jvmTest\n' >>"$tmp/said/w.yaml"
+runit --tasks jvmTest --listing "$tmp/one" --workflows "$tmp/said" --elsewhere "$tmp/empty"
+check "a real call on a line that also prints is seen" "$([ "$RC" -eq 0 ] && echo 0 || echo 1)"
+
 runit --tasks linuxArm64Test --alias linkDebugTestLinuxArm64=linuxArm64Test --listing "$here/fixtures/linux-arm64-link-tasks.txt" --workflows "$wfdir" --elsewhere "$else"
 check "linuxArm64: every module's arm64 test binary is run on the arm64 runner or listed with a reason" "$([ "$RC" -eq 0 ] && echo 0 || echo 1)"
 sed 's/ :sans-io:linuxArm64Test//' "$wfdir/build-linux.yaml" >"$tmp/wf/build-linux.yaml"
