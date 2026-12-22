@@ -36,6 +36,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import platform.posix.AF_INET
 import platform.posix.AF_INET6
+import platform.posix.EAFNOSUPPORT
 import platform.posix.EAGAIN
 import platform.posix.EBADF
 import platform.posix.ECANCELED
@@ -56,6 +57,7 @@ import platform.posix.SOCK_CLOEXEC
 import platform.posix.SOCK_STREAM
 import platform.posix.SOMAXCONN
 import platform.posix.close
+import platform.posix.errno
 import platform.posix.if_nametoindex
 import platform.posix.listen
 import platform.posix.memset
@@ -139,16 +141,24 @@ class LinuxTcpListener internal constructor(
             val useIPv6 = isIPv6Host || host == null || host == "::" || host == "0.0.0.0"
 
             // Create socket (prefer IPv6 for dual-stack support). Close-on-exec: a program we start must not hold the listener open.
-            val fd =
+            val wantsDualStack = useIPv6 && !isIPv6Host && (host == null || host == "0.0.0.0")
+            var fd =
                 if (useIPv6) {
                     socket(AF_INET6, SOCK_STREAM or SOCK_CLOEXEC, 0)
                 } else {
                     socket(AF_INET, SOCK_STREAM or SOCK_CLOEXEC, 0)
                 }
+            var inFamily6 = useIPv6
+            // A host started without IPv6 (`ipv6.disable=1`, some containers) has no AF_INET6: a listener on every address is then
+            // the IPv4 one, as the JDK, Node and Go give it, not a failure.
+            if (fd < 0 && errno == EAFNOSUPPORT && wantsDualStack) {
+                fd = socket(AF_INET, SOCK_STREAM or SOCK_CLOEXEC, 0)
+                inFamily6 = false
+            }
             checkSocketResult(fd, "socket")
             descriptor.adopt(fd)
 
-            descriptor.withOpenNow { serverFd -> setUp(serverFd, effectivePort, host, useIPv6, backlog) }
+            descriptor.withOpenNow { serverFd -> setUp(serverFd, effectivePort, host, inFamily6, backlog) }
         }
     }
 
