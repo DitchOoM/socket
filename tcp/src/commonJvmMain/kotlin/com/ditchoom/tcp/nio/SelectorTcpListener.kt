@@ -116,7 +116,10 @@ class SelectorTcpListener(
     ): Flow<TcpConnection> {
         val queued =
             when (backlog) {
-                Backlog.OsDefault -> 0
+                // The JDK's own default (0) is a queue of 50, and Windows refuses a client past the queue where Linux and macOS make it
+                // wait: a burst of clients met a refusal. The largest the system will give (it clamps: Windows 200, Linux somaxconn), as
+                // the Linux native listener's SOMAXCONN.
+                Backlog.OsDefault -> MAX_BACKLOG
                 is Backlog.AtMost -> backlog.connections
             }
         val tls = config.serverTls?.let { withContext(Dispatchers.IO) { TlsServerContexts.of(it) } }
@@ -313,3 +316,6 @@ class SelectorTcpListener(
 
 /** The peer's port of a connection that was dropped before accept could read its address. */
 private const val NO_REMOTE_PORT = 0
+
+/** What `listen` is asked for when the caller has no number: the system clamps it to its own largest queue. */
+private const val MAX_BACKLOG = 65535
