@@ -3,6 +3,7 @@ package com.ditchoom.testshared
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
 import com.ditchoom.sansio.Protocol
+import com.ditchoom.sansio.testkit.ReplayResult
 import com.ditchoom.sansio.testkit.replayTest
 import com.ditchoom.testkit.flight.recordingFile
 import org.junit.Assume
@@ -36,7 +37,7 @@ object KeptReplay {
         val names = protocolsIn(File(path))
         Assume.assumeTrue("the recording is played by ${names.ifEmpty { listOf("(no protocol named)") }}, not ${player.name}", player.name in names)
         replayTest(recordingFile(path), player, memory) { played ->
-            println("REPLAY RESULT of $path with ${player.name}: $played")
+            println("REPLAY RESULT ${if (played.result == ReplayResult.Same) "same" else "DIFFERENT"} (${player.name}): $played")
             val marker = System.getProperty("core.replay.marker").orEmpty()
             if (marker.isNotEmpty()) File(marker).also { it.parentFile.mkdirs() }.writeText("played ${player.name}\n")
             played.assertSameAsRecorded()
