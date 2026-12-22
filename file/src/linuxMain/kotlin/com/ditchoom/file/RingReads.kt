@@ -10,6 +10,7 @@ import com.ditchoom.outcome.Outcome
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.toCPointer
+import platform.posix.EAGAIN
 import platform.posix.EBUSY
 import platform.posix.ECANCELED
 import platform.posix.EINVAL
@@ -122,7 +123,10 @@ internal class RingReads(
     }
 
     private companion object {
-        /** Answers about the ring and not the file: no ring, no room in it, no such operation, a ring that was stopped. */
-        val NOT_THE_FILES = setOf(ENOSYS, EBUSY, EINVAL, EOPNOTSUPP, ECANCELED)
+        /**
+         * Answers about the ring and not the file: no ring, no room in it, no such operation, a ring that was stopped, and a read the kernel
+         * had no way to wait for (it says EAGAIN when it would have to and has no thread or memory for it).
+         */
+        val NOT_THE_FILES = setOf(ENOSYS, EBUSY, EINVAL, EOPNOTSUPP, ECANCELED, EAGAIN)
     }
 }
