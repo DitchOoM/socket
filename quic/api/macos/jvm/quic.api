@@ -112,6 +112,14 @@ public final class com/ditchoom/quic/AlpnUtilsKt {
 	public static final fun encodeAlpnList (Ljava/util/List;Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/buffer/PlatformBuffer;
 }
 
+public final class com/ditchoom/quic/BusyChange : java/lang/Enum {
+	public static final field Began Lcom/ditchoom/quic/BusyChange;
+	public static final field Ended Lcom/ditchoom/quic/BusyChange;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/quic/BusyChange;
+	public static fun values ()[Lcom/ditchoom/quic/BusyChange;
+}
+
 public final class com/ditchoom/quic/Bytes : com/ditchoom/quic/SizedEncoder {
 	public static final field INSTANCE Lcom/ditchoom/quic/Bytes;
 	public fun encode (Lcom/ditchoom/buffer/WriteBuffer;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/codec/EncodeContext;)V
@@ -451,6 +459,7 @@ public final class com/ditchoom/quic/Doer : java/lang/Enum {
 }
 
 public final class com/ditchoom/quic/DropReason : java/lang/Enum {
+	public static final field AddressShareReached Lcom/ditchoom/quic/DropReason;
 	public static final field AdmissionBoundReached Lcom/ditchoom/quic/DropReason;
 	public static final field AfterConnectionEnded Lcom/ditchoom/quic/DropReason;
 	public static final field BacklogFull Lcom/ditchoom/quic/DropReason;
@@ -3906,6 +3915,23 @@ public final class com/ditchoom/quic/ServeWatch : kotlin/coroutines/AbstractCoro
 }
 
 public final class com/ditchoom/quic/ServeWatch$Key : kotlin/coroutines/CoroutineContext$Key {
+}
+
+public final class com/ditchoom/quic/ServerBusy : com/ditchoom/sansio/Fact, com/ditchoom/quic/QuicObserved {
+	public fun <init> (Lcom/ditchoom/sansio/Where$Server;Lcom/ditchoom/quic/BusyChange;J)V
+	public final fun component1 ()Lcom/ditchoom/sansio/Where$Server;
+	public final fun component2 ()Lcom/ditchoom/quic/BusyChange;
+	public final fun component3 ()J
+	public final fun copy (Lcom/ditchoom/sansio/Where$Server;Lcom/ditchoom/quic/BusyChange;J)Lcom/ditchoom/quic/ServerBusy;
+	public static synthetic fun copy$default (Lcom/ditchoom/quic/ServerBusy;Lcom/ditchoom/sansio/Where$Server;Lcom/ditchoom/quic/BusyChange;JILjava/lang/Object;)Lcom/ditchoom/quic/ServerBusy;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt ()Lcom/ditchoom/sansio/Where$Server;
+	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
+	public final fun getChange ()Lcom/ditchoom/quic/BusyChange;
+	public fun getLevel-al5wPf0 ()I
+	public final fun getLoad ()J
+	public fun hashCode ()I
+	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
 }
 
 public abstract interface class com/ditchoom/quic/ServerCertificateConstraintSupport {

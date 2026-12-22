@@ -236,12 +236,37 @@ internal class Demux(
         when (val tokens = stateless.tokens) {
             is Tokens.None -> admit(Admit.Fresh, id, datagram, length, from, to, at)
             is Tokens.Of ->
-                when (val screened = stateless.screen(tokens, header, datagram, length, from, to, arrival, scratch, clock.now(), out)) {
+                when (
+                    val screened =
+                        stateless.screen(
+                            tokens,
+                            header,
+                            datagram,
+                            length,
+                            from,
+                            to,
+                            arrival,
+                            scratch,
+                            clock.now(),
+                            out,
+                            levelOf(mode),
+                        )
+                ) {
                     is Screened.Start -> admit(screened.how, id, datagram, length, from, to, at)
                     is Screened.Answered -> Unit
                 }
         }
     }
+
+    /**
+     * An Initial read from the socket is judged by how busy the server is now; one replayed from the backlog was judged when
+     * it was held (a Retry is owed then, not when its turn comes), so it is not asked again: only its token is read.
+     */
+    private fun levelOf(mode: DemuxMode): Busyness.Level =
+        when (mode) {
+            DemuxMode.Receiving -> admission.busyLevel()
+            DemuxMode.Admitting -> Busyness.Level.Calm
+        }
 
     private fun admit(
         how: Admit,
@@ -256,6 +281,7 @@ internal class Demux(
             DemuxMode.Receiving -> return admission.hold(header.cid, datagram, length, from, to, arrival)
             DemuxMode.Admitting -> Unit
         }
+        if (admission.sharesApply() && holds(from) >= admission.shareLimit) return counts.shareRefused(from)
         val accepted =
             when (val accepted = admission.accept(how, id, datagram, header, from, to, arrival, scratch)) {
                 is Accepted.Peer -> accepted
@@ -281,6 +307,30 @@ internal class Demux(
             deliverTo(peer, early.taken(), early.takenLength(), early.takenFrom(), at)
         }
     }
+
+    /** Handshakes begun and not finished, as the bound counts them: for tests and facts. */
+    fun handshakesInProgress(): Long = admission.handshakesInProgress()
+
+    /** Unfinished handshakes [from]'s address holds. */
+    fun holdsFrom(from: PathKey): Int = holds(from)
+
+    /**
+     * The unfinished handshakes the address [from] holds: an IPv4 address, an IPv6 /64. Established connections are not
+     * counted. Read only while busy, once per Initial that would start a connection.
+     */
+    private fun holds(from: PathKey): Int {
+        var count = 0
+        for (i in peers.indices) {
+            val peer = peers[i]
+            if (!peer.handshake.completed() && sameAddress(peer.from, from)) count++
+        }
+        return count
+    }
+
+    private fun sameAddress(
+        a: PathKey,
+        b: PathKey,
+    ): Boolean = a.family == b.family && a.hi == b.hi && (a.family == 6 || a.lo == b.lo)
 
     /** [peer] ended: its routes go, and its memory is released once nobody is inside it. */
     private fun unroute(peer: ServerPeer) {
