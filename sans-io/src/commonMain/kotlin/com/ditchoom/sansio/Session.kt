@@ -142,6 +142,9 @@ public abstract class Driven internal constructor() : Machine {
     /** The same session with [carrier] beneath its machine. */
     public abstract fun under(carrier: Carrier): Driven
 
+    /** The same session, where its protocol's own transport hands it to the one it was given: a recording is made here, above what carries it. */
+    internal abstract fun handedOn(): Driven
+
     /**
      * For a chain of transports: one rung's try. An end before the session's own machine is reached (a carrier's
      * handshake refused or silent) is this attempt's, and the chain moves on to its next rung.

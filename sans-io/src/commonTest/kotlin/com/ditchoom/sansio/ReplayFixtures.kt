@@ -111,7 +111,11 @@ internal class Mute : Op() {
     override fun ended(end: Failure) = Unit
 }
 
-internal class EchoMachines : MachineFactory {
+internal class EchoMachines(
+    private val runsOn: (Transport) -> Transport = { it },
+) : MachineFactory {
+    override fun transport(to: Transport): Transport = runsOn(to)
+
     val log = StringBuilder()
     private val built = ArrayList<EchoMachine>()
     val current: EchoMachine get() = built.last()
@@ -127,8 +131,9 @@ internal class EchoMachines : MachineFactory {
 /** A fresh session of [EchoMachine], and what a replay needs of it. */
 internal class Echo(
     reconnect: Reconnect = Reconnect.Never,
+    runsOn: (Transport) -> Transport = { it },
 ) {
-    val machines = EchoMachines()
+    val machines = EchoMachines(runsOn)
     val session = Session(machines, Limits.Default, reconnect)
     val rig = ReplayRig(session, { seq, call -> Say(machines, call.textOf(0)).also { it.seq = seq } }) { machines.log.toString() }
 
