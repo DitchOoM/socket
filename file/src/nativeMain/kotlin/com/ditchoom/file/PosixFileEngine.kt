@@ -49,13 +49,16 @@ import platform.posix.O_RDONLY
 import platform.posix.O_RDWR
 import platform.posix.O_WRONLY
 import platform.posix.S_IFDIR
+import platform.posix.S_IFLNK
 import platform.posix.S_IFMT
 import platform.posix.S_IFREG
 import platform.posix.close
 import platform.posix.closedir
 import platform.posix.errno
+import platform.posix.fchmod
 import platform.posix.fstat
 import platform.posix.ftruncate
+import platform.posix.geteuid
 import platform.posix.lstat
 import platform.posix.mkdir
 import platform.posix.open
@@ -91,10 +94,46 @@ internal class PosixFileEngine(
         create: Create,
     ): Outcome<WriteScope> =
         lane.run {
-            openFd(
-                path,
-                O_RDWR or create.flags(),
-            ).fold({ Outcome.ok(PosixWriteScope(path, it, lane) as WriteScope) }, { Outcome.failed(it) })
+            // The new file of a replace is made with the old file's permission bits, so it is never wider (see FileSystem.replace).
+            val original = path.replacementOf()
+            val old =
+                if (create == Create.New && original is ReplacementOf.Of) {
+                    keptMode(original.original).fold({ it }, { return@run Outcome.failed(it) })
+                } else {
+                    OldFile.Absent
+                }
+            when (old) {
+                is OldFile.Absent -> openFd(path, O_RDWR or create.flags())
+                is OldFile.Kept -> openFd(path, O_RDWR or create.flags(), old.permissions)
+            }.fold({ fd ->
+                if (old is OldFile.Kept && fchmod(fd, old.permissions.convert()) != 0) {
+                    val e = errno
+                    close(fd)
+                    unlink(path.text)
+                    return@run Outcome.failed(failureOf(e, path))
+                }
+                Outcome.ok(PosixWriteScope(path, fd, lane) as WriteScope)
+            }, { Outcome.failed(it) })
+        }
+
+    /**
+     * The permission bits the file [old] has, to give its replacement; none to keep when there is no such file or it is not a plain
+     * file (the move over it then fails or works as it did); a failure for a symbolic link or a file of another user.
+     */
+    private fun keptMode(old: FilePath): Outcome<OldFile<Int>> =
+        memScoped {
+            val st = alloc<stat>()
+            if (lstat(old.text, st.ptr) != 0) {
+                val e = errno
+                return@memScoped if (e == ENOENT) Outcome.ok(OldFile.Absent) else Outcome.failed(failureOf(e, old))
+            }
+            val type = st.st_mode.toInt() and S_IFMT.toInt()
+            when {
+                type == S_IFLNK.toInt() -> Outcome.failed(FileFailure.WrongKind(old, FileKind.Other))
+                type != S_IFREG.toInt() -> Outcome.ok(OldFile.Absent)
+                st.st_uid != geteuid() -> Outcome.failed(FileFailure.AccessDenied(old))
+                else -> Outcome.ok(OldFile.Kept(st.st_mode.toInt() and PERMISSION_BITS))
+            }
         }
 
     override suspend fun openAppend(
@@ -117,10 +156,11 @@ internal class PosixFileEngine(
     private fun openFd(
         path: FilePath,
         flags: Int,
+        mode: Int = DEFAULT_MODE,
     ): Outcome<Int> {
         var fd: Int
         do {
-            fd = open(path.text, flags or O_CLOEXEC, 420)
+            fd = open(path.text, flags or O_CLOEXEC, mode)
         } while (fd < 0 && errno == EINTR)
         if (fd < 0) return Outcome.failed(failureOf(errno, path))
         // open(2) on a directory succeeds for O_RDONLY, so the kind is read from the descriptor.
@@ -206,6 +246,12 @@ internal class PosixFileEngine(
             Outcome.Ok
         }
 }
+
+/** 0644, the mode a new file is made with. */
+private const val DEFAULT_MODE: Int = 420
+
+/** Read, write and execute of owner, group and others, and setuid, setgid and sticky (07777). */
+private const val PERMISSION_BITS: Int = 4095
 
 private fun kindOf(mode: Int): FileKind =
     when (mode and S_IFMT.toInt()) {

@@ -90,8 +90,9 @@ internal class NodeFileEngine : FileEngine {
     private suspend fun openFd(
         path: FilePath,
         mode: Int,
+        permissions: Int = 420,
     ): Outcome<Int> {
-        val fd = call(path) { cb -> fs.open(path.text, mode, 420, cb) }.fold({ it as Int }, { return Outcome.failed(it) })
+        val fd = call(path) { cb -> fs.open(path.text, mode, permissions, cb) }.fold({ it as Int }, { return Outcome.failed(it) })
         val stats =
             call(path) { cb -> fs.fstat(fd, cb) }.fold({ it }, { why ->
                 fs.closeSync(fd)
@@ -110,10 +111,46 @@ internal class NodeFileEngine : FileEngine {
     override suspend fun openWrite(
         path: FilePath,
         create: Create,
-    ): Outcome<WriteScope> =
-        openFd(path, (fs.constants.O_RDWR as Int) or flags(create)).fold({
-            Outcome.ok(NodeWriteScope(path, it) as WriteScope)
-        }, { Outcome.failed(it) })
+    ): Outcome<WriteScope> {
+        // The new file of a replace is made with the old file's permission bits, so it is never wider (see FileSystem.replace).
+        val original = path.replacementOf()
+        val old =
+            if (create == Create.New && original is ReplacementOf.Of) {
+                keptPermissions(original.original).fold({ it }, { return Outcome.failed(it) })
+            } else {
+                OldFile.Absent
+            }
+        val openFlags = (fs.constants.O_RDWR as Int) or flags(create)
+        val fd =
+            when (old) {
+                is OldFile.Absent -> openFd(path, openFlags)
+                is OldFile.Kept -> openFd(path, openFlags, old.permissions)
+            }.fold({ it }, { return Outcome.failed(it) })
+        if (old is OldFile.Kept) {
+            call(path) { cb -> fs.fchmod(fd, old.permissions, cb) }.fold({ }, { why ->
+                fs.closeSync(fd)
+                fs.unlinkSync(path.text)
+                return Outcome.failed(why)
+            })
+        }
+        return Outcome.ok(NodeWriteScope(path, fd) as WriteScope)
+    }
+
+    /**
+     * The permission bits the file [old] has, to give its replacement; none to keep when there is no such file or it is not a plain
+     * file (the move over it then fails or works as it did); a failure for a symbolic link or a file of another user.
+     */
+    private suspend fun keptPermissions(old: FilePath): Outcome<OldFile<Int>> {
+        val stats =
+            call(old) { cb -> fs.lstat(old.text, cb) }.fold({ it }, {
+                return if (it is FileFailure.NotFound) Outcome.ok(OldFile.Absent) else Outcome.failed(it)
+            })
+        if (stats.isSymbolicLink() as Boolean) return Outcome.failed(FileFailure.WrongKind(old, FileKind.Other))
+        if (!(stats.isFile() as Boolean)) return Outcome.ok(OldFile.Absent)
+        val me = js("(typeof process.geteuid === 'function' ? process.geteuid() : -1)") as Int
+        if (me >= 0 && (stats.uid as Number).toInt() != me) return Outcome.failed(FileFailure.AccessDenied(old))
+        return Outcome.ok(OldFile.Kept((stats.mode as Number).toInt() and 4095))
+    }
 
     override suspend fun openAppend(
         path: FilePath,

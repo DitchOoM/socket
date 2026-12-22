@@ -220,7 +220,14 @@ suspend inline fun <R> FileSystem.append(
  * only when it answers ok is that file made [durability] durable and renamed over [path], so a reader sees the old file or the
  * new one, never half of either. When [block] fails or throws, [path] is untouched and the new file is removed. One replace
  * of a path at a time: a second meets [FileFailure.AlreadyExists] on the new file's name. An engine that can also makes the
- * directory entry durable; this one does not.
+ * directory entry durable; this one does not. *
+ * The new file keeps the permission bits of the file it replaces, and has them from its creation: it is made with them, so it
+ * is never readable by more than the old file was, not even while [block] writes. When nothing is at [path] the new file is
+ * made as [write] makes one. When the file at [path] is a symbolic link ([FileFailure.WrongKind]), belongs to another user or
+ * has permissions this process cannot copy ([FileFailure.AccessDenied]), the replace fails before [block] runs and [path] is as
+ * it was. The Apple, Linux and Node engines and the JVM on a POSIX file store do this; the JVM on Windows has no permission
+ * bits to read, and the new file there gets the access list its directory gives a new file, as a rename over the old one leaves
+ * the old file's list behind.
  */
 @ExperimentalIoApi
 suspend inline fun <R> FileSystem.replace(
@@ -291,3 +298,31 @@ internal suspend fun FileSystem.movedFile(
 /** The suffix of the file a [replace] writes beside its target. */
 @PublishedApi
 internal const val REPLACING_SUFFIX: String = ".replacing"
+
+/** What a path is to a replace: the new file beside [Of] the file it replaces, or an ordinary path. */
+internal sealed interface ReplacementOf {
+    data object Neither : ReplacementOf
+
+    class Of(
+        val original: FilePath,
+    ) : ReplacementOf
+}
+
+/** What an engine finds at the file a replace replaces: nothing to copy from, or the [Kept] permissions (a mode, a set of bits). */
+internal sealed interface OldFile<out P> {
+    /** No file, or no plain file: the new file is made as an ordinary one, and the move over it works or fails as it did. */
+    data object Absent : OldFile<Nothing>
+
+    class Kept<out P>(
+        val permissions: P,
+    ) : OldFile<P>
+}
+
+/** The file that a replace of it makes this path for (`entry.replacing` is the new `entry`). */
+internal fun FilePath.replacementOf(): ReplacementOf {
+    if (!name.endsWith(REPLACING_SUFFIX)) return ReplacementOf.Neither
+    val original = name.removeSuffix(REPLACING_SUFFIX)
+    val parent = parent
+    val made = if (parent == null) FilePath.of(original) else parent.resolve(original)
+    return made.fold({ ReplacementOf.Of(it) }, { ReplacementOf.Neither })
+}

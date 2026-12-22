@@ -41,6 +41,9 @@ import java.nio.file.ReadOnlyFileSystemException
 import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
 import java.nio.file.attribute.BasicFileAttributes
+import java.nio.file.attribute.PosixFileAttributes
+import java.nio.file.attribute.PosixFilePermission
+import java.nio.file.attribute.PosixFilePermissions
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ThreadFactory
 import java.util.concurrent.ThreadPoolExecutor
@@ -84,15 +87,75 @@ internal class JvmFileEngine(
             guard(path) {
                 val p = path(path)
                 if (Files.isDirectory(p)) return@guard Outcome.failed(FileFailure.WrongKind(path, FileKind.Directory))
-                Outcome.ok(
-                    JvmWriteScope(
-                        path,
-                        FileChannel.open(p, StandardOpenOption.READ, StandardOpenOption.WRITE, *create.options()),
-                        lane,
-                    ) as WriteScope,
-                )
+                val original = path.replacementOf()
+                val old =
+                    if (create == Create.New && original is ReplacementOf.Of) {
+                        keptPermissions(original.original).fold({ it }, { return@guard Outcome.failed(it) })
+                    } else {
+                        OldFile.Absent
+                    }
+                when (old) {
+                    is OldFile.Absent ->
+                        Outcome.ok(
+                            JvmWriteScope(
+                                path,
+                                FileChannel.open(p, StandardOpenOption.READ, StandardOpenOption.WRITE, *create.options()),
+                                lane,
+                            ) as WriteScope,
+                        )
+                    is OldFile.Kept -> createdLike(path, p, (original as ReplacementOf.Of).original, old.permissions)
+                }
             }
         }
+
+    /**
+     * Creates the new file of a replace with the old file's permissions, so it is never wider (see FileSystem.replace); the
+     * creation's umask can only narrow them, so they are set exactly once it exists. The creator owns the new file: a different
+     * owner of the old one means the replacement would change it, and the replace fails.
+     */
+    private fun createdLike(
+        target: FilePath,
+        p: Path,
+        old: FilePath,
+        permissions: Set<PosixFilePermission>,
+    ): Outcome<WriteScope> {
+        val channel =
+            FileChannel.open(
+                p,
+                setOf(StandardOpenOption.READ, StandardOpenOption.WRITE, StandardOpenOption.CREATE_NEW),
+                PosixFilePermissions.asFileAttribute(permissions),
+            )
+        try {
+            Files.setPosixFilePermissions(p, permissions)
+            if (Files.getOwner(p) != Files.getOwner(path(old))) throw java.nio.file.AccessDeniedException(old.text)
+        } catch (e: Exception) {
+            channel.close()
+            Files.deleteIfExists(p)
+            return Outcome.failed(e.toFailure(target))
+        }
+        return Outcome.ok(JvmWriteScope(target, channel, lane) as WriteScope)
+    }
+
+    /**
+     * The permissions of the file [old] to give its replacement; none to keep when this file store has no POSIX permissions
+     * (Windows), there is no such file, or it is no plain file (the move over it then fails or works as it did); a failure for a
+     * symbolic link.
+     */
+    private fun keptPermissions(old: FilePath): Outcome<OldFile<Set<PosixFilePermission>>> {
+        val p = path(old)
+        if (!p.fileSystem.supportedFileAttributeViews().contains("posix")) return Outcome.ok(OldFile.Absent)
+        val attributes =
+            try {
+                Files.readAttributes(p, PosixFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+            } catch (e: NoSuchFileException) {
+                return Outcome.ok(OldFile.Absent)
+            }
+        return when {
+            attributes.isSymbolicLink -> Outcome.failed(FileFailure.WrongKind(old, FileKind.Other))
+            !attributes.isRegularFile -> Outcome.ok(OldFile.Absent)
+            else -> Outcome.ok(OldFile.Kept(attributes.permissions()))
+        }
+    }
 
     override suspend fun openAppend(
         path: FilePath,
