@@ -14,6 +14,9 @@
 // Passing runs pay one directory listing per test task and one idle thread that wakes every 5 s. Nothing here is on a test's path
 // and nothing reaches a published artifact: it is Gradle-side only.
 import java.io.File
+import org.gradle.api.Named
+import org.gradle.api.NamedDomainObjectContainer
+import org.gradle.api.file.SourceDirectorySet
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.time.Instant
@@ -307,8 +310,12 @@ allprojects {
     pluginManager.withPlugin("org.jetbrains.kotlin.multiplatform") {
         val hasPlayer = file("src/jvmTest").walkTopDown().any { it.name == "KeptReplayTests.kt" }
         if (!hasPlayer) return@withPlugin
-        extensions.configure<org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension> {
-            sourceSets.matching { it.name == "jvmTest" }.configureEach { kotlin.srcDir(keptReplaySources) }
+        // The Kotlin plugin's types are not visible to a script plugin: its source sets are reached through their getters.
+        val kotlinExtension = extensions.getByName("kotlin")
+        val sourceSets = kotlinExtension.javaClass.getMethod("getSourceSets").invoke(kotlinExtension) as NamedDomainObjectContainer<*>
+        sourceSets.matching { (it as Named).name == "jvmTest" }.configureEach {
+            val kotlinDirectories = javaClass.getMethod("getKotlin").invoke(this) as SourceDirectorySet
+            kotlinDirectories.srcDir(keptReplaySources)
         }
         afterEvaluate {
             val jvmTestTask = tasks.findByName("jvmTest") as? org.gradle.api.tasks.testing.Test ?: return@afterEvaluate
@@ -346,7 +353,7 @@ allprojects {
 tasks.register("replayRecording") {
     group = "verification"
     description = "Plays a kept replay recording: ./gradlew replayRecording -Pfile=<path>; prints same, or the first difference"
-    dependsOn({ subprojects.flatMap { p -> p.tasks.matching { it.name == "replayKeptRecording" }.toList() } })
+    dependsOn(Callable { subprojects.flatMap { p -> p.tasks.matching { it.name == "replayKeptRecording" }.toList() } })
     doLast {
         val given = replayFile.orNull ?: throw GradleException("replayRecording needs the recording: ./gradlew replayRecording -Pfile=<path>")
         val played = subprojects.filter { it.layout.buildDirectory.file("replay-kept/played.txt").get().asFile.isFile }
