@@ -45,6 +45,7 @@ publishedLayers {
     place("com.ditchoom:buffer-android", LayerGroup.Vocabulary)
     place("com.ditchoom:buffer-codec", LayerGroup.Vocabulary)
     place("com.ditchoom:buffer-codec-processor", LayerGroup.Vocabulary)
+    place("com.ditchoom:buffer-codec-schema", LayerGroup.Vocabulary)
     place("com.ditchoom:buffer-compression", LayerGroup.Vocabulary)
     place("com.ditchoom:buffer-crypto", LayerGroup.Vocabulary)
     place("com.ditchoom:buffer-crypto-android", LayerGroup.Vocabulary)
