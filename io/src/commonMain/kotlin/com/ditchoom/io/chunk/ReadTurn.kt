@@ -3,7 +3,6 @@ package com.ditchoom.io.chunk
 import com.ditchoom.io.OurSide
 import com.ditchoom.io.ReadInProgress
 import kotlinx.coroutines.CompletableDeferred
-import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
@@ -34,25 +33,31 @@ internal class ReadTurn(
         Marked,
     }
 
-    private val state = AtomicReference(State.Free)
+    /** A look has the turn and a read waits for its end: [gate] is what the look's [finish] completes. In the state itself, so that a read and a look agree by one compare-and-set, and a link that never looks pays nothing for it. */
+    private class LookMarked(
+        val gate: CompletableDeferred<Unit>,
+    )
 
-    // The mark of the one read that waits for a look to end; [NoLookToWaitFor] when none does. A plain volatile field: an atomic here
-    // would be a second object in every link's read turn, for a wait that only a half-close's look ever causes.
-    @Volatile
-    private var mark: CompletableDeferred<Unit> = NoLookToWaitFor
+    // A [State], or [LookMarked] (a [State.Looking] with a read waiting for its end).
+    private val state = AtomicReference<Any>(State.Free)
 
     /** What the read that was answered [Start.Marked] waits on. Only that read reads it. */
     var gate: CompletableDeferred<Unit> = NoLookToWaitFor
         private set
 
-    val now: State get() = state.load()
+    val now: State
+        get() =
+            when (val now = state.load()) {
+                is LookMarked -> State.Looking
+                else -> now as State
+            }
 
     /** Whether this side closed the link. */
     val ourSide: OurSide
         get() =
-            when (state.load()) {
-                State.Free, State.Keeping, State.Reading, State.Looking -> OurSide.Open
+            when (val now = state.load()) {
                 State.Ending, State.Closed -> OurSide.Closed
+                else -> OurSide.Open
             }
 
     /** Takes the turn, or says why not: the link closed, or a look has it and this read is marked for its end. */
@@ -62,32 +67,28 @@ internal class ReadTurn(
                 State.Free, State.Keeping -> if (state.compareAndSet(now, State.Reading)) return Start.Took
                 State.Reading -> throw ReadInProgress()
                 // A look takes one non-blocking read and gives the turn back: the read is woken by that, and starts again.
-                State.Looking -> if (leaveMark()) return Start.Marked
+                State.Looking -> {
+                    val mine = CompletableDeferred<Unit>()
+                    if (state.compareAndSet(now, LookMarked(mine))) {
+                        gate = mine
+                        return Start.Marked
+                    }
+                }
+                // Two reads at once is the caller's mistake, as it is without a look.
+                is LookMarked -> throw ReadInProgress()
                 // A close came while a read had the turn, and that read may be the caller itself.
                 State.Ending, State.Closed -> return Start.Closed
+                else -> error("unknown read turn state $now")
             }
         }
     }
 
-    /** False when the look ended meanwhile: the read starts again. */
-    private fun leaveMark(): Boolean {
-        val mine = CompletableDeferred<Unit>()
-        // Two reads at once is the caller's mistake, as it is without a look.
-        if (mark !== NoLookToWaitFor) throw ReadInProgress()
-        mark = mine
-        // The mark is written before the state is read here, and the state before the mark in [finish]: one of them sees the other.
-        if (state.load() === State.Looking) {
-            gate = mine
-            return true
-        }
-        if (mark === mine) mark = NoLookToWaitFor
-        return false
-    }
-
-    /** The read that waited on [gate] stops waiting (it was cancelled). */
+    /** The read that waited on [gate] stops waiting (it was cancelled): the look is a look again. */
     fun unmark() {
-        if (mark === gate) mark = NoLookToWaitFor
+        val mine = gate
         gate = NoLookToWaitFor
+        val now = state.load()
+        if (now is LookMarked && now.gate === mine) state.compareAndSet(now, State.Looking)
     }
 
     /** The read that waited on [gate] starts again. */
@@ -103,24 +104,29 @@ internal class ReadTurn(
         while (true) {
             when (val now = state.load()) {
                 State.Free, State.Keeping -> if (state.compareAndSet(now, State.Looking)) return true
-                State.Reading, State.Looking, State.Ending, State.Closed -> return false
+                else -> return false
             }
         }
     }
 
-    /** Gives the turn back, after a read or a look. */
+    /** Gives the turn back, after a read or a look: a read that waits for the look is woken, and starts again. */
     fun finish() {
         val after = if (held.remaining > 0) State.Keeping else State.Free
-        if (!(state.compareAndSet(State.Reading, after) || state.compareAndSet(State.Looking, after))) {
-            // Closed meanwhile.
-            held.drop()
-            state.store(State.Closed)
-        }
-        // After the state, so that a read that marked itself and saw the look still there is seen here.
-        val waiting = mark
-        if (waiting !== NoLookToWaitFor) {
-            mark = NoLookToWaitFor
-            waiting.complete(Unit)
+        while (true) {
+            when (val now = state.load()) {
+                State.Reading, State.Looking -> if (state.compareAndSet(now, after)) return
+                is LookMarked ->
+                    if (state.compareAndSet(now, after)) {
+                        now.gate.complete(Unit)
+                        return
+                    }
+                else -> {
+                    // Closed meanwhile.
+                    held.drop()
+                    state.store(State.Closed)
+                    return
+                }
+            }
         }
     }
 
@@ -130,13 +136,19 @@ internal class ReadTurn(
             when (val now = state.load()) {
                 State.Free -> if (state.compareAndSet(now, State.Closed)) return
                 State.Reading, State.Looking -> if (state.compareAndSet(now, State.Ending)) return
+                // The read that waits for the look is woken: it starts again and finds the link closed.
+                is LookMarked ->
+                    if (state.compareAndSet(now, State.Ending)) {
+                        now.gate.complete(Unit)
+                        return
+                    }
                 State.Keeping ->
                     if (state.compareAndSet(now, State.Ending)) {
                         held.drop()
                         state.store(State.Closed)
                         return
                     }
-                State.Ending, State.Closed -> return
+                else -> return
             }
         }
     }
