@@ -70,7 +70,7 @@ public fun signatureOf(
     val lastType = last?.type?.resolve()
     // `suspend Receiver.() -> R` and `suspend (Receiver) -> R` are the same function type to KSP2 (it does not keep the receiver marker),
     // and the generated call is the same for both: a suspend function type that takes one argument is the block.
-    val isBlock = lastType != null && lastType.isFunctionType && lastType.isSuspendFunctionType && lastType.arguments.size >= 2
+    val isBlock = lastType != null && lastType.isSuspendFunctionType && lastType.arguments.size >= 2
     if (shape.takesBlock && !isBlock) {
         diagnostics.error("$name must take a block as its last parameter: $blockHint", last ?: fn)
         return null

@@ -157,15 +157,18 @@ private class MqttFront : FrontEnd<MqttFront.Model> {
                         }
                     }
                 }
-            val blockArguments = signature.block?.receiver?.arguments.orEmpty().map { it.type!!.resolve() }
+            val receiverType = signature.block?.receiver
+            val received = receiverType?.arguments.orEmpty()
+            val blockArguments = received.map { it.type!!.resolve() }
+            val lastParameter = fn.parameters.last()
             val payloadType =
                 when (kind) {
                     "Subscribe" -> blockArguments.last()
-                    "Publish" -> fn.parameters.last().type.resolve()
+                    "Publish" -> lastParameter.type.resolve()
                     else -> fn.returnType!!.resolve()
                 }
-            val payloadAt = if (kind == "Request") fn else fn.parameters.last()
-            val found = kit.codecs.find(payloadType, if (kind == "Request") null else fn.parameters.last(), api, payloadAt)
+            val payloadAt = if (kind == "Request") fn else lastParameter
+            val found = kit.codecs.find(payloadType, if (kind == "Request") null else lastParameter, api, payloadAt)
             if (found !is CodecLookupResult.Found) continue
             var loop: LoopRef? = null
             var key: LoopKey? = null
