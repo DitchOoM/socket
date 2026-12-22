@@ -309,9 +309,98 @@ class LoopGuardTests {
         }
     }
 
+    // ---- every kind of block, planted on a loop thread, must be seen on every JDK ------------------------------------------------
+
+    /** A `ReentrantLock` another thread holds: the lock of a JDK 21 `PrintStream`, the CI failure. */
+    @Test
+    fun aLoopWaitingOnAReentrantLockAnotherThreadHoldsFailsTheTest() {
+        val lock = java.util.concurrent.locks.ReentrantLock()
+        val release = CountDownLatch(1)
+        val held = CountDownLatch(1)
+        Thread({
+            lock.lock()
+            held.countDown()
+            release.await()
+            lock.unlock()
+        }).apply { isDaemon = true }.start()
+        held.await()
+        blockedBy("reentrant", BlockingCall.Park, letGo = release::countDown) { lock.lock() }
+    }
+
+    /** A park made by the JDK's own code on the application's behalf (a future's `get`), nothing of ours above it but the loop. */
+    @Test
+    fun aLoopWaitingOnAFutureFailsTheTest() = blockedBy("future", BlockingCall.Park) { java.util.concurrent.CompletableFuture<Unit>().get() }
+
+    /** `LockSupport.park` called directly. */
+    @Test
+    fun aLoopThatParksItselfFailsTheTest() = blockedBy("park", BlockingCall.Park) { java.util.concurrent.locks.LockSupport.park() }
+
+    /** A monitor taken in the JDK's own frames: a `PrintStream` (a monitor on JDK 25's `System.out`, a lock on 21) another thread is writing to. */
+    @Test
+    fun aLoopPrintingToAStreamAnotherThreadIsWritingToFailsTheTest() {
+        val held = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val out =
+            java.io.PrintStream(
+                object : java.io.OutputStream() {
+                    override fun write(b: Int) = write(byteArrayOf(b.toByte()), 0, 1)
+
+                    override fun write(
+                        b: ByteArray,
+                        off: Int,
+                        len: Int,
+                    ) {
+                        held.countDown()
+                        release.await()
+                    }
+                },
+                true,
+            )
+        Thread({ out.println("the other writer") }).apply { isDaemon = true }.start()
+        held.await()
+        blockedBy("print", null, letGo = release::countDown) { out.println("the loop's line") }
+    }
+
+    /** A blocking read of a file that has nothing to give (a named pipe), which is blocking file I/O. */
+    @Test
+    fun aLoopReadingAPipeFailsTheTest() {
+        val dir = java.nio.file.Files.createTempDirectory("loop-guard-pipe")
+        val fifo = dir.resolve("pipe")
+        val made = ProcessBuilder("mkfifo", fifo.toString()).start().waitFor()
+        org.junit.Assume.assumeTrue("mkfifo is not here", made == 0)
+        // Opened for reading and writing, which does not wait for a peer, and read: a pipe with nothing in it never returns.
+        try {
+            blockedBy("file-read", BlockingCall.BlockingRead) { java.io.RandomAccessFile(fifo.toFile(), "rw").use { it.read() } }
+        } finally {
+            dir.toFile().deleteRecursively()
+        }
+    }
+
+    /** The loop's thread renamed while it runs a coroutine (the debug probes do that): it is the same thread. */
+    @Test
+    fun aLoopWhoseThreadWasRenamedIsStillWatched() {
+        val name = "renamed-loop"
+        val release = CountDownLatch(1)
+        val (thread, ticket) =
+            loopThread(name) {
+                Thread.currentThread().name = "$name @coroutine#1081"
+                release.await()
+            }
+        thread.start()
+        try {
+            val failure = assertFailsWith<LoopBlockingError> { runBlocking { guardLoops { awaitCancellation() } } }
+            assertEquals(BlockingCall.Park, failure.found.single { it.loop == name }.call)
+        } finally {
+            thread.interrupt()
+            release.countDown()
+            thread.join(30_000)
+            ticket.stopped()
+        }
+    }
+
     private fun blockedBy(
         what: String,
-        expected: BlockingCall,
+        expected: BlockingCall?,
         letGo: () -> Unit = {},
         block: () -> Unit,
     ) {
@@ -321,7 +410,7 @@ class LoopGuardTests {
         try {
             val failure = assertFailsWith<LoopBlockingError> { runBlocking { guardLoops { awaitCancellation() } } }
             val seen = failure.found.single { it.loop == name }
-            assertEquals(expected, seen.call, "what $what was seen as")
+            if (expected != null) assertEquals(expected, seen.call, "what $what was seen as")
             assertTrue(failure.message!!.contains(name), "the failure names the loop")
             assertTrue(seen.stack.isNotEmpty(), "the failure carries the stack")
         } finally {
