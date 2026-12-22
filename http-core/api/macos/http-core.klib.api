@@ -826,6 +826,10 @@ sealed interface com.ditchoom.http/NotFollowed { // com.ditchoom.http/NotFollowe
         final fun toString(): kotlin/String // com.ditchoom.http/NotFollowed.NotAutomatic.toString|toString(){}[0]
     }
 
+    final object RetryAfterTooLong : com.ditchoom.http/NotFollowed { // com.ditchoom.http/NotFollowed.RetryAfterTooLong|null[0]
+        final fun toString(): kotlin/String // com.ditchoom.http/NotFollowed.RetryAfterTooLong.toString|toString(){}[0]
+    }
+
     final object ToCleartext : com.ditchoom.http/NotFollowed { // com.ditchoom.http/NotFollowed.ToCleartext|null[0]
         final fun toString(): kotlin/String // com.ditchoom.http/NotFollowed.ToCleartext.toString|toString(){}[0]
     }
@@ -1022,10 +1026,13 @@ sealed interface com.ditchoom.http/Redirects { // com.ditchoom.http/Redirects|nu
     final class Follow : com.ditchoom.http/Redirects { // com.ditchoom.http/Redirects.Follow|null[0]
         final val maxHops // com.ditchoom.http/Redirects.Follow.maxHops|{}maxHops[0]
             final fun <get-maxHops>(): kotlin/Int // com.ditchoom.http/Redirects.Follow.maxHops.<get-maxHops>|<get-maxHops>(){}[0]
+        final val retryAfterUpTo // com.ditchoom.http/Redirects.Follow.retryAfterUpTo|{}retryAfterUpTo[0]
+            final fun <get-retryAfterUpTo>(): kotlin.time/Duration // com.ditchoom.http/Redirects.Follow.retryAfterUpTo.<get-retryAfterUpTo>|<get-retryAfterUpTo>(){}[0]
 
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http/Redirects.Follow.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.http/Redirects.Follow.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.http/Redirects.Follow.toString|toString(){}[0]
+        final fun withRetryAfterUpTo(kotlin.time/Duration): com.ditchoom.http/Redirects.Follow // com.ditchoom.http/Redirects.Follow.withRetryAfterUpTo|withRetryAfterUpTo(kotlin.time.Duration){}[0]
 
         sealed interface Made { // com.ditchoom.http/Redirects.Follow.Made|null[0]
             final class Ok : com.ditchoom.http/Redirects.Follow.Made { // com.ditchoom.http/Redirects.Follow.Made.Ok|null[0]
@@ -1048,6 +1055,9 @@ sealed interface com.ditchoom.http/Redirects { // com.ditchoom.http/Redirects|nu
                 final fun <get-DEFAULT_MAX_HOPS>(): kotlin/Int // com.ditchoom.http/Redirects.Follow.Companion.DEFAULT_MAX_HOPS.<get-DEFAULT_MAX_HOPS>|<get-DEFAULT_MAX_HOPS>(){}[0]
             final const val MAX_HOPS_BOUND // com.ditchoom.http/Redirects.Follow.Companion.MAX_HOPS_BOUND|{}MAX_HOPS_BOUND[0]
                 final fun <get-MAX_HOPS_BOUND>(): kotlin/Int // com.ditchoom.http/Redirects.Follow.Companion.MAX_HOPS_BOUND.<get-MAX_HOPS_BOUND>|<get-MAX_HOPS_BOUND>(){}[0]
+
+            final val DEFAULT_RETRY_AFTER_UP_TO // com.ditchoom.http/Redirects.Follow.Companion.DEFAULT_RETRY_AFTER_UP_TO|{}DEFAULT_RETRY_AFTER_UP_TO[0]
+                final fun <get-DEFAULT_RETRY_AFTER_UP_TO>(): kotlin.time/Duration // com.ditchoom.http/Redirects.Follow.Companion.DEFAULT_RETRY_AFTER_UP_TO.<get-DEFAULT_RETRY_AFTER_UP_TO>|<get-DEFAULT_RETRY_AFTER_UP_TO>(){}[0]
 
             final fun of(kotlin/Int): com.ditchoom.http/Redirects.Follow.Made // com.ditchoom.http/Redirects.Follow.Companion.of|of(kotlin.Int){}[0]
         }
@@ -1514,7 +1524,7 @@ final class com.ditchoom.http/RecordedRequest { // com.ditchoom.http/RecordedReq
 }
 
 final class com.ditchoom.http/RedirectFollower { // com.ditchoom.http/RedirectFollower|null[0]
-    constructor <init>(com.ditchoom.http/RedirectHops, com.ditchoom.buffer/BufferFactory, com.ditchoom.http/Redirects = ...) // com.ditchoom.http/RedirectFollower.<init>|<init>(com.ditchoom.http.RedirectHops;com.ditchoom.buffer.BufferFactory;com.ditchoom.http.Redirects){}[0]
+    constructor <init>(com.ditchoom.http/RedirectHops, com.ditchoom.buffer/BufferFactory, com.ditchoom.sansio/Clock, com.ditchoom.http/Redirects = ...) // com.ditchoom.http/RedirectFollower.<init>|<init>(com.ditchoom.http.RedirectHops;com.ditchoom.buffer.BufferFactory;com.ditchoom.sansio.Clock;com.ditchoom.http.Redirects){}[0]
 
     final suspend fun send(com.ditchoom.http/RedirectRequest, com.ditchoom.http/Redirects = ..., com.ditchoom.http/Fragment = ...): com.ditchoom.outcome/Outcome<com.ditchoom.http/RedirectReply> // com.ditchoom.http/RedirectFollower.send|send(com.ditchoom.http.RedirectRequest;com.ditchoom.http.Redirects;com.ditchoom.http.Fragment){}[0]
 }

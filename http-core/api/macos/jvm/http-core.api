@@ -662,6 +662,11 @@ public final class com/ditchoom/http/NotFollowed$NotAutomatic : com/ditchoom/htt
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/http/NotFollowed$RetryAfterTooLong : com/ditchoom/http/NotFollowed {
+	public static final field INSTANCE Lcom/ditchoom/http/NotFollowed$RetryAfterTooLong;
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/http/NotFollowed$ToCleartext : com/ditchoom/http/NotFollowed {
 	public static final field INSTANCE Lcom/ditchoom/http/NotFollowed$ToCleartext;
 	public fun toString ()Ljava/lang/String;
@@ -953,8 +958,8 @@ public final class com/ditchoom/http/RedirectContent$Once : com/ditchoom/http/Re
 }
 
 public final class com/ditchoom/http/RedirectFollower {
-	public fun <init> (Lcom/ditchoom/http/RedirectHops;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/http/Redirects;)V
-	public synthetic fun <init> (Lcom/ditchoom/http/RedirectHops;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/http/Redirects;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lcom/ditchoom/http/RedirectHops;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/sansio/Clock;Lcom/ditchoom/http/Redirects;)V
+	public synthetic fun <init> (Lcom/ditchoom/http/RedirectHops;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/sansio/Clock;Lcom/ditchoom/http/Redirects;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun send-KRF7Z4I (Lcom/ditchoom/http/RedirectRequest;Lcom/ditchoom/http/Redirects;Lcom/ditchoom/http/Fragment;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun send-KRF7Z4I$default (Lcom/ditchoom/http/RedirectFollower;Lcom/ditchoom/http/RedirectRequest;Lcom/ditchoom/http/Redirects;Lcom/ditchoom/http/Fragment;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
@@ -1020,11 +1025,14 @@ public final class com/ditchoom/http/Redirects$Follow : com/ditchoom/http/Redire
 	public static final field MAX_HOPS_BOUND I
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getMaxHops ()I
+	public final fun getRetryAfterUpTo-UwyO8pc ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+	public final fun withRetryAfterUpTo-LRDsOJo (J)Lcom/ditchoom/http/Redirects$Follow;
 }
 
 public final class com/ditchoom/http/Redirects$Follow$Companion {
+	public final fun getDEFAULT_RETRY_AFTER_UP_TO-UwyO8pc ()J
 	public final fun of (I)Lcom/ditchoom/http/Redirects$Follow$Made;
 }
 

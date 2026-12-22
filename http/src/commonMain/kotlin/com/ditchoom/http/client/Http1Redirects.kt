@@ -9,7 +9,6 @@ import com.ditchoom.http.FieldList
 import com.ditchoom.http.FieldNames
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Later
-import com.ditchoom.http.valueText
 import com.ditchoom.http.RedirectContent
 import com.ditchoom.http.RedirectHop
 import com.ditchoom.http.RedirectReply
@@ -18,6 +17,7 @@ import com.ditchoom.http.RedirectRequest
 import com.ditchoom.http.Refused
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
+import com.ditchoom.http.valueText
 import com.ditchoom.outcome.Evidence
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.call.ReplaySafety

@@ -13,8 +13,8 @@ import com.ditchoom.http.RedirectReply
 import com.ditchoom.http.RedirectRequest
 import com.ditchoom.http.Redirects
 import com.ditchoom.http.Url
-import com.ditchoom.http.h3.client.Http3Reply
 import com.ditchoom.http.h3.client.Http3RedirectHop
+import com.ditchoom.http.h3.client.Http3Reply
 import com.ditchoom.io.retainAll
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
@@ -48,7 +48,8 @@ abstract class Http3RedirectLoopbackTestSuite : Http3LoopbackHarness() {
                     timeout = 15.seconds.scaled,
                 ) {
                     val hop = Http3RedirectHop(this)
-                    val follower = RedirectFollower({ Outcome.ok(hop) }, connectionOptions.bufferFactory, connectionOptions.clock, Redirects.Default)
+                    val follower =
+                        RedirectFollower({ Outcome.ok(hop) }, connectionOptions.bufferFactory, connectionOptions.clock, Redirects.Default)
                     block(follower, "http://localhost:$port")
                 }
             } finally {
@@ -60,7 +61,10 @@ abstract class Http3RedirectLoopbackTestSuite : Http3LoopbackHarness() {
     private suspend fun RedirectReply.text(): String {
         val response = (this as Http3Reply).response
         val body: PlatformBuffer =
-            response.body.retainAll(64.MiB).orReturn { throw AssertionError("body: $it") }.use { it.contiguous() } as PlatformBuffer
+            response.body
+                .retainAll(64.MiB)
+                .orReturn { throw AssertionError("body: $it") }
+                .use { it.contiguous() } as PlatformBuffer
         val text = body.readText(body.remaining())
         body.freeIfNeeded()
         return text
@@ -82,7 +86,15 @@ abstract class Http3RedirectLoopbackTestSuite : Http3LoopbackHarness() {
                         }
                     }
                 runAgainst(server) { follower, base ->
-                    val reply = follower.reply(RedirectRequest(Method.Get, Url("$base/old"), com.ditchoom.http.FieldList(connectionOptions.bufferFactory), RedirectContent.None))
+                    val reply =
+                        follower.reply(
+                            RedirectRequest(
+                                Method.Get,
+                                Url("$base/old"),
+                                com.ditchoom.http.FieldList(connectionOptions.bufferFactory),
+                                RedirectContent.None,
+                            ),
+                        )
                     try {
                         assertEquals(200, reply.head.status.code)
                         assertEquals(1, assertIs<RedirectChain.Followed>(reply.chain).hops.size)
@@ -110,12 +122,22 @@ abstract class Http3RedirectLoopbackTestSuite : Http3LoopbackHarness() {
                     val content = textBuffer("payload")
                     val reply =
                         follower.reply(
-                            RedirectRequest(Method.Post, Url("$base/old"), com.ditchoom.http.FieldList(connectionOptions.bufferFactory), RedirectContent.Again(content)),
+                            RedirectRequest(
+                                Method.Post,
+                                Url("$base/old"),
+                                com.ditchoom.http.FieldList(connectionOptions.bufferFactory),
+                                RedirectContent.Again(content),
+                            ),
                         )
                     try {
                         assertEquals(201, reply.head.status.code)
                         assertEquals("POST /new payload", reply.text())
-                        assertTrue(assertIs<RedirectChain.Followed>(reply.chain).hops.single().status.code == 307)
+                        assertTrue(
+                            assertIs<RedirectChain.Followed>(reply.chain)
+                                .hops
+                                .single()
+                                .status.code == 307,
+                        )
                     } finally {
                         reply.close()
                     }
@@ -136,7 +158,15 @@ abstract class Http3RedirectLoopbackTestSuite : Http3LoopbackHarness() {
                         }
                     }
                 runAgainst(server) { follower, base ->
-                    val reply = follower.reply(RedirectRequest(Method.Get, Url("$base/old"), com.ditchoom.http.FieldList(connectionOptions.bufferFactory), RedirectContent.None))
+                    val reply =
+                        follower.reply(
+                            RedirectRequest(
+                                Method.Get,
+                                Url("$base/old"),
+                                com.ditchoom.http.FieldList(connectionOptions.bufferFactory),
+                                RedirectContent.None,
+                            ),
+                        )
                     try {
                         assertEquals("arrived", reply.text())
                     } finally {
