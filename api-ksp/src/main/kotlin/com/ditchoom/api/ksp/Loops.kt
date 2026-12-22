@@ -1,5 +1,6 @@
 package com.ditchoom.api.ksp
 
+import com.google.devtools.ksp.KspExperimental
 import com.google.devtools.ksp.processing.CodeGenerator
 import com.google.devtools.ksp.processing.Dependencies
 import com.google.devtools.ksp.processing.Resolver
@@ -86,6 +87,7 @@ public sealed interface LoopRef {
  *   writes its own PRIVATE loop in the interface's file, under a name made from the interface, so two modules that read the same
  *   pair each have their own and never one function twice.
  */
+@OptIn(KspExperimental::class)
 public class ReceiveLoops(
     private val resolver: Resolver,
     private val diagnostics: Diagnostics,
