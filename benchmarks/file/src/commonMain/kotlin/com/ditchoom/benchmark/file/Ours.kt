@@ -47,7 +47,7 @@ internal class Ours(
     override val name = "ours${caller.text}"
 
     // One file only: Times takes one thread at a time.
-    override fun does(shape: Shape): Boolean = caller == Caller.OwnThread || shape.files == 1
+    override fun does(shape: Shape): Boolean = !shape.isSocket && (caller == Caller.OwnThread || shape.files == 1)
 
     private val fs = FileSystem.System
 

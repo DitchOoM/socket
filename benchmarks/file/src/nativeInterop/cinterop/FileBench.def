@@ -123,6 +123,15 @@ static int64_t fb_evict(const char *path) {
 }
 
 #ifdef __linux__
+// Opens or makes the file for writes that go past the page cache to the drive.
+static inline int fb_open_direct(const char *path) { return open(path, O_WRONLY | O_CREAT | O_DIRECT | O_CLOEXEC, 0600); }
+
+// Memory as O_DIRECT wants it.
+static inline void *fb_block(int64_t size) {
+    void *block = 0;
+    return posix_memalign(&block, 4096, (size_t)size) ? 0 : memset(block, 7, (size_t)size);
+}
+
 // Puts count bytes at at (0: all) out of the page cache and has the kernel read nothing ahead.
 static inline void fb_forget(int fd, int64_t at, int64_t count) {
     if (count == 0) posix_fadvise(fd, 0, 0, POSIX_FADV_RANDOM);

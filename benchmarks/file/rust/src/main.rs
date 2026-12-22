@@ -104,7 +104,7 @@ async fn main() {
         let mut part = line.splitn(3, ' ');
         match part.next().unwrap() {
             "end" => return,
-            "list" => println!("LIST tokio"),
+            "list" => println!("{}", if line.contains("Socket") { "LIST" } else { "LIST tokio" }),
             "count" => println!("COUNT 0 unknown"),
             "run" => {
                 part.next();

@@ -3355,4 +3355,58 @@ queue in every cached row, and it brings memory of its own to copy out of); anot
 
 A caller on a thread of its own that sleeps meanwhile (`runBlocking`) still pays for its own wake: 20 us [14..50] against 33 us [33..43], within noise.
 
-**Not measured:** bare-metal Linux, XFS and Btrfs (which may take buffered writes without a kernel thread), iOS, a quiet machine.
+**Linux reads where they are asked for, and the ring for what is not in memory (built).** `preadv2(RWF_NOWAIT)` first, on the caller's thread; what the
+page cache does not hold goes to the ring the process's sockets are on, at most 64 at once, or, with no socket open, to the lane, now up to 32 threads
+instead of 4. Linux desktop as above, 5 rounds, 2 disturbed:
+
+| Linux native | before | after | C loop |
+|---|---|---|---|
+| read 4 KiB / 64 KiB / 1 MiB, cached, p50 | 26 / 35 / 156 us | 0.6 / 7.0 / 112 us | 0.5 / 7.0 / 109 us |
+| in order, 64 KiB, uncached, p50 / MiB/s | 46 us / 953 | 4.3 us / 4161 | 4.3 us / 4510 |
+| 4 KiB at random, 32 files, uncached, MiB/s | 114 | 370 on the lane, 539 beside an open socket | 34 |
+| CPU for each MiB of those | 5.4 ms | 7.6 ms on the lane, 2.3 ms beside a socket | 2.5 ms |
+
+Reads of many files by one caller thread give up parallel copies: 32 files, 64 KiB, cached, 6,729 MiB/s on the lane before, 5,368 on that one thread now, at 62 %
+of the CPU.
+
+**Do these reads hold up the sockets on that ring?** An operation that does nothing, sent round the ring again and again while 256 or 64 readers ask for uncached
+bytes (`ring-delay`), p50 / p99: alone 21 / 52 to 66 us; 64 readers 46 to 62 / 195 to 215; 256 readers 111 to 120 / 312 to 354. With 24 writers that keep the drive's
+own queue full, 47 to 53 / 226 to 231 with 64 readers: a slow drive adds nothing, the number of answers a turn does, hence the bound of 64. The longest single
+wait of a run was 3 to 11 ms with readers and 1 to 15 ms without.
+
+Rejected: `IOSQE_ASYNC`, which keeps the ring's thread out of the read altogether: three times the CPU for each MiB (5.1 ms against 1.5) and the same tail.
+
+**A file over a TCP connection and back** (`fileCompare`, rows `ToSocket` and `FromSocket`; the peer is a C thread, the same for all; an operation ends when the other
+side has every byte). Linux desktop, 14 quiet rounds, VALID; median ms and CPU us for each MiB:
+
+| Linux native | `sendfile` in C | read and write in C | `copy(file.reader(), socket)` | the same, each read handed to another thread and back |
+|---|---|---|---|---|
+| 64 KiB to a socket | 0.19 / 501 | 0.20 / 589 | 0.24 / 1362 | 0.29 / 1854 |
+| 1 MiB | 0.66 / 197 | 0.61 / 273 | 0.67 / 380 | 0.81 / 582 |
+| 32 MiB | 17.2 / 182 | 13.9 / 299 | 14.6 / 387 | 14.7 / 430 |
+| 32 MiB from a socket into a file | | 13.9 / 310 | 23.9 / 645 | |
+
+`sendfile` is not faster at any size here; from 1 MiB on it saves about half the CPU of `copy` (macOS, busy: no faster either, 21 to 41 % less CPU). What is left between
+`copy` and the C loop is the socket's side for small files, and for a socket into a file the lane its writes go through, one 64 KiB chunk after the other.
+
+**The One Billion Row Challenge over `:file`** (`benchmarks/onebrc`: buffer's solver, 1 MiB pieces that a free worker takes, 100 million rows, 2.5 GB, cached). With the same kind
+of memory the reads cost what the mapping does; reading alone is 3 to 4 % of the CPU:
+
+| | mapping | the mapping copied into our own memory | `:file` reads |
+|---|---|---|---|
+| Linux native, 8 workers | 1.27 s | 2.09 s (heap memory) | 1.31 s into native memory, 1.71 into heap memory |
+| macOS native, 16 workers, busy | 0.76 s | | 0.72 s |
+| JVM 25, Linux, 8 workers | 0.57 s | 1.24 s | 1.27 s |
+
+So a mapping inside `:file` is not worth having. What the JVM loses, it loses on scanning the library's own memory (2.2 times the mapping's plain direct buffer) and not on reading:
+the copied mapping is as slow. Put out of the cache first, Linux native: mapping 1.34 s, reads 1.81 s against 1.71 cached. The easy program, public API alone: Linux
+native 4.0 s, JVM 1.24 s, macOS native 3.0 s.
+
+**Android, the lane's cost** (three phones, API 36 and 37, charging, a program on ART without an app; caller on `Dispatchers.Default`). Read 4 KiB, cached: channel 2 to 7 us,
+`withContext(Dispatchers.IO)` 144 to 210 us, `:file` 200, 232 and 639 us. 300 B appended: 188 to 640 us without a sync, 0.63 to 1.7 ms `Ordered`, 0.63 to 2.2 ms
+`Flushed`; the same write and sync in C 0.12 to 0.52 ms. The way to the lane costs as much as the drive or more. Not on battery: the phones hang on their cable.
+
+**Byte search** (`ReadBuffer.indexOf(byte)` on the JVM, a byte loop today) against a byte loop that turns to 8 bytes at a time after 16 or 32: up to 26 % faster on macOS from 200 bytes on,
+19 % slower on Linux with heap memory at every length from 20 bytes to 4 KiB. Rejected: no switch wins or ties everywhere.
+
+**Not measured:** bare-metal Linux, XFS and Btrfs (which may take buffered writes without a kernel thread), iOS, a quiet Mac, a real slow drive, TLS.

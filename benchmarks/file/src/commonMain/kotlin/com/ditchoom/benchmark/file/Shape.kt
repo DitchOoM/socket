@@ -21,6 +21,12 @@ internal enum class What {
 
     /** One record and its sync: a message that is alone in its pass. */
     Lone,
+
+    /** The first bytes of a file to a socket, until the other end has them (native only). */
+    ToSocket,
+
+    /** As many bytes from a socket into a file (native only). */
+    FromSocket,
 }
 
 /** Whether the system has the file's pages before the row starts. */
@@ -41,6 +47,8 @@ internal class Shape(
     val ops: Int,
 ) {
     val isLog: Boolean get() = what == What.Each || what == What.Gathered || what == What.Lone
+
+    val isSocket: Boolean get() = what == What.ToSocket || what == What.FromSocket
 
     /** Records in one operation of a log row. */
     val group: Int get() = if (what == What.Lone) 1 else GROUP

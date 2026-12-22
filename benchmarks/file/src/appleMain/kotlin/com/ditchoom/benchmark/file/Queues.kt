@@ -35,7 +35,7 @@ private class Queued(
     override val name: String,
     private val usesChannel: Int,
 ) : Contender {
-    override fun does(shape: Shape): Boolean = !shape.isLog
+    override fun does(shape: Shape): Boolean = !shape.isLog && !shape.isSocket
 
     override suspend fun run(
         shape: Shape,
@@ -53,7 +53,7 @@ private class SuspendedOnQueue(
     override val name = "coroutine-queue${caller.text}"
     private val disk = dispatch_queue_create("fb.coroutine", null)
 
-    override fun does(shape: Shape): Boolean = !shape.isLog && shape.files == 1
+    override fun does(shape: Shape): Boolean = !shape.isLog && !shape.isSocket && shape.files == 1
 
     override suspend fun run(
         shape: Shape,

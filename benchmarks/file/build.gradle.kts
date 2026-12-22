@@ -44,6 +44,9 @@ kotlin {
         compilations.getByName("main").cinterops.create("FileBench") {
             defFile(project.file("src/nativeInterop/cinterop/FileBench.def"))
         }
+        compilations.getByName("main").cinterops.create("SocketPeer") {
+            defFile(project.file("src/nativeInterop/cinterop/SocketPeer.def"))
+        }
         binaries.executable(listOf(NativeBuildType.RELEASE)) {
             entryPoint = "com.ditchoom.benchmark.file.main"
             baseName = "file-compare"
@@ -68,6 +71,8 @@ kotlin {
             kotlin.srcDir("../shared")
             dependencies { implementation("com.squareup.okio:okio-jvm:${providers.gradleProperty("okioCompareVersion").get()}") }
         }
+        // A file over a socket and back.
+        nativeMain.dependencies { implementation(project(":tcp")) }
         if (linuxTargets) {
             // The ring candidates run on the process's own loop.
             named("linuxMain") { dependencies { implementation(project(":io-loop")) } }

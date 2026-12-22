@@ -1,0 +1,118 @@
+package = com.ditchoom.benchmark.file.peer
+compilerOpts.linux = -D_GNU_SOURCE
+---
+#include <arpa/inet.h>
+#include <errno.h>
+#include <netinet/in.h>
+#include <netinet/tcp.h>
+#include <pthread.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <sys/types.h>
+#include <sys/uio.h>
+#include <unistd.h>
+#ifdef __linux__
+#include <sys/sendfile.h>
+#endif
+
+// The other end of a socket row, the same for every contender: a thread that takes `size` bytes and answers one, or is asked with one
+// byte and sends `size`, for as long as the connection lasts.
+typedef struct { int listener, port, sends; int64_t size; pthread_t thread; } fb_peer;
+
+static void *fb_peer_run(void *of) {
+    fb_peer *p = of;
+    int fd = accept(p->listener, 0, 0);
+    int on = 1;
+    setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &on, sizeof on);
+    size_t room = 1 << 18;
+    char *memory = calloc(1, room);
+    for (;;) {
+        if (p->sends && read(fd, memory, 1) != 1) break;
+        int64_t left = p->size;
+        while (left > 0) {
+            size_t most = left < (int64_t)room ? (size_t)left : room;
+            ssize_t n = p->sends ? write(fd, memory, most) : read(fd, memory, most);
+            if (n <= 0) goto over;
+            left -= n;
+        }
+        if (!p->sends && write(fd, memory, 1) != 1) break;
+    }
+over:
+    close(fd);
+    free(memory);
+    return 0;
+}
+
+static fb_peer *fb_peer_start(int sends, int64_t size) {
+    fb_peer *p = calloc(1, sizeof *p);
+    struct sockaddr_in at = {0};
+    socklen_t length = sizeof at;
+    at.sin_family = AF_INET;
+    at.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    p->sends = sends;
+    p->size = size;
+    p->listener = socket(AF_INET, SOCK_STREAM, 0);
+    if (p->listener < 0 || bind(p->listener, (struct sockaddr *)&at, sizeof at) || listen(p->listener, 1)) return 0;
+    getsockname(p->listener, (struct sockaddr *)&at, &length);
+    p->port = ntohs(at.sin_port);
+    pthread_create(&p->thread, 0, fb_peer_run, p);
+    return p;
+}
+
+// After the contender closed its end.
+static void fb_peer_join(fb_peer *p) {
+    pthread_join(p->thread, 0);
+    close(p->listener);
+    free(p);
+}
+
+static int fb_connect(int port) {
+    struct sockaddr_in at = {0};
+    at.sin_family = AF_INET;
+    at.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    at.sin_port = htons(port);
+    int fd = socket(AF_INET, SOCK_STREAM, 0), on = 1;
+    setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &on, sizeof on);
+    return connect(fd, (struct sockaddr *)&at, sizeof at) ? -1 : fd;
+}
+
+// The first `size` bytes of the file to the socket, in the kernel: 0 or an errno.
+static int fb_sendfile(int fd, int file, int64_t size) {
+    int64_t at = 0;
+    while (at < size) {
+#ifdef __APPLE__
+        off_t n = size - at;
+        if (sendfile(file, fd, at, &n, 0, 0) && errno != EINTR && errno != EAGAIN) return errno;
+        at += n;
+#else
+        off_t from = at;
+        ssize_t n = sendfile(fd, file, &from, (size_t)(size - at));
+        if (n < 0) return errno;
+        at += n;
+#endif
+    }
+    return 0;
+}
+
+// The same through memory of 256 KiB; `from_socket` the other way round.
+static int fb_through_memory(int fd, int file, int64_t size, int from_socket) {
+    size_t room = 1 << 18;
+    char *memory = malloc(room);
+    int failed = 0;
+    int64_t at = 0;
+    while (at < size && !failed) {
+        size_t most = size - at < (int64_t)room ? (size_t)(size - at) : room;
+        ssize_t n = from_socket ? read(fd, memory, most) : pread(file, memory, most, at);
+        if (n <= 0) { failed = n ? errno : EIO; break; }
+        for (ssize_t done = 0; done < n;) {
+            ssize_t w = from_socket ? pwrite(file, memory + done, n - done, at + done) : write(fd, memory + done, n - done);
+            if (w < 0) { failed = errno; break; }
+            done += w;
+        }
+        at += n;
+    }
+    free(memory);
+    return failed;
+}

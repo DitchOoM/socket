@@ -30,7 +30,9 @@ fun main(args: Array<String>) =
         if (args.size > 1) return@runBlocking alone(args[1], args[0])
         serve(
             NativeMachine,
-            listOf(CLoop, Ours(NativeMachine), Ours(NativeMachine, Caller.Default)) + platformContenders(NativeMachine),
+            listOf(CLoop, Ours(NativeMachine), Ours(NativeMachine, Caller.Default)) +
+                platformContenders(NativeMachine) +
+                listOf(CSocket(InKernel.SendFile), CSocket(InKernel.ThroughMemory), CopySocket(Way.AsItIs), CopySocket(Way.HandedOver)),
             args[0],
         )
     }

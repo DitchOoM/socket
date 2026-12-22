@@ -4,7 +4,7 @@ package com.ditchoom.benchmark.file
 internal interface Contender {
     val name: String
 
-    fun does(shape: Shape): Boolean = true
+    fun does(shape: Shape): Boolean = !shape.isSocket
 
     /** Runs all of [shape]'s operations on the files in [dir] and adds how long each took to [times]. */
     suspend fun run(
@@ -69,6 +69,7 @@ internal suspend fun serve(
     contenders: List<Contender>,
     dir: String,
 ) {
+    require(contenders.distinctBy { it.name }.size == contenders.size) { "two contenders share a name, and only the first would ever run" }
     println("READY")
     while (true) {
         val line = machine.nextLine()

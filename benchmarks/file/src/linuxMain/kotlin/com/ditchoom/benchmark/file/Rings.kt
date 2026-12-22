@@ -61,6 +61,7 @@ internal actual fun platformContenders(machine: Machine): List<Contender> =
             currentCoroutineContext()[ContinuationInterceptor] as CoroutineDispatcher
         },
         WideLane(machine),
+        BesideASocket(Ours(machine)),
         CachedRead,
     )
 
@@ -68,8 +69,8 @@ internal actual suspend fun alone(
     name: String,
     dir: String,
 ) {
-    check(name == "ring-delay") { "no such measurement: $name" }
-    ringDelay(dir)
+    check(name.startsWith("ring-delay-")) { "no such measurement: $name" }
+    ringDelay(dir, name.substringAfterLast('-').toInt())
 }
 
 private const val DATASYNC = 1u
@@ -287,7 +288,7 @@ private class WideLane(
     override val name = "wide-lane"
     private val lane = Dispatchers.IO.limitedParallelism(64)
 
-    override fun does(shape: Shape): Boolean = !shape.isLog && shape.what != What.Write
+    override fun does(shape: Shape): Boolean = shape.what == What.Read || shape.what == What.Random
 
     override suspend fun run(
         shape: Shape,
@@ -311,6 +312,26 @@ private class WideLane(
             }
         }
         for (fd in opened) platform.posix.close(fd)
+    }
+}
+
+/** This library in a process that has a socket open, and so the ring: reads that miss the page cache go there. */
+private class BesideASocket(
+    private val ours: Contender,
+) : Contender by ours {
+    override val name = "ours-beside-socket"
+
+    override suspend fun run(
+        shape: Shape,
+        dir: String,
+        times: Times,
+    ) {
+        val socket = IoUringManager.onSocketOpened()
+        try {
+            ours.run(shape, dir, times)
+        } finally {
+            socket.close()
+        }
     }
 }
 
