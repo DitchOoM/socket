@@ -10,6 +10,7 @@ import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.sched.SendRule
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import java.lang.management.ManagementFactory
 import java.util.concurrent.CompletableFuture
@@ -18,7 +19,6 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
-import com.ditchoom.testshared.AllocationWindows
 
 /**
  * What the caller's thread allocates to enter an idle connection, serve it and leave: one preallocated work item is

@@ -7,12 +7,12 @@ import com.ditchoom.quic.quiche.core.stream.WriteEnd
 import com.ditchoom.quic.quiche.core.testing.nativeBytes
 import com.ditchoom.quic.quiche.core.time.MonotonicClock
 import com.ditchoom.quic.quiche.trace.TraceCapture
+import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.trace.TraceEvent
 import com.ditchoom.trace.TraceSink
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
-import com.ditchoom.testshared.AllocationWindows
 
 /**
  * What a connection's driver hands quiche is recorded on every write, close, id and pass, so recording it allocates

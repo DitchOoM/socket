@@ -11,6 +11,7 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.chunk.PendingWrite
 import com.ditchoom.io.loop.ChannelLoop
 import com.ditchoom.testkit.evidence.PerfEvidence
+import com.ditchoom.testshared.AllocationWindows
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -28,7 +29,6 @@ import kotlin.concurrent.thread
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration
-import com.ditchoom.testshared.AllocationWindows
 
 /**
  * The seat's steady state allocates nothing on the loop's thread (a read that waits, a write that parks) and nothing

@@ -15,12 +15,12 @@ import com.ditchoom.quic.quiche.core.path.SilenceRule
 import com.ditchoom.quic.quiche.core.time.WakeSink
 import com.ditchoom.quic.quiche.jvmMigrationSimEnv
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testshared.AllocationWindows
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
-import com.ditchoom.testshared.AllocationWindows
 
 /**
  * A client's silence watch allocates nothing: not per sample of the active path, not per arrival, not per wake it

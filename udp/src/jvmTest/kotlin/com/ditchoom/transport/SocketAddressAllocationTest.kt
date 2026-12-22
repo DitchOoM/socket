@@ -1,6 +1,7 @@
 package com.ditchoom.transport
 
 import com.ditchoom.address.SocketAddress
+import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.udp.InternedJvmSocketAddress
 import com.sun.management.ThreadMXBean
 import java.lang.management.ManagementFactory
@@ -8,7 +9,6 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import kotlin.test.Test
 import kotlin.test.assertTrue
-import com.ditchoom.testshared.AllocationWindows
 
 /**
  * The **make-or-break** (§4): sending to MANY distinct destinations must be zero-alloc.

@@ -164,7 +164,9 @@ class SeatCancelledWriteTest {
         val victim =
             java.util.concurrent.atomic
                 .AtomicReference<Job?>(null)
-        val callerContext = java.util.concurrent.atomic.AtomicReference<kotlin.coroutines.CoroutineContext?>(null)
+        val callerContext =
+            java.util.concurrent.atomic
+                .AtomicReference<kotlin.coroutines.CoroutineContext?>(null)
         val caller =
             thread(name = "caller") {
                 runBlocking {
@@ -202,7 +204,9 @@ class SeatCancelledWriteTest {
         val victim =
             java.util.concurrent.atomic
                 .AtomicReference<Job?>(null)
-        val callerContext = java.util.concurrent.atomic.AtomicReference<kotlin.coroutines.CoroutineContext?>(null)
+        val callerContext =
+            java.util.concurrent.atomic
+                .AtomicReference<kotlin.coroutines.CoroutineContext?>(null)
         val caller =
             thread(name = "caller") {
                 runBlocking {

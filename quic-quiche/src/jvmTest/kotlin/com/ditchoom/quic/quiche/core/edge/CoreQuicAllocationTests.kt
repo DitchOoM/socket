@@ -17,6 +17,7 @@ import com.ditchoom.quic.quiche.core.testing.withDescriptorsAbove127
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -35,7 +36,6 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.testshared.AllocationWindows
 
 /**
  * What the core client allocates per 64-byte echo against the 4.x server, split into the loop thread and the caller's

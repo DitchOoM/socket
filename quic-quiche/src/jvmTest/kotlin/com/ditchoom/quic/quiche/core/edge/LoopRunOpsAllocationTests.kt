@@ -10,6 +10,7 @@ import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.core.testing.allocationSamples
 import com.ditchoom.quic.quiche.core.testing.loopGateOfThisStack
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainCoroutineDispatcher
@@ -23,7 +24,6 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.testshared.AllocationWindows
 
 /**
  * What the loop allocates per 64-byte echo when it runs every write and read itself. A caller on a main dispatcher hands

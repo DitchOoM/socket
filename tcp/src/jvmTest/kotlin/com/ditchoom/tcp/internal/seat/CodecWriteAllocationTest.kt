@@ -16,6 +16,7 @@ import com.ditchoom.io.write
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.tcp.TcpConnection
+import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.runBlocking
@@ -26,7 +27,6 @@ import java.nio.channels.ServerSocketChannel
 import java.nio.channels.SocketChannel
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import com.ditchoom.testshared.AllocationWindows
 
 /**
  * (The value is a Byte: a boxed Int above 127 would be the test's own 16 B a message.)

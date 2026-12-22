@@ -10,12 +10,12 @@ import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.readEach
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testshared.AllocationWindows
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
 import kotlin.test.fail
-import com.ditchoom.testshared.AllocationWindows
 
 /**
  * What a value sent on a stream allocates on the sender's thread: a small value is encoded in place into the open chunk

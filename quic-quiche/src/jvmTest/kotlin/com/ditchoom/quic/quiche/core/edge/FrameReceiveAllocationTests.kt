@@ -30,6 +30,7 @@ import com.ditchoom.quic.quiche.core.testing.loopGateOfThisStack
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.testing.withDescriptorsAbove127
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Job
@@ -42,7 +43,6 @@ import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.startCoroutine
 import kotlin.test.Test
 import kotlin.test.assertTrue
-import com.ditchoom.testshared.AllocationWindows
 
 /** A message of one 8-byte field: the least a value can force on a codec. */
 private class Tick(

@@ -36,6 +36,7 @@ import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observer
 import com.ditchoom.sansio.Watch
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkNames
@@ -54,7 +55,6 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.testshared.AllocationWindows
 
 /**
  * What the public 5.0 path costs, by the client's loop and caller threads' exact allocation counters, over a core

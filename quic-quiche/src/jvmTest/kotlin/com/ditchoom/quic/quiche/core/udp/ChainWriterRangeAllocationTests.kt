@@ -5,9 +5,9 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.testshared.AllocationWindows
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import com.ditchoom.testshared.AllocationWindows
 
 /**
  * A range of native memory copied into a stream value's writer costs no view of it: the least of [ROUNDS] rounds is

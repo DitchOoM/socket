@@ -29,6 +29,7 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStatsRead
 import com.ditchoom.testkit.udp.receiveCopied
+import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.CoroutineStart
@@ -41,7 +42,6 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.testshared.AllocationWindows
 
 /**
  * The core's datagram send and receive on a real client and server over a virtual link: every outcome is a result, a

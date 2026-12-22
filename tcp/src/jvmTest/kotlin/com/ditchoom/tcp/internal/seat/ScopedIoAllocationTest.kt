@@ -25,6 +25,7 @@ import com.ditchoom.tcp.Tcp
 import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TcpReads
+import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.LinkNames
 import com.ditchoom.transport.ObserverDrains
@@ -41,7 +42,6 @@ import kotlin.concurrent.thread
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
-import com.ditchoom.testshared.AllocationWindows
 
 /**
  * Bytes a scoped read of bytes that are there, and a send the kernel takes at once, allocate on the calling thread, on a

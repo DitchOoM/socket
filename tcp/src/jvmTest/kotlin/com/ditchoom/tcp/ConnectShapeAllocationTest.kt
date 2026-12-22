@@ -7,6 +7,7 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.io.write
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.testkit.evidence.PerfEvidence
+import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readString
@@ -17,7 +18,6 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.testshared.AllocationWindows
 
 /**
  * The connect shape costs next to nothing over the long-lived form: a connect, one round trip and the close through the

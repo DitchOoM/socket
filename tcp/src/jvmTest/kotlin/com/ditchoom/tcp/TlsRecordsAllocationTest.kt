@@ -8,6 +8,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.unwrapFully
+import com.ditchoom.testshared.AllocationWindows
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.yield
@@ -20,7 +21,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration
-import com.ditchoom.testshared.AllocationWindows
 
 /**
  * The TLS write path's own bytes, apart from the engine's crypto and the record buffer's memory: [TlsRecords.wrap] over

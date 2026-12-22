@@ -19,6 +19,7 @@ import com.ditchoom.quic.quiche.core.testing.withDescriptorsAbove127
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.test.AfterTest
@@ -26,7 +27,6 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.testshared.AllocationWindows
 
 /**
  * What placing each stream's handler apart costs, against the same handler on its connection's loop: a stream the library

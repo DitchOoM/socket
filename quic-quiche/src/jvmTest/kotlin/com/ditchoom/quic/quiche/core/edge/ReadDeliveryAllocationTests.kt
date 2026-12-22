@@ -10,6 +10,7 @@ import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -23,7 +24,6 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.testshared.AllocationWindows
 
 /**
  * Where a read's answer is paid for: on the caller's thread, whether the read found its bytes in place or waited parked

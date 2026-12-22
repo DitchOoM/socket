@@ -15,6 +15,7 @@ import com.ditchoom.quic.quiche.core.udp.Granted
 import com.ditchoom.quic.quiche.core.udp.SocketReport
 import com.ditchoom.quic.quiche.core.udp.listForFailures
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.trace.LoopTally
 import java.net.InetSocketAddress
 import java.nio.channels.DatagramChannel
@@ -25,7 +26,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
-import com.ditchoom.testshared.AllocationWindows
 
 /**
  * What the loop thread allocates per datagram it receives and sends, measured with the JVM's per-thread allocation

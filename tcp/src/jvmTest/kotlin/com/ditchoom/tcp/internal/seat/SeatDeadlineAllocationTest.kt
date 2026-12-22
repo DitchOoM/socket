@@ -8,6 +8,7 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
 import com.ditchoom.tcp.TcpConfig
+import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -20,7 +21,6 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.testshared.AllocationWindows
 
 /**
  * A deadline costs a seat's read or write nothing until the operation has to wait: with a finite deadline, a read that

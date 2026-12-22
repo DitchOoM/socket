@@ -3,12 +3,12 @@ package com.ditchoom.tcp.internal.seat
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
+import com.ditchoom.testshared.AllocationWindows
 import kotlin.concurrent.thread
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertSame
-import com.ditchoom.testshared.AllocationWindows
 
 /**
  * A loop's buffers: taken and given back on the owner thread for 0 B once warm (gated under C2 here and again with C2

@@ -3,10 +3,10 @@ package com.ditchoom.tcp.internal.seat
 import com.ditchoom.buffer.bytes
 import com.ditchoom.tcp.ReadBufferSource
 import com.ditchoom.tcp.TcpConfig
+import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.transport.TransportConfig
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import com.ditchoom.testshared.AllocationWindows
 
 /**
  * A seat's read takes its buffer from [sharedSeatReads] when the channel has bytes and the reader gives it back. Sharing

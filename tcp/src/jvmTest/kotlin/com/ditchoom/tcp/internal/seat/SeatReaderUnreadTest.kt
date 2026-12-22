@@ -8,6 +8,7 @@ import com.ditchoom.buffer.pool.RawReleaseException
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.tcp.ReadBufferSource
 import com.ditchoom.tcp.TcpConfig
+import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -21,7 +22,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertSame
-import com.ditchoom.testshared.AllocationWindows
 
 /**
  * [SeatReader.unread], TLS's way to leave bytes for its next read: the next read gets them before the channel's, and a

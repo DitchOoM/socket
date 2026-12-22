@@ -12,7 +12,9 @@ class PathDelayRelayTests {
     @Test
     fun theRelayCountsWhatItSentTowardAClientFromAMomentOn() {
         // The instants datagrams are stamped with are the test's own: each round has its own, so what was sent "since" one is exact.
-        val now = java.util.concurrent.atomic.AtomicLong()
+        val now =
+            java.util.concurrent.atomic
+                .AtomicLong()
         DatagramSocket(InetSocketAddress("127.0.0.1", 0)).use { upstream ->
             PathDelayRelay(InetSocketAddress("127.0.0.1", upstream.localPort), 5.milliseconds, sentAt = { now.get() }).use { relay ->
                 DatagramSocket(InetSocketAddress("127.0.0.1", 0)).use { client ->
