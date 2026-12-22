@@ -77,9 +77,11 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.concurrent.atomics.AtomicInt
@@ -330,12 +332,23 @@ internal class Http3Lane(
                 }
             calls.started()
             try {
-                coroutineScope {
-                    // RFC 9114 §5.2: a request on a stream at or above the GOAWAY's identifier was not processed.
-                    val answering = this
-                    val goAwayWatch = connection.watchGoAway(stream.streamId.id) { answering.cancel(GoAwayRefused()) }
+                // RFC 9114 §5.2: a request on a stream at or above the GOAWAY's identifier was not processed. A request with no content is
+                // one coroutine, cancelled by the handler itself; one with content has its upload as a child, so a scope of its own.
+                if (sent == SendEnd.More) {
+                    coroutineScope {
+                        val answering = this
+                        val goAwayWatch = connection.watchGoAway(stream.streamId.id) { answering.cancel(GoAwayRefused()) }
+                        try {
+                            exchange(stream, launch(start = CoroutineStart.UNDISPATCHED) { upload(stream, answering) }, goAwayWatch)
+                        } finally {
+                            goAwayWatch.dispose()
+                        }
+                    }
+                } else {
+                    val self = currentCoroutineContext().job
+                    val goAwayWatch = connection.watchGoAway(stream.streamId.id) { self.cancel(GoAwayRefused()) }
                     try {
-                        exchange(stream, sent, goAwayWatch)
+                        exchange(stream, null, goAwayWatch)
                     } finally {
                         goAwayWatch.dispose()
                     }
@@ -358,17 +371,11 @@ internal class Http3Lane(
             }
         }
 
-        private suspend fun CoroutineScope.exchange(
+        private suspend fun exchange(
             stream: H3Stream,
-            sent: SendEnd,
+            uploading: Job?,
             goAwayWatch: DisposableHandle,
         ) {
-            val uploading =
-                if (sent == SendEnd.More) {
-                    launch(start = CoroutineStart.UNDISPATCHED) { upload(stream, this@exchange) }
-                } else {
-                    null
-                }
             val view = HeadView(connection.bufferFactory)
             val response =
                 try {

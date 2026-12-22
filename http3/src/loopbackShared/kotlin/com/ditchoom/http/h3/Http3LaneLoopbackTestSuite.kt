@@ -16,12 +16,12 @@ import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.MessageContent
 import com.ditchoom.http.Method
+import com.ditchoom.http.NeitherConnected
 import com.ditchoom.http.Origin
 import com.ditchoom.http.ReceivedHead
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.Unsupported
-import com.ditchoom.http.NeitherConnected
 import com.ditchoom.http.Versions
 import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.client.Bodies
@@ -154,7 +154,8 @@ abstract class Http3LaneLoopbackTestSuite : Http3LoopbackHarness() {
                     }
                 withLoopbackQuicServer(port = 0, tlsConfig = testTlsConfig(), quicOptions = serverQuicOptions) {
                     val serverJob = launch { connections { server.serve(this) } }
-                    val owner = ConnectionScope(CoroutineScope(Job()), config = connectionOptions.withDialCheck(DialCheck.PublicAddressesOnly))
+                    val owner =
+                        ConnectionScope(CoroutineScope(Job()), config = connectionOptions.withDialCheck(DialCheck.PublicAddressesOnly))
                     try {
                         val connector = with(owner) { Http3Connector(Quiche, clientQuicOptions) }
                         val url = "https://127.0.0.1:$port/x"
