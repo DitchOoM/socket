@@ -63,9 +63,9 @@ class ConnectionNativeMemoryTest {
                 jdk.jfr.consumer.RecordingFile(dump).use { file ->
                     while (file.hasMoreEvents()) {
                         val event = file.readEvent()
-                        if (event.getClass("objectClass").name != "java.nio.DirectByteBuffer") continue
+                        if (!event.getClass("objectClass").name.contains("ByteBuffer")) continue
                         val frames = event.stackTrace?.frames.orEmpty()
-                        val site = frames.drop(1).take(SITE_FRAMES).joinToString(" <- ") { "${it.method.type.name}.${it.method.name}:${it.lineNumber}" }
+                        val site = frames.drop(1).take(SITE_FRAMES).joinToString(" <- ") { "${it.method.type.name}.${it.method.name}:${it.lineNumber}" }.let { stack -> "${event.getClass("objectClass").name} $stack" }
                         sites[site] = (sites[site] ?: 0) + 1
                     }
                 }
