@@ -2,7 +2,6 @@
 
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.nodeModule
 import com.ditchoom.address.Backlog
 import com.ditchoom.address.BindAddress
 import com.ditchoom.address.BindTo
@@ -22,6 +21,7 @@ import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
+import com.ditchoom.transport.nodeModule
 import com.ditchoom.transport.tls.Tls
 import kotlinx.coroutines.channels.SendChannel
 import kotlinx.coroutines.channels.awaitClose

@@ -2,14 +2,13 @@
 
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.nodeModule
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.asUint8Array
 import com.ditchoom.buffer.wrapNodeBuffer
 import com.ditchoom.transport.ChainFault
 import com.ditchoom.transport.ChainVerdict
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.PlatformVerifyError
@@ -18,6 +17,7 @@ import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.TrustStoreUsed
+import com.ditchoom.transport.nodeModule
 import com.ditchoom.transport.tls.ClientAuth
 import com.ditchoom.transport.tls.ClientTrust
 import com.ditchoom.transport.tls.MinimumTlsVersion

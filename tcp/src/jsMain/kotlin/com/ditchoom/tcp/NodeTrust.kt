@@ -2,8 +2,8 @@
 
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.nodeModule
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.nodeModule
 
 /** The certificates client connections trust, and the TLS sessions made under that trust. */
 internal class NodeTrust(

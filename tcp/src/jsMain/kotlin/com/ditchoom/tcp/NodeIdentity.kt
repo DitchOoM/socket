@@ -2,13 +2,13 @@
 
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.nodeModule
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.asUint8Array
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TlsIdentityFault
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
+import com.ditchoom.transport.nodeModule
 import com.ditchoom.transport.tls.TlsIdentity
 
 /**

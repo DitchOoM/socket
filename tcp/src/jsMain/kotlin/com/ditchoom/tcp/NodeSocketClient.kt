@@ -2,7 +2,6 @@
 
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.nodeModule
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
 import com.ditchoom.address.IpAddress
@@ -39,6 +38,7 @@ import com.ditchoom.transport.askedClose
 import com.ditchoom.transport.closeGracefully
 import com.ditchoom.transport.connectRace
 import com.ditchoom.transport.endpointsOf
+import com.ditchoom.transport.nodeModule
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.HostnameCheck

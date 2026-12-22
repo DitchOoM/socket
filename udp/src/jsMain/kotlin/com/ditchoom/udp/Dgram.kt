@@ -2,8 +2,8 @@
 
 package com.ditchoom.udp
 
-import com.ditchoom.transport.nodeModule
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.nodeModule
 import org.khronos.webgl.Uint8Array
 
 /*

@@ -2,8 +2,8 @@
 
 package com.ditchoom.testkit.flight
 
-import com.ditchoom.transport.nodeModule
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.nodeModule
 
 // Files: on Node a bundle is written with `fs` under `CORE_FLIGHT_DIR` (the Gradle test task sets it to the module's build/core-flight, which
 // CI uploads). A browser has no files: each file is printed to the test log as a marker line (FlightMarker.kt) that scripts/ci-red extracts.

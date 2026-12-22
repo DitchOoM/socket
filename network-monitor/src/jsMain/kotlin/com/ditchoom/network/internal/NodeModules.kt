@@ -14,6 +14,7 @@ private val loadNodeModule: dynamic =
             " var p = typeof process !== 'undefined' ? process : undefined;" +
             " if (p && typeof p.getBuiltinModule === 'function') { var m = p.getBuiltinModule(name); if (m) return m; }" +
             " if (typeof require === 'function') return require(name);" +
-            " throw new Error('Node module ' + name + ' cannot be loaded here: an ES module needs Node 20.16, 22.3 or newer (process.getBuiltinModule)');" +
+            " throw new Error('Node module ' + name + ' cannot be loaded here: ' +" +
+            " 'an ES module needs Node 20.16, 22.3 or newer (process.getBuiltinModule)');" +
             " })",
     )
