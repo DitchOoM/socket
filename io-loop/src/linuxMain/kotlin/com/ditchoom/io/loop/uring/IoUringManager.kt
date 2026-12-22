@@ -21,11 +21,12 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 // The one io_uring engine of the process, compiled once, here, for every module that owns ring operations
-// (:tcp, :udp; the file engine joins them). One ring, one worker thread, one [IoUringManager]: TCP and UDP
+// (:tcp, :udp, :file). One ring, one worker thread, one [IoUringManager]: TCP and UDP
 // operations of a process share them. This module has no sockets of its own, so the callers hand over
 // what they have: each prepares its own submission queue entries (SQEs) with the `io_uring_prep_*` functions of this module's
 // cinterop (package `com.ditchoom.io.loop.uring.linux`), and counts its open descriptors with
-// [IoUringManager.onSocketOpened] and [IoUringManager.onSocketClosed]. A ring the kernel refuses is
+// [IoUringManager.onSocketOpened] and [IoUringManager.onSocketClosed]; a file is read here only while there are sockets, and its reads
+// are counted apart ([IoUringManager.onFileReadBegun]). A ring the kernel refuses is
 // reported as [IoUringFailure]; each caller module turns that into the exception type its own public API names.
 
 /** The name of the worker thread that owns the process's ring. */
@@ -139,6 +140,25 @@ object IoUringManager {
         if (activeSocketCount.decrementAndGet() == 0) releaseIfIdle(state.value)
     }
 
+    /** Reads of files that are on the ring or on their way to it. */
+    private val activeFileReadCount = AtomicInt(0)
+
+    /** Reads of files under way on the ring. They are no sockets: they keep the ring while they run and no longer. */
+    val activeFileReads: Int get() = activeFileReadCount.value
+
+    /** A read of a file goes to the ring. Paired with exactly one [onFileReadEnded]. */
+    fun onFileReadBegun() {
+        activeFileReadCount.incrementAndGet()
+    }
+
+    /**
+     * The read [onFileReadBegun] counted is over. A socket that closed meanwhile was refused the release of the ring because of the read,
+     * so the last read asks again, and waits for no answer: whoever reads a file has nothing to do with the ring.
+     */
+    fun onFileReadEnded() {
+        if (activeFileReadCount.decrementAndGet() == 0) askForRelease(state.value)
+    }
+
     /**
      * Asks [observed], the life the last close saw, to release its ring if it is idle, and blocks until it
      * answers. Unlike [stop], this never fails an operation: only the loop knows what is in flight — a
@@ -149,15 +169,21 @@ object IoUringManager {
      * On the loop's own thread the request is only left: the loop takes it on its next turn, once this returned.
      */
     internal fun releaseIfIdle(observed: PollerState) {
-        if (observed !is PollerState.Running || activeSocketCount.value > 0) return
+        val asked = askForRelease(observed)
+        if (asked !is ReleaseAsked.Waiting || isOnPollerThread()) return
+        if (runBlocking { asked.answer.await() } == IdleRelease.Released) {
+            runBlocking { asked.life.ended.await() }
+        }
+    }
+
+    /** Leaves the request of [releaseIfIdle] for [observed] and wakes the loop. */
+    private fun askForRelease(observed: PollerState): ReleaseAsked {
+        if (observed !is PollerState.Running || activeSocketCount.value > 0) return ReleaseAsked.Needless
         val answer = CompletableDeferred<IdleRelease>()
         // A request already waiting is answered for both; an ended life has nothing to release.
-        if (!observed.idleRelease.compareAndSet(IdleReleaseSlot.None, IdleReleaseSlot.Asked(answer))) return
+        if (!observed.idleRelease.compareAndSet(IdleReleaseSlot.None, IdleReleaseSlot.Asked(answer))) return ReleaseAsked.Needless
         writeWakeup()
-        if (isOnPollerThread()) return
-        if (runBlocking { answer.await() } == IdleRelease.Released) {
-            runBlocking { observed.ended.await() }
-        }
+        return ReleaseAsked.Waiting(observed, answer)
     }
 
     /** The loop's life right now. */
@@ -279,7 +305,8 @@ object IoUringManager {
             )
             appendLine(
                 "  poller: ${state.value} sleeping=${pollerSleeping.value} " +
-                    "workersCreated=${pollerDispatchersCreated.value} activeSockets=${activeSocketCount.value}",
+                    "workersCreated=${pollerDispatchersCreated.value} activeSockets=${activeSocketCount.value} " +
+                    "activeFileReads=${activeFileReadCount.value}",
             )
             appendLine("  ${loopLineOrWhyNot()}")
             appendLine(holdingReport())

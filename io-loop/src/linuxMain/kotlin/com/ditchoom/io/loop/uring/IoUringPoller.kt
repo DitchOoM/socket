@@ -399,9 +399,14 @@ internal fun IoUringManager.drainSubmissionChannel(
         submissionsPrepared++
         pendingOps[request.userData] = PendingOperation(request.userData, request.deferred, request.expiry, request.onCompleted)
 
-        val sqe = io_uring_get_sqe(ring)
+        // A full queue is handed to the kernel, which empties it, so an operation never fails because others came with it.
+        val sqe =
+            io_uring_get_sqe(ring) ?: run {
+                io_uring_submit(ring)
+                io_uring_get_sqe(ring)
+            }
         if (sqe == null) {
-            // Ring full: the caller sees a failure.
+            // The kernel takes nothing now: the caller sees a failure.
             request.deferred.complete(RingCompletion.Kernel(-EBUSY))
             pendingOps.remove(request.userData)
             continue

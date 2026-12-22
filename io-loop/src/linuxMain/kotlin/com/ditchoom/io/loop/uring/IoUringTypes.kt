@@ -196,6 +196,18 @@ internal enum class IdleRelease {
     Refused,
 }
 
+/** What became of a request for the ring's release. */
+internal sealed interface ReleaseAsked {
+    /** Nothing to release, or somebody else's request already waits. */
+    data object Needless : ReleaseAsked
+
+    /** The loop of [life] will give its [answer]. */
+    class Waiting(
+        val life: PollerState.Running,
+        val answer: CompletableDeferred<IdleRelease>,
+    ) : ReleaseAsked
+}
+
 /** A life's slot for an idle-release request. */
 internal sealed interface IdleReleaseSlot {
     /** No request is waiting. */
