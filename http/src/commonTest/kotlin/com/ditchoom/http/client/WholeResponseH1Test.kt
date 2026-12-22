@@ -146,8 +146,7 @@ internal class H1Rig : WholeResponseRig {
                     got.append(it)
                     Outcome.Ok
                 }, { Outcome.failed(it) })
-            Taking.OnCaller -> ex.readEach { got.append(it.ascii()) }
-            Taking.OnLane -> ex.readEach(PieceDelivery.ConnectionThread { got.append(it.ascii()) })
+            Taking.OnCaller -> ex.readPieces { got.append(it.readString()) }
         }
     }
 

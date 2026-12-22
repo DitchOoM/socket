@@ -5,6 +5,7 @@ import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.http.Url
 import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.h2.client.Http2Peer
+import com.ditchoom.io.readEach
 import com.ditchoom.sansio.testkit.MachineHarness
 import com.ditchoom.testshared.AllocationWindows
 import kotlinx.coroutines.runBlocking
@@ -83,6 +84,36 @@ class ClientGetAllocationTest {
         assertEquals(HTTP11, bytes)
     }
 
+    /** The call most people write: a block that reads the answer where it lies. */
+    @Test
+    fun aSmallGetReadByABlock() {
+        val url = Url("http://plain.test/a")
+        val call: suspend () -> Any? = {
+            http.get(url) {
+                var bytes = 0
+                body.readEach {
+                    bytes += remaining
+                    skip()
+                }
+                check(bytes == 2)
+            }
+        }
+        val response: ReadBuffer = "HTTP/1.1 200 OK\r\ncontent-type: text/plain\r\ncontent-length: 2\r\n\r\nhi".toReadBuffer()
+        call.startCoroutine(completion)
+        val link: MachineHarness = rig.link(ClientRig.PLAIN)
+        link.feed(response)
+        val bytes =
+            perCall(call) {
+                response.position(0)
+                link.feed(response)
+                link.discardOutput()
+            } - bare()
+        report("GET read by a block, HTTP/1.1", bytes)
+        assertEquals(1, rig.net(ClientRig.PLAIN).dials)
+        val most = if ("-XX:TieredStopAtLevel=1" in ManagementFactory.getRuntimeMXBean().inputArguments) HTTP11_BLOCK_C1 else HTTP11_BLOCK
+        assertTrue(bytes <= most, "$bytes B > $most B")
+    }
+
     @Test
     fun aSmallGetOfATextUrl() {
         val call: suspend () -> Any? = { http.get("http://plain.test/a", Bodies.Discard) }
@@ -128,6 +159,14 @@ class ClientGetAllocationTest {
         const val WARM_UP = 10
         const val ROUNDS = 6
         const val PER_ROUND = 2_000
+
+        /**
+         * A bound, because C2 removes some of it or not as it warms (320 to 424 B). With C2 off it is always 480 B: the frame of the wait
+         * for the head and of the block's own function, the wait (as in [HTTP11]), the response lent (`LentResponse`, 32 B), the `Success`
+         * (24 B), and a slice of the content (88 B) that this caller needs because it reads inside the connection's turn.
+         */
+        const val HTTP11_BLOCK = 424L
+        const val HTTP11_BLOCK_C1 = 480L
 
         /**
          * The call's one frame (`whole`, 88 B); the wait for the answer: its continuation (48 B), the handler of a cancel (16 B) and its

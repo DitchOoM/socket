@@ -2005,6 +2005,17 @@ final class com.ditchoom.http/LengthMismatch : com.ditchoom.http/HttpRejected { 
     final fun toString(): kotlin/String // com.ditchoom.http/LengthMismatch.toString|toString(){}[0]
 }
 
+final class com.ditchoom.http/NeitherConnected : com.ditchoom.http/HttpUnavailable { // com.ditchoom.http/NeitherConnected|null[0]
+    constructor <init>(com.ditchoom.outcome/Failure, com.ditchoom.outcome/Failure) // com.ditchoom.http/NeitherConnected.<init>|<init>(com.ditchoom.outcome.Failure;com.ditchoom.outcome.Failure){}[0]
+
+    final val http3 // com.ditchoom.http/NeitherConnected.http3|{}http3[0]
+        final fun <get-http3>(): com.ditchoom.outcome/Failure // com.ditchoom.http/NeitherConnected.http3.<get-http3>|<get-http3>(){}[0]
+    final val tcp // com.ditchoom.http/NeitherConnected.tcp|{}tcp[0]
+        final fun <get-tcp>(): com.ditchoom.outcome/Failure // com.ditchoom.http/NeitherConnected.tcp.<get-tcp>|<get-tcp>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.http/NeitherConnected.toString|toString(){}[0]
+}
+
 final class com.ditchoom.http/NoCodecFor : com.ditchoom.http/HttpRejected { // com.ditchoom.http/NoCodecFor|null[0]
     constructor <init>(kotlin/String) // com.ditchoom.http/NoCodecFor.<init>|<init>(kotlin.String){}[0]
 

@@ -17,6 +17,7 @@ import com.ditchoom.http.ResponseEvents
 import com.ditchoom.http.Scheme
 import com.ditchoom.http.h2.H2Client
 import com.ditchoom.http.h2.H2Settings
+import com.ditchoom.io.readEach
 import com.ditchoom.outcome.End
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
@@ -24,8 +25,8 @@ import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.sansio.testkit.MachineHarness
 import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
+import com.ditchoom.testshared.AllocationWindows
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.runBlocking
 import java.lang.management.ManagementFactory
 import kotlin.coroutines.Continuation
@@ -39,8 +40,8 @@ import kotlin.test.assertTrue
 
 /**
  * What one piece of a streamed body allocates once warm, on one thread, from the connection's read to the handler's
- * return and the piece's release: HTTP/1.1 through [Exchange.receiveEach] on a pooled connection, and HTTP/2's machine
- * into a [BodyStream] with the credit going back on release. The caller has no dispatcher, so the lane resumes it in
+ * return and the piece's release: HTTP/1.1 through [Exchange.readLent] on a pooled connection, and HTTP/2's machine
+ * into a [LentContent] with the credit going back on release. The caller has no dispatcher, so the lane resumes it in
  * place: each piece is one wake, one handler call, one release, one wait. Each round is measured alone and the smallest
  * is gated (a JIT compile request charges one round, a per-piece allocation every round). `jvmAllocationC1Test` runs it
  * again with -XX:TieredStopAtLevel=1, so the gate cannot pass only through C2's escape analysis.
@@ -57,11 +58,6 @@ class StreamAllocationTest {
                 result.getOrThrow()
                 ended++
             }
-        }
-    private val handler =
-        FlowCollector<ReadBuffer> { chunk ->
-            sink += chunk.remaining()
-            chunk.position(chunk.limit())
         }
     private val piece = BufferFactory.managed().allocate(PIECE.bytes).also { it.position(PIECE) }
 
@@ -80,12 +76,7 @@ class StreamAllocationTest {
 
     private inline fun perPiece(feedOne: () -> Unit): LongArray {
         repeat(WARM_UP * PER_ROUND) { feedOne() }
-        val id = Thread.currentThread().id
-        return LongArray(ROUNDS) {
-            val start = threads.getThreadAllocatedBytes(id)
-            repeat(PER_ROUND) { feedOne() }
-            (threads.getThreadAllocatedBytes(id) - start) / PER_ROUND
-        }
+        return LongArray(ROUNDS) { AllocationWindows.bytesOf { repeat(PER_ROUND) { feedOne() } } / PER_ROUND }
     }
 
     @Test
@@ -94,7 +85,13 @@ class StreamAllocationTest {
         val call: suspend () -> Any? = {
             val ex = http.begin(route)
             ex.path("/export")
-            ex.readEach(handler)
+            ex.readLent {
+                body
+                    .readEach {
+                        sink += remaining
+                        skip()
+                    }.let { }
+            }
         }
         call.startCoroutine(completion)
         val link = net.open()
@@ -107,7 +104,7 @@ class StreamAllocationTest {
         val bytes = sink
         assertEquals((WARM_UP + ROUNDS) * PER_ROUND.toLong() * PIECE, bytes, "every piece reached the handler")
         assertEquals(0, link.keptOutstanding, "and was released")
-        report("HTTP/1.1 Exchange.receiveEach", h1)
+        report("HTTP/1.1 Exchange.readLent", h1)
     }
 
     @Test
@@ -121,8 +118,7 @@ class StreamAllocationTest {
         val h = MachineHarness(client, VirtualClock(), 1 shl 20, 1 shl 20)
         h.room(1 shl 20)
         h.feed(wire(frameHead(0, 0x4, 0, 0) + frameHead(0, 0x4, 0x1, 0)))
-        val turn = Turn(1)
-        val body = BodyStream().also { it.begin(turn) }
+        val body = LentContent(BufferFactory.managed(), VirtualClock())
         val fields = FieldList(BufferFactory.managed())
         fields.add(FieldName("host"), "h")
         client
@@ -132,15 +128,20 @@ class StreamAllocationTest {
                 object : ResponseEvents<ReceivedHead> {
                     override fun head(response: ReceivedHead) = Unit
 
-                    override fun piece(content: ByteSegments) = body.offer(turn, content).let { }
+                    override fun piece(content: ByteSegments) = body.deliver(content)
 
                     override fun ended(
                         end: End,
                         trailers: Fields,
-                    ) = body.end(turn, end).let { }
+                    ) = body.ended(end)
                 },
             ).fold({ it }, { error("busy") }, { error("closed") })
-        val consume: suspend () -> Any? = { body.readEach(handler) }
+        val consume: suspend () -> Any? = {
+            body.readEach {
+                sink += remaining
+                skip()
+            }
+        }
         consume.startCoroutine(completion)
         h.feed(wire(frameHead(1, 0x1, 0x4, 1) + byteArrayOf(0x88.toByte())))
         val frame = BufferFactory.managed().allocate((9 + PIECE).bytes)
@@ -154,7 +155,7 @@ class StreamAllocationTest {
             }
         assertEquals((WARM_UP + ROUNDS) * PER_ROUND.toLong() * PIECE, sink, "every piece reached the handler")
         assertEquals(0, h.keptOutstanding, "and was released, its credit back")
-        report("HTTP/2 machine into BodyStream", h2)
+        report("HTTP/2 machine into LentContent", h2)
     }
 
     private fun report(

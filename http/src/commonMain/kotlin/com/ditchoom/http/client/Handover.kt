@@ -44,16 +44,13 @@ internal class Handover {
     /** Caller: the lane finished the last turn and its caller stayed for it, so no event and no cancel of it is to come. */
     val isDone: Boolean get() = word.load() and STATE == DONE
 
-    /** Whether [turn] handed its caller pieces, or may have: it streamed. */
-    fun hasStreamed(turn: Turn): Boolean = word.load().let { it ushr BITS == turn.number && it and STREAMED != 0L }
-
     /** Caller: whether it left [turn]. */
     fun isLeft(turn: Turn): Boolean = word.load().let { it ushr BITS == turn.number && it and STATE >= TAKEN }
 
     /** Lane: what an event of [turn] may do. */
     fun admit(turn: Turn): Admission = admit(turn, word.load())
 
-    /** Lane: [turn]'s pieces go to the caller's handler from here. False when the caller left first. */
+    /** Lane: [turn]'s pieces go to the caller's block from here. False when the caller left first. */
     fun stream(turn: Turn): Boolean = word.compareAndSet(of(turn, LANE), of(turn, LANE or STREAMED))
 
     /** Lane, done with [turn]: its content is the caller's from here, or the lane's to release, or it was over already. Once. */
