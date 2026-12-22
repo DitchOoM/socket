@@ -4,6 +4,7 @@ import com.ditchoom.http.Later
 import com.ditchoom.http.NotProcessed
 import com.ditchoom.http.Refused
 import com.ditchoom.http.ResponseHead
+import com.ditchoom.http.Status
 import com.ditchoom.http.Undecodable
 import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.api.HttpResultOr
@@ -34,6 +35,17 @@ internal fun httpResultOf(
                 else -> notAnswered(failure, true)
             }
         },
+    )
+
+/** The success [outcome] of a call answered with the 2xx [status], as the one [HttpResult.Success] it is. */
+@PublishedApi
+internal fun plainSuccessOf(
+    outcome: Outcome<Any>,
+    status: Int,
+): Any =
+    outcome.fold(
+        ok = { value -> HttpResult.Success(value, Status(status)) },
+        no = { failure -> notAnswered(failure, true) },
     )
 
 /**

@@ -312,10 +312,13 @@ public class Exchange internal constructor(
     ): Any {
         val status = if (placedAttempt && reception.outcome == Reception.O_ANSWERED) reception.status else 0
         val sent = placedAttempt && (reception.outcome == Reception.O_ENDED || reception.outcome == Reception.O_ANSWERED)
-        val head = if (status == 0) null else answeredHead(status)
         resultCap = NO_CAP
-        val outcome = take()
-        return if (head == null) unansweredResultOf(outcome, sent) else httpResultOf(outcome, head, withHead, declared)
+        // A plain success is its Success object and nothing more: no head is made for it.
+        if (status in 200..299 && !withHead && result is CallResult.Ok<*>) return plainSuccessOf(take(), status)
+        if (status == 0) return unansweredResultOf(take(), sent)
+        // The head is read from the attempt, which take() gives back to its pool.
+        val head = answeredHead(status)
+        return httpResultOf(take(), head, withHead, declared)
     }
 
     /**
