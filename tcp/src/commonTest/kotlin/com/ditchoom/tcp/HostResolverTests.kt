@@ -131,12 +131,13 @@ class HostResolverTests {
     fun aConnectWithNoReachableAddressFailsWithTheLastAttemptsError() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
             if (!tcpAvailable()) return@runTestNoTimeSkipping
-            // Two addresses of this machine with nothing listening on the port: each attempt is refused at once, so no outside
-            // network decides the outcome, and the dial ends with the last attempt's error.
+            // The two loopback addresses every machine may have, with nothing listening on the port, so no outside network decides the
+            // outcome. The last attempt is IPv4's, which is refused at once; a host without IPv6 only fails the first one another way.
+            // (127.0.0.2 is not usable here: macOS configures 127.0.0.1 alone, and a dial to another 127/8 address goes unanswered.)
             val config =
                 TransportConfig.Default
                     .leaked()
-                    .withNameResolution(NameResolution.Via { Resolution.Resolved(listOf(loopback, IpAddress("127.0.0.2"))) })
+                    .withNameResolution(NameResolution.Via { Resolution.Resolved(listOf(IpAddress("::1"), loopback)) })
             assertIs<TransportFailure.Connect.Refused>(assertIs<Unreachable>(dialFailure("refused.example", REFUSED_PORT, config)).why)
         }
 
