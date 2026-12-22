@@ -120,6 +120,7 @@ baselineProfile {
 dependencies {
     implementation(project(":"))
     implementation(project(":tcp"))
+    implementation(project(":file"))
     implementation(project(":quic-quiche"))
     implementation(libs.buffer)
     implementation(libs.kotlinx.coroutines.core)
@@ -143,6 +144,7 @@ val libraryModules =
     listOf(
         ":",
         ":io",
+        ":file",
         ":network-monitor",
         ":transport-network",
         ":quic-quiche",
