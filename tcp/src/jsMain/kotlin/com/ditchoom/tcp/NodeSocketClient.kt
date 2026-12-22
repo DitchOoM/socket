@@ -341,12 +341,20 @@ internal open class NodeSocket(
      * by the teardown that follows it.
      */
     internal fun endIncoming(cause: TransportException) {
-        if (incomingEnd == null) incomingEnd = cause
+        if (incomingEnd === IncomingEnd.NotYet) incomingEnd = IncomingEnd.Ended(cause)
         incomingMessageChannel.close(cause)
     }
 
     /** What ended the incoming stream first, which no read need have seen: a closeWrite after a reset answers it. */
-    private var incomingEnd: TransportException? = null
+    private var incomingEnd: IncomingEnd = IncomingEnd.NotYet
+
+    private sealed interface IncomingEnd {
+        data object NotYet : IncomingEnd
+
+        class Ended(
+            val cause: TransportException,
+        ) : IncomingEnd
+    }
 
     /** Ends our direction (`end()`: close_notify under TLS, then a FIN) after what was written; reads go on. */
     override suspend fun closeWrite(): Outcome<Unit> =
@@ -355,7 +363,7 @@ internal open class NodeSocket(
             if (socket == null || !isOpen) {
                 // A connection the peer reset ended with that reset, whether or not a read saw it: not with a close of ours.
                 val ended = incomingEnd
-                if (ended != null && linkEnd(ended) is End.PeerReset) throw ended
+                if (ended is IncomingEnd.Ended && linkEnd(ended.cause) is End.PeerReset) throw ended.cause
                 throw TransportException(nodeClosure(hadTransmissionError))
             }
             // The first call ends our direction; a second sends nothing.
