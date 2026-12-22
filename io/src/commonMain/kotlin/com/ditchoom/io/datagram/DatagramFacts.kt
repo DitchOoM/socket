@@ -369,6 +369,7 @@ private fun DatagramRefusal.shown(): String =
         DatagramRefusal.Address.Unavailable -> "Address.Unavailable"
         DatagramRefusal.Address.FamilyUnsupported -> "Address.FamilyUnsupported"
         DatagramRefusal.Address.DualStackOnly -> "Address.DualStackOnly"
+        DatagramRefusal.Address.NotPermitted -> "Address.NotPermitted"
         DatagramRefusal.Group.NotAGroup -> "Group.NotAGroup"
         DatagramRefusal.Group.NoSuchInterface -> "Group.NoSuchInterface"
         DatagramRefusal.Group.AlreadyJoined -> "Group.AlreadyJoined"

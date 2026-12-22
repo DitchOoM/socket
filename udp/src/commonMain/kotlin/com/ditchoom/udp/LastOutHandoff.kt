@@ -116,6 +116,30 @@ internal class LastOutHandoff {
         }
     }
 
+    /** What [closeAndExit] decided. */
+    enum class Shut {
+        /** A previous close already decided; nothing to do. */
+        AlreadyClosed,
+
+        /** Others are inside: the last of them releases the resource, whatever this caller still does. */
+        OthersInside,
+
+        /** Nobody was inside: this caller releases the resource. */
+        LastOut,
+    }
+
+    /**
+     * [close] and [exit] in one step, for a closer that does not touch the resource any more. It is never a party, so whoever is inside releases
+     * the resource the moment it leaves, and does not find a closer that is still on its way out.
+     */
+    fun closeAndExit(): Shut {
+        while (true) {
+            val current = state.load()
+            if (current and CLOSED_BIT != 0) return Shut.AlreadyClosed
+            if (state.compareAndSet(current, current or CLOSED_BIT)) return if (current == OPEN_EMPTY) Shut.LastOut else Shut.OthersInside
+        }
+    }
+
     private companion object {
         const val CLOSED_BIT = 1
         const val ONE_PARTY = 2

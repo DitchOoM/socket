@@ -1,7 +1,9 @@
 package com.ditchoom.io.chunk
 
 import com.ditchoom.buffer.ByteOrder
+import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.ViewWrapper
 import com.ditchoom.buffer.copyToByteArray
 import com.ditchoom.buffer.unwrapFully
 
@@ -10,10 +12,15 @@ import com.ditchoom.buffer.unwrapFully
  * open, so a decoded value that kept a view of a frame's bytes is refused once its block ended. One for each frame: a view
  * kept from an earlier frame is told from the frame being read now.
  */
+@OptIn(InternalBufferApi::class)
 internal class LentView(
     private val lease: Long,
     private val target: ReadBuffer,
-) : ReadBuffer {
+) : ReadBuffer,
+    ViewWrapper {
+    /** The bytes themselves, for code that hands them to the platform, while the lease is open. */
+    override fun viewed(): ReadBuffer = bytes
+
     private val bytes: ReadBuffer
         get() {
             Leases.check(lease)

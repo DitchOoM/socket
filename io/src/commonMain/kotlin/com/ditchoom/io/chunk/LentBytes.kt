@@ -1,7 +1,9 @@
 package com.ditchoom.io.chunk
 
 import com.ditchoom.buffer.ByteOrder
+import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.ViewWrapper
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.io.InternalIoApi
 
@@ -13,12 +15,16 @@ import com.ditchoom.io.InternalIoApi
  * that is refused once the call that took it ended. [com.ditchoom.sansio.Inlet.keep] is how bytes outlive a call. The lease
  * is taken at the first slice of a call, so a call that slices nothing touches no lease.
  */
-@OptIn(InternalIoApi::class)
+@OptIn(InternalIoApi::class, InternalBufferApi::class)
 internal class LentBytes(
     private val stripe: Int,
-) : ReadBuffer {
+) : ReadBuffer,
+    ViewWrapper {
     private lateinit var target: ReadBuffer
     private var lease = NO_LEASE
+
+    /** The bytes themselves, for code that hands them to the platform (zlib, a cipher): it refuses or copies a buffer that hides its memory. */
+    override fun viewed(): ReadBuffer = target
 
     /** Lends [bytes] for the call that follows. */
     fun point(bytes: ReadBuffer) {

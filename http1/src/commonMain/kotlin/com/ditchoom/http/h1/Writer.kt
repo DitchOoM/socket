@@ -23,8 +23,10 @@ import com.ditchoom.sansio.Put
 @ExperimentalHttpApi
 public object H1Writer {
     /** The bytes [head] takes on the wire. */
-    public fun size(head: RequestHead): Int =
-        head.method.token.length + 1 + head.target.text.length + 1 + VERSION_BYTES + 2 + fieldsSize(head.fields) + 2
+    public fun size(head: RequestHead): Int = lineSize(head) + fieldsSize(head.fields) + 2
+
+    /** The bytes the request line of [head] takes. */
+    internal fun lineSize(head: RequestHead): Int = head.method.token.length + 1 + head.target.text.length + 1 + VERSION_BYTES + 2
 
     /** The bytes [head] takes on the wire. */
     public fun size(head: ResponseHead): Int = VERSION_BYTES + 1 + 3 + 1 + head.status.reasonPhrase.length + 2 + fieldsSize(head.fields) + 2

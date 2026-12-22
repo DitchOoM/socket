@@ -108,7 +108,7 @@ enum class LinkHonours {
 }
 
 /**
- * Whether a link can join multicast groups. What a platform wants of the application is said here and not by a refusal where the platform
+ * Whether a link can join multicast groups. May grow: match the ones you handle and use `else`. What a platform wants of the application is said here and not by a refusal where the platform
  * itself says nothing: it takes the join and lets no datagram through.
  */
 @InternalIoApi
@@ -116,7 +116,7 @@ enum class LinkGroupReach {
     /** The link was not opened as one that joins groups, or its engine has none. */
     NotAGroupLink,
 
-    /** What is sent to a group the link joined arrives. */
+    /** What is sent to a group the link joined arrives, and each datagram says which group it was sent to ([LinkTells.Group]). */
     Ready,
 
     /** Android: the Wi-Fi driver drops multicast unless the application holds a `WifiManager.MulticastLock`. */
@@ -124,6 +124,12 @@ enum class LinkGroupReach {
 
     /** iOS, tvOS, watchOS: the multicast networking entitlement, and the user's local network permission. */
     NeedsEntitlement,
+
+    /**
+     * What is sent to a group the link joined arrives, and no datagram says that it was sent to one: [LinkTells.Group] is missing, as on the
+     * JDK's channel. A protocol that tells a group's datagrams from others (mDNS) cannot be served by the link.
+     */
+    ReadyUntold,
 }
 
 /** The address families a link's socket takes. Closed. */

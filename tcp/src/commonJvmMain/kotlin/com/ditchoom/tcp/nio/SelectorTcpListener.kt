@@ -209,7 +209,6 @@ class SelectorTcpListener(
             AcceptLoop(
                 pause = acceptPause,
                 told = { e -> config.watch.tell { acceptFailedFact(e) } },
-                typed = { e -> wrapJvmException(e, WhileDialing.Not(SocketOperation.Accept)) },
                 // A cancelled collector closes the listener; its key is dropped too, or the port stays open.
                 closeBound = { withContext(NonCancellable) { closeBound(bound) } },
             )

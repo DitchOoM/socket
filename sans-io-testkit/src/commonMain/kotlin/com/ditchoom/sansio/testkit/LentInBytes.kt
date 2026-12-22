@@ -1,7 +1,9 @@
 package com.ditchoom.sansio.testkit
 
 import com.ditchoom.buffer.ByteOrder
+import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.ViewWrapper
 import com.ditchoom.buffer.unwrapFully
 
 /** Whether [MachineHarness] checks what a machine does with a slice of the lent bytes. */
@@ -17,10 +19,15 @@ public enum class Lending {
  * The lent bytes as the harness offers them: every read goes straight through, and a [slice] is lent for the call that takes it.
  * A slice read after that call is the layer below's memory read by a machine that held a view of it: [ContractRule.LentAfterCall].
  */
+@OptIn(InternalBufferApi::class)
 internal class LentInBytes(
     private val harness: MachineHarness,
     private val target: ReadBuffer,
-) : ReadBuffer by target {
+) : ReadBuffer by target,
+    ViewWrapper {
+    /** The bytes themselves, as the real lane's lead to them: for code that hands them to the platform (zlib, a cipher). */
+    override fun viewed(): ReadBuffer = target
+
     override fun slice(byteOrder: ByteOrder): ReadBuffer = LentSlice(harness, harness.callNumber, target.unwrapFully().slice(byteOrder))
 
     override fun slice(
@@ -31,11 +38,15 @@ internal class LentInBytes(
 }
 
 /** A slice of the lent bytes: every access checks that the call that took it is still the one running. */
+@OptIn(InternalBufferApi::class)
 internal class LentSlice(
     private val harness: MachineHarness,
     private val call: Int,
     private val inner: ReadBuffer,
-) : ReadBuffer {
+) : ReadBuffer,
+    ViewWrapper {
+    override fun viewed(): ReadBuffer = bytes
+
     private val bytes: ReadBuffer
         get() {
             if (harness.callNumber != call) {

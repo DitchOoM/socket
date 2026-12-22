@@ -14,6 +14,7 @@ import com.ditchoom.quic.quiche.core.loop.DatagramClass
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.loop.RunningLoop
 import com.ditchoom.quic.quiche.core.sched.HandlerChoice
+import com.ditchoom.quic.quiche.core.testing.TapWindow
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
@@ -22,7 +23,8 @@ import com.ditchoom.transport.Shutdown
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
-import kotlin.test.assertTrue
+import kotlin.test.assertEquals
+import kotlin.test.fail
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -51,6 +53,27 @@ class ConnectionsReturnTheirMemoryTests {
     @Test
     fun aThousandEchoesOnOneStreamGiveEveryRunBack() = givesEveryRunBack(echo = true, abort = false, connections = 1, echoes = 1000)
 
+    /** A cut-off leaves as many read buffers in the bank as reads met there, one or two: neither is a connection's. */
+    @Test
+    fun aReadBufferTheBankKeepsForTheNextStreamIsNotARunLeftOut() {
+        val before = notGivenBack()
+        check(IdleReadBank.process.park(ReadAnswer.Data(BufferPool.io.allocate(IDLE_READ_BYTES.bytes)))) { "the bank is full" }
+        assertEquals(before, notGivenBack())
+        val held = BufferPool.io.allocate(IDLE_READ_BYTES.bytes)
+        assertEquals(before + 1, notGivenBack(), "a run nobody gave back is still seen")
+        held.freeNativeMemory()
+        assertEquals(before, notGivenBack())
+    }
+
+    /**
+     * The runs out that a connection or a loop has to give back. The process keeps the unused buffer of a read that ended for the next stream
+     * ([IdleReadBank], 256 at most), so the bank is emptied first: how many a cut-off leaves there depends on which reads were open.
+     */
+    private fun notGivenBack(): Int {
+        IdleReadBank.process.drain()
+        return PoolRuns.out()
+    }
+
     private fun givesEveryRunBack(
         echo: Boolean,
         abort: Boolean,
@@ -60,27 +83,32 @@ class ConnectionsReturnTheirMemoryTests {
         // One connection first: what the process takes once and keeps (a lazily built cache, say) is not a connection's.
         scenario(echo, abort, connections = 1, echoes = 1)
         waitForQuiet()
-        val before = PoolRuns.out()
-        scenario(echo, abort, connections, echoes)
-        // The loops free what they hold on their own threads as they stop: wait for the count, not for a time.
-        var after = PoolRuns.out()
-        var waited = 0
-        while (after > before && waited < 200) {
-            delay(50.milliseconds)
-            after = PoolRuns.out()
-            waited++
+        val before = notGivenBack()
+        TapWindow.open("returned", ConnectionsReturnTheirMemoryTests::class.java).use { taken ->
+            scenario(echo, abort, connections, echoes)
+            // The loops free what they hold on their own threads as they stop: wait for the count, not for a time.
+            var after = notGivenBack()
+            var waited = 0
+            while (after > before && waited < 200) {
+                delay(50.milliseconds)
+                after = notGivenBack()
+                waited++
+            }
+            if (after > before) {
+                val owners = PoolOwners.snapshot()
+                fail(
+                    "$connections connections left ${after - before} runs of the I/O pool out (before $before, after $after): " +
+                        "${PoolRuns.describe()}\n${owners.describe()}\n${taken.record("still out", owners)}",
+                )
+            }
         }
-        assertTrue(
-            after <= before,
-            "$connections connections left ${after - before} runs of the I/O pool out (before $before, after $after): ${PoolRuns.describe()}",
-        )
     }
 
     private suspend fun waitForQuiet() {
-        var last = PoolRuns.out()
+        var last = notGivenBack()
         repeat(40) {
             delay(50.milliseconds)
-            last = PoolRuns.out().also { now -> if (now == last) return }
+            last = notGivenBack().also { now -> if (now == last) return }
         }
     }
 
@@ -139,6 +167,7 @@ class ConnectionsReturnTheirMemoryTests {
 
     private companion object {
         const val CONNECTIONS = 300
+        const val IDLE_READ_BYTES = 65_536
     }
 }
 

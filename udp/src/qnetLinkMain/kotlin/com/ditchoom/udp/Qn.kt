@@ -31,6 +31,9 @@ internal object Qn {
     const val ENODEV = 23
     const val CAUSE_SHIFT = 8
 
+    /** An error with no code of its own: the system's errno added to this. */
+    const val OS = 1024
+
     const val IO_ONE = 0
     const val IO_MULTI = 1
     const val IO_SEGMENT = 2
@@ -50,6 +53,7 @@ internal object Qn {
     const val CAP_GSO = 2
     const val CAP_GRO = 4
     const val CAP_PRIVATE = 8
+    const val CAP_DARWIN = 32
 
     const val ADDRESS_BYTES = 28
     const val ADDRESS_SCOPE = 24

@@ -77,6 +77,37 @@ public interface Inlet {
         length: Int,
         credit: Credit,
     ): ByteSegments
+
+    /**
+     * The lent bytes from index [from] until [to] of [bytes] are a secret (what a server sent to sign in with): a recording has `x` in
+     * their place, as many as they are. Say it in the call that reads them, before it returns; the machine reads them as they came.
+     */
+    public fun readSecret(
+        from: Int,
+        to: Int,
+    ) {
+    }
+
+    /**
+     * The lent bytes from index [from] until [to] may hold a secret the machine cannot find yet (a compressed head that is not whole): a
+     * recording has `x` in their place from now on, so one that ends here shows nothing. Those of them the machine leaves unread are
+     * offered again, and are then as they came until it says so again. Of those it read, [reveal] says what the recording has instead.
+     */
+    public fun withhold(
+        from: Int,
+        to: Int,
+    ) {
+    }
+
+    /**
+     * What a recording has for every byte [withhold] took that the machine read since the last [reveal], in their order: the bytes of
+     * [shown] from index [from], as many as were withheld, its secrets replaced. A replay's machine reads these in their place.
+     */
+    public fun reveal(
+        shown: ReadBuffer,
+        from: Int,
+    ) {
+    }
 }
 
 /** Where [Machine.onFlush] writes. */
@@ -97,6 +128,29 @@ public interface Outlet {
         body: ByteSegments,
         mark: Mark,
     ): Put
+
+    /**
+     * The bytes of [buffer] from index [from] until [to], just written there, are a secret (a password): a recording has `x` in their
+     * place, in what it keeps and in what it sums, so nothing in it depends on them. They are sent as written. Their number stays
+     * visible: it is in what the turn wrote, and in the length the protocol itself writes before them.
+     */
+    public fun wroteSecret(
+        from: Int,
+        to: Int,
+    ) {
+    }
+
+    /**
+     * As [wroteSecret], for a secret whose stand-in must say more than its length: a recording has the bytes of [shown] from index [at]
+     * in the place of those written, and what a replay writes must be these. They are read before this returns.
+     */
+    public fun wroteAs(
+        from: Int,
+        to: Int,
+        shown: ReadBuffer,
+        at: Int,
+    ) {
+    }
 }
 
 /** A layer that carries another machine in its payload (WebSocket, later an HTTP tunnel body). A reusable value. */

@@ -378,13 +378,25 @@ kill_tree() { # <pid>: exact pids only, children first
   kill "$p" 2>/dev/null || true
 }
 
-# Stops what this snapshot started and nothing else, by exact pid: the Gradle client tree, daemons that appeared since the run began,
+works_here() { # <pid>: its working directory is this snapshot's checkout or below it
+  local d here
+  here="$(cd "$wt" 2>/dev/null && pwd -P)" && [ -n "$here" ] || return 1
+  if [ -e "/proc/$1/cwd" ]; then d="$(readlink "/proc/$1/cwd" 2>/dev/null)"
+  else d="$(lsof -a -p "$1" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p' | head -1)"; fi
+  case "$d/" in "$here"/*) return 0 ;; *) return 1 ;; esac
+}
+
+# Stops what this snapshot started and nothing else, by exact pid: the Gradle client tree, a daemon that works in this checkout,
 # and any process whose command line names this snapshot's checkout (test workers of a daemon that was already running).
 stop_snapshot_processes() {
   local p
   [ -z "$gradle_pid" ] || kill_tree "$gradle_pid"
-  for p in $(comm -13 <(printf '%s\n' "$daemons_before") <(daemons)); do kill_tree "$p"; done
   [ -n "$wt" ] || return 0
+  # A daemon that appeared since may be another gate's: only one that works in this checkout is this snapshot's (a Gradle daemon changes
+  # to the directory of the build it runs). One that is idle again ends by itself.
+  for p in $(comm -13 <(printf '%s\n' "$daemons_before") <(daemons)); do
+    if works_here "$p"; then kill_tree "$p"; fi
+  done
   for p in $(ps -axo pid=,command= 2>/dev/null | awk -v w="$wt/" 'index($0, w) && !/awk/ {print $1}'); do
     [ "$p" = "$$" ] || kill "$p" 2>/dev/null || true
   done

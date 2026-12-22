@@ -26,6 +26,7 @@ import com.ditchoom.transport.InternalSocketApi
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.assertSame
@@ -230,6 +231,7 @@ internal abstract class GroupLinkContract {
         )
         assertSame(DatagramRefusal.Group.NotAGroup, refusal(groups.join(v4(1), loopback, GroupSource.Only(v4(2)))), "a group as a sender")
         assertSame(DatagramRefusal.Group.NoSuchInterface, refusal(groups.join(v4(1), NO_INTERFACE)))
+        assertSame(DatagramRefusal.Group.NoSuchInterface, refusal(groups.join(v4(1), Via.Unknown)), "no interface was named")
         assertSame(DatagramRefusal.Group.NotJoined, refusal(groups.leave(v4(1), loopback)))
         hearer.join(v4(1), loopback)
         assertSame(DatagramRefusal.Group.AlreadyJoined, refusal(groups.join(v4(1), loopback)))
@@ -238,7 +240,11 @@ internal abstract class GroupLinkContract {
         val plain = open(LinkBind.At(loopback4()))
         assertSame(GroupChange.NotAGroupLink, plain.opened.groups.join(v4(1), loopback))
         assertSame(LinkGroupReach.NotAGroupLink, plain.link.info[LinkFacts.Groups])
-        assertNotEquals(LinkGroupReach.NotAGroupLink, hearer.link.info[LinkFacts.Groups])
+        val reach = hearer.link.info[LinkFacts.Groups]
+        assertNotEquals(LinkGroupReach.NotAGroupLink, reach)
+        val tellsGroup = LinkTells.Group in hearer.link.info[LinkFacts.Tells]
+        if (reach == LinkGroupReach.Ready) assertTrue(tellsGroup, "ready, and a datagram does not say that it was sent to a group")
+        if (reach == LinkGroupReach.ReadyUntold) assertFalse(tellsGroup)
     }
 
     /**

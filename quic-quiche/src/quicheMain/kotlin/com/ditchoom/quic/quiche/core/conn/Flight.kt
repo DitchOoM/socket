@@ -37,19 +37,53 @@ import com.ditchoom.trace.FlightSide
 import com.ditchoom.trace.TraceDirection
 import com.ditchoom.trace.TraceEvent
 import com.ditchoom.trace.TraceSink
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.nanoseconds
 
 /**
  * How many records a connection's flight recording holds, their payload kept in its loop's [FlightArena], and how many
  * operation stages its [OpTrail] holds: a few for each operation in flight, and the last ones' trails.
  */
-internal class FlightSize(
+internal class FlightSize private constructor(
     val records: Int,
-    val ops: Int = OP_RECORDS,
-)
+    private val stages: Stages,
+) {
+    /** The trail's size follows the evidence of the time its connection is made. */
+    constructor(records: Int) : this(records, Stages.ByEvidence)
 
-/** A connection's operation stages by default: about 25 echoes' worth of reads and writes. */
-private const val OP_RECORDS = 256
+    /** A trail of exactly [ops] stages. */
+    constructor(records: Int, ops: Int) : this(records, Stages.Exactly(ops))
+
+    private sealed interface Stages {
+        data object ByEvidence : Stages
+
+        class Exactly(
+            val count: Int,
+        ) : Stages
+    }
+
+    /** The stages the trail holds: read when a connection's flight is made, so a size made early follows the evidence of its time. */
+    val ops: Int
+        get() =
+            when (stages) {
+                is Stages.ByEvidence -> opRecordsNow()
+                is Stages.Exactly -> stages.count
+            }
+}
+
+/**
+ * A connection's operation stages by default: 64, about six echoes' worth of reads and writes, enough to see what a connection did last
+ * before it ended in somebody's app. 256 (about 25 echoes) where the flight recorder's evidence is kept (our tests and CI). Chosen when
+ * the connection's trail is made and never grown; a recording says how many stages it holds (see [ConnFlight]).
+ */
+private const val OP_RECORDS = 64
+private const val OP_RECORDS_KEPT = 256
+
+private fun opRecordsNow(): Int =
+    when (FlightEvidence.current()) {
+        is Evidence.Off -> OP_RECORDS
+        is Evidence.Keeping -> OP_RECORDS_KEPT
+    }
 
 /**
  * A connection's flight recorder. Every datagram in and out, and every network change the connection is told of
@@ -281,6 +315,17 @@ internal class ConnFlight(
     ): Long {
         opRecords.clear()
         opsRead = ops.trail.read(opsFrom, opRecords)
+        // A trail that overwrote its oldest stages says so, so a short trail is not read as a quiet connection.
+        val stages = ops.trail.written()
+        if (opsFrom == 0L && stages > ops.trail.capacity) {
+            emit.emit(
+                TraceEvent.Drop(
+                    Duration.ZERO,
+                    OP_TRAIL_TYPE,
+                    trailNote(ops.trail.capacity, stages),
+                ),
+            )
+        }
         var op = 0
         val oldest = ring.dropped
         val total = until
@@ -350,3 +395,12 @@ internal fun ConnEnd.inError(): Boolean =
         is ConnEnd.NoUsablePath, is ConnEnd.EarlyDataRejected,
         -> true
     }
+
+/** The type of the note a recording carries when its operation trail overwrote stages. */
+internal const val OP_TRAIL_TYPE = "op-trail"
+
+/** What a recording says when its operation trail overwrote stages: how many it holds of how many were recorded. */
+internal fun trailNote(
+    held: Int,
+    recorded: Long,
+): String = "the operation trail holds the last $held of $recorded stages; earlier ones were overwritten"

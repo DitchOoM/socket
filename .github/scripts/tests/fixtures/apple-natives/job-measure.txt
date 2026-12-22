@@ -1,0 +1,16 @@
+needs :http3:compileTestKotlinMacosArm64
+needs :http3:kspTestKotlinMacosArm64
+needs :http3:linkReleaseTestMacosArm64
+needs :http3:macosArm64AllocationGateTest
+needs :quic-quiche:buildQuicheSharedMacosArm64
+needs :quic-quiche:cinteropQuicheMacosArm64
+needs :quic-quiche:compileKotlinMacosArm64
+needs :quic-quiche:compileTestKotlinMacosArm64
+needs :quic-quiche:generateQuicheEmbedDefMacosArm64
+needs :quic-quiche:kspKotlinMacosArm64
+needs :quic-quiche:kspTestKotlinMacosArm64
+needs :quic-quiche:linkReleaseTestMacosArm64
+needs :quic-quiche:macosArm64AllocationGateTest
+needs :quic-quiche:macosArm64MainKlibrary
+needs :quic-quiche:macosArm64MeasureTest
+needs :testsuite:compileKotlinMacosArm64

@@ -426,6 +426,7 @@ internal class RecordingReader(
             FactKind.STORE_ANSWERED -> StoreAnswered(at, c.varint(), settlement(c.byte()))
             FactKind.OFFLINE_BEGAN -> OfflinePassBegan(at, moment(c, stamp), c.int())
             FactKind.OFFLINE_ENDED -> OfflinePassEnded(at, c.int())
+            FactKind.CALLS_TAKEN -> CallsTaken(at, links.of(c, at, kind), c.int())
             else -> throw Damage("a fact of kind $kind")
         }
 

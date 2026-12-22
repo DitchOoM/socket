@@ -14,6 +14,7 @@ import com.ditchoom.sansio.Reply
 import com.ditchoom.sansio.Seq
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Settle
+import com.ditchoom.sansio.Settlement
 import com.ditchoom.sansio.StorePlace
 import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.Where
@@ -41,6 +42,20 @@ internal interface Player {
 
     /** Whether [session] runs on a transport of its protocol's own making ([MachineFactory.transport][com.ditchoom.sansio.MachineFactory.transport]). */
     fun wraps(session: Session): Boolean
+
+    /** The protocol of [session] hears again what it told its recording. */
+    fun told(
+        session: Session,
+        event: CallParts,
+    )
+
+    /** The app gave place [seq] of [session]'s ring [ring] back. */
+    fun handled(
+        session: Session,
+        ring: Int,
+        seq: Seq,
+        how: Settlement,
+    ): Settle
 
     /** The name of the protocol that plays the recorded session [at]. */
     fun nameOf(at: Where.Session): String
@@ -80,10 +95,25 @@ internal class ProtocolPlayer(
         val protocol = protocolOf(at)
         names[at] = protocol.name
         val one = Watched(protocol.newSession { })
-        return Session(one, Replaying.Off, random).also { made[it] = one }
+        return Session(one, Replaying.Off, random).also {
+            made[it] = one
+            one.replayedIn(it)
+        }
     }
 
     override fun wraps(session: Session): Boolean = made.getValue(session).wraps
+
+    override fun told(
+        session: Session,
+        event: CallParts,
+    ) = made.getValue(session).told(event)
+
+    override fun handled(
+        session: Session,
+        ring: Int,
+        seq: Seq,
+        how: Settlement,
+    ): Settle = made.getValue(session).handled(session, ring, seq, how)
 
     override fun nameOf(at: Where.Session): String = names.getValue(at)
 

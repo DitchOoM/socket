@@ -68,7 +68,8 @@ internal class JdkDatagramLink(
     limits: InterfaceLimits,
     /** Where [initial] is bound. */
     local: PeerKey,
-) : DatagramLink {
+) : DatagramLink,
+    SeatedLink {
     // The JDK opens IPv6 with IPv4 or not at all, so what comes from IPv4 to a group link of IPv6 is dropped here.
     private val ipv4Senders: Ipv4Senders =
         if (spec.bind is LinkBind.Group && spec.bind.stack == GroupStack.V6) Ipv4Senders.Dropped else Ipv4Senders.Heard
@@ -79,15 +80,17 @@ internal class JdkDatagramLink(
             .Builder()
             .put(
                 LinkFacts.EarlyRefusal,
-                when (HostErrnos.current) {
-                    HostErrnos.Windows -> EarlyRefusal.OnARead
-                    HostErrnos.Linux, HostErrnos.Darwin, HostErrnos.Unknown -> EarlyRefusal.OnALaterSend
+                when {
+                    // No system says it to a socket of any peer.
+                    !connected -> EarlyRefusal.NotGiven
+                    HostErrnos.current == HostErrnos.Windows -> EarlyRefusal.OnARead
+                    else -> EarlyRefusal.OnALaterSend
                 },
             ).put(LinkFacts.Families, if (ipv4Senders == Ipv4Senders.Dropped) LinkFamilies.V6 else familiesOf(local))
             .put(
                 LinkFacts.Honours,
                 if (spec.bind is LinkBind.Group) EntrySet.of(LinkHonours.GroupVia, LinkHonours.GroupHopLimit) else EntrySet.none(),
-            ).put(LinkFacts.Groups, if (spec.bind is LinkBind.Group) platformGroupReach else LinkGroupReach.NotAGroupLink)
+            ).put(LinkFacts.Groups, if (spec.bind is LinkBind.Group) untold(platformGroupReach) else LinkGroupReach.NotAGroupLink)
             .build()
 
     /** The groups this channel joined, and what its datagrams to them go out with: nothing on a link that joins none. */
@@ -107,6 +110,8 @@ internal class JdkDatagramLink(
     @Volatile private var channel: DatagramChannel = initial
 
     @Volatile private var closed = false
+
+    @Volatile private var seat: LinkSeat = LinkSeat.Nobody
 
     override val capability = LinkCapability(SendBatching.OneByOne, ReceiveBatching.OneByOne)
     override val waits: LinkWaits = LinkWaits.Channel(ChannelWait { channel })
@@ -291,6 +296,20 @@ internal class JdkDatagramLink(
         targets.remove(peer)
     }
 
+    override fun seated(seat: LinkSeat): Seating {
+        if (handoff.enter() === LastOutHandoff.Admission.Refused) return Seating.LinkClosed
+        this.seat = seat
+        if (!closed) return Seating.Taken
+        // A close on another thread may have looked for the seat before it was there.
+        unseated()
+        return Seating.LinkClosed
+    }
+
+    override fun unseated() {
+        seat = LinkSeat.Nobody
+        leave(handoff)
+    }
+
     override fun close(): LinkClosed {
         closed = true
         val result =
@@ -306,7 +325,10 @@ internal class JdkDatagramLink(
 
     /** Marks the link closed for receivers; the party that is last out, which may be this one, gives the tail back. */
     private fun closeHandoff() {
-        if (handoff.close() === LastOutHandoff.Closing.Admitted) leave(handoff)
+        if (handoff.close() === LastOutHandoff.Closing.Admitted) {
+            seat.linkClosed()
+            leave(handoff)
+        }
     }
 
     private fun leave(held: LastOutHandoff) {
@@ -318,24 +340,40 @@ internal class JdkDatagramLink(
 
     /**
      * Replaces the channel with a new one on the same address, as a socket re-opened on another network: a new [PathEpoch].
-     * The old socket goes first, because the new one binds the same port; when no new one can be opened the link is closed.
+     * The old socket goes first, because the new one binds the same port; when no new one can be opened the link is closed. It is a party in
+     * the link like a receive: a [close] from another thread that comes meanwhile closes the new channel too.
      */
-    fun reopen(): DatagramRefusal? {
-        if (closed) return DatagramRefusal.LinkRefusal.Closed
+    fun reopen(): Reopened {
+        if (handoff.enter() === LastOutHandoff.Admission.Refused) return Reopened.LinkClosed
+        try {
+            return reopenAdmitted()
+        } finally {
+            leave(handoff)
+        }
+    }
+
+    private fun reopenAdmitted(): Reopened {
+        seat.socketLeaves()
         val fresh =
             try {
                 reopening(channel)
             } catch (e: IOException) {
                 closed = true
                 closeHandoff()
-                return refusalOf(e, 0)
+                return Reopened.Refused(refusalOf(e, 0).forOpen())
             }
         channel = fresh
+        if (closed) {
+            // The close closed the channel it found, which may have been the old one.
+            fresh.close()
+            return Reopened.LinkClosed
+        }
         multicast.moveTo(fresh)
         limit.reopened()
         pathEpoch = pathEpoch.next()
         sendWait = SendWait.Open
-        return null
+        seat.socketCame()
+        return Reopened.SameEndpoint
     }
 
     val isClosed: Boolean get() = closed
@@ -436,6 +474,9 @@ internal class JdkDatagramLink(
                 PeerFamily.V6 -> if (local.hi == 0L && local.lo == 0L) LinkFamilies.Both else LinkFamilies.V6
                 PeerFamily.Unknown -> LinkFamilies.Unsaid
             }
+
+        /** The JDK's receive says no more of a datagram than who sent it. */
+        fun untold(reach: LinkGroupReach): LinkGroupReach = if (reach == LinkGroupReach.Ready) LinkGroupReach.ReadyUntold else reach
 
         fun localOf(channel: DatagramChannel): PeerKey =
             try {

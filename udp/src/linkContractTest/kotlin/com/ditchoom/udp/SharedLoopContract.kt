@@ -17,6 +17,7 @@ import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Put
 import com.ditchoom.transport.InternalSocketApi
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.test.TestResult
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -115,7 +116,7 @@ internal abstract class SharedLoopContract {
     private suspend fun DatagramLoop.add(engine: DatagramEngine): PeerKey {
         val added = CompletableDeferred<PeerKey>()
         post { host, _ ->
-            val opened = openOn(engine, specOf(loopback4(), batching = UdpBatching.Newest))
+            val opened = openToBindAgain(engine)
             assertSame(LinkAdded.Added, host.add(opened.local, opened.link))
             added.complete(opened.local)
         }
@@ -248,6 +249,205 @@ internal abstract class SharedLoopContract {
             assertSame(LoopEnd.Closed, late.await())
         }
     }
+
+    /** Binds the address of a link again inside the call that says the link is gone, on the loop's own thread: nothing can come in between. */
+    private class BindsAgainAtOnce(
+        private val engine: DatagramEngine,
+    ) : DatagramMachine by NumberedEcho(16) {
+        val again = CompletableDeferred<Opened>()
+
+        override fun onLinkLost(
+            on: PeerKey,
+            why: DatagramRefusal.LinkRefusal,
+            now: Nanos,
+        ) {
+            again.complete(engine.open(specOf(on)))
+        }
+    }
+
+    private fun thePortIsFreeWhenTheMachineHearsIt(close: (DatagramLoop, Opened.Link) -> Unit): TestResult {
+        val loops = loops()
+        return looped(loops) { _ ->
+            val machine = BindsAgainAtOnce(engine)
+            val loop = loops.host(machine)
+            val opened = openToBindAgain(engine)
+            val added = CompletableDeferred<LinkAdded>()
+            loop.post { host, _ -> added.complete(host.add(opened.local, opened.link)) }
+            assertSame(LinkAdded.Added, added.await())
+            close(loop, opened)
+            assertIs<Opened.Link>(machine.again.await(), "the port was still held").link.close()
+        }
+    }
+
+    @Test
+    fun aPortIsFreeByTheTimeTheMachineHearsThatItsLoopWasClosed(): TestResult =
+        thePortIsFreeWhenTheMachineHearsIt { loop, _ ->
+            loop.close()
+        }
+
+    @Test
+    fun aPortIsFreeByTheTimeTheMachineHearsThatItsLinkWasClosed(): TestResult =
+        thePortIsFreeWhenTheMachineHearsIt { _, opened ->
+            opened.link.close()
+        }
+
+    /** A machine may end itself: it closes the host it was given, and that is its end like any other. */
+    @Test
+    fun aMachineThatClosesItsOwnHostIsOverAndItsPortIsFree(): TestResult {
+        val loops = loops()
+        return looped(loops) { client ->
+            val other = loops.echo(7)
+            lateinit var own: DatagramHost
+            val machine =
+                object : DatagramMachine by NumberedEcho(8) {
+                    override fun onDatagram(
+                        d: Arrived,
+                        now: Nanos,
+                    ) = own.close(now)
+                }
+            val end = CompletableDeferred<LoopEnd>()
+            val loop = loops.host(machine) { end.complete(it) }
+            loop.post { host, _ -> own = host }
+            val at = loop.add(engine)
+            client.queue(at, bytesOf(1))
+            client.flush()
+            assertSame(LoopEnd.Closed, end.await())
+            val gone = CompletableDeferred<LoopEnd>()
+            loop.post(tellsGone { gone.complete(it) })
+            assertSame(LoopEnd.Closed, gone.await())
+            LinkRig(openOn(engine, specOf(at))).close()
+            assertEquals(listOf<Byte>(3, 7), client.exchange(other, 3))
+        }
+    }
+
+    @Test
+    fun aLinkAddedToAHostThatIsClosedStaysItsCallers(): TestResult {
+        val loops = loops()
+        return looped(loops) { _ ->
+            val opened = openOn(engine, specOf(loopback4()))
+            val answer = CompletableDeferred<LinkAdded>()
+            loops.host(NumberedEcho(9)).post { host, now ->
+                host.close(now)
+                answer.complete(host.add(opened.local, opened.link))
+            }
+            assertSame(LinkAdded.NotDriven, answer.await())
+            val rig = LinkRig(opened)
+            rig.queue(rig.local, bytesOf(4))
+            rig.flush()
+            assertEquals(listOf<Byte>(4), rig.receive(1).single().second, "the link still carries")
+            rig.close()
+        }
+    }
+
+    @Test
+    fun aCommandWhoseGoneThrowsHurtsNoOtherMachine(): TestResult {
+        val loops = loops()
+        return looped(loops) { client ->
+            val other = loops.echo(10)
+            val ended = loops.echo(11)
+            ended.loop.close()
+            ended.loop.post(tellsGone { error("a command that throws when it is told that it did not run") })
+            assertSame(LoopEnd.Closed, ended.end.await())
+            assertEquals(listOf<Byte>(2, 10), client.exchange(other, 2))
+            loops.close()
+            assertSame(LoopEnd.Closed, other.end.await())
+        }
+    }
+
+    /** A machine that says which end it lost, and to whom. */
+    private class SaysWhatItLost(
+        number: Int,
+        private val inner: NumberedEcho = NumberedEcho(number),
+    ) : DatagramMachine by inner {
+        val lost = Channel<PeerKey>(Channel.UNLIMITED)
+
+        override fun onLinkLost(
+            on: PeerKey,
+            why: DatagramRefusal.LinkRefusal,
+            now: Nanos,
+        ) {
+            lost.trySend(on)
+        }
+    }
+
+    @Test
+    fun aMachineHearsThatALinkWasClosedByWhoeverOpenedIt(): TestResult {
+        val loops = loops()
+        return looped(loops) { _ ->
+            val machine = SaysWhatItLost(12)
+            val loop = loops.host(machine)
+            val opened = openToBindAgain(engine)
+            val added = CompletableDeferred<LinkAdded>()
+            loop.post { host, _ -> added.complete(host.add(opened.local, opened.link)) }
+            assertSame(LinkAdded.Added, added.await())
+            opened.link.close()
+            assertEquals(opened.local, machine.lost.receive())
+            assertEquals(0, loop.ask { it.linkCount })
+            LinkRig(openOn(engine, specOf(opened.local))).close()
+        }
+    }
+
+    /** The system gives the number of a closed descriptor to the next one: letting go of the closed link leaves the new one watched. */
+    @Test
+    fun aLinkOpenedRightAfterAnotherWasClosedIsHeard(): TestResult {
+        val loops = loops()
+        return looped(loops) { client ->
+            val machine = SaysWhatItLost(14)
+            val loop = loops.host(machine)
+            val opened = CompletableDeferred<Opened.Link>()
+            loop.post { host, _ ->
+                val link = openOn(engine, specOf(loopback4()))
+                assertSame(LinkAdded.Added, host.add(link.local, link.link))
+                opened.complete(link)
+            }
+            val first = opened.await()
+            val next = CompletableDeferred<PeerKey>()
+            loop.post { host, _ ->
+                first.link.close()
+                val link = openOn(engine, specOf(loopback4()))
+                assertSame(LinkAdded.Added, host.add(link.local, link.link))
+                next.complete(link.local)
+            }
+            val at = next.await()
+            assertEquals(first.local, machine.lost.receive())
+            client.queue(at, bytesOf(6))
+            client.flush()
+            assertEquals(listOf<Byte>(6, 14), client.receive(1).single().second)
+        }
+    }
+
+    @Test
+    fun aHostedLinkThatIsReopenedIsStillHeard(): TestResult {
+        val loops = loops()
+        return looped(loops) { client ->
+            val machine = NumberedEcho(13)
+            val loop = loops.host(machine)
+            val opened = CompletableDeferred<Opened.Link>()
+            loop.post { host, _ ->
+                val link = openOn(engine, specOf(loopback4()))
+                assertSame(LinkAdded.Added, host.add(link.local, link.link))
+                opened.complete(link)
+            }
+            val link = opened.await()
+            val again = CompletableDeferred<Reopened>()
+            loop.post { _, _ -> again.complete(link.paths.reopen()) }
+            assertSame(Reopened.SameEndpoint, again.await())
+            client.queue(link.local, bytesOf(5))
+            client.flush()
+            assertEquals(listOf<Byte>(5, 13), client.receive(1).single().second)
+            assertEquals(0, loop.ask { machine.lost })
+        }
+    }
+
+    private fun tellsGone(told: (LoopEnd) -> Unit) =
+        object : LoopCommand {
+            override fun run(
+                host: DatagramHost,
+                now: Nanos,
+            ) = error("it ran after the end")
+
+            override fun gone(how: LoopEnd) = told(how)
+        }
 
     /** Time is the test's: the machine asks to be called at a time, and is called when the clock has reached it and never before. */
     @Test
