@@ -91,7 +91,8 @@ internal class NWTcpListener(
                     Stack.V6Only -> ListenOn("::", 6)
                 }
             is BindAddress.Loopback -> if (wanted.family == IpFamily.V6) ListenOn("::1", 0) else ListenOn("127.0.0.1", 0)
-            is BindAddress.At -> ListenOn(wanted.address.withoutZone().toString(), 0)
+            // With its zone: a link-local address is one interface's.
+            is BindAddress.At -> ListenOn(wanted.address.toString(), 0)
         }
 
     // The listener's local endpoint is the address [at] names and its port, so it takes connections to that address alone; with no
