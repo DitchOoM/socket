@@ -138,10 +138,10 @@ internal class Analyzer(
                 fn,
             )
         }
-        val safe =
-            replayOf(fn) ?: (body == null && (token == "GET" || token == "HEAD" || token == "OPTIONS"))
+        val replay =
+            replayOf(fn) ?: if (body == null && (token == "GET" || token == "HEAD" || token == "OPTIONS")) Replay.Safe else Replay.Unsafe
         val fields = staticFields(fn)
-        return MethodModel(fn, token, template, parameters, body, stream, returns, safe, fields)
+        return MethodModel(fn, token, template, parameters, body, stream, returns, replay, fields)
     }
 
     /** One of our HTTP method annotations, by package and name; another library's `@GET` is not one. */
@@ -260,7 +260,18 @@ internal class Analyzer(
                 }
             }
         if (nullable) note("${p.name?.asString()}: a null value is left out of the request", p)
-        return ParameterModel(p, place, name, scalar, nullable, repeated)
+        return ParameterModel(
+            p,
+            place,
+            name,
+            scalar,
+            when {
+                repeated && nullable -> Shape.OptionalMany
+                repeated -> Shape.Many
+                nullable -> Shape.OptionalOne
+                else -> Shape.One
+            },
+        )
     }
 
     private fun scalarOf(
@@ -404,9 +415,9 @@ internal class Analyzer(
         return d.annotations.any { it.qualified() == "kotlinx.serialization.Serializable" }
     }
 
-    private fun replayOf(fn: KSFunctionDeclaration): Boolean? {
+    private fun replayOf(fn: KSFunctionDeclaration): Replay? {
         val a = fn.annotations.firstOrNull { it.qualified() == "com.ditchoom.http.api.Replay" } ?: return null
-        return a.enumName("safety") == "Safe"
+        return if (a.enumName("safety") == "Safe") Replay.Safe else Replay.Unsafe
     }
 
     private fun staticFields(fn: KSFunctionDeclaration): List<Pair<String, String>> {

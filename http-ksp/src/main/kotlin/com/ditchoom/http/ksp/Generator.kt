@@ -155,7 +155,7 @@ internal object Generator {
         } else {
             b.add("%T(%T(%S), ", Route, Method, m.method)
         }
-        b.add("%T.%L)", ReplaySafety, if (m.safe) "Safe" else "Unsafe")
+        b.add("%T.%L)", ReplaySafety, m.replay.name)
         for ((name, value) in m.staticFields) b.add("\n.withField(%T(%S), %S)", FieldName, name.lowercase(), value)
         return b.build()
     }
@@ -209,13 +209,13 @@ internal object Generator {
                 }
             }
             when {
-                p.repeated && p.nullable -> {
+                p.shape == Shape.OptionalMany -> {
                     f.beginControlFlow("if (%N != null)", v)
                     f.addStatement("for (element in %N) %L", v, write("element"))
                     f.endControlFlow()
                 }
-                p.repeated -> f.addStatement("for (element in %N) %L", v, write("element"))
-                p.nullable -> f.addStatement("if (%N != null) %L", v, write(v))
+                p.shape == Shape.Many -> f.addStatement("for (element in %N) %L", v, write("element"))
+                p.shape == Shape.OptionalOne -> f.addStatement("if (%N != null) %L", v, write(v))
                 else -> f.addStatement("%L", write(v))
             }
         }
@@ -239,7 +239,7 @@ internal object Generator {
                 .resolve()
                 .makeNotNullable()
         val element =
-            if (p.repeated) {
+            if (p.shape == Shape.Many || p.shape == Shape.OptionalMany) {
                 declared.arguments
                     .firstOrNull()
                     ?.type

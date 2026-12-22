@@ -23,7 +23,7 @@ internal class MethodModel(
     /** The `FlowCollector<ReadBuffer>` parameter the response's content streams to, or null for a decoded answer. */
     val stream: KSValueParameter?,
     val returns: ReturnModel,
-    val safe: Boolean,
+    val replay: Replay,
     val staticFields: List<Pair<String, String>>,
 )
 
@@ -36,6 +36,12 @@ internal sealed interface TemplatePart {
         val name: String,
     ) : TemplatePart
 }
+
+/** Whether the call may be sent again after a lost answer. */
+internal enum class Replay { Safe, Unsafe }
+
+/** How many values a parameter writes: a null leaves it out of the request, a List, Set, Iterable or Array writes one query parameter per element. */
+internal enum class Shape { One, OptionalOne, Many, OptionalMany }
 
 /** How a value reaches the request. */
 internal enum class Place { Path, RawPath, Query, Header }
@@ -61,10 +67,7 @@ internal class ParameterModel(
     /** The path hole, query parameter or field name. */
     val name: String,
     val scalar: Scalar,
-    /** Null leaves the value out of the request. */
-    val nullable: Boolean,
-    /** A List, Set, Iterable or Array of scalars: one query parameter per element. */
-    val repeated: Boolean,
+    val shape: Shape,
 )
 
 /** A [Body] parameter and its codec. */
