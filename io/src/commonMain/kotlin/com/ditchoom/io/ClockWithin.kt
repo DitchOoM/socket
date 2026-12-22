@@ -51,6 +51,33 @@ suspend inline fun <T> Clock.within(
     }
 }
 
+/**
+ * [within] for a [Deadline.Within], as the caller holds it: its duration is read where the timer is armed, not kept in a local.
+ *
+ * A caller's continuation keeps every local an inlined body declares, so the [Duration] form puts a spilled `long` (8 bytes more in each
+ * suspended exchange) into it. A caller whose deadline may also be [Deadline.UntilClosed] awaits directly in that case (nothing is armed,
+ * and no lambda is made for it), and calls this one for the other; it reads its option twice and keeps no copy.
+ */
+@InternalIoApi
+suspend inline fun <T> Clock.within(
+    deadline: Deadline.Within,
+    elapsed: () -> T,
+    crossinline block: suspend () -> T,
+): T {
+    val answer: Any =
+        if (this is TimerClock && deadline.duration.isFinite()) {
+            withTimeoutOrNull(deadline.duration) { block() ?: NullAnswer } ?: BudgetElapsed
+        } else {
+            withinOrElapsed(deadline.duration) { block() }
+        }
+    @Suppress("UNCHECKED_CAST")
+    return when {
+        answer === BudgetElapsed -> elapsed()
+        answer === NullAnswer -> null as T
+        else -> answer as T
+    }
+}
+
 /** A clock whose waits are the dispatcher's own timer: `within` on it is `withTimeoutOrNull`, with nothing between. */
 @InternalIoApi
 interface TimerClock : Clock

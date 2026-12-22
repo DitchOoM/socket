@@ -214,6 +214,7 @@ public class com/ditchoom/io/ChunkedSends : com/ditchoom/io/ScopedSends {
 
 public final class com/ditchoom/io/ClockWithinKt {
 	public static final fun isElapsedBudget (Ljava/lang/Throwable;)Z
+	public static final fun within (Lcom/ditchoom/sansio/Clock;Lcom/ditchoom/io/Deadline$Within;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun within-WPwdCS8 (Lcom/ditchoom/sansio/Clock;JLkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun withinOrElapsed-dWUq8MI (Lcom/ditchoom/sansio/Clock;JLkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
