@@ -83,7 +83,7 @@ class RedirectAllocationTest {
         }
 
     private companion object {
-        val WARM_UP = System.getenv("REDIR_WARM")?.toInt() ?: 20_000
+        const val WARM_UP = 20_000
         const val CALLS = 1_000
 
         /** The follower's own suspend frame (JVM, 48 B); an answer that is no redirect allocates nothing else. */
