@@ -77,7 +77,7 @@ class Http2ServerHangTest {
     fun aBodyWrittenForHeadIsDroppedAndFor204Or304RefusedTheWriteAnswersAndTheHandlerReturns() {
         for ((method, status) in listOf("HEAD" to Status.Ok, "GET" to Status.NoContent, "GET" to Status.NotModified)) {
             val net = VirtualTransport(VirtualClock())
-            val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
+            val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(Dispatchers.Unconfined))
             var returned = 0
             val answers = ArrayList<Outcome<Unit>>()
             owner.serving(net, onePlace) {
@@ -118,7 +118,7 @@ class Http2ServerHangTest {
         returned: () -> Unit,
     ): Pair<Rig, VirtualTransport> {
         val net = VirtualTransport(VirtualClock())
-        val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
+        val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(Dispatchers.Unconfined))
         owner.serving(net, onePlace) {
             try {
                 val sent =
@@ -227,7 +227,7 @@ class Http2ServerHangTest {
     fun aGracefulEndCancelledWhileItWaitsStillLeavesTheOwnerWhenTheLinkEnds() =
         runTest {
             val net = VirtualTransport(VirtualClock())
-            val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
+            val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(Dispatchers.Unconfined))
             val options = Http2ServerOptions.Default.withDispatcher(Dispatchers.Unconfined).withWorkers(Dispatchers.Unconfined)
             val core =
                 ServedCore(net, options, { respond(ok()) { write { writeText("held back by the window") } } }, owner.onThrow)
