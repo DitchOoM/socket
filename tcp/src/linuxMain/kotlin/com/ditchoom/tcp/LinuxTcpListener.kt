@@ -46,7 +46,10 @@ import platform.posix.EINVAL
 import platform.posix.EMFILE
 import platform.posix.ENETDOWN
 import platform.posix.ENFILE
+import platform.posix.ENOBUFS
+import platform.posix.ENOMEM
 import platform.posix.ENONET
+import platform.posix.EPERM
 import platform.posix.EPROTO
 import platform.posix.EWOULDBLOCK
 import platform.posix.SOCK_STREAM
@@ -80,6 +83,9 @@ class LinuxTcpListener internal constructor(
 
     // Atomic flag for thread-safe listening state checks across coroutines
     private val listening = AtomicInt(0) // 0 = not listening, 1 = listening
+
+    /** The wait after an accept the system refused for a shortage. */
+    private val acceptPause = AcceptPause(config.clocks)
 
     override suspend fun bind(
         at: BindTo,
@@ -360,7 +366,10 @@ class LinuxTcpListener internal constructor(
                     }.unboundedResult()
 
             return when {
-                result >= 0 -> result
+                result >= 0 -> {
+                    acceptPause.recovered()
+                    result
+                }
                 else -> {
                     val err = -result
                     when (err) {
@@ -378,18 +387,22 @@ class LinuxTcpListener internal constructor(
                             listening.value = 0
                             null
                         }
-                        // No descriptor for the connection: named, not "none ready", which asked again at once.
-                        EMFILE, ENFILE -> throw mapErrnoToException(err, "accept")
+                        // The system is short of a descriptor, memory or buffers for this connection: a shortage that passes. The observer is
+                        // told, the listener waits (a pause that grows while it lasts) and goes on accepting.
+                        in ACCEPT_SHORTAGES -> {
+                            config.watch.tell { droppedAcceptFact(err, boundPort) }
+                            acceptPause.shortage()
+                            null
+                        }
                         // The connection that was queued is gone, or the network under it reported an error (accept(2): pending
                         // network errors on the new socket). Not the listener's failure: it keeps accepting, and says so.
                         in DROPPED_ACCEPTS -> {
                             config.watch.tell { droppedAcceptFact(err, boundPort) }
                             null
                         }
-                        else -> {
-                            // Other error - could throw or return null
-                            null
-                        }
+                        // An errno no row names is the listening socket's own failure (a socket that is no listener, a bad address): it
+                        // ends the flow, named. Asking again at once would spin on it.
+                        else -> throw mapErrnoToException(err, "accept")
                     }
                 }
             }
@@ -419,9 +432,12 @@ class LinuxTcpListener internal constructor(
 
 /**
  * The accept errnos that mean one queued connection was dropped, not that the listener failed: accept(2) lists them as pending errors
- * on the new socket (ECONNABORTED is the one TCP produces; the others come from the man page's generic list).
+ * on the new socket (ECONNABORTED is the one TCP produces; the others come from the man page's generic list; EPERM is a firewall rule that forbade the connection).
  */
-internal val DROPPED_ACCEPTS = setOf(ECONNABORTED, EPROTO, ENETDOWN, EHOSTDOWN, ENONET)
+internal val DROPPED_ACCEPTS = setOf(ECONNABORTED, EPROTO, ENETDOWN, EHOSTDOWN, ENONET, EPERM)
+
+/** The accept errnos for a shortage that passes: no descriptor (process or system), no buffer space, no memory. */
+internal val ACCEPT_SHORTAGES = setOf(EMFILE, ENFILE, ENOBUFS, ENOMEM)
 
 /**
  * What the observer is told when an accept dropped a connection with [errno]: the connection from a peer whose port is not known (the
