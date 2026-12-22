@@ -13,7 +13,6 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.Lent
 import com.ditchoom.io.LentAfterScope
 import com.ditchoom.io.LentDsl
-import com.ditchoom.io.LinkFailures
 import com.ditchoom.io.asLoopEnd
 import com.ditchoom.io.chunk.Leases
 import com.ditchoom.io.chunk.NotNow

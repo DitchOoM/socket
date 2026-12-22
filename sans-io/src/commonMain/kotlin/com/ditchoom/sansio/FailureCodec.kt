@@ -72,7 +72,10 @@ internal object FailureCodec {
 
     /** Whether [textOf] is the failure's whole printed text, so that a failure with other text is a stand-in of its branch. */
     fun isOwnClass(failure: Failure): Boolean =
-        failure is End.Threw || failure is End.Violated || failure is Unavailable || failure is Rejected ||
+        failure is End.Threw ||
+            failure is End.Violated ||
+            failure is Unavailable ||
+            failure is Rejected ||
             (failure is End.Lost && failure.cause !== LossCause.Unnamed)
 
     /** [failure] with [text] where [textOf] was: the same class for a peer's reason, a stand-in of its branch for the others. */

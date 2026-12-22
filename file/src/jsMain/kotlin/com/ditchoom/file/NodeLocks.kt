@@ -23,14 +23,14 @@ private const val O_EXLOCK = 0x20
 private const val OWNER_ONLY = 384
 private const val OWNER_ONLY_DIRECTORY = 448
 
-internal suspend fun nodeLock(path: FilePath): Outcome<LockAnswer> {
+internal suspend fun nodeLock(path: FilePath): Outcome<FileLock> {
     val real = call(path) { cb -> fs.realpath.native(path.text, cb) }.fold({ it as String }, { return Outcome.failed(it) })
     val kind = call(path) { cb -> fs.stat(real, cb) }.fold({ kindOf(it) }, { return Outcome.failed(it) })
     val file = lockFileOf(real, kind).fold({ it }, { return Outcome.failed(it) })
     return when (platformName()) {
         "darwin" -> lockOnOpen(path, file)
         "linux" -> OwnerSockets(path, FilePath.of(file.text + ".node").fold({ it }, { return Outcome.failed(it) })).lock()
-        else -> Outcome.ok(LockAnswer.Unsupported(LockProblem.Platform))
+        else -> Outcome.failed(FileFailure.NoLocks(LockProblem.Platform))
     }
 }
 
@@ -60,7 +60,7 @@ private fun Said.Error.failure(at: FilePath): Failure = nodeFailure(error, at, B
 private suspend fun lockOnOpen(
     path: FilePath,
     file: FilePath,
-): Outcome<LockAnswer> {
+): Outcome<FileLock> {
     val c = fs.constants
     val flags = (c.O_RDWR as Int) or (c.O_CREAT as Int) or (c.O_NONBLOCK as Int) or O_EXLOCK
     val exact: dynamic = js("({bigint: true})")
@@ -70,15 +70,15 @@ private suspend fun lockOnOpen(
                 is Said.Value -> opened.value as Int
                 is Said.Error ->
                     return when (opened.name) {
-                        "EAGAIN" -> Outcome.ok(LockAnswer.HeldByAnother)
-                        "ENOTSUP", "EOPNOTSUPP", "ENOLCK" -> Outcome.ok(LockAnswer.Unsupported(LockProblem.Volume))
+                        "EAGAIN" -> Outcome.failed(FileFailure.Locked(path))
+                        "ENOTSUP", "EOPNOTSUPP", "ENOLCK" -> Outcome.failed(FileFailure.NoLocks(LockProblem.Volume))
                         else -> Outcome.failed(opened.failure(path))
                     }
             }
         val open = ask { cb -> fs.fstat(fd, exact, cb) }
         val named = ask { cb -> fs.stat(file.text, exact, cb) }
         if (open is Said.Value && named is Said.Value && open.value.ino == named.value.ino && open.value.dev == named.value.dev) {
-            return Outcome.ok(LockAnswer.Held(FileLock(path) { closed(fd, path).fold({ }, { }) }))
+            return Outcome.ok(FileLock(path) { closed(fd, path).fold({ }, { }) })
         }
         // Somebody deleted the file while it was locked: this lock is on a file no one else will find, so make a new one.
         fs.closeSync(fd)
@@ -103,21 +103,21 @@ private class OwnerSockets(
 
     private sealed interface Try {
         class Done(
-            val outcome: Outcome<LockAnswer>,
+            val outcome: Outcome<FileLock>,
         ) : Try
 
         /** Somebody else moved first. */
         object Again : Try
     }
 
-    suspend fun lock(): Outcome<LockAnswer> {
+    suspend fun lock(): Outcome<FileLock> {
         // `fs.statfs` is Node 18.15; without it nothing says which volume this is.
-        if (fs.statfs == undefined) return Outcome.ok(LockAnswer.Unsupported(LockProblem.Platform))
+        if (fs.statfs == undefined) return Outcome.failed(FileFailure.NoLocks(LockProblem.Platform))
         val beside = home.parent
         val volume = if (beside == null) "." else beside.text
         val type = call(path) { cb -> fs.statfs(volume, cb) }.fold({ (it.type as Number).toDouble() }, { return Outcome.failed(it) })
         // On a volume that another machine can mount too, a refused connection says nothing about an owner over there.
-        if (type !in LOCAL_VOLUMES) return Outcome.ok(LockAnswer.Unsupported(LockProblem.Volume))
+        if (type !in LOCAL_VOLUMES) return Outcome.failed(FileFailure.NoLocks(LockProblem.Volume))
         while (true) {
             val attempt = attempt()
             if (attempt is Try.Done) return attempt.outcome
@@ -147,7 +147,7 @@ private class OwnerSockets(
                     is Said.Value -> highest(numbersIn(listed.value))
                     is Said.Error -> return lost(listed)
                 }
-            if (top > 0 && listens("$sockets/$top")) return Try.Done(Outcome.ok(LockAnswer.HeldByAnother))
+            if (top > 0 && listens("$sockets/$top")) return Try.Done(Outcome.failed(FileFailure.Locked(path)))
             return become(top + 1, sockets)
         } finally {
             fs.closeSync(directory)
@@ -180,7 +180,7 @@ private class OwnerSockets(
         }
         for (old in names.sorted()) if (old < number) ask { cb -> fs.unlink("$base/$old", cb) }
         if (listed is Said.Value) clearFresh(listed.value)
-        return Try.Done(Outcome.ok(LockAnswer.Held(FileLock(path) { server.close() })))
+        return Try.Done(Outcome.ok(FileLock(path) { server.close() }))
     }
 
     private suspend fun list(): Said = ask { cb -> fs.readdir(base, cb) }

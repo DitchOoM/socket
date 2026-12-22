@@ -33,7 +33,13 @@ class FileActivity : Activity() {
         val status = TextView(this).apply { text = "running" }
         setContentView(status)
         val caller: CoroutineDispatcher =
-            if (intent.getStringExtra("caller") == "main") OnTheMainThread(Handler.createAsync(Looper.getMainLooper())) else Dispatchers.Default
+            if (intent.getStringExtra("caller") ==
+                "main"
+            ) {
+                OnTheMainThread(Handler.createAsync(Looper.getMainLooper()))
+            } else {
+                Dispatchers.Default
+            }
         val plan =
             Plan(
                 rounds = intent.getIntExtra("rounds", 9),

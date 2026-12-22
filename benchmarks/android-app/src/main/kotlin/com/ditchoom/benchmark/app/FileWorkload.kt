@@ -10,10 +10,10 @@ import com.ditchoom.file.Durability
 import com.ditchoom.file.FilePath
 import com.ditchoom.file.FilePosition
 import com.ditchoom.file.FileSystem
-import com.ditchoom.file.LockAnswer
 import com.ditchoom.file.Missing
 import com.ditchoom.file.System
 import com.ditchoom.file.append
+import com.ditchoom.file.lock
 import com.ditchoom.file.read
 import com.ditchoom.file.reader
 import com.ditchoom.file.replace
@@ -42,10 +42,7 @@ internal suspend fun fileWorkload(
     val into = BufferFactory.Default.allocate(RECORD_BYTES.bytes)
     try {
         fs.createDirectories(dir).orReturn { error("$it") }
-        when (val answer = fs.lock(dir).orReturn { error("$it") }) {
-            is LockAnswer.Held -> answer.lock.release()
-            else -> Unit
-        }
+        fs.lock(dir) { Outcome.Ok }.orReturn { error("$it") }
         repeat(rounds) { round ->
             fs
                 .append(log) {

@@ -71,7 +71,7 @@ class FileReader internal constructor(
 fun ReadScope.reader(
     from: FilePosition = FilePosition.Start,
     extent: Extent = Extent.ToEnd,
-    memory: BufferFactory = BufferPool.io,
+    memory: BufferFactory = bufferFactory,
 ): FileReader = FileReader(this, from, extent, memory)
 
 /** The chunks of a file range, one read each. */
@@ -164,14 +164,14 @@ internal class Reach(
  * Reads up to [length] bytes at [at] and lends them to [block] in place, as `read` lends a stream's: valid while [block]
  * runs. At or past the end there is nothing to lend, and the answer is [End.PeerFinished]. [length] must fit an Int.
  *
- * The bytes are read into a chunk of [memory], given back when [block] ends: with a pool, as the default is, no memory is made for a
+ * The bytes are read into a chunk of [memory] (the file system's, when none is named), given back when [block] ends: with a pool, as the default is, no memory is made for a
  * read once the pool is warm.
  */
 @ExperimentalIoApi
 suspend inline fun <R> ReadScope.read(
     at: FilePosition,
     length: ByteCount,
-    memory: BufferFactory = BufferPool.io,
+    memory: BufferFactory = bufferFactory,
     block: Lent.() -> R,
 ): Outcome<R> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }

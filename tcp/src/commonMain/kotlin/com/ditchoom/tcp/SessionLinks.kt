@@ -5,7 +5,6 @@ package com.ditchoom.tcp
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Clocks
-import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Driven
 import com.ditchoom.sansio.ExperimentalSansIoApi

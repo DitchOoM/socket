@@ -169,6 +169,24 @@ sealed interface FileFailure {
         override fun toString(): String = "Failure/Rejected/FileFailure.NameNotDurable(path=$path, why=$why)"
     }
 
+    /** No lock of the path can be had here, for [why]; whether somebody uses it is not known. */
+    @Value
+    class NoLocks(
+        val why: LockProblem,
+    ) : FileFailure,
+        FileRejected {
+        override fun toString(): String = "Failure/Rejected/FileFailure.NoLocks(why=$why)"
+    }
+
+    /** Somebody has the lock of [path]: another process, or this one in another [lock]. */
+    @Value
+    class Locked(
+        val path: FilePath,
+    ) : FileFailure,
+        FileUnavailable {
+        override fun toString(): String = "Failure/Unavailable/FileFailure.Locked(path=$path)"
+    }
+
     /**
      * The volume is full (`ENOSPC`, `EDQUOT`): [written] bytes of the failed write are stored, the rest are not, and a
      * write that follows once space is freed starts where those end.

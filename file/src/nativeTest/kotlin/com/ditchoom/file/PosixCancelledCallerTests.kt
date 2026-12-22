@@ -53,9 +53,12 @@ class PosixCancelledCallerTests {
     fun aLockNobodyWaitsForIsGivenUp() =
         runTest {
             val dir = path(newTempDir())
-            cancelledWhile { fs.lock(dir).fold({ error("answered") }, { error("$it") }) }
-            val again = FileSystem.System.lock(dir).fold({ it }, { error("$it") })
-            assertIs<LockAnswer.Held>(again).lock.release()
+            cancelledWhile { fs.engine.lock(dir).fold({ error("answered") }, { error("$it") }) }
+            val again =
+                FileSystem.System.engine
+                    .lock(dir)
+                    .fold<Any>({ it }, { it })
+            assertIs<FileLock>(again).release()
         }
 
     @Test

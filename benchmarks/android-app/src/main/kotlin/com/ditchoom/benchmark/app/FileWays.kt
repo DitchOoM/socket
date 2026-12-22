@@ -7,7 +7,6 @@ import android.os.Process
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.file.AppendScope
 import com.ditchoom.file.FilePath
 import com.ditchoom.file.FilePosition

@@ -50,9 +50,12 @@ class JvmCancelledCallerTests {
     fun aLockNobodyWaitsForIsGivenUp() =
         runTest {
             val dir = path(Files.createTempDirectory("cancelled").toString())
-            cancelledWhile { fs.lock(dir).fold({ error("answered") }, { error("$it") }) }
-            val again = FileSystem.System.lock(dir).fold({ it }, { error("$it") })
-            assertIs<LockAnswer.Held>(again).lock.release()
+            cancelledWhile { fs.engine.lock(dir).fold({ error("answered") }, { error("$it") }) }
+            val again =
+                FileSystem.System.engine
+                    .lock(dir)
+                    .fold<Any>({ it }, { it })
+            assertIs<FileLock>(again).release()
         }
 
     /** A close can wait for a network volume to take what was written, so it is no work for the caller's thread. */

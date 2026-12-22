@@ -49,9 +49,8 @@ import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Instant
 
 /**
- * The JVM and Android engine: `FileChannel` positioned calls on a [FileLane] of platform threads (never virtual threads, never
- * `Dispatchers.IO`, which is unbounded and shared with the program). Every blocking call, `open` and `stat` included, runs on
- * the lane.
+ * The JVM and Android engine: `FileChannel` positioned calls on a [FileLane] of platform threads, never virtual ones ([newSystemLane] says which).
+ * Every blocking call, `open` and `stat` included, runs on the lane.
  *
  * Failures come from the JDK's exception types; the JDK gives no errno, so the few that arrive only as a
  * [FileSystemException] reason are read from the reason text `strerror` gives (OpenJDK `UnixException.translateToIOException`
@@ -59,10 +58,16 @@ import kotlin.time.Instant
  * the JDK's text.
  */
 @ExperimentalIoApi
-internal class JvmFileEngine(
+internal class JvmFileEngine private constructor(
     private val lane: FileLane,
-    private val memory: BufferFactory = BufferPool.io,
+    private val memory: BufferFactory,
+    private val locks: JvmLocks,
 ) : FileEngine {
+    constructor(lane: FileLane, memory: BufferFactory = BufferPool.io) : this(lane, memory, JvmLocks(lane.oneAtATime()))
+
+    // One [JvmLocks] for both: it takes the process's locks one at a time.
+    override fun withBufferFactory(factory: BufferFactory): FileEngine = JvmFileEngine(lane, factory, locks)
+
     private fun path(p: FilePath): Path = Paths.get(p.text)
 
     override suspend fun openRead(path: FilePath): Outcome<ReadScope> =
@@ -286,9 +291,7 @@ internal class JvmFileEngine(
         }
     }
 
-    private val locks = JvmLocks(lane.oneAtATime())
-
-    override suspend fun lock(path: FilePath): Outcome<LockAnswer> = locks.lock(path)
+    override suspend fun lock(path: FilePath): Outcome<FileLock> = locks.lock(path)
 }
 
 /**
@@ -379,7 +382,7 @@ internal open class JvmReadScope(
     path: FilePath,
     channel: FileChannel,
     lane: FileLane,
-    protected val memory: BufferFactory,
+    final override val bufferFactory: BufferFactory,
 ) : JvmHandle(path, channel, lane),
     ReadScope {
     override suspend fun size(): Outcome<ByteCount> = lane.run { openOr { Outcome.ok(channel.size().bytes) } }
@@ -390,7 +393,7 @@ internal open class JvmReadScope(
     ): Outcome<ReadAt> =
         lane.run {
             openOr {
-                val got = intoMemory(into, memory) { channel.read(it.jvmBytes(), at.fromStart) }
+                val got = intoMemory(into, bufferFactory) { channel.read(it.jvmBytes(), at.fromStart) }
                 Outcome.ok(if (got <= 0) ReadAt.End else ReadAt.got(got))
             }
         }
@@ -492,7 +495,7 @@ internal open class JvmReadScope(
                     return Outcome.failed(fault)
                 }
             }
-            val got = intoMemory(chunk, this.memory) { channel.read(it.jvmBytes(), at) }
+            val got = intoMemory(chunk, bufferFactory) { channel.read(it.jvmBytes(), at) }
             if (got <= 0) {
                 chunk.freeIfNeeded()
                 return Outcome.failed(End.PeerFinished)
@@ -546,7 +549,7 @@ internal class JvmWriteScope(
             try {
                 if (openOrClosed()) return@run Outcome.failed(FileFailure.Closed)
                 syncs.soFar().fold({ }, { return@run Outcome.failed(it) })
-                fromMemory(from, memory) {
+                fromMemory(from, bufferFactory) {
                     val bytes = it.jvmBytes()
                     while (bytes.hasRemaining()) done += channel.write(bytes, at.fromStart + done)
                 }
@@ -718,15 +721,20 @@ internal class JvmAppendScope(
     }
 }
 
-/** The lane the process's [FileSystem.System] uses: `min(cores, 8)` platform threads, 256 calls queued or running. */
+/** How many file calls run at once. */
+internal val LANE_WIDTH: Int = minOf(Runtime.getRuntime().availableProcessors(), 8).coerceAtLeast(1)
+
+/** How many are running or queued at once. */
+internal const val LANE_CAPACITY = 256
+
+/** A lane of platform threads of its own, [LANE_WIDTH] of them. */
 internal fun newJvmLane(): FileLane {
-    val threads = minOf(Runtime.getRuntime().availableProcessors(), 8).coerceAtLeast(1)
     val count = AtomicInteger()
     val factory =
         ThreadFactory { r ->
             Thread(r, "file-lane-${count.incrementAndGet()}").apply { isDaemon = true }
         }
-    val pool = ThreadPoolExecutor(threads, threads, 30, TimeUnit.SECONDS, ArrayBlockingQueue(256), factory)
+    val pool = ThreadPoolExecutor(LANE_WIDTH, LANE_WIDTH, 30, TimeUnit.SECONDS, ArrayBlockingQueue(LANE_CAPACITY), factory)
     pool.allowCoreThreadTimeOut(true)
-    return FileLane(pool.asCoroutineDispatcher(), capacity = 256)
+    return FileLane(pool.asCoroutineDispatcher(), capacity = LANE_CAPACITY)
 }

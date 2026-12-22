@@ -34,7 +34,7 @@ import platform.posix.stat
 internal fun posixLock(
     path: FilePath,
     lane: FileLane,
-): Outcome<LockAnswer> {
+): Outcome<FileLock> {
     val resolved = realpath(path.text, null) ?: return Outcome.failed(failureOf(errno, path))
     val real = resolved.toKString()
     free(resolved)
@@ -48,14 +48,14 @@ internal fun posixLock(
         }
         val failed = untilUninterrupted { lockDescriptor(fd) }
         if (failed == 0 && isStill(fd, file)) {
-            return Outcome.ok(LockAnswer.Held(FileLock(path) { lane.always { Outcome.ok(close(fd)) }.fold({ }, { }) }))
+            return Outcome.ok(FileLock(path) { lane.always { Outcome.ok(close(fd)) }.fold({ }, { }) })
         }
         close(fd)
         // Locked, but somebody deleted the file meanwhile: this lock is on a file no one else will find, so make a new one.
         if (failed == 0) continue
         return when (failed) {
-            EAGAIN, EACCES -> Outcome.ok(LockAnswer.HeldByAnother)
-            ENOLCK, ENOTSUP, EOPNOTSUPP, EINVAL, ENOSYS -> Outcome.ok(LockAnswer.Unsupported(LockProblem.Volume))
+            EAGAIN, EACCES -> Outcome.failed(FileFailure.Locked(path))
+            ENOLCK, ENOTSUP, EOPNOTSUPP, EINVAL, ENOSYS -> Outcome.failed(FileFailure.NoLocks(LockProblem.Volume))
             else -> Outcome.failed(failureOf(failed, path))
         }
     }

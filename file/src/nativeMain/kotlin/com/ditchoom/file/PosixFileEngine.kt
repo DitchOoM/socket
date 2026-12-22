@@ -238,7 +238,9 @@ internal class PosixFileEngine(
         }
     }
 
-    override suspend fun lock(path: FilePath): Outcome<LockAnswer> = lane.make(::letGo) { posixLock(path, lane) }
+    override fun withBufferFactory(factory: BufferFactory): FileEngine = PosixFileEngine(lane, factory)
+
+    override suspend fun lock(path: FilePath): Outcome<FileLock> = lane.make({ it.release() }) { posixLock(path, lane) }
 }
 
 /** Runs [call], which answers -1 with `errno` when it fails, again for as long as a signal interrupts it; its last answer. */
@@ -431,7 +433,7 @@ private open class PosixReadScope(
     path: FilePath,
     fd: Int,
     lane: FileLane,
-    private val memory: BufferFactory,
+    final override val bufferFactory: BufferFactory,
 ) : PosixHandle(path, fd, lane),
     ReadScope {
     override suspend fun size(): Outcome<ByteCount> =
@@ -449,7 +451,7 @@ private open class PosixReadScope(
     override suspend fun read(
         at: FilePosition,
         into: WriteBuffer,
-    ): Outcome<ReadAt> = intoMemory(into, memory) { reads.read(at, it) }
+    ): Outcome<ReadAt> = intoMemory(into, bufferFactory) { reads.read(at, it) }
 
     override suspend fun close(): Outcome<Unit> = closeHandle()
 }
@@ -557,8 +559,7 @@ private class PosixAppendScope(
         landed: FilePosition,
         stored: ByteCount,
         durability: Durability,
-    ): Outcome<FilePosition> =
-        syncNow(durability).fold({ Outcome.ok(landed) }, { Outcome.failed(appendFailure(landed, stored, it)) })
+    ): Outcome<FilePosition> = syncNow(durability).fold({ Outcome.ok(landed) }, { Outcome.failed(appendFailure(landed, stored, it)) })
 
     override suspend fun sync(durability: Durability): Outcome<Durability> = inOrder.run { syncNow(durability) }
 

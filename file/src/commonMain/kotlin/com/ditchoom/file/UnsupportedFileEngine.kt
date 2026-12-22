@@ -1,5 +1,6 @@
 package com.ditchoom.file
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.outcome.Outcome
 
@@ -44,5 +45,7 @@ internal object UnsupportedFileEngine : FileEngine {
         durability: Durability,
     ): Outcome<Durability> = no()
 
-    override suspend fun lock(path: FilePath): Outcome<LockAnswer> = no()
+    override suspend fun lock(path: FilePath): Outcome<FileLock> = no()
+
+    override fun withBufferFactory(factory: BufferFactory): FileEngine = this
 }

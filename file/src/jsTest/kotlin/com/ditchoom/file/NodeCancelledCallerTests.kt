@@ -38,10 +38,10 @@ class NodeCancelledCallerTests {
             launch(start = CoroutineStart.UNDISPATCHED) { system.append(path("$dir/f")) { Outcome.Ok }.fold({ }, { }) }.cancelAndJoin()
             launch(start = CoroutineStart.UNDISPATCHED) { system.read(path("$dir/f")) { Outcome.Ok }.fold({ }, { }) }.cancelAndJoin()
             launch(start = CoroutineStart.UNDISPATCHED) {
-                assertIs<LockAnswer.Held>(system.lock(path(dir)).fold({ it }, { error("$it") })).lock.release()
+                assertIs<FileLock>(system.engine.lock(path(dir)).fold<Any>({ it }, { it })).release()
             }.cancelAndJoin()
             assertEquals(before, nextDescriptor())
-            assertIs<LockAnswer.Held>(system.lock(path(dir)).fold({ it }, { error("$it") })).lock.release()
+            assertIs<FileLock>(system.engine.lock(path(dir)).fold<Any>({ it }, { it })).release()
         }
 
     /** libuv cannot take a call back, so its descriptor must not be closed under it: the next open would get the number, and the bytes. */

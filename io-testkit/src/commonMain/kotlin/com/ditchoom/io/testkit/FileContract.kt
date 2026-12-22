@@ -3,6 +3,8 @@
 package com.ditchoom.io.testkit
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
@@ -18,16 +20,15 @@ import com.ditchoom.file.Durability
 import com.ditchoom.file.FileFailure
 import com.ditchoom.file.FileFeature
 import com.ditchoom.file.FileKind
-import com.ditchoom.file.FileLock
 import com.ditchoom.file.FilePath
 import com.ditchoom.file.FilePosition
 import com.ditchoom.file.FileSystem
-import com.ditchoom.file.LockAnswer
 import com.ditchoom.file.Missing
 import com.ditchoom.file.ReadScope
 import com.ditchoom.file.WriteScope
 import com.ditchoom.file.append
 import com.ditchoom.file.appender
+import com.ditchoom.file.lock
 import com.ditchoom.file.read
 import com.ditchoom.file.reader
 import com.ditchoom.file.replace
@@ -37,6 +38,7 @@ import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.Extent
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.copy
+import com.ditchoom.io.read
 import com.ditchoom.io.readEach
 import com.ditchoom.io.testkit.edge.MemoryKind
 import com.ditchoom.io.testkit.edge.PayloadKind
@@ -748,28 +750,38 @@ abstract class FileContract {
             rig.fs.syncDirectory(rig.path("missing"), Durability.Ordered).failure<FileFailure.NotFound>()
         }
 
-    private suspend fun FileRig.held(path: FilePath): FileLock = assertIs<LockAnswer.Held>(fs.lock(path).ok()).lock
-
-    private suspend fun FileRig.refused(path: FilePath) = assertSame(LockAnswer.HeldByAnother, fs.lock(path).ok())
+    private suspend fun FileRig.refused(path: FilePath) =
+        assertEquals(
+            path.text,
+            fs
+                .lock<Unit>(path) { error("a second owner") }
+                .failure<FileFailure.Locked>()
+                .path.text,
+        )
 
     @Test
     @JupiterTest
-    fun aLockHasOneOwnerInThisProcessWhateverNameItIsAskedForBy() =
+    fun aLockHasOneOwnerInThisProcessWhateverNameItIsAskedForByAndIsGivenUpWithItsBlock() =
         runTest {
             val rig = rig()
             val store = rig.path("store")
             rig.fs.createDirectories(store).ok()
             val again = FilePath.of("${rig.dir.text}/./store/").ok()
-            val lock = rig.held(store)
-            assertEquals(store.text, lock.path.text)
-            rig.refused(store)
-            rig.refused(again)
-            lock.release()
-            val next = rig.held(again)
-            lock.release()
-            rig.refused(store)
-            next.release()
-            rig.held(store).release()
+            val answer =
+                rig.fs.lock(store) {
+                    rig.refused(store)
+                    rig.refused(again)
+                    Outcome.ok("done")
+                }
+            assertEquals("done", answer.ok())
+            val own: Outcome<Unit> = rig.fs.lock(again) { Outcome.failed(FileFailure.Closed) }
+            own.failure<FileFailure.Closed>()
+            try {
+                rig.fs.lock<Unit>(store) { error("block threw") }.fold({ }, { })
+            } catch (expected: IllegalStateException) {
+                assertEquals("block threw", expected.message)
+            }
+            rig.fs.lock(store) { Outcome.Ok }.ok()
         }
 
     @Test
@@ -778,16 +790,58 @@ abstract class FileContract {
         runTest {
             val rig = rig()
             val file = rig.seed("data", "abc")
-            val lock = rig.held(file)
-            val outer = rig.held(rig.dir)
-            assertEquals("abc", rig.contentOf("data"))
-            rig.fs.append(file) { append(text("d"), Durability.Flushed) }.ok()
-            rig.refused(file)
-            rig.refused(rig.dir)
-            lock.release()
-            rig.held(file).release()
-            rig.refused(rig.dir)
-            outer.release()
+            rig.fs
+                .lock(rig.dir) {
+                    rig.fs
+                        .lock(file) {
+                            assertEquals("abc", rig.contentOf("data"))
+                            rig.fs.append(file) { append(text("d"), Durability.Flushed) }.ok()
+                            rig.refused(file)
+                            rig.refused(rig.dir)
+                            Outcome.Ok
+                        }.ok()
+                    rig.fs.lock(file) { Outcome.Ok }.ok()
+                    rig.refused(rig.dir)
+                    Outcome.Ok
+                }.ok()
+        }
+
+    @Test
+    @JupiterTest
+    fun whatIsReadWithoutNamingItsMemoryTakesItFromTheFactoryTheFilesWereGiven() =
+        runTest {
+            val rig = rig()
+            val file = rig.seed("memory", "abcdef")
+            var given = 0
+            val counting =
+                object : BufferFactory by BufferFactory.Default {
+                    override fun allocate(
+                        size: ByteCount,
+                        byteOrder: ByteOrder,
+                    ): PlatformBuffer {
+                        given++
+                        return BufferFactory.Default.allocate(size, byteOrder)
+                    }
+                }
+            val fs = rig.fs.withBufferFactory(counting)
+
+            suspend fun ReadScope.takesOneChunkEach(): Outcome<Unit> {
+                val before = given
+                read(FilePosition.Start, 3.bytes) { skip() }.ok()
+                assertEquals(1, given - before, "a lent read")
+                val seen = reader().read { remaining }.ok()
+                assertEquals(6, seen)
+                assertTrue(given - before >= 2, "a stream")
+                return Outcome.Ok
+            }
+            fs.read(file) { takesOneChunkEach() }.ok()
+            fs.write(file) { takesOneChunkEach() }.ok()
+            // The same files and the same locks, whatever their memory.
+            fs
+                .lock(file) {
+                    rig.refused(file)
+                    Outcome.Ok
+                }.ok()
         }
 
     @Test
@@ -795,7 +849,7 @@ abstract class FileContract {
     fun aLockOfWhatIsNotThereIsNotFoundAndMakesNothing() =
         runTest {
             val rig = rig()
-            rig.fs.lock(rig.path("missing")).failure<FileFailure.NotFound>()
+            rig.fs.lock(rig.path("missing")) { Outcome.Ok }.failure<FileFailure.NotFound>()
             val names = ArrayList<String>()
             rig.fs.listEach(rig.dir) { p, _ -> names += p.name }.ok()
             assertEquals(emptyList(), names)

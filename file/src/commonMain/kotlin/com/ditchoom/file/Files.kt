@@ -23,6 +23,10 @@ interface ReadScope {
     /** The path the file was opened at. */
     val path: FilePath
 
+    /** The memory the file system was given ([FileSystem.withBufferFactory]): what [reader] and a lent [read] take their chunks from. */
+    @InternalIoApi
+    val bufferFactory: BufferFactory
+
     /** The file's size now. */
     suspend fun size(): Outcome<ByteCount>
 

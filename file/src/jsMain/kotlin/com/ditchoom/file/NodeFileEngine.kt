@@ -266,7 +266,9 @@ internal class NodeFileEngine(
         return synced
     }
 
-    override suspend fun lock(path: FilePath): Outcome<LockAnswer> = nodeLock(path)
+    override fun withBufferFactory(factory: BufferFactory): FileEngine = NodeFileEngine(factory)
+
+    override suspend fun lock(path: FilePath): Outcome<FileLock> = nodeLock(path)
 }
 
 /**
@@ -351,7 +353,7 @@ private open class NodeHandle(
 private open class NodeReadScope(
     path: FilePath,
     fd: Int,
-    private val memory: BufferFactory,
+    final override val bufferFactory: BufferFactory,
 ) : NodeHandle(path, fd),
     ReadScope {
     override suspend fun size(): Outcome<ByteCount> =
@@ -360,7 +362,7 @@ private open class NodeReadScope(
     override suspend fun read(
         at: FilePosition,
         into: WriteBuffer,
-    ): Outcome<ReadAt> = intoMemory(into, memory) { readInto(it, at) }
+    ): Outcome<ReadAt> = intoMemory(into, bufferFactory) { readInto(it, at) }
 
     private suspend fun readInto(
         into: WriteBuffer,

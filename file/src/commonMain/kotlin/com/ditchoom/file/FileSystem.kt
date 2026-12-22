@@ -2,7 +2,9 @@
 
 package com.ditchoom.file
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.outcome.Failure
@@ -68,8 +70,11 @@ interface FileEngine {
         durability: Durability,
     ): Outcome<Durability>
 
-    /** Takes the lock of [path] if nobody has it, without waiting. */
-    suspend fun lock(path: FilePath): Outcome<LockAnswer>
+    /** Takes the lock of [path] if nobody has it, without waiting: [FileFailure.Locked] when somebody does, [FileFailure.NoLocks] where there are none. */
+    suspend fun lock(path: FilePath): Outcome<FileLock>
+
+    /** The same files (and the same threads and locks), with the memory of [factory]. */
+    fun withBufferFactory(factory: BufferFactory): FileEngine
 }
 
 /**
@@ -132,19 +137,10 @@ class FileSystem
         ): Outcome<Durability> = engine.syncDirectory(dir, durability).atLeast(durability)
 
         /**
-         * Takes the lock of the file or directory at [path], which one owner at a time can have, whether the others are in other
-         * processes or in this one; it never waits. See [FileLock] for what the lock is and what it is not. A [path] with nothing
-         * at it is [FileFailure.NotFound].
-         *
-         * ```
-         * when (val answer = fs.lock(dir).orReturn { why -> return why }) {
-         *     is LockAnswer.Held -> open(answer.lock)
-         *     LockAnswer.HeldByAnother -> inUse()
-         *     is LockAnswer.Unsupported -> refuse(answer.why)
-         * }
-         * ```
+         * The same files, with the memory of [factory] for what this library reads and copies: the chunks of [reader] and of a lent [read], and
+         * the copy of a buffer the system cannot be given. The default is [BufferPool.io].
          */
-        suspend fun lock(path: FilePath): Outcome<LockAnswer> = engine.lock(path)
+        fun withBufferFactory(factory: BufferFactory): FileSystem = FileSystem(engine.withBufferFactory(factory))
 
         companion object
     }
@@ -267,7 +263,7 @@ suspend inline fun <R> FileSystem.append(
  * new one, never half of either. When [block] fails or throws, [path] is untouched and the new file is removed. Of several
  * replaces of a path at once each writes a file of its own, and the last to finish stays. A process that dies in the middle leaves
  * its new file (`<name>.replacing`, or `<name>.replacing-1` and so on when that name is taken). Nothing removes it, since it could be
- * a running replace's: a program that knows it is the only one (it holds the [FileSystem.lock]) may.
+ * a running replace's: a program that knows it is the only one (it runs inside [lock]) may.
  *
  * With a [durability] other than [Durability.None] the new file's name is made durable too, by a sync of its directory. When only that
  * fails, the new file is in place and the answer is [FileFailure.NameNotDurable].

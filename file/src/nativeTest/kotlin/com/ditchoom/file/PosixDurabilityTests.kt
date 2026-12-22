@@ -112,8 +112,8 @@ class LockChild {
             val stays = getenv(CHILD_STAYS)!!.toKString().toInt()
             val fs = FileSystem.System
             val path = FilePath.of(dir).fold({ it }, { error("$it") })
-            val first = fs.lock(path).fold({ it }, { error("$it") })
-            val second = fs.lock(path).fold({ it }, { error("$it") })
+            val first = fs.engine.lock(path).fold<Any>({ it }, { it })
+            val second = fs.engine.lock(path).fold<Any>({ it }, { it })
             // What would end a POSIX lock: the lock file opened and closed by somebody else in the process.
             fs.read(FilePath.of("$dir/.lock").fold({ it }, { error("$it") })) { Outcome.Ok }.fold({ }, { error("$it") })
             val line = "$first / $second".encodeToByteArray()
@@ -135,7 +135,7 @@ class PosixDurabilityTests {
 
     private fun path(text: String): FilePath = FilePath.of(text).fold({ it }, { error("$it") })
 
-    private suspend fun ask(dir: String): LockAnswer = fs.lock(path(dir)).fold({ it }, { error("$it") })
+    private suspend fun ask(dir: String): Any = fs.engine.lock(path(dir)).fold<Any>({ it }, { it })
 
     /** Starts the child on [dir] and answers its process id and what it said, once it has said it. */
     private fun child(dir: String): Pair<Int, String> =
@@ -187,15 +187,15 @@ class PosixDurabilityTests {
             val dir = newTempDir()
             val (pid, said) = child(dir)
             try {
-                assertEquals("LockAnswer.Held(FileLock(path=$dir)) / LockAnswer.HeldByAnother", said)
-                assertSame(LockAnswer.HeldByAnother, ask(dir))
+                assertEquals("FileLock(path=$dir) / Failure/Unavailable/FileFailure.Locked(path=$dir)", said)
+                assertIs<FileFailure.Locked>(ask(dir))
             } finally {
                 killed(pid)
             }
-            val mine = assertIs<LockAnswer.Held>(ask(dir)).lock
+            val mine = assertIs<FileLock>(ask(dir))
             val (other, refused) = child(dir)
             killed(other)
-            assertEquals("LockAnswer.HeldByAnother / LockAnswer.HeldByAnother", refused)
+            assertEquals("Failure/Unavailable/FileFailure.Locked(path=$dir) / Failure/Unavailable/FileFailure.Locked(path=$dir)", refused)
             mine.release()
         }
 
@@ -203,11 +203,11 @@ class PosixDurabilityTests {
     fun aLockFileDeletedByItsHolderMakesRoomForAFreshOne() =
         runBlocking {
             val dir = newTempDir()
-            val first = assertIs<LockAnswer.Held>(ask(dir)).lock
+            val first = assertIs<FileLock>(ask(dir))
             fs.delete(path("$dir/.lock")).fold({ }, { error("$it") })
             first.release()
-            val next = assertIs<LockAnswer.Held>(ask(dir)).lock
-            assertSame(LockAnswer.HeldByAnother, ask(dir))
+            val next = assertIs<FileLock>(ask(dir))
+            assertIs<FileFailure.Locked>(ask(dir))
             next.release()
         }
 
