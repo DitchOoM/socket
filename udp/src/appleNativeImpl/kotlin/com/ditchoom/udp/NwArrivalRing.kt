@@ -27,10 +27,11 @@ internal sealed interface NwArrival {
  */
 internal class NwArrivalRing(
     private val capacity: Int,
+    firstPosition: Int = 0,
 ) {
     private val slots = AtomicArray(Array<NwArrival>(capacity) { NwArrival.Waiting })
-    private val added = AtomicInt(0)
-    private val taken = AtomicInt(0)
+    private val added = AtomicInt(firstPosition)
+    private val taken = AtomicInt(firstPosition)
 
     /** Producer: whether one more fits. */
     fun hasRoom(): Boolean = added.load() - taken.load() < capacity
