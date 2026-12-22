@@ -229,13 +229,12 @@ open class ChunkedReads(
     final override fun <D> frameNow(
         decoder: D,
         maxFrameBytes: ByteCount,
-    ): Any where D : Decoder<*>, D : FrameDetector {
-        return when (turn.start()) {
+    ): Any where D : Decoder<*>, D : FrameDetector =
+        when (turn.start()) {
             ReadTurn.Start.Took -> within { lookForFrame(decoder, maxFrameBytes) }
             ReadTurn.Start.Closed -> LinkFailures.weClosed
             ReadTurn.Start.Marked -> NotNow
         }
-    }
 
     final override suspend fun <D> frameWaiting(
         decoder: D,

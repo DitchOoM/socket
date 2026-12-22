@@ -43,7 +43,6 @@ import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TransportException
-import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.acceptEnd
 import com.ditchoom.transport.heldUntilReturned
 import com.ditchoom.transport.toInetSocketAddress

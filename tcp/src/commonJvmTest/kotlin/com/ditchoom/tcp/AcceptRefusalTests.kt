@@ -8,7 +8,12 @@ import kotlin.test.assertEquals
 class AcceptRefusalTests {
     @Test
     fun aFullDescriptorTableAndNoMemoryOrBuffersAreShortagesThatPass() {
-        for (text in listOf("Too many open files", "Too many open files in system", "Cannot allocate memory", "No buffer space available")) {
+        for (text in listOf(
+            "Too many open files",
+            "Too many open files in system",
+            "Cannot allocate memory",
+            "No buffer space available",
+        )) {
             assertEquals(AcceptRefusal.Shortage, acceptRefusal(IOException(text)), text)
         }
         assertEquals(AcceptRefusal.Shortage, acceptRefusal(IOException("accept failed", IOException("Too many open files"))))
