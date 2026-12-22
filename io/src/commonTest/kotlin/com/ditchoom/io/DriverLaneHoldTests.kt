@@ -143,7 +143,7 @@ class DriverLaneHoldTests {
         val l = lane(m)
         l.start(Nanos(0))
         deliver(l, "abcd", at = 1)
-        assertEquals(LanePhase.Open, l.phase, "a peer that is merely slow to read is not a spin: ${l.end}")
+        assertEquals(LanePhase.Open, l.phase, "a peer that is merely slow to read is not a spin")
         assertTrue(m.offers < 20 && m.flushes < 20, "the held bytes were offered ${m.offers} times, flushed ${m.flushes}")
         assertEquals(3, m.read, "three requests read, the last held")
         assertEquals(1, m.written, "one answer written, the outlet is full")
@@ -166,7 +166,7 @@ class DriverLaneHoldTests {
         val l = lane(m)
         l.start(Nanos(0))
         deliver(l, "abcd", at = 1)
-        assertEquals(LanePhase.Open, l.phase, "${l.end}")
+        assertEquals(LanePhase.Open, l.phase)
         val offersBefore = m.offers
         // No write ever finishes. The deadline comes: the machine decides, and it is the machine's reason that ends the lane.
         l.turn(DriverLane.TIMER, Nanos(deadline))
