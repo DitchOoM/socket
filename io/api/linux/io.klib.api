@@ -2607,7 +2607,7 @@ final value class com.ditchoom.io.datagram/PathEpoch { // com.ditchoom.io.datagr
     final val changes // com.ditchoom.io.datagram/PathEpoch.changes|{}changes[0]
         final fun <get-changes>(): kotlin/Int // com.ditchoom.io.datagram/PathEpoch.changes.<get-changes>|<get-changes>(){}[0]
 
-    final fun advancedBy(kotlin/Int): com.ditchoom.io.datagram/PathEpoch // com.ditchoom.io.datagram/PathEpoch.advancedBy|advancedBy(kotlin.Int){}[0]
+    final fun advancedBy(kotlin/UInt): com.ditchoom.io.datagram/PathEpoch // com.ditchoom.io.datagram/PathEpoch.advancedBy|advancedBy(kotlin.UInt){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.datagram/PathEpoch.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.io.datagram/PathEpoch.hashCode|hashCode(){}[0]
     final fun next(): com.ditchoom.io.datagram/PathEpoch // com.ditchoom.io.datagram/PathEpoch.next|next(){}[0]

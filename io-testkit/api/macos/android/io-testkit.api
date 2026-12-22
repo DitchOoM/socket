@@ -528,7 +528,10 @@ public abstract interface class com/ditchoom/io/testkit/datagram/Fate {
 
 public final class com/ditchoom/io/testkit/datagram/Fate$After : com/ditchoom/io/testkit/datagram/Fate {
 	public fun <init> (J)V
+	public fun equals (Ljava/lang/Object;)Z
 	public final fun getNanos ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/io/testkit/datagram/Fate$Lost : com/ditchoom/io/testkit/datagram/Fate {
@@ -540,8 +543,11 @@ public final class com/ditchoom/io/testkit/datagram/Fate$Lost : com/ditchoom/io/
 
 public final class com/ditchoom/io/testkit/datagram/Fate$Twice : com/ditchoom/io/testkit/datagram/Fate {
 	public fun <init> (JJ)V
+	public fun equals (Ljava/lang/Object;)Z
 	public final fun getFirst ()J
 	public final fun getSecond ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/io/testkit/datagram/ImpairedLink : com/ditchoom/io/datagram/DatagramLink {
@@ -607,13 +613,37 @@ public final class com/ditchoom/io/testkit/datagram/VirtualDatagramNet {
 	public final fun getTakenCount ()I
 	public final fun link (Lcom/ditchoom/io/datagram/PeerKey;)Lcom/ditchoom/io/testkit/datagram/VirtualDatagramLink;
 	public final fun nextDelivery-o_BUS9c ()J
-	public final fun rebind (Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/io/datagram/PeerKey;)V
+	public final fun rebind (Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/io/datagram/PeerKey;)Lcom/ditchoom/io/testkit/datagram/VirtualDatagramNet$Rebound;
 	public final fun setDropRule (Lcom/ditchoom/io/testkit/datagram/VirtualDatagramNet$DropRule;)V
 	public final fun setLatencyNanos (J)V
 }
 
 public abstract interface class com/ditchoom/io/testkit/datagram/VirtualDatagramNet$DropRule {
 	public abstract fun drops (Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/io/datagram/PeerKey;I)Z
+}
+
+public abstract interface class com/ditchoom/io/testkit/datagram/VirtualDatagramNet$Rebound {
+}
+
+public final class com/ditchoom/io/testkit/datagram/VirtualDatagramNet$Rebound$AddressTaken : com/ditchoom/io/testkit/datagram/VirtualDatagramNet$Rebound {
+	public static final field INSTANCE Lcom/ditchoom/io/testkit/datagram/VirtualDatagramNet$Rebound$AddressTaken;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/testkit/datagram/VirtualDatagramNet$Rebound$Done : com/ditchoom/io/testkit/datagram/VirtualDatagramNet$Rebound {
+	public static final field INSTANCE Lcom/ditchoom/io/testkit/datagram/VirtualDatagramNet$Rebound$Done;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/testkit/datagram/VirtualDatagramNet$Rebound$NoSuchEnd : com/ditchoom/io/testkit/datagram/VirtualDatagramNet$Rebound {
+	public static final field INSTANCE Lcom/ditchoom/io/testkit/datagram/VirtualDatagramNet$Rebound$NoSuchEnd;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/io/testkit/datagram/VirtualDatagramRunKt {

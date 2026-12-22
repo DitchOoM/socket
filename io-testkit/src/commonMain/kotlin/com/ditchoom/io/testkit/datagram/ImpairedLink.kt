@@ -146,10 +146,10 @@ class ImpairedLink(
             val view = factory.wrap(h.bytes)
             outbox.put(h.to, h.from, view)
             val took =
-            when (val sent = inner.send(outbox)) {
-                is SendResult.Took -> sent.count
-                is SendResult.Refused -> 0
-            }
+                when (val sent = inner.send(outbox)) {
+                    is SendResult.Took -> sent.count
+                    is SendResult.Refused -> 0
+                }
             outbox.consume(took)
         }
     }

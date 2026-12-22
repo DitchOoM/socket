@@ -2078,7 +2078,7 @@ public final class com/ditchoom/io/datagram/Membership$Removed : com/ditchoom/io
 
 public final class com/ditchoom/io/datagram/PathEpoch {
 	public static final field Companion Lcom/ditchoom/io/datagram/PathEpoch$Companion;
-	public static final fun advancedBy-vC77dDU (II)I
+	public static final fun advancedBy-f0oEAOY (II)I
 	public static final synthetic fun box-impl (I)Lcom/ditchoom/io/datagram/PathEpoch;
 	public fun equals (Ljava/lang/Object;)Z
 	public static fun equals-impl (ILjava/lang/Object;)Z
