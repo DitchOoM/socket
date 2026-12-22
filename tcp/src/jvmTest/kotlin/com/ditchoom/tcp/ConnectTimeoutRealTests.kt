@@ -66,5 +66,6 @@ class ConnectTimeoutRealTests {
                 fillers.forEach { runCatching { it.close() } }
                 silent.close()
             }
-        }    }
+        }
+    }
 }
