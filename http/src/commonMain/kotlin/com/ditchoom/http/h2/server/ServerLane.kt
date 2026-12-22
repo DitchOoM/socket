@@ -28,6 +28,8 @@ import com.ditchoom.http.Responded
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
 import com.ditchoom.http.StatusNotAllowedHere
+import com.ditchoom.http.server.ClippedSends
+import com.ditchoom.http.server.ContentClip
 import com.ditchoom.http.Trailers
 import com.ditchoom.http.h2.H2Code
 import com.ditchoom.http.h2.H2Stream
@@ -159,8 +161,7 @@ internal class ServerLane(
     ): Boolean {
         if (!respond.compareAndSet(RespondAsk.None, RespondAsk.Head(with, content))) return false
         // A response to HEAD, or with a status that forbids content (204, 304), has none (RFC 9110 section 6.4.1): the connection never
-        // pulls what the handler writes, so our direction is finished here and every write answers [End.WeFinished], the bytes dropped.
-        if (head.method == Method.Head || with.status.forbidsContent) pipe.endWrites(End.WeFinished)
+        // pulls what the handler writes. Nothing of it reaches the pipe: the handler's sends are clipped ([ResponseBodyHandle]).
         pipe.wake()
         return true
     }
@@ -451,11 +452,13 @@ private class RequestBodyView(
 @ExperimentalIoApi
 internal class ResponseBodyHandle(
     private val lane: ServerLane,
+    clip: ContentClip,
 ) : ServerResponseBody {
     override val writePolicy: Deadline get() = lane.core.options.writePolicy
 
+    // A response to HEAD or with a status that forbids content never carries what the handler writes: its sends are clipped.
     @com.ditchoom.io.InternalIoApi
-    override val scopedSends: ScopedSends get() = lane.sends
+    override val scopedSends: ScopedSends = if (clip === ContentClip.Pass) lane.sends else ClippedSends(lane.sends, clip)
 
     override suspend fun closeWrite(): Outcome<Unit> = lane.pipe.closeWrite()
 

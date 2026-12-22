@@ -18,9 +18,12 @@ import com.ditchoom.http.client.Http2Alpn
 import com.ditchoom.http.h2.H2Stream
 import com.ditchoom.http.h2.H2StreamCode
 import com.ditchoom.http.h2.RequestKind
+import com.ditchoom.http.server.ContentClip
 import com.ditchoom.http.server.ServedConnection
 import com.ditchoom.http.server.ServerRequest
 import com.ditchoom.http.server.ServerResponseBody
+import com.ditchoom.http.server.headWithLength
+import com.ditchoom.http.server.noContentFor
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.IoDsl
 import com.ditchoom.io.write
@@ -123,7 +126,7 @@ internal class ServerExchangeHandle(
         body: @IoDsl suspend ServerResponseBody.() -> Unit,
     ): Responded {
         if (!lane.answer(head, lane)) return Responded.AlreadyAnswered(lane.responded.await())
-        val content = ResponseBodyHandle(lane)
+        val content = ResponseBodyHandle(lane, ContentClip.of(lane.head.method, head))
         content.body()
         // The block's return ends the response; a block that closed it itself changes nothing.
         content.closeWrite().let { }
@@ -133,10 +136,26 @@ internal class ServerExchangeHandle(
     override suspend fun respond(
         head: ResponseHead,
         content: ReadBuffer,
-    ): Responded =
-        respond(head) {
-            if (content.remaining() > 0) write(content).let { }
+    ): Responded {
+        val size = content.remaining()
+        when (ContentClip.of(lane.head.method, head)) {
+            // Nothing is written and the answer is not used up: the handler may answer again.
+            ContentClip.Refuse -> if (size > 0) return Responded.NotSent(noContentFor(size.toLong()))
+            // The head it would have for GET, with the length when it is known; the content is not read and stays the caller's.
+            ContentClip.Drop -> {
+                val (sent, made) = headWithLength(head, size.toLong(), lane.core.memory)
+                try {
+                    return respond(sent)
+                } finally {
+                    made?.release()
+                }
+            }
+            ContentClip.Pass -> Unit
         }
+        return respond(head) {
+            if (size > 0) write(content).let { }
+        }
+    }
 
     override suspend fun respond(head: ResponseHead): Responded {
         if (!lane.answer(head, com.ditchoom.http.MessageContent.None)) return Responded.AlreadyAnswered(lane.responded.await())

@@ -107,7 +107,7 @@ class Http2ServerAllocationTest {
             assertTrue(lane.answer(ok, lane))
             val payload = BufferFactory.managed().allocate(CHUNK_BYTES.bytes)
             for (i in 0 until CHUNK_BYTES) payload.writeByte(i.toByte())
-            val body = ResponseBodyHandle(lane)
+            val body = ResponseBodyHandle(lane, com.ditchoom.http.server.ContentClip.Pass)
             repeat(WARM_UP) {
                 repeat(CHUNKS) {
                     payload.position(0)

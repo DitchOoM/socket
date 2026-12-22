@@ -12,9 +12,13 @@ import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Scheme
 import com.ditchoom.http.StatusNotAllowedHere
 import com.ditchoom.http.h3.Http3TransportException
+import com.ditchoom.http.server.ClippedSends
+import com.ditchoom.http.server.ContentClip
 import com.ditchoom.http.server.ServerExchange
 import com.ditchoom.http.server.ServerRequest
 import com.ditchoom.http.server.ServerResponseBody
+import com.ditchoom.http.server.headWithLength
+import com.ditchoom.http.server.noContentFor
 import com.ditchoom.io.ChunkedSends
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
@@ -77,7 +81,7 @@ internal class H3ServerExchange(
             } catch (e: Http3TransportException) {
                 return Responded.NotSent(End.Threw(e))
             }
-            val content = H3ResponseBody(response, writePolicy, memory)
+            val content = H3ResponseBody(response, writePolicy, memory, ContentClip.of(http3Request.head.method, head))
             try {
                 content.body()
             } finally {
@@ -93,6 +97,21 @@ internal class H3ServerExchange(
         content: ReadBuffer,
     ): Responded {
         if (head.status.code < 200) return refused(head)
+        val size = content.remaining()
+        when (ContentClip.of(http3Request.head.method, head)) {
+            // Nothing is written and the answer is not used up: the handler may answer again.
+            ContentClip.Refuse -> if (size > 0) return Responded.NotSent(noContentFor(size.toLong()))
+            // The head it would have for GET, with the length when it is known; the content is not read and stays the caller's.
+            ContentClip.Drop -> {
+                val (sent, made) = headWithLength(head, size.toLong(), memory)
+                try {
+                    return response.send(sent.status, sent.fields)
+                } finally {
+                    made?.release()
+                }
+            }
+            ContentClip.Pass -> Unit
+        }
         return response.send(head.status, head.fields, content)
     }
 
@@ -121,11 +140,13 @@ internal class H3ResponseBody(
     private val response: Http3ServerResponse,
     override val writePolicy: Deadline,
     memory: BufferFactory,
+    clip: ContentClip,
 ) : ServerResponseBody {
     private val route = Frames(response)
     val sends = ChunkedSends(route, route, { memory })
 
-    override val scopedSends: ScopedSends get() = sends
+    // A response to HEAD or with a status that forbids content never carries what the handler writes: its sends are clipped.
+    override val scopedSends: ScopedSends = if (clip === ContentClip.Pass) sends else ClippedSends(sends, clip)
 
     override suspend fun closeWrite(): Outcome<Unit> = response.finish().ended()
 
