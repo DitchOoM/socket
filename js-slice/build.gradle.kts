@@ -24,7 +24,12 @@ kotlin {
         binaries.executable()
         generateTypeScriptDefinitions()
         compilerOptions {
+            // -Pslice.long=true: Long as a JS bigint in exported declarations (experimental language feature), to read its d.ts.
+            if (providers.gradleProperty("slice.long").orNull == "true") freeCompilerArgs.add("-XXLanguage:+JsAllowLongInExportedDeclarations")
             target.set("es2015")
+            // CommonJS: the library's Node code calls js("require('tls')") (10 files), which is a ReferenceError in an ES module
+            // (Kotlin 2.5's default output). -Pslice.esm=true builds the ES-module form to reproduce that.
+            if (providers.gradleProperty("slice.esm").orNull != "true") moduleKind.set(org.jetbrains.kotlin.gradle.dsl.JsModuleKind.MODULE_COMMONJS)
         }
     }
     sourceSets {

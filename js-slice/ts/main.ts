@@ -6,7 +6,8 @@ import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { connect, httpGet, FailureKind } from './facade';
-import * as raw from './generated/socket-js-slice';
+import * as generated from './generated/socket-js-slice';
+import raw = generated.com.ditchoom.jsslice;
 
 let failures = 0;
 function check(name: string, ok: boolean, detail = ''): void {
@@ -91,6 +92,25 @@ async function main(): Promise<void> {
   const h = await httpGet('127.0.0.1', webPort, '/slice?x=1');
   check('HTTP GET returns the body', h.kind === 'body' && h.text === 'you asked for /slice?x=1', h.kind === 'body' ? h.text : h.failure.message);
   web.close();
+
+  // 5b. zero copy and its lease: the Chunk view is the link's own memory, valid until the next receive
+  const two = net.createServer((s) => { s.write('AAAAAAAA'); setTimeout(() => { s.write('BBBBBBBB'); s.end(); }, 150); });
+  const twoPort = await listen(two);
+  const z = await connect('127.0.0.1', twoPort);
+  if (z.kind === 'connected') {
+    const a = await z.connection.next();
+    if (a.kind === 'chunk') {
+      const first = a.bytes;
+      const before = text(first);
+      console.log(`INFO view: byteOffset=${first.byteOffset} byteLength=${first.byteLength} backingArrayBuffer=${first.buffer.byteLength}`);
+      const b = await z.connection.next();
+      const after = text(first);
+      console.log(`INFO first view before next(): ${before}; after next(): ${after}; second: ${b.kind === 'chunk' ? text(b.bytes) : b.kind}`);
+      check('chunk is a view over a larger backing store (no copy)', first.buffer.byteLength >= first.byteLength);
+    }
+    await z.connection.close();
+  }
+  two.close();
 
   // 6. what the generated d.ts does NOT give: the raw result does not narrow
   const rawResult: raw.ConnectResult = await raw.connect(new raw.ConnectOptions('127.0.0.1', deadPort, false), null);

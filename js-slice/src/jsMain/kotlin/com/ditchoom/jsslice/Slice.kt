@@ -177,7 +177,7 @@ internal fun Failure.slice(): SliceFailure =
             is End -> "broke"
             else -> "other"
         },
-        toString(),
+        if (this is End.Threw) "Threw(${cause.asDynamic().name}: ${cause.asDynamic().message}; ${cause.asDynamic().code})" else toString(),
     )
 
 /** A promise for [block] that [signal] cancels: the promise rejects with an Error named AbortError, as Node's own APIs do. */

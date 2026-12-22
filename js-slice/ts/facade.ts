@@ -1,5 +1,6 @@
 // The hand-written part: what @JsExport could not say. ~40 lines. Everything here is typed against the GENERATED d.ts.
-import * as raw from './generated/socket-js-slice';
+import * as generated from './generated/socket-js-slice';
+import raw = generated.com.ditchoom.jsslice;
 
 export type FailureKind =
   | 'unreachable' | 'untrusted' | 'noCommonProtocol' | 'scopeEnded' | 'deadline'
@@ -35,22 +36,22 @@ export class Connection implements AsyncIterable<Uint8Array> {
   }
 
   next(signal?: AbortSignal): Promise<ReceiveStep> {
-    return this.inner.next(signal as unknown as raw.AbortSignalLike) as Promise<unknown> as Promise<ReceiveStep>;
+    return this.inner.next(signal) as Promise<unknown> as Promise<ReceiveStep>;
   }
 
   async send(bytes: Uint8Array, signal?: AbortSignal): Promise<Failure | null> {
-    return (await this.inner.send(bytes, signal as unknown as raw.AbortSignalLike)) as Failure | null;
+    return (await this.inner.send(bytes, signal)) as Failure | null;
   }
 
   close(): Promise<void> { return this.inner.close(); }
 }
 
 export async function connect(host: string, port: number, opts: { tls?: boolean; signal?: AbortSignal } = {}): Promise<ConnectResult> {
-  const r = await raw.connect(new raw.ConnectOptions(host, port, opts.tls ?? false), opts.signal as unknown as raw.AbortSignalLike);
+  const r = await raw.connect(new raw.ConnectOptions(host, port, opts.tls ?? false), opts.signal);
   return r instanceof raw.Connected ? { kind: 'connected', connection: new Connection(r.connection) } : { kind: 'failed', failure: (r as raw.ConnectFailed).failure as Failure };
 }
 
 export async function httpGet(host: string, port: number, path: string, opts: { tls?: boolean; signal?: AbortSignal } = {}): Promise<HttpResult> {
-  const r = await raw.httpGet(host, port, path, opts.tls ?? false, opts.signal as unknown as raw.AbortSignalLike);
+  const r = await raw.httpGet(host, port, path, opts.tls ?? false, opts.signal);
   return r instanceof raw.HttpBody ? { kind: 'body', text: r.text } : { kind: 'failed', failure: (r as raw.HttpFailed).failure as Failure };
 }

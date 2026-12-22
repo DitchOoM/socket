@@ -11,7 +11,7 @@ import kotlin.time.Duration
 // What @JsExport says to each Kotlin shape our API uses. Every declaration here is read in the findings table against the
 // generated d.ts and the compiler's own warnings/errors. Kept in the probe so the table is reproducible.
 
-@JsExport @JvmInline value class P1(val n: Int)
+@JsExport value class P1(val n: Int)
 
 @JsExport fun valueClassParam(p: P1): Int = p.n
 
@@ -49,7 +49,6 @@ import kotlin.time.Duration
 
 @JsExport inline fun inlineFun(f: () -> Int): Int = f()
 
-@JsExport inline fun <reified T> reifiedFun(x: Any): Boolean = x is T
 
 @JsExport fun <T> genericFun(x: T): T = x
 
