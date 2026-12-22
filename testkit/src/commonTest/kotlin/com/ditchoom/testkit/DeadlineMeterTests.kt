@@ -2,8 +2,8 @@
 
 package com.ditchoom.testkit
 
-import com.ditchoom.sansio.after
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.after
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.advanceTimeBy

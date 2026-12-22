@@ -136,3 +136,18 @@ private class MeteredClock(
         meter.record(origin, armed, time.raw, real.now().raw, fired = true)
     }
 }
+
+/**
+ * Runs [block] on [base] clocked by a fresh [DeadlineMeter] and fails with [test]'s name when a deadline of the library used more than
+ * the meter's share of itself, after the block (also when it threw nothing). Use it for a test that runs on the real clock.
+ */
+suspend fun <T> withDeadlineMeter(
+    test: String,
+    base: TransportConfig = TransportConfig.Default,
+    meter: DeadlineMeter = DeadlineMeter(),
+    block: suspend (TransportConfig) -> T,
+): T {
+    val result = block(base.metered(meter))
+    meter.assertWithin(test)
+    return result
+}
