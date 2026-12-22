@@ -930,3 +930,7 @@ http-ksp/src/main/kotlin/com/ditchoom/http/ksp/Model.kt|Z:boolean-property|4|bur
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/ListenAddressContractTests.kt|RT|9|real integration proof: real listening sockets read back from the operating system; no clock is waited on
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/ListeningAddresses.kt|S|2|one reader of the system's own listening table per platform (lsof, ss, the runtime's tables): the question has no common implementation
 sans-io-testkit/src/commonMain/kotlin/com/ditchoom/sansio/testkit/conformance/ExaminedBuffer.kt|Z:buffer-hides-memory|1|it counts what a reader looks at, and what the platform reads is not seen: a machine that hands its input to native code is refused it, as its KDoc says
+io-loop/src/linuxMain/kotlin/com/ditchoom/io/loop/uring/IoUringManager.kt|BW|4|a close, a stop and a failure report wait for the loop's answer; each returns before the wait when it runs on the loop's own thread (IoUringInlineCallerTests)
+testkit/src/blockingMain/kotlin/com/ditchoom/testkit/flight/RecordedBlocking.kt|BW|1|the test kit's own runBlocking: it is what a test's thread waits in
+testsuite/src/jvmMain/kotlin/com/ditchoom/testsuite/controller/HarnessController.kt|BW|1|the main function of a harness program
+testsuite/src/jvmMain/kotlin/com/ditchoom/testsuite/udptoxi/UdpToxiServer.kt|BW|1|the main function of a harness program

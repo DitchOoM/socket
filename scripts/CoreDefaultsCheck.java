@@ -404,6 +404,7 @@ public class CoreDefaultsCheck {
         names.add("N");
         names.add("RT");
         names.add("X");
+        names.add("BW");
         for (Rule rule : LINE_RULES) names.add("Z:" + rule.name());
         names.add("Z:bare-exception");
         names.add("Z:buffer-hides-memory");
@@ -562,6 +563,24 @@ public class CoreDefaultsCheck {
     static final Pattern NON_CANCELLABLE_BLOCK = Pattern.compile("\\b(?:withContext|launch|async)\\s*\\([^{}]*\\bNonCancellable\\b[^{}]*\\)\\s*\\{");
     static final Pattern BOUND_HELPERS = Pattern.compile("\\bwithTimeoutOrNull\\s*\\(|\\bsleepUntil\\s*\\(|\\bShutdown\\.Graceful\\b|\\.within\\b|\\bgracefullyWithin\\s*\\(");
     static final Pattern FUN_DECL = Pattern.compile("\\bfun\\b");
+
+    // ─── Rule BW: a thread that waits for a coroutine in production ────────────────────────────────────────────────────────────
+    //
+    // `runBlocking` holds the thread it is called on until the coroutine is over. A completion resumes a caller without a thread of its own
+    // (`Dispatchers.Unconfined`) on an event loop's thread, so a wait there for something the loop does never ends: closing the last socket that
+    // way stopped the io_uring loop and every connection with it. A wait that stays is allow-listed with why it cannot run on such a thread.
+    static final Pattern BLOCKING_WAIT = Pattern.compile("(?<![.\\w])(?:kotlinx\\.coroutines\\.)?runBlocking\\s*(?:<[^>]*>\\s*)?[({]");
+
+    static List<Finding> ruleBlockingWait(String path, String source) {
+        List<Finding> out = new ArrayList<>();
+        String[] code = strip(source).split("\n", -1);
+        String[] raw = source.split("\n", -1);
+        for (int i = 0; i < code.length; i++) {
+            Matcher m = BLOCKING_WAIT.matcher(code[i]);
+            while (m.find()) out.add(new Finding(path, i + 1, "BW", raw[i].strip()));
+        }
+        return out;
+    }
 
     // ─── Rule X: a value-class answer of a suspend call, folded with a non-local return, held across a try or a loop ──────────
     //
@@ -832,6 +851,7 @@ public class CoreDefaultsCheck {
                 hits.addAll(ruleOneImplementation(path, text));
                 hits.addAll(ruleNonCancellable(path, text));
                 hits.addAll(ruleFoldReturn(path, text));
+                hits.addAll(ruleBlockingWait(path, text));
                 // Everywhere, the engines and the test kits too: a kit that hides memory tests another machine than the real lane runs.
                 hits.addAll(ruleBufferHidesMemory(path, text));
                 if (!zCovered(path)) {
@@ -984,6 +1004,14 @@ public class CoreDefaultsCheck {
             || ruleOneImplementation("tcp/src/jsMain/kotlin/A.kt", "val t = nodeModule(\"tls\")\n").stream().anyMatch(f -> f.rule().equals("R"))
             || ruleOneImplementation("tcp/src/jsMain/kotlin/A.kt", "return require(name)\n").stream().anyMatch(f -> f.rule().equals("R"))) {
             System.err.println("SELFTEST: R missed a literal require('tls') in js source, or flagged nodeModule or a non-literal require(name)");
+            failures++;
+        }
+        if (ruleBlockingWait(prod, "fun close() {\n    if (runBlocking { answer.await() } == Released) { kotlinx.coroutines.runBlocking(ctx) { ended.await() } }\n}\n").size() != 2) {
+            System.err.println("SELFTEST: rule BW misses a blocking wait");
+            failures++;
+        }
+        if (!ruleBlockingWait(prod, "// runBlocking { }\nval s = \"runBlocking { }\"\nfun f() = x.runBlockingWork { }\n").isEmpty()) {
+            System.err.println("SELFTEST: rule BW hits a comment, a string or another name");
             failures++;
         }
         if (ruleNonCancellable(prod, "suspend fun g() {\n    withContext(NonCancellable) { done.await() }\n}\n").size() != 1) {
