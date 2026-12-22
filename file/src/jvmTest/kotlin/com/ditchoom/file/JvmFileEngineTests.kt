@@ -32,7 +32,8 @@ class JvmFileEngineTests {
 
     private fun path(p: Path): FilePath = FilePath.of(p.toString()).fold({ it }, { error("$it") })
 
-    private fun openDescriptors(): Long = (ManagementFactory.getOperatingSystemMXBean() as com.sun.management.UnixOperatingSystemMXBean).openFileDescriptorCount
+    private fun openDescriptors(): Long =
+        (ManagementFactory.getOperatingSystemMXBean() as com.sun.management.UnixOperatingSystemMXBean).openFileDescriptorCount
 
     @Test
     fun noDescriptorIsLeftAfterOpensClosesFailuresAndCancels() =
@@ -102,17 +103,18 @@ class JvmFileEngineTests {
             val d = dir()
             val file = path(d.resolve("cut"))
             fs.write(file) { write(FilePosition.Start, "0123456789".toReadBuffer()) }.fold({ }, { error("$it") })
-            fs.read(file) {
-                val into = BufferFactory.Default.allocate(4.bytes)
-                read(FilePosition.Start, into).fold({ assertEquals(4, it.count) }, { error("$it") })
-                Files.write(d.resolve("cut"), ByteArray(2))
-                val rest = BufferFactory.Default.allocate(8.bytes)
-                // Bytes 4.. no longer exist: the end, not an error.
-                assertTrue(read(FilePosition.Start + 4.bytes, rest).fold({ it.isEnd }, { error("$it") }))
-                into.freeIfNeeded()
-                rest.freeIfNeeded()
-                Outcome.Ok
-            }.fold({ }, { error("$it") })
+            fs
+                .read(file) {
+                    val into = BufferFactory.Default.allocate(4.bytes)
+                    read(FilePosition.Start, into).fold({ assertEquals(4, it.count) }, { error("$it") })
+                    Files.write(d.resolve("cut"), ByteArray(2))
+                    val rest = BufferFactory.Default.allocate(8.bytes)
+                    // Bytes 4.. no longer exist: the end, not an error.
+                    assertTrue(read(FilePosition.Start + 4.bytes, rest).fold({ it.isEnd }, { error("$it") }))
+                    into.freeIfNeeded()
+                    rest.freeIfNeeded()
+                    Outcome.Ok
+                }.fold({ }, { error("$it") })
         }
 
     @Test

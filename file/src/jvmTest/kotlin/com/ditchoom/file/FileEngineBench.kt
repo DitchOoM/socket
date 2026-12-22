@@ -27,6 +27,7 @@ fun main(args: Array<String>) {
     val dir = Files.createTempDirectory("file-bench")
     val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
     val id = Thread.currentThread().id
+
     fun fill(
         name: String,
         size: Long,
@@ -61,7 +62,17 @@ fun main(args: Array<String>) {
                             var pos = 0L
                             while (pos < size) {
                                 direct.clear()
-                                direct.limit(minOf(size - pos, 1L shl 20).toInt().coerceAtMost(if (size <= 65536) size.toInt() else 1 shl 20))
+                                direct.limit(
+                                    minOf(size - pos, 1L shl 20).toInt().coerceAtMost(
+                                        if (size <=
+                                            65536
+                                        ) {
+                                            size.toInt()
+                                        } else {
+                                            1 shl 20
+                                        },
+                                    ),
+                                )
                                 val n = ch.read(direct, pos)
                                 if (n <= 0) break
                                 pos += n
@@ -91,8 +102,18 @@ fun main(args: Array<String>) {
                 engineAlloc = (threads.getThreadAllocatedBytes(id) - before) / opsPerRound
             }
         }
+
         fun List<Double>.s() = "min=%.0f med=%.0f max=%.0f".format(min(), sorted()[this.size / 2], max())
         println("RESULT $name plain MiB/s ${plainRates.s()} allocB/op=$plainAlloc | engine MiB/s ${engineRates.s()} allocB/op=$engineAlloc")
         buf.let { }
+    }
+}
+
+/** Runs the A/B above when `FILE_BENCH` is set in the environment; otherwise it is not a test. */
+class FileEngineBenchRun {
+    @kotlin.test.Test
+    fun run() {
+        if (System.getenv("FILE_BENCH") == null) return
+        main(arrayOf("5"))
     }
 }

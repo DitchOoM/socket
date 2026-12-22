@@ -13,15 +13,15 @@ import com.ditchoom.io.testkit.FileCall
 import com.ditchoom.io.write
 import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.cancelAndJoin
-import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 /** The faults a test can script into the in-memory file system, each ending in the failure a real one would. */
 @OptIn(ExperimentalCoroutinesApi::class)

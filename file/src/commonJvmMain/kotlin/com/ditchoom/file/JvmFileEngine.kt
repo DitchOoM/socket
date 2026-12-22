@@ -76,7 +76,13 @@ internal class JvmFileEngine(
             guard(path) {
                 val p = path(path)
                 if (Files.isDirectory(p)) return@guard Outcome.failed(FileFailure.WrongKind(path, FileKind.Directory))
-                Outcome.ok(JvmWriteScope(path, FileChannel.open(p, StandardOpenOption.READ, StandardOpenOption.WRITE, *create.options()), lane) as WriteScope)
+                Outcome.ok(
+                    JvmWriteScope(
+                        path,
+                        FileChannel.open(p, StandardOpenOption.READ, StandardOpenOption.WRITE, *create.options()),
+                        lane,
+                    ) as WriteScope,
+                )
             }
         }
 
@@ -210,8 +216,14 @@ private fun reasonFailure(
         reason.contains("No space left", ignoreCase = true) ||
             reason.contains("Disk quota", ignoreCase = true) ||
             reason.contains("not enough space", ignoreCase = true) -> FileFailure.NoSpace(written)
-        reason.contains("Too many open files", ignoreCase = true) -> FileFailure.OutOfDescriptors(descriptorExhaustion(DescriptorTable.Process))
-        reason.contains("File table overflow", ignoreCase = true) -> FileFailure.OutOfDescriptors(descriptorExhaustion(DescriptorTable.System))
+        reason.contains(
+            "Too many open files",
+            ignoreCase = true,
+        ) -> FileFailure.OutOfDescriptors(descriptorExhaustion(DescriptorTable.Process))
+        reason.contains(
+            "File table overflow",
+            ignoreCase = true,
+        ) -> FileFailure.OutOfDescriptors(descriptorExhaustion(DescriptorTable.System))
         reason.contains("Is a directory", ignoreCase = true) -> FileFailure.WrongKind(at, FileKind.Directory)
         reason.contains("Not a directory", ignoreCase = true) -> FileFailure.WrongKind(at, FileKind.File)
         reason.contains("Read-only file system", ignoreCase = true) -> FileFailure.ReadOnlyVolume

@@ -25,9 +25,8 @@ import kotlinx.cinterop.ptr
 import kotlinx.cinterop.toCPointer
 import kotlinx.cinterop.toKString
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import platform.posix.DT_DIR
+import kotlinx.coroutines.IO
 import platform.posix.EACCES
 import platform.posix.EDQUOT
 import platform.posix.EEXIST
@@ -92,7 +91,10 @@ internal class PosixFileEngine(
         create: Create,
     ): Outcome<WriteScope> =
         lane.run {
-            openFd(path, O_RDWR or create.flags()).fold({ Outcome.ok(PosixWriteScope(path, it, lane) as WriteScope) }, { Outcome.failed(it) })
+            openFd(
+                path,
+                O_RDWR or create.flags(),
+            ).fold({ Outcome.ok(PosixWriteScope(path, it, lane) as WriteScope) }, { Outcome.failed(it) })
         }
 
     override suspend fun openAppend(
@@ -100,7 +102,9 @@ internal class PosixFileEngine(
         create: Create,
     ): Outcome<AppendScope> =
         lane.run {
-            openFd(path, O_WRONLY or O_APPEND or create.flags()).fold({ Outcome.ok(PosixAppendScope(path, it, lane) as AppendScope) }, { Outcome.failed(it) })
+            openFd(path, O_WRONLY or O_APPEND or create.flags()).fold({
+                Outcome.ok(PosixAppendScope(path, it, lane) as AppendScope)
+            }, { Outcome.failed(it) })
         }
 
     private fun Create.flags(): Int =
@@ -146,7 +150,11 @@ internal class PosixFileEngine(
                 if (mkdir(here, 493u.convert()) != 0) {
                     val e = errno
                     if (e == EEXIST) {
-                        if (kindOfPath(here, follow = true) != FileKind.Directory) return@run Outcome.failed(FileFailure.WrongKind(path, FileKind.File))
+                        if (kindOfPath(here, follow = true) !=
+                            FileKind.Directory
+                        ) {
+                            return@run Outcome.failed(FileFailure.WrongKind(path, FileKind.File))
+                        }
                     } else {
                         return@run Outcome.failed(failureOf(e, path))
                     }
@@ -415,11 +423,12 @@ private class PosixAppendScope(
                 }
                 from.position(from.position() + done)
                 if (failed != 0) return@use Outcome.failed(failureOf(failed, path, done.bytes))
-                val end = memScoped {
-                    val st = alloc<stat>()
-                    if (fstat(fd, st.ptr) != 0) return@use Outcome.failed(failureOf(errno, path))
-                    st.st_size
-                }
+                val end =
+                    memScoped {
+                        val st = alloc<stat>()
+                        if (fstat(fd, st.ptr) != 0) return@use Outcome.failed(failureOf(errno, path))
+                        st.st_size
+                    }
                 syncNow(durability).fold({ Outcome.ok(FilePosition.endOf(end.bytes).backBy(done.bytes)) }, { Outcome.failed(it) })
             }
         }

@@ -88,7 +88,11 @@ internal class NodeFileEngine : FileEngine {
         mode: Int,
     ): Outcome<Int> {
         val fd = call(path) { cb -> fs.open(path.text, mode, 420, cb) }.fold({ it as Int }, { return Outcome.failed(it) })
-        val stats = call(path) { cb -> fs.fstat(fd, cb) }.fold({ it }, { why -> fs.closeSync(fd); return Outcome.failed(why) })
+        val stats =
+            call(path) { cb -> fs.fstat(fd, cb) }.fold({ it }, { why ->
+                fs.closeSync(fd)
+                return Outcome.failed(why)
+            })
         if (kindOf(stats) == FileKind.Directory) {
             fs.closeSync(fd)
             return Outcome.failed(FileFailure.WrongKind(path, FileKind.Directory))
@@ -103,7 +107,9 @@ internal class NodeFileEngine : FileEngine {
         path: FilePath,
         create: Create,
     ): Outcome<WriteScope> =
-        openFd(path, (fs.constants.O_RDWR as Int) or flags(create)).fold({ Outcome.ok(NodeWriteScope(path, it) as WriteScope) }, { Outcome.failed(it) })
+        openFd(path, (fs.constants.O_RDWR as Int) or flags(create)).fold({
+            Outcome.ok(NodeWriteScope(path, it) as WriteScope)
+        }, { Outcome.failed(it) })
 
     override suspend fun openAppend(
         path: FilePath,
@@ -114,7 +120,15 @@ internal class NodeFileEngine : FileEngine {
 
     override suspend fun metadata(path: FilePath): Outcome<FileMetadata> =
         call(path) { cb -> fs.stat(path.text, cb) }.fold(
-            { s -> Outcome.ok(FileMetadata((s.size as Number).toLong().bytes, kindOf(s), Instant.fromEpochMilliseconds((s.mtimeMs as Number).toLong()))) },
+            { s ->
+                Outcome.ok(
+                    FileMetadata(
+                        (s.size as Number).toLong().bytes,
+                        kindOf(s),
+                        Instant.fromEpochMilliseconds((s.mtimeMs as Number).toLong()),
+                    ),
+                )
+            },
             { Outcome.failed(it) },
         )
 
@@ -130,11 +144,14 @@ internal class NodeFileEngine : FileEngine {
         path: FilePath,
         missing: Missing,
     ): Outcome<Unit> {
-        val stats = call(path) { cb -> fs.lstat(path.text, cb) }.fold({ it }, {
-            return if (it is FileFailure.NotFound && missing == Missing.Ignore) Outcome.Ok else Outcome.failed(it)
-        })
+        val stats =
+            call(path) { cb -> fs.lstat(path.text, cb) }.fold({ it }, {
+                return if (it is FileFailure.NotFound && missing == Missing.Ignore) Outcome.Ok else Outcome.failed(it)
+            })
         val dir = stats.isDirectory() as Boolean
-        return call(path) { cb -> if (dir) fs.rmdir(path.text, cb) else fs.unlink(path.text, cb) }.fold({ Outcome.Ok }, { Outcome.failed(it) })
+        return call(
+            path,
+        ) { cb -> if (dir) fs.rmdir(path.text, cb) else fs.unlink(path.text, cb) }.fold({ Outcome.Ok }, { Outcome.failed(it) })
     }
 
     override suspend fun move(
@@ -255,7 +272,10 @@ private class NodeWriteScope(
                 val position = (at.fromStart + done).toDouble()
                 val n =
                     call(path, done.bytes) { cb -> fs.write(fd, view, 0, total - done, position, cb) }
-                        .fold({ r -> r as Int }, { why -> from.position(from.position() + done); return@use Outcome.failed(why) })
+                        .fold({ r -> r as Int }, { why ->
+                            from.position(from.position() + done)
+                            return@use Outcome.failed(why)
+                        })
                 done += n
             }
             from.position(from.position() + done)
@@ -285,7 +305,10 @@ private class NodeAppendScope(
                 // O_APPEND: the position is ignored, each write lands at the end.
                 val n =
                     call(path, done.bytes) { cb -> fs.write(fd, view, 0, total - done, null, cb) }
-                        .fold({ r -> r as Int }, { why -> from.position(from.position() + done); return@use Outcome.failed(why) })
+                        .fold({ r -> r as Int }, { why ->
+                            from.position(from.position() + done)
+                            return@use Outcome.failed(why)
+                        })
                 done += n
             }
             from.position(from.position() + done)
