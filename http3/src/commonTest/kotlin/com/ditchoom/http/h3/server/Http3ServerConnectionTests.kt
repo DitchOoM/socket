@@ -1113,6 +1113,7 @@ class Http3ServerConnectionTests {
         recordedTest {
             val stalled = StalledStream(prefix = frameBytes(requestHeadersFrame())) // the head, then silence
             val ended = CompletableDeferred<Boolean>()
+            var bodyEnd: Throwable? = null
             val serverJob =
                 launch {
                     coroutineScope {
@@ -1135,8 +1136,8 @@ class Http3ServerConnectionTests {
                                         }, { false })
                                     } catch (e: kotlinx.coroutines.CancellationException) {
                                         throw e
-                                    } catch (_: Throwable) {
-                                        // swallowed-cause-ok: a failed body read is the answer under test
+                                    } catch (e: Throwable) {
+                                        bodyEnd = e
                                         false
                                     }
                                 ended.complete(!ok)
@@ -1152,7 +1153,10 @@ class Http3ServerConnectionTests {
                 assertFalse(ended.isCompleted, "inside the 5 s content wait the body read is still waiting")
                 testScheduler.advanceTimeBy(2.seconds)
                 testScheduler.runCurrent()
-                assertTrue(ended.isCompleted && ended.await(), "the body read ends with a failure once the content wait has passed")
+                assertTrue(
+                    ended.isCompleted && ended.await(),
+                    "the body read ends with a failure once the content wait has passed (ended: $bodyEnd)",
+                )
             } finally {
                 serverJob.cancelAndJoin()
             }
