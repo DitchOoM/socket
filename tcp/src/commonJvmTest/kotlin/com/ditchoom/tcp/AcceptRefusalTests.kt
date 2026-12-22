@@ -25,12 +25,12 @@ class AcceptRefusalTests {
     @Test
     fun anAbortedOrForbiddenConnectionIsDroppedAlone() {
         for (text in listOf(
-                "Software caused connection abort",
-                "Operation not permitted",
-                // Windows's English text for WSAECONNABORTED and WSAECONNRESET
-                "An established connection was aborted by the software in your host machine.",
-                "An existing connection was forcibly closed by the remote host.",
-            )) {
+            "Software caused connection abort",
+            "Operation not permitted",
+            // Windows's English text for WSAECONNABORTED and WSAECONNRESET
+            "An established connection was aborted by the software in your host machine.",
+            "An existing connection was forcibly closed by the remote host.",
+        )) {
             assertEquals(AcceptRefusal.Dropped, acceptRefusal(IOException(text)), text)
         }
     }
