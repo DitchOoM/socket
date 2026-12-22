@@ -514,4 +514,89 @@ class ProcessorTest {
             "Busy has no @StatusCode",
             "Api.kt:6",
         )
+
+    @Test
+    fun resultReturnsGenerateAClientThatCompiles() {
+        val c =
+            compile(
+                "Rooms.kt" to
+                    """
+                    @file:OptIn(com.ditchoom.http.ExperimentalHttpApi::class)
+                    package sample
+                    import com.ditchoom.http.api.*
+                    sealed interface RoomRefused {
+                        @StatusCode(NotFound) object NoSuchRoom : RoomRefused
+                        @StatusCode(499) object Gone : RoomRefused
+                    }
+                    interface RoomApi {
+                        @Get("rooms") suspend fun first(): HttpResult<String>
+                        @Get("rooms/{id}") suspend fun room(@Path id: Long): HttpResultOr<String, RoomRefused>
+                        @Head("rooms") suspend fun probe(): HttpResult<Unit>
+                    }
+                    """.trimIndent(),
+            )
+        assertEquals(KotlinCompilation.ExitCode.OK, c.result.exitCode, c.result.messages)
+        val code = c.generated.getValue("RoomApiClient.kt")
+        assertTrue(code.contains("call.readResult("), code)
+        assertTrue(code.contains("call.readResultOr("), code)
+        assertTrue(code.contains("404 -> RoomRefused.NoSuchRoom") && code.contains("499 -> RoomRefused.Gone"), code)
+    }
+
+    @Test
+    fun anErrorTypeCaseWithoutACodeIsRefusedAtTheMethod() =
+        assertRejected(
+            """
+            @file:OptIn(com.ditchoom.http.ExperimentalHttpApi::class)
+            package sample
+            import com.ditchoom.http.api.*
+            sealed interface E {
+                @StatusCode(NotFound) object A : E
+                object B : E
+            }
+            interface Api { @Get("a") suspend fun a(): HttpResultOr<String, E> }
+            """.trimIndent(),
+            "B has no @StatusCode",
+        )
+
+    @Test
+    fun anErrorTypeThatIsNotSealedIsRefused() =
+        assertRejected(
+            """
+            @file:OptIn(com.ditchoom.http.ExperimentalHttpApi::class)
+            package sample
+            import com.ditchoom.http.api.*
+            class E
+            interface Api { @Get("a") suspend fun a(): HttpResultOr<String, E> }
+            """.trimIndent(),
+            "E is the error type of a: it must be a sealed type",
+        )
+
+    @Test
+    fun aStatusCaseThatIsAClassIsRefused() =
+        assertRejected(
+            """
+            @file:OptIn(com.ditchoom.http.ExperimentalHttpApi::class)
+            package sample
+            import com.ditchoom.http.api.*
+            sealed interface E {
+                @StatusCode(NotFound) class A(val why: String) : E
+            }
+            interface Api { @Get("a") suspend fun a(): HttpResultOr<String, E> }
+            """.trimIndent(),
+            "A is a class: a declared error is an object",
+        )
+
+    @Test
+    fun aStreamedMethodCannotReturnAResult() =
+        assertRejected(
+            """
+            @file:OptIn(com.ditchoom.http.ExperimentalHttpApi::class)
+            package sample
+            import com.ditchoom.buffer.ReadBuffer
+            import com.ditchoom.http.api.*
+            import kotlinx.coroutines.flow.FlowCollector
+            interface Api { @Get("a") suspend fun a(each: FlowCollector<ReadBuffer>): HttpResult<Unit> }
+            """.trimIndent(),
+            "it returns Outcome<Unit>",
+        )
 }
