@@ -2,7 +2,14 @@ package com.ditchoom.io.testkit.contract
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.codec.Codec
+import com.ditchoom.buffer.codec.DecodeContext
+import com.ditchoom.buffer.codec.EncodeContext
+import com.ditchoom.buffer.codec.WireSize
+import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.read
 import com.ditchoom.io.testkit.JupiterTest
@@ -19,6 +26,7 @@ import kotlin.test.assertTrue
  *
  * - [com.ditchoom.io.SendStream.closeWrite] is a FIN: the peer reads every byte before it and then `PeerFinished`;
  * - the side that closed its write keeps reading, and the peer keeps writing;
+ * - a codec write is a write: the FIN that follows it as the very last act leaves after its bytes, never before;
  * - our writes after it fail `WeFinished`, and closing twice is harmless;
  * - the two directions end independently, and bytes arrive in the order they were written;
  * - the caller's buffer is borrowed: its cursor moves past what was sent and it is still the caller's.
@@ -40,6 +48,36 @@ abstract class BidiStreamContract(
             assertEquals("one two", read.text)
             assertSame(End.PeerFinished, read.end)
         }
+
+    @Test
+    @JupiterTest
+    fun aCodecWriteIsDeliveredBeforeTheFinThatFollowsIt() =
+        runContractTest(factory) {
+            val pair = factory.create()
+            pair.left.write("one ", FourLetters).mustSucceed()
+            pair.left.write("two!", FourLetters).mustSucceed()
+            pair.left.closeWrite().mustSucceed()
+            val read = pair.right.readToEnd()
+            assertEquals("one two!", read.text)
+            assertSame(End.PeerFinished, read.end)
+        }
+
+    private object FourLetters : Codec<String> {
+        override val wireSize: WireSize = WireSize.exact(4.bytes)
+
+        override fun encode(
+            buffer: WriteBuffer,
+            value: String,
+            context: EncodeContext,
+        ) {
+            buffer.writeText(value)
+        }
+
+        override fun decode(
+            buffer: ReadBuffer,
+            context: DecodeContext,
+        ): String = buffer.readText(4)
+    }
 
     @Test
     @JupiterTest

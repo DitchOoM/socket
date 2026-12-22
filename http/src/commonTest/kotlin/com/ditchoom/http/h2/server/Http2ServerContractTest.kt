@@ -132,6 +132,8 @@ class Http2ServerContractTest {
 
     @Test fun aStreamedAnswerIsEndedByTheReturnOfItsBlock() = contract { aStreamedAnswerIsEndedByTheReturnOfItsBlock() }
 
+    @Test fun aStreamedAnswerWhoseLastWriteIsACodecWriteIsComplete() = contract { aStreamedAnswerWhoseLastWriteIsACodecWriteIsComplete() }
+
     @Test fun aRequestsContentReachesItsHandler() = contract { aRequestsContentReachesItsHandler() }
 
     @Test fun theRequestsHeadIsWhatTheClientSent() = contract { theRequestsHeadIsWhatTheClientSent() }

@@ -4,6 +4,12 @@ package com.ditchoom.http.testkit.server
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.codec.Codec
+import com.ditchoom.buffer.codec.DecodeContext
+import com.ditchoom.buffer.codec.EncodeContext
+import com.ditchoom.buffer.codec.WireSize
+import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeText
@@ -139,6 +145,38 @@ public class HttpServerContract(
             assertEquals("abcd", heard.body)
         }
         assertEquals(4L, assertIs<Responded.Sent>(responded.await()).bytes.inWholeBytes)
+    }
+
+    /**
+     * A codec write returns once its bytes are owed, not once they left: when it is the last thing the block does, the end of the response
+     * must still follow every byte of it.
+     */
+    public suspend fun aStreamedAnswerWhoseLastWriteIsACodecWriteIsComplete() {
+        rig.serving({
+            respond(head()) {
+                write { writeText("ab") }.value()
+                write("cd", TwoLetters).value()
+            }
+        }) {
+            assertEquals("abcd", call(Method.Get, "/codec-last").answer().body)
+        }
+    }
+
+    private object TwoLetters : Codec<String> {
+        override val wireSize: WireSize = WireSize.exact(2.bytes)
+
+        override fun encode(
+            buffer: WriteBuffer,
+            value: String,
+            context: EncodeContext,
+        ) {
+            buffer.writeText(value)
+        }
+
+        override fun decode(
+            buffer: ReadBuffer,
+            context: DecodeContext,
+        ): String = buffer.readText(2)
     }
 
     public suspend fun aRequestsContentReachesItsHandler() {
