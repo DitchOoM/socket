@@ -236,17 +236,37 @@ class RetainedMemoryTest {
                 }
             }
             try {
+                val beforeWarm = openDescriptors()
                 open(WARM_UP)
-                Thread.sleep(3_000)
+                connected(WARM_UP, beforeWarm)
                 running.forEach { it.cancelAndJoin() }
                 running.clear()
                 measure(case, peer.pid, open = { count ->
+                    val before = openDescriptors()
                     open(count)
-                    Thread.sleep(2_000L + count * 3L)
+                    connected(count, before)
                 })
             } finally {
                 running.forEach { it.cancelAndJoin() }
             }
+        }
+    }
+
+    private fun openDescriptors(): Long =
+        (java.lang.management.ManagementFactory.getOperatingSystemMXBean() as com.sun.management.UnixOperatingSystemMXBean).openFileDescriptorCount
+
+    /**
+     * Waits until [count] more connections are open (one descriptor each) than there were at [before]: the sessions dial on their own
+     * coroutines, so how long that takes is the machine's, and a measurement must not depend on it.
+     */
+    private fun connected(
+        count: Int,
+        before: Long = openDescriptors(),
+    ) {
+        val deadline = System.nanoTime() + CONNECT_TIMEOUT_SECONDS * 1_000_000_000L
+        while (openDescriptors() < before + count) {
+            check(System.nanoTime() < deadline) { "$count sessions did not connect in $CONNECT_TIMEOUT_SECONDS s (${openDescriptors() - before} did)" }
+            Thread.sleep(50)
         }
     }
 
@@ -427,6 +447,7 @@ class RetainedMemoryTest {
         private const val WARM_UP = 40
         private const val IDLE_MS = 1_500L
         private const val LINE_TIMEOUT_SECONDS = 180L
+        private const val CONNECT_TIMEOUT_SECONDS = 300L
 
         // Gates, in bytes per idle connection: measured at 1,000 -> 10,000 connections (Mac Studio, JDK 25, 2026-12-11, two runs)
         // plus about 20% (heap) or one 4 KiB page (direct). They are new gates; docs/perf-log.md has the measured values.

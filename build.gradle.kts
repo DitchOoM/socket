@@ -2814,6 +2814,8 @@ val probeFreeTasks =
         "jvmAllocationTest",
         "jvmAllocationC1Test",
         "jvmAllocationNarrowCacheTest",
+        // Measures what a connection retains: no coroutine debug registry, flight ring or loop guard on the path.
+        "retainedMemoryTest",
     )
 // -PcoroutineDump=off runs every test task without the probes, to time a suite with and without them.
 val coroutineDump = providers.gradleProperty("coroutineDump").getOrElse("on")
