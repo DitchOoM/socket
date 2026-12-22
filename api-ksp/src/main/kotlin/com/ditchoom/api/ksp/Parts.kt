@@ -10,6 +10,7 @@ import com.squareup.kotlinpoet.ClassName
 import com.squareup.kotlinpoet.CodeBlock
 import com.squareup.kotlinpoet.FunSpec
 import com.squareup.kotlinpoet.KModifier
+import com.squareup.kotlinpoet.MemberName
 import com.squareup.kotlinpoet.ParameterSpec
 import com.squareup.kotlinpoet.asClassName
 import com.squareup.kotlinpoet.joinToCode
@@ -204,16 +205,34 @@ private fun levelsOf(
     return PartLookup.Found(PartRule.Levels(written, declaration, levels))
 }
 
+/**
+ * Where a protocol's runtime library keeps the three text helpers a part's code calls, so that they are not written into every generated
+ * file: [isDecimal] `(CharSequence, Long, Long): Boolean`, [parseDecimal] `(CharSequence): Long` and [isPartText] `(CharSequence): Boolean`,
+ * with the behaviour of [PartCode.helpers].
+ */
+public class PartRuntime(
+    public val isDecimal: MemberName,
+    public val parseDecimal: MemberName,
+    public val isPartText: MemberName,
+)
+
 /** The code a front end puts in its generated functions for a [PartRule]. Pure KotlinPoet: no library at run time. */
 public class PartCode(
     /** Added to the helpers' names, so two files of one package each have their own: `apiIsDecimal<scope>`. */
     scope: String = "",
     /** True when an `inline` public function calls the helpers: they are then `@PublishedApi internal`, not private. */
     private val published: Boolean = false,
+    /** The protocol's runtime library has these three functions: the calls name them and no helper is written into the file. */
+    private val runtime: PartRuntime? = null,
 ) {
-    private val isDecimal = "apiIsDecimal$scope"
-    private val parseDecimal = "apiParseDecimal$scope"
-    private val isPartText = "apiIsPartText$scope"
+    private val isDecimalName = "apiIsDecimal$scope"
+    private val parseDecimalName = "apiParseDecimal$scope"
+    private val isPartTextName = "apiIsPartText$scope"
+
+    // The call of each helper: the file's own private function, or the runtime's when [runtime] has one.
+    private val isDecimal: CodeBlock = runtime?.isDecimal?.let { CodeBlock.of("%M", it) } ?: CodeBlock.of("%N", isDecimalName)
+    private val parseDecimal: CodeBlock = runtime?.parseDecimal?.let { CodeBlock.of("%M", it) } ?: CodeBlock.of("%N", parseDecimalName)
+    private val isPartText: CodeBlock = runtime?.isPartText?.let { CodeBlock.of("%M", it) } ?: CodeBlock.of("%N", isPartTextName)
 
     private fun FunSpec.Builder.visibility(): FunSpec.Builder =
         if (published) addAnnotation(PublishedApi::class).addModifiers(KModifier.INTERNAL) else addModifiers(KModifier.PRIVATE)
@@ -302,7 +321,7 @@ public class PartCode(
     public fun check(
         rule: PartRule.Text,
         value: String,
-    ): CodeBlock = CodeBlock.of("%N(%L)", isPartText, held(rule, value))
+    ): CodeBlock = CodeBlock.of("%L(%L)", isPartText, held(rule, value))
 
     /**
      * Statements that read [text] (a `CharSequence` expression) as the part's value: [onValue] runs with the value bound to [bind],
@@ -321,13 +340,13 @@ public class PartCode(
         when (rule) {
             is PartRule.Decimal -> {
                 val (min, max) = bounds(rule.bits)
-                b.beginControlFlow("if (!%N(%L, %L, %L))", isDecimal, text, min, max).add(onInvalid).endControlFlow()
-                val parsed = CodeBlock.of("%N(%L)", parseDecimal, text)
+                b.beginControlFlow("if (!%L(%L, %L, %L))", isDecimal, text, min, max).add(onInvalid).endControlFlow()
+                val parsed = CodeBlock.of("%L(%L)", parseDecimal, text)
                 val raw = if (rule.bits == 64) parsed else CodeBlock.of("%L.%L", parsed, narrow(rule.bits))
                 b.addStatement("val %N = %L", bind, wrap(rule, raw))
             }
             is PartRule.Text -> {
-                if (!policy.separatorsInText) b.beginControlFlow("if (!%N(%L))", isPartText, text).add(onInvalid).endControlFlow()
+                if (!policy.separatorsInText) b.beginControlFlow("if (!%L(%L))", isPartText, text).add(onInvalid).endControlFlow()
                 if (policy.separatorsInText) b.beginControlFlow("if (%L.length == 0)", text).add(onInvalid).endControlFlow()
                 b.addStatement("val %N = %L", bind, wrap(rule, CodeBlock.of("%L.toString()", text)))
             }
@@ -382,10 +401,11 @@ public class PartCode(
 
     /** The three file-private functions the generated reading and checking call. Written into a file once. */
     public fun helpers(): List<FunSpec> {
+        if (runtime != null) return emptyList()
         val text = ParameterSpec.builder("text", CharSequence::class.asClassName()).build()
         val decimal =
             FunSpec
-                .builder(isDecimal)
+                .builder(isDecimalName)
                 .visibility()
                 .addParameter(text)
                 .addParameter("min", Long::class)
@@ -417,7 +437,7 @@ public class PartCode(
                 ).build()
         val parse =
             FunSpec
-                .builder(parseDecimal)
+                .builder(parseDecimalName)
                 .visibility()
                 .addParameter(text)
                 .returns(Long::class)
@@ -435,7 +455,7 @@ public class PartCode(
                 ).build()
         val partText =
             FunSpec
-                .builder(isPartText)
+                .builder(isPartTextName)
                 .visibility()
                 .addParameter(text)
                 .returns(Boolean::class)
