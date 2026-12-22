@@ -64,7 +64,7 @@ internal class PeerAddr(
         local: SockAddr,
     ): PathStanding {
         val state = q.api.connPathState(q.handle, local.address, local.length, at.address, at.length)
-        standing = PathStanding.entries[state]
+        standing = PathStanding.of(state)
         return standing
     }
 }
@@ -355,6 +355,7 @@ internal class ServerPaths(
         }
 
     private fun validating(): Boolean {
+        // One address is one path, and nothing beside it to validate.
         if (peers.size == 1) return false
         for (i in peers.indices) if (peers[i].standing == PathStanding.Validating) return true
         return false

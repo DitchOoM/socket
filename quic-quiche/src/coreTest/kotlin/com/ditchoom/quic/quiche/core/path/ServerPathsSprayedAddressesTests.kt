@@ -66,7 +66,7 @@ class ServerPathsSprayedAddressesTests {
             localLen: Int,
             peerAddr: Long,
             peerLen: Int,
-        ): Int = (held[real.sockAddrPort(peerAddr)] ?: none).ordinal
+        ): Int = (held[real.sockAddrPort(peerAddr)] ?: none).number
 
         override fun connPathEventNext(
             conn: QuicheConn,

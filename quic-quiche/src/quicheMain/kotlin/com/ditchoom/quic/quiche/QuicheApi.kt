@@ -869,8 +869,8 @@ internal interface QuicheApi {
     ): Int
 
     /**
-     * What quiche holds of the path at the local/peer 4-tuple (`quiche_conn_path_state`, a patched-in export), as the ordinal of
-     * a [com.ditchoom.quic.quiche.core.path.PathStanding].
+     * What quiche holds of the path at the local/peer 4-tuple (`quiche_conn_path_state`, a patched-in export), as a number
+     * [com.ditchoom.quic.quiche.core.path.PathStanding.of] reads.
      */
     fun connPathState(
         conn: QuicheConn,

@@ -150,7 +150,7 @@ internal class Ingress(
         return if (read >= 0 || read == QUICHE_ERR_DONE) Fed.Taken else Fed.Refused
     }
 
-    /** Inside: quiche dropped a datagram from an address it has no path for, having room for no other. */
+    /** Inside: a datagram came from an address quiche has no path for, with no room for another. */
     fun noRoom() = counts.datagramDropped(DropReason.TooManyPeerAddresses)
 
     /** Loop thread, when [reach] says so: copies the datagram that came [from] on socket [on] into work for the thread inside. */

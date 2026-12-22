@@ -678,7 +678,7 @@ internal class StubQuicheApi(
         localLen: Int,
         peerAddr: Long,
         peerLen: Int,
-    ): Int = pathStanding.ordinal
+    ): Int = pathStanding.number
 
     /** The local sockaddr of every [connRetirePathDcid] call, in order: which path's id the driver retired. */
     val retiredPaths: MutableList<Long> = mutableListOf()
