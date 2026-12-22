@@ -5,6 +5,7 @@ import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import kotlin.concurrent.atomics.AtomicInt
+import kotlin.jvm.JvmField
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /**
@@ -40,9 +41,17 @@ internal class FileLane(
         val full = admit()
         if (full != null) return Outcome.failed(full)
         try {
-            return withContext(dispatcher) { op() }
+            // Carried in a class: the Kotlin compiler (2.5) boxes an inline-class answer a second time when it comes back from
+            // a coroutine switch through a generic, and the caller then reads an Outcome where it expects the value in it.
+            return withContext(dispatcher) { Answered(op()) }.outcome
         } finally {
             inFlight.addAndFetch(-1)
         }
     }
 }
+
+/** An [Outcome] that crossed a coroutine switch. */
+@PublishedApi
+internal class Answered<T>(
+    @JvmField val outcome: Outcome<T>,
+)
