@@ -305,7 +305,9 @@ class QuicRetainedMemoryTest {
 
     private companion object {
         const val FEW = 1_000
-        const val MANY = 4_000
+        // Not fewer: the datagram engine's tables (a 15 KB long[] and a 2 KB PeerKey[] a connection) grow in steps, so a slope
+        // taken at 4,000 reads 47 KB on both 97aa0e7f7 and its successor, against the 41 - 43 KB the gates hold at 10,000.
+        const val MANY = 10_000
         const val WARM_UP = 20
         const val STREAMS_FEW = 1_000
         const val STREAMS_MANY = 5_000
