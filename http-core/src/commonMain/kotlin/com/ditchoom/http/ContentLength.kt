@@ -8,6 +8,7 @@ import kotlin.jvm.JvmInline
  * comma-separated list of equal valid counts (`42, 42`, what a proxy that merged duplicate lines sends) reads as that
  * count; any other list, a sign, whitespace inside, or a count past [Long.MAX_VALUE] is invalid.
  */
+@InternalHttpApi
 @ExperimentalHttpApi
 @JvmInline
 public value class ContentLength private constructor(
