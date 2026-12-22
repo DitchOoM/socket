@@ -327,6 +327,7 @@ fun Project.registerReplayTask() {
             useJUnitPlatform()
             filter {
                 includeTestsMatching("*KeptReplayTests")
+                includeTestsMatching("*KeptSeatTapeReplayTests")
                 isFailOnNoMatchingTests = false
             }
             outputs.upToDateWhen { false }
@@ -350,6 +351,17 @@ fun Project.registerReplayTask() {
 allprojects {
     pluginManager.withPlugin("org.jetbrains.kotlin.multiplatform") {
         val players = file("src/jvmTest").walkTopDown().filter { it.name == "KeptReplayTests.kt" }.toList()
+        // The seat tapes (a branch of their own) bring their replay classes into :tcp; their by-file player rides on them where they exist.
+        if (path == ":tcp" && file("src/commonJvmTest/kotlin/com/ditchoom/tcp/internal/seat/tape/SeatTapes.kt").isFile) {
+            val kotlinExtension = extensions.getByName("kotlin")
+            val sourceSets = kotlinExtension.javaClass.getMethod("getSourceSets").invoke(kotlinExtension) as NamedDomainObjectContainer<*>
+            sourceSets.matching { (it as Named).name == "jvmTest" }.configureEach {
+                val kotlinDirectories = javaClass.getMethod("getKotlin").invoke(this) as SourceDirectorySet
+                kotlinDirectories.srcDir(rootProject.file("test-shared/replay-kept-seat/kotlin"))
+            }
+            registerReplayTask()
+            return@withPlugin
+        }
         if (players.isEmpty()) return@withPlugin
         // Only a module whose player calls KeptReplay.play (sans-io machine recordings) compiles that helper.
         if (players.any { it.readText().contains("KeptReplay.play") }) {
