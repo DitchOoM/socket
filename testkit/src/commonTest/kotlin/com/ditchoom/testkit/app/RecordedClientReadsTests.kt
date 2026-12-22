@@ -61,6 +61,7 @@ class RecordedClientReadsTests {
     private suspend fun kotlinx.coroutines.test.TestScope.recordEcho(
         host: String = "echo.test",
         codecServer: Boolean = false,
+        serverWaitsForOurEnd: Boolean = true,
         client: suspend (RecordingNetwork, FakeNetwork) -> Int,
     ): Long {
         val net = FakeNetwork(this)
@@ -80,7 +81,7 @@ class RecordedClientReadsTests {
                                     writeText(got)
                                 }
                             }
-                            readEach { skip() }
+                            if (serverWaitsForOurEnd) readEach { skip() }
                         }
                     }
             }
@@ -206,6 +207,26 @@ class RecordedClientReadsTests {
                 }
             assertEquals(7, appRead, "the app read the echo: $seenEnd")
             assertEquals(7L, recorded, "codec write and codec server; its recorded steps: $seen")
+        }
+
+    /**
+     * A server handler that writes its answer and returns at once (an echo, a banner) is a server like any other: on a real socket the bytes
+     * arrive before the end of the stream. The evidence work's planted test did this and its client was told the peer had finished, with no
+     * bytes: the recording was right (it holds what the client read, which was nothing), the network was not.
+     */
+    @Test
+    fun aServerThatWritesAndReturnsStillDeliversItsBytesBeforeItsEnd() =
+        runTest {
+            val recorded =
+                recordEcho(serverWaitsForOurEnd = false) { recording, net ->
+                    val socket = recording.connect(Dial("echo.test", 9100), net.config()).fold({ it }, { error("not connected: $it") })
+                    socket.sendHello()
+                    val got = socket.read { remaining }.fold({ it }, { seenEnd = it.toString(); -1 })
+                    socket.close()
+                    got
+                }
+            assertEquals(7, appRead, "the app read the echo: $seenEnd")
+            assertEquals(7L, recorded, "its recorded steps: $seen")
         }
 
     /** The planted failure of the evidence work: codec write and codec read inside the connect verb's block. */
