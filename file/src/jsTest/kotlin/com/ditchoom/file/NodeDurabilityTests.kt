@@ -250,7 +250,13 @@ class NodeDurabilityTests {
             fs.writev = { fd: dynamic, views: dynamic, cb: dynamic ->
                 val some: dynamic = js("[]")
                 some.push(views[0])
-                if (calls++ == 0) real.call(fs, fd, some, cb) else cb(js("Object.assign(new Error('ENOSPC'), {code: 'ENOSPC', errno: -28})"))
+                if (calls++ ==
+                    0
+                ) {
+                    real.call(fs, fd, some, cb)
+                } else {
+                    cb(js("Object.assign(new Error('ENOSPC'), {code: 'ENOSPC', errno: -28})"))
+                }
             }
             try {
                 val why =

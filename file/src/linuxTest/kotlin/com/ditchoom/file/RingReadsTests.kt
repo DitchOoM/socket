@@ -120,7 +120,7 @@ class RingReadsTests {
                 assertEquals(1, lane.asked, "no socket, no ring: the lane reads")
                 assertEquals(0, IoUringManager.liveRings, "and none was made for a file")
             }
-            handle.closeHandle()
+            handle.closeHandle().fold({ }, { error("$it") })
         }
 
     @Test
@@ -140,7 +140,7 @@ class RingReadsTests {
                 RingReads(handle, lane, Answering(-EIO)).read(FilePosition.Start, room).fold({ error("read") }, { it }),
             )
             assertEquals(0, lane.asked)
-            handle.closeHandle()
+            handle.closeHandle().fold({ }, { error("$it") })
         }
 
     /** A pipe nobody writes to is a drive that does not answer. */
@@ -171,7 +171,7 @@ class RingReadsTests {
                 repeat(100) { assertEquals(0, IoUringManager.submitAndWait { sqe, _ -> io_uring_prep_nop(sqe) }) }
                 assertFalse(stuck.any { it.isCompleted })
                 stuck.forEach { it.cancelAndJoin() }
-                handle.closeHandle()
+                handle.closeHandle().fold({ }, { error("$it") })
                 assertEquals(FileFailure.Closed, reads.read(FilePosition.Start, room).fold({ error("read") }, { it }))
                 assertEquals(-1, platform.posix.fcntl(ends.first, platform.posix.F_GETFD), "the descriptor is closed once no read uses it")
             } finally {
@@ -255,9 +255,13 @@ class RingReadsTests {
                 val got = CompletableDeferred<Int>()
                 launch(Dispatchers.Unconfined) {
                     got.complete(
-                        RingReads(handle, LaneReads(handle), ProcessRing).read(FilePosition.Start, room).fold({ it.count }, { error("$it") }),
+                        RingReads(
+                            handle,
+                            LaneReads(handle),
+                            ProcessRing,
+                        ).read(FilePosition.Start, room).fold({ it.count }, { error("$it") }),
                     )
-                    handle.closeHandle()
+                    handle.closeHandle().fold({ }, { error("$it") })
                 }
                 val sockets = IoUringManager.activeSockets
                 socket.close()
@@ -280,9 +284,13 @@ class RingReadsTests {
                 val into = room
                 val read =
                     async(start = CoroutineStart.UNDISPATCHED) {
-                        RingReads(handle, LaneReads(handle), ProcessRing).read(FilePosition.Start, into).fold({ it.count }, { error("$it") })
+                        RingReads(
+                            handle,
+                            LaneReads(handle),
+                            ProcessRing,
+                        ).read(FilePosition.Start, into).fold({ it.count }, { error("$it") })
                     }
-                handle.closeHandle()
+                handle.closeHandle().fold({ }, { error("$it") })
                 assertTrue(platform.posix.fcntl(fd, platform.posix.F_GETFD) >= 0, "the descriptor was closed under a read")
                 write8(writeEnd)
                 assertEquals(8, withTimeout(10.seconds) { read.await() })
@@ -308,7 +316,7 @@ class RingReadsTests {
                 }.awaitAll()
             } finally {
                 socket.close()
-                handle.closeHandle()
+                handle.closeHandle().fold({ }, { error("$it") })
             }
         }
 }

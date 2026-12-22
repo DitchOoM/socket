@@ -75,6 +75,7 @@ public final class com/ditchoom/io/testkit/FakeSync {
 
 public final class com/ditchoom/io/testkit/FileCall : java/lang/Enum {
 	public static final field Append Lcom/ditchoom/io/testkit/FileCall;
+	public static final field Close Lcom/ditchoom/io/testkit/FileCall;
 	public static final field CreateDirectories Lcom/ditchoom/io/testkit/FileCall;
 	public static final field Delete Lcom/ditchoom/io/testkit/FileCall;
 	public static final field List Lcom/ditchoom/io/testkit/FileCall;

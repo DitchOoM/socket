@@ -75,6 +75,7 @@ final enum class com.ditchoom.io.testkit/DirectorySyncSupport : kotlin/Enum<com.
 
 final enum class com.ditchoom.io.testkit/FileCall : kotlin/Enum<com.ditchoom.io.testkit/FileCall> { // com.ditchoom.io.testkit/FileCall|null[0]
     enum entry Append // com.ditchoom.io.testkit/FileCall.Append|null[0]
+    enum entry Close // com.ditchoom.io.testkit/FileCall.Close|null[0]
     enum entry CreateDirectories // com.ditchoom.io.testkit/FileCall.CreateDirectories|null[0]
     enum entry Delete // com.ditchoom.io.testkit/FileCall.Delete|null[0]
     enum entry List // com.ditchoom.io.testkit/FileCall.List|null[0]

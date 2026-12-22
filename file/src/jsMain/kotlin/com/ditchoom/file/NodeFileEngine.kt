@@ -114,7 +114,10 @@ internal class NodeFileEngine(
     }
 
     override suspend fun openRead(path: FilePath): Outcome<ReadScope> =
-        openFd(path, fs.constants.O_RDONLY as Int).fold({ Outcome.ok(NodeReadScope(path, it, memory) as ReadScope) }, { Outcome.failed(it) })
+        openFd(
+            path,
+            fs.constants.O_RDONLY as Int,
+        ).fold({ Outcome.ok(NodeReadScope(path, it, memory) as ReadScope) }, { Outcome.failed(it) })
 
     override suspend fun openWrite(
         path: FilePath,

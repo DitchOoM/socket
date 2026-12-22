@@ -97,7 +97,7 @@ class CacheFirstTests {
             assertEquals(2, reads.read(FilePosition.Start + 8.bytes, into).fold({ it.count }, { error("$it") }), "the end is no miss")
             assertTrue(reads.read(FilePosition.Start + 10.bytes, room).fold({ it.isEnd }, { error("$it") }))
             assertTrue(asleep.asked.isEmpty())
-            handle.closeHandle()
+            handle.closeHandle().fold({ }, { error("$it") })
             assertEquals(FileFailure.Closed, reads.read(FilePosition.Start, room).fold({ error("read") }, { it }))
         }
 
@@ -117,7 +117,7 @@ class CacheFirstTests {
                 }
             assertTrue(caller.isCancelled)
             assertEquals(1, read, "reads after the cancellation")
-            handle.closeHandle()
+            handle.closeHandle().fold({ }, { error("$it") })
         }
 
     @Test
@@ -141,7 +141,7 @@ class CacheFirstTests {
                 assertEquals("c".repeat(cached) + "12345678".substring(cached), into.readText(8))
                 assertEquals(1L + cached, cache.places.last(), "each asks where the last one ended")
             }
-            handle.closeHandle()
+            handle.closeHandle().fold({ }, { error("$it") })
         }
 
     @Test
@@ -151,7 +151,7 @@ class CacheFirstTests {
             // A second question would find no answer left and throw.
             val reads = CacheFirst(handle, LaneReads(handle), Scripted(-EOPNOTSUPP))
             repeat(3) { assertEquals(8, reads.read(FilePosition.Start, room).fold({ it.count }, { error("$it") })) }
-            handle.closeHandle()
+            handle.closeHandle().fold({ }, { error("$it") })
         }
 
     @Test
@@ -162,6 +162,6 @@ class CacheFirstTests {
             val reads = CacheFirst(handle, broken, Scripted(5, -EAGAIN, -EAGAIN))
             assertEquals(5, reads.read(FilePosition.Start, room).fold({ it.count }, { error("$it") }))
             assertIs<FileFailure.Os>(reads.read(FilePosition.Start + 5.bytes, room).fold({ error("read") }, { it }))
-            handle.closeHandle()
+            handle.closeHandle().fold({ }, { error("$it") })
         }
 }

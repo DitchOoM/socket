@@ -4,9 +4,9 @@
 file/src/commonMain/kotlin/com/ditchoom/file/FileLink.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 file/src/commonMain/kotlin/com/ditchoom/file/FilePath.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 file/src/commonMain/kotlin/com/ditchoom/file/FilePosition.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
-file/src/commonMain/kotlin/com/ditchoom/file/FileReader.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 file/src/commonMain/kotlin/com/ditchoom/file/FileLock.kt|N|1|(b) giving a lock up closes one local descriptor (Node: one listening socket): no peer to wait for, it ends when the OS call returns
-file/src/commonMain/kotlin/com/ditchoom/file/FileSystem.kt|N|4|(b) FileScope.close() on the engine: a local file close/sync has no peer to wait for; each engine call completes or fails when the OS call returns
+file/src/commonMain/kotlin/com/ditchoom/file/FileLane.kt|N|1|(b) closing the local file, lock or buffer a cancelled caller never saw: no peer to wait for, it ends when the OS call returns
+file/src/commonMain/kotlin/com/ditchoom/file/FileSystem.kt|N|7|(b) FileScope.close() on the engine, the open and the rename of a replace: a local file call has no peer to wait for; each engine call completes or fails when the OS call returns
 file/src/commonMain/kotlin/com/ditchoom/file/Files.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
 http-json/src/jvmTest/kotlin/com/ditchoom/http/json/HeldBytesBoundTest.kt|RT|1|real integration or CPU proof: few real markers (2) and 1.3 s: second look
 http-tunnel/src/commonTest/kotlin/com/ditchoom/http/tunnel/Http2ServerTunnelTests.kt|RT|1|real integration or CPU proof: a real loopback h2 server and client; the delay lets a peer-side event land before the next assertion

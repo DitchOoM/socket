@@ -12,7 +12,6 @@ import com.ditchoom.io.testkit.FakeFileSystem
 import com.ditchoom.io.testkit.FileCall
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancelAndJoin
@@ -271,6 +270,7 @@ class FakeFileSystemFaultTests {
         runTest {
             val fake = FakeFileSystem()
             fake.put("/a", long)
+
             suspend fun cutTo(size: Int) = fake.system.write(path("/a")) { truncate(size.bytes) }.fold({ }, { error("$it") })
             // Behind what was read, and in front of it.
             for (size in listOf(1_000, 197_000)) {

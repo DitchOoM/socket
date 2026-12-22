@@ -84,7 +84,8 @@ internal suspend fun ringDelayOfLargeReads(dir: String) {
                                         if (load.isCold) fb_forget(hint, 0, 0)
                                         room.position(0)
                                         room.setLimit(load.size)
-                                        read[reader] += read(FilePosition.endOf(at.bytes), room).fold({ it.count }, { error("$it") }).toLong()
+                                        read[reader] +=
+                                            read(FilePosition.endOf(at.bytes), room).fold({ it.count }, { error("$it") }).toLong()
                                     }
                                     room.freeIfNeeded()
                                 }

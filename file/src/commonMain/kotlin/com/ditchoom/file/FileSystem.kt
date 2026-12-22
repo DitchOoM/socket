@@ -367,25 +367,26 @@ internal suspend fun FileSystem.syncedName(
 
 /** Closes [scope]: [Unit], or the [Failure] the system told, which can be the first word of bytes it could not store. */
 @PublishedApi
-internal suspend fun closedScope(scope: WriteScope): Any = withContext(NonCancellable) { scope.close().fold({ Unit }, { it }) }
+internal suspend fun closedScope(scope: WriteScope): Any = closing(scope, Outcome.Ok).fold({ Unit }, { it })
 
 /** What a block over [scope] that answered [answer] comes to once the file is closed: a failure to close is told where the block had none. */
 @PublishedApi
 internal suspend fun <R> closing(
     scope: WriteScope,
     answer: Outcome<R>,
-): Outcome<R> {
-    val closed = withContext(NonCancellable) { scope.close() }
-    return closed.fold({ answer }, { why -> answer.fold({ Outcome.failed(why) }, { answer }) })
-}
+): Outcome<R> = answer.after { scope.close() }
 
 /** As the [closing] of a [WriteScope]. */
 @PublishedApi
 internal suspend fun <R> closing(
     scope: AppendScope,
     answer: Outcome<R>,
-): Outcome<R> {
-    val closed = withContext(NonCancellable) { scope.close() }
+): Outcome<R> = answer.after { scope.close() }
+
+/** This answer, or the failure of [close] when this is none. */
+private suspend fun <R> Outcome<R>.after(close: suspend () -> Outcome<Unit>): Outcome<R> {
+    val answer = this
+    val closed = withContext(NonCancellable) { close() }
     return closed.fold({ answer }, { why -> answer.fold({ Outcome.failed(why) }, { answer }) })
 }
 

@@ -707,6 +707,8 @@ final value class com.ditchoom.io.loop/Wanted { // com.ditchoom.io.loop/Wanted|n
 }
 
 final object com.ditchoom.io.loop.uring/IoUringManager { // com.ditchoom.io.loop.uring/IoUringManager|null[0]
+    final val activeFileReads // com.ditchoom.io.loop.uring/IoUringManager.activeFileReads|{}activeFileReads[0]
+        final fun <get-activeFileReads>(): kotlin/Int // com.ditchoom.io.loop.uring/IoUringManager.activeFileReads.<get-activeFileReads>|<get-activeFileReads>(){}[0]
     final val activeSockets // com.ditchoom.io.loop.uring/IoUringManager.activeSockets|{}activeSockets[0]
         final fun <get-activeSockets>(): kotlin/Int // com.ditchoom.io.loop.uring/IoUringManager.activeSockets.<get-activeSockets>|<get-activeSockets>(){}[0]
     final val cancelSubmitCount // com.ditchoom.io.loop.uring/IoUringManager.cancelSubmitCount|{}cancelSubmitCount[0]
@@ -731,6 +733,8 @@ final object com.ditchoom.io.loop.uring/IoUringManager { // com.ditchoom.io.loop
     final fun nextUserData(): kotlin/Long // com.ditchoom.io.loop.uring/IoUringManager.nextUserData|nextUserData(){}[0]
     final fun onCloseBegun() // com.ditchoom.io.loop.uring/IoUringManager.onCloseBegun|onCloseBegun(){}[0]
     final fun onCloseEnded() // com.ditchoom.io.loop.uring/IoUringManager.onCloseEnded|onCloseEnded(){}[0]
+    final fun onFileReadBegun() // com.ditchoom.io.loop.uring/IoUringManager.onFileReadBegun|onFileReadBegun(){}[0]
+    final fun onFileReadEnded() // com.ditchoom.io.loop.uring/IoUringManager.onFileReadEnded|onFileReadEnded(){}[0]
     final fun onSocketOpened(): com.ditchoom.io.loop.uring/SocketSeat // com.ditchoom.io.loop.uring/IoUringManager.onSocketOpened|onSocketOpened(){}[0]
     final fun registerOperation(): kotlin/Pair<kotlin/Long, kotlinx.coroutines/CompletableDeferred<com.ditchoom.io.loop.uring/RingCompletion>> // com.ditchoom.io.loop.uring/IoUringManager.registerOperation|registerOperation(){}[0]
     final fun submitNoWaitUnsafe(kotlin/Function1<kotlinx.cinterop/CPointer<com.ditchoom.io.loop.uring.linux/io_uring_sqe>, kotlin/Unit>) // com.ditchoom.io.loop.uring/IoUringManager.submitNoWaitUnsafe|submitNoWaitUnsafe(kotlin.Function1<kotlinx.cinterop.CPointer<com.ditchoom.io.loop.uring.linux.io_uring_sqe>,kotlin.Unit>){}[0]
