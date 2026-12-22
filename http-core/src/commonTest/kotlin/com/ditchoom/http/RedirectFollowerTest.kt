@@ -182,24 +182,12 @@ class RedirectFollowerTest {
     private suspend fun resolvedFrom(
         base: String,
         location: String,
-        fragment: Fragment = Fragment.None,
-    ): Pair<Url, Fragment> {
+    ): Url {
         val rig = Rig()
+        rig.otherwise = ok()
         rig.on(base, redirect(302, location))
-        rig.on("*", ok())
-        val rig2 = rig
-        // The target is whatever the second request asks for: answer it with a 200 whatever it is.
-        val capturing = Rig()
-        capturing.on(base, redirect(302, location))
-        val follower = RedirectFollower({ origin -> rig2.hops.hopTo(origin) }, BufferFactory.Default)
-        return try {
-            follower.reply(get(base), fragment = fragment)
-            error("unreachable")
-        } catch (e: AssertionError) {
-            // The rig had no server for the second URL: its message names it.
-            val named = Regex("no server for GET (\\S+)").find(e.message ?: "")?.groupValues?.get(1) ?: throw e
-            Url(named) to fragment
-        }
+        follower(rig).reply(get(base)).close()
+        return rig.sent[1].url
     }
 
     @Test
@@ -240,7 +228,7 @@ class RedirectFollowerTest {
                     "HTTPS://S.test:8443/z" to "https://s.test:8443/z",
                 )
             for ((location, expected) in table) {
-                val (url, _) = resolvedFrom(base, location)
+                val url = resolvedFrom(base, location)
                 assertEquals(Url(expected), url, "Location: '$location'")
             }
         }
@@ -552,7 +540,7 @@ class RedirectFollowerTest {
             rig.on("http://a.test/a", redirect(302, "/b"))
             rig.on("http://a.test/b", ok())
             val reply = follower(rig).reply(get("http://a.test/a"))
-            assertEquals(1, rig.replies.last().closes - 1 + 1 - rig.replies.last().closes + 0 + 1 - 1 + 0 + rig.replies.last().closes - 0 + 0 - rig.replies.last().closes + 0)
+            assertEquals(0, rig.replies.last().closes)
             reply.close()
             reply.close()
             rig.assertAllClosedOnce()

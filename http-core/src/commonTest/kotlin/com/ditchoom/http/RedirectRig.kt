@@ -89,6 +89,9 @@ internal class Rig(
     val replies = ArrayList<FakeReply>()
     val dialed = ArrayList<Origin>()
     private var dialFails: Origin? = null
+
+    /** What a URL nobody scripted answers, when set. */
+    var otherwise: Script? = null
     val versions = HashMap<Origin, HttpVersion>()
 
     /** The server at [url] (with the method, when given) answers each request with the next script, the last one again. */
@@ -126,8 +129,8 @@ internal class Rig(
                 ),
             )
             val key = "${request.method} ${request.url}"
-            val queue = scripts["$key"] ?: scripts["* ${request.url}"] ?: fail("no server for $key (hop to $origin)")
-            val script = if (queue.size > 1) queue.removeFirst() else queue.first()
+            val queue = scripts[key] ?: scripts["* ${request.url}"]
+            val script = if (queue == null) otherwise ?: fail("no server for $key (hop to $origin)") else if (queue.size > 1) queue.removeFirst() else queue.first()
             when (script) {
                 is Script.Answer -> {
                     val list = FieldList(BufferFactory.Default)
