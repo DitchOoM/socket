@@ -14,7 +14,7 @@
 //      (JavaScript stack, open handles) on SIGUSR2: build.gradle.kts starts it with --report-on-signal.
 //   4. On CI (or with `-PtestHangEnds=true`) the hung task's OWN test processes are then ended, so that task is red and the others of the
 //      same Gradle call still run and report: at the first dump when no test is running (a process that will not exit), at the second
-//      when one is. Before, the job's watchdog ended the whole call: run 51095266458 lost every task behind :http-tunnel:jsNodeTest.
+//      when one is (at the third for Lincheck, whose single checks are that long). Before, the job's watchdog ended the whole call: run 51095266458 lost every task behind :http-tunnel:jsNodeTest.
 //      Off elsewhere: a test stopped in a debugger is quiet too.
 //
 // Passing runs pay one directory listing per test task and one idle thread that wakes every 5 s. Nothing here is on a test's path
@@ -378,7 +378,10 @@ allprojects {
                         val quiet = TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - facts.lastProgress.get())
                         if (quiet >= limit + spacing * rounds) {
                             dumpTestProcesses(self, facts, flight, quiet, ++rounds)
-                            if (hangEnds.get() && (rounds >= 2 || facts.running.isEmpty())) endHungProcesses(self, facts, File(flight, "hang"), quiet)
+                            // One model check runs for minutes and says nothing meanwhile (504 s on a 4-core runner, run 51046758225): a Lincheck task
+                            // gets a third dump's time, 17 minutes; its CI lanes have a watchdog of their own at 15.
+                            val patience = if (self.name.contains("lincheck", ignoreCase = true)) 3 else 2
+                            if (hangEnds.get() && (rounds >= patience || facts.running.isEmpty())) endHungProcesses(self, facts, File(flight, "hang"), quiet)
                         }
                     }
                 }.also {
