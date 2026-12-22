@@ -1407,17 +1407,17 @@ jobs:
           exit "$RC"
 
       # The ES-module and CommonJS check programs the step above built, on the oldest Node the library's ES path supports (20.16: the first
-      # with process.getBuiltinModule in the 20 line) and on the newest. Each run takes seconds; the node package is a download of a few MB.
-      - name: JS check programs on Node 20.16 and the newest Node
+      # with process.getBuiltinModule in the 20 line) and on a recent one. Each run takes seconds; each Node is a download of about 30 MB from
+      # nodejs.org, pinned by version and SHA-256 (.github/scripts/fetch-node.sh; `npm install node@...` installs no binary under npm 11).
+      # The recent one is moved by hand: take the newest non-alpha version of https://nodejs.org/dist/index.json and its linux-x64 .tar.gz line of SHASUMS256.txt.
+      - name: JS check programs on Node 20.16 and a recent Node
         if: always() && hashFiles('js-check/esm/build/compileSync/js/main/productionExecutable/kotlin/socket-js-check-esm.mjs') != ''
         shell: bash
         run: |
           set -euo pipefail
-          for version in 20.16.0 latest; do
-            dir="$RUNNER_TEMP/node-$version"
-            mkdir -p "$dir"
-            npm install --prefix "$dir" --no-audit --no-fund "node@$version" >/dev/null
-            NODE_BIN="$(find "$dir/node_modules" -path '*node-bin-*/bin/node' -type f | head -1)"
+          for pin in 20.16.0:b3f874ea84e440d69ed02ca92429d0eccd17737fde86db69c1c153d16ec654f2 \
+                     26.15.1:1866b4e5a0116e006cdffd40c32980429760613406df18fa5e8900efd0a662cd; do
+            NODE_BIN="$(.github/scripts/fetch-node.sh "${pin%%:*}" "${pin##*:}" "$RUNNER_TEMP/node-${pin%%:*}")"
             echo "== Node $("$NODE_BIN" --version)"
             for m in esm cjs; do
               out="js-check/$m/build/compileSync/js/main/productionExecutable/kotlin"
