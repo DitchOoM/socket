@@ -1968,6 +1968,10 @@ project(":quic-quiche") {
             javaLauncher.set(jvmTestTask.javaLauncher)
             jvmArgumentProviders.add(CommandLineArgumentProvider { jvmTestTask.jvmArgs.orEmpty() })
             doFirst { environment(jvmTestTask.environment) }
+            // By file name, not only by filter: a filter that starts with `*` cannot rule out a class before it is loaded, and with
+            // forkEvery = 1 every other test class then cost a JVM of its own that ran nothing (3.3 s each, over 9 minutes on Linux
+            // until the job was stopped, run 51093711410).
+            include("**/*MainThreadSafety*.class")
             filter {
                 includeTestsMatching("*MainThreadSafety*")
             }
