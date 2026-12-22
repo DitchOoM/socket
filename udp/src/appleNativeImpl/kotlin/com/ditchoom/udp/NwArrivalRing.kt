@@ -24,23 +24,31 @@ internal sealed interface NwArrival {
 /**
  * A bounded single-producer, single-consumer ring between a connection's receive callback (one in flight at a time, so one
  * producer) and the loop that reads the link. The callback adds only while [hasRoom]; the loop takes oldest first.
+ *
+ * Each position counts in `0 until 2 * capacity` and wraps there, never at the end of the Int range: a counter that
+ * wrapped at 2^31 would break the slot sequence for every capacity that is not a power of two, and `%` of a negative
+ * number is negative. The distance between the two positions, taken modulo `2 * capacity`, is the count of waiting
+ * arrivals (0..capacity), so a full ring and an empty one stay apart. [firstPosition] only lets a test begin anywhere.
  */
 internal class NwArrivalRing(
     private val capacity: Int,
     firstPosition: Int = 0,
 ) {
     private val slots = AtomicArray(Array<NwArrival>(capacity) { NwArrival.Waiting })
-    private val added = AtomicInt(firstPosition)
-    private val taken = AtomicInt(firstPosition)
+    private val span = 2 * capacity
+    private val added = AtomicInt(firstPosition.mod(span))
+    private val taken = AtomicInt(firstPosition.mod(span))
+
+    private fun after(position: Int): Int = if (position + 1 == span) 0 else position + 1
 
     /** Producer: whether one more fits. */
-    fun hasRoom(): Boolean = added.load() - taken.load() < capacity
+    fun hasRoom(): Boolean = (added.load() - taken.load()).mod(span) < capacity
 
     /** Producer, after [hasRoom]. */
     fun add(arrival: NwArrival) {
         val at = added.load()
         slots.storeAt(at % capacity, arrival)
-        added.store(at + 1)
+        added.store(after(at))
     }
 
     /** Consumer: the oldest arrival, without taking it. */
@@ -53,6 +61,6 @@ internal class NwArrivalRing(
     fun pop() {
         val at = taken.load()
         slots.storeAt(at % capacity, NwArrival.Waiting)
-        taken.store(at + 1)
+        taken.store(after(at))
     }
 }
