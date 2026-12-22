@@ -429,6 +429,7 @@ fun <T> QuicConnect<T>.answer(
                     dialed,
                 ),
             )
+        is QuicConnect.NotAllowed -> Outcome.failed(Unreachable(refusal, refusal.dialed))
         is QuicConnect.Failed -> Outcome.failed(end.dialFailure(alpn.protocols, dialed))
     }
 

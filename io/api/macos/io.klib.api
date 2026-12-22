@@ -2186,6 +2186,19 @@ final class com.ditchoom.io.datagram/LinkCapability { // com.ditchoom.io.datagra
         final fun <get-send>(): com.ditchoom.io.datagram/SendBatching // com.ditchoom.io.datagram/LinkCapability.send.<get-send>|<get-send>(){}[0]
 }
 
+final class com.ditchoom.io.datagram/LinkDialRefused : com.ditchoom.io.datagram/DatagramObserved, com.ditchoom.sansio/Fact { // com.ditchoom.io.datagram/LinkDialRefused|null[0]
+    constructor <init>(com.ditchoom.sansio/Described, com.ditchoom.sansio/Where.Link) // com.ditchoom.io.datagram/LinkDialRefused.<init>|<init>(com.ditchoom.sansio.Described;com.ditchoom.sansio.Where.Link){}[0]
+
+    final val at // com.ditchoom.io.datagram/LinkDialRefused.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where.Link // com.ditchoom.io.datagram/LinkDialRefused.at.<get-at>|<get-at>(){}[0]
+    final val level // com.ditchoom.io.datagram/LinkDialRefused.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.io.datagram/LinkDialRefused.level.<get-level>|<get-level>(){}[0]
+    final val why // com.ditchoom.io.datagram/LinkDialRefused.why|{}why[0]
+        final fun <get-why>(): com.ditchoom.sansio/Described // com.ditchoom.io.datagram/LinkDialRefused.why.<get-why>|<get-why>(){}[0]
+
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.io.datagram/LinkDialRefused.write|write(com.ditchoom.sansio.FactWriter){}[0]
+}
+
 final class com.ditchoom.io.datagram/LinkEnded : com.ditchoom.io.datagram/DatagramObserved, com.ditchoom.sansio/Fact { // com.ditchoom.io.datagram/LinkEnded|null[0]
     constructor <init>(com.ditchoom.io.datagram/Closing, com.ditchoom.io.datagram/DatagramTotals, kotlin.time/Duration, com.ditchoom.sansio/Where.Link) // com.ditchoom.io.datagram/LinkEnded.<init>|<init>(com.ditchoom.io.datagram.Closing;com.ditchoom.io.datagram.DatagramTotals;kotlin.time.Duration;com.ditchoom.sansio.Where.Link){}[0]
 

@@ -6,6 +6,7 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LateLoopFact
 import com.ditchoom.io.LoopWaitedOn
+import com.ditchoom.sansio.Described
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fact
 import com.ditchoom.sansio.FactWriter
@@ -97,6 +98,20 @@ class LinkBindRefused
             out.put("local", local.shown())
             out.put("why", Shown(why.shown()))
         }
+    }
+
+/** An address a connected socket was to be opened to was not allowed, so it was not dialled: [why] names it and the reason. */
+@InternalIoApi
+class LinkDialRefused
+    @InternalIoApi
+    constructor(
+        val why: Described,
+        override val at: Where.Link,
+    ) : Fact(),
+        DatagramObserved {
+        override val level: Level get() = Level.Warning
+
+        override fun write(out: FactWriter) = why.describe(out)
     }
 
 /**
