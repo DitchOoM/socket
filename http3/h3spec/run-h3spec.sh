@@ -37,9 +37,9 @@ fi
 #    torn down on exit. setsid (util-linux) gives a fresh group whose leader PID == PGID; without it
 #    (e.g. a bare macOS dev box) fall back to killing the gradle PID with --no-daemon.
 LOG="$(mktemp "${TMPDIR:-/tmp}/h3spec-server.XXXXXX.log")"
-# One trace file per accepted connection (server-0001.trace, in accept order: h3spec opens one connection per case). The
-# lane keeps them in H3SPEC_TRACE_DIR when the run fails, and CI uploads that directory, so a failed case is decided by
-# reading its connection (datagrams in and out with times, the close error), not by running it again.
+# One trace file per accepted connection: server-0001.trace is the server's own warm-up request, then one per case in the order
+# h3spec opened them. The lane keeps them in H3SPEC_TRACE_DIR when the run fails, and CI uploads that directory, so a failed
+# case is decided by reading its connection (datagrams in and out with times, the close error), not by running it again.
 TRACE_DIR="${H3SPEC_TRACE_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/h3spec-traces.XXXXXX")}"
 start_server() {
   local cmd=(env "H3SPEC_PORT=$PORT" "H3SPEC_CERT=$CERT" "H3SPEC_KEY=$KEY" "H3SPEC_TRACE_DIR=$TRACE_DIR" \
