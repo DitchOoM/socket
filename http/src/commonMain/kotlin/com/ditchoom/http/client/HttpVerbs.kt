@@ -73,7 +73,7 @@ public suspend inline fun <T> HttpClient.get(
     read: HttpResponse.() -> T,
 ): HttpResult<T> = caller.openPlain(Method.Get, url.origin, url.target).reading(read)
 
-/** HEAD [url], which has no content: [read] sees the head of a 2xx, `head.toHead(buffers)` keeps it. */
+/** HEAD [url], which has no content: [read] sees the head of a 2xx, `head.toHead(BufferFactory.managed())` keeps it. */
 @ExperimentalHttpApi
 @ExperimentalIoApi
 public suspend inline fun <T> HttpClient.head(
@@ -127,7 +127,7 @@ public suspend inline fun <T> HttpClient.get(
     read: HttpResponse.() -> T,
 ): HttpResult<T> = caller.open(HttpRequest.of(Method.Get, url), CallTracking.Default).reading(read)
 
-/** HEAD the URL [url] is the text of (`NotSent(BadUrl)` for a text that is none), which has no content: [read] sees the head of a 2xx, `head.toHead(buffers)` keeps it. */
+/** HEAD the URL [url] is the text of (`NotSent(BadUrl)` for a text that is none), which has no content: [read] sees the head of a 2xx, `head.toHead(BufferFactory.managed())` keeps it. */
 @ExperimentalHttpApi
 @ExperimentalIoApi
 public suspend inline fun <T> HttpClient.head(
@@ -191,7 +191,7 @@ public suspend inline fun <T> HttpOrigin.get(
     read: HttpResponse.() -> T,
 ): HttpResult<T> = caller.openPlain(Method.Get, origin, target).reading(read)
 
-/** HEAD [target] on this origin, which has no content: [read] sees the head of a 2xx, `head.toHead(buffers)` keeps it. */
+/** HEAD [target] on this origin, which has no content: [read] sees the head of a 2xx, `head.toHead(BufferFactory.managed())` keeps it. */
 @ExperimentalHttpApi
 @ExperimentalIoApi
 public suspend inline fun <T> HttpOrigin.head(
