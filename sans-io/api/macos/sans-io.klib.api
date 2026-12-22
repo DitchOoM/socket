@@ -2305,6 +2305,8 @@ final class com.ditchoom.sansio/Target { // com.ditchoom.sansio/Target|null[0]
 }
 
 final class com.ditchoom.sansio/TransferBoard { // com.ditchoom.sansio/TransferBoard|null[0]
+    constructor <init>() // com.ditchoom.sansio/TransferBoard.<init>|<init>(){}[0]
+
     final fun endPass() // com.ditchoom.sansio/TransferBoard.endPass|endPass(){}[0]
     final fun meter(): com.ditchoom.sansio/TransferMeter // com.ditchoom.sansio/TransferBoard.meter|meter(){}[0]
 }

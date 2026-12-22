@@ -1,5 +1,6 @@
 package com.ditchoom.http
 
+import com.ditchoom.sansio.FieldName
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -19,15 +20,31 @@ public sealed interface Redirects {
         public val maxHops: Int,
         /** The longest `Retry-After` (RFC 9110 section 10.2.3) of a redirect that is waited out; a longer one hands back the redirect. */
         public val retryAfterUpTo: Duration,
+        /** The names, in lower case, of the fields that go along to another origin besides the harmless ones ([withFieldsAcrossOrigins]). */
+        public val fieldsAcrossOrigins: Set<FieldName>,
     ) : Redirects {
         /** This policy waiting out a `Retry-After` of at most [bound] (negative counts as zero); zero never waits and hands the redirect back instead. */
-        public fun withRetryAfterUpTo(bound: Duration): Follow = Follow(maxHops, bound.coerceAtLeast(Duration.ZERO))
+        public fun withRetryAfterUpTo(bound: Duration): Follow = Follow(maxHops, bound.coerceAtLeast(Duration.ZERO), fieldsAcrossOrigins)
 
-        override fun equals(other: Any?): Boolean = other is Follow && other.maxHops == maxHops && other.retryAfterUpTo == retryAfterUpTo
+        /**
+         * This policy sending the request's fields [names] to another origin too, instead of any named before. Without it a redirect that
+         * leaves the origin (scheme, host or port) takes along only `Accept`, `Accept-Language`, `User-Agent` and what describes content that
+         * is sent again; every other field stays behind, because any may be a secret, and the observer is told ([RedirectFieldsWithheld]).
+         * Whoever answers the redirect chooses that origin: name a credential only when every server you call may see it.
+         */
+        public fun withFieldsAcrossOrigins(names: Collection<FieldName>): Follow =
+            Follow(maxHops, retryAfterUpTo, names.mapTo(LinkedHashSet()) { FieldName(it.text.lowercase()) })
 
-        override fun hashCode(): Int = 31 * maxHops + retryAfterUpTo.hashCode()
+        override fun equals(other: Any?): Boolean =
+            other is Follow &&
+                other.maxHops == maxHops &&
+                other.retryAfterUpTo == retryAfterUpTo &&
+                other.fieldsAcrossOrigins == fieldsAcrossOrigins
 
-        override fun toString(): String = "Redirects.Follow($maxHops, retryAfterUpTo=$retryAfterUpTo)"
+        override fun hashCode(): Int = 31 * (31 * maxHops + retryAfterUpTo.hashCode()) + fieldsAcrossOrigins.hashCode()
+
+        override fun toString(): String =
+            "Redirects.Follow($maxHops, retryAfterUpTo=$retryAfterUpTo, fieldsAcrossOrigins=$fieldsAcrossOrigins)"
 
         /** What [of] made: the policy, or the refusal of a limit outside 1..[MAX_HOPS_BOUND]. */
         public sealed interface Made {
@@ -54,7 +71,7 @@ public sealed interface Redirects {
                 if (maxHops in
                     1..MAX_HOPS_BOUND
                 ) {
-                    Made.Ok(Follow(maxHops, DEFAULT_RETRY_AFTER_UP_TO))
+                    Made.Ok(Follow(maxHops, DEFAULT_RETRY_AFTER_UP_TO, emptySet()))
                 } else {
                     Made.OutOfRange(maxHops)
                 }
@@ -62,7 +79,7 @@ public sealed interface Redirects {
             /** A `Retry-After` of up to five seconds is waited out. */
             public val DEFAULT_RETRY_AFTER_UP_TO: Duration = 5.seconds
 
-            internal val Default: Follow = Follow(DEFAULT_MAX_HOPS, DEFAULT_RETRY_AFTER_UP_TO)
+            internal val Default: Follow = Follow(DEFAULT_MAX_HOPS, DEFAULT_RETRY_AFTER_UP_TO, emptySet())
         }
     }
 
@@ -100,7 +117,8 @@ public class Redirected(
     public val to: Url,
     public val fragment: Fragment,
 ) {
-    override fun toString(): String = "Redirected($status $from -> $to$fragment)"
+    // The origins alone: a path or a query may hold a token, and this is logged.
+    override fun toString(): String = "Redirected($status ${from.origin} -> ${to.origin})"
 }
 
 /** Why the answer a caller got is a redirect (3xx) that was not followed. */

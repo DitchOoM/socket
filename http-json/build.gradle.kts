@@ -118,6 +118,8 @@ kotlin {
             implementation(kotlin("test"))
             implementation(libs.kotlinx.coroutines.test)
             implementation(project(":sans-io-testkit"))
+            // The codec's verbs on the client, against a server on the test's own network.
+            implementation(project(":http-testkit"))
         }
         // The generated client end to end: KSP runs :http-ksp over the test APIs; a real TCP socket reaches a JDK
         // HTTP/1.1 server. JVM only: the generator's output is plain common Kotlin, compiled here for one target.

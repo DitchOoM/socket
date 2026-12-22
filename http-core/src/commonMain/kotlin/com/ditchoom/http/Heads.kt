@@ -181,7 +181,8 @@ public fun isTargetOctet(c: Int): Boolean =
         c != '}'.code &&
         c != '#'.code
 
-private fun firstNonTargetOctet(text: String): Int {
+/** The index of the first octet of [text] a request target may not hold, or -1. */
+internal fun firstNonTargetOctet(text: String): Int {
     if (text.isEmpty()) return 0
     for (i in text.indices) {
         val c = text[i].code

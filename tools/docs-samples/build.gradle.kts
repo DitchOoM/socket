@@ -67,6 +67,7 @@ dependencies {
     implementation(project(":quic-quiche"))
     implementation(project(":http"))
     implementation(project(":http-core"))
+    implementation(project(":http-json"))
     implementation(project(":http1"))
     implementation(project(":http2"))
     implementation(project(":http3"))
