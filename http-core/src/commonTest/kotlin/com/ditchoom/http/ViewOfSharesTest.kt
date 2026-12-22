@@ -5,6 +5,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
+import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.sansio.FieldName
 import kotlin.test.Test
@@ -25,7 +26,7 @@ class ViewOfSharesTest {
         buffer.writeText("value")
         buffer.resetForRead()
         val view = viewOf(buffer, 0, 5)
-        assertEquals(5, view.remaining())
+        assertEquals("value", view.readText(5))
         buffer.freeNativeMemory()
         val stats = pool.stats()
         assertEquals(0L, stats.poolMisses - stats.currentPoolSize, "a view left the run out of the pool")
@@ -36,7 +37,7 @@ class ViewOfSharesTest {
         val pool = pool()
         val list = FieldList(pool)
         list.addBinary(FieldName("x-field"), BufferFactory.Default.allocate(5.bytes).also { it.writeText("value"); it.resetForRead() })
-        assertEquals(5, list.value(0).remaining())
+        assertEquals("value", list.value(0).readText(5))
         list.release()
         val stats = pool.stats()
         assertEquals(0L, stats.poolMisses - stats.currentPoolSize, "a field value's view left the list's arena out of the pool")
