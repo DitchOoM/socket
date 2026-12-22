@@ -444,13 +444,12 @@ tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/JvmChainRejection.kt|Z:nullable|23
 tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/JvmExceptionMapping.kt|Z:nullable|5|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/JvmTlsHandler.kt|Z:bare-exception|2|burn-down: a bare precondition or a generic JDK/Kotlin exception; becomes a sealed outcome or a named exception type with typed fields
 tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/JvmTlsHandler.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
-tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/JvmTlsHandler.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/JvmTlsHandler.kt|Z:nullable|14|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/TlsClientContexts.kt|Z:nullable|8|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/TlsIdentityKeys.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/TlsRecords.kt|Z:bare-exception|2|burn-down: a bare precondition or a generic JDK/Kotlin exception; becomes a sealed outcome or a named exception type with typed fields
 tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/TlsRecords.kt|Z:lock|3|burn-down: predates the rule, not a measured performance exception
-tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/TlsRecords.kt|Z:message-exception|2|burn-down: predates the rule, not a measured performance exception
+tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/TlsRecords.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/TlsRecords.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/TlsServerContexts.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/internal/nio/util/NetworkChannelExtensions.kt|N|1|(b) a channel close on Dispatchers.IO: a local socket close that does not wait for the peer
