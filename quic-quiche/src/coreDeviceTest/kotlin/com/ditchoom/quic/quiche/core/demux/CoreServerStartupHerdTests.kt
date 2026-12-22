@@ -126,9 +126,6 @@ class CoreServerStartupHerdTests {
                 options = coreTestOptions,
                 factory = factory,
                 api = api,
-                // 1024 clients from ONE address under the default (WhenBusy): 767 get in and 257 never do in the 10 s idle timeout
-                // (1159 refusals for the address's share, 1280 Retries). Validation off until that is understood.
-                config = ServerConfig(addressValidation = AddressValidation.Off),
                 readPolicy = Deadline.Within(10.seconds),
                 writePolicy = Deadline.Within(10.seconds),
                 wrapIo = { network },
@@ -177,6 +174,7 @@ class CoreServerStartupHerdTests {
         val byPath = clients.associateBy { it.path }
         try {
             var now = START
+            var lastSample = -1L
             val end = START + OBSERVED.inWholeNanoseconds
             while (now <= end && clients.any { it.state == State.Handshaking }) {
                 network.now = now
@@ -228,6 +226,14 @@ class CoreServerStartupHerdTests {
                     if (timeout >= 0) next = minOf(next, now + timeout)
                 }
                 now = if (next <= now) now + MILLI else next
+                if ((now - START) / MILLI / 500 != lastSample) {
+                    lastSample = (now - START) / MILLI / 500
+                    println(
+                        "[herd timeline] t=${(now - START) / MILLI} ms: client-established=${clients.count { it.state == State.Established }} " +
+                            "server-unfinished=${server.parts.handshakesInProgress()} held-by-the-address=${server.parts.holdsFrom(clients[0].path)} " +
+                            "accepted=${server.counts.accepted} refused-share=${server.counts.refusedByShare} retries=${server.counts.retriesSent}",
+                    )
+                }
             }
             val established = clients.count { it.state == State.Established }
             val closed = clients.filter { it.state == State.Closed }
