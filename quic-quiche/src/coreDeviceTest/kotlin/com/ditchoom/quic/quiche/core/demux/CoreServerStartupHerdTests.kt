@@ -10,17 +10,21 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
+import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.encodeAlpnList
 import com.ditchoom.quic.quiche.ApiQuicConfigCalls
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.QuicheConn
+import com.ditchoom.quic.quiche.ScopedReadResult
 import com.ditchoom.quic.quiche.SendTarget
+import com.ditchoom.quic.quiche.StreamRecvResult
 import com.ditchoom.quic.quiche.applyQuicOptions
 import com.ditchoom.quic.quiche.clearThreadVirtualTime
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.edge.CoreServer
 import com.ditchoom.quic.quiche.core.edge.LoopDriver
+import com.ditchoom.quic.quiche.core.edge.acceptStream
 import com.ditchoom.quic.quiche.core.edge.addressOf
 import com.ditchoom.quic.quiche.core.edge.coreServe
 import com.ditchoom.quic.quiche.core.edge.coreTestOptions
@@ -44,6 +48,7 @@ import com.ditchoom.quic.quiche.testScid
 import com.ditchoom.quic.quiche.toNativeSockAddr
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
 import org.junit.Rule
 import java.net.InetSocketAddress
@@ -76,6 +81,15 @@ class CoreServerStartupHerdTests {
     @Test
     fun aThousandClientsStartingTogetherAllCompleteTheirHandshakesThroughAKernelBufferOfTwoHundredDatagrams() =
         herd(kernelBuffer = 200, wave = 200)
+
+    /**
+     * One established connection keeps asking the server to echo while a thousand others start: each of its round trips
+     * ends at the virtual instant its request was sent, so nothing an established connection asks waits behind the herd
+     * for a later tick of the clock.
+     */
+    @Test
+    fun anEstablishedConnectionIsAnsweredWithinThePassItAsksInWhileAThousandStart() =
+        herd(kernelBuffer = Int.MAX_VALUE, wave = Int.MAX_VALUE, echo = true)
 
     /**
      * A server with a thousand established connections shuts down: every client receives the server's CONNECTION_CLOSE
@@ -115,6 +129,7 @@ class CoreServerStartupHerdTests {
     private fun herd(
         kernelBuffer: Int,
         wave: Int,
+        echo: Boolean = false,
         afterHandshakes: suspend kotlinx.coroutines.CoroutineScope.(
             CoreServer,
             MemoryNetwork,
@@ -157,8 +172,9 @@ class CoreServerStartupHerdTests {
         val out = factory.allocate(MAX_DATAGRAM.bytes)
         val outView = (out.unwrapFully() as BaseJvmBuffer).byteBuffer
         val sendInfo = api.sendInfoNew()
-        val clients =
-            List(CLIENTS) { i ->
+
+        fun newClient(i: Int): Client {
+            run {
                 val local = InetSocketAddress("127.0.0.1", FIRST_PORT + i)
                 val localNative = local.toNativeSockAddr(factory)
                 network.now = START
@@ -176,9 +192,60 @@ class CoreServerStartupHerdTests {
                         peer.length,
                         config,
                     )
-                Client(i, local.toPathKey(), conn, api.recvInfoNew(peer.address, peer.length, localNative.address, localNative.length))
+                return Client(
+                    i,
+                    local.toPathKey(),
+                    conn,
+                    api.recvInfoNew(peer.address, peer.length, localNative.address, localNative.length),
+                )
             }
-        val byPath = clients.associateBy { it.path }
+        }
+        val clients = List(CLIENTS) { newClient(it) }
+        // The probe is one more client, outside the herd's counts: it starts first and asks the server to echo during the herd.
+        val probe = if (echo) newClient(CLIENTS) else null
+        val driven = if (probe == null) clients else clients + probe
+        val herdAt = if (echo) START + HERD_DELAY else START
+        val pingText =
+            factory.allocate(4.bytes).apply {
+                writeText("ping")
+                resetForRead()
+            }
+        val echoed = factory.allocate(64.bytes)
+        var pings = 0
+        var pingAt = -1L
+        var slowestEcho = 0L
+        val serving =
+            if (!echo) {
+                null
+            } else {
+                launch {
+                    server.connections().collect { connection ->
+                        launch {
+                            try {
+                                while (true) {
+                                    val stream = connection.acceptStream()
+                                    val request = StringBuilder()
+                                    while (true) {
+                                        when (val chunk = stream.read(ECHO_DEADLINE) { it.readText(it.remaining()) }) {
+                                            is ScopedReadResult.Data -> request.append(chunk.value)
+                                            ScopedReadResult.End, ScopedReadResult.Reset -> break
+                                        }
+                                    }
+                                    val reply =
+                                        factory.allocate(8.bytes).apply {
+                                            writeText("ack:" + request.length)
+                                            resetForRead()
+                                        }
+                                    stream.writeFullyAndShutdownSend(reply, ECHO_DEADLINE)
+                                }
+                            } catch (ended: Exception) {
+                                // The test asserts on what the probe saw.
+                            }
+                        }
+                    }
+                }
+            }
+        val byPath = driven.associateBy { it.path }
         try {
             var now = START
             var lastSample = -1L
@@ -190,7 +257,14 @@ class CoreServerStartupHerdTests {
                 var rounds = 0
                 var sent = 0
                 do {
-                    for (client in clients) {
+                    if (probe != null && probe.state == State.Established && pingAt < 0 && now >= herdAt) {
+                        pingText.resetForRead()
+                        api.connStreamSend(probe.conn, QuicStreamId(4L * pings), addressOf(pingText), 4, true)
+                        pingAt = now
+                    }
+                    for (client in driven) {
+                        // The herd waits for the probe to be established; the probe does not wait for the herd.
+                        if (client !== probe && now < herdAt) continue
                         // An established client still owes the server its Finished: until the server has it, the server counts the
                         // handshake as unfinished. Only a closed client is left alone.
                         if (client.state == State.Closed) continue
@@ -209,6 +283,11 @@ class CoreServerStartupHerdTests {
                         val due = server.loop.pass(Nanos(now))
                         due.fold(none = {}, due = { next = minOf(next, it) })
                     } while (network.toServer.isNotEmpty())
+                    if (echo) {
+                        // The handler is a coroutine of this test: let it run, then the pass that sends what it wrote.
+                        repeat(ECHO_YIELDS) { yield() }
+                        server.loop.pass(Nanos(now))
+                    }
                     val replies = network.toClients.toList()
                     network.toClients.clear()
                     for (reply in replies) {
@@ -217,7 +296,15 @@ class CoreServerStartupHerdTests {
                         api.connRecv(client.conn, addressOf(bytes), reply.bytes.size, client.recvInfo)
                         bytes.freeNativeMemory()
                     }
-                    for (client in clients) {
+                    if (probe != null && pingAt >= 0) {
+                        val read = api.connStreamRecv(probe.conn, QuicStreamId(4L * pings), addressOf(echoed), 64)
+                        if (read is StreamRecvResult.Data) {
+                            slowestEcho = maxOf(slowestEcho, now - pingAt)
+                            pings++
+                            pingAt = -1L
+                        }
+                    }
+                    for (client in driven) {
                         if (client.state != State.Handshaking) continue
                         if (api.connIsEstablished(client.conn)) {
                             client.state = State.Established
@@ -229,7 +316,8 @@ class CoreServerStartupHerdTests {
                     }
                     rounds++
                 } while ((pending || replies.isNotEmpty()) && rounds < 200)
-                for (client in clients) {
+                if (now < herdAt) next = minOf(next, herdAt)
+                for (client in driven) {
                     if (client.state != State.Handshaking) continue
                     val timeout = api.connTimeoutNanos(client.conn)
                     if (timeout >= 0) next = minOf(next, now + timeout)
@@ -274,8 +362,14 @@ class CoreServerStartupHerdTests {
             // The server itself loses no reply: a send batch that is full goes out before the next read.
             assertEquals(0L, server.counts.repliesDropped, "stateless replies the server dropped for want of room in its send batch")
             assertEquals(network.kernelDrops, network.droppedInitials, "datagrams the kernel buffer dropped that were not Initials")
+            if (probe != null) {
+                println("[startup herd] the probe's $pings echoes during the herd took at most ${slowestEcho / MILLI} virtual ms")
+                assertEquals(true, pings > 0, "echoes the established probe completed while the herd started")
+                assertEquals(0L, slowestEcho, "virtual ns the slowest echo of an established connection took while the herd started")
+            }
             afterHandshakes(server, network, clients, now)
         } finally {
+            serving?.cancel()
             api.clearThreadVirtualTime()
             clients.forEach { api.connFree(it.conn) }
             // Nothing else runs the loop: asking for the close and then running it to its end is the whole shutdown.
@@ -398,6 +492,9 @@ class CoreServerStartupHerdTests {
 
     private companion object {
         const val CLIENTS = 1_024
+        const val ECHO_YIELDS = 8
+        const val HERD_DELAY = 300 * MILLI
+        val ECHO_DEADLINE = 20.seconds
         const val FIRST_PORT = 20_000
         const val MAX_DATAGRAM = 1_500
         const val START = 1_000_000_000L
