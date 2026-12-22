@@ -113,8 +113,9 @@ class KeptReplayTests {
                 val server = TraceEvent.parseAll(serverFile.readText())
                 val inconsistent = disagreements(client, server)
                 if (inconsistent.isNotEmpty()) {
+                    val pair = "${clientFile.name} + ${serverFile.name}"
                     println(
-                        "REPLAY RESULT DIFFERENT (quic trace pair ${clientFile.name} + ${serverFile.name}): the two recordings do not agree\n" +
+                        "REPLAY RESULT DIFFERENT (quic trace pair $pair): the two recordings do not agree\n" +
                             inconsistent.joinToString("\n") { "  $it" },
                     )
                 }
