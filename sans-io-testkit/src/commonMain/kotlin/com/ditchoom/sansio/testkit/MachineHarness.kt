@@ -3,6 +3,7 @@
 package com.ditchoom.sansio.testkit
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.BufferWrapper
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
@@ -688,7 +689,11 @@ internal class PooledKept(
     private val harness: MachineHarness,
     private val view: PlatformBuffer,
 ) : PlatformBuffer by view,
+    BufferWrapper,
     CreditedRun {
+    /** The kept bytes' own memory, as a slice kept from the real lane leads to it. */
+    override fun wrapped(): PlatformBuffer = view
+
     var start = 0
         private set
     var end = 0
