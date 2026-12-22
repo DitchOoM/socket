@@ -352,6 +352,26 @@ private open class PosixHandle(
     }
 }
 
+/** One `pread` into the room of [into], moving its position past what was read: how many bytes, or the negative `errno`. */
+private fun readAt(
+    fd: Int,
+    at: FilePosition,
+    into: WriteBuffer,
+): Long {
+    val room = into.remaining()
+    val got =
+        (into as ReadBuffer).withNativeAddress { address, _ ->
+            val ptr = address.toCPointer<ByteVar>()
+            var n: Long
+            do {
+                n = pread(fd, ptr, room.convert(), at.fromStart).toLong()
+            } while (n < 0 && errno == EINTR)
+            if (n < 0) -errno.toLong() else n
+        }
+    if (got > 0) into.position(into.position() + got.toInt())
+    return got
+}
+
 private open class PosixReadScope(
     path: FilePath,
     fd: Int,
@@ -374,22 +394,12 @@ private open class PosixReadScope(
     ): Outcome<ReadAt> =
         lane.run {
             use { fd ->
-                val room = into.remaining()
-                val got =
-                    (into as ReadBuffer).withNativeAddress { address, _ ->
-                        val ptr = address.toCPointer<ByteVar>()!!
-                        var n: Long
-                        do {
-                            n = pread(fd, ptr, room.convert(), at.fromStart).toLong()
-                        } while (n < 0 && errno == EINTR)
-                        if (n < 0) -errno.toLong() else n
-                    }
+                val got = intoMemory(into) { readAt(fd, at, it) }
                 if (got < 0) {
                     Outcome.failed(failureOf((-got).toInt(), path))
                 } else if (got == 0L) {
                     Outcome.ok(ReadAt.End)
                 } else {
-                    into.position(into.position() + got.toInt())
                     Outcome.ok(ReadAt.got(got.toInt()))
                 }
             }

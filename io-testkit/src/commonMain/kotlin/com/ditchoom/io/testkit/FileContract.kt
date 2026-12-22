@@ -4,12 +4,15 @@ package com.ditchoom.io.testkit
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.toReadBuffer
+import com.ditchoom.file.AppendScope
 import com.ditchoom.file.Create
 import com.ditchoom.file.Durability
 import com.ditchoom.file.FileFailure
@@ -35,6 +38,8 @@ import com.ditchoom.io.Extent
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.copy
 import com.ditchoom.io.readEach
+import com.ditchoom.io.testkit.edge.MemoryKind
+import com.ditchoom.io.testkit.edge.PayloadKind
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
@@ -43,6 +48,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
@@ -732,4 +738,141 @@ abstract class FileContract {
             rig.fs.listEach(rig.dir) { p, _ -> names += p.name }.ok()
             assertEquals(emptyList(), names)
         }
+
+    /** Bytes that show a missing, a doubled and a shifted one. */
+    private fun numbered(size: Int) = ByteArray(size) { (it * 7 + it / 251).toByte() }
+
+    private suspend fun FileRig.bytesOf(name: String): ByteArray =
+        fs
+            .read(path(name)) {
+                val into = BufferFactory.managed().allocate(maxOf(size().ok().toIntOrThrow(), 1).bytes)
+                var at = FilePosition.Start
+                while (into.hasRemaining()) {
+                    val got = read(at, into).ok()
+                    if (got.isEnd) break
+                    at += got.count.bytes
+                }
+                into.resetForRead()
+                Outcome.ok(ByteArray(into.remaining()) { into.readByte() })
+            }.ok()
+
+    @Test
+    @JupiterTest
+    fun everyKindOfBufferIsWrittenAndAppended() =
+        runTest {
+            val rig = rig()
+            val bytes = numbered(3_000)
+            for (kind in PayloadKind.entries) {
+                rig.fs
+                    .write(rig.path("w$kind"), Create.New) {
+                        kind.lend(bytes) { payload ->
+                            assertEquals(bytes.size.bytes, write(FilePosition.Start, payload).ok(), "$kind")
+                            assertEquals(0, payload.remaining(), "$kind: its position moved past what was written")
+                        }
+                        Outcome.Ok
+                    }.ok()
+                assertContentEquals(bytes, rig.bytesOf("w$kind"), "$kind written")
+                rig.fs
+                    .append(rig.path("a$kind"), Create.New) {
+                        kind.lend(bytes) { payload ->
+                            assertEquals(0L, append(payload, Durability.Ordered).ok().fromStart)
+                            assertEquals(0, payload.remaining(), "$kind: its position moved past what was appended")
+                        }
+                        Outcome.Ok
+                    }.ok()
+                assertContentEquals(bytes, rig.bytesOf("a$kind"), "$kind appended")
+            }
+        }
+
+    @Test
+    @JupiterTest
+    fun everyKindOfBufferIsAPartOfOneGather() =
+        runTest {
+            val rig = rig()
+            val path = rig.path("gather")
+            val kinds = PayloadKind.entries + PayloadKind.entries.reversed()
+            val parts = kinds.indices.map { numbered(300 + it) }
+
+            suspend fun AppendScope.withAll(payloads: List<ReadBuffer>) {
+                if (payloads.size < kinds.size) {
+                    kinds[payloads.size].lend(parts[payloads.size]) { withAll(payloads + it) }
+                } else {
+                    assertEquals(0L, append(payloads).ok().fromStart)
+                    assertEquals(kinds.map { 0 }, payloads.map { it.remaining() })
+                }
+            }
+            rig.fs
+                .append(path, Create.New) {
+                    withAll(emptyList())
+                    Outcome.Ok
+                }.ok()
+            assertContentEquals(parts.reduce { all, part -> all + part }, rig.bytesOf("gather"))
+        }
+
+    @Test
+    @JupiterTest
+    fun everyKindOfBufferIsReadIntoAndAPoolHasThemAllBack() =
+        runTest {
+            val rig = rig()
+            val bytes = numbered(200_000)
+            val path = rig.path("r")
+            rig.fs.write(path, Create.New) { write(FilePosition.Start, bytes(bytes)) }.ok()
+
+            suspend fun ReadScope.takesTheBytes(
+                room: PlatformBuffer,
+                target: WriteBuffer,
+                what: String,
+            ) {
+                val size = target.remaining()
+                val from = target.position()
+                assertEquals(size, read(FilePosition.Start + 5.bytes, target).ok().count, what)
+                assertEquals(from + size, target.position(), "$what: its position moved past what was read")
+                room.position(0)
+                room.setLimit(size)
+                assertContentEquals(bytes.copyOfRange(5, 5 + size), ByteArray(size) { room.readByte() }, what)
+            }
+            rig.fs
+                .read(path) {
+                    for (kind in MemoryKind.entries) {
+                        val memory = kind.memory()
+                        for (way in listOf("itself", "a slice", "hidden")) {
+                            val room = memory.factory.allocate(4_000.bytes)
+                            room.setLimit(4_000)
+                            when (way) {
+                                "itself" -> takesTheBytes(room, room, "$kind, $way")
+                                "a slice" -> {
+                                    val slice = room.slice()
+                                    takesTheBytes(room, slice, "$kind, $way")
+                                    // A pool's slice holds the pool's buffer until it is freed itself.
+                                    slice.freeIfNeeded()
+                                }
+                                else -> takesTheBytes(room, HiddenRoom(room), "$kind, $way")
+                            }
+                            room.freeIfNeeded()
+                        }
+                        val streamed = ArrayList<Byte>(bytes.size)
+                        reader(memory = memory.factory).readEach { while (remaining > 0) streamed += readByte() }
+                        assertContentEquals(bytes, streamed.toByteArray(), "$kind streamed")
+                        assertEquals(
+                            bytes[9],
+                            read(FilePosition.Start + 9.bytes, 1.bytes, memory.factory) { readByte() }.ok(),
+                            "$kind lent",
+                        )
+                        memory.assertHome()
+                    }
+                    Outcome.Ok
+                }.ok()
+        }
+
+    private fun bytes(of: ByteArray): ReadBuffer {
+        val buffer = BufferFactory.managed().allocate(of.size.bytes)
+        for (byte in of) buffer.writeByte(byte)
+        buffer.resetForRead()
+        return buffer
+    }
+
+    /** Room that shows neither an address nor an array, as an application's own wrapper: it can only be written to. */
+    private class HiddenRoom(
+        inner: WriteBuffer,
+    ) : WriteBuffer by inner
 }

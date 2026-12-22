@@ -323,6 +323,11 @@ private open class NodeReadScope(
     override suspend fun read(
         at: FilePosition,
         into: WriteBuffer,
+    ): Outcome<ReadAt> = intoMemory(into) { readInto(it, at) }
+
+    private suspend fun readInto(
+        into: WriteBuffer,
+        at: FilePosition,
     ): Outcome<ReadAt> =
         use {
             val room = into.remaining()

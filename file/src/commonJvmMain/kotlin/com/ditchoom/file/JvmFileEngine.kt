@@ -387,8 +387,7 @@ internal open class JvmReadScope(
     ): Outcome<ReadAt> =
         lane.run {
             openOr {
-                val bytes = into.jvmBytes()
-                val got = channel.read(bytes, at.fromStart)
+                val got = intoMemory(into) { channel.read(it.jvmBytes(), at.fromStart) }
                 Outcome.ok(if (got <= 0) ReadAt.End else ReadAt.got(got))
             }
         }
@@ -484,7 +483,7 @@ internal open class JvmReadScope(
                     return Outcome.failed(fault)
                 }
             }
-            val got = channel.read((chunk as WriteBuffer).jvmBytes(), at)
+            val got = intoMemory(chunk) { channel.read(it.jvmBytes(), at) }
             if (got <= 0) {
                 chunk.freeIfNeeded()
                 return Outcome.failed(End.PeerFinished)
@@ -533,12 +532,14 @@ internal class JvmWriteScope(
         from: ReadBuffer,
     ): Outcome<ByteCount> =
         lane.run {
-            val bytes = from.jvmBytes()
             var done = 0L
             try {
                 if (openOrClosed()) return@run Outcome.failed(FileFailure.Closed)
                 syncs.soFar().fold({ }, { return@run Outcome.failed(it) })
-                while (bytes.hasRemaining()) done += channel.write(bytes, at.fromStart + done)
+                fromMemory(from) {
+                    val bytes = it.jvmBytes()
+                    while (bytes.hasRemaining()) done += channel.write(bytes, at.fromStart + done)
+                }
                 Outcome.ok(done.bytes)
             } catch (e: Exception) {
                 val f = e.toFailure(path)
@@ -608,31 +609,61 @@ internal class JvmAppendScope(
         durability: Durability,
     ): Outcome<FilePosition> =
         inOrder.run {
-            val bytes = from.jvmBytes()
-            stored(durability, bytes.remaining().toLong()) { channel.write(bytes).toLong() }
+            fromMemory(from) {
+                val bytes = it.jvmBytes()
+                stored(durability, bytes.remaining().toLong()) { channel.write(bytes).toLong() }
+            }
         }
 
     override suspend fun append(
         from: List<ReadBuffer>,
         durability: Durability,
     ): Outcome<FilePosition> =
-        inOrder.run {
-            val count = from.size
-            if (gather.size < count) gather = Array(count) { NOTHING }
-            val buffers = gather
-            var total = 0L
-            for (i in 0 until count) {
-                val bytes = from[i].jvmBytes()
-                buffers[i] = bytes
-                total += bytes.remaining()
-            }
-            try {
-                // One writev for as many buffers as the system takes at once; what it left over goes in the next.
-                stored(durability, total) { channel.write(buffers, 0, count) }
-            } finally {
-                for (i in 0 until count) buffers[i] = NOTHING
+        inOrder.run { if (allShowMemory(from)) gathered(from, durability) else gatheredThroughCopies(from, durability) }
+
+    /** By index: an iterator would be an object for each append. */
+    private fun allShowMemory(buffers: List<ReadBuffer>): Boolean {
+        for (i in buffers.indices) if (!buffers[i].showsMemory()) return false
+        return true
+    }
+
+    /** As [gathered], with a copy in the place of each buffer that shows no memory. */
+    private fun gatheredThroughCopies(
+        from: List<ReadBuffer>,
+        durability: Durability,
+    ): Outcome<FilePosition> {
+        val lent = from.map { if (it.showsMemory()) it else copyOf(it) }
+        try {
+            return gathered(lent, durability)
+        } finally {
+            for ((theirs, ours) in from.zip(lent)) {
+                if (theirs === ours) continue
+                theirs.position(theirs.position() + ours.position())
+                ours.freeIfNeeded()
             }
         }
+    }
+
+    private fun gathered(
+        from: List<ReadBuffer>,
+        durability: Durability,
+    ): Outcome<FilePosition> {
+        val count = from.size
+        if (gather.size < count) gather = Array(count) { NOTHING }
+        val buffers = gather
+        var total = 0L
+        for (i in 0 until count) {
+            val bytes = from[i].jvmBytes()
+            buffers[i] = bytes
+            total += bytes.remaining()
+        }
+        return try {
+            // One writev for as many buffers as the system takes at once; what it left over goes in the next.
+            stored(durability, total) { channel.write(buffers, 0, count) }
+        } finally {
+            for (i in 0 until count) buffers[i] = NOTHING
+        }
+    }
 
     /** Calls [write] until [total] bytes are in the file, syncs, and answers where the first of them landed. */
     private inline fun stored(

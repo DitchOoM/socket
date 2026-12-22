@@ -33,6 +33,35 @@ final enum class com.ditchoom.io.testkit.echo/PaceReason : kotlin/Enum<com.ditch
     final fun values(): kotlin/Array<com.ditchoom.io.testkit.echo/PaceReason> // com.ditchoom.io.testkit.echo/PaceReason.values|values#static(){}[0]
 }
 
+final enum class com.ditchoom.io.testkit.edge/MemoryKind : kotlin/Enum<com.ditchoom.io.testkit.edge/MemoryKind> { // com.ditchoom.io.testkit.edge/MemoryKind|null[0]
+    enum entry Heap // com.ditchoom.io.testkit.edge/MemoryKind.Heap|null[0]
+    enum entry Native // com.ditchoom.io.testkit.edge/MemoryKind.Native|null[0]
+    enum entry PooledHeap // com.ditchoom.io.testkit.edge/MemoryKind.PooledHeap|null[0]
+    enum entry PooledNative // com.ditchoom.io.testkit.edge/MemoryKind.PooledNative|null[0]
+
+    final val entries // com.ditchoom.io.testkit.edge/MemoryKind.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.io.testkit.edge/MemoryKind> // com.ditchoom.io.testkit.edge/MemoryKind.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun memory(): com.ditchoom.io.testkit.edge/KindOfMemory // com.ditchoom.io.testkit.edge/MemoryKind.memory|memory(){}[0]
+    final fun valueOf(kotlin/String): com.ditchoom.io.testkit.edge/MemoryKind // com.ditchoom.io.testkit.edge/MemoryKind.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.io.testkit.edge/MemoryKind> // com.ditchoom.io.testkit.edge/MemoryKind.values|values#static(){}[0]
+}
+
+final enum class com.ditchoom.io.testkit.edge/PayloadKind : kotlin/Enum<com.ditchoom.io.testkit.edge/PayloadKind> { // com.ditchoom.io.testkit.edge/PayloadKind|null[0]
+    enum entry Heap // com.ditchoom.io.testkit.edge/PayloadKind.Heap|null[0]
+    enum entry Native // com.ditchoom.io.testkit.edge/PayloadKind.Native|null[0]
+    enum entry Opaque // com.ditchoom.io.testkit.edge/PayloadKind.Opaque|null[0]
+    enum entry Pooled // com.ditchoom.io.testkit.edge/PayloadKind.Pooled|null[0]
+    enum entry Slice // com.ditchoom.io.testkit.edge/PayloadKind.Slice|null[0]
+
+    final val entries // com.ditchoom.io.testkit.edge/PayloadKind.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.io.testkit.edge/PayloadKind> // com.ditchoom.io.testkit.edge/PayloadKind.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.io.testkit.edge/PayloadKind // com.ditchoom.io.testkit.edge/PayloadKind.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.io.testkit.edge/PayloadKind> // com.ditchoom.io.testkit.edge/PayloadKind.values|values#static(){}[0]
+    final suspend fun lend(kotlin/ByteArray, kotlin.coroutines/SuspendFunction1<com.ditchoom.buffer/ReadBuffer, kotlin/Unit>) // com.ditchoom.io.testkit.edge/PayloadKind.lend|lend(kotlin.ByteArray;kotlin.coroutines.SuspendFunction1<com.ditchoom.buffer.ReadBuffer,kotlin.Unit>){}[0]
+}
+
 final enum class com.ditchoom.io.testkit/DirectorySyncSupport : kotlin/Enum<com.ditchoom.io.testkit/DirectorySyncSupport> { // com.ditchoom.io.testkit/DirectorySyncSupport|null[0]
     enum entry Refused // com.ditchoom.io.testkit/DirectorySyncSupport.Refused|null[0]
     enum entry Supported // com.ditchoom.io.testkit/DirectorySyncSupport.Supported|null[0]
@@ -1332,6 +1361,13 @@ abstract class com.ditchoom.io.testkit.contract/LossyChannelContract { // com.di
     final fun theChannelsLabelIsTheOneItWasOpenedWith(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/LossyChannelContract.theChannelsLabelIsTheOneItWasOpenedWith|theChannelsLabelIsTheOneItWasOpenedWith(){}[0]
 }
 
+abstract class com.ditchoom.io.testkit.edge/KindOfMemory { // com.ditchoom.io.testkit.edge/KindOfMemory|null[0]
+    abstract val factory // com.ditchoom.io.testkit.edge/KindOfMemory.factory|{}factory[0]
+        abstract fun <get-factory>(): com.ditchoom.buffer/BufferFactory // com.ditchoom.io.testkit.edge/KindOfMemory.factory.<get-factory>|<get-factory>(){}[0]
+
+    abstract suspend fun assertHome() // com.ditchoom.io.testkit.edge/KindOfMemory.assertHome|assertHome(){}[0]
+}
+
 abstract class com.ditchoom.io.testkit/ByteLinkContract { // com.ditchoom.io.testkit/ByteLinkContract|null[0]
     constructor <init>() // com.ditchoom.io.testkit/ByteLinkContract.<init>|<init>(){}[0]
 
@@ -1457,6 +1493,15 @@ abstract class com.ditchoom.io.testkit/FileContract { // com.ditchoom.io.testkit
     final fun deleteRemovesAndSaysWhatItCannot() // com.ditchoom.io.testkit/FileContract.deleteRemovesAndSaysWhatItCannot|deleteRemovesAndSaysWhatItCannot(){}[0]
 
     // Targets: [apple]
+    final fun everyKindOfBufferIsAPartOfOneGather() // com.ditchoom.io.testkit/FileContract.everyKindOfBufferIsAPartOfOneGather|everyKindOfBufferIsAPartOfOneGather(){}[0]
+
+    // Targets: [apple]
+    final fun everyKindOfBufferIsReadIntoAndAPoolHasThemAllBack() // com.ditchoom.io.testkit/FileContract.everyKindOfBufferIsReadIntoAndAPoolHasThemAllBack|everyKindOfBufferIsReadIntoAndAPoolHasThemAllBack(){}[0]
+
+    // Targets: [apple]
+    final fun everyKindOfBufferIsWrittenAndAppended() // com.ditchoom.io.testkit/FileContract.everyKindOfBufferIsWrittenAndAppended|everyKindOfBufferIsWrittenAndAppended(){}[0]
+
+    // Targets: [apple]
     final fun listEachNamesEveryEntryOnceWithItsKind() // com.ditchoom.io.testkit/FileContract.listEachNamesEveryEntryOnceWithItsKind|listEachNamesEveryEntryOnceWithItsKind(){}[0]
 
     // Targets: [apple]
@@ -1551,6 +1596,15 @@ abstract class com.ditchoom.io.testkit/FileContract { // com.ditchoom.io.testkit
 
     // Targets: [js, wasmJs]
     final fun deleteRemovesAndSaysWhatItCannot(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.deleteRemovesAndSaysWhatItCannot|deleteRemovesAndSaysWhatItCannot(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun everyKindOfBufferIsAPartOfOneGather(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.everyKindOfBufferIsAPartOfOneGather|everyKindOfBufferIsAPartOfOneGather(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun everyKindOfBufferIsReadIntoAndAPoolHasThemAllBack(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.everyKindOfBufferIsReadIntoAndAPoolHasThemAllBack|everyKindOfBufferIsReadIntoAndAPoolHasThemAllBack(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun everyKindOfBufferIsWrittenAndAppended(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.everyKindOfBufferIsWrittenAndAppended|everyKindOfBufferIsWrittenAndAppended(){}[0]
 
     // Targets: [js, wasmJs]
     final fun listEachNamesEveryEntryOnceWithItsKind(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.listEachNamesEveryEntryOnceWithItsKind|listEachNamesEveryEntryOnceWithItsKind(){}[0]

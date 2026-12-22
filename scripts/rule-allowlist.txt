@@ -96,6 +96,8 @@ io-testkit/src/commonMain/kotlin/com/ditchoom/io/testkit/FakeFileSystem.kt|Z:boo
 io-testkit/src/commonMain/kotlin/com/ditchoom/io/testkit/FakeFileSystem.kt|Z:lock|2|burn-down: predates the rule, not a measured performance exception
 io-testkit/src/commonMain/kotlin/com/ditchoom/io/testkit/FakeFileSystem.kt|Z:message-exception|2|burn-down: predates the rule, not a measured performance exception
 io-testkit/src/commonMain/kotlin/com/ditchoom/io/testkit/FakeFileSystem.kt|Z:nullable|8|burn-down: predates the rule, not a measured performance exception
+io-testkit/src/commonMain/kotlin/com/ditchoom/io/testkit/edge/BufferKinds.kt|Z:buffer-hides-memory|1|it hides its memory on purpose: it stands for an application's own wrapper, which a transport must send by reading it
+io-testkit/src/commonMain/kotlin/com/ditchoom/io/testkit/FileContract.kt|Z:buffer-hides-memory|1|it hides its memory on purpose: it stands for an application's own wrapper, which a file must be read into by writing to it
 io-testkit/src/commonMain/kotlin/com/ditchoom/io/testkit/FileContract.kt|Z:message-exception|52|burn-down: predates the rule, not a measured performance exception
 io-testkit/src/commonMain/kotlin/com/ditchoom/io/testkit/FileContract.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 io-testkit/src/commonMain/kotlin/com/ditchoom/io/testkit/MemoryByteLink.kt|Z:boolean-property|2|burn-down: predates the rule, not a measured performance exception
