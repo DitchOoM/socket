@@ -239,6 +239,7 @@ final enum class com.ditchoom.http/TargetForm : kotlin/Enum<com.ditchoom.http/Ta
 
 abstract fun interface com.ditchoom.http/MessageContent { // com.ditchoom.http/MessageContent|null[0]
     abstract fun writeTo(com.ditchoom.http/ContentOutlet) // com.ditchoom.http/MessageContent.writeTo|writeTo(com.ditchoom.http.ContentOutlet){}[0]
+    open fun gone(com.ditchoom.outcome/End) // com.ditchoom.http/MessageContent.gone|gone(com.ditchoom.outcome.End){}[0]
 
     final object Companion { // com.ditchoom.http/MessageContent.Companion|null[0]
         final val None // com.ditchoom.http/MessageContent.Companion.None|{}None[0]
