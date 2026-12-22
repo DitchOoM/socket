@@ -2208,15 +2208,15 @@ jobs:
       - name: List every allocation gate the build declares
         continue-on-error: true # the gates run all the same; without the list the comparison after them is red
         run: |
-          .github/scripts/gradle-retry.sh help --init-script scripts/allocation-gates.init.gradle -Dallocation.gates.out="$RUNNER_TEMP/allocation-gates/declared.txt" \
+          .github/scripts/gradle-retry.sh help --init-script scripts/allocation-gates.init.gradle -Dallocation.gates.out="$RUNNER_TEMP/allocation-gates/declared-linux.txt" \
             -PlinuxTargets=false --no-configuration-cache ${{ inputs.gradle-args }}
-          cat "$RUNNER_TEMP/allocation-gates/declared.txt"
+          cat "$RUNNER_TEMP/allocation-gates/declared-linux.txt"
       - name: Upload the list for the run summary
         continue-on-error: true # the run summary is red without it
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: allocation-gates-declared
-          path: ${{ runner.temp }}/allocation-gates/declared.txt
+          name: allocation-gates-declared-linux
+          path: ${{ runner.temp }}/allocation-gates/declared-linux.txt
           retention-days: 14
           if-no-files-found: error
 
@@ -2234,7 +2234,7 @@ jobs:
       - name: Every allocation gate left a result
         if: ${{ !cancelled() }}
         run: |
-          python3 -I .github/scripts/allocation-gates.py --declared "$RUNNER_TEMP/allocation-gates/declared.txt" \
+          python3 -I .github/scripts/allocation-gates.py --declared "$RUNNER_TEMP/allocation-gates/declared-linux.txt" \
             --elsewhere .github/allocation-gates-elsewhere.txt --xml . | tee -a "$GITHUB_STEP_SUMMARY"
           exit "${PIPESTATUS[0]}"
 
@@ -3861,6 +3861,7 @@ jobs:
           persist-credentials: false
 
       - name: Download ARM64 test binary
+        id: arm_binary
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: linux-arm64-test-binary
@@ -3928,6 +3929,7 @@ jobs:
       # so the arm64 datapath is only validatable on native arm64. The .kexe was linked in the
       # `link` job (:udp:linkDebugTestLinuxArm64) and uploaded via linux-arm64-test-binary.
       - name: Run ARM64 tests (udp)
+        if: ${{ !cancelled() && steps.arm_binary.outcome == 'success' }}
         run: |
           if [ -f udp/build/bin/linuxArm64/debugTest/test.kexe ]; then
             chmod +x udp/build/bin/linuxArm64/debugTest/test.kexe
@@ -3937,6 +3939,7 @@ jobs:
           fi
 
       - name: Run ARM64 tests (quic)
+        if: ${{ !cancelled() && steps.arm_binary.outcome == 'success' }}
         run: |
           # pipefail: Actions' default `bash -e {0}` shell doesn't set it, so the `| tee`
           # below otherwise reports tee's exit code and a failing kexe passes the step —

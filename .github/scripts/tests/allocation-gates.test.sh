@@ -25,6 +25,14 @@ echo ':gone:jvmAllocationTest | none | it was removed from the build' >>"$tmp/el
 echo ':b:jvmAllocationTest | none | no' >>"$tmp/else"; run --xml "$tmp/t"; check "RED CASE: a gate is not left out without a reason" "$(grep -q 'line 3 of the elsewhere list' <<<"$OUT" && echo 0 || echo 1)"
 : >"$tmp/empty"; OUT="$(python3 -I "$py" --declared "$tmp/none" --elsewhere "$tmp/empty" --xml "$tmp/t" 2>&1)"; check "RED CASE: no list at all is red, not silence" "$([ $? = 1 ] && echo 0 || echo 1)"
 
+# Both hosts' lists, joined: the Mac declares native gates the Linux host does not know, and knows nothing of classes it did not compile.
+printf 'gate :a:jvmAllocationTest 2\n' >"$tmp/linux"; printf 'gate :a:jvmAllocationTest uncompiled\ngate :a:macosArm64AllocationGateTest ?\n' >"$tmp/mac"
+two() { OUT="$(python3 -I "$py" --declared "$tmp/linux" --declared "$tmp/mac" --elsewhere "$tmp/empty" --scope run --summaries "$1" 2>&1)"; }
+two "$tmp/s"; check "RED CASE: the Mac's native gate without a result is named" "$([ $? = 1 ] && grep -q ':a:macosArm64AllocationGateTest`: no result' <<<"$OUT" && ! grep -q uncompiled <<<"$OUT" && ! grep -q 'not compiled' <<<"$OUT" && echo 0 || echo 1)"
+mkdir -p "$tmp/s/junit-summary-3"; echo '{"schema":1,"tasks":[{"module":"a","task":"macosArm64AllocationGateTest","passed":4,"failed":0,"skipped":0}]}' >"$tmp/s/junit-summary-3/junit-summary.json"
+two "$tmp/s"; check "with it both hosts are complete" $?
+rm "$tmp/mac"; two "$tmp/s"; check "RED CASE: a host whose list is missing is red" "$([ $? = 1 ] && grep -q 'the list of gates mac is missing' <<<"$OUT" && echo 0 || echo 1)"
+
 # The workflow: unqualified task names, nothing before the gates that could stop them, the verdict whatever happened, and the gates nowhere
 # else behind a step that can fail.
 OUT="$(python3 -I - "$root" <<'PY'
@@ -50,6 +58,16 @@ if re.search(r"inputs\.mode|continue-on-error: true\n    ", re.split(r"\n    ste
 for n in ("checks-tests", "linux-native-tests"):
     if re.search(r"(?<!-x )(?<!-x :)\S*jvmAllocation\w*Test", re.sub(r"--tasks \S+", "", job(t, n)).replace("-x :tcp:jvmAllocationTest -x :tcp-natives:jvmAllocationTest -x :io:jvmAllocationTest", "")): bad.append(f"{n} still runs a gate by name")
 s = job(v, "run-summary")
+if "declared-linux.txt" not in s or "declared-macos.txt" not in s: bad.append("the run summary does not join both hosts' lists")
+m = code(open(r + "/.github/workflows/build-apple.yaml").read())
+if "allocation-gates-declared-macos" not in m or "allocation.gates.out=/tmp/allocation-gates/declared-macos.txt" not in m: bad.append("no Mac job lists its gates")
+if "test-summary" not in job(m, "measure-macos-arm64"): bad.append("the Mac's native gates leave no summary")
+# A check of its own does not stand behind another one that can fail: these were skipped without a word when the step before them was red.
+for f, n in (("build-apple.yaml", "Allocation gates on the optimized macosArm64 test binary"), ("build-apple.yaml", "Run root JVM TCP tests (owned loops)"),
+             ("build-linux.yaml", "Run ARM64 tests (udp)"), ("build-linux.yaml", "Run ARM64 tests (quic)"), ("review.yaml", "Every AAR asks apps for the same compileSdk"),
+             ("review.yaml", "Assemble the minSdk 28 consumer app"), ("review.yaml", "Compare with earlier runs"), ("validate-artifacts.yaml", "Validate artifacts")):
+    st = re.search(r"\n      - name: %s\n(.*?)(?=\n      - |\Z)" % re.escape(n), open(r + "/.github/workflows/" + f).read(), re.S)
+    if not st or not re.search(r"^        if: .*!cancelled\(\)", st[1], re.M): bad.append(f"{f}: '{n}' is skipped when the step before it is red")
 if "--scope run" not in s or "allocation-gates-declared" not in s: bad.append("the run summary does not check the gates of the whole run")
 if "test-summary" not in job(t, "linux-native-tests"): bad.append("the Linux native tests leave no summary")
 print("; ".join(bad) or "ok")

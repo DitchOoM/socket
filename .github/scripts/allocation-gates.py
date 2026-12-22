@@ -3,9 +3,10 @@
 every head for three runs and no job said so, because the job that ran it was cut short by another task's hang (runs 51093711410 to
 51105345096), and eight more stood behind a step that a red native test skips.
 
-Usage: allocation-gates.py --declared FILE --elsewhere FILE [--scope SCOPE] (--xml DIR | --summaries DIR)
+Usage: allocation-gates.py --declared FILE [--declared FILE ...] --elsewhere FILE [--scope SCOPE] (--xml DIR | --summaries DIR)
 
-  declared   what scripts/allocation-gates.init.gradle wrote in this run: `gate <task path> <classes>`, from Gradle itself
+  declared   what scripts/allocation-gates.init.gradle wrote in this run: `gate <task path> <classes>`, from Gradle itself; once per host
+             (a Linux host does not declare the Mac's native gates), joined
   elsewhere  .github/allocation-gates-elsewhere.txt: `<task path> | <kind> | <reason>`; kind is
                job:<name>  another job runs it: expected in the run, not in the scope of the job that checks its own results
                none        no job of this run runs it, for the reason given
@@ -20,14 +21,22 @@ import argparse, json, os, re, sys
 import xml.etree.ElementTree as ET
 
 
-def read_declared(path):
-    out = {}
-    if os.path.exists(path):
-        for line in open(path):
-            f = line.split()
-            if len(f) == 3 and f[0] == "gate":
-                out[f[1]] = f[2]
-    return out
+def read_declared(paths):
+    """The gates of all hosts, joined. A host that did not compile a module's tests says `uncompiled`; the one that did knows better."""
+    out, bad = {}, []
+    for path in paths:
+        got = {}
+        if os.path.exists(path):
+            for line in open(path):
+                f = line.split()
+                if len(f) == 3 and f[0] == "gate":
+                    got[f[1]] = f[2]
+        if not got:
+            bad.append(f"the list of gates {os.path.basename(path)} is missing or empty: nothing proves that the gates of that host ran")
+        for task, classes in got.items():
+            if task not in out or not out[task].isdigit() and (classes.isdigit() or classes == "?"):
+                out[task] = classes
+    return out, bad
 
 
 def read_elsewhere(path):
@@ -99,14 +108,12 @@ def check(declared, elsewhere, got, scope):
         else:
             why = f"only skipped tests ({got[task][1]})" if task in got else "no result"
             bad.append(f"`{task}`: {why}, {classes} gate class(es)" + (f", expected from {kind[4:]}" if kind else ""))
-    if not declared:
-        bad.append("the list of declared gates is missing: nothing here proves that any gate ran")
     return bad, ran, left
 
 
 def main(argv):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--declared", required=True)
+    ap.add_argument("--declared", required=True, action="append")
     ap.add_argument("--elsewhere", required=True)
     ap.add_argument("--scope", choices=("job", "run"), default="job")
     src = ap.add_mutually_exclusive_group(required=True)
@@ -115,8 +122,9 @@ def main(argv):
     a = ap.parse_args(argv)
     elsewhere, bad = read_elsewhere(a.elsewhere)
     got = from_xml(a.xml) if a.xml else from_summaries(a.summaries)
-    more, ran, left = check(read_declared(a.declared), elsewhere, got, a.scope)
-    bad += more
+    declared, missing = read_declared(a.declared)
+    more, ran, left = check(declared, elsewhere, got, a.scope)
+    bad += missing + more
     out = [f"## {'❌' if bad else '✅'} Allocation gates: {len(ran)} ran" + (f", {len(bad)} did NOT" if bad else ""), ""]
     out += [f"- ❌ {b}" for b in bad] + ([""] if bad else [])
     if left:
