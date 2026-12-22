@@ -99,8 +99,9 @@ class NscChainRejection {
     fun theHttpClientAnswersAChainNobodyTrustsAsUntrusted() {
         val target = target("untrustedPort")
         assumeTrue("no host/untrustedPort argument", target != null)
+        val owner = ConnectionScope(CoroutineScope(SupervisorJob()))
         val http =
-            ConnectionScope(CoroutineScope(SupervisorJob())).http(
+            owner.http(
                 TcpConnection.transport(
                     Dial(CompareTarget.NAME, target!!.port),
                     target.config(),
@@ -116,7 +117,7 @@ class NscChainRejection {
             val answer = runBlocking { ex.readLent { } }
             assertTrue("$answer", (answer as? HttpResult.NotSent)?.why is Untrusted)
         } finally {
-            runBlocking { http.shutdown(Shutdown.Immediate) }
+            runBlocking { owner.shutdown(Shutdown.Immediate) }
         }
     }
 }

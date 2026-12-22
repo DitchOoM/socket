@@ -6,7 +6,7 @@ title: Slow consumers
 # Slow consumers
 
 A response's content arrives in pieces the connection keeps without copying. Until a piece is released, the
-connection counts it as held: on HTTP/1.1 against the link's held bound (`TransportConfig.withHeldBytes`, 64 MiB by
+connection counts it as held: on HTTP/1.1 against the client's held bound (`HttpSettings.withHeldBytes`, 1 MiB by
 default; once full, the socket is not read and TCP slows the server), on HTTP/2 against the stream's flow-control window (the credit goes back only on release, so the
 server stops at the window for that stream alone). How fast your code lets go of pieces is how fast the server may
 send. There are two ways to consume a response.
@@ -21,7 +21,9 @@ the connection's.
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.api.Get
 import com.ditchoom.http.api.Path
+import kotlinx.serialization.Serializable
 
+@Serializable
 class Item(val id: Long)
 
 @OptIn(ExperimentalHttpApi::class)
@@ -71,7 +73,7 @@ Memory per call is the stream's window (HTTP/2, `H2Settings.streamWindow`) or th
 the size of the content. However the block is left (its value, a throw, a cancel, a `return` from the function around
 the call) the connection goes back: used again when the content was read to its end, or nearly, and ended otherwise.
 What the block throws is rethrown unchanged. A call that streams is not sent again by `retry` once a piece may have
-reached the block. On a main thread the block runs on `HttpSettings.dispatcher`.
+reached the block. The block runs where you call from: one that writes a file belongs on a dispatcher for that (`withContext(Dispatchers.IO) { api.export(...) }`).
 
 Pick decode-then-release when the value fits in memory and the slow work comes after; pick stream-and-hold when the
 content is large or unbounded and each piece can be handled on its own.

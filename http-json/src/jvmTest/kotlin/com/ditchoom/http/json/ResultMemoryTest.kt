@@ -9,6 +9,7 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.http.Origin
 import com.ditchoom.http.RetryHint
 import com.ditchoom.http.api.HttpResult
+import com.ditchoom.http.client.HttpSettings
 import com.ditchoom.http.client.http
 import com.ditchoom.outcome.OriginalSize
 import com.ditchoom.tcp.TcpConnection
@@ -72,11 +73,15 @@ class ResultMemoryTest {
             start()
         }
     private val factory = TakesBackFactory()
-    private val http =
-        ConnectionScope(CoroutineScope(SupervisorJob())).http(
+    private val owner = ConnectionScope(CoroutineScope(SupervisorJob()))
+    private val http = client(HttpSettings.Default)
+
+    private fun client(settings: HttpSettings) =
+        owner.http(
             TcpConnection.transport(Dial("127.0.0.1", server.address.port), TransportConfig.Default),
             Origin.Http("127.0.0.1", server.address.port),
             factory,
+            settings,
         )
 
     private fun answer(ex: HttpExchange) {
@@ -95,7 +100,7 @@ class ResultMemoryTest {
 
     @AfterTest
     fun stop() {
-        runBlocking { http.shutdown(Shutdown.Immediate) }
+        runBlocking { owner.shutdown(Shutdown.Immediate) }
         server.stop(0)
         pool.shutdownNow()
     }
@@ -106,7 +111,7 @@ class ResultMemoryTest {
             val kept = ResultApi(http, Json).item(11)
             assertIs<HttpResult.ClientError.TooManyRequests>(kept)
             assertTrue(factory.count > 0, "the call itself drew from the client's factory")
-            http.shutdown(Shutdown.Immediate)
+            owner.shutdown(Shutdown.Immediate)
             factory.takeBackAll()
             assertEquals(RetryHint.After(5.seconds).delay, (kept.retryAfter as RetryHint.After).delay)
             assertEquals("slow down", kept.content.decodeToString())
@@ -120,7 +125,8 @@ class ResultMemoryTest {
             assertIs<HttpResult.ClientError.Conflict>(whole)
             assertEquals(5_000, whole.content.size, "the 1 KiB evidence budget cut a real error body")
             assertEquals(OriginalSize.Exactly(5_000L), whole.content.originalSize)
-            val cut = ResultApi(http, Json, unreadableCapBytes = 100).item(20)
+            val hundred = HttpSettings.Default.withEvidence(HttpSettings.Default.evidence.withPerFailureBytes(100))
+            val cut = ResultApi(client(hundred), Json).item(20)
             assertIs<HttpResult.ClientError.Conflict>(cut)
             assertEquals(100, cut.content.size)
             assertTrue(cut.content.truncated)

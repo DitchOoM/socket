@@ -19,7 +19,10 @@ public interface ReceivedHead {
     /** The fields, in order, pseudo-fields excluded; values are views of the bytes read. */
     public val fields: NamedFields
 
-    /** A copy that outlives the call: values copied into one arena from [factory]. */
+    /**
+     * A copy that outlives the call: values copied into one arena from [factory]. Give `BufferFactory.managed()`, and nobody has to free it; an
+     * arena from a pool stays out of the pool for as long as the copy lives, and is the caller's to give back.
+     */
     public fun toHead(factory: BufferFactory): ResponseHead
 }
 
@@ -29,6 +32,7 @@ public interface ReceivedHead {
  * final response's content, [ended] once, last. [H] is the head type the version lends: a consumer of
  * `ResponseEvents<ReceivedHead>` serves every version.
  */
+@InternalHttpApi
 @ExperimentalHttpApi
 public interface ResponseEvents<in H : ReceivedHead> {
     /** A response head, interim or final; valid only inside this call (`toHead` copies it). */
@@ -68,6 +72,7 @@ public fun stopsRequestContent(code: Int): Boolean = code >= 400
  * DATA frames, then END_STREAM). Implemented by the call layer for a request, whose operations record the sealed pieces a caller
  * encoded, and by the server's handler for a response; the machine asks for the pieces only on its lane, in its own `onFlush`.
  */
+@InternalHttpApi
 @ExperimentalHttpApi
 public fun interface MessageContent {
     /** Offer what is ready to [out]: pieces in order, then `finish` once. Offer nothing when nothing is ready. */
@@ -90,6 +95,7 @@ public fun interface MessageContent {
 }
 
 /** Where [MessageContent.writeTo] offers the content. The connection frames it as its version does. */
+@InternalHttpApi
 @ExperimentalHttpApi
 public interface ContentOutlet {
     /**
@@ -112,6 +118,7 @@ public interface ContentOutlet {
  * The content offered does not fit what the request's Content-Length said: [Passed] or [Short] of the [Counted] declaration, or the
  * declaration itself is [Unreadable]. Each carries only what is known.
  */
+@InternalHttpApi
 @ExperimentalHttpApi
 public sealed class ContentLengthMismatch : IllegalStateException() {
     /** A declaration that counts bytes: [declared] of them, and [offered] were offered. */

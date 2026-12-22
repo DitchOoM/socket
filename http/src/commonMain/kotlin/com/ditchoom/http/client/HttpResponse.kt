@@ -13,7 +13,7 @@ import com.ditchoom.sansio.TransferProgress
 
 /**
  * A 2xx response as the block of a call reads it: lent, valid until the block returns. What the block returns is the call's value and all
- * that leaves it; to keep a head use [ReceivedHead.toHead], to keep bytes `retain()` or `copy()` them.
+ * that leaves it; to keep a head use `head.toHead(BufferFactory.managed())`, to keep bytes `retain()` or `copy()` them.
  */
 @ExperimentalHttpApi
 @ExperimentalIoApi

@@ -84,10 +84,9 @@ class HeldBytesBoundTest {
                     out.flush()
                 }
             }
+        val owner = ConnectionScope(CoroutineScope(SupervisorJob()))
         val http =
-            ConnectionScope(
-                CoroutineScope(SupervisorJob()),
-            ).http(
+            owner.http(
                 TcpConnection.transport(
                     Dial("127.0.0.1", server.localPort),
                     config,
@@ -126,7 +125,7 @@ class HeldBytesBoundTest {
             writer.join()
             return stalled
         } finally {
-            runBlocking { http.shutdown(Shutdown.Immediate) }
+            runBlocking { owner.shutdown(Shutdown.Immediate) }
             server.close()
         }
     }

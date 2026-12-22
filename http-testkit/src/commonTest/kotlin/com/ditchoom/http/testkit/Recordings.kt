@@ -12,7 +12,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.Origin
-import com.ditchoom.http.client.Http
+import com.ditchoom.http.client.HttpOrigin
 import com.ditchoom.http.client.HttpSettings
 import com.ditchoom.http.client.http
 import com.ditchoom.io.readEach
@@ -70,7 +70,7 @@ suspend fun TestScope.recordShop(
 ): PlatformBuffer {
     val recorder = Recorder(4.MiB, WhenFull.Stop)
     val owner = ConnectionScope(backgroundScope, net.config())
-    val http: Http =
+    val http: HttpOrigin =
         owner.http(
             net.transport(ShopOrigin.dial, net.config()),
             ShopOrigin,

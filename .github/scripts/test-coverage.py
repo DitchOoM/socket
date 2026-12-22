@@ -7,7 +7,7 @@
   * `task <project path> <task name>` (scripts/gate-graph.init.gradle, run with `help`), the Mac and the Linux listing alike;
   * `:module:task SKIPPED` lines from `./gradlew <task> -m` (what the Linux job prints; a Mac does not declare Linux targets).
 --tasks names the test task names this run answers for (one job per host kind answers for its own).
---elsewhere has one `:module:task  # reason` per line; a reason is required. `*:task` covers every module for that task.
+--elsewhere has one `:module:task  # reason` per line; a reason is required, and one that says RED names its `owner:`. `*:task` covers every module for that task.
 
 A task counts as RUN when a workflow names it: qualified (`:tcp:jvmTest`, root `:jvmTest`) or bare (`jvmTest` = every module that
 declares it), less any `-x :module:task`. Comment lines and `name:` lines do not count. Fails on a declared task that is neither run
@@ -168,6 +168,9 @@ def main():
     for t, w in sorted(els.items()):
         if t in explicit and w.startswith("UNRUN") and not re.search(r"\b20\d\d-\d\d-\d\d\b", w):
             problems.append("%s is UNRUN without a date: say when it was found" % t)
+    for t, w in sorted(els.items()):
+        if t in explicit and w.startswith("RED") and not re.search(r"\bowner: *\S", w):
+            problems.append("%s is RED and nobody has it: write `owner: <branch or agent>` in its reason" % t)
     for t in sorted(noreason):
         problems.append("%s is listed without a reason" % t)
     for p in problems:

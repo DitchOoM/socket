@@ -1,16 +1,15 @@
 # linuxX64Test tasks the workflows do not run, each with where it runs instead.
 # Checked by .github/scripts/test-coverage.py against `./gradlew linuxX64Test -m` on every run.
+# A task that is red says `RED: <what fails>` and `owner: <branch or agent>`: whoever is on it now. A RED line without an owner fails the check.
 :quic-quiche:linuxX64Test  # linked in `link`, run as test.kexe against the Docker harness by integration-linux-x64
 :http1-testkit:linuxX64Test  # no tests: Gradle skips the task
 :http-tunnel-testkit:linuxX64Test  # no tests: Gradle skips the task
 
 # --- Tasks no workflow runs (found 2026-12-22 by test-coverage.py --report, then run once on a laptop/alien at f65ac1ce5) ---
 :benchmark-android-app:testDebugUnitTest  # the benchmark app is not gated by design (NOT_GATED in scripts/gate-tasks.py); it ships no library code
-:http-testkit:wasmJsNodeTest  # RED: 3 of 32 fail, the wasmLinearMemoryGuard of AnswerEndsTests, AppReplayTests and ScrubTests; a wasm-only memory red is a leak until proven otherwise (client kept ~12 KiB per ended client, fixed for AppReplayTests in a31f0bcc99b4e4f09)
 :http-tunnel-testkit:jsNodeTest  # no tests: Gradle skips the task
 :http-tunnel-testkit:testDebugUnitTest  # no tests: Gradle skips the task
 :http-tunnel-testkit:wasmJsNodeTest  # no tests: Gradle skips the task
-:http-tunnel:wasmJsNodeTest  # RED: 25 of 65 fail, Http2ServerTunnelTests and Http2ServedTunnelContractTests need sockets and Wasm has none (Sockets are not supported in WASM)
 :http1-testkit:jsNodeTest  # no tests: Gradle skips the task
 :http1-testkit:testDebugUnitTest  # no tests: Gradle skips the task
 :http1-testkit:wasmJsNodeTest  # no tests: Gradle skips the task

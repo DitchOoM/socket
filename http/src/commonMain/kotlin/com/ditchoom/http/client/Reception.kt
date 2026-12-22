@@ -404,8 +404,7 @@ internal class Reception(
         }
         if (received + n > maxContent) {
             tooLarge = 1
-            // The start of an error body is still its evidence; a success too large is no answer at all.
-            if (Status(status).statusClass == StatusClass.Successful) releaseHeld()
+            // What came so far is the evidence, of an error body as of a success that is too large.
             content.close()
             // The rest may never end: the call has all it takes.
             return placement.cut(lease)

@@ -145,6 +145,7 @@ public final class com/ditchoom/tcp/DialledAhead {
 	public final fun getTls ()Lcom/ditchoom/transport/tls/Tls;
 	public final fun getTransport ()Lcom/ditchoom/sansio/Transport;
 	public fun toString ()Ljava/lang/String;
+	public final fun transportHolding-LRkh7Os (J)Lcom/ditchoom/sansio/Transport;
 }
 
 public abstract interface class com/ditchoom/tcp/FeedPort : com/ditchoom/tcp/ReplyNow {

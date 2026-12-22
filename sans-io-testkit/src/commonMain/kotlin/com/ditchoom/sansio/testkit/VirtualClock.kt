@@ -59,6 +59,9 @@ public class VirtualClock(
     /** The wakes asked for and not yet made, earliest first: what a test that expects no timer looks at. */
     public val wakesKept: List<Nanos> get() = shots.map { Nanos(it.at) }.sortedBy { it.raw }
 
+    /** When each coroutine that sleeps on this clock wakes, earliest first: with [wakesKept], every timer there is. */
+    public val sleepsKept: List<Nanos> get() = sleepers.map { Nanos(it.until) }.sortedBy { it.raw }
+
     private val shots = ArrayList<Shot>()
 
     private inner class Shot(

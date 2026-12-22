@@ -116,7 +116,10 @@ internal class SharedConnection(
         }
     }
 
-    /** Ends it once it has carried nothing for as long as the pool keeps an idle connection. */
+    /**
+     * Ends it once it has carried nothing for as long as the pool keeps an idle connection. While it carries a call there is no timer: the
+     * last call's end starts it again.
+     */
     fun startReaper() {
         if (limits.idleFor.isInfinite() || !reaping.compareAndSet(0, 1)) return
         scope.launch {
@@ -129,10 +132,12 @@ internal class SharedConnection(
                     sayGoodbye()
                     break
                 }
-                // Busy: looked at again one idle time after now.
-                if (word.load() != 0L) idleSince.store(clock.now().raw)
+                if (word.load() != 0L) break
             }
+            state.pause(Pool.BEFORE_REAPER_RESTS)
             reaping.store(0)
+            // The last call ended since it looked, and found this running.
+            if (word.load() == 0L && !state.isClosed) startReaper()
         }
     }
 

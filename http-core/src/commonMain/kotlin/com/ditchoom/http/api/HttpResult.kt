@@ -1,12 +1,15 @@
 package com.ditchoom.http.api
 
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.http.ContentUnreadable
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.HttpVersion
+import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.Method
 import com.ditchoom.http.RedirectChain
 import com.ditchoom.http.Refused
 import com.ditchoom.http.ResponseHead
+import com.ditchoom.http.ResponseTooLarge
 import com.ditchoom.http.RetryHint
 import com.ditchoom.http.Status
 import com.ditchoom.http.Undecodable
@@ -16,9 +19,8 @@ import com.ditchoom.http.location
 import com.ditchoom.http.retryAfter
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Evidence
-import com.ditchoom.outcome.EvidenceBudget
-import com.ditchoom.outcome.EvidenceLimits
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.FailureFacts
 import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.Fields
 
@@ -39,8 +41,8 @@ public sealed interface Unsuccessful
 
 /**
  * An [Unsuccessful] case that came from a response. It keeps the response's [head] (a copy in managed memory, valid for as long
- * as you hold the result) and [content], a capped copy of the start of the response's content (64 KiB by default, settable on the
- * generated factory, the same cap as [HttpResult.Unreadable]). Both are in garbage-collected memory: nothing frees them and
+ * as you hold the result) and [content], a capped copy of the start of the response's content (64 KiB by default,
+ * `HttpSettings.evidence`). Both are in garbage-collected memory: nothing frees them and
  * nothing of the client's buffers is held. Made only for a failed call: a success keeps neither. Cases are equal when their head
  * (status, version, fields) and content bytes are equal.
  */
@@ -72,11 +74,13 @@ public sealed interface HttpFailed :
 public sealed interface HttpResult<out T> : HttpResultOr<T, Nothing> {
     /** A 2xx status, and its content. */
     @Value
-    public class Success<out T>(
-        public val value: T,
-        override val status: Status,
-    ) : HttpResult<T>,
-        HttpAnswered
+    public class Success<out T>
+        @InternalHttpApi
+        constructor(
+            public val value: T,
+            override val status: Status,
+        ) : HttpResult<T>,
+            HttpAnswered
 
     /** A 3xx status: the client did not move on. */
     public sealed interface Redirection :
@@ -84,14 +88,17 @@ public sealed interface HttpResult<out T> : HttpResultOr<T, Nothing> {
         HttpFailed {
         /** 304: the copy you hold is current. No move. */
         @Value
-        public class NotModified(
+        public class NotModified internal constructor(
             override val head: ResponseHead,
             override val content: Evidence,
-        ) : Redirection
+        ) : Redirection {
+            /** This answer as an app's test makes it: its status is the case's own. */
+            public constructor(fields: Fields = Fields.Empty, content: Evidence = Evidence.None) : this(answer(304, fields), content)
+        }
 
         /** A move the client did not follow (following is the default; this appears when that is off, or the limit was reached). */
         @Value
-        public class NotFollowed(
+        public class NotFollowed internal constructor(
             override val head: ResponseHead,
             override val content: Evidence,
             /** Where the server sent the call. */
@@ -113,7 +120,7 @@ public sealed interface HttpResult<out T> : HttpResultOr<T, Nothing> {
 
         /** Any other 3xx: 300, or a move with no `Location`. */
         @Value
-        public class Other(
+        public class Other internal constructor(
             override val head: ResponseHead,
             override val content: Evidence,
         ) : Redirection
@@ -125,195 +132,273 @@ public sealed interface HttpResult<out T> : HttpResultOr<T, Nothing> {
         HttpFailed {
         /** 400. */
         @Value
-        public class BadRequest(
-            override val head: ResponseHead,
-            override val content: Evidence,
-        ) : ClientError
-
-        /** 401. */
-        @Value
-        public class Unauthorized(
+        public class BadRequest internal constructor(
             override val head: ResponseHead,
             override val content: Evidence,
         ) : ClientError {
+            /** This answer as an app's test makes it: its status is the case's own. */
+            public constructor(fields: Fields = Fields.Empty, content: Evidence = Evidence.None) : this(answer(400, fields), content)
+        }
+
+        /** 401. */
+        @Value
+        public class Unauthorized internal constructor(
+            override val head: ResponseHead,
+            override val content: Evidence,
+        ) : ClientError {
+            /** This answer as an app's test makes it: its status is the case's own. */
+            public constructor(fields: Fields = Fields.Empty, content: Evidence = Evidence.None) : this(answer(401, fields), content)
+
             /** The `WWW-Authenticate` challenges, one text per field. Read from [head]. */
             public val challenges: List<String> get() = head.challenges()
         }
 
         /** 402. */
         @Value
-        public class PaymentRequired(
-            override val head: ResponseHead,
-            override val content: Evidence,
-        ) : ClientError
-
-        /** 403. */
-        @Value
-        public class Forbidden(
-            override val head: ResponseHead,
-            override val content: Evidence,
-        ) : ClientError
-
-        /** 404. */
-        @Value
-        public class NotFound(
-            override val head: ResponseHead,
-            override val content: Evidence,
-        ) : ClientError
-
-        /** 405. */
-        @Value
-        public class MethodNotAllowed(
+        public class PaymentRequired internal constructor(
             override val head: ResponseHead,
             override val content: Evidence,
         ) : ClientError {
+            /** This answer as an app's test makes it: its status is the case's own. */
+            public constructor(fields: Fields = Fields.Empty, content: Evidence = Evidence.None) : this(answer(402, fields), content)
+        }
+
+        /** 403. */
+        @Value
+        public class Forbidden internal constructor(
+            override val head: ResponseHead,
+            override val content: Evidence,
+        ) : ClientError {
+            /** This answer as an app's test makes it: its status is the case's own. */
+            public constructor(fields: Fields = Fields.Empty, content: Evidence = Evidence.None) : this(answer(403, fields), content)
+        }
+
+        /** 404. */
+        @Value
+        public class NotFound internal constructor(
+            override val head: ResponseHead,
+            override val content: Evidence,
+        ) : ClientError {
+            /** This answer as an app's test makes it: its status is the case's own. */
+            public constructor(fields: Fields = Fields.Empty, content: Evidence = Evidence.None) : this(answer(404, fields), content)
+        }
+
+        /** 405. */
+        @Value
+        public class MethodNotAllowed internal constructor(
+            override val head: ResponseHead,
+            override val content: Evidence,
+        ) : ClientError {
+            /** This answer as an app's test makes it: its status is the case's own. */
+            public constructor(fields: Fields = Fields.Empty, content: Evidence = Evidence.None) : this(answer(405, fields), content)
+
             /** The methods the resource allows (its `Allow` field); empty when it did not say. Read from [head]. */
             public val allowed: List<Method> get() = head.allowed()
         }
 
         /** 406. */
         @Value
-        public class NotAcceptable(
+        public class NotAcceptable internal constructor(
             override val head: ResponseHead,
             override val content: Evidence,
-        ) : ClientError
+        ) : ClientError {
+            /** This answer as an app's test makes it: its status is the case's own. */
+            public constructor(fields: Fields = Fields.Empty, content: Evidence = Evidence.None) : this(answer(406, fields), content)
+        }
 
         /** 407. */
         @Value
-        public class ProxyAuthenticationRequired(
+        public class ProxyAuthenticationRequired internal constructor(
             override val head: ResponseHead,
             override val content: Evidence,
-        ) : ClientError
+        ) : ClientError {
+            /** This answer as an app's test makes it: its status is the case's own. */
+            public constructor(fields: Fields = Fields.Empty, content: Evidence = Evidence.None) : this(answer(407, fields), content)
+        }
 
         /** 408. */
         @Value
-        public class RequestTimeout(
+        public class RequestTimeout internal constructor(
             override val head: ResponseHead,
             override val content: Evidence,
-        ) : ClientError
+        ) : ClientError {
+            /** This answer as an app's test makes it: its status is the case's own. */
+            public constructor(fields: Fields = Fields.Empty, content: Evidence = Evidence.None) : this(answer(408, fields), content)
+        }
 
         /** 409. */
         @Value
-        public class Conflict(
+        public class Conflict internal constructor(
             override val head: ResponseHead,
             override val content: Evidence,
-        ) : ClientError
+        ) : ClientError {
+            /** This answer as an app's test makes it: its status is the case's own. */
+            public constructor(fields: Fields = Fields.Empty, content: Evidence = Evidence.None) : this(answer(409, fields), content)
+        }
 
         /** 410. */
         @Value
-        public class Gone(
+        public class Gone internal constructor(
             override val head: ResponseHead,
             override val content: Evidence,
-        ) : ClientError
+        ) : ClientError {
+            /** This answer as an app's test makes it: its status is the case's own. */
+            public constructor(fields: Fields = Fields.Empty, content: Evidence = Evidence.None) : this(answer(410, fields), content)
+        }
 
         /** 411. */
         @Value
-        public class LengthRequired(
+        public class LengthRequired internal constructor(
             override val head: ResponseHead,
             override val content: Evidence,
-        ) : ClientError
+        ) : ClientError {
+            /** This answer as an app's test makes it: its status is the case's own. */
+            public constructor(fields: Fields = Fields.Empty, content: Evidence = Evidence.None) : this(answer(411, fields), content)
+        }
 
         /** 412. */
         @Value
-        public class PreconditionFailed(
+        public class PreconditionFailed internal constructor(
             override val head: ResponseHead,
             override val content: Evidence,
-        ) : ClientError
+        ) : ClientError {
+            /** This answer as an app's test makes it: its status is the case's own. */
+            public constructor(fields: Fields = Fields.Empty, content: Evidence = Evidence.None) : this(answer(412, fields), content)
+        }
 
         /** 413. */
         @Value
-        public class ContentTooLarge(
+        public class ContentTooLarge internal constructor(
             override val head: ResponseHead,
             override val content: Evidence,
-        ) : ClientError
+        ) : ClientError {
+            /** This answer as an app's test makes it: its status is the case's own. */
+            public constructor(fields: Fields = Fields.Empty, content: Evidence = Evidence.None) : this(answer(413, fields), content)
+        }
 
         /** 414. */
         @Value
-        public class UriTooLong(
+        public class UriTooLong internal constructor(
             override val head: ResponseHead,
             override val content: Evidence,
-        ) : ClientError
+        ) : ClientError {
+            /** This answer as an app's test makes it: its status is the case's own. */
+            public constructor(fields: Fields = Fields.Empty, content: Evidence = Evidence.None) : this(answer(414, fields), content)
+        }
 
         /** 415. */
         @Value
-        public class UnsupportedMediaType(
+        public class UnsupportedMediaType internal constructor(
             override val head: ResponseHead,
             override val content: Evidence,
-        ) : ClientError
+        ) : ClientError {
+            /** This answer as an app's test makes it: its status is the case's own. */
+            public constructor(fields: Fields = Fields.Empty, content: Evidence = Evidence.None) : this(answer(415, fields), content)
+        }
 
         /** 416. */
         @Value
-        public class RangeNotSatisfiable(
+        public class RangeNotSatisfiable internal constructor(
             override val head: ResponseHead,
             override val content: Evidence,
-        ) : ClientError
+        ) : ClientError {
+            /** This answer as an app's test makes it: its status is the case's own. */
+            public constructor(fields: Fields = Fields.Empty, content: Evidence = Evidence.None) : this(answer(416, fields), content)
+        }
 
         /** 417. */
         @Value
-        public class ExpectationFailed(
+        public class ExpectationFailed internal constructor(
             override val head: ResponseHead,
             override val content: Evidence,
-        ) : ClientError
+        ) : ClientError {
+            /** This answer as an app's test makes it: its status is the case's own. */
+            public constructor(fields: Fields = Fields.Empty, content: Evidence = Evidence.None) : this(answer(417, fields), content)
+        }
 
         /** 421. */
         @Value
-        public class MisdirectedRequest(
+        public class MisdirectedRequest internal constructor(
             override val head: ResponseHead,
             override val content: Evidence,
-        ) : ClientError
+        ) : ClientError {
+            /** This answer as an app's test makes it: its status is the case's own. */
+            public constructor(fields: Fields = Fields.Empty, content: Evidence = Evidence.None) : this(answer(421, fields), content)
+        }
 
         /** 422. */
         @Value
-        public class UnprocessableContent(
+        public class UnprocessableContent internal constructor(
             override val head: ResponseHead,
             override val content: Evidence,
-        ) : ClientError
+        ) : ClientError {
+            /** This answer as an app's test makes it: its status is the case's own. */
+            public constructor(fields: Fields = Fields.Empty, content: Evidence = Evidence.None) : this(answer(422, fields), content)
+        }
 
         /** 425. */
         @Value
-        public class TooEarly(
+        public class TooEarly internal constructor(
             override val head: ResponseHead,
             override val content: Evidence,
-        ) : ClientError
+        ) : ClientError {
+            /** This answer as an app's test makes it: its status is the case's own. */
+            public constructor(fields: Fields = Fields.Empty, content: Evidence = Evidence.None) : this(answer(425, fields), content)
+        }
 
         /** 426. */
         @Value
-        public class UpgradeRequired(
+        public class UpgradeRequired internal constructor(
             override val head: ResponseHead,
             override val content: Evidence,
-        ) : ClientError
+        ) : ClientError {
+            /** This answer as an app's test makes it: its status is the case's own. */
+            public constructor(fields: Fields = Fields.Empty, content: Evidence = Evidence.None) : this(answer(426, fields), content)
+        }
 
         /** 428. */
         @Value
-        public class PreconditionRequired(
+        public class PreconditionRequired internal constructor(
             override val head: ResponseHead,
             override val content: Evidence,
-        ) : ClientError
+        ) : ClientError {
+            /** This answer as an app's test makes it: its status is the case's own. */
+            public constructor(fields: Fields = Fields.Empty, content: Evidence = Evidence.None) : this(answer(428, fields), content)
+        }
 
         /** 429. */
         @Value
-        public class TooManyRequests(
+        public class TooManyRequests internal constructor(
             override val head: ResponseHead,
             override val content: Evidence,
-        ) : ClientError
+        ) : ClientError {
+            /** This answer as an app's test makes it: its status is the case's own. */
+            public constructor(fields: Fields = Fields.Empty, content: Evidence = Evidence.None) : this(answer(429, fields), content)
+        }
 
         /** 431. */
         @Value
-        public class RequestHeaderFieldsTooLarge(
+        public class RequestHeaderFieldsTooLarge internal constructor(
             override val head: ResponseHead,
             override val content: Evidence,
-        ) : ClientError
+        ) : ClientError {
+            /** This answer as an app's test makes it: its status is the case's own. */
+            public constructor(fields: Fields = Fields.Empty, content: Evidence = Evidence.None) : this(answer(431, fields), content)
+        }
 
         /** 451. */
         @Value
-        public class UnavailableForLegalReasons(
+        public class UnavailableForLegalReasons internal constructor(
             override val head: ResponseHead,
             override val content: Evidence,
-        ) : ClientError
+        ) : ClientError {
+            /** This answer as an app's test makes it: its status is the case's own. */
+            public constructor(fields: Fields = Fields.Empty, content: Evidence = Evidence.None) : this(answer(451, fields), content)
+        }
 
         /** A 4xx status that has no case of its own (`499`, or a code registered later). */
         @Value
-        public class Other(
+        public class Other internal constructor(
             override val head: ResponseHead,
             override val content: Evidence,
         ) : ClientError
@@ -325,102 +410,94 @@ public sealed interface HttpResult<out T> : HttpResultOr<T, Nothing> {
         HttpFailed {
         /** 500. */
         @Value
-        public class InternalServerError(
+        public class InternalServerError internal constructor(
             override val head: ResponseHead,
             override val content: Evidence,
-        ) : ServerError
+        ) : ServerError {
+            /** This answer as an app's test makes it: its status is the case's own. */
+            public constructor(fields: Fields = Fields.Empty, content: Evidence = Evidence.None) : this(answer(500, fields), content)
+        }
 
         /** 501. */
         @Value
-        public class NotImplemented(
+        public class NotImplemented internal constructor(
             override val head: ResponseHead,
             override val content: Evidence,
-        ) : ServerError
+        ) : ServerError {
+            /** This answer as an app's test makes it: its status is the case's own. */
+            public constructor(fields: Fields = Fields.Empty, content: Evidence = Evidence.None) : this(answer(501, fields), content)
+        }
 
         /** 502. */
         @Value
-        public class BadGateway(
+        public class BadGateway internal constructor(
             override val head: ResponseHead,
             override val content: Evidence,
-        ) : ServerError
+        ) : ServerError {
+            /** This answer as an app's test makes it: its status is the case's own. */
+            public constructor(fields: Fields = Fields.Empty, content: Evidence = Evidence.None) : this(answer(502, fields), content)
+        }
 
         /** 503. */
         @Value
-        public class ServiceUnavailable(
+        public class ServiceUnavailable internal constructor(
             override val head: ResponseHead,
             override val content: Evidence,
-        ) : ServerError
+        ) : ServerError {
+            /** This answer as an app's test makes it: its status is the case's own. */
+            public constructor(fields: Fields = Fields.Empty, content: Evidence = Evidence.None) : this(answer(503, fields), content)
+        }
 
         /** 504. */
         @Value
-        public class GatewayTimeout(
+        public class GatewayTimeout internal constructor(
             override val head: ResponseHead,
             override val content: Evidence,
-        ) : ServerError
+        ) : ServerError {
+            /** This answer as an app's test makes it: its status is the case's own. */
+            public constructor(fields: Fields = Fields.Empty, content: Evidence = Evidence.None) : this(answer(504, fields), content)
+        }
 
         /** 505. */
         @Value
-        public class HttpVersionNotSupported(
+        public class HttpVersionNotSupported internal constructor(
             override val head: ResponseHead,
             override val content: Evidence,
-        ) : ServerError
+        ) : ServerError {
+            /** This answer as an app's test makes it: its status is the case's own. */
+            public constructor(fields: Fields = Fields.Empty, content: Evidence = Evidence.None) : this(answer(505, fields), content)
+        }
 
         /** 511. */
         @Value
-        public class NetworkAuthenticationRequired(
+        public class NetworkAuthenticationRequired internal constructor(
             override val head: ResponseHead,
             override val content: Evidence,
-        ) : ServerError
+        ) : ServerError {
+            /** This answer as an app's test makes it: its status is the case's own. */
+            public constructor(fields: Fields = Fields.Empty, content: Evidence = Evidence.None) : this(answer(511, fields), content)
+        }
 
         /** A 5xx status that has no case of its own. */
         @Value
-        public class Other(
+        public class Other internal constructor(
             override val head: ResponseHead,
             override val content: Evidence,
         ) : ServerError
     }
 
     /**
-     * The server answered, and its content does not decode. [why] is the decoder's failure with a copy of the start of the
-     * content (64 KiB by default, see [of]); `toString` names the status, the cause's type and the size, never content.
+     * The server answered, and its content cannot be the call's value: [why] says whether a decoder refused it ([Undecodable]) or there was
+     * more of it than the client holds for a decoder ([ResponseTooLarge]). [content] is a copy of its start (64 KiB by default,
+     * `HttpSettings.evidence`); `toString` names the status, the cause's type and the size, never content.
      */
-    public class Unreadable(
+    @Value
+    public class Unreadable internal constructor(
         override val head: ResponseHead,
-        public val why: Undecodable,
+        public val why: ContentUnreadable,
     ) : HttpResult<Nothing>,
         HttpFailed {
         override val content: Evidence get() = why.evidence
-
-        override fun equals(other: Any?): Boolean = other is Unreadable && other.head == head && other.why == why
-
-        override fun hashCode(): Int = head.hashCode() * 31 + why.hashCode()
-
-        override fun toString(): String = "HttpResult.Unreadable(status=$status, why=${why.cause::class.simpleName}, content=$content)"
-
-        public companion object {
-            /** What [of] keeps by default: 64 KiB. */
-            public const val DEFAULT_CAP_BYTES: Int = 64 * 1_024
-
-            /**
-             * An [Unreadable] with an owned copy, in managed memory, of the first `min(available, capBytes)` bytes the content had
-             * ([byteAt] reads byte `i`). [Evidence.originalSize] says how big the content was. Made only for a failed call; the
-             * bytes are copied once. A negative [capBytes] keeps nothing.
-             */
-            public inline fun of(
-                head: ResponseHead,
-                cause: Throwable,
-                originalSize: Long,
-                available: Int,
-                capBytes: Int = DEFAULT_CAP_BYTES,
-                byteAt: (Int) -> Byte,
-            ): Unreadable {
-                val cap = if (capBytes < 0) 0 else capBytes
-                val budget = EvidenceBudget(EvidenceLimits.Default.withPerFailureBytes(cap).withTotalBytes(cap.toLong()))
-                val kept = budget.capture(originalSize, available, byteAt).copy()
-                budget.close()
-                return Unreadable(head, Undecodable(cause, kept))
-            }
-        }
     }
 
     /**
@@ -429,51 +506,58 @@ public sealed interface HttpResult<out T> : HttpResultOr<T, Nothing> {
      * that is no success whose content is cut is its own case ([HttpFailed], with truncated evidence), not this.
      */
     @Value
-    public class Incomplete(
-        public val head: ResponseHead,
-        public val why: End,
-        public val received: ByteCount,
+    public class Incomplete
+        @InternalHttpApi
+        constructor(
+            public val head: ResponseHead,
+            public val why: End,
+            public val received: ByteCount,
+        ) : HttpResult<Nothing>,
+            HttpAnswered,
+            Unsuccessful {
+            override val status: Status get() = head.status
+        }
+
+    /**
+     * The request never left (nothing was written, or the peer said it did not act on it): sending it again is safe, whatever the method.
+     * Whether it is any use is [retry]: a text that is no URL, a client that was shut down or a refused address stay what they are.
+     */
+    @Value
+    public class NotSent internal constructor(
+        public val why: Failure,
     ) : HttpResult<Nothing>,
-        HttpAnswered,
         Unsuccessful {
-        override val status: Status get() = head.status
+        /** Whether, and when, the same call can succeed: [FailureFacts.Retry.NotAsIs] for one that never will as it is. */
+        public val retry: FailureFacts.Retry get() = retryOf(why)
     }
 
-    /** The request never left (nothing was written, or the peer said it did not act on it): sending it again is safe. */
+    /** The request left and no usable response came; the server may have acted on it, so sending it again may do it twice. */
     @Value
-    public class NotSent(
+    public class NoResponse internal constructor(
         public val why: Failure,
     ) : HttpResult<Nothing>,
-        Unsuccessful
-
-    /** The request left and no usable response came; the server may have acted on it. */
-    @Value
-    public class NoResponse(
-        public val why: Failure,
-    ) : HttpResult<Nothing>,
-        Unsuccessful
+        Unsuccessful {
+        /** Whether, and when, the same call can get an answer. It does not say that sending it again is safe: that is the request's to say. */
+        public val retry: FailureFacts.Retry get() = retryOf(why)
+    }
 
     public companion object {
-        /** A success with [value], answered with [status] (a 2xx). For a fake in a test, or an answer an interceptor makes. */
+        /** A success with [value], answered with [status]. For a fake in a test, or an answer an interceptor makes. */
         public fun <T> success(
             value: T,
-            status: Status = Status.Ok,
-        ): HttpResult<T> =
-            if (status.code in
-                200..299
-            ) {
-                Success(value, status)
-            } else {
-                of(ResponseHead(status, HttpVersion.Http11, Fields.Empty), Evidence.None) { value }
-            }
+            status: SuccessStatus = SuccessStatus.Ok,
+        ): HttpResult<T> = Success(value, status.status)
 
-        /** The failed answer for [head] and [content]; a 2xx head is no failure and gives [NoResponse]. */
-        public fun answered(
-            head: ResponseHead,
-            content: Evidence = Evidence.None,
-        ): HttpResult<Nothing> = unsuccessful(head, content)
+        /** [Incomplete]: a 2xx whose content ended after [received] bytes for [why]. */
+        public fun incomplete(
+            why: End,
+            received: ByteCount,
+            status: SuccessStatus = SuccessStatus.Ok,
+            fields: Fields = Fields.Empty,
+        ): HttpResult<Nothing> = Incomplete(answer(status.status.code, fields), why, received)
 
-        /** As [answered], for a call that went through [chain]: what a [Redirection.NotFollowed] says of the way and of why it stopped. */
+        /** The failed answer for [head] and [content] of a call that went through [chain]: what a [Redirection.NotFollowed] says of the way and of why it stopped. */
+        @InternalHttpApi
         public fun answered(
             head: ResponseHead,
             content: Evidence,
@@ -484,10 +568,10 @@ public sealed interface HttpResult<out T> : HttpResultOr<T, Nothing> {
                 else -> result
             }
 
-        /** [Unreadable] for [head], with [why] holding the content that did not decode. */
+        /** [Unreadable] for [head], with [why] holding the start of the content. */
         public fun unreadable(
             head: ResponseHead,
-            why: Undecodable,
+            why: ContentUnreadable,
         ): HttpResult<Nothing> = Unreadable(head, why)
 
         /** [NotSent] for [why]. */
@@ -608,32 +692,6 @@ public sealed interface HttpResultOr<out T, out E> {
 }
 
 /**
- * What one live channel (server-sent events, a bidirectional stream) came to. Never thrown. A status the call's error type does
- * not declare is always [NotOpened]; a call with no error type is a `ChannelResult<R, Nothing>`.
- */
-@ExperimentalHttpApi
-public sealed interface ChannelResult<out R, out E> {
-    /** The channel opened and ended; [value] is what the caller's block returned. */
-    @Value
-    public class Closed<out R>(
-        public val value: R,
-    ) : ChannelResult<R, Nothing>
-
-    /** The server refused to open it with a status the call's error type declares. */
-    @Value
-    public class Rejected<out E>(
-        public val head: ResponseHead,
-        public val error: E,
-    ) : ChannelResult<Nothing, E>
-
-    /** The channel never opened, for [why]. */
-    @Value
-    public class NotOpened(
-        public val why: Failure,
-    ) : ChannelResult<Nothing, Nothing>
-}
-
-/**
  * The value of a success, or [onFail] with the [Unsuccessful] case, which must end the caller (return, throw). A `when` over
  * the argument of [onFail] is exhaustive.
  */
@@ -650,3 +708,9 @@ public inline fun <T, E> HttpResultOr<T, E>.orReturn(onFail: (Unsuccessful) -> N
         is HttpResult.NotSent -> onFail(this)
         is HttpResult.NoResponse -> onFail(this)
     }
+
+/** The head of an answer made here, not read: [code] and [fields]. */
+internal fun answer(
+    code: Int,
+    fields: Fields,
+): ResponseHead = ResponseHead(Status(code), HttpVersion.Http11, fields)
