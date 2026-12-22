@@ -7,9 +7,6 @@ import com.ditchoom.trace.TraceEvent
 internal enum class DropWhy {
     /** Quiche wrote it for a path no socket of ours holds: a client's own address that is gone, or a server's unknown peer. */
     NoSocketForPath,
-
-    /** It came from a peer address beyond the most a server connection follows. */
-    TooManyPeerAddresses,
     ;
 
     /** The reason as a fact names it. */
@@ -17,7 +14,6 @@ internal enum class DropWhy {
         get() =
             when (this) {
                 NoSocketForPath -> DropReason.NoSocketForPath
-                TooManyPeerAddresses -> DropReason.TooManyPeerAddresses
             }
 
     /** The trace's [TraceEvent.Drop.type]: this reason's qualified name. */

@@ -149,19 +149,35 @@ internal class SilenceWatch(
         if (at in all.indices) all[at].compareAndSet(r, Free)
     }
 
-    /** Arms the timer for [at] (a reading of [now]) unless it is armed for earlier. */
+    /**
+     * Arms the timer for [at] (a reading of [now]) unless it is armed for earlier. The clock is asked to wake outside the lock: a clock
+     * may run the wake inside that very call (a time already reached), and a wake takes the lock.
+     */
     fun arm(at: Long) {
         if (at >= armedFor.load()) return
+        val old: OneShot
         lock()
         try {
             if (at >= armedFor.load()) return
-            shot.load().cancel()
+            old = shot.load()
+            shot.store(OneShot.None)
             armedFor.store(at)
-            val time = Nanos(at)
-            shot.store(clock.wakeAt(time, scope.coroutineContext) { fired(at) })
         } finally {
             busy.store(0)
         }
+        old.cancel()
+        val made = clock.wakeAt(Nanos(at), scope.coroutineContext) { fired(at) }
+        lock()
+        try {
+            // still the timer asked for: keep it. Already fired or replaced: nothing waits on it.
+            if (armedFor.load() == at && shot.load() === OneShot.None) {
+                shot.store(made)
+                return
+            }
+        } finally {
+            busy.store(0)
+        }
+        made.cancel()
     }
 
     private fun lock() {

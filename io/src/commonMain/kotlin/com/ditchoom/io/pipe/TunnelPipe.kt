@@ -29,7 +29,6 @@ import com.ditchoom.sansio.LaneWake
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.coroutines.cancellation.CancellationException
@@ -71,13 +70,26 @@ class TunnelPipe(
 
     /** The lent segments were let go of: the connection wrote them, or dropped them. */
     private val letGo = Signal()
-    private val lent = RunRelease { letGo.raise() }
 
-    /** 1 while a piece is lent to the lane and not yet let go of: the writer waits for the connection, not the connection for the writer. */
-    private val lentOut = AtomicInt(0)
+    /**
+     * Whether our direction was still open at the moment the lane let go of the lent piece. Every drop of a piece that did not go out
+     * (a reset, a loss, a release) ends our direction first, so a piece let go of while it was open went out; the writer's answer is
+     * decided here, not when it runs again, because a reset can arrive in between and must not turn a written piece into a failed write.
+     */
+    @kotlin.concurrent.Volatile
+    private var endAtLetGo: WriteEnd = WriteEnd.Open
+    private val lent =
+        RunRelease {
+            endAtLetGo = writeEnd.load()
+            letGo.raise()
+        }
 
-    /** Whether the writer has lent a piece that the lane has not let go of yet. */
-    fun isLentOut(): Boolean = lentOut.load() != 0
+    /**
+     * Whether the writer has lent a piece that the lane has not let go of yet: the writer waits for the connection, not the connection for
+     * the writer. It is [pieceLength] being not 0, so the pipe holds no field for it (a field of its own made the object 8 bytes larger in
+     * each stream, and an atomic of its own 16 more).
+     */
+    fun isLentOut(): Boolean = pieceLength != 0
 
     private val writeEnd = AtomicReference<WriteEnd>(WriteEnd.Open)
     private val laneWake = AtomicReference<LaneWake>(NoWake)
@@ -188,6 +200,8 @@ class TunnelPipe(
 
     // The piece in flight: its first byte, its length, and the caller's limit, kept for the one writer that holds the turn.
     private var pieceFirst = 0
+
+    @kotlin.concurrent.Volatile
     private var pieceLength = 0
     private var pieceLast = 0
 
@@ -254,7 +268,6 @@ class TunnelPipe(
         pieceLength = minOf(pieceLast - pieceFirst, piece)
         bytes.setLimit(pieceFirst + pieceLength)
         // Lent as they are: the lane frames these very bytes, and lets go of them when the windows took them and the link wrote them.
-        lentOut.store(1)
         slot.store(handleOf(byteSegmentsOfRun(bytes, lent)))
         wake()
         val ended = writeEnd.load()
@@ -268,15 +281,15 @@ class TunnelPipe(
 
     /** The lane let go of the piece in flight: the caller's buffer is as it was, past the piece; [Unit], or the failure our direction ended with. */
     private fun pieceLetGo(bytes: ReadBuffer): Any {
-        val after = writeEnd.load()
+        val after = endAtLetGo
         pieceDone(bytes)
         return if (after is WriteEnd.Ended && after.end !== End.WeFinished) after.end else Unit
     }
 
     private fun pieceDone(bytes: ReadBuffer) {
-        lentOut.store(0)
         bytes.setLimit(pieceLast)
         bytes.position(pieceFirst + pieceLength)
+        pieceLength = 0
     }
 
     // The slow path: a write the turn made wait, or one with a bound. The sends' lock lets one of these at a time wait for the turn.
