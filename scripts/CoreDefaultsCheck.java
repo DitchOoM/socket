@@ -381,6 +381,7 @@ public class CoreDefaultsCheck {
         names.add("S");
         names.add("U");
         names.add("N");
+        names.add("RT");
         for (Rule rule : LINE_RULES) names.add("Z:" + rule.name());
         names.add("Z:bare-exception");
         ALLOWLISTED_RULES = names;
@@ -469,6 +470,47 @@ public class CoreDefaultsCheck {
             for (int j = Math.max(0, i - 2); j <= Math.min(code.length - 1, i + 3); j++) around.append(code[j]).append('\n');
             if (around.indexOf("recordSkip(") >= 0 || around.indexOf("cannotRunHere") >= 0 || around.indexOf("skippedOnArt") >= 0) continue;
             out.add(new Finding(path, i + 1, "S", "an untyped skip per platform: " + raw[i].strip()));
+        }
+        return out;
+    }
+
+    // ── RT ──
+    //
+    // RT: a test runs on virtual time unless it is a real integration test (owner, 2026-12-22). A real-clock wait in test source
+    //     is a `Thread.sleep(..)`, a latch or `TimeUnit` await with a number, a `runTestNoTimeSkipping`, or a `delay(..)` in a file
+    //     that has no virtual-time test (`runTest`, a test dispatcher or scope, VirtualPair, HandClock, VirtualClock,
+    //     VirtualTransport). Each file that waits is listed in scripts/rule-allowlist.txt with its reason (a real socket, the
+    //     operating system, a foreign peer, a real crypto library or a measurement; or "burn-down: convert" for one that should
+    //     move), and the list only shrinks, so a new wait, or a wait in a new file, fails the build.
+    //
+    //     What it cannot see: it is a text rule. A `delay` in a file that also holds a `runTest` is not counted (the file is
+    //     judged virtual), and a wait hidden in a helper of another file is the helper's file's.
+
+    static final Pattern RT_SLEEP = Pattern.compile(
+        "\\bThread\\s*\\.\\s*sleep\\s*\\(|\\bTimeUnit\\s*\\.\\s*\\w+\\s*\\.\\s*sleep\\s*\\(|\\.\\s*await\\(\\s*[\\w.]+\\s*,\\s*(java\\.util\\.concurrent\\.)?TimeUnit\\b");
+    static final Pattern RT_NO_SKIP = Pattern.compile("\\brunTestNoTimeSkipping\\b");
+    static final Pattern RT_DELAY = Pattern.compile("(?<![\\w.])delay\\s*\\(");
+    static final Pattern RT_VIRTUAL = Pattern.compile(
+        "\\brunTest\\b|\\bTestScope\\b|\\bTestDispatcher\\b|\\bVirtualPair\\b|\\bVirtualClock\\b|\\bVirtualTransport\\b|\\bHandClock\\b");
+
+    static boolean inRealTimeScope(String path) {
+        if (path.contains("/build/") || path.startsWith("benchmarks/")) return false;
+        return path.matches(".*(^|/)src/[^/]*[Tt]est[^/]*/.*\\.kt");
+    }
+
+    static List<Finding> ruleRealTimeWait(String path, String source) {
+        List<Finding> out = new ArrayList<>();
+        String[] raw = source.split("\n", -1);
+        String code = strip(source);
+        String[] lines = code.split("\n", -1);
+        boolean virtual = RT_VIRTUAL.matcher(code).find();
+        for (int i = 0; i < lines.length; i++) {
+            String line = lines[i];
+            String why = null;
+            if (RT_SLEEP.matcher(line).find()) why = "a real sleep or timed await";
+            else if (RT_NO_SKIP.matcher(line).find()) why = "runTestNoTimeSkipping waits on the real clock";
+            else if (!virtual && RT_DELAY.matcher(line).find()) why = "a delay in a file with no virtual-time test";
+            if (why != null) out.add(new Finding(path, i + 1, "RT", why + ": " + raw[i].strip()));
         }
         return out;
     }
@@ -713,6 +755,17 @@ public class CoreDefaultsCheck {
             skipScanned++;
             hits.addAll(ruleSilentSkip(path, Files.readString(file)));
         }
+        int rtScanned = 0;
+        for (Path file : kotlinFiles.stream().sorted().toList()) {
+            String path = root.relativize(file).toString().replace('\\', '/');
+            if (!inRealTimeScope(path)) continue;
+            rtScanned++;
+            hits.addAll(ruleRealTimeWait(path, Files.readString(file)));
+        }
+        if (rtScanned == 0) {
+            System.err.println("CoreDefaultsCheck: rule RT found no test source under " + root + "; refusing to pass an empty scan");
+            System.exit(1);
+        }
         if (skipScanned == 0) {
             System.err.println("CoreDefaultsCheck: rule S found no test source under " + root + "; refusing to pass an empty scan");
             System.exit(1);
@@ -730,7 +783,7 @@ public class CoreDefaultsCheck {
             }
             List<String> lines = new ArrayList<>();
             lines.add("# One line per file and rule: file|rule|count|reason. A file holds at most `count` hits of the rule and fewer fails too (lower it),");
-            lines.add("# so the list only shrinks. Rules: N (an uncancellable block with no bound helper in its function), S (a test skipped per platform), U (a platform UDP/TCP call outside its engine),");
+            lines.add("# so the list only shrinks. Rules: N (an uncancellable block with no bound helper in its function), S (a test skipped per platform), RT (a real-clock wait in a test), U (a platform UDP/TCP call outside its engine),");
             lines.add("# Z:<name> (a strict text rule of CoreDefaultsCheck.LINE_RULES in a published module). Every line needs a written reason.");
             for (var e : byKey.entrySet()) {
                 Finding first = e.getValue().get(0);
@@ -817,6 +870,22 @@ public class CoreDefaultsCheck {
         }
         if (ruleSilentSkip(t, "fun t() {\n    if (isWindowsJvm()) {\n        return\n    }\n}\n").isEmpty()) {
             System.err.println("SELFTEST: S missed a braced early return per platform");
+            failures++;
+        }
+        for (String wait : List.of("fun t() { Thread.sleep(100) }", "fun t() = runTestNoTimeSkipping { }", "fun t() { latch.await(5, TimeUnit.SECONDS) }",
+            "fun t() = runBlocking { delay(50.milliseconds) }")) {
+            if (ruleRealTimeWait(t, wait + "\n").isEmpty()) {
+                System.err.println("SELFTEST: RT missed a real-clock wait: " + wait);
+                failures++;
+            }
+        }
+        if (!ruleRealTimeWait(t, "fun t() = runTest { delay(50.milliseconds) }\n").isEmpty()
+            || !ruleRealTimeWait(t, "// Thread.sleep(5)\nval s = \"delay(1)\"\nfun t() = clock.delay(1)\n").isEmpty()) {
+            System.err.println("SELFTEST: RT flagged a virtual-time delay, a comment, a string or a method delay");
+            failures++;
+        }
+        if (!inRealTimeScope("tcp/src/jvmTest/kotlin/A.kt") || !inRealTimeScope("quic-quiche/src/coreDeviceTest/kotlin/A.kt") || inRealTimeScope("tcp/src/commonMain/kotlin/A.kt")) {
+            System.err.println("SELFTEST: RT scope is not the test source sets");
             failures++;
         }
         if (ruleSilentSkip(t, "expect val serverCloseEndsAccepted: Boolean\n").isEmpty()) {
