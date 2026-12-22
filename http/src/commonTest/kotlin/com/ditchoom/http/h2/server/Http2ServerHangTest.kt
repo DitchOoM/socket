@@ -1,4 +1,4 @@
-@file:OptIn(com.ditchoom.transport.InternalSocketApi::class)
+@file:OptIn(com.ditchoom.transport.InternalSocketApi::class, com.ditchoom.io.InternalIoApi::class)
 
 package com.ditchoom.http.h2.server
 
