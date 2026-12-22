@@ -11,6 +11,7 @@ import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.loop.LoopClock
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -142,7 +143,11 @@ class UnsentLimitDrivenTest {
                 repeat(40) { rig.turn(TURN_NANOS) }
                 val label = if (counted) "counted (Darwin)" else "kernel kept (Linux)"
                 assertTrue(rig.limit.limit > UnsentRule.FLOOR, "$label: the limit rose above its floor: ${rig.limit.limit}")
-                assertEquals(UnsentRule.CEILING, rig.limit.limit, "$label: a loop absent each whole turn doubles the limit up to the ceiling")
+                assertEquals(
+                    UnsentRule.CEILING,
+                    rig.limit.limit,
+                    "$label: a loop absent each whole turn doubles the limit up to the ceiling",
+                )
                 val expectedMark = if (counted) UnsentRule.CEILING / 2 else UnsentRule.CEILING
                 assertEquals(expectedMark.toInt(), rig.kernel.lowats.last(), "$label: the kernel's mark follows the limit")
                 val raisedOnly = rig.kernel.lowats.zipWithNext().all { (a, b) -> b >= a }
@@ -169,7 +174,10 @@ class UnsentLimitDrivenTest {
             val rig = Rig(counted = false, late = true)
             val write = launch(start = CoroutineStart.UNDISPATCHED) { rig.writer.write(message(total)) }
             var turns = 0
-            while (!write.isCompleted && turns++ < 400) rig.turn(TURN_NANOS)
+            while (!write.isCompleted && turns++ < 400) {
+                rig.turn(TURN_NANOS)
+                testScheduler.runCurrent()
+            }
             assertTrue(write.isCompleted, "the write finished in $turns turns")
             assertEquals(total.toLong(), rig.kernel.wireBytes)
         }
