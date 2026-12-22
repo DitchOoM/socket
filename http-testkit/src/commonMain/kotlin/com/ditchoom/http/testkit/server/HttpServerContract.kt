@@ -24,6 +24,7 @@ import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.channels.Channel
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
@@ -261,41 +262,47 @@ public class HttpServerContract(
      * `NotSent(LengthMismatch(0, n))` with nothing written, and the handler may answer again.
      */
     public suspend fun contentGivenToAStatusWithoutContentIsRefused() {
-        for (code in listOf(204, 304)) {
-            val refused = CompletableDeferred<Responded>()
-            rig.serving({
-                refused.complete(respond(head(code), text("x")))
-                respond(head(code))
-            }) {
+        val refused = Channel<Responded>(Channel.UNLIMITED)
+        rig.serving({
+            val code = request.head.target.toString().removePrefix("/none-").toInt()
+            refused.send(respond(head(code), text("x")))
+            respond(head(code))
+        }) {
+            for (code in listOf(204, 304)) {
                 val heard = call(Method.Get, "/none-$code").answer()
                 assertEquals(code, heard.status)
                 assertEquals("", heard.body)
             }
-            val why = assertIs<Responded.NotSent>(refused.await()).why
+        }
+        for (code in listOf(204, 304)) {
+            val why = assertIs<Responded.NotSent>(refused.receive()).why
             assertTrue(why is LengthMismatch && why.declared == 0L && why.sent == 1L, "$code with content is refused as LengthMismatch(0, 1): $why")
         }
     }
 
     /** The same for a streamed answer: its write fails with `LengthMismatch(0, n)`, the response ends with its head and the connection goes on. */
     public suspend fun contentWrittenToAStatusWithoutContentFailsItsWrite() {
-        for (code in listOf(204, 304)) {
-            val refusedWrite = CompletableDeferred<Failure>()
-            val responded = CompletableDeferred<Responded>()
-            rig.serving({
-                if (request.head.target.toString() == "/after") {
-                    respond(head(), text("fine"))
-                } else {
-                    respond(head(code)) { refusedWrite.complete(write { writeText("xy") }.failure()) }.also { responded.complete(it) }
-                }
-            }) {
+        val refusedWrites = Channel<Failure>(Channel.UNLIMITED)
+        val responded = Channel<Responded>(Channel.UNLIMITED)
+        rig.serving({
+            if (request.head.target.toString() == "/after") {
+                respond(head(), text("fine"))
+            } else {
+                val code = request.head.target.toString().removePrefix("/none-").toInt()
+                respond(head(code)) { refusedWrites.send(write { writeText("xy") }.failure()) }.also { responded.send(it) }
+            }
+        }) {
+            for (code in listOf(204, 304)) {
                 val heard = call(Method.Get, "/none-$code").answer()
                 assertEquals(code, heard.status)
                 assertEquals("", heard.body)
-                assertEquals("fine", call(Method.Get, "/after").answer().body)
             }
-            val why = refusedWrite.await()
+            assertEquals("fine", call(Method.Get, "/after").answer().body)
+        }
+        for (code in listOf(204, 304)) {
+            val why = refusedWrites.receive()
             assertTrue(why is LengthMismatch && why.declared == 0L && why.sent == 2L, "$code write is refused as LengthMismatch(0, 2): $why")
-            assertEquals(0L, assertIs<Responded.Sent>(responded.await()).bytes.inWholeBytes)
+            assertEquals(0L, assertIs<Responded.Sent>(responded.receive()).bytes.inWholeBytes)
         }
     }
 }
