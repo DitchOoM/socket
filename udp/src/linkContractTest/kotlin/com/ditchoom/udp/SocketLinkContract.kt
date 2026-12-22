@@ -186,7 +186,7 @@ internal abstract class SocketLinkContract {
             a.queue(b.local, bytesOf(2))
             val outcomes = a.flush()
             val refused = assertIs<RecordOutcome.Refused>(outcomes[0])
-            assertSame(DatagramRefusal.NoRoute.Host, refused.reason)
+            assertSame(DatagramRefusal.PeerRefusal.Unreachable.Host, refused.reason)
             assertSame(RecordOutcome.Sent, outcomes[1])
             assertEquals(listOf<Byte>(2), b.receive(1)[0].second)
         }
@@ -200,7 +200,7 @@ internal abstract class SocketLinkContract {
             a.queue(b.local, bytesOf(2))
             val outcomes = a.flush()
             val refused = assertIs<RecordOutcome.Refused>(outcomes[0])
-            assertTrue(refused.reason is DatagramRefusal.PerPeer, "${refused.reason}")
+            assertTrue(refused.reason is DatagramRefusal.PeerRefusal, "${refused.reason}")
             assertSame(RecordOutcome.Sent, outcomes[1])
             assertEquals(listOf<Byte>(2), b.receive(1)[0].second)
         }
@@ -214,7 +214,7 @@ internal abstract class SocketLinkContract {
             a.queue(b.local, bytesOf(9))
             val outcomes = a.flush()
             val refused = assertIs<RecordOutcome.Refused>(outcomes[0])
-            assertIs<DatagramRefusal.TooLarge>(refused.reason)
+            assertIs<DatagramRefusal.PeerRefusal.TooLarge>(refused.reason)
             assertSame(RecordOutcome.Sent, outcomes[1])
             assertEquals(listOf<Byte>(9), b.receive(1)[0].second)
         }
@@ -347,7 +347,8 @@ internal abstract class SocketLinkContract {
         tidy {
             val a = rig()
             val b = rig()
-            val marks = listOf(Ecn.NotEct, Ecn.Ect0, Ecn.Ect1, Ecn.Ce)
+            // The three a sender may set (SendMark): CE is a router's word, and goes out as not-ECT.
+            val marks = listOf(Ecn.NotEct, Ecn.Ect0, Ecn.Ect1)
             for (mark in marks) {
                 val buffer = a.outbox.buffer(PeerKey.Unknown)
                 buffer.writeByte(1)
@@ -364,7 +365,7 @@ internal abstract class SocketLinkContract {
             withIpv6Loopback {
                 val a = rig(loopback6())
                 val b = rig(loopback6())
-                val marks = listOf(Ecn.Ect0, Ecn.Ce)
+                val marks = listOf(Ecn.Ect0, Ecn.Ect1)
                 for (mark in marks) {
                     a.outbox.buffer(PeerKey.Unknown).writeByte(1)
                     a.outbox.cut(b.local, mark)
@@ -385,10 +386,10 @@ internal abstract class SocketLinkContract {
             a.awaitReadableOrWoken()
             val received = a.link.receive(a.inbox)
             assertIs<ReceiveResult.Refused>(received)
-            assertSame(DatagramRefusal.Closed, received.refusal)
+            assertSame(DatagramRefusal.LinkRefusal.Closed, received.refusal)
             a.queue(a.local, bytesOf(1))
             val sent = a.link.send(a.outbox)
-            assertSame(DatagramRefusal.Closed, assertIs<SendResult.Refused>(sent).refusal)
+            assertSame(DatagramRefusal.LinkRefusal.Closed, assertIs<SendResult.Refused>(sent).refusal)
         }
 
     @Test
@@ -406,6 +407,17 @@ internal abstract class SocketLinkContract {
         }
 
     @Test
+    fun aLinkClosedBeforeItsReopenSaysItIsClosedAndOpensNothing() =
+        tidy {
+            // No loop waits on it: the JDK keeps a closed channel's port while a selector still holds the channel.
+            val opened = openOn(engine, spec())
+            opened.link.close()
+            assertSame(Reopened.LinkClosed, opened.paths.reopen())
+            // Its port is free: nothing was opened on it again.
+            rig(opened.local)
+        }
+
+    @Test
     fun anAddressInUseAUnpinnedNetworkAndASiblingPortAreEachRefusedByName() =
         tidy {
             val held = rig()
@@ -413,7 +425,7 @@ internal abstract class SocketLinkContract {
             val pinned = engine.open(spec(loopback4(), binding = NetworkBinding.Interface(1)))
             assertSame(DatagramRefusal.Pin.Unpinnable, (pinned as Opened.Refused).refusal)
             val beside = engine.open(spec(loopback4(), share = PortShare.BesideWildcard))
-            assertSame(DatagramRefusal.Unsupported, (beside as Opened.Refused).refusal)
+            assertSame(DatagramRefusal.LinkRefusal.Broken.Unsupported, (beside as Opened.Refused).refusal)
         }
 
     @Test

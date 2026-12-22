@@ -94,6 +94,12 @@ internal class FfmQnetCalls private constructor(
 
     override fun close(fd: Int): Int = FfmQnet.hClose.invokeExact(fd) as Int
 
+    override fun strerror(
+        err: Int,
+        out: Long,
+        capacity: Int,
+    ): Int = FfmQnet.hStrerror.invokeExact(err, out, capacity) as Int
+
     companion object {
         /** The FFM calls, once the library is opened and checked. @throws QnetLoadRefusal when it cannot be. */
         fun create(): FfmQnetCalls = FfmQnetCalls(openFfmQnet())

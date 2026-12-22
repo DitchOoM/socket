@@ -134,14 +134,11 @@ internal class RecordingReader(
         if (!first.startsWith(RecordingFile.PREFIX)) return ReadBack.Unreadable(0, ReadFailure.NotARecording)
         val rest = first.removePrefix(RecordingFile.PREFIX)
         val version = rest.substringBefore(' ')
-        if (version !=
-            RecordingFile.VERSION.toString()
-        ) {
-            return ReadBack.Unreadable(0, ReadFailure.UnknownVersion(version.take(MAX_VERSION)))
-        }
+        val format = (RecordingFile.OLDEST..RecordingFile.VERSION).filter { it.toString() == version }
+        if (format.isEmpty()) return ReadBack.Unreadable(0, ReadFailure.UnknownVersion(version.take(MAX_VERSION)))
         val label = rest.substringAfter(' ', "")
         val known = RecordingLabel.named(label)
-        return if (known == RecordingLabel.Facts) facts() else real(known)
+        return if (known == RecordingLabel.Facts) facts() else real(known, FactKind.newestIn(format.single()))
     }
 
     /** No end of the first line: a cut file if what is there is the start of a recording's, else not one. */
@@ -239,7 +236,10 @@ internal class RecordingReader(
 
     // ── real bytes ───────────────────────────────────────────────────────────────────────────────────────────────────
 
-    private fun real(label: RecordingLabel): ReadBack {
+    private fun real(
+        label: RecordingLabel,
+        newestKind: Int,
+    ): ReadBack {
         val began: Began
         val header: Header
         var provenance: ToolSource = ToolSource.None
@@ -296,7 +296,9 @@ internal class RecordingReader(
             var time = 0L
             for (i in 0 until header.facts) {
                 time += unzigzag(c.varint())
-                val fact = fact(c, c.byte(), names, Nanos(time), header.connections.size)
+                val kind = c.byte()
+                if (kind > newestKind) throw Damage("a fact of kind $kind, which the file's version does not have")
+                val fact = fact(c, kind, names, Nanos(time), header.connections.size)
                 recorder.add(Nanos(time), fact)
             }
             if (c.at != bodyEnd) throw Damage("${bodyEnd - c.at} bytes after the last fact")
@@ -419,6 +421,10 @@ internal class RecordingReader(
             FactKind.RANDOM_USED -> randomUsed(c, at)
             FactKind.BYTES_SENT -> bytesSent(c, at)
             FactKind.LAYER_EVENT -> LayerEvent(at, callParts(c))
+            FactKind.QUEUED_CANCELLED -> QueuedCancelled(at, c.varint(), queuedCancel(c.byte()))
+            FactKind.STORE_ANSWERED -> StoreAnswered(at, c.varint(), settlement(c.byte()))
+            FactKind.OFFLINE_BEGAN -> OfflinePassBegan(at, moment(c, stamp), c.int())
+            FactKind.OFFLINE_ENDED -> OfflinePassEnded(at, c.int())
             else -> throw Damage("a fact of kind $kind")
         }
     }
@@ -514,6 +520,13 @@ internal class RecordingReader(
             Settlement.Done.raw -> Settlement.Done
             Settlement.Abandoned.raw -> Settlement.Abandoned
             else -> throw Damage("a settlement of $raw")
+        }
+
+    private fun queuedCancel(raw: Int): QueuedCancel =
+        when (raw) {
+            CancelCase.CANCELLED -> QueuedCancel.Cancelled
+            CancelCase.LANE_WAS_FASTER -> QueuedCancel.LaneWasFaster
+            else -> throw Damage("the answer of a cancel of $raw")
         }
 
     private fun submitted(

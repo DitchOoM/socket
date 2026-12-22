@@ -84,6 +84,7 @@ class HappyEyeballsDualStackTests {
                 }
             if (!held) {
                 // Another process owns that number on the refused family (or the family is absent): pick another port.
+                // swallowed-cause-ok: best-effort close in cleanup; what the test asserts has already been read
                 runCatching { blocker.close() }
                 serving.close()
                 return@repeat
@@ -91,6 +92,7 @@ class HappyEyeballsDualStackTests {
             try {
                 serveAndRun(serving, accepted, serving.port().number, body)
             } finally {
+                // swallowed-cause-ok: best-effort close in cleanup; what the test asserts has already been read
                 runCatching { blocker.close() }
             }
             return

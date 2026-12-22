@@ -44,6 +44,24 @@ class PeerKeyTests {
     }
 
     @Test
+    fun anIpv4MappedIpv6AddressIsTheIpv4KeyOfItsAddress() {
+        val mapped = PeerKey.v6(443, 0L, 0xFFFF_C0A8_0102L, scope = 3)
+        assertEquals(PeerKey.v4(443, 0xC0A80102L), mapped)
+        assertEquals(PeerFamily.V4, mapped.family)
+        assertEquals(0, mapped.scope)
+        assertEquals(0xC0A80102u, mapped.ipv4)
+        assertEquals(PeerKey.v4(443, 0xC0A80102L).hashCode(), mapped.hashCode())
+    }
+
+    @Test
+    fun anAddressThatIsNotTheMappedPrefixStaysIpv6() {
+        assertEquals(PeerFamily.V6, PeerKey.v6(1, 0L, 0xFFFE_C0A8_0102L).family)
+        assertEquals(PeerFamily.V6, PeerKey.v6(1, 1L, 0xFFFF_C0A8_0102L).family)
+        assertEquals(PeerFamily.V6, PeerKey.v6(1, 0L, 0x0001_FFFF_C0A8_0102L).family)
+        assertEquals(PeerFamily.V6, PeerKey.v6(1, 0L, 1L).family, "::1 is the IPv6 loopback")
+    }
+
+    @Test
     fun anUnscopedKeyAndAnIpv4KeyHaveScopeZero() {
         assertEquals(0, PeerKey.v6(1, 2L, 3L).scope)
         assertEquals(PeerKey.v6(1, 2L, 3L), PeerKey.v6(1, 2L, 3L, scope = 0))
