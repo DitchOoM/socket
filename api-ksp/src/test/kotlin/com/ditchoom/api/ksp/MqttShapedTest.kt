@@ -216,7 +216,8 @@ private class MqttFront : FrontEnd<MqttFront.Model> {
             val texts = levels.map { CodeBlock.of("%L.toString()", it) }.joinToCode()
             topic.addStatement("return listOf<String>(%L).joinToString(%S)", texts, "/")
             file.addFunction(topic.build())
-            summary += "$name:${c.kind}:${c.shape}:${c.payload::class.simpleName}${c.sent?.let { "+" + it::class.simpleName } ?: ""}:${c.loop?.name ?: "-"}"
+            val sentSide = c.sent?.let { "+" + it::class.simpleName }.orEmpty()
+            summary += "$name:${c.kind}:${c.shape}:${c.payload::class.simpleName}$sentSide:${c.loop?.name ?: "-"}"
         }
         file.addProperty(PropertySpec.builder("mqttSummary", String::class).initializer("%S", summary.joinToString(",")).build())
         return file.build()

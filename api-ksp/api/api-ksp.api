@@ -63,6 +63,7 @@ public final class com/ditchoom/api/ksp/CodecLookup {
 	public fun <init> (Lcom/ditchoom/api/ksp/Diagnostics;Lcom/ditchoom/api/ksp/BuiltInCodecs;Lkotlin/jvm/functions/Function1;)V
 	public synthetic fun <init> (Lcom/ditchoom/api/ksp/Diagnostics;Lcom/ditchoom/api/ksp/BuiltInCodecs;Lkotlin/jvm/functions/Function1;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun find (Lcom/google/devtools/ksp/symbol/KSType;Lcom/google/devtools/ksp/symbol/KSAnnotated;Lcom/google/devtools/ksp/symbol/KSClassDeclaration;Lcom/google/devtools/ksp/symbol/KSNode;)Lcom/ditchoom/api/ksp/CodecLookupResult;
+	public final fun findRequest (Lcom/google/devtools/ksp/symbol/KSType;Lcom/google/devtools/ksp/symbol/KSAnnotated;Lcom/google/devtools/ksp/symbol/KSType;Lcom/google/devtools/ksp/symbol/KSClassDeclaration;Lcom/google/devtools/ksp/symbol/KSNode;)Lcom/ditchoom/api/ksp/RequestCodecsLookup;
 }
 
 public final class com/ditchoom/api/ksp/CodecLookup$Companion {
@@ -282,6 +283,23 @@ public final class com/ditchoom/api/ksp/ReceiveLoops {
 	public fun <init> (Lcom/google/devtools/ksp/processing/Resolver;Lcom/ditchoom/api/ksp/Diagnostics;Lcom/ditchoom/api/ksp/LoopTemplate;)V
 	public final fun require (Lcom/google/devtools/ksp/processing/CodeGenerator;Lcom/ditchoom/api/ksp/LoopKey;Lcom/ditchoom/api/ksp/CodecRef;Lcom/google/devtools/ksp/symbol/KSClassDeclaration;Lcom/google/devtools/ksp/symbol/KSNode;)Lcom/ditchoom/api/ksp/LoopRef;
 	public final fun writeOwn (Lcom/google/devtools/ksp/processing/CodeGenerator;)V
+}
+
+public final class com/ditchoom/api/ksp/RequestCodecs {
+	public final fun getRequest ()Lcom/ditchoom/api/ksp/CodecRef;
+	public final fun getResponse ()Lcom/ditchoom/api/ksp/CodecRef;
+}
+
+public abstract interface class com/ditchoom/api/ksp/RequestCodecsLookup {
+}
+
+public final class com/ditchoom/api/ksp/RequestCodecsLookup$Found : com/ditchoom/api/ksp/RequestCodecsLookup {
+	public fun <init> (Lcom/ditchoom/api/ksp/RequestCodecs;)V
+	public final fun getCodecs ()Lcom/ditchoom/api/ksp/RequestCodecs;
+}
+
+public final class com/ditchoom/api/ksp/RequestCodecsLookup$Missing : com/ditchoom/api/ksp/RequestCodecsLookup {
+	public static final field INSTANCE Lcom/ditchoom/api/ksp/RequestCodecsLookup$Missing;
 }
 
 public final class com/ditchoom/api/ksp/ShapesKt {
