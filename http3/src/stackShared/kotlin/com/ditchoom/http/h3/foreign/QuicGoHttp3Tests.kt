@@ -2,8 +2,8 @@ package com.ditchoom.http.h3.foreign
 
 import kotlin.test.Test
 
-/** [ForeignHttp3ServerTests] against quic-go (`http3/docker-interop/quicgo`, UDP 4435 on this host). */
-class QuicGoHttp3Tests : ForeignHttp3ServerTests("quic-go", "127.0.0.1", 4435, QuicGoHttp3Tests::class) {
+/** [ForeignHttp3ServerTests] against quic-go (`http3/docker-interop/quicgo`, UDP 4435, and 4436 for `/goaway`, on this host). */
+class QuicGoHttp3Tests : ForeignHttp3ServerTests("quic-go", "127.0.0.1", 4435, QuicGoHttp3Tests::class, goawayPort = 4436) {
     @Test fun get() = getsAnswerAndBody()
 
     @Test fun largeDownload() = aLargeDownloadArrivesWhole()

@@ -88,12 +88,9 @@ func handler(goaway func()) http.Handler {
 	return mux
 }
 
-func main() {
-	addr := os.Getenv("HTTP3_ADDR")
-	if addr == "" {
-		addr = "0.0.0.0:4433"
-	}
-	cert := selfSigned()
+// serve runs one HTTP/3 server on addr for good: a /goaway makes it say GOAWAY to its connections, finish what is in flight, stop, and
+// come back on the same port. The tests send /goaway to a server of its own, so no other test's connection is in the way.
+func serve(addr string, cert tls.Certificate) {
 	for {
 		restart := make(chan struct{}, 1)
 		var server *http3.Server
@@ -102,7 +99,6 @@ func main() {
 			TLSConfig: &tls.Config{Certificates: []tls.Certificate{cert}, NextProtos: []string{"h3"}},
 		}
 		server.Handler = handler(func() {
-			// GOAWAY to every connection: in flight requests finish, new ones are refused; then serve again on the same port.
 			time.Sleep(200 * time.Millisecond)
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
@@ -113,4 +109,16 @@ func main() {
 		server.ListenAndServe()
 		<-restart
 	}
+}
+
+func main() {
+	addr := os.Getenv("HTTP3_ADDR")
+	if addr == "" {
+		addr = "0.0.0.0:4433"
+	}
+	cert := selfSigned()
+	if goaway := os.Getenv("HTTP3_GOAWAY_ADDR"); goaway != "" {
+		go serve(goaway, cert)
+	}
+	serve(addr, cert)
 }

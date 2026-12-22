@@ -64,6 +64,8 @@ abstract class ForeignHttp3ServerTests(
     private val host: String,
     private val port: Int,
     private val owner: KClass<*>,
+    /** Where `/goaway` is asked: a server whose GOAWAY does not end other tests' connections (aioquic's is per connection). */
+    private val goawayPort: Int = port,
 ) {
     private val origin get() = "https://$host:$port"
 
@@ -177,10 +179,10 @@ abstract class ForeignHttp3ServerTests(
 
     protected fun aGoawayEndsTheConnectionForNewCallsAndTheNextOneDialsAgain() =
         foreign { http ->
-            val first = http.get("$origin/goaway", Bodies.Text)
+            val first = http.get("https://$host:$goawayPort/goaway", Bodies.Text)
             assertEquals("bye", assertIs<HttpResult.Success<String>>(first, "$first").value)
             // The server said nothing above the first request is processed: the next call goes over a connection of its own.
-            val next = http.get("$origin/after-goaway", Bodies.Text)
+            val next = http.get("https://$host:$goawayPort/after-goaway", Bodies.Text)
             assertEquals("ok", assertIs<HttpResult.Success<String>>(next, "$next").value)
         }
 
