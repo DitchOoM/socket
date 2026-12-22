@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.io.InternalIoApi
 
 /**
@@ -16,9 +17,9 @@ import com.ditchoom.io.InternalIoApi
  * [PeerKey] of them through a cache of [cachedPeers] keys, for the reader that keeps one (the machine layer, with a limited number of
  * peers); a reader with an unbounded number of peers reads the bits and never asks.
  *
- * [view] is one buffer, the block itself, windowed on the slot: its position is the datagram's first byte and its limit
- * the byte after its last, so a datagram costs no object. The window is valid until the next [view] or [release]; the
- * bytes are valid until the next pass. A reader that keeps a datagram copies it. One thread uses an inbox at a time.
+ * [view] is one buffer per slot, made with the inbox and covering that slot alone, so a datagram costs no object: its position is the
+ * datagram's first byte and its limit the byte after its last. The window is valid until the next [view] or [release], which leave it
+ * empty; the bytes are valid until the next pass. A reader that keeps a datagram copies it. One thread uses an inbox at a time.
  */
 @InternalIoApi
 class DatagramInbox(
@@ -34,6 +35,12 @@ class DatagramInbox(
     }
 
     override val memory: PlatformBuffer = factory.allocate((capacity * slotBytes).bytes)
+
+    // Slices of the storage itself: one of a pool's handle would hold the buffer out of its pool until freed.
+    private val windows = memory.unwrapFully().let { storage -> Array(capacity) { storage.slice(it * slotBytes, slotBytes) } }
+
+    /** The slot whose window [view] last lent, or [ABSENT]. */
+    private var lent = ABSENT
 
     /** How many datagrams links cut so far because they were larger than a slot: dropped, and counted here instead. */
     var truncatedCount: Long = 0L
@@ -61,7 +68,7 @@ class DatagramInbox(
         length: Int,
     ) {
         check(index in 0 until capacity) { "slot $index is not one of $capacity" }
-        check(length in 0..slotBytes && offset >= 0 && offset + length <= memory.capacity) {
+        check(length in 0..slotBytes && offset in 0..<capacity * slotBytes && offset % slotBytes + length <= slotBytes) {
             "slot $index: $length bytes at $offset does not fit a slot of $slotBytes"
         }
         offsets[index] = offset
@@ -168,20 +175,31 @@ class DatagramInbox(
     fun length(index: Int): Int = lengths[index]
 
     /**
-     * Slot [index]'s datagram as a window on the block: see the class doc. Allocates nothing.
+     * Slot [index]'s datagram as a window on its slot: see the class doc. Allocates nothing.
      */
     fun view(index: Int): ReadBuffer {
-        memory.setLimit(memory.capacity)
-        memory.position(offsets[index])
-        memory.setLimit(offsets[index] + lengths[index])
-        return memory
+        shut()
+        val slot = offsets[index] / slotBytes
+        val at = offsets[index] - slot * slotBytes
+        val window = windows[slot]
+        lent = slot
+        window.setLimit(slotBytes)
+        window.position(at)
+        window.setLimit(at + lengths[index])
+        return window
     }
 
-    /** Opens the window back to the whole block, for the next pass. */
-    fun release() {
-        memory.position(0)
-        memory.setLimit(memory.capacity)
+    /** The window last lent is empty from now on: whoever kept it reads nothing, whatever the slot holds next. */
+    private fun shut() {
+        if (lent == ABSENT) return
+        val window = windows[lent]
+        lent = ABSENT
+        window.position(0)
+        window.setLimit(0)
     }
+
+    /** Ends the last [view]. */
+    fun release() = shut()
 
     /** Frees the block. The inbox is not used afterwards. */
     fun free() = memory.freeNativeMemory()

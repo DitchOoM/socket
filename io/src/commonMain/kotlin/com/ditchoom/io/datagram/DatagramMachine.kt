@@ -98,8 +98,8 @@ interface DatagramOutlet {
     ): Put
 
     /**
-     * Copies the bytes from [payload]'s position to its limit as one datagram, for a core that holds its own buffer; it leaves
-     * [payload] read. [Put.Full] changes nothing. A payload larger than a slot is [Put.Full] too: it cannot be sent, whatever
+     * Copies the bytes from [payload]'s position to its limit as one datagram, for a core that holds its own buffer. [payload] is as it was
+     * afterwards, position and limit, so the same one can be put again: to another peer, or at the next try. [Put.Full] changes nothing. A payload larger than a slot is [Put.Full] too: it cannot be sent, whatever
      * the room.
      */
     fun put(
@@ -110,7 +110,9 @@ interface DatagramOutlet {
     ): Put {
         val room = buffer(from)
         if (payload.remaining() == 0 || room.remaining() < payload.remaining()) return Put.Full
+        val start = payload.position()
         room.write(payload)
+        payload.position(start)
         return cut(to, with)
     }
 

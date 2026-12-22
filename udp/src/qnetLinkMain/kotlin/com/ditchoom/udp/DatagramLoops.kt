@@ -21,17 +21,28 @@ import kotlin.concurrent.atomics.incrementAndFetch
  * machine lives on one of them, the one with the fewest when it came, and is called from no other thread. A thread is started when the
  * first machine is put on it and ends with [close].
  *
- * The machines' links are [engine]'s: open them with it, and add them to the host from a [LoopCommand]. A thread's machines share the
+ * The machines' links are [engine]'s: open them with it, on a thread that may wait, and add them to the host from a [LoopCommand]. An open can
+ * take seconds (Network.framework's waits for the connection), and every machine of the loop would wait with it. A thread's machines share the
  * memory datagrams are received into and written from ([slots], out of [factory]), so one that waits holds none.
  *
  * ```
  * val loops = DatagramLoops(engine, clock = config.clocks.monotonic)
  * val session = loops.host(machine)
- * session.post { host, now ->
- *     when (val opened = loops.engine.open(spec)) {
- *         is Opened.Link -> host.add(opened.local, opened.link)
- *         is Opened.Refused -> machine.noSocket(opened.refusal)
- *     }
+ * when (val opened = loops.engine.open(spec)) {
+ *     is Opened.Link ->
+ *         session.post(
+ *             object : LoopCommand {
+ *                 override fun run(host: DatagramHost, now: Nanos) {
+ *                     if (host.add(opened.local, opened.link) != LinkAdded.Added) opened.link.close()
+ *                 }
+ *
+ *                 // The machine ended first: the link is still the caller's.
+ *                 override fun gone(how: LoopEnd) {
+ *                     opened.link.close()
+ *                 }
+ *             },
+ *         )
+ *     is Opened.Refused -> session.post { _, _ -> machine.noSocket(opened.refusal) }
  * }
  * ```
  */

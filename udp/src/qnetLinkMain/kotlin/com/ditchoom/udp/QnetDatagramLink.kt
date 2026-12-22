@@ -61,7 +61,8 @@ internal class QnetDatagramLink(
     private val spec: LinkSpec,
     private val factory: BufferFactory,
     limits: InterfaceLimits,
-) : DatagramLink {
+) : DatagramLink,
+    SeatedLink {
     override val info: LinkInfo = infoOf(first, spec)
 
     private var socket: MadeSocket.Ready = first
@@ -72,6 +73,8 @@ internal class QnetDatagramLink(
     private var descriptorOpen = true
 
     @Volatile private var handoff = LastOutHandoff()
+
+    @Volatile private var seat: LinkSeat = LinkSeat.Nobody
 
     private val connected = spec.peering is Peering.OnePeer
 
@@ -153,9 +156,11 @@ internal class QnetDatagramLink(
 
     override fun send(records: SendRecords): SendResult {
         if (handoff.enter() === LastOutHandoff.Admission.Refused) return SendResult.Refused(DatagramRefusal.LinkRefusal.Closed)
-        val result = sendAdmitted(records)
-        leave()
-        return result
+        try {
+            return sendAdmitted(records)
+        } finally {
+            leave()
+        }
     }
 
     private fun sendAdmitted(records: SendRecords): SendResult {
@@ -330,9 +335,11 @@ internal class QnetDatagramLink(
 
     override fun receive(into: ReceiveRecords): ReceiveResult {
         if (handoff.enter() === LastOutHandoff.Admission.Refused) return ReceiveResult.Refused(DatagramRefusal.LinkRefusal.Closed)
-        val result = receiveAdmitted(into)
-        leave()
-        return result
+        try {
+            return receiveAdmitted(into)
+        } finally {
+            leave()
+        }
     }
 
     private fun receiveAdmitted(into: ReceiveRecords): ReceiveResult {
@@ -445,7 +452,22 @@ internal class QnetDatagramLink(
     override fun close(): LinkClosed {
         val held = handoff
         if (held.close() === LastOutHandoff.Closing.AlreadyClosed) return LinkClosed.Closed
+        seat.linkClosed()
         return leaving(held)
+    }
+
+    override fun seated(seat: LinkSeat): Seating {
+        if (handoff.enter() === LastOutHandoff.Admission.Refused) return Seating.LinkClosed
+        this.seat = seat
+        if (!handoff.closed) return Seating.Taken
+        // A close on another thread may have looked for the seat before it was there.
+        unseated()
+        return Seating.LinkClosed
+    }
+
+    override fun unseated() {
+        seat = LinkSeat.Nobody
+        leave()
     }
 
     /** One party out: the last one out releases the socket, and that is the only call that says how closing went. */
@@ -468,19 +490,23 @@ internal class QnetDatagramLink(
     /**
      * Replaces the socket with a new one on the same address, as a socket re-opened on another network: a new [PathEpoch]. The old
      * socket goes first, because the new one binds the same port; when no new one can be opened the link is closed. The loop calls it
-     * with the descriptor out of its poller. It is a party in the link like a send or a receive: a [close] from another thread that
+     * with the descriptor out of its poller; a loop of many links is told ([LinkSeat]). It is a party in the link like a send or a receive: a [close] from another thread that
      * comes meanwhile waits for it to be out, and so never meets the descriptor number it closed and the process may have reused.
      */
     fun reopen(): Reopened {
         val held = handoff
         if (held.enter() === LastOutHandoff.Admission.Refused) return Reopened.LinkClosed
-        calls.close(socket.fd)
-        descriptorOpen = false
-        val done =
-            when (val made = makeSocket(calls, factory, spec, spec.bind.heldAt(socket.local))) {
+        try {
+            seat.socketLeaves()
+            calls.close(socket.fd)
+            descriptorOpen = false
+            return when (val made = makeSocket(calls, factory, spec, spec.bind.heldAt(socket.local))) {
                 is MadeSocket.Failed -> {
                     // No socket to carry on with: the link is closed, and whoever is last out frees the scratch.
-                    if (held.close() === LastOutHandoff.Closing.Admitted) held.exit()
+                    if (held.close() === LastOutHandoff.Closing.Admitted) {
+                        seat.linkClosed()
+                        held.exit()
+                    }
                     Reopened.Refused(made.refusal.forOpen())
                 }
                 is MadeSocket.Ready -> {
@@ -492,11 +518,13 @@ internal class QnetDatagramLink(
                     limit.reopened()
                     pathEpoch = pathEpoch.next()
                     sendWait = SendWait.Open
+                    seat.socketCame()
                     Reopened.SameEndpoint
                 }
             }
-        leave()
-        return done
+        } finally {
+            leave()
+        }
     }
 
     val isClosed: Boolean get() = handoff.closed

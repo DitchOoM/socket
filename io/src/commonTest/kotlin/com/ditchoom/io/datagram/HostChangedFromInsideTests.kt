@@ -11,6 +11,7 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.io.testkit.datagram.VirtualDatagramNet
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Nanos
+import com.ditchoom.sansio.testkit.LiveBuffers
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
@@ -47,6 +48,7 @@ class HostChangedFromInsideTests {
         private val memory: Freed,
     ) : DatagramMachine {
         var heard = 0
+        var refused = 0
         val lost = ArrayList<PeerKey>()
         val freedInside = ArrayList<Int>()
         var onHeard: () -> Unit = {}
@@ -72,7 +74,9 @@ class HostChangedFromInsideTests {
             on: PeerKey,
             why: DatagramRefusal.PeerRefusal,
             now: Nanos,
-        ) = Unit
+        ) {
+            refused++
+        }
 
         override fun onLinkLost(
             on: PeerKey,
@@ -94,7 +98,8 @@ class HostChangedFromInsideTests {
         override fun toString() = "Scripted($local)"
     }
 
-    private val net = VirtualDatagramNet(BufferFactory.Default)
+    private val wires = LiveBuffers(BufferFactory.Default)
+    private val net = VirtualDatagramNet(wires)
     private val memory = Freed()
     private val here = PeerKey.v4(1001, 0x0A000001L)
     private val second = PeerKey.v4(1002, 0x0A000001L)
@@ -104,17 +109,21 @@ class HostChangedFromInsideTests {
 
     private fun hear(datagrams: Int) {
         val link = net.link(far)
-        val outbox = DatagramOutbox(link, BufferFactory.Default, datagrams, 100)
+        val outbox = DatagramOutbox(link, wires, datagrams, 100)
         repeat(datagrams) {
             outbox.buffer(PeerKey.Unknown).writeByte(it.toByte())
             outbox.cut(here)
         }
         link.send(outbox)
+        outbox.free()
+        link.close()
     }
 
     private fun nothingLeft() {
         host.close(net.now)
         assertEquals(memory.made, memory.freed, "blocks given back")
+        // Every link the host had is closed, so what they held is back too, whether it was closed from inside a call or not.
+        wires.assertNoneLive()
     }
 
     @Test
@@ -156,6 +165,47 @@ class HostChangedFromInsideTests {
         host.turn(net.now)
         assertEquals(listOf(0), machine.freedInside)
         assertEquals(0L, host.datagramsOut, "a link that is gone sends nothing")
+        nothingLeft()
+    }
+
+    /** A machine is never called from inside a call of its own: it hears of the end it gave up when that call has returned, and before the next. */
+    @Test
+    fun aMachineThatRemovesALinkIsToldOnceItsOwnCallIsOver() {
+        assertSame(LinkAdded.Added, host.add(here, net.link(here)))
+        assertSame(LinkAdded.Added, host.add(second, net.link(second)))
+        val order = ArrayList<String>()
+        machine.onLost = {
+            order += "lost begins"
+            if (machine.lost.size == 1) host.remove(second, net.now)
+            order += "lost ends"
+        }
+        machine.onHeard = {
+            order += "heard begins"
+            host.remove(here, net.now)
+            order += "heard ends"
+        }
+        machine.onAsked = { order += "asked" }
+        hear(1)
+        host.turn(net.now)
+        assertEquals(listOf("heard begins", "heard ends", "lost begins", "lost ends", "lost begins", "lost ends", "asked"), order)
+        assertEquals(listOf(here, second), machine.lost)
+        nothingLeft()
+    }
+
+    @Test
+    fun aHostClosedInItsFlushCallsTheMachineNoMoreButToSayWhatIsLost() {
+        assertSame(LinkAdded.Added, host.add(here, net.link(here)))
+        machine.onAsked = { out ->
+            // An end no link carries, which the machine would be told of after the flush.
+            assertEquals(0, out.buffer(far).remaining())
+            host.close(net.now)
+        }
+        assertEquals(DatagramWake.Idle, host.turn(net.now))
+        assertEquals(listOf(here), machine.lost)
+        assertEquals(0, machine.refused)
+        val refused = net.link(here)
+        assertEquals(LinkAdded.NotDriven, host.add(here, refused), "a closed host takes no link")
+        refused.close()
         nothingLeft()
     }
 
