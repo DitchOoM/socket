@@ -1,5 +1,5 @@
 @file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
-@file:OptIn(com.ditchoom.transport.InternalSocketApi::class, ExperimentalSansIoApi::class)
+@file:OptIn(com.ditchoom.transport.InternalSocketApi::class, ExperimentalSansIoApi::class, com.ditchoom.sansio.RecordsRealBytes::class)
 
 package com.ditchoom.testkit.app
 
@@ -7,12 +7,24 @@ import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Port
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.codec.Codec
+import com.ditchoom.buffer.codec.DecodeContext
+import com.ditchoom.buffer.codec.EncodeContext
+import com.ditchoom.buffer.codec.FrameDetector
+import com.ditchoom.buffer.codec.FrameSize
+import com.ditchoom.buffer.codec.WireSize
+import com.ditchoom.buffer.readText
+import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.read
+import com.ditchoom.io.readEach
 import com.ditchoom.io.write
-import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.Began
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.FromStart
@@ -27,9 +39,9 @@ import com.ditchoom.tcp.TcpRecordings
 import com.ditchoom.tcp.TcpStep
 import com.ditchoom.tcp.TcpWire
 import com.ditchoom.tcp.connect
+import com.ditchoom.tcp.connectTcp
 import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.testkit.net.bindTcp
-import com.ditchoom.transport.TextCodec
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -40,45 +52,125 @@ import kotlin.test.assertEquals
  * (a block read, a codec read), the bytes it was given are in the recording of its connection.
  */
 class RecordedClientReadsTests {
-    private suspend fun kotlinx.coroutines.test.TestScope.recordEcho(readIt: suspend (com.ditchoom.tcp.TcpConnection) -> Unit): Long {
+    private var seen = ""
+    private var appRead = -1
+    private var seenEnd = ""
+
+    private suspend fun kotlinx.coroutines.test.TestScope.recordEcho(client: suspend (RecordingNetwork, FakeNetwork) -> Int): Long {
         val net = FakeNetwork(this)
         net.host("echo.test") {
             launch {
                 val _ =
                     net.bindTcp(BindTo.anyAddress(Port(9100)), net.config()) {
                         serve {
-                            val text = read(TextCodec) { t: String -> t }.orReturn { return@serve }
-                            write(text, TextCodec).orReturn { return@serve }
+                            var got = ""
+                            val _ = read { got = readString() }
+                            val _ = write {
+                                writeShort(got.length.toShort())
+                                writeText(got)
+                            }
+                            readEach { skip() }
                         }
                     }
             }
         }
         val recorder = Recorder<FromStart>(1.MiB, WhenFull.Stop)
         val recording = RecordingNetwork.over(net, recorder)
-        val socket = recording.connect(Dial("echo.test", 9100), net.config()).fold({ it }, { error("not connected: $it") })
-        val _ = socket.write("hello", TextCodec)
-        readIt(socket)
-        socket.close()
+        appRead = client(recording, net)
         val file = recorder.recording().encode(BufferFactory.managed(), recording.connections(), Began.Unknown, RealBytesOnCi.Allow)
         recorder.release()
         val read = RecordingFile.read(file, BufferFactory.managed()) as ReadBack.Replayable
         val client = (0 until read.connections.size).map { read.connections[it] }.first { it.protocol == TcpWire.PROTOCOL }
-        val recorded = TcpRecordings.stepsOf(read.recorder.recording(), client.session).filterIsInstance<TcpStep.BytesRead>().sumOf { it.size.toLong() }
+        val steps = TcpRecordings.stepsOf(read.recorder.recording(), client.session)
+        seen = steps.toString()
+        val recorded = steps.filterIsInstance<TcpStep.BytesRead>().sumOf { it.size.toLong() }
         file.freeNativeMemory()
         return recorded
+    }
+
+    private suspend fun com.ditchoom.tcp.TcpConnection.sendHello() {
+        val _ = write { writeText("hello") }
     }
 
     @Test
     fun aBlockReadOfTheEchoIsInTheRecording() =
         runTest {
-            val recorded = recordEcho { socket -> val _ = socket.read { skip() } }
-            assertEquals(7L, recorded, "the client read 7 bytes (a 2 byte length and hello)")
+            val recorded =
+                recordEcho { recording, net ->
+                    val socket = recording.connect(Dial("echo.test", 9100), net.config()).fold({ it }, { error("not connected: $it") })
+                    socket.sendHello()
+                    val got = socket.read { remaining }.fold({ it }, { seenEnd = it.toString(); -1 })
+                    socket.close()
+                    got
+                }
+            assertEquals(7, appRead, "the app read the echo: $seenEnd")
+            assertEquals(7L, recorded, "the client read 7 bytes (a 2 byte length and hello); its recorded steps: $seen")
         }
 
     @Test
     fun aCodecReadOfTheEchoIsInTheRecording() =
         runTest {
-            val recorded = recordEcho { socket -> val _ = socket.read(TextCodec) { t: String -> t } }
-            assertEquals(7L, recorded, "the client read 7 bytes (a 2 byte length and hello)")
+            val recorded =
+                recordEcho { recording, net ->
+                    val socket = recording.connect(Dial("echo.test", 9100), net.config()).fold({ it }, { error("not connected: $it") })
+                    socket.sendHello()
+                    val got = socket.read(TextCodec) { t: String -> t }.fold({ it.length + 2 }, { seenEnd = it.toString(); -1 })
+                    socket.close()
+                    got
+                }
+            assertEquals(7, appRead, "the app read the echo: $seenEnd")
+            assertEquals(7L, recorded, "the client read 7 bytes (a 2 byte length and hello); its recorded steps: $seen")
         }
+
+    /** The way a test's own client usually dials: the verb that runs a block on the connection. */
+    @Test
+    fun aBlockOfTheConnectVerbReadsAreInTheRecording() =
+        runTest {
+            val recorded =
+                recordEcho { recording, net ->
+                    val got =
+                        recording
+                            .connectTcp(Dial("echo.test", 9100), net.config()) {
+                                sendHello()
+                                read { remaining }.fold({ it }, { seenEnd = it.toString(); -1 })
+                            }.fold({ it }, { seenEnd = it.toString(); -1 })
+                    got
+                }
+            assertEquals(7, appRead, "the app read the echo: $seenEnd")
+            assertEquals(7L, recorded, "the client read 7 bytes (a 2 byte length and hello); its recorded steps: $seen")
+        }
+}
+
+/** Text behind its length in two bytes (the root module's test codec, which a test module cannot see). */
+private object TextCodec : Codec<String>, FrameDetector {
+    override val wireSize: WireSize = WireSize.atLeast(ByteCount.ZERO)
+
+    override fun encode(
+        buffer: WriteBuffer,
+        value: String,
+        context: EncodeContext,
+    ) {
+        buffer.writeShort(value.length.toShort())
+        for (c in value) buffer.writeByte(c.code.toByte())
+    }
+
+    override fun wireSize(
+        value: String,
+        context: EncodeContext,
+    ): WireSize = WireSize.exact((2 + value.length).bytes)
+
+    override fun frameSize(
+        stream: StreamProcessor,
+        baseOffset: Int,
+    ): FrameSize =
+        if (stream.available() < baseOffset + 2) {
+            FrameSize.NeedsMoreData
+        } else {
+            FrameSize.declared(0, (2 + (stream.peekShort(baseOffset).toInt() and 0xFFFF)).toLong())
+        }
+
+    override fun decode(
+        buffer: ReadBuffer,
+        context: DecodeContext,
+    ): String = buffer.readText(buffer.readShort().toInt() and 0xFFFF)
 }

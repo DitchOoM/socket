@@ -47,6 +47,54 @@ class KeptReplayTests {
         return client to server
     }
 
+    /**
+     * What the two recordings say of each other, byte for byte: every datagram an end read was written by the other end, and every
+     * payload is as long as its record says. A datagram read with no writer, or a payload cut or changed, is a recording that does
+     * not hold together (removed, edited, or from two runs); a datagram written and never read is a loss, which is allowed.
+     */
+    private fun disagreements(
+        client: List<TraceEvent>,
+        server: List<TraceEvent>,
+    ): List<String> {
+        val problems = ArrayList<String>()
+        for ((role, other, mine, theirs) in listOf(Quad("client", "server", client, server), Quad("server", "client", server, client))) {
+            val written = theirs.filterIsInstance<TraceEvent.DgramOut>().groupingBy { it.payloadHex }.eachCount().toMutableMap()
+            for (read in mine.filterIsInstance<TraceEvent.DgramIn>()) {
+                val left = written[read.payloadHex] ?: 0
+                if (left == 0) {
+                    problems += "the $role read a ${read.len.inWholeBytes} B datagram at ${read.at} that the $other never wrote (removed from its trace, edited, or from another run)"
+                } else {
+                    written[read.payloadHex] = left - 1
+                }
+            }
+            for (event in mine) {
+                val (hex, len) =
+                    when (event) {
+                        is TraceEvent.DgramOut -> event.payloadHex to event.len.inWholeBytes
+                        is TraceEvent.DgramIn -> event.payloadHex to event.len.inWholeBytes
+                        else -> continue
+                    }
+                if (hex.length != len.toInt() * 2) problems += "the $role's datagram of $len B at ${event.at} holds ${hex.length / 2} B of payload"
+            }
+        }
+        return problems
+    }
+
+    private class Quad(
+        val role: String,
+        val other: String,
+        val mine: List<TraceEvent>,
+        val theirs: List<TraceEvent>,
+    ) {
+        operator fun component1() = role
+
+        operator fun component2() = other
+
+        operator fun component3() = mine
+
+        operator fun component4() = theirs
+    }
+
     @Test
     fun theKeptTracePairReplays() =
         recordedBlocking {
@@ -58,6 +106,11 @@ class KeptReplayTests {
                 val (clientFile, serverFile) = pair!!
                 val client = TraceEvent.parseAll(clientFile.readText())
                 val server = TraceEvent.parseAll(serverFile.readText())
+                val inconsistent = disagreements(client, server)
+                if (inconsistent.isNotEmpty()) {
+                    println("REPLAY RESULT DIFFERENT (quic trace pair ${clientFile.name} + ${serverFile.name}): the two recordings do not agree\n" + inconsistent.joinToString("\n") { "  $it" })
+                }
+                assertTrue(inconsistent.isEmpty(), "the two recordings do not agree with each other: $inconsistent")
                 val converted =
                     RecordingToRun.convert(
                         name = clientFile.name.substringBeforeLast(".client-"),
