@@ -326,23 +326,27 @@ internal class Site(
             is Learns.ByHandshake ->
                 when (val came = by.dial(offer)) {
                     is Picked.Failed -> Seated.Failed(came.why)
-                    is Picked.Http2 -> overHttp2(came.transport)
+                    is Picked.Http2 -> overHttp2(came.transport, came.drop)
                     is Picked.Http11 -> {
                         // The server speaks HTTP/1.1: its connection is the pool's first, and the next ones are dialled for HTTP/1.1.
-                        if (own.adopt(came.transport)) learned.store(Learned.Http11) else came.drop()
+                        if (own.adopt(came.transport, came.drop)) learned.store(Learned.Http11) else came.drop()
                         Seated.Http11
                     }
                 }
         }
 
-    private suspend fun dialKnownHttp2(): Seated = overHttp2(makings.dials.known(origin, Http2Alpn))
+    private suspend fun dialKnownHttp2(): Seated = overHttp2(makings.dials.known(origin, Http2Alpn)) {}
 
-    private suspend fun overHttp2(transport: Transport): Seated {
+    /** [transport] dials itself, or its link is up already and [drop] closes it when no run took it. */
+    private suspend fun overHttp2(
+        transport: Transport,
+        drop: suspend () -> Unit,
+    ): Seated {
         val settings = makings.settings
         val hiding = settings.replay.hidingCompressed(transport.memory)
         val made = Http2Shared(transport, settings.h2, origin.scheme, makings.replaying, makings.watchOf("h2"), hiding)
         try {
-            return seated(made.open(makings.scope, settings.dispatcher).fold({ Outcome.ok(made) }, { Outcome.failed(it) }))
+            return seated(made.open(makings.scope, settings.dispatcher, drop).fold({ Outcome.ok(made) }, { Outcome.failed(it) }))
         } catch (e: CancellationException) {
             made.abort()
             throw e

@@ -35,6 +35,7 @@ import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.after
 import com.ditchoom.transport.InternalSocketApi
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.concurrent.atomics.AtomicInt
@@ -284,9 +285,13 @@ internal class Pool(
 
     /**
      * Takes a connection that is already up on [link], whose first run is on it, as the pool's: idle, ready to be lent. False when there is
-     * no slot free for it, or the pool closed: the connection is the caller's to close.
+     * no slot free for it, or the pool closed: the connection is the caller's to close. True: it is this pool's, which closes it with [drop]
+     * when its session ended before a run took the link.
      */
-    fun adopt(link: Transport): Boolean {
+    fun adopt(
+        link: Transport,
+        drop: suspend () -> Unit,
+    ): Boolean {
         if (isClosed) return false
         val now = clock.now().raw
         val conn = Conn(this, settings, transport.memory, makings.replaying, now, makings.watchOf("h1"))
@@ -298,7 +303,7 @@ internal class Pool(
             if (current is Conn && current.lease.load() != Conn.RETIRED) continue
             if (!slot.compareAndSet(current, conn)) continue
             dialled.incrementAndFetch()
-            pumped(conn, link)
+            pumpedAhead(conn, link, drop)
             startReaper()
             if (isClosed) stopLending()
             return true
@@ -318,6 +323,32 @@ internal class Pool(
                 } finally {
                     linkEnded(conn)
                     emptied()
+                }
+            }
+    }
+
+    /**
+     * [pumped] for a [link] that is up already. Its pump always runs, also when it was cancelled before it started, and when it is over
+     * [drop] closes the link if no run took it, for a cancelled pump as well: a connection retired or cut before its session's first run
+     * had no other end.
+     */
+    private fun pumpedAhead(
+        conn: Conn,
+        link: Transport,
+        drop: suspend () -> Unit,
+    ) {
+        dialling()
+        conn.pump =
+            scope.launch(pumpOf(settings.dispatcher), CoroutineStart.ATOMIC) {
+                try {
+                    conn.session.runOn(link).let { }
+                } finally {
+                    try {
+                        drop()
+                    } finally {
+                        linkEnded(conn)
+                        emptied()
+                    }
                 }
             }
     }

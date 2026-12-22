@@ -20,6 +20,8 @@ import com.ditchoom.http.client.ClientRig.Companion.A
 import com.ditchoom.http.client.ClientRig.Companion.PLAIN
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
 import com.ditchoom.sansio.Recorder
 import com.ditchoom.sansio.SentBytes
 import com.ditchoom.sansio.TransferTotal
@@ -32,6 +34,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /** What a client takes from the memory it was given, it gives back: nothing is held once it has ended, whatever its calls did. */
@@ -168,6 +171,20 @@ class ClientMemoryTest {
                     assertEquals(200, left.await().success())
                     cancelled.cancel()
                     runCurrent()
+                }
+            assertEquals(0, held)
+        }
+
+    /** The connection is made with its tables before its dial, and no link ever reaches them. */
+    @Test
+    fun anHttp2DialThatIsRefused() =
+        runTest {
+            val held =
+                heldAfter { rig ->
+                    val call = async { rig.http.get("$A/x", Bodies.Text) }
+                    runCurrent()
+                    rig.net(A).refuse(End.PeerReset(EndCode.None))
+                    assertIs<HttpResult.NotSent>(call.await())
                 }
             assertEquals(0, held)
         }

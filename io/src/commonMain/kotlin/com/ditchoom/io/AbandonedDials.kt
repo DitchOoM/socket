@@ -19,7 +19,8 @@ import kotlin.concurrent.atomics.AtomicBoolean
 /**
  * What [dial] answers, or [abandoned] when the session is closed first ([Driven.whenAbandoned]): then [dial] is cancelled, gives back
  * what it holds as it does for any cancellation, and has ended when this returns. A dial that was done just before is answered as it
- * is, so nothing it opened is lost: its link is aborted on its first turn.
+ * is, so nothing it opened is lost: its link is aborted on its first turn. The same holds when the one who runs the session was
+ * cancelled as the dial ended: what it opened is answered, and the pump it is handed to closes it at its first wait.
  */
 @InternalIoApi
 @ExperimentalSansIoApi
@@ -40,6 +41,8 @@ suspend fun <T : Any> Driven.dialUnlessAbandoned(
             done += dial()
         }
     } catch (e: CancellationException) {
+        // A dial that ended is answered whoever was cancelled meanwhile: only the caller can end what it opened.
+        if (done.isNotEmpty()) return done[0]
         if (!gaveUp.load()) throw e
         // The one who runs the session may have been cancelled as well: that is not ours to answer.
         currentCoroutineContext().ensureActive()

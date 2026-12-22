@@ -79,7 +79,7 @@ class Http3FirstTest {
                 }
             answer.fold({}, { return Outcome.failed(it) })
             val made = Http2Shared(rig().net(QUIC), H2Settings.Default, Scheme.Https, Replaying.Off, HttpWatch.Off, FieldHiding.Off)
-            made.open(scope, Dispatchers.Unconfined).let { }
+            made.open(scope, Dispatchers.Unconfined) {}.let { }
             return Outcome.ok(made)
         }
 
