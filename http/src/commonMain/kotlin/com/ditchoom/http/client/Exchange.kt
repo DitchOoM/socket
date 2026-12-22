@@ -10,6 +10,7 @@ import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.FieldNames
 import com.ditchoom.http.HttpVersion
+import com.ditchoom.http.Method
 import com.ditchoom.http.Later
 import com.ditchoom.http.NotProcessed
 import com.ditchoom.http.Origin
@@ -48,6 +49,7 @@ import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Rejected
 import com.ditchoom.outcome.Unavailable
+import com.ditchoom.outcome.WireCode
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.TransferTotal
@@ -792,27 +794,41 @@ public class Exchange internal constructor(
         refusal = why
     }
 
-    /** Whether to try once more, on a fresh connection: the first try's reused connection failed in a way that allows it. */
+    /** Whether to try once more, on another connection: the first try's failed in a way that allows it. */
     private fun retryFresh(): Boolean {
-        if (tries != 0 || idleNanos == Pool.FRESH || !staleRetryAllowed()) return false
-        reception.releaseContent()
+        if (tries != 0) return false
+        val r = reception
+        when {
+            certainlyNotActedOn(r) -> Unit
+            mayRepeat(r) -> core.resent(head.method, r.end.asEnd())
+            else -> return false
+        }
+        r.releaseContent()
         tries = 1
         return true
     }
 
-    /**
-     * A reused connection failed before any response byte: the server closed it as the request went out. Sent again on
-     * another connection when the server provably did not act on it, or, where the client says so ([Resend]), when the call is replay-safe.
-     */
-    private fun staleRetryAllowed(): Boolean {
-        val r = reception
+    /** The server provably did not act on the attempt, and another connection may carry it. A writer asked for its content cannot say it again. */
+    private fun certainlyNotActedOn(r: Reception): Boolean {
+        if (r.outcome != Reception.O_NOT_PROCESSED) return false
         val flow = outflow
-        // A writer that was asked for its content cannot say it again.
         if (flow is Streaming.From && !flow.outflow.isUntouched) return false
-        if (r.outcome == Reception.O_NOT_PROCESSED) return r.end is End || r.end is NotProcessed
-        return core.resend === Resend.AlsoReplaySafe && r.outcome == Reception.O_ENDED && r.status == 0 && r.received == 0L &&
-            replay == ReplaySafety.Safe
+        // A connection of its own that never came up is the dial's failure, not a request to place again.
+        return if (conn is SharedConnection) r.end is NotProcessed else idleNanos != Pool.FRESH && r.end is End
     }
+
+    /** The connection ended under a request it may have delivered, and the client may repeat this one all the same ([Resend]). */
+    private fun mayRepeat(r: Reception): Boolean {
+        if (r.outcome != Reception.O_ENDED || idleNanos == Pool.FRESH || r.heard || outflow !== Streaming.Not) return false
+        if (!endedByConnection(r.end)) return false
+        return when (core.resend) {
+            Resend.ReplaySafe -> replay == ReplaySafety.Safe
+            Resend.SafeMethods -> hasContent == 0 && (head.method == Method.Get || head.method == Method.Head || head.method == Method.Options)
+        }
+    }
+
+    /** Whether [end] is the connection's, not a reset of this one stream (which has a code) nor this side's own. */
+    private fun endedByConnection(end: Failure): Boolean = end !is End.ByUs && !(end is End.PeerReset && end.code is WireCode)
 
     /** Begins the attempt and takes the lent connection's one place: false, the attempt not processed, when it could not. */
     private fun place(): Boolean {

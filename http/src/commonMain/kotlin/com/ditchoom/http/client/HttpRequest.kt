@@ -60,7 +60,10 @@ internal class Asked(
 @ExperimentalHttpApi
 public class HttpRequest private constructor(
     public val method: Method,
-    /** Where it goes, or why the text it was made from is no URL: then sending it is `NotSent(BadUrl)`. */
+    /**
+     * Where it goes, or why the text it was made from is no URL: then sending it is `NotSent(BadUrl)`. A [UrlParse] and not a [Url], because a
+     * request made from a text that is none has no URL to give, and says so instead of throwing where it is built.
+     */
     public val url: UrlParse,
     internal val asked: Asked,
 ) {

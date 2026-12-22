@@ -164,6 +164,10 @@ internal class Reception(
     var version: HttpVersion = HttpVersion.Http11
         private set
 
+    /** Whether any byte of a response came: of an interim head, or of half a head, too. */
+    var heard = false
+        private set
+
     /** Request content bytes the connection took of this attempt. */
     var contentTaken = 0L
         private set
@@ -240,6 +244,7 @@ internal class Reception(
         hint = RetryHint.Unstated
         received = 0
         contentTaken = 0
+        heard = false
         contentFault = ContentFault.None
         tooLarge = 0
         streaming = 0
@@ -330,11 +335,12 @@ internal class Reception(
         response: ReceivedHead,
     ) {
         if (!admits(turn)) return
+        heard = true
         val code = response.status.code
         if (code < 200) return
         status = code
         version = response.version
-        if (isAnswer(code)) declaredLength(response.fields) { tracking.downloads(it) }
+        if (tracking !== CallTracking.Off && isAnswer(code)) declaredLength(response.fields) { tracking.downloads(it) }
         val flow = outflow
         // The server said no: its writer's next write fails, and the answer is read on (RFC 9112 section 9.5, RFC 9113 section 8.1).
         if (flow is Streaming.From && stopsRequestContent(code)) flow.outflow.over(End.WeReset(noError()))
@@ -507,6 +513,11 @@ internal class Reception(
         owes = true
         owedHead = headSent
         owedContent = contentSent
+    }
+
+    /** Some of a response to [turn] came that was never a head. */
+    fun heardSomething(turn: Turn) {
+        if (admits(turn)) heard = true
     }
 
     /** How [turn] came out, before [finish] hands it over. */

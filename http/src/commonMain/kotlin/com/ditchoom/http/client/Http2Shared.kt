@@ -235,10 +235,9 @@ internal class Http2Shared(
             out: Outlet,
             now: Nanos,
         ): Next {
-            up.complete(Outcome.Ok)
+            if (!up.isCompleted) up.complete(Outcome.Ok)
             takeAsks()
-            for (stream in halfDone) client.cancel(stream)
-            halfDone.clear()
+            while (halfDone.isNotEmpty()) client.cancel(halfDone.removeAt(halfDone.lastIndex))
             admit()
             val next = inner.onFlush(out, now)
             stand()
@@ -249,6 +248,7 @@ internal class Http2Shared(
             end: Failure,
             now: Nanos,
         ) {
+            this@Http2Shared.now.compareAndSet(ConnectionStanding.Open, ConnectionStanding.Draining).let { }
             unsent = client.unfinished().filterIsInstance<RequestUnfinished.NotSent>()
             inner.onEnd(end, now)
             takeAsks()
@@ -371,6 +371,8 @@ internal class Http2Shared(
         ) {
             if (phase == Phase.Over) return
             phase = Phase.Over
+            // Before the caller hears it: what it does next must not find a connection that takes no more calls.
+            stand()
             // The place first, so the caller's next call finds it free.
             giveBackPlace()
             if (end == End.PeerFinished && outlet is Outward.Content && !outlet.finished) {

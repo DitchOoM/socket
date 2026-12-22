@@ -121,6 +121,7 @@ internal class Line(
         val sent = serving === r
         serving = Receiver.Nobody
         r.cutByEnd(placedTurn, sent && conn.machine.requestHeadSent(), if (sent) conn.machine.requestContentSent() else 0L)
+        if (sent && conn.machine.responseBegan()) r.heardSomething(placedTurn)
         r.settle(placedTurn, if (sent) Reception.O_ENDED else Reception.O_NOT_PROCESSED, end)
         val stream = r.streaming
         r.finish(placedTurn).resume(Unit)
@@ -158,6 +159,7 @@ internal class Line(
         val lease = servingLease
         val complete = end == End.PeerFinished && r.status != 0
         if (!complete) r.cutByEnd(turn, conn.machine.requestHeadSent(), conn.machine.requestContentSent())
+        if (!complete && conn.machine.responseBegan()) r.heardSomething(turn)
         r.trailers(turn, trailers)
         r.settle(turn, if (complete) Reception.O_ANSWERED else Reception.O_ENDED, end)
         val reusable = complete && r.tooLarge == 0 && conn.machine.readiness() == Begun.Started

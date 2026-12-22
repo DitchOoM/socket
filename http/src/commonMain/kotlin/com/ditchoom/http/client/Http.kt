@@ -5,16 +5,22 @@ package com.ditchoom.http.client
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.FieldNames
+import com.ditchoom.http.HttpClients
+import com.ditchoom.http.HttpWatch
 import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.Method
 import com.ditchoom.http.Origin
 import com.ditchoom.http.Redirects
+import com.ditchoom.http.RequestResent
 import com.ditchoom.http.RequestUnfinished
 import com.ditchoom.http.checkField
+import com.ditchoom.http.tell
+import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EvidenceBudget
 import com.ditchoom.sansio.CloseAsker
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.FieldsWriter
+import com.ditchoom.sansio.Level
 import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.call.Interceptor
 import com.ditchoom.sansio.call.Interceptors
@@ -142,13 +148,17 @@ internal class Caller(
     }
 }
 
-/** Which requests a client sends again by itself after a pooled connection failed them. */
+/**
+ * Which requests a client sends again by itself, once, though the server may have read them: a connection that had carried requests before
+ * ended, and not one byte of a response had come. It is what a server closing an idle connection just then looks like, and RFC 9110 section
+ * 9.2.2 allows it for these. A request the server certainly did not act on is sent again whatever this says.
+ */
 internal sealed interface Resend {
-    /** Only those the server certainly did not act on, whatever their method. */
-    object NotProcessedOnly : Resend
+    /** GET, HEAD and OPTIONS without content. */
+    object SafeMethods : Resend
 
-    /** Those, and a replay-safe call that got no byte of a response on a connection that had been idle. */
-    object AlsoReplaySafe : Resend
+    /** As [SafeMethods], for every call that is replay-safe (a `PUT`, a `POST` with an idempotency key). */
+    object ReplaySafe : Resend
 }
 
 /** What everything made from one client shares: its settings, its connections to every origin, and its place with its owner. */
@@ -173,6 +183,13 @@ internal class HttpCore(
 
     /** How the owner ends this client's connections. */
     val owned = OwnedHttp(this, LinkNames.next("http"), owner.onThrow)
+    private val watch: HttpWatch = HttpWatch.of(dials.watch(), owned.at)
+
+    /** The client sends a request again by itself: the connection that had it ended with [end]. */
+    fun resent(
+        method: Method,
+        end: End,
+    ) = watch.tell(HttpClients, Level.Info) { client -> RequestResent(client, method, end) }
 
     fun stopLending(
         within: Duration = Duration.ZERO,
@@ -218,7 +235,7 @@ internal fun httpOn(
     settings: HttpSettings,
     pause: (Int) -> Unit,
 ): Http {
-    val core = HttpCore(TransportDials(transport), buffers, settings.withRedirects(Redirects.Off), owner, pause, Resend.AlsoReplaySafe)
+    val core = HttpCore(TransportDials(transport), buffers, settings.withRedirects(Redirects.Off), owner, pause, Resend.ReplaySafe)
     core.owned.takenOnto(owner)
     return Http(Caller(core, emptyList(), emptyArray()), origin)
 }

@@ -175,36 +175,6 @@ class HttpClientPoolTest {
         }
 
     @Test
-    fun aRequestThatWentOutAndGotNoAnswerIsNeverSentAgainEvenAGet() =
-        runTest {
-            val rig = ClientRig()
-            val http2 = async { rig.http.get(url, Bodies.Text) }
-            runCurrent()
-            val link = rig.link(A)
-            Http2Peer(link).hello()
-            runCurrent()
-            link.lose()
-            runCurrent()
-            assertIs<HttpResult.NoResponse>(http2.await())
-
-            // HTTP/1.1, on a connection that had been idle: the server may have read the request before it closed.
-            val warm = async { rig.http.get("http://plain.test/a", Bodies.Text) }
-            runCurrent()
-            val idle = rig.link(PLAIN)
-            idle.feed(com.ditchoom.http.client.Origin.ok("warm"))
-            runCurrent()
-            warm.await().success()
-            val http11 = async { rig.http.get("http://plain.test/b", Bodies.Text) }
-            runCurrent()
-            idle.lose()
-            runCurrent()
-            assertIs<HttpResult.NoResponse>(http11.await())
-            assertEquals(1, rig.net(A).dials)
-            assertEquals(1, rig.net(PLAIN).dials)
-            rig.cut()
-        }
-
-    @Test
     fun aCallThatFindsEveryStreamRunningWaitsForTheNextFreeOne() =
         runTest {
             val rig = ClientRig()

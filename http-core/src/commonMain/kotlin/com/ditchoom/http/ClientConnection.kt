@@ -90,7 +90,10 @@ public interface ClientConnection {
     /** The version this connection speaks. */
     public val version: HttpVersion
 
-    /** Whether it takes new calls. A call begun as this changes is not lost: it hears [CallEvents.notProcessed]. */
+    /**
+     * Whether it takes new calls. When a call hears its last event because the connection is going, this says so already: the caller's next
+     * step is to ask for another. A call begun as this changes is not lost: it hears [CallEvents.notProcessed].
+     */
     public val standing: ConnectionStanding
 
     /** Asks for one call of [request] with [content] ([MessageContent.None] for none). Whatever comes of it, a refusal too, comes to [events]. */

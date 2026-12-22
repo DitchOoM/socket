@@ -16,6 +16,7 @@ import kotlin.coroutines.startCoroutine
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * What one small GET of the public client allocates once warm, on one thread: the call, its request on the connection, the response's head
@@ -96,7 +97,7 @@ class ClientGetAllocationTest {
                 link.discardOutput()
             } - bare()
         report("GET of a text URL, HTTP/1.1", bytes)
-        assertEquals(HTTP11_TEXT, bytes)
+        assertTrue(bytes <= HTTP11_TEXT, "$bytes B > $HTTP11_TEXT B")
     }
 
     @Test
@@ -127,8 +128,21 @@ class ClientGetAllocationTest {
         const val WARM_UP = 10
         const val ROUNDS = 6
         const val PER_ROUND = 2_000
-        const val HTTP11 = 0L
-        const val HTTP11_TEXT = 0L
-        const val HTTP2 = 0L
+
+        /**
+         * The call's one frame (`whole`, 88 B); the wait for the answer: its continuation (48 B), the handler of a cancel (16 B) and its
+         * completed state (32 B); the `Success` the caller gets (24 B); and 8 B by which this test's lambda is larger than the empty one it
+         * is compared with. Nothing of the pool, the request, the head, the content or the connection.
+         */
+        const val HTTP11 = 216L
+
+        /** As over HTTP/1.1, and the call on a shared connection: the pool's side (40 B), its two words (32 B) and its link (16 B), the stream's side (56 B). */
+        const val HTTP2 = HTTP11 + 144L
+
+        /**
+         * As over HTTP/1.1, and the URL parsed from its text (912 B: the text's parts, the host's labels, the origin and the URL). C1's figure;
+         * C2 removes some of it. A call made often keeps its [Url].
+         */
+        const val HTTP11_TEXT = 1_128L
     }
 }

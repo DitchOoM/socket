@@ -45,7 +45,9 @@ import kotlinx.coroutines.currentCoroutineContext
  * ```
  *
  * A call never throws for the network: it is an [HttpResult]. `NotSent` means that the server certainly did not act on it; `NoResponse`
- * that it may have. The client itself sends a request again only in the first case, on another connection, once.
+ * that it may have. The client itself sends a request again in the first case, on another connection, once; and also, once, a GET, HEAD or
+ * OPTIONS without content whose connection had carried requests before and ended without one byte of a response: that is what a server that
+ * closes an idle connection at that very moment looks like. The observer is told ([com.ditchoom.http.RequestResent]).
  *
  * No call has a time limit of its own: use `withTimeout`. A cancelled call ends the smallest thing it can: its stream (HTTP/2, HTTP/3) or
  * its connection (HTTP/1.1). Main-thread safe: nothing blocks, connections are pumped on [HttpSettings.dispatcher], and content is decoded
@@ -109,7 +111,7 @@ internal fun ConnectionScope.httpClientOver(
     settings: HttpSettings,
     buffers: BufferFactory = dials.memory,
 ): HttpClient {
-    val core = HttpCore(dials, buffers, settings, this, Pool.NoPause, Resend.NotProcessedOnly)
+    val core = HttpCore(dials, buffers, settings, this, Pool.NoPause, Resend.SafeMethods)
     core.owned.takenOnto(this)
     return HttpClient(core)
 }

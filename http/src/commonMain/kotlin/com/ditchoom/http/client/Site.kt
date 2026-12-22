@@ -365,7 +365,7 @@ internal class SharedSeat(
             now.compareAndSet(on, Now.Vacant).let { }
             return Pool.WAIT
         }
-        into.lent(on.connection, 0, 0)
+        into.lent(on.connection, 0, on.connection.idleNanos())
         return Pool.GOT
     }
 

@@ -47,6 +47,8 @@ internal sealed interface Server {
  * server on, every connection is pumped inline and time is the [clock]'s. [held] holds every handshake until it is completed.
  */
 internal class ClientRig(
+    /** Where the facts of the client and its connections go. */
+    private val watching: Watch = Watch.Off,
     settings: (HttpSettings) -> HttpSettings = { it },
 ) : Dials {
     private val nets = LinkedHashMap<Origin, VirtualTransport>()
@@ -62,7 +64,7 @@ internal class ClientRig(
 
     fun net(origin: Origin): VirtualTransport = nets.getOrPut(origin) { VirtualTransport(clock, LinkInfo.ByteStream, 1 shl 20, memory) }
 
-    override fun watch(): Watch = Watch.Off
+    override fun watch(): Watch = watching
 
     override fun pumpedOn(own: CoroutineDispatcher): CoroutineDispatcher = own
 

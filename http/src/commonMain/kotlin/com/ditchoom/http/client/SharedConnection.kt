@@ -48,6 +48,14 @@ internal class SharedConnection(
     private val idleSince = AtomicLong(born)
     private val reaping = AtomicInt(0)
 
+    /** Whether a call it carried was answered: from then on it is a connection the server may close for being idle. */
+    private val answered = AtomicInt(0)
+
+    /** The idle time a call taken now is told: [Pool.FRESH] on a connection that has answered none. */
+    fun idleNanos(): Long = if (answered.load() == 0) Pool.FRESH else clock.now().raw - idleSince.load()
+
+    fun answeredOne() = answered.store(1)
+
     /** Takes one more call: false once it is leaving, draining or over, and the pool then dials another. */
     fun take(): Boolean {
         if (connection.standing !== ConnectionStanding.Open || isTooOld()) {
@@ -160,9 +168,11 @@ internal class SharedConnection(
     private companion object {
         const val LEAVING = 1L shl 62
         val GOODBYE = 5.seconds
-        val NoWait: Job = Job().also { it.complete() }
     }
 }
+
+/** Nothing bounds the call's wait for a stream. */
+private val NoWait: Job = Job().also { it.complete() }
 
 /** One attempt on a [SharedConnection]: what its connection's lane says goes to the [reception] it was made for, under its [turn]. */
 internal class SharedCall(
@@ -192,7 +202,7 @@ internal class SharedCall(
 
     private val begun = AtomicReference<Begun>(Begun.NotYet)
     private val wait = AtomicReference<Wait>(Wait.Open)
-    private var bound: Job = Job()
+    private var bound: Job = NoWait
 
     override fun submit(seq: Seq) {
         val content = if (reception.hasContent != 0) this else MessageContent.None
@@ -225,7 +235,7 @@ internal class SharedCall(
 
     override fun started() {
         wait.compareAndSet(Wait.Open, Wait.Started).let { }
-        bound.cancel()
+        unbound()
     }
 
     override fun head(response: ReceivedHead) = reception.head(turn, response)
@@ -239,6 +249,7 @@ internal class SharedCall(
         trailers: Fields,
     ) {
         val complete = end == End.PeerFinished && reception.status != 0
+        if (complete) on.answeredOne()
         if (!complete) {
             reception.cutByEnd(turn, headSent = true, contentSent = reception.contentTaken)
             on.wasCut(reception, end)
@@ -257,7 +268,7 @@ internal class SharedCall(
         outcome: Int,
         end: Failure,
     ) {
-        bound.cancel()
+        unbound()
         reception.settle(turn, outcome, end)
         val streaming = reception.streaming
         val caller = reception.finish(turn)
@@ -265,6 +276,11 @@ internal class SharedCall(
         on.giveBack()
         caller.resume(Unit)
         if (end is End) reception.endStreaming(turn, streaming, end)
+    }
+
+    // Cancelling a job that bounds nothing would still make the exception it is cancelled with.
+    private fun unbound() {
+        if (bound !== NoWait) bound.cancel()
     }
 
     override fun toString(): String = "SharedCall($turn on $on)"
