@@ -401,6 +401,42 @@ abstract class FileContract {
     @Test
     @JupiterTest
     fun theReaderStreamsAFileThroughEveryByteInVerb() =
+    @Test
+    @JupiterTest
+    fun whatAnInterruptedReplaceLeftDoesNotStopTheNextOnes() =
+        runTest {
+            val rig = rig()
+            val path = rig.seed("entry", "old")
+            // What a process that died in the middle of a replace leaves behind.
+            rig.seed("entry.replacing", "half")
+            for (next in listOf("first", "second")) {
+                rig.fs
+                    .replace(path, Durability.None) { write(FilePosition.Start, text(next)) }
+                    .ok()
+                assertEquals(next, rig.contentOf("entry"))
+            }
+            assertEquals("half", rig.contentOf("entry.replacing"), "it could be another replace's that still runs, so it is not touched")
+        }
+
+    @Test
+    @JupiterTest
+    fun ofTwoReplacesAtOnceTheLastToFinishStaysAndBothAreWhole() =
+        runTest {
+            val rig = rig()
+            val path = rig.seed("entry", "old")
+            rig.fs
+                .replace(path, Durability.None) {
+                    write(FilePosition.Start, text("out")).ok()
+                    rig.fs.replace(path, Durability.None) { write(FilePosition.Start, text("inner")) }.ok()
+                    assertEquals("inner", rig.contentOf("entry"))
+                    write(FilePosition.Start + 3.bytes, text("er"))
+                }.ok()
+            assertEquals("outer", rig.contentOf("entry"))
+            val names = ArrayList<String>()
+            rig.fs.listEach(rig.dir) { p, _ -> names += p.name }.ok()
+            assertEquals(listOf("entry"), names)
+        }
+
         runTest {
             val rig = rig()
             val big = "0123456789".repeat(20_000)

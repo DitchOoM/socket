@@ -254,9 +254,11 @@ suspend inline fun <R> FileSystem.append(
 /**
  * The one safe way to replace a file whole (a store's record, a cache entry): [block] writes a new file beside [path], and
  * only when it answers ok is that file made [durability] durable and renamed over [path], so a reader sees the old file or the
- * new one, never half of either. When [block] fails or throws, [path] is untouched and the new file is removed. One replace
- * of a path at a time: a second meets [FileFailure.AlreadyExists] on the new file's name. The rename itself is not durable yet when
- * this answers (a power loss may bring the old file back, whole): call [FileSystem.syncDirectory] on the parent for that.
+ * new one, never half of either. When [block] fails or throws, [path] is untouched and the new file is removed. Of several
+ * replaces of a path at once each writes a file of its own, and the last to finish stays. A process that dies in the middle leaves
+ * its new file (`<name>.replacing`, or `<name>.replacing-1` and so on when that name is taken). Nothing removes it, since it could be
+ * a running replace's: a program that knows it is the only one (it holds the [FileSystem.lock]) may. The rename itself is not durable
+ * yet when this answers (a power loss may bring the old file back, whole): call [FileSystem.syncDirectory] on the parent for that.
  */
 @ExperimentalIoApi
 suspend inline fun <R> FileSystem.replace(
@@ -265,13 +267,10 @@ suspend inline fun <R> FileSystem.replace(
     block: WriteScope.() -> Outcome<R>,
 ): Outcome<R> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
-    val parent = path.parent
-    val beside =
-        (if (parent == null) FilePath.of("${path.name}$REPLACING_SUFFIX") else parent.resolve("${path.name}$REPLACING_SUFFIX"))
-            .fold({ it }, { return Outcome.failed(it) })
-    val opened = openedWrite(beside, Create.New)
+    val opened = openedBeside(path)
     if (opened is Failure) return Outcome.failed(opened)
     val scope = opened as WriteScope
+    val beside = scope.path
     var moved = false
     try {
         val made = scope.block().fold({ it }, { return Outcome.failed(it) })
@@ -305,6 +304,20 @@ internal suspend fun FileSystem.openedWrite(
     path: FilePath,
     create: Create,
 ): Any = engine.openWrite(path, create).fold({ it }, { it })
+
+/** Makes a file beside [path] under the first name of a replace's that is free. */
+@PublishedApi
+internal suspend fun FileSystem.openedBeside(path: FilePath): Any {
+    val parent = path.parent
+    var taken = 0
+    while (true) {
+        val name = path.name + REPLACING_SUFFIX + if (taken == 0) "" else "-$taken"
+        val beside = (if (parent == null) FilePath.of(name) else parent.resolve(name)).fold({ it }, { return it })
+        val opened = openedWrite(beside, Create.New)
+        if (opened !is FileFailure.AlreadyExists) return opened
+        taken++
+    }
+}
 
 @PublishedApi
 internal suspend fun FileSystem.openedAppend(
