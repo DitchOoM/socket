@@ -1031,6 +1031,11 @@ jobs:
       - name: No package split across modules
         run: ./gradlew checkSplitPackages --no-scan
 
+      # The same rule on the built jars, plus what a JPMS consumer needs: every published jvm jar has a unique Automatic-Module-Name,
+      # no package is in two jars, and a multi-release tier adds no package of its own (scripts/JarModulesCheck.java).
+      - name: Every jar is a module-path citizen
+        run: ./gradlew checkJarModules --no-scan
+
       # Flight Recorder ring on every Gradle test worker of this job (JNI backend, JDK 25): dumped
       # only if a test fails or a worker hangs, uploaded only on failure. Traced lanes on Linux:
       # this one and every quiche-jvm leg (owner, alpha09: every JVM lane has a ring).

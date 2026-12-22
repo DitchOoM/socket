@@ -688,12 +688,31 @@ mavenPublishing {
 
 // ─── Automatic-Module-Name on every published module's jvm jar ─────────────────────────────────
 //
-// A consumer that puts these jars on the JPMS module path needs a stable module name per jar. Stamp
-// the jvm target jar — `jvmJar` for the multiplatform modules, `jar` for the pure-JVM ones — of every
-// module that publishes with `com.ditchoom.<project name, '-' -> '.'>`. The attribute is additive, so
-// the multi-release jars keep `Multi-Release: true` and anything else already on the manifest.
+// A consumer that puts these jars on the JPMS module path needs a stable module name per jar. The name is the module's ARTIFACT id
+// (not its Gradle project name: the host projects of the three natives modules are all called `linux-x64`, `macos-arm64` ... and
+// would otherwise share one name), `com.ditchoom.` + the artifact id with '-' as '.', except where the jar's packages say better:
+// a module name should be the root package of the jar, so `sans-io` is `com.ditchoom.sansio` and `http1` is `com.ditchoom.http.h1`.
+// The attribute is additive, so the multi-release jars keep `Multi-Release: true` and anything else already on the manifest.
+// `checkJarModules` (below) fails when a jar has no name, two jars share one, or a package is in two jars.
+val automaticModuleNameOverrides =
+    mapOf(
+        "sans-io" to "com.ditchoom.sansio",
+        "sans-io-call" to "com.ditchoom.sansio.call",
+        "sans-io-testkit" to "com.ditchoom.sansio.testkit",
+        "http-core" to "com.ditchoom.http",
+        "http" to "com.ditchoom.http.client",
+        "http1" to "com.ditchoom.http.h1",
+        "http2" to "com.ditchoom.http.h2",
+        "http3" to "com.ditchoom.http.h3",
+        "http1-testkit" to "com.ditchoom.http.h1.testkit",
+        "http2-testkit" to "com.ditchoom.http.h2.testkit",
+        "network-monitor" to "com.ditchoom.network",
+    )
 allprojects {
-    val automaticModuleName = "com.ditchoom." + name.replace("-", ".")
+    // A project with no gradle.properties of its own would read the root's artifactName, so it only counts where it is its own.
+    val ownsArtifact = this == rootProject || file("gradle.properties").exists()
+    val artifact = (if (ownsArtifact) findProperty("artifactName")?.toString() else null) ?: name
+    val automaticModuleName = automaticModuleNameOverrides[artifact] ?: ("com.ditchoom." + artifact.replace("-", "."))
     plugins.withId("maven-publish") {
         tasks.withType(Jar::class).configureEach {
             if (name != "jvmJar" && name != "jar") return@configureEach
@@ -3276,6 +3295,36 @@ gradle.projectsEvaluated {
                 if (jars.size > 1) logger.lifecycle("split: $pkg in ${jars.joinToString(", ")}")
             }
         }
+    }
+}
+
+// ─── checkJarModules ────────────────────────────────────────────────────────────────────────────
+//
+// What a JPMS consumer needs of the published jars, read from the jars themselves (the jvm jar of every module that publishes):
+// every jar names itself and no name is shared, no package is in two jars, a multi-release tier adds no package of its own.
+// `checkSplitPackages` reads the sources and runs in `check`; this reads what was built, so it sees what generated code and the
+// multi-release tiers add. The rules are scripts/JarModulesCheck.java (its self-test is .github/scripts/tests/jar-modules.test.sh).
+val checkJarModules =
+    tasks.register<Exec>("checkJarModules") {
+        group = "verification"
+        description = "Fails when a published jvm jar has no module name, shares one or a package, or a versioned tier adds a package"
+        outputs.upToDateWhen { false }
+        workingDir = layout.projectDirectory.asFile
+    }
+gradle.projectsEvaluated {
+    val jarTasks =
+        allprojects
+            .filter { it.plugins.hasPlugin("maven-publish") }
+            .mapNotNull { p -> (p.tasks.findByName("jvmJar") ?: p.tasks.findByName("jar")) as? Jar }
+    checkJarModules.configure {
+        dependsOn(jarTasks.map { "${it.project.path}:${it.name}" })
+        val jars =
+            jarTasks.map {
+                it.archiveFile
+                    .get()
+                    .asFile.path
+            }
+        commandLine(listOf("java", "scripts/JarModulesCheck.java") + jars)
     }
 }
 
