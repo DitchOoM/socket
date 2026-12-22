@@ -598,6 +598,7 @@ tcp/src/jvmTest/kotlin/com/ditchoom/tcp/ConnectTimeoutRealTests.kt|RT|2|real int
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/HappyEyeballsDualStackTests.kt|RT|10|real integration or CPU proof: real sockets / OS / foreign peer markers: 11
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/JvmTlsChainRejectionTests.kt|RT|2|real integration or CPU proof: real sockets / OS / foreign peer markers: 13
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/JvmTlsWriteTests.kt|RT|4|real integration or CPU proof: real sockets / OS / foreign peer markers: 5
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/KeptBodyWriteTests.kt|RT|1|real integration or CPU proof: a kept body is written to a real socket and read from its peer
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/PlainCloseKeepsOwedDataTests.kt|RT|1|real integration or CPU proof: real sockets / OS / foreign peer markers: 3
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/ReadVsCloseLincheckTest.kt|RT|1|burn-down: convert to virtual time, no real I/O marker; waits via runBlocking,sleep
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/TcpLoopCallbackAllocationTest.kt|RT|1|measurement: allocation or measurement gate: counts bytes or time on purpose
@@ -640,6 +641,7 @@ tcp/src/linuxMain/kotlin/com/ditchoom/tcp/SocketDescriptor.kt|Z:message-exceptio
 tcp/src/linuxMain/kotlin/com/ditchoom/tcp/SocketDescriptor.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/CloseDrainsOnTheRingTests.kt|RT|6|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/CloseLosesNothingTlsTests.kt|RT|3|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
+tcp/src/linuxTest/kotlin/com/ditchoom/tcp/CloseWriteAfterResetTests.kt|RT|1|real integration or CPU proof: a real Linux socket is reset by its peer; the kernel decides, not a clock we could inject
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/IoUringCancelTests.kt|RT|6|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/IoUringManagerTests.kt|RT|20|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/IoUringOpNeverNamesARecycledDescriptorTests.kt|RT|5|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
