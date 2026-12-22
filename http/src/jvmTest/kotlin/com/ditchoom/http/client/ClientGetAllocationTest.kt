@@ -6,6 +6,7 @@ import com.ditchoom.http.Url
 import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.h2.client.Http2Peer
 import com.ditchoom.io.readEach
+import com.ditchoom.sansio.testkit.Lending
 import com.ditchoom.sansio.testkit.MachineHarness
 import com.ditchoom.testshared.AllocationWindows
 import kotlinx.coroutines.runBlocking
@@ -72,6 +73,7 @@ class ClientGetAllocationTest {
         val response: ReadBuffer = "HTTP/1.1 200 OK\r\ncontent-type: text/plain\r\ncontent-length: 2\r\n\r\nhi".toReadBuffer()
         call.startCoroutine(completion)
         val link: MachineHarness = rig.link(ClientRig.PLAIN)
+        link.lending = Lending.Unchecked
         link.feed(response)
         val bytes =
             perCall(call) {
@@ -101,6 +103,7 @@ class ClientGetAllocationTest {
         val response: ReadBuffer = "HTTP/1.1 200 OK\r\ncontent-type: text/plain\r\ncontent-length: 2\r\n\r\nhi".toReadBuffer()
         call.startCoroutine(completion)
         val link: MachineHarness = rig.link(ClientRig.PLAIN)
+        link.lending = Lending.Unchecked
         link.feed(response)
         val bytes =
             perCall(call) {
@@ -120,6 +123,7 @@ class ClientGetAllocationTest {
         val response: ReadBuffer = "HTTP/1.1 200 OK\r\ncontent-type: text/plain\r\ncontent-length: 2\r\n\r\nhi".toReadBuffer()
         call.startCoroutine(completion)
         val link: MachineHarness = rig.link(ClientRig.PLAIN)
+        link.lending = Lending.Unchecked
         link.feed(response)
         val bytes =
             perCall(call) {
@@ -137,6 +141,7 @@ class ClientGetAllocationTest {
         val call: suspend () -> Any? = { http.get(url, Bodies.Discard) }
         call.startCoroutine(completion)
         val link = rig.link(ClientRig.A)
+        link.lending = Lending.Unchecked
         val peer = Http2Peer(link)
         peer.hello()
         // Every call is the next stream: each answer is built before the rounds are measured.

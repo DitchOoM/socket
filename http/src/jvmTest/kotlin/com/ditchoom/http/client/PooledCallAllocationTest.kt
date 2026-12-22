@@ -6,6 +6,7 @@ import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.http.Method
 import com.ditchoom.io.readEach
 import com.ditchoom.sansio.call.ReplaySafety
+import com.ditchoom.sansio.testkit.Lending
 import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
 import com.ditchoom.testshared.AllocationWindows
@@ -69,6 +70,7 @@ class PooledCallAllocationTest {
         }
         call.startCoroutine(completion)
         val link = net.open()
+        link.lending = Lending.Unchecked
         link.discardOutput()
 
         fun one() {
