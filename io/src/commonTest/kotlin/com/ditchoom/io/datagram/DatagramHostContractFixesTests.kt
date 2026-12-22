@@ -32,9 +32,18 @@ class DatagramHostContractFixesTests {
         var sent = 0
             private set
 
-        override fun onDatagram(from: PeerKey, on: PeerKey, payload: ReadBuffer, mark: Ecn, now: Nanos) = Unit
+        override fun onDatagram(
+            from: PeerKey,
+            on: PeerKey,
+            payload: ReadBuffer,
+            mark: Ecn,
+            now: Nanos,
+        ) = Unit
 
-        override fun onFlush(out: DatagramOutlet, now: Nanos): DatagramWake {
+        override fun onFlush(
+            out: DatagramOutlet,
+            now: Nanos,
+        ): DatagramWake {
             while (sent < total) {
                 val room = out.buffer(local)
                 if (room.remaining() == 0) break
@@ -49,11 +58,20 @@ class DatagramHostContractFixesTests {
     private class Counts : Recording() {
         var arrived = 0
 
-        override fun onDatagram(from: PeerKey, on: PeerKey, payload: ReadBuffer, mark: Ecn, now: Nanos) {
+        override fun onDatagram(
+            from: PeerKey,
+            on: PeerKey,
+            payload: ReadBuffer,
+            mark: Ecn,
+            now: Nanos,
+        ) {
             arrived++
         }
 
-        override fun onFlush(out: DatagramOutlet, now: Nanos): DatagramWake = DatagramWake.Idle
+        override fun onFlush(
+            out: DatagramOutlet,
+            now: Nanos,
+        ): DatagramWake = DatagramWake.Idle
     }
 
     /** A9: a machine that owes more than the outbox holds is flushed again as the sends make room, with no other wake. */
@@ -69,12 +87,23 @@ class DatagramHostContractFixesTests {
         assertEquals(200, counts.arrived + net.lostCount, "all that the receiver's ring could hold arrived, none was stuck in the sender")
     }
 
-    private class AsksOnUnroutableEnd(private val end: PeerKey) : Recording() {
+    private class AsksOnUnroutableEnd(
+        private val end: PeerKey,
+    ) : Recording() {
         var flushes = 0
 
-        override fun onDatagram(from: PeerKey, on: PeerKey, payload: ReadBuffer, mark: Ecn, now: Nanos) = Unit
+        override fun onDatagram(
+            from: PeerKey,
+            on: PeerKey,
+            payload: ReadBuffer,
+            mark: Ecn,
+            now: Nanos,
+        ) = Unit
 
-        override fun onFlush(out: DatagramOutlet, now: Nanos): DatagramWake {
+        override fun onFlush(
+            out: DatagramOutlet,
+            now: Nanos,
+        ): DatagramWake {
             flushes++
             out.buffer(end) // asks for room on an end no link carries, and writes nothing
             return DatagramWake.Idle
@@ -93,12 +122,24 @@ class DatagramHostContractFixesTests {
         assertEquals(0L, host.datagramsRefused + host.datagramsDropped, "no datagram was refused or dropped")
     }
 
-    private class SendsFromTo(private val from: PeerKey, private val to: PeerKey) : Recording() {
+    private class SendsFromTo(
+        private val from: PeerKey,
+        private val to: PeerKey,
+    ) : Recording() {
         private var done = false
 
-        override fun onDatagram(from: PeerKey, on: PeerKey, payload: ReadBuffer, mark: Ecn, now: Nanos) = Unit
+        override fun onDatagram(
+            from: PeerKey,
+            on: PeerKey,
+            payload: ReadBuffer,
+            mark: Ecn,
+            now: Nanos,
+        ) = Unit
 
-        override fun onFlush(out: DatagramOutlet, now: Nanos): DatagramWake {
+        override fun onFlush(
+            out: DatagramOutlet,
+            now: Nanos,
+        ): DatagramWake {
             if (!done) {
                 done = true
                 out.buffer(from).writeByte(1)

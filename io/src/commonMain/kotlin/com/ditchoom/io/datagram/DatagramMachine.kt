@@ -130,7 +130,6 @@ interface DatagramOutlet {
      * The route epoch of the link behind [from]: when it changes, what [maxPayload] learned starts again.
      */
     fun pathEpoch(from: PeerKey): PathEpoch
-
 }
 
 /** When a [DatagramMachine] wants its next call after a flush: only on news, or at a time. */

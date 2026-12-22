@@ -1483,7 +1483,6 @@ public final class com/ditchoom/io/datagram/DatagramOutbox : com/ditchoom/io/dat
 	public final fun outcome (I)Lcom/ditchoom/io/datagram/RecordOutcome;
 	public fun pathEpoch-vC77dDU (Lcom/ditchoom/io/datagram/PeerKey;)I
 	public fun put-R5K-oAQ (Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/datagram/Ecn;)I
-	public fun routeChanged (Lcom/ditchoom/io/datagram/PeerKey;)V
 	public fun segmentSize (I)I
 	public fun settle (ILcom/ditchoom/io/datagram/RecordOutcome;)V
 	public fun source (I)Lcom/ditchoom/io/datagram/PeerKey;
@@ -1499,7 +1498,6 @@ public abstract interface class com/ditchoom/io/datagram/DatagramOutlet {
 	public abstract fun pathEpoch-vC77dDU (Lcom/ditchoom/io/datagram/PeerKey;)I
 	public abstract fun put-R5K-oAQ (Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/datagram/Ecn;)I
 	public static synthetic fun put-R5K-oAQ$default (Lcom/ditchoom/io/datagram/DatagramOutlet;Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/datagram/Ecn;ILjava/lang/Object;)I
-	public abstract fun routeChanged (Lcom/ditchoom/io/datagram/PeerKey;)V
 }
 
 public final class com/ditchoom/io/datagram/DatagramOutlet$DefaultImpls {
@@ -2078,12 +2076,10 @@ public final class com/ditchoom/io/datagram/Membership$Removed : com/ditchoom/io
 
 public final class com/ditchoom/io/datagram/PathEpoch {
 	public static final field Companion Lcom/ditchoom/io/datagram/PathEpoch$Companion;
-	public static final fun advancedBy-f0oEAOY (II)I
 	public static final synthetic fun box-impl (I)Lcom/ditchoom/io/datagram/PathEpoch;
 	public fun equals (Ljava/lang/Object;)Z
 	public static fun equals-impl (ILjava/lang/Object;)Z
 	public static final fun equals-impl0 (II)Z
-	public static final fun getChanges-impl (I)I
 	public fun hashCode ()I
 	public static fun hashCode-impl (I)I
 	public static final fun next-kroWggw (I)I

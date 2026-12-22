@@ -410,7 +410,6 @@ abstract interface com.ditchoom.io.datagram/DatagramOutlet { // com.ditchoom.io.
     abstract fun maxPayload(com.ditchoom.io.datagram/PeerKey, com.ditchoom.io.datagram/PeerKey): com.ditchoom.io.datagram/PayloadLimit // com.ditchoom.io.datagram/DatagramOutlet.maxPayload|maxPayload(com.ditchoom.io.datagram.PeerKey;com.ditchoom.io.datagram.PeerKey){}[0]
     abstract fun pathEpoch(com.ditchoom.io.datagram/PeerKey): com.ditchoom.io.datagram/PathEpoch // com.ditchoom.io.datagram/DatagramOutlet.pathEpoch|pathEpoch(com.ditchoom.io.datagram.PeerKey){}[0]
     abstract fun put(com.ditchoom.io.datagram/PeerKey, com.ditchoom.io.datagram/PeerKey, com.ditchoom.buffer/ReadBuffer, com.ditchoom.io.datagram/Ecn = ...): com.ditchoom.sansio/Put // com.ditchoom.io.datagram/DatagramOutlet.put|put(com.ditchoom.io.datagram.PeerKey;com.ditchoom.io.datagram.PeerKey;com.ditchoom.buffer.ReadBuffer;com.ditchoom.io.datagram.Ecn){}[0]
-    abstract fun routeChanged(com.ditchoom.io.datagram/PeerKey) // com.ditchoom.io.datagram/DatagramOutlet.routeChanged|routeChanged(com.ditchoom.io.datagram.PeerKey){}[0]
 }
 
 abstract interface com.ditchoom.io.datagram/DatagramReceiver { // com.ditchoom.io.datagram/DatagramReceiver|null[0]
@@ -1911,7 +1910,6 @@ final class com.ditchoom.io.datagram/DatagramOutbox : com.ditchoom.io.datagram/D
     final fun outcome(kotlin/Int): com.ditchoom.io.datagram/RecordOutcome // com.ditchoom.io.datagram/DatagramOutbox.outcome|outcome(kotlin.Int){}[0]
     final fun pathEpoch(com.ditchoom.io.datagram/PeerKey): com.ditchoom.io.datagram/PathEpoch // com.ditchoom.io.datagram/DatagramOutbox.pathEpoch|pathEpoch(com.ditchoom.io.datagram.PeerKey){}[0]
     final fun put(com.ditchoom.io.datagram/PeerKey, com.ditchoom.io.datagram/PeerKey, com.ditchoom.buffer/ReadBuffer, com.ditchoom.io.datagram/Ecn): com.ditchoom.sansio/Put // com.ditchoom.io.datagram/DatagramOutbox.put|put(com.ditchoom.io.datagram.PeerKey;com.ditchoom.io.datagram.PeerKey;com.ditchoom.buffer.ReadBuffer;com.ditchoom.io.datagram.Ecn){}[0]
-    final fun routeChanged(com.ditchoom.io.datagram/PeerKey) // com.ditchoom.io.datagram/DatagramOutbox.routeChanged|routeChanged(com.ditchoom.io.datagram.PeerKey){}[0]
     final fun segmentSize(kotlin/Int): kotlin/Int // com.ditchoom.io.datagram/DatagramOutbox.segmentSize|segmentSize(kotlin.Int){}[0]
     final fun settle(kotlin/Int, com.ditchoom.io.datagram/RecordOutcome) // com.ditchoom.io.datagram/DatagramOutbox.settle|settle(kotlin.Int;com.ditchoom.io.datagram.RecordOutcome){}[0]
     final fun source(kotlin/Int): com.ditchoom.io.datagram/PeerKey // com.ditchoom.io.datagram/DatagramOutbox.source|source(kotlin.Int){}[0]
@@ -2604,10 +2602,6 @@ final value class com.ditchoom.io.datagram/LocalAddress { // com.ditchoom.io.dat
 }
 
 final value class com.ditchoom.io.datagram/PathEpoch { // com.ditchoom.io.datagram/PathEpoch|null[0]
-    final val changes // com.ditchoom.io.datagram/PathEpoch.changes|{}changes[0]
-        final fun <get-changes>(): kotlin/Int // com.ditchoom.io.datagram/PathEpoch.changes.<get-changes>|<get-changes>(){}[0]
-
-    final fun advancedBy(kotlin/UInt): com.ditchoom.io.datagram/PathEpoch // com.ditchoom.io.datagram/PathEpoch.advancedBy|advancedBy(kotlin.UInt){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.datagram/PathEpoch.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.io.datagram/PathEpoch.hashCode|hashCode(){}[0]
     final fun next(): com.ditchoom.io.datagram/PathEpoch // com.ditchoom.io.datagram/PathEpoch.next|next(){}[0]
