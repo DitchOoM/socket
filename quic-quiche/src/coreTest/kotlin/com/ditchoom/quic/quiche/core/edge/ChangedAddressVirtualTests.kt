@@ -2,15 +2,22 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.leakkit.leakedMemory
+import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.PathKey
+import com.ditchoom.quic.quiche.QuicheApi
+import com.ditchoom.quic.quiche.QuicheConn
+import com.ditchoom.quic.quiche.QuicheRecvInfo
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.quiche.replay.conditions.REPLAY_DEADLINE
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration
@@ -67,6 +74,27 @@ class ChangedAddressVirtualTests {
             assertTrue(got >= AT_REST, "echoes in 10 s on the last address: $got")
             assertIs<EdgeEnd.Open>(pair.client.connection.end())
         }
+
+    /** The client gives no spare id, so its second new address shares the first one's; then it retires that id. */
+    @Test
+    fun aClientThatRetiresAnIdTwoOfItsAddressesShareIsServedOn() {
+        val ids = ClientIds()
+        changedAddress(Client.Stays, options = STANDBY_OPTIONS.withActiveConnectionIdLimit(2), clientApi = ids::over) { pair, echoes ->
+            val real = pair.clientAddress()
+            val first = pair.falseAddress()
+            val second = real.copy(port = real.port + 7)
+            pair.unbound += listOf(real, first, second)
+            pair.natSees = { if (pair.receivedAtServer.none { it.address == first }) first else second }
+            pair.runUntil(5.seconds) { pair.receivedAtServer.last().address == second }
+            assertEquals(0, ids.issue(), "the client issues an id past its room")
+            pair.runFor(1.seconds)
+            pair.unbound -= second
+            pair.runFor(4.seconds)
+            val got = echoes.during(pair, 10.seconds)
+            assertTrue(got >= AT_REST, "echoes in 10 s: $got")
+            assertIs<EdgeEnd.Open>(pair.client.connection.end())
+        }
+    }
 }
 
 /** One stream that echoes a byte every [EVERY], each held until the last was answered. */
@@ -148,8 +176,9 @@ internal fun changedAddress(
     client: Client,
     server: ServerConn = ServerConn(),
     options: QuicOptions = STANDBY_OPTIONS,
+    clientApi: (QuicheApi) -> QuicheApi = { it },
     body: suspend CoroutineScope.(VirtualPair, HeldEchoes) -> Unit,
-) = VirtualPair.with(options, serverApi = { server.over(it) }) { pair ->
+) = VirtualPair.with(options, clientApi = clientApi, serverApi = { server.over(it) }) { pair ->
     val run = StandbyRun(pair, ScriptedStandby())
     when (client) {
         Client.OpensAnotherSocket -> run.start(this)
@@ -179,5 +208,52 @@ internal fun VirtualPair.assertNeverPastThreeTimes(address: PathKey) {
         total += hop.size
         val came = receivedAtServer.filter { it.address == address && it.at <= hop.at }.sumOf { it.size }
         assertTrue(total <= 3L * came, "sent $total bytes to an address $came bytes had come from, at ${hop.at}")
+    }
+}
+
+/** A client's connection, made to issue ids by hand: one past its room asks the server to retire the oldest (Retire Prior To). */
+private class ClientIds {
+    private var issuing: () -> Int = { error("the client has no connection yet") }
+    private var made = 0
+
+    fun over(inner: QuicheApi): QuicheApi =
+        object : QuicheApi by inner {
+            override fun connRecv(
+                conn: QuicheConn,
+                buf: Long,
+                bufLen: Int,
+                info: QuicheRecvInfo,
+            ): Int {
+                issuing = { issue(inner, conn) }
+                return inner.connRecv(conn, buf, bufLen, info)
+            }
+        }
+
+    fun issue(): Int = issuing()
+
+    private fun issue(
+        api: QuicheApi,
+        conn: QuicheConn,
+    ): Int {
+        val memory = leakedMemory().allocate((QUIC_ISSUED_CONN_ID_LEN + TOKEN + SEQ).bytes)
+        made++
+        repeat(QUIC_ISSUED_CONN_ID_LEN + TOKEN + SEQ) { memory.writeByte((made * 31 + it).toByte()) }
+        val at = memory.nativeMemoryAccess!!.nativeAddress.toLong()
+        val rc =
+            api.connNewScid(
+                conn,
+                at,
+                QUIC_ISSUED_CONN_ID_LEN,
+                at + QUIC_ISSUED_CONN_ID_LEN,
+                true,
+                at + QUIC_ISSUED_CONN_ID_LEN + TOKEN,
+            )
+        memory.freeNativeMemory()
+        return rc
+    }
+
+    private companion object {
+        const val TOKEN = 16
+        const val SEQ = 8
     }
 }

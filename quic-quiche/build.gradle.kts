@@ -5381,8 +5381,17 @@ fun patchQuichePathChoice(sourceDir: File) {
         """
         |    // $marker: a path that shared its destination id with another
         |    // (on_peer_migrated without a spare one) lets it go once the id is
-        |    // retired; the active path takes a spare one in its place.
+        |    // retired; the active path takes a spare one in its place. Without one it
+        |    // shares another path's again, as on_peer_migrated lets it: RFC 9000
+        |    // section 9.5 asks for one id for each address, which links nothing here
+        |    // that the peer's lack of a spare had not linked before. It keeps the
+        |    // shared one until that is retired in turn.
         |    fn socket_drop_retired_dcids(&mut self) -> Result<()> {
+        |        let shared = self
+        |            .paths
+        |            .iter()
+        |            .filter_map(|(_, p)| p.active_dcid_seq)
+        |            .find(|seq| self.ids.get_dcid(*seq).is_ok());
         |        for (pid, p) in self.paths.iter_mut() {
         |            let Some(seq) = p.active_dcid_seq else {
         |                continue;
@@ -5390,12 +5399,13 @@ fun patchQuichePathChoice(sourceDir: File) {
         |            if self.ids.get_dcid(seq).is_ok() {
         |                continue;
         |            }
-        |            p.active_dcid_seq = if p.socket_designated_active() {
-        |                self.ids.lowest_available_dcid_seq()
-        |            } else {
-        |                None
-        |            };
-        |            if let Some(spare) = p.active_dcid_seq {
+        |            if !p.socket_designated_active() {
+        |                p.active_dcid_seq = None;
+        |                continue;
+        |            }
+        |            let spare = self.ids.lowest_available_dcid_seq();
+        |            p.active_dcid_seq = spare.or(shared);
+        |            if let Some(spare) = spare {
         |                self.ids.link_dcid_to_path_id(spare, pid)?;
         |            }
         |        }
