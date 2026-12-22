@@ -76,7 +76,7 @@ class Http2TunnelTest {
         helloAtOnce: Boolean = true,
     ): Rig {
         val net = VirtualTransport(VirtualClock(), LinkInfo.ByteStream, HOLD_BOUND, BufferFactory.managed())
-        val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
+        val owner = ownerOnTheTest()
         val connecting = async { owner.connectHttp2(net, example, options.withDispatcher(Dispatchers.Unconfined)) }
         runCurrent()
         val link: MachineHarness = net.open()
