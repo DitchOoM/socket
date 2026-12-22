@@ -15,9 +15,11 @@ import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.Trailers
 import com.ditchoom.http.UrlParse
 import com.ditchoom.http.api.HttpResult
+import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.ReceiveStream
+import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.pipe.PieceInbox
 import com.ditchoom.outcome.End
 import com.ditchoom.sansio.Clock
@@ -31,6 +33,7 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.suspendCancellableCoroutine
 
 /**
  * The HTTP client: one for every origin and every version, made with [httpClient] and owned by the [ConnectionScope] that made it.
@@ -146,72 +149,120 @@ internal sealed interface Writing {
     }
 }
 
-/** What opening a call to be read by a block came to: a 2xx to read, or the call's result. */
+/** What opening a call to be read by a block came to: a 2xx to read ([LentResponse]), or the call's result. */
 @PublishedApi
 internal sealed interface OpenedCall {
     class Over(
         val result: HttpResult<Nothing>,
     ) : OpenedCall
-
-    class Reading(
-        val response: LentResponse,
-    ) : OpenedCall
 }
 
-/** The 2xx of a call as its block reads it, and what has to be given back after. */
+/** Whether the block looked at the head: the [LentHead] made for it when it did. */
+internal sealed interface Shown {
+    object NotYet : Shown
+}
+
+/**
+ * The 2xx of a call as its block reads it, its content too. It says which call of [exchange] it is, and nothing more: what a block kept of
+ * it is refused once the exchange has another.
+ */
 @PublishedApi
 internal class LentResponse(
     private val exchange: Exchange,
-    private val content: LentContent,
-    private val writing: Writing,
-    private val tracking: CallProgress,
-) : HttpResponse {
-    private val lent = exchange.lentHead()
+    private val number: Int,
+) : OpenedCall,
+    HttpResponse,
+    ReceiveStream {
+    private var shown: Shown = Shown.NotYet
+    private var block: Block = Block.Runs
+    private var writing: Writing = Writing.Not
 
-    override val head: ReceivedHead get() = lent
-    override val body: ReceiveStream get() = content
-    override val chain: RedirectChain get() = exchange.chain()
-    override val download: TransferProgress get() = tracking.download
+    private sealed interface Block {
+        object Runs : Block
 
-    override fun trailers(): Trailers = content.trailers()
+        object Returned : Block
+    }
 
-    /** The block returned [value]: the call's success, unless a read of its content saw it cut. */
-    suspend fun <T> finished(value: T): HttpResult<T> {
-        val seen = content.seen
+    /** The block returned its value. A field here, not a local where the block is inlined: that would be an object of its own. */
+    fun ran() {
+        block = Block.Returned
+    }
+
+    fun hasRun(): Boolean = block === Block.Returned
+
+    private fun lending(): Exchange {
+        exchange.ensureLends(number)
+        return exchange
+    }
+
+    override val head: ReceivedHead
+        get() {
+            val now = shown
+            if (now is LentHead) return now
+            return lending().lentHead().also { shown = it }
+        }
+    override val body: ReceiveStream get() = this
+    override val chain: RedirectChain get() = lending().chain()
+    override val download: TransferProgress get() = lending().download()
+
+    override fun trailers(): Trailers = lending().content.trailers()
+
+    override val readPolicy: Deadline get() = Deadline.UntilClosed
+    override val scopedReads: ScopedReads get() = lending().content.scopedReads
+
+    /** The block returned [value]: the call's success, unless a read of its content saw it cut. The call is given back; [finishWriting] follows. */
+    fun <T> finished(value: T): HttpResult<T> {
+        val seen = exchange.content.seen
+        writing = exchange.writing
         val result =
             if (seen is PieceInbox.Peer.Over &&
                 seen.end != End.PeerFinished
             ) {
                 exchange.incomplete()
             } else {
-                HttpResult.Success(value, lent.status)
+                HttpResult.Success(value, exchange.lentStatus)
             }
-        exchange.lentOver(content)
-        writing.end()
+        exchange.lentOver()
         return result
     }
 
-    /** The block threw, was cancelled, or returned from the function around the call. */
-    suspend fun left() {
-        exchange.lentOver(content)
-        writing.end()
+    /** The block threw, was cancelled, or returned from the function around the call. As [finished]. */
+    fun left() {
+        writing = exchange.writing
+        exchange.lentOver()
     }
+
+    /** Whether something writes the request's content beside the call: its own suspension, which most calls never need. */
+    fun hasWriter(): Boolean = writing !== Writing.Not
+
+    /** The writer is gone when this returns, and what it threw is thrown here. */
+    suspend fun finishWriting() = writing.end()
+}
+
+/** The response of a call was used after the block it was lent to: keep what you need of it inside the block (`head.toHead`, `copy`, `retain`). */
+@ExperimentalHttpApi
+public class ResponseAfterBlock internal constructor() : IllegalStateException() {
+    override fun toString(): String = "ResponseAfterBlock"
 }
 
 @PublishedApi
 internal suspend inline fun <T> OpenedCall.reading(read: HttpResponse.() -> T): HttpResult<T> =
     when (this) {
         is OpenedCall.Over -> result
-        is OpenedCall.Reading -> {
+        is LentResponse -> {
             // A `return` in the block leaves the function around the call and skips everything but this finally.
-            var ran = false
             val value =
                 try {
-                    response.read().also { ran = true }
+                    read(this).also { ran() }
                 } finally {
-                    if (!ran) response.left()
+                    if (!hasRun()) {
+                        left()
+                        if (hasWriter()) finishWriting()
+                    }
                 }
-            response.finished(value)
+            val result = finished(value)
+            if (hasWriter()) finishWriting()
+            result
         }
     }
 
@@ -243,7 +294,7 @@ private suspend fun Caller.filled(
             Writing.Not
         }
         is HttpContent.Streamed -> {
-            val flow = Outflow(core.buffers, core.dials.clock, track, content.total)
+            val flow = Outflow(core.pipes.factory, core.dials.clock, track, content.total)
             exchange.streams(flow, content.contentType)
             Writing.By(Writer(flow, currentCoroutineContext(), content.write))
         }
@@ -285,11 +336,21 @@ internal suspend fun Caller.open(
     asked: Asked,
     track: CallTracking,
 ): OpenedCall {
-    // The response says how far it is, so the call counts even when nobody is told.
-    val tracking = track.counted()
+    // A content that is written says how far it is ([RequestBody.upload]), so its call counts even when nobody is told.
+    val tracking = if (asked.content is HttpContent.Streamed) track.counted() else track.follow()
     val exchange = exchangeOf(method, to, target, asked, tracking)
-    val writing = filled(exchange, asked.content, tracking)
-    return exchange.opened(writing)
+    // The common call sends nothing: no frame for it.
+    val writing = if (asked.content === HttpContent.None) Writing.Not else filled(exchange, asked.content, tracking)
+    try {
+        if (exchange.startLent()) suspendCancellableCoroutine { exchange.submit(it) }
+        if (!exchange.settleLent(currentCoroutineContext())) exchange.finishLent()
+    } catch (e: Throwable) {
+        writing.end()
+        throw e
+    }
+    val opened = exchange.lentOrOver(writing)
+    if (opened is OpenedCall.Over) writing.end()
+    return opened
 }
 
 @PublishedApi

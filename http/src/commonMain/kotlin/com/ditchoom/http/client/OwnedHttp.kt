@@ -108,6 +108,7 @@ internal class OwnedHttp(
         core.scope.cancel()
         core.evidence.close()
         core.exchanges.release()
+        core.pipes.ended()
         if (owing.requests.isEmpty()) return OwnedEnd.Clean
         return OwnedEnd.of(HttpUnfinished(at, why(owing), owing.requests))
     }

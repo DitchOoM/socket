@@ -10,6 +10,7 @@ import com.ditchoom.http.FieldNames
 import com.ditchoom.http.LengthMismatch
 import com.ditchoom.http.Method
 import com.ditchoom.http.NotFollowed
+import com.ditchoom.http.ReceivedHead
 import com.ditchoom.http.RedirectChain
 import com.ditchoom.http.Trailers
 import com.ditchoom.http.UrlProblem
@@ -531,6 +532,35 @@ class HttpClientCallTest {
             runCurrent()
             assertEquals(0, rig.net(A).link.keptOutstanding, "the piece each was in, and the one behind it")
             assertFalse(rig.net(A).link.isEnded)
+            rig.cut()
+        }
+
+    @Test
+    fun aResponseKeptPastItsBlockNeverShowsTheNextCalls() =
+        runTest {
+            val rig = ClientRig()
+            val kept = ArrayList<HttpResponse>()
+            val heads = ArrayList<ReceivedHead>()
+            for (call in 1..2) {
+                val one =
+                    async {
+                        rig.http.get(plain) {
+                            kept.add(this)
+                            heads.add(head)
+                            if (call == 1) assertEquals("1", head.fields.valueText(1))
+                            body.readEach { skip() }
+                        }
+                    }
+                runCurrent()
+                val link = if (call == 1) rig.link(PLAIN) else rig.net(PLAIN).link
+                link.feed("HTTP/1.1 200 OK\r\ncontent-length: 2\r\nx-call: $call\r\n\r\nok")
+                runCurrent()
+                one.await().success()
+            }
+            assertEquals("1", heads[0].fields.valueText(1), "a head that was looked at in its block is a copy")
+            assertFailsWith<ResponseAfterBlock> { kept[0].chain }.let { }
+            assertFailsWith<ResponseAfterBlock> { kept[0].download }.let { }
+            assertFailsWith<ResponseAfterBlock> { kept[0].body.read { readByte() } }.let { }
             rig.cut()
         }
 

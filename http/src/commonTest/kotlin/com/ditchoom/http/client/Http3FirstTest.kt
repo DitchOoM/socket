@@ -10,6 +10,7 @@ import com.ditchoom.http.ClientConnection
 import com.ditchoom.http.ClientConnector
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.HttpWatch
+import com.ditchoom.http.NeitherConnected
 import com.ditchoom.http.Origin
 import com.ditchoom.http.Scheme
 import com.ditchoom.http.Versions
@@ -317,7 +318,9 @@ class Http3FirstTest {
             runCurrent()
             r.quic.fails(NoAnswer)
             runCurrent()
-            assertEquals(TcpRefused, assertIs<HttpResult.NotSent>(lost.await()).why)
+            val neither = assertIs<NeitherConnected>(assertIs<HttpResult.NotSent>(lost.await()).why)
+            assertEquals(NoAnswer, neither.http3)
+            assertEquals(TcpRefused, neither.tcp)
             r.rig.cut()
         }
 

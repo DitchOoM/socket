@@ -12,13 +12,8 @@ sealed interface Taking {
         override fun toString() = "streamed on the caller"
     }
 
-    /** Piece by piece, on the connection's thread. */
-    object OnLane : Taking {
-        override fun toString() = "streamed on the connection thread"
-    }
-
     companion object {
-        val all: List<Taking> get() = listOf(Whole, OnCaller, OnLane)
+        val all: List<Taking> get() = listOf(Whole, OnCaller)
     }
 }
 
