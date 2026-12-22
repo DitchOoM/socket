@@ -7,7 +7,9 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.io.testkit.isPeerFinished
 import com.ditchoom.quic.QuicError
+import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.OwnedHalfCloseable
+import com.ditchoom.quic.quiche.core.demux.ECHO_OP_BOUND
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.ready.NetStack
 import com.ditchoom.quic.quiche.core.testing.PerfGates
@@ -35,6 +37,7 @@ import kotlin.coroutines.startCoroutine
 import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.test.fail
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -198,8 +201,12 @@ class CoreQuicAllocationTests {
     }
 
     /** An echo server that finishes its side of a stream once the client finishes its own, so streams are released. */
-    internal suspend fun withClosingEchoServer(body: suspend CoroutineScope.(port: Int) -> Unit) {
-        withCoreEchoServer { server -> body(server.port) }
+    internal suspend fun withClosingEchoServer(
+        options: QuicOptions = coreTestOptions,
+        opBound: Duration = ECHO_OP_BOUND,
+        body: suspend CoroutineScope.(port: Int) -> Unit,
+    ) {
+        withCoreEchoServer(options = options, opBound = opBound) { server -> body(server.port) }
     }
 
     private class Report(

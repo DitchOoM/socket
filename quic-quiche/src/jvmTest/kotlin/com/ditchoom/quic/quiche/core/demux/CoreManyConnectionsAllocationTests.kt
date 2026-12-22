@@ -5,13 +5,14 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.testkit.bufferOrNull
-import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.core.edge.LOOP_THREAD
+import com.ditchoom.quic.quiche.core.edge.UNHURRIED
 import com.ditchoom.quic.quiche.core.edge.connectCore
 import com.ditchoom.quic.quiche.core.edge.coreTestOptions
 import com.ditchoom.quic.quiche.core.edge.openStream
+import com.ditchoom.quic.quiche.core.edge.unhurried
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.HandClock
 import com.ditchoom.quic.quiche.core.testing.allocationSamples
@@ -29,8 +30,6 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.test.fail
-import kotlin.time.Duration.Companion.minutes
-import kotlin.time.Duration.Companion.seconds
 
 /**
  * What the loops allocate per 64-byte echo when [CONNECTIONS] client connections echo at once against a core server in
@@ -58,7 +57,7 @@ class CoreManyConnectionsAllocationTests {
     fun echoesOnManyConnectionsAllocateLittleOnTheLoops() =
         recordedBlocking {
             withDescriptorsAbove127 {
-                withCoreEchoServer(factory = BufferPool.io) { server ->
+                withCoreEchoServer(factory = BufferPool.io, options = coreTestOptions.unhurried(), opBound = UNHURRIED) { server ->
                     // Started before the first connect, so the recorder's one-time start-up (class initialisation, its repository), which
                     // takes seconds on a busy machine, never falls between the warm-up and the measured echoes, where every connection
                     // sits idle against its 10 s idle timeout. The samples counted are the ones taken after the warm-up.
@@ -66,12 +65,20 @@ class CoreManyConnectionsAllocationTests {
                     recording.enable("jdk.ObjectAllocationSample").with("throttle", "1000000/s").withStackTrace()
                     recording.start()
                     // The early clients sit idle while the later ones set up their sockets, which takes as long as the machine takes
-                    // (10.8 ms a socket on a WSL2 host): neither the idle timeout nor the connect deadline counts it.
+                    // (10.8 ms a socket on a WSL2 host): neither the idle timeout, which both ends must allow, nor the connect deadline
+                    // counts it.
                     val still = HandClock().clocks()
-                    val patient = coreTestOptions.withIdleTimeout((IdleTimeout.After.of(SETUP_IDLE) as IdleTimeout.After.Made.Ok).timeout)
+                    val patient = coreTestOptions.unhurried()
                     val clients =
                         List(CONNECTIONS) {
-                            connectCore(server.port, loops = loops, factory = BufferPool.io, options = patient, clocks = still)
+                            connectCore(
+                                server.port,
+                                loops = loops,
+                                factory = BufferPool.io,
+                                options = patient,
+                                timeout = UNHURRIED,
+                                clocks = still,
+                            )
                         }
                     val streams = clients.map { it.connection.openStream() }
                     val payloads = List(CONNECTIONS) { payload() }
@@ -149,10 +156,10 @@ class CoreManyConnectionsAllocationTests {
         payload: PlatformBuffer,
     ) {
         payload.position(0)
-        stream.writeAvailable(payload, 10.seconds)
+        stream.writeAvailable(payload, UNHURRIED)
         var received = 0
         while (received < payload.limit()) {
-            val result = stream.read(10.seconds)
+            val result = stream.read(UNHURRIED)
             val resultBytes = result.bufferOrNull() ?: fail("the echo ended early: $result")
             received += resultBytes.remaining()
             resultBytes.freeIfNeeded()
@@ -161,7 +168,6 @@ class CoreManyConnectionsAllocationTests {
 
     private companion object {
         const val CONNECTIONS = 64
-        val SETUP_IDLE = 10.minutes
         const val PAYLOAD = 64
         const val WARM_UP = 500
         const val MEASURED = 1_000

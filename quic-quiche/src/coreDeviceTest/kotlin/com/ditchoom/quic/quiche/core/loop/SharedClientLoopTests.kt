@@ -13,6 +13,7 @@ import com.ditchoom.io.loop.LoopPort
 import com.ditchoom.io.writeFully
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicError
+import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.ScopedReadResult
 import com.ditchoom.quic.quiche.core.conn.ArmedDeadline
@@ -32,10 +33,12 @@ import com.ditchoom.quic.quiche.core.edge.EdgeEnd
 import com.ditchoom.quic.quiche.core.edge.FlightDump
 import com.ditchoom.quic.quiche.core.edge.InsideAnswer
 import com.ditchoom.quic.quiche.core.edge.ReceivedBytes
+import com.ditchoom.quic.quiche.core.edge.UNHURRIED
 import com.ditchoom.quic.quiche.core.edge.coreConnect
 import com.ditchoom.quic.quiche.core.edge.coreTestOptions
 import com.ditchoom.quic.quiche.core.edge.echoOver
 import com.ditchoom.quic.quiche.core.edge.openStream
+import com.ditchoom.quic.quiche.core.edge.unhurried
 import com.ditchoom.quic.quiche.core.edge.withEchoServer
 import com.ditchoom.quic.quiche.core.life.CloseChoice
 import com.ditchoom.quic.quiche.core.life.ConnEnd
@@ -74,6 +77,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicIntegerArray
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicLongArray
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.random.Random
@@ -84,6 +88,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /** Client connections that share loop threads: placement, byte-exact echoes, and the failure tiers on one loop. */
@@ -93,11 +98,14 @@ class SharedClientLoopTests {
     fun sixtyFourConnectionsOnTwoLoopsEachEchoAThousandTimesByteExact() =
         recordedBlocking(ResumeTrailEvents(TRAIL_EVENTS)) {
             skipOnMissingNativeLib(SharedClientLoopTests::class) {
-                withCoreEchoServer { server ->
+                withCoreEchoServer(options = coreTestOptions.unhurried(), opBound = UNHURRIED) { server ->
                     val port = server.port
                     val loops = LoopSet(2, stack = testNetStack, placing = LoopPlacing.Spread)
                     try {
-                        val clients = withContext(Dispatchers.IO) { List(CONNECTIONS) { connect(port, loops) } }
+                        val clients =
+                            withContext(
+                                Dispatchers.IO,
+                            ) { List(CONNECTIONS) { connect(port, loops, coreTestOptions.unhurried(), UNHURRIED) } }
                         val perLoop = clients.groupingBy { it.loop.name }.eachCount()
                         assertEquals(2, perLoop.size, "the connections spread over both loops: $perLoop")
                         assertTrue(perLoop.values.all { it == CONNECTIONS / 2 }, "an even spread: $perLoop")
@@ -128,9 +136,8 @@ class SharedClientLoopTests {
                                     var ticks = 0L
                                     while (true) {
                                         delay(1.seconds)
-                                        // One connection silent while the others advance: named now, before its idle
-                                        // timeout ends it and takes with it where its echo stood.
-                                        when (val silent = marks.silent(SILENT_NANOS, ECHOES, echoed)) {
+                                        // One connection silent while the others advance: named while where its echo stands is still there.
+                                        when (val silent = marks.silent(SILENT_ECHOES, ECHOES, echoed)) {
                                             is Silence.None -> Unit
                                             is Silence.Of -> {
                                                 val index = silent.index
@@ -578,6 +585,8 @@ class SharedClientLoopTests {
     private suspend fun connect(
         port: Int,
         loops: LoopSet,
+        options: QuicOptions = coreTestOptions,
+        within: Duration = 20.seconds,
         wrapIo: (DatagramBatchIo) -> DatagramBatchIo = { it },
     ): CoreClient =
         coreConnect(
@@ -585,12 +594,12 @@ class SharedClientLoopTests {
             host = "127.0.0.1",
             port = port,
             identity = Host("localhost"),
-            options = coreTestOptions,
+            options = options,
             factory = BufferFactory.Default,
             api = loadQuicheApi(),
-            deadline = ConnectDeadline.after(20.seconds),
-            readPolicy = Deadline.Within(20.seconds),
-            writePolicy = Deadline.Within(20.seconds),
+            deadline = ConnectDeadline.after(within),
+            readPolicy = Deadline.Within(within),
+            writePolicy = Deadline.Within(within),
             wrapIo = wrapIo,
             loops = loops,
             flight = FlightSize(CLIENT_RING, ops = TEST_OPS),
@@ -645,8 +654,7 @@ class SharedClientLoopTests {
 
         /**
          * The resume trail of this body: on an API 29 emulator its coroutines resumed and suspended 461,689 times in
-         * 98.9 s, 4,700 a second, so the default 4096 held under a second; this holds 14 s, more than the 5 s a silent
-         * connection takes to be named.
+         * 98.9 s, 4,700 a second, so the default 4096 held under a second; this holds 14 s.
          */
         const val TRAIL_EVENTS = 65_536
         const val STALL_WINDOW_SECONDS = 20L
@@ -660,8 +668,8 @@ class SharedClientLoopTests {
          */
         val ECHO_DISPATCHER = Dispatchers.IO.limitedParallelism(maxOf(2, Runtime.getRuntime().availableProcessors()), "echoes")
 
-        /** Half the connections' 10 s idle timeout: a connection silent this long is named while it is still open. */
-        const val SILENT_NANOS = 5_000_000_000L
+        /** A connection that completed no echo while the others together completed this many, 250 each, is silent: counted, not timed. */
+        const val SILENT_ECHOES = 250 * (CONNECTIONS - 1)
         val NOT_PLANTED = IllegalStateException()
     }
 
@@ -723,18 +731,24 @@ private class EchoMarks(
     private val readerStarted = AtomicLongArray(connections)
     private val readReturned = AtomicLongArray(connections)
 
-    fun advanced(index: Int) = advanced.set(index, System.nanoTime())
+    /** Echoes completed by all connections, and how many there were when each last completed one. */
+    private val total = AtomicLong(0L)
+    private val totalAtLast = AtomicLongArray(connections)
 
-    /** The first connection not done that has not advanced for [bound] nanos while another advanced since. */
+    fun advanced(index: Int) {
+        advanced.set(index, System.nanoTime())
+        totalAtLast.set(index, total.incrementAndGet())
+    }
+
+    /** The first connection not done that completed no echo while the others together completed more than [bound]. */
     fun silent(
-        bound: Long,
+        bound: Int,
         echoes: Int,
         echoed: AtomicIntegerArray,
     ): Silence {
-        val now = System.nanoTime()
-        val newest = (0 until echoed.length()).maxOf { advanced.get(it) }
+        val done = total.get()
         for (i in 0 until echoed.length()) {
-            if (echoed.get(i) < echoes && now - advanced.get(i) > bound && newest - advanced.get(i) > bound) return Silence.Of(i)
+            if (echoed.get(i) < echoes && done - totalAtLast.get(i) > bound) return Silence.Of(i)
         }
         return Silence.None
     }
@@ -751,7 +765,7 @@ private class EchoMarks(
                 async(CoroutineName("reader-$index")) {
                     readerStarted.set(index, System.nanoTime())
                     while (received.size < payload.size) {
-                        val read = stream.read(10.seconds) { received.add(it) }
+                        val read = stream.read(UNHURRIED) { received.add(it) }
                         readReturned.set(index, System.nanoTime())
                         if (read !is ScopedReadResult.Data<*>) break
                     }
@@ -763,7 +777,7 @@ private class EchoMarks(
                     resetForRead()
                 }
             try {
-                stream.writeFully(out, 10.seconds)
+                stream.writeFully(out, UNHURRIED)
             } finally {
                 out.freeNativeMemory()
             }

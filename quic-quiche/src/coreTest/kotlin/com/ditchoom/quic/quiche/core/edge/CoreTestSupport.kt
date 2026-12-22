@@ -62,6 +62,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
 
 /** The idle timeout of [coreTestOptions]. */
@@ -73,6 +74,18 @@ internal val coreTestOptions =
         .withApplicationProtocols(listOf(ApplicationProtocol("test")))
         .withPeerVerification(PeerVerification.Skipped)
         .withIdleTimeout((IdleTimeout.After.of(CORE_TEST_IDLE) as IdleTimeout.After.Made.Ok).timeout)
+
+/**
+ * The bound of a wait that is no part of what a test asserts: past what any host needs, so none is judged by its speed, and still a bound,
+ * so the code under test arms what it arms in production. A run that hangs is the build's to end, with its stacks.
+ */
+internal val UNHURRIED = 1.hours
+
+/**
+ * These options for a test whose connections may sit idle for as long as the host takes over its work. A connection's idle timeout is the
+ * smaller of its two ends' (RFC 9000 section 10.1): give it to the server and to the client.
+ */
+internal fun QuicOptions.unhurried(): QuicOptions = withIdleTimeout((IdleTimeout.After.of(UNHURRIED) as IdleTimeout.After.Made.Ok).timeout)
 
 /** [coreTestOptions] for a client whose server opens streams to it: a client refuses them by default. */
 internal val acceptingClientOptions = coreTestOptions.withIncomingStreams(IncomingStreams.Accept())

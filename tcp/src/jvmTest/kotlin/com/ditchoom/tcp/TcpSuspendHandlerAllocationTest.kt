@@ -16,6 +16,7 @@ import com.ditchoom.testshared.AllocationWindows
 import kotlinx.coroutines.yield
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.test.Test
+import kotlin.time.Duration
 
 /**
  * What a suspend frame handler costs the connection's thread per echo: the bytes the loop's thread
@@ -149,7 +150,8 @@ class TcpSuspendHandlerAllocationTest {
         shape: String,
         expected: Long?,
         install: (Wire, LoopThread) -> TcpReceiving,
-    ) = runTestNoTimeSkipping {
+        // No time limit: what is asserted is bytes, and 5 windows of 2,000 echoes after 20,000 take a loaded host as long as they take.
+    ) = runTestNoTimeSkipping(timeout = Duration.INFINITE) {
         val wire = Wire(leakedConfig())
         wire.open()
         try {

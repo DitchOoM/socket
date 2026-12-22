@@ -1,6 +1,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
+import com.ditchoom.quic.quiche.core.demux.ECHO_OP_BOUND
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
@@ -10,6 +12,7 @@ import com.ditchoom.quic.quiche.core.udp.SendBatchResult
 import kotlinx.coroutines.CoroutineScope
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.time.Duration
 
 /** Counts, per thread name, the sends and receives a loop's socket saw. */
 internal class RecordingIo(
@@ -36,11 +39,15 @@ internal class RecordingIo(
 
 /** Echoes every stream the core server accepts, for the length of [body], which gets the server's port. */
 internal suspend fun withEchoServer(
+    options: QuicOptions = coreTestOptions,
+    opBound: Duration = ECHO_OP_BOUND,
     unsolicited: suspend CoreConnection.() -> Unit = {},
     onAccepted: (CoreConnection) -> Unit = {},
     body: suspend CoroutineScope.(port: Int) -> Unit,
 ) {
-    withCoreEchoServer(unsolicited = unsolicited, onAccepted = onAccepted) { server -> body(server.port) }
+    withCoreEchoServer(options = options, opBound = opBound, unsolicited = unsolicited, onAccepted = onAccepted) { server ->
+        body(server.port)
+    }
 }
 
 /**

@@ -126,7 +126,7 @@ internal suspend fun echoStream(
 }
 
 /** How long an echo server's read or write waits by default. */
-private val ECHO_OP_BOUND: Duration = 10.seconds
+internal val ECHO_OP_BOUND: Duration = 10.seconds
 
 /**
  * Runs [onStream] on every stream of every connection [server] accepts until the server stops or the caller cancels.

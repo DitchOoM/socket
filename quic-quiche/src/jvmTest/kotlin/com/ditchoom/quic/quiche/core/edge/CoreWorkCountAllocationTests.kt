@@ -49,7 +49,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import java.util.concurrent.CompletableFuture
-import java.util.concurrent.TimeUnit
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.startCoroutine
 import kotlin.test.Test
@@ -58,7 +57,6 @@ import kotlin.test.fail
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.microseconds
 import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.seconds
 
 /**
  * The work the core client does per operation on its hot paths, counted exactly where it crosses one of the core's own
@@ -124,7 +122,7 @@ class CoreWorkCountAllocationTests {
         recordedBlocking {
             withDescriptorsAbove127 {
                 skipOnMissingNativeLib(CoreWorkCountAllocationTests::class) {
-                    val on = coreTestOptions.withDatagrams(DatagramSupport.Enabled())
+                    val on = OPTIONS.withDatagrams(DatagramSupport.Enabled())
                     withCoreServer(options = on, onConnection = { echoDatagrams(it.datagramChannel()) }) { server ->
                         val held = HeldTime(loadQuicheApi())
                         withCountedClient(server.port, on, SendRule.ByLoop, ClientTime.Held(held)) { client, _ ->
@@ -167,7 +165,7 @@ class CoreWorkCountAllocationTests {
         recordedBlocking {
             withDescriptorsAbove127 {
                 skipOnMissingNativeLib(CoreWorkCountAllocationTests::class) {
-                    val on = coreTestOptions.withDatagrams(DatagramSupport.Enabled())
+                    val on = OPTIONS.withDatagrams(DatagramSupport.Enabled())
                     withCoreServer(options = on, onConnection = { echoDatagrams(it.datagramChannel()) }) { server ->
                         withCountedClient(server.port, on, rule) { client, seams ->
                             DatagramEchoes(client.connection.datagramChannel(), PAYLOAD).use { echoes ->
@@ -195,8 +193,8 @@ class CoreWorkCountAllocationTests {
         recordedBlocking {
             withDescriptorsAbove127 {
                 skipOnMissingNativeLib(CoreWorkCountAllocationTests::class) {
-                    withEchoServer { port ->
-                        withCountedClient(port, coreTestOptions, rule) { client, seams ->
+                    withEchoServer(OPTIONS, UNHURRIED) { port ->
+                        withCountedClient(port, OPTIONS, rule) { client, seams ->
                             val stream = client.connection.openStream()
                             val chunk = BufferFactory.Default.allocate(CHUNK.bytes).apply { repeat(CHUNK) { writeByte(it.toByte()) } }
                             // One operation is a mebibyte of a 16 MiB echo: the first transfer warms up, the second is counted, the third attributed.
@@ -218,8 +216,8 @@ class CoreWorkCountAllocationTests {
     ) = recordedBlocking {
         withDescriptorsAbove127 {
             skipOnMissingNativeLib(CoreWorkCountAllocationTests::class) {
-                CoreQuicAllocationTests().withClosingEchoServer { port ->
-                    withCountedClient(port, coreTestOptions, rule) { client, seams ->
+                CoreQuicAllocationTests().withClosingEchoServer(OPTIONS, UNHURRIED) { port ->
+                    withCountedClient(port, OPTIONS, rule) { client, seams ->
                         val payload = payloadOf(PAYLOAD)
                         val shared = client.connection.openStream()
                         onCallerThread {
@@ -229,7 +227,7 @@ class CoreWorkCountAllocationTests {
                         }
                     }
                     val held = HeldTime(loadQuicheApi())
-                    withCountedClient(port, coreTestOptions, rule, ClientTime.Held(held)) { client, _ ->
+                    withCountedClient(port, OPTIONS, rule, ClientTime.Held(held)) { client, _ ->
                         val payload = payloadOf(PAYLOAD)
                         val shared = client.connection.openStream()
                         onCallerThread {
@@ -300,6 +298,7 @@ class CoreWorkCountAllocationTests {
                             is ClientTime.Held -> time.time.api
                         },
                     options = options,
+                    timeout = UNHURRIED,
                     wrapIo = { CountingIo(it, seams.sends, seams.receives, seams.emptyReceives) },
                 )
             coroutineScope { body(client, seams) }
@@ -583,7 +582,7 @@ class CoreWorkCountAllocationTests {
         try {
             val done = CompletableFuture<Result<Unit>>()
             body.startCoroutine(Continuation(dispatcher + Job()) { done.complete(it) })
-            done.get(TIMEOUT_SECONDS, TimeUnit.SECONDS).getOrThrow()
+            done.get().getOrThrow()
         } finally {
             dispatcher.close()
         }
@@ -623,7 +622,7 @@ class CoreWorkCountAllocationTests {
                 val stream = connection.openStream()
                 streamEcho(stream, payload)
                 (stream as OwnedHalfCloseable).finishWriting()
-                val end = stream.read(10.seconds)
+                val end = stream.read(UNHURRIED)
                 if (!end.isPeerFinished()) fail("the server must finish its side once ours is finished: $end")
             }
         }
@@ -792,6 +791,9 @@ class CoreWorkCountAllocationTests {
     private companion object {
         const val CALLER_THREAD = "core-count-caller"
         const val PAYLOAD = 64
+
+        /** Neither end ends a connection for idling: the counts are of work, and a loaded host takes its time between two echoes. */
+        val OPTIONS = coreTestOptions.unhurried()
         const val WARM_UP = 2_000
         const val MEASURED = 10_000
         const val ATTRIBUTED = 200
@@ -809,7 +811,6 @@ class CoreWorkCountAllocationTests {
         const val BULK_MIB = 16
         const val POOL_BUFFERS = 256
         const val POOL_MIN_BUFFER = 2_048
-        const val TIMEOUT_SECONDS = 120L
 
         /** How long the loopback may stay silent under a waiting operation before the held clock is taken to the connection's timer. */
         val SILENT = 200.milliseconds
@@ -918,10 +919,10 @@ private suspend fun streamEcho(
     payload: PlatformBuffer,
 ) {
     payload.position(0)
-    stream.writeAvailable(payload, 10.seconds)
+    stream.writeAvailable(payload, UNHURRIED)
     var received = 0
     while (received < payload.limit()) {
-        val result = stream.read(10.seconds)
+        val result = stream.read(UNHURRIED)
         val resultBytes = result.bufferOrNull() ?: fail("the echo ended early: $result")
         received += resultBytes.remaining()
         resultBytes.freeIfNeeded()
@@ -951,12 +952,12 @@ private suspend fun bulkEcho(
         repeat(total / chunk.capacity) {
             chunk.position(0)
             chunk.setLimit(chunk.capacity)
-            stream.writeFully(chunk, 30.seconds)
+            stream.writeFully(chunk, UNHURRIED)
         }
     }
     var received = 0L
     while (received < total) {
-        val result = stream.read(30.seconds)
+        val result = stream.read(UNHURRIED)
         val resultBytes = result.bufferOrNull() ?: fail("the echo ended after $received of $total bytes: $result")
         received += resultBytes.remaining()
         resultBytes.freeIfNeeded()
