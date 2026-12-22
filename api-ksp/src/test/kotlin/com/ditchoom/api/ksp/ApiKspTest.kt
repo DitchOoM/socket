@@ -155,7 +155,11 @@ class PartRulesTest {
                     package sample
                     import test.Call
                     class Point(val x: Int)
+                    @com.ditchoom.buffer.codec.annotations.Packed @JvmInline value class Bits internal constructor(val v: Int)
+                    @JvmInline value class Hidden private constructor(val v: Int)
                     interface Api {
+                        @Call fun d(p: Bits)
+                        @Call fun e(p: Hidden)
                         @Call fun a(p: Point)
                         @Call fun b(p: Double)
                         @Call fun c(p: Long?)
@@ -167,6 +171,8 @@ class PartRulesTest {
         assertTrue(result.messages.contains("Api.kt:6"), result.messages)
         assertTrue(result.messages.contains("kotlin.Double cannot be a path part"), result.messages)
         assertTrue(result.messages.contains("cannot be null"), result.messages)
+        assertTrue(result.messages.contains("sample.Bits is @Packed"), result.messages)
+        assertTrue(result.messages.contains("sample.Hidden has a constructor that is not public"), result.messages)
         assertTrue(generated.isEmpty(), "nothing is generated for a refused API: ${generated.keys}")
     }
 }

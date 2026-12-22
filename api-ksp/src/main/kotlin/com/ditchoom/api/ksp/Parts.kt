@@ -148,7 +148,8 @@ private fun partRuleOf(
         else -> {
             val around = type.valueClass()
             if (around != null) {
-                partRuleOf(written, around.underlying, policy, wrappers + around)
+                val refusal = around.declaration.notAPart()
+                if (refusal != null) PartLookup.Refused(refusal) else partRuleOf(written, around.underlying, policy, wrappers + around)
             } else if (policy.composite && wrappers.isEmpty() && (type.declaration as? KSClassDeclaration)?.isPlainData() == true) {
                 levelsOf(written, type.declaration as KSClassDeclaration, policy)
             } else {
@@ -159,6 +160,20 @@ private fun partRuleOf(
             }
         }
     }
+}
+
+private const val PACKED = "com.ditchoom.buffer.codec.annotations.Packed"
+
+/**
+ * Why a value class cannot be built from a part's text, or null: a `@Packed` type is a payload whose constructor is internal to its
+ * module (its generated factory is the way in), and any value class whose constructor is not public cannot be called from the
+ * generated code.
+ */
+private fun KSClassDeclaration.notAPart(): String? {
+    val name = qualifiedName?.asString() ?: simpleName.asString()
+    if (hasAnnotation(PACKED)) return "$name is @Packed: it is a payload with its own codec, not a path part or topic level"
+    val hidden = primaryConstructor?.modifiers?.any { it == Modifier.PRIVATE || it == Modifier.INTERNAL || it == Modifier.PROTECTED } == true
+    return if (hidden) "$name has a constructor that is not public, so the generated code cannot build it from text" else null
 }
 
 private fun KSClassDeclaration.isPlainData(): Boolean = Modifier.DATA in modifiers && primaryConstructor?.parameters?.isNotEmpty() == true
