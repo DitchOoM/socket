@@ -40,6 +40,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.test.fail
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Every way an HTTP/2 client stream can end while its caller writes the request: the write always answers (a piece lent is given back),
@@ -300,5 +301,42 @@ class Http2HangTest {
             runCurrent()
             assertTrue(waiting.isCompleted, "the end of the link answers the waiting request")
             assertIs<NotProcessed>(waiting.await().failure())
+        }
+
+    // The peer's finish frees the one place (every stream is over, as the peer will not answer) before the lane is told the link ended: a request
+    // waiting for that place must not be opened on a link that is half closed, written, and end as Lost ("it may have acted").
+    @Test
+    fun aRequestWaitingForAStreamPlaceWhenThePeerFinishesIsNotProcessed() =
+        runTest {
+            val rig = connected(Http2Peer.SETTINGS_MAX_CONCURRENT_STREAMS to 1L)
+            rig.connection.send(post()).fold({ it }, { fail("send failed: $it") })
+            val waiting = async { rig.connection.send(post("/second")) }
+            runCurrent()
+            assertFalse(waiting.isCompleted, "the one place is taken: the second request waits for it")
+            rig.peer.frames()
+            rig.peer.finish()
+            runCurrent()
+            assertTrue(waiting.isCompleted, "the peer's finish answers the waiting request")
+            assertIs<NotProcessed>(waiting.await().failure())
+            assertTrue(rig.peer.frames().none { it.type == 1 }, "no head of the second request was written")
+        }
+
+    // A graceful close that was cancelled while it waited for the last stream: its asking set the connection's "an end was asked" flag, which
+    // keeps the pump's own end from finishing it. The connection must still leave its owner when the link ends.
+    @Test
+    fun aGracefulCloseCancelledWhileItWaitsStillLeavesTheOwnerWhenTheLinkEnds() =
+        runTest {
+            val rig = connected()
+            rig.connection.send(post()).fold({ it }, { fail("send failed: $it") })
+            rig.peer.frames()
+            val closing = async { rig.connection.close(Shutdown.Graceful(30.seconds)) }
+            runCurrent()
+            assertFalse(closing.isCompleted, "a stream is in flight: the close waits for it")
+            closing.cancel()
+            runCurrent()
+            assertFalse(rig.connection.core.leftItsOwner(), "the link is still up: the connection is still held")
+            rig.peer.finish()
+            runCurrent()
+            assertTrue(rig.connection.core.leftItsOwner(), "the link ended: the connection left its owner")
         }
 }
