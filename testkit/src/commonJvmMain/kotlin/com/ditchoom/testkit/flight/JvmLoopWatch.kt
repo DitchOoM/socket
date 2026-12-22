@@ -235,10 +235,8 @@ internal object LoopSampler {
         ) {
             // The JVM names no holder (a j.u.c lock whose holder is not a platform thread, or one released as it looked): every other
             // thread's top frames at this moment are the evidence, so whoever held `System.out` or the lock is on the page.
-            return MonitorOwner.Held(
-                emptyList(),
-                MonitorEvidence.Held(lock, "none named (owner ${info.lockOwnerName}); every other thread at that moment follows", othersAt(info.threadId)),
-            )
+            val named = "none named (owner ${info.lockOwnerName}); every other thread at that moment follows"
+            return MonitorOwner.Held(emptyList(), MonitorEvidence.Held(lock, named, othersAt(info.threadId)))
         }
         betweenReads()
         // One read of both threads: the JVM takes every stack of a call at one safepoint, so the holder's stack is what it was
@@ -267,7 +265,10 @@ internal object LoopSampler {
             .dumpAllThreads(false, false, OTHER_DEPTH)
             .filter { it.threadId != except }
             .take(OTHERS_LIMIT)
-            .map { t -> "\"${t.threadName}\" ${t.threadState}: " + t.stackTrace.take(OTHER_DEPTH).joinToString(" <- ") { it.className.substringAfterLast('.') + "." + it.methodName } }
+            .map { thread -> "\"${thread.threadName}\" ${thread.threadState}: " + topFramesOf(thread) }
+
+    private fun topFramesOf(thread: java.lang.management.ThreadInfo): String =
+        thread.stackTrace.take(OTHER_DEPTH).joinToString(" <- ") { it.className.substringAfterLast('.') + "." + it.methodName }
 
     private fun evidenceOf(monitor: MonitorOwner): MonitorEvidence =
         when (monitor) {
