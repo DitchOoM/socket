@@ -103,7 +103,7 @@ class HttpClientCallTest {
                     }
                 }
             runCurrent()
-            rig.peer(A).also {
+            peer(rig, A).also {
                 it.head(1, 302, "location" to "http://plain.test/new")
                 it.data(1, "gone", end = true)
             }
@@ -114,17 +114,16 @@ class HttpClientCallTest {
             assertEquals("gone", stopped.content.decodeToString())
             assertEquals(0, hops)
 
+            rig.servers[B] = Server.Http11
             val again = async { rig.http.send(request) { chain.hops.map { it.to.toString() } } }
             runCurrent()
-            val a = rig.net(A).link
-            a.flush()
-            Http2Peer(a).head(3, 302, "location" to "https://b.test/new", end = true)
+            Http2Peer(rig.net(A).link).head(3, 302, "location" to "https://b.test/new", end = true)
             runCurrent()
-            val b = rig.peer(B)
-            runCurrent()
-            val head = b.wrote(Http2Peer.HEADERS).single().text()
-            assertFalse("Bearer t" in head)
-            b.head(1, end = true)
+            val b = rig.link(B)
+            val sent = b.written()
+            assertTrue("accept: text/plain" in sent.lowercase(), sent)
+            assertFalse("Bearer t" in sent, sent)
+            b.feed(ok(""))
             runCurrent()
             assertEquals(listOf("https://b.test/new"), again.await().success())
             rig.cut()
@@ -163,7 +162,7 @@ class HttpClientCallTest {
             rig.servers[B] = Server.Refuses(Unreachable)
             val call = async { rig.http.post(url, HttpContent.of(Bodies.PlainText, "order"), Bodies.Text) }
             runCurrent()
-            rig.peer(A).head(1, 303, "location" to "https://b.test/done", end = true)
+            peer(rig, A).head(1, 303, "location" to "https://b.test/done", end = true)
             runCurrent()
             // The first server took the order: "not sent" would say that sending it again is safe.
             assertEquals(Unreachable, assertIs<HttpResult.NoResponse>(call.await()).why)
@@ -176,7 +175,7 @@ class HttpClientCallTest {
             val rig = ClientRig()
             val call = async { rig.http.get(url, Bodies.Text) }
             runCurrent()
-            val peer = rig.peer(A)
+            val peer = peer(rig, A)
             peer.head(1, 302, "location" to "/b")
             peer.data(1, 16_000)
             peer.data(1, 16_000)
@@ -204,7 +203,7 @@ class HttpClientCallTest {
             val link = rig.link(PLAIN)
             link.feed("HTTP/1.1 301 Moved\r\nlocation: https://b.test/new\r\ncontent-length: 0\r\n\r\n")
             runCurrent()
-            val b = rig.peer(B)
+            val b = peer(rig, B)
             b.head(1)
             b.data(1, "there", end = true)
             runCurrent()
@@ -287,7 +286,7 @@ class HttpClientCallTest {
 
             val decoded = async { rig.http.get(url, Bodies.Text) }
             runCurrent()
-            val peer = rig.peer(A)
+            val peer = peer(rig, A)
             peer.head(1, 200, "etag" to "v2")
             peer.data(1, "12345")
             peer.rst(1, Http2Peer.INTERNAL_ERROR)
@@ -324,7 +323,7 @@ class HttpClientCallTest {
             val cancelled = async { rig.http.get(url) { awaitCancellation() } }
             val stays = async { rig.http.get(url, Bodies.Text) }
             runCurrent()
-            val peer = rig.peer(A)
+            val peer = peer(rig, A)
             for (stream in listOf(1, 3, 5)) {
                 peer.head(stream)
                 peer.data(stream, "some")
@@ -357,7 +356,7 @@ class HttpClientCallTest {
                     }
                 }
             runCurrent()
-            val peer = rig.peer(A)
+            val peer = peer(rig, A)
             peer.head(1)
             peer.data(1, "x")
             peer.trailers(1, "x-sum" to "42")
@@ -392,7 +391,7 @@ class HttpClientCallTest {
                     }
                 }
             runCurrent()
-            val peer = rig.peer(A)
+            val peer = peer(rig, A)
             runCurrent()
             assertEquals("ping", peer.wrote(Http2Peer.DATA).joinToString("") { it.text() })
             peer.head(1)
@@ -424,7 +423,7 @@ class HttpClientCallTest {
                 val call = async { rig.http.put(at, content, Bodies.Discard) }
                 runCurrent()
                 if (at == url) {
-                    rig.peer(A).also {
+                    peer(rig, A).also {
                         runCurrent()
                         it.head(1, 413)
                     }
@@ -449,7 +448,7 @@ class HttpClientCallTest {
             val content = HttpContent.streamed("text/plain", TransferTotal.Unknown) { throw Oops() }
             val call = async { runCatching { rig.http.put(url, content, Bodies.Discard) } }
             runCurrent()
-            val peer = rig.peer(A)
+            val peer = peer(rig, A)
             runCurrent()
             assertIs<Oops>(call.await().exceptionOrNull())
             assertEquals(listOf(1), peer.wrote(Http2Peer.RST_STREAM).map { it.stream })
@@ -464,7 +463,7 @@ class HttpClientCallTest {
                 val content = HttpContent.streamed("text/plain", TransferTotal.Known(3.bytes)) { write { writeText("four") }.let { } }
                 val call = async { rig.http.put(at, content, Bodies.Discard) }
                 runCurrent()
-                if (at == url) rig.peer(A) else rig.link(PLAIN)
+                if (at == url) peer(rig, A) else rig.link(PLAIN)
                 runCurrent()
                 val why = assertIs<LengthMismatch>(assertIs<HttpResult.NoResponse>(call.await()).why)
                 assertEquals(3L to 4L, why.declared to why.sent)
@@ -478,7 +477,7 @@ class HttpClientCallTest {
             val rig = ClientRig()
             val first = async { rig.http.get(url, Bodies.Text) }
             runCurrent()
-            val old = rig.peer(A, Http2Peer.SETTINGS_MAX_CONCURRENT_STREAMS to 1L)
+            val old = peer(rig, A, Http2Peer.SETTINGS_MAX_CONCURRENT_STREAMS to 1L)
             runCurrent()
             var runs = 0
             val content =
@@ -491,7 +490,7 @@ class HttpClientCallTest {
             old.goAway(lastStream = 1, code = 0)
             runCurrent()
             assertEquals(0, runs, "waiting for a stream, nothing was asked of the writer")
-            val next = rig.peer(A)
+            val next = peer(rig, A)
             runCurrent()
             assertEquals("moved", next.wrote(Http2Peer.DATA).joinToString("") { it.text() })
             assertEquals(1, runs)
@@ -518,7 +517,7 @@ class HttpClientCallTest {
                 }
             val call = async { rig.http.put(url, content, Bodies.Text) }
             runCurrent()
-            val peer = rig.peer(A)
+            val peer = peer(rig, A)
             runCurrent()
             call.cancel()
             runCurrent()

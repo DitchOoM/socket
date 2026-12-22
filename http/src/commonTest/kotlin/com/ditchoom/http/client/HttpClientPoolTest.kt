@@ -47,7 +47,7 @@ class HttpClientPoolTest {
             assertEquals(listOf(listOf(Http2Alpn, Http1Alpn)), rig.offers, "one handshake, offering both")
             rig.held.complete(Unit)
             runCurrent()
-            val peer = rig.peer(A)
+            val peer = peer(rig, A)
             runCurrent()
             assertEquals(listOf(1, 3), peer.wrote(Http2Peer.HEADERS).map { it.stream })
             peer.head(3)
@@ -105,7 +105,7 @@ class HttpClientPoolTest {
             rig.servers[A] = Server.Http2
             val again = async { rig.http.get(url, Bodies.Text) }
             runCurrent()
-            val peer = rig.peer(A)
+            val peer = peer(rig, A)
             peer.head(1, end = true)
             runCurrent()
             again.await().success()
@@ -124,7 +124,7 @@ class HttpClientPoolTest {
             runCurrent()
             rig.held.complete(Unit)
             runCurrent()
-            val peer = rig.peer(A)
+            val peer = peer(rig, A)
             assertEquals(listOf(1), peer.wrote(Http2Peer.HEADERS).map { it.stream })
             peer.head(1, end = true)
             runCurrent()
@@ -139,11 +139,11 @@ class HttpClientPoolTest {
             val lives = async { rig.http.get(url, Bodies.Text) }
             val moves = async { rig.http.post(url, HttpContent.of(Bodies.PlainText, "order"), Bodies.Text) }
             runCurrent()
-            val old = rig.peer(A)
+            val old = peer(rig, A)
             runCurrent()
             old.goAway(lastStream = 1, code = 0)
             runCurrent()
-            val next = rig.peer(A)
+            val next = peer(rig, A)
             runCurrent()
             val sent = next.frames()
             assertEquals(listOf(1), sent.filter { it.type == Http2Peer.HEADERS }.map { it.stream })
@@ -163,7 +163,7 @@ class HttpClientPoolTest {
             val rig = ClientRig()
             val call = async { rig.http.post(url, HttpContent.of(Bodies.PlainText, "order"), Bodies.Text) }
             runCurrent()
-            val peer = rig.peer(A)
+            val peer = peer(rig, A)
             peer.rst(1, Http2Peer.REFUSED_STREAM)
             runCurrent()
             peer.rst(3, Http2Peer.REFUSED_STREAM)
@@ -210,7 +210,7 @@ class HttpClientPoolTest {
             val rig = ClientRig()
             val first = async { rig.http.get(url, Bodies.Text) }
             runCurrent()
-            val peer = rig.peer(A, Http2Peer.SETTINGS_MAX_CONCURRENT_STREAMS to 1L)
+            val peer = peer(rig, A, Http2Peer.SETTINGS_MAX_CONCURRENT_STREAMS to 1L)
             runCurrent()
             val second = async { rig.http.get(url, Bodies.Text) }
             runCurrent()
@@ -231,7 +231,7 @@ class HttpClientPoolTest {
             val rig = ClientRig { it.withPool(PoolLimits.Default.withWait(Deadline.Within(3.seconds))) }
             val first = async { rig.http.get(url, Bodies.Text) }
             runCurrent()
-            val peer = rig.peer(A, Http2Peer.SETTINGS_MAX_CONCURRENT_STREAMS to 1L)
+            val peer = peer(rig, A, Http2Peer.SETTINGS_MAX_CONCURRENT_STREAMS to 1L)
             runCurrent()
             val second = async { rig.http.get(url, Bodies.Text) }
             runCurrent()
@@ -250,7 +250,7 @@ class HttpClientPoolTest {
             val rig = ClientRig()
             val call = async { rig.http.get(url, Bodies.Text) }
             runCurrent()
-            val peer = rig.peer(A)
+            val peer = peer(rig, A)
             peer.head(1, end = true)
             runCurrent()
             call.await().success()
@@ -284,7 +284,7 @@ class HttpClientPoolTest {
             val rig = ClientRig { it.withVersions(Versions.Only(HttpVersion.Http2)) }
             val call = async { rig.http.get("http://plain.test/x", Bodies.Text) }
             runCurrent()
-            val peer = rig.peer(PLAIN)
+            val peer = peer(rig, PLAIN)
             peer.head(1, end = true)
             runCurrent()
             call.await().success()
@@ -299,7 +299,7 @@ class HttpClientPoolTest {
             val sent1 = async { rig.http.get("http://plain.test/a", Bodies.Text) }
             val waits = async { rig.http.get("http://plain.test/b", Bodies.Text) }
             runCurrent()
-            rig.peer(A)
+            peer(rig, A)
             rig.link(PLAIN).requestLine()
             runCurrent()
             val report = async { rig.http.shutdown(Shutdown.Immediate) }

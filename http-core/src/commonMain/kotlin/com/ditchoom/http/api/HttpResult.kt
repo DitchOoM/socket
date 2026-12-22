@@ -106,6 +106,9 @@ public sealed interface HttpResult<out T> : HttpResultOr<T, Nothing> {
                         is RedirectChain.Stopped -> chain.why
                         RedirectChain.None, is RedirectChain.Followed -> com.ditchoom.http.NotFollowed.TurnedOff
                     }
+
+            // Not the location: it may hold a token, and a result is logged.
+            override fun toString(): String = "NotFollowed(status=$status, why=$why, content=$content)"
         }
 
         /** Any other 3xx: 300, or a move with no `Location`. */

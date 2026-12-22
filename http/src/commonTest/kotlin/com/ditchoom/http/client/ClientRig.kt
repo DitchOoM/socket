@@ -103,6 +103,13 @@ internal class ClientRig(
     }
 }
 
+/** An HTTP/2 server of [origin] that said hello, and the calls that waited for it sent. */
+internal fun TestScope.peer(
+    rig: ClientRig,
+    origin: Origin,
+    vararg settings: Pair<Int, Long>,
+): Http2Peer = rig.peer(origin, *settings).also { runCurrent() }
+
 /** The time of [rig]'s clock passes, and what waits for it runs. */
 internal fun TestScope.pass(
     rig: ClientRig,

@@ -100,7 +100,8 @@ public class Redirected(
     public val to: Url,
     public val fragment: Fragment,
 ) {
-    override fun toString(): String = "Redirected($status $from -> $to$fragment)"
+    // The origins alone: a path or a query may hold a token, and this is logged.
+    override fun toString(): String = "Redirected($status ${from.origin} -> ${to.origin})"
 }
 
 /** Why the answer a caller got is a redirect (3xx) that was not followed. */
