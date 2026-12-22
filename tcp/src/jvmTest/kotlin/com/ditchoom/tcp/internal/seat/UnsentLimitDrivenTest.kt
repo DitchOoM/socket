@@ -139,8 +139,9 @@ class UnsentLimitDrivenTest {
         runTest {
             for (counted in listOf(false, true)) {
                 val rig = Rig(counted, late = true)
-                launch(start = CoroutineStart.UNDISPATCHED) { rig.writer.write(message(32 * 1024 * 1024)) }
+                val write = launch(start = CoroutineStart.UNDISPATCHED) { rig.writer.write(message(32 * 1024 * 1024)) }
                 repeat(40) { rig.turn(TURN_NANOS) }
+                write.cancel()
                 val label = if (counted) "counted (Darwin)" else "kernel kept (Linux)"
                 assertTrue(rig.limit.limit > UnsentRule.FLOOR, "$label: the limit rose above its floor: ${rig.limit.limit}")
                 assertEquals(
@@ -161,8 +162,9 @@ class UnsentLimitDrivenTest {
         runTest {
             for (counted in listOf(false, true)) {
                 val rig = Rig(counted, late = false)
-                launch(start = CoroutineStart.UNDISPATCHED) { rig.writer.write(message(8 * 1024 * 1024)) }
+                val write = launch(start = CoroutineStart.UNDISPATCHED) { rig.writer.write(message(8 * 1024 * 1024)) }
                 repeat(40) { rig.turn(TURN_NANOS) }
+                write.cancel()
                 assertEquals(UnsentRule.FLOOR, rig.limit.limit, "counted=$counted: a loop that was never absent has nothing to make up")
                 assertTrue(rig.kernel.wireBytes > 0, "the transfer moved")
             }
