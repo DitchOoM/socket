@@ -1,4 +1,8 @@
-@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class)
+@file:OptIn(
+    com.ditchoom.buffer.InternalBufferApi::class,
+    com.ditchoom.http.ExperimentalHttpApi::class,
+    com.ditchoom.http.InternalHttpApi::class,
+)
 
 package com.ditchoom.http.h3
 
@@ -17,6 +21,12 @@ import com.ditchoom.http.ReceivedHead
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.Unsupported
+import com.ditchoom.http.Versions
+import com.ditchoom.http.api.HttpResult
+import com.ditchoom.http.client.Bodies
+import com.ditchoom.http.client.HttpSettings
+import com.ditchoom.http.client.get
+import com.ditchoom.http.client.httpClient
 import com.ditchoom.http.h3.client.Http3Connector
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
@@ -94,6 +104,37 @@ abstract class Http3LaneLoopbackTestSuite : Http3LoopbackHarness() {
         fields.add(FieldName("host"), "localhost:$port")
         return RequestHead(method, RequestTarget(path), HttpVersion.Http3, fields)
     }
+
+    /**
+     * `Versions.Http3First` on real loopback: the public client's one call is answered by the server over real QUIC (201), well inside the
+     * head start, so TCP (where nothing listens) is never needed. The race's orders are forced on a FakeNetwork's clock in `Http3RaceOnFakeNetworkTest`.
+     */
+    @Test
+    fun theClientsHttp3FirstCallIsAnsweredOverRealQuic() =
+        runHttp3LoopbackTest {
+            wrapTestBody {
+                val server =
+                    Http3LoopbackServer(connectionOptions, diagnostics = diagnostics) {
+                        Http3LoopbackServer.Response(201, body = "over quic")
+                    }
+                withLoopbackQuicServer(port = 0, tlsConfig = testTlsConfig(), quicOptions = serverQuicOptions) {
+                    val serverJob = launch { connections { server.serve(this) } }
+                    val owner = ConnectionScope(CoroutineScope(Job()), config = connectionOptions)
+                    try {
+                        val settings =
+                            HttpSettings.Default
+                                .withConnector(with(owner) { Http3Connector(Quiche, clientQuicOptions) })
+                                .withVersions(Versions.Http3First)
+                        val http = owner.httpClient(settings)
+                        val result = http.get("https://localhost:$port/x", Bodies.Discard)
+                        assertEquals(201, assertIs<HttpResult.Success<*>>(result, "$result").status.code)
+                    } finally {
+                        serverJob.cancel()
+                        owner.shutdown()
+                    }
+                }
+            }
+        }
 
     @Test
     fun aCallThroughTheConnectorIsAnsweredAndTheNextUsesTheSameConnection() =
