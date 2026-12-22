@@ -109,6 +109,13 @@ import kotlin.concurrent.atomics.AtomicReference
  *   protocol error). The peer's stream limit is QUIC's: opening a request stream waits for the peer's MAX_STREAMS credit (`open(UntilClosed)`),
  *   so a call above the limit waits inside the connection, and the limit is followed as the peer changes it.
  *
+ * Open point for the QUIC receive path (alpha11 keeps one copy per DATA chunk, and nothing public depends on it: [ResponseEvents.piece] is
+ * kept and closed on any thread, so a detached chunk may replace the copy later). A detaching read, returning the received bytes as a
+ * `ByteSegments` the caller owns, would remove it. Two findings stand in the way: (1) the QUIC receive stream lends its one core buffer
+ * only for the read block and recycles it for the next frame (`readNextKeeping` / `readKept`), so a piece cannot outlive the block;
+ * (2) `ByteSegments` is a value class with no empty value, so one piece holder per stream cannot be reused (nor be `lateinit`)
+ * without an empty value in `:buffer-pool`. The same holds for the request piece's small object: no new API in buffer for it.
+ *
  * The caller's cancellation is the scope's: an exchange whose coroutine is cancelled resets its stream with `H3_REQUEST_CANCELLED`
  * and ends with `End.WeReset`.
  */
