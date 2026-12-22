@@ -65,10 +65,10 @@ import com.ditchoom.tcp.testServerIdentity
 import com.ditchoom.tcp.writeGroupWithin
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.withContext
 import java.io.InputStream
 import java.io.OutputStream
@@ -255,7 +255,15 @@ private class LinkReadServer(
             val backlog = (Backlog.AtMost.of(16) as Backlog.AtMost.Made.Ok).backlog
             val bound = TcpListener.bind(at, server, backlog).orReturn { error("not bound: $it") }
             launch(Dispatchers.Default) {
-                bound.serve { Session(EchoOrSink, Limits.Default, Reconnect.Never).runOn(BenchTransport(armed(this), config, arm == "onepump")) }
+                bound.serve {
+                    Session(EchoOrSink, Limits.Default, Reconnect.Never).runOn(
+                        BenchTransport(
+                            armed(this),
+                            config,
+                            arm == "onepump",
+                        ),
+                    )
+                }
             }
             println(bound.port.number)
             answerCounters()
