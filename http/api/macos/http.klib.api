@@ -194,6 +194,7 @@ final class com.ditchoom.http.client/Exchange : com.ditchoom.sansio.call/Attempt
         final fun <get-resultCap>(): kotlin/Int // com.ditchoom.http.client/Exchange.resultCap.<get-resultCap>|<get-resultCap>(){}[0]
         final fun <set-resultCap>(kotlin/Int) // com.ditchoom.http.client/Exchange.resultCap.<set-resultCap>|<set-resultCap>(kotlin.Int){}[0]
 
+    final fun asksHead() // com.ditchoom.http.client/Exchange.asksHead|asksHead(){}[0]
     final fun header(com.ditchoom.sansio/FieldName, kotlin/CharSequence) // com.ditchoom.http.client/Exchange.header|header(com.ditchoom.sansio.FieldName;kotlin.CharSequence){}[0]
     final fun header(com.ditchoom.sansio/FieldName, kotlin/Long) // com.ditchoom.http.client/Exchange.header|header(com.ditchoom.sansio.FieldName;kotlin.Long){}[0]
     final fun path(kotlin/String) // com.ditchoom.http.client/Exchange.path|path(kotlin.String){}[0]
