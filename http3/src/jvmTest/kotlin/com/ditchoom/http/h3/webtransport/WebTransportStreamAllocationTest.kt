@@ -15,6 +15,7 @@ import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.http.h3.QuicLink
+import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.Alpn
@@ -229,9 +230,10 @@ class WebTransportStreamAllocationTest {
             is QuicStream -> {
                 incoming.receive.seam.readEach { it.position(it.limit()) }
                 // Until the connection ends: a read test runs as many rounds as the JIT leaves unsettled, and each lends up to 64 KiB.
-                // The stream's flow control holds the peer back while nobody reads.
+                // The stream's flow control holds the peer back while nobody reads. Its writes have no deadline: the default 15 s one would
+                // end this stream (reset, code 0) under a reader that paused that long, and this test measures allocations, not deadlines.
                 var written = true
-                while (written) written = incoming.send.seam.writeValue(Tick, TickCodec) === StreamWrite.Written
+                while (written) written = incoming.send.seam.writeValue(Tick, TickCodec, SendEnd.More, Deadline.UntilClosed) === StreamWrite.Written
             }
         }
     }
