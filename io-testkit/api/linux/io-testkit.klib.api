@@ -2061,6 +2061,7 @@ final class com.ditchoom.io.testkit/FakeFileSystem : com.ditchoom.file/FileEngin
     final suspend fun move(com.ditchoom.file/FilePath, com.ditchoom.file/FilePath): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.io.testkit/FakeFileSystem.move|move(com.ditchoom.file.FilePath;com.ditchoom.file.FilePath){}[0]
     final suspend fun openAppend(com.ditchoom.file/FilePath, com.ditchoom.file/Create): com.ditchoom.outcome/Outcome<com.ditchoom.file/AppendScope> // com.ditchoom.io.testkit/FakeFileSystem.openAppend|openAppend(com.ditchoom.file.FilePath;com.ditchoom.file.Create){}[0]
     final suspend fun openRead(com.ditchoom.file/FilePath): com.ditchoom.outcome/Outcome<com.ditchoom.file/ReadScope> // com.ditchoom.io.testkit/FakeFileSystem.openRead|openRead(com.ditchoom.file.FilePath){}[0]
+    final suspend fun openReplacement(com.ditchoom.file/FilePath, com.ditchoom.file/FilePath): com.ditchoom.outcome/Outcome<com.ditchoom.file/WriteScope> // com.ditchoom.io.testkit/FakeFileSystem.openReplacement|openReplacement(com.ditchoom.file.FilePath;com.ditchoom.file.FilePath){}[0]
     final suspend fun openWrite(com.ditchoom.file/FilePath, com.ditchoom.file/Create): com.ditchoom.outcome/Outcome<com.ditchoom.file/WriteScope> // com.ditchoom.io.testkit/FakeFileSystem.openWrite|openWrite(com.ditchoom.file.FilePath;com.ditchoom.file.Create){}[0]
 }
 

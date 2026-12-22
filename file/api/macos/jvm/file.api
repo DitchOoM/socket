@@ -38,6 +38,7 @@ public abstract interface class com/ditchoom/file/FileEngine {
 	public abstract fun openAppend-OE-M3js (Ljava/lang/String;Lcom/ditchoom/file/Create;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun openAppend-OE-M3js$default (Lcom/ditchoom/file/FileEngine;Ljava/lang/String;Lcom/ditchoom/file/Create;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public abstract fun openRead-LgQ-22I (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun openReplacement-GPEkSv0 (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun openWrite-OE-M3js (Ljava/lang/String;Lcom/ditchoom/file/Create;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun openWrite-OE-M3js$default (Lcom/ditchoom/file/FileEngine;Ljava/lang/String;Lcom/ditchoom/file/Create;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
@@ -314,6 +315,7 @@ public final class com/ditchoom/file/FileSystemKt {
 	public static final fun movedFile-Gbc7iA0 (Lcom/ditchoom/file/FileSystem;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun openedAppend-9bpoA3w (Lcom/ditchoom/file/FileSystem;Ljava/lang/String;Lcom/ditchoom/file/Create;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun openedRead-7nXqohY (Lcom/ditchoom/file/FileSystem;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun openedReplacement-Gbc7iA0 (Lcom/ditchoom/file/FileSystem;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun openedWrite-9bpoA3w (Lcom/ditchoom/file/FileSystem;Ljava/lang/String;Lcom/ditchoom/file/Create;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun read-9bpoA3w (Lcom/ditchoom/file/FileSystem;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun replace-3q7-c8I (Lcom/ditchoom/file/FileSystem;Ljava/lang/String;Lcom/ditchoom/file/Durability;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

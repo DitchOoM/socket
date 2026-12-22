@@ -75,6 +75,19 @@ private fun kindOf(stats: dynamic): FileKind =
         else -> FileKind.Other
     }
 
+/** Read, write and execute of owner, group and others (0777); setuid, setgid and sticky are not carried to new content. */
+private const val PERMISSION_BITS: Int = 511
+
+/** Owner and others, no group (0707). */
+private const val WITHOUT_GROUP: Int = 455
+
+/** The mode, owner and group of the file a replace replaces. */
+private class Access(
+    val mode: Int,
+    val uid: Int,
+    val gid: Int,
+)
+
 /** The Node engine: `fs` callbacks, which libuv runs on its thread pool, so no call runs on the event loop's thread. */
 @ExperimentalIoApi
 internal class NodeFileEngine : FileEngine {
@@ -111,23 +124,26 @@ internal class NodeFileEngine : FileEngine {
     override suspend fun openWrite(
         path: FilePath,
         create: Create,
+    ): Outcome<WriteScope> =
+        openFd(path, (fs.constants.O_RDWR as Int) or flags(create)).fold({
+            Outcome.ok(NodeWriteScope(path, it) as WriteScope)
+        }, { Outcome.failed(it) })
+
+    override suspend fun openReplacement(
+        path: FilePath,
+        of: FilePath,
     ): Outcome<WriteScope> {
-        // The new file of a replace is made with the old file's permission bits, so it is never wider (see FileSystem.replace).
-        val original = path.replacementOf()
-        val old =
-            if (create == Create.New && original is ReplacementOf.Of) {
-                keptPermissions(original.original).fold({ it }, { return Outcome.failed(it) })
-            } else {
-                OldFile.Absent
-            }
-        val openFlags = (fs.constants.O_RDWR as Int) or flags(create)
+        // The new file of a replace has the old file's access from its creation (see FileSystem.replace): made with its owner's
+        // and others' bits, then given its owner and group, then the group's bits, so it is never wider.
+        val old = keptAccess(of).fold({ it }, { return Outcome.failed(it) })
+        val flags = (fs.constants.O_RDWR as Int) or flags(Create.New)
         val fd =
             when (old) {
-                is OldFile.Absent -> openFd(path, openFlags)
-                is OldFile.Kept -> openFd(path, openFlags, old.permissions)
+                is OldFile.Absent -> openFd(path, flags)
+                is OldFile.Kept -> openFd(path, flags, old.permissions.mode and WITHOUT_GROUP)
             }.fold({ it }, { return Outcome.failed(it) })
         if (old is OldFile.Kept) {
-            call(path) { cb -> fs.fchmod(fd, old.permissions, cb) }.fold({ }, { why ->
+            keepAccess(fd, old.permissions, of).fold({ }, { why ->
                 fs.closeSync(fd)
                 fs.unlinkSync(path.text)
                 return Outcome.failed(why)
@@ -136,20 +152,31 @@ internal class NodeFileEngine : FileEngine {
         return Outcome.ok(NodeWriteScope(path, fd) as WriteScope)
     }
 
-    /**
-     * The permission bits the file [old] has, to give its replacement; none to keep when there is no such file or it is not a plain
-     * file (the move over it then fails or works as it did); a failure for a symbolic link or a file of another user.
-     */
-    private suspend fun keptPermissions(old: FilePath): Outcome<OldFile<Int>> {
+    /** The bits, owner and group of the file [old] leads to, to give its replacement; none when it is no plain file or not there. */
+    private suspend fun keptAccess(old: FilePath): Outcome<OldFile<Access>> {
         val stats =
-            call(old) { cb -> fs.lstat(old.text, cb) }.fold({ it }, {
+            call(old) { cb -> fs.stat(old.text, cb) }.fold({ it }, {
                 return if (it is FileFailure.NotFound) Outcome.ok(OldFile.Absent) else Outcome.failed(it)
             })
-        if (stats.isSymbolicLink() as Boolean) return Outcome.failed(FileFailure.WrongKind(old, FileKind.Other))
         if (!(stats.isFile() as Boolean)) return Outcome.ok(OldFile.Absent)
-        val me = js("(typeof process.geteuid === 'function' ? process.geteuid() : -1)") as Int
-        if (me >= 0 && (stats.uid as Number).toInt() != me) return Outcome.failed(FileFailure.AccessDenied(old))
-        return Outcome.ok(OldFile.Kept((stats.mode as Number).toInt() and 4095))
+        val mode = (stats.mode as Number).toInt() and PERMISSION_BITS
+        return Outcome.ok(OldFile.Kept(Access(mode, (stats.uid as Number).toInt(), (stats.gid as Number).toInt())))
+    }
+
+    /** Gives the open new file [fd] the owner, group and bits of [old]; the owner it cannot keep is [FileFailure.AccessDenied]. */
+    private suspend fun keepAccess(
+        fd: Int,
+        old: Access,
+        at: FilePath,
+    ): Outcome<Unit> {
+        val now = call(at) { cb -> fs.fstat(fd, cb) }.fold({ it }, { return Outcome.failed(it) })
+        var mode = old.mode
+        if ((now.uid as Number).toInt() != old.uid) {
+            call(at) { cb -> fs.fchown(fd, old.uid, old.gid, cb) }.fold({ }, { return Outcome.failed(FileFailure.AccessDenied(at)) })
+        } else if ((now.gid as Number).toInt() != old.gid) {
+            call(at) { cb -> fs.fchown(fd, old.uid, old.gid, cb) }.fold({ }, { mode = mode and WITHOUT_GROUP })
+        }
+        return call(at) { cb -> fs.fchmod(fd, mode, cb) }.fold({ Outcome.Ok }, { Outcome.failed(FileFailure.AccessDenied(at)) })
     }
 
     override suspend fun openAppend(
