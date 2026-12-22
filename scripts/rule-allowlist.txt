@@ -265,7 +265,6 @@ quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/conn/DatagramQueueC
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/conn/DatagramQueueConcurrencyTests.kt|RT|1|burn-down: convert to virtual time, already uses runTest/virtual clock somewhere in the file; waits left are realClock,latch.await
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/conn/DatagramSharedValueTests.kt|RT|2|burn-down: convert to virtual time, already uses runTest/virtual clock somewhere in the file; waits left are latch.await
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/conn/ReceiveOrderTests.kt|RT|3|burn-down: convert to virtual time, no real I/O marker; waits via latch.await
-quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/demux/CoreNativeCrossingTests.kt|RT|2|real integration or CPU proof: 64 connections crossing into quiche: native boundary stress
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/demux/ServerLingerTests.kt|RT|2|burn-down: convert to virtual time, no real I/O marker; waits via latch.await
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/demux/StatelessResetEndedInPlaceTests.kt|RT|3|burn-down: convert to virtual time, no real I/O marker; waits via withTimeout,Dispatchers.IO/Default,spin,realClock,latch.await
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/ArmedReadGivenBackTests.kt|RT|2|burn-down: convert to virtual time, no real I/O marker; waits via withTimeout,Dispatchers.IO/Default,latch.await
@@ -324,6 +323,7 @@ quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/sched/HandlerPoolTh
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/testing/AllocationSamplesTests.kt|RT|1|measurement: allocation or measurement gate: counts bytes or time on purpose
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/testing/AnotherTestsStillRunning.kt|RT|1|burn-down: convert to virtual time, no real I/O marker; waits via delay,Dispatchers.IO/Default
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/testing/DatagramEchoes.kt|RT|1|real integration or CPU proof: real sockets / OS / foreign peer markers: 4
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/testing/HeldTime.kt|RT|1|real integration or CPU proof: a watcher polls the real clock for a quiet stretch with no progress while real native connections run; the verdict is progress, never elapsed time
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/testing/PoolOutListener.kt|RT|4|burn-down: convert to virtual time, no real I/O marker; waits via sleep,spin,realClock
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/testing/ProcessCpuTests.kt|RT|1|burn-down: convert to virtual time, no real I/O marker; waits via sleep,spin,realClock
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/testing/StallProbe.kt|RT|1|burn-down: convert to virtual time, no real I/O marker; waits via realClock,latch.await
