@@ -76,6 +76,8 @@ abstract class BufferKindsContract(
                 }
             }
         }
+        // Built in the transport's own memory, as a codec's value is.
+        from.write { writeText(BUILT) }.mustSucceed()
         from.closeWrite().mustSucceed()
         val got = arrived.await()
         var at = 0
@@ -85,7 +87,7 @@ abstract class BufferKindsContract(
                 at += size
             }
         }
-        assertEquals(at, got.size, "bytes nobody sent on $memory")
+        assertEquals(BUILT, got.drop(at).toByteArray().decodeToString(), "what was built in the transport's own memory on $memory, and nothing after it")
     }
 
     /** Bytes that name their kind and their place, so one of another payload or out of order is seen. */
@@ -95,6 +97,8 @@ abstract class BufferKindsContract(
     ): ByteArray = ByteArray(size) { ((it * 31 + it / 251 + kind.ordinal * 41) % 127).toByte() }
 
     private companion object {
+        const val BUILT = "built in place"
+
         /** One that fits any buffer, one larger than a pool's. */
         val SIZES = listOf(5, 20_000)
     }

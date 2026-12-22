@@ -36,6 +36,7 @@ import com.ditchoom.io.loop.uring.linux.io_uring_prep_nop
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_recvmsg
 import com.ditchoom.io.loop.uring.linux.iovec
 import com.ditchoom.io.loop.uring.linux.msghdr
+import com.ditchoom.transport.stagedIfManaged
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.linux.IPV6_DONTFRAG
 import com.ditchoom.udp.linux.IPV6_HOPLIMIT
@@ -377,8 +378,8 @@ internal abstract class IoUringDatagramChannelCore(
         return ControlPlane(ecn, hopLimit, localAddress)
     }
 
-    /** The endpoint's one receive buffer: allocated by the first receive, reused by every later one (the idle re-arm included), freed at close. */
-    private val scratch = ScratchCell(bufferFactory, receiveBufferSize)
+    /** The endpoint's one receive buffer: allocated by the first receive, reused by every later one (the idle re-arm included), freed at close; native also where the factory given is managed, as the kernel writes to its address. */
+    private val scratch = ScratchCell(bufferFactory.stagedIfManaged(), receiveBufferSize)
     private val lender = DatagramLender()
     private val closedResult = DatagramReceipt.Closed()
 

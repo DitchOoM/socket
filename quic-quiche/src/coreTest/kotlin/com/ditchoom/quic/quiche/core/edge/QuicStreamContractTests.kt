@@ -14,6 +14,7 @@ import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStream
+import com.ditchoom.quic.quicBufferFactory
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.TransportConfig
 import kotlin.test.AfterTest
@@ -95,7 +96,8 @@ class QuicheEarlyUniStreamsContractTests :
 /** A QUIC stream carries any buffer, on whatever memory its connection is given. */
 class QuicheBufferKindsContractTests :
     BufferKindsContract({ memory ->
-        val rig = QuicStreamContractRig({ memory }, { TransportConfig.Default.withBufferFactory(memory) })
+        val config = TransportConfig.Default.withBufferFactory(memory)
+        val rig = QuicStreamContractRig({ config.quicBufferFactory() }, { config })
         object : ContractFactory<BidiPair> {
             override suspend fun create(): BidiPair = rig.bidiPair()
 
