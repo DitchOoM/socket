@@ -125,8 +125,6 @@ internal class ReceiveChunkPool(
 
     private val created = AtomicInt(0)
 
-    /** Written once, by the chunk's creator, before the push that first publishes it. */
-
     /** Chunks alive (created and not freed): what the pool retains. */
     val alive: Int get() = created.load() - freed.load()
 
@@ -232,7 +230,7 @@ internal class ReceiveChunkPool(
     private fun free(chunk: ReceiveChunk) {
         chunk.markFreed()
         chunk.freeSpareViews()
-        if (chunk.hasMemory) memory.free(chunk.buffer)
+        chunk.freeMemoryWithChunk()
         freed.incrementAndFetch()
     }
 
@@ -245,14 +243,11 @@ internal class ReceiveChunkPool(
         while (top != 0) {
             val index = top - 1
             top = belowOf(index)
-            val chunk = chunkOf(index)
-            if (chunk.hasMemory) {
-                chunk.freeSpareViews()
-                memory.free(chunk.buffer)
-                chunk.dropMemory()
-            }
+            chunkOf(index).giveBack()
         }
     }
+
+    internal fun freeMemory(buffer: PlatformBuffer) = memory.free(buffer)
 
     internal fun allocateMemory(): PlatformBuffer = memory.allocate(chunkSize)
 
@@ -279,16 +274,43 @@ internal class ReceiveChunk internal constructor(
     internal val index: Int,
     buffer: PlatformBuffer,
 ) {
-    /** The chunk's memory: gone while the pool is trimmed, made again when the chunk is next lent. */
-    var buffer: PlatformBuffer = buffer
-        private set
+    /** The chunk's memory: given back while the pool is trimmed, made again when the chunk is next lent. */
+    private var memory: ChunkHold = ChunkHold.Taken(buffer)
 
-    /** Whether [buffer] is memory (not yet given back by [ReceiveChunkPool.trim]). */
-    internal var hasMemory: Boolean = true
-        private set
+    private sealed interface ChunkHold {
+        class Taken(
+            val buffer: PlatformBuffer,
+        ) : ChunkHold
 
-    internal fun dropMemory() {
-        hasMemory = false
+        data object Given : ChunkHold
+    }
+
+    /** The chunk's memory. Only while it is lent or on the stack untrimmed: the pool never reads it otherwise. */
+    val buffer: PlatformBuffer
+        get() =
+            when (val now = memory) {
+                is ChunkHold.Taken -> now.buffer
+                ChunkHold.Given -> throw HeldAfterRelease(index)
+            }
+
+    /** Gives the memory back to [pool]'s factory. Only the lane, with every chunk home. */
+    internal fun giveBack() {
+        when (val now = memory) {
+            is ChunkHold.Taken -> {
+                freeSpareViews()
+                pool.freeMemory(now.buffer)
+                memory = ChunkHold.Given
+            }
+            ChunkHold.Given -> Unit
+        }
+    }
+
+    /** Frees the memory with the chunk, if it still has any. */
+    internal fun freeMemoryWithChunk() {
+        when (val now = memory) {
+            is ChunkHold.Taken -> pool.freeMemory(now.buffer)
+            ChunkHold.Given -> Unit
+        }
     }
 
     /** Holders, or [FREED] once the pool freed the memory. */
@@ -299,9 +321,9 @@ internal class ReceiveChunk internal constructor(
 
     internal fun lend() {
         holders.store(1)
-        if (!hasMemory) {
-            buffer = pool.allocateMemory()
-            hasMemory = true
+        when (memory) {
+            is ChunkHold.Taken -> Unit
+            ChunkHold.Given -> memory = ChunkHold.Taken(pool.allocateMemory())
         }
         buffer.resetForWrite()
     }

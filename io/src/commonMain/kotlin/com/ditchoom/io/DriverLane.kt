@@ -199,7 +199,7 @@ internal class DriverLane(
     val room: ReadRoom =
         object : ReadRoom {
             override fun take(): WriteBuffer {
-                if (rx == null) adopt(acquire() ?: throw IllegalStateException("a read was granted with no chunk to lend"))
+                if (rx == null) adopt(acquire() ?: throw ReadGrantedWithNoChunk())
                 rxReadView.setLimit(rxReadView.capacity)
                 rxReadView.position(tail)
                 return rxReadView
@@ -704,11 +704,20 @@ internal class DriverLane(
     }
 
     /** A staging buffer and the segments of it already cut into a batch. */
+    /** What a staging buffer holds: nothing until something is written, then the memory taken from the factory. */
+    private sealed interface StagingMemory {
+        data object Nothing : StagingMemory
+
+        class Taken(
+            val buffer: PlatformBuffer,
+        ) : StagingMemory
+    }
+
     private class Staging(
         private val memory: ChunkMemory,
         private val size: Int,
     ) {
-        private var held: PlatformBuffer? = null
+        private var held: StagingMemory = StagingMemory.Nothing
         private val views = ArrayList<PlatformBuffer>()
         private var used = 0
 
@@ -716,29 +725,36 @@ internal class DriverLane(
         private var cutAt = 0
 
         /** The memory, taken from the factory when first written to and given back by [free]. */
-        val buffer: PlatformBuffer get() = held ?: memory.allocate(size).also { held = it }
+        val buffer: PlatformBuffer
+            get() =
+                when (val now = held) {
+                    is StagingMemory.Taken -> now.buffer
+                    StagingMemory.Nothing -> memory.allocate(size).also { held = StagingMemory.Taken(it) }
+                }
 
-        val isHeld: Boolean get() = held != null
+        val isHeld: Boolean get() = held is StagingMemory.Taken
 
         /** Where the next byte is written; nothing is taken for asking. */
-        fun position(): Int {
-            val h = held
-            return if (h == null) 0 else h.position()
-        }
+        fun position(): Int =
+            when (val now = held) {
+                is StagingMemory.Taken -> now.buffer.position()
+                StagingMemory.Nothing -> 0
+            }
 
         fun pending(): Boolean = position() > cutAt
 
         /** How many bytes fit: all of it while nothing is taken yet, so asking takes nothing. */
-        fun room(): Int {
-            val h = held
-            return if (h == null) size else h.remaining()
-        }
+        fun room(): Int =
+            when (val now = held) {
+                is StagingMemory.Taken -> now.buffer.remaining()
+                StagingMemory.Nothing -> size
+            }
 
         /** Adds the bytes written since the last cut to [batch] as one segment. */
         fun cutInto(batch: MutableList<ReadBuffer>) {
             val end = position()
             if (end == cutAt) return
-            val whole = held!!
+            val whole = buffer
             if (used == views.size) views.add(wholeView(whole))
             val view = views[used++]
             view.setLimit(end)
@@ -754,16 +770,22 @@ internal class DriverLane(
             views.clear()
             used = 0
             cutAt = 0
-            held?.let { memory.free(it) }
-            held = null
+            when (val now = held) {
+                is StagingMemory.Taken -> memory.free(now.buffer)
+                StagingMemory.Nothing -> Unit
+            }
+            held = StagingMemory.Nothing
         }
 
         fun reset() {
             used = 0
             cutAt = 0
-            held?.let {
-                it.position(0)
-                it.setLimit(it.capacity)
+            when (val now = held) {
+                is StagingMemory.Taken -> {
+                    now.buffer.position(0)
+                    now.buffer.setLimit(now.buffer.capacity)
+                }
+                StagingMemory.Nothing -> Unit
             }
         }
     }
@@ -853,3 +875,6 @@ private class Handles {
         count = 0
     }
 }
+
+/** A read was granted for a lazy link with no chunk to lend: the lane checks the pool first, so this is its own bug. */
+internal class ReadGrantedWithNoChunk : IllegalStateException()
