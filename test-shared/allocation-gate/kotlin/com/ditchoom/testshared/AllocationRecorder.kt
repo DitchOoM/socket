@@ -7,6 +7,7 @@ import java.nio.file.Files
 import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * What an allocation gate does after it failed. The verdict is the first measurement's and is never touched. The test runner's failure
@@ -28,7 +29,7 @@ object AllocationRecorder {
     )
 
     private val opened = ConcurrentHashMap<Long, Instant>()
-    private val counted = java.util.concurrent.atomic.AtomicLong()
+    private val counted = AtomicLong()
     private val windows = ConcurrentLinkedQueue<Window>()
 
     @JvmStatic
@@ -50,6 +51,7 @@ object AllocationRecorder {
     private const val MAX_REPEATS = 400
     private const val ENOUGH_WINDOWS = 4_000
     private const val TOP = 8
+    private val JDK_PACKAGES = listOf("java.", "jdk.")
 
     /** Repeats [again] (the failed test, its own failure swallowed) as often as sampling needs; answers the explanation text. */
     @JvmStatic
@@ -92,8 +94,7 @@ object AllocationRecorder {
                     val cls = event.getClass("objectClass")?.name ?: continue
                     val frames = event.stackTrace?.frames.orEmpty()
                     val frame =
-                        frames.firstOrNull { !it.method.type.name.startsWith("java.") && !it.method.type.name.startsWith("jdk.") }
-                            ?: frames.firstOrNull()
+                        frames.firstOrNull { frame -> JDK_PACKAGES.none { frame.method.type.name.startsWith(it) } } ?: frames.firstOrNull()
                     val site = frame?.let { "${it.method.type.name}.${it.method.name}:${it.lineNumber}" } ?: "(no stack)"
                     sites.merge("$cls  at $site", weightOf(event), Long::plus)
                 }
