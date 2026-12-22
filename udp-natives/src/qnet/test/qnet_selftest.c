@@ -1501,7 +1501,12 @@ static int group_on(int family, int32_t via) {
         CHECK(group_call(first, QN_GROUP_JOIN, group, via) == -QN_EADDRINUSE, "group family %d: a second join was not told apart", family);
         CHECK(group_call(first, QN_GROUP_LEAVE, other, via) == -QN_EADDRNOTAVAIL, "group family %d: left a group not joined", family);
         CHECK(group_call(first, QN_GROUP_JOIN, other, 0x7ffffff0) == -QN_ENODEV, "group family %d: joined on no interface", family);
-        int32_t nowhere = send_group(sender, family, 'n', group, 0x7ffffff0);
+        /* The address names the interface too: Linux refuses two names that differ as an invalid argument, before it looks for either. */
+        uint8_t gone[QN_ADDRESS_BYTES];
+        int32_t none = 0x7ffffff0;
+        memcpy(gone, group, sizeof(gone));
+        if (family == 6) memcpy(gone + QN_ADDRESS_SCOPE, &none, 4);
+        int32_t nowhere = send_group(sender, family, 'n', gone, none);
         CHECK(nowhere == QN_ENODEV, "group family %d: sent out of no interface: %d", family, nowhere);
         CHECK(group_call(second, QN_GROUP_JOIN, other, via) == 0 && group_call(second, QN_GROUP_JOIN, group, via) == 0,
               "group family %d: the second socket's joins refused", family);
