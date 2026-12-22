@@ -1,4 +1,3 @@
-import java.lang.management.ManagementFactory
 import com.ditchoom.conventions.LayerGroup
 import org.gradle.api.tasks.testing.TestDescriptor
 import org.gradle.api.tasks.testing.TestListener
@@ -7,6 +6,7 @@ import org.gradle.api.tasks.testing.TestOutputListener
 import org.gradle.api.tasks.testing.TestResult
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
+import java.lang.management.ManagementFactory
 import java.net.URI
 import java.security.MessageDigest
 import java.util.Base64
