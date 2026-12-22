@@ -99,6 +99,8 @@ class QnetDatagramEngine(
                 }
             } catch (unsupported: UnsupportedMemory) {
                 return Opened.Refused(DatagramRefusal.Unsupported)
+            } catch (closed: NativeAccessClosedException) {
+                return Opened.Refused(DatagramRefusal.NativeAccessClosed(closed.flag))
             }
         val link =
             try {
@@ -106,6 +108,9 @@ class QnetDatagramEngine(
             } catch (unsupported: UnsupportedMemory) {
                 calls.close(first.fd)
                 return Opened.Refused(DatagramRefusal.Unsupported)
+            } catch (closed: NativeAccessClosedException) {
+                calls.close(first.fd)
+                return Opened.Refused(DatagramRefusal.NativeAccessClosed(closed.flag))
             } catch (failed: Throwable) {
                 // Whatever else stopped the link being made, the socket opened for it is not left open.
                 calls.close(first.fd)

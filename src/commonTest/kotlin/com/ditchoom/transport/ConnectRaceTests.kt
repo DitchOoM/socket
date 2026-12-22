@@ -4,6 +4,7 @@ import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
 import com.ditchoom.outcome.FailureFacts
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
@@ -30,6 +31,7 @@ import kotlin.time.Duration.Companion.seconds
  * way a real address would — silence, a fast refusal, a connect after one round trip, or a failure
  * about the peer itself.
  */
+@OptIn(InternalSocketApi::class)
 class ConnectRaceTests {
     private sealed interface Address {
         /** Never answers; a SYN into a blackhole. */
@@ -168,6 +170,57 @@ class ConnectRaceTests {
                 assertEquals(listOf(0, 1), started.sorted(), "$pacing: both were tried")
                 assertEquals(0L, testScheduler.currentTime, "$pacing: the fallback waited for nothing")
             }
+        }
+
+    @Test
+    fun aPortUnreachableHintOnTheFirstAttemptStartsTheNextAtOnceAndNeverEndsTheFirst() =
+        runTest {
+            // The network says port unreachable 30 ms in: a hint, so the first attempt goes on, and the second starts now, not at 250.
+            val started = ArrayList<Pair<Int, Long>>()
+            val first = CompletableDeferred<Unit>()
+            val won =
+                connectRace(
+                    listOf(0, 1),
+                    { DIALED },
+                    (ConnectPacing.Staggered.of(250.milliseconds) as ConnectPacing.Staggered.Made.Ok).pacing,
+                    AttemptVerdict::of,
+                    close = { _: Int -> },
+                ) { candidate ->
+                    started += candidate to testScheduler.currentTime
+                    if (candidate == 0) {
+                        delay(30.milliseconds)
+                        currentCoroutineContext()[AttemptHint]!!.portUnreachable()
+                        first.complete(Unit)
+                        delay(1.seconds * 3600)
+                    }
+                    delay(10.milliseconds)
+                    candidate
+                }
+            assertEquals(1, won)
+            assertEquals(listOf(0 to 0L, 1 to 30L), started, "the next address started at the hint")
+            assertEquals(40L, testScheduler.currentTime)
+        }
+
+    @Test
+    fun aPortUnreachableHintOnTheLastAddressChangesNothing() =
+        runTest {
+            // Only one address left: the hint is a hint, so the attempt keeps its own time limit and is not failed by it.
+            val failure =
+                assertFailsWith<Refused> {
+                    connectRace(
+                        listOf(0),
+                        { DIALED },
+                        (ConnectPacing.Staggered.of(250.milliseconds) as ConnectPacing.Staggered.Made.Ok).pacing,
+                        AttemptVerdict::of,
+                        close = { _: Int -> },
+                    ) {
+                        currentCoroutineContext()[AttemptHint]!!.portUnreachable()
+                        delay(5.seconds)
+                        throw Refused(Address.Refuses(5.seconds))
+                    }
+                }
+            assertEquals(Address.Refuses(5.seconds), failure.address)
+            assertEquals(5000L, testScheduler.currentTime, "the attempt ran to its own end")
         }
 
     @Test

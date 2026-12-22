@@ -670,6 +670,7 @@ internal fun udpErrorOf(refusal: DatagramRefusal): UdpError =
         is DatagramRefusal.Pin,
         is DatagramRefusal.Descriptors,
         is DatagramRefusal.CallRefused,
+        is DatagramRefusal.NativeAccessClosed,
         DatagramRefusal.Unsupported,
         DatagramRefusal.Invalid,
         DatagramRefusal.OutOfMemory,

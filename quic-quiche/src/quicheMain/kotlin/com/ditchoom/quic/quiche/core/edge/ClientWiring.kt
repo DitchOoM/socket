@@ -21,6 +21,7 @@ import com.ditchoom.quic.quiche.core.loop.Readiness
 import com.ditchoom.quic.quiche.core.loop.RunningLoop
 import com.ditchoom.quic.quiche.core.path.Silence
 import com.ditchoom.quic.quiche.core.sched.HandlerChoice
+import com.ditchoom.quic.quiche.core.sched.Hurry
 import com.ditchoom.quic.quiche.core.time.LoopClock
 import com.ditchoom.quic.quiche.core.time.MonotonicClock
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
@@ -94,4 +95,6 @@ internal class ClientWiring(
     val link: Where.Link = Where.Link("quic"),
     /** The tallies of the endpoint this connection belongs to: its sockets and its connections are counted in them. */
     val ledgers: Ledgers,
+    /** Who hears that the network answered with port unreachable: the address race of the connect, or nobody. */
+    val hurry: Hurry = Hurry.Nobody,
 )

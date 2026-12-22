@@ -94,6 +94,15 @@ sealed interface DatagramRefusal {
         val call: BatchCall,
     ) : DatagramRefusal
 
+    /**
+     * The JNI binding of a JDK before 21 reads a direct buffer's address through `java.nio`, which the JVM keeps closed until it
+     * is told otherwise: add [flag] to the JVM arguments. QUIC refuses with the same flag text.
+     */
+    @Value
+    class NativeAccessClosed(
+        val flag: String,
+    ) : DatagramRefusal
+
     /** The platform does not have the call or the option asked for. */
     data object Unsupported : DatagramRefusal
 

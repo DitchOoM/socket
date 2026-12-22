@@ -348,8 +348,11 @@ internal class QnetDatagramLink(
                 }
                 return when (val refusal = refusalOfQnet(code, 0)) {
                     DatagramRefusal.Closed -> ReceiveResult.Refused(refusal)
-                    // An ICMP error an earlier send to the connected peer drew: the send side reports it, this read carries nothing.
-                    DatagramRefusal.PortUnreachable, is DatagramRefusal.NoRoute -> ReceiveResult.Empty
+                    // A route error an earlier send drew: this read carries nothing.
+                    is DatagramRefusal.NoRoute -> ReceiveResult.Empty
+                    // The read that meets the ICMP port-unreachable consumes it, so no later send is refused for it: it is told here, as
+                    // the JDK link tells it, for a caller that takes it as the hint it is (it never ends a socket).
+                    DatagramRefusal.PortUnreachable -> ReceiveResult.Refused(refusal)
                     else -> ReceiveResult.Refused(refusal)
                 }
             }

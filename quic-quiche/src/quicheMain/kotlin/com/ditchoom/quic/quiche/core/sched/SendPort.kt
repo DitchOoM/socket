@@ -11,6 +11,7 @@ import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SendBatchResult
 import com.ditchoom.quic.quiche.core.udp.SendFault
+import com.ditchoom.quic.quiche.core.udp.SendRefusal
 import com.ditchoom.quic.quiche.core.udp.SocketErrors
 import com.ditchoom.quic.quiche.core.udp.SocketFault
 import com.ditchoom.quic.quiche.core.udp.SocketProbe
@@ -40,6 +41,7 @@ internal class SendPort(
     private val loopCounts: LoopCounts,
     private val callerCounts: CallerCounts,
     private val errors: SocketErrors = SocketErrors(),
+    private val hurry: Hurry = Hurry.Nobody,
 ) {
     private val health = HealthCell()
     private val room = SendGateCell()
@@ -211,9 +213,18 @@ internal class SendPort(
         loopCounts.receiveFailed()
         when (val fault = errors.classify(error, probeOf(error))) {
             is SendFault.Socket -> die(fault.fault)
-            is SendFault.Full, is SendFault.Datagram -> Unit
+            is SendFault.Full -> Unit
+            is SendFault.Datagram -> heard(fault)
         }
         return health.view()
+    }
+
+    /** A datagram's fault, heard on a send or a receive: port unreachable is the network's hint that this address is closed. */
+    private fun heard(fault: SendFault.Datagram) {
+        when (fault.refusal) {
+            is SendRefusal.PortUnreachable -> hurry.portUnreachable()
+            else -> Unit
+        }
     }
 
     private fun drive(
@@ -249,6 +260,7 @@ internal class SendPort(
                         }
                         is SendFault.Datagram -> {
                             tally.refused(who, fault.refusal)
+                            heard(fault)
                             batch.took(1)
                         }
                         is SendFault.Socket -> {

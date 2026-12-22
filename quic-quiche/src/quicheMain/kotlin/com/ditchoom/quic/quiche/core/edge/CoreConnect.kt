@@ -24,6 +24,7 @@ import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.conn.accessGuardOfThisPlatform
 import com.ditchoom.quic.quiche.core.loop.Loops
 import com.ditchoom.quic.quiche.core.sched.HandlerChoice
+import com.ditchoom.quic.quiche.core.sched.Hurry
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.resolveNetworkMonitor
@@ -31,6 +32,7 @@ import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.ConnectRecorder
+import com.ditchoom.transport.AttemptHint
 import kotlinx.coroutines.currentCoroutineContext
 
 /**
@@ -77,6 +79,8 @@ internal suspend fun coreConnect(
     val linkName = recorder?.at ?: Where.Link("quic")
     // The endpoint's own tallies: the caller's when it made them, else new ones with this connect.
     val ledgers = endpointLedgers()
+    // The address race this connect is an attempt of, if any: it hears that the network said port unreachable.
+    val hurry = currentCoroutineContext()[AttemptHint]?.let { Hurry.Next(it) } ?: Hurry.Nobody
     val peerHost = peerHostFor(host)
     // What the certificate is matched on, and what the session is kept under: the address without brackets or zone.
     val certificateHost = identity.certificateHost
@@ -124,6 +128,7 @@ internal suspend fun coreConnect(
                         observe,
                         linkName,
                         ledgers,
+                        hurry,
                     )
                 }
         ) {

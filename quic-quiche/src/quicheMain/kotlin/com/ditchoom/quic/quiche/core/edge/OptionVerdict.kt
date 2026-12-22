@@ -50,11 +50,16 @@ internal fun verdictOn(
     radios: RadioSource = radioSourceOfThisRuntime,
 ): OptionVerdict =
     firstRefused(
+        protocolVerdict(options.applicationProtocols),
         migrationVerdict(options.migration, radios),
         standbyVerdict(options.standbyLink, options.migration, standby),
         earlyDataVerdict(options.resumption, options.applicationProtocols),
         transportVerdict(options),
     )
+
+/** A handshake offers at least one application protocol. */
+private fun protocolVerdict(applicationProtocols: List<ApplicationProtocol>): OptionVerdict =
+    if (applicationProtocols.isEmpty()) refused(QuicRefusal.Option.NoApplicationProtocol) else OptionVerdict.Honoured
 
 private fun firstRefused(vararg verdicts: OptionVerdict): OptionVerdict =
     verdicts.firstOrNull { it !is OptionVerdict.Honoured } ?: OptionVerdict.Honoured

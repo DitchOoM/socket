@@ -34,6 +34,7 @@ import com.ditchoom.quic.quiche.core.loop.Loops
 import com.ditchoom.quic.quiche.core.loop.Placement
 import com.ditchoom.quic.quiche.core.observe.LoopEnd
 import com.ditchoom.quic.quiche.core.sched.HandlerChoice
+import com.ditchoom.quic.quiche.core.sched.Hurry
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.encodeToNative
@@ -89,6 +90,7 @@ internal suspend fun OnSetupLane.connectOnLane(
     observe: Watch,
     link: Where.Link,
     ledgers: Ledgers,
+    hurry: Hurry,
 ): UnstartedClient {
     val memory = EdgeMemory(factory)
     var setup: ClientSetup = ClientSetup.Unstarted(memory)
@@ -201,6 +203,7 @@ internal suspend fun OnSetupLane.connectOnLane(
                         observe = observe,
                         link = link,
                         ledgers = ledgers,
+                        hurry = hurry,
                     ),
                     peerSockAddr,
                     localSockAddr,

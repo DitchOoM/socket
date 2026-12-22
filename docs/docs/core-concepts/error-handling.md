@@ -81,6 +81,14 @@ connectTcp(Dial("example.com", 443), tls = tlsConfig) {
 | `NoCommonProtocol(offered)` | TLS ALPN: the server speaks none of the protocols offered |
 | `NotBound(port, why)` | `TcpListener.bind`: the port could not be had |
 
+### Why a QUIC connect to a closed port ends in a timeout
+
+A TCP connect to a closed port is refused at once: the peer's kernel answers with a reset. UDP has no such answer. A closed UDP port may produce an ICMP "port unreachable" message, and that message is unauthenticated: anyone on the path can forge it, and a port that is closed now may be open a moment later. A network signal is a hint here, never a verdict, so `connectQuic` does not end the connect on it. A QUIC connect to a closed port therefore ends as `Unreachable(TransportFailure.Timeout.Handshake)`, once `TransportConfig.connectTimeout` has passed.
+
+The hint still does one useful thing. When a name has several addresses and the attempt on one of them hears port-unreachable, the next address starts at once instead of after the attempt delay (RFC 8305 section 5). The first attempt keeps running. When no address is left to start, the hint changes nothing, and the connect keeps its own time limit.
+
+A named-module or JDK 17 application also meets two setup refusals, which name what to add: `QuicRefusal.Platform.NativesMissing` (the natives artifact) and `QuicRefusal.Platform.NativeAccessClosed` (the `--add-opens java.base/java.nio=<module>` flag; on the class path `ALL-UNNAMED`). UDP answers the second as `DatagramRefusal.NativeAccessClosed`, with the same flag text.
+
 ## After the connect
 
 A read or a write on an open socket answers an `Outcome` too. Its failure says how the stream ended or why the call gave up:

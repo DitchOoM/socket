@@ -8,6 +8,7 @@ import com.ditchoom.buffer.UnsafeMemory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.datagram.NativeAddressAccess
 import com.ditchoom.io.datagram.PeerFamily
 import com.ditchoom.io.datagram.PeerKey
 
@@ -57,6 +58,11 @@ internal fun keyAt(address: Long): PeerKey =
 
 /** The factory the engine was given makes memory C cannot address. */
 internal class UnsupportedMemory : RuntimeException()
+
+/** The JVM keeps `java.nio` closed to the read of a direct buffer's address: [flag] opens it. */
+internal class NativeAccessClosedException(
+    val flag: String,
+) : RuntimeException(flag)
 
 /**
  * Native memory a link keeps for its records, from the injected factory. Replaced by a larger block when a pass needs more, which
@@ -119,7 +125,12 @@ internal class Scratch private constructor(
         ): Scratch {
             val buffer = factory.allocate(bytes.bytes)
             val address =
-                buffer.nativeMemoryAccess?.nativeAddress?.toLong() ?: run {
+                try {
+                    buffer.nativeMemoryAccess?.nativeAddress?.toLong()
+                } catch (closed: UnsupportedOperationException) {
+                    buffer.freeNativeMemory()
+                    throw nativeAccessClosed()
+                } ?: run {
                     buffer.freeNativeMemory()
                     throw UnsupportedMemory()
                 }
@@ -127,3 +138,10 @@ internal class Scratch private constructor(
         }
     }
 }
+
+/** The refusal of a JVM that keeps `java.nio` closed, with the flag the buffer library's module needs. */
+private fun nativeAccessClosed(): RuntimeException =
+    when (val access = NativeAddressAccess.probe()) {
+        is NativeAddressAccess.Closed -> NativeAccessClosedException(access.flag)
+        is NativeAddressAccess.Open -> UnsupportedMemory()
+    }
