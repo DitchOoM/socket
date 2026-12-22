@@ -225,26 +225,33 @@ class RetainedMemoryTest {
             val clientTls: ClientTls = if (tls) TlsConfig.Insecure else ClientTls.Plaintext
             val scope = CoroutineScope(Dispatchers.Default)
             val running = ArrayList<Job>()
+            val endedEarly = java.util.concurrent.CopyOnWriteArrayList<String>()
 
+            /** Dials [count] sessions, [DIAL_BATCH] at a time and each batch up before the next: a server meets a few at once, not a thousand. */
             fun open(count: Int) {
-                repeat(count) {
-                    running +=
-                        scope.launch {
-                            val session = Session(IdleMachines, Limits.Default, Reconnect.Never)
-                            session.runOn(TcpConnection.transport(Dial("127.0.0.1", port), config, clientTls))
-                        }
+                var left = count
+                while (left > 0) {
+                    val batch = minOf(left, DIAL_BATCH)
+                    val before = openDescriptors()
+                    repeat(batch) {
+                        running +=
+                            scope.launch {
+                                val session = Session(IdleMachines, Limits.Default, Reconnect.Never)
+                                val ended = session.runOn(TcpConnection.transport(Dial("127.0.0.1", port), config, clientTls))
+                                // A session that ends while the case runs never connected (or lost its link): the first few say why.
+                                if (endedEarly.size < 5) endedEarly += ended.toString()
+                            }
+                    }
+                    connected(batch, before) { endedEarly.joinToString(" | ") }
+                    left -= batch
                 }
             }
             try {
-                val beforeWarm = openDescriptors()
                 open(WARM_UP)
-                connected(WARM_UP, beforeWarm)
                 running.forEach { it.cancelAndJoin() }
                 running.clear()
                 measure(case, peer.pid, open = { count ->
-                    val before = openDescriptors()
                     open(count)
-                    connected(count, before)
                 })
             } finally {
                 running.forEach { it.cancelAndJoin() }
@@ -262,12 +269,13 @@ class RetainedMemoryTest {
     private fun connected(
         count: Int,
         before: Long = openDescriptors(),
+        why: () -> String = { "" },
     ) {
         repeat(CONNECT_POLLS) {
             if (openDescriptors() >= before + count) return
             Thread.sleep(CONNECT_POLL_MS)
         }
-        error("$count sessions did not connect (${openDescriptors() - before} did)")
+        error("$count sessions did not connect (${openDescriptors() - before} did); ended early: ${why()}")
     }
 
     private fun serverCase(
@@ -447,7 +455,8 @@ class RetainedMemoryTest {
         private const val WARM_UP = 40
         private const val IDLE_MS = 1_500L
         private const val LINE_TIMEOUT_SECONDS = 180L
-        private const val CONNECT_POLLS = 18_000
+        private const val CONNECT_POLLS = 3_600
+        private const val DIAL_BATCH = 50
         private const val CONNECT_POLL_MS = 50L
 
         // Gates, in bytes per idle connection: measured at 1,000 -> 10,000 connections (Mac Studio, JDK 25, 2026-12-11, two runs)
