@@ -78,9 +78,9 @@ internal suspend fun <T> Clock.withinOrElapsed(
         withinOnThisClock(budget, block)
     }
 
-private const val OPEN = 0
-private const val ANSWERED = 1
-private const val ELAPSED = 2
+internal const val OPEN = 0
+internal const val ANSWERED = 1
+internal const val ELAPSED = 2
 
 /** The cancellation a budget that ran out on a non-process clock ends its block with: what `TimeoutCancellationException` is for the process clock. */
 @InternalIoApi
@@ -91,9 +91,15 @@ class BudgetElapsedCancellation : CancellationException("the budget elapsed")
 fun Throwable?.isElapsedBudget(): Boolean = this is TimeoutCancellationException || this is BudgetElapsedCancellation
 
 /** The one claim on a call and the wake that makes it: the budget's ring or the answer, whichever takes it first. */
-private class Claim : LaneWake {
+internal open class Claim : LaneWake {
     val state = AtomicInt(OPEN)
     lateinit var scope: CoroutineScope
+
+    /** The answer's turn: true when it took the claim (the budget had not rung), false when the budget already had. */
+    fun answered(): Boolean = answeredBy()
+
+    /** The one step that takes the claim (a seam for the model that proves it needs to be a compare-and-set). */
+    internal open fun answeredBy(): Boolean = state.compareAndSet(OPEN, ANSWERED)
 
     override fun wake() {
         if (state.compareAndSet(OPEN, ELAPSED)) {
@@ -117,7 +123,7 @@ private suspend fun <T> Clock.withinOnThisClock(
                 try {
                     val answer = block()
                     // The answer takes the claim here: a timer that fires after this finds it taken and does nothing.
-                    if (claim.state.compareAndSet(OPEN, ANSWERED)) (answer ?: NullAnswer) else BudgetElapsed
+                    if (claim.answered()) (answer ?: NullAnswer) else BudgetElapsed
                 } finally {
                     timer.cancel()
                 }
