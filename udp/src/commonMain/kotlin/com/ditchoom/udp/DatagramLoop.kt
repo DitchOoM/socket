@@ -23,7 +23,14 @@ interface DatagramLoop {
      */
     fun post(command: LoopCommand)
 
-    /** Ends the machine: its links are closed on the loop and [LoopEnded] is told [LoopEnd.Closed]. Safe to call twice. */
+    /**
+     * Ends the machine: its links are closed on the loop and [LoopEnded] is told [LoopEnd.Closed]. Safe to call twice, and from any thread.
+     *
+     * Called on the loop's thread, from a [LoopCommand] or from inside the machine's own flush, it takes effect after the turn that follows or is
+     * under way: a machine says goodbye in that turn, and what it wrote is handed to the socket. What a full socket did not take by then is
+     * dropped with the links. From another thread it may take effect before a command posted just ahead of it was followed by a turn.
+     * [DatagramHost.close] is at once: what the machine wrote in the same turn is not sent.
+     */
     fun close()
 }
 
@@ -59,7 +66,10 @@ sealed interface LoopEnd {
     ) : LoopEnd
 }
 
-/** Told once, on the loop's thread, after the last call of the machine and with every link closed. */
+/**
+ * Told once, on the loop's thread, after the last call of the machine and with every link closed. A machine that came when the loop was already
+ * gone is told on the thread that called [DatagramLoops.host].
+ */
 @InternalDatagramLoopApi
 fun interface LoopEnded {
     fun ended(how: LoopEnd)

@@ -259,6 +259,55 @@ internal abstract class SharedLoopContract {
         }
     }
 
+    /** Says goodbye to [to] when it is asked to, and ends its loop in the same call. */
+    private class SaysGoodbye(
+        private val to: PeerKey,
+    ) : DatagramMachine by NumberedEcho(0) {
+        lateinit var loop: DatagramLoop
+        var wish = Wish.Stay
+
+        enum class Wish { Stay, Leave, LeaveAndClose }
+
+        override fun onFlush(
+            out: DatagramOutlet,
+            now: Nanos,
+        ): DatagramWake {
+            if (wish == Wish.Stay) return DatagramWake.Idle
+            if (wish == Wish.LeaveAndClose) loop.close()
+            wish = Wish.Stay
+            out.buffer(PeerKey.Unknown).writeByte(GOODBYE)
+            assertEquals(Put.Taken, out.cut(to))
+            return DatagramWake.Idle
+        }
+
+        companion object {
+            const val GOODBYE: Byte = 77
+        }
+    }
+
+    private fun goodbyeIsHeard(ask: (SaysGoodbye) -> Unit): TestResult {
+        val loops = loops()
+        return looped(loops) { client ->
+            val machine = SaysGoodbye(client.local)
+            val end = CompletableDeferred<LoopEnd>()
+            machine.loop = loops.host(machine) { end.complete(it) }
+            val at = machine.loop.add(engine)
+            machine.loop.post { _, _ -> ask(machine) }
+            assertSame(LoopEnd.Closed, end.await())
+            assertEquals(at to listOf(SaysGoodbye.GOODBYE), client.receive(1).single())
+        }
+    }
+
+    @Test
+    fun whatAMachineWritesInTheFlushThatClosesItsLoopIsSent(): TestResult = goodbyeIsHeard { it.wish = SaysGoodbye.Wish.LeaveAndClose }
+
+    @Test
+    fun whatAMachineWritesAfterTheCommandThatClosesItsLoopIsSent(): TestResult =
+        goodbyeIsHeard {
+            it.wish = SaysGoodbye.Wish.Leave
+            it.loop.close()
+        }
+
     @Test
     fun closingTheLoopsEndsEveryMachineAndOneThatComesAfterIsToldAtOnce(): TestResult {
         val loops = loops(threads = 2)
