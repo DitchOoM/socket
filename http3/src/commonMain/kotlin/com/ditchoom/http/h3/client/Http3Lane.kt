@@ -5,6 +5,7 @@ package com.ditchoom.http.h3.client
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.buffer.readText
 import com.ditchoom.http.Authority
 import com.ditchoom.http.BodyBound
 import com.ditchoom.http.BodyFit
@@ -29,6 +30,7 @@ import com.ditchoom.http.TargetForm
 import com.ditchoom.http.Trailers
 import com.ditchoom.http.h3.H3Fields
 import com.ditchoom.http.h3.H3Stream
+import com.ditchoom.http.h3.Http3DataPiece
 import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.Http3StreamException
 import com.ditchoom.http.h3.Http3StreamWriter
@@ -53,6 +55,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
