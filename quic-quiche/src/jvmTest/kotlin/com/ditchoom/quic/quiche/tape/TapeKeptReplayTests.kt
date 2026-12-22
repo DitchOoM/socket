@@ -22,6 +22,10 @@ import kotlin.test.fail
  * ```
  *
  * A tape that was cut at its cap, or that two threads wrote at once, is refused by name: [TapeData.refusal].
+ *
+ * Known limit: a pair test's (VirtualPair) tape holds the calls of two threads, one at a time (the test's and the loop's: each call on the
+ * tape names its thread). Replayed on one thread, the point where the second thread's calls fall between the first's has not repeated: two
+ * replays of one pair tape said `DIFFERENT` at different calls (436, then 449). A run whose calls all come from one thread replays.
  */
 class TapeKeptReplayTests {
     @Test
