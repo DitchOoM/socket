@@ -94,6 +94,7 @@ class StatelessResetEndedInPlaceTests {
                     }
                 // The loop's next pass is held where it begins, before it reads the socket: out of the connection, so the
                 // caller's write enters it and sends the stream's datagram itself.
+                var servesAsked = 0L
                 val loopHeld = CountDownLatch(1)
                 val loopGoes = CountDownLatch(1)
                 client.loop.port.arm(MonotonicClock.now()) {
@@ -105,7 +106,7 @@ class StatelessResetEndedInPlaceTests {
                 try {
                     assertTrue(loopHeld.await(WAIT_SECONDS, TimeUnit.SECONDS), "the loop's pass is held before it reads")
                     gate.arm(client.conn.counts, client.loop.port)
-                    val servesAsked = client.conn.counts.servesQueuedOnLoop
+                    servesAsked = client.conn.counts.servesQueuedOnLoop
                     val write = async(Dispatchers.Default) { stream.writeFully(payload, WAIT) }
                     assertTrue(gate.sentByCaller.await(WAIT_SECONDS, TimeUnit.SECONDS), "the caller sent the stream's datagram in place")
                     loopGoes.countDown()
