@@ -13,6 +13,7 @@ import com.ditchoom.http.api.Post
 import com.ditchoom.http.api.Query
 import com.ditchoom.http.api.StaticHeader
 import com.ditchoom.http.api.StatusCode
+import com.ditchoom.http.api.UnprocessableContent
 import com.ditchoom.http.api.WithHead
 import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.flow.FlowCollector
@@ -92,4 +93,35 @@ interface ResultApi {
     suspend fun itemWithHead(
         @Path id: Long,
     ): HttpResult<WithHead<Item>>
+}
+
+/** Declared errors that are read from the content: a class, an object (content ignored) and a sealed type under one status. */
+sealed interface NameRefused {
+    @StatusCode(Conflict)
+    @Serializable
+    class NameTaken(
+        val name: String,
+    ) : NameRefused
+
+    @StatusCode(NotFound)
+    object NoName : NameRefused
+
+    @StatusCode(UnprocessableContent)
+    @Serializable
+    sealed interface Invalid : NameRefused {
+        @Serializable
+        class TooLong(
+            val max: Int,
+        ) : Invalid
+
+        @Serializable
+        object Empty : Invalid
+    }
+}
+
+interface NameApi {
+    @Get("names/{id}")
+    suspend fun name(
+        @Path id: Long,
+    ): HttpResultOr<Item, NameRefused>
 }

@@ -73,6 +73,13 @@ class GeneratedResultTest {
                 "14" -> 200 to """{"id":"not a number","name":"bad"}"""
                 "15" -> 499 to "closed"
                 "17" -> 418 to "teapot"
+                "30" -> 409 to """{"name":"bob"}"""
+                "31" -> 404 to """{"ignored":"content"}"""
+                "32" -> 422 to """{"type":"com.ditchoom.http.json.NameRefused.Invalid.TooLong","max":5}"""
+                "33" -> 409 to "not json at all"
+                "34" -> 422 to """{"type":"com.ditchoom.http.json.NameRefused.Invalid.Empty"}"""
+                "35" -> 200 to """{"id":35,"name":"thirty-five"}"""
+                "36" -> 503 to "later"
                 "ping" -> 204 to ""
                 else -> 500 to "oops"
             }
@@ -233,5 +240,47 @@ class GeneratedResultTest {
             val withHead = api.itemWithHead(7)
             assertIs<HttpResult.Success<WithHead<Item>>>(withHead)
             assertEquals(Status.Created, withHead.value.head.status)
+        }
+
+    @Test
+    fun aDeclaredErrorIsReadFromItsContent() =
+        runBlocking {
+            val names = NameApi(http, Json)
+            val taken = names.name(30)
+            assertIs<HttpResultOr.Refused<NameRefused>>(taken)
+            val case = taken.error
+            assertIs<NameRefused.NameTaken>(case)
+            assertEquals("bob", case.name)
+            assertEquals(Status.Conflict, taken.status)
+            val tooLong = (names.name(32) as HttpResultOr.Refused<NameRefused>).error
+            assertIs<NameRefused.Invalid.TooLong>(tooLong)
+            assertEquals(5, tooLong.max)
+            assertEquals(NameRefused.Invalid.Empty, (names.name(34) as HttpResultOr.Refused<NameRefused>).error)
+        }
+
+    @Test
+    fun anObjectCaseIgnoresTheContent() =
+        runBlocking {
+            val none = NameApi(http, Json).name(31)
+            assertIs<HttpResultOr.Refused<NameRefused>>(none)
+            assertEquals(NameRefused.NoName, none.error)
+        }
+
+    @Test
+    fun declaredContentThatDoesNotDecodeIsUnreadable() =
+        runBlocking {
+            val bad = NameApi(http, Json).name(33)
+            assertIs<HttpResult.Unreadable>(bad)
+            assertEquals(Status.Conflict, bad.status)
+            assertEquals("not json at all", bad.content.decodeToString())
+            assertFalse(bad.toString().contains("not json"), bad.toString())
+        }
+
+    @Test
+    fun aStatusNobodyDeclaredAndASuccessAreStillTheirOwnCases() =
+        runBlocking {
+            val names = NameApi(http, Json)
+            assertIs<HttpResult.Success<Item>>(names.name(35))
+            assertIs<HttpResult.ServerError.ServiceUnavailable>(names.name(36))
         }
 }
