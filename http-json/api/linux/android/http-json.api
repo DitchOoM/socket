@@ -15,6 +15,8 @@ public final class com/ditchoom/http/json/JsonCodec : com/ditchoom/http/client/H
 public final class com/ditchoom/http/json/JsonCodecKt {
 	public static final fun call (Lcom/ditchoom/http/client/CodecHttp;Lcom/ditchoom/http/client/HttpRequest;Ljava/lang/Object;Lkotlin/reflect/KType;Lkotlin/reflect/KType;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun call (Lcom/ditchoom/http/client/CodecHttp;Lcom/ditchoom/http/client/HttpRequest;Lkotlin/reflect/KType;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun call-ZFuNcaY (Lcom/ditchoom/http/client/CodecHttpOrigin;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;Lkotlin/reflect/KType;Lkotlin/reflect/KType;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun call-y0mGI0I (Lcom/ditchoom/http/client/CodecHttpOrigin;Ljava/lang/String;Ljava/lang/String;Lkotlin/reflect/KType;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public abstract interface class com/ditchoom/http/json/JsonOf {

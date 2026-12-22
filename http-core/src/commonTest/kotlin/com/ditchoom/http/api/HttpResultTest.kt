@@ -26,7 +26,6 @@ import com.ditchoom.outcome.Evidence
 import com.ditchoom.outcome.FailureFacts
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.NotEncoded
-import com.ditchoom.outcome.OriginalSize
 import com.ditchoom.outcome.PeerReason
 import com.ditchoom.outcome.Unavailable
 import com.ditchoom.sansio.FieldName
@@ -44,9 +43,7 @@ class HttpResultTest {
     private fun head(
         code: Int,
         vararg fields: Pair<FieldName, String>,
-    ): ResponseHead {
-        return ResponseHead(Status(code), HttpVersion.Http11, fields(*fields))
-    }
+    ): ResponseHead = ResponseHead(Status(code), HttpVersion.Http11, fields(*fields))
 
     private fun fields(vararg fields: Pair<FieldName, String>): Fields {
         if (fields.isEmpty()) return Fields.Empty
@@ -361,6 +358,17 @@ class HttpResultTest {
         assertEquals(made.size, made.map { it.status }.toSet().size)
     }
 
+    /** A status with no case of its own is made from its head: whatever the status, the case is the one it maps to. */
+    @Test
+    fun anAnswerWithAStatusOfNoNameIsMadeFromItsHead() {
+        val teapot: HttpResult<String> = HttpResult.of(head(418), Evidence.None) { "never asked for" }
+        assertEquals(418, assertIs<HttpResult.ClientError.Other>(teapot).status.code)
+        val odd: HttpResult<String> = HttpResult.of(head(599), Evidence.None) { "never asked for" }
+        assertEquals(599, assertIs<HttpResult.ServerError.Other>(odd).status.code)
+        val rare = HttpResult.of(head(226), Evidence.None) { "delta" }
+        assertEquals(226, assertIs<HttpResult.Success<String>>(rare).status.code)
+    }
+
     /** "Safe to send again" is not "useful to send again": the failures that stay what they are say so. */
     @Test
     fun aRequestThatWasNotSentSaysWhetherSendingItAgainCanHelp() {
@@ -372,10 +380,19 @@ class HttpResultTest {
                 End.WeClosed(EndCode.None),
                 NeitherConnected(BadUrl(UrlProblem.NoScheme), End.WeClosed(EndCode.None)),
             )
-        val later = listOf(NotProcessed(EndCode.None), Busy(BusyKind(1)), End.Lost(LossKind.Other), NeitherConnected(never[0], NotProcessed(EndCode.None)))
+        val later =
+            listOf(
+                NotProcessed(EndCode.None),
+                Busy(BusyKind(1)),
+                End.Lost(LossKind.Other),
+                NeitherConnected(never[0], NotProcessed(EndCode.None)),
+            )
         for (why in never) assertEquals(FailureFacts.Retry.NotAsIs, assertIs<HttpResult.NotSent>(HttpResult.notSent(why)).retry, "$why")
         for (why in later) assertEquals(FailureFacts.Retry.Transient, assertIs<HttpResult.NotSent>(HttpResult.notSent(why)).retry, "$why")
-        assertEquals(FailureFacts.Retry.Transient, assertIs<HttpResult.NoResponse>(HttpResult.noResponse(End.PeerClosed(EndCode.None, PeerReason.None))).retry)
+        assertEquals(
+            FailureFacts.Retry.Transient,
+            assertIs<HttpResult.NoResponse>(HttpResult.noResponse(End.PeerClosed(EndCode.None, PeerReason.None))).retry,
+        )
         val broken = End.Threw(IllegalStateException())
         assertEquals(FailureFacts.Retry.NotAsIs, assertIs<HttpResult.NoResponse>(HttpResult.noResponse(broken)).retry)
         val says =

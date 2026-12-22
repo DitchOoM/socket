@@ -9,7 +9,8 @@ public interface HttpCodec
 
 /**
  * A client and the codec its caller chose once ([HttpClient.withCodec]): the module of the codec adds the verbs that take only a type, on
- * `CodecHttp` of its own codec and nowhere else, so a call that has no codec does not compile.
+ * `CodecHttp` of its own codec and nowhere else: on a client with no codec chosen they do not compile. Whether the codec can read or write the
+ * type itself is found at the call, before anything is sent (`NotSent(NoCodecFor)`).
  *
  * ```
  * val api = net.httpClient().withCodec(JsonCodec(Json))

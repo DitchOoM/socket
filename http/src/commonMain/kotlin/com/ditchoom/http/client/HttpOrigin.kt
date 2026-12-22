@@ -13,7 +13,6 @@ import com.ditchoom.http.Origin
 import com.ditchoom.http.RedirectFieldsWithheld
 import com.ditchoom.http.Redirects
 import com.ditchoom.http.RequestResent
-import com.ditchoom.http.RequestUnfinished
 import com.ditchoom.http.checkField
 import com.ditchoom.http.h2.pipe.PipeMemory
 import com.ditchoom.http.tell
@@ -30,8 +29,6 @@ import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.sansio.call.Step
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.LinkNames
-import com.ditchoom.transport.Shutdown
-import com.ditchoom.transport.ShutdownReport
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlin.concurrent.atomics.AtomicLong

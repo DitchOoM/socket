@@ -283,9 +283,7 @@ public class Exchange internal constructor(
      * request that never left as `NotSent` and one that left without a usable response as `NoResponse`. Never throws for the
      * network; a cancelled caller still gets its `CancellationException`.
      */
-    public suspend inline fun <T : Any> readResult(
-        decoder: BodyDecoder<T>,
-    ): HttpResult<T> {
+    public suspend inline fun <T : Any> readResult(decoder: BodyDecoder<T>): HttpResult<T> {
         asResult()
         if (start(decoder)) suspendCancellableCoroutine { submit(it) }
         if (!settle(currentCoroutineContext())) finish()
@@ -308,9 +306,7 @@ public class Exchange internal constructor(
     }
 
     /** [readResult] whose success also holds the response's head. */
-    public suspend inline fun <T : Any> readResultWithHead(
-        decoder: BodyDecoder<T>,
-    ): HttpResult<WithHead<T>> {
+    public suspend inline fun <T : Any> readResultWithHead(decoder: BodyDecoder<T>): HttpResult<WithHead<T>> {
         asResult()
         asksHead()
         if (start(decoder)) suspendCancellableCoroutine { submit(it) }
@@ -446,7 +442,7 @@ public class Exchange internal constructor(
             stage = Stage.Refused
             return false
         }
-        if ( core.stages.isNotEmpty() || journey.site.tryAcquire(this, false) !== Acquired.Got) return false
+        if (core.stages.isNotEmpty() || journey.site.tryAcquire(this, false) !== Acquired.Got) return false
         stage = Stage.Tried
         return place()
     }

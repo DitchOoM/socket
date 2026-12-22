@@ -49,7 +49,12 @@ class GeneratedGetAllocationTest {
     private val net = VirtualTransport(VirtualClock())
     private val owner = ConnectionScope(CoroutineScope(SupervisorJob()))
     private val http =
-        owner.http(net, Origin.Http("api.example.test"), BufferFactory.managed(), HttpSettings.Default.withDispatcher(Dispatchers.Unconfined))
+        owner.http(
+            net,
+            Origin.Http("api.example.test"),
+            BufferFactory.managed(),
+            HttpSettings.Default.withDispatcher(Dispatchers.Unconfined),
+        )
     private val api = ItemApi(http, Json)
     private val results = ResultApi(http, Json)
     private lateinit var link: MachineHarness

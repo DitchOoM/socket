@@ -23,15 +23,15 @@ import com.ditchoom.io.write
 import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.testkit.net.bindTcp
 import com.ditchoom.transport.ConnectionScope
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertIs
-import kotlin.test.assertTrue
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
 
 /** The verbs a client has with [JsonCodec] chosen: only a type at the call, one lookup per type, and nothing sent for a type without a serializer. */
 class JsonCodecTest {
@@ -104,14 +104,27 @@ class JsonCodecTest {
     fun anOriginWithItsOwnStepHasTheSameVerbs() =
         runTest {
             val http = api().client
-            val api = http.at(Origin.Http("users.test")).step { fields, _ -> fields.add(FieldNames.Authorization, "Bearer me") }.withCodec(JsonCodec(Json))
+            val api =
+                http
+                    .at(Origin.Http("users.test"))
+                    .step {
+                        fields,
+                        _,
+                        ->
+                        fields.add(FieldNames.Authorization, "Bearer me")
+                    }.withCodec(JsonCodec(Json))
             val user: HttpResult<User> = api.get(RequestTarget("/users/1"))
             assertEquals("Ada", user.value().name)
             assertEquals("Ada", api.delete<User>(RequestTarget("/users/1")).value().name)
             assertEquals("Grace", api.post<NewUser, User>(RequestTarget("/users"), NewUser("Grace")).value().name)
             assertEquals("Edsger", api.put<NewUser, User>(RequestTarget("/users/2"), NewUser("Edsger")).value().name)
             assertEquals("Barbara", api.patch<NewUser, User>(RequestTarget("/users/2"), NewUser("Barbara")).value().name)
-            assertEquals(listOf("GET /users/1", "DELETE /users/1", "POST /users", "PUT /users/2", "PATCH /users/2"), asked.map { it.substringBefore(" HTTP") })
+            assertEquals(
+                listOf("GET /users/1", "DELETE /users/1", "POST /users", "PUT /users/2", "PATCH /users/2"),
+                asked.map {
+                    it.substringBefore(" HTTP")
+                },
+            )
             assertEquals(5, signed, "each carried the origin's token")
             assertIs<NoCodecFor>(assertIs<HttpResult.NotSent>(api.get<Plain>(RequestTarget("/users/1"))).why)
         }

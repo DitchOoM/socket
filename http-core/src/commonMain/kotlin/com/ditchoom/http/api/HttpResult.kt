@@ -515,8 +515,8 @@ public sealed interface HttpResult<out T> : HttpResultOr<T, Nothing> {
         ) : HttpResult<Nothing>,
             HttpAnswered,
             Unsuccessful {
-        override val status: Status get() = head.status
-    }
+            override val status: Status get() = head.status
+        }
 
     /**
      * The request never left (nothing was written, or the peer said it did not act on it): sending it again is safe, whatever the method.

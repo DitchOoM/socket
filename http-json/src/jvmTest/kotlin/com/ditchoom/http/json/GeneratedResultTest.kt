@@ -8,11 +8,11 @@ import com.ditchoom.http.RetryHint
 import com.ditchoom.http.Status
 import com.ditchoom.http.api.HttpAnswered
 import com.ditchoom.http.api.HttpResult
-import com.ditchoom.http.api.SuccessStatus
 import com.ditchoom.http.api.HttpResultOr
+import com.ditchoom.http.api.SuccessStatus
 import com.ditchoom.http.api.WithHead
-import com.ditchoom.http.client.answered
 import com.ditchoom.http.client.HttpSettings
+import com.ditchoom.http.client.answered
 import com.ditchoom.http.client.http
 import com.ditchoom.sansio.call.Attempt
 import com.ditchoom.sansio.call.CallInfo
@@ -62,6 +62,7 @@ class GeneratedResultTest {
             BufferFactory.managed(),
             settings,
         )
+
     private val api = ResultApi(http, Json)
 
     private fun answer(ex: HttpExchange) {

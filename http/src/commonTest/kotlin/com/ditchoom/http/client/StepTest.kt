@@ -62,7 +62,11 @@ class StepTest {
             assertEquals(listOf("Bearer token-1"), link.fields("authorization"))
             link.feed("HTTP/1.1 401 Unauthorized\r\ncontent-length: 0\r\n\r\n")
             runCurrent()
-            assertEquals(listOf("Bearer token-2"), link.fields("authorization"), "the second attempt asks the step again, and has one token")
+            assertEquals(
+                listOf("Bearer token-2"),
+                link.fields("authorization"),
+                "the second attempt asks the step again, and has one token",
+            )
             link.feed("HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\nme")
             runCurrent()
             assertEquals("me", call.await().success())
@@ -74,7 +78,11 @@ class StepTest {
         runTest {
             val rig = ClientRig()
             val asked = ArrayList<Int>()
-            val api = rig.http.at(PLAIN).step { _, _ -> asked.add(1) }.step { _, _ -> asked.add(2) }
+            val api =
+                rig.http
+                    .at(PLAIN)
+                    .step { _, _ -> asked.add(1) }
+                    .step { _, _ -> asked.add(2) }
             for (i in 1..2) {
                 val call = async { api.get(RequestTarget("/x"), Bodies.Discard) }
                 runCurrent()
