@@ -8,6 +8,7 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Method
+import com.ditchoom.http.NotProcessed
 import com.ditchoom.http.Origin
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
@@ -256,5 +257,48 @@ class Http2HangTest {
                 end(rig, exchange)
                 theWriteAnswers(rig, writing, name)
             }
+        }
+
+    @Test
+    fun aRequestMadeAfterAGoAwayAndTheEndOfTheLinkIsNotProcessed() =
+        runTest {
+            val rig = connected()
+            rig.peer.goAway(0, 0)
+            rig.peer.finish()
+            runCurrent()
+            assertIs<NotProcessed>(rig.connection.send(post()).failure())
+        }
+
+    @Test
+    fun aRequestMadeAfterTheEndOfTheLinkAloneIsNotProcessed() =
+        runTest {
+            val rig = connected()
+            rig.peer.finish()
+            runCurrent()
+            assertIs<NotProcessed>(rig.connection.send(post()).failure())
+        }
+
+    @Test
+    fun aRequestMadeAfterAGoAwayAndALostLinkIsNotProcessed() =
+        runTest {
+            val rig = connected()
+            rig.peer.goAway(0, 0)
+            rig.link.lose()
+            runCurrent()
+            assertIs<NotProcessed>(rig.connection.send(post()).failure())
+        }
+
+    @Test
+    fun aRequestWaitingForAStreamPlaceWhenTheLinkEndsIsNotProcessed() =
+        runTest {
+            val rig = connected(Http2Peer.SETTINGS_MAX_CONCURRENT_STREAMS to 1L)
+            rig.connection.send(post()).fold({ it }, { fail("send failed: $it") })
+            val waiting = async { rig.connection.send(post("/second")) }
+            runCurrent()
+            assertFalse(waiting.isCompleted, "the one place is taken: the second request waits for it")
+            rig.peer.finish()
+            runCurrent()
+            assertTrue(waiting.isCompleted, "the end of the link answers the waiting request")
+            assertIs<NotProcessed>(waiting.await().failure())
         }
 }
