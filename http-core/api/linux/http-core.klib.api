@@ -1854,6 +1854,8 @@ final class com.ditchoom.http/FieldNotHideable : kotlin/IllegalArgumentException
 
     final val name // com.ditchoom.http/FieldNotHideable.name|{}name[0]
         final fun <get-name>(): com.ditchoom.sansio/FieldName // com.ditchoom.http/FieldNotHideable.name.<get-name>|<get-name>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.http/FieldNotHideable.toString|toString(){}[0]
 }
 
 final class com.ditchoom.http/HeadLimits { // com.ditchoom.http/HeadLimits|null[0]

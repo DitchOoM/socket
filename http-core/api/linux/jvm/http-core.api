@@ -427,6 +427,7 @@ public final class com/ditchoom/http/FieldNotAllowed : com/ditchoom/http/HttpRej
 public final class com/ditchoom/http/FieldNotHideable : java/lang/IllegalArgumentException {
 	public synthetic fun <init> (Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getName-Ns46VEw ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/http/FieldRules {
