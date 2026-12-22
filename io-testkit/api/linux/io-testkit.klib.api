@@ -1279,18 +1279,6 @@ abstract class com.ditchoom.io.testkit.contract/BidiStreamContract { // com.ditc
 abstract class com.ditchoom.io.testkit.contract/BufferKindsContract { // com.ditchoom.io.testkit.contract/BufferKindsContract|null[0]
     constructor <init>(kotlin/Function1<com.ditchoom.buffer/BufferFactory, com.ditchoom.io.testkit.contract/ContractFactory<com.ditchoom.io.testkit.contract/BidiPair>>) // com.ditchoom.io.testkit.contract/BufferKindsContract.<init>|<init>(kotlin.Function1<com.ditchoom.buffer.BufferFactory,com.ditchoom.io.testkit.contract.ContractFactory<com.ditchoom.io.testkit.contract.BidiPair>>){}[0]
 
-    // Targets: [apple]
-    final fun everyPayloadOnAPoolOfHeapMemory() // com.ditchoom.io.testkit.contract/BufferKindsContract.everyPayloadOnAPoolOfHeapMemory|everyPayloadOnAPoolOfHeapMemory(){}[0]
-
-    // Targets: [apple]
-    final fun everyPayloadOnAPoolOfNativeMemory() // com.ditchoom.io.testkit.contract/BufferKindsContract.everyPayloadOnAPoolOfNativeMemory|everyPayloadOnAPoolOfNativeMemory(){}[0]
-
-    // Targets: [apple]
-    final fun everyPayloadOnHeapMemory() // com.ditchoom.io.testkit.contract/BufferKindsContract.everyPayloadOnHeapMemory|everyPayloadOnHeapMemory(){}[0]
-
-    // Targets: [apple]
-    final fun everyPayloadOnNativeMemory() // com.ditchoom.io.testkit.contract/BufferKindsContract.everyPayloadOnNativeMemory|everyPayloadOnNativeMemory(){}[0]
-
     // Targets: [js, wasmJs]
     final fun everyPayloadOnAPoolOfHeapMemory(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BufferKindsContract.everyPayloadOnAPoolOfHeapMemory|everyPayloadOnAPoolOfHeapMemory(){}[0]
 
@@ -1302,6 +1290,18 @@ abstract class com.ditchoom.io.testkit.contract/BufferKindsContract { // com.dit
 
     // Targets: [js, wasmJs]
     final fun everyPayloadOnNativeMemory(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BufferKindsContract.everyPayloadOnNativeMemory|everyPayloadOnNativeMemory(){}[0]
+
+    // Targets: [linux]
+    final fun everyPayloadOnAPoolOfHeapMemory() // com.ditchoom.io.testkit.contract/BufferKindsContract.everyPayloadOnAPoolOfHeapMemory|everyPayloadOnAPoolOfHeapMemory(){}[0]
+
+    // Targets: [linux]
+    final fun everyPayloadOnAPoolOfNativeMemory() // com.ditchoom.io.testkit.contract/BufferKindsContract.everyPayloadOnAPoolOfNativeMemory|everyPayloadOnAPoolOfNativeMemory(){}[0]
+
+    // Targets: [linux]
+    final fun everyPayloadOnHeapMemory() // com.ditchoom.io.testkit.contract/BufferKindsContract.everyPayloadOnHeapMemory|everyPayloadOnHeapMemory(){}[0]
+
+    // Targets: [linux]
+    final fun everyPayloadOnNativeMemory() // com.ditchoom.io.testkit.contract/BufferKindsContract.everyPayloadOnNativeMemory|everyPayloadOnNativeMemory(){}[0]
 }
 
 abstract class com.ditchoom.io.testkit.contract/DatagramNegotiationContract { // com.ditchoom.io.testkit.contract/DatagramNegotiationContract|null[0]
