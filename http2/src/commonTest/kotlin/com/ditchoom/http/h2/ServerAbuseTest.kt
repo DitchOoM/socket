@@ -216,18 +216,21 @@ class ServerAbuseTest {
 
     @Test
     fun aBlockGrowingPastTheBytesAHeadMayHoldIsCut() {
-        val rig = ServerRig(watch = watched())
+        // The head bound is 2 KiB: a block may be read up to four times that (a Huffman string written at its worst takes 3.75
+        // octets for each octet it decodes to), and no further.
+        val rig = ServerRig(settings = smallList(), watch = watched())
         rig.frames()
-        val capacity = rig.server.link.block.capacity
+        val most = rig.server.link.blockMost
+        assertEquals(4 * 2048 + 64, most)
         rig.feed(headBlockOpen)
         val chunk = ByteArray(4000) { 0 }
         var sent = 2
-        while (sent <= capacity + chunk.size && !rig.h.hasRefused) {
+        while (sent <= most + chunk.size && !rig.h.hasRefused) {
             rig.feed(frame(CONTINUATION, 0, 1, chunk))
             sent += chunk.size
             assertTrue(
                 rig.server.link.block
-                    .position() <= capacity,
+                    .position() <= most,
                 "the held bytes never pass the bound",
             )
         }
