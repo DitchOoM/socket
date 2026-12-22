@@ -582,8 +582,8 @@ fun applyQuichePatches(
     val library = flavour.patchLibrary()
     val pin = quichePatchesDir.resolve("0001-boring-crate-pin.patch").readText()
     check("boring = { version = \"=$quicheBoringCrateVersion\" }" in pin) {
-        "patches/0001-boring-crate-pin.patch does not pin boring to =$quicheBoringCrateVersion, the version in gradle/libs.versions.toml: " +
-            "edit the patch (its `+boring` and `+boring-sys` lines) to the catalog's version"
+        "patches/0001-boring-crate-pin.patch does not pin boring to =$quicheBoringCrateVersion, " +
+            "the version in gradle/libs.versions.toml: edit the patch (its `+boring` and `+boring-sys` lines) to the catalog's version"
     }
     for (patch in readQuichePatchSeries().filter { it.libraries == null || library in it.libraries }) {
         val process =
