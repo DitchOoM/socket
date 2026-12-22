@@ -234,7 +234,8 @@ class CoreServerStartupHerdTests {
             println(
                 "[startup herd] $CLIENTS clients: established=$established closed=${closed.size} (first at $firstClosed ms), " +
                     "slowest handshake=$slowest ms, server dropped ${server.counts.droppedAdmission} Initials for admission, " +
-                    "accepted=${server.counts.accepted}, " +
+                    "accepted=${server.counts.accepted}, retries sent=${server.counts.retriesSent}, " +
+                    "refused for an address's share=${server.counts.refusedByShare}, " +
                     "kernel dropped ${network.kernelDrops}, backlog dropped ${server.counts.droppedBacklog}, " +
                     "Initials sent per client (initials=clients)=$initialsPerClient, " +
                     "retransmit times of the last client=${clients.last().initials.map { (it - START) / MILLI }} ms",
