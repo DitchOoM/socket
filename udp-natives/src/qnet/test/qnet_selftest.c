@@ -1485,12 +1485,17 @@ static int32_t group_call(int fd, int change, const uint8_t *group, int32_t via)
     return qn_udp_group(fd, change, (int64_t)(uintptr_t)group, 0, via);
 }
 
+/* Whether an interface had no buffer for a datagram: a VPN tunnel can take one and refuse the next, which says nothing about this code. */
+static int queue_full;
+
 /* One byte `value` to `group` on `via`, hop limit 1; the refusal's code. */
 static int32_t send_group(int fd, int family, uint8_t value, const uint8_t *group, int32_t via) {
     ask_plain(value, group);
     ask_int(QN_SEND_VIA, via);
     ask_int(QN_SEND_ASKS, 1);
-    return send_asked(fd, family, QN_IO_ONE);
+    int32_t code = send_asked(fd, family, QN_IO_ONE);
+    if (code == QN_ENOBUFS) queue_full = 1;
+    return code;
 }
 
 /* The next datagram the socket holds is `value`. */
@@ -1500,7 +1505,8 @@ static void hears(int fd, int family, const char *who, uint8_t value) {
 
 /* A group on one interface: two sockets of one port both hear it, each datagram names the group, the interface and its hop limit, a
  * group nobody joined and one that was left are not heard, and every refusal has its own code. The group is one this test made up
- * (administratively scoped, hop limit 1), so nothing on a network answers it. Returns 0 when the interface carries no such datagram. */
+ * (administratively scoped, hop limit 1), so nothing on a network answers it. Returns 0 when the interface carries no such datagram, or has no
+ * buffer for one of them. */
 static int group_on(int family, int32_t via) {
     uint8_t spec_c[QN_SPEC_BYTES], group[QN_ADDRESS_BYTES], other[QN_ADDRESS_BYTES];
     int first = open_wild(spec_b, family, 0, QN_SHARE_GROUP_PORT, QN_STACK_ONLY, TELL_ALL);
@@ -1516,6 +1522,7 @@ static int group_on(int family, int32_t via) {
         memcpy(other + QN_ADDRESS_SCOPE, &via, 4);
     }
     int sender = open_wild(spec_a, family, 0, QN_SHARE_NONE, QN_STACK_ONLY, 0);
+    queue_full = 0;
     CHECK(group_call(first, QN_GROUP_JOIN, group, via) == 0, "group family %d if %d: join refused", family, via);
     int carried = send_group(sender, family, 'g', group, via) == 0 && receive_one(first, QN_IO_ONE) == 1;
     if (carried) {
@@ -1536,22 +1543,29 @@ static int group_on(int family, int32_t via) {
         CHECK(group_call(second, QN_GROUP_JOIN, other, via) == 0 && group_call(second, QN_GROUP_JOIN, group, via) == 0,
               "group family %d: the second socket's joins refused", family);
         /* To the second one's group, then to both: the first hears only the second datagram, the second hears both in order. */
-        CHECK(send_group(sender, family, 'o', other, via) == 0 && send_group(sender, family, 'b', group, via) == 0, "group family %d: refused", family);
+        int both = send_group(sender, family, 'o', other, via) == 0 && send_group(sender, family, 'b', group, via) == 0;
+        if (queue_full) goto full;
+        CHECK(both, "group family %d: refused", family);
         hears(first, family, "the first", 'b');
         hears(second, family, "the second", 'o');
         hears(second, family, "the second", 'b');
         /* Left: the next one the first hears is of the group it joins then. */
         CHECK(group_call(first, QN_GROUP_LEAVE, group, via) == 0, "group family %d: leave refused", family);
-        CHECK(send_group(sender, family, 'x', group, via) == 0, "group family %d: refused", family);
+        int sent_x = send_group(sender, family, 'x', group, via) == 0;
+        if (queue_full) goto full;
+        CHECK(sent_x, "group family %d: refused", family);
         hears(second, family, "the second", 'x');
         CHECK(group_call(first, QN_GROUP_JOIN, other, via) == 0, "group family %d: join refused", family);
-        CHECK(send_group(sender, family, 'l', other, via) == 0, "group family %d: refused", family);
+        int sent_l = send_group(sender, family, 'l', other, via) == 0;
+        if (queue_full) goto full;
+        CHECK(sent_l, "group family %d: refused", family);
         hears(first, family, "the first, after it left,", 'l');
     }
+full:
     qn_close(first);
     qn_close(second);
     qn_close(sender);
-    return carried;
+    return carried && !queue_full;
 }
 
 static void groups(int family) {
