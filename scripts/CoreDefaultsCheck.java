@@ -1194,6 +1194,8 @@ public class CoreDefaultsCheck {
         SEAMS.put("Steer", "sched");
         // What a stream's seat tells of its handler: the connection's trail in production, a list in the steer's tests.
         SEAMS.put("SeatReport", "sched");
+        // Where the seats of a connection's streams write their handlers' moves and holds: the connection's trail (one for all its streams), nothing in the seat's tests.
+        SEAMS.put("SeatLog", "sched");
     }
 
     /** Value classes that live outside core (QuicheHandles.kt, StreamRecvStep.kt, DeadlineQueue.kt). */

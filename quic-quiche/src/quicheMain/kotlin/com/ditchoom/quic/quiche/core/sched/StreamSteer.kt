@@ -15,8 +15,8 @@ import com.ditchoom.quic.quiche.core.observe.StreamSide
  * - On the loop, a stream goes to the workers after [LONG_STEPS] steps of [LONG_STEP_NANOS] or more; or once its steps took
  *   [HOG_STREAM_NANOS] of the loop's current window while the loop was busier than calm and handler steps took
  *   [HOG_LOOP_PERMILLE] of its last, half of it other streams'.
- * - On the workers for those, it comes back after [need] windows in a row in which its steps were short and its loop was
- *   calm; each return doubles [need], up to [MAX_NEED], so a load that alternates moves a stream ever more rarely.
+ * - On the workers for those, it comes back after [needWindows] windows in a row in which its steps were short and its loop was
+ *   calm; each return doubles [needWindows], up to [MAX_NEED], so a load that alternates moves a stream ever more rarely.
  * - Whatever its own steps, it is on the workers while its connection's streams are, all of them, as [crowd] steers them
  *   off a saturated loop.
  *
@@ -28,8 +28,6 @@ internal class StreamSteer(
     /** Where the connection's streams are together. */
     private val crowd: ConnSteer,
     start: StreamSide,
-    /** Told of each change of the side wanted. */
-    private val report: SeatReport = SeatReport.None,
 ) : Steer {
     private var wanted = start
 
@@ -48,21 +46,31 @@ internal class StreamSteer(
     private var longSteps = 0
 
     /** The last two long steps' times, for the reason of a move they cause. */
-    private var previousLong = 0L
-    private var latestLong = 0L
-    private var calm = 0
-    private var need = FIRST_NEED
+    private var previousLongMicros = 0
+    private var latestLongMicros = 0
+
+    /** Calm windows since the stream's last move, at most [MAX_NEED]: a short keeps the steer small (it is made once per placed stream). */
+    private var calmWindows: Short = 0
+
+    /** Calm windows the stream needs before its next return to the loop, at most [MAX_NEED]. */
+    private var needWindows: Short = FIRST_NEED.toShort()
 
     override fun stepped(
         nanos: Long,
         at: Long,
-    ): StreamSide = step(nanos, load.window(at))
+        report: SeatReport,
+    ): StreamSide = step(nanos, load.window(at), report)
 
-    override fun steppedInPass(nanos: Long): StreamSide = step(nanos, load.windowAsClosed())
+    override fun steppedInPass(
+        nanos: Long,
+        report: SeatReport,
+    ): StreamSide = step(nanos, load.windowAsClosed(), report)
 
+    /** Each change of the side wanted is told to [report], the stream's seat. */
     private fun step(
         nanos: Long,
         now: LoopWindow,
+        report: SeatReport,
     ): StreamSide {
         // This step ended in the window the loop just closed or in the one after it: when it closed since the stream's last
         // step, the step's time may already be in the closed window's handler share, and is then the stream's own in it.
@@ -75,22 +83,22 @@ internal class StreamSteer(
         if (nanos > longest) longest = nanos
         if (nanos >= LONG_STEP_NANOS) {
             longSteps++
-            previousLong = latestLong
-            latestLong = nanos
+            previousLongMicros = latestLongMicros
+            latestLongMicros = minOf(nanos / NANOS_PER_MICRO, MAX_MICROS).toInt()
         }
         // What the stream is moving to counts, not where this step ran: steps queued before a move still run there.
         val was = own
-        val calmBefore = calm
-        val needBefore = need
+        val calmBefore = calmWindows.toInt()
+        val needBefore = needWindows.toInt()
         val mine =
             when (own) {
                 StreamSide.Loop -> if (leaves(now, ownShare)) StreamSide.Workers else StreamSide.Loop
-                StreamSide.Workers -> if (calm >= need) StreamSide.Loop else StreamSide.Workers
+                StreamSide.Workers -> if (calmWindows >= needWindows) StreamSide.Loop else StreamSide.Workers
             }
         if (mine != own) {
             // Calm windows count from a move: the ones before it were calm on a loop that then was not.
-            calm = 0
-            if (mine == StreamSide.Loop) need = minOf(MAX_NEED, need * 2)
+            calmWindows = 0
+            if (mine == StreamSide.Loop) needWindows = minOf(MAX_NEED, needBefore * 2).toShort()
             own = mine
         }
         val next =
@@ -106,7 +114,7 @@ internal class StreamSteer(
                 when {
                     mine == was -> MoveWhy.Connection(now.sustainedBusyPermille)
                     was == StreamSide.Workers -> MoveWhy.Return(calmBefore, needBefore)
-                    longSteps >= LONG_STEPS -> MoveWhy.LongSteps(longSteps, previousLong / NANOS_PER_MICRO, latestLong / NANOS_PER_MICRO)
+                    longSteps >= LONG_STEPS -> MoveWhy.LongSteps(longSteps, previousLongMicros.toLong(), latestLongMicros.toLong())
                     else -> MoveWhy.Hog(spent / NANOS_PER_MICRO, now.sustainedBusyPermille, now.handlerPermille, ownShare)
                 },
             )
@@ -138,7 +146,7 @@ internal class StreamSteer(
             longest < LONG_STEP_NANOS / 4 &&
                 now.sustainedBusyPermille < CALM_LOOP_PERMILLE &&
                 now.handlerPermille < HOG_LOOP_PERMILLE / 2
-        calm = if (quiet) calm + 1 else 0
+        calmWindows = if (quiet) minOf(calmWindows + 1, MAX_NEED).toShort() else 0
         if (quiet) longSteps = 0
         window = now.number
         lastPermille = permille(spent)
@@ -194,5 +202,8 @@ internal class StreamSteer(
 
         private const val PER_MILLE = 1_000L
         private const val NANOS_PER_MICRO = 1_000L
+
+        /** The most microseconds a long step's time is kept as: 35 minutes. */
+        private const val MAX_MICROS = 2_147_483_647L
     }
 }

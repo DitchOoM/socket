@@ -52,8 +52,14 @@ internal class StreamSeat(
     private val workers: CoroutineDispatcher,
     start: StreamSide,
     private val steer: Steer,
-    private val report: SeatReport = SeatReport.None,
-) : CoroutineDispatcher() {
+    /** Where the stream's moves and holds are written: the connection's trail, one for all its streams. */
+    private val log: SeatLog,
+    private val stream: Long,
+) : CoroutineDispatcher(),
+    SeatReport {
+    /** The stream's operation on the log. */
+    private val op = log.newOp()
+
     private val word = AtomicLong(SeatWord.at(start).packed)
 
     /** Steps ended: written by the end of each, one at a time, and read by the move. */
@@ -76,14 +82,14 @@ internal class StreamSeat(
         boundNanos: Long,
         at: Long,
     ) {
-        if (nanos >= boundNanos) report.held(side(), nanos)
+        if (nanos >= boundNanos) held(side(), nanos)
         val done = ended.load() + 1
         ended.store(done)
-        steered(done, steer.stepped(nanos, at))
+        steered(done, steer.stepped(nanos, at, this))
     }
 
     /** The end of the stream's first step, run where it was started, not dispatched here. */
-    fun firstStepped(nanos: Long) = steered(ended.load(), steer.steppedInPass(nanos))
+    fun firstStepped(nanos: Long) = steered(ended.load(), steer.steppedInPass(nanos, this))
 
     fun side(): StreamSide = SeatWord(word.load()).side
 
@@ -100,6 +106,16 @@ internal class StreamSeat(
         }
     }
 
+    override fun moved(
+        to: StreamSide,
+        why: MoveWhy,
+    ) = log.moved(op, stream, to, why)
+
+    override fun held(
+        on: StreamSide,
+        nanos: Long,
+    ) = log.held(op, stream, on, nanos)
+
     override fun toString(): String = "StreamSeat(${side()})"
 }
 
@@ -115,15 +131,43 @@ internal interface SeatReport {
         on: StreamSide,
         nanos: Long,
     )
+}
 
-    /** Tells nobody. */
-    object None : SeatReport {
+/** Where the seats of a connection's streams write what their handlers did: one per connection, told each stream's [op]. */
+internal interface SeatLog {
+    /** A new operation, for one stream's handler. */
+    fun newOp(): Int
+
+    /** The handler [op] of [stream] moved [to] its loop or its workers, for [why]. */
+    fun moved(
+        op: Int,
+        stream: Long,
+        to: StreamSide,
+        why: MoveWhy,
+    )
+
+    /** A step of the handler [op] of [stream] held its thread, [on] its loop or its workers, for [nanos]. */
+    fun held(
+        op: Int,
+        stream: Long,
+        on: StreamSide,
+        nanos: Long,
+    )
+
+    /** Writes nothing. */
+    object None : SeatLog {
+        override fun newOp(): Int = 0
+
         override fun moved(
+            op: Int,
+            stream: Long,
             to: StreamSide,
             why: MoveWhy,
         ) = Unit
 
         override fun held(
+            op: Int,
+            stream: Long,
             on: StreamSide,
             nanos: Long,
         ) = Unit
@@ -136,11 +180,15 @@ internal interface Steer {
     fun stepped(
         nanos: Long,
         at: Long,
+        report: SeatReport,
     ): StreamSide
 
     /**
      * As [stepped], for a step that ended inside the loop's own pass, where its last window is the loop's current one and no
      * gap has aged it.
      */
-    fun steppedInPass(nanos: Long): StreamSide
+    fun steppedInPass(
+        nanos: Long,
+        report: SeatReport,
+    ): StreamSide
 }
