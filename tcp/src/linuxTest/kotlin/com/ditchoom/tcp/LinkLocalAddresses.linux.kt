@@ -12,14 +12,14 @@ import kotlinx.cinterop.ptr
 import kotlinx.cinterop.sizeOf
 import kotlinx.cinterop.toKString
 import kotlinx.cinterop.value
+import platform.linux.freeifaddrs
+import platform.linux.getifaddrs
+import platform.linux.ifaddrs
 import platform.posix.AF_INET6
 import platform.posix.NI_MAXHOST
 import platform.posix.NI_NUMERICHOST
-import platform.posix.freeifaddrs
-import platform.posix.getifaddrs
 import platform.posix.getnameinfo
 import platform.posix.if_nametoindex
-import platform.posix.ifaddrs
 import platform.posix.sockaddr_in6
 
 /** The system's own listing, each address written by getnameinfo, which appends the zone of a link-local one. */
