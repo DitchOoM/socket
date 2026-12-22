@@ -18,6 +18,7 @@ import com.ditchoom.testkit.app.RealBytes
 import com.ditchoom.testkit.app.recordAppOn
 import com.ditchoom.testkit.app.replayApp
 import com.ditchoom.transport.ConnectionScope
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -44,36 +45,49 @@ private class Files : AppFiles {
 
 private val orders = mapOf("GET /orders?page=1" to Canned(body = "one", wait = 120.milliseconds))
 
-/** An app that never calls `shutdown()`: its owner ends with the scope it was made on. */
-private suspend fun AppRun.appWithoutShutdown() {
+/** An app whose owner is made on its scope. [shutdown]: it ends the owner itself; otherwise the end of the scope does. */
+private suspend fun AppRun.app(shutdown: Boolean) {
     val owner = ConnectionScope(backgroundScope, config)
     val shop = Shop(owner.http(transport(ShopOrigin.dial), ShopOrigin, settings = httpSettings))
     shop.orders(1)
+    if (shutdown) owner.shutdown()
 }
 
 /**
  * A helper of the kit that ends an application's scope itself lets the graceful end of the connections run before it returns: a
  * cancelled scope ends its owner on the test's scheduler, and nothing steps the scheduler once `runTest` is over, so on wasm (where
- * linear memory is never collected) every run the connections held stayed out.
+ * linear memory is never collected) every run the connections held stayed out. The canned server of the test's network keeps its own
+ * run until the test ends, so each case compares the runs a helper leaves out for an app that never calls `shutdown()` with those for
+ * an app that does: they must be the same.
  */
 class ScopeEndGivesBuffersBackTests {
+    private suspend fun TestScope.recordLeavesOut(shutdown: Boolean): Int {
+        val before = outstanding()
+        val files = Files()
+        val _ = recordAppOn(cannedNetwork(orders), "o.rec", HttpPeer.Default, files = files, where = RunsWhere.Local) { app(shutdown) }
+        files.written.values.forEach { it.freeNativeMemory() }
+        return outstanding() - before
+    }
+
+    private suspend fun TestScope.replayLeavesOut(shutdown: Boolean): Int {
+        val file = recordShop(orders) { it.orders(1) }
+        val before = outstanding()
+        replayApp(recordingOf(file), HttpPeer.Default, realBytes = RealBytes.Allow) { app(shutdown) }
+        file.freeNativeMemory()
+        return outstanding() - before
+    }
+
     @Test
     fun recordAppOnReturnsAfterTheConnectionsOfACancelledAppGaveTheirBuffersBack() =
         runTest {
-            val before = outstanding()
-            val files = Files()
-            val _ = recordAppOn(cannedNetwork(orders), "o.rec", HttpPeer.Default, files = files, where = RunsWhere.Local) { appWithoutShutdown() }
-            files.written.values.forEach { it.freeNativeMemory() }
-            assertEquals(before, outstanding(), "runs of the shared pool still out after recordAppOn returned")
+            val withShutdown = recordLeavesOut(shutdown = true)
+            assertEquals(withShutdown, recordLeavesOut(shutdown = false), "runs of the shared pool still out after recordAppOn returned")
         }
 
     @Test
     fun replayAppReturnsAfterTheConnectionsOfTheAppGaveTheirBuffersBack() =
         runTest {
-            val file = recordShop(orders) { it.orders(1) }
-            val before = outstanding()
-            replayApp(recordingOf(file), HttpPeer.Default, realBytes = RealBytes.Allow) { appWithoutShutdown() }
-            file.freeNativeMemory()
-            assertEquals(before, outstanding(), "runs of the shared pool still out after replayApp returned")
+            val withShutdown = replayLeavesOut(shutdown = true)
+            assertEquals(withShutdown, replayLeavesOut(shutdown = false), "runs of the shared pool still out after replayApp returned")
         }
 }
