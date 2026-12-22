@@ -266,10 +266,16 @@ sha12="$(printf '%s' "$sha" | cut -c1-12)"
 # --host auto (the default): gate-host.sh chooses the machine; "local" means here, alien-A / alien-B the Linux box's lanes.
 [ -n "$host" ] || host="${GATE_SNAPSHOT_HOST:-auto}"
 alien_lane=""
+# --host alien names the Linux box, whose gates run inside its lanes (A, B, C) with the box's own paths: it takes the same
+# lane choice as auto, limited to that one machine. (A plain remote copy would create this Mac's /private/... over there.)
+only_hosts=""
+if [ "$host" = "${GATE_ALIEN_HOST:-alien}" ] && [ -x "$here/gate-host.sh" ]; then
+  only_hosts="$host"; host=auto
+fi
 if [ "$host" = auto ]; then
   if [ -x "$here/gate-host.sh" ]; then
     while :; do
-      out="$("$here/gate-host.sh" "$@")"; rc=$?
+      out="$(GATE_HOSTS="${only_hosts:-${GATE_HOSTS:-}}" "$here/gate-host.sh" "$@")"; rc=$?
       case "$rc" in
         0) break ;;
         3) echo "gate-snapshot: every machine that can run these tasks is full; waiting"; sleep "${GATE_SNAPSHOT_SLOT_POLL:-10}" ;;
