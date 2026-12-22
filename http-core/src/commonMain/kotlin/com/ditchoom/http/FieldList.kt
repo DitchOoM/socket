@@ -91,6 +91,14 @@ public class FieldList(
         arena.setLimit(arena.capacity)
     }
 
+    /** Removes every field after the first [count]: what was added for one attempt, before the next adds its own. */
+    @InternalHttpApi
+    public fun keepFirst(count: Int) {
+        while (names.size > count) names.removeAt(names.size - 1)
+        arena.setLimit(arena.capacity)
+        arena.position(if (names.isEmpty()) 0 else ends[names.size - 1])
+    }
+
     /** Where the value at [index] starts in [arena]. */
     @PublishedApi
     internal fun valueStart(index: Int): Int {

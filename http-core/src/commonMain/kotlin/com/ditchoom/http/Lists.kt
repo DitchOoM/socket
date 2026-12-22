@@ -4,6 +4,7 @@ import com.ditchoom.buffer.ReadBuffer
 import kotlin.jvm.JvmInline
 
 /** How a scan of a field value ended. */
+@InternalHttpApi
 @ExperimentalHttpApi
 @JvmInline
 public value class Scan private constructor(
@@ -25,6 +26,7 @@ public value class Scan private constructor(
  * with the optional whitespace around it trimmed. Commas inside a quoted-string do not split; empty elements are
  * skipped, as a recipient must. Reads by index; the position is not moved; allocates nothing.
  */
+@InternalHttpApi
 @ExperimentalHttpApi
 public inline fun forEachListElement(
     buffer: ReadBuffer,
@@ -64,6 +66,7 @@ internal fun isListSpace(c: Int): Boolean = c == Syntax.SP || c == Syntax.HTAB
  * The index just past the quoted-string that opens at [open] (a `"`), or -1 when it does not close before [to] or holds
  * an octet `qdtext` and `quoted-pair` do not allow (RFC 9110 §5.6.4).
  */
+@InternalHttpApi
 @ExperimentalHttpApi
 public fun quotedStringEnd(
     buffer: ReadBuffer,
@@ -92,6 +95,7 @@ public fun quotedStringEnd(
  * The text of the quoted-string at `[open, end)` of [buffer] (as [quotedStringEnd] found it) without its quotes and
  * with each quoted-pair undone, one char per octet.
  */
+@InternalHttpApi
 @ExperimentalHttpApi
 public fun unquote(
     buffer: ReadBuffer,

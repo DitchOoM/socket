@@ -5,10 +5,20 @@ import com.ditchoom.buffer.BufferWrapper
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.InternalBufferApi
+import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.HttpWatch
 import com.ditchoom.http.Scheme
+import com.ditchoom.sansio.AllLayers
+import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.DrainStart
+import com.ditchoom.sansio.Nanos
+import com.ditchoom.sansio.Observation
+import com.ditchoom.sansio.Recorder
+import com.ditchoom.sansio.Watch
+import com.ditchoom.sansio.WhenFull
+import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.testkit.MachineHarness
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -76,5 +86,31 @@ class ReleaseOnEndTest {
         h.room(1 shl 16)
         h.lose()
         assertEquals(0, factory.out, "the server's tables and blocks were left out")
+    }
+
+    // An observer at Info is told the stream's target: the head made for that is the observation's own, and goes back as it is told.
+    @Test
+    fun aRequestsHeadMadeForAnObserverIsGivenBackWhenItIsTold() {
+        val factory = OutFactory()
+        val recorder = Recorder(1.MiB, WhenFull.DropOldest)
+        val clock =
+            object : Clock {
+                var reads = 0L
+
+                override fun now(): Nanos = Nanos(++reads)
+
+                override suspend fun sleepUntil(time: Nanos) = Unit
+            }
+        val watch =
+            HttpWatch.of(
+                Watch.of(listOf(Observation.Kept(AllLayers.Info, recorder)), DrainStart { error("nothing is delivered live") }, clock),
+                Where.Link("h2#1"),
+            )
+        val rig = ServerRig(watch = watch, memory = factory)
+        val block = bytes(0x82, 0x86, 0x84, 0x01, 1) + ascii("h")
+        rig.feed(headers(1, END_HEADERS or END_STREAM, block))
+        assertEquals(listOf("request 1 GET /"), rig.log.take(1))
+        rig.h.lose()
+        assertEquals(0, factory.out, "the head made to tell the observer the target was left out")
     }
 }

@@ -1006,6 +1006,8 @@ jobs:
     env:
       ORG_GRADLE_PROJECT_quicCrashDiag: "1"
       RUST_BACKTRACE: "1"
+      # This job already runs the rootless netns lane (unshare -rn), so :udp:jvmTest's small-MTU test must find namespaces: a refusal fails it.
+      UDP_NETNS_EXPECTED: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -1361,7 +1363,7 @@ jobs:
           #
           # Through gradle-retry.sh: a transient repository answer (Central 429/5xx/403) re-runs the
           # build instead of failing it; anything else fails on the first attempt.
-          .github/scripts/gradle-retry.sh :jvmTest :tcp:jvmTest :tcp:jvmAllocationC1Test :tcp:jvmAllocationNarrowCacheTest :jsTest :tcp:jsTest :js-check-esm:runCheck :js-check-cjs:runCheck :wasmJsNodeTest :tcp:wasmJsNodeTest :testDebugUnitTest :tcp:testDebugUnitTest :ktlintCheck :tcp:ktlintCheck \
+          .github/scripts/gradle-retry.sh :jvmTest :tcp:jvmTest :tcp:jvmAllocationC1Test :tcp:jvmAllocationNarrowCacheTest :jsTest :tcp:jsTest :js-check-esm:runCheck :js-check-cjs:runCheck :java-probe:runProbe :wasmJsNodeTest :tcp:wasmJsNodeTest :testDebugUnitTest :tcp:testDebugUnitTest :ktlintCheck :tcp:ktlintCheck \
             :network-monitor:jvmTest :network-monitor:jsNodeTest :network-monitor:wasmJsNodeTest :network-monitor:testDebugUnitTest :network-monitor:ktlintCheck \
             :network-monitor:netnsJvmProbeClasspath \
             :quic-quiche:testDebugUnitTest :quic-quiche:jsNodeTest :quic-quiche:wasmJsNodeTest \
@@ -1918,7 +1920,7 @@ jobs:
       # are the gate's own. :quic-quiche's runs as a finalizer of its jvmTest in quiche-jvm; the others of the family run in checks-tests.
       - name: JVM C1 allocation gates of the remaining modules (alone, one worker)
         run: |
-          .github/scripts/gradle-retry.sh :address:jvmAllocationC1Test :file:jvmAllocationC1Test :http-tunnel:jvmAllocationC1Test :http3:jvmAllocationC1Test :http:jvmAllocationC1Test :io-loop:jvmAllocationC1Test :sans-io:jvmAllocationC1Test \
+          .github/scripts/gradle-retry.sh :address:jvmAllocationC1Test :udp:jvmAllocationC1Test :file:jvmAllocationC1Test :http-tunnel:jvmAllocationC1Test :http3:jvmAllocationC1Test :http:jvmAllocationC1Test :io-loop:jvmAllocationC1Test :sans-io:jvmAllocationC1Test \
             --max-workers=1 --continue --no-configuration-cache ${{ inputs.gradle-args }}
 
       - name: Evidence gap check (a failed test must leave a bundle)

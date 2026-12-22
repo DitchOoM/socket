@@ -3370,9 +3370,26 @@ sealed interface com.ditchoom.quic/QuicRefusal { // com.ditchoom.quic/QuicRefusa
                 final fun toString(): kotlin/String // com.ditchoom.quic/QuicRefusal.Option.MaxUdpPayload.TooSmall.toString|toString(){}[0]
             }
         }
+
+        final object NoApplicationProtocol : com.ditchoom.quic/QuicRefusal.Option { // com.ditchoom.quic/QuicRefusal.Option.NoApplicationProtocol|null[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicRefusal.Option.NoApplicationProtocol.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicRefusal.Option.NoApplicationProtocol.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.quic/QuicRefusal.Option.NoApplicationProtocol.toString|toString(){}[0]
+        }
     }
 
     sealed interface Platform : com.ditchoom.quic/QuicRefusal { // com.ditchoom.quic/QuicRefusal.Platform|null[0]
+        final class NativeAccessClosed : com.ditchoom.quic/QuicRefusal.Platform { // com.ditchoom.quic/QuicRefusal.Platform.NativeAccessClosed|null[0]
+            constructor <init>(kotlin/String) // com.ditchoom.quic/QuicRefusal.Platform.NativeAccessClosed.<init>|<init>(kotlin.String){}[0]
+
+            final val flag // com.ditchoom.quic/QuicRefusal.Platform.NativeAccessClosed.flag|{}flag[0]
+                final fun <get-flag>(): kotlin/String // com.ditchoom.quic/QuicRefusal.Platform.NativeAccessClosed.flag.<get-flag>|<get-flag>(){}[0]
+
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicRefusal.Platform.NativeAccessClosed.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicRefusal.Platform.NativeAccessClosed.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.quic/QuicRefusal.Platform.NativeAccessClosed.toString|toString(){}[0]
+        }
+
         final class RadioNotPinnable : com.ditchoom.quic/QuicRefusal.Platform { // com.ditchoom.quic/QuicRefusal.Platform.RadioNotPinnable|null[0]
             constructor <init>(com.ditchoom.network/NetworkKind.Radio, com.ditchoom.quic/PinnedRadioRefusal) // com.ditchoom.quic/QuicRefusal.Platform.RadioNotPinnable.<init>|<init>(com.ditchoom.network.NetworkKind.Radio;com.ditchoom.quic.PinnedRadioRefusal){}[0]
 
@@ -5563,6 +5580,27 @@ final class com.ditchoom.quic/ServeWatch : kotlin.coroutines/AbstractCoroutineCo
         final fun <get-watch>(): com.ditchoom.sansio/Watch.On // com.ditchoom.quic/ServeWatch.watch.<get-watch>|<get-watch>(){}[0]
 
     final object Key : kotlin.coroutines/CoroutineContext.Key<com.ditchoom.quic/ServeWatch> // com.ditchoom.quic/ServeWatch.Key|null[0]
+}
+
+final class com.ditchoom.quic/ServerReceivePaused : com.ditchoom.quic/QuicObserved, com.ditchoom.sansio/Fact { // com.ditchoom.quic/ServerReceivePaused|null[0]
+    constructor <init>(com.ditchoom.sansio/Where.Server, kotlin.time/Duration, kotlin/Int) // com.ditchoom.quic/ServerReceivePaused.<init>|<init>(com.ditchoom.sansio.Where.Server;kotlin.time.Duration;kotlin.Int){}[0]
+
+    final val at // com.ditchoom.quic/ServerReceivePaused.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where.Server // com.ditchoom.quic/ServerReceivePaused.at.<get-at>|<get-at>(){}[0]
+    final val failures // com.ditchoom.quic/ServerReceivePaused.failures|{}failures[0]
+        final fun <get-failures>(): kotlin/Int // com.ditchoom.quic/ServerReceivePaused.failures.<get-failures>|<get-failures>(){}[0]
+    final val level // com.ditchoom.quic/ServerReceivePaused.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.quic/ServerReceivePaused.level.<get-level>|<get-level>(){}[0]
+    final val pause // com.ditchoom.quic/ServerReceivePaused.pause|{}pause[0]
+        final fun <get-pause>(): kotlin.time/Duration // com.ditchoom.quic/ServerReceivePaused.pause.<get-pause>|<get-pause>(){}[0]
+
+    final fun component1(): com.ditchoom.sansio/Where.Server // com.ditchoom.quic/ServerReceivePaused.component1|component1(){}[0]
+    final fun component2(): kotlin.time/Duration // com.ditchoom.quic/ServerReceivePaused.component2|component2(){}[0]
+    final fun component3(): kotlin/Int // com.ditchoom.quic/ServerReceivePaused.component3|component3(){}[0]
+    final fun copy(com.ditchoom.sansio/Where.Server = ..., kotlin.time/Duration = ..., kotlin/Int = ...): com.ditchoom.quic/ServerReceivePaused // com.ditchoom.quic/ServerReceivePaused.copy|copy(com.ditchoom.sansio.Where.Server;kotlin.time.Duration;kotlin.Int){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/ServerReceivePaused.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.quic/ServerReceivePaused.hashCode|hashCode(){}[0]
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.quic/ServerReceivePaused.write|write(com.ditchoom.sansio.FactWriter){}[0]
 }
 
 final class com.ditchoom.quic/StatelessReplied : com.ditchoom.quic/QuicObserved, com.ditchoom.sansio/Fact { // com.ditchoom.quic/StatelessReplied|null[0]

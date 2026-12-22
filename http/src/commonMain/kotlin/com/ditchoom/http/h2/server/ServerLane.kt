@@ -179,8 +179,9 @@ internal class ServerLane(
         handler.store(HandlerState.Returned)
         pipe.wake()
         pipe.leave()
-        core.pipes.streamClosed()
         if (over.load() === Done.Not) askReset(H2Code.Cancel)
+        // After the reset: it lets go of the write in flight, whose run goes back to the connection's pool, and the pool is emptied last.
+        core.pipes.streamClosed()
         val kept = trailers.load()
         if (kept is Trailers.Received) kept.fields.let { if (it is FieldList) it.release() }
         head.fields.let { if (it is FieldList) it.release() }

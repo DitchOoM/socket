@@ -16,6 +16,20 @@ internal fun DatagramRefusal.forPass(): DatagramRefusal.PassRefusal =
         else -> DatagramRefusal.LinkRefusal.Broken.Os(-1)
     }
 
+/**
+ * This answer to one record's send on a link of any peer. The target is the datagram's, so what the system says
+ * about it is that record's refusal: no route, no address, an argument the system does not take, an error no leaf names. The link goes on. A shortage of memory passes, as a full queue does. What is left ends the link:
+ * the socket is closed, or the platform has no such call. A socket that is broken in any other way says so to its next read.
+ */
+@OptIn(InternalIoApi::class)
+internal fun DatagramRefusal.forRecordOfAnyPeer(): DatagramRefusal =
+    when (this) {
+        is DatagramRefusal.PeerRefusal, is DatagramRefusal.NotNow -> this
+        DatagramRefusal.LinkRefusal.Closed, DatagramRefusal.LinkRefusal.Broken.Unsupported -> this
+        DatagramRefusal.LinkRefusal.Broken.OutOfMemory -> DatagramRefusal.NotNow.NoBuffers
+        else -> DatagramRefusal.PeerRefusal.Unreachable.Host
+    }
+
 /** This answer as the refusal of a close: only a socket's own refusals make sense. */
 @OptIn(InternalIoApi::class)
 internal fun DatagramRefusal.forClose(): DatagramRefusal.LinkRefusal =

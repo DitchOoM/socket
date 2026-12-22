@@ -15,6 +15,7 @@ import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.Shutdown
+import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -23,7 +24,7 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 
 /**
- * One scripted origin: an [Http] over a [VirtualTransport] on a [VirtualClock], its connections pumped inline on the
+ * One scripted origin: an [HttpOrigin] over a [VirtualTransport] on a [VirtualClock], its connections pumped inline on the
  * test's thread. Each dial waits for [open]; the test plays the server on the link it answers.
  */
 internal class Origin(
@@ -54,7 +55,7 @@ internal class Origin(
                     .withPool(
                         limits
                             .withMaxConnections(
-                                (PoolConnections.of(maxConnections) as PoolConnections.Made.Ok).connections,
+                                maxConnections,
                             ).withWait(wait),
                     ),
             ),
@@ -90,7 +91,7 @@ internal class Origin(
         val POST = Route(Method.Post, ReplaySafety.Unsafe)
 
         suspend fun get(
-            http: Http,
+            http: HttpOrigin,
             path: String,
         ): Outcome<String> {
             val ex = http.begin(GET)
@@ -106,10 +107,13 @@ internal class Origin(
 }
 
 /** The HTTP/1.1 connections of this client's origin. */
-internal val Http.pool: Pool get() = core.sites.at(origin).own
+internal val HttpOrigin.pool: Pool get() = core.sites.at(origin).own
+
+/** Ends the client this is a view of, as [HttpClient.shutdown] does: a test over one origin holds no [HttpClient]. */
+internal suspend fun HttpOrigin.shutdown(how: Shutdown = Shutdown.Graceful()): ShutdownReport = core.owned.closeAlone(how)
 
 /** Ends this client's connections now, as an app's immediate shutdown does. */
-internal suspend fun Http.endNow() {
+internal suspend fun HttpOrigin.endNow() {
     shutdown(Shutdown.Immediate).let { }
 }
 
@@ -120,7 +124,7 @@ internal fun httpForTest(
     buffers: BufferFactory = transport.memory,
     settings: HttpSettings = HttpSettings.Default,
     pause: (Int) -> Unit = Pool.NoPause,
-): Http = httpOn(ConnectionScope(CoroutineScope(SupervisorJob())), transport, origin, buffers, settings, pause)
+): HttpOrigin = httpOn(ConnectionScope(CoroutineScope(SupervisorJob())), transport, origin, buffers, settings, pause)
 
 internal fun <T> Outcome<T>.value(): T = fold({ it }, { fail("expected Ok, was $it") })
 

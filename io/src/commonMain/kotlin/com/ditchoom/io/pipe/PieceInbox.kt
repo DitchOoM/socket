@@ -132,6 +132,9 @@ class PieceInbox(
         return withTimeoutOrNull(bound) { said.said.await() } != null || peer.load() is Peer.Over
     }
 
+    /** Whether the reader left ([leave]). */
+    internal fun readerLeft(): Boolean = reader.load() === Reader.Left
+
     /** The reader will not read again: what it never took is closed. */
     fun leave() {
         reader.store(Reader.Left)

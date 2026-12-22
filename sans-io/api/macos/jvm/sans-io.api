@@ -405,6 +405,7 @@ public abstract class com/ditchoom/sansio/Driven : com/ditchoom/sansio/Machine {
 	public abstract fun opened-Lu0fVzo (Lcom/ditchoom/sansio/LinkInfo;Lcom/ditchoom/sansio/LaneWake;J)V
 	public fun passBegan ()V
 	public abstract fun under (Lcom/ditchoom/sansio/Carrier;)Lcom/ditchoom/sansio/Driven;
+	public abstract fun whenAbandoned (Lcom/ditchoom/sansio/LaneWake;)V
 }
 
 public final class com/ditchoom/sansio/Dropped : com/ditchoom/sansio/Fact {

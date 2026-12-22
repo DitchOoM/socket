@@ -3,44 +3,29 @@
 package com.ditchoom.udp
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramRefusal
-import com.ditchoom.io.datagram.GrantedSocketBuffers
-import com.ditchoom.io.datagram.PeerFamily
-import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NetworkBinding
-import com.ditchoom.udp.qnet.QN_CAP_GRO
-import com.ditchoom.udp.qnet.QN_CAP_GSO
-import com.ditchoom.udp.qnet.QN_CAP_MULTI
-import com.ditchoom.udp.qnet.QN_CAP_SEGMENTS_SHIFT
-import com.ditchoom.udp.qnet.QN_SPEC_BIND
-import com.ditchoom.udp.qnet.QN_SPEC_BYTES
-import com.ditchoom.udp.qnet.QN_SPEC_GRANTED_RCV
-import com.ditchoom.udp.qnet.QN_SPEC_GRANTED_SND
-import com.ditchoom.udp.qnet.QN_SPEC_LOCAL
-import com.ditchoom.udp.qnet.QN_SPEC_PEER
-import com.ditchoom.udp.qnet.QN_SPEC_RCVBUF
-import com.ditchoom.udp.qnet.QN_SPEC_SNDBUF
 import com.ditchoom.udp.qnet.qn_close
+import com.ditchoom.udp.qnet.qn_interface_mtus
+import com.ditchoom.udp.qnet.qn_spec_layout
 import com.ditchoom.udp.qnet.qn_udp_capabilities
+import com.ditchoom.udp.qnet.qn_udp_group
 import com.ditchoom.udp.qnet.qn_udp_open_socket
+import com.ditchoom.udp.qnet.qn_udp_recv
+import com.ditchoom.udp.qnet.qn_udp_recv_coalesced
+import com.ditchoom.udp.qnet.qn_udp_send
 import com.ditchoom.udp.qnet.qn_udp_set_dont_fragment
 import com.ditchoom.udp.qnet.qn_udp_set_gro
-import kotlinx.cinterop.ByteVar
+import com.ditchoom.udp.qnet.qn_udp_set_option
 import kotlinx.cinterop.ExperimentalForeignApi
-import kotlinx.cinterop.allocArray
-import kotlinx.cinterop.get
-import kotlinx.cinterop.memScoped
-import kotlinx.cinterop.set
-import kotlinx.cinterop.toLong
 
 /**
  * The engine over POSIX datagram sockets: Kotlin/Native on Linux (watched by epoll, with no ring and no syscall the default container
  * profile blocks) and on Apple (watched by kqueue). It opens one socket per [open] with qnet (the C that native QUIC already runs on: socket set-up, `sendmmsg`,
- * `recvmmsg`, `UDP_SEGMENT`, `UDP_GRO`, packet info; on Darwin `sendmsg_x` and `recvmsg_x`), as an [PosixDatagramLink] whose [com.ditchoom.io.datagram.DatagramLink.waits]
+ * `recvmmsg`, `UDP_SEGMENT`, `UDP_GRO`, packet info; on Darwin `sendmsg_x` and `recvmsg_x`), as a [QnetDatagramLink] whose [com.ditchoom.io.datagram.DatagramLink.waits]
  * is the descriptor for the loop's poller.
  *
  * What it does not do, and says so when asked: [NetworkBinding] other than the default route ([DatagramRefusal.Pin.Unpinnable]),
@@ -55,159 +40,79 @@ import kotlinx.cinterop.toLong
 @InternalDatagramLoopApi
 class PosixDatagramEngine(
     private val factory: BufferFactory = BufferFactory.deterministic(),
-    /** How many peers' keys each link keeps, before it starts over. */
-    private val maxCachedPeers: Int = 256,
 ) : DatagramEngine {
-    override fun open(spec: LinkSpec): Opened = openSocket(spec).told(spec)
+    private val limits = InterfaceLimits { LinkedSocketCalls.readInterfaceMtus(factory) }
 
-    private fun openSocket(spec: LinkSpec): Opened {
-        if (spec.binding != NetworkBinding.DefaultRoute) return Opened.Refused(DatagramRefusal.Pin.Unpinnable)
-        if (spec.share != PortShare.Alone) return Opened.Refused(DatagramRefusal.LinkRefusal.Broken.Unsupported)
-        val peering = spec.peering
-        if (peering is Peering.OnePeer && peering.peer.family == PeerFamily.Unknown) {
-            return Opened.Refused(DatagramRefusal.Address.Unavailable)
+    override fun networkChanged() = limits.changed()
+
+    override fun open(spec: LinkSpec): Opened =
+        if (spec.binding == NetworkBinding.DefaultRoute) {
+            openQnetLink(LinkedSocketCalls, factory, spec, limits).told(spec)
+        } else {
+            Opened.Refused(DatagramRefusal.Pin.Unpinnable).told(spec)
         }
-        val first =
-            when (val made = makeSocket(spec, spec.local)) {
-                is MadeSocket.Failed -> return Opened.Refused(made.refusal.forOpen())
-                is MadeSocket.Ready -> made
-            }
-        val link =
-            try {
-                PosixDatagramLink(first, spec, factory, maxCachedPeers)
-            } catch (unsupported: UnsupportedMemory) {
-                qn_close(first.fd)
-                return Opened.Refused(DatagramRefusal.LinkRefusal.Broken.Unsupported)
-            } catch (failed: Throwable) {
-                // Whatever else stopped the link being made, the socket opened for it is not left open.
-                qn_close(first.fd)
-                throw failed
-            }
-        val granted = GrantedSocketBuffers.Granted(send = first.grantedSend.bytes, receive = first.grantedReceive.bytes)
-        return Opened.Link(link, PosixLinkPaths(link), first.local, granted)
-    }
 }
 
-/** The factory the engine was given makes memory C cannot address. */
-internal class UnsupportedMemory : RuntimeException()
+/** [QnetSocketCalls] over the C compiled into this binary. */
+internal object LinkedSocketCalls : QnetSocketCalls {
+    override fun layout(): Int = qn_spec_layout()
 
-/** What opening one socket came to. */
-internal sealed interface MadeSocket {
-    class Failed(
-        val refusal: DatagramRefusal,
-    ) : MadeSocket
+    override fun openSocket(spec: Long): Int = qn_udp_open_socket(spec)
 
-    /** A socket set up as the spec asks: [family] is 4 or 6 as qnet names the kernel's family, [caps] what the kernel offers. */
-    class Ready(
-        val fd: Int,
-        val family: Int,
-        val local: PeerKey,
-        val grantedSend: Long,
-        val grantedReceive: Long,
-        val caps: Int,
-        val groOn: Boolean,
-        val ecnReported: Boolean,
-    ) : MadeSocket {
-        val hasMulti: Boolean get() = caps and QN_CAP_MULTI != 0
-        val hasSegments: Boolean get() = caps and QN_CAP_GSO != 0
-        val segmentCeiling: Int get() = caps shr QN_CAP_SEGMENTS_SHIFT
-        val hasGro: Boolean get() = caps and QN_CAP_GRO != 0
-    }
-}
+    override fun capabilities(fd: Int): Int = qn_udp_capabilities(fd)
 
-/** Opens and sets up one socket of [spec], bound to [bind]: used by [PosixDatagramEngine.open] and again by a re-open. */
-internal fun makeSocket(
-    spec: LinkSpec,
-    bind: PeerKey,
-): MadeSocket {
-    // A bind of no family is the dual-stack wildcard where the host has IPv6, else the IPv4 one.
-    val wildcard = bind.family == PeerFamily.Unknown
-    var made = makeSocketOn(spec, if (wildcard) PeerKey.v6(0, 0L, 0L) else bind)
-    if (wildcard && made is MadeSocket.Failed && made.refusal == DatagramRefusal.Address.FamilyUnsupported) {
-        made = makeSocketOn(spec, PeerKey.v4(0, 0L))
-    }
-    return made
-}
+    override fun setGro(fd: Int): Int = qn_udp_set_gro(fd)
 
-private fun makeSocketOn(
-    spec: LinkSpec,
-    bind: PeerKey,
-): MadeSocket =
-    memScoped {
-        val block = allocArray<ByteVar>(QN_SPEC_BYTES)
-        for (i in 0 until QN_SPEC_BYTES) block[i] = 0
-        val at = block.toLong()
-        putKey(at + QN_SPEC_BIND, bind)
-        when (val peering = spec.peering) {
-            Peering.AnyPeer -> Unit
-            is Peering.OnePeer -> putKey(at + QN_SPEC_PEER, peering.peer)
-        }
-        val sizes = spec.buffers
-        if (sizes is SocketBufferSizes.Sized) {
-            putInt(
-                at + QN_SPEC_RCVBUF,
-                sizes.receive.inWholeBytes
-                    .coerceAtMost(Int.MAX_VALUE.toLong())
-                    .toInt(),
-            )
-            putInt(
-                at + QN_SPEC_SNDBUF,
-                sizes.send.inWholeBytes
-                    .coerceAtMost(Int.MAX_VALUE.toLong())
-                    .toInt(),
-            )
-        }
-        val fd = qn_udp_open_socket(at)
-        if (fd < 0) return@memScoped MadeSocket.Failed(refusalOfOpen(fd))
-        val family = if (bind.family == PeerFamily.V6) 6 else 4
-        if (spec.fragmentation == Fragmentation.DontFragment) {
-            val refused = qn_udp_set_dont_fragment(fd, family)
-            if (refused < 0) {
-                qn_close(fd)
-                return@memScoped MadeSocket.Failed(refusalOfQnet(-refused, 0))
-            }
-        }
-        val ecn = askForEcn(fd, family)
-        val caps = qn_udp_capabilities(fd)
-        val groAllowed = (spec.batching == UdpBatching.Newest || spec.batching == UdpBatching.PublicCallsOnly)
-        val groOn = groAllowed && caps and QN_CAP_GRO != 0 && qn_udp_set_gro(fd) == 1
-        val localAt = at + QN_SPEC_LOCAL
-        val local = keyAt(localAt)
-        MadeSocket.Ready(
-            fd = fd,
-            family = family,
-            local = local,
-            grantedSend = getInt(at + QN_SPEC_GRANTED_SND).toLong(),
-            grantedReceive = getInt(at + QN_SPEC_GRANTED_RCV).toLong(),
-            caps = caps,
-            groOn = groOn,
-            ecnReported = ecn,
-        )
-    }
+    override fun setDontFragment(
+        fd: Int,
+        family: Int,
+    ): Int = qn_udp_set_dont_fragment(fd, family)
 
-/**
- * This engine's one socket and no second beside it, except a re-open of the first on the same address. [reopen] is the loop's:
- * with the descriptor out of its poller, because the new socket binds the same port.
- */
-@InternalDatagramLoopApi
-internal class PosixLinkPaths(
-    private val link: PosixDatagramLink,
-) : LinkPaths {
-    override fun openBeside(
-        local: PeerKey,
-        binding: NetworkBinding,
-    ): Beside = Beside.Unsupported
+    override fun setOption(
+        fd: Int,
+        family: Int,
+        option: Int,
+        value: Int,
+    ): Int = qn_udp_set_option(fd, family, option, value)
 
-    override fun settleBeside(): Beside = Beside.Unsupported
+    override fun group(
+        fd: Int,
+        change: Int,
+        group: Long,
+        source: Long,
+        via: Int,
+    ): Int = qn_udp_group(fd, change, group, source, via)
 
-    override fun promote() = Unit
+    override fun interfaceMtus(
+        out: Long,
+        capacity: Int,
+    ): Int = qn_interface_mtus(out, capacity)
 
-    override fun reopen(): Reopened =
-        when (val refusal = link.reopen()) {
-            null -> Reopened.SameEndpoint
-            DatagramRefusal.LinkRefusal.Closed -> Reopened.LinkClosed
-            else -> Reopened.Refused(refusal.forOpen())
-        }
+    override fun send(
+        fd: Int,
+        family: Int,
+        mode: Int,
+        base: Long,
+        stride: Int,
+        records: Long,
+        count: Int,
+        segments: Int,
+    ): Long = qn_udp_send(fd, family, mode, base, stride, records, count, segments)
 
-    override fun closeSecond() = Unit
+    override fun receive(
+        fd: Int,
+        mode: Int,
+        records: Long,
+        count: Int,
+        size: Int,
+    ): Long = qn_udp_recv(fd, mode, records, count, size)
+
+    override fun receiveCoalesced(
+        fd: Int,
+        records: Long,
+        count: Int,
+        size: Int,
+    ): Long = qn_udp_recv_coalesced(fd, records, count, size)
+
+    override fun close(fd: Int): Int = qn_close(fd)
 }

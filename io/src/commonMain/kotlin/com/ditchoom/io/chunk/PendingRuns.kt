@@ -542,6 +542,9 @@ internal class PendingRuns(
         return true
     }
 
+    /** The link ended: every run held but the batch in flight goes back now, and that batch's when the link is done with it. */
+    fun end() = freeRuns()
+
     /** Frees every run held but the batch in flight, whose runs [completed] frees when the link is done with them. */
     private fun freeRuns() {
         acquire()

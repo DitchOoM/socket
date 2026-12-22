@@ -152,7 +152,7 @@ class PoolObservedTests {
             val o =
                 origin(
                     PoolLimits.Default.withLifetime(
-                        (Lifetime.Bounded.of(kotlin.time.Duration.parse("1s")) as Lifetime.Bounded.Made.Ok).bounded,
+                        Lifetime.Bounded.of(kotlin.time.Duration.parse("1s")),
                     ),
                 )
             // Older than its lifetime, but not idle long enough for the reaper: the lend finds it too old.
@@ -166,7 +166,7 @@ class PoolObservedTests {
             val o =
                 origin(
                     PoolLimits.Default.withLifetime(
-                        (Lifetime.Bounded.of(kotlin.time.Duration.parse("1s")) as Lifetime.Bounded.Made.Ok).bounded,
+                        Lifetime.Bounded.of(kotlin.time.Duration.parse("1s")),
                     ),
                 )
             val first = async { o.get("/a") }

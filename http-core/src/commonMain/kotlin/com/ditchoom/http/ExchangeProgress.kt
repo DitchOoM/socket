@@ -13,6 +13,7 @@ import com.ditchoom.sansio.TransferMeter
 import com.ditchoom.sansio.TransferProgress
 
 /** Who counts the bytes of an upload as sent. */
+@InternalHttpApi
 @ExperimentalHttpApi
 public enum class UploadCount {
     /** The wrapper: a piece the connection takes is in its output at once (HTTP/1.1). */
@@ -32,6 +33,7 @@ public enum class UploadCount {
  * A request's Content-Length is the upload's total, a response's the download's; without one the total is unknown. One object per
  * exchange, no allocation per pass or per piece.
  */
+@InternalHttpApi
 @ExperimentalHttpApi
 public class ExchangeProgress(
     session: Session,

@@ -566,7 +566,31 @@ int32_t nw_helper_send_tcp_gather(
 // Server listener
 // ============================================================
 
-nw_listener_t _Nullable nw_helper_create_listener(int32_t port, int32_t backlog, bool no_delay, bool keep_alive)
+// A listener that names an address listens on that address alone: its local endpoint is the address and the port, so no
+// other interface gets in. [host] is an address literal, or NULL for every address (the dual-stack wildcard). [ip_version]
+// 4 or 6 limits a wildcard to one family (0 for the address's own).
+static nw_listener_t _Nullable create_listener_on(nw_parameters_t _Nonnull params, int32_t port, const char * _Nullable host, int32_t ip_version)
+{
+    if (host == NULL || host[0] == '\0') {
+        if (port < 0) return nw_listener_create(params);
+        char port_str[8];
+        snprintf(port_str, sizeof(port_str), "%d", port);
+        return nw_listener_create_with_port(port_str, params);
+    }
+    char port_str[8];
+    snprintf(port_str, sizeof(port_str), "%d", port < 0 ? 0 : port);
+    nw_endpoint_t endpoint = nw_endpoint_create_host(host, port_str);
+    if (endpoint == NULL) return NULL;
+    nw_parameters_set_local_endpoint(params, endpoint);
+    if (ip_version == 4 || ip_version == 6) {
+        nw_protocol_stack_t stack = nw_parameters_copy_default_protocol_stack(params);
+        nw_protocol_options_t ip = nw_protocol_stack_copy_internet_protocol(stack);
+        if (ip != NULL) nw_ip_options_set_version(ip, ip_version == 6 ? nw_ip_version_6 : nw_ip_version_4);
+    }
+    return nw_listener_create(params);
+}
+
+nw_listener_t _Nullable nw_helper_create_listener(int32_t port, int32_t backlog, bool no_delay, bool keep_alive, const char * _Nullable host, int32_t ip_version)
 {
     nw_parameters_t params = nw_parameters_create_secure_tcp(
         NW_PARAMETERS_DISABLE_PROTOCOL,
@@ -574,14 +598,7 @@ nw_listener_t _Nullable nw_helper_create_listener(int32_t port, int32_t backlog,
             apply_tcp_options(tcp_options, no_delay, keep_alive);
         });
 
-    nw_listener_t listener;
-    if (port < 0) {
-        listener = nw_listener_create(params);
-    } else {
-        char port_str[8];
-        snprintf(port_str, sizeof(port_str), "%d", port);
-        listener = nw_listener_create_with_port(port_str, params);
-    }
+    nw_listener_t listener = create_listener_on(params, port, host, ip_version);
     if (listener == NULL) return NULL;
 
     if (backlog < 1) {
@@ -629,7 +646,9 @@ nw_listener_t _Nullable nw_helper_create_tls_listener(
     int32_t client_auth,
     NSData * _Nullable client_anchors_pem,
     bool no_delay,
-    bool keep_alive)
+    bool keep_alive,
+    const char * _Nullable host,
+    int32_t ip_version)
 {
     if (identity_of_holder(identity) == nil) return NULL;
     NSArray<NSData *> *anchors = nil;
@@ -656,14 +675,7 @@ nw_listener_t _Nullable nw_helper_create_tls_listener(
             apply_tcp_options(tcp_options, no_delay, keep_alive);
         });
 
-    nw_listener_t listener;
-    if (port < 0) {
-        listener = nw_listener_create(params);
-    } else {
-        char port_str[8];
-        snprintf(port_str, sizeof(port_str), "%d", port);
-        listener = nw_listener_create_with_port(port_str, params);
-    }
+    nw_listener_t listener = create_listener_on(params, port, host, ip_version);
     if (listener == NULL) return NULL;
     nw_listener_set_new_connection_limit(listener, backlog < 1 ? NW_LISTENER_INFINITE_CONNECTION_LIMIT : (uint32_t)backlog);
     return listener;
@@ -715,11 +727,57 @@ int32_t nw_helper_listener_port(nw_listener_t _Nonnull listener)
     return (int32_t)nw_listener_get_port(listener);
 }
 
-int32_t nw_helper_listen_port_probe(int32_t port, int32_t * _Nonnull drawn, int32_t * _Nonnull step)
+// One family, one address: the port is drawn from, or proven free on, that address alone (SO_REUSEADDR as a listener's own bind sets it).
+static int32_t probe_one_address(int32_t port, const char * _Nonnull host, int32_t * _Nonnull drawn, int32_t * _Nonnull step)
+{
+    struct sockaddr_storage storage;
+    memset(&storage, 0, sizeof(storage));
+    int family;
+    socklen_t length;
+    struct sockaddr_in *v4 = (struct sockaddr_in *)&storage;
+    struct sockaddr_in6 *v6 = (struct sockaddr_in6 *)&storage;
+    if (inet_pton(AF_INET, host, &v4->sin_addr) == 1) {
+        family = AF_INET;
+        v4->sin_len = sizeof(*v4);
+        v4->sin_family = AF_INET;
+        v4->sin_port = htons((uint16_t)port);
+        length = sizeof(*v4);
+    } else if (inet_pton(AF_INET6, host, &v6->sin6_addr) == 1) {
+        family = AF_INET6;
+        v6->sin6_len = sizeof(*v6);
+        v6->sin6_family = AF_INET6;
+        v6->sin6_port = htons((uint16_t)port);
+        length = sizeof(*v6);
+    } else {
+        return -EINVAL;
+    }
+    *step = 2;
+    int fd = socket(family, SOCK_STREAM, IPPROTO_TCP);
+    if (fd < 0) return -errno;
+    int one = 1;
+    setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+    if (family == AF_INET6) setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &one, sizeof(one));
+    struct sockaddr_storage bound;
+    socklen_t boundLength = sizeof(bound);
+    if (bind(fd, (struct sockaddr *)&storage, length) != 0
+        || getsockname(fd, (struct sockaddr *)&bound, &boundLength) != 0) {
+        int error = errno;
+        close(fd);
+        return -error;
+    }
+    int32_t candidate = ntohs(family == AF_INET ? ((struct sockaddr_in *)&bound)->sin_port : ((struct sockaddr_in6 *)&bound)->sin6_port);
+    close(fd);
+    *drawn = candidate;
+    *step = 0;
+    return candidate;
+}
+
+int32_t nw_helper_listen_port_probe(int32_t port, const char * _Nullable host, int32_t * _Nonnull drawn, int32_t * _Nonnull step)
 {
     int32_t candidate = port;
     *drawn = port;
     *step = 0;
+    if (host != NULL && host[0] != '\0') return probe_one_address(port, host, drawn, step);
     if (candidate == 0) {
         // Draw from the IPv6 table, which a dual-stack listener lives in. The IPv4 allocator hands
         // out ports in sequence and does not see IPv6-only holders (a `::1` connection, a V6ONLY

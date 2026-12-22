@@ -17,8 +17,8 @@
 static int qn_msg_x_available(void) { return 0; }
 
 /* Never called: qn_msg_x_available() answers no, so every send and receive goes one datagram per call. */
-static int64_t qn_send_x(int fd, int family, int source, uint8_t *base, int32_t stride, uint8_t *records, int32_t count) {
-    return qn_send_one(fd, family, source, -1, base, stride, records, count);
+static int64_t qn_send_x(int fd, int family, int source, int32_t options, uint8_t *base, int32_t stride, uint8_t *records, int32_t count) {
+    return qn_send_one(fd, family, source, options, base, stride, records, count);
 }
 
 static int64_t qn_recv_x(int fd, uint8_t *recs, int32_t count, int32_t size) {
@@ -71,7 +71,7 @@ static int qn_msg_x_named_works(int family, int peer_family) {
     memset(&wild, 0, sizeof wild);
     socklen_t at_len, mine_len = sizeof mine;
     if (receiver < 0 || sender < 0) goto done;
-    uint8_t target[24];
+    uint8_t target[QN_ADDRESS_BYTES] = {0};
     int32_t record_family = peer_family == AF_INET ? 4 : 6;
     uint64_t hi = 0, lo = 1; /* ::1 */
     if (peer_family == AF_INET) {
@@ -109,7 +109,7 @@ static int qn_msg_x_named_works(int family, int peer_family) {
         char buf[QN_PKTINFO_SPACE];
         struct cmsghdr align;
     } control;
-    socklen_t used = qn_put_source(control.buf, 0, target);
+    socklen_t used = qn_put_source(control.buf, 0, target, 0, record_family == 4);
     if (to_len == 0 || used == 0) goto done;
     struct timeval wait = {1, 0};
     setsockopt(receiver, SOL_SOCKET, SO_RCVTIMEO, &wait, sizeof wait);
@@ -136,7 +136,7 @@ static int qn_msg_x_named_works(int family, int peer_family) {
         if (recvfrom(receiver, got, sizeof got, 0, (struct sockaddr *)&from, &from_len) != (ssize_t)want ||
             memcmp(got, i == 0 ? first : second, want) != 0)
             goto done;
-        uint8_t seen[24];
+        uint8_t seen[QN_ADDRESS_BYTES];
         int32_t seen_port;
         qn_from_sockaddr(&from, seen);
         memcpy(&seen_port, seen + 4, 4);
@@ -175,9 +175,6 @@ static int qn_msg_x_named(void) {
     return qn_msg_x_state == QN_MSG_X_USABLE;
 }
 
-/* Same target and same source: the target record at +8 and the source record right after it. */
-static int qn_same_target(const uint8_t *a, const uint8_t *b) { return memcmp(a + 8, b + 8, 48) == 0; }
-
 /* A connected socket's batch (its records name no target) goes one sendmsg per datagram, MSG_DONTWAIT (see the top of
  * this file: the kernel's sendmsg_x on a connected socket can sleep for seconds in its packet allocation).
  *
@@ -190,31 +187,31 @@ static int qn_same_target(const uint8_t *a, const uint8_t *b) { return memcmp(a 
  * datagram's. (A route that vanishes in the middle of a call is the exception: what the call sent before is counted as
  * not taken, and the QUIC peer drops the duplicates.) A named run on a kernel whose named form failed the self-test, or
  * a target this socket cannot name, goes one datagram per call. */
-static int64_t qn_send_x(int fd, int family, int source, uint8_t *base, int32_t stride, uint8_t *records, int32_t count) {
+static int64_t qn_send_x(int fd, int family, int source, int32_t options, uint8_t *base, int32_t stride, uint8_t *records, int32_t count) {
     struct qn_msghdr_x msgs[QN_MAX_BATCH];
     struct iovec iov[QN_MAX_BATCH];
     struct sockaddr_storage to;
     union {
-        char buf[QN_PKTINFO_SPACE];
+        char buf[QN_SEND_CONTROL_SPACE];
         struct cmsghdr align;
     } control;
     int32_t taken = 0;
     int32_t first_family;
-    memcpy(&first_family, records + 8, 4);
-    if (count > 0 && first_family == 0) return qn_send_one(fd, family, source, -1, base, stride, records, count);
+    memcpy(&first_family, records + QN_SEND_TARGET, 4);
+    if (count > 0 && first_family == 0) return qn_send_one(fd, family, source, options, base, stride, records, count);
     while (taken < count) {
         uint8_t *first = records + (size_t)taken * QN_SEND_RECORD;
         int n = 1;
-        while (taken + n < count && n < QN_MAX_BATCH && qn_same_target(first, records + (size_t)(taken + n) * QN_SEND_RECORD)) n++;
-        socklen_t to_len = qn_to_sockaddr(first + 8, family, &to);
+        while (taken + n < count && n < QN_MAX_BATCH && qn_same_target(first, records + (size_t)(taken + n) * QN_SEND_RECORD, options)) n++;
+        socklen_t to_len = qn_to_sockaddr(first + QN_SEND_TARGET, family, &to);
         if (to_len == 0 || !qn_msg_x_named()) {
-            int64_t r = qn_send_one(fd, family, source, -1, base + (size_t)taken * stride, stride, first, n);
+            int64_t r = qn_send_one(fd, family, source, options, base + (size_t)taken * stride, stride, first, n);
             taken += (int32_t)(r & 0xffffffff);
             int32_t code = (int32_t)((r >> 32) & 0xffff);
             if (code != 0) return qn_result(taken, code, 0);
             continue;
         }
-        socklen_t used = source != QN_SOURCE_NAMED ? 0 : qn_put_source(control.buf, 0, first + QN_SEND_SOURCE);
+        socklen_t used = qn_put_controls(control.buf, 0, first, family, source, options);
         memset(msgs, 0, sizeof(struct qn_msghdr_x) * (size_t)n);
         for (int i = 0; i < n; i++) {
             int32_t length;
@@ -230,10 +227,13 @@ static int64_t qn_send_x(int fd, int family, int source, uint8_t *base, int32_t 
                 msgs[i].msg_controllen = used;
             }
         }
+        struct qn_darwin_hops kept;
+        if (qn_darwin_before(fd, family, first, options, &kept) < 0) return qn_result(taken, qn_code(errno), 0);
         ssize_t r;
         do {
             r = qn_sendmsg_x(fd, msgs, (unsigned)n, 0);
         } while (r < 0 && errno == EINTR);
+        qn_darwin_after(fd, &kept);
         if (r < 0) return qn_result(taken, qn_code(errno), 0);
         if (r == 0) return qn_result(taken, QN_EAGAIN, 0);
         taken += (int32_t)r;
@@ -249,7 +249,7 @@ static int64_t qn_recv_x(int fd, uint8_t *recs, int32_t count, int32_t size) {
     uint8_t past[QN_MAX_BATCH];
     struct sockaddr_storage from[QN_MAX_BATCH];
     union {
-        char buf[QN_PKTINFO_SPACE];
+        char buf[QN_RECV_CONTROL_SPACE];
         struct cmsghdr align;
     } control[QN_MAX_BATCH];
     memset(msgs, 0, sizeof(struct qn_msghdr_x) * (size_t)count);
@@ -277,12 +277,14 @@ static int64_t qn_recv_x(int fd, uint8_t *recs, int32_t count, int32_t size) {
         size_t got = msgs[i].msg_datalen;
         int truncated = got > (size_t)size || (msgs[i].msg_flags & MSG_TRUNC) != 0;
         qn_put_received(rec, (int32_t)(got > (size_t)size ? (size_t)size : got), truncated);
-        qn_from_sockaddr(&from[i], rec + 16);
+        qn_from_sockaddr(&from[i], rec + QN_RECV_FROM);
         struct msghdr h;
         memset(&h, 0, sizeof h);
         h.msg_control = msgs[i].msg_control;
         h.msg_controllen = msgs[i].msg_controllen;
-        qn_dest_of(&h, rec + QN_RECV_DEST);
+        struct qn_facts facts;
+        qn_facts_of(&h, &facts);
+        qn_put_facts(rec, &facts);
     }
     return qn_result((int32_t)r, 0, 0);
 }

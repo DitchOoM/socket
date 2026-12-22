@@ -5,6 +5,7 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramLink
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.GrantedSocketBuffers
+import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -20,8 +21,28 @@ import com.ditchoom.transport.NetworkBinding
 @InternalDatagramLoopApi
 @OptIn(InternalIoApi::class, InternalSocketApi::class)
 interface DatagramEngine {
+    /** How the loop of many links waits for this engine's ([DatagramLoop]). */
+    val linksWaitBy: LinksWaitBy get() = LinksWaitBy.Descriptor
+
     /** Opens the socket [spec] describes, or says why it could not. */
     fun open(spec: LinkSpec): Opened
+
+    /**
+     * The device's network changed, as whoever watches it says: what the engine keeps of the host's interfaces for its links' payload limits
+     * is read again by the next link that asks. A link that knows its limit keeps it until it is re-opened. An engine that keeps nothing
+     * has nothing to do.
+     */
+    fun networkChanged() = Unit
+}
+
+/** What a loop watches an engine's links by. A link that calls back (Network.framework) needs neither, and runs on either loop. Closed. */
+@InternalDatagramLoopApi
+enum class LinksWaitBy {
+    /** A descriptor, watched by qnet's own poller (kqueue, epoll). */
+    Descriptor,
+
+    /** A JDK channel, watched by a selector. */
+    Channel,
 }
 
 /** What a [DatagramEngine.open] did. */
@@ -29,14 +50,15 @@ interface DatagramEngine {
 @OptIn(InternalIoApi::class)
 sealed interface Opened {
     /**
-     * The socket is open: [link] sends and receives, and [paths] opens a second beside it while a client moves. [local] is the
-     * address the socket is bound to (the port the system chose, when [LinkSpec.local] asked for port 0), and [granted] is
+     * The socket is open: [link] sends and receives, [paths] opens a second beside it while a client moves, and [groups] joins multicast
+     * groups (on a [LinkBind.Group]). [local] is the address the socket is bound to (the port the system chose, when port 0 was asked), and [granted] is
      * what the system gave for the buffer sizes [LinkSpec.buffers] asked for.
      */
     @Value
     class Link(
         val link: DatagramLink,
         val paths: LinkPaths,
+        val groups: LinkGroups,
         val local: PeerKey,
         val granted: GrantedSocketBuffers,
     ) : Opened
@@ -65,9 +87,14 @@ class LinkSpec(
     val watch: Watch = Watch.Off,
     /** The name this socket's facts carry: give the same one to `DatagramHost.add`, so one link's facts share a name. */
     val at: Where.Link = Where.Link("udp"),
+    /** The hop limit of what the link sends, unless a datagram asks for its own; [HopLimit.Unknown] is the system's. */
+    val hopLimit: HopLimit = HopLimit.Unknown,
 ) {
-    /** What the engines bind: [LinkBind.asKey] of [bind]. */
-    val local: PeerKey get() = bind.asKey()
+    /** This spec with another [bind] and [batching]: for an engine that narrows what it was asked before another opens it. */
+    internal fun with(
+        bind: LinkBind = this.bind,
+        batching: UdpBatching = this.batching,
+    ): LinkSpec = LinkSpec(bind, peering, binding, share, buffers, batching, fragmentation, watch, at, hopLimit)
 }
 
 /** Who a socket talks to. */
