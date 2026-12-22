@@ -74,6 +74,8 @@ def run_set(workflow_dir, names, known):
         for line in logical_lines(f):
             if re.search(r"\s(-m|--dry-run)(\s|$)", line):
                 continue  # a listing, not a run
+            if "test-coverage.py" in line or re.search(r"\s-p\s+\.ci/", line):
+                continue  # this check's own call, and the consumer projects (a different build)
             hit, excluded = set(), set()
             for m in pat.finditer(line):
                 prefix, name = m.group(1), m.group(2)
