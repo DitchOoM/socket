@@ -11,15 +11,27 @@ import kotlin.system.exitProcess
  * The child JVM of [FullDescriptorTableTests], started under a low `ulimit -n`: a real listener whose process has no descriptor left
  * to give an accepted connection. It says `PORT n`, then `FULL` once the table is full, waits for `FREE` on its input, closes what it
  * held, and says `SERVED` when the listener delivers the connection that came while the table was full. It ends by itself: a
- * watchdog halts it, so the parent never has to stop it.
+ * watchdog halts it (after printing every thread's stack, exit code [WATCHDOG_EXIT]), so the parent never has to stop it.
  */
 object FullDescriptorTableChild {
+    /** The exit code of the watchdog's halt; the parent names it. */
+    const val WATCHDOG_EXIT = 3
+
     @JvmStatic
     fun main(args: Array<String>) {
         val watchdog = java.util.Timer(true)
         watchdog.schedule(
             object : java.util.TimerTask() {
-                override fun run() = Runtime.getRuntime().halt(3)
+                override fun run() {
+                    // Say where every thread is before ending: a child that ends silently leaves the parent nothing to explain.
+                    println("WATCHDOG after ${args.first()} ms, thread stacks follow")
+                    for ((thread, frames) in Thread.getAllStackTraces()) {
+                        println("THREAD ${thread.name} ${thread.state}")
+                        frames.forEach { println("    at $it") }
+                    }
+                    System.out.flush()
+                    Runtime.getRuntime().halt(WATCHDOG_EXIT)
+                }
             },
             args.first().toLong(),
         )
