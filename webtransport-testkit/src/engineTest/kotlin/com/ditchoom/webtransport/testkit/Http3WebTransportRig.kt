@@ -1,6 +1,7 @@
 
 package com.ditchoom.webtransport.testkit
 
+import com.ditchoom.http.h3.server.Http3ServerOptions
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
@@ -93,7 +94,7 @@ internal class Http3WebTransportRig : WebTransportContractRig {
                     tls = tls,
                     at = BindTo.at(loopback, LocalPort.Ephemeral),
                     quicOptions = options,
-                    webTransport = WebTransportUse.On(),
+                    options = Http3ServerOptions.Default.withWebTransport(WebTransportUse.On()),
                     onWebTransport = { offer ->
                         offer.accept {
                             val session = neutral()
