@@ -24,7 +24,7 @@ class CloseWriteTwiceUnderTlsTests {
             withTlsServer(CloseWriteTwiceUnderTlsTests::class, handler = { abort() }) { port ->
                 val client =
                     connectTcp(
-                        Dial(LOOPBACK, port),
+                        Dial("127.0.0.1", port),
                         TcpConfig.client(
                             TransportConfig.Default.leaked().withConnectTimeout(10.seconds),
                             tls = TlsConfig.Insecure,
