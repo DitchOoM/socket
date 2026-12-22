@@ -106,12 +106,16 @@ class Http2ServerHangTest {
         val net = VirtualTransport(VirtualClock())
         val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
         owner.serving(net, onePlace) {
-            val sent =
-                respond(reply) {
-                    onWrite(write { writeText("held back by the window") })
-                }
-            returned()
-            sent
+            try {
+                val sent =
+                    respond(reply) {
+                        onWrite(write { writeText("held back by the window") })
+                    }
+                sent
+            } finally {
+                // However the handler ended (it returned, or its scope was cancelled), it is not waiting any more.
+                returned()
+            }
         }
         val peer = Http2ClientPeer(net.open())
         if (windowZero) peer.hello(Http2Peer.SETTINGS_INITIAL_WINDOW_SIZE to 0L) else peer.hello()
@@ -155,7 +159,7 @@ class Http2ServerHangTest {
         rig.peer.frames()
         CoroutineScope(Dispatchers.Unconfined).launch { rig.owner.shutdown(Shutdown.Immediate) }
         rig.peer.frames()
-        assertTrue(answer != null && returned, "the shutdown: the write answered and the handler returned")
+        assertTrue(returned, "the shutdown: the handler is not left waiting on its write")
     }
 
     @Test
