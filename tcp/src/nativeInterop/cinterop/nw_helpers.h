@@ -222,14 +222,15 @@ typedef void (^nw_helper_listener_state_handler_t)(
     uint64_t nw_entry_ns);
 
 // no_delay / keep_alive: the TCP options every accepted connection takes, as a dialled one does.
-nw_listener_t _Nullable nw_helper_create_listener(int32_t port, int32_t backlog, bool no_delay, bool keep_alive);
+nw_listener_t _Nullable nw_helper_create_listener(int32_t port, int32_t backlog, bool no_delay, bool keep_alive, const char * _Nullable host, int32_t ip_version);
 
-// A port for a dual-stack listener whose IPv4 half is free too: [port], or for 0 one drawn from the
+// With a [host] (an address literal) the port is drawn from, or proven free on, that one address; without one:
+// a port for a dual-stack listener whose IPv4 half is free too: [port], or for 0 one drawn from the
 // IPv6 table. Probes with throwaway sockets it closes again. Returns the port, or -errno when its
 // IPv4 half (or, for 0, any IPv6 port) cannot be had. See NWTcpListener.portOwnedForIpv4.
 // [drawn] is the port the probe was working on and [step] the step it ended at, for a refusal's report:
 // 1 the IPv6 draw, 2 the IPv4 wildcard bind, 3 the IPv4 loopback bind, 0 none refused.
-int32_t nw_helper_listen_port_probe(int32_t port, int32_t * _Nonnull drawn, int32_t * _Nonnull step);
+int32_t nw_helper_listen_port_probe(int32_t port, const char * _Nullable host, int32_t * _Nonnull drawn, int32_t * _Nonnull step);
 
 // Client authentication of a TLS listener.
 static const int32_t ServerClientAuthNone = 0;
@@ -249,7 +250,9 @@ nw_listener_t _Nullable nw_helper_create_tls_listener(
     int32_t client_auth,
     NSData * _Nullable client_anchors_pem,
     bool no_delay,
-    bool keep_alive);
+    bool keep_alive,
+    const char * _Nullable host,
+    int32_t ip_version);
 
 void nw_helper_listener_set_new_connection_handler(
     nw_listener_t _Nonnull listener,

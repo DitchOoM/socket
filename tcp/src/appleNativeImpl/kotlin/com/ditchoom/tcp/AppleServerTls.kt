@@ -67,6 +67,8 @@ internal class AppleServerTls private constructor(
         port: Int,
         backlog: Int,
         options: TcpOptions,
+        host: String?,
+        ipVersion: Int,
     ): nw_listener_t =
         nw_helper_create_tls_listener(
             port = port,
@@ -78,6 +80,8 @@ internal class AppleServerTls private constructor(
             client_anchors_pem = clientAnchorsPem,
             no_delay = options.noDelay,
             keep_alive = options.keepAlive,
+            host = host,
+            ip_version = ipVersion,
         )
 
     /** The TLS state of a connection whose handshake [conn] completed. */

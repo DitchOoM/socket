@@ -1,9 +1,12 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.address.Backlog
+import com.ditchoom.address.BindAddress
 import com.ditchoom.address.BindTo
+import com.ditchoom.address.IpFamily
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
+import com.ditchoom.address.Stack
 import com.ditchoom.tcp.forAccepted
 import com.ditchoom.tcp.nwhelpers.SocketErrorTypePosix
 import com.ditchoom.tcp.nwhelpers.nw_helper_create_listener
@@ -73,7 +76,26 @@ internal class NWTcpListener(
     @Volatile
     private var listenerReady = false
 
-    // Network.framework listens on every address of both families whatever [at] names (as it always has here): only its port is used.
+    /** The one address (and family) a listener is limited to, or none for every address of both families. */
+    private class ListenOn(
+        val host: String?,
+        val ipVersion: Int,
+    )
+
+    private fun listenOn(at: BindTo): ListenOn =
+        when (val wanted = at.address) {
+            is BindAddress.AnyAddress ->
+                when (wanted.stack) {
+                    Stack.Dual -> ListenOn(null, 0)
+                    Stack.V4Only -> ListenOn("0.0.0.0", 4)
+                    Stack.V6Only -> ListenOn("::", 6)
+                }
+            is BindAddress.Loopback -> if (wanted.family == IpFamily.V6) ListenOn("::1", 0) else ListenOn("127.0.0.1", 0)
+            is BindAddress.At -> ListenOn(wanted.address.withoutZone().toString(), 0)
+        }
+
+    // The listener's local endpoint is the address [at] names and its port, so it takes connections to that address alone; with no
+    // address named (the wildcard, both families) it takes every one.
     override suspend fun bind(
         at: BindTo,
         backlog: Backlog,
@@ -95,6 +117,7 @@ internal class NWTcpListener(
         tls = config.serverTls?.let { AppleServerTls.of(it) }
         acceptChannel = channel
         val ephemeral = port <= 0
+        val on = listenOn(at)
         val binding = WhileDialing.Binding(at.port)
         try {
             // Why the last draw was refused, for the fault that reports all of them refused.
@@ -104,7 +127,7 @@ internal class NWTcpListener(
                     memScoped {
                         val drawnVar = alloc<IntVar>()
                         val stepVar = alloc<IntVar>()
-                        val result = nw_helper_listen_port_probe(if (ephemeral) 0 else port, drawnVar.ptr, stepVar.ptr)
+                        val result = nw_helper_listen_port_probe(if (ephemeral) 0 else port, on.host, drawnVar.ptr, stepVar.ptr)
                         Triple(result, drawnVar.value, stepVar.value)
                     }
                 trace.mark(
@@ -123,7 +146,7 @@ internal class NWTcpListener(
                         IoFault.PortUnavailable(Port(drawn), PlatformDetail.of("${probeStepOf(step)}: ${strerror(-probed)?.toKString()}"))
                     return@repeat
                 }
-                when (val start = listen(probed, queued, channel, binding)) {
+                when (val start = listen(probed, queued, channel, binding, on)) {
                     is ListenStart.Ready -> {
                         this.listener = start.listener
                         return channel.receiveAsFlow()
@@ -212,6 +235,7 @@ internal class NWTcpListener(
         backlog: Int,
         channel: Channel<NWSocketWrapper>,
         binding: WhileDialing.Binding,
+        on: ListenOn,
     ): ListenStart {
         val serverTls = tls
         val nwListener =
@@ -219,9 +243,9 @@ internal class NWTcpListener(
                 if (serverTls ==
                     null
                 ) {
-                    nw_helper_create_listener(port, backlog, config.options.noDelay, config.options.keepAlive)
+                    nw_helper_create_listener(port, backlog, config.options.noDelay, config.options.keepAlive, on.host, on.ipVersion)
                 } else {
-                    serverTls.createListener(port, backlog, config.options)
+                    serverTls.createListener(port, backlog, config.options, on.host, on.ipVersion)
                 }
             )
                 ?: throw TransportException(IoFault.ListenerNotConfigured)
