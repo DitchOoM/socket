@@ -295,7 +295,7 @@ class DatagramHost(
                         is ReceiveResult.PeerRefused -> {
                             // A hint about one peer: told to the machine, never a reason to close this link or touch another peer.
                             datagramsRefused++
-                            if (observing) entry.told.peerRefused(watch, passes, result.peer, result.why)
+                            if (observing) entry.told.peerRefused(watch, this.passes, result.peer, result.why)
                             machine.onPeerRefused(result.peer, entry.local, result.why, now)
                             READ_AGAIN
                         }
