@@ -9,13 +9,13 @@ import java.nio.channels.ClosedChannelException
 import kotlin.coroutines.cancellation.CancellationException
 
 /** What one accept found. */
-internal sealed interface Accept<out C> {
+internal sealed interface Found<out C> {
     /** The listener woke with nothing queued. */
-    data object NoneQueued : Accept<Nothing>
+    data object NoneQueued : Found<Nothing>
 
     class Connection<out C>(
         val connection: C,
-    ) : Accept<C>
+    ) : Found<C>
 }
 
 /**
@@ -36,7 +36,7 @@ internal class AcceptLoop(
     /** Accepts while [isListening]; [accept] answers what the next accept found. */
     suspend fun <C> run(
         isListening: () -> Boolean,
-        accept: suspend () -> Accept<C>,
+        accept: suspend () -> Found<C>,
         deliver: suspend (C) -> Unit,
     ) {
         while (isListening()) {
@@ -72,8 +72,8 @@ internal class AcceptLoop(
                 }
             pause.recovered()
             when (connection) {
-                Accept.NoneQueued -> Unit
-                is Accept.Connection -> deliver(connection.connection)
+                Found.NoneQueued -> Unit
+                is Found.Connection -> deliver(connection.connection)
             }
         }
     }

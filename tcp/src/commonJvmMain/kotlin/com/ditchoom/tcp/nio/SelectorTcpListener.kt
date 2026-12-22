@@ -15,9 +15,9 @@ import com.ditchoom.io.loop.edge.ReadinessSeat
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.tell
-import com.ditchoom.tcp.Accept
 import com.ditchoom.tcp.AcceptLoop
 import com.ditchoom.tcp.AcceptPause
+import com.ditchoom.tcp.Found
 import com.ditchoom.tcp.JvmServerTls
 import com.ditchoom.tcp.PlatformTcpListener
 import com.ditchoom.tcp.TcpConfig
@@ -221,19 +221,19 @@ class SelectorTcpListener(
         )
     }
 
-    private suspend fun acceptOrWait(bound: Listener.Bound): Accept<SocketChannel> {
+    private suspend fun acceptOrWait(bound: Listener.Bound): Found<SocketChannel> {
         val server = bound.channel
         val accepted =
-            offTheAndroidMainThread(onAbandoned = { if (it is Accept.Connection) it.connection.closeQuietly() }) {
-                server.accept()?.let { Accept.Connection(it) } ?: Accept.NoneQueued
+            offTheAndroidMainThread(onAbandoned = { if (it is Found.Connection) it.connection.closeQuietly() }) {
+                server.accept()?.let { Found.Connection(it) } ?: Found.NoneQueued
             }
         when (accepted) {
-            Accept.NoneQueued ->
+            Found.NoneQueued ->
                 when (bound.seat.awaitIncoming()) {
                     Readiness.Ready -> Unit
                     Readiness.Closed -> throw TransportException(ClosedFault.ClosedDuring(SocketOperation.Accept))
                 }
-            is Accept.Connection -> Unit
+            is Found.Connection -> Unit
         }
         return accepted
     }

@@ -35,13 +35,13 @@ class AcceptLoopShortageTests {
         )
 
     /** Answers one scripted result per accept; once they are gone the listener is closed. */
-    private fun script(vararg answers: Any): suspend () -> Accept<String> {
+    private fun script(vararg answers: Any): suspend () -> Found<String> {
         val rest = answers.toMutableList()
         return {
             if (rest.isEmpty()) throw ClosedChannelException()
             when (val next = rest.removeAt(0)) {
                 is IOException -> throw next
-                else -> Accept.Connection(next as String)
+                else -> Found.Connection(next as String)
             }
         }
     }
