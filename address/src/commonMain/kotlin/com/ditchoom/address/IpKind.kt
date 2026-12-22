@@ -57,8 +57,9 @@ public val IpAddress.kind: IpKind
 
 /**
  * The IPv4 address this IPv6 one stands for, as traffic to it ends up there: IPv4-mapped (`::ffff:192.0.2.7`), translated by a NAT64 at
- * the well-known prefix (`64:ff9b::192.0.2.7`, RFC 6052), or 6to4 (`2002:c000:207::`, RFC 3056). Any other address as it is. A list of
- * IPv4 addresses is compared with this, or an IPv6 spelling passes it by.
+ * the well-known prefix (`64:ff9b::192.0.2.7`, RFC 6052), or 6to4 (`2002:c000:207::`, RFC 3056). Any other address as itself without its
+ * interface zone ([IpAddress.withoutZone]). A list of addresses is compared with this: an IPv6 spelling of an IPv4 address, or a zone
+ * written after a global one (`2606:4700::1%1`), would pass it by.
  *
  * A NAT64 whose network uses a prefix of its own (RFC 6052 section 2.2) cannot be told from an ordinary address by the address alone:
  * its translations stay as they are.
@@ -71,7 +72,7 @@ public fun IpAddress.untranslated(): IpAddress =
                 hi == 0L && lo ushr Int.SIZE_BITS == 0xffffL -> IpAddress.V4(lo.toInt())
                 hi == 0x0064_ff9b_0000_0000L && lo ushr Int.SIZE_BITS == 0L -> IpAddress.V4(lo.toInt())
                 hi ushr 48 == 0x2002L -> IpAddress.V4((hi ushr 16).toInt())
-                else -> this
+                else -> withoutZone()
             }
     }
 
