@@ -168,7 +168,7 @@ class PartRulesTest {
             )
         assertEquals(KotlinCompilation.ExitCode.COMPILATION_ERROR, result.exitCode)
         assertTrue(result.messages.contains("sample.Point cannot be a path part or topic level"), result.messages)
-        assertTrue(result.messages.contains("Api.kt:6"), result.messages)
+        assertTrue(result.messages.contains("Api.kt:10"), result.messages)
         assertTrue(result.messages.contains("kotlin.Double cannot be a path part"), result.messages)
         assertTrue(result.messages.contains("cannot be null"), result.messages)
         assertTrue(result.messages.contains("sample.Bits is @Packed"), result.messages)
