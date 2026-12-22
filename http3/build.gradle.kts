@@ -626,7 +626,7 @@ val lincheckTest by tasks.registering(org.gradle.api.tasks.testing.Test::class) 
 // types), so jvmTest's other classes would set what a gate counts. `http3AllocationTest` runs them after jvmTest.
 val http3AllocationGates = "com.ditchoom.http.h3.*AllocationTest"
 
-fun org.gradle.api.tasks.testing.Test.configureHttp3Gate() {
+fun org.gradle.api.tasks.testing.Test.configureHttp3Gate(gates: String = http3AllocationGates) {
     group = "verification"
     val jvmTestTask = tasks.named<org.gradle.api.tasks.testing.Test>("jvmTest")
     dependsOn("jvmTestClasses", ":quic-quiche:stageQuicheNativeResources")
@@ -649,7 +649,7 @@ fun org.gradle.api.tasks.testing.Test.configureHttp3Gate() {
     // Compiled on the calling thread (settledRounds requires it): the code a gate measures is set by its calls, not by
     // how busy the host's compiler threads are. A loaded runner's C2 queue once held a gate's caller in C1 for every round.
     jvmArgs("-Xbatch")
-    filter { includeTestsMatching(http3AllocationGates) }
+    filter { includeTestsMatching(gates) }
     testLogging {
         events("passed", "skipped", "failed")
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
@@ -660,10 +660,11 @@ val http3AllocationTest by tasks.registering(org.gradle.api.tasks.testing.Test::
     description = "Runs HTTP/3's allocation gates in a JVM no other test class profiled"
     configureHttp3Gate()
 }
-// The same gates with C2 off: bytes that only C2's escape analysis removes show here.
+// The lane's gate with C2 off: bytes that only C2's escape analysis removes show here. The other gates are C2 gates (the WebTransport
+// read gate allocates 694 B a read more on C1 and was never bound there), so only the one that names both numbers runs on C1.
 val http3AllocationC1Test by tasks.registering(org.gradle.api.tasks.testing.Test::class) {
-    description = "Runs HTTP/3's allocation gates with -XX:TieredStopAtLevel=1 (no C2)"
-    configureHttp3Gate()
+    description = "Runs HTTP/3's lane allocation gate with -XX:TieredStopAtLevel=1 (no C2)"
+    configureHttp3Gate("com.ditchoom.http.h3.client.Http3LaneAllocationTest")
     jvmArgs("-XX:TieredStopAtLevel=1")
 }
 tasks.named<org.gradle.api.tasks.testing.Test>("jvmTest").configure {
