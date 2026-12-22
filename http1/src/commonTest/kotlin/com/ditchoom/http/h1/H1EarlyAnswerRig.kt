@@ -15,17 +15,17 @@ import com.ditchoom.http.testkit.client.AfterAnswer
 import com.ditchoom.http.testkit.client.AnswerAt
 import com.ditchoom.http.testkit.client.AnsweredWhile
 import com.ditchoom.http.testkit.client.AppHeard
-import com.ditchoom.http.testkit.client.ConnectionAfter
-import com.ditchoom.http.testkit.client.ContentEnd
 import com.ditchoom.http.testkit.client.CallRun
 import com.ditchoom.http.testkit.client.CallScript
-import com.ditchoom.http.testkit.client.HeardCall
-import com.ditchoom.http.testkit.client.HttpClientRig
-import com.ditchoom.http.testkit.client.ResponseEnd
+import com.ditchoom.http.testkit.client.ConnectionAfter
+import com.ditchoom.http.testkit.client.ContentEnd
 import com.ditchoom.http.testkit.client.EarlyAnswerRun
 import com.ditchoom.http.testkit.client.EarlyAnswerScript
 import com.ditchoom.http.testkit.client.GatedContent
+import com.ditchoom.http.testkit.client.HeardCall
+import com.ditchoom.http.testkit.client.HttpClientRig
 import com.ditchoom.http.testkit.client.PeerSaw
+import com.ditchoom.http.testkit.client.ResponseEnd
 import com.ditchoom.http.testkit.client.TrackedPieces
 import com.ditchoom.http.testkit.client.WriterSaw
 import com.ditchoom.http.testkit.server.Heard
@@ -143,6 +143,7 @@ class H1EarlyAnswerRig : HttpClientRig {
         val h = MachineHarness(client)
         h.room(1 shl 16)
         val out = StringBuilder()
+
         fun take() {
             val clean = h.writtenHex().replace(Regex("""\|[A-Za-z]+\|"""), "")
             for (i in clean.indices step 2) out.append(clean.substring(i, i + 2).toInt(16).toChar())

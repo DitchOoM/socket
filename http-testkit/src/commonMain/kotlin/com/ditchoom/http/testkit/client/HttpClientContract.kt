@@ -31,7 +31,8 @@ public class CallScript(
     public val trailers: List<Pair<String, String>> = emptyList(),
     public val end: ResponseEnd = ResponseEnd.Whole,
 ) {
-    override fun toString(): String = "CallScript(upload=${upload.length}, interim=$interim, $status, ${body.size} chunks, ${trailers.size} trailers, $end)"
+    override fun toString(): String =
+        "CallScript(upload=${upload.length}, interim=$interim, $status, ${body.size} chunks, ${trailers.size} trailers, $end)"
 }
 
 /** The final head the call layer heard. */
