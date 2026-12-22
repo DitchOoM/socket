@@ -116,10 +116,21 @@ internal class SimTurns(
     }
 
     /** Runs [body] with its coroutines, and those they start, on this simulation's thread and in its order. */
-    suspend fun <T> run(body: suspend CoroutineScope.() -> T): T =
-        withContext(dispatcher(currentCoroutineContext()[ContinuationInterceptor] as CoroutineDispatcher), body)
+    suspend fun <T> run(body: suspend CoroutineScope.() -> T): T {
+        val thread = currentCoroutineContext()[ContinuationInterceptor] as CoroutineDispatcher
+        return withContext(TurnDispatcher(thread, thread as Delay), body)
+    }
 
-    private fun dispatcher(thread: CoroutineDispatcher): CoroutineDispatcher = TurnDispatcher(thread, thread as Delay)
+    /**
+     * Waits for what the core has done on a thread that is not the simulation's by design, an application's own code it calls off the
+     * loop: [wait] is answered from there. What is ready here runs first and nothing runs meanwhile, so the wait has one place in the
+     * order however long the other thread takes. A coroutine of [run], with no loop inside a pass.
+     */
+    suspend fun <T> outside(wait: suspend () -> T): T {
+        val mine = currentCoroutineContext()[ContinuationInterceptor] as TurnDispatcher
+        while (mine.othersReady()) yield()
+        return withContext(mine.thread) { wait() }
+    }
 
     private fun here(what: String): Boolean {
         val caller = currentThreadId()
@@ -172,12 +183,15 @@ internal class SimTurns(
      * runs the one [pick] names. In the stated order that is the one ready longest, as on [thread] alone.
      */
     private inner class TurnDispatcher(
-        private val thread: CoroutineDispatcher,
+        val thread: CoroutineDispatcher,
         delay: Delay,
     ) : CoroutineDispatcher(),
         Delay by delay {
         private val ready = ArrayDeque<Runnable>()
         private val step = Runnable { ready.removeAt(pick(ready.size)).run() }
+
+        /** Whether a coroutine other than the one running could go on now. */
+        fun othersReady(): Boolean = ready.isNotEmpty()
 
         override fun dispatch(
             context: CoroutineContext,

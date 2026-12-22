@@ -148,12 +148,8 @@ internal class TapedDatagramIo(
     }
 
     override fun placed() {
-        sink.open(TapeIoOp.PLACED)
-        try {
-            io.placed()
-        } finally {
-            sink.close(false)
-        }
+        told(TapeIoOp.PLACED)
+        io.placed()
     }
 
     override fun probe(): SocketProbe {
@@ -195,21 +191,13 @@ internal class TapedDatagramIo(
     }
 
     override fun promote() {
-        sink.open(TapeIoOp.PROMOTE)
-        try {
-            io.promote()
-        } finally {
-            sink.close(false)
-        }
+        told(TapeIoOp.PROMOTE)
+        io.promote()
     }
 
     override fun closeSecond() {
-        sink.open(TapeIoOp.CLOSE_SECOND)
-        try {
-            io.closeSecond()
-        } finally {
-            sink.close(false)
-        }
+        told(TapeIoOp.CLOSE_SECOND)
+        io.closeSecond()
     }
 
     override fun close(): SocketClosed {
@@ -219,6 +207,12 @@ internal class TapedDatagramIo(
         } finally {
             sink.close(false)
         }
+    }
+
+    /** A call with no answer: its record ends before [io] does anything, so what a test's io asks quiche meanwhile has records of its own. */
+    private fun told(op: Int) {
+        sink.open(op)
+        sink.close(false)
     }
 
     private fun besideCode(r: Beside): Long =

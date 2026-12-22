@@ -97,6 +97,8 @@ internal class TapeData(
         when {
             header["overlapped"].orEmpty().contains("true") ->
                 "two threads were inside the tape's interfaces at once: the order of its calls is not one connection's order"
+            records().any { it.op == TapeOp.connSetKeylogPath } ->
+                "quiche wrote its keys to a file the test read back: no tape holds what a file held"
             else -> ""
         }
 

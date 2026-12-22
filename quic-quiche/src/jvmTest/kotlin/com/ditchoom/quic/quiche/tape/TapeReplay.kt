@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.tape
 
+import java.lang.reflect.Constructor
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
 
@@ -19,29 +20,47 @@ internal object TapeReplay {
         val players = data.tapes().map { TapePlayer(it) }
         val was = TapeBook.mode
         TapeBook.mode = TapeMode.Replay(players)
-        var failure: Throwable? = null
-        try {
-            val test = type.getDeclaredMethod(methodName).also { it.isAccessible = true }
-            val instance = type.getDeclaredConstructor().also { it.isAccessible = true }.newInstance()
-            try {
-                methodsNamed(type, BEFORE).forEach { it.invoke(instance) }
-                test.invoke(instance)
-            } catch (e: InvocationTargetException) {
-                failure = e.targetException
-            } finally {
-                for (after in methodsNamed(type, AFTER)) {
-                    try {
-                        after.invoke(instance)
-                    } catch (e: InvocationTargetException) {
-                        if (failure == null) failure = e.targetException
-                    }
-                }
-            }
-        } finally {
-            TapeBook.mode = was
-        }
+        val run = TestRun(type.getDeclaredConstructor().also { it.isAccessible = true }, type.getDeclaredMethod(methodName))
+        val thread = Thread(run, "tape-replay").also { it.isDaemon = true }
+        thread.start()
+        // The verdict of a run that differs is known at the call that differs. What the test had waiting then is answered no more, so its
+        // thread may never end: it is left behind.
+        while (thread.isAlive && players.all { it.divergence == null }) thread.join(LOOK_EVERY_MILLIS)
+        thread.join(LEFT_BEHIND_MILLIS)
+        TapeBook.mode = was
+        val failure = run.failure
         return Replayed(verdictOf(players, data, failure), players.sumOf { it.asked }, players.sumOf { it.data.records().size })
     }
+
+    /** One run of a test method with what its class runs before and after each: how it failed, if it did. */
+    private class TestRun(
+        private val made: Constructor<*>,
+        private val test: Method,
+    ) : Runnable {
+        @Volatile var failure: Throwable? = null
+            private set
+
+        override fun run() {
+            val instance = made.newInstance()
+            val type = instance.javaClass
+            attempt {
+                methodsNamed(type, BEFORE).forEach { it.invoke(instance) }
+                test.also { it.isAccessible = true }.invoke(instance)
+            }
+            for (after in methodsNamed(type, AFTER)) attempt { after.invoke(instance) }
+        }
+
+        private fun attempt(step: () -> Unit) {
+            try {
+                step()
+            } catch (e: InvocationTargetException) {
+                if (failure == null) failure = e.targetException
+            }
+        }
+    }
+
+    private const val LOOK_EVERY_MILLIS = 20L
+    private const val LEFT_BEHIND_MILLIS = 2_000L
 
     private fun verdictOf(
         players: List<TapePlayer>,
@@ -51,7 +70,7 @@ internal object TapeReplay {
         for ((i, player) in players.withIndex()) {
             val which = if (players.size > 1) " of tape ${i + 1}" else ""
             when (val d = player.divergence) {
-                is Divergence.Different -> return "DIFFERENT at call ${d.call}$which: ${d.text}"
+                is Divergence.Different -> return "DIFFERENT at call ${d.call}$which: ${d.text}${before(failure)}"
                 is Divergence.Cut -> return "followed to the cut at call ${d.call}$which: ${d.text}"
                 null -> Unit
             }
@@ -75,6 +94,14 @@ internal object TapeReplay {
                     "it failed as `$recorded` when recorded"
         }
     }
+
+    /** What had failed when a run differed, unless the difference itself is the failure: a test that failed first goes another way from there. */
+    private fun before(failure: Throwable?): String =
+        if (failure == null || generateSequence(failure) { it.cause }.any { it is TapeDiverged }) {
+            ""
+        } else {
+            "; the test had failed as `${TapeListener.failureSignature(failure)}`"
+        }
 
     private fun methodsNamed(
         type: Class<*>,

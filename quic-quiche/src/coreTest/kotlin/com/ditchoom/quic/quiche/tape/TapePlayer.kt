@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.tape
 
 import com.ditchoom.buffer.UnsafeMemory
+import kotlin.concurrent.Volatile
 
 /** Where a replay stopped following its tape: the number of the call (from 1), and why, in words. */
 internal sealed class Divergence(
@@ -42,6 +43,7 @@ internal class TapePlayer(
         private set
 
     /** The first difference, if the core asked for something else than the tape holds. */
+    @Volatile
     var divergence: Divergence? = null
         private set
 

@@ -939,6 +939,9 @@ internal class VirtualPair private constructor(
     fun isolated(options: QuicOptions): QuicOptions =
         if (options.sessionStore === QuicSessionStore.Default) options.withSessionStore(QuicSessionStore.InMemory(sessions)) else options
 
+    /** Waits for what the core did off the pair's thread by design, as an application's session store it calls: see [SimTurns.outside]. */
+    suspend fun <T> outside(wait: suspend () -> T): T = turns.outside(wait)
+
     /** The server's accepted connection, offered in a pass; the wall clock bounds the wait of a test whose server never offers one. */
     suspend fun accept(): CoreConnection = withTimeout(10.seconds) { server.accept() }.also { accepted += it }
 

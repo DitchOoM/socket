@@ -26,7 +26,9 @@ class EveryTapeReplaysTests {
             val data = TapeData.decode(file.readBytes())
             val refusal = data.refusal()
             val verdict = if (refusal.isEmpty()) TapeReplay.play(data).verdict else "refused: $refusal"
-            println("REPLAY ${data.header["class"]?.substringAfterLast('.')}.${data.header["method"]}: $verdict")
+            val line = "REPLAY ${data.header["class"]?.substringAfterLast('.')}.${data.header["method"]}: $verdict"
+            println(line)
+            File(folder, "verdicts.txt").appendText(line + "\n")
             if (verdict != "followed, no failure" && verdict != "same") other += "${file.name}: $verdict"
         }
         println("REPLAYED ${files.size} tapes, ${other.size} not to their last call")

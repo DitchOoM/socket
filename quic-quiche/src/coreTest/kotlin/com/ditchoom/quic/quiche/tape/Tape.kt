@@ -4,7 +4,10 @@ import com.ditchoom.buffer.UnsafeMemory
 import com.ditchoom.quic.quiche.currentThreadId
 import kotlin.concurrent.Volatile
 
-/** How many bytes one tape keeps before it is cut: past this a tape records nothing more and is refused by name when replayed. */
+/**
+ * How many bytes the tapes of one test keep together: past this they record nothing more, count what they lose, and a replay follows them
+ * to there. A test that makes an api for each of hundreds of seeds shares it among them.
+ */
 internal const val TAPE_CAP_BYTES: Int = 16 * 1024 * 1024
 
 /** What a segment of a record holds. */
@@ -19,7 +22,11 @@ internal object SegmentKind {
     const val DRAW = 2
 }
 
-/** How many bytes of a datagram a tape keeps: the header with both connection ids of any version-1 packet. */
+/**
+ * How many bytes of a datagram a tape keeps: the header with both connection ids of any version-1 packet. A datagram quiche wrote that
+ * starts with a long header is kept whole: the packets of a handshake share datagrams, and a test that looks for the second one reads past
+ * the first; a connection writes few of them.
+ */
 internal const val DATAGRAM_HEAD_BYTES = 64
 
 /**
@@ -127,7 +134,7 @@ internal class Tape(
         limit: Int,
     ) {
         if (nested > 0 || !recording || addr == 0L || len <= 0) return
-        val n = minOf(len, limit)
+        val n = if (kind == SegmentKind.OUT && limit == DATAGRAM_HEAD_BYTES && longHeaderAt(addr)) len else minOf(len, limit)
         val w = (n + 7) ushr 3
         guarded {
             room(1 + w)
@@ -154,6 +161,8 @@ internal class Tape(
             segWords += 1 + w
         }
     }
+
+    private fun longHeaderAt(addr: Long): Boolean = UnsafeMemory.getByte(addr).toInt() and LONG_HEADER != 0
 
     /** Keeps [n] bytes read from memory as a segment, for a length the call itself wrote at [lengthAddr] as a 64-bit value. */
     fun segmentOfLength(
@@ -244,5 +253,6 @@ internal class Tape(
         const val HEADER_WORDS = 2
         const val THREAD_MASK = 0xFFFF_FFFFL
         private const val INITIAL_WORDS = 4096
+        private const val LONG_HEADER = 0x80
     }
 }

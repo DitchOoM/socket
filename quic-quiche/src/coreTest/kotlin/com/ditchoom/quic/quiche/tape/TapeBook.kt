@@ -98,7 +98,7 @@ internal object TapeBook {
     fun api(real: QuicheApi): QuicheApi =
         when (val m = mode) {
             TapeMode.Off -> real
-            TapeMode.Record -> RecordingQuicheApi(real).also { recording -> add(recording.tape) }
+            TapeMode.Record -> RecordingQuicheApi(real, Tape(left())).also { recording -> add(recording.tape) }
             is TapeMode.Replay -> m.next().api
         }
 
@@ -120,6 +120,9 @@ internal object TapeBook {
                     is TurnOrder.Seeded, is TurnOrder.Picked -> TurnOrder.Picked(m.latest().data.turns())
                 }
         }
+
+    /** What the tapes the running test made so far leave of [TAPE_CAP_BYTES] for the next one. */
+    private fun left(): Int = maxOf(0L, TAPE_CAP_BYTES - made.load().sumOf { it.size * 8L }).toInt()
 
     private fun add(tape: Tape) {
         while (true) {

@@ -97,6 +97,20 @@ val checkoutCommit: String by lazy { commandOutput("git", "rev-parse", "HEAD") }
 val checkoutChanges: Int by lazy { commandOutput("git", "status", "--porcelain").lines().count { it.isNotBlank() } }
 val secretish = Regex("(?i)(key|secret|token|passw|credential|signing|auth)")
 
+/**
+ * What a QUIC tape (.qtape) does not hold, one line per tape of it that was cut at its cap; empty for a whole tape and for any other
+ * recording. Read from the header lines the file starts with (TapeData in :quic-quiche's tests writes them).
+ */
+fun tapeLosses(file: File): List<String> {
+    if (!file.name.endsWith(".qtape")) return emptyList()
+    val header = file.useLines(Charsets.ISO_8859_1) { lines -> lines.drop(1).takeWhile { it.isNotEmpty() }.toList() }.associate { it.substringBefore('=') to it.substringAfter('=') }
+    val calls = header["calls"].orEmpty().split(',')
+    val lost = header["lost"].orEmpty().split(',')
+    return header["cut"].orEmpty().split(',').mapIndexedNotNull { i, cut ->
+        if (cut != "true") null else "tape ${i + 1} was cut at ${header["capBytes"]} bytes: it holds the first ${calls.getOrNull(i)} calls and not the ${lost.getOrNull(i)} after them, so the replay follows it to the cut and the failure itself is not on it"
+    }
+}
+
 fun reproduceText(
     task: AbstractTestTask,
     facts: RunFacts,
@@ -150,8 +164,11 @@ fun reproduceText(
         }
         if (replays.isNotEmpty()) {
             appendLine("replay: the recording of this failure is kept. Play it on virtual time, on any machine (prints same, or where it first differed):")
-            replays.forEach { appendLine("  ./gradlew replayRecording -Pfile=$it") }
-            appendLine("  (a QUIC trace pair replays the order of datagrams and timers through quiche, not thread races; a QUIC tape (.qtape) reruns the failed test with the core answered from what quiche answered when it failed: same, DIFFERENT at call N, or followed, no failure; a FakeNetwork recording replays the real TCP client path against the recorded peer; a sans-io recording replays the protocol machine: HTTP/1, HTTP/2)")
+            replays.forEach { path ->
+                appendLine("  ./gradlew replayRecording -Pfile=$path")
+                tapeLosses(File(rootCheckout, path)).forEach { appendLine("    $it") }
+            }
+            appendLine("  (a QUIC trace pair replays the order of datagrams and timers through quiche, not thread races; a QUIC tape (.qtape) reruns the failed test with the core answered from what quiche answered when it failed: same, DIFFERENT at call N, followed, no failure, or followed to the cut; a FakeNetwork recording replays the real TCP client path against the recorded peer; a sans-io recording replays the protocol machine: HTTP/1, HTTP/2)")
         } else {
             appendLine("replay: none kept. A test on virtual time or a testkit FakeNetwork has no real clock in it: the command above IS its replay. A test that needed real time or a real network has none")
         }
