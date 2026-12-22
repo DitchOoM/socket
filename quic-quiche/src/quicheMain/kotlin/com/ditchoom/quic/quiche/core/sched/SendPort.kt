@@ -13,6 +13,7 @@ import com.ditchoom.quic.quiche.core.udp.SendBatchResult
 import com.ditchoom.quic.quiche.core.udp.SendFault
 import com.ditchoom.quic.quiche.core.udp.SocketErrors
 import com.ditchoom.quic.quiche.core.udp.SocketFault
+import com.ditchoom.quic.quiche.core.udp.SocketPeers
 import com.ditchoom.quic.quiche.core.udp.SocketProbe
 import com.ditchoom.quic.quiche.core.udp.UdpError
 
@@ -39,7 +40,7 @@ internal class SendPort(
     private val died: LoopWork,
     private val loopCounts: LoopCounts,
     private val callerCounts: CallerCounts,
-    private val errors: SocketErrors = SocketErrors(),
+    private val errors: SocketErrors = SocketErrors(SocketPeers.One),
 ) {
     private val health = HealthCell()
     private val room = SendGateCell()
