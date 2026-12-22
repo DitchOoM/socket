@@ -57,6 +57,7 @@ private class MqttFront : FrontEnd<MqttFront.Model> {
         val shape: CallShape,
         val routes: List<Pair<String, PartRule>>,
         val payload: CodecRef,
+        val sent: CodecRef?,
         val loop: LoopRef?,
         val key: LoopKey?,
     )
@@ -167,18 +168,28 @@ private class MqttFront : FrontEnd<MqttFront.Model> {
                     "Publish" -> lastParameter.type.resolve()
                     else -> fn.returnType!!.resolve()
                 }
-            val payloadAt = if (kind == "Request") fn else lastParameter
-            val found = kit.codecs.find(payloadType, if (kind == "Request") null else lastParameter, api, payloadAt)
-            if (found !is CodecLookupResult.Found) continue
+            var sent: CodecRef? = null
+            val payload: CodecRef
+            if (kind == "Request") {
+                // Both sides at once: there is no way to ask for one and forget the other.
+                val both = kit.codecs.findRequest(lastParameter.type.resolve(), lastParameter, payloadType, api, fn)
+                if (both !is RequestCodecsLookup.Found) continue
+                sent = both.codecs.request
+                payload = both.codecs.response
+            } else {
+                val found = kit.codecs.find(payloadType, lastParameter, api, lastParameter)
+                if (found !is CodecLookupResult.Found) continue
+                payload = found.codec
+            }
             var loop: LoopRef? = null
             var key: LoopKey? = null
             if (kind == "Subscribe") {
                 val message = payloadType.declaration as KSClassDeclaration
                 val routeType = blockArguments.first()
                 key = LoopKey(routeType.takeIf { it.declaration.qualifiedName?.asString() != "mqttrt.NoRoute" }, message)
-                loop = kit.loops!!.require(kit.generator, key, found.codec, api, fn)
+                loop = kit.loops!!.require(kit.generator, key, payload, api, fn)
             }
-            calls += Call(fn, kind, shape, routes, found.codec, loop, key)
+            calls += Call(fn, kind, shape, routes, payload, sent, loop, key)
         }
         return Model(api, calls)
     }
@@ -205,7 +216,7 @@ private class MqttFront : FrontEnd<MqttFront.Model> {
             val texts = levels.map { CodeBlock.of("%L.toString()", it) }.joinToCode()
             topic.addStatement("return listOf<String>(%L).joinToString(%S)", texts, "/")
             file.addFunction(topic.build())
-            summary += "$name:${c.kind}:${c.shape}:${c.payload::class.simpleName}:${c.loop?.name ?: "-"}"
+            summary += "$name:${c.kind}:${c.shape}:${c.payload::class.simpleName}${c.sent?.let { "+" + it::class.simpleName } ?: ""}:${c.loop?.name ?: "-"}"
         }
         file.addProperty(PropertySpec.builder("mqttSummary", String::class).initializer("%S", summary.joinToString(",")).build())
         return file.build()
@@ -273,7 +284,7 @@ class MqttShapedTest {
         )
         assertEquals(
             "send:Publish:OneWay:Generated:-,alerts:Subscribe:ServerStream:Generated:receiveEach," +
-                "zones:Subscribe:ServerStream:Generated:receiveEach,ask:Request:Unary:Generated:-",
+                "zones:Subscribe:ServerStream:Generated:receiveEach,ask:Request:Unary:Generated+Generated:-",
             result.call("sample.SensorsMqttKt", "getMqttSummary"),
         )
     }
@@ -315,5 +326,26 @@ class MqttShapedTest {
         assertTrue(result.messages.contains("sample.Plain cannot be a path part or topic level"), result.messages)
         assertTrue(result.messages.contains("Nested.floor"), result.messages)
         assertTrue(result.messages.contains("three must take a block as its last parameter"), result.messages)
+    }
+
+    @Test
+    fun aRequestWhoseMessageHasNoCodecIsAnErrorEvenWhenTheAnswerHasOne() {
+        val (result, _) =
+            compileMqtt(
+                "Api.kt" to
+                    """
+                    package sample
+                    import mqtt.*
+                    class Untyped(val x: Int)
+                    class Unread(val x: Int)
+                    interface Sensors {
+                        @Request("a") suspend fun one(id: SensorId, question: Untyped): Answer
+                        @Request("b") suspend fun two(id: SensorId, question: Question): Unread
+                    }
+                    """.trimIndent(),
+            )
+        assertEquals(KotlinCompilation.ExitCode.COMPILATION_ERROR, result.exitCode)
+        assertTrue(result.messages.contains("Untyped has no codec"), result.messages)
+        assertTrue(result.messages.contains("Unread has no codec"), result.messages)
     }
 }
