@@ -62,6 +62,17 @@ final enum class com.ditchoom.http.testkit.client/ContentEnd : kotlin/Enum<com.d
     final fun values(): kotlin/Array<com.ditchoom.http.testkit.client/ContentEnd> // com.ditchoom.http.testkit.client/ContentEnd.values|values#static(){}[0]
 }
 
+final enum class com.ditchoom.http.testkit.client/ContentSender : kotlin/Enum<com.ditchoom.http.testkit.client/ContentSender> { // com.ditchoom.http.testkit.client/ContentSender|null[0]
+    enum entry Pulled // com.ditchoom.http.testkit.client/ContentSender.Pulled|null[0]
+    enum entry Pushed // com.ditchoom.http.testkit.client/ContentSender.Pushed|null[0]
+
+    final val entries // com.ditchoom.http.testkit.client/ContentSender.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.http.testkit.client/ContentSender> // com.ditchoom.http.testkit.client/ContentSender.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.http.testkit.client/ContentSender // com.ditchoom.http.testkit.client/ContentSender.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.http.testkit.client/ContentSender> // com.ditchoom.http.testkit.client/ContentSender.values|values#static(){}[0]
+}
+
 final enum class com.ditchoom.http.testkit.client/InterimsHeard : kotlin/Enum<com.ditchoom.http.testkit.client/InterimsHeard> { // com.ditchoom.http.testkit.client/InterimsHeard|null[0]
     enum entry EachOne // com.ditchoom.http.testkit.client/InterimsHeard.EachOne|null[0]
     enum entry None // com.ditchoom.http.testkit.client/InterimsHeard.None|null[0]
@@ -126,6 +137,8 @@ abstract fun interface com.ditchoom.http.testkit.rules/MessageJudge { // com.dit
 abstract interface com.ditchoom.http.testkit.client/EarlyAnswerRig { // com.ditchoom.http.testkit.client/EarlyAnswerRig|null[0]
     abstract val version // com.ditchoom.http.testkit.client/EarlyAnswerRig.version|{}version[0]
         abstract fun <get-version>(): com.ditchoom.http/HttpVersion // com.ditchoom.http.testkit.client/EarlyAnswerRig.version.<get-version>|<get-version>(){}[0]
+    open val sender // com.ditchoom.http.testkit.client/EarlyAnswerRig.sender|{}sender[0]
+        open fun <get-sender>(): com.ditchoom.http.testkit.client/ContentSender // com.ditchoom.http.testkit.client/EarlyAnswerRig.sender.<get-sender>|<get-sender>(){}[0]
 
     abstract suspend fun run(com.ditchoom.http.testkit.client/EarlyAnswerScript): com.ditchoom.http.testkit.client/EarlyAnswerRun // com.ditchoom.http.testkit.client/EarlyAnswerRig.run|run(com.ditchoom.http.testkit.client.EarlyAnswerScript){}[0]
 }
