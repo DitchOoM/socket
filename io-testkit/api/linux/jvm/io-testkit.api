@@ -312,6 +312,14 @@ public abstract class com/ditchoom/io/testkit/contract/BidiStreamsContract {
 	public final fun theAcceptLoopEndsWithTheConnectionsEnd ()V
 }
 
+public abstract class com/ditchoom/io/testkit/contract/BufferKindsContract {
+	public fun <init> (Lkotlin/jvm/functions/Function1;)V
+	public final fun everyPayloadOnAPoolOfHeapMemory ()V
+	public final fun everyPayloadOnAPoolOfNativeMemory ()V
+	public final fun everyPayloadOnHeapMemory ()V
+	public final fun everyPayloadOnNativeMemory ()V
+}
+
 public abstract interface class com/ditchoom/io/testkit/contract/ContractFactory {
 	public abstract fun create (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun dispose (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -1470,6 +1478,86 @@ public final class com/ditchoom/io/testkit/echo/StreamReply$PeerReset : com/ditc
 public final class com/ditchoom/io/testkit/echo/StreamReply$StillOwed : com/ditchoom/io/testkit/echo/StreamReply {
 	public static final field INSTANCE Lcom/ditchoom/io/testkit/echo/StreamReply$StillOwed;
 	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/io/testkit/edge/Evidence {
+}
+
+public final class com/ditchoom/io/testkit/edge/Evidence$Probed : com/ditchoom/io/testkit/edge/Evidence {
+	public fun <init> (Lcom/ditchoom/io/testkit/edge/SystemVersion;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getOn ()Lcom/ditchoom/io/testkit/edge/SystemVersion;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/testkit/edge/Evidence$Reported : com/ditchoom/io/testkit/edge/Evidence {
+	public fun <init> (Ljava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getSource ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/testkit/edge/Finding {
+	public fun <init> (Ljava/lang/Object;Lcom/ditchoom/io/testkit/edge/Evidence;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDoes ()Ljava/lang/Object;
+	public final fun getEvidence ()Lcom/ditchoom/io/testkit/edge/Evidence;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/testkit/edge/HostSystem : java/lang/Enum {
+	public static final field Linux Lcom/ditchoom/io/testkit/edge/HostSystem;
+	public static final field MacOs Lcom/ditchoom/io/testkit/edge/HostSystem;
+	public static final field Windows Lcom/ditchoom/io/testkit/edge/HostSystem;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/io/testkit/edge/HostSystem;
+	public static fun values ()[Lcom/ditchoom/io/testkit/edge/HostSystem;
+}
+
+public abstract class com/ditchoom/io/testkit/edge/KindOfMemory {
+	public abstract fun assertHome (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun getFactory ()Lcom/ditchoom/buffer/BufferFactory;
+}
+
+public abstract interface class com/ditchoom/io/testkit/edge/KnownEdge {
+	public abstract fun on (Ljava/lang/Enum;)Lcom/ditchoom/io/testkit/edge/Finding;
+}
+
+public final class com/ditchoom/io/testkit/edge/MemoryKind : java/lang/Enum {
+	public static final field Heap Lcom/ditchoom/io/testkit/edge/MemoryKind;
+	public static final field Native Lcom/ditchoom/io/testkit/edge/MemoryKind;
+	public static final field PooledHeap Lcom/ditchoom/io/testkit/edge/MemoryKind;
+	public static final field PooledNative Lcom/ditchoom/io/testkit/edge/MemoryKind;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun memory ()Lcom/ditchoom/io/testkit/edge/KindOfMemory;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/io/testkit/edge/MemoryKind;
+	public static fun values ()[Lcom/ditchoom/io/testkit/edge/MemoryKind;
+}
+
+public final class com/ditchoom/io/testkit/edge/PayloadKind : java/lang/Enum {
+	public static final field Heap Lcom/ditchoom/io/testkit/edge/PayloadKind;
+	public static final field Native Lcom/ditchoom/io/testkit/edge/PayloadKind;
+	public static final field Opaque Lcom/ditchoom/io/testkit/edge/PayloadKind;
+	public static final field Pooled Lcom/ditchoom/io/testkit/edge/PayloadKind;
+	public static final field Slice Lcom/ditchoom/io/testkit/edge/PayloadKind;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun lend ([BLkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/io/testkit/edge/PayloadKind;
+	public static fun values ()[Lcom/ditchoom/io/testkit/edge/PayloadKind;
+}
+
+public final class com/ditchoom/io/testkit/edge/SystemVersion : java/lang/Comparable {
+	public fun <init> (II)V
+	public fun compareTo (Lcom/ditchoom/io/testkit/edge/SystemVersion;)I
+	public synthetic fun compareTo (Ljava/lang/Object;)I
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getMajor ()I
+	public final fun getMinor ()I
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }

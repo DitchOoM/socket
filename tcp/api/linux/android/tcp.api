@@ -536,6 +536,10 @@ public final class com/ditchoom/tcp/PlatformTcpListener$DefaultImpls {
 	public static synthetic fun bind$default (Lcom/ditchoom/tcp/PlatformTcpListener;Lcom/ditchoom/address/BindTo;Lcom/ditchoom/address/Backlog;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
+public final class com/ditchoom/tcp/PlatformTcpListenerKt {
+	public static final fun asked (Lcom/ditchoom/address/Backlog;)I
+}
+
 public abstract interface class com/ditchoom/tcp/Reach {
 }
 

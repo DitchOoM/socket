@@ -33,6 +33,47 @@ final enum class com.ditchoom.io.testkit.echo/PaceReason : kotlin/Enum<com.ditch
     final fun values(): kotlin/Array<com.ditchoom.io.testkit.echo/PaceReason> // com.ditchoom.io.testkit.echo/PaceReason.values|values#static(){}[0]
 }
 
+final enum class com.ditchoom.io.testkit.edge/HostSystem : kotlin/Enum<com.ditchoom.io.testkit.edge/HostSystem> { // com.ditchoom.io.testkit.edge/HostSystem|null[0]
+    enum entry Linux // com.ditchoom.io.testkit.edge/HostSystem.Linux|null[0]
+    enum entry MacOs // com.ditchoom.io.testkit.edge/HostSystem.MacOs|null[0]
+    enum entry Windows // com.ditchoom.io.testkit.edge/HostSystem.Windows|null[0]
+
+    final val entries // com.ditchoom.io.testkit.edge/HostSystem.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.io.testkit.edge/HostSystem> // com.ditchoom.io.testkit.edge/HostSystem.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.io.testkit.edge/HostSystem // com.ditchoom.io.testkit.edge/HostSystem.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.io.testkit.edge/HostSystem> // com.ditchoom.io.testkit.edge/HostSystem.values|values#static(){}[0]
+}
+
+final enum class com.ditchoom.io.testkit.edge/MemoryKind : kotlin/Enum<com.ditchoom.io.testkit.edge/MemoryKind> { // com.ditchoom.io.testkit.edge/MemoryKind|null[0]
+    enum entry Heap // com.ditchoom.io.testkit.edge/MemoryKind.Heap|null[0]
+    enum entry Native // com.ditchoom.io.testkit.edge/MemoryKind.Native|null[0]
+    enum entry PooledHeap // com.ditchoom.io.testkit.edge/MemoryKind.PooledHeap|null[0]
+    enum entry PooledNative // com.ditchoom.io.testkit.edge/MemoryKind.PooledNative|null[0]
+
+    final val entries // com.ditchoom.io.testkit.edge/MemoryKind.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.io.testkit.edge/MemoryKind> // com.ditchoom.io.testkit.edge/MemoryKind.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun memory(): com.ditchoom.io.testkit.edge/KindOfMemory // com.ditchoom.io.testkit.edge/MemoryKind.memory|memory(){}[0]
+    final fun valueOf(kotlin/String): com.ditchoom.io.testkit.edge/MemoryKind // com.ditchoom.io.testkit.edge/MemoryKind.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.io.testkit.edge/MemoryKind> // com.ditchoom.io.testkit.edge/MemoryKind.values|values#static(){}[0]
+}
+
+final enum class com.ditchoom.io.testkit.edge/PayloadKind : kotlin/Enum<com.ditchoom.io.testkit.edge/PayloadKind> { // com.ditchoom.io.testkit.edge/PayloadKind|null[0]
+    enum entry Heap // com.ditchoom.io.testkit.edge/PayloadKind.Heap|null[0]
+    enum entry Native // com.ditchoom.io.testkit.edge/PayloadKind.Native|null[0]
+    enum entry Opaque // com.ditchoom.io.testkit.edge/PayloadKind.Opaque|null[0]
+    enum entry Pooled // com.ditchoom.io.testkit.edge/PayloadKind.Pooled|null[0]
+    enum entry Slice // com.ditchoom.io.testkit.edge/PayloadKind.Slice|null[0]
+
+    final val entries // com.ditchoom.io.testkit.edge/PayloadKind.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.io.testkit.edge/PayloadKind> // com.ditchoom.io.testkit.edge/PayloadKind.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.io.testkit.edge/PayloadKind // com.ditchoom.io.testkit.edge/PayloadKind.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.io.testkit.edge/PayloadKind> // com.ditchoom.io.testkit.edge/PayloadKind.values|values#static(){}[0]
+    final suspend fun lend(kotlin/ByteArray, kotlin.coroutines/SuspendFunction1<com.ditchoom.buffer/ReadBuffer, kotlin/Unit>) // com.ditchoom.io.testkit.edge/PayloadKind.lend|lend(kotlin.ByteArray;kotlin.coroutines.SuspendFunction1<com.ditchoom.buffer.ReadBuffer,kotlin.Unit>){}[0]
+}
+
 final enum class com.ditchoom.io.testkit/FileCall : kotlin/Enum<com.ditchoom.io.testkit/FileCall> { // com.ditchoom.io.testkit/FileCall|null[0]
     enum entry Append // com.ditchoom.io.testkit/FileCall.Append|null[0]
     enum entry CreateDirectories // com.ditchoom.io.testkit/FileCall.CreateDirectories|null[0]
@@ -68,6 +109,10 @@ abstract fun interface com.ditchoom.io.testkit.datagram/Impairment { // com.ditc
         final val Clean // com.ditchoom.io.testkit.datagram/Impairment.Companion.Clean|{}Clean[0]
             final fun <get-Clean>(): com.ditchoom.io.testkit.datagram/Impairment // com.ditchoom.io.testkit.datagram/Impairment.Companion.Clean.<get-Clean>|<get-Clean>(){}[0]
     }
+}
+
+abstract interface <#A: kotlin/Enum<#A>, #B: out kotlin/Any> com.ditchoom.io.testkit.edge/KnownEdge { // com.ditchoom.io.testkit.edge/KnownEdge|null[0]
+    abstract fun on(#A): com.ditchoom.io.testkit.edge/Finding<#B> // com.ditchoom.io.testkit.edge/KnownEdge.on|on(1:0){}[0]
 }
 
 abstract interface com.ditchoom.io.testkit.contract/DatagramNegotiationRig { // com.ditchoom.io.testkit.contract/DatagramNegotiationRig|null[0]
@@ -835,6 +880,30 @@ sealed interface com.ditchoom.io.testkit.echo/StreamReply { // com.ditchoom.io.t
     }
 }
 
+sealed interface com.ditchoom.io.testkit.edge/Evidence { // com.ditchoom.io.testkit.edge/Evidence|null[0]
+    final class Probed : com.ditchoom.io.testkit.edge/Evidence { // com.ditchoom.io.testkit.edge/Evidence.Probed|null[0]
+        constructor <init>(com.ditchoom.io.testkit.edge/SystemVersion) // com.ditchoom.io.testkit.edge/Evidence.Probed.<init>|<init>(com.ditchoom.io.testkit.edge.SystemVersion){}[0]
+
+        final val on // com.ditchoom.io.testkit.edge/Evidence.Probed.on|{}on[0]
+            final fun <get-on>(): com.ditchoom.io.testkit.edge/SystemVersion // com.ditchoom.io.testkit.edge/Evidence.Probed.on.<get-on>|<get-on>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.testkit.edge/Evidence.Probed.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.testkit.edge/Evidence.Probed.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.testkit.edge/Evidence.Probed.toString|toString(){}[0]
+    }
+
+    final class Reported : com.ditchoom.io.testkit.edge/Evidence { // com.ditchoom.io.testkit.edge/Evidence.Reported|null[0]
+        constructor <init>(kotlin/String) // com.ditchoom.io.testkit.edge/Evidence.Reported.<init>|<init>(kotlin.String){}[0]
+
+        final val source // com.ditchoom.io.testkit.edge/Evidence.Reported.source|{}source[0]
+            final fun <get-source>(): kotlin/String // com.ditchoom.io.testkit.edge/Evidence.Reported.source.<get-source>|<get-source>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.testkit.edge/Evidence.Reported.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.testkit.edge/Evidence.Reported.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.testkit.edge/Evidence.Reported.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.io.testkit.message/MemoryKind { // com.ditchoom.io.testkit.message/MemoryKind|null[0]
     final object Binary : com.ditchoom.io.testkit.message/MemoryKind { // com.ditchoom.io.testkit.message/MemoryKind.Binary|null[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.testkit.message/MemoryKind.Binary.equals|equals(kotlin.Any?){}[0]
@@ -1207,6 +1276,34 @@ abstract class com.ditchoom.io.testkit.contract/BidiStreamContract { // com.ditc
     final fun writesAfterCloseWriteFailWeFinished() // com.ditchoom.io.testkit.contract/BidiStreamContract.writesAfterCloseWriteFailWeFinished|writesAfterCloseWriteFailWeFinished(){}[0]
 }
 
+abstract class com.ditchoom.io.testkit.contract/BufferKindsContract { // com.ditchoom.io.testkit.contract/BufferKindsContract|null[0]
+    constructor <init>(kotlin/Function1<com.ditchoom.buffer/BufferFactory, com.ditchoom.io.testkit.contract/ContractFactory<com.ditchoom.io.testkit.contract/BidiPair>>) // com.ditchoom.io.testkit.contract/BufferKindsContract.<init>|<init>(kotlin.Function1<com.ditchoom.buffer.BufferFactory,com.ditchoom.io.testkit.contract.ContractFactory<com.ditchoom.io.testkit.contract.BidiPair>>){}[0]
+
+    // Targets: [apple]
+    final fun everyPayloadOnAPoolOfHeapMemory() // com.ditchoom.io.testkit.contract/BufferKindsContract.everyPayloadOnAPoolOfHeapMemory|everyPayloadOnAPoolOfHeapMemory(){}[0]
+
+    // Targets: [apple]
+    final fun everyPayloadOnAPoolOfNativeMemory() // com.ditchoom.io.testkit.contract/BufferKindsContract.everyPayloadOnAPoolOfNativeMemory|everyPayloadOnAPoolOfNativeMemory(){}[0]
+
+    // Targets: [apple]
+    final fun everyPayloadOnHeapMemory() // com.ditchoom.io.testkit.contract/BufferKindsContract.everyPayloadOnHeapMemory|everyPayloadOnHeapMemory(){}[0]
+
+    // Targets: [apple]
+    final fun everyPayloadOnNativeMemory() // com.ditchoom.io.testkit.contract/BufferKindsContract.everyPayloadOnNativeMemory|everyPayloadOnNativeMemory(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun everyPayloadOnAPoolOfHeapMemory(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BufferKindsContract.everyPayloadOnAPoolOfHeapMemory|everyPayloadOnAPoolOfHeapMemory(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun everyPayloadOnAPoolOfNativeMemory(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BufferKindsContract.everyPayloadOnAPoolOfNativeMemory|everyPayloadOnAPoolOfNativeMemory(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun everyPayloadOnHeapMemory(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BufferKindsContract.everyPayloadOnHeapMemory|everyPayloadOnHeapMemory(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun everyPayloadOnNativeMemory(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BufferKindsContract.everyPayloadOnNativeMemory|everyPayloadOnNativeMemory(){}[0]
+}
+
 abstract class com.ditchoom.io.testkit.contract/DatagramNegotiationContract { // com.ditchoom.io.testkit.contract/DatagramNegotiationContract|null[0]
     constructor <init>() // com.ditchoom.io.testkit.contract/DatagramNegotiationContract.<init>|<init>(){}[0]
 
@@ -1317,6 +1414,13 @@ abstract class com.ditchoom.io.testkit.contract/LossyChannelContract { // com.di
 
     // Targets: [linux]
     final fun theChannelsLabelIsTheOneItWasOpenedWith() // com.ditchoom.io.testkit.contract/LossyChannelContract.theChannelsLabelIsTheOneItWasOpenedWith|theChannelsLabelIsTheOneItWasOpenedWith(){}[0]
+}
+
+abstract class com.ditchoom.io.testkit.edge/KindOfMemory { // com.ditchoom.io.testkit.edge/KindOfMemory|null[0]
+    abstract val factory // com.ditchoom.io.testkit.edge/KindOfMemory.factory|{}factory[0]
+        abstract fun <get-factory>(): com.ditchoom.buffer/BufferFactory // com.ditchoom.io.testkit.edge/KindOfMemory.factory.<get-factory>|<get-factory>(){}[0]
+
+    abstract suspend fun assertHome() // com.ditchoom.io.testkit.edge/KindOfMemory.assertHome|assertHome(){}[0]
 }
 
 abstract class com.ditchoom.io.testkit/ByteLinkContract { // com.ditchoom.io.testkit/ByteLinkContract|null[0]
@@ -1621,6 +1725,19 @@ final class <#A: kotlin/Any?, #B: com.ditchoom.io/StreamCode> com.ditchoom.io.te
         final fun <get-left>(): com.ditchoom.io.message/MessageChannel<#A, #B> // com.ditchoom.io.testkit.contract/MessagePair.left.<get-left>|<get-left>(){}[0]
     final val right // com.ditchoom.io.testkit.contract/MessagePair.right|{}right[0]
         final fun <get-right>(): com.ditchoom.io.message/MessageChannel<#A, #B> // com.ditchoom.io.testkit.contract/MessagePair.right.<get-right>|<get-right>(){}[0]
+}
+
+final class <#A: out kotlin/Any> com.ditchoom.io.testkit.edge/Finding { // com.ditchoom.io.testkit.edge/Finding|null[0]
+    constructor <init>(#A, com.ditchoom.io.testkit.edge/Evidence) // com.ditchoom.io.testkit.edge/Finding.<init>|<init>(1:0;com.ditchoom.io.testkit.edge.Evidence){}[0]
+
+    final val does // com.ditchoom.io.testkit.edge/Finding.does|{}does[0]
+        final fun <get-does>(): #A // com.ditchoom.io.testkit.edge/Finding.does.<get-does>|<get-does>(){}[0]
+    final val evidence // com.ditchoom.io.testkit.edge/Finding.evidence|{}evidence[0]
+        final fun <get-evidence>(): com.ditchoom.io.testkit.edge/Evidence // com.ditchoom.io.testkit.edge/Finding.evidence.<get-evidence>|<get-evidence>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.testkit.edge/Finding.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.io.testkit.edge/Finding.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.io.testkit.edge/Finding.toString|toString(){}[0]
 }
 
 final class com.ditchoom.io.testkit.contract/BidiPair { // com.ditchoom.io.testkit.contract/BidiPair|null[0]
@@ -1982,6 +2099,20 @@ final class com.ditchoom.io.testkit.echo/ScriptedEchoStream : com.ditchoom.io.te
 
     final suspend fun read(kotlin.time/Duration): com.ditchoom.io.testkit.echo/StreamReply // com.ditchoom.io.testkit.echo/ScriptedEchoStream.read|read(kotlin.time.Duration){}[0]
     final suspend fun write(kotlin/String, kotlin.time/Duration): com.ditchoom.io.testkit.echo/EchoWrite // com.ditchoom.io.testkit.echo/ScriptedEchoStream.write|write(kotlin.String;kotlin.time.Duration){}[0]
+}
+
+final class com.ditchoom.io.testkit.edge/SystemVersion : kotlin/Comparable<com.ditchoom.io.testkit.edge/SystemVersion> { // com.ditchoom.io.testkit.edge/SystemVersion|null[0]
+    constructor <init>(kotlin/Int, kotlin/Int) // com.ditchoom.io.testkit.edge/SystemVersion.<init>|<init>(kotlin.Int;kotlin.Int){}[0]
+
+    final val major // com.ditchoom.io.testkit.edge/SystemVersion.major|{}major[0]
+        final fun <get-major>(): kotlin/Int // com.ditchoom.io.testkit.edge/SystemVersion.major.<get-major>|<get-major>(){}[0]
+    final val minor // com.ditchoom.io.testkit.edge/SystemVersion.minor|{}minor[0]
+        final fun <get-minor>(): kotlin/Int // com.ditchoom.io.testkit.edge/SystemVersion.minor.<get-minor>|<get-minor>(){}[0]
+
+    final fun compareTo(com.ditchoom.io.testkit.edge/SystemVersion): kotlin/Int // com.ditchoom.io.testkit.edge/SystemVersion.compareTo|compareTo(com.ditchoom.io.testkit.edge.SystemVersion){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.testkit.edge/SystemVersion.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.io.testkit.edge/SystemVersion.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.io.testkit.edge/SystemVersion.toString|toString(){}[0]
 }
 
 final class com.ditchoom.io.testkit.message/MemoryLossyChannel : com.ditchoom.io.message/LossyChannel { // com.ditchoom.io.testkit.message/MemoryLossyChannel|null[0]
