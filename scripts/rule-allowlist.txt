@@ -596,7 +596,7 @@ tcp/src/jvmLeakKitTest/kotlin/com/ditchoom/tcp/WriteOwnershipTests.kt|RT|7|burn-
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/CloseDrainsOnTheLoopTests.kt|RT|2|real integration or CPU proof: real sockets / OS / foreign peer markers: 3
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/CloseLosesNothingTests.kt|RT|9|real integration or CPU proof: real sockets / OS / foreign peer markers: 29
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/ConnectTimeoutRealTests.kt|RT|2|real integration or CPU proof: a real OS connect timeout against a full accept backlog; the kernel decides, not a clock we could inject
-tcp/src/jvmTest/kotlin/com/ditchoom/tcp/HappyEyeballsDualStackTests.kt|RT|10|real integration or CPU proof: real sockets / OS / foreign peer markers: 11
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/HappyEyeballsDualStackTests.kt|RT|4|real integration or CPU proof: real sockets / OS / foreign peer markers: 11
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/JvmTlsChainRejectionTests.kt|RT|2|real integration or CPU proof: real sockets / OS / foreign peer markers: 13
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/JvmTlsWriteTests.kt|RT|4|real integration or CPU proof: real sockets / OS / foreign peer markers: 5
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/KeptBodyWriteTests.kt|RT|1|real integration or CPU proof: a kept body is written to a real socket and read from its peer
