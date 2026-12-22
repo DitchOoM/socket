@@ -5,6 +5,7 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
+import com.ditchoom.http.LengthMismatch
 import com.ditchoom.http.Responded
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
@@ -18,17 +19,21 @@ import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
 import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
-import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Every way an HTTP/2 served stream can end while its handler writes the response: the write always answers (a piece lent is given back)
@@ -66,7 +71,7 @@ class Http2ServerHangTest {
     )
 
     @Test
-    fun aBodyWrittenForHeadOr204Or304IsDroppedTheWriteAnswersAndTheHandlerReturns() {
+    fun aBodyWrittenForHeadIsDroppedAndFor204Or304RefusedTheWriteAnswersAndTheHandlerReturns() {
         for ((method, status) in listOf("HEAD" to Status.Ok, "GET" to Status.NoContent, "GET" to Status.NotModified)) {
             val net = VirtualTransport(VirtualClock())
             val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
@@ -93,7 +98,12 @@ class Http2ServerHangTest {
             assertEquals(0, refusals(peer), "$method $status: no stream was refused for want of a place")
             for (answer in answers) {
                 val why = answer.fold({ null }, { it })
-                assertSame(End.WeFinished, why, "$method $status: the write answers that the response is finished")
+                if (method == "HEAD") {
+                    assertEquals(null, why, "$method $status: the write is taken and dropped")
+                } else {
+                    val mismatch = assertIs<LengthMismatch>(why, "$method $status: the write is refused, as every version refuses it")
+                    assertEquals(0L, mismatch.declared)
+                }
             }
         }
     }
@@ -171,4 +181,45 @@ class Http2ServerHangTest {
             "the client never reads the cut content as complete: RST_STREAM(INTERNAL_ERROR)",
         )
     }
+
+    // The row of the table of endings that was missing: the server itself shuts down (its owner's immediate end) while a handler's write waits.
+    @Test
+    fun theServersShutdownWhileAWriteWaitsAnswersTheWriteAndTheHandlerReturns() =
+        runTest {
+            var answer: Outcome<Unit>? = null
+            var returned = false
+            val (rig, _) = waitingHandler(onWrite = { answer = it }, returned = { returned = true })
+            rig.peer.request(1, "GET", end = true)
+            rig.peer.frames()
+            assertTrue(answer == null, "the window is zero: the write waits")
+            rig.owner.shutdown(Shutdown.Immediate)
+            assertTrue(answer != null && returned, "the shutdown answered the write and the handler returned")
+        }
+
+    // A graceful end whose asker was cancelled while it waited for the link: the connection must still leave its owner when the link ends.
+    @Test
+    fun aGracefulEndCancelledWhileItWaitsStillLeavesTheOwnerWhenTheLinkEnds() =
+        runTest {
+            val net = VirtualTransport(VirtualClock())
+            val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
+            val options = Http2ServerOptions.Default.withDispatcher(Dispatchers.Unconfined).withWorkers(Dispatchers.Unconfined)
+            val core =
+                ServedCore(net, options, { respond(ok()) { write { writeText("held back by the window") } } }, owner.onThrow)
+            assertTrue(core.takenOnto(owner))
+            CoroutineScope(Dispatchers.Unconfined).launch { core.serve() }
+            val peer = Http2ClientPeer(net.open())
+            peer.hello(Http2Peer.SETTINGS_INITIAL_WINDOW_SIZE to 0L)
+            peer.request(1, "GET", end = true)
+            peer.frames()
+            val ending = async { core.graceful(30.seconds) }
+            runCurrent()
+            assertTrue(!ending.isCompleted, "a stream is in flight: the end waits for it")
+            ending.cancel()
+            runCurrent()
+            assertTrue(!core.leftItsOwner(), "the link is still up: the connection is still held")
+            peer.finish()
+            peer.frames()
+            runCurrent()
+            assertTrue(core.leftItsOwner(), "the link ended: the connection left its owner")
+        }
 }

@@ -129,6 +129,9 @@ internal class ServedCore(
     // An end asked for (the owner's) reports what it cut itself; only a link that ended by itself reports from [serve].
     private val asked = AtomicBoolean(false)
 
+    /** Whether this connection no longer has a place in its owner: it left when it ended (or was never placed). */
+    fun leftItsOwner(): Boolean = held.load() === Placement.Nowhere
+
     /** Puts this connection on [owner]: false when the owner began ending, which closed it at once. */
     fun takenOnto(owner: ConnectionScope): Boolean {
         val place = owner.admit(this) ?: return false
