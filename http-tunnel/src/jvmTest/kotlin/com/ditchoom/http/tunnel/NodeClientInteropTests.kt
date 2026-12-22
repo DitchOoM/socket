@@ -15,6 +15,7 @@ import com.ditchoom.http.h2.server.Http2ServerOptions
 import com.ditchoom.http.h2.server.bindHttp2
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
@@ -67,7 +68,7 @@ class NodeClientInteropTests {
 
     private suspend fun runNodeAgainst(settings: H2ServerSettings): List<String> {
         assumeTrue("node is not on the path: the Node interop cases are skipped", nodeFound())
-        val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
+        val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.leaked())
         val handler: suspend Http2ServerExchange.() -> Responded = {
             serveTunnel {
                 readEach {
