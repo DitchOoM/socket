@@ -31,12 +31,10 @@ class ConnectToClosedPortTests {
     fun aClosedPortAnswersARefusalOrAHandshakeTimeoutNotAnUnclassifiedClose() =
         runBlocking {
             val port = closedUdpPort()
-            val answer =
+            val failure: Failure? =
                 connectionScope(TransportConfig.Default.withConnectTimeout(3.seconds)) {
-                    connectQuic(Quiche, Dial("127.0.0.1", port), Alpn("h3"), QuicOptions.Default)
+                    connectQuic(Quiche, Dial("127.0.0.1", port), Alpn("h3"), QuicOptions.Default).fold({ null }, { it })
                 }
-            var failure: Failure? = null
-            answer.fold({ it.abort() }, { failure = it })
             val why = assertIs<Unreachable>(assertNotNull(failure, "the connect must fail: nothing listens on port $port")).why
             assert(why is TransportFailure.Connect.Refused || why is TransportFailure.Timeout) {
                 "a closed UDP port answered $why; want Connect.Refused (ICMP port unreachable) or a handshake Timeout"
