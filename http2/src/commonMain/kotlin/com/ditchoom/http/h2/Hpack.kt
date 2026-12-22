@@ -261,7 +261,7 @@ internal class DynamicTable(
     }
 
     fun resize(newMax: Int) {
-        maxSize = newMax
+        maxSize = minOf(newMax, capacity) // the store and the rings are sized for [capacity]: never past it
         while (size > maxSize) evict()
     }
 
@@ -1142,7 +1142,10 @@ internal class HpackEncoder(
         val grown = factory.allocate((maxOf(block.capacity * 2, used + bytes + 64)).bytes)
         for (i in 0 until used) grown[i] = block[i]
         grown.position(used)
+        // The block it replaces goes back to the factory: nothing reads it again (the table keeps its own octets).
+        val old = block
         block = grown
+        old.freeNativeMemory()
     }
 
     private companion object {

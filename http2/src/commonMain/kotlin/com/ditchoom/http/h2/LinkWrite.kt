@@ -115,8 +115,9 @@ internal fun H2Link.writeControl(
         frameHeader(w, 4, RST_STREAM, 0, owedClosed[--owedClosedCount])
         w.writeInt(H2Code.StreamClosed.wire.toInt())
     }
-    if (pongCount == 0 && acksOwed == 0) holdTold = Owed.No
-    return streams.writeControl(out)
+    if (!streams.writeControl(out)) return false
+    if (pongCount == 0 && acksOwed == 0 && streams.owedRefusals() == 0) holdTold = Owed.No
+    return true
 }
 
 // Our own PING, the probe: false when [out] has no room yet.

@@ -123,6 +123,8 @@ public class H2Server(
 
             override fun endAll(end: End) = this@H2Server.endAll(end)
 
+            override fun owedRefusals(): Int = maxOf(owedCount, owedLargeCount)
+
             override fun lastStreamId(): Int = lastHandled
         }
 
@@ -235,6 +237,7 @@ public class H2Server(
      * [H2Requests] was given, however the stream ended; telling it for a stream that is gone is a no-op.
      */
     public fun handlerReturned(stream: H2Stream) {
+        if (stream.id == 0) return
         for (slot in slots) {
             if (slot.id != stream.id) continue
             slot.handler = Handler.Returned

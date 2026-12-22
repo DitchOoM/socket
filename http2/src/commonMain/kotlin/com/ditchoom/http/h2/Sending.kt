@@ -13,6 +13,7 @@ import com.ditchoom.buffer.pool.handleOf
 import com.ditchoom.http.BodyBound
 import com.ditchoom.http.BodyFit
 import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.http.HttpLimit
 import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.h2.H2Wire.CONTINUATION
 import com.ditchoom.http.h2.H2Wire.DATA
@@ -22,6 +23,7 @@ import com.ditchoom.http.h2.H2Wire.FRAME_HEADER
 import com.ditchoom.http.h2.H2Wire.HEADERS
 import com.ditchoom.http.h2.H2Wire.frameHeader
 import com.ditchoom.http.tell
+import com.ditchoom.outcome.End
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Level
 import com.ditchoom.sansio.Mark
@@ -198,11 +200,15 @@ internal fun H2Link.offerFinish(
         frameHeader(w, 0, DATA, END_STREAM, slot.id)
     } else {
         checkTrailers(trailers)
-        if (!fitsBlock(out, fieldsBound(trailers))) return Put.Full
+        when (val fit = headFit(fieldsBound(trailers), fieldsList(trailers))) {
+            is HeadFit.Over -> throw HeadTooLarge(fit.end)
+            HeadFit.Fits -> Unit
+        }
+        if (out.buffer().remaining() < FRAME_HEADER + 1) return Put.Full
         encoder.begin()
         for (i in 0 until trailers.size) encoder.field(trailers, i)
         encoder.end()
-        writeBlock(out, slot.id, END_STREAM)
+        startHead(out, slot.id, END_STREAM)
     }
     slot.send = Send.Done
     return Put.Taken
@@ -234,4 +240,71 @@ internal fun H2Link.writeBlock(
         if (last) return
         type = CONTINUATION
     }
+}
+
+/** Whether a head fits the bounds on it. */
+internal sealed interface HeadFit {
+    object Fits : HeadFit
+
+    class Over(
+        val end: End.Overrun,
+    ) : HeadFit
+}
+
+/** A head or trailers over a bound of this connection or its peer: that exchange alone ends, with [end]. */
+internal class HeadTooLarge(
+    val end: End.Overrun,
+) : IllegalStateException() {
+    override fun toString(): String = "HeadTooLarge($end)"
+}
+
+/**
+ * Whether a head of at most [bound] encoded octets and [list] octets by the peer's reckoning (RFC 9113 §6.5.2) may be written: the
+ * block under [H2Settings.headLimits] (the bound this side holds its own heads to) and the list under the peer's
+ * SETTINGS_MAX_HEADER_LIST_SIZE when it said one. Asked before the encoder runs: a block encoded must be sent.
+ */
+internal fun H2Link.headFit(
+    bound: Int,
+    list: Long,
+): HeadFit {
+    val own = settings.headLimits.maxHeadBytes.inWholeBytes
+    if (bound > own) return HeadFit.Over(End.Overrun(HttpLimit.HeadBytes, own))
+    if (list > peerMaxList) return HeadFit.Over(End.Overrun(HttpLimit.HeadBytes, peerMaxList))
+    return HeadFit.Fits
+}
+
+/**
+ * Starts writing the block [encoder] ended, as HEADERS (with [endStream] on it) then CONTINUATION frames up to END_HEADERS (§6.10):
+ * as much as this flush has room for, the rest by [continueHead] at the next flush, before any other frame.
+ */
+internal fun H2Link.startHead(
+    out: Outlet,
+    stream: Int,
+    endStream: Int,
+) {
+    headOpen = Owed.Yes
+    headStream = stream
+    headFlags = endStream
+    headAt = 0
+    continueHead(out).discard()
+}
+
+/** Writes what [out] has room for of the open block; true once the block is whole on the wire. */
+internal fun H2Link.continueHead(out: Outlet): Boolean {
+    val block = encoder.block
+    val total = block.remaining()
+    val w = out.buffer()
+    while (headAt < total) {
+        val room = w.remaining() - FRAME_HEADER
+        if (room <= 0) return false
+        val n = minOf(total - headAt, peerMaxFrame, room)
+        val first = headAt == 0
+        val last = headAt + n == total
+        val flags = (if (last) END_HEADERS else 0) or (if (first) headFlags else 0)
+        frameHeader(w, n, if (first) HEADERS else CONTINUATION, flags, headStream)
+        w.write(block, headAt, n)
+        headAt += n
+    }
+    headOpen = Owed.No
+    return true
 }

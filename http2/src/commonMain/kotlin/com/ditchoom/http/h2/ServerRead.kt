@@ -79,8 +79,12 @@ internal fun H2Server.tooLarge(
     // A block on a stream already answered, finished or reset: dropped, as any block there.
     if (slot !== NoServerSlot || stream <= highest) return STEP_ON
     highest = stream
-    // The client was told (the last GOAWAY): this stream is above what was taken, and it retries it elsewhere (§6.8).
-    if (link.goodbye == Goodbye.Final) return STEP_ON
+    // The client was told (the last GOAWAY): this stream is above what was taken, and it retries it elsewhere (§6.8). What it sends on it
+    // in the meantime (its DATA, its trailers) is ignored.
+    if (link.goodbye == Goodbye.Final) {
+        noteReset(stream)
+        return STEP_ON
+    }
     if (owedLargeCount == H2Server.OWED_RESETS) {
         link.tripped(H2Flood.ResetsOwed, owedLargeCount.toLong(), H2Server.OWED_RESETS.toLong())
         return link.fail(H2Violation.Message.TooManyRefused)
@@ -112,8 +116,12 @@ internal fun H2Server.admit(
     flags: Int,
 ): Int {
     highest = stream
-    // The client was told (the last GOAWAY): this stream is above what was taken, and it retries it elsewhere (§6.8).
-    if (link.goodbye == Goodbye.Final) return STEP_ON
+    // The client was told (the last GOAWAY): this stream is above what was taken, and it retries it elsewhere (§6.8). What it sends on it
+    // in the meantime (its DATA, its trailers) is ignored.
+    if (link.goodbye == Goodbye.Final) {
+        noteReset(stream)
+        return STEP_ON
+    }
     val decoder = link.decoder
     if (decoder.malformed != HpackDecoder.NO_RULE) return refuse(stream, H2Code.ProtocolError)
     if (decoder.hasPseudo(Pseudo.Protocol) && settings.extendedConnect != ExtendedConnectUse.On) return refuse(stream, H2Code.ProtocolError)

@@ -9,6 +9,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.http.HttpLimit
 import com.ditchoom.http.HttpWatch
 import com.ditchoom.http.InternalHttpApi
+import com.ditchoom.http.h2.H2Wire.DEFAULT_TABLE
 import com.ditchoom.http.h2.H2Wire.ENCODER_TABLE
 import com.ditchoom.http.tell
 import com.ditchoom.outcome.End
@@ -53,7 +54,7 @@ internal enum class Magic { Awaited, Read }
 internal class H2Link(
     val role: H2Role,
     val settings: H2Settings,
-    factory: BufferFactory,
+    private val factory: BufferFactory,
     val watch: HttpWatch,
     val streams: H2Streams,
     /** Whether this side, as a server, enables the extended CONNECT method (RFC 8441 §3): it advertises SETTINGS_ENABLE_CONNECT_PROTOCOL. */
@@ -64,9 +65,11 @@ internal class H2Link(
     val abuse: H2AbuseLimits = H2AbuseLimits.Default,
 ) {
     // A server answers a header section over its list size with 431 and keeps the connection (it decodes and drops the rest of it).
+    // Until the peer acknowledges our SETTINGS it may use the default table (RFC 9113 §6.5.3), so the table is never below it: a
+    // setting under 4096 is held to once it is acknowledged ([decoder]'s size limit), not by the memory of the table.
     val decoder =
         HpackDecoder(
-            settings.headerTableSize.toIntClamped(),
+            maxOf(settings.headerTableSize.toIntClamped(), DEFAULT_TABLE),
             settings.headLimits,
             factory,
             if (role == H2Role.Server) Owed.Yes else Owed.No,
@@ -101,6 +104,17 @@ internal class H2Link(
     var peerInitialWindow = H2Settings.DEFAULT_WINDOW.toLong()
     var peerMaxFrame = H2Settings.MIN_FRAME
 
+    // The peer's SETTINGS_MAX_HEADER_LIST_SIZE (RFC 9113 §6.5.2); unbounded until it said one.
+    var peerMaxList = Long.MAX_VALUE
+
+    // A header block encoded and not yet written whole (§6.10): it goes out as HEADERS then CONTINUATION frames, as the flushes give
+    // room, with no other frame between. [headAt] octets of the encoder's block are out. The block is finished whatever happens to its
+    // stream: the HPACK tables of both ends have taken it in already.
+    var headOpen = Owed.No
+    var headStream = 0
+    var headFlags = 0
+    var headAt = 0
+
     // The smallest DATA frame a server writes while more waits; a client writes any size.
     val minSend = if (role == H2Role.Server) abuse.minDataFrame.toIntClamped() else 1
     val smallMeter = Meter.of(abuse.smallFrames)
@@ -130,6 +144,13 @@ internal class H2Link(
     // Whether the observer was told reading is held back for owed answers (once for each stretch of holding).
     var holdTold = Owed.No
 
+    // When the stretch of holding began, and for what: reading held longer than [H2AbuseLimits.windowStallWait] with what is owed still
+    // not written ends the connection (a peer that sends and never reads must not keep its places for good).
+    var holdAt = 0L
+    var holdRow = H2Flood.Ping
+    var holdCount = 0L
+    var holdLimit = 0L
+
     // The header block being read: the CONTINUATION frames so far, and when it must have ended.
     var continuations = 0
     var blockDue = Long.MAX_VALUE
@@ -142,13 +163,16 @@ internal class H2Link(
     var dataLeft = 0
     var padLeft = 0
     var dataFlags = 0
-    var block: PlatformBuffer =
-        factory.allocate(
-            (
-                minOf(settings.maxFrameSize.toIntClamped(), settings.headLimits.maxHeadBytes.toIntClamped()) +
-                    64
-            ).bytes,
-        )
+
+    // The header block being read across frames. Idle, it is [blockBase] octets (one frame, or the head bound when that is less);
+    // a block that needs more takes a bigger buffer from the factory while it is read and gives it back when it is decoded, up to
+    // [blockMost]: four times the head bound we advertise, since a Huffman string written at its worst takes up to 3.75 octets for
+    // each octet it decodes to, so a block longer than that cannot be within the bound.
+    val blockBase: Int =
+        minOf(settings.maxFrameSize.toIntClamped(), settings.headLimits.maxHeadBytes.toIntClamped()) + 64
+    val blockMost: Int =
+        maxOf(blockBase.toLong(), minOf(settings.headLimits.maxHeadBytes.inWholeBytes * 4 + 64, Int.MAX_VALUE.toLong())).toInt()
+    var block: PlatformBuffer = factory.allocate(blockBase.bytes)
     var blockStream = 0
     var blockFlags = 0
     var inBlock = 0
@@ -168,6 +192,25 @@ internal class H2Link(
     // next flush. More than OWED_CLOSED of them unflushed is a peer flooding a closed stream: it fails the connection.
     val owedClosed = IntArray(OWED_CLOSED)
     var owedClosedCount = 0
+
+    /** Makes room for a block of [need] octets, keeping the [block.position] octets held; false past [blockMost]. */
+    fun growBlock(need: Int): Boolean {
+        if (need <= block.capacity) return true
+        if (need > blockMost) return false
+        val used = block.position()
+        val grown = factory.allocate(minOf(maxOf(need, block.capacity * 2), blockMost).bytes)
+        grown.write(block, 0, used)
+        block.freeNativeMemory()
+        block = grown
+        return true
+    }
+
+    /** The block was decoded (or dropped): a buffer grown for it goes back to the factory, the idle one is taken again. */
+    fun settleBlock() {
+        if (block.capacity <= blockBase) return
+        block.freeNativeMemory()
+        block = factory.allocate(blockBase.bytes)
+    }
 
     // ── commands ─────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -230,9 +273,12 @@ internal class H2Link(
             if (conn == Conn.Preface) conn = Conn.Open
             settingsAt = now.after(settings.settingsWait).raw
         }
+        // A header block half written is finished first: nothing else may stand between its frames (§6.10).
+        if (headOpen == Owed.Yes && !continueHead(out)) return deadlines(now)
         if (!writeControl(out, now)) return deadlines(now)
         if (conn == Conn.Failing) return failFlush(out, now)
         streams.writeStreams(out)
+        if (headOpen == Owed.Yes) return deadlines(now)
         // A peer that finished its direction answers no PING: the round trip the goodbye waits for is not coming, and the last GOAWAY goes out.
         if (goodbye == Goodbye.Announced && peerFinished == Owed.Yes) {
             ping = PingState.None
@@ -326,6 +372,16 @@ internal class H2Link(
         if (goodbye == Goodbye.Announced && goodbyeGap is GoodbyeGap.Fixed) at = goodbyeAt
         if (inBlock != 0 && blockDue < at) at = blockDue
         if (stallDue < at) at = stallDue
+        if (holdTold == Owed.Yes) {
+            val due = holdAt + abuse.windowStallWait.inWholeNanoseconds
+            if (now.raw >= due) {
+                // What the peer made us owe was not written in the wait: its write side is not taking it.
+                tripped(holdRow, holdCount, holdLimit)
+                fail(H2Violation.Abuse.ResetsOwed).discard()
+                return Next.abort(failCode)
+            }
+            if (due < at) at = due
+        }
         if (peerSettings == Owed.No || ourAcked == Owed.No) {
             if (now.raw >= settingsAt) {
                 failBound(End.Lost(LossKind.HandshakeUnanswered)).discard() // the peer's preface, or its ACK of ours
@@ -396,10 +452,18 @@ internal class H2Link(
     }
 
     /** Reading is held back until the answers owed are written: told once for each stretch, never queued. */
-    fun hold(row: H2Flood): Want {
+    fun hold(
+        row: H2Flood,
+        count: Long = owedControlCount().toLong(),
+        limit: Long = abuse.owedControl.toLong(),
+    ): Want {
         if (holdTold == Owed.No) {
             holdTold = Owed.Yes
-            tripped(row, owedControlCount().toLong(), abuse.owedControl.toLong())
+            holdAt = nowRaw
+            holdRow = row
+            holdCount = count
+            holdLimit = limit
+            tripped(row, count, limit)
         }
         return Want.Hold
     }

@@ -97,6 +97,23 @@ internal fun extendedBound(connect: ExtendedConnect): Int =
 internal fun requestBound(request: RequestHead): Int =
     64 + request.method.token.length + request.target.text.length + fieldsBound(request.fields)
 
+// The size of a request's list by RFC 9113 §6.5.2 (each field's name and value and 32), the pseudo-fields at their longest: at least what
+// the peer counts.
+internal fun requestList(request: RequestHead): Long =
+    4 * 42L + request.method.token.length + request.target.text.length + 16 + fieldsList(request.fields)
+
+internal fun extendedList(connect: ExtendedConnect): Long =
+    5 * 42L + connect.protocol.text.length + connect.path.text.length + connect.authority.text.length + 32 + fieldsList(connect.fields)
+
+internal fun fieldsList(fields: Fields): Long {
+    var n = 0L
+    for (i in 0 until fields.size) {
+        n += 32 + fields.name(i).text.length
+        n += fields.valueBytes(i) { _, from, to -> to - from }
+    }
+    return n
+}
+
 internal fun fieldsBound(fields: Fields): Int {
     var n = 0
     for (i in 0 until fields.size) {

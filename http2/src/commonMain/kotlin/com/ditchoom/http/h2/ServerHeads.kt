@@ -37,3 +37,6 @@ internal object StatusText {
 
 // An upper bound on the HPACK block of a response head: the status, and every field raw with its integers at their longest.
 internal fun responseBound(head: ResponseHead): Int = 64 + fieldsBound(head.fields)
+
+// The size of its list by RFC 9113 §6.5.2: `:status` and every field, 32 for each.
+internal fun responseList(head: ResponseHead): Long = 42L + fieldsList(head.fields)
