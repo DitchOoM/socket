@@ -180,6 +180,36 @@ internal class DriverLane(
     /** Where the read now granted writes. Valid while a read is granted. */
     val readInto: WriteBuffer get() = rxReadView
 
+    /** Whether the link takes its buffer only once bytes are there: a waiting read then holds no chunk. */
+    private val lazyReads = link.readsWithoutBuffer
+
+    /**
+     * The room a granted read takes its buffer from. Runs on the reading coroutine while the lane holds no chunk (its bytes all
+     * consumed) and does not touch one: a read in flight is the only user of the chunk it takes.
+     */
+    val room: ReadRoom =
+        object : ReadRoom {
+            override fun take(): WriteBuffer {
+                if (rx == null) adopt(acquire() ?: throw IllegalStateException("a read was granted with no chunk to lend"))
+                rxReadView.setLimit(rxReadView.capacity)
+                rxReadView.position(tail)
+                return rxReadView
+            }
+
+            override fun waiting() {
+                if (rx != null || !pool.allHome) return
+                // Every chunk is home: its memory goes back to the factory, and the views of it with it.
+                for (i in laneViews.indices) {
+                    laneViews[i]?.freeNativeMemory()
+                    laneViews[i] = null
+                    readViews[i]?.freeNativeMemory()
+                    readViews[i] = null
+                    viewOwners[i] = null
+                }
+                pool.trim()
+            }
+        }
+
     /** Reports of the read in flight; posted to the lane as [READ]. */
     val reads: ReadResult = ReadResult()
 
@@ -288,6 +318,7 @@ internal class DriverLane(
     fun start(now: Nanos) {
         driven?.passBegan()
         hostTurn(now)
+        letGoOfEmptyChunk()
     }
 
     /** One turn for the events in [bits] (see [READ] and its siblings). */
@@ -300,6 +331,17 @@ internal class DriverLane(
         if (bits and WRITTEN != 0) writeDone(now)
         if (phase != LanePhase.Open) return
         hostTurn(now)
+        letGoOfEmptyChunk()
+    }
+
+    /** A lazy link's chunk goes back once every byte of it is consumed, so the next wait holds none; its memory stays with the pool. */
+    private fun letGoOfEmptyChunk() {
+        val current = rx ?: return
+        if (!lazyReads || reading != Io.Idle || tail != head || phase != LanePhase.Open) return
+        current.release()
+        rx = null
+        head = 0
+        tail = 0
     }
 
     /**
@@ -317,6 +359,11 @@ internal class DriverLane(
             }
         val current = rx
         if (current == null) {
+            if (lazyReads) {
+                if (!pool.canLend()) return Grant.Starved
+                reading = Io.Busy
+                return Grant.Go
+            }
             adopt(acquire() ?: return Grant.Starved)
         } else if (tail == rxView.capacity || head + atLeast > rxView.capacity) {
             val unread = tail - head
