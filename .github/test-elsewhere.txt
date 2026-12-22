@@ -3,3 +3,46 @@
 :quic-quiche:linuxX64Test  # linked in `link`, run as test.kexe against the Docker harness by integration-linux-x64
 :http1-testkit:linuxX64Test  # no tests: Gradle skips the task
 :http-tunnel-testkit:linuxX64Test  # no tests: Gradle skips the task
+
+# --- Tasks no workflow runs (found 2026-12-22 by test-coverage.py --report, then run once on a laptop/alien at f65ac1ce5) ---
+:address:jsNodeTest  # UNRUN: green on 2026-12-22 (27 tests, 0 failed), no job runs it
+:address:jvmAllocationC1Test  # UNRUN: green on 2026-12-22 (1 tests, 0 failed), no job runs it
+:address:testDebugUnitTest  # UNRUN: green on 2026-12-22 (27 tests, 0 failed), no job runs it
+:address:wasmJsNodeTest  # UNRUN: green on 2026-12-22 (27 tests, 0 failed), no job runs it
+:benchmark-android-app:testDebugUnitTest  # UNRUN: not tried, the benchmark app has no gate
+:file:jsNodeTest  # UNRUN: green on 2026-12-22 (58 tests, 0 failed), no job runs it
+:file:jvmAllocationC1Test  # UNRUN: green on 2026-12-22 (1 tests, 0 failed), no job runs it
+:file:testDebugUnitTest  # UNRUN: green on 2026-12-22 (58 tests, 0 failed), no job runs it
+:file:wasmJsNodeTest  # UNRUN: green on 2026-12-22 (58 tests, 0 failed), no job runs it
+:http-testkit:testDebugUnitTest  # UNRUN: green on 2026-12-22 (29 tests, 0 failed), no job runs it
+:http-testkit:wasmJsNodeTest  # RED: 3 of 32 fail, the wasmLinearMemoryGuard of AnswerEndsTests, AppReplayTests and ScrubTests; a wasm-only memory red is a leak until proven otherwise (client kept ~12 KiB per ended client, fixed for AppReplayTests in a31f0bcc99b4e4f09)
+:http-tunnel-testkit:jsNodeTest  # no tests: Gradle skips the task
+:http-tunnel-testkit:testDebugUnitTest  # no tests: Gradle skips the task
+:http-tunnel-testkit:wasmJsNodeTest  # no tests: Gradle skips the task
+:http-tunnel:jvmAllocationC1Test  # UNRUN: green on 2026-12-22 (3 tests, 0 failed), no job runs it
+:http-tunnel:testDebugUnitTest  # UNRUN: green on 2026-12-22 (65 tests, 0 failed), no job runs it
+:http-tunnel:wasmJsNodeTest  # RED: 25 of 65 fail, Http2ServerTunnelTests and Http2ServedTunnelContractTests need sockets and Wasm has none (Sockets are not supported in WASM)
+:http1-testkit:jsNodeTest  # no tests: Gradle skips the task
+:http1-testkit:testDebugUnitTest  # no tests: Gradle skips the task
+:http1-testkit:wasmJsNodeTest  # no tests: Gradle skips the task
+:http2-testkit:jsNodeTest  # UNRUN: green on 2026-12-22 (11 tests, 0 failed), no job runs it
+:http2-testkit:testDebugUnitTest  # UNRUN: green on 2026-12-22 (11 tests, 0 failed), no job runs it
+:http2-testkit:wasmJsNodeTest  # UNRUN: green on 2026-12-22 (11 tests, 0 failed), no job runs it
+:http3:jvmAllocationC1Test  # UNRUN: green on 2026-12-22 (17 tests, 0 failed), no job runs it
+:http:jvmAllocationC1Test  # UNRUN: green on 2026-12-22 (13 tests, 0 failed), no job runs it
+:io-loop:jvmAllocationC1Test  # UNRUN: green on 2026-12-22 (2 tests, 0 failed), no job runs it
+:io-testkit:jsNodeTest  # UNRUN: green on 2026-12-22 (105 tests, 0 failed), no job runs it
+:io-testkit:testDebugUnitTest  # UNRUN: green on 2026-12-22 (105 tests, 0 failed), no job runs it
+:io-testkit:wasmJsNodeTest  # UNRUN: green on 2026-12-22 (105 tests, 0 failed), no job runs it
+:js-check-cjs:jsNodeTest  # no tests: Gradle skips the task
+:js-check-esm:jsNodeTest  # no tests: Gradle skips the task
+:js-slice:jsNodeTest  # no tests: Gradle skips the task
+:quic-quiche:jvmAllocationC1Test  # UNRUN: green on 2026-12-22 (160 tests, 0 failed), no job runs it
+:quic:jsNodeTest  # UNRUN: green on 2026-12-22 (185 tests, 0 failed), no job runs it
+:quic:testDebugUnitTest  # UNRUN: green on 2026-12-22 (185 tests, 0 failed), no job runs it
+:quic:wasmJsNodeTest  # UNRUN: green on 2026-12-22 (185 tests, 0 failed), no job runs it
+:sans-io:jvmAllocationC1Test  # UNRUN: green on 2026-12-22 (2 tests, 0 failed), no job runs it
+:tcp-testkit:jsNodeTest  # UNRUN: green on 2026-12-22 (3 tests, 0 failed), no job runs it
+:tcp-testkit:testDebugUnitTest  # RED: the task cannot start, Failed to load JUnit 4 (JUnit 4 is not on the Android unit test classpath of this module)
+:tcp-testkit:wasmJsNodeTest  # RED: 3 of 3 fail, LoopbackTcpRecordingContractTests needs loopback sockets and Wasm has none (excluded on b5/a10-wasm-reds d85616914)
+*:macosArm64Test  # run as test.kexe binaries, not as the Gradle task: build-apple.yaml links them in `link` and "Run macosArm64 tests (all modules)" runs every one (checked once by hand 2026-12-22: all 33 modules with tests green through the task too, 5,316 tests)

@@ -40,6 +40,15 @@ check "an entry without a reason fails" "$([ "$RC" -ne 0 ] && printf '%s' "$OUT"
 runit "${L[@]}" --listing "$tmp/empty" --workflows "$wfdir" --elsewhere "$else"
 check "a listing that was not produced on that host kind fails instead of passing" "$([ "$RC" -ne 0 ] && printf '%s' "$OUT" | grep -q 'declares none' && echo 0 || echo 1)"
 
+# The two host kinds' real listings (fixtures: scripts/gate-graph.init.gradle on alien and on a Mac) against the real workflows and list.
+runit --tasks linuxX64Test,jvmTest,jvmAllocationTest,jvmAllocationC1Test,jsNodeTest,wasmJsNodeTest,testDebugUnitTest --listing "$here/fixtures/test-tasks-linux.txt" --workflows "$wfdir" --elsewhere "$else"
+check "Linux host: every declared test task is run or listed with a reason" "$([ "$RC" -eq 0 ] && echo 0 || echo 1)"
+runit --tasks macosArm64Test,iosSimulatorArm64Test,tvosSimulatorArm64Test,watchosSimulatorArm64Test --listing "$here/fixtures/test-tasks-apple.txt" --workflows "$wfdir" --elsewhere "$else"
+check "Mac: every declared test task is run or listed with a reason" "$([ "$RC" -eq 0 ] && echo 0 || echo 1)"
+grep -v ':file:wasmJsNodeTest' "$else" >"$tmp/else4"
+runit --tasks wasmJsNodeTest --listing "$here/fixtures/test-tasks-linux.txt" --workflows "$wfdir" --elsewhere "$tmp/else4"
+check "an entry removed from the list: a module nobody runs is named again" "$([ "$RC" -ne 0 ] && printf '%s' "$OUT" | grep -q ':file:wasmJsNodeTest exists but' && echo 0 || echo 1)"
+
 # Gradle semantics: bare = every module, -x removes within its own command only, jsTest runs jsNodeTest, comments and names do not run.
 cat >"$tmp/graph" <<'G'
 task :a jvmTest

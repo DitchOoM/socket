@@ -1819,10 +1819,10 @@ jobs:
       # time this job's compile and link take earlier. The same tasks, so the same tests.
       # A new module with Linux tests must not be forgotten: every linuxX64Test the build declares is run by this job or named, with a
       # reason, in .github/test-elsewhere.txt (quic-quiche runs as a binary against the harness; two kits have no tests).
-      - name: Every linuxX64Test the build knows is run here or listed as run elsewhere
+      - name: Every test task a Linux host declares is run by a workflow or listed with a reason
         run: |
-          .github/scripts/gradle-retry.sh linuxX64Test -m --no-configuration-cache --console=plain ${{ inputs.gradle-args }} | tee /tmp/linux-x64-test-tasks.txt
-          python3 -I .github/scripts/test-coverage.py --tasks linuxX64Test --listing /tmp/linux-x64-test-tasks.txt --workflows .github/workflows --elsewhere .github/test-elsewhere.txt
+          .github/scripts/gradle-retry.sh help --init-script scripts/gate-graph.init.gradle -Dgate.graph.out=/tmp/linux-test-tasks.txt --no-configuration-cache ${{ inputs.gradle-args }}
+          python3 -I .github/scripts/test-coverage.py --tasks linuxX64Test,jvmTest,jvmAllocationTest,jvmAllocationC1Test,jsNodeTest,wasmJsNodeTest,testDebugUnitTest --listing /tmp/linux-test-tasks.txt --workflows .github/workflows --elsewhere .github/test-elsewhere.txt
 
       - name: Compile, link and run the Linux native tests
         id: checks

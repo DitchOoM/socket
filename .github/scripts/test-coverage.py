@@ -149,7 +149,9 @@ def main():
         problems.append("%s is listed without a reason" % t)
     for p in problems:
         print("test-coverage: " + p)
-    print("test-coverage: %d declared, %d run by a workflow, %d listed elsewhere, %d problems" % (len(kn), len(kn & ran), len(kn & set(els)), len(problems)))
+    mine = {t: w for t, w in els.items() if t in kn}
+    print("test-coverage: %d declared, %d run by a workflow, %d listed elsewhere (%d UNRUN, %d RED), %d problems"
+          % (len(kn), len(kn & ran), len(mine), sum(w.startswith("UNRUN") for w in mine.values()), sum(w.startswith("RED") for w in mine.values()), len(problems)))
     return 1 if problems else 0
 
 
