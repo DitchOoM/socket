@@ -68,7 +68,14 @@ class QuicInteropServerOutputHeldTests {
                                         "DOWNLOADS" to root.resolve("downloads").path,
                                     ),
                                 )
-                            val code = withTimeout(60.seconds) { runInteropClient(host) }
+                            // Let go before the server is stopped, whatever the client ended with: a loop blocked on the lock (the failure
+                            // this test is for) cannot end its connections until it is free, and the test then stops there.
+                            val code =
+                                try {
+                                    withTimeout(60.seconds) { runInteropClient(host) }
+                                } finally {
+                                    stdout.release.countDown()
+                                }
                             serving.cancel()
                             code
                         }
