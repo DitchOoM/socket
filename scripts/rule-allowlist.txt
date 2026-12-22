@@ -259,6 +259,7 @@ quic-quiche/src/jvm21Main/kotlin/com/ditchoom/quic/quiche/QuicheApiLoader.kt|Z:b
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/NettyQuicEchoServer.kt|RT|1|real integration or CPU proof: real sockets / OS / foreign peer markers: 45
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/OffLoopTraceSinkTests.kt|RT|1|burn-down: convert to virtual time, no real I/O marker; waits via withTimeout,Dispatchers.IO/Default,latch.await
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/QuicInteropEndpoint.kt|RT|1|real integration or CPU proof: real sockets / OS / foreign peer markers: 41
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/QuicInteropServerOutputHeldTests.kt|RT|2|real integration or CPU proof: a real thread holds the process's standard output while a real server answers; the OS schedules both
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/QuicheApiLifecycleTest.kt|RT|1|burn-down: convert to virtual time, no real I/O marker; waits via sleep,Dispatchers.IO/Default
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/conn/DatagramQueueCloseMemoryTests.kt|RT|3|burn-down: convert to virtual time, already uses runTest/virtual clock somewhere in the file; waits left are spin,realClock,latch.await
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/conn/DatagramQueueConcurrencyTests.kt|RT|1|burn-down: convert to virtual time, already uses runTest/virtual clock somewhere in the file; waits left are realClock,latch.await
@@ -433,6 +434,7 @@ tcp/src/appleTest/kotlin/com/ditchoom/tcp/AppleServerTlsTests.kt|RT|16|real inte
 tcp/src/appleTest/kotlin/com/ditchoom/tcp/AppleTcpInFlightOwnershipTests.kt|RT|6|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/appleTest/kotlin/com/ditchoom/tcp/AppleTlsChainRejectionTests.kt|RT|2|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/appleTest/kotlin/com/ditchoom/tcp/AppleTlsReconnectTests.kt|RT|4|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
+tcp/src/appleTest/kotlin/com/ditchoom/tcp/CloseWriteAfterReset.apple.kt|RT|1|real integration or CPU proof: a real socket is reset by its peer; the OS decides when the descriptor reads closed, not a clock we could inject
 tcp/src/appleTest/kotlin/com/ditchoom/tcp/NWTcpNoDelayTests.kt|RT|1|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/appleTest/kotlin/com/ditchoom/tcp/ReadStats.kt|RT|1|burn-down: convert to virtual time, platform-only test with a wait; time not measured
 tcp/src/appleTest/kotlin/com/ditchoom/tcp/bench/ApplePackingBench.kt|RT|3|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
@@ -515,6 +517,7 @@ tcp/src/commonTest/kotlin/com/ditchoom/tcp/AlpnTlsServer.kt|S|3|a test switch: a
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/ArrivalThread.kt|S|1|a test switch: a platform divergence the common test works around; make the divergence a contract or fix it
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/BuilderWriteZeroCopyTests.kt|RT|2|real integration or CPU proof: real sockets / OS / foreign peer markers: 5
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/CloseUnderCancellationTests.kt|RT|6|real integration or CPU proof: real sockets / OS / foreign peer markers: 4
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/CloseWriteAfterResetTests.kt|RT|1|real integration or CPU proof: a real socket is reset by its peer; the OS decides when the descriptor reads closed, not a clock we could inject
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/CodecWriteAb.kt|RT|2|real integration or CPU proof: real sockets / OS / foreign peer markers: 7
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/CodecWriteGatherTests.kt|RT|4|real integration or CPU proof: real sockets / OS / foreign peer markers: 10
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/ConnectShapeTests.kt|RT|30|real integration or CPU proof: real sockets / OS / foreign peer markers: 10
@@ -575,6 +578,7 @@ tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeSocketExtensions.kt|Z:nullable|5|burn
 tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeTcpListener.kt|Z:nullable|7|burn-down: predates the rule, not a measured performance exception
 tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeTrust.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 tcp/src/jsMain/kotlin/com/ditchoom/tcp/Socket.kt|Z:bare-exception|2|burn-down: a bare precondition or a generic JDK/Kotlin exception; becomes a sealed outcome or a named exception type with typed fields
+tcp/src/jsTest/kotlin/com/ditchoom/tcp/CloseWriteAfterReset.js.kt|RT|1|real integration or CPU proof: a real socket is reset by its peer; the OS decides when the descriptor reads closed, not a clock we could inject
 tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeAbortTests.kt|RT|2|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeBufferPoolTests.kt|RT|4|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeCancelledReadTests.kt|RT|2|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
@@ -642,7 +646,6 @@ tcp/src/linuxMain/kotlin/com/ditchoom/tcp/SocketDescriptor.kt|Z:message-exceptio
 tcp/src/linuxMain/kotlin/com/ditchoom/tcp/SocketDescriptor.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/CloseDrainsOnTheRingTests.kt|RT|6|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/CloseLosesNothingTlsTests.kt|RT|3|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
-tcp/src/linuxTest/kotlin/com/ditchoom/tcp/CloseWriteAfterResetTests.kt|RT|1|real integration or CPU proof: a real Linux socket is reset by its peer; the kernel decides, not a clock we could inject
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/IoUringCancelTests.kt|RT|6|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/IoUringManagerTests.kt|RT|20|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/IoUringOpNeverNamesARecycledDescriptorTests.kt|RT|5|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
@@ -677,6 +680,7 @@ tcp/src/posixNativeTest/kotlin/com/ditchoom/tcp/RawClosePeer.kt|RT|2|real integr
 tcp/src/posixNativeTest/kotlin/com/ditchoom/tcp/RawPeerGoneTests.kt|RT|3|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/wasmJsMain/kotlin/com/ditchoom/tcp/HandlerStart.wasmJs.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 tcp/src/wasmJsMain/kotlin/com/ditchoom/tcp/Socket.kt|Z:bare-exception|2|burn-down: a bare precondition or a generic JDK/Kotlin exception; becomes a sealed outcome or a named exception type with typed fields
+tcp/src/wasmJsTest/kotlin/com/ditchoom/tcp/CloseWriteAfterReset.wasmJs.kt|RT|1|real integration or CPU proof: a real socket is reset by its peer; the OS decides when the descriptor reads closed, not a clock we could inject
 tcp/src/wasmJsTest/kotlin/com/ditchoom/tcp/TestActuals.kt|RT|1|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 testkit/src/androidMain/kotlin/com/ditchoom/testkit/flight/LateLoopStacks.android.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 testkit/src/androidMain/kotlin/com/ditchoom/testkit/flight/TestFlights.android.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
