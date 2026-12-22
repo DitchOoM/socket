@@ -56,6 +56,7 @@ import org.junit.Rule
 import java.net.InetSocketAddress
 import java.nio.Buffer
 import java.nio.ByteBuffer
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -92,6 +93,14 @@ class CoreServerStartupHerdTests {
     @Test
     fun anEstablishedConnectionIsAnsweredWithinThePassItAsksInWhileAThousandStart() =
         herd(kernelBuffer = Int.MAX_VALUE, wave = Int.MAX_VALUE, echo = true)
+
+    /**
+     * The rig's own check: with no herd at all, an established connection's echo also ends at the virtual instant it
+     * was asked in. The handlers run on the server's handler threads, so the rig has to wait for the handler's answer
+     * before it lets the clock move on.
+     */
+    @Test
+    fun anIdleConnectionsEchoTakesNoVirtualTime() = herd(kernelBuffer = Int.MAX_VALUE, wave = Int.MAX_VALUE, echo = true, herdSize = 0)
 
     /**
      * A server with a thousand established connections shuts down: every client receives the server's CONNECTION_CLOSE
@@ -132,6 +141,7 @@ class CoreServerStartupHerdTests {
         kernelBuffer: Int,
         wave: Int,
         echo: Boolean = false,
+        herdSize: Int = CLIENTS,
         afterHandshakes: suspend kotlinx.coroutines.CoroutineScope.(
             CoreServer,
             MemoryNetwork,
@@ -202,9 +212,9 @@ class CoreServerStartupHerdTests {
                 )
             }
         }
-        val clients = List(CLIENTS) { newClient(it) }
+        val clients = List(herdSize) { newClient(it) }
         // The probe is one more client, outside the herd's counts: it starts first and asks the server to echo during the herd.
-        val probe = if (echo) newClient(CLIENTS) else null
+        val probe = if (echo) newClient(CLIENTS) else null // a port no herd client uses
         val driven = if (probe == null) clients else clients + probe
         val herdAt = if (echo) START + HERD_DELAY else START
         val pingText =
@@ -216,6 +226,7 @@ class CoreServerStartupHerdTests {
         var pings = 0
         var pingAt = -1L
         var slowestEcho = 0L
+        val answered = AtomicInteger(0)
         val serving =
             if (!echo) {
                 null
@@ -239,6 +250,7 @@ class CoreServerStartupHerdTests {
                                             resetForRead()
                                         }
                                     stream.writeFullyAndShutdownSend(reply, ECHO_DEADLINE)
+                                    answered.incrementAndGet()
                                 }
                             } catch (ended: Exception) {
                                 // The test asserts on what the probe saw.
@@ -252,7 +264,7 @@ class CoreServerStartupHerdTests {
             var now = START
             var lastSample = -1L
             val end = START + OBSERVED.inWholeNanoseconds
-            while (now <= end && clients.any { it.state == State.Handshaking }) {
+            while (now <= end && (clients.any { it.state == State.Handshaking } || (probe != null && pings < PROBE_ECHOES))) {
                 network.now = now
                 api.setThreadVirtualTimeNanos(now)
                 var next = Long.MAX_VALUE
@@ -286,8 +298,15 @@ class CoreServerStartupHerdTests {
                         due.fold(none = {}, due = { next = minOf(next, it) })
                     } while (network.toServer.isNotEmpty())
                     if (echo) {
-                        // The handler is a coroutine of this test: let it run, then the pass that sends what it wrote.
-                        repeat(ECHO_YIELDS) { yield() }
+                        // The handler runs on the server's handler threads, not on this one: while the probe's request is
+                        // unanswered, wait in real time for the handler to write and let the passes carry its bytes out,
+                        // so the clock does not move on before the answer left. Then the pass that sends what it wrote.
+                        var waits = 0
+                        while (pingAt >= 0 && answered.get() <= pings && waits++ < ECHO_WAITS) {
+                            yield()
+                            server.loop.pass(Nanos(now))
+                            if (answered.get() <= pings) Thread.sleep(1)
+                        }
                         server.loop.pass(Nanos(now))
                     }
                     val replies = network.toClients.toList()
@@ -332,7 +351,7 @@ class CoreServerStartupHerdTests {
                             it.state == State.Established
                         }} " +
                             "server-unfinished=${server.parts.handshakesInProgress()} held-by-the-address=${server.parts.holdsFrom(
-                                clients[0].path,
+                                (clients.firstOrNull() ?: probe!!).path,
                             )} " +
                             "accepted=${server.counts.accepted} refused-share=${server.counts.refusedByShare} retries=${server.counts.retriesSent}",
                     )
@@ -344,7 +363,7 @@ class CoreServerStartupHerdTests {
             val slowest = clients.filter { it.state == State.Established }.maxOfOrNull { (it.establishedAt - START) / MILLI } ?: -1
             val firstClosed = closed.minOfOrNull { (it.closedAt - START) / MILLI } ?: -1
             println(
-                "[startup herd] $CLIENTS clients: established=$established closed=${closed.size} (first at $firstClosed ms), " +
+                "[startup herd] $herdSize clients: established=$established closed=${closed.size} (first at $firstClosed ms), " +
                     "slowest handshake=$slowest ms, server dropped ${server.counts.droppedAdmission} Initials for admission, " +
                     "accepted=${server.counts.accepted}, retries sent=${server.counts.retriesSent}, " +
                     "refused for an address's share=${server.counts.refusedByShare}, " +
@@ -352,14 +371,14 @@ class CoreServerStartupHerdTests {
                     "kernel dropped ${network.kernelDrops} (long-header type-0 datagrams among them: ${network.droppedInitials}), " +
                     "backlog dropped ${server.counts.droppedBacklog}, " +
                     "Initials sent per client (initials=clients)=$initialsPerClient, " +
-                    "retransmit times of the last client=${clients.last().initials.map { (it - START) / MILLI }} ms",
+                    "retransmit times of the last client=${(clients.lastOrNull() ?: probe!!).initials.map { (it - START) / MILLI }} ms",
             )
             assertEquals(
                 0,
                 closed.size,
                 "clients that ended before their handshake completed (idle timeout ${coreTestOptions.idleTimeout}): ${closed.size}",
             )
-            assertEquals(CLIENTS, established, "handshakes completed")
+            assertEquals(herdSize, established, "handshakes completed")
             // The buffer is smaller than the herd, so it may drop what arrives while it is full; by design that is only an Initial, whose client sends again.
             // The server itself loses no reply: a send batch that is full goes out before the next read.
             assertEquals(0L, server.counts.repliesDropped, "stateless replies the server dropped for want of room in its send batch")
@@ -494,7 +513,8 @@ class CoreServerStartupHerdTests {
 
     private companion object {
         const val CLIENTS = 1_024
-        const val ECHO_YIELDS = 8
+        const val ECHO_WAITS = 5_000
+        const val PROBE_ECHOES = 20
         val ECHO_DEADLINE = 20.seconds
         const val FIRST_PORT = 20_000
         const val MAX_DATAGRAM = 1_500
