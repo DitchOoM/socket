@@ -55,7 +55,8 @@ with C2 off). Before, the block form had no gate; the old form (`Exchange.readEa
 What it was: a buffer pool made for each content over a factory that is no pool (4.4 KB; the client has one now), the content's reads and queue
 made anew for each call (renewed now, one per exchange), a head and progress counters nobody asked for (made when asked), a cancellable
 continuation for each wait (`LookWait` waits on the reader's own), and four suspend frames. With C1 48 B more than the old form remain: a slice
-of the content (88 B) because head and content came in one chunk and the caller, which has no dispatcher, reads inside the connection's turn.
+of the content (88 B), because head and content came in one chunk and the link keeps a share of it. A caller on a dispatcher that runs after the
+connection's turn gets the same slice (measured with C1; the guess had been that it would not).
 Rig: Apple silicon desktop Mac, JDK 21. Not measured: time, a real network, Android, Apple native, JS, wasm.
 
 ## 2026-12-22 a11/api-ksp: a receive loop with a value-class route costs 0 bytes a message

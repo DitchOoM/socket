@@ -98,10 +98,11 @@ class PooledCallAllocationTest {
         const val PINNED = 376L
 
         /**
-         * With C2 off, 48 B more than the pieces handed to a collector cost here before: a slice of the content (88 B: `HeapJvmBuffer` 40,
-         * `HeapByteBuffer` 48), because head and content come in one chunk and this caller, which has no dispatcher, reads while the
-         * connection's turn still holds that chunk; the response the block is lent (`LentResponse`, 32 B) and the `Success` it is answered
-         * with (24 B); less what the collector's loop needed.
+         * With C2 off, 48 B more than the pieces handed to a collector cost here before. Its largest part is a slice of the content (88 B:
+         * `HeapJvmBuffer` 40, `HeapByteBuffer` 48): head and content come in one chunk, of which the link keeps a share. A caller on a
+         * dispatcher, which reads after the connection's turn, gets the slice too (measured with C1: the same objects, and 48 B for its
+         * dispatched continuation). The rest is the response the block is lent (`LentResponse`, 32 B) and the `Success` (24 B), less what the
+         * collector's loop needed.
          */
         const val PINNED_C1 = 424L
     }
