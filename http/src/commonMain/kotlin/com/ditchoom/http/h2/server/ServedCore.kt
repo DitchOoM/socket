@@ -52,19 +52,16 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.atomics.AtomicBoolean
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
 
 private sealed interface Over {
     object No : Over
@@ -123,6 +120,9 @@ internal class ServedCore(
     // An end asked for (the owner's) reports what it cut itself; only a link that ended by itself reports from [serve].
     private val asked = AtomicBoolean(false)
 
+    // The asker of an end was cancelled while it waited: [serve]'s own end reports and finishes, as for a link that ended by itself.
+    private val gaveUp = AtomicBoolean(false)
+
     /** Puts this connection on [owner]: false when the owner began ending, which closed it at once. */
     fun takenOnto(owner: ConnectionScope): Boolean {
         val place = owner.admit(this) ?: return false
@@ -147,7 +147,7 @@ internal class ServedCore(
         over.store(Over.Yes(end))
         ended.complete(end)
         val cut = unfinished.load().size
-        if (!asked.load()) finish { UnfinishedWhy.PeerGone(if (end is End) end else End.Lost(LossKind.Other)) }.let { }
+        if (!asked.load() || gaveUp.load()) finish { UnfinishedWhy.PeerGone(if (end is End) end else End.Lost(LossKind.Other)) }.let { }
         return ServedConnection(end, cut)
     }
 
@@ -235,8 +235,9 @@ internal class ServedCore(
                 session.close(within, EndCode.None)
                 ended.await()
             } catch (e: CancellationException) {
-                // Whoever waited gave up: the connection is not left half closed. It is cut now and leaves its owner.
-                withContext(NonCancellable) { withTimeoutOrNull(CUT_WAIT) { immediate(UnfinishedWhy.Immediate) }.let { } }
+                // Whoever waited gave up: the link's own end finishes the connection (exactly once), so it still leaves its owner.
+                gaveUp.store(true)
+                if (ended.isCompleted) finish { UnfinishedWhy.Immediate }.let { }
                 throw e
             }
         return finish { gracefulWhy(end) }
@@ -276,9 +277,6 @@ internal class ServedCore(
 
     override fun toString(): String = "ServedCore($at)"
 }
-
-/** How long a connection cut because its closer gave up may take to finish: the cut itself is immediate. */
-private val CUT_WAIT = 5.seconds
 
 /** Builds the lane's machine for each link of a served connection (it has one: no reconnect). */
 @ExperimentalHttpApi

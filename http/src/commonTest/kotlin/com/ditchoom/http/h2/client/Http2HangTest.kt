@@ -245,7 +245,9 @@ class Http2HangTest {
             assertFalse(closing.isCompleted, "the server has not closed its direction: the goodbye waits")
             closing.cancel()
             runCurrent()
-            // The cancelled close cut the connection and it left its owner, reporting what it cut: the owner finds nothing left to end.
+            rig.peer.finish()
+            runCurrent()
+            // The link ended after the asker gave up: the connection's own end finished it, and it left its owner reporting what it cut.
             assertEquals(ShutdownReport.Clean, rig.owner.shutdown())
         }
 
