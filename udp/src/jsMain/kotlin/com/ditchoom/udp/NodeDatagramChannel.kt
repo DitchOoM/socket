@@ -79,7 +79,8 @@ internal abstract class NodeDatagramChannelCore(
 
     init {
         socket.on("message") { msg, rinfo ->
-            if (!closed) {
+            // Port 0 is no address a caller could answer: passed over, as on the other platforms.
+            if (!closed && rinfo.port != 0) {
                 val payload = PlatformBuffer.wrapNodeBuffer(msg)
                 incoming.trySend(Arrival(payload, SocketAddress(IpAddress(rinfo.address), Port(rinfo.port))))
             }
@@ -122,7 +123,7 @@ internal abstract class NodeDatagramChannelCore(
     }
 
     /**
-     * What the network said about an earlier datagram, told to the next send: the kernel's own way with a connected socket (an ICMP
+     * What the network said about an earlier datagram to the one peer of a connected socket, told to the next send: the kernel's own way with a connected socket (an ICMP
      * unreachable is reported on the send after it). [DatagramSend.Sent] while nothing is waiting to be told.
      */
     private var news: DatagramSend = DatagramSend.Sent
@@ -160,7 +161,9 @@ internal abstract class NodeDatagramChannelCore(
             inFlight--
             if (error != null) {
                 when (nodeSendError(error, length)) {
-                    is DatagramSendError.Unreachable, DatagramSendError.PortUnreachable -> news = DatagramSend.Dropped.PathGone
+                    // Told to the next send only where that one goes to the same peer.
+                    is DatagramSendError.Unreachable, DatagramSendError.PortUnreachable ->
+                        if (target == null) news = DatagramSend.Dropped.PathGone
                     // The datagram was taken and then lost, as any datagram may be.
                     else -> Unit
                 }

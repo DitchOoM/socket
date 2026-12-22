@@ -243,7 +243,6 @@ quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreStreamPla
 quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/DatagramValueSendTests.kt|RT|2|burn-down: convert to virtual time, no real I/O marker; waits via withTimeout,delay
 quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/FailureRig.kt|RT|1|burn-down: convert to virtual time, no real I/O marker; waits via withTimeout,delay,Dispatchers.IO/Default,realClock
 quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/FakeDatagramLinkTests.kt|RT|2|burn-down: convert to virtual time, no real I/O marker; waits via delay
-quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/FrameReceiveTests.kt|RT|2|real integration or CPU proof: few real markers (2) and 1.4 s: second look
 quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/LoopTurnBudgetMeasureTests.kt|RT|2|measurement: allocation or measurement gate: counts bytes or time on purpose
 quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/OpenLeakCounts.kt|RT|1|burn-down: convert to virtual time, no real I/O marker; waits via withTimeout,delay,realClock
 quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/OutboxGiveBackTests.kt|RT|2|burn-down: convert to virtual time, withTimeout/delay in coreTest, no real I/O marker: candidate
@@ -921,3 +920,5 @@ api-ksp/src/main/kotlin/com/ditchoom/api/ksp/Parts.kt|Z:boolean-property|4|burn-
 api-ksp/src/main/kotlin/com/ditchoom/api/ksp/Shapes.kt|Z:boolean-property|1|burn-down: the rules' scope grew to this folder (a JVM module's src/main, which only *Main sets were read before), no rule was weakened; predates the scope, not a measured performance exception
 http-ksp/src/main/kotlin/com/ditchoom/http/ksp/Analyzer.kt|Z:bare-exception|1|burn-down: the rules' scope grew to this folder (a JVM module's src/main, which only *Main sets were read before), no rule was weakened; predates the scope, not a measured performance exception
 http-ksp/src/main/kotlin/com/ditchoom/http/ksp/Model.kt|Z:boolean-property|4|burn-down: the rules' scope grew to this folder (a JVM module's src/main, which only *Main sets were read before), no rule was weakened; predates the scope, not a measured performance exception
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/ListenAddressContractTests.kt|RT|9|real integration proof: real listening sockets read back from the operating system; no clock is waited on
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/ListeningAddresses.kt|S|2|one reader of the system's own listening table per platform (lsof, ss, the runtime's tables): the question has no common implementation
