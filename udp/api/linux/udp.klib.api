@@ -95,6 +95,17 @@ final enum class com.ditchoom.udp/GroupStack : kotlin/Enum<com.ditchoom.udp/Grou
     final fun values(): kotlin/Array<com.ditchoom.udp/GroupStack> // com.ditchoom.udp/GroupStack.values|values#static(){}[0]
 }
 
+final enum class com.ditchoom.udp/LinksWaitBy : kotlin/Enum<com.ditchoom.udp/LinksWaitBy> { // com.ditchoom.udp/LinksWaitBy|null[0]
+    enum entry Channel // com.ditchoom.udp/LinksWaitBy.Channel|null[0]
+    enum entry Descriptor // com.ditchoom.udp/LinksWaitBy.Descriptor|null[0]
+
+    final val entries // com.ditchoom.udp/LinksWaitBy.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.udp/LinksWaitBy> // com.ditchoom.udp/LinksWaitBy.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.udp/LinksWaitBy // com.ditchoom.udp/LinksWaitBy.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.udp/LinksWaitBy> // com.ditchoom.udp/LinksWaitBy.values|values#static(){}[0]
+}
+
 final enum class com.ditchoom.udp/MulticastLoopback : kotlin/Enum<com.ditchoom.udp/MulticastLoopback> { // com.ditchoom.udp/MulticastLoopback|null[0]
     enum entry Delivered // com.ditchoom.udp/MulticastLoopback.Delivered|null[0]
     enum entry Suppressed // com.ditchoom.udp/MulticastLoopback.Suppressed|null[0]
@@ -190,6 +201,20 @@ final enum class com.ditchoom.udp/WildcardStack : kotlin/Enum<com.ditchoom.udp/W
     final fun values(): kotlin/Array<com.ditchoom.udp/WildcardStack> // com.ditchoom.udp/WildcardStack.values|values#static(){}[0]
 }
 
+abstract fun interface com.ditchoom.udp/LoopCommand { // com.ditchoom.udp/LoopCommand|null[0]
+    abstract fun run(com.ditchoom.io.datagram/DatagramHost, com.ditchoom.sansio/Nanos) // com.ditchoom.udp/LoopCommand.run|run(com.ditchoom.io.datagram.DatagramHost;com.ditchoom.sansio.Nanos){}[0]
+    open fun gone(com.ditchoom.udp/LoopEnd) // com.ditchoom.udp/LoopCommand.gone|gone(com.ditchoom.udp.LoopEnd){}[0]
+}
+
+abstract fun interface com.ditchoom.udp/LoopEnded { // com.ditchoom.udp/LoopEnded|null[0]
+    abstract fun ended(com.ditchoom.udp/LoopEnd) // com.ditchoom.udp/LoopEnded.ended|ended(com.ditchoom.udp.LoopEnd){}[0]
+
+    final object Companion { // com.ditchoom.udp/LoopEnded.Companion|null[0]
+        final val Untold // com.ditchoom.udp/LoopEnded.Companion.Untold|{}Untold[0]
+            final fun <get-Untold>(): com.ditchoom.udp/LoopEnded // com.ditchoom.udp/LoopEnded.Companion.Untold.<get-Untold>|<get-Untold>(){}[0]
+    }
+}
+
 abstract fun interface com.ditchoom.udp/UnclaimedHandler { // com.ditchoom.udp/UnclaimedHandler|null[0]
     abstract fun handle(com.ditchoom.io.datagram/ReceivedDatagram) // com.ditchoom.udp/UnclaimedHandler.handle|handle(com.ditchoom.io.datagram.ReceivedDatagram){}[0]
 }
@@ -214,7 +239,15 @@ abstract interface com.ditchoom.udp/AnyPeerDatagramChannel : com.ditchoom.io.dat
 }
 
 abstract interface com.ditchoom.udp/DatagramEngine { // com.ditchoom.udp/DatagramEngine|null[0]
+    open val linksWaitBy // com.ditchoom.udp/DatagramEngine.linksWaitBy|{}linksWaitBy[0]
+        open fun <get-linksWaitBy>(): com.ditchoom.udp/LinksWaitBy // com.ditchoom.udp/DatagramEngine.linksWaitBy.<get-linksWaitBy>|<get-linksWaitBy>(){}[0]
+
     abstract fun open(com.ditchoom.udp/LinkSpec): com.ditchoom.udp/Opened // com.ditchoom.udp/DatagramEngine.open|open(com.ditchoom.udp.LinkSpec){}[0]
+}
+
+abstract interface com.ditchoom.udp/DatagramLoop { // com.ditchoom.udp/DatagramLoop|null[0]
+    abstract fun close() // com.ditchoom.udp/DatagramLoop.close|close(){}[0]
+    abstract fun post(com.ditchoom.udp/LoopCommand) // com.ditchoom.udp/DatagramLoop.post|post(com.ditchoom.udp.LoopCommand){}[0]
 }
 
 abstract interface com.ditchoom.udp/LinkGroups { // com.ditchoom.udp/LinkGroups|null[0]
@@ -604,6 +637,36 @@ sealed interface com.ditchoom.udp/LinkBind { // com.ditchoom.udp/LinkBind|null[0
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/LinkBind.Wildcard.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.udp/LinkBind.Wildcard.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.udp/LinkBind.Wildcard.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.udp/LoopEnd { // com.ditchoom.udp/LoopEnd|null[0]
+    final class LoopFailed : com.ditchoom.udp/LoopEnd { // com.ditchoom.udp/LoopEnd.LoopFailed|null[0]
+        constructor <init>(com.ditchoom.outcome/End.Threw) // com.ditchoom.udp/LoopEnd.LoopFailed.<init>|<init>(com.ditchoom.outcome.End.Threw){}[0]
+
+        final val cause // com.ditchoom.udp/LoopEnd.LoopFailed.cause|{}cause[0]
+            final fun <get-cause>(): com.ditchoom.outcome/End.Threw // com.ditchoom.udp/LoopEnd.LoopFailed.cause.<get-cause>|<get-cause>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/LoopEnd.LoopFailed.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.udp/LoopEnd.LoopFailed.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.udp/LoopEnd.LoopFailed.toString|toString(){}[0]
+    }
+
+    final class MachineThrew : com.ditchoom.udp/LoopEnd { // com.ditchoom.udp/LoopEnd.MachineThrew|null[0]
+        constructor <init>(com.ditchoom.outcome/End.Threw) // com.ditchoom.udp/LoopEnd.MachineThrew.<init>|<init>(com.ditchoom.outcome.End.Threw){}[0]
+
+        final val cause // com.ditchoom.udp/LoopEnd.MachineThrew.cause|{}cause[0]
+            final fun <get-cause>(): com.ditchoom.outcome/End.Threw // com.ditchoom.udp/LoopEnd.MachineThrew.cause.<get-cause>|<get-cause>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/LoopEnd.MachineThrew.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.udp/LoopEnd.MachineThrew.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.udp/LoopEnd.MachineThrew.toString|toString(){}[0]
+    }
+
+    final object Closed : com.ditchoom.udp/LoopEnd { // com.ditchoom.udp/LoopEnd.Closed|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/LoopEnd.Closed.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.udp/LoopEnd.Closed.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.udp/LoopEnd.Closed.toString|toString(){}[0]
     }
 }
 
@@ -1656,6 +1719,19 @@ final class com.ditchoom.udp/IoUringUnavailableException : kotlin/RuntimeExcepti
         final fun <get-errno>(): kotlin/Int // com.ditchoom.udp/IoUringUnavailableException.errno.<get-errno>|<get-errno>(){}[0]
     final val message // com.ditchoom.udp/IoUringUnavailableException.message|{}message[0]
         final fun <get-message>(): kotlin/String // com.ditchoom.udp/IoUringUnavailableException.message.<get-message>|<get-message>(){}[0]
+}
+
+// Targets: [linux]
+final class com.ditchoom.udp/DatagramLoops { // com.ditchoom.udp/DatagramLoops|null[0]
+    constructor <init>(com.ditchoom.udp/DatagramEngine, com.ditchoom.sansio/Clock, com.ditchoom.buffer/BufferFactory, kotlin/Int = ..., com.ditchoom.io.datagram/DatagramSlots = ..., kotlin/String = ...) // com.ditchoom.udp/DatagramLoops.<init>|<init>(com.ditchoom.udp.DatagramEngine;com.ditchoom.sansio.Clock;com.ditchoom.buffer.BufferFactory;kotlin.Int;com.ditchoom.io.datagram.DatagramSlots;kotlin.String){}[0]
+
+    final val engine // com.ditchoom.udp/DatagramLoops.engine|{}engine[0]
+        final fun <get-engine>(): com.ditchoom.udp/DatagramEngine // com.ditchoom.udp/DatagramLoops.engine.<get-engine>|<get-engine>(){}[0]
+    final val running // com.ditchoom.udp/DatagramLoops.running|{}running[0]
+        final fun <get-running>(): kotlin/Int // com.ditchoom.udp/DatagramLoops.running.<get-running>|<get-running>(){}[0]
+
+    final fun close() // com.ditchoom.udp/DatagramLoops.close|close(){}[0]
+    final fun host(com.ditchoom.io.datagram/DatagramMachine, com.ditchoom.sansio/Watch = ..., com.ditchoom.udp/LoopEnded = ...): com.ditchoom.udp/DatagramLoop // com.ditchoom.udp/DatagramLoops.host|host(com.ditchoom.io.datagram.DatagramMachine;com.ditchoom.sansio.Watch;com.ditchoom.udp.LoopEnded){}[0]
 }
 
 // Targets: [linux]

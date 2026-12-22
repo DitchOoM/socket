@@ -30,8 +30,12 @@ import kotlin.test.assertEquals
 class LinkPeerCountAllocationTest {
     private val batch = 50
 
-    /** Bytes the server thread allocated per datagram on the last of [rounds] rounds over [peers] peers,. */
-    private fun perDatagram(
+    /**
+     * Bytes the server thread allocated in the cheapest of the [rounds] rounds over [peers] peers after the first. What a datagram costs is
+     * in every round. What is in one alone is the JVM's: it specialises the handle of a native call once, on the calling thread, after a
+     * number of calls that how the datagrams came decides the round of (47 KB under `Invokers.maybeCustomize`, recorded with JFR).
+     */
+    private fun cheapestRound(
         engine: DatagramEngine,
         peers: Int,
         rounds: Int,
@@ -39,7 +43,7 @@ class LinkPeerCountAllocationTest {
         val rig = LinkRig(openOn(engine, specOf(loopback4())), slots = batch, slotBytes = 1500)
         val target = InetSocketAddress(InetAddress.getByName("127.0.0.1"), rig.local.port)
         val payload = ByteBuffer.allocate(64)
-        var last = 0L
+        var cheapest = Long.MAX_VALUE
         try {
             for (round in 0 until rounds) {
                 var bytes = 0L
@@ -67,19 +71,22 @@ class LinkPeerCountAllocationTest {
                     }
                     heard += got
                 }
-                last = bytes / heard
+                check(heard == peers) { "$heard datagrams of $peers" }
+                if (round > 0) cheapest = minOf(cheapest, bytes)
             }
         } finally {
             rig.close()
         }
-        return last
+        return cheapest
     }
 
-    private fun perPeerCount(engine: DatagramEngine): Map<Int, Long> = PEER_COUNTS.associateWith { perDatagram(engine, it, rounds = 4) }
+    private fun perPeerCount(engine: DatagramEngine): Map<Int, Long> = PEER_COUNTS.associateWith { cheapestRound(engine, it, rounds = 5) }
 
     @Test
     fun theJdkEnginesCostPerDatagramDoesNotGrowWithThePeerCount() {
-        val bytes = perPeerCount(JdkDatagramEngine())
+        val bytes =
+            perPeerCount(JdkDatagramEngine())
+                .mapValues { (peers, round) -> round.toDouble() / peers }
         println("PEERCOUNT jdk $bytes")
         assertEquals(bytes.getValue(100), bytes.getValue(10_000), "bytes per datagram at 100 and 10,000 peers: $bytes")
         assertEquals(bytes.getValue(100), bytes.getValue(1_000), "bytes per datagram at 100 and 1,000 peers: $bytes")
@@ -89,7 +96,7 @@ class LinkPeerCountAllocationTest {
     fun theQnetEngineAllocatesNothingPerDatagramAtAnyPeerCount() {
         val bytes = perPeerCount(QnetDatagramEngine(qnetCallsOfThisRuntime(), BufferFactory.deterministic()))
         println("PEERCOUNT qnet $bytes")
-        for ((peers, perDatagram) in bytes) assertEquals(0L, perDatagram, "bytes per datagram at $peers peers: $bytes")
+        for ((peers, round) in bytes) assertEquals(0L, round, "bytes of a whole round at $peers peers: $bytes")
     }
 
     private companion object {

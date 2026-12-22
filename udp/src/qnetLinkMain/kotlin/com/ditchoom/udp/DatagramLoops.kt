@@ -83,7 +83,12 @@ class DatagramLoops(
     /** Ends every machine and every thread. Safe to call twice; it does not wait. */
     fun close() {
         state.store(State.Closed)
-        for (i in 0 until places.size) (places.loadAt(i) as? Place.Running)?.loop?.close()
+        for (i in 0 until places.size) {
+            when (val place = places.loadAt(i)) {
+                is Place.Running -> place.loop.close()
+                Place.Empty -> Unit
+            }
+        }
     }
 
     private fun place(): Place.Running {

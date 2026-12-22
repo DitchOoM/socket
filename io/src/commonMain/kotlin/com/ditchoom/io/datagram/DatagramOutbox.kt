@@ -73,7 +73,7 @@ class DatagramOutbox private constructor(
                     .take()
                     .also { held = it }
                     .memory
-            is Blocks.Own -> error("the outbox was freed")
+            is Blocks.Own -> throw OutboxFreed()
         }
 
     /** Loop thread, after a send: an outbox with nothing waiting holds no shared block until something is written again. */
@@ -242,3 +242,6 @@ class DatagramOutbox private constructor(
         const val NONE = -1
     }
 }
+
+/** A [DatagramOutbox] was used after [DatagramOutbox.free]: its caller's mistake. */
+internal class OutboxFreed : IllegalStateException()

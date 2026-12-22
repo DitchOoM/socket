@@ -3,6 +3,7 @@ package com.ditchoom.udp
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramHost
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Nanos
 
@@ -45,11 +46,13 @@ sealed interface LoopEnd {
     data object Closed : LoopEnd
 
     /** The machine, or a command posted to it, threw: it was cut off and its links closed. The other machines of the loop go on. */
+    @Value
     class MachineThrew(
         val cause: End.Threw,
     ) : LoopEnd
 
     /** The loop's own wait failed, which ends every machine on it. */
+    @Value
     class LoopFailed(
         val cause: End.Threw,
     ) : LoopEnd

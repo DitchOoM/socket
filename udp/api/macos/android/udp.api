@@ -234,7 +234,27 @@ public abstract interface class com/ditchoom/udp/DatagramClaim {
 }
 
 public abstract interface class com/ditchoom/udp/DatagramEngine {
+	public fun getLinksWaitBy ()Lcom/ditchoom/udp/LinksWaitBy;
 	public abstract fun open (Lcom/ditchoom/udp/LinkSpec;)Lcom/ditchoom/udp/Opened;
+}
+
+public final class com/ditchoom/udp/DatagramEngine$DefaultImpls {
+	public static fun getLinksWaitBy (Lcom/ditchoom/udp/DatagramEngine;)Lcom/ditchoom/udp/LinksWaitBy;
+}
+
+public abstract interface class com/ditchoom/udp/DatagramLoop {
+	public abstract fun close ()V
+	public abstract fun post (Lcom/ditchoom/udp/LoopCommand;)V
+}
+
+public final class com/ditchoom/udp/DatagramLoops {
+	public fun <init> (Lcom/ditchoom/udp/DatagramEngine;Lcom/ditchoom/sansio/Clock;Lcom/ditchoom/buffer/BufferFactory;ILcom/ditchoom/io/datagram/DatagramSlots;Ljava/lang/String;)V
+	public synthetic fun <init> (Lcom/ditchoom/udp/DatagramEngine;Lcom/ditchoom/sansio/Clock;Lcom/ditchoom/buffer/BufferFactory;ILcom/ditchoom/io/datagram/DatagramSlots;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun close ()V
+	public final fun getEngine ()Lcom/ditchoom/udp/DatagramEngine;
+	public final fun getRunning ()I
+	public final fun host (Lcom/ditchoom/io/datagram/DatagramMachine;Lcom/ditchoom/sansio/Watch;Lcom/ditchoom/udp/LoopEnded;)Lcom/ditchoom/udp/DatagramLoop;
+	public static synthetic fun host$default (Lcom/ditchoom/udp/DatagramLoops;Lcom/ditchoom/io/datagram/DatagramMachine;Lcom/ditchoom/sansio/Watch;Lcom/ditchoom/udp/LoopEnded;ILjava/lang/Object;)Lcom/ditchoom/udp/DatagramLoop;
 }
 
 public abstract interface class com/ditchoom/udp/DatagramSendError {
@@ -605,6 +625,7 @@ public final class com/ditchoom/udp/JdkDatagramEngine : com/ditchoom/udp/Datagra
 	public synthetic fun <init> (Lcom/ditchoom/buffer/BufferFactory;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun adopt (Ljava/nio/channels/DatagramChannel;)Lcom/ditchoom/udp/Opened$Link;
 	public final fun adopt (Ljava/nio/channels/DatagramChannel;Lkotlin/jvm/functions/Function1;)Lcom/ditchoom/udp/Opened$Link;
+	public fun getLinksWaitBy ()Lcom/ditchoom/udp/LinksWaitBy;
 	public fun open (Lcom/ditchoom/udp/LinkSpec;)Lcom/ditchoom/udp/Opened;
 }
 
@@ -698,6 +719,58 @@ public final class com/ditchoom/udp/LinkSpecBuilder {
 	public final fun peering (Lcom/ditchoom/udp/Peering;)Lcom/ditchoom/udp/LinkSpecBuilder;
 	public final fun share (Lcom/ditchoom/udp/PortShare;)Lcom/ditchoom/udp/LinkSpecBuilder;
 	public final fun watch (Lcom/ditchoom/sansio/Watch;)Lcom/ditchoom/udp/LinkSpecBuilder;
+}
+
+public final class com/ditchoom/udp/LinksWaitBy : java/lang/Enum {
+	public static final field Channel Lcom/ditchoom/udp/LinksWaitBy;
+	public static final field Descriptor Lcom/ditchoom/udp/LinksWaitBy;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/udp/LinksWaitBy;
+	public static fun values ()[Lcom/ditchoom/udp/LinksWaitBy;
+}
+
+public abstract interface class com/ditchoom/udp/LoopCommand {
+	public fun gone (Lcom/ditchoom/udp/LoopEnd;)V
+	public abstract fun run-K7UplKY (Lcom/ditchoom/io/datagram/DatagramHost;J)V
+}
+
+public final class com/ditchoom/udp/LoopCommand$DefaultImpls {
+	public static fun gone (Lcom/ditchoom/udp/LoopCommand;Lcom/ditchoom/udp/LoopEnd;)V
+}
+
+public abstract interface class com/ditchoom/udp/LoopEnd {
+}
+
+public final class com/ditchoom/udp/LoopEnd$Closed : com/ditchoom/udp/LoopEnd {
+	public static final field INSTANCE Lcom/ditchoom/udp/LoopEnd$Closed;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/udp/LoopEnd$LoopFailed : com/ditchoom/udp/LoopEnd {
+	public fun <init> (Lcom/ditchoom/outcome/End$Threw;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCause ()Lcom/ditchoom/outcome/End$Threw;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/udp/LoopEnd$MachineThrew : com/ditchoom/udp/LoopEnd {
+	public fun <init> (Lcom/ditchoom/outcome/End$Threw;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCause ()Lcom/ditchoom/outcome/End$Threw;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/udp/LoopEnded {
+	public static final field Companion Lcom/ditchoom/udp/LoopEnded$Companion;
+	public abstract fun ended (Lcom/ditchoom/udp/LoopEnd;)V
+}
+
+public final class com/ditchoom/udp/LoopEnded$Companion {
+	public final fun getUntold ()Lcom/ditchoom/udp/LoopEnded;
 }
 
 public abstract interface class com/ditchoom/udp/MulticastDatagramChannel : com/ditchoom/udp/AnyPeerDatagramChannel {
@@ -923,6 +996,7 @@ public final class com/ditchoom/udp/QnetDatagramEngine : com/ditchoom/udp/Datagr
 	public fun <init> (Lcom/ditchoom/udp/natives/QnetCalls;Lcom/ditchoom/buffer/BufferFactory;)V
 	public synthetic fun <init> (Lcom/ditchoom/udp/natives/QnetCalls;Lcom/ditchoom/buffer/BufferFactory;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getBinding ()Lcom/ditchoom/udp/natives/QnetBinding;
+	public fun getLinksWaitBy ()Lcom/ditchoom/udp/LinksWaitBy;
 	public final fun isOpen (Lcom/ditchoom/io/datagram/DatagramLink;)Z
 	public fun open (Lcom/ditchoom/udp/LinkSpec;)Lcom/ditchoom/udp/Opened;
 }
