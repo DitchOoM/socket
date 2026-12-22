@@ -1,5 +1,12 @@
 package com.ditchoom.io.testkit.contract
 
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.codec.Codec
+import com.ditchoom.buffer.codec.DecodeContext
+import com.ditchoom.buffer.codec.EncodeContext
+import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.StreamCode
@@ -22,6 +29,7 @@ import kotlin.test.assertSame
  * - the messages' bytes read end to end, in order, boundaries gone, then the peer's finish;
  * - a write goes out as messages none larger than the peer's maximum, whatever its size, and every byte arrives;
  * - `closeWrite` is the channel's: the peer reads the end after every byte;
+ * - a codec write is a write: `closeWrite` right after it ends the channel after its bytes, not before;
  * - `reset(code)` is the channel's: the peer's read ends `PeerReset(code)`.
  *
  * That the view copies nothing is each engine's own test (the memory fake's compares the buffers); a lossy channel has no such view.
@@ -82,6 +90,37 @@ abstract class MessageStreamContract<K, C : StreamCode>(
             assertEquals("bye", read.text)
             assertSame(End.PeerFinished, read.end)
         }
+
+    /** A codec write returns once its bytes are owed, not sent: the end that follows must leave after them. */
+    @Test
+    @JupiterTest
+    fun aCodecWriteIsDeliveredBeforeTheFinishThatFollowsIt() =
+        runTest {
+            val pair = factory.create()
+            val stream = pair.left.asStream(pair.kind)
+            stream.write("bye", ThreeLetters).mustSucceed()
+            stream.closeWrite().mustSucceed()
+            val read = pair.right.asStream(pair.kind).readToEnd()
+            assertEquals("bye", read.text)
+            assertSame(End.PeerFinished, read.end)
+        }
+
+    private object ThreeLetters : Codec<String> {
+        override val wireSize: WireSize = WireSize.exact(3.bytes)
+
+        override fun encode(
+            buffer: WriteBuffer,
+            value: String,
+            context: EncodeContext,
+        ) {
+            buffer.writeText(value)
+        }
+
+        override fun decode(
+            buffer: ReadBuffer,
+            context: DecodeContext,
+        ): String = error("never decoded")
+    }
 
     @Test
     @JupiterTest
