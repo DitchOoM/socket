@@ -43,11 +43,12 @@ import kotlin.time.Duration.Companion.seconds
  * ```
  *
  * - [bufferFactory]: how read buffers are allocated (platform-aware default).
- * - [readPolicy] / [writePolicy]: the deadline policy of the connection's reads and writes. A request/response transport
- *   keeps [Deadline.Within]; a persistent stream overrides to [Deadline.UntilClosed]. For a protocol that multiplexes
- *   streams over one connection (HTTP/3), [readPolicy] bounds a read waiting for something the peer already owes, never
- *   a stream idle by design (control, QPACK), whose reads pass [Duration.INFINITE] and leave liveness to the idle timeout.
- *   Writes default to [Deadline.UntilClosed]: a stalled write is TCP flow control and suspends; only an opt-in
+ * - [readPolicy] / [writePolicy]: the deadline policy of the connection's reads and writes. Both default to
+ *   [Deadline.UntilClosed]: a plain connection waits for its peer without a limit, because how long silence is
+ *   acceptable is the protocol's to say (a request's head, a keep-alive, a ping), not the transport's. For a peer that has
+ *   gone without a word, use TCP keep-alive or the protocol's ping; for a read that must end, set a [Deadline.Within] here
+ *   or on the call. A protocol that needs a wait of its own (HTTP/3's SETTINGS, a request's first bytes) states it itself and
+ *   takes the shorter of it and [readPolicy]. A stalled write is TCP flow control and suspends; only an opt-in
  *   [Deadline.Within] fails, and destructively (RFC_WRITE_TIMEOUT_CONTRACT.md).
  * - [connectTimeout]: bound on the connect handshake itself, per address attempted.
  * - [nameResolution]: how a connect turns a name into addresses ([NameResolution]): the platform's way by default, or a
@@ -445,11 +446,11 @@ class TransportConfig private constructor(
         /** 64 MiB: `Limits.Default.maxHeldBytes`. */
         val DEFAULT_HELD_BYTES: ByteCount = 64.MiB
 
-        /** Plaintext; reads bounded at 15 s, writes back-pressured, 15 s per connect attempt, the platform's resolver. */
+        /** Plaintext; reads and writes wait without a limit, 15 s per connect attempt, the platform's resolver. */
         val Default: TransportConfig =
             TransportConfig(
                 bufferFactory = BufferPool.io,
-                readPolicy = Deadline.Within(15.seconds),
+                readPolicy = Deadline.UntilClosed,
                 writePolicy = Deadline.UntilClosed,
                 connectTimeout = 15.seconds,
                 io = IoTuning.Default,

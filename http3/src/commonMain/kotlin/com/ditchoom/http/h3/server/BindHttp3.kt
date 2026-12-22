@@ -232,7 +232,8 @@ private fun serving(
     val live = LiveHttp3Connections()
     CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineName("h3-server")).launch {
         listener.serve {
-            serveHttp3(QuicLink(this, config), config, options, onWebTransport, live, onRequest)
+            val served = options.served(config)
+            serveHttp3(QuicLink(this, served), served, options, onWebTransport, live, onRequest)
         }
     }
     return Http3Server(listener, live)
@@ -314,8 +315,8 @@ suspend fun QuicConnection.serveHttp3(
     onRequest: suspend Http3ServerExchange.() -> Responded,
 ): QuicConnectionEnd =
     serveHttp3(
-        QuicLink(this, connectionOptions),
-        connectionOptions,
+        QuicLink(this, options.served(connectionOptions)),
+        options.served(connectionOptions),
         options,
         onWebTransport,
         live = null,
@@ -343,6 +344,7 @@ internal suspend fun serveHttp3(
                     options.replaySafety,
                     options.webTransport.routing(link, connectionOptions),
                     onWebTransport,
+                    options,
                 )
             try {
                 if (live == null) {

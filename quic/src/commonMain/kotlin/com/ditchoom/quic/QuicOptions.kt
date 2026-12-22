@@ -304,12 +304,10 @@ class QuicOptions
         val keepAlive: KeepAlivePolicy,
         /**
          * How long a read on any stream of this connection waits (the stream's `readPolicy`, which a read that names no
-         * policy uses): [Deadline.Within] to 15 seconds a call by default, the request/response shape.
-         *
-         * A persistent stream (an MQTT-style session, a heartbeat channel) where data arrives at irregular intervals wants
-         * [Deadline.UntilClosed], leaving liveness to [idleTimeout] / [keepAlive]: a keepalive PING carries no stream
-         * data, so under the bound such a stream's read fails after 15 seconds of its own silence while the connection is
-         * healthy. Writes stay bounded to 15 seconds a call either way: a write that cannot drain is a real condition.
+         * policy uses): [Deadline.UntilClosed] by default. A stream waits for its peer without a limit; the protocol above sets
+         * what silence it accepts, and a peer that has gone without a word is the connection's [idleTimeout] / [keepAlive] to find.
+         * A read that must end sets [Deadline.Within] here or on the call. Stream writes follow the same rule: no limit unless
+         * the call sets one.
          */
         val streamReadPolicy: Deadline,
         /**
@@ -817,7 +815,7 @@ class QuicOptions
                     pacing = Pacing.Unlimited,
                     idleTimeout = IdleTimeout.After.fixed(30.seconds),
                     keepAlive = KeepAlivePolicy.Off,
-                    streamReadPolicy = Deadline.Within(DEFAULT_STREAM_DEADLINE),
+                    streamReadPolicy = Deadline.UntilClosed,
                     closeLinger = QuicCloseLinger.Default,
                     maxUdpPayloadSize = 1452.bytes,
                     initialCongestionWindow = InitialCongestionWindow.EngineDefault,
@@ -847,5 +845,5 @@ class QuicOptions
         }
     }
 
-/** The per-call deadline of a request/response-shaped stream: [QuicOptions.streamReadPolicy]'s default, and every stream write's. */
+/** The per-call deadline a request/response-shaped stream used to default to; no stream default uses it now (a caller may). */
 @InternalQuicApi val DEFAULT_STREAM_DEADLINE: Duration = 15.seconds
