@@ -140,6 +140,7 @@ kotlin {
             languageSettings.optIn("com.ditchoom.quic.InternalQuicApi")
             languageSettings.optIn("com.ditchoom.http.ExperimentalHttpApi")
             languageSettings.optIn("com.ditchoom.http.InternalHttpApi")
+            languageSettings.optIn("com.ditchoom.io.ExperimentalIoApi")
         }
         commonMain.dependencies {
             // The contract only: HTTP/3 takes the engine at the call site (connectHttp3(engine, ...)).

@@ -58,6 +58,8 @@ val checkSocketBom =
                 ":docs-samples",
                 ":ios-probe",
                 ":js-slice",
+                ":js-check-esm",
+                ":js-check-cjs",
                 ":benchmark-jvm",
                 ":benchmark-android",
                 ":benchmark-android-app",
