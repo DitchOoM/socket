@@ -547,6 +547,7 @@ jobs:
       # Every published AAR carries the one compileSdk an app needs (minCompileSdkOfApps in the root build.gradle.kts): a module that
       # forgot the shared setting would raise the floor for every app that uses it.
       - name: Every AAR asks apps for the same compileSdk
+        if: ${{ !cancelled() && env.RESOLVED_VERSION != '' }}
         run: |
           floor=$(sed -n 's/^val minCompileSdkOfApps = \([0-9][0-9]*\).*/\1/p' build.gradle.kts)
           java scripts/AarMetadataCheck.java --repo /tmp/maven-local-merged --expect "$floor"
@@ -554,6 +555,7 @@ jobs:
       # and its AGP version comes from gradle/libs.versions.toml (see its settings.gradle.kts). The app compiles with exactly that
       # compileSdk, shrinks with R8 and lints.
       - name: Assemble the minSdk 28 consumer app
+        if: ${{ !cancelled() && env.RESOLVED_VERSION != '' }}
         run: |
           # Its own build resolves a plugin classpath the main build's warmed cache does not hold, so it fetches
           # from Central: a 429 there is retried (run 44965408142), anything else fails at once.
@@ -1118,6 +1120,7 @@ jobs:
           path: /tmp/perf-gates.json
           retention-days: 90
       - name: Compare with earlier runs
+        if: ${{ !cancelled() }}
         env:
           GH_TOKEN: ${{ github.token }}
           TREND_BRANCH: ${{ startsWith(github.base_ref, 'integrate/') && github.base_ref || github.head_ref || github.ref_name }}
@@ -1198,7 +1201,8 @@ jobs:
 
   # The run's one summary: every test job's summary (junit-summary-* artifacts, written by the test-summary action)
   # gathered into one list of every failed test, with its lane, cause, bundle artifact and rerun command, beside a
-  # row per job and the jobs that failed without one. Never fails the run; the jobs' own results do that.
+  # row per job and the jobs that failed without one. Red when a job was ended by a time limit or a
+  # watchdog (GitHub may call that "cancelled") and when an allocation gate left no result.
   run-summary:
     name: "Run summary"
     needs: [mode, ci-scripts, source-checks, build-linux, build-apple, build-windows, validate, consumer-smoke, consumer-smoke-apple, android-minsdk-consumer, quic-interop, quic-interop-native, perf-trend, docs]
@@ -1226,7 +1230,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" --paginate \
-            --jq '[.jobs[]|{name,conclusion}]' | jq -s 'add' > run-jobs.json
+            --jq '[.jobs[]|{name,conclusion,id}]' | jq -s 'add' > run-jobs-all.json
+          # Why a job ended: GitHub calls a job cut by its own limit "cancelled" and a step cut by its limit "failure", and says which in an annotation.
+          jq -c '.[]|select(.conclusion=="failure" or .conclusion=="cancelled" or .conclusion=="timed_out")' run-jobs-all.json | while read -r j; do
+            id="$(jq -r .id <<<"$j")"
+            gh api "repos/$GITHUB_REPOSITORY/check-runs/$id/annotations?per_page=100" --jq "{id: $id, notes: [.[]|select(.annotation_level==\"failure\")|((.title // \"\") + \" \" + .message)]}" || true
+          done > run-notes.jsonl
+          jq -s --slurpfile jobs run-jobs-all.json '(map({key: (.id|tostring), value: .notes})|from_entries) as $n | $jobs[0] | map({name, conclusion, notes: ($n[.id|tostring] // [])})' run-notes.jsonl > run-jobs.json
+      - name: Download the list of allocation gates
+        continue-on-error: true # without it the check below is red and says so
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: allocation-gates-declared-*
+          merge-multiple: true
+          path: allocation-gates
       - name: Write the run summary
         env:
           NEEDS: ${{ toJSON(needs) }}
@@ -1234,3 +1251,12 @@ jobs:
           mkdir -p run-summary
           python3 -I .github/scripts/run-summary.py --dir run-summary --needs "$NEEDS" --jobs run-jobs.json \
             --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
+      # A gate that did not run looks like one that passed.
+      - name: Every allocation gate of the run left a result
+        if: ${{ !cancelled() }}
+        env:
+          ABSENT: ${{ needs.mode.outputs.mode == 'quick' && ':[a-z0-9:-]+:macosArm64AllocationGateTest|a quick run has no macOS measurement job (.github/ci-quick-skips.txt); the full run has' || '' }}
+        run: |
+          python3 -I .github/scripts/allocation-gates.py --declared allocation-gates/declared-linux.txt --declared allocation-gates/declared-macos.txt --scope run ${ABSENT:+--absent "$ABSENT"} \
+            --elsewhere .github/allocation-gates-elsewhere.txt --summaries run-summary | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "${PIPESTATUS[0]}"
