@@ -3579,9 +3579,10 @@ public class CoreDefaultsCheck {
      * `QuicSeam.kt` does the same over `connection.bufferFactory`;
      * `LoopBuffers.kt` is a per-loop pool over the injected factory; `Http3SendRig.kt` is a benchmark rig, not shipped;
      * `NativeSendWindow.kt` is a known backlog entry (a private send-staging pool over `deterministic()`, S5's owned send replaces it).
+     * `PipeMemory.kt` makes the one pool an HTTP/2 connection's stream pipes stage their joined frames in (the injected factory, capped).
      * `StagedMemory.kt` is the boundary copy of a managed factory into native staging: a managed factory works, its copies counted and flagged.
      */
-    static final Set<String> MEMORY_ALLOWED = Set.of("ReadBufferSource.kt", "Staging.kt", "StagedMemory.kt", "QuicSeam.kt", "LoopBuffers.kt", "NativeSendWindow.kt", "Http3SendRig.kt");
+    static final Set<String> MEMORY_ALLOWED = Set.of("ReadBufferSource.kt", "Staging.kt", "StagedMemory.kt", "PipeMemory.kt", "QuicSeam.kt", "LoopBuffers.kt", "NativeSendWindow.kt", "Http3SendRig.kt");
 
     /** U: no production source names transport memory directly, except as a configuration default or in [MEMORY_ALLOWED]. */
     static List<Finding> ruleMemory(String path, String source) {

@@ -2286,7 +2286,8 @@ subprojects {
                 testClassesDirs = jvmTestTask.testClassesDirs
                 classpath = files(Callable { jvmTestTask.classpath })
                 javaLauncher.set(jvmTestTask.javaLauncher)
-                // jvmTest's flags and properties, but not its argument providers (JFR) nor its flight lane and coroutine probes.
+                // jvmTest's flags and properties, but not its argument providers (JFR) nor its flight lane, loop guard (a sampler thread that
+                // reads the loops' stacks every 2 ms) and coroutine probes.
                 jvmArgumentProviders.add(
                     CommandLineArgumentProvider {
                         jvmTestTask.jvmArgs.orEmpty() +
@@ -2294,6 +2295,7 @@ subprojects {
                                 .filterKeys {
                                     !it.startsWith("core.flight.") &&
                                         it != "core.coroutines.dump" &&
+                                        it != "core.loop.guard" &&
                                         it != "kotlinx.coroutines.debug"
                                 }.map { (key, value) -> "-D$key=$value" }
                     },
@@ -2750,7 +2752,15 @@ allprojects {
 val flightJob = providers.environmentVariable("GITHUB_JOB").orElse("local")
 // jvmAllocationC1Test is the same gates with C2 off: it runs with no ring, no probes and no coroutine debug mode, as jvmAllocationTest
 // does (with them on, kotlinx.coroutines' CoroutineId renamed the thread on every resume: ~88 B per echo on :tcp's loop thread).
-val probeFreeTasks = setOf("coreAllocationTest", "timingSensitiveTest", "http3AllocationTest", "jvmAllocationTest", "jvmAllocationC1Test")
+val probeFreeTasks =
+    setOf(
+        "coreAllocationTest",
+        "timingSensitiveTest",
+        "http3AllocationTest",
+        "jvmAllocationTest",
+        "jvmAllocationC1Test",
+        "jvmAllocationNarrowCacheTest",
+    )
 // -PcoroutineDump=off runs every test task without the probes, to time a suite with and without them.
 val coroutineDump = providers.gradleProperty("coroutineDump").getOrElse("on")
 allprojects {
@@ -2772,6 +2782,11 @@ allprojects {
             systemProperty("core.flight.spill", "off")
             // No failure ring either (testkit's FailureBundles): the facts it keeps are allocation on the path being measured.
             systemProperty("core.flight.ring", "off")
+            // The JDK's selector boxes each ready descriptor (Integer.valueOf, 16 B) and an Integer is cached only up to 127. A test JVM
+            // that already holds more than 127 descriptors (jars, earlier tests' sockets not yet closed: more of them under load) hands
+            // its loop thread a fresh box on every event, so an exact-zero gate would measure the host's load and not our code. A cache
+            // that covers every descriptor a test JVM holds (65,536) makes the selector allocate nothing, on every host and at any load.
+            if (name in probeFreeTasks && name != "jvmAllocationNarrowCacheTest") jvmArgs("-XX:AutoBoxCacheMax=65536")
             // Assertions turn coroutine debug mode on, which renames the resuming thread per step: not the production path.
             systemProperty("kotlinx.coroutines.debug", "off")
         }
