@@ -123,7 +123,7 @@ fun reproduceText(
             .walkTopDown()
             .filter { f -> f.isFile && f.name.endsWith(".failure.txt") && failedFiles.any { f.relativeTo(flight).path.replace('\\', '/').startsWith(it) } }
             .flatMap { f ->
-                f.useLines { lines -> lines.filter { Regex("(?i)\\b(seed|schedule|interleaving)\\b").containsMatchIn(it) }.take(3).map { l -> "${f.name}: ${l.trim().take(200)}" }.toList() }
+                f.useLines { lines -> lines.filter { !it.trimStart().startsWith("at ") && Regex("(?i)\\b(seed|schedule|interleaving)\\b").containsMatchIn(it) }.take(3).map { l -> "${f.name}: ${l.trim().take(200)}" }.toList() }
             }.take(10)
             .toList()
     val replays = flight.walkTopDown().filter { f -> f.isFile && f.name.contains(".replay.") && failedFiles.any { f.relativeTo(flight).path.replace('\\', '/').startsWith(it) } }.map { it.relativeTo(rootCheckout).path.replace('\\', '/') }.toList()
