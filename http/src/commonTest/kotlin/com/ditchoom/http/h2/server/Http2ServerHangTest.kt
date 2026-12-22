@@ -191,16 +191,35 @@ class Http2ServerHangTest {
     @Test
     fun theServersShutdownWhileAWriteWaitsAnswersTheWriteAndTheHandlerReturns() =
         runTest {
+            val net = VirtualTransport(VirtualClock())
+            val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
+            val options = onePlace.withDispatcher(Dispatchers.Unconfined).withWorkers(Dispatchers.Unconfined)
             val answered = CompletableDeferred<Outcome<Unit>>()
             val returned = CompletableDeferred<Unit>()
-            val (rig, _) = waitingHandler(onWrite = { answered.complete(it) }, returned = { returned.complete(Unit) })
-            rig.peer.request(1, "GET", end = true)
-            rig.peer.frames()
+            val core =
+                ServedCore(
+                    net,
+                    options,
+                    {
+                        try {
+                            respond(ok()) { answered.complete(write { writeText("held back by the window") }) }
+                        } finally {
+                            returned.complete(Unit)
+                        }
+                    },
+                    owner.onThrow,
+                )
+            assertTrue(core.takenOnto(owner))
+            val serving = CoroutineScope(Dispatchers.Unconfined).launch { core.serve() }
+            val peer = Http2ClientPeer(net.open())
+            peer.hello(Http2Peer.SETTINGS_INITIAL_WINDOW_SIZE to 0L)
+            peer.request(1, "GET", end = true)
+            peer.frames()
             assertTrue(!answered.isCompleted, "the window is zero: the write waits")
-            rig.owner.shutdown(Shutdown.Immediate)
-            // The link's end ends the stream: the lent piece is given back and the write answers with that end, before the handlers' scope is cancelled.
-            withContext(Dispatchers.Default) { withTimeout(30.seconds) { returned.await() } }
-            assertTrue(answered.isCompleted, "the write answered (a cancelled write answers nothing)")
+            val report = owner.shutdown(Shutdown.Immediate)
+            val state = "report=$report serving=${serving.isCompleted} left=${core.leftItsOwner()} answered=${answered.isCompleted} returned=${returned.isCompleted} lanes=${core.lanes.size}"
+            assertTrue(returned.isCompleted, state)
+            assertTrue(answered.isCompleted, "the write answered (a cancelled write answers nothing): $state")
         }
 
     // A graceful end whose asker was cancelled while it waited for the link: the connection must still leave its owner when the link ends.

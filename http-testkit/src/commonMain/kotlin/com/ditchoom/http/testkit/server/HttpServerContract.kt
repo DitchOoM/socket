@@ -264,7 +264,11 @@ public class HttpServerContract(
     public suspend fun contentGivenToAStatusWithoutContentIsRefused() {
         val refused = Channel<Responded>(Channel.UNLIMITED)
         rig.serving({
-            val code = request.head.target.toString().removePrefix("/none-").toInt()
+            val code =
+                request.head.target
+                    .toString()
+                    .removePrefix("/none-")
+                    .toInt()
             refused.send(respond(head(code), text("x")))
             respond(head(code))
         }) {
@@ -276,7 +280,10 @@ public class HttpServerContract(
         }
         for (code in listOf(204, 304)) {
             val why = assertIs<Responded.NotSent>(refused.receive()).why
-            assertTrue(why is LengthMismatch && why.declared == 0L && why.sent == 1L, "$code with content is refused as LengthMismatch(0, 1): $why")
+            assertTrue(
+                why is LengthMismatch && why.declared == 0L && why.sent == 1L,
+                "$code with content is refused as LengthMismatch(0, 1): $why",
+            )
         }
     }
 
@@ -288,7 +295,11 @@ public class HttpServerContract(
             if (request.head.target.toString() == "/after") {
                 respond(head(), text("fine"))
             } else {
-                val code = request.head.target.toString().removePrefix("/none-").toInt()
+                val code =
+                    request.head.target
+                        .toString()
+                        .removePrefix("/none-")
+                        .toInt()
                 respond(head(code)) { refusedWrites.send(write { writeText("xy") }.failure()) }.also { responded.send(it) }
             }
         }) {
@@ -301,7 +312,10 @@ public class HttpServerContract(
         }
         for (code in listOf(204, 304)) {
             val why = refusedWrites.receive()
-            assertTrue(why is LengthMismatch && why.declared == 0L && why.sent == 2L, "$code write is refused as LengthMismatch(0, 2): $why")
+            assertTrue(
+                why is LengthMismatch && why.declared == 0L && why.sent == 2L,
+                "$code write is refused as LengthMismatch(0, 2): $why",
+            )
             assertEquals(0L, assertIs<Responded.Sent>(responded.receive()).bytes.inWholeBytes)
         }
     }
