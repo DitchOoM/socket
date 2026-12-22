@@ -237,7 +237,6 @@ quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreDecodePla
 quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreDispatcherTests.kt|RT|8|real integration or CPU proof: real sockets / OS / foreign peer markers: 17
 quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreFailureTierTests.kt|RT|1|burn-down: convert to virtual time, no real I/O marker; waits via withTimeout,delay,Dispatchers.IO/Default,realClock
 quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreOpTrailTests.kt|RT|1|burn-down: convert to virtual time, no real I/O marker; waits via withTimeout,delay
-quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/CorePeerClosesAtOnceTests.kt|RT|1|burn-down: convert to virtual time, no real I/O marker; waits via withTimeout,delay,realClock
 quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/CorePublicSurfaceTests.kt|RT|1|real integration or CPU proof: real sockets / OS / foreign peer markers: 11
 quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreReadInboxTests.kt|RT|1|real integration or CPU proof: real sockets / OS / foreign peer markers: 6
 quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreRefusedServerTicketTests.kt|RT|1|burn-down: convert to virtual time, delay(TICKET_TIME) in real time (b)
@@ -583,7 +582,7 @@ tcp/src/jsTest/kotlin/com/ditchoom/tcp/CloseWriteAfterReset.js.kt|RT|1|real inte
 tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeAbortTests.kt|RT|2|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeBufferPoolTests.kt|RT|4|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeCancelledReadTests.kt|RT|2|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
-tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeCancelledWriteAliasingTests.kt|RT|4|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
+tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeCancelledWriteAliasingTests.kt|RT|3|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeCancelledWriteFinishesTests.kt|RT|2|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeCloseDrainTests.kt|RT|6|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeEarlyClientsTests.kt|RT|2|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
@@ -616,7 +615,7 @@ tcp/src/jvmTest/kotlin/com/ditchoom/tcp/UnsentLimitObservedTest.kt|RT|6|real int
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/bench/TcpPackingBench.kt|RT|3|real integration or CPU proof: real sockets / OS / foreign peer markers: 7
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/internal/seat/CodecWriteBurstTest.kt|RT|1|burn-down: convert to virtual time, a fixed Thread.sleep loop shows the writer stays parked; needs a parked event, not a sleep
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/internal/seat/ScopedIoAllocationTest.kt|RT|1|measurement: allocation or measurement gate: counts bytes or time on purpose
-tcp/src/jvmTest/kotlin/com/ditchoom/tcp/internal/seat/SeatCancelledWriteTest.kt|RT|7|burn-down: convert to virtual time, already uses runTest/virtual clock somewhere in the file; waits left are runBlocking,withTimeout,sleep,latch.await
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/internal/seat/SeatCancelledWriteTest.kt|RT|6|burn-down: convert to virtual time, already uses runTest/virtual clock somewhere in the file; waits left are runBlocking,withTimeout,sleep,latch.await
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/internal/seat/SeatCloseTests.kt|RT|2|real integration or CPU proof: real sockets / OS / foreign peer markers: 7
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/internal/seat/SeatDrainParkedWriteTests.kt|RT|2|real integration or CPU proof: real sockets / OS / foreign peer markers: 6
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/internal/seat/SeatGathersInterleavingTest.kt|RT|5|burn-down: convert to virtual time, no real I/O marker; waits via runBlocking,latch.await
@@ -780,7 +779,7 @@ testsuite/src/jvmMain/kotlin/com/ditchoom/testsuite/udptoxi/UdpToxiServer.kt|Z:l
 testsuite/src/jvmMain/kotlin/com/ditchoom/testsuite/udptoxi/UdpToxiServer.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
 testsuite/src/jvmMain/kotlin/com/ditchoom/testsuite/udptoxi/UdpToxiServer.kt|Z:nullable|4|burn-down: predates the rule, not a measured performance exception
 testsuite/src/jvmTest/kotlin/com/ditchoom/testsuite/mainthread/MainThreadSafetyHarnessProbeTest.kt|RT|2|burn-down: convert to virtual time, no real I/O marker; waits via sleep,Dispatchers.IO/Default
-testsuite/src/jvmTest/kotlin/com/ditchoom/testsuite/quic/StallDumpTests.kt|RT|2|real integration or CPU proof: a real timeout so the dump names the blocked call
+testsuite/src/jvmTest/kotlin/com/ditchoom/testsuite/quic/StallDumpTests.kt|RT|1|real integration or CPU proof: a real timeout so the dump names the blocked call
 testsuite/src/linuxMain/kotlin/com/ditchoom/testsuite/quic/PlatformActuals.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 trace/src/commonMain/kotlin/com/ditchoom/trace/FlightEvidence.kt|Z:boolean-property|2|burn-down: predates the rule, not a measured performance exception
 trace/src/commonMain/kotlin/com/ditchoom/trace/FlightEvidence.kt|Z:nullable|6|burn-down: predates the rule, not a measured performance exception

@@ -27,7 +27,6 @@ import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.TrustFailure
 import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeout
 import kotlin.concurrent.atomics.AtomicInt
@@ -39,7 +38,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
-import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
@@ -171,7 +169,9 @@ class CorePeerClosesAtOnceTests {
                     streams.incrementAndFetch()
                 }) { port ->
                     assertIs<TrustFailure.Chain>(refusedBy { connectCore(port, loops = loops, options = options) })
-                    delay(CLOSE_LANDS)
+                    // The moment the block would have run is a turn of the client's loop: every turn the loop had has run once it has
+                    // stopped (its connections freed), so no wait on a clock is needed.
+                    loops.stop().done.forEach { it.await() }
                     assertFalse(ran, "the early-data block never ran against a server that failed its check")
                     assertEquals(0, streams.load(), "the server never saw a stream")
                 }
@@ -218,7 +218,6 @@ class CorePeerClosesAtOnceTests {
     private companion object {
         const val APP_CODE = 0x2AL
         const val LOOPBACK = "127.0.0.1"
-        val CLOSE_LANDS = 300.milliseconds
         val STORE_ALONE_WITHIN = 20.seconds
     }
 }

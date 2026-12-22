@@ -256,12 +256,18 @@ open class ScopedIoAllocationTest {
         val total = from.remaining()
         while (from.hasRemaining()) write(from)
         val queued = received.socket().getInputStream()
-        val giveUp = System.nanoTime() + ARRIVAL_NANOS
-        while (queued.available() < total) {
-            check(
-                System.nanoTime() < giveUp,
-            ) { "only ${queued.available()} of $total bytes reached the link's end in ${ARRIVAL_NANOS / 1_000_000} ms" }
-            Thread.sleep(SETTLE_MILLIS)
+        // A hang guard, not a measurement: the waiter ends when the bytes are there, and a join that times out only reports the hang.
+        val waiter =
+            Thread {
+                while (queued.available() < total) Thread.sleep(SETTLE_MILLIS)
+            }.also {
+                it.isDaemon = true
+                it.start()
+            }
+        waiter.join(ARRIVAL_WAIT_MILLIS)
+        if (waiter.isAlive) {
+            waiter.interrupt()
+            error("only ${queued.available()} of $total bytes reached the link's end in $ARRIVAL_WAIT_MILLIS ms")
         }
     }
 
@@ -320,7 +326,7 @@ open class ScopedIoAllocationTest {
         const val ROUNDS = 8
         const val RECEIVE_WINDOW = 1024 * 1024
         const val SETTLE_MILLIS = 1L
-        const val ARRIVAL_NANOS = 10_000_000_000L
+        const val ARRIVAL_WAIT_MILLIS = 10_000L
 
         /** A message's own bytes: measured 16 to send, and to receive the guarded view its decoder reads, 24 (C2) or 56 (C1). */
         const val SEND_FRAME = 16L

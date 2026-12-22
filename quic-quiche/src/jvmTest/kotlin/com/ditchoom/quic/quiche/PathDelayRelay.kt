@@ -30,6 +30,8 @@ internal class PathDelayRelay(
     private val upstream: InetSocketAddress,
     private val oneWay: Duration,
     private val spacing: Duration = Duration.ZERO,
+    /** The instant [sentTo] stamps a datagram that left toward a client with (a test that drives it states which instants it counts). */
+    private val sentAt: () -> Long = System::nanoTime,
 ) : AutoCloseable {
     private val listen = DatagramSocket(InetSocketAddress("127.0.0.1", 0))
 
@@ -79,7 +81,7 @@ internal class PathDelayRelay(
         while (true) {
             val next = kept.poll() ?: break
             lengths += next.packet.length
-            towardClients.add(ToClient(clientPort, System.nanoTime()))
+            towardClients.add(ToClient(clientPort, sentAt()))
             log.add(
                 Entry(What.Sent, System.nanoTime(), next.dueNanos, clientPort, true, next.packet.length, firstByteOf(next.packet)),
             )
