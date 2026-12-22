@@ -23,8 +23,8 @@ public interface HttpResponse {
 
     /**
      * The content, as it arrives: every [ReceiveStream] verb, read in the connection's own memory with no copy. A slow reader slows the
-     * server, not the memory. What the block leaves unread is not waited for: the response ends there (HTTP/2 and HTTP/3 reset its stream,
-     * HTTP/1.1 closes its connection).
+     * server, not the memory. What the block leaves unread is never waited for: HTTP/2 and HTTP/3 reset the one stream; HTTP/1.1
+     * closes its connection, unless at most 16 KiB of a declared length are still to come: those are dropped as they arrive.
      */
     public val body: ReceiveStream
 

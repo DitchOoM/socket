@@ -11,7 +11,11 @@ public sealed interface Versions {
         override fun toString(): String = "Versions.Auto"
     }
 
-    /** HTTP/3 first, where the client has a connector for it, then as [Auto]; another version is only tried before the first byte of the request. */
+    /**
+     * HTTP/3 first, where the client has a connector for it, and as [Auto] beside it: TCP starts to connect 250 ms later, or at once when QUIC
+     * failed. The first connection that is up carries the call, and the other dial is given up; no request is ever sent on both. An origin where
+     * TCP was first is asked over TCP alone for the next minute, and twice as long after each further loss, an hour at most.
+     */
     public object Http3First : Versions {
         override fun toString(): String = "Versions.Http3First"
     }

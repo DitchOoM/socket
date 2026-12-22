@@ -291,6 +291,9 @@ internal class Reception(
         if (takes) releaseHeld()
     }
 
+    /** Ends the attempt's connection, or its stream, though its caller stayed to the end: what was left of its content is not wanted any more. */
+    fun cut() = placement.cut(lease)
+
     /** The content received whole, [received] bytes: valid until [releaseContent]. */
     fun contentView(): ReadBuffer =
         when (pieces) {
@@ -362,6 +365,8 @@ internal class Reception(
             return
         }
         // A streamed 2xx: the caller takes the content from here, as it comes.
+        val to = lending
+        if (handler === Lent && to is Lending.To) declaredLength(response.fields) { to.content.expects(it) }
         streaming = if (handler === Lent) LENT else ON_CALLER
         waiter.exchange(Answered).resume(Unit)
     }

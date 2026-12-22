@@ -27,6 +27,8 @@ import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Unavailable
 import com.ditchoom.sansio.TransferState
 import com.ditchoom.sansio.TransferTotal
+import com.ditchoom.transport.Shutdown
+import com.ditchoom.transport.ShutdownReport
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -40,6 +42,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 
 /** One call of the client from its request to its result: redirects, the stages, content lent to a block, content written beside the call. */
 class HttpClientCallTest {
@@ -352,6 +355,100 @@ class HttpClientCallTest {
             stays.await().success()
             assertEquals(0, rig.net(A).link.keptOutstanding)
             rig.cut()
+        }
+
+    /** What the block says, by leaving the function around the call: `return` in an inline block skips everything that follows it. */
+    private suspend fun leaves(
+        http: HttpClient,
+        url: String,
+        readsAll: Boolean,
+    ): String {
+        val never =
+            http.get(url) {
+                if (readsAll) body.readEach { skip() }
+                return "left with ${head.status.code}"
+            }
+        return "returned $never"
+    }
+
+    @Test
+    fun aBlockThatReturnsFromTheFunctionAroundItGivesTheConnectionBackLikeAnyOther() =
+        runTest {
+            // Read to its end, the connection is used again; with much left it is closed. Either way the client has it back.
+            for (readsAll in listOf(true, false)) {
+                val rig = ClientRig()
+                val early = async { leaves(rig.http, plain, readsAll) }
+                runCurrent()
+                val link = rig.link(PLAIN)
+                link.feed(if (readsAll) ok("whole") else "HTTP/1.1 200 OK\r\ncontent-length: 20000\r\n\r\n0123456789")
+                runCurrent()
+                assertEquals("left with 200", early.await())
+                assertEquals(!readsAll, link.isEnded)
+                assertEquals(0, link.keptOutstanding)
+                assertEquals(
+                    0,
+                    rig.http.core.sites
+                        .at(PLAIN)
+                        .own
+                        .lentCount(),
+                    "nothing is still lent",
+                )
+                val ending = async { rig.http.shutdown(Shutdown.Graceful(1.seconds)) }
+                runCurrent()
+                // An idle connection says goodbye, and the server its own.
+                if (readsAll) link.finish()
+                runCurrent()
+                assertTrue(ending.isCompleted, "and nothing holds the client open")
+                assertEquals(ShutdownReport.Clean, ending.await())
+            }
+        }
+
+    @Test
+    fun theLastFewBytesABlockLeavesComeInByThemselvesAndTheHttp11ConnectionIsUsedAgain() =
+        runTest {
+            val rig = ClientRig()
+            val early = async { rig.http.get(plain) { head.status.code } }
+            runCurrent()
+            val link = rig.link(PLAIN)
+            link.feed("HTTP/1.1 200 OK\r\ncontent-length: 20\r\n\r\n0123456789")
+            runCurrent()
+            assertEquals(200, early.await().success(), "nobody waits for the rest")
+            link.requestLine().let { }
+            assertFalse(link.isEnded)
+            link.feed("0123456789")
+            assertEquals(0, link.keptOutstanding)
+            val next = async { rig.http.get(plain, Bodies.Text) }
+            runCurrent()
+            assertEquals("GET /x HTTP/1.1", link.requestLine())
+            link.feed(ok("next"))
+            runCurrent()
+            assertEquals("next", next.await().success())
+            assertEquals(1, rig.net(PLAIN).dials)
+            rig.cut()
+        }
+
+    @Test
+    fun aRestThatIsLateOrLongOrOfUnknownLengthClosesTheHttp11Connection() =
+        runTest {
+            val heads =
+                listOf(
+                    "content-length: 20\r\n\r\n0123456789" to 1,
+                    "content-length: 20000\r\n\r\n0123456789" to 0,
+                    "transfer-encoding: chunked\r\n\r\n1\r\nx\r\n" to 0,
+                )
+            for ((head, seconds) in heads) {
+                val rig = ClientRig()
+                val early = async { rig.http.get(plain) { this.head.status.code } }
+                runCurrent()
+                val link = rig.link(PLAIN)
+                link.feed("HTTP/1.1 200 OK\r\n$head")
+                runCurrent()
+                early.await().success()
+                assertEquals(seconds == 0, link.isEnded, head)
+                pass(rig, 1.seconds)
+                assertTrue(link.isEnded, head)
+                rig.cut()
+            }
         }
 
     @Test

@@ -89,7 +89,7 @@ suspend fun countBytes(http: HttpClient): HttpResult<Long> =
     }
 ```
 
-If the block returns early, the rest is not waited for: HTTP/2 ends that one stream, HTTP/1.1 closes that connection.
+If the block returns early, the rest is not waited for. HTTP/2 ends that one stream. HTTP/1.1 closes that connection, unless the server declared the length and at most 16 KiB are still to come: those are dropped as they arrive, and the connection is used again. If they have not all arrived after a second, it is closed too.
 
 ## Uploads with progress
 
