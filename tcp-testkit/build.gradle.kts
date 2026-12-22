@@ -65,9 +65,10 @@ kotlin {
             }
         }
     }
+    // No sockets on wasm (the TCP actuals throw "Sockets are not supported in WASM"): the recording suite dials real loopback pairs.
     wasmJs {
-        browser()
-        nodejs()
+        browser { testTask { filter.excludeTestsMatching("com.ditchoom.tcp.testkit.contract.LoopbackTcpRecordingContractTests") } }
+        nodejs { testTask { filter.excludeTestsMatching("com.ditchoom.tcp.testkit.contract.LoopbackTcpRecordingContractTests") } }
     }
 
     if (appleTargets) {
