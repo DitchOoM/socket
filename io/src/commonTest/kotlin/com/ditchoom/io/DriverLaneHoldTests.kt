@@ -145,7 +145,7 @@ class DriverLaneHoldTests {
         deliver(l, "abcd", at = 1)
         assertEquals(LanePhase.Open, l.phase, "a peer that is merely slow to read is not a spin: ${l.end}")
         assertTrue(m.offers < 20 && m.flushes < 20, "the held bytes were offered ${m.offers} times, flushed ${m.flushes}")
-        assertEquals(2, m.read, "two requests read, the others held")
+        assertEquals(3, m.read, "three requests read, the last held")
         assertEquals(1, m.written, "one answer written, the outlet is full")
         assertEquals(DriverLane.Grant.No, l.grantRead(Nanos(1)), "reading stays held: the peer is pushed back")
         assertEquals(deadline, l.wakeAt, "the machine's own deadline is still the wake")
