@@ -26,6 +26,7 @@ import com.ditchoom.http.client.HttpBusy
 import com.ditchoom.http.h2.H2Code
 import com.ditchoom.http.h2.H2Settings
 import com.ditchoom.http.h2.H2StreamCode
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.readEach
 import com.ditchoom.io.retainAll
 import com.ditchoom.io.write
@@ -43,13 +44,23 @@ import com.ditchoom.transport.NoCommonProtocol
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.TransportConfig
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.withContext
+import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.concurrent.atomics.decrementAndFetch
+import kotlin.concurrent.atomics.incrementAndFetch
+import kotlin.coroutines.CoroutineContext
+import kotlin.test.assertFailsWith
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -66,7 +77,7 @@ import kotlin.time.Duration.Companion.seconds
  * The HTTP/2 client connection of `:http`, against a scripted server on a virtual link: one test per rule, each in a forced order and
  * on virtual time, so a wait that took time would show as time spent.
  */
-@OptIn(ExperimentalCoroutinesApi::class)
+@OptIn(ExperimentalCoroutinesApi::class, ExperimentalAtomicApi::class, InternalIoApi::class)
 class Http2ConnectionTest {
     private class Rig(
         val net: VirtualTransport,
@@ -86,9 +97,9 @@ class Http2ConnectionTest {
         options: Http2Options = Http2Options.Default,
         vararg hello: Pair<Int, Long>,
         memory: BufferFactory = BufferFactory.managed(),
+        owner: ConnectionScope = ownerOnTheTest(),
     ): Rig {
         val net = VirtualTransport(VirtualClock(), LinkInfo.ByteStream, HOLD_BOUND, memory)
-        val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
         val connecting = async { owner.connectHttp2(net, example, options.withDispatcher(Dispatchers.Unconfined)) }
         runCurrent()
         val link = net.open()
@@ -108,6 +119,43 @@ class Http2ConnectionTest {
     }
 
     private fun Rig.requestFrames(): List<Frame> = peer.frames().filter { it.type == Http2Peer.HEADERS }
+
+    /** A dispatcher on a real thread that says when everything dispatched to it has run: the owner's ending work, off the test's thread. */
+    private class RealThreadUntilQuiet : CoroutineDispatcher() {
+        private val running = AtomicInt(0)
+        val quiet = CompletableDeferred<Unit>()
+
+        override fun dispatch(
+            context: CoroutineContext,
+            block: Runnable,
+        ) {
+            running.incrementAndFetch()
+            Dispatchers.Default.dispatch(
+                context,
+                Runnable {
+                    block.run()
+                    if (running.decrementAndFetch() == 0) quiet.complete(Unit)
+                },
+            )
+        }
+    }
+
+    @Test
+    fun anOwnerEndingOnAnotherThreadIsRefusedByTheLinkNotShownAsAContractViolation() =
+        runTest {
+            val realThread = RealThreadUntilQuiet()
+            val rig =
+                connected(
+                    owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(realThread)),
+                )
+            val ending = async { rig.owner.shutdown() }
+            runCurrent()
+            // The owner's ending work woke the connection from its own thread and has nothing left to run: the order is forced, not timed.
+            withContext(Dispatchers.Default) { realThread.quiet.await() }
+            val refused = assertFailsWith<IllegalStateException> { rig.peer.finish() }
+            assertTrue("second thread" in refused.message.orEmpty(), refused.message)
+            ending.cancel()
+        }
 
     @Test
     fun theResponseHeadAndBodyAreReadBeforeOurCloseWrite() =
@@ -415,7 +463,7 @@ class Http2ConnectionTest {
     fun aServerThatPickedNoH2IsTheTransportsTypedFailure() =
         runTest {
             val net = VirtualTransport(VirtualClock())
-            val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
+            val owner = ownerOnTheTest()
             val connecting = async { owner.connectHttp2(net, example, Http2Options.Default.withDispatcher(Dispatchers.Unconfined)) }
             runCurrent()
             net.refuse(NoCommonProtocol(listOf(Http2Alpn)))

@@ -21,6 +21,7 @@ import com.ditchoom.io.chunk.Leases
 import com.ditchoom.io.chunk.OwnedChunks
 import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.WriteCounting
+import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.CloseWaits
 import com.ditchoom.sansio.after
@@ -38,6 +39,7 @@ import com.ditchoom.transport.askedClose
 import com.ditchoom.transport.closeGracefully
 import com.ditchoom.transport.connectRace
 import com.ditchoom.transport.endpointsOf
+import com.ditchoom.transport.linkEnd
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.HostnameCheck
@@ -339,14 +341,21 @@ internal open class NodeSocket(
      * by the teardown that follows it.
      */
     internal fun endIncoming(cause: TransportException) {
+        if (incomingEnd == null) incomingEnd = cause
         incomingMessageChannel.close(cause)
     }
+
+    /** What ended the incoming stream first, which no read need have seen: a closeWrite after a reset answers it. */
+    private var incomingEnd: TransportException? = null
 
     /** Ends our direction (`end()`: close_notify under TLS, then a FIN) after what was written; reads go on. */
     override suspend fun closeWrite(): Outcome<Unit> =
         endingOurDirection {
             val socket = netSocket
             if (socket == null || !isOpen) {
+                // A connection the peer reset ended with that reset, whether or not a read saw it: not with a close of ours.
+                val ended = incomingEnd
+                if (ended != null && linkEnd(ended) is End.PeerReset) throw ended
                 throw TransportException(nodeClosure(hadTransmissionError))
             }
             // The first call ends our direction; a second sends nothing.
