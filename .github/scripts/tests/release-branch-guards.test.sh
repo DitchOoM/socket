@@ -37,6 +37,7 @@ for name in ("merged.yaml", "release.yaml"):
 merged = read("merged.yaml")
 check('"$REF" != "refs/heads/integrate/4.30.x"' in merged, "merged.yaml: refuses any ref but refs/heads/integrate/4.30.x")
 check('expected-version: "4.30.1"' in merged, "merged.yaml: expects exactly version 4.30.1")
+check("group: deploy-4.30.x" in merged and "cancel-in-progress: false" in merged, "merged.yaml: its own concurrency group, never main's deploy group (a 5.0 alpha publish is not queued behind or replaced by this run)")
 check("needs.check-release.result == 'success'" in merged, "merged.yaml: finalize needs a successful check-release")
 check("publish-harness-images" not in merged and ":latest" not in merged, "merged.yaml: pushes no harness image and no latest tag")
 rel = read("release.yaml")

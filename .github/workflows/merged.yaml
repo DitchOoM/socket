@@ -20,8 +20,10 @@ permissions:
   contents: write
   actions: write
 
+# Its own group, not main's `deploy`: a run of this branch must not queue behind, or replace the pending run of, a 5.0 alpha
+# publish (alpha.yaml and main's merged.yaml share `deploy`). Two runs of this branch still never overlap.
 concurrency:
-  group: deploy
+  group: deploy-4.30.x
   cancel-in-progress: false
 
 jobs:
