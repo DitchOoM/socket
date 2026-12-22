@@ -413,11 +413,12 @@ class CoreRecordingReplayTests {
         val snapshotNanos = System.nanoTime()
         assertEquals(1, link[0]!!.dropped.size, "the link lost the client's data datagram")
         assertEquals(Socket.Closed, link[0]!!.socket, "the client's linger ended and closed its socket")
+        // The reading of the clock is evidence for the failure's message only: no assertion compares a time.
+        val whatWasMissing = { unrecorded(link[0]!!, clientRecording.toList(), snapshotNanos) }
         assertEquals(
             link[0]!!.sent,
             clientRecording.count { it is TraceEvent.DgramOut },
-            "the client's recording holds every datagram it sent; receive calls returned ${link[0]!!.received}; " +
-                unrecorded(link[0]!!, clientRecording.toList(), snapshotNanos),
+            "the client's recording holds every datagram it sent; receive calls returned ${link[0]!!.received}; " + whatWasMissing(),
         )
         return Echo(Recorded(clientRecording.toList(), serverRecording.toList(), link[0]!!.dropped.size), clientTurn[0]!!)
     }

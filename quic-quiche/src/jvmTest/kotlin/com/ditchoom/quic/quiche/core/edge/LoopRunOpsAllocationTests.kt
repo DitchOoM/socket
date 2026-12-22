@@ -10,10 +10,10 @@ import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.core.testing.allocationSamples
 import com.ditchoom.quic.quiche.core.testing.loopGateOfThisStack
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainCoroutineDispatcher
-import java.lang.management.ManagementFactory
 import java.time.Instant
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
@@ -63,7 +63,6 @@ class LoopRunOpsAllocationTests {
         client: CoreClient,
         payload: PlatformBuffer,
     ): Pair<Double, String> {
-        val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
         val stream = client.connection.openStream()
         repeat(WARM_UP) { echo(stream, payload) }
         val loopId =
@@ -80,9 +79,9 @@ class LoopRunOpsAllocationTests {
         recording.enable("jdk.ObjectAllocationSample").with("throttle", "off").withStackTrace()
         recording.start()
         val from = Instant.now()
-        val before = threads.getThreadAllocatedBytes(loopId)
+        val before = AllocationWindows.allocatedBytes(loopId)
         repeat(MEASURED) { echo(stream, payload) }
-        val loop = (threads.getThreadAllocatedBytes(loopId) - before).toDouble() / MEASURED
+        val loop = (AllocationWindows.allocatedBytes(loopId) - before).toDouble() / MEASURED
         recording.stop()
         val handed = client.conn.counts.handedToLoop + client.conn.counts.leftForHolder - handedBefore
         if (handed < MEASURED) fail("the loop must run the calls: $handed handed to it in $MEASURED echoes")

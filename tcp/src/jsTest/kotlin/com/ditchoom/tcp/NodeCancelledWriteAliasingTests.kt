@@ -14,13 +14,13 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.isNodeJs
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.khronos.webgl.Uint8Array
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
-import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -78,8 +78,10 @@ class NodeCancelledWriteAliasingTests {
                 repeat(size) { buffer.writeByte(original) }
                 buffer.resetForRead()
 
-                val writer = launch { client.writeAvailable(buffer, kotlin.time.Duration.INFINITE) }
-                delay(500.milliseconds) // the write is now parked: its tail is queued inside Node
+                // Undispatched: it runs here until it suspends, so when launch returns the write is parked: its tail is queued inside
+                // Node, and the peer reads nothing until told to, so no clock decides that it is still parked.
+                val writer =
+                    launch(start = CoroutineStart.UNDISPATCHED) { client.writeAvailable(buffer, kotlin.time.Duration.INFINITE) }
                 assertTrue(writer.isActive, "the write must still be parked on back-pressure when it is cancelled")
                 writer.cancel()
                 writer.join()

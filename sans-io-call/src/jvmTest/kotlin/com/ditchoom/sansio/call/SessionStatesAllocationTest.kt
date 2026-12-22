@@ -1,7 +1,7 @@
 package com.ditchoom.sansio.call
 
 import com.ditchoom.sansio.SessionState
-import java.lang.management.ManagementFactory
+import com.ditchoom.testshared.AllocationWindows
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -10,7 +10,6 @@ import kotlin.test.assertEquals
  * once): the smallest of the measured rounds must be 0 B, so a JIT compile request's one-off charge does not count.
  */
 class SessionStatesAllocationTest {
-    private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
     private val states = SessionStates()
     private val a = SessionState.Idle
     private val b = SessionState.Connecting(1)
@@ -21,9 +20,9 @@ class SessionStatesAllocationTest {
         val id = Thread.currentThread().id
         val perRound =
             LongArray(ROUNDS) {
-                val before = threads.getThreadAllocatedBytes(id)
+                val before = AllocationWindows.allocatedBytes(id)
                 round()
-                threads.getThreadAllocatedBytes(id) - before
+                AllocationWindows.allocatedBytes(id) - before
             }
         assertEquals(0L, perRound.min(), "bytes per round of $PER_ROUND transitions: $perRound")
     }

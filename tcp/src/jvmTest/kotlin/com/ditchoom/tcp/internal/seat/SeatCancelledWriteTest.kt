@@ -129,6 +129,21 @@ class SeatCancelledWriteTest {
         }
     }
 
+    /**
+     * Lets the caller's own thread run every turn the cancel queued for it, with no wait on a clock: its dispatcher is FIFO, so a
+     * task queued after the cancel runs after the cancel's resumption and after the completion that resumption queues. When this
+     * returns, a caller that would have returned has returned (and said so in the events).
+     */
+    private fun passTurnsOn(callerContext: kotlin.coroutines.CoroutineContext) {
+        val passed = CountDownLatch(1)
+        kotlinx.coroutines.CoroutineScope(callerContext).launch {
+            kotlinx.coroutines.yield()
+            kotlinx.coroutines.yield()
+            passed.countDown()
+        }
+        assertTrue(passed.await(10, TimeUnit.SECONDS), "the caller's thread ran no turn after the cancel")
+    }
+
     private fun buffer(): ReadBuffer =
         BufferFactory.managed().allocate(4.bytes).also {
             it.writeInt(1)
@@ -149,9 +164,13 @@ class SeatCancelledWriteTest {
         val victim =
             java.util.concurrent.atomic
                 .AtomicReference<Job?>(null)
+        val callerContext =
+            java.util.concurrent.atomic
+                .AtomicReference<kotlin.coroutines.CoroutineContext?>(null)
         val caller =
             thread(name = "caller") {
                 runBlocking {
+                    callerContext.set(coroutineContext)
                     victim.set(launch(start = CoroutineStart.UNDISPATCHED) { writer.write(buffer()) })
                     queued.countDown()
                     victim.get()!!.join()
@@ -162,8 +181,8 @@ class SeatCancelledWriteTest {
         first.countDown() // the owner's drain now takes the caller's bytes into its second writev, which is held
         assertTrue(socket.entered[1].await(10, TimeUnit.SECONDS))
         victim.get()!!.cancel()
-        // Whatever else runs, the caller must not return while writev 1 holds its buffer.
-        Thread.sleep(300)
+        // Whatever else runs, the caller must not return while writev 1 holds its buffer: its thread runs every turn the cancel gave it.
+        passTurnsOn(callerContext.get()!!)
         assertTrue("caller returned" !in events, "returned under the kernel's read: $events")
         second.countDown()
         caller.join(10_000)
@@ -185,9 +204,13 @@ class SeatCancelledWriteTest {
         val victim =
             java.util.concurrent.atomic
                 .AtomicReference<Job?>(null)
+        val callerContext =
+            java.util.concurrent.atomic
+                .AtomicReference<kotlin.coroutines.CoroutineContext?>(null)
         val caller =
             thread(name = "caller") {
                 runBlocking {
+                    callerContext.set(coroutineContext)
                     victim.set(launch(start = CoroutineStart.UNDISPATCHED) { now.await() })
                     victim.get()!!.join()
                     events += "caller returned"
@@ -195,7 +218,7 @@ class SeatCancelledWriteTest {
             }
         while (victim.get() == null) Thread.onSpinWait()
         victim.get()!!.cancel()
-        Thread.sleep(300)
+        passTurnsOn(callerContext.get()!!)
         assertTrue("caller returned" !in events, "returned under the kernel's read: $events")
         gate.countDown()
         caller.join(10_000)

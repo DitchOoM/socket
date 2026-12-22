@@ -21,6 +21,9 @@ object AllocationWindows {
     /** The bytes the thread [threadId] (the caller's by default) has allocated so far. */
     fun allocatedBytes(threadId: Long = Thread.currentThread().id): Long = threads.getThreadAllocatedBytes(threadId)
 
+    /** The bytes each of the threads [threadIds] has allocated so far (a negative entry: that thread is gone). */
+    fun allocatedBytes(threadIds: LongArray): LongArray = threads.getThreadAllocatedBytes(threadIds)
+
     /** The bytes the calling thread allocated while running [block], once. */
     inline fun bytesOf(block: () -> Unit): Long {
         val id = Thread.currentThread().id

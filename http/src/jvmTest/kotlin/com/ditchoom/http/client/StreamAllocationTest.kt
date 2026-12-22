@@ -24,6 +24,7 @@ import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.sansio.testkit.MachineHarness
 import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
+import com.ditchoom.testshared.AllocationWindows
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.runBlocking
@@ -46,7 +47,6 @@ import kotlin.test.assertTrue
  * again with -XX:TieredStopAtLevel=1, so the gate cannot pass only through C2's escape analysis.
  */
 class StreamAllocationTest {
-    private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
     private var sink = 0L
     private var ended = 0
     private val completion =
@@ -82,9 +82,9 @@ class StreamAllocationTest {
         repeat(WARM_UP * PER_ROUND) { feedOne() }
         val id = Thread.currentThread().id
         return LongArray(ROUNDS) {
-            val start = threads.getThreadAllocatedBytes(id)
+            val start = AllocationWindows.allocatedBytes(id)
             repeat(PER_ROUND) { feedOne() }
-            (threads.getThreadAllocatedBytes(id) - start) / PER_ROUND
+            (AllocationWindows.allocatedBytes(id) - start) / PER_ROUND
         }
     }
 
