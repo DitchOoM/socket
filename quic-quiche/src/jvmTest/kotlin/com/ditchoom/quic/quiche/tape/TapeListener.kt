@@ -80,7 +80,11 @@ class TapeListener : TestExecutionListener {
         fun failureSignature(failure: Throwable?): String {
             if (failure == null) return "none"
             val first = (failure.message ?: "").lineSequence().firstOrNull().orEmpty()
-            return failure.javaClass.name + ": " + first.replace(Regex("0x[0-9a-fA-F]+|[0-9]+"), "#").take(200)
+            val named = first.replace(Regex("@[0-9a-fA-F]+"), "@").replace(Regex("0x[0-9a-fA-F]+|[0-9]+"), "#")
+            return failure.javaClass.name + ": " + named.take(200)
         }
+
+        /** A signature as two runs of one failure agree on it: an object's identity (`@` and what follows it) does not count. */
+        fun comparable(signature: String): String = signature.replace(Regex("@[#0-9a-fA-F]*"), "@")
     }
 }

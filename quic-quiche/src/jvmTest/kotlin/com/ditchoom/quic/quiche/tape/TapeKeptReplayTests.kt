@@ -89,7 +89,7 @@ class TapeKeptReplayTests {
         val now = TapeListener.failureSignature(failure)
         return when {
             failure == null -> "followed, no failure"
-            now == recorded -> "same"
+            TapeListener.comparable(now) == TapeListener.comparable(recorded) -> "same"
             else ->
                 "DIFFERENT at call ${player.asked}: the whole tape was followed, and the test failed as `$now`; " +
                     "it failed as `$recorded` when recorded"
