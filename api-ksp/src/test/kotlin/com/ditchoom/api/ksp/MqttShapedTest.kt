@@ -147,18 +147,24 @@ private class MqttFront : FrontEnd<MqttFront.Model> {
             val signature = signatureOf(fn, shape, kit.diagnostics, "suspend Incoming<Route, Payload>.() -> R") ?: continue
             val withoutBlock = fn.parameters.filter { it != signature.block?.parameter }
             val routeParams = if (kind == "Subscribe") withoutBlock else withoutBlock.dropLast(1)
-            val routes = routeParams.mapNotNull { p ->
-                when (val found = partRuleOf(p.type.resolve(), PartPolicy.Topic)) {
-                    is PartLookup.Found -> p.name!!.asString() to found.rule
-                    is PartLookup.Refused -> {
-                        kit.diagnostics.error(found.why, p)
-                        null
+            val routes =
+                routeParams.mapNotNull { p ->
+                    when (val found = partRuleOf(p.type.resolve(), PartPolicy.Topic)) {
+                        is PartLookup.Found -> p.name!!.asString() to found.rule
+                        is PartLookup.Refused -> {
+                            kit.diagnostics.error(found.why, p)
+                            null
+                        }
                     }
                 }
-            }
             val payloadType =
                 when (kind) {
-                    "Subscribe" -> signature.block!!.receiver.arguments.last().type!!.resolve()
+                    "Subscribe" ->
+                        signature.block!!
+                            .receiver.arguments
+                            .last()
+                            .type!!
+                            .resolve()
                     "Publish" -> fn.parameters.last().type.resolve()
                     else -> fn.returnType!!.resolve()
                 }

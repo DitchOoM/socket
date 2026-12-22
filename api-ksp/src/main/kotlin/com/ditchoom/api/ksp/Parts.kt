@@ -177,7 +177,8 @@ private fun levelsOf(
                     is PartRule.Readable -> levels += Level(name, rule)
                     else -> {
                         val owner = declaration.simpleName.asString()
-                        return PartLookup.Refused("$owner.$name is not one level: use a whole number, a String, an enum or a value class around one")
+                        val use = "use a whole number, a String, an enum or a value class around one"
+                        return PartLookup.Refused("$owner.$name is not one level: $use")
                     }
                 }
             is PartLookup.Refused -> return PartLookup.Refused("${declaration.simpleName.asString()}.$name: ${field.why}")
