@@ -24,6 +24,7 @@ import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.Shutdown
+import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -231,5 +232,44 @@ class Http2HangTest {
             assertEquals(H2Code.NoError, end.code)
             assertEquals(0L, testScheduler.currentTime)
             exchange.reset(H2StreamCode(H2Code.Cancel))
+        }
+
+    @Test
+    fun aCloseCancelledWhileItWaitsStillLeavesItsOwner() =
+        runTest {
+            val rig = connected()
+            rig.connection.send(post()).fold({ it }, { fail("send failed: $it") })
+            val closing = async { rig.connection.close(Shutdown.Graceful()) }
+            runCurrent()
+            assertFalse(closing.isCompleted, "the server has not closed its direction: the goodbye waits")
+            closing.cancel()
+            runCurrent()
+            // The cancelled close cut the connection and it left its owner, reporting what it cut: the owner finds nothing left to end.
+            assertEquals(ShutdownReport.Clean, rig.owner.shutdown())
+        }
+
+    /** The table: every way a stream ends while a write waits, one row each; the write answers a failure, at no cost in time. */
+    @Test
+    fun everyWayAStreamCanEndWhileAWriteWaitsAnswersTheWrite() =
+        runTest {
+            val ends =
+                linkedMapOf<String, suspend (Rig, Http2Exchange) -> Unit>(
+                    "answered whole, then NO_ERROR" to { r, _ ->
+                        r.peer.head(1, 200)
+                        r.peer.data(1, "done", end = true)
+                        r.peer.rst(1, 0)
+                    },
+                    "GOAWAY below the stream" to { r, _ -> r.peer.goAway(0, 0) },
+                    "link ended" to { r, _ -> r.peer.finish() },
+                    "close" to { r, _ -> r.connection.close(Shutdown.Immediate).let { } },
+                    "our reset" to { _, e -> e.reset(H2StreamCode(H2Code.Cancel)) },
+                )
+            for (code in 0..13) ends["peer RST_STREAM($code)"] = { r, _ -> r.peer.rst(1, code) }
+            for ((name, end) in ends) {
+                val rig = connected(Http2Peer.SETTINGS_INITIAL_WINDOW_SIZE to 0L)
+                val (exchange, writing) = waiting(rig)
+                end(rig, exchange)
+                theWriteAnswers(rig, writing, name)
+            }
         }
 }

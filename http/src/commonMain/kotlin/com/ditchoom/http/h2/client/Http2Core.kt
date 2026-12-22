@@ -67,9 +67,14 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.atomics.AtomicBoolean
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+
+/** How long a connection cut because its closer gave up may take to finish: the cut itself is immediate. */
+private val CUT_WAIT = 5.seconds
 
 /** What the caller asks the connection's lane to do. */
 internal sealed interface Ask {
@@ -204,7 +209,7 @@ internal class Http2Core(
             pump.load().join()
         } catch (e: CancellationException) {
             // Whoever waited gave up: the connection is not left half closed. It is cut now and leaves its owner.
-            withContext(NonCancellable) { immediate(UnfinishedWhy.Immediate).let { } }
+            withContext(NonCancellable) { withTimeoutOrNull(CUT_WAIT) { immediate(UnfinishedWhy.Immediate) }.let { } }
             throw e
         }
         return finish { gracefulWhy(it) }

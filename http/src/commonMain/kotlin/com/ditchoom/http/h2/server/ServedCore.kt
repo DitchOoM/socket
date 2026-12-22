@@ -58,11 +58,13 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.atomics.AtomicBoolean
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 private sealed interface Over {
     object No : Over
@@ -234,7 +236,7 @@ internal class ServedCore(
                 ended.await()
             } catch (e: CancellationException) {
                 // Whoever waited gave up: the connection is not left half closed. It is cut now and leaves its owner.
-                withContext(NonCancellable) { immediate(UnfinishedWhy.Immediate).let { } }
+                withContext(NonCancellable) { withTimeoutOrNull(CUT_WAIT) { immediate(UnfinishedWhy.Immediate) }.let { } }
                 throw e
             }
         return finish { gracefulWhy(end) }
@@ -274,6 +276,9 @@ internal class ServedCore(
 
     override fun toString(): String = "ServedCore($at)"
 }
+
+/** How long a connection cut because its closer gave up may take to finish: the cut itself is immediate. */
+private val CUT_WAIT = 5.seconds
 
 /** Builds the lane's machine for each link of a served connection (it has one: no reconnect). */
 @ExperimentalHttpApi
