@@ -1057,7 +1057,8 @@ val leakKitOn =
         leakKitExplicit != null -> true
         else -> providers.environmentVariable("CI").orNull == "true" && !leakKitUnmeasured
     }
-val leakKitModules = setOf("tcp", "udp", "quic-quiche", "http", "http3")
+// webtransport has no JVM target (js, wasm, android), so no jvmTest to run the kit in.
+val leakKitModules = setOf("tcp", "udp", "quic-quiche", "http", "http3", "http1", "http2", "io", "sans-io", "http-tunnel")
 val leakKitBufferVersion = providers.gradleProperty("bufferVersion").orElse(libs.versions.buffer)
 allprojects {
     if (this != rootProject && name !in leakKitModules) return@allprojects
