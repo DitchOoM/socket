@@ -68,7 +68,7 @@ suspend fun recordApp(
     memory: BufferFactory = BufferFactory.managed(),
     where: RunsWhere = RunsWhere.Detected,
     body: suspend AppRecording.() -> Unit,
-): AppRecorded = recordOn(Reach.Os, path, peers.toList(), secrets, config, files, memory, where, body)
+): AppRecorded = recordOn(Reach.Os, path, peers.toList(), secrets, config, files, memory, where, {}, body)
 
 /**
  * [recordApp] against a simulated network: the app's sockets are [net]'s (a canned server a test bound on it), and the clocks are its virtual
@@ -83,7 +83,7 @@ suspend fun TestScope.recordAppOn(
     memory: BufferFactory = BufferFactory.managed(),
     where: RunsWhere = RunsWhere.Detected,
     body: suspend AppRecording.() -> Unit,
-): AppRecorded = recordOn(Reach.Through(net), path, peers.toList(), secrets, net.config(), files, memory, where, body)
+): AppRecorded = recordOn(Reach.Through(net), path, peers.toList(), secrets, net.config(), files, memory, where, { letTheAppEnd(net) }, body)
 
 private suspend fun recordOn(
     reach: Reach,
@@ -94,6 +94,7 @@ private suspend fun recordOn(
     files: AppFiles,
     memory: BufferFactory,
     where: RunsWhere,
+    afterTheScopeEnds: suspend () -> Unit,
     body: suspend AppRecording.() -> Unit,
 ): AppRecorded {
     val recorder = Recorder<FromStart>(16.MiB, WhenFull.Stop)
@@ -118,6 +119,8 @@ private suspend fun recordOn(
                 app.body()
             } finally {
                 app.backgroundScope.cancel()
+                // The graceful end of what the app opened runs on the test's scheduler: let it, so its buffers are back.
+                afterTheScopeEnds()
             }
             dialed = app.dials()
         }

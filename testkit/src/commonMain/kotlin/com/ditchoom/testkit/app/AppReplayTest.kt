@@ -14,6 +14,7 @@ import com.ditchoom.sansio.testkit.RecordingSource
 import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.transport.InternalSocketApi
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestResult
 import kotlinx.coroutines.test.TestScope
@@ -137,6 +138,9 @@ suspend fun TestScope.replayApp(
             }
         replay.runs(job)
         job.join()
+        // The app's scope ends with its body: what it opened ends gracefully, on this scheduler, and gives its buffers back.
+        replay.backgroundScope.cancel()
+        letTheAppEnd(net)
         val unknown = replay.ledger.problems()
         val threw = ended
         if (unknown.isNotEmpty()) {
