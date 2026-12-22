@@ -14,6 +14,7 @@ import com.ditchoom.io.datagram.LinkFacts
 import com.ditchoom.io.datagram.LinkInfo
 import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.io.datagram.LoopWake
+import com.ditchoom.io.datagram.PathEpoch
 import com.ditchoom.io.datagram.PayloadLimit
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.datagram.ReceiveBatching
@@ -30,6 +31,7 @@ import com.ditchoom.udp.nw.nw_udp_cancel
 import com.ditchoom.udp.nw.nw_udp_copy_local_sockaddr
 import com.ditchoom.udp.nw.nw_udp_receive
 import com.ditchoom.udp.nw.nw_udp_send
+import com.ditchoom.udp.nw.nw_udp_set_path_handler
 import com.ditchoom.udp.nw.nw_udp_set_state_handler
 import com.ditchoom.udp.nw.nw_udp_start
 import kotlinx.cinterop.ByteVar
@@ -125,10 +127,29 @@ internal class NwDatagramLink(
     private val arrived: (NSData?, Int, Int) -> Unit = { content, domain, code -> received(content, domain, code) }
     private var limit: PayloadLimit = PayloadLimit.Unknown
 
+    // Network.framework follows the route itself (Wi-Fi to cellular) and the connection stays ready, so its path handler is the only
+    // place a route change shows: each one is a new epoch, written on its queue and read by the loop. The limit is read again for it.
+    // Counted on that queue, turned into an epoch by the reader: a compare-and-set over a boxed value class would compare identities.
+    private val pathChanges = AtomicInt(0)
+    private val route = RouteWatch()
+    private var epochSeen = 0
+    private var epochNow = PathEpoch.First
+    private var limitEpoch = PathEpoch.First
+
     override val capability: LinkCapability =
         LinkCapability(SendBatching.Multi(MAX_IN_FLIGHT), ReceiveBatching.Multi(MAX_ARRIVALS))
 
     override val waits: LinkWaits = LinkWaits.Callbacks(wake)
+
+    override val pathEpoch: PathEpoch
+        get() {
+            val changes = pathChanges.load()
+            while (epochSeen < changes) {
+                epochNow = epochNow.next()
+                epochSeen++
+            }
+            return epochNow
+        }
 
     override val roomWake: RoomWake = RoomWake.Signalled
 
@@ -147,6 +168,7 @@ internal class NwDatagramLink(
         nw_udp_set_state_handler(connection) { code, domain, errorCode, _, pathStatus, unsatisfiedReason, _ ->
             changed(code, domain, errorCode, pathStatus, unsatisfiedReason)
         }
+        nw_udp_set_path_handler(connection) { signature -> pathChanged(signature) }
         nw_udp_start(connection)
         dispatch_semaphore_wait(settled, dispatch_time(DISPATCH_TIME_NOW, boundNanos))
         return state.load()
@@ -194,7 +216,27 @@ internal class NwDatagramLink(
 
     // ---------------------------------------------------------------------------------------------------------------- send
 
-    override fun maxPayload(peer: PeerKey): PayloadLimit = limit
+    override fun maxPayload(peer: PeerKey): PayloadLimit {
+        val now = pathEpoch
+        if (now != limitEpoch) {
+            // A new path may carry more or less: read its interface again, and say nothing where the platform tells nothing.
+            limit = payloadLimitOf(localAddress())
+            limitEpoch = now
+        }
+        return limit
+    }
+
+    /**
+     * On Network.framework's queue: the connection's path updated, and [signature] names the route it now takes. Network.framework
+     * also reports the path as it first attaches it and on updates that change nothing, so only a ready link whose route differs from
+     * the last one it heard is a new [PathEpoch]: a layer that sees the epoch move asks the path again.
+     */
+    internal fun pathChanged(signature: Long) {
+        if (route.heard(signature) && state.load() is NwLinkState.Ready) {
+            pathChanges.incrementAndFetch()
+            wake.fire()
+        }
+    }
 
     override fun send(records: SendRecords): SendResult {
         val count = records.count

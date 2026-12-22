@@ -56,7 +56,7 @@ class JdkDatagramEngine(
             }
         // A reopened socket holds the same address and port the first one was given, even when the first asked for any port.
         val rebind = first.localAddress as? InetSocketAddress
-        return linkOver(first, connectedTo = peer) { old ->
+        return linkOver(first, connectedTo = peer, fragmentation = spec.fragmentation) { old ->
             old.close()
             openChannel(spec, rebind, peer, family)
         }
@@ -70,7 +70,7 @@ class JdkDatagramEngine(
     fun adopt(
         channel: DatagramChannel,
         reopening: (DatagramChannel) -> DatagramChannel,
-    ): Opened.Link = linkOver(channel, connectedTo = channel.remoteAddress as? InetSocketAddress, reopening)
+    ): Opened.Link = linkOver(channel, connectedTo = channel.remoteAddress as? InetSocketAddress, Fragmentation.Allowed, reopening)
 
     /**
      * A link over [channel] as [adopt] makes it, for an owner that never has the link re-opened in place (it moves to a socket
@@ -82,6 +82,7 @@ class JdkDatagramEngine(
     private fun linkOver(
         first: DatagramChannel,
         connectedTo: InetSocketAddress?,
+        fragmentation: Fragmentation,
         reopening: (DatagramChannel) -> DatagramChannel,
     ): Opened.Link {
         val granted = grantedOf(first)
@@ -93,6 +94,7 @@ class JdkDatagramEngine(
                 connected = connectedTo != null,
                 factory = factory,
                 maxCachedPeers = maxCachedPeers,
+                fragmentation = fragmentation,
             )
         return Opened.Link(link, JdkLinkPaths(link), local, granted)
     }

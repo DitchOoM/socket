@@ -733,6 +733,27 @@ QN_EXPORT int32_t qn_host_has(int64_t record) {
 }
 #endif
 
+QN_EXPORT int32_t qn_strerror(int32_t err, int64_t out, int32_t capacity) {
+    char *buf = (char *)qn_at(out);
+    if (buf == NULL || capacity < 1) return -QN_EINVAL;
+    buf[0] = '\0';
+#if defined(__GLIBC__) && defined(_GNU_SOURCE)
+    /* glibc under _GNU_SOURCE: char *strerror_r(int, char *, size_t); the text may be a static string, not [buf]. */
+    const char *text = strerror_r(err, buf, (size_t)capacity);
+    if (text == NULL) return -QN_OTHER;
+    if (text != buf) {
+        strncpy(buf, text, (size_t)capacity - 1);
+        buf[capacity - 1] = '\0';
+    }
+#else
+    /* XSI variant (musl, Darwin, bionic): int strerror_r(int, char *, size_t). */
+    int failed = strerror_r(err, buf, (size_t)capacity);
+    if (failed == ERANGE) return -QN_EINVAL; /* no room for the whole text */
+    if (failed != 0) return -QN_OTHER;
+#endif
+    return (int32_t)strlen(buf);
+}
+
 QN_EXPORT int32_t qn_close(int32_t fd) {
     qn_gro_release(fd);
     return close(fd) < 0 ? -qn_code(errno) : 0;
