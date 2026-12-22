@@ -7,6 +7,7 @@ public final class com/ditchoom/udp/natives/JniQnet {
 	public static final fun close (I)I
 	public static final fun fdBudget ()I
 	public static final fun hostHas (J)I
+	public static final fun interfaceMtus (JI)I
 	public static final fun loadReport ()Ljava/lang/String;
 	public static final fun pollerAdd (JII)I
 	public static final fun pollerClose (J)V
@@ -43,6 +44,7 @@ public abstract interface class com/ditchoom/udp/natives/QnetCalls {
 	public abstract fun fdBudget ()I
 	public abstract fun getBinding ()Lcom/ditchoom/udp/natives/QnetBinding;
 	public abstract fun hostHas (J)I
+	public abstract fun interfaceMtus (JI)I
 	public abstract fun pollerAdd (JII)I
 	public abstract fun pollerClose (J)V
 	public abstract fun pollerModify (JIII)I
@@ -113,6 +115,9 @@ public final class com/ditchoom/udp/natives/QnetCodes {
 	public static final field QN_IO_MULTI I
 	public static final field QN_IO_ONE I
 	public static final field QN_IO_SEGMENT I
+	public static final field QN_MTU_BYTES I
+	public static final field QN_MTU_LOOPBACK I
+	public static final field QN_MTU_RECORD I
 	public static final field QN_OPTION_GROUP_LOOP I
 	public static final field QN_OPTION_HOPS I
 	public static final field QN_READABLE I

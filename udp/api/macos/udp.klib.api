@@ -243,6 +243,7 @@ abstract interface com.ditchoom.udp/DatagramEngine { // com.ditchoom.udp/Datagra
         open fun <get-linksWaitBy>(): com.ditchoom.udp/LinksWaitBy // com.ditchoom.udp/DatagramEngine.linksWaitBy.<get-linksWaitBy>|<get-linksWaitBy>(){}[0]
 
     abstract fun open(com.ditchoom.udp/LinkSpec): com.ditchoom.udp/Opened // com.ditchoom.udp/DatagramEngine.open|open(com.ditchoom.udp.LinkSpec){}[0]
+    open fun networkChanged() // com.ditchoom.udp/DatagramEngine.networkChanged|networkChanged(){}[0]
 }
 
 abstract interface com.ditchoom.udp/DatagramLoop { // com.ditchoom.udp/DatagramLoop|null[0]
@@ -1728,6 +1729,7 @@ final class com.ditchoom.udp/DarwinDatagramEngine : com.ditchoom.udp/DatagramEng
     constructor <init>(com.ditchoom.buffer/BufferFactory = ...) // com.ditchoom.udp/DarwinDatagramEngine.<init>|<init>(com.ditchoom.buffer.BufferFactory){}[0]
 
     final fun isOpen(com.ditchoom.io.datagram/DatagramLink): kotlin/Boolean // com.ditchoom.udp/DarwinDatagramEngine.isOpen|isOpen(com.ditchoom.io.datagram.DatagramLink){}[0]
+    final fun networkChanged() // com.ditchoom.udp/DarwinDatagramEngine.networkChanged|networkChanged(){}[0]
     final fun open(com.ditchoom.udp/LinkSpec): com.ditchoom.udp/Opened // com.ditchoom.udp/DarwinDatagramEngine.open|open(com.ditchoom.udp.LinkSpec){}[0]
 }
 
@@ -1748,6 +1750,7 @@ final class com.ditchoom.udp/DatagramLoops { // com.ditchoom.udp/DatagramLoops|n
 final class com.ditchoom.udp/PosixDatagramEngine : com.ditchoom.udp/DatagramEngine { // com.ditchoom.udp/PosixDatagramEngine|null[0]
     constructor <init>(com.ditchoom.buffer/BufferFactory = ...) // com.ditchoom.udp/PosixDatagramEngine.<init>|<init>(com.ditchoom.buffer.BufferFactory){}[0]
 
+    final fun networkChanged() // com.ditchoom.udp/PosixDatagramEngine.networkChanged|networkChanged(){}[0]
     final fun open(com.ditchoom.udp/LinkSpec): com.ditchoom.udp/Opened // com.ditchoom.udp/PosixDatagramEngine.open|open(com.ditchoom.udp.LinkSpec){}[0]
 }
 
