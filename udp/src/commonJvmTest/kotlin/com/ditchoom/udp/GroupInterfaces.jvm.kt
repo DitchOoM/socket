@@ -23,7 +23,13 @@ internal class JdkGroupLinkTests : GroupLinkContract() {
     override val engine = JdkDatagramEngine(linkTestFactory)
 
     override val loopbackOf =
-        if (System.getProperty("os.name").lowercase().contains("linux")) LoopbackDevice.LoopsByItself else LoopbackDevice.ObeysTheSender
+        with(System.getProperty("os.name").lowercase()) {
+            when {
+                contains("linux") -> LoopbackDevice.LoopsByItself
+                startsWith("windows") -> LoopbackDevice.TheHearerDecides
+                else -> LoopbackDevice.ObeysTheSender
+            }
+        }
 
     override fun groupInterfaces(stack: GroupStack) = interfacesFor(stack)
 }

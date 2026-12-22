@@ -47,6 +47,9 @@ internal enum class LoopbackDevice {
 
     /** Linux: whatever is sent out of `lo` comes in on it. */
     LoopsByItself,
+
+    /** Windows: not the device but the hearing socket decides, on every interface: a silent link hears nothing of this host's. */
+    TheHearerDecides,
 }
 
 /**
@@ -140,7 +143,8 @@ internal abstract class GroupLinkContract {
         val port = hearer.local.port
         val speaker = group()
         hearer.join(v4(1), loopback)
-        assertSame(RecordOutcome.Sent, speaker.say(1, v4(2, port), on(loopback)), "a group nobody joined")
+        val unheard = speaker.say(1, v4(2, port), on(loopback))
+        assertSame(RecordOutcome.Sent, unheard, "a group nobody joined: ${(unheard as? RecordOutcome.Refused)?.reason}")
         assertSame(RecordOutcome.Sent, speaker.say(2, v4(1, port), on(loopback)))
         val heard = hearer.hear()
         assertEquals(2, heard.value, "the group it did not join was heard")
@@ -284,7 +288,12 @@ internal abstract class GroupLinkContract {
             marker.flush()
             val heard = generateSequence { hearer.hear().value.takeIf { it != MARKER } }.toList()
             assertSame(GroupChange.Done, hearer.opened.groups.leave(v4(1), via))
-            val expected = if (via == loopback && loopbackOf == LoopbackDevice.LoopsByItself) listOf(13, 14) else listOf(14)
+            val expected =
+                when (loopbackOf) {
+                    LoopbackDevice.ObeysTheSender -> listOf(14)
+                    LoopbackDevice.LoopsByItself -> if (via == loopback) listOf(13, 14) else listOf(14)
+                    LoopbackDevice.TheHearerDecides -> listOf(13, 14)
+                }
             // An interface that gives nothing back says nothing of the option.
             if (heard.isNotEmpty() || via == loopback) assertEquals(expected, heard, "on $via")
         }
