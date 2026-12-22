@@ -1,7 +1,10 @@
 @file:Suppress("unused") // Loaded at runtime via multi-release JAR, shadows jvmMain version
+@file:OptIn(com.ditchoom.io.InternalIoApi::class)
 
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.io.LOAD_DESCRIPTORS
+import com.ditchoom.io.descriptorsAreFree
 import java.lang.foreign.Arena
 import java.lang.foreign.SymbolLookup
 
@@ -40,6 +43,9 @@ private val ffmBackend: FfmQuicheApi by lazy {
 
 private fun loadFfmBackend(): FfmQuicheApi =
     try {
+        // A load begins only with room for what it opens, before any class of the binding is initialised. Without it, a failure
+        // that passes: the next caller loads.
+        if (!descriptorsAreFree(LOAD_DESCRIPTORS)) throw java.io.IOException("too few free descriptors to load the quiche library")
         FfmQuicheApi.create()
     } catch (e: ExceptionInInitializerError) {
         // FfmLibrary's initialiser failed: surface the packaging error it carries, not the wrapper.

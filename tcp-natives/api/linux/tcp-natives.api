@@ -1,6 +1,7 @@
 public final class com/ditchoom/tcp/natives/HostErrnoTable {
 	public static final field INSTANCE Lcom/ditchoom/tcp/natives/HostErrnoTable;
 	public final fun getCurrent ()Lcom/ditchoom/io/JdkErrnoTable;
+	public final fun prepare ()V
 }
 
 public abstract interface annotation class com/ditchoom/tcp/natives/InternalTcpNatApi : java/lang/annotation/Annotation {

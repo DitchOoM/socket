@@ -18,6 +18,11 @@ import kotlin.test.assertTrue
 
 /** The libc texts behind a JDK socket exception, built in this module without `:tcp-natives`. */
 class HostErrnoTableTests {
+    init {
+        // As before a socket is opened: reading the table never builds it.
+        prepareHostErrnoTable()
+    }
+
     private val linux = System.getProperty("os.name") == "Linux"
     private val windows = System.getProperty("os.name").orEmpty().startsWith("Windows")
 

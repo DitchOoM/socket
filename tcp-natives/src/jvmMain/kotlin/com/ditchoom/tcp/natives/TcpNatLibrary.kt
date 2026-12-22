@@ -1,5 +1,9 @@
+@file:OptIn(com.ditchoom.io.InternalIoApi::class)
+
 package com.ditchoom.tcp.natives
 
+import com.ditchoom.io.LOAD_DESCRIPTORS
+import com.ditchoom.io.descriptorsAreFree
 import java.io.File
 import java.nio.file.Files
 
@@ -27,9 +31,21 @@ object TcpNatLibrary {
         listOf("tn_abi_version", "tn_set_unsent_lowat", "tn_unsent_lowat", "tn_unsent", "tn_strerror", "tn_round_trip_nanos")
 
     // Not the initialiser: a class that failed to initialise never answers the refusal again, only NoClassDefFoundError.
-    private val jniOutcome: Result<Unit> by lazy { runCatching { loadJni() } }
+    private val jniOutcome: Result<Unit> by lazy { refusalKept { loadJni() } }
 
-    private val openOutcome: Result<TcpNat> by lazy { runCatching { openBest() } }
+    private val openOutcome: Result<TcpNat> by lazy { refusalKept { openBest() } }
+
+    /**
+     * A load, or the refusal that will be the same at every try (the artifact is absent, the file does not load, it is not the
+     * binding's library): kept. Anything else thrown may pass (a temporary file that could not be written while the process had
+     * no descriptor left), so it leaves `lazy` unset and the next caller loads again.
+     */
+    private inline fun <T> refusalKept(load: () -> T): Result<T> =
+        try {
+            Result.success(load())
+        } catch (refused: TcpNatLoadRefusal) {
+            Result.failure(refused)
+        }
 
     /**
      * The binding this runtime uses, loaded and checked.
@@ -101,11 +117,15 @@ object TcpNatLibrary {
     }
 
     private fun extract(resource: String): File {
+        // A load begins only with room for what it opens. Without it, a failure that passes: the next caller loads.
+        if (!descriptorsAreFree(LOAD_DESCRIPTORS)) throw java.io.IOException("too few free descriptors to load $resource")
         val dest = File(extractionDir, resource.substringAfterLast('/')).apply { deleteOnExit() }
-        val stream =
-            TcpNatLibrary::class.java.classLoader?.getResourceAsStream(resource)
+        // The resource's own stream, not getResourceAsStream: that answers null for a stream it could not open (no descriptor left),
+        // which would read as an artifact that is absent.
+        val found =
+            TcpNatLibrary::class.java.classLoader?.getResource(resource)
                 ?: throw TcpNatLoadRefusal.LibraryAbsent(TcpNatHost.ofThisJvm(), resource)
-        stream.use { input -> dest.outputStream().use { output -> input.copyTo(output) } }
+        found.openStream().use { input -> dest.outputStream().use { output -> input.copyTo(output) } }
         return dest
     }
 }

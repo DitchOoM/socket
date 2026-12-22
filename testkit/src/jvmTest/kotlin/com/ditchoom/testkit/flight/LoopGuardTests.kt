@@ -82,14 +82,14 @@ class LoopGuardTests {
         try {
             // Wait until the loop's thread is parked on the monitor, so the first look finds it BLOCKED.
             while (loop.state != Thread.State.BLOCKED) Thread.onSpinWait()
-            LoopSampler.betweenReads = {
-                release.countDown()
-                acquired.await()
-            }
-            LoopSampler.look { seen += it }
+            val sampler =
+                LoopSampler(betweenReads = {
+                    release.countDown()
+                    acquired.await()
+                })
+            sampler.look { seen += it }
             assertEquals(emptyList(), seen.filter { it.loop == "released-loop" }.map { it.toString() })
         } finally {
-            LoopSampler.betweenReads = {}
             release.countDown()
             idle.countDown()
             loop.join(30_000)
@@ -112,17 +112,50 @@ class LoopGuardTests {
                 release.await()
             }
         loop.start()
-        val late = JvmLoopWatch {}
+        // The test's own sampler: the process's thread looks with another, so the only look that can tell the late watch is the one made here.
+        val late = java.util.concurrent.CopyOnWriteArrayList<JvmLoopWatch>()
+        val sampler = LoopSampler(afterRead = { own -> late += JvmLoopWatch({}, own).also { own.list(it) } })
         try {
             assertTrue(gate.await(10, TimeUnit.SECONDS))
             while (loop.state != Thread.State.WAITING) Thread.onSpinWait()
-            // Joined without waking the sampler's own thread, so the only look in this test is the one made here.
-            LoopSampler.afterRead = { LoopSampler.joinWithoutWaking(late) }
-            LoopSampler.sampleOnce()
-            assertEquals(emptyList(), late.found().map { it.toString() })
+            sampler.sampleOnce()
+            assertEquals(emptyList(), late.single().found().map { it.toString() })
         } finally {
-            LoopSampler.afterRead = {}
-            LoopSampler.remove(late)
+            release.countDown()
+            loop.join(30_000)
+            ticket.stopped()
+        }
+    }
+
+    /**
+     * CI run 14's red: the process's sampler thread was still looking (the test before had just ended its watch) and told a watch
+     * this class had listed for a look of its own. A test's sampler and the process's are two: a look of the process's thread, made
+     * after the test's watch was listed and seen here by its own watch's sighting of the same loop, tells the test's watch nothing.
+     */
+    @Test
+    fun aLookOfTheProcessesSamplerTellsNoWatchOfATestsOwnSampler() {
+        val gate = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val (loop, ticket) =
+            loopThread("two-samplers-loop") {
+                gate.countDown()
+                release.await()
+            }
+        loop.start()
+        val own = LoopSampler()
+        val mine = JvmLoopWatch({}, own).also { own.list(it) }
+        val processLooked = CountDownLatch(1)
+        val ofTheProcess = beginLoopWatch { if (it.loop == "two-samplers-loop") processLooked.countDown() }
+        try {
+            gate.await()
+            // No bound of its own: the process's sampler looks every two milliseconds while a watch is listed.
+            processLooked.await()
+            assertEquals(emptyList(), mine.found().map { it.toString() })
+            // The test's own look does tell it: the watch was listed, and only the other sampler's looks passed it by.
+            own.sampleOnce()
+            assertEquals(listOf("two-samplers-loop"), mine.found().map { it.loop })
+        } finally {
+            ofTheProcess.end()
             release.countDown()
             loop.join(30_000)
             ticket.stopped()
@@ -148,7 +181,7 @@ class LoopGuardTests {
         val seen = java.util.concurrent.CopyOnWriteArrayList<BlockedOnLoop>()
         try {
             while (loop.state != Thread.State.BLOCKED) Thread.onSpinWait()
-            LoopSampler.look { seen += it }
+            LoopSampler().look { seen += it }
             val text = seen.single { it.loop == "held-loop" }.toString()
             assertTrue(text.contains("held by thread the-holder"), text)
             assertTrue(text.contains("waiting on lock java.lang.Object@"), text)
@@ -442,7 +475,7 @@ class LoopGuardTests {
     /** A thread parked in one call shows a different JDK frame on top from one look to the next: still one finding. */
     @Test
     fun aLoopStuckInOneCallIsOneFindingWhateverJdkFrameIsOnTop() {
-        val watch = JvmLoopWatch {}
+        val watch = JvmLoopWatch({}, LoopSampler())
         val code = "app//x.Loop.run(Loop.kt:7)"
         watch.sighted(
             BlockedOnLoop("l", BlockingCall.RunBlocking, listOf("java.base@21.0.13/jdk.internal.misc.Unsafe.park(Native Method)", code)),
