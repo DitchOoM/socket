@@ -1171,28 +1171,7 @@ jobs:
       # here keeps the published http3 artifact gatekept by CI — otherwise the module
       # would publish (root publishToMavenLocal includes it) but go entirely unvalidated,
       # the same gap #74/#76 fixed for quic's JS suite.
-      # Start the third-party HTTP/3 + WebTransport server (aioquic + lsqpack, built from
-      # http3/docker-interop) so the foreign-stack interop tests bundled in :http3:jvmTest
-      # below — Http3DockerInteropTests (QPACK eviction) — actually RUN instead of self-skipping on
-      # an unreachable 127.0.0.1:4433. These are our
-      # ONLY checks against a foreign stack: the in-process loopback round-trips our client through our
-      # OWN server, so a bug symmetric across both halves would hide. `start` is detached and blocks
-      # until the server logs it is serving, so the tests have a provably-up peer. A build/start failure
-      # fails the job on purpose — the alternative (silently skipping) is exactly the gap this closes.
-      - name: Start HTTP/3 + WebTransport interop server (aioquic)
-        run: http3/docker-interop/run-server.sh start
-
-      # Start the ls-qpack (pylsqpack) DIFFERENTIAL oracle on 127.0.0.1:4434 so
-      # QpackDifferentialInteropTests (bundled in :http3:jvmTest below) RUNS
-      # instead of self-skipping. It cross-checks our hand-rolled QPACK encoder
-      # against an independent implementation — our only differential QPACK check
-      # (the in-process round-trip would hide a bug symmetric across our own
-      # encode+decode). `start` is detached and blocks until the oracle logs ready,
-      # so the test has a provably-up peer; a build/start failure fails the job on
-      # purpose, same as the aioquic server above (a silent skip is the gap this
-      # closes). Validated live previously vs pylsqpack 0.3.24 (1200 round-trips).
-      - name: Start QPACK differential oracle (ls-qpack)
-        run: http3/qpack-diff/run-qpack-diff.sh start
+      # The foreign-stack interop containers (aioquic, ls-qpack) are started by `slow-jvm-modules`, which runs :http3:jvmTest.
 
       # HANG DIAGNOSTIC (temporary): a progress-watchdog wraps the gradle run. If gradle
       # emits no new output for 7 min the build is deadlocked (the failure mode seen on
@@ -1389,11 +1368,11 @@ jobs:
             :trace:jvmTest :trace:testDebugUnitTest :trace:jsNodeTest :trace:wasmJsNodeTest :trace:ktlintCheck :transport-network:jvmTest :transport-network:testDebugUnitTest :transport-network:jsNodeTest :transport-network:wasmJsNodeTest :transport-network:ktlintCheck \
             :testkit:jvmTest :testkit:testDebugUnitTest :testkit:jsNodeTest :testkit:wasmJsNodeTest :testkit:ktlintCheck \
             :testsuite:jvmTest :testsuite:mainThreadSafetyTest :testsuite:testDebugUnitTest :testsuite:ktlintCheck \
-            :http3:jvmTest :http3:jsNodeTest :http3:wasmJsNodeTest \
+            :http3:jsNodeTest :http3:wasmJsNodeTest \
             :http3:testDebugUnitTest :http3:ktlintCheck \
             :webtransport:jvmTest :webtransport:testDebugUnitTest :webtransport:jsNodeTest :webtransport:wasmJsNodeTest :webtransport:ktlintCheck \
             :webtransport-testkit:jvmTest :webtransport-testkit:ktlintCheck \
-            :tcp-testkit:jvmTest :tcp-testkit:ktlintCheck :http1-testkit:jvmTest :http1-testkit:ktlintCheck :http-testkit:jvmTest :http-testkit:jsNodeTest :http-testkit:ktlintCheck :http-tunnel:jvmTest :http-tunnel:jsNodeTest :http-tunnel:ktlintCheck :http-tunnel-testkit:ktlintCheck \
+            :tcp-testkit:jvmTest :tcp-testkit:ktlintCheck :http1-testkit:jvmTest :http1-testkit:ktlintCheck :http-testkit:jvmTest :http-testkit:jsNodeTest :http-testkit:ktlintCheck :http-tunnel:jsNodeTest :http-tunnel:ktlintCheck :http-tunnel-testkit:ktlintCheck \
             :io:jvmTest :io:jvmAllocationC1Test :io:testDebugUnitTest :io:jsNodeTest :io:wasmJsNodeTest :io:ktlintCheck \
             :io-loop:jvmTest :io-loop:testDebugUnitTest :io-loop:ktlintCheck \
             :udp:jvmTest :udp:testDebugUnitTest :udp:jsNodeTest :udp:wasmJsNodeTest :udp:ktlintCheck \
@@ -1408,7 +1387,7 @@ jobs:
             :http-json:jvmTest :http-json:jvmAllocationC1Test :http-json:testDebugUnitTest :http-json:jsNodeTest :http-json:wasmJsNodeTest :http-json:ktlintCheck \
             :http-ksp:test :http-ksp:ktlintCheck \
             :http2:jvmTest :http2:jvmAllocationC1Test :http2:testDebugUnitTest :http2:jsNodeTest :http2:wasmJsNodeTest :http2:ktlintCheck \
-            :http3:jvmTest :http3:testDebugUnitTest :http3:jsNodeTest :http3:wasmJsNodeTest :http3:ktlintCheck \
+            :http3:testDebugUnitTest :http3:jsNodeTest :http3:wasmJsNodeTest :http3:ktlintCheck \
             :address:wasmJsNodeTest :file:wasmJsNodeTest :io-testkit:wasmJsNodeTest :http2-testkit:wasmJsNodeTest :quic:wasmJsNodeTest \
             :tcp-testkit:wasmJsNodeTest \
             :address:jsNodeTest :file:jsNodeTest :http2-testkit:jsNodeTest :io-testkit:jsNodeTest :quic:jsNodeTest :tcp-testkit:jsNodeTest :address:testDebugUnitTest :file:testDebugUnitTest :http-testkit:testDebugUnitTest :http-tunnel:testDebugUnitTest :http2-testkit:testDebugUnitTest :io-testkit:testDebugUnitTest :quic:testDebugUnitTest :tcp-testkit:testDebugUnitTest \
@@ -1503,14 +1482,6 @@ jobs:
             :io:jvmTest --tests '*DescriptorErrnoByTableTests' \
             -x :tcp:jvmAllocationTest -x :tcp-natives:jvmAllocationTest -x :io:jvmAllocationTest \
             -PlinuxTargets=false --continue --no-configuration-cache ${{ inputs.gradle-args }}
-
-      - name: Stop HTTP/3 QPACK interop server
-        if: always()
-        run: http3/docker-interop/run-server.sh stop
-
-      - name: Stop QPACK differential oracle
-        if: always()
-        run: http3/qpack-diff/run-qpack-diff.sh stop
 
       # HTTP/3 error-path conformance: the external h3spec client (http3/h3spec) probes the PRODUCTION
       # withHttp3Server for the typed Http3Violation error codes the deterministic Http3ServerConnectionTests assert
@@ -1719,6 +1690,154 @@ jobs:
         with:
           title: "Linux / JVM / JS / Android"
           artifact: test-reports-linux
+          status: ${{ job.status }}
+          skip-inventory: "false"
+
+  # ── The two modules whose jvmTest suites spend minutes inside the leak kit ───────────────────────────────────────────
+  # Run 51030633430: :http3:jvmTest took 1671 s of suite time for 110 s of test cases and :http-tunnel:jvmTest 1325 s for 4.8 s (each
+  # test that leaves a connection or a shared-pool run unaccounted for waits the 60 s guard, outside its case time). Inside the one
+  # Gradle call of checks-tests they ran after everything else and held the job for 24 of its 43 test minutes; as their own jobs they
+  # run beside it. TEMPORARY: when the leak waits are fixed (list in leak-waits-run-51030633430.txt) and these take minutes, they go
+  # back into checks-tests: two jobs cost two runners.
+  slow-jvm-modules:
+    name: "Linux / JVM / slow modules (${{ matrix.leg.name }})"
+    if: ${{ !inputs.natives-only }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    env:
+      ORG_GRADLE_PROJECT_quicCrashDiag: "1"
+      RUST_BACKTRACE: "1"
+    strategy:
+      fail-fast: false
+      matrix:
+        leg:
+          - name: "http3"
+            slug: "http3"
+            tasks: ":http3:jvmTest"
+            interop: "true"
+          - name: "http-tunnel"
+            slug: "http-tunnel"
+            tasks: ":http-tunnel:jvmTest"
+            interop: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      # Starts beside `natives`: the toolchain and cache restores overlap its build, and the wait is inside the env.
+      - uses: ./.github/actions/linux-quiche-env
+        with:
+          await-natives-producer: "quiche natives (Linux/Android/Windows)"
+          github-token: ${{ github.token }}
+
+      - name: Generate harness TLS certs
+        run: bash test-harness/tls/gen-certs.sh
+
+      - name: Trust harness CA (Linux)
+        run: |
+          sudo cp test-harness/tls/certs/ca.crt /usr/local/share/ca-certificates/harness-root.crt
+          sudo update-ca-certificates
+
+      - name: Trust harness CA in JVM keystore (Linux)
+        run: |
+          sudo keytool -delete -alias harness-root \
+              -keystore "$JAVA_HOME/lib/security/cacerts" \
+              -storepass changeit >/dev/null 2>&1 || true  # absent on a fresh runner; keytool says so on stdout
+          sudo keytool -importcert -trustcacerts \
+              -file test-harness/tls/certs/ca.crt \
+              -alias harness-root \
+              -keystore "$JAVA_HOME/lib/security/cacerts" \
+              -storepass changeit -noprompt
+
+      # :http3:jvmTest's Http3DockerInteropTests and QpackDifferentialInteropTests talk to these two containers.
+      - name: Start HTTP/3 + WebTransport interop server (aioquic)
+        if: matrix.leg.interop == 'true'
+        run: http3/docker-interop/run-server.sh start
+
+      - name: Start QPACK differential oracle (ls-qpack)
+        if: matrix.leg.interop == 'true'
+        run: http3/qpack-diff/run-qpack-diff.sh start
+
+      - uses: ./.github/actions/jvm-flight-recorder
+        with:
+          mode: start
+
+      - name: Run ${{ matrix.leg.tasks }}
+        id: checks
+        timeout-minutes: 55
+        env:
+          SOCKET_REQUIRE_ALL_TESTS: "1"
+          TASKS: ${{ matrix.leg.tasks }}
+        run: >-
+          .github/scripts/gradle-retry.sh ${TASKS}
+          -PquicEchoAllArches=true -PjfrEvidence
+          --continue --no-configuration-cache ${{ inputs.gradle-args }}
+
+      - name: Stop HTTP/3 QPACK interop server
+        if: always() && matrix.leg.interop == 'true'
+        run: http3/docker-interop/run-server.sh stop
+
+      - name: Stop QPACK differential oracle
+        if: always() && matrix.leg.interop == 'true'
+        run: http3/qpack-diff/run-qpack-diff.sh stop
+
+      - name: Evidence gap check (a failed test must leave a bundle)
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/evidence-gap
+
+      - name: Flight recorder ring (on failure)
+        if: ${{ failure() || cancelled() }}
+        continue-on-error: true
+        uses: ./.github/actions/jvm-flight-recorder
+        with:
+          mode: collect
+          artifact-name: jfr-ring-linux-slow-${{ matrix.leg.slug }}
+
+      - uses: ./.github/actions/skip-inventory
+        if: ${{ !cancelled() }}
+
+      - name: Upload test reports (on failure)
+        if: ${{ failure() || cancelled() }}
+        continue-on-error: true # an upload hiccup must not mask the failure it was capturing
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: test-reports-linux-slow-${{ matrix.leg.slug }}
+          path: |
+            **/build/reports/tests/
+            **/build/reports/pool-out/
+            **/build/test-results/
+            **/build/core-flight/
+            **/build/jvm-logs/
+            **/hs_err_pid*.log
+            **/replay_pid*.log
+          retention-days: 7
+          if-no-files-found: ignore
+
+      # The leak kit's merged report, whatever the verdict: what each test's connections still held when it ended.
+      - name: Upload leak kit report
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: leakkit-linux-slow-${{ matrix.leg.slug }}
+          path: |
+            **/build/jvm-logs/leakkit/
+          retention-days: 30
+          if-no-files-found: ignore
+
+      - name: Perf evidence
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        uses: ./.github/actions/perf-evidence
+        with:
+          lane: linux-slow-${{ matrix.leg.slug }}
+
+      - name: Test summary
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/test-summary
+        with:
+          title: "Linux / JVM / slow modules (${{ matrix.leg.name }})"
+          artifact: test-reports-linux-slow-${{ matrix.leg.slug }}
           status: ${{ job.status }}
           skip-inventory: "false"
 
