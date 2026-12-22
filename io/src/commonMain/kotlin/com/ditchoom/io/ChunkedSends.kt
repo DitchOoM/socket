@@ -16,6 +16,7 @@ import com.ditchoom.io.chunk.WriteRoute
 import com.ditchoom.outcome.Failure
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.coroutines.CoroutineContext
@@ -72,10 +73,18 @@ open class ChunkedSends(
     // Made by the first codec write: a link that never writes one holds nothing for it.
     private val pending = AtomicReference<PendingRuns?>(null)
 
-    private fun runs(): PendingRuns =
-        pending.load() ?: PendingRuns(memoryOf(), budget(), route, failures, worker, ::counted).let {
-            if (pending.compareAndSet(null, it)) it else pending.load()!!
-        }
+    private fun runs(): PendingRuns {
+        pending.load()?.let { return it }
+        val made = PendingRuns(memoryOf(), budget(), route, failures, worker, ::counted)
+        if (!pending.compareAndSet(null, made)) return pending.load()!!
+        // Made after the close, or while it ran and did not see them: they keep nothing either ([over] is set before the close looks).
+        if (over) made.end()
+        return made
+    }
+
+    /** The link is over ([close]). */
+    @Volatile
+    private var over = false
 
     final override fun sendNow(
         bytes: ReadBuffer,
@@ -145,6 +154,7 @@ open class ChunkedSends(
     final override fun owedBytes(): Long = pending.load()?.owedBytes() ?: 0L
 
     final override fun close() {
+        over = true
         // The runs a codec write staged (idle, open or sealed) are freed before the staging's own pool is closed.
         pending.load()?.end()
         while (true) {

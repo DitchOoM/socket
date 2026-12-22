@@ -10,11 +10,16 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.codec.Codec
+import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.io.chunk.NotNow
+import com.ditchoom.io.chunk.SendBudget
 import com.ditchoom.io.chunk.WriteRoute
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runTest
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.fetchAndIncrement
 import kotlin.test.Test
@@ -123,4 +128,72 @@ class ChunkedSendsCloseTest {
         ChunkedSends(NoRoute, ThrownFailures { throw it }, { factory }).close()
         assertEquals(0, factory.outstanding)
     }
+
+    /** A route whose every write is refused, as a direction that is over answers. */
+    private object Refuses : WriteRoute {
+        override fun now(bytes: ReadBuffer): Any = NotNow
+
+        override suspend fun write(
+            bytes: ReadBuffer,
+            deadline: Duration,
+        ) = throw IllegalStateException()
+
+        override suspend fun writeGroup(
+            buffers: List<ReadBuffer>,
+            deadline: Duration,
+        ) = throw IllegalStateException()
+    }
+
+    /** [size] bytes, so that a value fills a run, or is more than one holds. */
+    private class Filler(
+        private val size: Int,
+    ) : Codec<Int> {
+        override val wireSize: WireSize = WireSize.exact(size.bytes)
+
+        override fun encode(
+            buffer: com.ditchoom.buffer.WriteBuffer,
+            value: Int,
+            context: EncodeContext,
+        ) {
+            repeat(size) { buffer.writeByte(value.toByte()) }
+        }
+
+        override fun decode(
+            buffer: ReadBuffer,
+            context: DecodeContext,
+        ): Int = throw UnsupportedOperationException()
+    }
+
+    @Test
+    fun valuesWrittenAfterTheCloseKeepNoMemory() =
+        runTest {
+            val run = SendBudget.Default.runBytes
+            for (route in listOf(NoRoute, Refuses)) {
+                for (sizes in listOf(listOf(4), listOf(run - 2, 4), listOf(run + 1), listOf(4, run + 1))) {
+                    for (wroteBefore in listOf(false, true)) {
+                        val factory = HandFreedFactory()
+                        val sends =
+                            ChunkedSends(
+                                route,
+                                ThrownFailures { LinkFailures.weClosed },
+                                { factory },
+                                worker = StandardTestDispatcher(testScheduler),
+                            )
+                        val out =
+                            object : ByteOut {
+                                override val writePolicy: Deadline = Deadline.UntilClosed
+                                override val scopedSends: ScopedSends = sends
+                            }
+                        if (wroteBefore) out.write(1, Filler(4)).fold({ }, { })
+                        sends.close()
+                        for (size in sizes) out.write(1, Filler(size)).fold({ }, { })
+                        testScheduler.runCurrent()
+                        sends.flushed(Deadline.UntilClosed)
+                        val what = "$route $sizes, wrote before the close: $wroteBefore"
+                        assertEquals(0, factory.outstanding, what)
+                        assertEquals(0, factory.doubleFrees, what)
+                    }
+                }
+            }
+        }
 }

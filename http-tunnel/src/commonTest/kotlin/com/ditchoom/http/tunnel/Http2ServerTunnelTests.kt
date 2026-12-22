@@ -51,9 +51,11 @@ import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
@@ -97,9 +99,10 @@ class Http2ServerTunnelTests {
     private suspend fun rig(
         settings: H2ServerSettings = H2ServerSettings.Default.withExtendedConnect(ExtendedConnectUse.On),
         policy: com.ditchoom.io.Deadline = com.ditchoom.io.Deadline.UntilClosed,
+        config: TransportConfig = TransportConfig.Default.leaked(),
         handler: suspend Http2ServerExchange.() -> Responded,
     ): Rig {
-        val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.leaked())
+        val owner = ConnectionScope(CoroutineScope(SupervisorJob()), config)
         val server =
             owner
                 .bindHttp2(
@@ -360,6 +363,54 @@ class Http2ServerTunnelTests {
             while (second.isNotProcessed()) second = rig.open()
             assertIs<TunnelOpen.Opened>(second, "the first tunnel kept its place: $second")
             rig.finish()
+        }
+
+    /** What ends a served tunnel that wrote, while its handler still has it. */
+    private enum class Cut { OwnerDuringGoodbye, ClientDuringGoodbye, OwnerInsideTheBlock, ClientInsideTheBlock }
+
+    /** However a served tunnel is cut, by this side or by a client that vanishes, what its write took is given back. */
+    private suspend fun cutGivesBack(
+        kind: MemoryKind,
+        cut: Cut,
+    ) {
+        val memory = MemoryUnderTest(kind)
+        val rig =
+            rig(
+                // The goodbye's bound, so that a client that vanished is given up soon.
+                policy =
+                    com.ditchoom.io.Deadline
+                        .Within(300.milliseconds),
+                config = TransportConfig.Default.withBufferFactory(memory.given),
+            ) {
+                serveTunnel {
+                    write { writeText("one") }.ok()
+                    // Inside the block the handler reads until the cut; else the block returns, and the goodbye waits for the client's end.
+                    if (cut == Cut.OwnerInsideTheBlock || cut == Cut.ClientInsideTheBlock) readText().let { }
+                }
+            }
+        val stream = rig.stream()
+        assertEquals("one", stream.readExactly(3))
+        // Our end arrived: the server's handler is in its goodbye now, and the client does not answer it.
+        if (cut == Cut.OwnerDuringGoodbye || cut == Cut.ClientDuringGoodbye) assertEquals("", stream.readText())
+        when (cut) {
+            Cut.OwnerDuringGoodbye, Cut.OwnerInsideTheBlock -> rig.owner.shutdown(Shutdown.Immediate).let { }
+            // The server lives on: only the connection of this client is gone.
+            Cut.ClientDuringGoodbye, Cut.ClientInsideTheBlock -> rig.scope.coroutineContext[Job]!!.cancelAndJoin()
+        }
+        assertEquals(0L, memory.awaitOut(0L), "$kind $cut")
+        rig.finish()
+    }
+
+    @Test
+    fun aServedTunnelCutByItsOwnerGivesItsMemoryBack() =
+        inServerTest {
+            for (kind in MemoryKind.entries) for (cut in listOf(Cut.OwnerDuringGoodbye, Cut.OwnerInsideTheBlock)) cutGivesBack(kind, cut)
+        }
+
+    @Test
+    fun aServedTunnelWhoseClientVanishesGivesItsMemoryBack() =
+        inServerTest {
+            for (kind in MemoryKind.entries) for (cut in listOf(Cut.ClientDuringGoodbye, Cut.ClientInsideTheBlock)) cutGivesBack(kind, cut)
         }
 
     @Test

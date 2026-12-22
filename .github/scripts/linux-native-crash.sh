@@ -8,7 +8,8 @@
 #   start   <dir>                         route cores into <dir>/cores, check gdb
 #   run     <dir> <hang-seconds> <cmd...> run cmd with cores enabled; stacks at the budget; backtraces on a core
 #   cores   <dir> <binary> <marker> <status>  the backtraces of the cores left since <marker> (for a caller that ran it itself)
-#   collect <dir> <out>                   compress the evidence into <out>, capped
+#   collect <dir> <out>                   compress the evidence into <out>, capped; the records native-test-launcher.sh
+#                                         left below the working directory go with it, and each bad end is printed
 #
 # A core needs `ulimit -c` raised in the SAME shell that starts the binary (each workflow step is a new
 # shell), so the test step runs its binary through `run`. core_pattern is machine-wide and is set once
@@ -92,6 +93,10 @@ do_cores() { # <dir> <binary> <marker> <status>
     echo "::error title=Native crash::$(basename "$binary") exited $status and left $(basename "$core"); backtraces -> $(basename "$out")" >&2
     sed -n '/===== crashed thread =====/,/===== registers =====/p' "$out" | head -60 >&2
   done
+  case $((status - 128)) in 1 | 2 | 9 | 13 | 14 | 15) # HUP INT KILL PIPE ALRM TERM end a process without a core, by definition
+    echo "::error title=Killed by signal $((status - 128))::$(basename "$binary") died on signal $((status - 128)) ($(kill -l $((status - 128)))), which leaves no core" >&2
+    return ;;
+  esac
   if [ "$found" -eq 0 ] && [ "$status" -gt 128 ]; then
     echo "::error title=Killed by signal $((status - 128))::$(basename "$binary") died on signal $((status - 128)) and left no core (core_pattern or ulimit refused)" >&2
   fi
@@ -103,6 +108,19 @@ do_collect() { # <dir> <out>
   for f in "$dir"/crash-*.txt "$dir"/hang-*.txt; do
     [ -f "$f" ] && gzip -c "$f" >"$out/$(basename "$f").gz"
   done
+  local rec run name
+  while IFS= read -r rec; do
+    run=$(dirname "$rec")
+    grep -q '^exit_status=0$' "$rec" && continue
+    name=$(printf '%s' "${run#./}" | tr '/' '_')
+    echo "== native test run $run =="
+    cat "$rec"
+    if [ -s "$run/output.log" ]; then
+      echo "-- the last 200 lines it wrote --"
+      tail -n 200 "$run/output.log" | cut -c1-500
+    fi
+    tar -czf "$out/$name.tar.gz" --exclude='*.kexe.gz' -C "$run" .
+  done < <(find . -path '*/native-exit/*/exit.txt' -not -path './.git/*' 2>/dev/null)
   local used
   used=$(cat "$out"/* 2>/dev/null | wc -c | tr -d ' ')
   for f in "$dir"/cores/core.*; do

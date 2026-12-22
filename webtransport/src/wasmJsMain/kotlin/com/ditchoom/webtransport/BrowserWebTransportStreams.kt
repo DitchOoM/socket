@@ -7,6 +7,8 @@
 
 package com.ditchoom.webtransport
 
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.ChunkedReads
 import com.ditchoom.io.Deadline
@@ -169,8 +171,14 @@ private suspend fun WriteSide.write(
 private class WriteSide(
     val writer: WritableStreamDefaultWriterJs,
     val sessionEnd: CompletableDeferred<End>,
+    /** Called when the direction is over, however it ends. */
+    private val whenOver: () -> Unit,
 ) {
     var state: HalfState = HalfState.Open
+        set(value) {
+            field = value
+            if (value is HalfState.Over) whenOver()
+        }
 }
 
 /**
@@ -193,12 +201,15 @@ private fun UInt.toStreamErrorCode(): Double = toLong().toDouble()
 internal class BrowserSendStream(
     writer: WritableStreamDefaultWriterJs,
     sessionEnd: CompletableDeferred<End> = CompletableDeferred(),
+    memory: BufferFactory = BufferFactory.Default,
 ) : WebTransportSendStream {
-    private val side = WriteSide(writer, sessionEnd)
+    private val side = WriteSide(writer, sessionEnd) { kept.over() }
 
     override val writePolicy: Deadline get() = DEFAULT_WRITE_POLICY
 
-    override val scopedSends: ScopedSends = ScopedSends { buffer, deadline -> side.write(buffer, deadline) }
+    override val scopedSends: ScopedSends = ScopedSends({ memory }) { buffer, deadline -> side.write(buffer, deadline) }
+
+    private val kept = BrowserSendMemory(scopedSends, sessionEnd)
 
     override suspend fun closeWrite(): Outcome<Unit> {
         // What a codec write still owes leaves before our direction ends, as every stream's closeWrite does.

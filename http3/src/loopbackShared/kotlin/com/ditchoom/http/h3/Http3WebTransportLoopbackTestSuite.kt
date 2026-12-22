@@ -1,7 +1,27 @@
+@file:OptIn(
+    com.ditchoom.buffer.InternalBufferApi::class,
+    com.ditchoom.io.InternalIoApi::class,
+    com.ditchoom.io.ExperimentalIoApi::class,
+    kotlin.concurrent.atomics.ExperimentalAtomicApi::class,
+)
+
 package com.ditchoom.http.h3
 
 import com.ditchoom.address.Dial
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.BufferWrapper
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.MiB
+import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.codec.Codec
+import com.ditchoom.buffer.codec.DecodeContext
+import com.ditchoom.buffer.codec.EncodeContext
+import com.ditchoom.buffer.codec.WireSize
+import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.readText
 import com.ditchoom.http.Authority
@@ -45,11 +65,16 @@ import com.ditchoom.http.h3.webtransport.WebTransportTransport
 import com.ditchoom.http.h3.webtransport.WebTransportUse
 import com.ditchoom.http.h3.webtransport.WebTransportVersion
 import com.ditchoom.http.h3.webtransport.WebTransportWrite
+import com.ditchoom.http.h3.webtransport.neutral
 import com.ditchoom.http.h3.webtransport.read
+import com.ditchoom.io.Arrival
+import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.datagram.DatagramReceipt
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.receive
+import com.ditchoom.io.read
 import com.ditchoom.io.retainAll
+import com.ditchoom.io.write
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.Alpn
@@ -78,12 +103,17 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.yield
+import kotlin.concurrent.atomics.AtomicInt
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
+import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.webtransport.WebTransportStream as NeutralWebTransportStream
 
 /**
  * WebTransport over HTTP/3 on a real QUIC connection: a [com.ditchoom.http.h3.client.connectHttp3] client opening
@@ -817,4 +847,127 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                 }
             }
         }
+
+    // --- Memory ---
+
+    /** Counts what is out, on any thread. */
+    private class CountsOut(
+        private val from: BufferFactory = BufferFactory.deterministic(),
+    ) : BufferFactory by from {
+        private val out = AtomicInt(0)
+        val now: Int get() = out.load()
+
+        override fun allocate(
+            size: ByteCount,
+            byteOrder: ByteOrder,
+        ): PlatformBuffer {
+            out.addAndFetch(1)
+            return Counted(from.allocate(size, byteOrder))
+        }
+
+        private inner class Counted(
+            private val inner: PlatformBuffer,
+        ) : PlatformBuffer by inner,
+            BufferWrapper {
+            private val given = AtomicInt(0)
+
+            override fun wrapped(): PlatformBuffer = inner
+
+            override fun freeNativeMemory() {
+                if (given.exchange(1) != 0) return
+                out.addAndFetch(-1)
+                inner.freeNativeMemory()
+            }
+        }
+
+        /** Suspends until at most [atMost] are out (the give-back is the event); how many are out then, or when none comes. */
+        suspend fun awaitAtMost(atMost: Int): Int {
+            withTimeoutOrNull(5.seconds.scaled) { while (now > atMost) yield() }
+            return now
+        }
+    }
+
+    private object Number : Codec<Int> {
+        override val wireSize: WireSize = WireSize.exact(4.bytes)
+
+        override fun encode(
+            buffer: WriteBuffer,
+            value: Int,
+            context: EncodeContext,
+        ) {
+            buffer.writeInt(value)
+        }
+
+        override fun decode(
+            buffer: ReadBuffer,
+            context: DecodeContext,
+        ): Int = buffer.readInt()
+    }
+
+    /** Many streams of one session, each asked and answered with a value: neither end keeps memory for a stream that is over. */
+    @Test
+    fun endedStreamsKeepNoMemoryOnEitherEnd() =
+        runHttp3LoopbackTest {
+            val clientMemory = CountsOut()
+            val serverMemory = CountsOut()
+            bindHttp3(
+                port = 0,
+                tlsConfig = testTlsConfig(),
+                quicOptions = serverQuicOptions,
+                connectionOptions = TransportConfig.Default.withBufferFactory(serverMemory),
+                webTransport = on,
+                onWebTransport = { offer ->
+                    offer.accept {
+                        neutral().acceptEach { arrival ->
+                            val stream = (arrival as Arrival.Confirmed).stream
+                            stream.receive.read(atLeast = 4) { readInt() }.fold({ asked ->
+                                stream.send.write(asked + 1, Number).fold({ }, { })
+                            }, { })
+                            stream.send.closeWrite().fold({ }, { })
+                        }
+                    }
+                },
+                onRequest = { respond(h3Head(Status(404))) },
+            ) {
+                connectHttp3(
+                    "localhost",
+                    port.number,
+                    clientQuicOptions,
+                    TransportConfig.Default.withBufferFactory(clientMemory),
+                    15.seconds.scaled,
+                    webTransport = on,
+                ) {
+                    connectWebTransport(request) {
+                        val session = neutral()
+
+                        suspend fun ask(times: Int) =
+                            repeat(times) { asked ->
+                                val stream = assertIs<StreamOpen.Opened<NeutralWebTransportStream>>(session.open()).stream
+                                stream.send.write(asked, Number).fold({ }, { fail("not sent: $it") })
+                                stream.send.closeWrite().fold({ }, { fail("not finished: $it") })
+                                assertEquals(
+                                    asked + 1,
+                                    stream.receive.read(atLeast = 4) { readInt() }.fold({ it }, { fail("no answer: $it") }),
+                                )
+                                stream.receive.read { skip() }.fold({ }, { })
+                            }
+                        ask(WARM_STREAMS)
+                        val client = clientMemory.now + MORE_STREAMS / 4
+                        val server = serverMemory.now + MORE_STREAMS / 4
+                        ask(MORE_STREAMS)
+                        val clientLeft = clientMemory.awaitAtMost(client)
+                        val serverLeft = serverMemory.awaitAtMost(server)
+                        assertTrue(
+                            clientLeft <= client && serverLeft <= server,
+                            "$MORE_STREAMS more streams: client $clientLeft (at most $client), server $serverLeft (at most $server)",
+                        )
+                    }.session()
+                }
+            }
+        }
+
+    private companion object {
+        const val WARM_STREAMS = 20
+        const val MORE_STREAMS = 100
+    }
 }

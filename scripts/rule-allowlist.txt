@@ -426,7 +426,6 @@ tcp/src/appleTest/kotlin/com/ditchoom/tcp/AppleBackgroundCloseTests.kt|RT|7|real
 tcp/src/appleTest/kotlin/com/ditchoom/tcp/AppleCloseDrainTests.kt|RT|15|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/appleTest/kotlin/com/ditchoom/tcp/AppleConnectTimeoutTests.kt|RT|1|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/appleTest/kotlin/com/ditchoom/tcp/AppleDescriptorReleaseTests.kt|RT|5|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
-tcp/src/appleTest/kotlin/com/ditchoom/tcp/AppleLinkLocalListenTests.kt|RT|3|a real listener on the host's own link-local address and a real connect to it: the bind and the accept are the system's, there is no model time to advance
 tcp/src/appleTest/kotlin/com/ditchoom/tcp/AppleListenerHandleLifetimeTests.kt|RT|3|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/appleTest/kotlin/com/ditchoom/tcp/AppleListenerIpv4PortTests.kt|RT|1|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/appleTest/kotlin/com/ditchoom/tcp/AppleServerTlsTests.kt|RT|16|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
@@ -532,6 +531,8 @@ tcp/src/commonTest/kotlin/com/ditchoom/tcp/GatheredWriteTests.kt|RT|8|real integ
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/HostResolverTests.kt|RT|8|real integration or CPU proof: real sockets / OS / foreign peer markers: 9
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/HostnameCheckTests.kt|RT|2|real integration or CPU proof: real sockets / OS / foreign peer markers: 4
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/IpLiteralTlsTests.kt|RT|12|real integration or CPU proof: real sockets / OS / foreign peer markers: 17
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/LinkLocalAddresses.kt|S|2|the host's own link-local addresses and interface numbers are read from the operating system, which each platform asks its own way: an OS API, not a divergence of the library
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/LinkLocalListenTests.kt|RT|3|a real listener on the host's own link-local address and a real connect to it: the bind and the accept are the system's, there is no model time to advance
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/ObserverEventsTests.kt|RT|6|real integration or CPU proof: real sockets / OS / foreign peer markers: 3
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/ReadEndsTruthfullyTests.kt|RT|4|burn-down: convert to virtual time, no real I/O marker; waits via runTestNoTimeSkipping,withTimeout,delay
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/RefusedPortTests.kt|RT|3|real integration or CPU proof: real sockets / OS / foreign peer markers: 5
@@ -661,12 +662,12 @@ tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxDirectTcpTests.kt|RT|12|real inte
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxExceptionSubtypeTests.kt|RT|4|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxHandshakeStallTests.kt|RT|3|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxIpLiteralNameTests.kt|RT|1|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
-tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxPlainPeerResetTests.kt|RT|1|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
+tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxPlainPeerResetTests.kt|RT|2|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxServerBindFailureTests.kt|RT|1|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxServerTlsTests.kt|RT|10|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxTlsChainRejectionTests.kt|RT|1|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxTlsDuplexTests.kt|RT|2|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
-tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxTlsPeerResetTests.kt|RT|1|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
+tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxTlsPeerResetTests.kt|RT|2|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxTlsReconnectTests.kt|RT|1|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxTlsTests.kt|RT|1|burn-down: convert to virtual time, platform-only test with a wait; time not measured
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/OneRingForTcpAndUdpTests.kt|RT|1|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
@@ -921,7 +922,6 @@ api-ksp/src/main/kotlin/com/ditchoom/api/ksp/Parts.kt|Z:boolean-property|4|burn-
 api-ksp/src/main/kotlin/com/ditchoom/api/ksp/Shapes.kt|Z:boolean-property|1|burn-down: the rules' scope grew to this folder (a JVM module's src/main, which only *Main sets were read before), no rule was weakened; predates the scope, not a measured performance exception
 http-ksp/src/main/kotlin/com/ditchoom/http/ksp/Analyzer.kt|Z:bare-exception|1|burn-down: the rules' scope grew to this folder (a JVM module's src/main, which only *Main sets were read before), no rule was weakened; predates the scope, not a measured performance exception
 http-ksp/src/main/kotlin/com/ditchoom/http/ksp/Model.kt|Z:boolean-property|4|burn-down: the rules' scope grew to this folder (a JVM module's src/main, which only *Main sets were read before), no rule was weakened; predates the scope, not a measured performance exception
-tcp/src/appleTest/kotlin/com/ditchoom/tcp/AppleLinkLocalListenTests.kt|RT|3|real integration proof: real listening sockets on this machine's link-local addresses; no clock is waited on
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/ListenAddressContractTests.kt|RT|9|real integration proof: real listening sockets read back from the operating system; no clock is waited on
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/ListeningAddresses.kt|S|2|one reader of the system's own listening table per platform (lsof, ss, the runtime's tables): the question has no common implementation
 sans-io-testkit/src/commonMain/kotlin/com/ditchoom/sansio/testkit/conformance/ExaminedBuffer.kt|Z:buffer-hides-memory|1|it counts what a reader looks at, and what the platform reads is not seen: a machine that hands its input to native code is refused it, as its KDoc says

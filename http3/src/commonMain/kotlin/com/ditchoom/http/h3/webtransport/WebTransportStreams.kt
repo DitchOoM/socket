@@ -19,6 +19,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.IoDsl
 import com.ditchoom.io.Lent
+import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.chunk.Leases
 import com.ditchoom.io.within
 import com.ditchoom.outcome.Handle
@@ -64,6 +65,7 @@ sealed interface WebTransportIncomingStream {
  * One stream of a session as the session tracks it while either direction is open: [abandon] is how the session's end
  * reaches it, and each direction says when it is left. Once both are, the session forgets it.
  */
+@OptIn(InternalIoApi::class)
 @PublishedApi
 internal class LiveStream(
     val session: WebTransportSessionCore,
@@ -85,9 +87,36 @@ internal class LiveStream(
             if (now and side == 0) return
             val next = now and side.inv()
             if (open.compareAndSet(now, next)) {
+                if (now and side and SEND != 0) sendOver()
                 if (next == 0) session.streams.forget(this)
                 return
             }
+        }
+    }
+
+    /** The memory the sending direction's writes keep for reuse: none kept, kept by its sends, or over and kept no more. */
+    private sealed interface SendMemory {
+        data object None : SendMemory
+
+        class Kept(
+            val by: ScopedSends,
+        ) : SendMemory
+
+        data object Over : SendMemory
+    }
+
+    private val sendMemory = AtomicReference<SendMemory>(SendMemory.None)
+
+    /** [sends] write on the sending direction: they are closed when it is over, however it ends; at once when it is over already. */
+    internal fun sendsBy(sends: ScopedSends) {
+        if (!sendMemory.compareAndSet(SendMemory.None, SendMemory.Kept(sends))) sends.close()
+    }
+
+    /** The sending direction is over: finished, reset, refused by the peer, left by its handler, or ended with its session. */
+    private fun sendOver() {
+        when (val was = sendMemory.exchange(SendMemory.Over)) {
+            is SendMemory.Kept -> was.by.close()
+            SendMemory.None, SendMemory.Over -> Unit
         }
     }
 
@@ -127,6 +156,7 @@ internal class LiveStream(
             is RawStream.ReceiveOnly -> if (readOut) raw.receive.seam.stopAfterLooking(quic)
             is RawStream.SendOnly -> if (send) raw.send.reset(quic)
         }
+        if (send) sendOver()
     }
 
     /**

@@ -3,6 +3,7 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.address.Dial
+import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
@@ -54,6 +55,40 @@ class LinuxPlainPeerResetTests {
                     listener.close()
                 }
                 assertEquals(0, plainSigpipes.value, "SIGPIPEs raised by a write to a reset plain connection")
+            } finally {
+                signal(SIGPIPE, previous)
+            }
+        }
+
+    /**
+     * Two buffers written together leave in one `sendmsg`, a call of its own beside the lone `send`. The peer closes, the
+     * first write meets the closed socket and is answered with a reset, and the gather comes once that reset is here.
+     */
+    @Test
+    fun aGatheredWriteToAPeerThatHasGoneRaisesNoSigpipe() =
+        runTestNoTimeSkipping {
+            val previous = signal(SIGPIPE, staticCFunction { _: Int -> plainSigpipes.incrementAndGet().let {} })
+            plainSigpipes.value = 0
+            try {
+                val listener = RawListener.open()
+                try {
+                    val accepting = async { listener.accept() }
+                    connectTcp(
+                        Dial("127.0.0.1", listener.port),
+                        TransportConfig.Default.leaked().withConnectTimeout(10.seconds),
+                    ) {
+                        withTimeout(RAW_HANG_GUARD) { accepting.await() }.close()
+                        val socket = socketConnectedTo(listener.port)
+                        write { writeText("answered with a reset") }.orThrow()
+                        awaitReset(socket)
+                        val header = "header".toReadBuffer()
+                        val body = "body".toReadBuffer()
+                        assertFails { writeGathered(listOf(header, body), 5.seconds).orReturn { error("not written: $it") } }
+                    }.orReturn { error("no connection: $it") }
+                } finally {
+                    listener.close()
+                }
+                assertEquals(0, plainSigpipes.value, "SIGPIPEs raised by a gathered write to a peer that has gone")
             } finally {
                 signal(SIGPIPE, previous)
             }

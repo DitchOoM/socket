@@ -329,7 +329,8 @@ class ScrubTests {
             assertEquals(
                 "x".repeat(secret.length),
                 exchanges[0]
-                    .response.fields
+                    .answer()
+                    .fields
                     .single { it.name == "x-note" }
                     .value,
             )

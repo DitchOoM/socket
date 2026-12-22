@@ -94,6 +94,8 @@ The file you recorded on a good day also tests the bad ones. `HttpPeer` serves a
 three chunks is served as three, with their recorded gaps), and ends it as it ended:
 
 - An answer a recorded loss cut is cut at the same piece, by the same loss: the app reads the head, that much of the body, then the loss.
+- A call that failed fails again, in the same way and at the same time: one the server hung up on or closed early, and one it never answered,
+  where your app's own time limit ends the wait again. Only a call whose connection never came up is not in the file.
 - `withAnswersCutAfter(n)` cuts every answer after its first `n` body pieces (`0` is after the head), so one test per `n` cuts the
   answer at every piece. A cut after the last piece is the whole answer.
 - `net` is the test's network: `net.path(oneWay = 300.milliseconds)` makes it slow, `net.offline()` and
