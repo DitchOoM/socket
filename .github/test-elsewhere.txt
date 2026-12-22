@@ -18,3 +18,11 @@
 :js-check-esm:jsNodeTest  # no tests: Gradle skips the task
 :js-slice:jsNodeTest  # no tests: Gradle skips the task
 *:macosArm64Test  # run as test.kexe binaries, not as the Gradle task: build-apple.yaml links them in `link` and "Run macosArm64 tests (all modules)" runs every one (checked once by hand 2026-12-22: all 33 modules with tests green through the task too, 5,316 tests)
+:quic-quiche:pendingTest  # red by design: tests of behaviour a later step delivers (Pending*Tests, never in jvmTest); they fail until it lands
+:http1:replayKeptRecording  # run by hand on a kept recording (needs a recording file), the way a failing replay is reproduced; excluded from the gates by scripts/gate-tasks.py
+:http2:replayKeptRecording  # run by hand on a kept recording (see :http1:replayKeptRecording)
+:quic-quiche:replayKeptRecording  # run by hand on a kept recording (see :http1:replayKeptRecording)
+:tcp:replayKeptRecording  # run by hand on a kept recording (see :http1:replayKeptRecording)
+:testkit:replayKeptRecording  # run by hand on a kept recording (see :http1:replayKeptRecording)
+:benchmark-android:testReleaseUnitTest  # the benchmark library is not gated by design (NOT_GATED in scripts/gate-tasks.py); it ships no library code
+*:iosX64Test  # the Intel iOS simulator: every CI macOS runner is arm64 (iosSimulatorArm64Test runs), so this one has no host to run on
