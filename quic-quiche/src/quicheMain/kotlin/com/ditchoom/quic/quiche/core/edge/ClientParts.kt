@@ -91,7 +91,7 @@ internal class ClientParts(
         )
     private val io = w.wrapIo(socketIo.io)
     private val loop = w.running.loop
-    private val socket = SendPort(io, loop.port, lanes, SocketDiedNotice(), loop.counts, loop.callerCounts)
+    private val socket = SendPort(io, loop.port, lanes, SocketDiedNotice(), loop.counts, loop.callerCounts, hurry = w.hurry)
     private val alpn = w.memory.native(MAX_ALPN)
     val capture: TraceCapture = w.capture
 

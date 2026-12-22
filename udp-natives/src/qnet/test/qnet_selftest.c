@@ -106,6 +106,7 @@ static void put_record(uint8_t *r, int32_t family, int32_t port, uint64_t hi, ui
     memcpy(r + 4, &port, 4);
     memcpy(r + 8, &hi, 8);
     memcpy(r + 16, &lo, 8);
+    memset(r + QN_ADDRESS_SCOPE, 0, 4);
 }
 
 static int32_t rec_int(const uint8_t *r, int off) {
@@ -118,7 +119,7 @@ static int open_socket(uint8_t *spec, int family, const uint8_t *peer_local) {
     memset(spec, 0, QN_SPEC_BYTES);
     if (family == 4) put_record(spec + QN_SPEC_BIND, 4, 0, 0, 0x7f000001);
     else put_record(spec + QN_SPEC_BIND, 6, 0, 0, 1);
-    if (peer_local != NULL) memcpy(spec + QN_SPEC_PEER, peer_local, 24);
+    if (peer_local != NULL) memcpy(spec + QN_SPEC_PEER, peer_local, QN_ADDRESS_BYTES);
     qn_spec_put((int64_t)(uintptr_t)spec, QN_SPEC_RCVBUF, 4 << 20);
     qn_spec_put((int64_t)(uintptr_t)spec, QN_SPEC_SNDBUF, 2 << 20);
     int fd = qn_udp_open_socket((int64_t)(uintptr_t)spec);
@@ -127,7 +128,7 @@ static int open_socket(uint8_t *spec, int family, const uint8_t *peer_local) {
 }
 
 static void fill(int32_t i, int32_t length) {
-    put_record(send_records + i * QN_SEND_RECORD + 8, 0, 0, 0, 0);
+    put_record(send_records + i * QN_SEND_RECORD + QN_SEND_TARGET, 0, 0, 0, 0);
     memcpy(send_records + i * QN_SEND_RECORD, &length, 4);
     memset(send_base + (size_t)i * STRIDE, 'a' + i, (size_t)length);
 }
@@ -176,15 +177,15 @@ static void batch_round_trip(int family, int mode, int segments) {
               lengths[i] >> 24);
     }
     /* The source of what arrived is the client's own local address. */
-    CHECK(memcmp(recv_records + 16, spec_a + QN_SPEC_LOCAL, 24) == 0, "family %d: source differs from client", family);
+    CHECK(memcmp(recv_records + QN_RECV_FROM, spec_a + QN_SPEC_LOCAL, QN_ADDRESS_BYTES) == 0, "family %d: source differs from client", family);
 
     /* A refusal part way: datagram 3 goes where this socket cannot send (an IPv6 address from an IPv4 socket, port 0
      * from an IPv6 one). Exactly 3 were taken, and the refusal is named; the datagrams after it stay unsent. */
     for (int32_t i = 0; i < 6; i++) {
         fill(i, 1000);
-        memcpy(send_records + i * QN_SEND_RECORD + 8, spec_a + QN_SPEC_LOCAL, 24);
+        memcpy(send_records + i * QN_SEND_RECORD + QN_SEND_TARGET, spec_a + QN_SPEC_LOCAL, QN_ADDRESS_BYTES);
     }
-    put_record(send_records + 3 * QN_SEND_RECORD + 8, 6, family == 6 ? 0 : 4433, 0, 1);
+    put_record(send_records + 3 * QN_SEND_RECORD + QN_SEND_TARGET, 6, family == 6 ? 0 : 4433, 0, 1);
     r = qn_udp_send(server, family, mode, (int64_t)(uintptr_t)send_base, STRIDE, (int64_t)(uintptr_t)send_records, 6,
                     segments);
     CHECK((r & 0xffffffff) == 3, "family %d mode %d: refused batch took %lld, want 3", family, mode,
@@ -210,7 +211,7 @@ static void batch_round_trip(int family, int mode, int segments) {
     /* Unconnected replies: one batch to the client, by its address. */
     for (int32_t i = 0; i < 4; i++) {
         fill(i, 900);
-        memcpy(send_records + i * QN_SEND_RECORD + 8, spec_a + QN_SPEC_LOCAL, 24);
+        memcpy(send_records + i * QN_SEND_RECORD + QN_SEND_TARGET, spec_a + QN_SPEC_LOCAL, QN_ADDRESS_BYTES);
     }
     r = qn_udp_send(server, family, mode, (int64_t)(uintptr_t)send_base, STRIDE, (int64_t)(uintptr_t)send_records, 4,
                     segments);
@@ -241,8 +242,8 @@ static void split_case(int32_t total, int32_t gso, int32_t want_count, int32_t w
     }
     int32_t n = qn_gro_count(total, gso);
     CHECK(n == want_count, "total %d gso %d: %d datagrams, want %d", total, gso, n, want_count);
-    uint8_t dest[24] = {0};
-    int32_t written = qn_gro_split(data, total, gso, 0, recv_records, 64, 2048, &from, dest, 0);
+    struct qn_facts facts = {.hops = -1};
+    int32_t written = qn_gro_split(data, total, gso, 0, recv_records, 64, 2048, &from, &facts);
     CHECK(written == want_count, "total %d gso %d: wrote %d, want %d", total, gso, written, want_count);
     for (int32_t i = 0; i < written; i++) {
         int32_t length = rec_int(recv_records + i * QN_RECV_RECORD, 8);
@@ -281,14 +282,14 @@ static void split_truncated_case(int32_t total, int32_t gso, int truncated, int3
     for (int32_t i = 0; i < total; i++) data[i] = (uint8_t)(gso > 0 ? i / gso : 0);
     struct sockaddr_storage from;
     memset(&from, 0, sizeof from);
-    uint8_t dest[24] = {0};
+    struct qn_facts facts = {.hops = -1};
     memset(recv_records, 0, sizeof recv_records);
     for (int i = 0; i < 64; i++) {
         memset(recv_bufs[i], 0xEE, 2048);
         int64_t addr = (int64_t)(uintptr_t)recv_bufs[i];
         memcpy(recv_records + i * QN_RECV_RECORD, &addr, 8);
     }
-    int32_t written = qn_gro_split(data, total, gso, truncated, recv_records, 64, 1500, &from, dest, 0);
+    int32_t written = qn_gro_split(data, total, gso, truncated, recv_records, 64, 1500, &from, &facts);
     CHECK(written == want_count, "truncated split total %d gso %d: wrote %d, want %d", total, gso, written, want_count);
     for (int32_t i = 0; i < written && i < want_count; i++) {
         int32_t outcome = rec_int(recv_records + i * QN_RECV_RECORD, QN_RECV_OUTCOME);
@@ -435,7 +436,7 @@ static void gro_round_trip(int family) {
     for (int32_t i = 0; i < got && i < sent_total; i++)
         CHECK(lengths[i] == want_lengths[i], "family %d: datagram %d is length %d tag %c, want length %d tag %c", family,
               i, lengths[i] & 0xffffff, lengths[i] >> 24, want_lengths[i] & 0xffffff, want_lengths[i] >> 24);
-    CHECK(memcmp(recv_records + 16, spec_a + QN_SPEC_LOCAL, 24) == 0, "family %d: source differs from the sender", family);
+    CHECK(memcmp(recv_records + QN_RECV_FROM, spec_a + QN_SPEC_LOCAL, QN_ADDRESS_BYTES) == 0, "family %d: source differs from the sender", family);
     CHECK(widest > 1, "family %d: no read held more than one datagram: UDP_GRO did not coalesce", family);
     printf("family %d: %d datagrams, widest single read %d\n", family, got, widest);
     qn_close(client);
@@ -784,7 +785,7 @@ static void dont_fragment(void) {
         /* lo0's MTU is 16384: a datagram over it is refused with DF, fragmented without. */
         int server = open_socket(spec_b, family, NULL);
         fill(0, 20000);
-        put_record(send_records + 8, family, rec_int(spec_b + QN_SPEC_LOCAL, 4), 0, family == 4 ? 0x7f000001 : 1);
+        put_record(send_records + QN_SEND_TARGET, family, rec_int(spec_b + QN_SPEC_LOCAL, 4), 0, family == 4 ? 0x7f000001 : 1);
         int64_t r = qn_udp_send(fd, family, QN_IO_ONE, (int64_t)(uintptr_t)send_base, STRIDE, (int64_t)(uintptr_t)send_records, 1, 1);
         CHECK((r & 0xffffffff) == 0 && ((r >> 32) & 0xffff) == QN_EMSGSIZE, "family %d: oversize send %llx", family, (long long)r);
         qn_close(server);
@@ -834,22 +835,30 @@ static void spec_network(void) {
 
 /* The offsets this file and every binding read the spec block by are the ones the library was built with. */
 static void spec_layout(void) {
-    uint32_t h = QN_SPEC_BYTES;
-    const int32_t fields[] = {QN_SPEC_BIND,   QN_SPEC_PEER,   QN_SPEC_RCVBUF, QN_SPEC_SNDBUF, QN_SPEC_GRANTED_RCV,
-                              QN_SPEC_GRANTED_SND, QN_SPEC_LOCAL, QN_SPEC_NET,   QN_SPEC_SHARE, QN_SEND_RECORD, QN_SEND_SOURCE,
-                              QN_RECV_RECORD, QN_RECV_DEST,   QN_RECV_OUTCOME};
+    /* The numbers written out a second time: an offset that moves in the header alone, or in a caller's table alone, folds apart. */
+    const int32_t fields[] = {28, 24, 0, 28, 32, 60, 64, 92, 96, 104, 108, 112, 116, 120, 72, 4, 8, 36, 40, 68, 80, 8, 12, 16, 44, 48, 76, 28, 32, 40};
+    uint32_t h = 0;
     for (size_t i = 0; i < sizeof fields / sizeof fields[0]; i++) h = h * 31u + (uint32_t)fields[i];
     CHECK(qn_abi_version() == QN_ABI_VERSION && QN_ABI_VERSION > 0, "abi version %d, the header says %d", qn_abi_version(), QN_ABI_VERSION);
     CHECK(qn_spec_layout() == (int32_t)h, "spec layout %d, the offsets fold to %d", qn_spec_layout(), (int32_t)h);
-    /* every field sits inside the block, in order, without overlap */
-    CHECK(QN_SPEC_PEER == QN_SPEC_BIND + 24 && QN_SPEC_RCVBUF == QN_SPEC_PEER + 24 && QN_SPEC_SNDBUF == QN_SPEC_RCVBUF + 4 &&
-              QN_SPEC_GRANTED_RCV == QN_SPEC_SNDBUF + 4 && QN_SPEC_GRANTED_SND == QN_SPEC_GRANTED_RCV + 4 &&
-              QN_SPEC_LOCAL == QN_SPEC_GRANTED_SND + 4 && QN_SPEC_NET == QN_SPEC_LOCAL + 24 && QN_SPEC_SHARE == QN_SPEC_NET + 8 &&
-              QN_SPEC_BYTES == QN_SPEC_SHARE + 8,
-          "spec fields overlap or leave a gap");
-    CHECK(QN_SEND_SOURCE == 8 + 24 && QN_SEND_RECORD == QN_SEND_SOURCE + 24 && QN_RECV_OUTCOME == 8 + 4 &&
-              QN_RECV_DEST == 16 + 24 && QN_RECV_RECORD == QN_RECV_DEST + 24,
-          "record fields overlap or leave a gap");
+    /* every field of a block sits inside it, in order, without overlap: each is written with its own byte and read back */
+    struct { int at, bytes; } spec[] = {{QN_SPEC_BIND, 28}, {QN_SPEC_SHARE, 4}, {QN_SPEC_PEER, 28}, {QN_SPEC_STACK, 4}, {QN_SPEC_LOCAL, 28},
+                                        {QN_SPEC_TELL, 4}, {QN_SPEC_NET, 8}, {QN_SPEC_RCVBUF, 4}, {QN_SPEC_SNDBUF, 4},
+                                        {QN_SPEC_GRANTED_RCV, 4}, {QN_SPEC_GRANTED_SND, 4}},
+      send[] = {{0, 4}, {QN_SEND_TOS, 4}, {QN_SEND_TARGET, 28}, {QN_SEND_VIA, 4}, {QN_SEND_SOURCE, 28}, {QN_SEND_ASKS, 4}},
+      recv[] = {{0, 8}, {QN_RECV_LENGTH, 4}, {QN_RECV_OUTCOME, 4}, {QN_RECV_FROM, 28}, {QN_RECV_VIA, 4}, {QN_RECV_DEST, 28}, {QN_RECV_HOPS, 4}};
+#define TILES(fields, size)                                                                                                    \
+    do {                                                                                                                       \
+        int next = 0;                                                                                                          \
+        for (size_t i = 0; i < sizeof fields / sizeof fields[0]; i++) {                                                         \
+            CHECK(fields[i].at == next, #fields " field %d is at %d, the one before it ends at %d", (int)i, fields[i].at, next); \
+            next = fields[i].at + fields[i].bytes;                                                                             \
+        }                                                                                                                      \
+        CHECK(next == size, #fields " ends at %d, its block is %d", next, size);                                                 \
+    } while (0)
+    TILES(spec, QN_SPEC_BYTES);
+    TILES(send, QN_SEND_RECORD);
+    TILES(recv, QN_RECV_RECORD);
 }
 
 
@@ -892,7 +901,7 @@ static int open_wildcard(void) {
 static int open_sibling(int family, int32_t port, const uint8_t *peer) {
     memset(spec_a, 0, QN_SPEC_BYTES);
     put_record(spec_a + QN_SPEC_BIND, family, port, 0, family == 4 ? 0x7f000001 : 1);
-    if (peer != NULL) memcpy(spec_a + QN_SPEC_PEER, peer, 24);
+    if (peer != NULL) memcpy(spec_a + QN_SPEC_PEER, peer, QN_ADDRESS_BYTES);
     qn_spec_put((int64_t)(uintptr_t)spec_a, QN_SPEC_SHARE, QN_SHARE_ADDRESS);
     return qn_udp_open_socket((int64_t)(uintptr_t)spec_a);
 }
@@ -930,7 +939,7 @@ static int open_client(int family, int32_t port, uint8_t *local) {
     put_record(spec_c + QN_SPEC_BIND, family, 0, 0, family == 4 ? 0x7f000001 : 1);
     put_record(spec_c + QN_SPEC_PEER, family, port, 0, family == 4 ? 0x7f000001 : 1);
     int fd = qn_udp_open_socket((int64_t)(uintptr_t)spec_c);
-    memcpy(local, spec_c + QN_SPEC_LOCAL, 24);
+    memcpy(local, spec_c + QN_SPEC_LOCAL, QN_ADDRESS_BYTES);
     return fd;
 }
 
@@ -949,23 +958,23 @@ static void sibling_takes_its_address(int family) {
     int server = open_wildcard_with_free_address(family, &port);
     int sibling = open_sibling(family, port, NULL);
     CHECK(sibling >= 0, "siblings family %d: the sibling was refused %d", family, sibling);
-    uint8_t local[24];
+    uint8_t local[QN_ADDRESS_BYTES];
     int client = open_client(family, port, local);
     client_sends(client, family);
     int32_t lengths[64];
     CHECK(receive_all(0, sibling, QN_IO_ONE, 1, lengths) == 1, "siblings family %d: the sibling did not get its address's datagram", family);
     CHECK(rec_int(recv_records + QN_RECV_DEST, 0) == 0, "siblings family %d: a sibling reported a destination", family);
     CHECK(receive_all(0, server, QN_IO_MULTI, 1, lengths) == 0, "siblings family %d: the wildcard got the sibling's datagram", family);
-    uint8_t peer[24];
-    memcpy(peer, recv_records + 16, 24);
+    uint8_t peer[QN_ADDRESS_BYTES];
+    memcpy(peer, recv_records + QN_RECV_FROM, QN_ADDRESS_BYTES);
     for (int mode = QN_IO_ONE; mode <= QN_IO_MULTI; mode++) {
         fill(0, 100);
-        memcpy(send_records + 8, peer, 24);
+        memcpy(send_records + QN_SEND_TARGET, peer, QN_ADDRESS_BYTES);
         put_record(send_records + QN_SEND_SOURCE, family, 0, 0, family == 4 ? 0x7f000001 : 1);
         int64_t r = qn_udp_send(sibling, family, mode | QN_SOURCE_BOUND << QN_SOURCE_SHIFT, (int64_t)(uintptr_t)send_base, STRIDE,
                                 (int64_t)(uintptr_t)send_records, 1, 1);
         CHECK((r & 0xffffffff) == 1, "siblings family %d mode %d: a bound reply was refused %lld", family, mode, (long long)((r >> 32) & 0xffff));
-        memset(send_records + QN_SEND_SOURCE, 0, 24);
+        memset(send_records + QN_SEND_SOURCE, 0, QN_ADDRESS_BYTES);
         CHECK(receive_all(0, client, QN_IO_ONE, 1, lengths) == 1, "siblings family %d mode %d: the connected client missed the reply",
               family, mode);
     }
@@ -983,7 +992,7 @@ static void sibling_takes_its_address(int family) {
 static void connected_sibling_takes_its_tuple(int family) {
     int32_t port;
     int server = open_wildcard_with_free_address(family, &port);
-    uint8_t first_local[24], other_local[24];
+    uint8_t first_local[QN_ADDRESS_BYTES], other_local[QN_ADDRESS_BYTES];
     int first = open_client(family, port, first_local);
     int other = open_client(family, port, other_local);
     int connected = open_sibling(family, port, first_local);
@@ -1006,7 +1015,7 @@ static void connected_sibling_takes_its_tuple(int family) {
 static void bind_to_connect_stray(void) {
     int32_t port;
     int server = open_wildcard_with_free_address(6, &port);
-    uint8_t first_local[24], other_local[24];
+    uint8_t first_local[QN_ADDRESS_BYTES], other_local[QN_ADDRESS_BYTES];
     int first = open_client(6, port, first_local);
     int other = open_client(6, port, other_local);
     int sibling = socket(AF_INET6, SOCK_DGRAM, 0);
@@ -1015,7 +1024,7 @@ static void bind_to_connect_stray(void) {
     setsockopt(sibling, IPPROTO_IPV6, IPV6_V6ONLY, &on, sizeof on);
     fcntl(sibling, F_SETFL, fcntl(sibling, F_GETFL) | O_NONBLOCK);
     struct sockaddr_storage at;
-    uint8_t bound[24];
+    uint8_t bound[QN_ADDRESS_BYTES];
     put_record(bound, 6, port, 0, 1);
     socklen_t len = qn_to_sockaddr(bound, AF_INET6, &at);
     CHECK(bind(sibling, (struct sockaddr *)&at, len) == 0, "stray: bind");
@@ -1026,7 +1035,7 @@ static void bind_to_connect_stray(void) {
     int32_t lengths[64];
     int32_t kept = receive_all(0, sibling, QN_IO_ONE, 1, lengths);
     if (kept == 1) {
-        CHECK(memcmp(recv_records + 16 + 8, other_local + 8, 16) == 0 && rec_int(recv_records + 16, 4) == rec_int(other_local, 4),
+        CHECK(memcmp(recv_records + QN_RECV_FROM + 8, other_local + 8, 16) == 0 && rec_int(recv_records + QN_RECV_FROM, 4) == rec_int(other_local, 4),
               "stray: a kept stray reports another source than its sender's");
     }
     printf("bind-to-connect stray: %s\n", kept == 1 ? "kept in the connected socket, with its own source" : "dropped at connect");
@@ -1045,7 +1054,7 @@ static void budget_and_host(void) {
     int32_t after = qn_fd_budget();
     CHECK(after == before - 1, "fd budget %d after one more socket, was %d", after, before);
     qn_close(fd);
-    uint8_t record[24];
+    uint8_t record[QN_ADDRESS_BYTES];
     put_record(record, 6, 0, 0, 1);
     CHECK(qn_host_has((int64_t)(uintptr_t)record) == 1, "the host has no ::1");
     put_record(record, 6, 0, 0x20010db800000000ULL, 0xdeadULL);
@@ -1063,11 +1072,11 @@ static void reply_source(int mode) {
     put_record(spec_b + QN_SPEC_BIND, 6, 0, 0, 0);
     int server = qn_udp_open_socket((int64_t)(uintptr_t)spec_b);
     CHECK(server >= 0, "reply_source: wildcard open %d", server);
-    uint8_t target[24];
+    uint8_t target[QN_ADDRESS_BYTES];
     put_record(target, 4, rec_int(spec_b + QN_SPEC_LOCAL, 4), 0, dialed);
     memset(spec_a, 0, QN_SPEC_BYTES);
     put_record(spec_a + QN_SPEC_BIND, 4, 0, 0, 0x7f000001);
-    memcpy(spec_a + QN_SPEC_PEER, target, 24);
+    memcpy(spec_a + QN_SPEC_PEER, target, QN_ADDRESS_BYTES);
     int client = qn_udp_open_socket((int64_t)(uintptr_t)spec_a);
     CHECK(client >= 0, "reply_source: client open %d", client);
     fill(0, 100);
@@ -1079,11 +1088,11 @@ static void reply_source(int mode) {
     CHECK(rec_int(dest, 0) == 4 && memcmp(dest + 16, &(uint64_t){dialed}, 8) == 0,
           "reply_source mode %d: destination reported as family %d", mode, rec_int(dest, 0));
     fill(0, 100);
-    memcpy(send_records + 8, recv_records + 16, 24);
-    memcpy(send_records + QN_SEND_SOURCE, dest, 24);
+    memcpy(send_records + QN_SEND_TARGET, recv_records + QN_RECV_FROM, QN_ADDRESS_BYTES);
+    memcpy(send_records + QN_SEND_SOURCE, dest, QN_ADDRESS_BYTES);
     r = qn_udp_send(server, 6, mode, (int64_t)(uintptr_t)send_base, STRIDE, (int64_t)(uintptr_t)send_records, 1, 1);
     CHECK((r & 0xffffffff) == 1, "reply_source mode %d: reply refused %lld", mode, (long long)((r >> 32) & 0xffff));
-    memset(send_records + QN_SEND_SOURCE, 0, 24);
+    memset(send_records + QN_SEND_SOURCE, 0, QN_ADDRESS_BYTES);
     CHECK(receive_all(0, client, QN_IO_ONE, 1, lengths) == 1, "reply_source mode %d: the connected client missed the reply", mode);
     qn_close(client);
     qn_close(server);
@@ -1162,23 +1171,23 @@ static void named_batches(void) {
     put_record(spec_b + QN_SPEC_BIND, 6, 0, 0, 0);
     int server = qn_udp_open_socket((int64_t)(uintptr_t)spec_b);
     CHECK(server >= 0, "named_batches: wildcard open %d", server);
-    uint8_t at_server[24];
+    uint8_t at_server[QN_ADDRESS_BYTES];
     put_record(at_server, 4, rec_int(spec_b + QN_SPEC_LOCAL, 4), 0, 0x7f000001);
     int client_a = open_socket(spec_a, 4, at_server);
-    uint8_t local_a[24];
-    memcpy(local_a, spec_a + QN_SPEC_LOCAL, 24);
+    uint8_t local_a[QN_ADDRESS_BYTES];
+    memcpy(local_a, spec_a + QN_SPEC_LOCAL, QN_ADDRESS_BYTES);
     int client_b = open_socket(spec_a, 4, at_server);
-    uint8_t local_b[24];
-    memcpy(local_b, spec_a + QN_SPEC_LOCAL, 24);
+    uint8_t local_b[QN_ADDRESS_BYTES];
+    memcpy(local_b, spec_a + QN_SPEC_LOCAL, QN_ADDRESS_BYTES);
     CHECK(client_a >= 0 && client_b >= 0, "named_batches: client open %d %d", client_a, client_b);
-    uint8_t source[24];
+    uint8_t source[QN_ADDRESS_BYTES];
     put_record(source, 4, 0, 0, 0x7f000001);
     /* Two to A, three to B, one to A: three runs. */
     const int to_b[] = {0, 0, 1, 1, 1, 0};
     for (int32_t i = 0; i < 6; i++) {
         fill(i, 300 + 100 * i);
-        memcpy(send_records + i * QN_SEND_RECORD + 8, to_b[i] ? local_b : local_a, 24);
-        memcpy(send_records + i * QN_SEND_RECORD + QN_SEND_SOURCE, source, 24);
+        memcpy(send_records + i * QN_SEND_RECORD + QN_SEND_TARGET, to_b[i] ? local_b : local_a, QN_ADDRESS_BYTES);
+        memcpy(send_records + i * QN_SEND_RECORD + QN_SEND_SOURCE, source, QN_ADDRESS_BYTES);
     }
     msg_x_calls = 0;
     real_sendmsg_x = qn_sendmsg_x;
@@ -1195,7 +1204,7 @@ static void named_batches(void) {
     CHECK(receive_all(0, client_b, QN_IO_ONE, 3, lengths) == 3, "named_batches: B missed datagrams");
     CHECK((lengths[0] & 0xffffff) == 500 && (lengths[1] & 0xffffff) == 600 && (lengths[2] & 0xffffff) == 700,
           "named_batches: B got %d %d %d", lengths[0] & 0xffffff, lengths[1] & 0xffffff, lengths[2] & 0xffffff);
-    for (int32_t i = 0; i < 6; i++) memset(send_records + i * QN_SEND_RECORD + QN_SEND_SOURCE, 0, 24);
+    for (int32_t i = 0; i < 6; i++) memset(send_records + i * QN_SEND_RECORD + QN_SEND_SOURCE, 0, QN_ADDRESS_BYTES);
     qn_close(client_a);
     qn_close(client_b);
     qn_close(server);
@@ -1294,8 +1303,345 @@ static void connected_batch_never_sleeps(void) {
 #endif
 }
 
+/* ---------------------------------------------------------------- facts, options, groups */
+
+/* One datagram of the socket into slot 0's record, whatever batching mode; 0 when none came. */
+static int receive_one(int fd, int mode) {
+    memset(recv_records, 0, QN_RECV_RECORD);
+    int64_t a = (int64_t)(uintptr_t)recv_bufs[0];
+    memcpy(recv_records, &a, 8);
+    if (!wait_fd(fd, POLLIN)) return 0;
+    return (int)(qn_udp_recv(fd, mode, (int64_t)(uintptr_t)recv_records, 1, 2048) & 0xffffffff);
+}
+
+/* Record 0: one byte `value` to `target`, asking nothing. */
+static void ask_plain(uint8_t value, const uint8_t *target) {
+    int32_t one = 1;
+    memset(send_records, 0, QN_SEND_RECORD);
+    memcpy(send_records, &one, 4);
+    memcpy(send_records + QN_SEND_TARGET, target, QN_ADDRESS_BYTES);
+    send_base[0] = value;
+}
+
+static void ask_int(int at, int32_t value) { memcpy(send_records + at, &value, 4); }
+
+/* Sends record 0 with its options; the QN_E* code of its refusal, 0 when it went. */
+static int32_t send_asked(int fd, int family, int mode) {
+    int64_t r = qn_udp_send(fd, family, mode | QN_SEND_OPTIONS, (int64_t)(uintptr_t)send_base, STRIDE, (int64_t)(uintptr_t)send_records, 1, 1);
+    return (int32_t)((r >> 32) & 0xffff);
+}
+
+static int open_wild(uint8_t *spec, int family, int32_t port, int32_t share, int32_t stack, int32_t tell) {
+    memset(spec, 0, QN_SPEC_BYTES);
+    put_record(spec + QN_SPEC_BIND, family, port, 0, 0);
+    qn_spec_put((int64_t)(uintptr_t)spec, QN_SPEC_SHARE, share);
+    qn_spec_put((int64_t)(uintptr_t)spec, QN_SPEC_STACK, stack);
+    qn_spec_put((int64_t)(uintptr_t)spec, QN_SPEC_TELL, tell);
+    return qn_udp_open_socket((int64_t)(uintptr_t)spec);
+}
+
+#define TELL_ALL (QN_TELL_ARRIVAL | QN_TELL_MARK | QN_TELL_HOPS)
+
+/* The whole TOS or traffic class of the next datagram, read past the library, which reports its ECN bits alone; -1 = none. */
+static int32_t traffic_byte(int fd) {
+    char data[8];
+    union {
+        char buf[QN_RECV_CONTROL_SPACE];
+        struct cmsghdr align;
+    } control;
+    struct iovec iov = {data, sizeof data};
+    struct msghdr h;
+    memset(&h, 0, sizeof h);
+    h.msg_iov = &iov;
+    h.msg_iovlen = 1;
+    h.msg_control = control.buf;
+    h.msg_controllen = sizeof control.buf;
+    if (!wait_fd(fd, POLLIN) || recvmsg(fd, &h, 0) < 0) return -1;
+    for (struct cmsghdr *c = CMSG_FIRSTHDR(&h); c != NULL; c = CMSG_NXTHDR(&h, c))
+        if ((c->cmsg_level == IPPROTO_IP && c->cmsg_type == QN_CMSG_TOS) || (c->cmsg_level == IPPROTO_IPV6 && c->cmsg_type == IPV6_TCLASS)) return qn_cmsg_int(c);
+    return -1;
+}
+
+/* An address record through a sockaddr and back is itself, its scope included; an IPv4-mapped one comes back as IPv4 with none. */
+static void address_round_trip(void) {
+    uint8_t in[QN_ADDRESS_BYTES], out[QN_ADDRESS_BYTES];
+    struct sockaddr_storage at;
+    uint32_t scope = 7;
+    put_record(in, 6, 5353, 0xfe80000000000000ULL, 0x0123456789abcdefULL);
+    memcpy(in + QN_ADDRESS_SCOPE, &scope, 4);
+    CHECK(qn_to_sockaddr(in, AF_INET6, &at) == sizeof(struct sockaddr_in6), "a link-local record made no sockaddr_in6");
+    CHECK(((struct sockaddr_in6 *)&at)->sin6_scope_id == 7, "the scope did not reach the sockaddr");
+    qn_from_sockaddr(&at, out);
+    CHECK(memcmp(in, out, sizeof in) == 0, "a link-local record changed on its way through a sockaddr");
+    put_record(in, 4, 9, 0, 0x01020304);
+    CHECK(qn_to_sockaddr(in, AF_INET6, &at) != 0, "an IPv4 record made no mapped sockaddr");
+    qn_from_sockaddr(&at, out);
+    CHECK(memcmp(in, out, sizeof in) == 0, "an IPv4 record changed on its way through a mapped sockaddr");
+}
+
+/* What one datagram asks of the network arrives with it, and the next one that asks nothing carries the socket's own again. */
+static void asks_arrive(int family, int mode) {
+    int server = open_wild(spec_b, family, 0, QN_SHARE_NONE, QN_STACK_ONLY, TELL_ALL);
+    CHECK(server >= 0 && qn_spec_int((int64_t)(uintptr_t)spec_b, QN_SPEC_TELL) == TELL_ALL, "asks family %d: open %d, tells %d", family, server,
+          qn_spec_int((int64_t)(uintptr_t)spec_b, QN_SPEC_TELL));
+    int client = open_socket(spec_a, family, NULL);
+    CHECK(qn_udp_set_option(client, family, QN_OPTION_HOPS, 200) == 0, "asks family %d: the hop limit was refused", family);
+    uint8_t to[QN_ADDRESS_BYTES];
+    put_record(to, family, rec_int(spec_b + QN_SPEC_LOCAL, 4), 0, family == 4 ? 0x7f000001 : 1);
+    ask_plain('q', to);
+    ask_int(QN_SEND_TOS, 46 << 2 | 2); /* DSCP EF, ECT(0) */
+    ask_int(QN_SEND_ASKS, 7);
+    CHECK(send_asked(client, family, mode) == 0, "asks family %d mode %d: refused", family, mode);
+    CHECK(receive_one(server, mode) == 1, "asks family %d mode %d: nothing came", family, mode);
+    CHECK(rec_int(recv_records, QN_RECV_HOPS) == 7, "asks family %d mode %d: hop limit %d, want 7", family, mode, rec_int(recv_records, QN_RECV_HOPS));
+    CHECK(rec_int(recv_records, QN_RECV_OUTCOME) == (QN_RECV_ECN_REPORTED | 2 << QN_RECV_ECN_SHIFT), "asks family %d mode %d: outcome word %x", family,
+          mode, rec_int(recv_records, QN_RECV_OUTCOME));
+    CHECK(rec_int(recv_records + QN_RECV_DEST, 0) == family, "asks family %d mode %d: no destination", family, mode);
+    CHECK(rec_int(recv_records, QN_RECV_VIA) > 0, "asks family %d mode %d: no interface", family, mode);
+    CHECK(send_asked(client, family, mode) == 0 && traffic_byte(server) == (46 << 2 | 2), "asks family %d mode %d: the DSCP did not arrive", family, mode);
+    ask_plain('p', to);
+    CHECK(send_asked(client, family, mode) == 0 && receive_one(server, mode) == 1, "asks family %d mode %d: the plain one did not arrive", family, mode);
+    CHECK(rec_int(recv_records, QN_RECV_HOPS) == 200, "asks family %d mode %d: hop limit %d after one that asked, want the socket's 200", family, mode,
+          rec_int(recv_records, QN_RECV_HOPS));
+    CHECK(rec_int(recv_records, QN_RECV_OUTCOME) == QN_RECV_ECN_REPORTED, "asks family %d mode %d: outcome word %x after one that asked", family, mode,
+          rec_int(recv_records, QN_RECV_OUTCOME));
+    ask_plain('n', to);
+    ask_int(QN_SEND_VIA, 0x7ffffff0);
+    int32_t code = send_asked(client, family, mode);
+    CHECK(code == QN_ENODEV, "asks family %d mode %d: an interface that is not there answered %d, want QN_ENODEV", family, mode, code);
+    qn_close(client);
+    qn_close(server);
+}
+
+/* A datagram above the loopback's MTU over IPv6, on one socket whose own setting is the system's: refused when it may not be cut, sent
+ * when it may. */
+static void ask_fragmentation(void) {
+    int client = open_wild(spec_a, 6, 0, QN_SHARE_NONE, QN_STACK_ONLY, 0);
+    int server = open_wild(spec_b, 6, 0, QN_SHARE_NONE, QN_STACK_ONLY, 0);
+    int big = 65500, room = 1 << 20; /* above a loopback's 16384, and above 65536 less the headers */
+    setsockopt(client, SOL_SOCKET, SO_SNDBUF, &room, sizeof room);
+    setsockopt(server, SOL_SOCKET, SO_RCVBUF, &room, sizeof room);
+    uint8_t to[QN_ADDRESS_BYTES];
+    put_record(to, 6, rec_int(spec_b + QN_SPEC_LOCAL, 4), 0, 1);
+    ask_plain('f', to);
+    memcpy(send_records, &big, 4);
+    ask_int(QN_SEND_ASKS, QN_FRAGMENT_FORBIDDEN << QN_ASK_FRAGMENT_SHIFT);
+    int32_t code = send_asked(client, 6, QN_IO_ONE);
+    CHECK(code == QN_EMSGSIZE, "a datagram that may not be cut answered %d, want QN_EMSGSIZE", code);
+    ask_int(QN_SEND_ASKS, QN_FRAGMENT_ALLOWED << QN_ASK_FRAGMENT_SHIFT);
+    code = send_asked(client, 6, QN_IO_ONE);
+    CHECK(code == 0, "a datagram that may be cut answered %d", code);
+    CHECK(receive_one(server, QN_IO_ONE) == 1, "a datagram that may be cut did not arrive");
+    qn_close(client);
+    qn_close(server);
+}
+
+/* The interfaces a group can be tried on: up, multicast, with an address of `family`; the loopback first. */
+static int group_interfaces(int family, int32_t *out, int room) {
+    struct ifaddrs *all = NULL;
+    int n = 0;
+    if (getifaddrs(&all) != 0) return 0;
+    for (int loop = 1; loop >= 0; loop--) {
+        for (struct ifaddrs *a = all; a != NULL && n < room; a = a->ifa_next) {
+            if (a->ifa_addr == NULL || a->ifa_addr->sa_family != (family == 4 ? AF_INET : AF_INET6)) continue;
+            if (!(a->ifa_flags & IFF_UP) || !!(a->ifa_flags & IFF_LOOPBACK) != loop) continue;
+            if (!loop && !(a->ifa_flags & IFF_MULTICAST)) continue;
+            int32_t index = (int32_t)if_nametoindex(a->ifa_name);
+            int seen = 0;
+            for (int i = 0; i < n; i++) seen |= out[i] == index;
+            if (!seen) out[n++] = index;
+        }
+    }
+    freeifaddrs(all);
+    return n;
+}
+
+static int32_t group_call(int fd, int change, const uint8_t *group, int32_t via) {
+    return qn_udp_group(fd, change, (int64_t)(uintptr_t)group, 0, via);
+}
+
+/* One byte `value` to `group` on `via`, hop limit 1; the refusal's code. */
+static int32_t send_group(int fd, int family, uint8_t value, const uint8_t *group, int32_t via) {
+    ask_plain(value, group);
+    ask_int(QN_SEND_VIA, via);
+    ask_int(QN_SEND_ASKS, 1);
+    return send_asked(fd, family, QN_IO_ONE);
+}
+
+/* The next datagram the socket holds is `value`. */
+static void hears(int fd, int family, const char *who, uint8_t value) {
+    CHECK(receive_one(fd, QN_IO_ONE) == 1 && recv_bufs[0][0] == value, "group family %d: %s heard '%c', want '%c'", family, who, recv_bufs[0][0], value);
+}
+
+/* A group on one interface: two sockets of one port both hear it, each datagram names the group, the interface and its hop limit, a
+ * group nobody joined and one that was left are not heard, and every refusal has its own code. The group is one this test made up
+ * (administratively scoped, hop limit 1), so nothing on a network answers it. Returns 0 when the interface carries no such datagram. */
+static int group_on(int family, int32_t via) {
+    uint8_t spec_c[QN_SPEC_BYTES], group[QN_ADDRESS_BYTES], other[QN_ADDRESS_BYTES];
+    int first = open_wild(spec_b, family, 0, QN_SHARE_GROUP_PORT, QN_STACK_ONLY, TELL_ALL);
+    int32_t port = rec_int(spec_b + QN_SPEC_LOCAL, 4);
+    int second = open_wild(spec_c, family, port, QN_SHARE_GROUP_PORT, QN_STACK_ONLY, TELL_ALL);
+    int alone = open_wild(spec_a, family, port, QN_SHARE_GROUP, QN_STACK_ONLY, TELL_ALL);
+    CHECK(first >= 0 && second >= 0, "group family %d: open %d %d", family, first, second);
+    CHECK(alone == -QN_EADDRINUSE, "group family %d: a socket that shares nothing took a shared port: %d", family, alone);
+    put_record(group, family, port, family == 4 ? 0 : 0xff12000000000000ULL, family == 4 ? 0xefff0d47 : 0xd4747);
+    put_record(other, family, port, family == 4 ? 0 : 0xff12000000000000ULL, family == 4 ? 0xefff0d48 : 0xd4748);
+    if (family == 6) {
+        memcpy(group + QN_ADDRESS_SCOPE, &via, 4);
+        memcpy(other + QN_ADDRESS_SCOPE, &via, 4);
+    }
+    int sender = open_wild(spec_a, family, 0, QN_SHARE_NONE, QN_STACK_ONLY, 0);
+    CHECK(group_call(first, QN_GROUP_JOIN, group, via) == 0, "group family %d if %d: join refused", family, via);
+    int carried = send_group(sender, family, 'g', group, via) == 0 && receive_one(first, QN_IO_ONE) == 1;
+    if (carried) {
+        CHECK(memcmp(recv_records + QN_RECV_DEST + 8, group + 8, 16) == 0, "group family %d if %d: the destination is not the group", family, via);
+        CHECK(family == 4 || memcmp(recv_records + QN_RECV_DEST + QN_ADDRESS_SCOPE, &via, 4) == 0, "group family 6 if %d: the group has no scope", via);
+        CHECK(rec_int(recv_records, QN_RECV_VIA) == via, "group family %d: came in on %d, want %d", family, rec_int(recv_records, QN_RECV_VIA), via);
+        CHECK(rec_int(recv_records, QN_RECV_HOPS) == 1, "group family %d: hop limit %d", family, rec_int(recv_records, QN_RECV_HOPS));
+        CHECK(group_call(first, QN_GROUP_JOIN, group, via) == -QN_EADDRINUSE, "group family %d: a second join was not told apart", family);
+        CHECK(group_call(first, QN_GROUP_LEAVE, other, via) == -QN_EADDRNOTAVAIL, "group family %d: left a group not joined", family);
+        CHECK(group_call(first, QN_GROUP_JOIN, other, 0x7ffffff0) == -QN_ENODEV, "group family %d: joined on no interface", family);
+        /* The address names the same missing interface: one that names another is the caller's to refuse (qnet.h), as systems differ on it. */
+        uint8_t gone[QN_ADDRESS_BYTES];
+        int32_t missing = 0x7ffffff0;
+        memcpy(gone, group, sizeof gone);
+        if (family == 6) memcpy(gone + QN_ADDRESS_SCOPE, &missing, 4);
+        int32_t nowhere = send_group(sender, family, 'n', gone, missing);
+        CHECK(nowhere == QN_ENODEV, "group family %d: sent out of no interface: %d", family, nowhere);
+        CHECK(group_call(second, QN_GROUP_JOIN, other, via) == 0 && group_call(second, QN_GROUP_JOIN, group, via) == 0,
+              "group family %d: the second socket's joins refused", family);
+        /* To the second one's group, then to both: the first hears only the second datagram, the second hears both in order. */
+        CHECK(send_group(sender, family, 'o', other, via) == 0 && send_group(sender, family, 'b', group, via) == 0, "group family %d: refused", family);
+        hears(first, family, "the first", 'b');
+        hears(second, family, "the second", 'o');
+        hears(second, family, "the second", 'b');
+        /* Left: the next one the first hears is of the group it joins then. */
+        CHECK(group_call(first, QN_GROUP_LEAVE, group, via) == 0, "group family %d: leave refused", family);
+        CHECK(send_group(sender, family, 'x', group, via) == 0, "group family %d: refused", family);
+        hears(second, family, "the second", 'x');
+        CHECK(group_call(first, QN_GROUP_JOIN, other, via) == 0, "group family %d: join refused", family);
+        CHECK(send_group(sender, family, 'l', other, via) == 0, "group family %d: refused", family);
+        hears(first, family, "the first, after it left,", 'l');
+    }
+    qn_close(first);
+    qn_close(second);
+    qn_close(sender);
+    return carried;
+}
+
+static void groups(int family) {
+    int32_t at[16];
+    int n = group_interfaces(family, at, 16), carried = 0;
+    for (int i = 0; i < n; i++) {
+        int here = group_on(family, at[i]);
+        /* Every kernel gives an IPv4 group sent out of the loopback back to its members there; the other interfaces depend on the host. */
+        CHECK(here || i > 0 || family == 6, "group family 4: the loopback (if %d) did not carry", at[i]);
+        carried += here;
+    }
+    if (carried == 0) printf("SKIPPED group family %d: none of this host's %d interfaces carries a datagram to a group\n", family, n);
+    else printf("group family %d: %d of %d interfaces\n", family, carried, n);
+}
+
+/* A link-local address is one address per interface: a socket on it hears what is sent to it with that interface's scope, names the
+ * sender with the scope, and the same bits with another interface's scope are another address, which this host does not have. */
+static void link_local(void) {
+    struct ifaddrs *all = NULL;
+    int tried = 0, delivered = 0, crossed = 0;
+    if (getifaddrs(&all) != 0) return;
+    int32_t others[16];
+    int n = group_interfaces(6, others, 16);
+    for (struct ifaddrs *a = all; a != NULL; a = a->ifa_next) {
+        if (a->ifa_addr == NULL || a->ifa_addr->sa_family != AF_INET6 || !(a->ifa_flags & IFF_UP)) continue;
+        const struct sockaddr_in6 *six = (const struct sockaddr_in6 *)(const void *)a->ifa_addr;
+        if (!IN6_IS_ADDR_LINKLOCAL(&six->sin6_addr)) continue;
+        if (a->ifa_flags & IFF_POINTOPOINT) continue; /* a tunnel carries even its own address's datagrams away */
+        int32_t via = (int32_t)if_nametoindex(a->ifa_name);
+        struct sockaddr_storage at;
+        memset(&at, 0, sizeof at);
+        memcpy(&at, six, sizeof *six);
+        ((struct sockaddr_in6 *)&at)->sin6_scope_id = (uint32_t)via;
+        uint8_t local[QN_ADDRESS_BYTES];
+        qn_from_sockaddr(&at, local);
+        memset(spec_b, 0, QN_SPEC_BYTES);
+        memcpy(spec_b + QN_SPEC_BIND, local, sizeof local);
+        int server = qn_udp_open_socket((int64_t)(uintptr_t)spec_b);
+        if (server < 0) continue; /* tentative or gone */
+        CHECK(memcmp(spec_b + QN_SPEC_LOCAL + QN_ADDRESS_SCOPE, &via, 4) == 0, "link-local if %d: bound with scope %d", via,
+              rec_int(spec_b + QN_SPEC_LOCAL, QN_ADDRESS_SCOPE));
+        memset(spec_a, 0, QN_SPEC_BYTES);
+        memcpy(spec_a + QN_SPEC_BIND, local, sizeof local);
+        int client = qn_udp_open_socket((int64_t)(uintptr_t)spec_a);
+        ask_plain('s', spec_b + QN_SPEC_LOCAL);
+        int32_t code = send_asked(client, 6, QN_IO_ONE);
+        CHECK(code == 0, "link-local if %d: refused (%d)", via, code);
+        /* An interface that carries even its own address's datagrams away (Apple's awdl) proves nothing here. */
+        int came = receive_one(server, QN_IO_ONE) == 1;
+        delivered += came;
+        CHECK(!came || memcmp(recv_records + QN_RECV_FROM, spec_a + QN_SPEC_LOCAL, QN_ADDRESS_BYTES) == 0, "link-local if %d: the sender's scope is %d", via,
+              rec_int(recv_records + QN_RECV_FROM, QN_ADDRESS_SCOPE));
+        qn_close(client);
+        qn_close(server);
+        tried++;
+        for (int i = 0; i < n; i++) {
+            int held = others[i] == via;
+            for (struct ifaddrs *b = all; b != NULL; b = b->ifa_next) {
+                if (b->ifa_addr == NULL || b->ifa_addr->sa_family != AF_INET6 || (int32_t)if_nametoindex(b->ifa_name) != others[i]) continue;
+                held |= memcmp(((const struct sockaddr_in6 *)(const void *)b->ifa_addr)->sin6_addr.s6_addr + 8, six->sin6_addr.s6_addr + 8, 8) == 0;
+            }
+            if (held) continue;
+            memset(spec_a, 0, QN_SPEC_BYTES);
+            memcpy(spec_a + QN_SPEC_BIND, local, sizeof local);
+            memcpy(spec_a + QN_SPEC_BIND + QN_ADDRESS_SCOPE, &others[i], 4);
+            int stranger = qn_udp_open_socket((int64_t)(uintptr_t)spec_a);
+            CHECK(stranger < 0, "link-local: interface %d's address was bound with interface %d's scope", via, others[i]);
+            if (stranger >= 0) qn_close(stranger);
+            crossed++;
+            break;
+        }
+    }
+    freeifaddrs(all);
+    /* Some hosts give none back (a filter that keeps every local-network datagram from an unattended process): said, not assumed. */
+    if (tried > 0 && delivered == 0) printf("SKIPPED link-local delivery: none of %d interfaces gave a datagram back to its own address\n", tried);
+    if (tried == 0) printf("SKIPPED link-local: no interface of this host has a link-local address\n");
+    if (crossed == 0) printf("SKIPPED link-local between two interfaces: this host has no second one\n");
+    if (crossed > 0) printf("link-local: %d addresses, %d delivered, %d against another interface's scope\n", tried, delivered, crossed);
+}
+
+/* An IPv6 socket of its own family leaves the IPv4 half of its port free. */
+static void one_stack(void) {
+    int only = open_wild(spec_b, 6, 0, QN_SHARE_NONE, QN_STACK_ONLY, 0);
+    int four = open_wild(spec_a, 4, rec_int(spec_b + QN_SPEC_LOCAL, 4), QN_SHARE_NONE, QN_STACK_DUAL, 0);
+    CHECK(only >= 0 && four >= 0, "an IPv6-only wildcard and an IPv4 one on its port: %d %d", only, four);
+    int value = 0;
+    socklen_t len = sizeof value;
+    CHECK(getsockopt(only, IPPROTO_IPV6, IPV6_V6ONLY, &value, &len) == 0 && value != 0, "the IPv6-only socket says it is dual");
+    if (four >= 0) qn_close(four);
+    if (only >= 0) qn_close(only);
+}
+
+/* The interface table: 127.0.0.1 with its loopback's MTU, and a table larger than the room is counted whole and written only as far as it goes. */
+static void interface_mtus(void) {
+    static uint8_t table[512 * QN_MTU_RECORD];
+    int32_t there = qn_interface_mtus((int64_t)(uintptr_t)table, 512);
+    CHECK(there > 0 && there <= 512, "the interface table has %d addresses", there);
+    int found = 0;
+    for (int32_t i = 0; i < there && i < 512; i++) {
+        uint8_t *r = table + (size_t)i * QN_MTU_RECORD;
+        int64_t lo;
+        memcpy(&lo, r + 16, 8);
+        CHECK(rec_int(r, QN_MTU_BYTES) >= 576, "address %d has an MTU of %d", i, rec_int(r, QN_MTU_BYTES));
+        if (rec_int(r, 0) == 4 && lo == 0x7F000001) found += rec_int(r, QN_MTU_LOOPBACK) == 1 && rec_int(r, 4) == 0;
+    }
+    CHECK(found == 1, "127.0.0.1 is in the table %d times", found);
+    memset(table, 0xA5, sizeof table);
+    CHECK(qn_interface_mtus((int64_t)(uintptr_t)table, 1) == there, "a table with room for one counts another number of addresses");
+    CHECK(table[0] != 0xA5 && table[QN_MTU_RECORD] == 0xA5, "a table with room for one wrote %d and %d", table[0], table[QN_MTU_RECORD]);
+    CHECK(qn_interface_mtus(0, 0) == there, "a table with no room is not counted");
+}
+
 int main(void) {
     errno_codes();
+    interface_mtus();
     spec_layout();
     spec_network();
     send_base = calloc(SLOTS, STRIDE);
@@ -1323,6 +1669,15 @@ int main(void) {
     bind_to_connect_stray();
     budget_and_host();
 #endif
+    address_round_trip();
+    one_stack();
+    ask_fragmentation();
+    link_local();
+    for (int family = 4; family <= 6; family += 2) {
+        asks_arrive(family, QN_IO_ONE);
+        if (caps & QN_CAP_MULTI) asks_arrive(family, QN_IO_MULTI);
+        groups(family);
+    }
     reply_source(QN_IO_ONE);
     if (caps & QN_CAP_MULTI) reply_source(QN_IO_MULTI);
     for (int family = 4; family <= 6; family += 2) {

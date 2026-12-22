@@ -5,6 +5,7 @@ import com.ditchoom.quic.quiche.core.edge.connectCore
 import com.ditchoom.quic.quiche.core.edge.echoOver
 import com.ditchoom.quic.quiche.core.edge.openStream
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.HandClock
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CoroutineName
@@ -22,6 +23,9 @@ import kotlin.test.assertEquals
 class CoreEchoTests {
     /** Client loops of this class's own, so connections it leaves ending never share a thread with another test's. */
     private val loops = LoopSet(2, stack = testNetStack)
+
+    /** A clock nothing moves, shared by every connect of a test: their deadlines never pass by how long the machine takes to set up sockets. */
+    private val still = HandClock().clocks()
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -69,7 +73,7 @@ class CoreEchoTests {
                     (0 until CONNECTIONS)
                         .map { n ->
                             async(Dispatchers.IO + CoroutineName("connection-$n")) {
-                                val client = connectCore(server.port, loops = loops)
+                                val client = connectCore(server.port, loops = loops, clocks = still)
                                 try {
                                     val payload = Random(n).nextBytes(1_024)
                                     payload to echoOver(client.connection.openStream(), payload)

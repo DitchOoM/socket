@@ -12,6 +12,7 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.FieldNames
 import com.ditchoom.http.HttpVersion
+import com.ditchoom.http.InvalidSyntax
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.io.keptMemory
@@ -103,6 +104,16 @@ internal class EncoderMemory(
     }
 }
 
+/** What the client's steps made of a request's fields. */
+internal sealed interface Stepped {
+    object Ready : Stepped
+
+    /** A step added the field [name], which it may not add, or with a value that is no field value: nothing is sent. */
+    class Refused(
+        val name: FieldName,
+    ) : Stepped
+}
+
 /** The request of a call as its caller fills it, then the head and content of the hop under way. Its memory is used again by the next call. */
 internal class RequestDraft(
     private val buffers: BufferFactory,
@@ -118,6 +129,24 @@ internal class RequestDraft(
     /** The fields the caller gave, and the client's steps. */
     var fields = FieldList(buffers)
         private set
+
+    /** How many of [fields] are the caller's: a step's come after them, and each attempt has its own. */
+    private var ownFields = 0
+    private var stepped: Stepped = Stepped.Ready
+
+    /** What a step writes to: a field that cannot be sent is noted, not thrown out of the call. */
+    private val forSteps =
+        object : FieldsWriter {
+            override fun add(
+                name: FieldName,
+                value: CharSequence,
+            ) = checked(name) { fields.add(name, value) }
+
+            override fun addBinary(
+                name: FieldName,
+                value: ReadBuffer,
+            ) = checked(name) { fields.addBinary(name, value) }
+        }
 
     /** What the hop under way sends: the call's own request, or what a redirect made of it. */
     var head: RequestHead = NoHead
@@ -227,11 +256,8 @@ internal class RequestDraft(
     }
 
     /** The request is filled: its head. The previous call's again when it asked for the same: a client polling one resource builds no head. */
-    fun finish(
-        steps: Array<Step<FieldsWriter>>,
-        info: CallInfo,
-    ) {
-        for (step in steps) step.apply(fields, info)
+    fun finish() {
+        ownFields = fields.size
         val last = head
         val text: CharSequence = if (target.isEmpty()) "/" else target
         if (last.fields !== fields || last.method != route.method || !last.target.text.contentEquals(text)) {
@@ -239,6 +265,33 @@ internal class RequestDraft(
         }
         ownHead = head
         ownContent = content
+    }
+
+    /** An attempt begins: [steps] add what they say now, in place of what they said for the one before. */
+    fun step(
+        steps: Array<Step<FieldsWriter>>,
+        info: CallInfo,
+    ): Stepped {
+        stepped = Stepped.Ready
+        if (steps.isEmpty()) return stepped
+        fields.keepFirst(ownFields)
+        for (step in steps) step.apply(forSteps, info)
+        return stepped
+    }
+
+    private inline fun checked(
+        name: FieldName,
+        add: () -> Unit,
+    ) {
+        if (isReserved(name)) {
+            stepped = Stepped.Refused(name)
+            return
+        }
+        try {
+            add()
+        } catch (_: InvalidSyntax) {
+            stepped = Stepped.Refused(name)
+        }
     }
 
     /** The call's own request again. */

@@ -8,6 +8,7 @@ plugins {
     alias(libs.plugins.maven.publish)
     signing
     id("com.ditchoom.conventions")
+    id("dev.drewhamilton.poko")
 }
 
 layer(LayerGroup.Support)
@@ -31,6 +32,12 @@ repositories {
     mavenCentral()
 }
 
+// equals, hashCode and toString of the public results (rule K), made by Poko with our own marker so that nothing of Poko ships;
+// the marker has SOURCE retention, so :outcome is compile-only here and in no runtime graph.
+poko {
+    pokoAnnotation.set("com/ditchoom/outcome/Value")
+}
+
 kotlin {
     jvmToolchain(25)
     // A processor runs inside the consumer's build JVM, which may be as old as Java 17: Java 17 bytecode.
@@ -40,6 +47,8 @@ kotlin {
 tasks.withType<JavaCompile>().configureEach { options.release.set(17) }
 
 dependencies {
+    compileOnly(project(":outcome"))
+    testCompileOnly(project(":outcome"))
     implementation("com.google.devtools.ksp:symbol-processing-api:${libs.versions.ksp.get()}")
     implementation("com.squareup:kotlinpoet:${providers.gradleProperty("kotlinpoetVersion").get()}")
     implementation("com.squareup:kotlinpoet-ksp:${providers.gradleProperty("kotlinpoetVersion").get()}")

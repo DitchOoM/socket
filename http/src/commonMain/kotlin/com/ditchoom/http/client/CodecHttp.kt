@@ -3,13 +3,14 @@ package com.ditchoom.http.client
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.api.HttpResult
 
-/** A codec that adds verbs of its own to a client ([HttpClient.withCodec]): `JsonCodec` of `:http-json`, or your own. */
+/** A codec that adds verbs of its own to a client ([HttpClient.withCodec], [HttpOrigin.withCodec]): `JsonCodec` of `:http-json`, or your own. */
 @ExperimentalHttpApi
 public interface HttpCodec
 
 /**
  * A client and the codec its caller chose once ([HttpClient.withCodec]): the module of the codec adds the verbs that take only a type, on
- * `CodecHttp` of its own codec and nowhere else, so a call that has no codec does not compile.
+ * `CodecHttp` of its own codec and nowhere else: on a client with no codec chosen they do not compile. Whether the codec can read or write the
+ * type itself is found at the call, before anything is sent (`NotSent(NoCodecFor)`).
  *
  * ```
  * val api = net.httpClient().withCodec(JsonCodec(Json))
@@ -29,4 +30,23 @@ public class CodecHttp<out C : HttpCodec>(
     ): HttpResult<T> = client.get(url, decoder)
 
     override fun toString(): String = "CodecHttp($codec)"
+}
+
+/**
+ * One origin of a client and the codec its caller chose once ([HttpOrigin.withCodec]): the short verbs of [CodecHttp] for calls that carry the
+ * origin's own credentials and interceptors.
+ *
+ * ```
+ * val bank = http.at(Origin.Https("bank.example.com")).step { fields, _ -> fields.add(FieldNames.Authorization, "Bearer $token") }
+ * val api = bank.withCodec(JsonCodec(Json))
+ * val account: HttpResult<Account> = api.get(RequestTarget("/account"))
+ * ```
+ */
+@ExperimentalHttpApi
+public class CodecHttpOrigin<out C : HttpCodec> internal constructor(
+    /** The origin underneath: its verbs take a decoder, and big answers are read through it. */
+    public val http: HttpOrigin,
+    public val codec: C,
+) {
+    override fun toString(): String = "CodecHttpOrigin($http, $codec)"
 }

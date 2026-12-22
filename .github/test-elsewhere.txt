@@ -1,0 +1,36 @@
+# linuxX64Test tasks the workflows do not run, each with where it runs instead.
+# Checked by .github/scripts/test-coverage.py against `./gradlew linuxX64Test -m` on every run.
+:quic-quiche:linuxX64Test  # linked in `link`, run as test.kexe against the Docker harness by integration-linux-x64
+:http1-testkit:linuxX64Test  # no tests: Gradle skips the task
+:http-tunnel-testkit:linuxX64Test  # no tests: Gradle skips the task
+
+# --- Tasks no workflow runs (found 2026-12-22 by test-coverage.py --report, then run once on a laptop/alien at f65ac1ce5) ---
+:benchmark-android-app:testDebugUnitTest  # the benchmark app is not gated by design (NOT_GATED in scripts/gate-tasks.py); it ships no library code
+:http-testkit:wasmJsNodeTest  # RED: 3 of 32 fail, the wasmLinearMemoryGuard of AnswerEndsTests, AppReplayTests and ScrubTests; a wasm-only memory red is a leak until proven otherwise (client kept ~12 KiB per ended client, fixed for AppReplayTests in a31f0bcc99b4e4f09)
+:http-tunnel-testkit:jsNodeTest  # no tests: Gradle skips the task
+:http-tunnel-testkit:testDebugUnitTest  # no tests: Gradle skips the task
+:http-tunnel-testkit:wasmJsNodeTest  # no tests: Gradle skips the task
+:http-tunnel:wasmJsNodeTest  # RED: 25 of 65 fail, Http2ServerTunnelTests and Http2ServedTunnelContractTests need sockets and Wasm has none (Sockets are not supported in WASM)
+:http1-testkit:jsNodeTest  # no tests: Gradle skips the task
+:http1-testkit:testDebugUnitTest  # no tests: Gradle skips the task
+:http1-testkit:wasmJsNodeTest  # no tests: Gradle skips the task
+:js-check-cjs:jsNodeTest  # no tests: Gradle skips the task
+:js-check-esm:jsNodeTest  # no tests: Gradle skips the task
+:js-slice:jsNodeTest  # no tests: Gradle skips the task
+*:macosArm64Test  # run as test.kexe binaries, not as the Gradle task: build-apple.yaml links them in `link` and "Run macosArm64 tests (all modules)" runs every one (checked once by hand 2026-12-22: all 33 modules with tests green through the task too, 5,316 tests)
+:quic-quiche:pendingTest  # red by design: tests of behaviour a later step delivers (Pending*Tests, never in jvmTest); they fail until it lands
+:http1:replayKeptRecording  # run by hand on a kept recording (needs a recording file), the way a failing replay is reproduced; excluded from the gates by scripts/gate-tasks.py
+:http2:replayKeptRecording  # run by hand on a kept recording (see :http1:replayKeptRecording)
+:quic-quiche:replayKeptRecording  # run by hand on a kept recording (see :http1:replayKeptRecording)
+:tcp:replayKeptRecording  # run by hand on a kept recording (see :http1:replayKeptRecording)
+:testkit:replayKeptRecording  # run by hand on a kept recording (see :http1:replayKeptRecording)
+:benchmark-android:testReleaseUnitTest  # the benchmark library is not gated by design (NOT_GATED in scripts/gate-tasks.py); it ships no library code
+*:iosX64Test  # the Intel iOS simulator: every CI macOS runner is arm64 (iosSimulatorArm64Test runs), so this one has no host to run on
+:tcp:retainedMemoryTest  # UNRUN: held since 2026-12-22, a5c3d7319b3a5e64d is changing the test (fewer connections, resets, machine-wide lock, new gate numbers); wire it from a11/idle-lane-memory once that is in assemble
+:quic-quiche:retainedMemoryTest  # UNRUN: held since 2026-12-22, same change as :tcp:retainedMemoryTest
+:linuxArm64Test  # run as test.kexe by integration-linux-arm64 (it needs the Docker harness)
+:udp:linuxArm64Test  # run as test.kexe by integration-linux-arm64 (io_uring datagram suite on real arm64)
+:quic-quiche:linuxArm64Test  # run as test.kexe by integration-linux-arm64 against the Docker harness
+:benchmark-native:linuxArm64Test  # the benchmark is not gated by design (NOT_GATED in scripts/gate-tasks.py)
+:http1-testkit:linuxArm64Test  # no tests: no test binary is linked
+:http-tunnel-testkit:linuxArm64Test  # no tests: no test binary is linked

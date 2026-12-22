@@ -1,5 +1,6 @@
 package com.ditchoom.api.ksp
 
+import com.ditchoom.outcome.Value
 import com.google.devtools.ksp.KspExperimental
 import com.google.devtools.ksp.processing.CodeGenerator
 import com.google.devtools.ksp.processing.Dependencies
@@ -68,11 +69,13 @@ public sealed interface LoopRef {
     public val name: String
 
     /** Public, in the message's package, written once next to the message's codec. */
+    @Value
     public class Shared(
         override val name: String,
     ) : LoopRef
 
     /** Private to the file of the interface that reads the pair: no other module can write the same function. */
+    @Value
     public class Own(
         override val name: String,
         /** The function, to be added to the interface's file. */

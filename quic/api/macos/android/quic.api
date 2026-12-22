@@ -1655,6 +1655,14 @@ public final class com/ditchoom/quic/QuicConnect$NameNotFound : com/ditchoom/qui
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/quic/QuicConnect$NotAllowed : com/ditchoom/quic/QuicConnect$NotConnected {
+	public fun <init> (Lcom/ditchoom/transport/TransportFailure$Connect$NotAllowed;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getRefusal ()Lcom/ditchoom/transport/TransportFailure$Connect$NotAllowed;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class com/ditchoom/quic/QuicConnect$NotConnected : com/ditchoom/quic/QuicConnect {
 }
 
@@ -2701,6 +2709,13 @@ public final class com/ditchoom/quic/QuicPhaseStarted : com/ditchoom/sansio/Fact
 public abstract interface class com/ditchoom/quic/QuicPreSendHold {
 }
 
+public final class com/ditchoom/quic/QuicPreSendHold$CheckingAddress : com/ditchoom/quic/QuicPreSendHold {
+	public static final field INSTANCE Lcom/ditchoom/quic/QuicPreSendHold$CheckingAddress;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/quic/QuicPreSendHold$InSetup : com/ditchoom/quic/QuicPreSendHold$SetupLane {
 	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
@@ -2905,7 +2920,22 @@ public final class com/ditchoom/quic/QuicRefusal$Option$MaxUdpPayload$TooSmall :
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/quic/QuicRefusal$Option$NoApplicationProtocol : com/ditchoom/quic/QuicRefusal$Option {
+	public static final field INSTANCE Lcom/ditchoom/quic/QuicRefusal$Option$NoApplicationProtocol;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class com/ditchoom/quic/QuicRefusal$Platform : com/ditchoom/quic/QuicRefusal {
+}
+
+public final class com/ditchoom/quic/QuicRefusal$Platform$NativeAccessClosed : com/ditchoom/quic/QuicRefusal$Platform {
+	public fun <init> (Ljava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFlag ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public abstract class com/ditchoom/quic/QuicRefusal$Platform$NativesMissing : com/ditchoom/quic/QuicRefusal$Platform {

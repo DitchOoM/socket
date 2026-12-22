@@ -30,6 +30,17 @@ final enum class com.ditchoom.sansio.testkit.conformance/Metering : kotlin/Enum<
     final fun values(): kotlin/Array<com.ditchoom.sansio.testkit.conformance/Metering> // com.ditchoom.sansio.testkit.conformance/Metering.values|values#static(){}[0]
 }
 
+final enum class com.ditchoom.sansio.testkit/Lending : kotlin/Enum<com.ditchoom.sansio.testkit/Lending> { // com.ditchoom.sansio.testkit/Lending|null[0]
+    enum entry Checked // com.ditchoom.sansio.testkit/Lending.Checked|null[0]
+    enum entry Unchecked // com.ditchoom.sansio.testkit/Lending.Unchecked|null[0]
+
+    final val entries // com.ditchoom.sansio.testkit/Lending.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.sansio.testkit/Lending> // com.ditchoom.sansio.testkit/Lending.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.sansio.testkit/Lending // com.ditchoom.sansio.testkit/Lending.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.sansio.testkit/Lending> // com.ditchoom.sansio.testkit/Lending.values|values#static(){}[0]
+}
+
 abstract fun interface com.ditchoom.sansio.testkit/RecordingSource { // com.ditchoom.sansio.testkit/RecordingSource|null[0]
     abstract fun bytes(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.sansio.testkit/RecordingSource.bytes|bytes(){}[0]
 }
@@ -980,6 +991,9 @@ final class com.ditchoom.sansio.testkit/MachineHarness { // com.ditchoom.sansio.
         final fun <get-heldHighWater>(): kotlin/Int // com.ditchoom.sansio.testkit/MachineHarness.heldHighWater.<get-heldHighWater>|<get-heldHighWater>(){}[0]
     final var lastNext // com.ditchoom.sansio.testkit/MachineHarness.lastNext|{}lastNext[0]
         final fun <get-lastNext>(): com.ditchoom.sansio/Next // com.ditchoom.sansio.testkit/MachineHarness.lastNext.<get-lastNext>|<get-lastNext>(){}[0]
+    final var lending // com.ditchoom.sansio.testkit/MachineHarness.lending|{}lending[0]
+        final fun <get-lending>(): com.ditchoom.sansio.testkit/Lending // com.ditchoom.sansio.testkit/MachineHarness.lending.<get-lending>|<get-lending>(){}[0]
+        final fun <set-lending>(com.ditchoom.sansio.testkit/Lending) // com.ditchoom.sansio.testkit/MachineHarness.lending.<set-lending>|<set-lending>(com.ditchoom.sansio.testkit.Lending){}[0]
     final var metering // com.ditchoom.sansio.testkit/MachineHarness.metering|{}metering[0]
         final fun <get-metering>(): com.ditchoom.sansio.testkit.conformance/Metering // com.ditchoom.sansio.testkit/MachineHarness.metering.<get-metering>|<get-metering>(){}[0]
         final fun <set-metering>(com.ditchoom.sansio.testkit.conformance/Metering) // com.ditchoom.sansio.testkit/MachineHarness.metering.<set-metering>|<set-metering>(com.ditchoom.sansio.testkit.conformance.Metering){}[0]
@@ -1100,6 +1114,7 @@ final class com.ditchoom.sansio.testkit/VirtualTransport : com.ditchoom.sansio/T
 
     final fun advance(kotlin/Long) // com.ditchoom.sansio.testkit/VirtualTransport.advance|advance(kotlin.Long){}[0]
     final fun disclosure(com.ditchoom.sansio/Disclosure): com.ditchoom.sansio/Disclosure // com.ditchoom.sansio.testkit/VirtualTransport.disclosure|disclosure(com.ditchoom.sansio.Disclosure){}[0]
+    final fun link(com.ditchoom.sansio/Driven): com.ditchoom.sansio/LinkTurn // com.ditchoom.sansio.testkit/VirtualTransport.link|link(com.ditchoom.sansio.Driven){}[0]
     final fun misused(com.ditchoom.sansio/DueNotAhead) // com.ditchoom.sansio.testkit/VirtualTransport.misused|misused(com.ditchoom.sansio.DueNotAhead){}[0]
     final fun open(): com.ditchoom.sansio.testkit/MachineHarness // com.ditchoom.sansio.testkit/VirtualTransport.open|open(){}[0]
     final fun open(kotlin/Int): com.ditchoom.sansio.testkit/MachineHarness // com.ditchoom.sansio.testkit/VirtualTransport.open|open(kotlin.Int){}[0]
@@ -1130,6 +1145,8 @@ final value class com.ditchoom.sansio.testkit/ContractRule { // com.ditchoom.san
             final fun <get-KeptPastOffered>(): com.ditchoom.sansio.testkit/ContractRule // com.ditchoom.sansio.testkit/ContractRule.Companion.KeptPastOffered.<get-KeptPastOffered>|<get-KeptPastOffered>(){}[0]
         final val Leaked // com.ditchoom.sansio.testkit/ContractRule.Companion.Leaked|{}Leaked[0]
             final fun <get-Leaked>(): com.ditchoom.sansio.testkit/ContractRule // com.ditchoom.sansio.testkit/ContractRule.Companion.Leaked.<get-Leaked>|<get-Leaked>(){}[0]
+        final val LentAfterCall // com.ditchoom.sansio.testkit/ContractRule.Companion.LentAfterCall|{}LentAfterCall[0]
+            final fun <get-LentAfterCall>(): com.ditchoom.sansio.testkit/ContractRule // com.ditchoom.sansio.testkit/ContractRule.Companion.LentAfterCall.<get-LentAfterCall>|<get-LentAfterCall>(){}[0]
         final val NotRefusedFromHeader // com.ditchoom.sansio.testkit/ContractRule.Companion.NotRefusedFromHeader|{}NotRefusedFromHeader[0]
             final fun <get-NotRefusedFromHeader>(): com.ditchoom.sansio.testkit/ContractRule // com.ditchoom.sansio.testkit/ContractRule.Companion.NotRefusedFromHeader.<get-NotRefusedFromHeader>|<get-NotRefusedFromHeader>(){}[0]
         final val ReadPastOffered // com.ditchoom.sansio.testkit/ContractRule.Companion.ReadPastOffered|{}ReadPastOffered[0]

@@ -10,7 +10,7 @@ class AppleNetworkIdMappingTests {
     fun satisfiedWifiPathIsAWifiLink() {
         assertEquals(
             NetworkId.Link(NetworkKind.Wifi, 5),
-            appleNetworkId(interfaceType = 1, interfaceIndex = 5u, interfaceName = "en0", usesTypes = 1),
+            appleNetworkId(interfaceType = 1, interfaceIndex = 5u, interfaceName = InterfaceName.Named("en0"), usesTypes = 1),
         )
     }
 
@@ -18,11 +18,11 @@ class AppleNetworkIdMappingTests {
     fun cellularAndWiredMapToTheirKinds() {
         assertEquals(
             NetworkId.Link(NetworkKind.Cellular, 3),
-            appleNetworkId(2, 3u, "pdp_ip0", 2),
+            appleNetworkId(2, 3u, InterfaceName.Named("pdp_ip0"), 2),
         )
         assertEquals(
             NetworkId.Link(NetworkKind.Ethernet, 4),
-            appleNetworkId(3, 4u, "en5", 4),
+            appleNetworkId(3, 4u, InterfaceName.Named("en5"), 4),
         )
     }
 
@@ -30,12 +30,12 @@ class AppleNetworkIdMappingTests {
     fun utunOtherInterfaceIsAVpnCarryingItsUnderlyingLinks() {
         assertEquals(
             NetworkId.Link(NetworkKind.Vpn(setOf(NetworkKind.Wifi)), 12),
-            appleNetworkId(interfaceType = 0, interfaceIndex = 12u, interfaceName = "utun3", usesTypes = 1),
+            appleNetworkId(interfaceType = 0, interfaceIndex = 12u, interfaceName = InterfaceName.Named("utun3"), usesTypes = 1),
         )
         // Vpn(over cellular) is a *different* network than Vpn(over wifi) — same index, different kind.
         assertEquals(
             NetworkId.Link(NetworkKind.Vpn(setOf(NetworkKind.Cellular)), 12),
-            appleNetworkId(0, 12u, "utun3", 2),
+            appleNetworkId(0, 12u, InterfaceName.Named("utun3"), 2),
         )
     }
 
@@ -43,13 +43,13 @@ class AppleNetworkIdMappingTests {
     fun unknownOtherInterfaceKeepsItsRawNameAsDiagnostic() {
         assertEquals(
             NetworkId.Link(NetworkKind.Other("awdl0"), 9),
-            appleNetworkId(0, 9u, "awdl0", 0),
+            appleNetworkId(0, 9u, InterfaceName.Named("awdl0"), 0),
         )
     }
 
     @Test
     fun interfacelessPathIsUnidentified() {
-        assertEquals(NetworkId.Unidentified, appleNetworkId(-1, 0u, null, 0))
+        assertEquals(NetworkId.Unidentified, appleNetworkId(-1, 0u, InterfaceName.Missing, 0))
     }
 
     /**
@@ -61,7 +61,7 @@ class AppleNetworkIdMappingTests {
     fun identityIsIndependentOfPathStatus() {
         assertEquals(
             NetworkId.Link(NetworkKind.Wifi, 5),
-            appleNetworkId(1, 5u, "en0", 1),
+            appleNetworkId(1, 5u, InterfaceName.Named("en0"), 1),
         )
         assertEquals(
             NetworkState.LinkLocal(NetworkId.Link(NetworkKind.Wifi, 5)),
@@ -69,7 +69,7 @@ class AppleNetworkIdMappingTests {
                 status = NwPathStatus.Unsatisfied,
                 interfaceType = 1,
                 interfaceIndex = 5u,
-                interfaceName = "en0",
+                interfaceName = InterfaceName.Named("en0"),
                 usesTypes = 1,
             ),
         )
@@ -87,7 +87,7 @@ class AppleNetworkStateMappingTests {
         status: NwPathStatus,
         interfaceType: Int = 1,
         interfaceIndex: UInt = 5u,
-        interfaceName: String? = "en0",
+        interfaceName: InterfaceName = InterfaceName.Named("en0"),
         usesTypes: Int = 1,
     ) = appleNetworkState(status, interfaceType, interfaceIndex, interfaceName, usesTypes)
 
@@ -112,7 +112,13 @@ class AppleNetworkStateMappingTests {
     fun unsatisfiedPathWithAnInterfaceIsLinkLocal() {
         assertEquals(
             NetworkState.LinkLocal(NetworkId.Link(NetworkKind.Ethernet, 4)),
-            state(status = NwPathStatus.Unsatisfied, interfaceType = 3, interfaceIndex = 4u, interfaceName = "en5", usesTypes = 4),
+            state(
+                status = NwPathStatus.Unsatisfied,
+                interfaceType = 3,
+                interfaceIndex = 4u,
+                interfaceName = InterfaceName.Named("en5"),
+                usesTypes = 4,
+            ),
         )
     }
 
@@ -120,7 +126,13 @@ class AppleNetworkStateMappingTests {
     fun unsatisfiedPathWithNoInterfaceIsOffline() {
         assertEquals(
             NetworkState.Offline,
-            state(status = NwPathStatus.Unsatisfied, interfaceType = -1, interfaceIndex = 0u, interfaceName = null, usesTypes = 0),
+            state(
+                status = NwPathStatus.Unsatisfied,
+                interfaceType = -1,
+                interfaceIndex = 0u,
+                interfaceName = InterfaceName.Missing,
+                usesTypes = 0,
+            ),
         )
     }
 
@@ -167,7 +179,13 @@ class AppleNetworkStateMappingTests {
     fun satisfiableWithNoInterfaceIsStillOffline() {
         assertEquals(
             NetworkState.Offline,
-            state(status = NwPathStatus.Satisfiable, interfaceType = -1, interfaceIndex = 0u, interfaceName = null, usesTypes = 0),
+            state(
+                status = NwPathStatus.Satisfiable,
+                interfaceType = -1,
+                interfaceIndex = 0u,
+                interfaceName = InterfaceName.Missing,
+                usesTypes = 0,
+            ),
         )
     }
 
@@ -202,8 +220,20 @@ class AppleNetworkStateMappingTests {
                 state(status = NwPathStatus.Satisfied),
                 state(status = NwPathStatus.Unsatisfied),
                 state(status = NwPathStatus.Satisfiable),
-                state(status = NwPathStatus.Satisfiable, interfaceType = -1, interfaceIndex = 0u, interfaceName = null, usesTypes = 0),
-                state(status = NwPathStatus.Unsatisfied, interfaceType = -1, interfaceIndex = 0u, interfaceName = null, usesTypes = 0),
+                state(
+                    status = NwPathStatus.Satisfiable,
+                    interfaceType = -1,
+                    interfaceIndex = 0u,
+                    interfaceName = InterfaceName.Missing,
+                    usesTypes = 0,
+                ),
+                state(
+                    status = NwPathStatus.Unsatisfied,
+                    interfaceType = -1,
+                    interfaceIndex = 0u,
+                    interfaceName = InterfaceName.Missing,
+                    usesTypes = 0,
+                ),
             )
         for (s in states) {
             assertTrue(

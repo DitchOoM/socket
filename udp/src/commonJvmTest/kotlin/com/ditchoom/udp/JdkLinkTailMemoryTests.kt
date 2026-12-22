@@ -11,13 +11,17 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.CloseableBuffer
+import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramInbox
 import com.ditchoom.transport.InternalSocketApi
+import java.lang.ref.WeakReference
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /** What the JDK link took from the factory for its receive tail is given back: when a larger one replaces it, and on close. */
@@ -101,5 +105,44 @@ internal class JdkLinkTailMemoryTests {
             sender.close()
         }
         assertEquals(0, recording.live())
+    }
+
+    /** Garbage-collected buffers, of which it keeps weak references only: what stays reachable is what the link holds. */
+    private class Forgetful : BufferFactory {
+        private val leaf = BufferFactory.Default
+        val taken = ArrayList<WeakReference<PlatformBuffer>>()
+
+        override val allocatesNativeMemory: Boolean get() = leaf.allocatesNativeMemory
+
+        override fun allocate(
+            size: ByteCount,
+            byteOrder: ByteOrder,
+        ): PlatformBuffer = leaf.allocate(size, byteOrder).also { taken += WeakReference(it) }
+
+        override fun wrap(
+            array: ByteArray,
+            byteOrder: ByteOrder,
+        ): PlatformBuffer = leaf.wrap(array, byteOrder)
+    }
+
+    @Test
+    fun anOpenLinkHoldsTheBufferItReadsInto() {
+        val factory = Forgetful()
+        val engine = JdkDatagramEngine(factory)
+        val receiver = LinkRig(openOn(engine, specOf(loopback4())), slots = 1, slotBytes = 64)
+        val sender = LinkRig(openOn(engine, specOf(loopback4())), slots = 1, slotBytes = 64)
+        try {
+            receiveOnce(receiver, sender, ByteArray(10))
+            val tail = factory.taken.single()
+            // A buffer nobody holds, dropped after the pass: once it is collected, so is every other that nobody holds.
+            val dropped = WeakReference(BufferFactory.Default.allocate(64.bytes))
+            while (dropped.get() != null) System.gc()
+            assertNotNull(tail.get(), "the tail was collected under an open link, which goes on receiving into its memory")
+            receiveOnce(receiver, sender, ByteArray(10))
+            assertEquals(1, factory.taken.size, "the second pass uses the same tail")
+        } finally {
+            receiver.close()
+            sender.close()
+        }
     }
 }

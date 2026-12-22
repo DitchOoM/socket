@@ -3,7 +3,7 @@
 package com.ditchoom.network
 
 import com.ditchoom.network.internal.appleLinkQualityResolution
-import com.ditchoom.network.internal.appleWifiRssiOrNull
+import com.ditchoom.network.internal.appleWifiLinkQuality
 import com.ditchoom.networkmonitor.nw.nm_create_path_monitor
 import com.ditchoom.networkmonitor.nw.nm_path_monitor_cancel
 import com.ditchoom.networkmonitor.nw.nm_path_monitor_set_update_handler
@@ -79,19 +79,19 @@ class AppleNetworkMonitor : NetworkMonitor {
     init {
         nm_path_monitor_set_update_handler(
             monitor,
-            { type, index, name -> pathInterfaces += PathInterface(type, index, name) },
+            { type, index, name -> pathInterfaces += PathInterface(type, index, InterfaceName.of(name)) },
         ) { status, interfaceType, interfaceIndex, interfaceName, usesTypes ->
             val onThePath = pathInterfaces.toList()
             pathInterfaces.clear()
             _linkAddresses.value = appleLinkAddresses(onThePath, usesTypes, platformNetworkInterfaces())
             // Decode the C enum ONCE, here at the boundary, so nothing downstream branches on a raw Int.
-            val state = appleNetworkState(nwPathStatus(status), interfaceType, interfaceIndex, interfaceName, usesTypes)
+            val state = appleNetworkState(nwPathStatus(status), interfaceType, interfaceIndex, InterfaceName.of(interfaceName), usesTypes)
             // One call publishes and counts, so the observation is stamped with the state it folded to —
             // including an evaluation that changed nothing, which is the chatter worth recording.
             observationRelay.record(state)
             _linkQuality.value =
-                if ((state as? NetworkState.Up)?.id.let { it is NetworkId.Link && it.kind == NetworkKind.Wifi }) {
-                    appleWifiRssiOrNull()?.let { LinkQuality.Rssi(it) } ?: LinkQuality.Unavailable
+                if (state is NetworkState.Up && state.id.let { it is NetworkId.Link && it.kind == NetworkKind.Wifi }) {
+                    appleWifiLinkQuality()
                 } else {
                     // Wired/cellular/none: no meaningful RSSI — and never a stale one from the last Wi-Fi.
                     LinkQuality.Unavailable
@@ -197,7 +197,7 @@ internal fun appleNetworkState(
     status: NwPathStatus,
     interfaceType: Int,
     interfaceIndex: UInt,
-    interfaceName: String?,
+    interfaceName: InterfaceName,
     usesTypes: Int,
 ): NetworkState {
     val id = appleNetworkId(interfaceType, interfaceIndex, interfaceName, usesTypes)
@@ -230,7 +230,7 @@ internal fun appleNetworkState(
 internal fun appleNetworkId(
     interfaceType: Int,
     interfaceIndex: UInt,
-    interfaceName: String?,
+    interfaceName: InterfaceName,
     usesTypes: Int,
 ): NetworkId {
     if (interfaceIndex == 0u) return NetworkId.Unidentified
@@ -240,7 +240,7 @@ internal fun appleNetworkId(
             2 -> NetworkKind.Cellular
             3 -> NetworkKind.Ethernet
             0 -> {
-                val name = interfaceName.orEmpty()
+                val name = interfaceName.text()
                 if (VPN_NAME_PREFIXES.any { name.startsWith(it) }) {
                     NetworkKind.Vpn(
                         buildSet {
@@ -253,7 +253,7 @@ internal fun appleNetworkId(
                     NetworkKind.Other(name.ifEmpty { "other" })
                 }
             }
-            else -> NetworkKind.Other(interfaceName ?: "type-$interfaceType")
+            else -> NetworkKind.Other(interfaceName.text().ifEmpty { "type-$interfaceType" })
         }
     return NetworkId.Link(kind, interfaceIndex.toLong())
 }
@@ -264,8 +264,29 @@ private val VPN_NAME_PREFIXES = listOf("utun", "ipsec", "ppp", "tun", "tap")
 internal class PathInterface(
     val type: Int,
     val index: UInt,
-    val name: String?,
+    val name: InterfaceName,
 )
+
+/** The name the C bridge reports for an interface: a path interface may arrive without one. */
+internal sealed interface InterfaceName {
+    class Named(
+        val value: String,
+    ) : InterfaceName
+
+    data object Missing : InterfaceName
+
+    /** The name, or the empty string for a missing one. */
+    fun text(): String =
+        when (this) {
+            is Named -> value
+            Missing -> ""
+        }
+
+    companion object {
+        /** The one place a C string that may be absent becomes a name. */
+        fun of(cString: String?): InterfaceName = if (cString == null) Missing else Named(cString)
+    }
+}
 
 /**
  * The links of one path update and the addresses each carries: every interface the path enumerates,

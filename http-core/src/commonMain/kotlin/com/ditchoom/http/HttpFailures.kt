@@ -4,9 +4,11 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Evidence
 import com.ditchoom.outcome.Evidenced
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Limit
 import com.ditchoom.outcome.Rejected
 import com.ditchoom.outcome.Unavailable
+import com.ditchoom.outcome.Value
 import com.ditchoom.outcome.describe
 import com.ditchoom.sansio.FieldName
 import kotlin.time.Duration
@@ -88,12 +90,23 @@ public class HeadTooLarge(
     override fun toString(): String = "Failure/Rejected/Http/HeadTooLarge(which=$which, asked=$asked, allowed=$allowed)"
 }
 
-/** The response's content passed [allowed] bytes, the most the call holds. */
+/** Why a response's content cannot be the call's value: no decoder can read it, or it is more than the client holds for one. [evidence] is its start. */
 @ExperimentalHttpApi
-public class ContentTooLarge(
+public sealed interface ContentUnreadable :
+    HttpRejected,
+    Evidenced
+
+/**
+ * The response's content passed [allowed] bytes, the most the client holds for a decoder (`HttpSettings.maxContentBytes`): it stopped reading
+ * there. A block (`http.get(url) { }`) reads content of any size. Not the server's 413.
+ */
+@ExperimentalHttpApi
+@Value
+public class ResponseTooLarge(
     public val allowed: ByteCount,
-) : HttpRejected {
-    override fun toString(): String = "Failure/Rejected/Http/ContentTooLarge(allowed=$allowed)"
+    override val evidence: Evidence,
+) : ContentUnreadable {
+    override fun toString(): String = "Failure/Rejected/Http/ResponseTooLarge(allowed=$allowed, content=$evidence)"
 }
 
 /**
@@ -105,8 +118,7 @@ public class ContentTooLarge(
 public class Undecodable(
     public val cause: Throwable,
     override val evidence: Evidence,
-) : HttpRejected,
-    Evidenced {
+) : ContentUnreadable {
     // The same cause (the exception object) and the same kept bytes: for a test of an application.
     override fun equals(other: Any?): Boolean = other is Undecodable && other.cause == cause && other.evidence == evidence
 
@@ -143,6 +155,15 @@ public class NoCodecFor(
     override fun hashCode(): Int = type.hashCode()
 
     override fun toString(): String = "Failure/Rejected/Http/NoCodecFor(type=$type)"
+}
+
+/** Neither HTTP/3 nor TCP reached the origin: [http3] and [tcp] say why each did not. Nothing of the request was sent. */
+@ExperimentalHttpApi
+public class NeitherConnected(
+    public val http3: Failure,
+    public val tcp: Failure,
+) : HttpUnavailable {
+    override fun toString(): String = "Failure/Unavailable/Http/NeitherConnected(http3=$http3, tcp=$tcp)"
 }
 
 /** The server sent more than [limit] interim heads (1xx) for one request and no final one: the client ended the wait. */

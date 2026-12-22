@@ -90,6 +90,8 @@ run :tcp:macosArm64Test
 check "every Mac full and the task needs a Mac: exit 3, not alien" "$([ $rc -eq 3 ] && ! chose 'alien-.' && echo 0 || echo 1)"
 run :tcp:jvmTest
 check "a JVM task with the Macs full goes to alien" "$([ $rc -eq 0 ] && chose alien-B && echo 0 || echo 1)"
+run help --init-script scripts/gate-graph.init.gradle -Dgate.graph.out=graph.txt
+check "help with the graph init script only configures: with the Macs full it goes to alien" "$([ $rc -eq 0 ] && chose alien-B && echo 0 || echo 1)"
 for p in "${bg[@]}"; do kill "$p" 2>/dev/null; done; bg=()
 
 probe alien "cpu=3 free=0 laneA=free laneB=free laneC=free"

@@ -75,4 +75,11 @@ class DeadlineMeterTests {
             armedAndCancelledAt(meter, limit = 200.milliseconds, after = 190.milliseconds)
             assertEquals(emptyList(), meter.cancelled() + meter.ranOut())
         }
+
+    @Test
+    fun aShareIsTextedFromWholeTenthsOnEveryPlatform() {
+        assertEquals("60.0%", percent(0.6))
+        assertEquals("12.5%", percent(0.125))
+        assertEquals("50.0%", percent(0.5))
+    }
 }

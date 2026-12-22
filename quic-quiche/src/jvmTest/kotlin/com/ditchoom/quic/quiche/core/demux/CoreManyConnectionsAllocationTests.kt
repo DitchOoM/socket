@@ -5,27 +5,31 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.testkit.bufferOrNull
+import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.core.edge.LOOP_THREAD
 import com.ditchoom.quic.quiche.core.edge.connectCore
+import com.ditchoom.quic.quiche.core.edge.coreTestOptions
 import com.ditchoom.quic.quiche.core.edge.openStream
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.HandClock
 import com.ditchoom.quic.quiche.core.testing.allocationSamples
 import com.ditchoom.quic.quiche.core.testing.loopGateOfThisStack
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.testing.withDescriptorsAbove127
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testshared.AllocationWindows
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import org.junit.Rule
-import java.lang.management.ManagementFactory
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.test.fail
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -61,16 +65,22 @@ class CoreManyConnectionsAllocationTests {
                     val recording = jdk.jfr.Recording()
                     recording.enable("jdk.ObjectAllocationSample").with("throttle", "1000000/s").withStackTrace()
                     recording.start()
-                    val clients = List(CONNECTIONS) { connectCore(server.port, loops = loops, factory = BufferPool.io) }
+                    // The early clients sit idle while the later ones set up their sockets, which takes as long as the machine takes
+                    // (10.8 ms a socket on a WSL2 host): neither the idle timeout nor the connect deadline counts it.
+                    val still = HandClock().clocks()
+                    val patient = coreTestOptions.withIdleTimeout((IdleTimeout.After.of(SETUP_IDLE) as IdleTimeout.After.Made.Ok).timeout)
+                    val clients =
+                        List(CONNECTIONS) {
+                            connectCore(server.port, loops = loops, factory = BufferPool.io, options = patient, clocks = still)
+                        }
                     val streams = clients.map { it.connection.openStream() }
                     val payloads = List(CONNECTIONS) { payload() }
                     echoes(streams, payloads, WARM_UP)
-                    val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
                     val loopIds = loopThreads().map { it.id }
-                    val before = loopIds.sumOf { threads.getThreadAllocatedBytes(it) }
+                    val before = loopIds.sumOf { AllocationWindows.allocatedBytes(it) }
                     val measuredFrom = java.time.Instant.now()
                     echoes(streams, payloads, MEASURED)
-                    val perEcho = (loopIds.sumOf { threads.getThreadAllocatedBytes(it) } - before).toDouble() / (CONNECTIONS * MEASURED)
+                    val perEcho = (loopIds.sumOf { AllocationWindows.allocatedBytes(it) } - before).toDouble() / (CONNECTIONS * MEASURED)
                     // The connections end before the recording is read: reading it takes as long as the machine makes it.
                     clients.forEach { it.connection.close(QuicError.NoError) }
                     recording.stop()
@@ -151,6 +161,7 @@ class CoreManyConnectionsAllocationTests {
 
     private companion object {
         const val CONNECTIONS = 64
+        val SETUP_IDLE = 10.minutes
         const val PAYLOAD = 64
         const val WARM_UP = 500
         const val MEASURED = 1_000

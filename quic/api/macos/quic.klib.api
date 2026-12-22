@@ -743,6 +743,17 @@ sealed interface <#A: out kotlin/Any?> com.ditchoom.quic/QuicConnect { // com.di
         final fun toString(): kotlin/String // com.ditchoom.quic/QuicConnect.Failed.toString|toString(){}[0]
     }
 
+    final class NotAllowed : com.ditchoom.quic/QuicConnect.NotConnected { // com.ditchoom.quic/QuicConnect.NotAllowed|null[0]
+        constructor <init>(com.ditchoom.transport/TransportFailure.Connect.NotAllowed) // com.ditchoom.quic/QuicConnect.NotAllowed.<init>|<init>(com.ditchoom.transport.TransportFailure.Connect.NotAllowed){}[0]
+
+        final val refusal // com.ditchoom.quic/QuicConnect.NotAllowed.refusal|{}refusal[0]
+            final fun <get-refusal>(): com.ditchoom.transport/TransportFailure.Connect.NotAllowed // com.ditchoom.quic/QuicConnect.NotAllowed.refusal.<get-refusal>|<get-refusal>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicConnect.NotAllowed.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicConnect.NotAllowed.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.quic/QuicConnect.NotAllowed.toString|toString(){}[0]
+    }
+
     final class Refused : com.ditchoom.quic/QuicConnect.NotConnected { // com.ditchoom.quic/QuicConnect.Refused|null[0]
         constructor <init>(com.ditchoom.quic/QuicRefusal) // com.ditchoom.quic/QuicConnect.Refused.<init>|<init>(com.ditchoom.quic.QuicRefusal){}[0]
 
@@ -3185,6 +3196,12 @@ sealed interface com.ditchoom.quic/QuicPreSendHold { // com.ditchoom.quic/QuicPr
         final fun toString(): kotlin/String // com.ditchoom.quic/QuicPreSendHold.SetupQueued.toString|toString(){}[0]
     }
 
+    final object CheckingAddress : com.ditchoom.quic/QuicPreSendHold { // com.ditchoom.quic/QuicPreSendHold.CheckingAddress|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicPreSendHold.CheckingAddress.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicPreSendHold.CheckingAddress.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.quic/QuicPreSendHold.CheckingAddress.toString|toString(){}[0]
+    }
+
     final object OpeningSocket : com.ditchoom.quic/QuicPreSendHold { // com.ditchoom.quic/QuicPreSendHold.OpeningSocket|null[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicPreSendHold.OpeningSocket.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicPreSendHold.OpeningSocket.hashCode|hashCode(){}[0]
@@ -3353,9 +3370,26 @@ sealed interface com.ditchoom.quic/QuicRefusal { // com.ditchoom.quic/QuicRefusa
                 final fun toString(): kotlin/String // com.ditchoom.quic/QuicRefusal.Option.MaxUdpPayload.TooSmall.toString|toString(){}[0]
             }
         }
+
+        final object NoApplicationProtocol : com.ditchoom.quic/QuicRefusal.Option { // com.ditchoom.quic/QuicRefusal.Option.NoApplicationProtocol|null[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicRefusal.Option.NoApplicationProtocol.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicRefusal.Option.NoApplicationProtocol.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.quic/QuicRefusal.Option.NoApplicationProtocol.toString|toString(){}[0]
+        }
     }
 
     sealed interface Platform : com.ditchoom.quic/QuicRefusal { // com.ditchoom.quic/QuicRefusal.Platform|null[0]
+        final class NativeAccessClosed : com.ditchoom.quic/QuicRefusal.Platform { // com.ditchoom.quic/QuicRefusal.Platform.NativeAccessClosed|null[0]
+            constructor <init>(kotlin/String) // com.ditchoom.quic/QuicRefusal.Platform.NativeAccessClosed.<init>|<init>(kotlin.String){}[0]
+
+            final val flag // com.ditchoom.quic/QuicRefusal.Platform.NativeAccessClosed.flag|{}flag[0]
+                final fun <get-flag>(): kotlin/String // com.ditchoom.quic/QuicRefusal.Platform.NativeAccessClosed.flag.<get-flag>|<get-flag>(){}[0]
+
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicRefusal.Platform.NativeAccessClosed.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicRefusal.Platform.NativeAccessClosed.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.quic/QuicRefusal.Platform.NativeAccessClosed.toString|toString(){}[0]
+        }
+
         final class RadioNotPinnable : com.ditchoom.quic/QuicRefusal.Platform { // com.ditchoom.quic/QuicRefusal.Platform.RadioNotPinnable|null[0]
             constructor <init>(com.ditchoom.network/NetworkKind.Radio, com.ditchoom.quic/PinnedRadioRefusal) // com.ditchoom.quic/QuicRefusal.Platform.RadioNotPinnable.<init>|<init>(com.ditchoom.network.NetworkKind.Radio;com.ditchoom.quic.PinnedRadioRefusal){}[0]
 

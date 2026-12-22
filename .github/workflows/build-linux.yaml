@@ -1006,6 +1006,8 @@ jobs:
     env:
       ORG_GRADLE_PROJECT_quicCrashDiag: "1"
       RUST_BACKTRACE: "1"
+      # This job already runs the rootless netns lane (unshare -rn), so :udp:jvmTest's small-MTU test must find namespaces: a refusal fails it.
+      UDP_NETNS_EXPECTED: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -1165,6 +1167,10 @@ jobs:
       # fails the job on purpose — the alternative (silently skipping) is exactly the gap this closes.
       - name: Start HTTP/3 + WebTransport interop server (aioquic)
         run: http3/docker-interop/run-server.sh start
+
+      # The second foreign stack (quic-go) for the public client's interop tests (QuicGoHttp3Tests, next to AioquicHttp3Tests): UDP 4435 and 4436.
+      - name: Start HTTP/3 interop server (quic-go)
+        run: http3/docker-interop/run-quicgo.sh start
 
       # Start the ls-qpack (pylsqpack) DIFFERENTIAL oracle on 127.0.0.1:4434 so
       # QpackDifferentialInteropTests (bundled in :http3:jvmTest below) RUNS
@@ -1387,6 +1393,7 @@ jobs:
             :http3:jvmTest :http3:testDebugUnitTest :http3:jsNodeTest :http3:wasmJsNodeTest :http3:ktlintCheck \
             :address:wasmJsNodeTest :file:wasmJsNodeTest :io-testkit:wasmJsNodeTest :http2-testkit:wasmJsNodeTest :quic:wasmJsNodeTest \
             :tcp-testkit:wasmJsNodeTest \
+            :address:jsNodeTest :file:jsNodeTest :http2-testkit:jsNodeTest :io-testkit:jsNodeTest :quic:jsNodeTest :tcp-testkit:jsNodeTest :address:testDebugUnitTest :file:testDebugUnitTest :http-testkit:testDebugUnitTest :http-tunnel:testDebugUnitTest :http2-testkit:testDebugUnitTest :io-testkit:testDebugUnitTest :quic:testDebugUnitTest :tcp-testkit:testDebugUnitTest \
             :docs-samples:checkDocSamples :docs-samples:ktlintCheck \
             -PquicEchoAllArches=true -PjfrEvidence \
             --continue --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 | tee -a "$LOG"
@@ -1793,6 +1800,10 @@ jobs:
       - name: Start HTTP/3 + WebTransport interop server (aioquic)
         run: http3/docker-interop/run-server.sh start
 
+      # The second foreign stack (quic-go) for the public client's interop tests (QuicGoHttp3Tests, next to AioquicHttp3Tests): UDP 4435 and 4436.
+      - name: Start HTTP/3 interop server (quic-go)
+        run: http3/docker-interop/run-quicgo.sh start
+
       # Start the ls-qpack (pylsqpack) DIFFERENTIAL oracle on 127.0.0.1:4434 so
       # QpackDifferentialInteropTests (bundled in :http3:jvmTest below) RUNS
       # instead of self-skipping. It cross-checks our hand-rolled QPACK encoder
@@ -1847,11 +1858,13 @@ jobs:
       # modules the Linux checks cover, in a job of its own, so the JVM, JS and Android tests of `checks-tests` start about the
       # time this job's compile and link take earlier. The same tasks, so the same tests.
       # A new module with Linux tests must not be forgotten: every linuxX64Test the build declares is run by this job or named, with a
-      # reason, in .github/linux-native-elsewhere.txt (quic-quiche runs as a binary against the harness; two kits have no tests).
-      - name: Every linuxX64Test the build knows is run here or listed as run elsewhere
+      # reason, in .github/test-elsewhere.txt (quic-quiche runs as a binary against the harness; two kits have no tests).
+      - name: Every test task a Linux host declares is run by a workflow or listed with a reason
         run: |
-          .github/scripts/gradle-retry.sh linuxX64Test -m --no-configuration-cache --console=plain ${{ inputs.gradle-args }} | tee /tmp/linux-x64-test-tasks.txt
-          python3 -I .github/scripts/linux-native-coverage.py /tmp/linux-x64-test-tasks.txt .github/workflows/build-linux.yaml .github/linux-native-elsewhere.txt
+          .github/scripts/gradle-retry.sh help --init-script scripts/gate-graph.init.gradle -Dgate.graph.out=/tmp/linux-test-tasks.txt --no-configuration-cache ${{ inputs.gradle-args }}
+          python3 -I .github/scripts/test-coverage.py --tasks linuxX64Test,jvmTest,jvmAllocationTest,jvmAllocationC1Test,jsNodeTest,wasmJsNodeTest,testDebugUnitTest,coreAllocationTest,timingSensitiveTest,jvmSimTest,jvmDiagTest,mainThreadSafetyTest,retainedMemoryTest,pendingTest,replayKeptRecording,testReleaseUnitTest --listing /tmp/linux-test-tasks.txt --workflows .github/workflows --elsewhere .github/test-elsewhere.txt
+          .github/scripts/gradle-retry.sh linkDebugTestLinuxArm64 -m --no-configuration-cache --console=plain ${{ inputs.gradle-args }} | tee /tmp/linux-arm64-link-tasks.txt
+          python3 -I .github/scripts/test-coverage.py --tasks linuxArm64Test --alias linkDebugTestLinuxArm64=linuxArm64Test --listing /tmp/linux-arm64-link-tasks.txt --workflows .github/workflows --elsewhere .github/test-elsewhere.txt
 
       - name: Compile, link and run the Linux native tests
         id: checks
@@ -1901,6 +1914,14 @@ jobs:
       - name: Stop QPACK differential oracle
         if: always()
         run: http3/qpack-diff/run-qpack-diff.sh stop
+
+      # The C1 allocation gates of the modules no other lane ran (-XX:TieredStopAtLevel=1: a 0 B pass that only C2's escape analysis earns shows
+      # here as bytes). Alone: every server is stopped, the native tests are done, and one worker runs one gate at a time, so the counts
+      # are the gate's own. :quic-quiche's runs as a finalizer of its jvmTest in quiche-jvm; the others of the family run in checks-tests.
+      - name: JVM C1 allocation gates of the remaining modules (alone, one worker)
+        run: |
+          .github/scripts/gradle-retry.sh :address:jvmAllocationC1Test :udp:jvmAllocationC1Test :file:jvmAllocationC1Test :http-tunnel:jvmAllocationC1Test :http3:jvmAllocationC1Test :http:jvmAllocationC1Test :io-loop:jvmAllocationC1Test :sans-io:jvmAllocationC1Test \
+            --max-workers=1 --continue --no-configuration-cache ${{ inputs.gradle-args }}
 
       - name: Evidence gap check (a failed test must leave a bundle)
         if: ${{ !cancelled() }}
@@ -2263,10 +2284,10 @@ jobs:
             ulimit -c unlimited
             sudo mkdir -p /tmp/cores && sudo chmod 1777 /tmp/cores
             echo '/tmp/cores/core.%e.%p' | sudo tee /proc/sys/kernel/core_pattern >/dev/null
-            .github/scripts/gradle-retry.sh :quic-quiche:jvmTest :quic-quiche:handshakeSweepTest ${{ matrix.leg.args }} -PlinuxTargets=false -PjfrEvidence \
+            .github/scripts/gradle-retry.sh :quic-quiche:jvmTest :quic-quiche:handshakeSweepTest :quic-quiche:mainThreadSafetyTest ${{ matrix.leg.args }} -PlinuxTargets=false -PjfrEvidence \
               --continue --no-daemon --no-configuration-cache ${{ inputs.gradle-args }}
           else
-            .github/scripts/gradle-retry.sh :quic-quiche:jvmTest :quic-quiche:handshakeSweepTest ${{ matrix.leg.args }} -PlinuxTargets=false -PjfrEvidence \
+            .github/scripts/gradle-retry.sh :quic-quiche:jvmTest :quic-quiche:handshakeSweepTest :quic-quiche:mainThreadSafetyTest ${{ matrix.leg.args }} -PlinuxTargets=false -PjfrEvidence \
               --continue --no-configuration-cache ${{ inputs.gradle-args }}
           fi
 
@@ -2818,6 +2839,10 @@ jobs:
       - name: Start HTTP/3 + WebTransport interop server (aioquic)
         run: http3/docker-interop/run-server.sh start
 
+      # The second foreign stack (quic-go) for the public client's interop tests (QuicGoHttp3Tests, next to AioquicHttp3Tests): UDP 4435 and 4436.
+      - name: Start HTTP/3 interop server (quic-go)
+        run: http3/docker-interop/run-quicgo.sh start
+
       - name: Start QPACK differential oracle (ls-qpack)
         run: http3/qpack-diff/run-qpack-diff.sh start
 
@@ -3069,6 +3094,20 @@ jobs:
             quic-quiche/testcerts/
           retention-days: 1
 
+      # Every other module's linuxArm64 test binary: the linkDebugTestLinuxArm64 above is unqualified, so they are all linked here already
+      # (no extra link time); only the upload is new (about 150 MB zipped, 29 binaries). `linux-arm64-tests` runs them on the arm64 runner.
+      - name: Upload the other modules' ARM64 test binaries
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: linux-arm64-test-binaries
+          path: |
+            */build/bin/linuxArm64/debugTest/test.kexe
+            !quic-quiche/build/bin/linuxArm64/debugTest/test.kexe
+            !udp/build/bin/linuxArm64/debugTest/test.kexe
+            !benchmarks/**
+          retention-days: 1
+          if-no-files-found: error
+
       # Hand the x64 quic test .kexe to integration-linux-x64, which runs
       # it against the Docker harness (the native cinterop run that used to live in the
       # monolithic build job). Only this one module's binary moves — root/http3/webtransport
@@ -3085,6 +3124,63 @@ jobs:
             quic-quiche/build/bin/linuxX64/debugTest/test.kexe
             quic-quiche/testcerts/
           retention-days: 1
+
+  # Every module's linuxArm64 tests, as the raw test.kexe linked in `link` (Kotlin/Native cross-compiles them on the x64 runner), run on
+  # real arm64 hardware. integration-linux-arm64 keeps the root, :udp and :quic-quiche binaries (they need the harness); this job runs the
+  # rest. No Gradle here. The list below is pinned by .github/scripts/test-coverage.py against what the build declares
+  # (`linkDebugTestLinuxArm64 -m` on an x64 host): a module added later must be in it or in .github/test-elsewhere.txt with a reason.
+  linux-arm64-tests:
+    name: "Linux ARM64 native tests (all modules)"
+    needs: link
+    if: ${{ !inputs.natives-only }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    env:
+      ARM64_TESTS: >-
+        :address:linuxArm64Test :file:linuxArm64Test :http:linuxArm64Test :http-core:linuxArm64Test :http-json:linuxArm64Test :http-testkit:linuxArm64Test :http-tunnel:linuxArm64Test :http1:linuxArm64Test :http2:linuxArm64Test :http2-testkit:linuxArm64Test :http3:linuxArm64Test :io:linuxArm64Test :io-loop:linuxArm64Test :io-loop-testkit:linuxArm64Test :io-testkit:linuxArm64Test :network-monitor:linuxArm64Test :outcome:linuxArm64Test :quic:linuxArm64Test :sans-io:linuxArm64Test :sans-io-call:linuxArm64Test :sans-io-testkit:linuxArm64Test :tcp:linuxArm64Test :tcp-testkit:linuxArm64Test :testkit:linuxArm64Test :testsuite:linuxArm64Test :trace:linuxArm64Test :transport-network:linuxArm64Test :webtransport:linuxArm64Test :webtransport-testkit:linuxArm64Test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Download the ARM64 test binaries
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: linux-arm64-test-binaries
+      - name: Generate harness TLS certs
+        run: bash test-harness/tls/gen-certs.sh
+      - name: Trust harness CA (Linux)
+        run: |
+          sudo cp test-harness/tls/certs/ca.crt /usr/local/share/ca-certificates/harness-root.crt
+          sudo update-ca-certificates
+      - uses: ./.github/actions/linux-native-crash
+        with:
+          mode: start
+      - name: Run every module's ARM64 tests
+        run: |
+          set -uo pipefail
+          failed=""
+          ran=0
+          for t in $ARM64_TESTS; do
+            mod="${t%:*}"; mod="${mod#:}"; mod="${mod//:/\/}"
+            bin="$mod/build/bin/linuxArm64/debugTest/test.kexe"
+            if [ ! -f "$bin" ]; then
+              echo "::error::$t: $bin is not in the artifact (the link job produced no binary for it)"
+              failed="$failed $t(missing)"; continue
+            fi
+            chmod +x "$bin"
+            echo "==================== $t ===================="
+            "$NATIVE_CRASH" run "$NATIVE_CRASH_DIR" 600 "./$bin" 2>&1 | tee -a /tmp/linux-arm64-tests.log
+            status=${PIPESTATUS[0]}
+            ran=$((ran + 1))
+            if [ "$status" -ne 0 ]; then echo "::error::$t exited $status"; failed="$failed $t($status)"; fi
+          done
+          echo "ran $ran binaries"
+          if [ -n "$failed" ]; then echo "::error::red:$failed"; exit 1; fi
+      - uses: ./.github/actions/linux-native-crash
+        if: ${{ always() }}
+        with:
+          mode: collect
+          artifact-name: native-crash-linux-arm64-modules
 
   # ── Stage 2d: publish ────────────────────────────────────────────────────────────────────────
   # OFF THE TEST CRITICAL PATH. This job depends only on the natives, never on the test results —

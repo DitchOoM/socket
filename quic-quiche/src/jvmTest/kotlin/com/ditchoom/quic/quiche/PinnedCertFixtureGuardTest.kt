@@ -1,11 +1,14 @@
 package com.ditchoom.quic.quiche
 
 import java.security.MessageDigest
+import java.security.cert.CertificateException
+import java.security.cert.CertificateExpiredException
 import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
 import java.security.interfaces.ECPublicKey
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 /**
@@ -30,6 +33,18 @@ class PinnedCertFixtureGuardTest {
 
     private fun validityDays(cert: X509Certificate) = (cert.notAfter.time - cert.notBefore.time) / (24L * 60 * 60 * 1000)
 
+    /** The platform's own validity check against today's date: the fixture's dates are a fact about the day, not a time this test measured. */
+    private fun assertValidNow(
+        cert: X509Certificate,
+        message: String,
+    ) {
+        try {
+            cert.checkValidity()
+        } catch (invalid: CertificateException) {
+            throw AssertionError(message, invalid)
+        }
+    }
+
     private fun isEcP256(cert: X509Certificate): Boolean {
         val key = cert.publicKey
         return key is ECPublicKey && key.params.curve.field.fieldSize == 256
@@ -40,11 +55,7 @@ class PinnedCertFixtureGuardTest {
         val cert = load("pinned.crt")
         assertTrue(isEcP256(cert), "pinned.crt is not EC P-256 (got ${cert.publicKey.algorithm}). $hint")
         assertTrue(validityDays(cert) <= 14, "pinned.crt validity is ${validityDays(cert)} days, must be ≤ 14. $hint")
-        val nowMs = System.currentTimeMillis()
-        assertTrue(
-            cert.notBefore.time <= nowMs && nowMs <= cert.notAfter.time,
-            "pinned.crt is not currently valid (${cert.notBefore}..${cert.notAfter}) — stale fixture? $hint",
-        )
+        assertValidNow(cert, "pinned.crt is not currently valid (${cert.notBefore}..${cert.notAfter}) — stale fixture? $hint")
         val eku = cert.extendedKeyUsage ?: emptyList()
         assertTrue("1.3.6.1.5.5.7.3.1" in eku, "pinned.crt missing serverAuth EKU (has $eku). $hint")
         val sans = cert.subjectAlternativeNames.orEmpty().mapNotNull { it.getOrNull(1) as? String }
@@ -66,7 +77,7 @@ class PinnedCertFixtureGuardTest {
     fun expiredFixtureIsExpiredButOtherwiseCompliant() {
         val cert = load("pinned-expired.crt")
         // Expired (so it isolates NotTemporallyValid) but short-lived + P-256 so no earlier branch fires.
-        assertTrue(cert.notAfter.time < System.currentTimeMillis(), "pinned-expired.crt is not expired. $hint")
+        assertFailsWith<CertificateExpiredException>("pinned-expired.crt is not expired. $hint") { cert.checkValidity() }
         assertTrue(validityDays(cert) <= 14, "pinned-expired.crt validity is ${validityDays(cert)} days, must be ≤ 14. $hint")
         assertTrue(isEcP256(cert), "pinned-expired.crt is not EC P-256. $hint")
     }
@@ -76,8 +87,7 @@ class PinnedCertFixtureGuardTest {
         val cert = load("pinned-toolong.crt")
         // > 14d (isolates ValidityPeriodTooLong, checked first) yet currently valid + P-256.
         assertTrue(validityDays(cert) > 14, "pinned-toolong.crt validity is ${validityDays(cert)} days, must be > 14. $hint")
-        val nowMs = System.currentTimeMillis()
-        assertTrue(cert.notBefore.time <= nowMs && nowMs <= cert.notAfter.time, "pinned-toolong.crt is not currently valid. $hint")
+        assertValidNow(cert, "pinned-toolong.crt is not currently valid. $hint")
         assertTrue(isEcP256(cert), "pinned-toolong.crt is not EC P-256. $hint")
     }
 
@@ -87,7 +97,6 @@ class PinnedCertFixtureGuardTest {
         // RSA (isolates UnsupportedPublicKey) but ≤14d + currently valid so earlier branches pass.
         assertEquals("RSA", cert.publicKey.algorithm, "pinned-rsa.crt is not RSA. $hint")
         assertTrue(validityDays(cert) <= 14, "pinned-rsa.crt validity is ${validityDays(cert)} days, must be ≤ 14. $hint")
-        val nowMs = System.currentTimeMillis()
-        assertTrue(cert.notBefore.time <= nowMs && nowMs <= cert.notAfter.time, "pinned-rsa.crt is not currently valid. $hint")
+        assertValidNow(cert, "pinned-rsa.crt is not currently valid. $hint")
     }
 }

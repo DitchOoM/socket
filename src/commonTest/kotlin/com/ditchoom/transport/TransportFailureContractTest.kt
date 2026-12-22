@@ -5,8 +5,10 @@ package com.ditchoom.transport
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
 import com.ditchoom.address.Host
+import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.DescriptorExhaustion
 import com.ditchoom.io.DescriptorLimit
@@ -35,6 +37,7 @@ class TransportFailureContractTest : FailureTreeContract() {
             is TransportFailure.Listen,
             is TransportFailure.UnknownHost,
             is TransportFailure.Timeout.Connect,
+            is TransportFailure.Timeout.CheckingAddress,
             is TransportFailure.Timeout.Handshake,
             is TransportFailure.Tls.NoApplicationProtocol,
             is TransportFailure.Tls.CertificateHashPinning,
@@ -193,6 +196,7 @@ private fun SocketOperation.isOpenPhase(): Boolean =
     this == SocketOperation.Connect || this == SocketOperation.Listen || this == SocketOperation.Open
 
 private val DIALED = Dialed.Target(Dial("h", 443))
+private val ENDPOINT = Dialed.Endpoint(SocketAddress(IpAddress("192.0.2.1"), Port(443)), Dial("h", 443))
 private val NAME = Host("h") as Host.Name
 private val STALL = LocalStall.Unsupported
 private val EXHAUSTION = DescriptorExhaustion(DescriptorTable.Process, DescriptorLimit.Unreadable)
@@ -228,6 +232,7 @@ private fun allLeaves(): List<TransportFailure> {
             TransportFailure.Connect.DescriptorsExhausted(DIALED, EXHAUSTION),
             TransportFailure.Connect.OsTimedOut(DIALED),
             TransportFailure.Connect.NoLocalPort(DIALED),
+            TransportFailure.Connect.NotAllowed(ENDPOINT, DialRefusal.CloudInternal),
             TransportFailure.Connect.Unclassified(DIALED, DETAIL),
             TransportFailure.Listen.AddressInUse(LocalPort.At(Port(80))),
             TransportFailure.Listen.AddressNotLocal(),
@@ -235,6 +240,7 @@ private fun allLeaves(): List<TransportFailure> {
             TransportFailure.UnknownHost.NoAddress(NAME),
             TransportFailure.UnknownHost.ResolveFailed(NAME, ResolveFailure.NoNetwork),
             TransportFailure.Timeout.Connect(1.seconds, DIALED, STALL),
+            TransportFailure.Timeout.CheckingAddress(1.seconds, DIALED, STALL),
             TransportFailure.Timeout.Handshake(STALL),
             TransportFailure.Timeout.Read(1.seconds, STALL),
             TransportFailure.Timeout.Write(1.seconds, STALL),
@@ -262,7 +268,7 @@ private fun allLeaves(): List<TransportFailure> {
             IoFault.CallRejected(SocketOperation.Connect, PlatformCode.Errno(22), DETAIL),
             IoFault.ConnectCancelled,
             IoFault.SendAllocationFailed(1.bytes),
-            IoFault.NoEphemeralPort(1),
+            IoFault.NoEphemeralPort(1, PlatformDetail.None, IoFault.PortUnavailable(Port(1), PlatformDetail.None)),
             IoFault.BufferNotAddressable,
             IoFault.PortUnavailable(Port(1), DETAIL),
             IoFault.InvalidAddress("x"),
@@ -302,6 +308,7 @@ private fun leafName(leaf: TransportFailure): String =
         is TransportFailure.Connect.DescriptorsExhausted -> "ConnectDescriptorsExhausted"
         is TransportFailure.Connect.OsTimedOut -> "OsTimedOut"
         is TransportFailure.Connect.NoLocalPort -> "NoLocalPort"
+        is TransportFailure.Connect.NotAllowed -> "NotAllowed"
         is TransportFailure.Connect.Unclassified -> "Unclassified"
         is TransportFailure.Listen.AddressInUse -> "AddressInUse"
         is TransportFailure.Listen.AddressNotLocal -> "AddressNotLocal"
@@ -309,6 +316,7 @@ private fun leafName(leaf: TransportFailure): String =
         is TransportFailure.UnknownHost.NoAddress -> "NoAddress"
         is TransportFailure.UnknownHost.ResolveFailed -> "ResolveFailed"
         is TransportFailure.Timeout.Connect -> "TimeoutConnect"
+        is TransportFailure.Timeout.CheckingAddress -> "TimeoutCheckingAddress"
         is TransportFailure.Timeout.Handshake -> "TimeoutHandshake"
         is TransportFailure.Timeout.Read -> "TimeoutRead"
         is TransportFailure.Timeout.Write -> "TimeoutWrite"

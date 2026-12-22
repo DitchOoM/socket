@@ -3,7 +3,6 @@
 package com.ditchoom.io.datagram
 
 import com.ditchoom.buffer.MiB
-import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LateLoop
 import com.ditchoom.io.LateLoopSink
@@ -67,10 +66,7 @@ class DatagramLateTests {
         val after: Long,
     ) : DatagramMachine {
         override fun onDatagram(
-            from: PeerKey,
-            on: PeerKey,
-            payload: ReadBuffer,
-            mark: Ecn,
+            d: Arrived,
             now: Nanos,
         ) = Unit
 

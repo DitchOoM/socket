@@ -16,10 +16,10 @@ import com.ditchoom.io.write
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.tcp.TcpConnection
+import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.runBlocking
-import java.lang.management.ManagementFactory
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.nio.ByteBuffer
@@ -35,8 +35,6 @@ import kotlin.test.assertEquals
  * scheduled on the dispatcher without allocating. Held to exactly zero for a burst of [OPS] and for twice that.
  */
 class CodecWriteAllocationTest {
-    private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
-
     private fun withLink(test: suspend (TcpConnection, SocketChannel) -> Unit) =
         runBlocking {
             ServerSocketChannel.open().use { server ->
@@ -88,13 +86,13 @@ class CodecWriteAllocationTest {
             val id = Thread.currentThread().id
 
             suspend fun round(count: Int): Long {
-                val before = threads.getThreadAllocatedBytes(id)
+                val before = AllocationWindows.allocatedBytes(id)
                 var i = 0
                 while (i < count) {
                     link.write(1.toByte(), Fixed).fold({ }, { error("$it") })
                     i++
                 }
-                return threads.getThreadAllocatedBytes(id) - before
+                return AllocationWindows.allocatedBytes(id) - before
             }
 
             suspend fun settle() {

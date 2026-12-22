@@ -146,7 +146,7 @@ class ObserveTests {
         assertTrue(recorder.recording().all.isEmpty(), "Numbered is no session fact")
         on.offer(SessionChanged(SessionState.Idle, Where.Session("session#1")))
         assertEquals(1, recorder.recording().all.size)
-        on.tell(Sessions, Level.Debug) { BytesIn(Where.Session("session#1"), 4.bytes, Mark.None) }
+        on.tell(Sessions, Level.Debug) { BytesIn(Where.Session("session#1"), LinkNumber(1), 4.bytes, Mark.None) }
         assertEquals(1, recorder.recording().all.size, "a Debug fact is not wanted at Info")
     }
 

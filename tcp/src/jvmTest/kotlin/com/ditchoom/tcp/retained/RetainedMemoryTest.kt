@@ -1,4 +1,4 @@
-@file:OptIn(InternalSocketApi::class)
+@file:OptIn(InternalSocketApi::class, ExperimentalSansIoApi::class)
 
 package com.ditchoom.tcp.retained
 
@@ -11,6 +11,19 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Inlet
+import com.ditchoom.sansio.Limits
+import com.ditchoom.sansio.LinkAttempt
+import com.ditchoom.sansio.Machine
+import com.ditchoom.sansio.MachineFactory
+import com.ditchoom.sansio.Mark
+import com.ditchoom.sansio.Nanos
+import com.ditchoom.sansio.Next
+import com.ditchoom.sansio.Outlet
+import com.ditchoom.sansio.Reconnect
+import com.ditchoom.sansio.Session
+import com.ditchoom.sansio.Want
 import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.TcpConnection
@@ -20,6 +33,7 @@ import com.ditchoom.tcp.TlsServerConfig
 import com.ditchoom.tcp.bind
 import com.ditchoom.tcp.connect
 import com.ditchoom.tcp.testServerIdentity
+import com.ditchoom.tcp.transport
 import com.ditchoom.testkit.evidence.PerfEvidence
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
@@ -149,6 +163,12 @@ class RetainedMemoryTest {
     fun tlsServerAcceptedParkedRead() =
         serverCase(Case("tls-server-parked-read", GATE_TLS_SERVER_PARKED_HEAP, GATE_TLS_PARKED_DIRECT), parkedRead = true, tls = true)
 
+    @Test
+    fun sessionClientIdle() = sessionCase(Case("session-client-idle", GATE_SESSION_HEAP, GATE_SESSION_DIRECT), tls = false)
+
+    @Test
+    fun sessionTlsClientIdle() = sessionCase(Case("session-tls-client-idle", GATE_SESSION_TLS_HEAP, GATE_SESSION_DIRECT), tls = true)
+
     // ---- the measurement -------------------------------------------------------------------------------------------
 
     private fun clientCase(
@@ -182,13 +202,84 @@ class RetainedMemoryTest {
                     socket.readString(deadline = 30.seconds)
                     warm += socket
                 }
-                warm.forEach { it.close() }
+                // Aborted, not closed: a reset leaves no TIME_WAIT behind, and ten thousand of those exhaust the machine's ephemeral ports.
+                warm.forEach { it.abort() }
                 measure(case, peer.pid, open = { open(it) })
             } finally {
                 reads.forEach { it.cancelAndJoin() }
-                held.forEach { runCatching { it.close() } }
+                held.forEach { runCatching { it.abort() } }
             }
         }
+    }
+
+    /**
+     * A sans-io session over the pump ([com.ditchoom.io.drive]), as every protocol on this library runs: dialled, nothing sent, nothing read.
+     * What a WebSocket, an MQTT or an HTTP/2 connection holds at rest is this plus its own machine's state.
+     */
+    private fun sessionCase(
+        case: Case,
+        tls: Boolean,
+    ) = runBlocking {
+        Peer("serve", if (tls) "tls" else "plain").use { peer ->
+            val port = peer.line().removePrefix("PORT ").toInt()
+            val config = TransportConfig.Default.leaked()
+            val clientTls: ClientTls = if (tls) TlsConfig.Insecure else ClientTls.Plaintext
+            val scope = CoroutineScope(Dispatchers.Default)
+            val running = ArrayList<Job>()
+            val endedEarly = java.util.concurrent.CopyOnWriteArrayList<String>()
+
+            /** Dials [count] sessions, [DIAL_BATCH] at a time and each batch up before the next: a server meets a few at once, not a thousand. */
+            fun open(count: Int) {
+                var left = count
+                while (left > 0) {
+                    val batch = minOf(left, DIAL_BATCH)
+                    val before = openDescriptors()
+                    repeat(batch) {
+                        running +=
+                            scope.launch {
+                                val session = Session(IdleMachines, Limits.Default, Reconnect.Never)
+                                val ended = session.runOn(TcpConnection.transport(Dial("127.0.0.1", port), config, clientTls))
+                                // A session that ends while the case runs never connected (or lost its link): the first few say why.
+                                if (endedEarly.size < 5) endedEarly += ended.toString()
+                            }
+                    }
+                    connected(batch, before) { endedEarly.joinToString(" | ") }
+                    left -= batch
+                }
+            }
+            try {
+                open(WARM_UP)
+                running.forEach { it.cancelAndJoin() }
+                running.clear()
+                measure(case, peer.pid, open = { count ->
+                    open(count)
+                })
+            } finally {
+                running.forEach { it.cancelAndJoin() }
+            }
+        }
+    }
+
+    private fun openDescriptors(): Long =
+        (
+            java.lang.management.ManagementFactory
+                .getOperatingSystemMXBean() as com.sun.management.UnixOperatingSystemMXBean
+        ).openFileDescriptorCount
+
+    /**
+     * Waits until [count] more connections are open (one descriptor each) than there were at [before]: the sessions dial on their own
+     * coroutines, so how long that takes is the machine's, and a measurement must not depend on it.
+     */
+    private fun connected(
+        count: Int,
+        before: Long = openDescriptors(),
+        why: () -> String = { "" },
+    ) {
+        repeat(CONNECT_POLLS) {
+            if (openDescriptors() >= before + count) return
+            Thread.sleep(CONNECT_POLL_MS)
+        }
+        error("$count sessions did not connect (${openDescriptors() - before} did); ended early: ${why()}")
     }
 
     private fun serverCase(
@@ -315,6 +406,41 @@ class RetainedMemoryTest {
         )
     }
 
+    /**
+     * The machine of the session cases: it keeps nothing and says nothing, so what is measured is the connection and the pump under it. (The
+     * test kit's `Frames` machine holds three channels, about 2 KB of its own, which is a protocol's cost and not the library's.)
+     */
+    private object IdleMachines : MachineFactory {
+        private val machine =
+            object : Machine {
+                override fun onBytes(
+                    input: Inlet,
+                    mark: Mark,
+                    now: Nanos,
+                ): Want {
+                    input.bytes.let { it.position(it.limit()) }
+                    return Want.More
+                }
+
+                override fun onFlush(
+                    out: Outlet,
+                    now: Nanos,
+                ): Next = Next.Idle
+
+                override fun onEnd(
+                    end: com.ditchoom.outcome.Failure,
+                    now: Nanos,
+                ) = Unit
+            }
+
+        override fun machine(
+            session: Session,
+            link: LinkAttempt,
+        ): Machine = machine
+
+        override fun verdict(end: com.ditchoom.outcome.Failure): com.ditchoom.outcome.Failure = end
+    }
+
     companion object {
         /** Runs the named cases outside Gradle (`java -cp <the test classpath> ...RetainedMemoryTest tcpClientIdle ...`), for a host Gradle is not on. */
         @JvmStatic
@@ -329,21 +455,29 @@ class RetainedMemoryTest {
         }
 
         private const val FEW = 1_000
-        private const val MANY = 10_000
+        private const val MANY = 4_000
         private const val WARM_UP = 40
         private const val IDLE_MS = 1_500L
         private const val LINE_TIMEOUT_SECONDS = 180L
+        private const val CONNECT_POLLS = 3_600
+        private const val DIAL_BATCH = 50
+        private const val CONNECT_POLL_MS = 50L
 
-        // Gates, in bytes per idle connection: measured at 1,000 -> 10,000 connections (Mac Studio, JDK 25, 2026-12-11, two runs)
-        // plus about 20% (heap) or one 4 KiB page (direct). They are new gates; docs/perf-log.md has the measured values.
-        private const val GATE_TCP_CLIENT_HEAP = 3_500L // measured 2,814 - 2,923
-        private const val GATE_TCP_CLIENT_PARKED_HEAP = 4_600L // measured 3,799 - 3,846
-        private const val GATE_TCP_SERVER_HEAP = 4_600L // measured 3,741 - 3,791
-        private const val GATE_TCP_SERVER_NO_READ_HEAP = 3_700L // measured 3,041 - 3,082
-        private const val GATE_TLS_CLIENT_HEAP = 8_900L // measured 8,057 - 8,214
-        private const val GATE_TLS_CLIENT_PARKED_HEAP = 10_000L // measured 9,050 (12-15, was 9,520 - 9,663)
-        private const val GATE_TLS_SERVER_NO_READ_HEAP = 9_900L // measured 8,978
-        private const val GATE_TLS_SERVER_PARKED_HEAP = 10_600L // measured 9,637
+        // Gates, in bytes per idle connection: the value measured at 1,000 -> 10,000; the counts are now 1,000 -> 4,000 (three runs 4,277 - 4,291 and 9,218 - 9,331, within 1.5% of the 10,000 values) connections (Mac Studio, JDK 25, 2026-12-22, one run, the
+        // task without coroutine debug) plus about 13%. They were 3.5 - 10.6 KB from 2026-12-11 (measured then with debug on, which adds
+        // about 0.7 KB); docs/perf-log.md ("2026-12-22 idle connection cost") has where the +1.5 KB came from (alpha07 -> alpha09: TcpReads,
+        // the unsent limit's counters, two more seat tasks with their inbox items; flat from alpha10 through alpha11 and this change).
+        private const val GATE_TCP_CLIENT_HEAP = 4_900L // measured 4,322
+        private const val GATE_TCP_CLIENT_PARKED_HEAP = 5_800L // measured 5,090
+        private const val GATE_TCP_SERVER_HEAP = 6_300L // measured 5,529
+        private const val GATE_TCP_SERVER_NO_READ_HEAP = 5_500L // measured 4,877
+        private const val GATE_TLS_CLIENT_HEAP = 10_600L // measured 9,353
+        private const val GATE_TLS_CLIENT_PARKED_HEAP = 11_700L // measured 10,368
+        private const val GATE_TLS_SERVER_NO_READ_HEAP = 11_800L // measured 10,415
+        private const val GATE_TLS_SERVER_PARKED_HEAP = 12_500L // measured 11,017
+        private const val GATE_SESSION_HEAP = 10_700L // measured 9,457: the bare connection plus 5.1 KB (perf-log lists what is left)
+        private const val GATE_SESSION_TLS_HEAP = 17_800L // measured 15,769
+        private const val GATE_SESSION_DIRECT = 1_024L // no direct memory: a waiting read and an idle write hold no buffer
         private const val GATE_PLAIN_DIRECT = 1_024L // measured 0: a plain connection holds no read buffer
         private const val GATE_TLS_IDLE_DIRECT = 4_096L // measured 0 (was 65,536: the ciphertext buffer, now borrowed from the pool)
         private const val GATE_TLS_PARKED_DIRECT = 4_096L // measured 0 (was 131,072: a waiting read now takes no chunk)

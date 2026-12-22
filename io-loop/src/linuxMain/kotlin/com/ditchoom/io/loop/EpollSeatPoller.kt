@@ -68,7 +68,7 @@ actual class SeatKey internal constructor(
     }
 
     /** False once the socket was unseated, or the kernel no longer has it (it was closed). */
-    actual val isValid: Boolean get() = live
+    actual fun isValid(): Boolean = live
 
     actual var interest: Int
         get() = wanted

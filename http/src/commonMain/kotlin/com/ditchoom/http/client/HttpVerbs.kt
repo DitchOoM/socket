@@ -1,6 +1,7 @@
 package com.ditchoom.http.client
 
 import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.Method
 import com.ditchoom.http.Origin
 import com.ditchoom.http.RequestTarget
@@ -134,23 +135,33 @@ public suspend inline fun <T> HttpClient.head(
     read: HttpResponse.() -> T,
 ): HttpResult<T> = caller.open(HttpRequest.of(Method.Head, url), CallTracking.Default).reading(read)
 
+/** One call on this origin, whatever its method: what a codec's module builds its verbs on. */
+@ExperimentalHttpApi
+@InternalHttpApi
+public suspend fun <T : Any> HttpOrigin.send(
+    method: Method,
+    target: RequestTarget,
+    content: HttpContent,
+    decoder: BodyDecoder<T>,
+): HttpResult<T> = caller.whole(method, origin, target, Asked.content(content), decoder, CallTracking.Default)
+
 /** GET [target] on this origin. */
 @ExperimentalHttpApi
-public suspend fun <T : Any> Http.get(
+public suspend fun <T : Any> HttpOrigin.get(
     target: RequestTarget,
     decoder: BodyDecoder<T>,
 ): HttpResult<T> = caller.whole(Method.Get, origin, target, Asked.Nothing, decoder, CallTracking.Default)
 
 /** DELETE [target] on this origin. */
 @ExperimentalHttpApi
-public suspend fun <T : Any> Http.delete(
+public suspend fun <T : Any> HttpOrigin.delete(
     target: RequestTarget,
     decoder: BodyDecoder<T>,
 ): HttpResult<T> = caller.whole(Method.Delete, origin, target, Asked.Nothing, decoder, CallTracking.Default)
 
 /** POST [content] to [target] on this origin. */
 @ExperimentalHttpApi
-public suspend fun <T : Any> Http.post(
+public suspend fun <T : Any> HttpOrigin.post(
     target: RequestTarget,
     content: HttpContent,
     decoder: BodyDecoder<T>,
@@ -158,7 +169,7 @@ public suspend fun <T : Any> Http.post(
 
 /** PUT [content] to [target] on this origin. */
 @ExperimentalHttpApi
-public suspend fun <T : Any> Http.put(
+public suspend fun <T : Any> HttpOrigin.put(
     target: RequestTarget,
     content: HttpContent,
     decoder: BodyDecoder<T>,
@@ -166,7 +177,7 @@ public suspend fun <T : Any> Http.put(
 
 /** PATCH [content] to [target] on this origin. */
 @ExperimentalHttpApi
-public suspend fun <T : Any> Http.patch(
+public suspend fun <T : Any> HttpOrigin.patch(
     target: RequestTarget,
     content: HttpContent,
     decoder: BodyDecoder<T>,
@@ -175,7 +186,7 @@ public suspend fun <T : Any> Http.patch(
 /** GET [target] on this origin, and runs [read] on a 2xx as it arrives (see [HttpClient.send]). */
 @ExperimentalHttpApi
 @ExperimentalIoApi
-public suspend inline fun <T> Http.get(
+public suspend inline fun <T> HttpOrigin.get(
     target: RequestTarget,
     read: HttpResponse.() -> T,
 ): HttpResult<T> = caller.openPlain(Method.Get, origin, target).reading(read)
@@ -183,7 +194,7 @@ public suspend inline fun <T> Http.get(
 /** HEAD [target] on this origin, which has no content: [read] sees the head of a 2xx, `head.toHead(buffers)` keeps it. */
 @ExperimentalHttpApi
 @ExperimentalIoApi
-public suspend inline fun <T> Http.head(
+public suspend inline fun <T> HttpOrigin.head(
     target: RequestTarget,
     read: HttpResponse.() -> T,
 ): HttpResult<T> = caller.openPlain(Method.Head, origin, target).reading(read)

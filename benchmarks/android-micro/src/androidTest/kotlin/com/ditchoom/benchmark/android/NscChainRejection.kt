@@ -16,6 +16,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.http.Method
 import com.ditchoom.http.Origin
+import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.client.Route
 import com.ditchoom.http.client.http
 import com.ditchoom.outcome.orReturn
@@ -98,8 +99,9 @@ class NscChainRejection {
     fun theHttpClientAnswersAChainNobodyTrustsAsUntrusted() {
         val target = target("untrustedPort")
         assumeTrue("no host/untrustedPort argument", target != null)
+        val owner = ConnectionScope(CoroutineScope(SupervisorJob()))
         val http =
-            ConnectionScope(CoroutineScope(SupervisorJob())).http(
+            owner.http(
                 TcpConnection.transport(
                     Dial(CompareTarget.NAME, target!!.port),
                     target.config(),
@@ -112,10 +114,10 @@ class NscChainRejection {
         try {
             val ex = http.begin(Route(Method.Get, ReplaySafety.Safe))
             ex.path("/1k")
-            val why = runBlocking { ex.readEach { }.fold({ "ok" }, { it }) }
-            assertTrue("$why", why is Untrusted)
+            val answer = runBlocking { ex.readLent { } }
+            assertTrue("$answer", (answer as? HttpResult.NotSent)?.why is Untrusted)
         } finally {
-            runBlocking { http.shutdown(Shutdown.Immediate) }
+            runBlocking { owner.shutdown(Shutdown.Immediate) }
         }
     }
 }

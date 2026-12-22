@@ -58,7 +58,6 @@ class CoreServerMemoryTests {
                 try {
                     repeat(CONNECTIONS) { clients += connectCore(server.port, loops = loops) }
                     while (server.counts.accepted < CONNECTIONS) delay(10.milliseconds)
-                    delay(100.milliseconds)
                     val perConnection = (factory.madeBytes() - before) / CONNECTIONS
                     assertTrue(perConnection <= MAX_BYTES, "an established server connection took $perConnection B from the factory")
                 } finally {

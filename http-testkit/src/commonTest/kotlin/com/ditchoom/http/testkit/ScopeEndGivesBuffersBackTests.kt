@@ -80,6 +80,8 @@ class ScopeEndGivesBuffersBackTests {
     @Test
     fun recordAppOnReturnsAfterTheConnectionsOfACancelledAppGaveTheirBuffersBack() =
         runTest {
+            // The pool is the process's: what the test before this one still held comes back during the first run, which is not counted.
+            val _ = recordLeavesOut(shutdown = true)
             val withShutdown = recordLeavesOut(shutdown = true)
             assertEquals(withShutdown, recordLeavesOut(shutdown = false), "runs of the shared pool still out after recordAppOn returned")
         }
@@ -87,6 +89,8 @@ class ScopeEndGivesBuffersBackTests {
     @Test
     fun replayAppReturnsAfterTheConnectionsOfTheAppGaveTheirBuffersBack() =
         runTest {
+            // The pool is the process's: what the test before this one still held comes back during the first run, which is not counted.
+            val _ = replayLeavesOut(shutdown = true)
             val withShutdown = replayLeavesOut(shutdown = true)
             assertEquals(withShutdown, replayLeavesOut(shutdown = false), "runs of the shared pool still out after replayApp returned")
         }

@@ -90,6 +90,9 @@ internal class CallProgress {
         board.endPass()
     }
 
+    /** [all] bytes came in total: what of them was not counted yet. */
+    fun receivedUpTo(all: Long) = received(all - download.received.inWholeBytes)
+
     fun uploads(total: TransferTotal) {
         if (this !== Off && total is TransferTotal.Known) up.declared(total.bytes.inWholeBytes)
     }

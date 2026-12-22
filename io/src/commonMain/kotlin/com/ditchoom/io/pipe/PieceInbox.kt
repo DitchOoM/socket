@@ -23,6 +23,7 @@ import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.Handle
 import com.ditchoom.sansio.CreditedRun
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
@@ -38,11 +39,15 @@ import kotlin.time.Duration
  * leaving caller, or the lane when a piece arrives after.
  */
 @InternalIoApi
-class PieceInbox {
+class PieceInbox(
+    /** Where a reader waits whose waits allocate nothing: [LookWait.None] for one that waits on [arrived]. Such a reader always [leave]s. */
+    internal val looks: LookWait = LookWait.None,
+) {
     /** Whether the peer's direction ended, and how. */
     sealed interface Peer {
         data object Open : Peer
 
+        @Handle
         class Over(
             val end: End,
         ) : Peer
@@ -69,8 +74,16 @@ class PieceInbox {
     /** A piece, or the end, arrived: wakes a reader that waits. */
     val arrived = Signal()
 
-    /** The peer's direction ended: completed once, wakes whoever waits for that. */
-    private val over = CompletableDeferred<Unit>()
+    /** The peer's direction ended: completed once, wakes whoever waits for that. Made when somebody does. */
+    private val over = AtomicReference<Told>(Told.Nobody)
+
+    private sealed interface Told {
+        data object Nobody : Told
+
+        class Waiting(
+            val said: CompletableDeferred<Unit>,
+        ) : Told
+    }
 
     fun peer(): Peer = peer.load()
 
@@ -86,6 +99,7 @@ class PieceInbox {
         }
         queue.push(handleOf(piece))
         arrived.raise()
+        looks.wake()
         if (gone()) drain()
     }
 
@@ -93,7 +107,9 @@ class PieceInbox {
     fun ended(end: End) {
         peer.compareAndSet(Peer.Open, Peer.Over(end))
         arrived.raise()
-        over.complete(Unit)
+        looks.wake()
+        val asked = over.load()
+        if (asked is Told.Waiting) asked.said.complete(Unit)
     }
 
     // ── the reader's side ────────────────────────────────────────────────────────────────────────────────────────
@@ -109,13 +125,37 @@ class PieceInbox {
     /** Waits until the peer's direction is over, or [bound] has passed: whether it is over. */
     suspend fun awaitOver(bound: Duration): Boolean {
         if (peer.load() is Peer.Over) return true
-        return withTimeoutOrNull(bound) { over.await() } != null || peer.load() is Peer.Over
+        val asked = Told.Waiting(CompletableDeferred())
+        val said = if (over.compareAndSet(Told.Nobody, asked)) asked else over.load() as Told.Waiting
+        // It may have ended before it could be told that somebody waits.
+        if (peer.load() is Peer.Over) return true
+        return withTimeoutOrNull(bound) { said.said.await() } != null || peer.load() is Peer.Over
     }
+
+    /** Whether the reader left ([leave]). */
+    internal fun readerLeft(): Boolean = reader.load() === Reader.Left
 
     /** The reader will not read again: what it never took is closed. */
     fun leave() {
         reader.store(Reader.Left)
+        if (looks !== LookWait.None) {
+            looks.leave()
+            looks.wake()
+        }
         drain()
+    }
+
+    /** Whether a look would find something new: a piece, the peer's end, or that the reader left. */
+    internal fun hasNews(): Boolean = !queue.isEmptyNow() || peer.load() is Peer.Over || gone()
+
+    /**
+     * Open again for another direction's pieces. Only once the lane said this one's end, which is the last it says, and the reader left with
+     * nothing in the queue.
+     */
+    fun renew() {
+        over.store(Told.Nobody)
+        peer.store(Peer.Open)
+        reader.store(Reader.Here)
     }
 
     private fun drain() {
@@ -163,6 +203,19 @@ class PieceSource(
     override fun now(): Any = take()
 
     override suspend fun next(deadline: Duration): Any {
+        if (inbox.looks === LookWait.None || !deadline.isInfinite()) return nextWaited(deadline)
+        val peer = inbox.peer()
+        val got = take()
+        if (got !== NotNow) return got
+        if (peer is PieceInbox.Peer.Over) {
+            endRead.store(peer)
+            return peer.end
+        }
+        if (inbox.gone()) return Closed
+        return inbox.looks.await(inbox)
+    }
+
+    private suspend fun nextWaited(deadline: Duration): Any {
         while (true) {
             // The end is read before the queue: a piece pushed before it is there to take.
             val peer = inbox.peer()
@@ -229,6 +282,9 @@ class PieceSource(
         giveBack(bytes)
         return kept
     }
+
+    /** For another direction's pieces: everything lent was given back and the inbox is [PieceInbox.renew]ed. */
+    fun renew() = endRead.store(PieceInbox.Peer.Open)
 
     private fun lentAt(bytes: ReadBuffer): Int {
         var i = 0

@@ -2,15 +2,19 @@
 
 package com.ditchoom.http.client
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.BadUrl
-import com.ditchoom.http.ContentTooLarge
 import com.ditchoom.http.FieldNames
 import com.ditchoom.http.LengthMismatch
 import com.ditchoom.http.Method
 import com.ditchoom.http.NotFollowed
+import com.ditchoom.http.ReceivedHead
 import com.ditchoom.http.RedirectChain
+import com.ditchoom.http.ResponseTooLarge
+import com.ditchoom.http.Status
 import com.ditchoom.http.Trailers
 import com.ditchoom.http.UrlProblem
 import com.ditchoom.http.api.HttpResult
@@ -427,7 +431,13 @@ class HttpClientCallTest {
             val link = rig.link(PLAIN)
             link.feed("HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\n\r\n6\r\nabcdef\r\n6\r\nghijkl\r\n")
             runCurrent()
-            assertIs<ContentTooLarge>(assertIs<HttpResult.NoResponse>(one.await()).why)
+            // The server said yes: the head is there, and so is the start of the content that was too much.
+            val big = assertIs<HttpResult.Unreadable>(one.await())
+            assertEquals(Status.Ok, big.status)
+            assertEquals("chunked", big.head.fields.valueText(0))
+            assertEquals(8.bytes, assertIs<ResponseTooLarge>(big.why).allowed)
+            assertTrue(big.content.decodeToString().startsWith("abcdef"), big.content.decodeToString())
+            assertTrue(big.content.truncated)
             assertTrue(link.isEnded)
             assertEquals(0, link.keptOutstanding)
 
@@ -438,7 +448,7 @@ class HttpClientCallTest {
             peer.data(1, 6)
             peer.data(1, 6)
             runCurrent()
-            assertIs<ContentTooLarge>(assertIs<HttpResult.NoResponse>(two.await()).why)
+            assertIs<ResponseTooLarge>(assertIs<HttpResult.Unreadable>(two.await()).why)
             assertEquals(1, peer.wrote(Http2Peer.RST_STREAM).size)
 
             // A "no" is still that answer, with the start of its content.
@@ -507,6 +517,74 @@ class HttpClientCallTest {
             assertIs<HttpResult.ClientError.NotFound>(missing.await())
             assertEquals(0, ran)
             assertEquals(1, rig.net(PLAIN).dials)
+            rig.cut()
+        }
+
+    @Test
+    fun aBlockThatStopsInAPieceGivesItBackAndTheOthersOfTheConnectionGoOn() =
+        runTest {
+            val rig = ClientRig()
+            val thrown = async { runCatching { rig.http.get(url) { body.readEach { throw Oops() } } } }
+            val cancelled = async { rig.http.get(url) { body.readEach { awaitCancellation() } } }
+            val left = async { rig.http.get(url) { body.read { readByte() }.let { } } }
+            runCurrent()
+            val peer = peer(rig, A)
+            for (stream in listOf(1, 3, 5)) {
+                peer.head(stream, 200)
+                peer.data(stream, 1_000)
+                peer.data(stream, 1_000)
+            }
+            runCurrent()
+            assertIs<Oops>(thrown.await().exceptionOrNull())
+            left.await().success()
+            cancelled.cancel()
+            runCurrent()
+            assertEquals(0, rig.net(A).link.keptOutstanding, "the piece each was in, and the one behind it")
+            assertFalse(rig.net(A).link.isEnded)
+            rig.cut()
+        }
+
+    @Test
+    fun aResponseKeptPastItsBlockIsRefusedByEveryGetterAtOnceAndAfterTheNextCall() =
+        runTest {
+            val rig = ClientRig()
+            val kept = ArrayList<HttpResponse>()
+            val heads = ArrayList<ReceivedHead>()
+
+            fun allRefuse() {
+                val response = kept[0]
+                val head = heads[0]
+                val getters =
+                    listOf<Pair<String, () -> Any>>(
+                        "head" to { response.head },
+                        "body" to { response.body },
+                        "trailers" to { response.trailers() },
+                        "chain" to { response.chain },
+                        "download" to { response.download },
+                        "head.status" to { head.status },
+                        "head.version" to { head.version },
+                        "head.fields" to { head.fields },
+                        "head.toHead" to { head.toHead(BufferFactory.managed()) },
+                    )
+                for ((name, getter) in getters) assertFailsWith<ResponseAfterBlock>(name) { getter() }.let { }
+            }
+            for (call in 1..2) {
+                val one =
+                    async {
+                        rig.http.get(plain) {
+                            kept.add(this)
+                            heads.add(head)
+                            if (call == 1) assertEquals("1", head.fields.valueText(1))
+                            body.readEach { skip() }
+                        }
+                    }
+                runCurrent()
+                val link = if (call == 1) rig.link(PLAIN) else rig.net(PLAIN).link
+                link.feed("HTTP/1.1 200 OK\r\ncontent-length: 2\r\nx-call: $call\r\n\r\nok")
+                runCurrent()
+                one.await().success()
+                allRefuse()
+            }
             rig.cut()
         }
 

@@ -6,6 +6,7 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LateLoopFact
 import com.ditchoom.io.LoopWaitedOn
+import com.ditchoom.sansio.Described
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fact
 import com.ditchoom.sansio.FactWriter
@@ -97,6 +98,20 @@ class LinkBindRefused
             out.put("local", local.shown())
             out.put("why", Shown(why.shown()))
         }
+    }
+
+/** An address a connected socket was to be opened to was not allowed, so it was not dialled: [why] names it and the reason. */
+@InternalIoApi
+class LinkDialRefused
+    @InternalIoApi
+    constructor(
+        val why: Described,
+        override val at: Where.Link,
+    ) : Fact(),
+        DatagramObserved {
+        override val level: Level get() = Level.Warning
+
+        override fun write(out: FactWriter) = why.describe(out)
     }
 
 /**
@@ -345,6 +360,7 @@ private fun DatagramRefusal.shown(): String =
         DatagramRefusal.LinkRefusal.NetworkGone -> "NoRoute.Network"
         DatagramRefusal.PeerRefusal.Unreachable.Host -> "NoRoute.Host"
         DatagramRefusal.PeerRefusal.Unreachable.Port -> "PortUnreachable"
+        DatagramRefusal.PeerRefusal.Unreachable.Interface -> "NoRoute.Interface"
         DatagramRefusal.NotNow.NoBuffers -> "NoBuffers"
         DatagramRefusal.PeerRefusal.NotPermitted -> "NotPermitted"
         DatagramRefusal.PeerRefusal.NoSuchEnd -> "NoSuchEnd"
@@ -352,11 +368,19 @@ private fun DatagramRefusal.shown(): String =
         DatagramRefusal.Address.InUse -> "Address.InUse"
         DatagramRefusal.Address.Unavailable -> "Address.Unavailable"
         DatagramRefusal.Address.FamilyUnsupported -> "Address.FamilyUnsupported"
+        DatagramRefusal.Address.DualStackOnly -> "Address.DualStackOnly"
+        DatagramRefusal.Group.NotAGroup -> "Group.NotAGroup"
+        DatagramRefusal.Group.NoSuchInterface -> "Group.NoSuchInterface"
+        DatagramRefusal.Group.AlreadyJoined -> "Group.AlreadyJoined"
+        DatagramRefusal.Group.NotJoined -> "Group.NotJoined"
+        DatagramRefusal.Group.TooMany -> "Group.TooMany"
+        DatagramRefusal.Group.NotPermitted -> "Group.NotPermitted"
         DatagramRefusal.Pin.Unpinnable -> "Pin.Unpinnable"
         is DatagramRefusal.Pin.Refused -> "Pin.Refused(${cause.shown()})"
         DatagramRefusal.Descriptors.Process -> "Descriptors.Process"
         DatagramRefusal.Descriptors.System -> "Descriptors.System"
         is DatagramRefusal.LinkRefusal.Broken.CallRefused -> "CallRefused($call)"
+        is DatagramRefusal.NativeAccessClosed -> "NativeAccessClosed($flag)"
         DatagramRefusal.LinkRefusal.Broken.Unsupported -> "Unsupported"
         DatagramRefusal.LinkRefusal.Broken.Invalid -> "Invalid"
         DatagramRefusal.LinkRefusal.Broken.OutOfMemory -> "OutOfMemory"

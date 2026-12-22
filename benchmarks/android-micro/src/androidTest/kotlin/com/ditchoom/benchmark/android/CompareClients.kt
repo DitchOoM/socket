@@ -28,7 +28,8 @@ import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.ResponseEvents
 import com.ditchoom.http.Scheme
 import com.ditchoom.http.Status
-import com.ditchoom.http.client.Http
+import com.ditchoom.http.api.HttpResult
+import com.ditchoom.http.client.HttpOrigin
 import com.ditchoom.http.client.Route
 import com.ditchoom.http.client.http
 import com.ditchoom.http.h2.H2Client
@@ -211,7 +212,7 @@ internal class OursH3Client(
 }
 
 /**
- * This library's HTTP/1.1: alpha05's consumer [Http] client (pooled HTTP/1.1 connections over `TcpConnection.transport`
+ * This library's HTTP/1.1: alpha05's consumer [HttpOrigin] client (pooled HTTP/1.1 connections over `TcpConnection.transport`
  * with TLS, ALPN http/1.1), driven as a generated method drives it: `begin(route)`, the path, `receiveEach`.
  * Concurrent calls each take a pooled connection (HTTP/1.1 has no multiplexing).
  */
@@ -220,8 +221,9 @@ internal class OursH1Client(
 ) : CompareClient {
     override val label = "ours-h1"
     private val route = Route(Method.Get, ReplaySafety.Safe)
+    private val owner = ConnectionScope(CoroutineScope(SupervisorJob()))
     private val http =
-        ConnectionScope(CoroutineScope(SupervisorJob())).http(
+        owner.http(
             TcpConnection.transport(
                 Dial(CompareTarget.NAME, target.port),
                 target.config(),
@@ -236,19 +238,25 @@ internal class OursH1Client(
         var total = 0L
         val ex = http.begin(route)
         ex.path(path)
-        val result = ex.readEach { total += it.remaining() }
-        check(result == com.ditchoom.outcome.Outcome.Ok) { "h1 GET: $result" }
+        val result =
+            ex.readLent {
+                body.readEach {
+                    total += remaining
+                    skip()
+                }
+            }
+        check(result is HttpResult.Success) { "h1 GET: $result" }
         return total
     }
 
     override fun close() {
-        runBlocking { http.shutdown(Shutdown.Immediate) }
+        runBlocking { owner.shutdown(Shutdown.Immediate) }
     }
 }
 
 /**
  * This library's HTTP/2: the `:http2` client machine on a sans-io [Session] over `TcpConnection.transport` with TLS
- * (ALPN h2, the library's TLS preset: platform trust, TCP_NODELAY). Alpha05's consumer `Http` client pools HTTP/1.1
+ * (ALPN h2, the library's TLS preset: platform trust, TCP_NODELAY). Alpha05's consumer `HttpOrigin` client pools HTTP/1.1
  * only, so this is the layer an HTTP/2 pool will drive; each request is one [Op] that opens a stream.
  */
 internal class OursH2Client(

@@ -15,8 +15,11 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -112,7 +115,8 @@ sealed interface AttemptVerdict {
  * One connect over [candidates] under [pacing]; [dialedOf] says where a candidate's failure happened. [attempt] opens one connection to one candidate and
  * owns its own cleanup on failure or cancellation; [verdict] says whether a failure ends the race;
  * [close] releases a connection that completed after the race was decided, and its own failure
- * never costs the winner. The first success is the answer; the last failure is the error.
+ * never costs the winner. The first success is the answer; the last failure is the error, and an address a [DialCheck] refused
+ * is the error only when every one was: a refusal never hides what dialling an allowed address came to.
  *
  * Every attempt that has not completed when the race is decided is cancelled, and one that completes
  * anyway is handed to [close] — so an attempt is either the answer, closed, or cancelled, and there
@@ -152,6 +156,7 @@ internal suspend fun <C, T> firstReachable(
 ): T {
     val log = currentCoroutineContext().attemptLog()
     val attempts = candidates.iterator()
+    val failures = ArrayList<Throwable>(candidates.size)
     while (true) {
         val candidate = attempts.next()
         log.started(candidate)
@@ -160,16 +165,68 @@ internal suspend fun <C, T> firstReachable(
         } catch (e: Throwable) {
             log.ended(candidate, lostOrCancelled(e, dialedOf(candidate)))
             currentCoroutineContext().ensureActive()
-            if (verdict(e) is AttemptVerdict.Fatal || !attempts.hasNext()) throw e
+            if (verdict(e) is AttemptVerdict.Fatal) throw e
+            failures += e
+            if (!attempts.hasNext()) throw failures.told()
         }
     }
 }
+
+/**
+ * The failure a race whose every attempt failed is told as: the last of a dial that was made; when none was, the last check that did not
+ * answer in time, as another try may do better; else the last refusal.
+ */
+private fun List<Throwable>.told(): Throwable = asReversed().maxBy { it.reached() }
+
+/** How far an attempt that failed got. */
+private enum class Reached { Refused, Unanswered, Dialled }
+
+private fun Throwable.reached(): Reached =
+    when {
+        this !is TransportException -> Reached.Dialled
+        failure is TransportFailure.Connect.NotAllowed -> Reached.Refused
+        failure is TransportFailure.Timeout.CheckingAddress -> Reached.Unanswered
+        else -> Reached.Dialled
+    }
 
 /** What an attempt that threw [e] came to: cancelled when its coroutine was, else lost with the dial's failure. */
 private suspend fun lostOrCancelled(
     e: Throwable,
     dialed: Dialed,
 ): AttemptResult = if (!currentCoroutineContext().isActive) AttemptResult.Cancelled else AttemptResult.Lost(dialEnd(e, dialed))
+
+/**
+ * What the network said about one attempt of a [ConnectPacing.Staggered] race, as the attempt's own coroutine context carries
+ * it: an attempt reads it with `currentCoroutineContext()[AttemptHint]`.
+ *
+ * A hint is not a failure. An ICMP port-unreachable can be forged, and a port that refuses now may answer a moment later, so
+ * [portUnreachable] never ends the attempt that heard it: it only starts the next address now, where the race would have waited
+ * out the attempt delay. With no address left to start it changes nothing: the attempt keeps its own time limit, which is why a
+ * connect to one closed port ends in a timeout and not in a refusal.
+ */
+@InternalSocketApi
+class AttemptHint(
+    private val hurried: CompletableDeferred<Unit>,
+) : AbstractCoroutineContextElement(Key) {
+    /** The network answered this attempt's datagrams with port unreachable. Any thread, any number of times. */
+    fun portUnreachable() {
+        hurried.complete(Unit)
+    }
+
+    /** Completes once [portUnreachable] was called. */
+    val hurry: CompletableDeferred<Unit> get() = hurried
+
+    companion object Key : CoroutineContext.Key<AttemptHint>
+}
+
+/** Why the pacer stopped waiting on an attempt: it ended with [Done.outcome], or the network hinted its address is closed. */
+private sealed interface Paused<out T> {
+    class Done<T>(
+        val outcome: Outcome<T>,
+    ) : Paused<T>
+
+    data object Hinted : Paused<Nothing>
+}
 
 private sealed interface Outcome<out T> {
     data class Connected<T>(
@@ -224,7 +281,8 @@ private suspend fun <C, T> decided(
         // once one has connected.
         launch {
             for ((index, candidate) in candidates.withIndex()) {
-                launch {
+                val hint = AttemptHint(CompletableDeferred())
+                launch(hint) {
                     log.started(candidate)
                     val outcome =
                         try {
@@ -252,8 +310,15 @@ private suspend fun <C, T> decided(
                     }
                     outcomes[index].complete(outcome)
                 }
-                val early = withTimeoutOrNull(attemptDelay) { outcomes[index].await() }
-                if (early is Outcome.Connected) break
+                // The delay ends at the attempt's failure, or at the network's hint that its address is closed.
+                val early =
+                    withTimeoutOrNull(attemptDelay) {
+                        select<Paused<T>> {
+                            outcomes[index].onAwait { Paused.Done(it) }
+                            hint.hurry.onAwait { Paused.Hinted }
+                        }
+                    }
+                if (early is Paused.Done && early.outcome is Outcome.Connected) break
             }
         }
 
@@ -266,7 +331,7 @@ private suspend fun <C, T> decided(
                         is Outcome.Failed -> decided.cause
                     }
                 }
-            winner.completeExceptionally(failures.last())
+            winner.completeExceptionally(failures.told())
         }
 
         try {

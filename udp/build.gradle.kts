@@ -153,6 +153,7 @@ kotlin {
                 filter.excludeTestsMatching("com.ditchoom.udp.NativeMemoryRequirementTests")
                 // The owner suite binds and connects real UDP channels.
                 filter.excludeTestsMatching("com.ditchoom.udp.UdpOwnerTests")
+                filter.excludeTestsMatching("com.ditchoom.udp.DialCheckUdpTests")
                 // The datagram contract over real sockets.
                 filter.excludeTestsMatching("com.ditchoom.udp.UdpOnePeerDatagramsContractTests")
                 filter.excludeTestsMatching("com.ditchoom.udp.UdpAnyPeerDatagramsContractTests")
@@ -248,8 +249,11 @@ kotlin {
 
         // Shared JVM/Android implementation (NIO DatagramChannel), mirroring root :socket's manually
         // created commonJvmMain — the default hierarchy template has no such intermediate set.
+        val qnetLinkDir = file("src/qnetLinkMain/kotlin")
         val commonJvmMain by creating {
             dependsOn(commonMain.get())
+            // The datagram link over qnet's sockets, written once for the JVM, Android, Linux and Apple; what carries its calls is per platform.
+            kotlin.srcDir(qnetLinkDir)
             // The owned selector loops a channel waits for readiness on, shared with TCP (JVM and Android only).
             dependencies {
                 implementation(project(":io-loop"))
@@ -280,6 +284,9 @@ kotlin {
                 findByName(sourceSetName)?.kotlin?.srcDir(appleNativeImplDir)
                 // The datagram engine over qnet's sockets, shared with Linux.
                 findByName(sourceSetName)?.kotlin?.srcDir(file("src/qnetNativeImpl/kotlin"))
+                findByName(sourceSetName)?.kotlin?.srcDir(qnetLinkDir)
+                // The port, deadlines and driver the shared datagram loop waits with.
+                findByName(sourceSetName)?.dependencies { implementation(project(":io-loop")) }
             }
         }
 
@@ -288,6 +295,7 @@ kotlin {
             named("linuxMain") {
                 // The datagram engine over qnet's sockets, shared with Apple.
                 kotlin.srcDir(file("src/qnetNativeImpl/kotlin"))
+                kotlin.srcDir(qnetLinkDir)
                 dependencies { implementation(project(":io-loop")) }
             }
         }
@@ -353,15 +361,6 @@ android {
 afterEvaluate {
     tasks.named<Test>("jvmTest").configure {
         dependsOn(":udp-natives:stageQnetNativeResources")
-        // libditchoom_qnet is built for Linux and macOS (QnetHost); on Windows the JDK engine is the engine, and the engine suites over qnet
-        // have no engine to open. That a Windows host has none, and falls back to the JDK engine saying so, is NativeFirstEngineTests' to assert.
-        if (org.gradle.internal.os.OperatingSystem
-                .current()
-                .isWindows
-        ) {
-            filter.excludeTestsMatching("com.ditchoom.udp.Qnet*EngineTests")
-            filter.excludeTestsMatching("com.ditchoom.udp.QnetEarlyRefusalTests")
-        }
         classpath += files(project(":udp-natives").layout.buildDirectory.dir("generated-native-resources/jvmMain"))
         if (javaLauncher
                 .get()
@@ -370,6 +369,24 @@ afterEvaluate {
         ) {
             jvmArgs("--enable-native-access=ALL-UNNAMED")
         }
+    }
+}
+
+// libditchoom_qnet is built for Linux and macOS (QnetHost); on Windows the JDK engine is the engine, and the suites and gates over qnet have no
+// engine to open. That a Windows host has none, and falls back to the JDK engine saying so, is NativeFirstEngineTests' to assert.
+if (org.gradle.internal.os.OperatingSystem
+        .current()
+        .isWindows
+) {
+    tasks.withType<Test>().matching { it.name in setOf("jvmTest", "jvmAllocationTest", "jvmAllocationC1Test") }.configureEach {
+        filter.excludeTestsMatching("com.ditchoom.udp.Qnet*EngineTests")
+        filter.excludeTestsMatching("com.ditchoom.udp.QnetEarlyRefusalTests")
+        filter.excludeTestsMatching("com.ditchoom.udp.QnetGroupLinkTests")
+        filter.excludeTestsMatching("com.ditchoom.udp.QnetLinkFactsTests")
+        filter.excludeTestsMatching("com.ditchoom.udp.QnetSharedLoopTests")
+        filter.excludeTestsMatching("com.ditchoom.udp.QnetPayloadLimitTests")
+        filter.excludeTestsMatching("com.ditchoom.udp.LinkBatchSizeAllocationTest")
+        filter.excludeTestsMatching("com.ditchoom.udp.LinkPeerCountAllocationTest.theQnetEngine*")
     }
 }
 

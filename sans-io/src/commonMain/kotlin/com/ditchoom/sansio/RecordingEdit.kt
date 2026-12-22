@@ -42,7 +42,7 @@ public sealed interface RecordingEdit {
         public val to: Duration,
     ) : RecordingEdit
 
-    /** The arrival at index [first] and the next arrival of its session (nothing else of that session between) are one arrival. */
+    /** The arrival at index [first] and the next arrival of its link (nothing else of its session between) are one arrival. */
     public class JoinArrivals(
         public val first: Int,
     ) : RecordingEdit

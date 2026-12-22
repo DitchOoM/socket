@@ -59,5 +59,21 @@ for plant in "quic/api/macos/jvm/quic.api|com/ditchoom/quic/tuning/FlowControl|p
   cp "$root/$rel" "$tmp/$rel"
 done
 
+# A dump nobody listed is scanned: a module added later, and a class only the klib dump holds (Apple, JS or native).
+mkdir -p "$tmp/newmod/api/macos/jvm"
+printf 'public final class com/ditchoom/newmod/NewOptions {\n}\n' > "$tmp/newmod/api/macos/jvm/newmod.api"
+out="$(java "$check" "$tmp" 2>&1)"; got=$?
+if [ "$got" != 1 ] || ! grep -qF "com/ditchoom/newmod/NewOptions is named like an options type" <<<"$out"; then
+  echo "FAIL: an options type in a new module's dump was not caught (exit $got)"; echo "$out"; fail=1
+fi
+rm -rf "$tmp/newmod"
+mkdir -p "$tmp/tcp/api/macos"
+printf 'final class com.ditchoom.tcp/NativeOnlyConfig { // com.ditchoom.tcp/NativeOnlyConfig|null[0]\n}\n' > "$tmp/tcp/api/macos/tcp.klib.api"
+out="$(java "$check" "$tmp" 2>&1)"; got=$?
+if [ "$got" != 1 ] || ! grep -qF "com/ditchoom/tcp/NativeOnlyConfig is named like an options type" <<<"$out"; then
+  echo "FAIL: an options type only the klib dump holds was not caught (exit $got)"; echo "$out"; fail=1
+fi
+rm -f "$tmp/tcp/api/macos/tcp.klib.api"
+
 [ "$fail" = 0 ] && echo "PASS options-growth"
 exit "$fail"

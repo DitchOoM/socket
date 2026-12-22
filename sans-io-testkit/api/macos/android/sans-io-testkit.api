@@ -23,6 +23,7 @@ public final class com/ditchoom/sansio/testkit/ContractRule$Companion {
 	public final fun getHeldPastBound-Ef7lv5M ()I
 	public final fun getKeptPastOffered-Ef7lv5M ()I
 	public final fun getLeaked-Ef7lv5M ()I
+	public final fun getLentAfterCall-Ef7lv5M ()I
 	public final fun getNotRefusedFromHeader-Ef7lv5M ()I
 	public final fun getReadPastOffered-Ef7lv5M ()I
 	public final fun getSpin-Ef7lv5M ()I
@@ -181,6 +182,14 @@ public final class com/ditchoom/sansio/testkit/Failures$Companion {
 	public final fun of (Lcom/ditchoom/outcome/Failure;[Lcom/ditchoom/outcome/Failure;)Lcom/ditchoom/sansio/testkit/Failures;
 }
 
+public final class com/ditchoom/sansio/testkit/Lending : java/lang/Enum {
+	public static final field Checked Lcom/ditchoom/sansio/testkit/Lending;
+	public static final field Unchecked Lcom/ditchoom/sansio/testkit/Lending;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/sansio/testkit/Lending;
+	public static fun values ()[Lcom/ditchoom/sansio/testkit/Lending;
+}
+
 public final class com/ditchoom/sansio/testkit/LiveBuffers : com/ditchoom/buffer/BufferFactory {
 	public fun <init> ()V
 	public fun <init> (Lcom/ditchoom/buffer/BufferFactory;)V
@@ -215,6 +224,7 @@ public final class com/ditchoom/sansio/testkit/MachineHarness {
 	public final fun getKeptOutstanding ()I
 	public final fun getLastNext--kZ-g1s ()J
 	public final fun getLastWant-sCIvC_I ()J
+	public final fun getLending ()Lcom/ditchoom/sansio/testkit/Lending;
 	public final fun getMetering ()Lcom/ditchoom/sansio/testkit/conformance/Metering;
 	public final fun getOffers ()J
 	public final fun getWake ()Lcom/ditchoom/sansio/LaneWake;
@@ -222,6 +232,7 @@ public final class com/ditchoom/sansio/testkit/MachineHarness {
 	public final fun lose ()V
 	public final fun probe ()V
 	public final fun room (I)V
+	public final fun setLending (Lcom/ditchoom/sansio/testkit/Lending;)V
 	public final fun setMetering (Lcom/ditchoom/sansio/testkit/conformance/Metering;)V
 	public final fun written ()Ljava/lang/String;
 	public final fun writtenBytes ()Lcom/ditchoom/buffer/ReadBuffer;

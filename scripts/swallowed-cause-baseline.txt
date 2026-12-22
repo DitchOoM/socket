@@ -2,10 +2,8 @@
 # runCatching and drops the cause. New hits fail; an entry nothing matches fails too, so this list only shrinks.
 # Format: file|statement. Keep the cause (rethrow it, add it to the failure, assert on it), or say why a best-effort cleanup is fine with
 # `// swallowed-cause-ok: <reason>` on that line or the one above, then delete its line here.
-http/src/commonTest/kotlin/com/ditchoom/http/client/H2StreamTest.kt|runCatching { body.readEach { throw boom } }
 http/src/commonTest/kotlin/com/ditchoom/http/client/StreamTest.kt|runCatching {
 http/src/jvmTest/kotlin/com/ditchoom/http/client/HttpsCutTest.kt|} catch (_: Exception) {
-http/src/jvmTest/kotlin/com/ditchoom/http/client/PumpedDeliveryTest.kt|} catch (_: Exception) {
 http2/src/commonTest/kotlin/com/ditchoom/http/h2/MessageRulesTest.kt|} catch (e: Exception) {
 http3/src/commonTest/kotlin/com/ditchoom/http/h3/Http3ObservedTests.kt|runCatching {
 http3/src/commonTest/kotlin/com/ditchoom/http/h3/QpackBlockedStreamsOnQuicTests.kt|runCatching {
@@ -58,7 +56,6 @@ quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/ConnectionsRet
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreCarriedTests.kt|runCatching {
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreClientSniTests.kt|} catch (_: Exception) {
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreLentSetupFailureTests.kt|runCatching {
-quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreRouteAnswerTests.kt|runCatching { connectCore(server.port, timeout = STORM_TIMEOUT, routeSource = probe) }
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/ListenerGivesBuffersBackTests.kt|runCatching {
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/PinReadsTheLeafTests.kt|runCatching { check(chain, options) { closed = it } }
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/StreamHandlersTests.kt|runCatching {
@@ -86,7 +83,6 @@ quic-quiche/src/sharedJvmTestProtocol/kotlin/com/ditchoom/quic/quiche/SelectorDa
 quic-quiche/src/sharedJvmTestProtocol/kotlin/com/ditchoom/quic/quiche/SelectorDatagramRelay.kt|} catch (_: Exception) {
 quic-quiche/src/sharedJvmTestProtocol/kotlin/com/ditchoom/quic/quiche/SelectorDatagramRelay.kt|} catch (_: Exception) {
 quic-quiche/src/sharedJvmTestProtocol/kotlin/com/ditchoom/quic/quiche/SelectorDatagramRelay.kt|} catch (_: Exception) {
-tcp/src/appleTest/kotlin/com/ditchoom/tcp/AppleBackgroundCloseTests.kt|} catch (_: Throwable) {
 tcp/src/appleTest/kotlin/com/ditchoom/tcp/AppleBackgroundCloseTests.kt|} catch (_: Throwable) {
 tcp/src/appleTest/kotlin/com/ditchoom/tcp/AppleListenerHandleLifetimeTests.kt|runCatching {
 tcp/src/appleTest/kotlin/com/ditchoom/tcp/NWTcpNoDelayTests.kt|} catch (_: Exception) {

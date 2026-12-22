@@ -15,6 +15,7 @@ import com.ditchoom.sansio.Seq
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Settle
 import com.ditchoom.sansio.StorePlace
+import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.Where
 
 /** A call the app made to a session, as the recording kept it: place [seq] of [session], [parts] what it asked. */
@@ -38,6 +39,12 @@ internal interface Player {
         call: RecordedCall,
     ): Op
 
+    /** Whether [session] runs on a transport of its protocol's own making ([MachineFactory.transport][com.ditchoom.sansio.MachineFactory.transport]). */
+    fun wraps(session: Session): Boolean
+
+    /** The name of the protocol that plays the recorded session [at]. */
+    fun nameOf(at: Where.Session): String
+
     /** What the repeated calls were answered so far, in the order they were repeated. */
     fun answers(): List<PlayedCall>
 }
@@ -51,7 +58,18 @@ internal class ProtocolPlayer(
 ) : Player {
     constructor(protocol: Protocol) : this({ protocol })
 
-    private val made = HashMap<Session, ProtocolSession>()
+    /** [of], noting whether it makes a transport of its own. */
+    private class Watched(
+        private val of: ProtocolSession,
+    ) : ProtocolSession by of {
+        var wraps = false
+            private set
+
+        override fun transport(to: Transport): Transport = of.transport(to).also { wraps = it !== to }
+    }
+
+    private val made = HashMap<Session, Watched>()
+    private val names = HashMap<Where.Session, String>()
     private val told = ArrayList<PlayedCall>()
 
     @OptIn(ReplaysRandomness::class)
@@ -59,9 +77,15 @@ internal class ProtocolPlayer(
         at: Where.Session,
         random: RandomSource,
     ): Session {
-        val one = protocolOf(at).newSession { }
+        val protocol = protocolOf(at)
+        names[at] = protocol.name
+        val one = Watched(protocol.newSession { })
         return Session(one, Replaying.Off, random).also { made[it] = one }
     }
+
+    override fun wraps(session: Session): Boolean = made.getValue(session).wraps
+
+    override fun nameOf(at: Where.Session): String = names.getValue(at)
 
     override fun again(
         session: Session,

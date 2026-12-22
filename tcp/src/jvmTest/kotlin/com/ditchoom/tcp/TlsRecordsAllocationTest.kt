@@ -8,10 +8,10 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.unwrapFully
+import com.ditchoom.testshared.AllocationWindows
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.yield
-import java.lang.management.ManagementFactory
 import java.lang.reflect.Proxy
 import java.nio.ByteBuffer
 import javax.net.ssl.SSLEngine
@@ -29,15 +29,13 @@ import kotlin.time.Duration
  * and the whole write at [WRAP_BYTES]. `jvmAllocationC1Test` runs this with C2 off as well.
  */
 class TlsRecordsAllocationTest {
-    private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
-
     private suspend fun bytesPerRound(round: suspend () -> Unit): List<Long> {
         repeat(WARM_UP) { round() }
         val id = Thread.currentThread().id
         return List(ROUNDS) {
-            val before = threads.getThreadAllocatedBytes(id)
+            val before = AllocationWindows.allocatedBytes(id)
             round()
-            threads.getThreadAllocatedBytes(id) - before
+            AllocationWindows.allocatedBytes(id) - before
         }
     }
 

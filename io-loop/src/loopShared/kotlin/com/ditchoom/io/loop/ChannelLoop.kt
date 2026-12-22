@@ -121,7 +121,7 @@ class ChannelLoop internal constructor(
     /** False once the loop has stopped. */
     val isRunning: Boolean get() = run.load() === Run.Running
 
-    val onLoop: Boolean get() = thread.isCurrent
+    val onLoop: Boolean get() = thread.isCurrent()
 
     /** Starts the thread; called once, by the group that made the loop. */
     fun start() = thread.start()

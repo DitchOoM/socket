@@ -171,12 +171,15 @@ sealed interface IoFault : TransportFailure.Io {
         override val retry: Retry get() = Retry.Transient
     }
 
-    /** [attempts] draws found no free ephemeral port. */
+    /** [attempts] draws from [range] found no free ephemeral port; [last] is why the last draw was refused. */
     @Value
     class NoEphemeralPort(
         val attempts: Int,
+        val range: PlatformDetail,
+        val last: IoFault,
     ) : IoFault {
-        override val description: String get() = "No ephemeral port was free after $attempts draws"
+        override val description: String
+            get() = "No ephemeral port was free after $attempts draws" + range.suffix() + "; the last was refused: " + last.description
         override val state: FailureFacts.State get() = TransportStates.neverOpened
         override val cause: Cause get() = Cause.Local
         override val retry: Retry get() = Retry.Transient

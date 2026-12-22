@@ -2,9 +2,14 @@ package com.ditchoom.webtransport
 
 import com.ditchoom.http.Url
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.DialCheck
+import com.ditchoom.transport.TransportConfig
 import kotlin.test.Test
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
+import kotlin.test.assertSame
 
 /**
  * Public-API surface smoke test for the browser WebTransport provider on JS/wasmJs, compiled into both
@@ -31,4 +36,13 @@ class WebTransportSurfaceSmokeTest {
         assertNotNull(onOwner)
         assertNotNull(ownOwner)
     }
+
+    /** A browser does not say which address it dials, so a config with a check is refused, never ignored. */
+    @Test
+    fun aConfigWithADialCheckDialsNothing() =
+        recordedTest {
+            val config = TransportConfig.Default.withDialCheck(DialCheck.PublicAddressesOnly)
+            val failure = connectWebTransport(Url.Https("https://example.test/"), config = config) { }.fold({ error("connected") }, { it })
+            assertSame(WebTransportFailure.DialCheckNotPossible, assertIs<WebTransportRejected>(failure).failure)
+        }
 }

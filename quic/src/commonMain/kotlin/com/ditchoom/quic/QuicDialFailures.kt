@@ -96,7 +96,13 @@ internal fun QuicConnectionEnd.dialFailure(
         is QuicConnectionEnd.TimedOut.Idle -> Unreachable(TransportFailure.Timeout.Handshake(localStall), dialed)
         is QuicConnectionEnd.TimedOut.Handshake -> Unreachable(TransportFailure.Timeout.Handshake(LocalStall.Unsupported), dialed)
         is QuicConnectionEnd.Lifecycle.NeverSent ->
-            Unreachable(TransportFailure.Timeout.Connect(waited, dialed, LocalStall.Unsupported), dialed)
+            Unreachable(
+                when (held) {
+                    QuicPreSendHold.CheckingAddress -> TransportFailure.Timeout.CheckingAddress(waited, dialed, LocalStall.Unsupported)
+                    else -> TransportFailure.Timeout.Connect(waited, dialed, LocalStall.Unsupported)
+                },
+                dialed,
+            )
         is QuicConnectionEnd.Network.SocketFailed -> Unreachable(fault.failure(), dialed)
         // A stateless reset (RFC 9000 §10.3) or an active path that failed with no other to move to: the end records which, not the network's route.
         is QuicConnectionEnd.Network.NoErrorRecorded ->
