@@ -843,6 +843,9 @@ int32_t nw_helper_listen_port_probe(int32_t port, const char * _Nullable host, i
         if (bind(fd, (struct sockaddr *)&addr, sizeof(addr)) != 0) {
             int error = errno;
             close(fd);
+            // Below 1024 macOS asks privilege for a bind of a specific address and for none of every address (xnu in_pcbbind): a
+            // normal user's refusal of 127.0.0.1 is that rule, not a holder. The listener's own bind says what the caller may do.
+            if (error == EACCES && probed_addrs[i] == INADDR_LOOPBACK) continue;
             return -error;
         }
         // Bound, never listened or connected: closing it leaves no TIME_WAIT, so the port is free at once.
