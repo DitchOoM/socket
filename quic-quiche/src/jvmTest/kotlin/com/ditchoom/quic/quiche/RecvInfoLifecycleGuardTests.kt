@@ -86,7 +86,6 @@ class RecvInfoLifecycleGuardTests {
         const val NEWEST = 4
         const val FREES = 10
 
-
         /** Odd and far above the small-number cache, as a boxed key would not be. */
         const val FIRST_HANDLE = 0x7F00_0000_0001L
         const val HANDLES = 64
