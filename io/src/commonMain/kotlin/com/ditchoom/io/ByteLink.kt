@@ -92,7 +92,6 @@ interface LinkWrites {
 interface ReadRoom {
     /** The buffer to read into, from its position up to its limit. Once per read. */
     fun take(): WriteBuffer
-
 }
 
 /** A [ReadRoom] whose buffer is already there: a link reads into it as it always did. */

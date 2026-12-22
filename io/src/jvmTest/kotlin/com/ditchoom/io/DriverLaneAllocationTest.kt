@@ -116,8 +116,7 @@ class DriverLaneAllocationTest {
     }
 
     @Test
-    fun aMessageReadOfferedEchoedAndWrittenAllocatesNothing() =
-        throughTheLane(NoLink()) { lane, arriving -> lane.readInto.write(arriving) }
+    fun aMessageReadOfferedEchoedAndWrittenAllocatesNothing() = throughTheLane(NoLink()) { lane, arriving -> lane.readInto.write(arriving) }
 
     @Test
     fun aMessageReadIntoTheChunkATcpLinkTakesOnlyOnceItsBytesAreThereAllocatesNothing() =

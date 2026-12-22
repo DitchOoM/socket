@@ -133,7 +133,9 @@ class WaitingReadHoldsNothingTests {
         rig.lane.start(Nanos(0))
         assertEquals(DriverLane.Grant.Go, rig.lane.grantRead(Nanos(1)))
         assertEquals(0, rig.memory.live, "a read waiting for bytes holds no memory")
-        rig.lane.room.take().writeText("abc")
+        rig.lane.room
+            .take()
+            .writeText("abc")
         assertEquals(1, rig.memory.live, "the chunk is taken when the bytes are there")
         rig.lane.reads.bytes(3)
         rig.lane.turn(DriverLane.READ, Nanos(2))
@@ -199,7 +201,9 @@ class WaitingReadHoldsNothingTests {
         assertEquals(DriverLane.Grant.Go, rig.lane.grantRead(Nanos(2 * SECOND)))
         rig.advanceTo(SECOND + IDLE)
         assertEquals(0, rig.memory.live, "the read waits, the memory is back")
-        rig.lane.room.take().writeText("abc")
+        rig.lane.room
+            .take()
+            .writeText("abc")
         rig.lane.reads.bytes(3)
         rig.lane.turn(DriverLane.READ, Nanos(SECOND + IDLE + 1))
         assertEquals(1, rig.memory.live)

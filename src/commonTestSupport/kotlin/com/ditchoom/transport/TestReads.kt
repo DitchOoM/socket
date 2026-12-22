@@ -1,9 +1,12 @@
 package com.ditchoom.transport
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
+import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.readText
 import com.ditchoom.io.ByteIn
 import com.ditchoom.io.Deadline
@@ -37,8 +40,17 @@ class LocalCloseEndedRead(
 }
 
 /** The next chunk, copied; the caller frees it. Throws a [TransportException] when the link ended, a timeout when the deadline passed. */
-suspend fun ByteIn.readBuffer(deadline: Duration = defaultDeadline()): PlatformBuffer =
-    read(policyOf(deadline)) { copy() }.orReturn { why ->
+suspend fun ByteIn.readBuffer(deadline: Duration = defaultDeadline()): PlatformBuffer = readBufferFrom(BufferFactory.Default, deadline)
+
+/**
+ * [readBuffer] from [factory]. The helpers that free their copy (readString, readInto) take it from the deterministic factory, whose
+ * memory goes back at once: the default factory's is the garbage collector's, which a test of what a connection leaves behind would count.
+ */
+private suspend fun ByteIn.readBufferFrom(
+    factory: BufferFactory,
+    deadline: Duration,
+): PlatformBuffer =
+    read(policyOf(deadline)) { copy(factory) }.orReturn { why ->
         when (why) {
             End.PeerFinished -> throw TransportException(TransportFailure.Closed.EndOfStream)
             is End.PeerReset -> throw TransportException(TransportFailure.Closed.ConnectionReset())
@@ -52,7 +64,7 @@ suspend fun ByteIn.readString(
     charset: Charset = Charset.UTF8,
     deadline: Duration = defaultDeadline(),
 ): String {
-    val buffer = readBuffer(deadline)
+    val buffer = readBufferFrom(BufferFactory.deterministic(), deadline)
     return buffer.readText(buffer.remaining()).also { buffer.freeNativeMemory() }
 }
 
@@ -60,7 +72,7 @@ suspend fun ByteIn.readInto(
     buffer: WriteBuffer,
     deadline: Duration = defaultDeadline(),
 ): Int {
-    val chunk: ReadBuffer = readBuffer(deadline)
+    val chunk: ReadBuffer = readBufferFrom(BufferFactory.deterministic(), deadline)
     val count = chunk.remaining()
     buffer.write(chunk)
     return count.also { (chunk as PlatformBuffer).freeNativeMemory() }
