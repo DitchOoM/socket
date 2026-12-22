@@ -44,6 +44,7 @@ import com.ditchoom.transport.DialCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlin.test.Test
@@ -143,21 +144,31 @@ abstract class Http3LaneLoopbackTestSuite : Http3LoopbackHarness() {
 
     /**
      * A call that sees no head for its silence limit ends as `NoResponse(Silent(Head))` over real QUIC, and resets only its own stream:
-     * the next call on the same connection is answered. (Real time with a short limit; the virtual-clock rows are the contract of the
-     * `:http` tests.)
+     * the next call on the same connection is answered. The client reads time on a clock the test holds: it stands still until the
+     * test moves it past the limit, so no machine's speed decides either call. (The `:http` tests hold the same row on every version.)
      */
+    @OptIn(com.ditchoom.io.InternalIoApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
     @Test
     fun aCallThatSeesNoHeadEndsSilentAndTheConnectionAnswersTheNext() =
         runHttp3LoopbackTest {
             wrapTestBody {
+                val asked = CompletableDeferred<Unit>()
                 val server =
                     Http3LoopbackServer(connectionOptions, diagnostics = diagnostics) { request ->
-                        if (request.path == "/stalls") awaitCancellation()
+                        if (request.path == "/stalls") {
+                            asked.complete(Unit)
+                            awaitCancellation()
+                        }
                         Http3LoopbackServer.Response(200, body = "fine")
                     }
                 withLoopbackQuicServer(port = 0, tlsConfig = testTlsConfig(), quicOptions = serverQuicOptions) {
                     val serverJob = launch { connections { server.serve(this) } }
-                    val owner = ConnectionScope(CoroutineScope(Job()), config = connectionOptions)
+                    val held = HeldClock()
+                    val owner =
+                        ConnectionScope(
+                            CoroutineScope(Job()),
+                            config = connectionOptions.withClocks(com.ditchoom.io.Clocks(held, kotlin.time.Clock.System)),
+                        )
                     try {
                         val http =
                             owner.httpClient(
@@ -165,8 +176,12 @@ abstract class Http3LaneLoopbackTestSuite : Http3LoopbackHarness() {
                                     .withHttp3Only(Quiche, clientQuicOptions)
                                     .withSilence(Silence.After.of(500.milliseconds)),
                             )
-                        val silent = http.get("https://localhost:$port/stalls", Bodies.Discard)
-                        val why = assertIs<Silent>(assertIs<HttpResult.NoResponse>(silent, "$silent").why)
+                        val silent = async { http.get("https://localhost:$port/stalls", Bodies.Discard) }
+                        asked.await()
+                        // The request is at the server and no head came: the limit passes on the held clock, and on no other.
+                        held.advance(600.milliseconds)
+                        val result = silent.await()
+                        val why = assertIs<Silent>(assertIs<HttpResult.NoResponse>(result, "$result").why)
                         assertEquals(SilentWait.Head, why.wait)
                         val next = http.get("https://localhost:$port/ok", Bodies.Discard)
                         assertEquals(200, assertIs<HttpResult.Success<*>>(next, "$next").status.code)
