@@ -92,7 +92,9 @@ class CoreServerStartupHerdTests {
             server.loop.run()
             network.ticking = false
             closing.await()
-            println("[startup herd] the close of a server with $CLIENTS finished connections took ${(network.now - closeBegan) / MILLI} virtual ms")
+            println(
+                "[startup herd] the close of a server with $CLIENTS finished connections took ${(network.now - closeBegan) / MILLI} virtual ms",
+            )
             val replies = network.toClients.toList()
             network.toClients.clear()
             val factory = BufferFactory.Default
@@ -236,8 +238,12 @@ class CoreServerStartupHerdTests {
                 if ((now - START) / MILLI / 500 != lastSample) {
                     lastSample = (now - START) / MILLI / 500
                     println(
-                        "[herd timeline] t=${(now - START) / MILLI} ms: client-established=${clients.count { it.state == State.Established }} " +
-                            "server-unfinished=${server.parts.handshakesInProgress()} held-by-the-address=${server.parts.holdsFrom(clients[0].path)} " +
+                        "[herd timeline] t=${(now - START) / MILLI} ms: client-established=${clients.count {
+                            it.state == State.Established
+                        }} " +
+                            "server-unfinished=${server.parts.handshakesInProgress()} held-by-the-address=${server.parts.holdsFrom(
+                                clients[0].path,
+                            )} " +
                             "accepted=${server.counts.accepted} refused-share=${server.counts.refusedByShare} retries=${server.counts.retriesSent}",
                     )
                 }
@@ -276,7 +282,9 @@ class CoreServerStartupHerdTests {
                 network.startTicking()
                 server.loop.run()
                 closing.await()
-                println("[startup herd] the close of a server with silent clients took ${(network.now - closeBegan) / MILLI} ms on a running clock")
+                println(
+                    "[startup herd] the close of a server with silent clients took ${(network.now - closeBegan) / MILLI} ms on a running clock",
+                )
             }
         }
     }
@@ -313,7 +321,12 @@ class CoreServerStartupHerdTests {
         fun arrive(datagram: Datagram) {
             if (toServer.size >= kernelBuffer) {
                 kernelDrops++
-                if (datagram.bytes.isNotEmpty() && (datagram.bytes[0].toInt() and 0x30) == 0 && datagram.bytes[0].toInt() < 0) droppedInitials++
+                if (datagram.bytes.isNotEmpty() &&
+                    (datagram.bytes[0].toInt() and 0x30) == 0 &&
+                    datagram.bytes[0].toInt() < 0
+                ) {
+                    droppedInitials++
+                }
             } else {
                 toServer.addLast(datagram)
             }
