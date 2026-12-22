@@ -19,6 +19,7 @@ import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Fields
 import com.ditchoom.testshared.AllocationWindows
 import kotlinx.coroutines.runBlocking
+import java.lang.management.ManagementFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
@@ -58,7 +59,7 @@ class RedirectAllocationTest {
             val base = best { direct() }
             val through = best { followed() }
             println("[redirect] direct $base B and through the follower $through B over $CALLS calls")
-            assertEquals(EXPECTED_EXTRA_BYTES_PER_CALL * CALLS, through - base, "the follower adds its continuation and nothing else")
+            assertEquals(extraBytesPerCall * CALLS, through - base, "the follower adds its continuation and nothing else")
         }
 
     private suspend inline fun best(call: suspend () -> Unit): Long {
@@ -71,10 +72,19 @@ class RedirectAllocationTest {
         return best
     }
 
+    /** C2 sees through the two boxed outcomes a suspend call returns; C1 (`jvmAllocationC1Test`) allocates each, 16 B. */
+    private val extraBytesPerCall: Long =
+        if (ManagementFactory.getRuntimeMXBean().inputArguments.any { it == "-XX:TieredStopAtLevel=1" }) {
+            FOLLOWER_FRAME_BYTES + 2 * BOXED_OUTCOME_BYTES
+        } else {
+            FOLLOWER_FRAME_BYTES
+        }
+
     private companion object {
         const val WARM_UP = 20_000
         const val CALLS = 1_000
         /** The follower's own suspend frame (JVM, 48 B); an answer that is no redirect allocates nothing else. */
-        const val EXPECTED_EXTRA_BYTES_PER_CALL = 48L
+        const val FOLLOWER_FRAME_BYTES = 48L
+        const val BOXED_OUTCOME_BYTES = 16L
     }
 }
