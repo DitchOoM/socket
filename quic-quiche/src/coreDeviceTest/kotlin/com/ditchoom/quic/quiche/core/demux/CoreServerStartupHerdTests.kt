@@ -83,11 +83,16 @@ class CoreServerStartupHerdTests {
      */
     @Test
     fun aServerShuttingDownWithAThousandConnectionsSendsEachItsCloseAndLetsGoOfEveryRoute() =
-        herd(kernelBuffer = Int.MAX_VALUE, wave = Int.MAX_VALUE, finishing = false) { server, network, clients, now ->
+        herd(kernelBuffer = Int.MAX_VALUE, wave = Int.MAX_VALUE) { server, network, clients, now ->
             val closing = async { server.close() }
             yield()
+            // The drain waits for a deadline on the harness's clock: let that clock run while the loop does, and keep the time it took.
+            val closeBegan = network.now
+            network.ticking = true
             server.loop.run()
+            network.ticking = false
             closing.await()
+            println("[startup herd] the close of a server with $CLIENTS finished connections took ${(network.now - closeBegan) / MILLI} virtual ms")
             val replies = network.toClients.toList()
             network.toClients.clear()
             val factory = BufferFactory.Default
@@ -105,16 +110,9 @@ class CoreServerStartupHerdTests {
 
     private fun api() = loadQuicheApi()
 
-    /**
-     * [finishing]: an established client still sends its last flight, so the server sees the handshake finish. The shutdown
-     * test alone leaves its established clients as they are (a server holding a thousand finished connections waits out a drain
-     * on a clock this harness does not advance), so the server counts every handshake as unfinished for the whole run and
-     * that test starts it with address validation off: it is about the close, not about a herd of one address.
-     */
     private fun herd(
         kernelBuffer: Int,
         wave: Int,
-        finishing: Boolean = true,
         afterHandshakes: suspend kotlinx.coroutines.CoroutineScope.(
             CoreServer,
             MemoryNetwork,
@@ -133,11 +131,10 @@ class CoreServerStartupHerdTests {
                 options = coreTestOptions,
                 factory = factory,
                 api = api,
-                config = if (finishing) ServerConfig() else ServerConfig(addressValidation = AddressValidation.Off),
                 readPolicy = Deadline.Within(10.seconds),
                 writePolicy = Deadline.Within(10.seconds),
                 wrapIo = { network },
-                clock = LoopClock { Nanos(network.now) },
+                clock = LoopClock { Nanos(network.reading()) },
                 driver = LoopDriver.Caller,
                 stack = testNetStack,
             )
@@ -194,7 +191,7 @@ class CoreServerStartupHerdTests {
                     for (client in clients) {
                         // An established client still owes the server its Finished: until the server has it, the server counts the
                         // handshake as unfinished. Only a closed client is left alone.
-                        if (client.state == State.Closed || (client.state == State.Established && !finishing)) continue
+                        if (client.state == State.Closed) continue
                         val due = api.connTimeoutNanos(client.conn)
                         if (due == 0L) api.connOnTimeout(client.conn)
                         while (true) {
@@ -320,6 +317,15 @@ class CoreServerStartupHerdTests {
 
         override val capability: BatchCapability = BatchCapability.OneByOne
         var now = 0L
+
+        /** While set, every read of the clock moves it on 100 us: a loop that waits for a deadline on this clock reaches it. */
+        var ticking = false
+
+        fun reading(): Long {
+            if (ticking) now += 100_000L
+            return now
+        }
+
         val toServer = ArrayDeque<Datagram>()
         val toClients = ArrayList<Datagram>()
 
