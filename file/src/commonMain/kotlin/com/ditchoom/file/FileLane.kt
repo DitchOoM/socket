@@ -5,7 +5,6 @@ import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import kotlin.concurrent.atomics.AtomicInt
-import kotlin.jvm.JvmField
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /**
@@ -53,5 +52,5 @@ internal class FileLane(
 /** An [Outcome] that crossed a coroutine switch. */
 @PublishedApi
 internal class Answered<T>(
-    @JvmField val outcome: Outcome<T>,
+    val outcome: Outcome<T>,
 )
