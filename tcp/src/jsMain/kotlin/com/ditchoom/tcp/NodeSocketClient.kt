@@ -1,7 +1,8 @@
-@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
+@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class, InternalSocketApi::class)
 
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.nodeModule
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
 import com.ditchoom.address.IpAddress
@@ -65,17 +66,17 @@ private val SYSTEM_CA_PATHS =
         "/etc/ssl/cert.pem", // Alpine/Arch
     )
 
-// Dynamic require() calls to avoid webpack trying to bundle Node.js-only modules.
+// nodeModule() loads Node's modules on first use, so a bundler never resolves them and an ES module (no `require`) still reads them.
 // These are only called at runtime on Node.js (guarded by isNodeJs / TLS checks).
-private fun fsExistsSync(path: String): Boolean = js("require('fs').existsSync(path)") as Boolean
+private fun fsExistsSync(path: String): Boolean = nodeModule("fs").existsSync(path) as Boolean
 
 private fun fsReadFileSync(
     path: String,
     encoding: String,
-): String = js("require('fs').readFileSync(path, encoding)") as String
+): String = nodeModule("fs").readFileSync(path, encoding) as String
 
 @Suppress("UNCHECKED_CAST")
-private fun tlsRootCertificates(): Array<String> = js("require('tls').rootCertificates") as Array<String>
+private fun tlsRootCertificates(): Array<String> = nodeModule("tls").rootCertificates as Array<String>
 
 /**
  * Lazily loads system CA certificates combined with Node's built-in root certificates.
@@ -115,9 +116,20 @@ internal val systemCaCertificates: Array<String>? by lazy {
             emptySet()
         }
 
-    val combined = LinkedHashSet<String>(nodeCerts.size + systemCerts.size)
+    // The certificates NODE_EXTRA_CA_CERTS names are Node's own roots too (Node 24.5 and newer can list them); a bundle read from the
+    // system must not leave them out, or a proxy's or a test's CA that Node trusts is untrusted here.
+    val extraCerts =
+        try {
+            val tls = nodeModule("tls")
+            if (tls.getCACertificates != null) (tls.getCACertificates("extra") as Array<String>).toSet() else emptySet()
+        } catch (_: Throwable) {
+            emptySet()
+        }
+
+    val combined = LinkedHashSet<String>(nodeCerts.size + systemCerts.size + extraCerts.size)
     combined.addAll(nodeCerts)
     combined.addAll(systemCerts)
+    combined.addAll(extraCerts)
     combined.toTypedArray()
 }
 

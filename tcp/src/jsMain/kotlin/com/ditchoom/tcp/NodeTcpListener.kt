@@ -1,5 +1,8 @@
+@file:OptIn(InternalSocketApi::class)
+
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.nodeModule
 import com.ditchoom.address.Backlog
 import com.ditchoom.address.BindAddress
 import com.ditchoom.address.BindTo
@@ -356,10 +359,10 @@ private suspend fun requirePortNotHeldElsewhere(
 }
 
 /** A `net` server whose connections stay half-open: a client's end ends reads only, and ours is sent separately. */
-private fun halfOpenServer(): Server = js("require('net').createServer({ allowHalfOpen: true })").unsafeCast<Server>()
+private fun halfOpenServer(): Server = nodeModule("net").createServer(js("({ allowHalfOpen: true })")).unsafeCast<Server>()
 
 /** A `tls` server whose connections stay half-open, as [halfOpenServer]'s do; it hands each over once its handshake is done. */
-private fun tlsServer(options: dynamic): Server = js("require('tls').createServer(options)").unsafeCast<Server>()
+private fun tlsServer(options: dynamic): Server = nodeModule("tls").createServer(options).unsafeCast<Server>()
 
 /** Handshakes a server runs at once; a connection past it is closed before it is read. */
 private const val MAX_PENDING_HANDSHAKES = 1024

@@ -124,6 +124,11 @@ for (host in listOf("linux-x64", "linux-arm64", "macos-x64", "macos-arm64", "all
     include(":tcp-natives:$host")
 }
 include(":tcp")
+// Never published: the library's Node code run from an ES-module build and a CommonJS build (js-check/).
+include(":js-check-esm")
+project(":js-check-esm").projectDir = file("js-check/esm")
+include(":js-check-cjs")
+project(":js-check-cjs").projectDir = file("js-check/cjs")
 include(":tcp-testkit")
 include(":socket-bom")
 include(":io")

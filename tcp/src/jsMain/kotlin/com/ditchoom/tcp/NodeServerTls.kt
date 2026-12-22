@@ -1,5 +1,9 @@
+@file:OptIn(InternalSocketApi::class)
+
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.nodeModule
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.asUint8Array
@@ -81,7 +85,7 @@ internal object NodeServerTls {
     /** The PEM text in [pem], from its position to its limit; the position does not move. */
     private fun pemText(pem: ReadBuffer): String {
         val view = pem.asUint8Array(pem.position(), pem.remaining())
-        return js("require('buffer').Buffer.from(view.buffer, view.byteOffset, view.byteLength).toString('latin1')") as String
+        return nodeModule("buffer").Buffer.from(view.buffer, view.byteOffset, view.byteLength).toString("latin1") as String
     }
 
     /**

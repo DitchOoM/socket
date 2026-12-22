@@ -1,5 +1,9 @@
+@file:OptIn(InternalSocketApi::class)
+
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.nodeModule
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.asUint8Array
 import com.ditchoom.transport.TlsIdentityFault
@@ -42,7 +46,7 @@ internal object NodeIdentity {
         applyTo(identity, options)
         if (roots != null) options.ca = roots
         try {
-            return js("require('tls')").createSecureContext(options)
+            return nodeModule("tls").createSecureContext(options)
         } catch (e: Throwable) {
             throw TransportException(TransportFailure.Tls.IdentityUnusable(faultOf(e, identity)), e)
         }

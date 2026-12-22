@@ -1,13 +1,17 @@
+@file:OptIn(InternalSocketApi::class)
+
 package com.ditchoom.udp
 
+import com.ditchoom.transport.nodeModule
+import com.ditchoom.transport.InternalSocketApi
 import org.khronos.webgl.Uint8Array
 
 /*
  * External bindings for Node's `dgram` UDP socket and the `Buffer` <-> ReadBuffer bridge (RFC Phase 4).
  *
- * `dgram` is loaded via a dynamic `require` (see createDgramSocket) rather than `@JsModule`, matching
- * the root `:socket` convention for Node-only modules: a dynamic require is never pulled into a webpack
- * browser bundle, so the JS target still compiles for the browser (where UdpSocket throws) without
+ * `dgram` is loaded through `nodeModule` (see createDgramSocket) rather than `@JsModule`, matching
+ * the root `:socket` convention for Node-only modules: a module read at call time is never pulled into a
+ * browser bundle, and works from an ES module, which has no `require`, so the JS target still compiles for the browser (where UdpSocket throws) without
  * dragging `dgram` in.
  */
 
@@ -108,7 +112,7 @@ internal external interface RInfo {
 }
 
 /**
- * Create a `dgram` socket of [type] (`"udp4"` / `"udp6"`) via a runtime-only require.
+ * Create a `dgram` socket of [type] (`"udp4"` / `"udp6"`) through nodeModule, loaded on first use.
  *
  * `sendBufferSize` is set explicitly to the UDP payload ceiling so the socket can actually transmit a
  * datagram of the `maxWritableSize` this module advertises. Node otherwise inherits the OS default
@@ -116,15 +120,15 @@ internal external interface RInfo {
  * gets the same widening from the JDK internally; this is what puts Node at parity.
  */
 internal fun createDgramSocket(type: String): DgramSocket =
-    js("require('dgram').createSocket({ type: type, sendBufferSize: 65507 })").unsafeCast<DgramSocket>()
+    nodeModule("dgram").createSocket(js("({ type: type, sendBufferSize: 65507 })")).unsafeCast<DgramSocket>()
 
 /**
  * Create a `dgram` socket of [type] with `reuseAddr: true` — the multicast-listener arrangement so several
  * receivers on one host can bind the same group port (`SO_REUSEADDR`, and `SO_REUSEPORT` where the OS has
- * it). Runtime-only require, like [createDgramSocket].
+ * it). Loaded like [createDgramSocket]'s.
  */
 internal fun createDgramMulticastSocket(type: String): DgramSocket =
-    js("require('dgram').createSocket({ type: type, reuseAddr: true, sendBufferSize: 65507 })").unsafeCast<DgramSocket>()
+    nodeModule("dgram").createSocket(js("({ type: type, reuseAddr: true, sendBufferSize: 65507 })")).unsafeCast<DgramSocket>()
 
 /**
  * The first address of interface [name] in [os.networkInterfaces()] matching the wanted family
@@ -136,22 +140,22 @@ internal fun nodeInterfaceAddress(
     wantV6: Boolean,
 ): String? {
     val family = if (wantV6) "IPv6" else "IPv4"
+    val ifaces = nodeModule("os").networkInterfaces()
     return js(
         """
-        (function(n, fam) {
-            var ifaces = require('os').networkInterfaces();
+        (function(n, fam, ifaces) {
             var list = ifaces[n];
             if (!list) return null;
             for (var i = 0; i < list.length; i++) {
                 if (list[i].family === fam) return list[i].address;
             }
             return null;
-        })(name, family)
+        })(name, family, ifaces)
         """,
     ) as String?
 }
 
-/** Node DNS lookup (numeric result, off the event loop) via a runtime-only require. */
+/** Node DNS lookup (numeric result, off the event loop) through nodeModule, loaded on first use. */
 internal fun dnsLookup(
     host: String,
     callback: (
@@ -160,5 +164,5 @@ internal fun dnsLookup(
         family: Int,
     ) -> Unit,
 ) {
-    js("require('dns').lookup(host, callback)")
+    nodeModule("dns").lookup(host, callback)
 }
