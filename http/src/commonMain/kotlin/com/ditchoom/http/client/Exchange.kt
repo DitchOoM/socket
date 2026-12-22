@@ -1,9 +1,7 @@
 package com.ditchoom.http.client
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.managed
 import com.ditchoom.http.ContentTooLarge
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.FieldList
@@ -23,6 +21,8 @@ import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.api.HttpResultOr
 import com.ditchoom.http.api.WithHead
 import com.ditchoom.http.valueBytes
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.keptMemory
 import com.ditchoom.outcome.Busy
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
@@ -345,9 +345,10 @@ public class Exchange internal constructor(
      * The response head of the attempt that was answered with [status]: the one place the result mapping takes a head from the
      * client. HTTP/1.1 keeps no head today (see `Reception.head`): it holds the status and the retry hint, so the head is those
      * two; once the lane keeps the response's fields, this copies them (`ResponseHead.copy`) instead. The application may keep
-     * the result for as long as it likes and nobody frees it, so the head is in garbage-collected memory ([BufferFactory.managed]),
+     * the result for as long as it likes and nobody frees it, so the head is in garbage-collected memory ([keptMemory]),
      * never in the client's own factory, which a pool takes back.
      */
+    @OptIn(InternalIoApi::class)
     private fun answeredHead(
         status: Int,
         received: Boolean,
@@ -356,7 +357,7 @@ public class Exchange internal constructor(
             when (val hint = if (received) reception.hint else RetryHint.Unstated) {
                 is RetryHint.After ->
                     FieldList(
-                        BufferFactory.managed(),
+                        keptMemory(),
                     ).also { it.add(FieldNames.RetryAfter, hint.delay.inWholeSeconds.toString()) }
                 RetryHint.Unstated -> Fields.Empty
             }
