@@ -241,6 +241,7 @@ jobs:
             gradle/wrapper/
             /gradlew
             .github/scripts/verify-quiche-jvm-natives.sh
+            .github/scripts/check-android-page-alignment.py
           sparse-checkout-cone-mode: false
 
       - name: Set up JDK 21
@@ -380,6 +381,13 @@ jobs:
             echo "Android AAR present"
           else
             echo "FAIL: Android AAR not found"
+            FAILED=true
+          fi
+
+          # Every 64-bit Android library of every AAR loads on a 16 KB-page device (Google Play requires it from Android 15):
+          # PT_LOAD aligned to at least 0x4000. A 4 KB-aligned library cannot be mapped there, so QUIC would be dead.
+          if ! python3 -I .github/scripts/check-android-page-alignment.py "$MERGED"; then
+            echo "FAIL: a 64-bit Android native library is not 16 KB aligned"
             FAILED=true
           fi
 
