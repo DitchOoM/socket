@@ -23,8 +23,10 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.toDuration
@@ -118,6 +120,59 @@ class StreamWriteProgressVirtualTests {
                 silence >= 60.seconds && silence <= 61.seconds,
                 "the write ended $silence after the reader's last read, not 60 s; reads $seen",
             )
+            serving.cancel()
+        }
+
+    /** A write with no limit (the default a stream's write has: `UntilClosed`) waits for a reader that comes an hour late, and finishes. */
+    @Test
+    fun aWriteWithNoLimitWaitsAnHourForItsReaderAndThenFinishes() =
+        VirtualPair.with(options()) { pair ->
+            val server = pair.accept().public()
+            val client = pair.client.connection.public()
+            val arrived = CompletableDeferred<QuicStream>()
+            val serving =
+                launch { server.handleStreams { arrived.complete(this as QuicStream).also { CompletableDeferred<Unit>().await() } } }
+            val stream = client.open().getOrElse { throw AssertionError("no stream: $it") }
+            var result: StreamWrite? = null
+            launch { result = stream.send.seam.writeAndFree(payload(TOTAL), SendEnd.Finish, Deadline.UntilClosed) }
+            pair.runUntil { arrived.isCompleted }
+            val reader = arrived.await()
+            pair.runFor(1.hours)
+            assertEquals(null, result, "an hour on, the write still waits: it has no limit")
+            val seen = ArrayList<String>()
+            var turns = 0
+            while (result == null) {
+                pair.runFor(1.seconds)
+                takeSome(pair, reader, seen)
+                assertTrue(++turns < MOST_READS, "the write did not finish in $MOST_READS reads")
+            }
+            assertIs<StreamWrite.Written>(result, "the write ended with $result")
+            serving.cancel()
+        }
+
+    /** A read with no limit (the default a stream's read has: `UntilClosed`) waits an hour for its bytes and gets them. */
+    @Test
+    fun aReadWithNoLimitWaitsAnHourForItsBytesAndThenGetsThem() =
+        VirtualPair.with(options()) { pair ->
+            val server = pair.accept().public()
+            val client = pair.client.connection.public()
+            val arrived = CompletableDeferred<QuicStream>()
+            val serving =
+                launch { server.handleStreams { arrived.complete(this as QuicStream).also { CompletableDeferred<Unit>().await() } } }
+            val stream = client.open().getOrElse { throw AssertionError("no stream: $it") }
+            var first: StreamWrite? = null
+            launch { first = stream.send.seam.writeAndFree(payload(1), SendEnd.More) }
+            pair.runUntil { arrived.isCompleted && first != null }
+            val peer = arrived.await()
+            var got: Any? = null
+            launch { got = stream.receive.seam.read(Deadline.UntilClosed) { it.remaining() } }
+            pair.runFor(1.hours)
+            assertEquals(null, got, "an hour on, the read still waits: it has no limit")
+            var late: StreamWrite? = null
+            launch { late = peer.send.seam.writeAndFree(payload(1), SendEnd.More) }
+            pair.runUntil { got != null }
+            assertIs<StreamWrite.Written>(late)
+            assertEquals("Data(1)", got.toString())
             serving.cancel()
         }
 
