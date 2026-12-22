@@ -32,12 +32,15 @@ class JvmFileEngineTests {
 
     private fun path(p: Path): FilePath = FilePath.of(p.toString()).fold({ it }, { error("$it") })
 
-    private fun openDescriptors(): Long =
-        (ManagementFactory.getOperatingSystemMXBean() as com.sun.management.UnixOperatingSystemMXBean).openFileDescriptorCount
+    private val unix = ManagementFactory.getOperatingSystemMXBean() as? com.sun.management.UnixOperatingSystemMXBean
+
+    private fun openDescriptors(): Long = unix?.openFileDescriptorCount ?: 0L
 
     @Test
     fun noDescriptorIsLeftAfterOpensClosesFailuresAndCancels() =
         runBlocking {
+            // The descriptor count is a Unix bean; Windows has no equivalent in the JDK, so the leak is checked on the Unix hosts.
+            if (unix == null) return@runBlocking
             val d = dir()
             val file = path(d.resolve("f"))
             fs.write(file) { write(FilePosition.Start, "x".toReadBuffer()) }.fold({ }, { error("$it") })

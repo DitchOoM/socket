@@ -172,7 +172,8 @@ internal class JvmFileEngine(
                                 a.isDirectory -> FileKind.Directory
                                 else -> FileKind.Other
                             }
-                        val child = FilePath.of(entry.toString())
+                        // Joined with the contract's separator, whatever the platform's own is (Windows lists `\`).
+                        val child = FilePath.of(if (dir.text.endsWith("/")) dir.text + entry.fileName else dir.text + "/" + entry.fileName)
                         child.fold({ block(it, kind) }, { return@guard Outcome.failed(it) })
                     }
                 }
