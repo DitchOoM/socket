@@ -1,6 +1,6 @@
 # One line per file and rule: file|rule|count|reason. A file holds at most `count` hits of the rule and fewer fails too (lower it),
 # so the list only shrinks. Rules: N (an uncancellable block with no bound helper in its function), S (a test skipped per platform), U (a platform UDP/TCP call outside its engine),
-# Z:<name> (a strict text rule of CoreDefaultsCheck.LINE_RULES in a published module). Every line needs a written reason.
+# X (a suspend call answer folded with a return, held across a try or loop: Kotlin miscompile), Z:<name> (a strict text rule of CoreDefaultsCheck.LINE_RULES in a published module). Every line needs a written reason.
 file/src/commonMain/kotlin/com/ditchoom/file/FileLink.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 file/src/commonMain/kotlin/com/ditchoom/file/FilePath.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 file/src/commonMain/kotlin/com/ditchoom/file/FilePosition.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
@@ -528,3 +528,9 @@ tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpConfig.kt|Z:nullable|2|burn-down: 
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpReads.kt|Z:nullable|3|burn-down: moved from SocketReads (the unavailable-limit and owner slots), predates the rule, not a measured performance exception
 io/src/commonMain/kotlin/com/ditchoom/io/pipe/PieceInbox.kt|Z:nullable|1|ChunkReads.handOver's own contract: a source whose buffers cannot leave it (views of the connection's memory) answers null and the reader copies
 file/src/commonJvmMain/kotlin/com/ditchoom/file/JvmFileEngine.kt|Z:lock|2|the bounded blocking lane the files design names (platform threads, a queue sized by the lane's Busy bound): blocking file calls run there so they never run on a caller or an event loop; not a lock around state
+file/src/jsMain/kotlin/com/ditchoom/file/NodeFileEngine.kt|X|1|reviewed: the fold answers the directory entries and nothing suspends after it (the loop calls a plain block); not inlined into another module
+http-tunnel/src/commonMain/kotlin/com/ditchoom/http/tunnel/Http2Tunnels.kt|X|2|reviewed by hand, not proven: orReturn answers a plain class, not inlined into another module; rewrite as a step that answers Any if a forced native test ever fails
+http/src/commonMain/kotlin/com/ditchoom/http/h2/client/Http2Connection.kt|X|1|reviewed by hand, not proven: orReturn is outside the try, no loop, the answer is a plain StreamLane; not inlined into another module; rewrite as a step that answers Any if a forced native test ever fails
+file/src/commonMain/kotlin/com/ditchoom/file/FileSystem.kt|X|1|reviewed: the folded answer is the user block's own (a plain lambda, not a suspend call)
+file/src/nativeMain/kotlin/com/ditchoom/file/PosixFileEngine.kt|X|1|reviewed: the folded answer is FilePath.of, not a suspend call
+io-testkit/src/commonMain/kotlin/com/ditchoom/io/testkit/FakeFileSystem.kt|X|1|reviewed: the folded answer is FilePath.resolve, not a suspend call
