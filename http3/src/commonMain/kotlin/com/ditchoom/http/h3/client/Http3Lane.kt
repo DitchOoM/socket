@@ -9,7 +9,17 @@ import com.ditchoom.buffer.readText
 import com.ditchoom.http.Authority
 import com.ditchoom.http.BodyBound
 import com.ditchoom.http.BodyFit
+import com.ditchoom.http.BegunCall
+import com.ditchoom.http.CallEvents
 import com.ditchoom.http.ClientConnection
+import com.ditchoom.http.ClientLane
+import com.ditchoom.http.ConnectionStanding
+import com.ditchoom.http.FieldNotAllowed
+import com.ditchoom.http.HeadTooLarge
+import com.ditchoom.http.LengthMismatch
+import com.ditchoom.http.NotProcessed
+import com.ditchoom.http.UnreadableContentLength
+import com.ditchoom.http.Unsupported
 import com.ditchoom.http.ContentLengthMismatch
 import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.FieldList
@@ -43,6 +53,16 @@ import com.ditchoom.http.nameIs
 import com.ditchoom.http.stopsRequestContent
 import com.ditchoom.io.readEach
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.Limit
+import com.ditchoom.outcome.WireCode
+import com.ditchoom.http.h3.Http3Fault
+import com.ditchoom.quic.QuicConnectionEnd
+import com.ditchoom.transport.Shutdown
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Job
+import kotlin.concurrent.atomics.AtomicReference
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.RawCode
 import com.ditchoom.quic.QuicStreamClosedException
@@ -98,7 +118,8 @@ internal class Http3Lane(
     private val scope: CoroutineScope,
     private val scheme: Scheme = Scheme.Https,
     private val maxStreams: Int = DEFAULT_MAX_STREAMS,
-) : ClientConnection {
+) : ClientLane,
+    ClientConnection {
     override val version: HttpVersion get() = HttpVersion.Http3
 
     private val active = AtomicInt(0)
@@ -116,6 +137,7 @@ internal class Http3Lane(
     ): LaneStart {
         if (!connection.acceptsRequests) return LaneStart.Closed
         val bound = declaredLength(request.fields)
+        if (bound.isInvalid) throw ContentLengthMismatch.Unreadable()
         if (content === MessageContent.None && bound.declaresContent) throw bound.mismatch(0)
         val target = RequestParts.of(request, scheme)
         while (true) {
@@ -123,25 +145,154 @@ internal class Http3Lane(
             if (now >= maxStreams) return LaneStart.Busy
             if (active.compareAndSet(now, now + 1)) break
         }
-        val exchange = Exchange(target, request, content, events, bound)
+        val exchange = Exchange(target, request, content, events, bound, CallNotice.Silent)
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
                 exchange.run()
             } finally {
-                active.fetchAndAdd(-1)
+                release()
             }
         }
         return LaneStart.Started
     }
+
+    private fun release() {
+        active.fetchAndAdd(-1)
+        changes.update { it + 1 }
+    }
+
+    // ── the pool's side: ClientConnection ────────────────────────────────────────────────────────────────────────────
+
+    // Moves on every change a waiting call or the end watcher cares about: a stream slot freed, a GOAWAY, the connection's end.
+    private val changes = MutableStateFlow(0)
+    private val over = CompletableDeferred<Failure>()
+    private val finished = AtomicReference<ConnectionStanding>(ConnectionStanding.Open)
+
+    /**
+     * Starts the two watches the pool's reads need (GOAWAY, and the connection's end); the connector calls it once, right after the connection
+     * is made. Without it [awaitEnd] never answers and [standing] never leaves [ConnectionStanding.Open] for [ConnectionStanding.Ended].
+     */
+    fun watching(): Http3Lane {
+        scope.launch { connection.goAway.collect { changes.update { it + 1 } } }
+        scope.launch {
+            val why = connection.awaitEnd().asFailure()
+            finished.store(ConnectionStanding.Ended(why))
+            over.complete(why)
+            changes.update { it + 1 }
+        }
+        return this
+    }
+
+    override val standing: ConnectionStanding
+        get() {
+            val now = finished.load()
+            return if (now is ConnectionStanding.Open && (connection.goingAway || !connection.acceptsRequests)) ConnectionStanding.Draining else now
+        }
+
+    override fun begin(
+        request: RequestHead,
+        content: MessageContent,
+        events: CallEvents,
+    ): BegunCall {
+        val job =
+            scope.launch {
+                when (val prepared = prepare(request, content)) {
+                    is Prepared.Refused -> events.notProcessed(prepared.why)
+                    is Prepared.Ready -> {
+                        if (!takeSlot()) {
+                            events.notProcessed(NotProcessed(EndCode.None))
+                        } else {
+                            try {
+                                Exchange(prepared.parts, request, content, events, prepared.bound, CallNotice.Pool(events)).run()
+                            } catch (e: CancellationException) {
+                                throw e
+                            } finally {
+                                release()
+                            }
+                        }
+                    }
+                }
+            }
+        return Begun(job)
+    }
+
+    private inner class Begun(
+        private val job: Job,
+    ) : BegunCall {
+        override fun contentReady() = flush()
+
+        override fun leave() = job.cancel(CallerLeft())
+    }
+
+    // Waits for a free stream slot; false when the connection takes no new call (closing, a GOAWAY, over) before one frees.
+    private suspend fun takeSlot(): Boolean {
+        while (true) {
+            val seen = changes.value
+            if (over.isCompleted || connection.goingAway || !connection.acceptsRequests) return false
+            val now = active.load()
+            if (now < maxStreams && active.compareAndSet(now, now + 1)) return true
+            changes.first { it != seen }
+        }
+    }
+
+    override suspend fun drain() {
+        scope.launch { connection.close(Shutdown.Graceful()) }
+        awaitEnd()
+    }
+
+    override fun abort() {
+        scope.launch { connection.close(Shutdown.Immediate) }
+    }
+
+    override suspend fun awaitEnd(): Failure {
+        val why = over.await()
+        // Every call that ran heard its last event before its slot was released.
+        changes.first { active.load() == 0 }
+        return why
+    }
+
+    private sealed interface Prepared {
+        class Ready(
+            val parts: RequestParts,
+            val bound: BodyBound,
+        ) : Prepared
+
+        class Refused(
+            val why: Failure,
+        ) : Prepared
+    }
+
+    private fun prepare(
+        request: RequestHead,
+        content: MessageContent,
+    ): Prepared {
+        val bound = declaredLength(request.fields)
+        return when {
+            bound.isInvalid -> Prepared.Refused(UnreadableContentLength)
+            content === MessageContent.None && bound.declaresContent ->
+                Prepared.Refused(LengthMismatch(bound.fold(none = { 0L }, exactly = { it }, invalid = { 0L }), 0))
+            else ->
+                try {
+                    Prepared.Ready(RequestParts.of(request, scheme), bound)
+                } catch (_: NoAuthority) {
+                    // A pool always sends a Host field: a head without one names no origin this version can speak to.
+                    Prepared.Refused(Unsupported(HttpVersion.Http3))
+                }
+        }
+    }
+
+    private fun Http3ConnectionEnd.asFailure(): Failure =
+        when (this) {
+            is Http3ConnectionEnd.ProtocolError -> error.violation
+            is Http3ConnectionEnd.Ended -> end.asEnd()
+        }
 
     private fun declaredLength(fields: Fields): BodyBound {
         var bound = BodyBound.None
         for (i in 0 until fields.size) {
             if (!fields.nameIs(i, FieldNames.ContentLength)) continue
             val v = fields.value(i)
-            val next = bound.declare(v, v.position(), v.limit())
-            if (next.isInvalid) throw ContentLengthMismatch.Unreadable()
-            bound = next
+            bound = bound.declare(v, v.position(), v.limit())
         }
         return bound
     }
@@ -152,6 +303,7 @@ internal class Http3Lane(
         private val content: MessageContent,
         private val events: ResponseEvents<ReceivedHead>,
         private val bound: BodyBound,
+        private val calls: CallNotice,
     ) {
         private var told = false
 
@@ -165,9 +317,10 @@ internal class Http3Lane(
                     throw e
                 } catch (t: Throwable) {
                     // Nothing of the request left: a stream that could not be opened.
-                    tell(t.asLaneEnd(Stage.Opening))
+                    tell(t.asLaneEnd(Stage.Opening), Stage.Opening)
                     return
                 }
+            calls.started()
             try {
                 coroutineScope { exchange(stream, sent) }
             } catch (e: CancellationException) {
@@ -220,7 +373,11 @@ internal class Http3Lane(
                         if (remaining > 0) events.piece(retain())
                     }
                 val trailers = response.trailers()
-                tell(if (end is End.Threw) end.cause.asLaneEnd(Stage.Answered) else end, if (trailers is Trailers.Received) trailers.fields else Fields.Empty)
+                tell(
+                    if (end is End.Threw) end.cause.asLaneEnd(Stage.Answered) else end,
+                    Stage.Answered,
+                    if (trailers is Trailers.Received) trailers.fields else Fields.Empty,
+                )
             } catch (e: CancellationException) {
                 throw e
             } catch (t: Throwable) {
@@ -282,11 +439,19 @@ internal class Http3Lane(
 
         private fun tell(
             end: End,
+            stage: Stage = Stage.Sent,
             trailers: Fields = Fields.Empty,
         ) {
             if (told) return
             told = true
-            events.ended(end, trailers)
+            when (calls) {
+                CallNotice.Silent -> events.ended(end, trailers)
+                is CallNotice.Pool ->
+                    when (val why = refusal(end, stage)) {
+                        is Refusal.Certain -> calls.events.notProcessed(why.because)
+                        Refusal.No -> events.ended(end, trailers)
+                    }
+            }
         }
     }
 
@@ -326,6 +491,61 @@ internal class Http3Lane(
     }
 
     private enum class Stage { Opening, Sent, Answered }
+
+    /** Who hears an exchange's start and its refusals: nobody (the lane of the contract) or the pool's call. */
+    private sealed interface CallNotice {
+        fun started() = Unit
+
+        object Silent : CallNotice
+
+        class Pool(
+            val events: CallEvents,
+        ) : CallNotice {
+            override fun started() = events.started()
+        }
+    }
+
+    private sealed interface Refusal {
+        object No : Refusal
+
+        class Certain(
+            val because: Failure,
+        ) : Refusal
+    }
+
+    /**
+     * Whether the peer certainly did not act on a request that ended with [end] at [stage]: the server refused it (a GOAWAY at or below its
+     * stream, `H3_REQUEST_REJECTED`), or its head never left (the connection ended, or the request cannot be carried: then the reason is
+     * the request's own and no connection of this version can carry it). Anything else is the call's end as it is.
+     */
+    private fun refusal(
+        end: End,
+        stage: Stage,
+    ): Refusal {
+        if (end is End.PeerReset && end.code is WireCode && (end.code as WireCode).wire == Http3ErrorCode.REQUEST_REJECTED) {
+            return Refusal.Certain(NotProcessed(end.code))
+        }
+        if (stage != Stage.Opening) return Refusal.No
+        return when (end) {
+            is End.PeerClosed -> Refusal.Certain(NotProcessed(end.code))
+            is End.WeClosed -> Refusal.Certain(NotProcessed(end.code))
+            is End.Lost -> Refusal.Certain(NotProcessed(EndCode.None))
+            is End.Threw -> (end.cause as? Http3StreamException)?.let { Refusal.Certain(it.violation.asRejection()) } ?: Refusal.No
+            else -> Refusal.No
+        }
+    }
+
+    private fun Http3Violation.asRejection(): Failure =
+        when (this) {
+            is Http3Fault.ConnectionSpecificField -> FieldNotAllowed(FieldName(name))
+            is Http3Fault.InvalidFieldName -> FieldNotAllowed(FieldName(name))
+            is Http3Fault.FieldNameNotLowercase -> FieldNotAllowed(FieldName(name))
+            is Http3Fault.InvalidFieldValue -> FieldNotAllowed(FieldName(name))
+            is Http3Fault.FieldSectionExceedsPeerLimit -> HeadTooLarge(Limit.MessageBytes, sizeBytes.inWholeBytes, limitBytes.inWholeBytes)
+            else -> Unsupported(HttpVersion.Http3)
+        }
+
+    private class CallerLeft : CancellationException("the caller left")
 
     /** The request has no Host field and no absolute-form target, so `:authority` has no source (RFC 9114 §4.3.1). */
     private class NoAuthority : IllegalArgumentException("an HTTP/3 request needs a Host field or an absolute-form target")
