@@ -2915,7 +2915,11 @@ jobs:
           - name: "modules-io"
             tasks: ":testkit:lincheckTest :io:lincheckTest :io-loop:lincheckTest :udp:lincheckTest :sans-io:lincheckTest :sans-io-call:lincheckTest"
           - name: "modules-http"
-            tasks: ":http:lincheckTest :http3:lincheckTest"
+            tasks: ":http:lincheckTest"
+          # On its own: 21 checks, 863 s of them on a Mac beside :http's 14 (660 s), and the longest single check of the two is 297 s. On one 4-core
+          # runner, after the compile of :quic-quiche's tests, the two together do not fit the step's 45 minutes with room to spare.
+          - name: "modules-http3"
+            tasks: ":http3:lincheckTest"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
