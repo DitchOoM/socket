@@ -72,6 +72,10 @@ for p in $pids; do
   fi
 done
 [ -z "$pids" ] && exit 0
+# Said before it is done, as an annotation: the worker's own end is only an exit value 143 in Gradle's words, which reads as if the machine had
+# stopped it (run 51134408944, timingSensitiveTest), and the run summary names what we stopped from this line.
+if [ -n "${EVIDENCE_QUIET_FILE:-}" ] && [ -n "${EVIDENCE_QUIET:-}" ]; then why="the step printed nothing for ${EVIDENCE_QUIET} s"; else why="${wait_for} s had passed since the step began, whether its tests were getting on or not"; fi
+echo "::error title=Stopped by our hang watchdog::test-hang-evidence.sh stopped the test worker(s) $(echo $pids): ${why}. Tests they had not reached did not run; their stacks are in ${out##*/}/threads-<pid>.txt"
 for p in $pids; do stop "$p" TERM; done
 for _ in $(seq 1 "${EVIDENCE_GRACE:-20}"); do
   left=0
