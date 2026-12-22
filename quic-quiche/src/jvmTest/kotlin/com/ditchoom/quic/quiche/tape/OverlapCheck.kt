@@ -19,6 +19,7 @@ internal object OverlapCheck {
 
     /** [api] with every call checked; the loader's patch calls it by name. */
     @JvmStatic
+    @JvmName("wrap")
     fun wrap(api: QuicheApi): QuicheApi = OverlapCheckQuicheApi(api, Guard)
 
     private object Guard : OverlapGuard {
