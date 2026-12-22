@@ -14,6 +14,7 @@ import com.ditchoom.sansio.Reply
 import com.ditchoom.sansio.Seq
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Settle
+import com.ditchoom.sansio.StorePlace
 import com.ditchoom.sansio.Where
 
 /** A call the app made to a session, as the recording kept it: place [seq] of [session], [parts] what it asked. */
@@ -78,6 +79,8 @@ internal class ProtocolPlayer(
         override fun ok(value: Any): Settle = tell(value)
 
         override fun failed(why: Failure): Settle = tell(why)
+
+        override fun storing(): StorePlace = session.storing(call.seq)
 
         private fun tell(answer: Any): Settle {
             if (answered) return Settle.AlreadySettled

@@ -1,3 +1,5 @@
+@file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
+
 package com.ditchoom.sansio
 
 import com.ditchoom.buffer.WriteBuffer
@@ -11,6 +13,7 @@ import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.fetchAndIncrement
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.coroutines.coroutineContext
 import kotlin.jvm.JvmInline
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.nanoseconds
@@ -34,6 +37,9 @@ public interface MachineFactory {
      * are; the machine's own record (a DISCONNECT reason, a close code, a violation) decides the rest.
      */
     public fun verdict(end: Failure): Failure
+
+    /** Where the session's operations are kept beyond the process: told the end of every pass of the lane. Read once, when it runs. */
+    public val store: SessionStore get() = SessionStore.None
 }
 
 /** The answer to [Session.submit]. An open set. */
@@ -85,6 +91,7 @@ public class Session internal constructor(
     private val states: SessionStateSink,
     pause: Interleave,
     private val source: RandomSource = SystemRandomSource,
+    passing: OfflinePasses = OfflinePasses.AsNeeded,
 ) {
     public constructor(
         machines: MachineFactory,
@@ -129,11 +136,20 @@ public class Session internal constructor(
     /**
      * A session of [session] that keeps its inputs in [replaying] and draws its random values from [random], not the platform's: a
      * replay gives the machine the values the recording holds. Nothing else should: a machine that draws its keys and masks from
-     * a source its caller chose is not secure.
+     * a source its caller chose is not secure. Its offline passes run where the recording has one ([replayOfflinePass]), never by themselves.
      */
     @ReplaysRandomness
     public constructor(session: ProtocolSession, replaying: Replaying, random: RandomSource) :
-        this(session, session.limits, session.reconnect, Watch.Off, SessionStateSink.None, Interleave.None, random) {
+        this(
+            session,
+            session.limits,
+            session.reconnect,
+            Watch.Off,
+            SessionStateSink.None,
+            Interleave.None,
+            random,
+            OfflinePasses.AsRecorded,
+        ) {
         if (replaying is Replaying.On) replay.store(Keeping(replaying, named(replaying)))
     }
 
@@ -180,7 +196,7 @@ public class Session internal constructor(
         return next.at
     }
 
-    internal val table: InFlightTable = InFlightTable(limits.maxInFlightOps, pause)
+    internal val table: InFlightTable = InFlightTable(limits.maxInFlightOps, pause, ::ahead)
 
     /** Where the replay recording of this session's link is kept; [ReplayLane.Off] when it keeps none. */
     internal fun replayLane(): ReplayLane = replay.load()
@@ -189,10 +205,13 @@ public class Session internal constructor(
     private val runs = AtomicInt(0)
     private val wakeNow = AtomicReference<LaneWake>(Quiet)
 
+    /** The lane while no link is up. */
+    private val offline = OfflineLane(table, passing, ::offlinePass)
+
     /** What the transport tells this session while it waits to dial again. */
     private val redial = Redial()
 
-    /** Runs the pump's next turn on the current link; between links it does nothing (the next link drains the inbox). */
+    /** Runs the pump's next turn on the current link; between links an offline pass ([Op.offline]). */
     public val laneWake: LaneWake = SessionWake(this, LaneWake { wakeNow.load().wake() })
 
     /**
@@ -284,6 +303,8 @@ public class Session internal constructor(
     private var closeSeen: Life = Life.Running
     private var liveSince = 0L
     private var turn: LinkTurn = LinkTurn.None
+    private var store: SessionStore = SessionStore.None
+    private var misuse: Misused = Misused { }
 
     /** Tells the state sink, then the observer when one watches, that the session is now [state]. Lane only. */
     private fun changed(state: SessionState) {
@@ -366,6 +387,36 @@ public class Session internal constructor(
     }
 
     /**
+     * Gives up [seq]'s operation while it is still queued: no link has run it. [QueuedCancel.Cancelled] is a promise: it never reaches
+     * a link, and its memory is given back ([Op.released]) before this returns, or by the lane a moment later when the lane is asking it
+     * right now. None of [Op.settled], [Op.ended] and [Op.stored] is told after it; [Op.cancelled] is, on the lane, which then frees the place.
+     *
+     * [QueuedCancel.LaneWasFaster] changes nothing. An operation its caller abandoned can still be cancelled. One compare-and-set
+     * decides it against the lane; any thread.
+     */
+    public fun cancelQueued(seq: Seq): QueuedCancel {
+        val cancel = table.cancelQueued(seq.raw, laneWake)
+        val lane = replay.load()
+        if (lane !== ReplayLane.Off) lane.queuedCancelled(seq.raw, cancel)
+        return cancel
+    }
+
+    /**
+     * The store settled the append at [place]: its operation is told ([Op.stored]) in the lane's next pass, offline or on a link.
+     * [Settle.AlreadySettled] when it was settled before; [Settle.Superseded], and nothing happens, when the operation's place is
+     * no longer held or it began another append since. Any thread, also inside the append itself.
+     */
+    public fun stored(
+        place: StorePlace,
+        how: Settlement,
+    ): Settle {
+        // Told before it takes effect, as a ring's settle is: what the lane does with it comes after this in the recording.
+        val lane = replay.load()
+        if (lane !== ReplayLane.Off) lane.stored(place.raw, how)
+        return table.stored(place, how, laneWake)
+    }
+
+    /**
      * Asks the session to end: no reconnect after the current link. The protocol first submits its own orderly close
      * (DISCONNECT, a close frame); if the link is still up [within] after the lane first sees this, the session aborts
      * it with [code]. A session waiting to reconnect ends at once, when its transport's [Transport.idle] heeds the [Redial] (the default one sleeps to the retry time; cancel [runOn] to end it at once).
@@ -394,11 +445,23 @@ public class Session internal constructor(
 
     // ── the machine, on the lane ────────────────────────────────────────────────────────────────────────────────────
 
-    /** Frees [seq]'s place; [Op.settled] runs with [outcome] unless the caller abandoned it. */
+    /**
+     * Frees [seq]'s place: [Op.released], then [Op.settled] with [outcome] unless the caller abandoned it. For an operation that ran, or
+     * by the operation itself while it is asked [Op.offline]; there [Settle.AlreadySettled] means that its caller cancelled it meanwhile.
+     */
     public fun settle(
         seq: Seq,
         outcome: OpResult,
     ): Settle = table.settle(seq.raw, outcome)
+
+    /**
+     * The operation at [seq] is about to hand its store a record: the place the store settles when the record is as durable as it
+     * promises ([stored]). Lane only, inside [Op.offline] or [Op.stored], or any time after the operation ran. An operation waits for
+     * one append at a time: the one before is superseded.
+     *
+     * @throws PlaceNotRun anywhere else.
+     */
+    public fun storing(seq: Seq): StorePlace = table.storing(seq.raw)
 
     /**
      * [seq]'s place reached [milestone], short of settling (MQTT QoS 2's PUBREC): [Op.reached] runs unless the caller
@@ -438,8 +501,8 @@ public class Session internal constructor(
 
     /**
      * Runs this session on [transport] until it ends: dial, pump, ask the reconnect plan, sleep on the transport's clock,
-     * dial again. Answers how it ended. Cancelling it ends the session (every held place's op gets [Op.ended] with
-     * `End.WeFinished`). Anything else thrown on the lane (a bug in a machine, a carrier or the pump) is rethrown here,
+     * dial again. Answers how it ended. Cancelling it ends the session gracefully (a last offline pass, then every held place's op gets
+     * [Op.ended] with `End.WeFinished`, as after [close]; see [Op]). Offline passes run on the dispatcher this is called on. Anything else thrown on the lane (a bug in a machine, a carrier or the pump) is rethrown here,
      * and every held place's op and the machine get `End.Threw` holding it.
      *
      * @throws SessionAlreadyRunning when called while running.
@@ -456,6 +519,9 @@ public class Session internal constructor(
                 is Replaying.On -> Keeping(kept, named(kept))
             },
         )
+        store = machines.store
+        misuse = Misused(transport::misused)
+        offline.begin(transport.clock, coroutineContext, store, LaneWake { redial.ring() })
         try {
             return loop(transport)
         } catch (e: Throwable) {
@@ -463,14 +529,24 @@ public class Session internal constructor(
             // clean end: every waiter gets End.Threw holding it, and the runner gets it thrown.
             val end = if (e is CancellationException) End.WeFinished else End.Threw(e)
             try {
+                offline.await()
+            } catch (again: Throwable) {
+                if (again !== e) e.addSuppressed(again) // a pass threw while the session was being cancelled
+            }
+            try {
                 val _ = closeLink(end, transport.clock.now())
             } catch (again: Throwable) {
                 e.addSuppressed(again) // the machine's onEnd threw too: the waiters are still owed their end
-            } finally {
-                val _ = finish(end)
+            }
+            try {
+                val _ = finish(end, transport.clock)
+            } catch (again: Throwable) {
+                e.addSuppressed(again)
+                val _ = finish(End.Threw(again), transport.clock) // the last pass threw: the waiters are still owed their end
             }
             throw e
         } finally {
+            offline.finish()
             runs.store(0)
         }
     }
@@ -483,10 +559,12 @@ public class Session internal constructor(
         var inRow = 0
         var kind: Dial = Dial.Planned
         var lastHinted = Long.MIN_VALUE / 2
+        wakeNow.store(offline)
+        offline.open()
         while (true) {
             when (val l = life.load()) {
                 is Life.Ended -> return SessionClosed(l.end)
-                is Life.Closing -> return finish(End.WeFinished)
+                is Life.Closing -> return finish(End.WeFinished, clock)
                 Life.Running -> Unit
             }
             changed(SessionState.Connecting(number))
@@ -516,20 +594,22 @@ public class Session internal constructor(
                 }
             turn = LinkTurn.None
             dial.over(linkEnd)
-            wakeNow.store(Quiet)
+            wakeNow.store(offline)
+            offline.await()
             val now = clock.now()
             replay.load().let { if (it !== ReplayLane.Off) it.dialAnswered(linkEnd, now) }
             val lived = phase is Phase.Up || phase is Phase.Over
             val seen = closeLink(linkEnd, now)
             val end = machines.verdict(seen)
-            if (life.load() is Life.Closing) return finish(end)
+            if (life.load() is Life.Closing) return finish(end, clock)
             inRow = if (lived && now.raw - liveSince >= reconnect.stableAfter.inWholeNanoseconds) 1 else inRow + 1
             val at = reconnect.decide(end, inRow, now).fold({ -1L }) { it.raw }
-            if (at < 0) return finish(end)
+            if (at < 0) return finish(end, clock)
             val retryAt = maxOf(at, now.raw)
             if (dialed >= dials.size && retryAt - dials[(dialed % dials.size).toInt()] < reconnect.per.inWholeNanoseconds) {
-                return finish(BudgetSpent(end, reconnect.dials, reconnect.per))
+                return finish(BudgetSpent(end, reconnect.dials, reconnect.per), clock)
             }
+            offline.open()
             changed(SessionState.Waiting((retryAt - now.raw).nanoseconds, end))
             kind = awaitDial(transport, clock, retryAt, lastHinted)
             number++
@@ -553,6 +633,7 @@ public class Session internal constructor(
         while (true) {
             if (life.load() !is Life.Running) return kind
             redial.rest()
+            offline.rethrow()
             val t = clock.now().raw
             when (redial.listen()) {
                 Redial.Heard.DialNow -> {
@@ -602,15 +683,69 @@ public class Session internal constructor(
         }
     }
 
-    private fun finish(end: Failure): SessionClosed {
+    private suspend fun finish(
+        end: Failure,
+        clock: Clock,
+    ): SessionClosed {
+        offline.await()
+        // What was submitted and not asked yet gets its chance to be kept, in the commit after the sweep.
+        if (end !is End.Threw && life.load() !is Life.Ended) table.offline(clock.now(), table.ready())
         while (true) {
             val l = life.load()
             if (l is Life.Ended) return SessionClosed(l.end)
             if (life.compareAndSet(l, Life.Ended(end))) break
         }
-        table.sweep(end)
+        val now = clock.now()
+        table.sweep(end, now)
         changed(SessionState.Closed(end))
+        val _ = store.endOfPass(now)
         return SessionClosed(end)
+    }
+
+    // ── while there is no link, on the lane ─────────────────────────────────────────────────────────────────────────
+
+    /** One offline pass at [now], over at most [taking] new operations; answers when the store wants the next. */
+    private fun offlinePass(
+        now: Nanos,
+        taking: Int,
+    ): Due {
+        val ready = minOf(taking, table.ready())
+        val lane = replay.load()
+        if (lane !== ReplayLane.Off) lane.offlineBegan(now, ready)
+        val before = table.settledEver
+        table.offline(now, ready)
+        val due = commit(now)
+        if (lane !== ReplayLane.Off) lane.offlineEnded((table.settledEver - before).toInt())
+        return due
+    }
+
+    /**
+     * What a replay does where the recording has an offline pass: runs it at [now] over the [taking] oldest operations not asked yet.
+     * False when the session has a link, or is over. Only for a session made with a [RandomSource]: any other runs its own passes.
+     */
+    @InternalSansIoApi
+    public fun replayOfflinePass(
+        now: Nanos,
+        taking: Int,
+    ): Boolean = offline.replay(now, taking)
+
+    /** The group commit of a pass, offline or on a link; answers when the store wants the lane again. */
+    private fun commit(now: Nanos): Due {
+        if (store === SessionStore.None) return Due.Never
+        return ahead(store.endOfPass(now), now)
+    }
+
+    /** [due] when it is after [now]; else a mistake, told, and a time that is: nothing queued is lost by it, and the lane does not spin. */
+    private fun ahead(
+        due: Due,
+        now: Nanos,
+    ): Due {
+        if (due.raw > now.raw) return due
+        val time = Nanos(due.raw)
+        watching.load().tell(Sessions, Level.Warning, passes) { DueMissed(at, time, now) }
+        observing.load().tell(Sessions, Level.Warning, passes) { DueMissed(at, time, now) }
+        misuse.misused(DueNotAhead(time, now))
+        return Due.at(Nanos(now.raw + DueNotAhead.OVERDUE_AGAIN.inWholeNanoseconds))
     }
 
     // ── the pump's side, on the lane ────────────────────────────────────────────────────────────────────────────────
@@ -620,11 +755,14 @@ public class Session internal constructor(
         wake: LaneWake,
         layers: List<Machine>,
     ) {
+        offline.takeNow()
         wakeNow.store(wake)
         carriers = layers
         phase = Phase.Opened(link.rung)
         turn.up()
     }
+
+    internal suspend fun awaitOffline() = offline.await()
 
     internal fun turnNow(): LinkTurn = turn
 
@@ -676,9 +814,10 @@ public class Session internal constructor(
         val next = m.onFlush(out, now)
         transfers.endPass()
         observing.load().tell(Sessions, Level.Debug, passes) { Flushed(at, next) }
-        if (closeAt == Long.MAX_VALUE) return next
+        val wakeBy = minOf(closeAt, commit(now).raw)
+        if (wakeBy == Long.MAX_VALUE) return next
         // A re-offer is always followed by another flush, which comes back here for the deadline.
-        return next.fold({ Next.wakeAt(Nanos(closeAt)) }, { Next.wakeAt(Nanos(minOf(it.raw, closeAt))) }, { next }, { next })
+        return next.fold({ Next.wakeAt(Nanos(wakeBy)) }, { Next.wakeAt(Nanos(minOf(it.raw, wakeBy))) }, { next }, { next })
     }
 
     internal fun topEnd(
@@ -690,8 +829,14 @@ public class Session internal constructor(
                 phase = Phase.Over(end)
                 p.machine.onEnd(end, now)
                 transfers.endPass()
+                val _ = commit(now)
             }
-            is Phase.Opened -> phase = Phase.Missed(end)
+            is Phase.Opened -> {
+                phase = Phase.Missed(end)
+                // A chain of transports goes on to its next rung: until that is up there is no link again.
+                wakeNow.store(offline)
+                offline.open()
+            }
             else -> throw LinkNotOpen()
         }
     }
@@ -766,6 +911,8 @@ private class Stack(
 ) : Driven() {
     private var bottom: Machine = session.top
 
+    override suspend fun awaitOpen() = session.awaitOffline()
+
     override fun opened(
         link: LinkInfo,
         wake: LaneWake,
@@ -834,6 +981,11 @@ private sealed interface Naming {
         val recorder: Recorder<*>,
         override val at: Where.Session,
     ) : Naming
+}
+
+/** Who is told of a protocol's mistake: the transport the session runs on. */
+private fun interface Misused {
+    fun misused(mistake: DueNotAhead)
 }
 
 /** Numbers sessions for their events, process-wide. */

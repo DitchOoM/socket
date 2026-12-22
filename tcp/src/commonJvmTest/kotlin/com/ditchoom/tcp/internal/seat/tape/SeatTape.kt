@@ -156,7 +156,7 @@ internal class SeatTape(
     val app: List<AppStep>,
 )
 
-/** The tape as a `socket-recording v5` SYNTHETIC file: layer `seat` for the channel's calls, layer `app` for what the app saw. */
+/** The tape as a `socket-recording v6` SYNTHETIC file: layer `seat` for the channel's calls, layer `app` for what the app saw. */
 internal object SeatTapeFile {
     const val SEAT = "seat"
     const val APP = "app"

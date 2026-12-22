@@ -244,7 +244,9 @@ class MulticastNativeConformanceTests {
             job.cancel()
             text
         } finally {
+            // swallowed-cause-ok: best-effort close in cleanup; what the test asserts has already been read
             runCatching { receiver.close() }
+            // swallowed-cause-ok: best-effort close in cleanup; what the test asserts has already been read
             runCatching { sender.close() }
         }
     }

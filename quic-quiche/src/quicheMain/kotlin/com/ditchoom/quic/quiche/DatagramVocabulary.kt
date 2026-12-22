@@ -36,7 +36,7 @@ internal fun NativeSocketRefusal.toDatagramRefusal(): DatagramRefusal =
                 if (reason ==
                     refusal
                 ) {
-                    DatagramRefusal.Os(-1)
+                    DatagramRefusal.LinkRefusal.Broken.Os(-1)
                 } else {
                     reason.toDatagramRefusal()
                 },
@@ -47,26 +47,26 @@ internal fun NativeSocketRefusal.toDatagramRefusal(): DatagramRefusal =
 /** The engine's refusal for `qnet`'s code. */
 internal fun SocketRefusal.toDatagramRefusal(): DatagramRefusal =
     when (this) {
-        SocketRefusal.EAgain -> DatagramRefusal.WouldBlock
-        SocketRefusal.EMsgSize -> DatagramRefusal.TooLarge.LimitUnknown
-        SocketRefusal.ENetUnreach -> DatagramRefusal.NoRoute.Network
-        SocketRefusal.EHostUnreach -> DatagramRefusal.NoRoute.Host
-        SocketRefusal.EConnRefused -> DatagramRefusal.PortUnreachable
-        SocketRefusal.ENoBufs -> DatagramRefusal.NoBuffers
-        SocketRefusal.EAcces, SocketRefusal.EPerm -> DatagramRefusal.NotPermitted
-        SocketRefusal.EBadF, SocketRefusal.EPipe -> DatagramRefusal.Closed
-        SocketRefusal.EIo -> DatagramRefusal.Io
+        SocketRefusal.EAgain -> DatagramRefusal.NotNow.WouldBlock
+        SocketRefusal.EMsgSize -> DatagramRefusal.PeerRefusal.TooLarge.LimitUnknown
+        SocketRefusal.ENetUnreach -> DatagramRefusal.LinkRefusal.NetworkGone
+        SocketRefusal.EHostUnreach -> DatagramRefusal.PeerRefusal.Unreachable.Host
+        SocketRefusal.EConnRefused -> DatagramRefusal.PeerRefusal.Unreachable.Port
+        SocketRefusal.ENoBufs -> DatagramRefusal.NotNow.NoBuffers
+        SocketRefusal.EAcces, SocketRefusal.EPerm -> DatagramRefusal.PeerRefusal.NotPermitted
+        SocketRefusal.EBadF, SocketRefusal.EPipe -> DatagramRefusal.LinkRefusal.Closed
+        SocketRefusal.EIo -> DatagramRefusal.LinkRefusal.Broken.Io
         SocketRefusal.EAddrInUse -> DatagramRefusal.Address.InUse
         SocketRefusal.EAddrNotAvail -> DatagramRefusal.Address.Unavailable
         SocketRefusal.EAfNoSupport -> DatagramRefusal.Address.FamilyUnsupported
-        SocketRefusal.ENoMem -> DatagramRefusal.OutOfMemory
-        SocketRefusal.EInval -> DatagramRefusal.Invalid
-        SocketRefusal.ENoProtoOpt, SocketRefusal.ENoSys -> DatagramRefusal.Unsupported
+        SocketRefusal.ENoMem -> DatagramRefusal.LinkRefusal.Broken.OutOfMemory
+        SocketRefusal.EInval -> DatagramRefusal.LinkRefusal.Broken.Invalid
+        SocketRefusal.ENoProtoOpt, SocketRefusal.ENoSys -> DatagramRefusal.LinkRefusal.Broken.Unsupported
         SocketRefusal.EUnpinnable -> DatagramRefusal.Pin.Unpinnable
-        SocketRefusal.EPinRefused -> DatagramRefusal.Pin.Refused(DatagramRefusal.Os(-1))
+        SocketRefusal.EPinRefused -> DatagramRefusal.Pin.Refused(DatagramRefusal.LinkRefusal.Broken.Os(-1))
         SocketRefusal.EMFile -> DatagramRefusal.Descriptors.Process
         SocketRefusal.ENFile -> DatagramRefusal.Descriptors.System
-        SocketRefusal.Unmapped -> DatagramRefusal.Os(-1)
+        SocketRefusal.Unmapped -> DatagramRefusal.LinkRefusal.Broken.Os(-1)
     }
 
 /** The engine's batching setting for QUIC's. */

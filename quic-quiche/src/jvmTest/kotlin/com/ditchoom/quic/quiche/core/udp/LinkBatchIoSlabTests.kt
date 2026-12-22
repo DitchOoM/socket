@@ -5,12 +5,10 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramLink
 import com.ditchoom.io.datagram.DatagramRefusal
-import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.GrantedSocketBuffers
-import com.ditchoom.io.datagram.HopLimit
-import com.ditchoom.io.datagram.KernelArrival
 import com.ditchoom.io.datagram.LinkCapability
 import com.ditchoom.io.datagram.LinkClosed
+import com.ditchoom.io.datagram.LinkInfo
 import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.io.datagram.PayloadLimit
 import com.ditchoom.io.datagram.PeerKey
@@ -21,6 +19,8 @@ import com.ditchoom.io.datagram.RecordOutcome
 import com.ditchoom.io.datagram.SendBatching
 import com.ditchoom.io.datagram.SendRecords
 import com.ditchoom.io.datagram.SendResult
+import com.ditchoom.io.datagram.arrivedOn
+import com.ditchoom.io.datagram.from
 import com.ditchoom.io.loop.pool.FixedPool
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.ReplySource
@@ -479,9 +479,9 @@ class LinkBatchIoSlabTests {
 
     @Test
     fun aRefusalWithNoNamedErrorCarriesTheRefusalItself() {
-        val named = assertIs<UdpError.Unnamed>(udpErrorOf(DatagramRefusal.Invalid))
+        val named = assertIs<UdpError.Unnamed>(udpErrorOf(DatagramRefusal.LinkRefusal.Broken.Invalid))
         val breach = assertIs<LinkRefused>(named.thrown.throwable)
-        assertEquals(DatagramRefusal.Invalid, breach.refusal)
+        assertEquals(DatagramRefusal.LinkRefusal.Broken.Invalid, breach.refusal)
     }
 
     @Test
@@ -526,6 +526,7 @@ private class ScriptedLink(
     override var capability: LinkCapability,
     private val record: Boolean = true,
 ) : DatagramLink {
+    override val info = LinkInfo.Nothing
     val reads = ArrayDeque<Read>()
 
     /** Served on every receive, once [reads] is empty. */
@@ -556,16 +557,8 @@ private class ScriptedLink(
             queued -= taken
             for (slot in 0 until taken) {
                 into.memory[slot * into.slotBytes] = slot.toByte()
-                into.fill(
-                    slot,
-                    slot * into.slotBytes,
-                    100,
-                    peer,
-                    PeerKey.Unknown,
-                    Ecn.Unknown,
-                    KernelArrival.Absent,
-                    HopLimit.Unknown,
-                )
+                into.fill(slot, slot * into.slotBytes, 100)
+                into.from(slot, peer)
             }
             return got[taken]
         }
@@ -582,16 +575,9 @@ private class ScriptedLink(
             val length = read.lengths[slot]
             if (length == 0) continue
             into.memory[slot * into.slotBytes] = (read.firstByte + slot).toByte()
-            into.fill(
-                filled,
-                slot * into.slotBytes,
-                length,
-                read.peers?.get(slot) ?: peer,
-                read.arrivals?.get(slot) ?: PeerKey.Unknown,
-                Ecn.Unknown,
-                KernelArrival.Absent,
-                HopLimit.Unknown,
-            )
+            into.fill(filled, slot * into.slotBytes, length)
+            into.from(filled, read.peers?.get(slot) ?: peer)
+            read.arrivals?.get(slot)?.let { into.arrivedOn(filled, it) }
             filled++
         }
         if (filled + cut == 0) return ReceiveResult.Empty

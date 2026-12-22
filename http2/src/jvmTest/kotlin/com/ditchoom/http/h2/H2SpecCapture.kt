@@ -44,7 +44,7 @@ import javax.xml.parsers.DocumentBuilderFactory
  * A capture of the real h2spec against [H2TestServer]: each case of the server run is made by its own `h2spec <spec>` process, so the
  * connections the server saw while it ran are that case's (a whole run opens a few more connections than it has cases, and nothing
  * in the bytes says which case a connection belongs to). The server's sessions keep what their machines were offered and what they
- * wrote; each case becomes one `socket-recording v5` SYNTHETIC file of events of layer `h2`: `in` (the client's bytes of one read),
+ * wrote; each case becomes one `socket-recording v6` SYNTHETIC file of events of layer `h2`: `in` (the client's bytes of one read),
  * `out` (the header of a frame the server wrote) and `end` (the client closed its side), every one at time zero, so the same
  * behaviour is the same bytes on any machine and any run.
  *

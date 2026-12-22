@@ -37,6 +37,15 @@ Unless an entry says otherwise: Apple silicon desktop Mac, loopback, JDK 25, one
 processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000 streams; "bulk 64" is 64 streams sending at once.
 
 
+## 2026-12-22 a11/offline-pass: an offline pass costs what is due in it, not what is queued (new code, no old side)
+
+One operation due every millisecond, each pass asking it and dating it again: 1.0 asks a pass with 100, 1 000 and 10 000 queued;
+33-40, 60-82 and 112-171 ns a pass (two runs in one process, median of 9 rounds of 100 000 passes each). The queued operations with a time are a
+binary heap by slot, so the growth is its depth and the cache. The count (one ask, whatever is queued) is a test
+(`OfflinePassTest.aPassAsksWhatIsDueHoweverMuchIsQueued`); the times are not.
+Rig: Apple silicon desktop Mac under other load, JDK 21, the in-flight table alone (no session, store or clock). Not measured: the online
+path's time; its allocation gates are unchanged.
+
 ## 2026-12-21 b5/alloc-load-flakes: the JDK selector's 16 B box per ready event above descriptor 127 is a known cost; the allocation gates no longer measure how many descriptors their JVM holds (6b99a7c09 -> this branch)
 
 `TcpSuspendHandlerAllocationTest` failed once under load with 31,648 B over 2,000 echoes on the loop thread, 0 expected: 16 B an echo in every window, `Integer.valueOf` from `KQueueSelectorImpl.processEvents` (JFR allocation samples, 1,567 on the io-loop threads). The JDK's selector (epoll, kqueue, wepoll alike) keys its channels by `Map<Integer, SelectionKeyImpl>` and boxes the descriptor on each ready event; `Integer` caches only up to 127. A test JVM holding more descriptors than that (more of them while earlier tests' sockets are still closing, as under load) paid it on every echo. The allocation tasks now run with `-XX:AutoBoxCacheMax=65536` so a gate measures our code; `jvmAllocationTest` also no longer inherits jvmTest's `core.loop.guard` sampler thread.

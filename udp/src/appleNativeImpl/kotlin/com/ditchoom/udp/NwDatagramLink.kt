@@ -6,13 +6,15 @@ import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramLink
 import com.ditchoom.io.datagram.DatagramRefusal
+import com.ditchoom.io.datagram.EarlyRefusal
 import com.ditchoom.io.datagram.Ecn
-import com.ditchoom.io.datagram.HopLimit
-import com.ditchoom.io.datagram.KernelArrival
 import com.ditchoom.io.datagram.LinkCapability
 import com.ditchoom.io.datagram.LinkClosed
+import com.ditchoom.io.datagram.LinkFacts
+import com.ditchoom.io.datagram.LinkInfo
 import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.io.datagram.LoopWake
+import com.ditchoom.io.datagram.PathEpoch
 import com.ditchoom.io.datagram.PayloadLimit
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.datagram.ReceiveBatching
@@ -24,10 +26,12 @@ import com.ditchoom.io.datagram.SendBatching
 import com.ditchoom.io.datagram.SendRecords
 import com.ditchoom.io.datagram.SendResult
 import com.ditchoom.io.datagram.SendWait
+import com.ditchoom.io.datagram.from
 import com.ditchoom.udp.nw.nw_udp_cancel
 import com.ditchoom.udp.nw.nw_udp_copy_local_sockaddr
 import com.ditchoom.udp.nw.nw_udp_receive
 import com.ditchoom.udp.nw.nw_udp_send
+import com.ditchoom.udp.nw.nw_udp_set_path_handler
 import com.ditchoom.udp.nw.nw_udp_set_state_handler
 import com.ditchoom.udp.nw.nw_udp_start
 import kotlinx.cinterop.ByteVar
@@ -108,9 +112,8 @@ private sealed interface Arming {
 internal class NwDatagramLink(
     private val connection: nw_connection_t,
     private val peer: PeerKey,
-) : DatagramLink,
-    StatesEarlyRefusal {
-    override val earlyRefusal: EarlyRefusal = EarlyRefusal.NotGiven
+) : DatagramLink {
+    override val info: LinkInfo = LinkInfo.Builder().put(LinkFacts.EarlyRefusal, EarlyRefusal.NotGiven).build()
 
     private val wake = LoopWake()
     private val state = AtomicReference<NwLinkState>(NwLinkState.Starting)
@@ -124,10 +127,29 @@ internal class NwDatagramLink(
     private val arrived: (NSData?, Int, Int) -> Unit = { content, domain, code -> received(content, domain, code) }
     private var limit: PayloadLimit = PayloadLimit.Unknown
 
+    // Network.framework follows the route itself (Wi-Fi to cellular) and the connection stays ready, so its path handler is the only
+    // place a route change shows: each one is a new epoch, written on its queue and read by the loop. The limit is read again for it.
+    // Counted on that queue, turned into an epoch by the reader: a compare-and-set over a boxed value class would compare identities.
+    private val pathChanges = AtomicInt(0)
+    private val route = RouteWatch()
+    private var epochSeen = 0
+    private var epochNow = PathEpoch.First
+    private var limitEpoch = PathEpoch.First
+
     override val capability: LinkCapability =
         LinkCapability(SendBatching.Multi(MAX_IN_FLIGHT), ReceiveBatching.Multi(MAX_ARRIVALS))
 
     override val waits: LinkWaits = LinkWaits.Callbacks(wake)
+
+    override val pathEpoch: PathEpoch
+        get() {
+            val changes = pathChanges.load()
+            while (epochSeen < changes) {
+                epochNow = epochNow.next()
+                epochSeen++
+            }
+            return epochNow
+        }
 
     override val roomWake: RoomWake = RoomWake.Signalled
 
@@ -146,6 +168,7 @@ internal class NwDatagramLink(
         nw_udp_set_state_handler(connection) { code, domain, errorCode, _, pathStatus, unsatisfiedReason, _ ->
             changed(code, domain, errorCode, pathStatus, unsatisfiedReason)
         }
+        nw_udp_set_path_handler(connection) { signature -> pathChanged(signature) }
         nw_udp_start(connection)
         dispatch_semaphore_wait(settled, dispatch_time(DISPATCH_TIME_NOW, boundNanos))
         return state.load()
@@ -193,14 +216,39 @@ internal class NwDatagramLink(
 
     // ---------------------------------------------------------------------------------------------------------------- send
 
-    override fun maxPayload(peer: PeerKey): PayloadLimit = limit
+    override fun maxPayload(peer: PeerKey): PayloadLimit {
+        val now = pathEpoch
+        if (now != limitEpoch) {
+            // A new path may carry more or less: read its interface again, and say nothing where the platform tells nothing.
+            limit = payloadLimitOf(localAddress())
+            limitEpoch = now
+        }
+        return limit
+    }
+
+    /**
+     * On Network.framework's queue: the connection's path updated, and [signature] names the route it now takes. Network.framework
+     * also reports the path as it first attaches it and on updates that change nothing, so only a ready link whose route differs from
+     * the last one it heard is a new [PathEpoch]: a layer that sees the epoch move asks the path again.
+     */
+    internal fun pathChanged(signature: Long) {
+        if (route.heard(signature) && state.load() is NwLinkState.Ready) {
+            pathChanges.incrementAndFetch()
+            wake.fire()
+        }
+    }
 
     override fun send(records: SendRecords): SendResult {
         val count = records.count
         val ended = state.load()
         if (ended is NwLinkState.Ended) return refusedSend(ended.refusal, records)
         if (count == 0) return took(0)
-        val base = (records.memory.nativeMemoryAccess ?: return SendResult.Refused(DatagramRefusal.Invalid)).nativeAddress
+        val base =
+            (
+                records.memory.nativeMemoryAccess ?: return SendResult.Refused(
+                    DatagramRefusal.LinkRefusal.Broken.Invalid,
+                )
+            ).nativeAddress
         var handed = 0
         nw_connection_batch(connection) {
             while (handed < count && inFlight.incrementAndFetch() <= MAX_IN_FLIGHT) {
@@ -229,7 +277,7 @@ internal class NwDatagramLink(
         refusal: DatagramRefusal,
         records: SendRecords,
     ): SendResult {
-        if (refusal !is DatagramRefusal.PerPeer) return SendResult.Refused(refusal)
+        if (refusal !is DatagramRefusal.PeerRefusal) return SendResult.Refused(refusal.forPass())
         val outcome = RecordOutcome.Refused(refusal)
         for (i in 0 until records.count) records.settle(i, outcome)
         return took(records.count)
@@ -254,7 +302,12 @@ internal class NwDatagramLink(
     private var backlogs = emptyArray<ReceiveResult>()
 
     override fun receive(into: ReceiveRecords): ReceiveResult {
-        val memory = (into.memory.nativeMemoryAccess ?: return ReceiveResult.Refused(DatagramRefusal.Invalid)).nativeAddress
+        val memory =
+            (
+                into.memory.nativeMemoryAccess ?: return ReceiveResult.Refused(
+                    DatagramRefusal.LinkRefusal.Broken.Invalid,
+                )
+            ).nativeAddress
         val slot = into.slotBytes
         var got = 0
         var cut = 0
@@ -274,7 +327,8 @@ internal class NwDatagramLink(
                 continue
             }
             memcpy((memory + got.toLong() * slot).toCPointer<ByteVar>(), content.bytes, length.convert())
-            into.fill(got, got * slot, length, peer, PeerKey.Unknown, Ecn.Unknown, KernelArrival.Absent, HopLimit.Unknown)
+            into.fill(got, got * slot, length)
+            into.from(got, peer)
             arrivals.pop()
             got++
         }
@@ -286,10 +340,13 @@ internal class NwDatagramLink(
     /** What an ended connection says to a read: an error an earlier send drew carries nothing to read, anything else is the call's refusal. */
     private fun endedReceive(): ReceiveResult {
         val ended = state.load()
-        val refusal = if (ended is NwLinkState.Ended) ended.refusal else DatagramRefusal.Closed
+        val refusal = if (ended is NwLinkState.Ended) ended.refusal else DatagramRefusal.LinkRefusal.Closed
         return when (refusal) {
-            DatagramRefusal.PortUnreachable, is DatagramRefusal.NoRoute -> ReceiveResult.Empty
-            else -> ReceiveResult.Refused(refusal)
+            DatagramRefusal.PeerRefusal.Unreachable.Port,
+            DatagramRefusal.PeerRefusal.Unreachable.Host,
+            DatagramRefusal.LinkRefusal.NetworkGone,
+            -> ReceiveResult.Empty
+            else -> ReceiveResult.Refused(refusal.forPass())
         }
     }
 
@@ -336,7 +393,7 @@ internal class NwDatagramLink(
      * CONNECTION_CLOSE.
      */
     override fun close(): LinkClosed {
-        state.store(NwLinkState.Ended(DatagramRefusal.Closed))
+        state.store(NwLinkState.Ended(DatagramRefusal.LinkRefusal.Closed))
         if (!cancel.compareAndSet(NwCancel.NotRequested, NwCancel.Draining)) return LinkClosed.Closed
         if (inFlight.load() == 0) {
             cancelOnce()
@@ -357,7 +414,7 @@ internal class NwDatagramLink(
 
     /** Cancels the connection at once, for a connection that never became a link. */
     fun abandon() {
-        state.store(NwLinkState.Ended(DatagramRefusal.Closed))
+        state.store(NwLinkState.Ended(DatagramRefusal.LinkRefusal.Closed))
         cancel.store(NwCancel.Cancelled)
         nw_udp_cancel(connection)
     }

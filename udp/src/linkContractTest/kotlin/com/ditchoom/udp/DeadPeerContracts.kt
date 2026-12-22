@@ -13,7 +13,9 @@ import com.ditchoom.io.datagram.DatagramMachine
 import com.ditchoom.io.datagram.DatagramOutlet
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.DatagramWake
+import com.ditchoom.io.datagram.EarlyRefusal
 import com.ditchoom.io.datagram.Ecn
+import com.ditchoom.io.datagram.LinkFacts
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.io.datagram.RecordOutcome
@@ -57,7 +59,7 @@ internal class GivesUpAfter(
     override fun onPeerRefused(
         peer: PeerKey,
         on: PeerKey,
-        why: DatagramRefusal,
+        why: DatagramRefusal.PeerRefusal,
         now: Nanos,
     ) {
         hints++
@@ -65,7 +67,7 @@ internal class GivesUpAfter(
 
     override fun onLinkLost(
         on: PeerKey,
-        why: DatagramRefusal,
+        why: DatagramRefusal.LinkRefusal,
         now: Nanos,
     ) = Unit
 
@@ -113,7 +115,7 @@ internal abstract class EarlyRefusalContract {
     fun theLinkDoesWhatItsStatedEarlyRefusalSays() {
         val a = deadConnected(engine)
         try {
-            when (assertIs<StatesEarlyRefusal>(a.link).earlyRefusal) {
+            when (a.link.info[LinkFacts.EarlyRefusal]) {
                 // The socket reports the error: a send after it is refused as PortUnreachable.
                 EarlyRefusal.OnALaterSend -> {
                     a.queue(PeerKey.Unknown, bytesOf(1))
@@ -122,7 +124,7 @@ internal abstract class EarlyRefusalContract {
                     a.awaitReadable()
                     a.queue(PeerKey.Unknown, bytesOf(2))
                     val refused = assertIs<RecordOutcome.Refused>(a.flush()[0])
-                    assertSame(DatagramRefusal.PortUnreachable, refused.reason)
+                    assertSame(DatagramRefusal.PeerRefusal.Unreachable.Port, refused.reason)
                 }
                 // The error is raised only to a read: every send is taken and the read that meets the answer has nothing.
                 EarlyRefusal.OnARead -> {
@@ -132,7 +134,7 @@ internal abstract class EarlyRefusalContract {
                     a.queue(PeerKey.Unknown, bytesOf(2))
                     assertSame(RecordOutcome.Sent, a.flush()[0])
                     val told = assertIs<ReceiveResult.PeerRefused>(a.link.receive(a.inbox))
-                    assertSame(DatagramRefusal.PortUnreachable, told.why)
+                    assertSame(DatagramRefusal.PeerRefusal.Unreachable.Port, told.why)
                 }
                 // The platform keeps the error to itself while the link is open: every datagram is taken, none refused, a read has nothing.
                 EarlyRefusal.NotGiven -> {
@@ -159,14 +161,14 @@ internal abstract class EarlyRefusalContract {
         try {
             a.queue(PeerKey.Unknown, bytesOf(1))
             assertSame(RecordOutcome.Sent, a.flush()[0])
-            if (assertIs<StatesEarlyRefusal>(a.link).earlyRefusal == EarlyRefusal.NotGiven) {
+            if (a.link.info[LinkFacts.EarlyRefusal] == EarlyRefusal.NotGiven) {
                 assertEquals(ReceiveResult.Empty, a.link.receive(a.inbox))
                 return
             }
             a.awaitReadable()
             val told = assertIs<ReceiveResult.PeerRefused>(a.link.receive(a.inbox))
             assertEquals(deadKey, told.peer)
-            assertSame(DatagramRefusal.PortUnreachable, told.why)
+            assertSame(DatagramRefusal.PeerRefusal.Unreachable.Port, told.why)
             assertEquals(ReceiveResult.Empty, a.link.receive(a.inbox), "the error was consumed, nothing else waits")
             a.queue(PeerKey.Unknown, bytesOf(2))
             assertSame(RecordOutcome.Sent, a.flush()[0], "the link is as open as before")
