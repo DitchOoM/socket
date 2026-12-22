@@ -894,7 +894,9 @@ public class Session internal constructor(
         now: Nanos,
     ): Next {
         val m = machine(now)
+        val before = table.takenEver
         table.drain(now)
+        if (table.takenEver != before) replay.load().callsTaken(link, (table.takenEver - before).toInt())
         val l = life.load()
         if (l is Life.Closing) {
             if (closeSeen !== l) {

@@ -157,6 +157,23 @@ public class RoomGiven internal constructor(
     }
 }
 
+/**
+ * The turn under way took the [count] oldest operations that waited, those given up among them: what was submitted after that is for a
+ * later turn. A turn that took none does not say so.
+ */
+@ExperimentalSansIoApi
+public class CallsTaken internal constructor(
+    at: Where.Session,
+    override val link: LinkNumber,
+    public val count: Int,
+) : ReplayInput(at),
+    LinkFact {
+    override fun write(out: FactWriter) {
+        out.put("link", link.raw)
+        out.put("count", count)
+    }
+}
+
 /** The machine offered a body of [size] bytes to link behind its output, and the link took it ([answer]). */
 @ExperimentalSansIoApi
 public class LinkAnswered internal constructor(
