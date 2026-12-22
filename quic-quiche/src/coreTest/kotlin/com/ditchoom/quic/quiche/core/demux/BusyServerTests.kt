@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.demux
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.quiche.core.demux.BusyKit.answer
 import com.ditchoom.quic.quiche.core.demux.BusyKit.hello
 import com.ditchoom.quic.quiche.core.demux.BusyKit.host
@@ -7,7 +8,6 @@ import com.ditchoom.quic.quiche.core.demux.BusyKit.host6
 import com.ditchoom.quic.quiche.core.demux.BusyKit.initial
 import com.ditchoom.quic.quiche.core.demux.BusyKit.retried
 import com.ditchoom.quic.quiche.core.life.ConnEnd
-import com.ditchoom.buffer.bytes
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -39,13 +39,20 @@ class BusyServerTests {
 
     private fun initial(dcid: ByteArray) = BusyKit.initial(dcid)
 
-    private fun dcidOf(tag: Int, n: Int) = BusyKit.dcid(tag, n)
+    private fun dcidOf(
+        tag: Int,
+        n: Int,
+    ) = BusyKit.dcid(tag, n)
 
     @Test
     fun aFloodFromMadeUpAddressesNeverHoldsASlotAndAnHonestClientStillGetsIn() {
         val rig = BusyKit.rig()
         flood(rig, from = 1, count = 300)
-        assertEquals(16L, rig.counts.accepted, "a quarter of the bound took no Retry; every other made-up address got one instead of a slot")
+        assertEquals(
+            16L,
+            rig.counts.accepted,
+            "a quarter of the bound took no Retry; every other made-up address got one instead of a slot",
+        )
         assertEquals(284L, rig.counts.retriesSent)
         assertEquals(0L, rig.counts.droppedAdmission, "nobody is dropped silently: the bound of 64 was never reached")
         val honest = host(9_000)
@@ -184,7 +191,9 @@ class BusyServerTests {
         flood(rig, from = 1, count = 20)
         val client = host(900)
         val tokens = (rig.tokens as Tokens.Of).tokens
-        val out = com.ditchoom.buffer.pool.BufferPool.io.allocate(64.bytes)
+        val out =
+            com.ditchoom.buffer.pool.BufferPool.io
+                .allocate(64.bytes)
         val length = tokens.mintFuture(out, rig.clock.at.value, client)
         out.resetForRead()
         val newToken = ByteArray(length) { out.readByte() }

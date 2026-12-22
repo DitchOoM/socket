@@ -193,7 +193,20 @@ internal class Stateless(
             is AddressValidation.WhenBusy ->
                 when (level) {
                     is Busyness.Level.Calm -> Screened.Start(Admit.Fresh)
-                    is Busyness.Level.Busy -> Screened.Answered.also { retry(tokens.tokens, header, datagram, from, to, on, scratch, now, out) }
+                    is Busyness.Level.Busy ->
+                        Screened.Answered.also {
+                            retry(
+                                tokens.tokens,
+                                header,
+                                datagram,
+                                from,
+                                to,
+                                on,
+                                scratch,
+                                now,
+                                out,
+                            )
+                        }
                 }
         }
 

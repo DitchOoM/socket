@@ -141,8 +141,10 @@ internal object BusyKit {
         client: PathKey,
     ): List<Retried> =
         rig.io.sent
-            .filter { it.bytes[0] == RetryingStub.RETRY_MARK && (it.target as? com.ditchoom.quic.quiche.SendTarget.ServerReply)?.to == client }
-            .map { Retried(it.bytes.copyOfRange(1, 17), it.bytes.copyOfRange(18, 18 + (it.bytes[17].toInt() and 0xFF))) }
+            .filter {
+                it.bytes[0] == RetryingStub.RETRY_MARK &&
+                    (it.target as? com.ditchoom.quic.quiche.SendTarget.ServerReply)?.to == client
+            }.map { Retried(it.bytes.copyOfRange(1, 17), it.bytes.copyOfRange(18, 18 + (it.bytes[17].toInt() and 0xFF))) }
 
     /** Client [client] sends a first Initial; the pass runs; and, if the server answered with a Retry, the client answers it. */
     fun hello(

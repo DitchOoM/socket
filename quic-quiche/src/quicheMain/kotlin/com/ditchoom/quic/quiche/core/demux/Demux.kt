@@ -236,7 +236,22 @@ internal class Demux(
         when (val tokens = stateless.tokens) {
             is Tokens.None -> admit(Admit.Fresh, id, datagram, length, from, to, at)
             is Tokens.Of ->
-                when (val screened = stateless.screen(tokens, header, datagram, length, from, to, arrival, scratch, clock.now(), out, levelOf(mode))) {
+                when (
+                    val screened =
+                        stateless.screen(
+                            tokens,
+                            header,
+                            datagram,
+                            length,
+                            from,
+                            to,
+                            arrival,
+                            scratch,
+                            clock.now(),
+                            out,
+                            levelOf(mode),
+                        )
+                ) {
                     is Screened.Start -> admit(screened.how, id, datagram, length, from, to, at)
                     is Screened.Answered -> Unit
                 }
@@ -309,8 +324,7 @@ internal class Demux(
     private fun sameAddress(
         a: PathKey,
         b: PathKey,
-    ): Boolean =
-        a.family == b.family && a.hi == b.hi && (a.family == 6 || a.lo == b.lo)
+    ): Boolean = a.family == b.family && a.hi == b.hi && (a.family == 6 || a.lo == b.lo)
 
     /** [peer] ended: its routes go, and its memory is released once nobody is inside it. */
     private fun unroute(peer: ServerPeer) {
