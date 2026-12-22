@@ -174,7 +174,13 @@ internal class JvmFileEngine(
                 if (Files.exists(base) && !Files.isDirectory(base)) return@guard Outcome.failed(FileFailure.WrongKind(dir, FileKind.File))
                 Files.newDirectoryStream(base).use { entries ->
                     for (entry in entries) {
-                        val a = Files.readAttributes(entry, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+                        val a =
+                            try {
+                                Files.readAttributes(entry, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+                            } catch (_: NoSuchFileException) {
+                                // Deleted since the directory named it: it is not there any more, so it is left out.
+                                continue
+                            }
                         val kind =
                             when {
                                 a.isRegularFile -> FileKind.File
