@@ -10,6 +10,7 @@ import com.ditchoom.http.RequestTarget
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.transport
 import com.ditchoom.transport.TransportConfig
@@ -60,7 +61,7 @@ class NodeInteropTests {
         server?.waitFor(10, TimeUnit.SECONDS)
     }
 
-    private fun transport(port: Int) = TcpConnection.transport(Dial("127.0.0.1", port), TransportConfig.Default)
+    private fun transport(port: Int) = TcpConnection.transport(Dial("127.0.0.1", port), TransportConfig.Default.leaked())
 
     @Test
     fun anHttp1UpgradeAgainstNodeOpensATunnelThatEchoes() =
@@ -108,7 +109,9 @@ class NodeInteropTests {
                 val tunnels = Http1Tunnels(transport(port), scope)
                 val open = tunnels.open(TunnelRequest.Upgrade(Authority("localhost:$port"), RequestTarget("/"), ProtocolName.WebSocket))
                 val refused = assertIs<TunnelOpen.Refused>(open)
-                assertEquals(426, assertIs<TunnelRefusal.Declined>(refused.why).head.status.code)
+                val declined = assertIs<TunnelRefusal.Declined>(refused.why)
+                assertEquals(426, declined.head.status.code)
+                (declined.head.fields as? com.ditchoom.http.FieldList)?.release() // the refusal's head is the caller's
             }
             scope.coroutineContext[Job]!!.cancelAndJoin()
         }
@@ -156,6 +159,7 @@ class NodeInteropTests {
                 stream.closeWrite().fold({ }, { throw AssertionError("closeWrite failed: $it") })
                 val end = stream.readEach { }
                 assertEquals(com.ditchoom.outcome.End.PeerFinished, end)
+                stream.abort() // both directions are over: the stream's own memory goes back
                 tunnels.close()
             }
             scope.coroutineContext[Job]!!.cancelAndJoin()
@@ -185,6 +189,7 @@ class NodeInteropTests {
                 first.abort()
                 second.write { writeText("again") }.fold({ }, { throw AssertionError("$it") })
                 assertEquals("again", second.read(atLeast = 5) { readString() }.fold({ it }, { throw AssertionError("$it") }))
+                second.abort()
                 tunnels.close()
             }
             scope.coroutineContext[Job]!!.cancelAndJoin()

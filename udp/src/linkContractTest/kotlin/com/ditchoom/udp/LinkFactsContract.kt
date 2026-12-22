@@ -241,6 +241,30 @@ internal abstract class LinkFactsContract {
             hearer.await()
         }
 
+    /**
+     * A wildcard link answers each peer from the address it was spoken to on. When that address leaves the host, the datagram from it is refused,
+     * and the link goes on for every other peer.
+     */
+    @Test
+    fun aDatagramFromAnAddressThisHostDoesNotHaveIsRefusedAloneAndTheLinkGoesOn() {
+        goesOnAfterASourceThatIsGone(WildcardStack.V4, loopback4(), PeerKey.v4(0, 0xC0000209L))
+        onIpv6(engine) { goesOnAfterASourceThatIsGone(WildcardStack.Dual, loopback6(), PeerKey.v6(0, 0x2001_0DB8_0000_0000L, 9L)) }
+    }
+
+    private fun goesOnAfterASourceThatIsGone(
+        stack: WildcardStack,
+        at: PeerKey,
+        gone: PeerKey,
+    ) {
+        val server = rig(LinkBind.Wildcard(stack))
+        if (!server.honours(LinkHonours.Source)) return
+        val hearer = rig(LinkBind.At(at))
+        val refused = assertIs<RecordOutcome.Refused>(server.say(hearer.local, from = gone), "from $gone")
+        assertSame(DatagramRefusal.PeerRefusal.Unreachable.Interface, refused.reason, "from $gone")
+        assertSame(RecordOutcome.Sent, server.say(hearer.local, from = at), "from an address it has")
+        hearer.await()
+    }
+
     @Test
     fun aWildcardOfIpv6AloneLeavesTheIpv4HalfOfItsPortToAnotherOrIsRefusedByName() = onIpv6(engine) { ipv6Alone() }
 

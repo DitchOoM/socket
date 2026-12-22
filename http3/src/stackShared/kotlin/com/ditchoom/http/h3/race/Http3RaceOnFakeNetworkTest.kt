@@ -207,7 +207,7 @@ class Http3RaceOnFakeNetworkTest {
                 val owner = this
                 val http =
                     owner.httpClientOn(
-                        HttpSettings.Default.withConnector(owner.Http3Connector(dials)).withVersions(versions),
+                        HttpSettings.Default.withConnector(Http3Connector(owner, dials, QuicOptions.Default)).withVersions(versions),
                         Reach.Through(net),
                     )
                 try {

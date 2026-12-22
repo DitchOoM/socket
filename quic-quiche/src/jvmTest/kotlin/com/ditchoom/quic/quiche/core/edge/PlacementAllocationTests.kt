@@ -51,10 +51,16 @@ class PlacementAllocationTests {
     fun placingAStreamCostsItsSeatOnce() {
         val onLoop = loopBytesPerStream(HandlerChoice.ConnectionLoop)
         val placed = loopBytesPerStream(HandlerChoice.Auto)
-        println("[placement allocation] stream: loop home %.0f B/stream, placed %.0f B/stream".format(onLoop, placed))
+        // One line on success too, so a platform's numbers (Windows' boxed handles above all) come from any green run.
+        val line = "stream: loop home [$onLoop], placed [$placed]"
+        println("[placement allocation] $line")
         assertTrue(
-            placed <= onLoop + SEAT_GATE,
-            "placing a stream allocated %.0f B more than its loop's home (gate %d)".format(placed - onLoop, SEAT_GATE),
+            placed.perStream <= onLoop.perStream + SEAT_GATE,
+            "placing a stream allocated %.0f B more than its loop's home (gate %d); %s".format(
+                placed.perStream - onLoop.perStream,
+                SEAT_GATE,
+                line,
+            ),
         )
     }
 
@@ -112,8 +118,8 @@ class PlacementAllocationTests {
     }
 
     /** The server loop thread's bytes per stream whose handler, placed by [choice], reads its one byte and closes. */
-    private fun loopBytesPerStream(choice: HandlerChoice): Double {
-        var perStream = Double.NaN
+    private fun loopBytesPerStream(choice: HandlerChoice): StreamRound {
+        var perStream = StreamRound.None
         recordedBlocking {
             skipOnMissingNativeLib(PlacementAllocationTests::class) {
                 val handled = AtomicLong()
@@ -154,14 +160,41 @@ class PlacementAllocationTests {
                                 repeat(STREAMS / ROUNDS) { oneStream() }
                                 val bytes = AllocationWindows.allocatedBytes(loop) - before
                                 val boxed = BOXED_DESCRIPTOR_BYTES * (server.loop.counts.readableWakes - readableBefore)
-                                (bytes - loopGateOfThisStack(0L, boxed)).toDouble() / (STREAMS / ROUNDS)
-                            }.min()
+                                val subtracted = loopGateOfThisStack(0L, boxed)
+                                StreamRound(
+                                    perStream = (bytes - subtracted).toDouble() / (STREAMS / ROUNDS),
+                                    raw = bytes,
+                                    wakes = server.loop.counts.readableWakes - readableBefore,
+                                    subtracted = subtracted,
+                                )
+                            }.minBy { it.perStream }
                         client.connection.close(QuicError.NoError)
                     }
                 }
             }
         }
         return perStream
+    }
+
+    /** One round of [STREAMS] / [ROUNDS] streams: the bytes the server loop allocated, the selector wakes, and what was taken off for the JDK stack's boxed handles. */
+    private class StreamRound(
+        val perStream: Double,
+        val raw: Long,
+        val wakes: Long,
+        val subtracted: Long,
+    ) {
+        override fun toString() =
+            "%.0f B/stream = (raw %d B - boxed handles %d B) over %d streams, %d readable wakes".format(
+                perStream,
+                raw,
+                subtracted,
+                STREAMS / ROUNDS,
+                wakes,
+            )
+
+        companion object {
+            val None = StreamRound(Double.NaN, 0L, 0L, 0L)
+        }
     }
 
     private fun serverLoop(): Long =

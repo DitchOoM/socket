@@ -4,6 +4,7 @@ package com.ditchoom.http.h1
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.http.FieldHiding
 import com.ditchoom.http.HttpCall
 import com.ditchoom.http.HttpCalls
 import com.ditchoom.http.HttpWatch
@@ -67,9 +68,11 @@ public class Http1Session(
     private val heads: BufferFactory,
     /** Whether the connection tells facts ([Http1]), and as which link. */
     watch: HttpWatch = HttpWatch.Off,
+    /** What its recording has in the place of secret fields; a replay needs none, its recording says it already. */
+    public val hiding: FieldHiding = FieldHiding.Off,
 ) : ProtocolSession {
     /** The connection's machine. */
-    public val client: H1Client = H1Client(settings, watch)
+    public val client: H1Client = H1Client(settings, watch, hiding)
 
     override val limits: Limits get() = Limits.Default.withMaxInFlightOps(1)
 
@@ -85,7 +88,7 @@ public class Http1Session(
         reply: Reply<Any>,
     ): Op {
         val request = HttpCalls.read(call, heads)
-        return HttpCall(Http1Protocol.SEND, request.head, content(request, call), reply, client::send)
+        return HttpCall(Http1Protocol.SEND, request.head, content(request, call), reply, client::send, hiding)
     }
 
     private fun content(

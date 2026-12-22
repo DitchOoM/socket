@@ -71,15 +71,38 @@ sealed interface AnswerEnd {
     /** The peer finished it in order. */
     data object Whole : AnswerEnd
 
-    /** The path was lost for [why] after the pieces the answer holds: the app read the head, some of the body, and then the loss. */
+    /** It never came whole: what was heard of it before, if anything, is the answer's. */
+    sealed interface Cut : AnswerEnd
+
+    /** The path was lost for [why]. */
     @Value
     class Lost(
         val why: LossKind,
-    ) : AnswerEnd
+    ) : Cut
 
-    /** The path was reset after the pieces the answer holds. */
-    data object Reset : AnswerEnd
+    /** The path was reset. */
+    data object Reset : Cut
+
+    /** The server closed the connection before the answer was whole. */
+    data object Closed : Cut
+
+    /** The app gave the call up (its own time limit, a screen that closed): the server had not finished, and nobody heard the rest. */
+    data object GivenUp : Cut
 }
+
+/** What a recorded call came to: an answer ([RecordedHttpResponse]), whole or cut, or none ([NoHttpAnswer]). */
+@ExperimentalHttpApi
+sealed interface RecordedAnswer {
+    /** How it ended. */
+    val end: AnswerEnd
+}
+
+/** No head came for the call, and it ended as [end] says. */
+@ExperimentalHttpApi
+@Value
+class NoHttpAnswer(
+    override val end: AnswerEnd.Cut,
+) : RecordedAnswer
 
 /**
  * What the peer answered: the [status], the [fields] of its head and the [body]. [pieces] are the reads of the body in order, with their
@@ -92,15 +115,15 @@ class RecordedHttpResponse(
     val fields: List<HttpField>,
     val body: HttpBody,
     val pieces: List<BodyPiece>,
-    val end: AnswerEnd,
-) {
+    override val end: AnswerEnd,
+) : RecordedAnswer {
     /** An answer that came whole, as one piece. */
     constructor(status: Int, fields: List<HttpField>, body: HttpBody) : this(status, fields, body, emptyList(), AnswerEnd.Whole)
 }
 
 /**
  * One call of a recorded app, decoded from the bytes of the file by the protocol's own client: what it asked, what it was answered,
- * and how long the answer [took] (from the request's turn to the end of the response). [number] counts the calls of the file from zero;
+ * and how long the answer [took] (from the request's turn to the end of the response, or of the wait for one). [number] counts the calls of the file from zero;
  * [at] is when the app made it, from the first call.
  */
 @ExperimentalHttpApi
@@ -110,5 +133,5 @@ class HttpExchange(
     val at: Duration,
     val took: Duration,
     val request: RecordedHttpRequest,
-    val response: RecordedHttpResponse,
+    val response: RecordedAnswer,
 )

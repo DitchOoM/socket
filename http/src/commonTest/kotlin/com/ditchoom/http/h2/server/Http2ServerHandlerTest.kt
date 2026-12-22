@@ -15,16 +15,18 @@ import com.ditchoom.sansio.testkit.VirtualTransport
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -116,7 +118,8 @@ class Http2ServerHandlerTest {
     @Test
     fun aConnectionWithNoExchangeSaysGoodbyeAfterItsIdleWait() =
         runTest {
-            val net = VirtualTransport(VirtualClock())
+            val clock = VirtualClock()
+            val net = VirtualTransport(clock)
             val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(Dispatchers.Unconfined))
             val options =
                 Http2ServerOptions.Default
@@ -128,10 +131,10 @@ class Http2ServerHandlerTest {
             peer.hello()
             peer.frames()
             runCurrent()
-            advanceTimeBy(29.seconds)
+            clock.advance(29.seconds.inWholeNanoseconds)
             runCurrent()
             assertTrue(peer.frames().none { it.type == Http2Peer.GOAWAY }, "not yet idle for its whole wait")
-            advanceTimeBy(62.seconds)
+            clock.advance(62.seconds.inWholeNanoseconds)
             runCurrent()
             assertTrue(peer.frames().any { it.type == Http2Peer.GOAWAY }, "the idle connection said goodbye")
         }
@@ -325,5 +328,37 @@ class Http2ServerHandlerTest {
         peer.request(1, end = true)
         peer.frames()
         assertTrue(refused is com.ditchoom.http.StatusNotAllowedHere, "refused: $refused")
+    }
+
+    /** Runs what it is given at once, inside the call that resumes it. */
+    private object Inline : CoroutineDispatcher() {
+        override fun dispatch(
+            context: CoroutineContext,
+            block: Runnable,
+        ) = block.run()
+    }
+
+    // The handler goes on the moment its first head is answered, and asks for the next one before the lane's flush returns from answering:
+    // no ask is lost, so the handler is never left waiting.
+    @Test
+    fun interimHeadsAskedOneRightAfterTheOtherAreAllAnswered() {
+        val net = VirtualTransport(VirtualClock())
+        val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(Dispatchers.Unconfined))
+        val answered = ArrayList<Int>()
+        CoroutineScope(Dispatchers.Unconfined).launch {
+            owner.serveHttp2(net, Http2ServerOptions.Default.withDispatcher(Dispatchers.Unconfined).withWorkers(Inline)) {
+                for (code in listOf(103, 102, 103)) {
+                    interim(ResponseHead(Status(code), HttpVersion.Http2, Fields.Empty)).fold({ answered += code }, { error("$code: $it") })
+                }
+                respond(ok)
+            }
+        }
+        val peer = Http2ClientPeer(net.open())
+        peer.hello()
+        peer.request(1, end = true)
+        val heads = peer.headsOn(1, peer.frames())
+        assertEquals(listOf(103, 102, 103), answered, "the interim heads answered")
+        assertEquals(4, heads.size, "three interim heads and the final one: $heads")
+        assertTrue(heads.last().says("200"), "the final head is last: $heads")
     }
 }

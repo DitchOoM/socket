@@ -162,6 +162,7 @@ class WebTransportSweepVirtualTest {
             } finally {
                 clientRun.cancel()
                 serving.cancel()
+                endBoth(pair, client, server)
             }
         }
 }

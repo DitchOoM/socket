@@ -142,6 +142,9 @@ public abstract class Driven internal constructor() : Machine {
     /** The same session with [carrier] beneath its machine. */
     public abstract fun under(carrier: Carrier): Driven
 
+    /** The same session, where its protocol's own transport hands it to the one it was given: a recording is made here, above what carries it. */
+    internal abstract fun handedOn(): Driven
+
     /**
      * For a chain of transports: one rung's try. An end before the session's own machine is reached (a carrier's
      * handshake refused or silent) is this attempt's, and the chain moves on to its next rung.
@@ -155,8 +158,11 @@ public abstract class Driven internal constructor() : Machine {
      */
     public abstract fun whenAbandoned(abandon: LaneWake)
 
-    /** Whether the session was closed before a link of the dial under way reached its machine: no other rung is worth a try. */
-    internal abstract fun isAbandoned(): Boolean
+    /**
+     * Whether the session was closed while the dial under way has no link: a transport that makes several links in one dial (a chain's next
+     * rung, a second connection) makes no further one. Any thread.
+     */
+    public abstract fun isAbandoned(): Boolean
 
     /** Whether the link this driven last opened reached the session's own machine. */
     internal abstract fun reachedTop(): Boolean

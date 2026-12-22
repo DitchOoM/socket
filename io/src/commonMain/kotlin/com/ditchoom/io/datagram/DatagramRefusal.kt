@@ -46,7 +46,10 @@ sealed interface DatagramRefusal {
             /** No route to the peer's host. */
             data object Host : Unreachable
 
-            /** The interface the datagram was to leave by is gone, or has no route or address for it. Other interfaces are not affected. */
+            /**
+             * The interface the datagram was to leave by, or the local address it was to leave from, is gone or has no route to the peer, or the
+             * datagram names two interfaces. Other datagrams of the link are not affected.
+             */
             data object Interface : Unreachable
         }
 

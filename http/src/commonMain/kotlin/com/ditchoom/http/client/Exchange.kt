@@ -6,6 +6,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.FieldNames
+import com.ditchoom.http.FieldNotAllowed
 import com.ditchoom.http.Method
 import com.ditchoom.http.NotProcessed
 import com.ditchoom.http.Origin
@@ -59,7 +60,7 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * One call of a generated method, staged: the request target and fields ([path], [segment], [query], [header]), the
  * content ([body]), then [read] or [readResult] (the content decoded whole) or [readLent] (the content lent to a block),
- * which run the call through the client's interceptors and answer. Pooled by its [Http] and valid from [Http.begin]
+ * which run the call through the client's interceptors and answer. Pooled by its [HttpOrigin] and valid from [HttpOrigin.begin]
  * until that call returns; generated code is its only caller.
  *
  * It is also the call's [CallInfo] and terminal [Attempt]: one object per call in flight, reused, so a call allocates
@@ -81,7 +82,7 @@ public class Exchange internal constructor(
     private val life = CallLife()
 
     // ── the call ─────────────────────────────────────────────────────────────────────────────────────────────────
-    private val draft = RequestDraft(buffers)
+    private val draft = RequestDraft(buffers, core.userAgent)
     private val journey = RedirectJourney(core.sites, buffers)
     private val answers = AnswerReader(state, core.evidence, buffers, maxContent)
     private var decoder: BodyDecoder<Any> = Bodies.Discard
@@ -152,6 +153,9 @@ public class Exchange internal constructor(
 
         /** Its answer is a redirect the call may follow. */
         object Redirected : Stage
+
+        /** A step's field cannot be sent: [result] says so, and nothing is tried. */
+        object Refused : Stage
     }
 
     internal fun claim(): Boolean = life.claim()
@@ -261,7 +265,7 @@ public class Exchange internal constructor(
 
     /**
      * Runs the call through the client's interceptors and answers: the content decoded by [decoder] for a 2xx, else
-     * why not. A response with no length is whole when the server closes (see [Http]). The exchange goes back to its pool
+     * why not. A response with no length is whole when the server closes (see [HttpOrigin]). The exchange goes back to its pool
      * when this returns, and is dropped when the caller is cancelled.
      */
     @Suppress("UNCHECKED_CAST")
@@ -275,15 +279,12 @@ public class Exchange internal constructor(
 
     /**
      * [read], answered as an [HttpResult]: the exact status of a success, every other status as its case with the response's head
-     * and the start of its content, content that does not decode as `Unreadable` (a copy of up to [unreadableCapBytes] bytes), a
+     * and the start of its content, content that does not decode as `Unreadable` (a copy of its start, as far as [HttpSettings.evidence] keeps it for one failure), a
      * request that never left as `NotSent` and one that left without a usable response as `NoResponse`. Never throws for the
      * network; a cancelled caller still gets its `CancellationException`.
      */
-    public suspend inline fun <T : Any> readResult(
-        decoder: BodyDecoder<T>,
-        unreadableCapBytes: Int = HttpResult.Unreadable.DEFAULT_CAP_BYTES,
-    ): HttpResult<T> {
-        asResult(unreadableCapBytes)
+    public suspend inline fun <T : Any> readResult(decoder: BodyDecoder<T>): HttpResult<T> {
+        asResult()
         if (start(decoder)) suspendCancellableCoroutine { submit(it) }
         if (!settle(currentCoroutineContext())) finish()
         return resulted(false, emptyMap()) as HttpResult<T>
@@ -296,9 +297,8 @@ public class Exchange internal constructor(
     public suspend inline fun <T : Any, E : Any> readResultOr(
         decoder: BodyDecoder<T>,
         declared: Map<Int, DeclaredStatus<E>>,
-        unreadableCapBytes: Int = HttpResult.Unreadable.DEFAULT_CAP_BYTES,
     ): HttpResultOr<T, E> {
-        asResult(unreadableCapBytes)
+        asResult()
         declares(declared)
         if (start(decoder)) suspendCancellableCoroutine { submit(it) }
         if (!settle(currentCoroutineContext())) finish()
@@ -306,11 +306,8 @@ public class Exchange internal constructor(
     }
 
     /** [readResult] whose success also holds the response's head. */
-    public suspend inline fun <T : Any> readResultWithHead(
-        decoder: BodyDecoder<T>,
-        unreadableCapBytes: Int = HttpResult.Unreadable.DEFAULT_CAP_BYTES,
-    ): HttpResult<WithHead<T>> {
-        asResult(unreadableCapBytes)
+    public suspend inline fun <T : Any> readResultWithHead(decoder: BodyDecoder<T>): HttpResult<WithHead<T>> {
+        asResult()
         asksHead()
         if (start(decoder)) suspendCancellableCoroutine { submit(it) }
         if (!settle(currentCoroutineContext())) finish()
@@ -321,9 +318,8 @@ public class Exchange internal constructor(
     public suspend inline fun <T : Any, E : Any> readResultOrWithHead(
         decoder: BodyDecoder<T>,
         declared: Map<Int, DeclaredStatus<E>>,
-        unreadableCapBytes: Int = HttpResult.Unreadable.DEFAULT_CAP_BYTES,
     ): HttpResultOr<WithHead<T>, E> {
-        asResult(unreadableCapBytes)
+        asResult()
         asksHead()
         declares(declared)
         if (start(decoder)) suspendCancellableCoroutine { submit(it) }
@@ -347,7 +343,7 @@ public class Exchange internal constructor(
     /** As [start], for a call whose 2xx goes to a block. */
     @PublishedApi
     internal fun startLent(): Boolean {
-        answers.asResult(settings.evidence.perFailureBytes)
+        asResult()
         lendAnew()
         return start(Bodies.Discard)
     }
@@ -355,6 +351,7 @@ public class Exchange internal constructor(
     /** As [settle]: a 2xx that began is the call's answer. */
     @PublishedApi
     internal fun settleLent(context: CoroutineContext): Boolean {
+        if (stage === Stage.Refused) return true
         if (stage !== Stage.Whole && HopEnd.of(reception) === HopEnd.Begun) {
             last = HopEnd.Begun
             result = STREAMING
@@ -389,7 +386,7 @@ public class Exchange internal constructor(
 
     /** The call is read as a result: what a failure keeps of its content, and that a success cut short has its head. */
     @PublishedApi
-    internal fun asResult(cap: Int): Unit = answers.asResult(cap)
+    internal fun asResult(): Unit = answers.asResult(settings.evidence.perFailureBytes)
 
     /** The statuses the call's own error type names, and how each is read. */
     @PublishedApi
@@ -437,7 +434,15 @@ public class Exchange internal constructor(
         prepare(decoder)
         retried = false
         stage = Stage.Whole
-        if (bound !== this || core.stages.isNotEmpty() || journey.site.tryAcquire(this, false) !== Acquired.Got) return false
+        // Under interceptors the steps wait for the attempt they are asked for.
+        if (bound !== this) return false
+        val stepped = attire()
+        if (stepped is Stepped.Refused) {
+            result = notAllowed(stepped)
+            stage = Stage.Refused
+            return false
+        }
+        if (core.stages.isNotEmpty() || journey.site.tryAcquire(this, false) !== Acquired.Got) return false
         stage = Stage.Tried
         return place()
     }
@@ -446,6 +451,7 @@ public class Exchange internal constructor(
     @PublishedApi
     internal fun settle(context: CoroutineContext): Boolean {
         if (stage === Stage.Whole) return false
+        if (stage === Stage.Refused) return true
         last = HopEnd.of(reception)
         if (retryFresh()) {
             stage = Stage.Retry
@@ -469,6 +475,7 @@ public class Exchange internal constructor(
                 Stage.Retry -> attempts()
                 Stage.Redirected -> redirected()
                 Stage.Whole -> if (bound === this) attempts() else bound.run()
+                Stage.Refused -> result
             }
     }
 
@@ -483,9 +490,17 @@ public class Exchange internal constructor(
 
     private fun prepare(decoder: BodyDecoder<*>) {
         this.decoder = decoder
-        draft.finish(http.steps, this)
-        carry(reception, draft.content)
+        draft.finish()
     }
+
+    /** An attempt begins: its fields are complete with what the steps say now, and its [reception] carries the request. */
+    private fun attire(): Stepped {
+        val stepped = draft.step(http.steps, this)
+        if (stepped === Stepped.Ready) carry(if (reception.isReusable) reception else freshReception(), draft.content)
+        return stepped
+    }
+
+    private fun notAllowed(stepped: Stepped.Refused): CallResult<Any> = CallResult.failed(FieldNotAllowed(stepped.name))
 
     /** The next attempts of [to] are this call's, and send [content]. */
     private fun carry(
@@ -523,6 +538,8 @@ public class Exchange internal constructor(
                 giveUpBegun()
                 again()
             }
+            val stepped = attire()
+            if (stepped is Stepped.Refused) return notAllowed(stepped).also { ran = it }
             ran = GAVE_UP
             return attempts().also { ran = it }
         } finally {
@@ -534,7 +551,6 @@ public class Exchange internal constructor(
     private fun again() {
         journey.restart()
         draft.restart()
-        carry(if (reception.isReusable) reception else freshReception(), draft.content)
     }
 
     /** The run before may have begun a 2xx for the caller's block, or its lane may still begin one: that content is given up, and this run has its own. */
@@ -798,7 +814,7 @@ public class Exchange internal constructor(
         lending++
     }
 
-    /** Throws once another call is lent than the one that was lent as [number]. */
+    /** Throws once the block the response was lent to as [number] is over. */
     internal fun ensureLends(number: Int) {
         if (lending != number) throw ResponseAfterBlock()
     }
@@ -816,7 +832,7 @@ public class Exchange internal constructor(
     private fun notLent(): HttpResult<Nothing> =
         when (val answer = resulted(false, emptyMap()) as HttpResult<Any>) {
             // An interceptor's own value has no response for the block to read.
-            is HttpResult.Success -> HttpResult.NoResponse(End.Threw(IllegalStateException(NOTHING_TO_READ)))
+            is HttpResult.Success -> HttpResult.noResponse(End.Threw(IllegalStateException(NOTHING_TO_READ)))
             else -> answer as HttpResult<Nothing>
         }
 
@@ -830,6 +846,7 @@ public class Exchange internal constructor(
 
     /** The block is over with the content: a content that came whole leaves the connection reusable, any other ends its stream. */
     internal fun lentOver() {
+        lending++
         val content = content
         content.leave()
         if (content.isOver) return recycle()

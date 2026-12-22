@@ -23,7 +23,7 @@ import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.Scheme
 import com.ditchoom.http.Status
 import com.ditchoom.http.client.Bodies
-import com.ditchoom.http.client.Http
+import com.ditchoom.http.client.HttpOrigin
 import com.ditchoom.http.client.Route
 import com.ditchoom.http.client.http
 import com.ditchoom.http.h1.Http1
@@ -194,7 +194,7 @@ abstract class AllLayersStackedSuite : Http3LoopbackHarness() {
         return client
     }
 
-    /** An HTTP/1.1 GET through the [Http] client over TCP, answered by a server that reads the request head and says `ok`. */
+    /** An HTTP/1.1 GET through the [HttpOrigin] client over TCP, answered by a server that reads the request head and says `ok`. */
     private suspend fun http1Exchange(config: TransportConfig) {
         val server =
             TcpListener.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), TransportConfig.Default).orReturn {
@@ -213,16 +213,15 @@ abstract class AllLayersStackedSuite : Http3LoopbackHarness() {
                             write(answer).orReturn { return@serve }
                         }
                     }
+                val owner = ConnectionScope(CoroutineScope(SupervisorJob()))
                 val http =
-                    ConnectionScope(
-                        CoroutineScope(SupervisorJob()),
-                    ).http(TcpConnection.transport(Dial("127.0.0.1", server.port), config), Origin.Http("127.0.0.1", server.port))
+                    owner.http(TcpConnection.transport(Dial("127.0.0.1", server.port), config), Origin.Http("127.0.0.1", server.port))
                 try {
                     val exchange = http.begin(Route(Method.Get, ReplaySafety.Safe))
                     exchange.path("/")
                     assertEquals("ok", exchange.read(Bodies.Text).orReturn { fail("no response: $it") })
                 } finally {
-                    http.shutdown(Shutdown.Immediate)
+                    owner.shutdown(Shutdown.Immediate)
                 }
                 serving.cancelAndJoin()
             }

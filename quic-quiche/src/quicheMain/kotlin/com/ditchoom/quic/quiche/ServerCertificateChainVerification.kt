@@ -1,4 +1,4 @@
-@file:OptIn(kotlin.time.ExperimentalTime::class)
+@file:OptIn(com.ditchoom.io.InternalIoApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class, kotlin.time.ExperimentalTime::class)
 
 package com.ditchoom.quic.quiche
 
@@ -10,6 +10,7 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.copyRemainingTo
+import com.ditchoom.io.within
 import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.trust.PeerCertificateChain
 import com.ditchoom.quic.trust.ServerCertVerdict
@@ -20,7 +21,6 @@ import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.WaitKind
 import com.ditchoom.transport.reportingStall
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
 import kotlin.time.Instant
 import kotlin.time.TimeMark
@@ -118,13 +118,8 @@ internal suspend fun verifyServerCertificateChain(
         // The platform store and the verifiers are the caller-visible part of the handshake: past its
         // budget the connect fails with the same typed bound an unanswered handshake does, and the catch
         // below closes the connection. A caller's own cancellation is not this bound and passes through.
-        val judged =
-            withTimeoutOrNull(budget.remaining()) {
-                judge(serverName, platformTrust, verifiers, chain, now)
-                true
-            }
-        if (judged == null) {
-            throw ServerCheckOutlastedHandshake(budget.total)
+        budget.clocks.monotonic.within(budget.remaining(), { throw ServerCheckOutlastedHandshake(budget.total) }) {
+            judge(serverName, platformTrust, verifiers, chain, now)
         }
     } catch (t: Throwable) {
         runCatching { closeConnection() }

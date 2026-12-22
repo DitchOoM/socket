@@ -26,7 +26,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotSame
 
-/** [WholeResponseSuite] on HTTP/1.1: the pooled [Http] client over scripted links. */
+/** [WholeResponseSuite] on HTTP/1.1: the pooled [HttpOrigin] client over scripted links. */
 class WholeResponseH1Test : WholeResponseSuite() {
     override fun rig(): WholeResponseRig = H1Rig()
 

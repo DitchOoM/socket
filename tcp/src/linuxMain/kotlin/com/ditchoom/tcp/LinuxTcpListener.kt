@@ -55,6 +55,7 @@ import platform.posix.EWOULDBLOCK
 import platform.posix.SOCK_STREAM
 import platform.posix.SOMAXCONN
 import platform.posix.close
+import platform.posix.if_nametoindex
 import platform.posix.listen
 import platform.posix.memset
 import platform.posix.socket
@@ -107,7 +108,8 @@ class LinuxTcpListener internal constructor(
                         Stack.V6Only -> "::"
                     }
                 is BindAddress.Loopback -> if (wanted.family == IpFamily.V6) "::1" else "127.0.0.1"
-                is BindAddress.At -> wanted.address.withoutZone().toString()
+                // With its zone: a link-local address is one interface's.
+                is BindAddress.At -> wanted.address.toString()
             }
         val queued =
             when (backlog) {
@@ -206,6 +208,7 @@ class LinuxTcpListener internal constructor(
         handshakenFlow<AcceptedFd>(
             maxPending = MAX_PENDING_HANDSHAKES,
             timeout = config.connectTimeout,
+            clock = config.clocks.monotonic,
             acceptEach = { deliver ->
                 while (coroutineContext.isActive && listening.value == 1) {
                     val fd = acceptWithIoUring() ?: continue
@@ -280,9 +283,18 @@ class LinuxTcpListener internal constructor(
                     addr.sin6_port = htons(effectivePort.toUShort())
 
                     if (host != null && host != "::" && host != "0.0.0.0") {
-                        val result = inet_pton(AF_INET6, host, addr.sin6_addr.ptr)
+                        val result = inet_pton(AF_INET6, host.substringBefore('%'), addr.sin6_addr.ptr)
                         if (result != 1) {
                             throw TransportException(IoFault.InvalidAddress(host))
+                        }
+                        // The zone is an interface by name or by number: it is the scope of the bind.
+                        val zone = host.substringAfter('%', "")
+                        if (zone.isNotEmpty()) {
+                            val index = zone.toUIntOrNull() ?: if_nametoindex(zone)
+                            if (index == 0u) {
+                                throw TransportException(TransportFailure.Listen.AddressNotLocal(PlatformDetail.Text("no interface $zone")))
+                            }
+                            addr.sin6_scope_id = index
                         }
                     }
                     // sin6_addr is already zeroed (in6addr_any equivalent)
@@ -372,37 +384,33 @@ class LinuxTcpListener internal constructor(
                 }
                 else -> {
                     val err = -result
-                    when (err) {
-                        EAGAIN, EWOULDBLOCK, EINTR -> {
-                            // No connection ready, return null
-                            null
-                        }
-                        ECANCELED -> {
-                            // Operation was cancelled via close()
-                            listening.value = 0
-                            null
-                        }
-                        EBADF, EINVAL -> {
-                            // Socket closed
+                    when (acceptAnswerOf(err)) {
+                        AcceptAnswer.NoneReady -> null
+                        // Operation was cancelled via close(), or the socket is closed
+                        AcceptAnswer.Closed -> {
                             listening.value = 0
                             null
                         }
                         // The system is short of a descriptor, memory or buffers for this connection: a shortage that passes. The observer is
                         // told, the listener waits (a pause that grows while it lasts) and goes on accepting.
-                        in ACCEPT_SHORTAGES -> {
+                        AcceptAnswer.Shortage -> {
                             config.watch.tell { droppedAcceptFact(err, boundPort) }
                             acceptPause.shortage()
                             null
                         }
                         // The connection that was queued is gone, or the network under it reported an error (accept(2): pending
                         // network errors on the new socket). Not the listener's failure: it keeps accepting, and says so.
-                        in DROPPED_ACCEPTS -> {
+                        AcceptAnswer.Dropped -> {
                             config.watch.tell { droppedAcceptFact(err, boundPort) }
                             null
                         }
-                        // An errno no row names is the listening socket's own failure (a socket that is no listener, a bad address): it
-                        // ends the flow, named. Asking again at once would spin on it.
-                        else -> throw mapErrnoToException(err, "accept")
+                        // An errno no row names: told, named, and the listener waits the same growing pause and goes on. Only a closed
+                        // listener ends the flow, so a listener that fails every accept is never silent and never spinning.
+                        AcceptAnswer.Unnamed -> {
+                            config.watch.tell { droppedAcceptFact(err, boundPort) }
+                            acceptPause.shortage()
+                            null
+                        }
                     }
                 }
             }
@@ -435,6 +443,19 @@ class LinuxTcpListener internal constructor(
  * on the new socket (ECONNABORTED is the one TCP produces; the others come from the man page's generic list; EPERM is a firewall rule that forbade the connection).
  */
 internal val DROPPED_ACCEPTS = setOf(ECONNABORTED, EPROTO, ENETDOWN, EHOSTDOWN, ENONET, EPERM)
+
+/** What the listener does with the errno of an accept that failed. */
+internal enum class AcceptAnswer { NoneReady, Closed, Shortage, Dropped, Unnamed }
+
+/** The listener's answer to an accept that failed with [errno]: only a closed listener ends; every other errno is told and waited out. */
+internal fun acceptAnswerOf(errno: Int): AcceptAnswer =
+    when (errno) {
+        EAGAIN, EWOULDBLOCK, EINTR -> AcceptAnswer.NoneReady
+        ECANCELED, EBADF, EINVAL -> AcceptAnswer.Closed
+        in ACCEPT_SHORTAGES -> AcceptAnswer.Shortage
+        in DROPPED_ACCEPTS -> AcceptAnswer.Dropped
+        else -> AcceptAnswer.Unnamed
+    }
 
 /** The accept errnos for a shortage that passes: no descriptor (process or system), no buffer space, no memory. */
 internal val ACCEPT_SHORTAGES = setOf(EMFILE, ENFILE, ENOBUFS, ENOMEM)

@@ -7,7 +7,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
-import com.ditchoom.http.client.Http
+import com.ditchoom.http.client.HttpOrigin
 import com.ditchoom.http.client.HttpSettings
 import com.ditchoom.http.client.http
 import com.ditchoom.outcome.Outcome
@@ -33,7 +33,7 @@ import kotlin.time.Duration.Companion.milliseconds
 
 private fun AppReplay.shop(): Shop {
     val owner = ConnectionScope(backgroundScope, config)
-    val http: Http = owner.http(transport(ShopOrigin.dial), ShopOrigin, settings = HttpSettings.Default)
+    val http: HttpOrigin = owner.http(transport(ShopOrigin.dial), ShopOrigin, settings = HttpSettings.Default)
     return Shop(http)
 }
 
@@ -182,7 +182,7 @@ class AnswerEndsTests {
 }
 
 /** Files in memory: what `recordApp` wrote. */
-private class ScrubbedFiles : AppFiles {
+internal class ScrubbedFiles : AppFiles {
     val written = LinkedHashMap<String, PlatformBuffer>()
 
     override val rawDirectory: String = "scratch/raw"

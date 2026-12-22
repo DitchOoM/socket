@@ -12,6 +12,7 @@ import com.ditchoom.http.ContentLength
 import com.ditchoom.http.ContentLengthMismatch
 import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.http.FieldHiding
 import com.ditchoom.http.FieldNames
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.HttpWatch
@@ -91,6 +92,8 @@ public class H1Client(
     settings: H1Settings,
     /** Whether this connection tells facts, and as which link: [HttpWatch.Off] unless its transport's config observes [Http1]. */
     private val watch: HttpWatch = HttpWatch.Off,
+    /** What a recording of this connection has in the place of secret fields: [FieldHiding.Off] unless it is recorded. */
+    private val hiding: FieldHiding = FieldHiding.Off,
 ) : Machine,
     ClientLane {
     private val parser = ResponseParser(settings.headLimits)
@@ -223,6 +226,16 @@ public class H1Client(
         mark: Mark,
         now: Nanos,
     ): Want {
+        val want = read(input, mark, now)
+        if (hiding is FieldHiding.On && conn == C_FAILED) hiding.hideUnread(input)
+        return want
+    }
+
+    private fun read(
+        input: Inlet,
+        mark: Mark,
+        now: Nanos,
+    ): Want {
         if (conn == C_SWITCHED) {
             val carried = switchMark
             switchMark = Mark.None
@@ -244,6 +257,7 @@ public class H1Client(
                     }
                     val at = b.position()
                     if (b.hasRemaining()) heard = SOME_BYTES
+                    if (hiding is FieldHiding.On) hiding.hideHead(input, at)
                     val step =
                         parser.parse(b, method, { STEP_MORE }, { head ->
                             responseBytes += b.position() - at
@@ -273,6 +287,7 @@ public class H1Client(
                             STEP_ON
                         }, { STEP_MORE }, { _ -> STEP_DONE }, { failed -> return fail(failed) })
                     responseBytes += b.position() - at
+                    if (hiding is FieldHiding.On && chunks.trailersAt >= 0) hiding.hideHead(input, chunks.trailersAt)
                     if (step == STEP_MORE) break
                     if (step == STEP_DONE) complete(chunks.trailers.fields)
                 }
@@ -311,7 +326,10 @@ public class H1Client(
         }
         var next = Next.Idle
         if (requestPhase == R_HEAD) {
-            if (H1Writer.writeRequest(request, addedLine, out.buffer()) == Put.Full) return next
+            val w = out.buffer()
+            val from = w.position()
+            if (H1Writer.writeRequest(request, addedLine, w) == Put.Full) return next
+            if (hiding is FieldHiding.On) hiding.hideLines(out, request.fields, from + H1Writer.lineSize(request))
             headOut = true
             requestPhase =
                 when {
@@ -655,7 +673,9 @@ public class H1Client(
         val room = out.buffer()
         if (room.remaining() < chunkEndOwed * 2 + H1Writer.lastChunkSize(trailers)) return Put.Full
         if (chunkEndOwed != 0) H1Writer.writeChunkEnd(room).discard()
+        val from = room.position() + LAST_CHUNK_LINE
         H1Writer.writeLastChunk(trailers, room).discard()
+        if (hiding is FieldHiding.On) hiding.hideLines(out, trailers, from)
         chunkEndOwed = 0
         requestPhase = R_DONE
         return Put.Taken
@@ -664,6 +684,9 @@ public class H1Client(
     private companion object {
         val ABORT = EndCode.None
         const val CHUNKED = "chunked"
+
+        /** `0` CR LF. */
+        const val LAST_CHUNK_LINE = 3
         const val CONTINUE = "100-continue"
 
         // Request phases.

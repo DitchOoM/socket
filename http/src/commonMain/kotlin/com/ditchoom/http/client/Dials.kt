@@ -4,6 +4,7 @@ package com.ditchoom.http.client
 
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.http.Origin
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Clock
@@ -145,9 +146,17 @@ internal class SocketDials(
     private val config: TransportConfig,
     private val tls: TlsByOrigin,
     private val reach: Reach,
+    held: ByteCount,
 ) : Dials {
+    /**
+     * What an HTTP/1.1 connection holds for a block that does not read. An HTTP/2 connection has its windows instead: held back as a whole,
+     * one slow block would stall every other call on it.
+     */
+    private val held = minOf(held, config.heldBytes)
+    private val http11 = config.withHeldBytes(this.held)
+
     // Reads the config as a connection through [reach] would: a test's network brings its own clocks. It never dials.
-    private val probe = transportTo(Origin.Http("localhost"), ClientTls.Plaintext)
+    private val probe = transportTo(Origin.Http("localhost"), ClientTls.Plaintext, Http1Alpn)
 
     override val clock: Clock get() = probe.clock
     override val memory: BufferFactory get() = config.bufferFactory
@@ -167,14 +176,15 @@ internal class SocketDials(
         offer: ApplicationProtocol,
     ): Transport =
         when (origin) {
-            is Origin.Http -> transportTo(origin, ClientTls.Plaintext)
-            is Origin.Https -> transportTo(origin, tls.of(origin).withApplicationProtocols(offer))
+            is Origin.Http -> transportTo(origin, ClientTls.Plaintext, offer)
+            is Origin.Https -> transportTo(origin, tls.of(origin).withApplicationProtocols(offer), offer)
         }
 
     private fun transportTo(
         origin: Origin,
         tls: ClientTls,
-    ): Transport = TcpConnection.transport(origin.dial, config, tls, TcpOptions.Default, reach)
+        speaks: ApplicationProtocol,
+    ): Transport = TcpConnection.transport(origin.dial, if (speaks == Http1Alpn) http11 else config, tls, TcpOptions.Default, reach)
 
     private suspend fun picked(
         origin: Origin.Https,
@@ -188,7 +198,7 @@ internal class SocketDials(
                 ) {
                     Picked.Http2(it.transport)
                 } else {
-                    Picked.Http11(it.transport, it::drop)
+                    Picked.Http11(it.transportHolding(held), it::drop)
                 }
             }, { Picked.Failed(it) })
 

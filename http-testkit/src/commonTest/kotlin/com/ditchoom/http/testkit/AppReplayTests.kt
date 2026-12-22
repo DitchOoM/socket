@@ -2,7 +2,7 @@
 
 package com.ditchoom.http.testkit
 
-import com.ditchoom.http.client.Http
+import com.ditchoom.http.client.HttpOrigin
 import com.ditchoom.http.client.HttpSettings
 import com.ditchoom.http.client.http
 import com.ditchoom.outcome.Outcome
@@ -32,7 +32,7 @@ private val canned =
 /** The app of every test: its client built the way an app does, on the transport the replay gives. */
 private fun AppReplay.shop(settings: HttpSettings = HttpSettings.Default): Shop {
     val owner = ConnectionScope(backgroundScope, config)
-    val http: Http = owner.http(transport(ShopOrigin.dial), ShopOrigin, settings = settings)
+    val http: HttpOrigin = owner.http(transport(ShopOrigin.dial), ShopOrigin, settings = settings)
     return Shop(http)
 }
 

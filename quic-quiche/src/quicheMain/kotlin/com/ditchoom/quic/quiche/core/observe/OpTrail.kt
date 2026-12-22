@@ -6,6 +6,7 @@ import com.ditchoom.io.loop.Queue
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicLongArray
+import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /**
@@ -25,12 +26,35 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  * reader reads in claim order and stops at the first record claimed and not yet published, so it never shows a stage
  * without the stages claimed before it, and its next read starts there; a record the ring overwrote is skipped, never
  * misread. The oldest record is overwritten when the ring is full.
+ *
+ * The words are made by the first stage recorded, in one piece of [capacity] records: a connection that records nothing
+ * holds none, and the ring is never grown (a lock-free array is not resized in place). [capacity] is chosen when the
+ * trail is made: see [FlightSize].
  */
 @Queue
 internal class OpTrail(
     val capacity: Int,
 ) {
-    private val words = AtomicLongArray(capacity * WORDS)
+    private sealed interface Made {
+        data object Not : Made
+
+        class Yes(
+            val words: AtomicLongArray,
+        ) : Made
+    }
+
+    private val made = AtomicReference<Made>(Made.Not)
+
+    /** The ring's words: made by the first caller (a lost race drops its own array), then the same array for all. */
+    private fun words(): AtomicLongArray {
+        while (true) {
+            when (val seen = made.load()) {
+                is Made.Yes -> return seen.words
+                is Made.Not -> made.compareAndSet(seen, Made.Yes(AtomicLongArray(capacity * WORDS)))
+            }
+        }
+    }
+
     private val claimed = AtomicLong(0L)
     private val ids = AtomicInt(0)
 
@@ -54,6 +78,7 @@ internal class OpTrail(
         value: Long,
     ) {
         if (capacity == 0) return
+        val words = words()
         val at = (n % capacity).toInt() * WORDS
         words.storeAt(at, UNPUBLISHED)
         words.storeAt(at + 1, nanos)
@@ -76,6 +101,10 @@ internal class OpTrail(
         into: MutableList<OpRecord>,
     ): Long {
         val until = written()
+        // Nothing recorded yet: no record is published, so the next read starts where this one would have.
+        val ring = made.load()
+        if (ring !is Made.Yes) return maxOf(from, until - capacity, 0L)
+        val words = ring.words
         for (n in maxOf(from, until - capacity, 0L) until until) {
             val at = (n % capacity).toInt() * WORDS
             val held = words.loadAt(at)

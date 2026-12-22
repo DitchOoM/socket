@@ -33,7 +33,7 @@ import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * The [Http] client over real TLS to a server that closes with close_notify and without: a response that only the close
+ * The [HttpOrigin] client over real TLS to a server that closes with close_notify and without: a response that only the close
  * ends succeeds only with it, one whose length is known either way, and a pooled connection closed while idle fails no call.
  */
 class HttpsCutTest {
@@ -82,7 +82,7 @@ class HttpsCutTest {
 
     private fun next(): Accepted = accepted.poll(10, TimeUnit.SECONDS) ?: error("no connection")
 
-    private fun http(): Http =
+    private fun http(): HttpOrigin =
         httpForTest(
             TcpConnection.transport(Dial("127.0.0.1", origin.localPort), TransportConfig.Default.leaked(), tls = TlsConfig.Insecure),
             com.ditchoom.http.Origin
@@ -90,7 +90,7 @@ class HttpsCutTest {
             BufferFactory.Default,
         )
 
-    private suspend fun get(http: Http): Outcome<String> {
+    private suspend fun get(http: HttpOrigin): Outcome<String> {
         val ex = http.begin(Route(Method.Get, ReplaySafety.Safe))
         ex.path("/")
         return withTimeout(20.seconds) { ex.read(Bodies.Text) }

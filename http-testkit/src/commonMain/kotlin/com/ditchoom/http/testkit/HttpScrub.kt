@@ -48,6 +48,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.yield
 import kotlin.time.Duration.Companion.seconds
 import com.ditchoom.sansio.Origin as RecordedOrigin
@@ -104,7 +105,7 @@ internal class HttpScrub(
                 listOf("calls to ${authorities.size} hosts (${authorities.joinToString()}): a scrub handles one host"),
             )
         }
-        if (authorities.isEmpty()) return PeerScrub.Unreadable("the recording holds no complete call")
+        if (authorities.isEmpty()) return PeerScrub.Unreadable("the recording holds no call that reached a connection")
         val authority = authorities[0]
         val scrubbed = decoded.map { scrub(it, authority) }
         return again(file, scrubbed, authority)
@@ -116,7 +117,10 @@ internal class HttpScrub(
         for (e in exchanges) {
             val call = e.request.line()
             if (e.request.body is HttpBody.Held) for (c in codings(e.request.fields)) out += "$call request body: $c"
-            if (e.response.body is HttpBody.Held) for (c in codings(e.response.fields)) out += "$call response body: $c"
+            val answer = e.response
+            if (answer is RecordedHttpResponse && answer.body is HttpBody.Held) {
+                for (c in codings(answer.fields)) out += "$call response body: $c"
+            }
         }
         return out
     }
@@ -138,13 +142,18 @@ internal class HttpScrub(
         authority: String,
     ): HttpExchange {
         val request = e.request
-        val response = e.response
+        val response =
+            when (val answer = e.response) {
+                is NoHttpAnswer -> answer
+                is RecordedHttpResponse ->
+                    RecordedHttpResponse(answer.status, fields(answer.fields), body(answer.body), answer.pieces, answer.end)
+            }
         return HttpExchange(
             e.number,
             e.at,
             e.took,
             RecordedHttpRequest(authority, request.method, text(request.target), fields(request.fields), body(request.body)),
-            RecordedHttpResponse(response.status, fields(response.fields), body(response.body), response.pieces, response.end),
+            response,
         )
     }
 
@@ -230,8 +239,13 @@ internal class HttpScrub(
                                     }
                                     val sent = ex.request.body
                                     if (sent is HttpBody.Held) call.body(Bodies.bytes(contentType(ex.request.fields)), sent.read())
-                                    // Only that it was read: a buffer answered here would be this run's to free.
-                                    val _ = call.read(Bodies.Discard)
+                                    // Only that it was read: a buffer answered here would be this run's to free. One the app gave up is
+                                    // given up again, when it was.
+                                    if (ex.response.end == AnswerEnd.GivenUp) {
+                                        val _ = withTimeoutOrNull(ex.took) { call.read(Bodies.Discard) }
+                                    } else {
+                                        val _ = call.read(Bodies.Discard)
+                                    }
                                 }
                             }
                         calls.joinAll()

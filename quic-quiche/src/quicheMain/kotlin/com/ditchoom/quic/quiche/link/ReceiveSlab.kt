@@ -55,6 +55,8 @@ internal class SlabRecords(
     private val slab: ReceiveSlab,
     /** How many records a call of this link takes at most: the slab's slots, or fewer where the link carries fewer. */
     private val slots: Int,
+    /** How many different senders its key cache is made for: a socket connected to one peer hears one, a server's hears many. */
+    keyCache: Int = ReceiveKeys.MANY,
 ) : ReceiveRecords {
     /** How many records a call takes at most. */
     val maxRecords: Int get() = slots
@@ -74,7 +76,7 @@ internal class SlabRecords(
     private val lengths = IntArray(slots)
 
     // A datagram's sender and local end are kept as the bits the link gave; a key is made of them (from a cache) only when asked.
-    private val keys = PeerKeys(KEY_CACHE)
+    private val keys = PeerKeys(keyCache)
     private val peerFamilies = Array(slots) { PeerFamily.Unknown }
     private val peerPorts = IntArray(slots)
     private val peerHis = LongArray(slots)
@@ -157,8 +159,13 @@ internal class SlabRecords(
         arrivalLos[index] = lo
         arrivalScopes[index] = scope
     }
+}
 
-    private companion object {
-        const val KEY_CACHE = 256
-    }
+/** The sizes of a link's cache of the keys of the senders it hears. */
+internal object ReceiveKeys {
+    /** A socket connected to its one peer. */
+    const val ONE = 1
+
+    /** A socket that hears whoever writes to it. */
+    const val MANY = 256
 }

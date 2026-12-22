@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class, InternalHttpApi::class)
+@file:OptIn(com.ditchoom.io.InternalIoApi::class, ExperimentalSansIoApi::class, InternalSocketApi::class, InternalHttpApi::class)
 
 package com.ditchoom.http.client
 
@@ -12,6 +12,7 @@ import com.ditchoom.http.Origin
 import com.ditchoom.http.Unsupported
 import com.ditchoom.http.Versions
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.within
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
@@ -26,7 +27,6 @@ import com.ditchoom.transport.LinkNames
 import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.time.Duration
 
@@ -109,7 +109,7 @@ internal class Site(
     private val http3: Http3Seat = http3Seat()
 
     private fun http3Seat(): Http3Seat {
-        val found = makings.settings.connectors.of(HttpVersion.Http3)
+        val found = makings.settings.connectors.of(HttpVersion.Http3, makings.state.owner)
         // HTTP/3 has no cleartext form.
         if (found !is Connectors.Found.One || origin !is Origin.Https) return Http3Seat.None
         val seat = SharedSeat(this, makings) { dialThrough(found.connector) }
@@ -302,13 +302,13 @@ internal class Site(
     private suspend fun withinWait(dial: suspend () -> Came): Came =
         when (val wait = makings.settings.pool.wait) {
             Deadline.UntilClosed -> dial()
-            is Deadline.Within -> withTimeoutOrNull(wait.duration) { dial() } ?: Came.TooSlow
+            is Deadline.Within -> makings.dials.clock.within(wait.duration, { Came.TooSlow }) { dial() }
         }
 
     private suspend fun raceWithinWait(race: Http3Race): RaceEnd =
         when (val wait = makings.settings.pool.wait) {
             Deadline.UntilClosed -> race.run()
-            is Deadline.Within -> withTimeoutOrNull(wait.duration) { race.run() } ?: RaceEnd.TooSlow
+            is Deadline.Within -> makings.dials.clock.within(wait.duration, { RaceEnd.TooSlow }) { race.run() }
         }
 
     private fun mayUse11(versions: Versions): Boolean = versions !is Versions.Only
@@ -334,7 +334,8 @@ internal class Site(
 
     private suspend fun overHttp2(transport: Transport): Seated {
         val settings = makings.settings
-        val made = Http2Shared(transport, settings.h2, origin.scheme, makings.replaying, makings.watchOf("h2"))
+        val hiding = settings.replay.hidingCompressed(transport.memory)
+        val made = Http2Shared(transport, settings.h2, origin.scheme, makings.replaying, makings.watchOf("h2"), hiding)
         try {
             return seated(made.open(makings.scope, settings.dispatcher).fold({ Outcome.ok(made) }, { Outcome.failed(it) }))
         } catch (e: CancellationException) {

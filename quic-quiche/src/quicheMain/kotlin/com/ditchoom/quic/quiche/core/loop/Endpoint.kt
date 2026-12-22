@@ -9,6 +9,7 @@ import com.ditchoom.network.NetworkId
 import com.ditchoom.quic.quiche.core.conn.Collected
 import com.ditchoom.quic.quiche.core.conn.LeftEnd
 import com.ditchoom.quic.quiche.core.life.ConnEnd
+import com.ditchoom.quic.quiche.core.observe.FlightRing
 import com.ditchoom.quic.quiche.core.observe.LoopCounts
 import com.ditchoom.quic.quiche.core.observe.TraceSection
 import com.ditchoom.quic.quiche.core.observe.traced
@@ -85,7 +86,7 @@ internal class Endpoint(
         seats: Loop,
     ) {
         when (via) {
-            Via.Carrying -> receiveCarrying(batch, counts, clock, budget, poller)
+            Via.Carrying -> receiveCarrying(batch, counts, clock, budget, poller, seats.flight.ring)
             Via.Probing ->
                 when (val now = seat.carriage()) {
                     is Carriage.Two -> readBeside(now.beside.ticket, batch, counts, clock, poller, seats)
@@ -101,14 +102,15 @@ internal class Endpoint(
         clock: LoopClock,
         budget: ReceiveBudget,
         poller: Poller,
+        ring: FlightRing,
     ) {
         when (val reads = failedReads) {
             is FailedReads.EndTheSocket ->
-                sockets.receiveCarrying(seat.carriage(), route, socket, batch, counts, clock, budget, Reading.On)
+                sockets.receiveCarrying(seat.carriage(), route, socket, batch, counts, clock, budget, Reading.On, ring)
             is FailedReads.Rest -> {
                 val rest = reads.rest
                 if (rest.reading == Reading.Due) resume(rest, poller)
-                sockets.receiveCarrying(seat.carriage(), route, socket, batch, counts, clock, budget, rest.reading)
+                sockets.receiveCarrying(seat.carriage(), route, socket, batch, counts, clock, budget, rest.reading, ring)
                 when (sockets.lastRead) {
                     CarryingRead.Nothing -> Unit
                     CarryingRead.Took -> rest.took()

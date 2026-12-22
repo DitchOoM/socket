@@ -3,6 +3,7 @@ package com.ditchoom.tcp
 import com.ditchoom.buffer.NSDataBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.sansio.Where
+import com.ditchoom.sansio.after
 import com.ditchoom.sansio.tell
 import com.ditchoom.tcp.forAccepted
 import com.ditchoom.tcp.nwhelpers.ServerClientAuthNone
@@ -41,7 +42,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import platform.Foundation.NSData
 import platform.Network.nw_connection_t
@@ -67,6 +67,8 @@ internal class AppleServerTls private constructor(
         port: Int,
         backlog: Int,
         options: TcpOptions,
+        host: String,
+        ipVersion: Int,
     ): nw_listener_t =
         nw_helper_create_tls_listener(
             port = port,
@@ -78,6 +80,8 @@ internal class AppleServerTls private constructor(
             client_anchors_pem = clientAnchorsPem,
             no_delay = options.noDelay,
             keep_alive = options.keepAlive,
+            host = host,
+            ip_version = ipVersion,
         )
 
     /** The TLS state of a connection whose handshake [conn] completed. */
@@ -205,7 +209,8 @@ internal class AppleServerHandshakes(
         }
         timer.value =
             timers.launch {
-                delay(config.connectTimeout)
+                val clock = config.clocks.monotonic
+                clock.sleepUntil(clock.now().after(config.connectTimeout))
                 if (settle()) {
                     release.abort()
                     refused(remote, TransportException(TlsFault.HandshakeTimedOut(config.connectTimeout)))

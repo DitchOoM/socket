@@ -109,6 +109,17 @@ final enum class com.ditchoom.quic/AddressProof : kotlin/Enum<com.ditchoom.quic/
     final fun values(): kotlin/Array<com.ditchoom.quic/AddressProof> // com.ditchoom.quic/AddressProof.values|values#static(){}[0]
 }
 
+final enum class com.ditchoom.quic/BusyChange : kotlin/Enum<com.ditchoom.quic/BusyChange> { // com.ditchoom.quic/BusyChange|null[0]
+    enum entry Began // com.ditchoom.quic/BusyChange.Began|null[0]
+    enum entry Ended // com.ditchoom.quic/BusyChange.Ended|null[0]
+
+    final val entries // com.ditchoom.quic/BusyChange.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.quic/BusyChange> // com.ditchoom.quic/BusyChange.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.quic/BusyChange // com.ditchoom.quic/BusyChange.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.quic/BusyChange> // com.ditchoom.quic/BusyChange.values|values#static(){}[0]
+}
+
 final enum class com.ditchoom.quic/CertificateHashVerification : kotlin/Enum<com.ditchoom.quic/CertificateHashVerification> { // com.ditchoom.quic/CertificateHashVerification|null[0]
     enum entry HashOnly // com.ditchoom.quic/CertificateHashVerification.HashOnly|null[0]
     enum entry RequireBoth // com.ditchoom.quic/CertificateHashVerification.RequireBoth|null[0]
@@ -182,6 +193,7 @@ final enum class com.ditchoom.quic/Doer : kotlin/Enum<com.ditchoom.quic/Doer> { 
 }
 
 final enum class com.ditchoom.quic/DropReason : kotlin/Enum<com.ditchoom.quic/DropReason> { // com.ditchoom.quic/DropReason|null[0]
+    enum entry AddressShareReached // com.ditchoom.quic/DropReason.AddressShareReached|null[0]
     enum entry AdmissionBoundReached // com.ditchoom.quic/DropReason.AdmissionBoundReached|null[0]
     enum entry AfterConnectionEnded // com.ditchoom.quic/DropReason.AfterConnectionEnded|null[0]
     enum entry BacklogFull // com.ditchoom.quic/DropReason.BacklogFull|null[0]
@@ -5580,6 +5592,27 @@ final class com.ditchoom.quic/ServeWatch : kotlin.coroutines/AbstractCoroutineCo
         final fun <get-watch>(): com.ditchoom.sansio/Watch.On // com.ditchoom.quic/ServeWatch.watch.<get-watch>|<get-watch>(){}[0]
 
     final object Key : kotlin.coroutines/CoroutineContext.Key<com.ditchoom.quic/ServeWatch> // com.ditchoom.quic/ServeWatch.Key|null[0]
+}
+
+final class com.ditchoom.quic/ServerBusy : com.ditchoom.quic/QuicObserved, com.ditchoom.sansio/Fact { // com.ditchoom.quic/ServerBusy|null[0]
+    constructor <init>(com.ditchoom.sansio/Where.Server, com.ditchoom.quic/BusyChange, kotlin/Long) // com.ditchoom.quic/ServerBusy.<init>|<init>(com.ditchoom.sansio.Where.Server;com.ditchoom.quic.BusyChange;kotlin.Long){}[0]
+
+    final val at // com.ditchoom.quic/ServerBusy.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where.Server // com.ditchoom.quic/ServerBusy.at.<get-at>|<get-at>(){}[0]
+    final val change // com.ditchoom.quic/ServerBusy.change|{}change[0]
+        final fun <get-change>(): com.ditchoom.quic/BusyChange // com.ditchoom.quic/ServerBusy.change.<get-change>|<get-change>(){}[0]
+    final val level // com.ditchoom.quic/ServerBusy.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.quic/ServerBusy.level.<get-level>|<get-level>(){}[0]
+    final val load // com.ditchoom.quic/ServerBusy.load|{}load[0]
+        final fun <get-load>(): kotlin/Long // com.ditchoom.quic/ServerBusy.load.<get-load>|<get-load>(){}[0]
+
+    final fun component1(): com.ditchoom.sansio/Where.Server // com.ditchoom.quic/ServerBusy.component1|component1(){}[0]
+    final fun component2(): com.ditchoom.quic/BusyChange // com.ditchoom.quic/ServerBusy.component2|component2(){}[0]
+    final fun component3(): kotlin/Long // com.ditchoom.quic/ServerBusy.component3|component3(){}[0]
+    final fun copy(com.ditchoom.sansio/Where.Server = ..., com.ditchoom.quic/BusyChange = ..., kotlin/Long = ...): com.ditchoom.quic/ServerBusy // com.ditchoom.quic/ServerBusy.copy|copy(com.ditchoom.sansio.Where.Server;com.ditchoom.quic.BusyChange;kotlin.Long){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/ServerBusy.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.quic/ServerBusy.hashCode|hashCode(){}[0]
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.quic/ServerBusy.write|write(com.ditchoom.sansio.FactWriter){}[0]
 }
 
 final class com.ditchoom.quic/ServerReceivePaused : com.ditchoom.quic/QuicObserved, com.ditchoom.sansio/Fact { // com.ditchoom.quic/ServerReceivePaused|null[0]

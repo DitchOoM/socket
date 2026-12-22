@@ -44,6 +44,7 @@ internal sealed interface Tokens {
                             is FutureTokens.Issued -> AddressValidation.Retry().lifetime
                         }
                     is AddressValidation.Retry -> validation.lifetime
+                    is AddressValidation.WhenBusy -> validation.lifetime
                 }
             val futureLifetime =
                 when (future) {
@@ -155,16 +156,17 @@ internal class Stateless(
         scratch: DemuxScratch,
         now: Nanos,
         out: SendBatch,
+        level: Busyness.Level,
     ): Screened {
         when (scratch.readToken(api, datagram, length)) {
             TokenRead.Refused -> counts.unknownDropped(DropReason.BadToken)
-            TokenRead.Absent -> return unproven(tokens, header, datagram, from, to, on, scratch, now, out)
+            TokenRead.Absent -> return unproven(tokens, header, datagram, from, to, on, scratch, now, out, level)
             TokenRead.Present -> {
                 val checked = tokens.tokens.check(scratch.token.owner, scratch.tokenLength, now.value, header.cid, from)
                 when (checked) {
                     is TokenCheck.Valid -> return Screened.Start(Admit.Redeemed(checked))
                     is TokenCheck.Proven -> return Screened.Start(Admit.Proven)
-                    is TokenCheck.Unproven -> return unproven(tokens, header, datagram, from, to, on, scratch, now, out)
+                    is TokenCheck.Unproven -> return unproven(tokens, header, datagram, from, to, on, scratch, now, out, level)
                     is TokenCheck.Malformed, is TokenCheck.Forged, is TokenCheck.Expired -> counts.tokenDropped(from)
                 }
             }
@@ -183,10 +185,29 @@ internal class Stateless(
         scratch: DemuxScratch,
         now: Nanos,
         out: SendBatch,
+        level: Busyness.Level,
     ): Screened =
         when (tokens.validation) {
             is AddressValidation.Off -> Screened.Start(Admit.Fresh)
             is AddressValidation.Retry -> Screened.Answered.also { retry(tokens.tokens, header, datagram, from, to, on, scratch, now, out) }
+            is AddressValidation.WhenBusy ->
+                when (level) {
+                    is Busyness.Level.Calm -> Screened.Start(Admit.Fresh)
+                    is Busyness.Level.Busy ->
+                        Screened.Answered.also {
+                            retry(
+                                tokens.tokens,
+                                header,
+                                datagram,
+                                from,
+                                to,
+                                on,
+                                scratch,
+                                now,
+                                out,
+                            )
+                        }
+                }
         }
 
     /** Answers the version 1 Initial at [datagram], which carries no token, with a Retry that carries one. */

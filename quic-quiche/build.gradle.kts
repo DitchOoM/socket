@@ -10720,6 +10720,10 @@ afterEvaluate {
             dependsOn("prepareQuicheNativeLib", "stageQuicheNativeResources", buildPoolTapJar)
         }
     }
+    val tapeProperties = listOf("quic.tape", "quic.tape.stats", "quic.tape.keep", "quic.tape.replay", "quic.overlapCheck")
+    tasks.named<Test>("jvmSimTest").configure {
+        tapeProperties.forEach { name -> providers.gradleProperty(name).orNull?.let { systemProperty(name, it) } }
+    }
     tasks.named<Test>("jvmTest").configure {
         dependsOn("prepareQuicheNativeLib", "stageQuicheNativeResources", buildPoolTapJar)
         classpath = files(layout.buildDirectory.file("pool-tap/buffer-pool-tapped.jar")) + classpath
@@ -10739,6 +10743,10 @@ afterEvaluate {
             classpath = files(it) + classpath
             systemProperty("quiche.poolOut.tap", "true")
         }
+        // The tape of the core's calls (src/coreTest/.../tape): `-Pquic.tape=off` keeps none, `-Pquic.tape.stats=<file>` appends each test's size,
+        // `-Pquic.tape.keep=<folder>` writes every test's tape there, `-Pquic.tape.replay=<folder>` replays them all (EveryTapeReplaysTests),
+        // `-Pquic.overlapCheck=<file>` names the threads the api loader's local patch (never committed) finds inside one connection together.
+        tapeProperties.forEach { name -> providers.gradleProperty(name).orNull?.let { systemProperty(name, it) } }
         // The h3spec files H3SpecFilesTests holds the Kotlin case list, ledger and rows to: the pinned case list, the cases our server is known to fail, and the http3 tests the ledger names.
         systemProperty("h3spec.expectedFailures", rootProject.file("http3/h3spec/expected-failures.txt").absolutePath)
         systemProperty("h3spec.cases", rootProject.file("http3/h3spec/cases.txt").absolutePath)

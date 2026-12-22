@@ -39,6 +39,25 @@ processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000
 
 
 
+## 2026-12-22 a11/client-api: an HTTP/1.1 connection holds 1 MiB for a slow block, not 64 MiB (the default's choice)
+
+One download of 256 MiB through `HttpClient.get(url) { }`, MiB/s, median [smallest..largest] of 7 rounds, the bounds interleaved. "Pauses" is a
+block that stops for 10 ms after every 8 MiB, as a disk that flushes does. "20 ms each way" is a relay on loopback that hands everything over
+20 ms late.
+
+| path | block | 256 KiB | 1 MiB | 4 MiB | 64 MiB (before) |
+|---|---|---|---|---|---|
+| loopback | reads at once | 2,177 [1,412..2,347] | 2,225 [1,212..2,334] | 2,162 [1,283..2,391] | 2,151 [1,083..2,397] |
+| loopback | pauses | 511 [447..554] | 540 [502..565] | 579 [551..595] | 603 [583..626] |
+| 20 ms each way | reads at once | 308 [297..333] | 314 [299..318] | 307 [295..320] | 312 [299..323] |
+| 20 ms each way | pauses | 323 [293..344] | 310 [303..353] | 313 [299..332] | 306 [294..319] |
+
+Verdict: the bound costs a reader that keeps up nothing (noise). A pausing reader on loopback loses 10% with 1 MiB (clear), at more than
+500 MiB/s; with 20 ms of delay it loses nothing. 1 MiB is the default: six connections to one server hold 6 MiB for slow blocks, not 384 MiB.
+It is memory that is bounded, in whole reads of 64 KiB: where little comes with each read, the content held is less.
+Rig: Apple silicon desktop Mac, busy with other builds (load 40 of 36 cores), JDK 25, server and relay in the client's process; an uncommitted
+program. The simulated network has no flow control, so it cannot show this and was not used. Not measured: a real path, TLS, Android, native, JS.
+
 ## 2026-12-22 a11/http-client: an answer read by a block costs what the old streaming form cost, not 8 KB (60d72cd54 -> this commit)
 
 Bytes allocated on the calling thread per call, warm, one thread, a scripted connection (`:http:jvmAllocationTest`, and `jvmAllocationC1Test`
@@ -3284,3 +3303,18 @@ channel binds by itself inside `connect`, so it needs a change in the native cod
 Worth another look if a Linux that is not WSL2 shows a bind of milliseconds.
 
 **Not measured:** Linux, Android, Kotlin/Native, Windows, a real network, thousands of machines that are busy at once.
+
+## Library waits on the clock they are given (`Clock.within`, a11/clock-deadlines)
+
+**HTTP/2 client exchange on a warm connection** (`Http2AllocationTest`, JVM, process clock, fake network): 3616 B on the newest a11/assemble, 3632 B with
+`Clock.within`: +16 B per exchange, the pin stays at 3632 B. The cause is one spilled field in each of two continuations (`awaited` and the head wait); the
+timer itself is the same `withTimeoutOrNull` as before on the process clock, written into the inline function so nothing wraps the block. The late branch of
+the slot wait is its own function (it had added 16 B more while it sat inside `awaited`).
+
+Found on the way: the gate had measured on a `VirtualClock`, which no user has. On a clock other than the process's the wait costs about 190 B more per exchange
+(`coroutineScope`, the claim and the clock's one-shot instead of the dispatcher's timer), so the gate now measures on the process clock; the other allocation gates
+of http, http2, http-json and tcp pass at their pins on both.
+
+Rejected: raising the pin; a nullable answer for an elapsed budget (a block that returns null is a block that returned null).
+
+**Not measured:** a real timer firing under load, Linux and Android.

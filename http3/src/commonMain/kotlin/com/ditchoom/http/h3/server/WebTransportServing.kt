@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.io.InternalIoApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
+
 package com.ditchoom.http.h3.server
 
 import com.ditchoom.buffer.BufferFactory
@@ -30,6 +32,7 @@ import com.ditchoom.http.h3.webtransport.WebTransportPeerSupport
 import com.ditchoom.http.h3.webtransport.WebTransportServerRefusal
 import com.ditchoom.http.h3.webtransport.WebTransportSubprotocols
 import com.ditchoom.http.tell
+import com.ditchoom.io.within
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CancellationException
@@ -39,7 +42,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 
 /** Whether a CONNECT was WebTransport's, served here, or the caller's to answer as any other CONNECT. */
 internal enum class ConnectServed { Served, NotWebTransport }
@@ -158,12 +160,12 @@ internal class WebTransportServing(
         coroutineScope {
             val ended = async { endpoint.link.awaitEnd() }
             try {
-                withTimeoutOrNull(config.readPolicy.toDuration()) {
+                config.clock.within(config.readPolicy.toDuration(), { ClientSettingsSeen.NotInTime }) {
                     select<ClientSettingsSeen> {
                         clientSettings.onAwait { ClientSettingsSeen.Got(it) }
                         ended.onAwait { ClientSettingsSeen.NotInTime }
                     }
-                } ?: ClientSettingsSeen.NotInTime
+                }
             } finally {
                 ended.cancel()
             }

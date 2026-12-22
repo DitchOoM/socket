@@ -161,7 +161,12 @@ internal class JdkDatagramLink(
                 continue
             }
             val toGroup = !connected && multicast is JdkMulticast.Joins && records.target(n).isGroup()
-            if (toGroup && !(multicast as JdkMulticast.Joins).prepare(records.options(n))) {
+            if (toGroup &&
+                (
+                    namesTwoInterfaces(records.target(n), records.options(n)) ||
+                        !(multicast as JdkMulticast.Joins).prepare(records.options(n))
+                )
+            ) {
                 records.settle(n, noInterface)
                 continue
             }

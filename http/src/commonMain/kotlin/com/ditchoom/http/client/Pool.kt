@@ -1,4 +1,8 @@
-@file:OptIn(com.ditchoom.transport.InternalSocketApi::class)
+@file:OptIn(
+    com.ditchoom.io.InternalIoApi::class,
+    com.ditchoom.sansio.ExperimentalSansIoApi::class,
+    com.ditchoom.transport.InternalSocketApi::class,
+)
 
 package com.ditchoom.http.client
 
@@ -14,6 +18,7 @@ import com.ditchoom.http.h1.Http1
 import com.ditchoom.http.h1.Http1Session
 import com.ditchoom.http.tell
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.within
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
@@ -32,7 +37,6 @@ import com.ditchoom.sansio.after
 import com.ditchoom.transport.InternalSocketApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
@@ -112,7 +116,8 @@ internal class Conn(
     /** Whether it tells facts ([Http1]), and as which link. */
     val watch: HttpWatch = HttpWatch.Off,
 ) : Carrier {
-    private val protocol = Http1Session(settings.h1, memory, watch)
+    val hiding = settings.replay.hidingPlain(memory)
+    private val protocol = Http1Session(settings.h1, memory, watch, hiding)
     val machine: H1Client = protocol.client
 
     /** Made with its recorder, when it has one, so a call made before the link is up is kept too. */
@@ -350,7 +355,7 @@ internal class Pool(
                 try {
                     when (val w = limits.wait) {
                         Deadline.UntilClosed -> permits.acquire()
-                        is Deadline.Within -> withTimeoutOrNull(w.duration) { permits.acquire() } ?: return BUSY
+                        is Deadline.Within -> clock.within(w.duration, { return BUSY }) { permits.acquire() }
                     }
                     // Woken by a permit: if the pool closed meanwhile this call was never sent, and the report must name it.
                     if (isClosed) {
@@ -536,7 +541,10 @@ internal class Pool(
         }
     }
 
-    /** Closes idle connections once they reach their retire time, on the transport's clock. */
+    /**
+     * Closes idle connections once they reach their retire time, on the transport's clock. It ends when none is idle, so a client with none
+     * keeps no timer; the next connection that is given back starts it again.
+     */
     private fun startReaper() {
         if (!reaping.compareAndSet(0, 1)) return
         scope.launch {
@@ -544,6 +552,7 @@ internal class Pool(
             while (!isClosed) {
                 val now = clock.now().raw
                 var next = Nanos(now).after(floor.nanoseconds).raw
+                var anyIdle = false
                 for (slot in slots) {
                     val c = slot.load()
                     if (c !is Conn) continue
@@ -554,14 +563,25 @@ internal class Pool(
                             retired(c, H1RetiredWhy.IdleTooLong)
                             c.abort()
                         }
-                    } else if (c.retireAt < next) {
-                        next = c.retireAt
+                    } else {
+                        anyIdle = true
+                        if (c.retireAt < next) next = c.retireAt
                     }
                 }
+                if (!anyIdle) return@launch rest()
                 clock.sleepUntil(Nanos(next))
             }
         }
     }
+
+    /** The reaper ends, unless a connection became idle since it looked: whoever gave that one back found a reaper running. */
+    private fun rest() {
+        pause(BEFORE_REAPER_RESTS)
+        reaping.store(0)
+        if (slots.any { isIdle(it.load()) }) startReaper()
+    }
+
+    private fun isIdle(at: Any): Boolean = at is Conn && Conn.isIdle(at.lease.load())
 
     fun refusal(): Failure = state.refusal()
 
@@ -656,6 +676,9 @@ internal class Pool(
         const val BEFORE_SETTLE = 4
         const val BEFORE_HOLD = 5
         const val BEFORE_SUBMIT = 6
+
+        /** A reaper found nothing idle, and has not said yet that it ends. */
+        const val BEFORE_REAPER_RESTS = 7
 
         val NoPause: (Int) -> Unit = {}
     }

@@ -247,6 +247,7 @@ internal class ServerRig(
             SystemEntropy.shared,
             resets,
             counts,
+            (tokens as? Tokens.Of)?.validation ?: AddressValidation.Off,
         )
     val demux =
         Demux(

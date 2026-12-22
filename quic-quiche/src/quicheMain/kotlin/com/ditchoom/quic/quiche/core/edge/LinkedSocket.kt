@@ -24,6 +24,7 @@ import com.ditchoom.quic.quiche.link.ClientSockets
 import com.ditchoom.quic.quiche.link.LinkBatchIo
 import com.ditchoom.quic.quiche.link.LinkLedger
 import com.ditchoom.quic.quiche.link.NativeLinks
+import com.ditchoom.quic.quiche.link.ReceiveKeys
 import com.ditchoom.quic.quiche.link.ReceiveSlab
 import com.ditchoom.quic.quiche.link.toPathKey
 import com.ditchoom.quic.quiche.link.toPeerKey
@@ -237,6 +238,11 @@ internal fun LinkedSocket.io(
         slab,
         wake = wake,
         ledger = ledger,
+        senders =
+            when (peer) {
+                is SocketPeer.Connected -> ReceiveKeys.ONE
+                is SocketPeer.Unconnected -> ReceiveKeys.MANY
+            },
         unconnectedTo =
             when (peer) {
                 is SocketPeer.Connected -> if (clients == ClientSockets.UnconnectedNamingPeer) peer.peer else null

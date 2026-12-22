@@ -1,0 +1,92 @@
+package com.ditchoom.tcp
+
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Zone
+import com.ditchoom.leakkit.leaked
+import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+
+/** A link-local IPv6 address belongs to one interface, named by its zone: a listener listens on it there. */
+class LinkLocalListenTests {
+    /** The link-local addresses of up to two different interfaces, whichever this machine has. */
+    private fun addressesUnderTest(test: String): List<String> {
+        val chosen = linkLocalAddressesWithZones().distinctBy { it.substringAfter('%') }.take(2)
+        if (chosen.isEmpty()) println("SKIPPED $test: this machine has no link-local IPv6 address")
+        return chosen
+    }
+
+    private suspend fun listensAndAnswers(
+        asked: IpAddress,
+        dialled: String,
+    ) {
+        val server = PlatformTcpListener.allocate(TcpConfig.server(TransportConfig.Default.leaked()))
+        try {
+            server.bind(BindTo.at(asked, LocalPort.Ephemeral))
+            val port = server.port().number
+            // A simulator has no tool to ask; the connections below say it there.
+            val reported = listeningLocalAddresses(port)
+            if (reported == null) {
+                println("NOT READ BACK: this platform cannot say which address port $port is bound to")
+            } else {
+                assertEquals(1, reported.toSet().size, "asked $asked, the system reports $reported")
+                assertTrue(reported.first().removePrefix("[").startsWith("fe80:"), "asked $asked, the system reports $reported")
+            }
+            val reached = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(10.seconds))
+            try {
+                reached.open(Dial(dialled, port))
+            } finally {
+                reached.close()
+            }
+            val elsewhere = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(10.seconds))
+            try {
+                assertFailsWith<TransportException>("127.0.0.1 reached a listener on $asked") { elsewhere.open(Dial("127.0.0.1", port)) }
+            } finally {
+                elsewhere.close()
+            }
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun aListenerOnALinkLocalAddressListensThereWithItsZoneByName() =
+        runTestNoTimeSkipping {
+            for (text in addressesUnderTest("aListenerOnALinkLocalAddressListensThereWithItsZoneByName")) {
+                listensAndAnswers(IpAddress(text), text)
+            }
+        }
+
+    @Test
+    fun aListenerOnALinkLocalAddressListensThereWithItsZoneByIndex() =
+        runTestNoTimeSkipping {
+            for (text in addressesUnderTest("aListenerOnALinkLocalAddressListensThereWithItsZoneByIndex")) {
+                val index = interfaceIndex(text.substringAfter('%'))
+                val address = assertIs<IpAddress.V6>(IpAddress("${text.substringBefore('%')}%$index"))
+                assertIs<Zone.Index>(address.zone)
+                listensAndAnswers(address, text)
+            }
+        }
+
+    @Test
+    fun aZoneThatNamesNoInterfaceIsRefusedAtTheBind() =
+        runTestNoTimeSkipping {
+            val server = PlatformTcpListener.allocate(TcpConfig.server(TransportConfig.Default.leaked()))
+            try {
+                val refused =
+                    assertFailsWith<TransportException> { server.bind(BindTo.at(IpAddress("fe80::1%nosuch0"), LocalPort.Ephemeral)) }
+                assertIs<TransportFailure.Listen.AddressNotLocal>(refused.failure)
+            } finally {
+                server.close()
+            }
+        }
+}

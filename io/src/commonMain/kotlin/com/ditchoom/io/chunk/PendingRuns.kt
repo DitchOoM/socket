@@ -176,11 +176,17 @@ internal class PendingRuns(
         try {
             val run = open ?: takeRun().also { open = it }
             written = encodeInto(run, codec, value)
-            if (written < 0) return NotNow
+            if (written < 0) {
+                if (released && run.position() == 0) {
+                    open = null
+                    run.freeIfNeeded()
+                }
+                return NotNow
+            }
         } finally {
             release()
         }
-        owed.addAndFetch(written)
+        appended(written)
         if (dispatcher != null) arm(context, dispatcher)
         return Unit
     }
@@ -248,7 +254,7 @@ internal class PendingRuns(
                     if (written < 0) {
                         filled = true
                         // It does not fit what is left: this run is sealed and the value continues in a fresh one.
-                        if (run.position() > 0) sealed.add(run.also { it.resetForRead() }) else spare.add(run)
+                        if (run.position() > 0) sealed.add(run.also { it.resetForRead() }) else keep(run)
                         open = null
                     }
                 } finally {
@@ -257,7 +263,7 @@ internal class PendingRuns(
                 // A run that has filled leaves now, while the writer goes on encoding the next one, when the budget says so.
                 if (filled && early() && take() > 0) startWriting()
                 if (written >= 0) {
-                    owed.addAndFetch(written)
+                    appended(written)
                     if (dispatcher != null) arm(context, dispatcher) else return flushNow(deadline) ?: Unit
                     return Unit
                 }
@@ -476,13 +482,11 @@ internal class PendingRuns(
             if (failed != null) stuck.store(failed)
             for (i in 0 until batch.size) {
                 val run = batch[i]
-                if (released || spare.size >= maxSpare) {
-                    run.freeIfNeeded()
-                } else {
-                    run.resetForWrite()
-                    spare.add(run)
-                }
+                run.resetForWrite()
+                keep(run)
             }
+            // Nothing more is written after a failure: what queued behind it has no one to go to once the link ended.
+            if (released && failed != null) dropQueued()
             if (batch === writing) writing.clear()
             inFlight = false
             more = sealed.isNotEmpty() || (open != null && open!!.position() > 0)
@@ -542,22 +546,56 @@ internal class PendingRuns(
         return true
     }
 
+    /** The link ended: every run held but the batch in flight goes back now, and that batch's when the link is done with it. */
+    fun end() = freeRuns()
+
     /** Frees every run held but the batch in flight, whose runs [completed] frees when the link is done with them. */
     private fun freeRuns() {
         acquire()
-        val held = ArrayList<PlatformBuffer>(spare.size + sealed.size + 1)
+        val dropped: Long
         try {
             released = true
-            open?.let { held.add(it) }
-            open = null
-            held.addAll(sealed)
-            sealed.clear()
-            held.addAll(spare)
+            dropped = dropQueued()
+            for (i in 0 until spare.size) spare[i].freeIfNeeded()
             spare.clear()
         } finally {
             release()
         }
-        for (run in held) run.freeIfNeeded()
+        // What was dropped is owed no more: a writer or a finish waiting for it goes on, and is answered by the link's own end.
+        if (dropped > 0) {
+            owed.addAndFetch(-dropped)
+            wake(roomWaiters)
+            wake(drainWaiters)
+        }
+    }
+
+    /** Under lock: frees the runs queued and not in flight; how many bytes they held. */
+    private fun dropQueued(): Long {
+        var bytes = 0L
+        for (i in 0 until sealed.size) {
+            bytes += sealed[i].remaining()
+            sealed[i].freeIfNeeded()
+        }
+        sealed.clear()
+        open?.let {
+            bytes += it.position()
+            it.freeIfNeeded()
+        }
+        open = null
+        return bytes
+    }
+
+    /** Under lock: [run], empty, is kept for the next burst; freed when enough are kept, or the link ended. */
+    private fun keep(run: PlatformBuffer) {
+        if (released || spare.size >= maxSpare) run.freeIfNeeded() else spare.add(run)
+    }
+
+    /** [bytes] more are owed. None after it says the link's end dropped them before they were counted: who waits is told here. */
+    private fun appended(bytes: Long) {
+        if (owed.addAndFetch(bytes) == 0L) {
+            wake(roomWaiters)
+            wake(drainWaiters)
+        }
     }
 
     /** Whether the run that just filled leaves now, as [SendBudget.early] says; a first run only once a turn. */

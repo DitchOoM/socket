@@ -145,6 +145,7 @@ class WebTransportStreamFinBeforeCloseVirtualTest {
             } finally {
                 clientRun.cancel()
                 serving.cancel()
+                endBoth(pair, client, server)
             }
         }
 }

@@ -14,7 +14,6 @@ import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
-import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -130,10 +129,10 @@ class HttpOwnerTest {
             o.open().requestLine()
             val ending = async { o.http.shutdown(Shutdown.Graceful(2.seconds)) }
             runCurrent()
-            advanceTimeBy(1.seconds)
+            o.clock.advance(1.seconds.inWholeNanoseconds)
             runCurrent()
             assertFalse(ending.isCompleted, "inside its limit")
-            advanceTimeBy(1.seconds)
+            o.clock.advance(1.seconds.inWholeNanoseconds)
             runCurrent()
             val unfinished = unfinishedOf(ending.await())
             assertEquals(UnfinishedWhy.LimitReached, unfinished.why)
@@ -203,7 +202,7 @@ class HttpOwnerTest {
             runCurrent()
             val ending = async { o.http.shutdown(Shutdown.Graceful(2.seconds)) }
             runCurrent()
-            advanceTimeBy(2.seconds)
+            o.clock.advance(2.seconds.inWholeNanoseconds)
             runCurrent()
             val unfinished = unfinishedOf(ending.await())
             assertSame(UnfinishedWhy.LimitReached, unfinished.why)

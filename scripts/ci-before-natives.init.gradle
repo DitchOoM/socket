@@ -1,0 +1,35 @@
+// Init script of build-apple.yaml's "compile before the natives arrive" steps: the tasks of a Kotlin/Native shard that read none of
+// the prebuilt quiche libraries run while the `natives` job is still building them. Everything that needs one (the cargo builds,
+// the quiche cinterop and its embed def, the JNI shims, and every task downstream of those) is switched off for this one invocation;
+// the shard's real invocation, after the natives are restored, runs them. The tasks that did run are up to date by then.
+//
+// -Dci.natives.out=<file> also writes the verdict, one line per scheduled task, for .github/scripts/tests/apple-natives-where-needed.test.sh:
+//   run   <task path>   reads no prebuilt library: runs now
+//   needs <task path>   reads one, directly or through a task it depends on: switched off (pre-compile) or left alone (list only)
+// -Dci.natives.list=true only writes the file and leaves every task enabled.
+def needsRoot = ~/^:(quic-quiche:(buildQuicheStatic|buildQuicheShared|buildAndroid|cinteropQuiche|generateQuicheEmbedDef|buildJvmJni|buildPublished)|udp-natives:build|tcp-natives:build).*/
+gradle.taskGraph.whenReady { graph ->
+    def memo = [:]
+    def needs
+    needs = { task ->
+        def key = task.path
+        if (memo.containsKey(key)) return memo[key]
+        memo[key] = false // a cycle cannot happen in a task graph; this only keeps the recursion finite
+        // A dependency that is not in the plan (excluded with -x) is not scheduled, so it reads nothing here.
+        def r = (key ==~ needsRoot) || (graph.hasTask(task) && graph.getDependencies(task).any { graph.hasTask(it) && needs(it) })
+        memo[key] = r
+        return r
+    }
+    def lines = new TreeSet<String>()
+    graph.allTasks.each { t ->
+        def n = needs(t)
+        lines << "${n ? 'needs' : 'run'} ${t.path}".toString()
+        if (n && System.getProperty('ci.natives.list') != 'true') t.enabled = false
+    }
+    def out = System.getProperty('ci.natives.out')
+    if (out) {
+        def f = new File(out)
+        f.absoluteFile.parentFile.mkdirs()
+        f.text = lines.join('\n') + '\n'
+    }
+}
