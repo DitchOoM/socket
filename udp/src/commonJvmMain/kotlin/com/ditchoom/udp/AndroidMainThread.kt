@@ -5,13 +5,13 @@ import kotlinx.coroutines.withContext
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
- * The Android main thread, or null on a desktop JVM. Each platform answers for itself (`Looper.getMainLooper()` on Android, none
+ * Whether the calling thread is the Android main thread (never on a desktop JVM). Each platform answers for itself (`Looper.getMainLooper()` on Android, none
  * on a desktop JVM): this source set is shared by both.
  */
-internal expect val androidMainThread: Thread?
+internal expect fun onAndroidMainThread(): Boolean
 
 internal inline fun <T> permittingNetworkOnAndroidMain(block: () -> T): T =
-    if (androidMainThread == null || Thread.currentThread() !== androidMainThread) block() else withNetworkPermitted(block)
+    if (!onAndroidMainThread()) block() else withNetworkPermitted(block)
 
 /**
  * Runs [block] with the calling thread's StrictMode network detection off, and the thread's policy exactly as it was after.
@@ -39,7 +39,7 @@ internal suspend inline fun <T> offTheAndroidMainThread(
     crossinline onAbandoned: (T) -> Unit = {},
     crossinline block: suspend () -> T,
 ): T {
-    if (androidMainThread == null || Thread.currentThread() !== androidMainThread) return block()
+    if (!onAndroidMainThread()) return block()
     var produced: Result<T>? = null
     try {
         return withContext(Dispatchers.IO) { block().also { produced = Result.success(it) } }

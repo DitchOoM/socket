@@ -21,10 +21,23 @@ actual fun readDescriptorLimit(): DescriptorLimit =
  * The JDK's own count where the platform has one ([managementDescriptorCount]), null where it has none (Android, Windows, a
  * runtime image without `jdk.management`), which then reads [procLimit].
  */
-private fun managementLimit(): DescriptorLimit? = managementDescriptorCount()?.takeIf { it > 0 }?.let { DescriptorLimit.Soft(it) }
+private fun managementLimit(): DescriptorLimit? =
+    when (val count = managementDescriptorCount()) {
+        is ManagementCount.Of -> if (count.max > 0) DescriptorLimit.Soft(count.max) else null
+        ManagementCount.NoBean -> null
+    }
 
-/** `UnixOperatingSystemMXBean.getMaxFileDescriptorCount`, or null when this host has no such bean. A platform call, not a lookup. */
-internal expect fun managementDescriptorCount(): Long?
+/** What the platform's operating-system bean says: a count, or that this host has no such bean. */
+internal sealed interface ManagementCount {
+    class Of(
+        val max: Long,
+    ) : ManagementCount
+
+    data object NoBean : ManagementCount
+}
+
+/** `UnixOperatingSystemMXBean.getMaxFileDescriptorCount`, or [ManagementCount.NoBean]. A platform call, not a lookup. */
+internal expect fun managementDescriptorCount(): ManagementCount
 
 private fun procLimit(): DescriptorLimit? {
     val line =

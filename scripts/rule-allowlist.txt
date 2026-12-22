@@ -436,7 +436,7 @@ tcp/src/appleTest/kotlin/com/ditchoom/tcp/CloseWriteAfterReset.apple.kt|RT|1|rea
 tcp/src/appleTest/kotlin/com/ditchoom/tcp/NWTcpNoDelayTests.kt|RT|1|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/appleTest/kotlin/com/ditchoom/tcp/ReadStats.kt|RT|1|burn-down: convert to virtual time, platform-only test with a wait; time not measured
 tcp/src/appleTest/kotlin/com/ditchoom/tcp/bench/ApplePackingBench.kt|RT|3|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
-tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/AndroidMainThread.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/AndroidMainThread.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/HandlerStart.jvm.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/JvmChainRejection.kt|Z:bare-exception|1|burn-down: a bare precondition or a generic JDK/Kotlin exception; becomes a sealed outcome or a named exception type with typed fields
 tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/JvmChainRejection.kt|Z:nullable|23|burn-down: predates the rule, not a measured performance exception
@@ -800,7 +800,7 @@ transport-network/src/commonMain/kotlin/com/ditchoom/transport/network/NetworkRe
 udp-natives/src/commonJvmMain/kotlin/com/ditchoom/udp/natives/QnetLoadRefusal.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 udp/src/appleTest/kotlin/com/ditchoom/udp/AppleUdpDescriptorReleaseTests.kt|RT|2|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 udp/src/appleTest/kotlin/com/ditchoom/udp/NwReadyConnectionOwnershipTests.kt|RT|1|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
-udp/src/commonJvmMain/kotlin/com/ditchoom/udp/AndroidMainThread.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+udp/src/commonJvmMain/kotlin/com/ditchoom/udp/AndroidMainThread.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 udp/src/commonJvmMain/kotlin/com/ditchoom/udp/InternedJvmSocketAddress.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
 udp/src/commonJvmMain/kotlin/com/ditchoom/udp/JdkDatagramEngine.kt|Z:nullable|6|burn-down: predates the rule, not a measured performance exception
 udp/src/commonJvmMain/kotlin/com/ditchoom/udp/JdkDatagramLink.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
@@ -926,3 +926,5 @@ http-ksp/src/main/kotlin/com/ditchoom/http/ksp/Model.kt|Z:boolean-property|4|bur
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/ListenAddressContractTests.kt|RT|9|real integration proof: real listening sockets read back from the operating system; no clock is waited on
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/ListeningAddresses.kt|S|2|one reader of the system's own listening table per platform (lsof, ss, the runtime's tables): the question has no common implementation
 sans-io-testkit/src/commonMain/kotlin/com/ditchoom/sansio/testkit/conformance/ExaminedBuffer.kt|Z:buffer-hides-memory|1|it counts what a reader looks at, and what the platform reads is not seen: a machine that hands its input to native code is refused it, as its KDoc says
+tcp/src/androidMain/kotlin/com/ditchoom/tcp/EngineAlpn.android.kt|Reflect|3|Android API 28 only (our minimum): SSLParameters.setApplicationProtocols exists from API 29, so API 28 reaches the platform Conscrypt's hidden static ALPN methods by name, as OkHttp does; goes the day the minimum is API 29, or when the owner decides API 28 gets no ALPN. Not reached on API 29 and up, never on a JVM
+testkit/src/jvmMain/kotlin/com/ditchoom/testkit/flight/FailureEvidenceListener.kt|Reflect|7|a test listener of the published test kit: after a failed allocation test it repeats that test by the class and method names JUnit reports, and asks the allocation recorder (a class of a module this kit does not depend on) to explain it; test-run code, never in an application. Replace with the launcher API or move to an unpublished module

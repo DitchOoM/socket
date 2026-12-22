@@ -5,12 +5,10 @@ import kotlinx.coroutines.withContext
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
- * The Android main thread, or null on a desktop JVM. Each platform answers for itself (`Looper.getMainLooper()` on Android, none
+ * Whether the calling thread is the Android main thread (never on a desktop JVM). Each platform answers for itself (`Looper.getMainLooper()` on Android, none
  * on a desktop JVM): this source set is shared by both.
  */
-internal expect val androidMainThread: Thread?
-
-internal fun onAndroidMainThread(): Boolean = androidMainThread != null && Thread.currentThread() === androidMainThread
+internal expect fun onAndroidMainThread(): Boolean
 
 /**
  * Runs [block] on [Dispatchers.IO] when called on the Android main thread, and in place otherwise.

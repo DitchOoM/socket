@@ -10,9 +10,9 @@ import javax.net.ssl.SSLEngine
  * API 28.
  */
 internal actual fun alpnOfThisRuntime(): EngineAlpn =
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) EngineAlpn.Standard else hiddenConscryptAlpn() ?: EngineAlpn.Absent
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) EngineAlpn.Standard else hiddenConscryptAlpn()
 
-private fun hiddenConscryptAlpn(): EngineAlpn.Hidden? =
+private fun hiddenConscryptAlpn(): EngineAlpn =
     try {
         val conscrypt = Class.forName("com.android.org.conscrypt.Conscrypt")
         val set = conscrypt.getMethod("setApplicationProtocols", SSLEngine::class.java, Array<String>::class.java)
@@ -22,9 +22,9 @@ private fun hiddenConscryptAlpn(): EngineAlpn.Hidden? =
             getProtocol = { engine -> get.invoke(null, engine) as String? },
         )
     } catch (_: ReflectiveOperationException) {
-        null // Absent, or hidden by the hidden-API policy (which answers NoSuchMethodException).
+        EngineAlpn.Absent // Absent, or hidden by the hidden-API policy (which answers NoSuchMethodException).
     } catch (_: LinkageError) {
-        null
+        EngineAlpn.Absent
     } catch (_: SecurityException) {
-        null
+        EngineAlpn.Absent
     }

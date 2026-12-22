@@ -404,6 +404,7 @@ public class CoreDefaultsCheck {
         names.add("N");
         names.add("RT");
         names.add("X");
+        names.add("Reflect");
         for (Rule rule : LINE_RULES) names.add("Z:" + rule.name());
         names.add("Z:bare-exception");
         names.add("Z:buffer-hides-memory");
@@ -439,6 +440,30 @@ public class CoreDefaultsCheck {
     static final Pattern JS_REQUIRE = Pattern.compile("(?<![\\w.])require\\(\\s*[\"']");
     static final Pattern UDP_ENGINE = Pattern.compile("^(io|udp|udp-natives)/src/.*");
     static final Pattern TCP_ENGINE = Pattern.compile("^(tcp|tcp-natives|io-loop)/src/.*");
+
+    // Reflect: no reflection and no sun.misc.Unsafe in production source. A version difference is a multi-release jar tier (Java) or a
+    // Build.VERSION.SDK_INT branch with a direct call (Android); our own class is reached by a direct reference, never by name; a
+    // platform question (Android's main looper) lives in that platform's source set. What is left is listed in scripts/rule-allowlist.txt
+    // with its reason, and the list only shrinks. Reading a class loader's RESOURCE (getResource) is not reflection and is not flagged.
+    static final Pattern REFLECTION = Pattern.compile(
+        "\\bClass\\s*\\.\\s*forName\\b|\\.\\s*(getDeclaredMethod|getDeclaredField|getDeclaredConstructor|getMethod|getField|getConstructor|getDeclaredMethods|getMethods)\\s*\\("
+            + "|\\bjava\\.lang\\.reflect\\b|\\bServiceLoader\\b|\\bsun\\.misc\\b|\\.\\s*(isAccessible|setAccessible)\\b|\\bsetAccessible\\s*\\("
+            + "|\\bAtomic(Integer|Long|Reference)FieldUpdater\\b|\\bMethodHandles\\s*\\.\\s*(lookup|privateLookup\\w*)\\b|\\bkotlin\\.reflect\\.full\\b"
+            + "|\\bProxy\\s*\\.\\s*newProxyInstance\\b|\\bSelector\\s*::\\s*class\\s*\\.\\s*java\\s*\\.\\s*methods\\b|\\.\\s*javaClass\\s*\\.\\s*(methods|declaredMethods|declaredFields)\\b"
+            + "|\\bunsafe\\.invoke\\b");
+
+    static List<Finding> ruleReflection(String path, String source) {
+        List<Finding> out = new ArrayList<>();
+        String[] raw = source.split("\n", -1);
+        String[] code = strip(source).split("\n", -1);
+        for (int i = 0; i < code.length; i++) {
+            boolean comment = raw[i].strip().startsWith("//") || raw[i].strip().startsWith("*") || raw[i].strip().startsWith("/*");
+            if (!comment && REFLECTION.matcher(code[i]).find()) {
+                out.add(new Finding(path, i + 1, "Reflect", "reflection or sun.misc in production source: a multi-release tier, an SDK_INT branch with a direct call, or a direct reference to our own class: " + raw[i].strip()));
+            }
+        }
+        return out;
+    }
 
     static List<Finding> ruleOneImplementation(String path, String source) {
         List<Finding> out = new ArrayList<>();
@@ -830,6 +855,7 @@ public class CoreDefaultsCheck {
                 scanned++;
                 String text = Files.readString(file);
                 hits.addAll(ruleOneImplementation(path, text));
+                hits.addAll(ruleReflection(path, text));
                 hits.addAll(ruleNonCancellable(path, text));
                 hits.addAll(ruleFoldReturn(path, text));
                 // Everywhere, the engines and the test kits too: a kit that hides memory tests another machine than the real lane runs.
@@ -952,6 +978,25 @@ public class CoreDefaultsCheck {
         for (String[] one : hidden) {
             if (ruleBufferHidesMemory("io/src/commonMain/kotlin/A.kt", one[0]).size() != Integer.parseInt(one[1])) {
                 System.err.println("SELFTEST: Z:buffer-hides-memory must answer " + one[1] + " for " + one[0]);
+                failures++;
+            }
+        }
+        String[] reflective = {
+            "val m = Class.forName(\"x.Y\").getMethod(\"z\")\n", "val f = Unsafe::class.java.getDeclaredField(\"theUnsafe\")\n",
+            "import sun.misc.Unsafe\n", "f.isAccessible = true\n", "import java.lang.reflect.Method\n", "val l = ServiceLoader.load(X::class.java)\n",
+            "AtomicIntegerFieldUpdater.newUpdater(A::class.java, \"word\")\n", "val h = MethodHandles.lookup()\n"};
+        for (String one : reflective) {
+            if (ruleReflection("io/src/commonJvmMain/kotlin/A.kt", one).size() != 1) {
+                System.err.println("SELFTEST: Reflect missed " + one);
+                failures++;
+            }
+        }
+        String[] notReflective = {
+            "val s = Foo::class.java.classLoader?.getResourceAsStream(\"x\")\n", "// Class.forName(\"x\")\n", "val t = Thread.currentThread()\n",
+            "val a = Files.readAttributes(p, BasicFileAttributes::class.java)\n", "val x = \"Class.forName\"\n", "val h = MethodHandles.dropArguments(a, 0)\n"};
+        for (String one : notReflective) {
+            if (!ruleReflection("io/src/commonJvmMain/kotlin/A.kt", one).isEmpty()) {
+                System.err.println("SELFTEST: Reflect flagged " + one);
                 failures++;
             }
         }
