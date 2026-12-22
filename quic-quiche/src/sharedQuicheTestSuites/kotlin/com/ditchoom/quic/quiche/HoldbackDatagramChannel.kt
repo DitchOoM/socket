@@ -68,7 +68,7 @@ internal class HoldbackDatagramChannel(
     private val createdAt = TimeSource.Monotonic.markNow()
 
     @Volatile
-    private var ringCount = 0
+    private var ringCount = 0L
 
     /**
      * The destination CID the hold was armed for, and whether a short-header datagram bearing any
@@ -179,10 +179,10 @@ internal class HoldbackDatagramChannel(
      */
     fun describe(): String {
         val count = ringCount
-        val first = maxOf(0, count - RING_SIZE)
+        val first = maxOf(0L, count - RING_SIZE)
         val entries =
             (first until count).joinToString(" ") { index ->
-                val slot = index % RING_SIZE
+                val slot = (index % RING_SIZE).toInt()
                 val dcid = ringDcidPrefix[slot].toUInt().toString(16).padStart(8, '0')
                 "#$index@${ringAtMillis[slot]}ms:${Ingress.entries[ringDisposition[slot]]}(dcid=$dcid..,len=${ringLength[slot]})"
             }
@@ -195,7 +195,7 @@ internal class HoldbackDatagramChannel(
         dcidPrefix: Int,
         length: Int,
     ) {
-        val slot = ringCount % RING_SIZE
+        val slot = (ringCount % RING_SIZE).toInt()
         ringDisposition[slot] = disposition.ordinal
         ringDcidPrefix[slot] = dcidPrefix
         ringLength[slot] = length

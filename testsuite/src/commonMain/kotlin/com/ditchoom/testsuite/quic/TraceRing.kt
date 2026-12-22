@@ -10,7 +10,7 @@ import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.trace.TraceEvent
 import com.ditchoom.trace.TracePath
 import com.ditchoom.trace.TraceSink
-import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.concurrent.atomics.fetchAndIncrement
@@ -35,25 +35,25 @@ internal class TraceRing(
     private val capacity: Int = DEFAULT_CAPACITY,
 ) {
     private val slots = Array(capacity) { AtomicReference<String?>(null) }
-    private val written = AtomicInt(0)
+    private val written = AtomicLong(0L)
 
     /** The sink the engine records into. Called from several coroutines; the ring tolerates that. */
     val sink: TraceSink = TraceSink { event -> add(render(event)) }
 
     fun add(line: String) {
         val n = written.fetchAndIncrement()
-        slots[n % capacity].store(line)
+        slots[(n % capacity).toInt()].store(line)
     }
 
     /** Total events seen, including those already overwritten. */
-    fun seen(): Int = written.load()
+    fun seen(): Long = written.load()
 
     /** The retained events, oldest first. A concurrent writer may make the very oldest slot read as the newest. */
     fun snapshot(): List<String> {
         val end = written.load()
-        val start = if (end > capacity) end - capacity else 0
-        val out = ArrayList<String>(end - start)
-        for (n in start until end) slots[n % capacity].load()?.let { out.add(it) }
+        val start = if (end > capacity) end - capacity else 0L
+        val out = ArrayList<String>((end - start).toInt())
+        for (n in start until end) slots[(n % capacity).toInt()].load()?.let { out.add(it) }
         return out
     }
 
@@ -88,7 +88,7 @@ internal object TraceRings {
     private const val MAX_REPORT_EVENTS = 120 // per connection, newest kept: a report is read, not parsed
 
     private val rings = AtomicReference<List<TraceRing>>(emptyList())
-    private val sequence = AtomicInt(0)
+    private val sequence = AtomicLong(0L)
 
     /** A new ring for the next connection of the running test, named `<role>#<n>`. */
     fun ringFor(role: String): TraceRing {
@@ -109,7 +109,7 @@ internal object TraceRings {
     /** The timeline of every retained connection, or null when the test recorded none. */
     fun report(): String? {
         val current = rings.load()
-        if (current.isEmpty() || current.all { it.seen() == 0 }) return null
+        if (current.isEmpty() || current.all { it.seen() == 0L }) return null
         return buildString {
             appendLine("QUIC protocol timeline of the failing test (last ${current.size} connection(s), newest events kept):")
             for (ring in current) {
