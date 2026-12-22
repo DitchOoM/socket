@@ -46,7 +46,7 @@ class DatagramEventLoopGroup(
      * @throws DatagramEventLoopUnavailableException when no loop runs and none can be started.
      */
     fun hold(near: DatagramEventLoop? = null): DatagramEventLoopHold {
-        val ranked = loops.withIndex().sortedWith(compareBy({ it.value.holders }, { if (it.value.isRunning) 0 else 1 }, { it.index }))
+        val ranked = ranked()
         if (near != null && near.isRunning && near.holders <= ranked.first().value.holders + NEAR_SLACK) {
             try {
                 return near.hold()
@@ -66,6 +66,10 @@ class DatagramEventLoopGroup(
         }
         throw failure ?: IllegalStateException("$namePrefix: no loop could be held")
     }
+
+    /** Every loop with its index, the one [hold] takes first first: the fewest holders, then one whose thread runs, then the lowest index. */
+    internal fun ranked(load: (DatagramEventLoop) -> LoopLoad = ::liveLoad): List<IndexedValue<DatagramEventLoop>> =
+        loops.withIndex().sortedWith(compareBy({ load(it.value).holders }, { if (load(it.value).running) 0 else 1 }, { it.index }))
 
     private val nextIndex =
         java.util.concurrent.atomic
@@ -88,6 +92,14 @@ class DatagramEventLoopGroup(
         private const val NEAR_SLACK = 1
     }
 }
+
+/** What [DatagramEventLoopGroup.hold] ranks a loop by. */
+internal class LoopLoad(
+    val holders: Int,
+    val running: Boolean,
+)
+
+private fun liveLoad(loop: DatagramEventLoop): LoopLoad = LoopLoad(loop.holders, loop.isRunning)
 
 /** A loop's thread is a platform daemon thread: a selector needs a platform thread, and a loop must never keep a process alive. */
 private class DaemonLoopThreads(
