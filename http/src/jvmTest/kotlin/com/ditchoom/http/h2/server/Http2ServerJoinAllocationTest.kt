@@ -1,4 +1,4 @@
-@file:OptIn(com.ditchoom.transport.InternalSocketApi::class, com.ditchoom.io.InternalIoApi::class)
+@file:OptIn(com.ditchoom.io.InternalIoApi::class)
 
 package com.ditchoom.http.h2.server
 
@@ -37,7 +37,7 @@ class Http2ServerJoinAllocationTest {
     fun anExchangeWhoseBodyIsJoinedOnAWarmConnectionAllocatesTheBufferAndNoPool() =
         runBlocking {
             val net = VirtualTransport(VirtualClock())
-            val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(Dispatchers.Unconfined))
+            val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
             val exchanges = Channel<ServerExchangeHandle>(Channel.UNLIMITED)
             val options = Http2ServerOptions.Default.withDispatcher(Dispatchers.Unconfined).withWorkers(Dispatchers.Unconfined)
             CoroutineScope(Dispatchers.Unconfined).launch {

@@ -1,4 +1,4 @@
-@file:OptIn(com.ditchoom.transport.InternalSocketApi::class, com.ditchoom.io.InternalIoApi::class)
+@file:OptIn(com.ditchoom.io.InternalIoApi::class)
 
 package com.ditchoom.http.h2.client
 
@@ -56,7 +56,7 @@ class Http2AllocationTest {
 
     private suspend fun rig(window: Long): Rig {
         val net = VirtualTransport(VirtualClock())
-        val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(Dispatchers.Unconfined))
+        val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
         val options = Http2Options.Default.withDispatcher(Dispatchers.Unconfined)
         val connecting = CoroutineScope(Dispatchers.Unconfined).launch { }
         connecting.join()
@@ -287,7 +287,7 @@ class Http2AllocationTest {
 
     private suspend fun connection(window: Long): Connected {
         val net = VirtualTransport(VirtualClock())
-        val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(Dispatchers.Unconfined))
+        val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
         val opened = kotlinx.coroutines.CompletableDeferred<Outcome<Http2Connection>>()
         CoroutineScope(Dispatchers.Unconfined).launch {
             opened.complete(owner.connectHttp2(net, example, Http2Options.Default.withDispatcher(Dispatchers.Unconfined)))
