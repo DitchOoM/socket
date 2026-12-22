@@ -102,7 +102,7 @@ run :tcp:linuxX64Test
 check "Linux native with every alien lane held: wait (exit 3), never a Mac" "$([ $rc -eq 3 ] && echo 0 || echo 1)"
 probe alien "cpu=3 free=0 laneA=free laneB=free laneC=free"
 run :tcp:linuxX64Test :tcp:macosArm64Test
-check "Linux native plus a Mac task: split them (exit 2)" "$([ $rc -eq 2 ] && printf '%s' "$ERR" | grep -q 'split them' && echo 0 || echo 1)"
+check "Linux native plus a Mac task: split them (exit 2)" "$([ $rc -eq 2 ] && printf '%s' "$ERR" | grep -q 'split the list' && echo 0 || echo 1)"
 run :tcp:linuxX64Test :tcp:jvmTest
 check "Linux native plus a JVM task: alien" "$([ $rc -eq 0 ] && chose 'alien-.' && echo 0 || echo 1)"
 
@@ -142,6 +142,21 @@ check "a tie goes to the earlier machine in the list (this Mac)" "$([ $rc -eq 0 
 
 run -PfooBar=1 --tests '*X*' :tcp:macosArm64Test
 check "options and their values are not read as tasks" "$([ $rc -eq 0 ] && echo 0 || echo 1)"
+
+# Classification is by TASK names: a test filter or any option value is not a task.
+set_local 80; probe laptop "cpu=5 free=4"; probe alien "cpu=1 free=0 laneA=busy laneB=free"
+run :quic-quiche:jvmTest --tests '*QuicInteropEndpointPairTests*'
+check "with lane A held, a --tests filter naming interop still gets alien lane B (it is not a harness run)" "$([ $rc -eq 0 ] && chose alien-B && echo 0 || echo 1)"
+run :quic-quiche:jvmTest -x :quic-quiche:harnessCheck
+check "the value of -x is not a task either" "$([ $rc -eq 0 ] && chose alien-B && echo 0 || echo 1)"
+run :quic-quiche:quicInteropHarnessTest
+check "a task that IS a harness task still needs alien lane A (held: wait, exit 3)" "$([ $rc -eq 3 ] && echo 0 || echo 1)"
+# A Linux compile is Mac-capable (cross-compile): it mixes with Mac tasks; with Linux native tests it goes to alien.
+run :sans-io-testkit:compileKotlinLinuxX64 :sans-io:macosArm64Test
+check "a Linux compile with a Mac task is a Mac list" "$([ $rc -eq 0 ] && ! chose 'alien-.' && echo 0 || echo 1)"
+# A list that cannot go to one machine names which task needs which, on stdout's last line and stderr, and exits 2 at once.
+run :tcp:linuxX64Test :tcp:macosArm64Test
+check "Linux native tests + a Mac task: exit 2, the last stdout line names both sides" "$([ $rc -eq 2 ] && printf '%s' "$OUT" | tail -1 | grep -q 'split the list: \[:tcp:linuxX64Test\].*\[:tcp:macosArm64Test\] need a Mac' && echo 0 || echo 1)"
 
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

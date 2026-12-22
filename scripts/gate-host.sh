@@ -27,7 +27,7 @@
 # Among eligible machines with a free slot the least busy by CPU use wins; a tie goes to the earlier in GATE_HOSTS.
 set -uo pipefail
 
-die() { echo "gate-host: $*" >&2; exit 2; }
+die() { echo "gate-host: $*" >&2; echo "choice= why=$*"; exit 2; }
 busy_limit="${GATE_BUSY_LIMIT:-70}"
 hosts="${GATE_HOSTS:-local:${GATE_SNAPSHOT_SLOTS:-8} laptop:${GATE_SNAPSHOT_REMOTE_SLOTS:-4} alien}"
 alien_name="${GATE_ALIEN_HOST:-alien}"
@@ -37,22 +37,38 @@ local_root="${GATE_SNAPSHOT_ROOT:-$default_root}"
 
 # ---- what do the tasks need
 tasks=()
-for a in "$@"; do case "$a" in -*) ;; *) tasks+=("$a") ;; esac; done
+# Tasks are the arguments that name a task: an option is not one, the value of an option that takes one is not one (a test
+# filter such as --tests '*QuicInterop*' is not a task named interop), and neither is anything with a glob or a slash.
+skip_next=0
+for a in "$@"; do
+  if [ "$skip_next" -eq 1 ]; then skip_next=0; continue; fi
+  case "$a" in
+    --tests|--init-script|-I|--project-dir|-p|--exclude-task|-x|--max-workers|--include-build|--build-file|-b|--settings-file|-c|--gradle-user-home|-g|--project-cache-dir|--console|--warning-mode|--priority) skip_next=1 ;;
+    -*) ;;
+    *[\*/?]*) ;;
+    *) tasks+=("$a") ;;
+  esac
+done
 [ "${#tasks[@]}" -gt 0 ] || die "no tasks"
 linux_ok='^(jvm[A-Za-z0-9]*Test|coreAllocationTest|timingSensitiveTest|handshakeSweepTest|releaseMeasureTest|retainedMemoryTest|mainThreadSafetyTest|pendingTest|compileTestKotlinJvm|jvmJar)$'
 harness_re='[Hh]arness|[Dd]ocker|h2spec|[Ii]nterop'
-linux_native_re='[Ll]inux(X64|Arm64)'
-all_linux=1 lincheck=0 harness=0 timing=0 linux_native=0 any_mac=0
+# Only the tasks that RUN Linux native tests need Linux; a Mac cross-compiles and links linuxX64/linuxArm64 (compileKotlinLinuxX64, link*).
+linux_native_re='^linux(X64|Arm64)[A-Za-z0-9]*Tests?$'
+linux_neutral_re='^(compile|link)[A-Za-z]*Linux(X64|Arm64)$'
+all_linux=1 lincheck=0 harness=0 timing=0 linux_native=0 any_mac=0 linux_names="" mac_names="" neutral_names=""
 for t in "${tasks[@]}"; do
   name="${t##*:}"
-  if [[ "$name" =~ $linux_native_re ]]; then linux_native=1
+  if [[ "$name" =~ $linux_native_re ]]; then linux_native=1; linux_names="$linux_names $t"
+  elif [[ "$name" =~ $linux_neutral_re ]]; then neutral_names="$neutral_names $t"
   elif [[ "$name" =~ $linux_ok ]]; then :
-  else all_linux=0; any_mac=1; fi
+  else all_linux=0; any_mac=1; mac_names="$mac_names $t"; fi
   [[ "$name" =~ [Ll]incheck ]] && lincheck=1
   [[ "$name" =~ $harness_re ]] && harness=1
   [[ "$name" =~ Allocation|timingSensitive|[Mm]easure|[Ss]oak|retainedMemory ]] && timing=1
 done
-[ "$linux_native" -eq 1 ] && [ "$any_mac" -eq 1 ] && die "Linux native tasks run only on alien and the other tasks need a Mac: split them"
+# A Linux compile or link rides with whatever else is there: with Linux native tests it goes to alien, alone or with Mac tasks to a Mac.
+if [ "$linux_native" -eq 0 ] && [ -n "$neutral_names" ]; then all_linux=0; any_mac=1; mac_names="$mac_names$neutral_names"; fi
+[ "$linux_native" -eq 1 ] && [ "$any_mac" -eq 1 ] && die "split the list: [${linux_names# }] run Linux native tests, only on alien; [${mac_names# }] need a Mac"
 [ "$linux_native" -eq 1 ] && [ "$lincheck" -eq 1 ] && die "Linux native tasks run only on alien and Lincheck only on this Mac: split them"
 [ "$harness" -eq 1 ] && [ "$lincheck" -eq 1 ] && die "tasks need alien lane A (harness) and this Mac (Lincheck) at once: split them"
 if [ "$harness" -eq 1 ]; then

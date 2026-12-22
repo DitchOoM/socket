@@ -106,13 +106,21 @@ check "success: default flags added, task passed" "$(grep -qx -- --build-cache "
 check "success: evidence copied even when green" "$([ -f "$logs/ok/evidence/build/test-results/jvmTest/r.xml" ] && [ -f "$logs/ok/gradle.log" ] && echo 0 || echo 1)"
 check "success: checkout removed, nothing left behind" "$([ -z "$(ls "$root" | grep -v '^\.')" ] && ! git -C "$repo" worktree list | grep -q gate-snapshots && has "left behind: 0 worktrees, 0 bundles" && echo 0 || echo 1)"
 
+# --- the Linux/mingw sources are linted on a Mac (the ktlint plugin registers no task for them there), first in the gate
+if [ "$(uname -s)" = Darwin ]; then
+  OUT="$(gate --log "$logs/lintlinux" "$sha2" -- :sans-io:jvmTest)"
+  check "on a Mac the gate runs ktlintLinuxMingwCheck, and before the caller's tasks" "$(grep -qx ktlintLinuxMingwCheck "$out/args" && [ "$(grep -nx ktlintLinuxMingwCheck "$out/args" | cut -d: -f1)" -lt "$(grep -nx :sans-io:jvmTest "$out/args" | cut -d: -f1)" ] && grep -q 'gate-lint-linux.init.gradle$' "$out/args" && echo 0 || echo 1)"
+  OUT="$(GATE_LINT_LINUX=off gate --log "$logs/lintlinux-off" "$sha2" -- :sans-io:jvmTest)"
+  check "GATE_LINT_LINUX=off leaves it out" "$(! grep -qx ktlintLinuxMingwCheck "$out/args" && echo 0 || echo 1)"
+fi
+
 # --- options already present are not doubled
 OUT="$(gate --log "$logs/opt" "$sha2" -- --build-cache --max-workers=2 :x:test)"
 check "caller's --build-cache and --max-workers kept" "$(! grep -qx -- --no-build-cache "$out/args" && grep -qx -- --max-workers=2 "$out/args" && ! grep -qx -- --max-workers=4 "$out/args" && echo 0 || echo 1)"
 
-OUT="$(GATE_SNAPSHOT_BUILD_CACHE=off gate --log "$logs/nocache" "$sha2" -- :x:test)"
+OUT="$(GATE_LINT_LINUX=off GATE_SNAPSHOT_BUILD_CACHE=off gate --log "$logs/nocache" "$sha2" -- :x:test)"
 check "GATE_SNAPSHOT_BUILD_CACHE=off: --no-build-cache and no init script" "$(grep -qx -- --no-build-cache "$out/args" && ! grep -qx -- --init-script "$out/args" && echo 0 || echo 1)"
-OUT="$(gate --log "$logs/nocache2" "$sha2" -- --no-build-cache :x:test)"
+OUT="$(GATE_LINT_LINUX=off gate --log "$logs/nocache2" "$sha2" -- --no-build-cache :x:test)"
 check "caller's --no-build-cache kept, no init script, no --build-cache" "$(grep -qx -- --no-build-cache "$out/args" && ! grep -qx -- --build-cache "$out/args" && ! grep -qx -- --init-script "$out/args" && echo 0 || echo 1)"
 
 # --- the build cache must never hand over a verdict
@@ -263,13 +271,18 @@ check "remote objects: a half-imported commit is completed, not skipped" "$([ "$
 # --- --host auto (the default): scripts/gate-host.sh chooses; the choice and its reason are printed
 OUT="$(env -u GATE_SNAPSHOT_HOST GATE_HOSTS=local:2 bash "$script" --repo "$repo" --log "$logs/auto-local" "$sha2" -- :sans-io:jvmTest 2>&1)"; rc=$?
 check "auto (default, no --host): chooses this Mac, says so, runs there" "$([ "$rc" -eq 0 ] && has 'auto chose local: least busy' && has 'result=PASS' && ! has 'host=' && echo 0 || echo 1)"
-OUT="$(env -u GATE_SNAPSHOT_HOST GATE_HOSTS=fakehost:2 bash "$script" --repo "$repo" --log "$logs/auto-remote" "$sha3" -- :sans-io:jvmTest 2>&1)"; rc=$?
+OUT="$(env -u GATE_SNAPSHOT_HOST GATE_SNAPSHOT_REMOTE_ROOT="$tmp/fake-remote-root" GATE_HOSTS=fakehost:2 bash "$script" --repo "$repo" --log "$logs/auto-remote" "$sha3" -- :sans-io:jvmTest 2>&1)"; rc=$?
 check "auto: chooses the other host when it is the one with a free slot, runs the remote gate" "$([ "$rc" -eq 0 ] && has 'auto chose fakehost:' && has 'host=fakehost' && has 'result=PASS' && echo 0 || echo 1)"
-OUT="$(env -u GATE_SNAPSHOT_HOST GATE_HOSTS=fakehost:2 bash "$script" --repo "$repo" --host local --log "$logs/auto-forced" "$sha2" -- :sans-io:jvmTest 2>&1)"; rc=$?
+OUT="$(env -u GATE_SNAPSHOT_HOST GATE_SNAPSHOT_REMOTE_ROOT="$tmp/fake-remote-root" GATE_HOSTS=fakehost:2 bash "$script" --repo "$repo" --host local --log "$logs/auto-forced" "$sha2" -- :sans-io:jvmTest 2>&1)"; rc=$?
 check "--host local overrides the choice" "$([ "$rc" -eq 0 ] && ! has 'auto chose' && ! has 'host=fakehost' && echo 0 || echo 1)"
-OUT="$(env -u GATE_SNAPSHOT_HOST GATE_ALIEN_HOST=alien bash "$script" --repo "$repo" --host alien --log "$logs/alien-explicit" "$sha2" -- :sans-io:jvmTest 2>&1)"; rc=$?
-check "--host alien asks gate-host for one of the box's lanes (no plain remote copy of this Mac's paths)" "$(has 'gate-host: alien' && ! has 'cannot copy the script' && ! has '/private/tmp' && echo 0 || echo 1)"
-OUT="$(env -u GATE_SNAPSHOT_HOST GATE_HOSTS=fakehost:2 GATE_SNAPSHOT_HOST=auto bash "$script" --repo "$repo" --log "$logs/auto-env" "$sha3" -- :sans-io:jvmTest 2>&1)"; rc=$?
+# --host alien takes the lane choice (gate-host, limited to that box); here the box's lanes cannot be probed (no flock), so it
+# waits for a lane: the output must show gate-host asking about alien, and no plain remote copy of this Mac's paths. Bounded: 8 s.
+env -u GATE_SNAPSHOT_HOST GATE_ALIEN_HOST=alien GATE_SNAPSHOT_SLOT_POLL=1 bash "$script" --repo "$repo" --host alien --log "$logs/alien-explicit" "$sha2" -- :sans-io:jvmTest >"$tmp/alien-explicit.out" 2>&1 &
+alien_pid=$!
+sleep 8; kill -KILL "$alien_pid" 2>/dev/null; wait "$alien_pid" 2>/dev/null
+OUT="$(cat "$tmp/alien-explicit.out")"
+check "--host alien asks gate-host for one of the box's lanes (no plain remote copy of this Mac's paths)" "$(has 'gate-host: alien' && ! has 'cannot copy the script' && ! has 'host=alien commit' && echo 0 || echo 1)"
+OUT="$(env -u GATE_SNAPSHOT_HOST GATE_SNAPSHOT_REMOTE_ROOT="$tmp/fake-remote-root" GATE_HOSTS=fakehost:2 GATE_SNAPSHOT_HOST=auto bash "$script" --repo "$repo" --log "$logs/auto-env" "$sha3" -- :sans-io:jvmTest 2>&1)"; rc=$?
 check "GATE_SNAPSHOT_HOST=auto is the same as the default" "$([ "$rc" -eq 0 ] && has 'auto chose fakehost:' && echo 0 || echo 1)"
 
 echo "passed=$pass failed=$fail"
