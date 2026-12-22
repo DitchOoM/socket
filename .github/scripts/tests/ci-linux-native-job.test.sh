@@ -40,8 +40,8 @@ for step in ("NetworkMonitor route resolution — netns integration (Linux)", "W
         bad.append("not in the native job: " + step)
     if step in checks:
         bad.append("still in checks-tests: " + step)
-if re.search(r'^    needs:\s*natives\s*$', native, re.M) is None:
-    bad.append("the native job does not wait for natives")
+if re.search(r'^    needs:', native, re.M) or not (0 < native.find("ci-before-natives.init.gradle") < native.find("actions/linux-quiche-natives") < native.find("Compile, link and run the Linux native tests")):
+    bad.append("the native job does not compile beside the natives job and wait for the natives before it links")
 print("\n".join(bad) if bad else "ok")
 PY
 )"
