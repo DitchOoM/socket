@@ -832,6 +832,18 @@ allprojects {
             }
         }
     }
+    // A Test task empties its result directories when it runs, so a second run of the same task in one job (a filter of its own: the
+    // h2spec tool, the translated-locale rows) used to erase the first run's XML and reports before the job's artifact was taken
+    // (run 51046758225: the whole :http2:jvmTest results gone, two H2SpecRealTest rows left). `-PtestResultsLabel=<label>` sends that
+    // run's results to test-results/<task>@<label> and reports/tests/<task>@<label>, beside the first run's. Where the results go and nothing
+    // else: the tests, their inputs and their classpath are the same.
+    providers.gradleProperty("testResultsLabel").orNull?.let { label ->
+        tasks.withType<Test>().configureEach {
+            reports.junitXml.outputLocation.set(layout.buildDirectory.dir("test-results/$name@$label"))
+            reports.html.outputLocation.set(layout.buildDirectory.dir("reports/tests/$name@$label"))
+            binaryResultsDirectory.set(layout.buildDirectory.dir("test-results/$name@$label/binary"))
+        }
+    }
     tasks.withType<Test>().configureEach {
         // mainThreadSafetyTest too: on the JUnit 4 runner the module's listener never runs, and a red test there left its bundle
         // under core-flight/unnamed, which the evidence gap check does not find.
