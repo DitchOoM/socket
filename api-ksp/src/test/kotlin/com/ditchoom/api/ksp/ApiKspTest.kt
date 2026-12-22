@@ -187,12 +187,24 @@ private const val CODEC_PRELUDE = """
 
 private fun withPrelude(source: String) = CODEC_PRELUDE.trimIndent() + "\n" + source.trimIndent()
 
+/** What buffer's `@UseCodec` is on its integration branch (a class or interface target, repeatable); the published alpha has a parameter target only. */
+private val USE_CODEC_SHIM =
+    "UseCodecShim.kt" to
+        """
+        package com.ditchoom.buffer.codec.annotations
+        @Target(AnnotationTarget.VALUE_PARAMETER, AnnotationTarget.CLASS)
+        @Retention(AnnotationRetention.BINARY)
+        @Repeatable
+        annotation class UseCodec(val codec: kotlin.reflect.KClass<*>)
+        """.trimIndent()
+
 class CodecLookupTest {
     @Test
     fun parameterThenInterfaceThenTypeThenTheMessagesOwnCodecThenTheProtocolsOwn() {
         val (result, generated) =
             compile(
                 CodecsProvider(),
+                USE_CODEC_SHIM,
                 "Api.kt" to
                     withPrelude(
                     """
@@ -240,6 +252,7 @@ class CodecLookupTest {
         val (result, generated) =
             compile(
                 CodecsProvider(),
+                USE_CODEC_SHIM,
                 "Api.kt" to
                     withPrelude(
                     """
@@ -328,8 +341,8 @@ class ReceiveLoopsTest {
                     fun run(): List<String> {
                         val out = ArrayList<String>()
                         test.IncomingFrom<SensorId, Reading>("42", 2, Reading(1)).readEach { id, r -> out += "${'$'}{id.value}:${'$'}{r.v}" }
-                        test.IncomingFrom<Local, Reading>("-7", 1, Reading(2)).readEachSensors${name}LocalReading { id, r -> out += "${'$'}{id.value}:${'$'}{r.v}" }
-                        test.IncomingFrom<Local, Reading>("x", 1, Reading(3)).readEachSensors${name}LocalReading { id, r -> out += "never${'$'}id${'$'}r" }
+                        ownMine(test.IncomingFrom<Local, Reading>("-7", 1, Reading(2))) { id, r -> out += "${'$'}{id.value}:${'$'}{r.v}" }
+                        ownMine(test.IncomingFrom<Local, Reading>("x", 1, Reading(3))) { id, r -> out += "never${'$'}id${'$'}r" }
                         return out
                     }
                     """.trimIndent(),

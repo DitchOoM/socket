@@ -166,7 +166,7 @@ class CodecsProvider : SymbolProcessorProvider {
 class LoopsFront : FrontEnd<LoopsFront.Model> {
     class Model(
         val api: KSClassDeclaration,
-        val refs: List<Pair<String, LoopRef>>,
+        val refs: List<Triple<String, LoopRef, LoopKey>>,
     )
 
     override val tool = "loops-test"
@@ -241,7 +241,8 @@ class LoopsFront : FrontEnd<LoopsFront.Model> {
                 val route = if (fn.parameters.size == 2) fn.parameters.first().type.resolve() else null
                 val declaration = message.type.resolve().declaration as KSClassDeclaration
                 val codec = CodecRef.Generated(declaration.asStarProjectedType(), declaration)
-                fn.simpleName.asString() to kit.loops!!.require(kit.generator, LoopKey(route, declaration), codec, api, fn)
+                val key = LoopKey(route, declaration)
+                Triple(fn.simpleName.asString(), kit.loops!!.require(kit.generator, key, codec, api, fn), key)
             }
         return Model(api, refs)
     }
@@ -252,11 +253,24 @@ class LoopsFront : FrontEnd<LoopsFront.Model> {
     ): FileSpec {
         val file = FileSpec.builder(model.api.packageName.asString(), model.api.fileName("Client"))
         val names = ArrayList<String>()
-        for ((fn, ref) in model.refs) {
+        for ((fn, ref, key) in model.refs) {
             names += "$fn=${ref.name}"
             if (ref is LoopRef.Own) {
                 file.addFunction(ref.function)
                 ref.helpers.forEach { file.addFunction(it) }
+                // The generated client is the one place that calls its own private loop; the tests reach it through this.
+                val route = key.route!!.toTypeName()
+                val message = key.message.toClassName()
+                val incoming = com.squareup.kotlinpoet.ClassName("test", "IncomingFrom").parameterizedBy(route, message)
+                val block = com.squareup.kotlinpoet.LambdaTypeName.get(null, listOf(ParameterSpec.unnamed(route), ParameterSpec.unnamed(message)), Unit::class.asClassName())
+                file.addFunction(
+                    FunSpec
+                        .builder("own${fn.replaceFirstChar { it.uppercase() }}")
+                        .addParameter("source", incoming)
+                        .addParameter("block", block)
+                        .addStatement("source.%N { r, m -> block(r, m) }", ref.name)
+                        .build(),
+                )
             }
         }
         file.addProperty(
