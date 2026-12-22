@@ -1045,7 +1045,26 @@ allprojects {
                 "CORE_FLIGHT_LANE" to lane,
             )
         when (this) {
-            is org.jetbrains.kotlin.gradle.targets.js.testing.KotlinJsTest -> variables.forEach { (k, v) -> environment(k, v) }
+            is org.jetbrains.kotlin.gradle.targets.js.testing.KotlinJsTest -> {
+                variables.forEach { (k, v) -> environment(k, v) }
+                // On SIGUSR2 Node writes its diagnostic report (JavaScript stack, open handles) and goes on: what the no-progress watchdog
+                // (gradle/failure-evidence.gradle.kts) asks a hung test process for. No SIGUSR2 on Windows.
+                if (!System.getProperty("os.name").lowercase().contains("windows")) {
+                    val hang = File(flight, "hang")
+                    val inherited = System.getenv("NODE_OPTIONS")?.let { "$it " }.orEmpty()
+                    // Without the environment and the host's network facts: the report is uploaded as evidence, and a CI step's environment holds tokens.
+                    val report =
+                        listOf(
+                            "--report-on-signal",
+                            "--report-signal=SIGUSR2",
+                            "--report-exclude-env",
+                            "--report-exclude-network",
+                            "\"--report-directory=${hang.absolutePath}\"",
+                        )
+                    environment("NODE_OPTIONS", inherited + report.joinToString(" "))
+                    doFirst { hang.mkdirs() }
+                }
+            }
             is org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest -> variables.forEach { (k, v) -> environment(k, v) }
             else -> Unit
         }
