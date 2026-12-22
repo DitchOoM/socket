@@ -201,6 +201,7 @@ public final class com/ditchoom/file/FileFeature {
 public final class com/ditchoom/file/FileFeature$Companion {
 	public final fun getDirectories-CYKNmRo ()I
 	public final fun getDirectorySync-CYKNmRo ()I
+	public final fun getDurableSync-CYKNmRo ()I
 	public final fun getFileSystem-CYKNmRo ()I
 }
 
@@ -336,6 +337,7 @@ public final class com/ditchoom/file/FileSystemKt {
 	public static synthetic fun append-3q7-c8I$default (Lcom/ditchoom/file/FileSystem;Ljava/lang/String;Lcom/ditchoom/file/Create;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static final fun movedFile-Gbc7iA0 (Lcom/ditchoom/file/FileSystem;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun openedAppend-9bpoA3w (Lcom/ditchoom/file/FileSystem;Ljava/lang/String;Lcom/ditchoom/file/Create;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun openedBeside-7nXqohY (Lcom/ditchoom/file/FileSystem;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun openedRead-7nXqohY (Lcom/ditchoom/file/FileSystem;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun openedWrite-9bpoA3w (Lcom/ditchoom/file/FileSystem;Ljava/lang/String;Lcom/ditchoom/file/Create;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun read-9bpoA3w (Lcom/ditchoom/file/FileSystem;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -453,6 +455,10 @@ public final class com/ditchoom/file/ScratchChunks {
 	public static final field INSTANCE Lcom/ditchoom/file/ScratchChunks;
 	public final fun giveBack (Lcom/ditchoom/buffer/PlatformBuffer;)V
 	public final fun take (ILcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/buffer/PlatformBuffer;
+}
+
+public final class com/ditchoom/file/SyncRecordKt {
+	public static final fun atLeast-hjJ88XU (Ljava/lang/Object;Lcom/ditchoom/file/Durability;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/file/SystemFileSystem_jvmKt {

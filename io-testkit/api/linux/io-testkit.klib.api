@@ -1436,6 +1436,9 @@ abstract class com.ditchoom.io.testkit/FileContract { // com.ditchoom.io.testkit
     final fun aScopeKeptPastItsBlockAnswersClosed(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.aScopeKeptPastItsBlockAnswersClosed|aScopeKeptPastItsBlockAnswersClosed(){}[0]
 
     // Targets: [js, wasmJs]
+    final fun aSyncReachesAtLeastTheDurabilityAskedFor(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.aSyncReachesAtLeastTheDurabilityAskedFor|aSyncReachesAtLeastTheDurabilityAskedFor(){}[0]
+
+    // Targets: [js, wasmJs]
     final fun aWriteBeyondTheEndZeroFillsTheGap(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.aWriteBeyondTheEndZeroFillsTheGap|aWriteBeyondTheEndZeroFillsTheGap(){}[0]
 
     // Targets: [js, wasmJs]
@@ -1460,6 +1463,9 @@ abstract class com.ditchoom.io.testkit/FileContract { // com.ditchoom.io.testkit
     final fun moveRenamesAndReplacesATargetFile(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.moveRenamesAndReplacesATargetFile|moveRenamesAndReplacesATargetFile(){}[0]
 
     // Targets: [js, wasmJs]
+    final fun ofTwoReplacesAtOnceTheLastToFinishStaysAndBothAreWhole(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.ofTwoReplacesAtOnceTheLastToFinishStaysAndBothAreWhole|ofTwoReplacesAtOnceTheLastToFinishStaysAndBothAreWhole(){}[0]
+
+    // Targets: [js, wasmJs]
     final fun openingWhatIsNotThereOrIsThereAlreadyAnswersTyped(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.openingWhatIsNotThereOrIsThereAlreadyAnswersTyped|openingWhatIsNotThereOrIsThereAlreadyAnswersTyped(){}[0]
 
     // Targets: [js, wasmJs]
@@ -1472,9 +1478,6 @@ abstract class com.ditchoom.io.testkit/FileContract { // com.ditchoom.io.testkit
     final fun replaceMakesTheNewFileWholeOrLeavesTheOldOne(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.replaceMakesTheNewFileWholeOrLeavesTheOldOne|replaceMakesTheNewFileWholeOrLeavesTheOldOne(){}[0]
 
     // Targets: [js, wasmJs]
-    final fun syncAnswersOkAtEveryDurability(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.syncAnswersOkAtEveryDurability|syncAnswersOkAtEveryDurability(){}[0]
-
-    // Targets: [js, wasmJs]
     final fun theLentReadSeesTheBytesInPlaceAndTheEndIsPeerFinished(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.theLentReadSeesTheBytesInPlaceAndTheEndIsPeerFinished|theLentReadSeesTheBytesInPlaceAndTheEndIsPeerFinished(){}[0]
 
     // Targets: [js, wasmJs]
@@ -1485,6 +1488,12 @@ abstract class com.ditchoom.io.testkit/FileContract { // com.ditchoom.io.testkit
 
     // Targets: [js, wasmJs]
     final fun truncateCutsAndExtendsWithZeros(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.truncateCutsAndExtendsWithZeros|truncateCutsAndExtendsWithZeros(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun twoAppendersOfOneFileEachSayWhereTheirOwnBytesLanded(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.twoAppendersOfOneFileEachSayWhereTheirOwnBytesLanded|twoAppendersOfOneFileEachSayWhereTheirOwnBytesLanded(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun whatAnInterruptedReplaceLeftDoesNotStopTheNextOnes(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.whatAnInterruptedReplaceLeftDoesNotStopTheNextOnes|whatAnInterruptedReplaceLeftDoesNotStopTheNextOnes(){}[0]
 
     // Targets: [js, wasmJs]
     final fun whatIsWrittenIsReadBack(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.whatIsWrittenIsReadBack|whatIsWrittenIsReadBack(){}[0]
@@ -1523,6 +1532,9 @@ abstract class com.ditchoom.io.testkit/FileContract { // com.ditchoom.io.testkit
     final fun aScopeKeptPastItsBlockAnswersClosed() // com.ditchoom.io.testkit/FileContract.aScopeKeptPastItsBlockAnswersClosed|aScopeKeptPastItsBlockAnswersClosed(){}[0]
 
     // Targets: [linux]
+    final fun aSyncReachesAtLeastTheDurabilityAskedFor() // com.ditchoom.io.testkit/FileContract.aSyncReachesAtLeastTheDurabilityAskedFor|aSyncReachesAtLeastTheDurabilityAskedFor(){}[0]
+
+    // Targets: [linux]
     final fun aWriteBeyondTheEndZeroFillsTheGap() // com.ditchoom.io.testkit/FileContract.aWriteBeyondTheEndZeroFillsTheGap|aWriteBeyondTheEndZeroFillsTheGap(){}[0]
 
     // Targets: [linux]
@@ -1547,6 +1559,9 @@ abstract class com.ditchoom.io.testkit/FileContract { // com.ditchoom.io.testkit
     final fun moveRenamesAndReplacesATargetFile() // com.ditchoom.io.testkit/FileContract.moveRenamesAndReplacesATargetFile|moveRenamesAndReplacesATargetFile(){}[0]
 
     // Targets: [linux]
+    final fun ofTwoReplacesAtOnceTheLastToFinishStaysAndBothAreWhole() // com.ditchoom.io.testkit/FileContract.ofTwoReplacesAtOnceTheLastToFinishStaysAndBothAreWhole|ofTwoReplacesAtOnceTheLastToFinishStaysAndBothAreWhole(){}[0]
+
+    // Targets: [linux]
     final fun openingWhatIsNotThereOrIsThereAlreadyAnswersTyped() // com.ditchoom.io.testkit/FileContract.openingWhatIsNotThereOrIsThereAlreadyAnswersTyped|openingWhatIsNotThereOrIsThereAlreadyAnswersTyped(){}[0]
 
     // Targets: [linux]
@@ -1559,9 +1574,6 @@ abstract class com.ditchoom.io.testkit/FileContract { // com.ditchoom.io.testkit
     final fun replaceMakesTheNewFileWholeOrLeavesTheOldOne() // com.ditchoom.io.testkit/FileContract.replaceMakesTheNewFileWholeOrLeavesTheOldOne|replaceMakesTheNewFileWholeOrLeavesTheOldOne(){}[0]
 
     // Targets: [linux]
-    final fun syncAnswersOkAtEveryDurability() // com.ditchoom.io.testkit/FileContract.syncAnswersOkAtEveryDurability|syncAnswersOkAtEveryDurability(){}[0]
-
-    // Targets: [linux]
     final fun theLentReadSeesTheBytesInPlaceAndTheEndIsPeerFinished() // com.ditchoom.io.testkit/FileContract.theLentReadSeesTheBytesInPlaceAndTheEndIsPeerFinished|theLentReadSeesTheBytesInPlaceAndTheEndIsPeerFinished(){}[0]
 
     // Targets: [linux]
@@ -1572,6 +1584,12 @@ abstract class com.ditchoom.io.testkit/FileContract { // com.ditchoom.io.testkit
 
     // Targets: [linux]
     final fun truncateCutsAndExtendsWithZeros() // com.ditchoom.io.testkit/FileContract.truncateCutsAndExtendsWithZeros|truncateCutsAndExtendsWithZeros(){}[0]
+
+    // Targets: [linux]
+    final fun twoAppendersOfOneFileEachSayWhereTheirOwnBytesLanded() // com.ditchoom.io.testkit/FileContract.twoAppendersOfOneFileEachSayWhereTheirOwnBytesLanded|twoAppendersOfOneFileEachSayWhereTheirOwnBytesLanded(){}[0]
+
+    // Targets: [linux]
+    final fun whatAnInterruptedReplaceLeftDoesNotStopTheNextOnes() // com.ditchoom.io.testkit/FileContract.whatAnInterruptedReplaceLeftDoesNotStopTheNextOnes|whatAnInterruptedReplaceLeftDoesNotStopTheNextOnes(){}[0]
 
     // Targets: [linux]
     final fun whatIsWrittenIsReadBack() // com.ditchoom.io.testkit/FileContract.whatIsWrittenIsReadBack|whatIsWrittenIsReadBack(){}[0]
@@ -2102,6 +2120,9 @@ final class com.ditchoom.io.testkit/FakeFileSystem : com.ditchoom.file/FileEngin
     final var descriptorLimit // com.ditchoom.io.testkit/FakeFileSystem.descriptorLimit|{}descriptorLimit[0]
         final fun <get-descriptorLimit>(): kotlin/Int // com.ditchoom.io.testkit/FakeFileSystem.descriptorLimit.<get-descriptorLimit>|<get-descriptorLimit>(){}[0]
         final fun <set-descriptorLimit>(kotlin/Int) // com.ditchoom.io.testkit/FakeFileSystem.descriptorLimit.<set-descriptorLimit>|<set-descriptorLimit>(kotlin.Int){}[0]
+    final var keeps // com.ditchoom.io.testkit/FakeFileSystem.keeps|{}keeps[0]
+        final fun <get-keeps>(): com.ditchoom.file/Durability // com.ditchoom.io.testkit/FakeFileSystem.keeps.<get-keeps>|<get-keeps>(){}[0]
+        final fun <set-keeps>(com.ditchoom.file/Durability) // com.ditchoom.io.testkit/FakeFileSystem.keeps.<set-keeps>|<set-keeps>(com.ditchoom.file.Durability){}[0]
     final var readOnly // com.ditchoom.io.testkit/FakeFileSystem.readOnly|{}readOnly[0]
         final fun <get-readOnly>(): kotlin/Boolean // com.ditchoom.io.testkit/FakeFileSystem.readOnly.<get-readOnly>|<get-readOnly>(){}[0]
         final fun <set-readOnly>(kotlin/Boolean) // com.ditchoom.io.testkit/FakeFileSystem.readOnly.<set-readOnly>|<set-readOnly>(kotlin.Boolean){}[0]
@@ -2127,7 +2148,7 @@ final class com.ditchoom.io.testkit/FakeFileSystem : com.ditchoom.file/FileEngin
     final suspend fun openAppend(com.ditchoom.file/FilePath, com.ditchoom.file/Create): com.ditchoom.outcome/Outcome<com.ditchoom.file/AppendScope> // com.ditchoom.io.testkit/FakeFileSystem.openAppend|openAppend(com.ditchoom.file.FilePath;com.ditchoom.file.Create){}[0]
     final suspend fun openRead(com.ditchoom.file/FilePath): com.ditchoom.outcome/Outcome<com.ditchoom.file/ReadScope> // com.ditchoom.io.testkit/FakeFileSystem.openRead|openRead(com.ditchoom.file.FilePath){}[0]
     final suspend fun openWrite(com.ditchoom.file/FilePath, com.ditchoom.file/Create): com.ditchoom.outcome/Outcome<com.ditchoom.file/WriteScope> // com.ditchoom.io.testkit/FakeFileSystem.openWrite|openWrite(com.ditchoom.file.FilePath;com.ditchoom.file.Create){}[0]
-    final suspend fun syncDirectory(com.ditchoom.file/FilePath, com.ditchoom.file/Durability): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.io.testkit/FakeFileSystem.syncDirectory|syncDirectory(com.ditchoom.file.FilePath;com.ditchoom.file.Durability){}[0]
+    final suspend fun syncDirectory(com.ditchoom.file/FilePath, com.ditchoom.file/Durability): com.ditchoom.outcome/Outcome<com.ditchoom.file/Durability> // com.ditchoom.io.testkit/FakeFileSystem.syncDirectory|syncDirectory(com.ditchoom.file.FilePath;com.ditchoom.file.Durability){}[0]
 }
 
 final class com.ditchoom.io.testkit/FakeSync { // com.ditchoom.io.testkit/FakeSync|null[0]

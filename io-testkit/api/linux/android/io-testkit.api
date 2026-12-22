@@ -40,6 +40,7 @@ public final class com/ditchoom/io/testkit/FakeFileSystem : com/ditchoom/file/Fi
 	public final fun files ()Ljava/util/List;
 	public final fun getCapacity ()Lcom/ditchoom/io/Extent;
 	public final fun getDescriptorLimit ()I
+	public final fun getKeeps ()Lcom/ditchoom/file/Durability;
 	public final fun getOpenHandles ()I
 	public final fun getReadOnly ()Z
 	public final fun getShortReads ()I
@@ -57,6 +58,7 @@ public final class com/ditchoom/io/testkit/FakeFileSystem : com/ditchoom/file/Fi
 	public final fun put (Ljava/lang/String;Ljava/lang/String;)V
 	public final fun setCapacity (Lcom/ditchoom/io/Extent;)V
 	public final fun setDescriptorLimit (I)V
+	public final fun setKeeps (Lcom/ditchoom/file/Durability;)V
 	public final fun setReadOnly (Z)V
 	public final fun setShortReads (I)V
 	public final fun setSlow-LRDsOJo (J)V
@@ -106,6 +108,7 @@ public abstract class com/ditchoom/io/testkit/FileContract {
 	public final fun aLockedFileAndTheDirectoryItIsInAreTwoLocksAndTheDataStaysUsable ()V
 	public final fun aReadAtTheEndIsTheEndAndOneInsideIsTheBytes ()V
 	public final fun aScopeKeptPastItsBlockAnswersClosed ()V
+	public final fun aSyncReachesAtLeastTheDurabilityAskedFor ()V
 	public final fun aWriteBeyondTheEndZeroFillsTheGap ()V
 	public final fun appendsFromManyCoroutinesEachLandWholeWhereTheySay ()V
 	public final fun appendsLandAtTheEndInOrderAndSayWhere ()V
@@ -115,16 +118,18 @@ public abstract class com/ditchoom/io/testkit/FileContract {
 	protected fun getDirectorySync ()Lcom/ditchoom/io/testkit/DirectorySyncSupport;
 	public final fun listEachNamesEveryEntryOnceWithItsKind ()V
 	public final fun moveRenamesAndReplacesATargetFile ()V
+	public final fun ofTwoReplacesAtOnceTheLastToFinishStaysAndBothAreWhole ()V
 	public final fun openingWhatIsNotThereOrIsThereAlreadyAnswersTyped ()V
 	public final fun positionedWritesOverwriteInPlace ()V
 	public final fun replaceMakesAFileThatWasNotThere ()V
 	public final fun replaceMakesTheNewFileWholeOrLeavesTheOldOne ()V
 	protected abstract fun rig (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun syncAnswersOkAtEveryDurability ()V
 	public final fun theLentReadSeesTheBytesInPlaceAndTheEndIsPeerFinished ()V
 	public final fun theReaderStreamsAFileThroughEveryByteInVerb ()V
 	public final fun theWriterAndTheAppenderTakeSendsInOrder ()V
 	public final fun truncateCutsAndExtendsWithZeros ()V
+	public final fun twoAppendersOfOneFileEachSayWhereTheirOwnBytesLanded ()V
+	public final fun whatAnInterruptedReplaceLeftDoesNotStopTheNextOnes ()V
 	public final fun whatIsWrittenIsReadBack ()V
 }
 
