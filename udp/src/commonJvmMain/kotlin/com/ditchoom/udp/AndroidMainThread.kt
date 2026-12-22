@@ -5,24 +5,11 @@ import kotlinx.coroutines.withContext
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
- * The Android main thread, or null on a desktop JVM. Looked up once, by reflection, because this
- * source set is shared with the desktop JVM, which has no `android.os.Looper`.
+ * The Android main thread, or null on a desktop JVM. Each platform answers for itself (`Looper.getMainLooper()` on Android, none
+ * on a desktop JVM): this source set is shared by both.
  */
-internal val androidMainThread: Thread? =
-    runCatching {
-        val looperClass = Class.forName("android.os.Looper")
-        val mainLooper = looperClass.getMethod("getMainLooper").invoke(null)
-        looperClass.getMethod("getThread").invoke(mainLooper) as Thread
-    }.getOrNull()
+internal expect val androidMainThread: Thread?
 
-/**
- * Runs [block], a non-blocking socket call that never waits, on the calling thread even when that is the Android main thread:
- * there it runs with StrictMode's network check lifted ([withNetworkPermitted]) and the app's thread policy put back after it. On
- * every other thread (all of a desktop JVM's, all but the main one on Android) it is one reference comparison and [block] itself.
- *
- * Only for a call that is one non-blocking system call (a `sendto`, a `setsockopt`). A connect, a name lookup or any wait
- * stays behind [offTheAndroidMainThread].
- */
 internal inline fun <T> permittingNetworkOnAndroidMain(block: () -> T): T =
     if (androidMainThread == null || Thread.currentThread() !== androidMainThread) block() else withNetworkPermitted(block)
 

@@ -1,12 +1,10 @@
 package com.ditchoom.quic.quiche.core.ready
 
 import com.ditchoom.io.loop.Poller
-import com.ditchoom.io.loop.SelectedKeys
 import com.ditchoom.io.loop.SelectorPoller
+import com.ditchoom.io.loop.selectedKeysOfThisRuntime
 import com.ditchoom.quic.quiche.core.time.WaitResolution
 import com.ditchoom.quic.quiche.loadNetShim
-import java.nio.channels.Selector
-import java.util.function.Consumer
 
 /** The JVM: [NetStack.Native] wherever `qnet` has a poller (macOS, Linux, Android), [NetStack.Jdk] on Windows. */
 internal actual fun SetupLaneProof.loadNetStack(): NetStack =
@@ -17,14 +15,8 @@ internal actual fun SetupLaneProof.loadNetStack(): NetStack =
  * 33) and the step its timed waits wake on: Windows' default timer tick of 15.6 ms, a millisecond elsewhere.
  */
 internal fun jdkStackOfThisRuntime(): NetStack.Jdk {
-    val consumerForm =
-        Selector::class.java.methods.any {
-            it.name == "select" &&
-                it.parameterTypes.size == 1 &&
-                it.parameterTypes[0] == Consumer::class.java
-        }
     val waits = if (isWindows()) WINDOWS_TIMER_TICK else MILLISECOND
-    return NetStack.Jdk(if (consumerForm) SelectedKeys.ByConsumer else SelectedKeys.BySet, waits, JdkRuntime())
+    return NetStack.Jdk(selectedKeysOfThisRuntime(), waits, JdkRuntime())
 }
 
 /** Made only here, on a JVM. */

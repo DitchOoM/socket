@@ -1,0 +1,4 @@
+package com.ditchoom.io
+
+/** Android has no `java.lang.management`; the limit is read from `/proc/self/limits`. */
+internal actual fun managementDescriptorCount(): Long? = null

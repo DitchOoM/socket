@@ -12,30 +12,20 @@ import com.ditchoom.io.loop.Ops
 import com.ditchoom.io.loop.Poller
 import com.ditchoom.io.loop.ReadyTokens
 import com.ditchoom.io.loop.SeatKey
-import com.ditchoom.io.loop.SelectedKeys
 import com.ditchoom.io.loop.SelectorPoller
 import com.ditchoom.io.loop.SocketRef
 import com.ditchoom.io.loop.WakeCause
 import com.ditchoom.io.loop.WriteInterest
+import com.ditchoom.io.loop.selectedKeysOfThisRuntime
 import com.ditchoom.udp.natives.InternalQnetApi
 import com.ditchoom.udp.natives.QnetCalls
 import com.ditchoom.udp.natives.qnetCallsOfThisRuntime
-import java.nio.channels.Selector
-import java.util.function.Consumer
 import java.util.function.IntSupplier
 
 internal fun waitingFor(engine: DatagramEngine): LoopWaiting =
     when (engine.linksWaitBy) {
         LinksWaitBy.Descriptor -> DescriptorWaiting(QnetPoller(BoundPollerCalls(qnetCallsOfThisRuntime())))
-        LinksWaitBy.Channel -> ChannelWaiting(ChannelPoller(SelectorPoller(keysOfThisRuntime())))
-    }
-
-/** `Selector.select(Consumer)` makes no object per ready key; Android has it from API 33. */
-private fun keysOfThisRuntime(): SelectedKeys =
-    if (Selector::class.java.methods.any { it.name == "select" && it.parameterTypes.contentEquals(arrayOf(Consumer::class.java)) }) {
-        SelectedKeys.ByConsumer
-    } else {
-        SelectedKeys.BySet
+        LinksWaitBy.Channel -> ChannelWaiting(ChannelPoller(SelectorPoller(selectedKeysOfThisRuntime())))
     }
 
 private class DescriptorWaiting(

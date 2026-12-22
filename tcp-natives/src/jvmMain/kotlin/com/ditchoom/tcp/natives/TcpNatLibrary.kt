@@ -59,12 +59,8 @@ object TcpNatLibrary {
 
     private fun openBest(): TcpNat {
         val jni = jni()
-        if (Runtime.version().feature() < 21) return jni
         return try {
-            // The multi-release tier: absent from a jar on a JDK that does not read it, and from the base classes.
-            Class.forName("com.ditchoom.tcp.natives.FfmTcpNat").getField("INSTANCE").get(null) as TcpNat
-        } catch (_: ClassNotFoundException) {
-            jni
+            TcpNatTier.best(jni)
         } catch (failed: ExceptionInInitializerError) {
             throw failed.cause ?: failed
         }

@@ -113,8 +113,7 @@ afterEvaluate {
     tasks.named<Test>("jvmTest").configure {
         dependsOn("stageTcpnatNativeResources")
         classpath += files(stagedResourcesDir)
-        // The FFM binding beside the base classes, as a multi-release jar on JDK 21+ would put it.
-        classpath +=
+        val java21Classes =
             files(
                 kotlin
                     .jvm()
@@ -136,6 +135,11 @@ afterEvaluate {
                 .asInt() < 21
         ) {
             jvmArgs = jvmArgs.orEmpty().filterNot { it.contains("enable-native-access") }
+            // Not read by this JDK: kept only so the tests compile against it.
+            classpath += java21Classes
+        } else {
+            // The multi-release tier FIRST, as a JDK 21+ reads a multi-release jar: its TcpNatTier shadows the base class's.
+            classpath = java21Classes + classpath
         }
     }
     tasks.named<Jar>("jvmJar") {

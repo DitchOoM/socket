@@ -35,9 +35,5 @@ sealed interface NativeAddressAccess {
     }
 }
 
-/** The name of the named module [type] is in, or `ALL-UNNAMED`; `Class.getModule` is JDK 9+, so Android answers `ALL-UNNAMED`. */
-private fun moduleOf(type: Class<*>): String {
-    val module = runCatching { Class::class.java.getMethod("getModule").invoke(type) }.getOrNull() ?: return "ALL-UNNAMED"
-    val named = module.javaClass.getMethod("isNamed").invoke(module) as Boolean
-    return if (named) module.javaClass.getMethod("getName").invoke(module) as String else "ALL-UNNAMED"
-}
+/** The module to name in `--add-opens` for [type]: its own when it is in a named module, else `ALL-UNNAMED`; Android has no modules. */
+internal expect fun moduleOf(type: Class<*>): String

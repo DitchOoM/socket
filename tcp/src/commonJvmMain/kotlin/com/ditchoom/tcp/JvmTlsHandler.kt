@@ -32,8 +32,6 @@ import com.ditchoom.transport.tls.TlsResumption
 import com.ditchoom.transport.tls.TlsVersion
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.lang.reflect.InvocationTargetException
-import java.lang.reflect.Method
 import javax.net.ssl.SNIHostName
 import javax.net.ssl.SSLEngine
 import javax.net.ssl.SSLEngineResult
@@ -419,49 +417,34 @@ internal class JvmTlsHandler(
 }
 
 /**
- * How this process's `SSLEngine` offers ALPN, looked up once. Every JDK 9+ and Android from API 29 have
- * the public API. Android 28 has it only in the platform Conscrypt's hidden `Conscrypt` class, reached
- * by reflection as OkHttp does; where that is missing or the hidden-API policy blocks it, nothing is
- * offered and the handshake reports [ProtocolNegotiation.UnsupportedByPlatform].
+ * How this process's `SSLEngine` offers ALPN. Every JDK 9+ and Android from API 29 have the public API ([Standard], called
+ * directly). Android 28 has it only in the platform Conscrypt's hidden `Conscrypt` class ([Hidden], built in the Android source
+ * set); where that is missing or the hidden-API policy blocks it, nothing is offered and the handshake reports
+ * [ProtocolNegotiation.UnsupportedByPlatform].
  */
-private sealed interface EngineAlpn {
+internal sealed interface EngineAlpn {
     /** What the server picked: "" or null for none; null too when no offer went out. */
     fun picked(engine: SSLEngine): String?
 
-    /**
-     * `SSLParameters.setApplicationProtocols` and `SSLEngine.getApplicationProtocol`, which exist only from Android API 29.
-     * They are reached through the [Method]s the probe found, so a platform without them never links a call to them
-     * (and Android lint, which cannot read the probe as a guard, has no unguarded call to flag).
-     */
-    class Standard(
-        private val setProtocols: Method,
-        private val getProtocol: Method,
-    ) : EngineAlpn {
+    /** `SSLParameters.setApplicationProtocols` and `SSLEngine.getApplicationProtocol`: Java 9, Android API 29. */
+    @Suppress("NewApi") // only chosen where the platform has them: every JDK we run on, Android from API 29 (alpnOfThisRuntime)
+    data object Standard : EngineAlpn {
         /** Puts the offer [names] in [params], which the caller then sets on the engine. */
         fun offerIn(
             params: SSLParameters,
             names: Array<String>,
         ) {
-            try {
-                setProtocols.invoke(params, names)
-            } catch (e: InvocationTargetException) {
-                throw e.targetException
-            }
+            params.applicationProtocols = names
         }
 
-        override fun picked(engine: SSLEngine): String? =
-            try {
-                // null from Android's engine too (the JDK answers ""): the offer went out and the server picked none.
-                getProtocol.invoke(engine) as String? ?: ""
-            } catch (e: InvocationTargetException) {
-                throw e.targetException
-            }
+        // null from Android's engine too (the JDK answers ""): the offer went out and the server picked none.
+        override fun picked(engine: SSLEngine): String? = engine.applicationProtocol ?: ""
     }
 
-    /** `com.android.org.conscrypt.Conscrypt`'s static `setApplicationProtocols` / `getApplicationProtocol`. */
+    /** The platform Conscrypt's static `setApplicationProtocols` / `getApplicationProtocol`, as [setProtocols] and [getProtocol]. */
     class Hidden(
-        private val setProtocols: Method,
-        private val getProtocol: Method,
+        private val setProtocols: (SSLEngine, Array<String>) -> Unit,
+        private val getProtocol: (SSLEngine) -> String?,
     ) : EngineAlpn {
         /**
          * Offers [names] on [engine]: this path, or [Absent] when the engine is not the platform
@@ -472,7 +455,7 @@ private sealed interface EngineAlpn {
             names: Array<String>,
         ): EngineAlpn =
             try {
-                setProtocols.invoke(null, engine, names)
+                setProtocols(engine, names)
                 this
             } catch (_: ReflectiveOperationException) {
                 Absent
@@ -482,7 +465,7 @@ private sealed interface EngineAlpn {
 
         override fun picked(engine: SSLEngine): String? =
             try {
-                getProtocol.invoke(null, engine) as String? ?: ""
+                getProtocol(engine) ?: ""
             } catch (_: ReflectiveOperationException) {
                 null
             } catch (_: IllegalArgumentException) {
@@ -495,30 +478,10 @@ private sealed interface EngineAlpn {
     }
 }
 
-private val engineAlpn: EngineAlpn =
-    try {
-        EngineAlpn.Standard(
-            SSLParameters::class.java.getMethod("setApplicationProtocols", Array<String>::class.java),
-            SSLEngine::class.java.getMethod("getApplicationProtocol"),
-        )
-    } catch (_: NoSuchMethodException) {
-        hiddenConscryptAlpn() ?: EngineAlpn.Absent
-    }
+/** The ALPN path of this platform: [EngineAlpn.Standard] wherever the JDK has it, Android API 29 and up; below that, the hidden one if present. */
+internal expect fun alpnOfThisRuntime(): EngineAlpn
 
-private fun hiddenConscryptAlpn(): EngineAlpn.Hidden? =
-    try {
-        val conscrypt = Class.forName("com.android.org.conscrypt.Conscrypt")
-        EngineAlpn.Hidden(
-            conscrypt.getMethod("setApplicationProtocols", SSLEngine::class.java, Array<String>::class.java),
-            conscrypt.getMethod("getApplicationProtocol", SSLEngine::class.java),
-        )
-    } catch (_: ReflectiveOperationException) {
-        null // Absent, or hidden by the hidden-API policy (which answers NoSuchMethodException).
-    } catch (_: LinkageError) {
-        null
-    } catch (_: SecurityException) {
-        null
-    }
+private val engineAlpn: EngineAlpn = alpnOfThisRuntime()
 
 /**
  * Whether JSSE turns ALPN names into octets with UTF-8. It uses `jdk.tls.alpnCharset`, ISO-8859-1 unless set

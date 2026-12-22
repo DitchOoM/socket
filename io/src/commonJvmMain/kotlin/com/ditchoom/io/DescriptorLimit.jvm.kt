@@ -18,26 +18,13 @@ actual fun readDescriptorLimit(): DescriptorLimit =
     }
 
 /**
- * Null when the JDK has no such bean: Android has no `java.lang.management`, so the lookup fails with a
- * [ClassNotFoundException] that must reach [procLimit], not [DescriptorLimit.Unreadable].
+ * The JDK's own count where the platform has one ([managementDescriptorCount]), null where it has none (Android, Windows, a
+ * runtime image without `jdk.management`), which then reads [procLimit].
  */
-private fun managementLimit(): DescriptorLimit? =
-    try {
-        val bean =
-            Class
-                .forName("java.lang.management.ManagementFactory")
-                .getMethod("getOperatingSystemMXBean")
-                .invoke(null)
-        val unix = Class.forName("com.sun.management.UnixOperatingSystemMXBean")
-        if (bean == null || !unix.isInstance(bean)) {
-            null
-        } else {
-            val max = unix.getMethod("getMaxFileDescriptorCount").invoke(bean) as Long
-            if (max > 0) DescriptorLimit.Soft(max) else null
-        }
-    } catch (_: ReflectiveOperationException) {
-        null
-    }
+private fun managementLimit(): DescriptorLimit? = managementDescriptorCount()?.takeIf { it > 0 }?.let { DescriptorLimit.Soft(it) }
+
+/** `UnixOperatingSystemMXBean.getMaxFileDescriptorCount`, or null when this host has no such bean. A platform call, not a lookup. */
+internal expect fun managementDescriptorCount(): Long?
 
 private fun procLimit(): DescriptorLimit? {
     val line =
