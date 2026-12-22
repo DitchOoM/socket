@@ -104,14 +104,11 @@ internal sealed interface JdkMulticast {
 
         private fun PeerKey.address() = toInetSocketAddress()?.address
 
-        /** The interface [via] names; for none, the one the channel was told to send by, as the JDK joins on no other choice of the system's. */
+        /** The interface [via] names. */
         private fun named(via: Via): Named {
             val found =
                 try {
-                    via.fold(
-                        known = { NetworkInterface.getByIndex(it.value.toInt()) },
-                        unknown = { channel.getOption(StandardSocketOptions.IP_MULTICAST_IF) },
-                    )
+                    via.fold(known = { NetworkInterface.getByIndex(it.value.toInt()) }, unknown = { null })
                 } catch (unlisted: IOException) {
                     return Named.NotThere
                 }

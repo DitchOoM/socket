@@ -46,6 +46,9 @@
 #define QN_ENODEV 23 /* no such interface (ENODEV, ENXIO) */
 /* QN_EPINREFUSED carries the platform's own reason, as its QN_E* code shifted left by this. */
 #define QN_CAUSE_SHIFT 8
+/* An error with no code of its own: the system's errno, below QN_OS_LIMIT, added to this. */
+#define QN_OS 1024
+#define QN_OS_LIMIT 1024
 #define QN_OTHER 99
 
 /* qn_poller_wait modes. */

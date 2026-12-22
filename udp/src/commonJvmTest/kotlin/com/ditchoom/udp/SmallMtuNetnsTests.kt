@@ -14,6 +14,7 @@ import com.ditchoom.io.datagram.RecordOutcome
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
 import java.io.File
+import java.nio.channels.DatagramChannel
 import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -92,6 +93,12 @@ internal object SmallMtuProbe {
         dontFragment.queue(receiver.local, ByteArray(1400))
         dontFragment.queue(receiver.local, ByteArray(100) { 7 })
         val outcomes = dontFragment.flush()
+        if (!thisRuntimeHasTheOption()) {
+            // Without the option (before JDK 19) the runtime leaves it to the system, which cuts.
+            assertSame(RecordOutcome.Sent, outcomes[0])
+            println("SMALL-MTU no IP_DONTFRAGMENT on this runtime: the datagram was cut")
+            return
+        }
         val refused = assertIs<RecordOutcome.Refused>(outcomes[0], "the over-large datagram on a don't-fragment link")
         val over = assertIs<DatagramRefusal.PeerRefusal.TooLarge.Over>(refused.reason, "it names the limit")
         assertEquals(real.toLong(), over.limit.inWholeBytes, "the limit named is the real one, not the one read at open ($before)")
@@ -105,6 +112,9 @@ internal object SmallMtuProbe {
         println("SMALL-MTU before=$before refusedLimit=${over.limit.inWholeBytes} after=${limitOf(dontFragment, receiver)}")
         for (rig in listOf(receiver, dontFragment, allowed)) rig.close()
     }
+
+    private fun thisRuntimeHasTheOption(): Boolean =
+        DatagramChannel.open().use { channel -> channel.supportedOptions().any { it.name() == "IP_DONTFRAGMENT" } }
 
     private fun limitOf(
         rig: LinkRig,

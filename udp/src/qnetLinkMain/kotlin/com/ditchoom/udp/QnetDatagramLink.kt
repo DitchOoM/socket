@@ -15,6 +15,7 @@ import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.io.datagram.LinkCapability
 import com.ditchoom.io.datagram.LinkClosed
 import com.ditchoom.io.datagram.LinkFacts
+import com.ditchoom.io.datagram.LinkFamilies
 import com.ditchoom.io.datagram.LinkGroupReach
 import com.ditchoom.io.datagram.LinkHonours
 import com.ditchoom.io.datagram.LinkInfo
@@ -61,7 +62,8 @@ internal class QnetDatagramLink(
     private val spec: LinkSpec,
     private val factory: BufferFactory,
     limits: InterfaceLimits,
-) : DatagramLink {
+) : DatagramLink,
+    SeatedLink {
     override val info: LinkInfo = infoOf(first, spec)
 
     private var socket: MadeSocket.Ready = first
@@ -72,6 +74,8 @@ internal class QnetDatagramLink(
     private var descriptorOpen = true
 
     @Volatile private var handoff = LastOutHandoff()
+
+    @Volatile private var seat: LinkSeat = LinkSeat.Nobody
 
     private val connected = spec.peering is Peering.OnePeer
 
@@ -113,11 +117,8 @@ internal class QnetDatagramLink(
     /** The newest batching the kernel offered when this socket opened and the spec allows, the first time and again after a re-open. */
     private fun chooseBatching() {
         val s = socket
-        val allowed = spec.batching
-        // A batched call outside the platform's public SDK (macOS's sendmsg_x and recvmsg_x) is not used when the spec allows public calls only.
-        val multi =
-            s.hasMulti && allowed != UdpBatching.OneDatagramPerCall && !(s.usesPrivateCalls && allowed == UdpBatching.PublicCallsOnly)
-        val segments = multi && s.hasSegments && allowed != UdpBatching.WithoutSegments
+        val multi = s.batches(spec)
+        val segments = s.cutsSegments(spec)
         sendMode =
             if (segments) {
                 Qn.IO_SEGMENT
@@ -153,9 +154,11 @@ internal class QnetDatagramLink(
 
     override fun send(records: SendRecords): SendResult {
         if (handoff.enter() === LastOutHandoff.Admission.Refused) return SendResult.Refused(DatagramRefusal.LinkRefusal.Closed)
-        val result = sendAdmitted(records)
-        leave()
-        return result
+        try {
+            return sendAdmitted(records)
+        } finally {
+            leave()
+        }
     }
 
     private fun sendAdmitted(records: SendRecords): SendResult {
@@ -364,9 +367,11 @@ internal class QnetDatagramLink(
 
     override fun receive(into: ReceiveRecords): ReceiveResult {
         if (handoff.enter() === LastOutHandoff.Admission.Refused) return ReceiveResult.Refused(DatagramRefusal.LinkRefusal.Closed)
-        val result = receiveAdmitted(into)
-        leave()
-        return result
+        try {
+            return receiveAdmitted(into)
+        } finally {
+            leave()
+        }
     }
 
     private fun receiveAdmitted(into: ReceiveRecords): ReceiveResult {
@@ -479,7 +484,22 @@ internal class QnetDatagramLink(
     override fun close(): LinkClosed {
         val held = handoff
         if (held.close() === LastOutHandoff.Closing.AlreadyClosed) return LinkClosed.Closed
+        seat.linkClosed()
         return leaving(held)
+    }
+
+    override fun seated(seat: LinkSeat): Seating {
+        if (handoff.enter() === LastOutHandoff.Admission.Refused) return Seating.LinkClosed
+        this.seat = seat
+        if (!handoff.closed) return Seating.Taken
+        // A close on another thread may have looked for the seat before it was there.
+        unseated()
+        return Seating.LinkClosed
+    }
+
+    override fun unseated() {
+        seat = LinkSeat.Nobody
+        leave()
     }
 
     /** One party out: the last one out releases the socket, and that is the only call that says how closing went. */
@@ -502,19 +522,23 @@ internal class QnetDatagramLink(
     /**
      * Replaces the socket with a new one on the same address, as a socket re-opened on another network: a new [PathEpoch]. The old
      * socket goes first, because the new one binds the same port; when no new one can be opened the link is closed. The loop calls it
-     * with the descriptor out of its poller. It is a party in the link like a send or a receive: a [close] from another thread that
+     * with the descriptor out of its poller; a loop of many links is told ([LinkSeat]). It is a party in the link like a send or a receive: a [close] from another thread that
      * comes meanwhile waits for it to be out, and so never meets the descriptor number it closed and the process may have reused.
      */
     fun reopen(): Reopened {
         val held = handoff
         if (held.enter() === LastOutHandoff.Admission.Refused) return Reopened.LinkClosed
-        calls.close(socket.fd)
-        descriptorOpen = false
-        val done =
-            when (val made = makeSocket(calls, factory, spec, spec.bind.heldAt(socket.local))) {
+        try {
+            seat.socketLeaves()
+            calls.close(socket.fd)
+            descriptorOpen = false
+            return when (val made = makeSocket(calls, factory, spec, spec.bind.heldAt(socket.local))) {
                 is MadeSocket.Failed -> {
                     // No socket to carry on with: the link is closed, and whoever is last out frees the scratch.
-                    if (held.close() === LastOutHandoff.Closing.Admitted) held.exit()
+                    if (held.close() === LastOutHandoff.Closing.Admitted) {
+                        seat.linkClosed()
+                        held.exit()
+                    }
                     Reopened.Refused(made.refusal.forOpen())
                 }
                 is MadeSocket.Ready -> {
@@ -526,11 +550,13 @@ internal class QnetDatagramLink(
                     limit.reopened()
                     pathEpoch = pathEpoch.next()
                     sendWait = SendWait.Open
+                    seat.socketCame()
                     Reopened.SameEndpoint
                 }
             }
-        leave()
-        return done
+        } finally {
+            leave()
+        }
     }
 
     val isClosed: Boolean get() = handoff.closed
@@ -567,7 +593,7 @@ internal class QnetDatagramLink(
                 }
             val index = membership.via.fold(known = { it.value.toInt() }, unknown = { 0 })
             val answer = calls.group(socket.fd, change, block.address, from, index)
-            return if (answer == 0) GroupChange.Done else GroupChange.Refused(refusalOfGroup(-answer))
+            return if (answer == 0) GroupChange.Done else GroupChange.Refused(refusalOfGroup(-answer, change))
         } finally {
             block.free()
             leave()
@@ -587,6 +613,14 @@ internal class QnetDatagramLink(
     }
 }
 
+/** A batched call outside the platform's public SDK (macOS's sendmsg_x and recvmsg_x) is not used when the spec allows public calls only. */
+private fun MadeSocket.Ready.batches(spec: LinkSpec): Boolean =
+    hasMulti && spec.batching != UdpBatching.OneDatagramPerCall && !(usesPrivateCalls && spec.batching == UdpBatching.PublicCallsOnly)
+
+/** Whether the kernel cuts a group of equal datagrams for this socket (`UDP_SEGMENT`). */
+private fun MadeSocket.Ready.cutsSegments(spec: LinkSpec): Boolean =
+    batches(spec) && hasSegments && spec.batching != UdpBatching.WithoutSegments
+
 /** What a socket opened as [spec] tells and obeys, from what its kernel agreed to report and from what no kernel takes per datagram. */
 private fun infoOf(
     socket: MadeSocket.Ready,
@@ -599,17 +633,19 @@ private fun infoOf(
     var honours =
         EntrySet.of(
             LinkHonours.Mark,
-            LinkHonours.HopLimit,
             LinkHonours.Dscp,
             LinkHonours.Via,
             LinkHonours.GroupVia,
-            LinkHonours.GroupHopLimit,
         )
+    // An IPv4 datagram of a dual-stack socket has no hop limit of its own on Darwin (qnet_udp.c, qn_darwin_before).
+    val hopsForEach = !(socket.isDarwin && socket.family == 6 && socket.families == LinkFamilies.Both)
+    if (hopsForEach) honours = honours + LinkHonours.HopLimit + LinkHonours.GroupHopLimit
     if (socket.source == SendSource.Named) honours += LinkHonours.Source
+    if (socket.cutsSegments(spec)) honours += LinkHonours.Segments
     if (socket.fragmentation == FragmentationSaid.PerDatagram) honours += LinkHonours.Fragmentation
     return LinkInfo
         .Builder()
-        .put(LinkFacts.EarlyRefusal, EarlyRefusal.OnALaterSend)
+        .put(LinkFacts.EarlyRefusal, if (spec.peering is Peering.OnePeer) EarlyRefusal.OnALaterSend else EarlyRefusal.NotGiven)
         .put(LinkFacts.Tells, tells)
         .put(LinkFacts.Honours, honours)
         .put(LinkFacts.Families, socket.families)
