@@ -8,10 +8,12 @@ import kotlinx.cinterop.convert
 import kotlinx.cinterop.get
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
+import platform.posix.EINVAL
 import platform.posix.S_IFLNK
 import platform.posix.S_IFMT
 import platform.posix.chmod
 import platform.posix.chown
+import platform.posix.errno
 import platform.posix.getgroups
 import platform.posix.gid_tVar
 import platform.posix.lstat
@@ -46,10 +48,12 @@ class PosixReplaceKeepsModeTests : ReplaceKeepsModeContract() {
     override fun giveToAnotherGroup(path: String): Long {
         val mine = groupOf(path)
         return memScoped {
-            val room = 256
-            val list = allocArray<gid_tVar>(room)
-            val count = getgroups(room, list)
-            check(count >= 0) { "getgroups failed" }
+            // Ask how many groups there are first: the Apple simulators refuse a list bigger than they hold (EINVAL).
+            val room = getgroups(0, null)
+            if (room < 0) return@memScoped noGroupList("getgroups(0)", errno)
+            val list = allocArray<gid_tVar>(room + 1)
+            val count = getgroups(room + 1, list)
+            if (count < 0) return@memScoped noGroupList("getgroups($room)", errno)
             for (i in 0 until count) {
                 val g = list[i].toLong()
                 if (g != mine) {
@@ -57,8 +61,22 @@ class PosixReplaceKeepsModeTests : ReplaceKeepsModeContract() {
                     return@memScoped g
                 }
             }
+            println("theGroupIsKeptWithItsBits: this user has no second group here ($count groups), so the group is not tested")
             -1L
         }
+    }
+
+    /**
+     * The Apple simulators answer EINVAL to every getgroups: they do not give the process its group list. That, and only that, is said
+     * and left untested; any other refusal is an error.
+     */
+    private fun noGroupList(
+        call: String,
+        error: Int,
+    ): Long {
+        check(error == EINVAL) { "$call failed, errno=$error" }
+        println("theGroupIsKeptWithItsBits: not tested here: $call answers EINVAL, this system lists no groups of the process")
+        return -1L
     }
 
     override fun makeLink(
