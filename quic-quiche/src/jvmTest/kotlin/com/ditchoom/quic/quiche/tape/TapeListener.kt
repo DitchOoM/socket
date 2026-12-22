@@ -69,7 +69,7 @@ class TapeListener : TestExecutionListener {
                 keepAll?.path ?: System.getProperty("core.flight.dir") ?: (System.getProperty("java.io.tmpdir") + "/core-flight"),
                 source.className.substringAfterLast('.'),
             )
-        val kept = tapes.filter { it.calls > 0 }
+        val kept = tapes.filter { it.used }
         if (kept.isEmpty()) return
         directory.mkdirs()
         val header =

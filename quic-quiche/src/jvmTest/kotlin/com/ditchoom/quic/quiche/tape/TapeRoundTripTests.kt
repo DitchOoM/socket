@@ -192,6 +192,19 @@ class TapeRoundTripTests {
     }
 
     @Test
+    fun anApiMadeOnceTheCapWasSpentHasATapeCutBeforeItsFirstCall() {
+        val whole = Tape(TapeBudget(1024)).also { it.write(3) }
+        val none = Tape(TapeBudget(0)).also { it.write(3) }
+        assertTrue(none.used)
+        val data = TapeData.decode(TapeData.of(emptyMap(), listOf(whole, none)).encode())
+        val players = data.tapes().map { TapePlayer(it) }
+        repeat(3) { players[0].api.connIsClosed(conn) }
+        assertEquals("", players[0].unplayed())
+        assertFailsWith<TapeDiverged> { players[1].api.connIsClosed(conn) }
+        assertEquals(0, assertIs<Divergence.Cut>(players[1].divergence).call)
+    }
+
+    @Test
     fun aTestWithTwoApisKeepsATapeForEachAndAReplayAnswersEachFromItsOwn() {
         TapeBook.mode = TapeMode.Record
         TapeBook.begin()

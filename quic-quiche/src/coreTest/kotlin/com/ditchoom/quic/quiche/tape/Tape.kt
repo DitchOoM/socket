@@ -108,6 +108,9 @@ internal class Tape(
     /** How many words are written. */
     val size: Int get() = pos
 
+    /** Whether its api was called: a tape that kept none of those calls, the cap being spent before it began, is a cut one, and not no tape. */
+    val used: Boolean get() = calls + lost > 0
+
     /** How many bytes the tape holds in memory. */
     val held: Int get() = words.size * 8
 
