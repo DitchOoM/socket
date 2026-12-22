@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.replay
 
 import com.ditchoom.quic.quiche.core.edge.CORE_TEST_IDLE
 import com.ditchoom.quic.quiche.core.edge.coreTestOptions
+import com.ditchoom.quic.quiche.MigrationSimEnv
 import com.ditchoom.quic.quiche.jvmMigrationSimEnv
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
@@ -9,7 +10,7 @@ import com.ditchoom.trace.TraceEvent
 import org.junit.Assume
 import java.io.File
 import kotlin.test.Test
-import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlin.test.assertIs
 
 /**
@@ -23,6 +24,13 @@ import kotlin.test.assertIs
  * did between turns beyond the writes the trace holds. A file of a connection that ended before it sent any data converts to a run too.
  */
 class KeptReplayTests {
+    private fun envWith(certificate: String): MigrationSimEnv {
+        val base = jvmMigrationSimEnv()
+        val loader = MigrationSimEnv::class.java.classLoader
+        fun path(name: String) = File(checkNotNull(loader.getResource("certs/$name")) { "no test certificate certs/$name" }.toURI()).absolutePath
+        return MigrationSimEnv(base.api, path("$certificate.crt"), path("$certificate.key"), base.codec, base.draws)
+    }
+
     private fun siblings(file: File): Pair<File, File>? {
         val name = file.name
         val method = Regex("""^(.*)\.(?:client|server)-\d+\.trace$""").matchEntire(name)?.groupValues?.get(1) ?: return null
@@ -53,12 +61,24 @@ class KeptReplayTests {
                         serverTransport = TransportSetup(idleTimeout = CORE_TEST_IDLE),
                     )
                 val run = assertIs<RecordingToRun.Converted.Run>(converted, "the trace pair does not convert to a run: $converted").run
-                val report = replayRecording(jvmMigrationSimEnv(), run)
-                val same = report.course == RunCourse.FollowedRecording
-                println("REPLAY RESULT ${if (same) "same" else "DIFFERENT"} (quic trace pair ${clientFile.name} + ${serverFile.name}):\n${report.describe()}")
+                // The modelled server serves one certificate and its handshake flight has that certificate's shape. The test suites serve one of two
+                // (the RSA one the CI replays are made with, the pinned ECDSA one most core tests use): the replay tries them in that order and
+                // reports the one the recording followed. A recording that follows neither diverges at the server's first flight: a setup difference.
+                val attempts =
+                    listOf("cert" to "RSA 2048", "pinned" to "ECDSA P-256").map { (name, label) ->
+                        label to replayRecording(envWith(name), run)
+                    }
+                val followed = attempts.firstOrNull { it.second.course == RunCourse.FollowedRecording }
+                val (certificate, report) = followed ?: attempts.first()
+                val same = followed != null
+                println(
+                    "REPLAY RESULT ${if (same) "same" else "DIFFERENT"} (quic trace pair ${clientFile.name} + ${serverFile.name}, " +
+                        "modelled server certificate $certificate):\n${report.describe()}" +
+                        if (same) "" else "tried: ${attempts.map { it.first + " -> " + it.second.course }}\n",
+                )
                 val marker = System.getProperty("core.replay.marker").orEmpty()
                 if (marker.isNotEmpty()) File(marker).also { it.parentFile.mkdirs() }.writeText("played quic trace pair\n")
-                assertEquals(RunCourse.FollowedRecording, report.course, "the replay left the recording\n${report.describe()}")
+                assertTrue(same, "the replay left the recording with every modelled certificate: ${attempts.map { it.first + " -> " + it.second.course }}\n${report.describe()}")
             }
         }
 }
