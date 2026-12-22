@@ -12,6 +12,7 @@ import com.ditchoom.io.Clocks
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.chunk.SendBudget
+import com.ditchoom.io.sleepUntilOrRung
 import com.ditchoom.outcome.Limit
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.Disclosure
@@ -27,10 +28,10 @@ import com.ditchoom.sansio.ShowsSecrets
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.call.Interceptor
 import com.ditchoom.sansio.call.Interceptors
-import kotlinx.coroutines.CoroutineDispatcher
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CoroutineDispatcher
 
 /**
  * The single, immutable, injected-once configuration of a connection. Start from [Default] and change what differs with
@@ -494,14 +495,14 @@ fun interface RedialHints {
     ) = idle(clock, until, redial)
 
     companion object {
-        /** Nothing heard: sleeps until the plan's next dial. */
+        /** Nothing heard: sleeps until the plan's next dial, or until the session is closed. */
         val None: RedialHints =
             object : RedialHints {
                 override suspend fun idle(
                     clock: Clock,
                     until: Nanos,
                     redial: Redial,
-                ) = clock.sleepUntil(until)
+                ) = clock.sleepUntilOrRung(until, redial)
 
                 override fun toString(): String = "RedialHints.None"
             }

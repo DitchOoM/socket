@@ -11,6 +11,7 @@ import com.ditchoom.io.ByteLink
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.LinkReads
 import com.ditchoom.io.LinkWrites
+import com.ditchoom.io.dialUnlessAbandoned
 import com.ditchoom.io.drive
 import com.ditchoom.io.read
 import com.ditchoom.outcome.End
@@ -113,10 +114,12 @@ private class SocketTransport(
         val dialConfig = if (memory === config.bufferFactory) tcp else tcp.withBufferFactory(memory)
         val chain = config.interceptorChain
         val dialed =
-            if (chain === Interceptors.None) {
-                dialSocket(dialConfig)
-            } else {
-                DialOpen { dialSocket(dialConfig) }.through(chain, OpenCall(OpenKind.Dial, OpenTarget.Dialing(to), ReplaySafety.Safe))
+            session.dialUnlessAbandoned(Outcome.failed(End.WeFinished)) {
+                if (chain === Interceptors.None) {
+                    dialSocket(dialConfig)
+                } else {
+                    DialOpen { dialSocket(dialConfig) }.through(chain, OpenCall(OpenKind.Dial, OpenTarget.Dialing(to), ReplaySafety.Safe))
+                }
             }
         val socket = dialed.getOrElse { return it }
         val counts =

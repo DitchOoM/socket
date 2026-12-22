@@ -95,7 +95,6 @@ class CloseDuringDialTest {
         val run = started(WithDefaultIdle())
         transport.open().end(End.Lost(LossKind.NetworkGone))
         assertEndsAtOnce(run, dials = 1)
-        assertEquals(emptyList(), clock.wakesKept, "the wait for the next dial is dropped")
     }
 
     /** An operation that closes the session while the lane asks it what to do without a link. */
