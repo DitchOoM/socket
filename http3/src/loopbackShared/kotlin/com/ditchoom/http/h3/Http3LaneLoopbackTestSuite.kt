@@ -27,9 +27,9 @@ import com.ditchoom.http.client.Bodies
 import com.ditchoom.http.client.HttpSettings
 import com.ditchoom.http.client.get
 import com.ditchoom.http.client.httpClient
+import com.ditchoom.http.h3.client.Http3Connector
 import com.ditchoom.http.quic.withHttp3
 import com.ditchoom.http.quic.withHttp3Only
-import com.ditchoom.http.h3.client.Http3Connector
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.getOrElse
