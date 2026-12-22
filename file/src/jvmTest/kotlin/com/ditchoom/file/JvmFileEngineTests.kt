@@ -51,14 +51,14 @@ class JvmFileEngineTests {
                 fs.read(path(d)) { Outcome.Ok }.fold({ error("opened a directory") }, { })
                 // A block that throws, and a block cancelled while it runs.
                 try {
-                    fs.read(file) { error("boom") }
+                    fs.read<Unit>(file) { error("boom") }
                 } catch (_: IllegalStateException) {
                 }
             }
             val inside = CompletableDeferred<Unit>()
             val job =
                 async {
-                    fs.read(file) {
+                    fs.read<Unit>(file) {
                         inside.complete(Unit)
                         kotlinx.coroutines.awaitCancellation()
                     }

@@ -91,7 +91,7 @@ fun main(args: Array<String>) {
                 engineAlloc = (threads.getThreadAllocatedBytes(id) - before) / opsPerRound
             }
         }
-        fun List<Double>.s() = "min=%.0f med=%.0f max=%.0f".format(min(), sorted()[size / 2], max())
+        fun List<Double>.s() = "min=%.0f med=%.0f max=%.0f".format(min(), sorted()[this.size / 2], max())
         println("RESULT $name plain MiB/s ${plainRates.s()} allocB/op=$plainAlloc | engine MiB/s ${engineRates.s()} allocB/op=$engineAlloc")
         buf.let { }
     }
