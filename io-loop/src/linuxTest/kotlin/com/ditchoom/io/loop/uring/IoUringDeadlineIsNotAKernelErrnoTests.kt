@@ -15,6 +15,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import platform.posix.ECANCELED
 import platform.posix.ECONNRESET
+import platform.posix.EINTR
 import platform.posix.ETIMEDOUT
 import platform.posix.POLLIN
 import platform.posix.close
@@ -55,6 +56,14 @@ class IoUringDeadlineIsNotAKernelErrnoTests {
                 }
             }
         }
+
+    @Test
+    fun anOperationOurCancelInterruptedEndsAsTheDeadlineToo() {
+        // net.c turns -ERESTARTSYS into -EINTR for an operation an io-wq worker was signalled out of: our cancel did that, the kernel did none of it.
+        assertEquals(RingCompletion.DeadlineExpired, completionOf(CancelState.Requested, -EINTR))
+        // With no cancel requested an interrupt is the kernel's own answer, kept.
+        assertEquals(-EINTR, assertIs<RingCompletion.Kernel>(completionOf(CancelState.NotRequested, -EINTR)).result)
+    }
 
     @Test
     fun theKernelsOwnTimedOutIsNotTheDeadlineWhetherOrNotACancelWasRequested() {
