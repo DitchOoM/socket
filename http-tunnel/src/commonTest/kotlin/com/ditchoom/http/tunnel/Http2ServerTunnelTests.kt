@@ -14,6 +14,7 @@ import com.ditchoom.http.Authority
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Method
+import com.ditchoom.http.NotProcessed
 import com.ditchoom.http.Origin
 import com.ditchoom.http.ProtocolName
 import com.ditchoom.http.RequestHead
@@ -132,6 +133,11 @@ class Http2ServerTunnelTests {
             if (n < 0) break
         }
         return text.toString()
+    }
+
+    private fun TunnelOpen.isNotProcessed(): Boolean {
+        val why = (this as? TunnelOpen.Refused)?.why
+        return why is TunnelRefusal.Unavailable && why.failure is NotProcessed
     }
 
     private fun <T> Outcome<T>.ok(): T = fold({ it }, { fail("failed: $it") })
@@ -347,8 +353,14 @@ class Http2ServerTunnelTests {
                         .Within(300.milliseconds),
                 ) { serveTunnel { } }
             rig.stream()
-            // The client's open waits for a free place, at most its slot wait, and answers Busy if none frees.
-            val second = rig.open()
+            // The client's open waits for a free place, at most its slot wait, and answers Busy if none frees. The client hears the reset a
+            // moment before the server hears that its handler returned, and until then the place is the handler's (ResetAccounting): a
+            // tunnel asked for in between is refused as not processed, which says ask again.
+            var second = rig.open()
+            while (second.isNotProcessed()) {
+                delay(10.milliseconds)
+                second = rig.open()
+            }
             assertIs<TunnelOpen.Opened>(second, "the first tunnel kept its place: $second")
             rig.finish()
         }
