@@ -1422,3 +1422,37 @@ public abstract interface annotation class com/ditchoom/http/api/StaticHeader$Co
 	public abstract fun value ()[Lcom/ditchoom/http/api/StaticHeader;
 }
 
+public abstract interface class com/ditchoom/http/server/HttpServer {
+	public abstract fun getPort-w_eRqFc ()I
+	public abstract fun stopAccepting (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/http/server/ServedConnection {
+	public fun <init> (Lcom/ditchoom/outcome/Failure;I)V
+	public final fun getCut ()I
+	public final fun getEnd ()Lcom/ditchoom/outcome/Failure;
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/server/ServerExchange {
+	public abstract fun getRequest ()Lcom/ditchoom/http/server/ServerRequest;
+	public abstract fun interim-ogkYw7w (Lcom/ditchoom/http/ResponseHead;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun respond (Lcom/ditchoom/http/ResponseHead;Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun respond (Lcom/ditchoom/http/ResponseHead;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun respond (Lcom/ditchoom/http/ResponseHead;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public abstract interface class com/ditchoom/http/server/ServerRequest {
+	public abstract fun getBody ()Lcom/ditchoom/io/ReceiveStream;
+	public abstract fun getHead ()Lcom/ditchoom/http/RequestHead;
+	public abstract fun trailers ()Lcom/ditchoom/http/Trailers;
+}
+
+public abstract interface class com/ditchoom/http/server/ServerResponseBody : com/ditchoom/io/SendStream {
+	public abstract fun closeWrite-ogkYw7w (Lcom/ditchoom/sansio/Fields;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/http/server/ServerResponseBody$DefaultImpls {
+	public static fun getMemory (Lcom/ditchoom/http/server/ServerResponseBody;)Lcom/ditchoom/buffer/BufferFactory;
+}
+
