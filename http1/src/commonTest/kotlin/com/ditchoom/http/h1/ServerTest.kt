@@ -185,10 +185,6 @@ class ServerTest {
             "HTTP/1.1 200 OK\r\ncontent-length: 50\r\n\r\nHTTP/1.1 204 No Content\r\n\r\nHTTP/1.1 304 Not Modified\r\netag: \"x\"\r\n\r\n",
             rig.h.written(),
         )
-        assertEquals(
-            "HTTP/1.1 200 OK\r\ncontent-length: 50\r\n\r\nHTTP/1.1 204 No Content\r\n\r\nHTTP/1.1 304 Not Modified\r\netag: \"x\"\r\n\r\n",
-            rig.h.written(),
-        )
     }
 
     @Test
