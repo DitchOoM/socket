@@ -2,6 +2,7 @@
 
 package com.ditchoom.http.client
 
+import com.ditchoom.http.NeitherConnected
 import com.ditchoom.http.Origin
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Clock
@@ -86,7 +87,7 @@ internal sealed interface RaceEnd {
     /** Within the race: one of the two failed, the other goes on. */
     object OneFailed : RaceEnd
 
-    /** Neither came up: [why] is TCP's failure. */
+    /** Neither came up: [why] names both. */
     class Neither(
         val why: Failure,
     ) : RaceEnd
@@ -195,6 +196,7 @@ internal class Http3Race(
         val fromQuic = http3.await()
         return when {
             fromQuic === Came.Up -> RaceEnd.Http3
+            fromTcp is Came.Failed && fromQuic is Came.Failed -> RaceEnd.Neither(NeitherConnected(fromQuic.why, fromTcp.why))
             fromTcp is Came.Failed -> RaceEnd.Neither(fromTcp.why)
             else -> RaceEnd.Closed
         }

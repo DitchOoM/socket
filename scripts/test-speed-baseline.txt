@@ -3,9 +3,7 @@
 # Format: file|statement. Fix the test (a clock it drives, an order it forces), then delete its line.
 file/src/jvmTest/kotlin/com/ditchoom/file/ReadScopeAllocationTest.kt|allocation read outside AllocationWindows: val before = threads.getThreadAllocatedBytes(id)
 http-json/src/jvmTest/kotlin/com/ditchoom/http/json/GeneratedGetAllocationTest.kt|allocation read outside AllocationWindows: val start = threads.getThreadAllocatedBytes(id)
-http/src/jvmTest/kotlin/com/ditchoom/http/client/PumpedDeliveryTest.kt|delay(300.milliseconds)  // then assertFalse(callB.isCompleted, "B, pinned to the same pump thread, waits for A's handler")
 http/src/jvmTest/kotlin/com/ditchoom/http/client/PumpsTest.kt|kotlinx.coroutines.delay(100.milliseconds)  // then assertTrue(waiting.isActive, "a connection on the blocked lane waits for the blocking turn to end")
-http/src/jvmTest/kotlin/com/ditchoom/http/client/StreamAllocationTest.kt|allocation read outside AllocationWindows: val start = threads.getThreadAllocatedBytes(id)
 http1/src/jvmTest/kotlin/com/ditchoom/http/h1/ClientAllocationTest.kt|allocation read outside AllocationWindows: val start = threads.getThreadAllocatedBytes(id)
 http1/src/jvmTest/kotlin/com/ditchoom/http/h1/H1AllocationTest.kt|allocation read outside AllocationWindows: val before = threads.getThreadAllocatedBytes(id)
 http1/src/jvmTest/kotlin/com/ditchoom/http/h1/ServerAllocationTest.kt|allocation read outside AllocationWindows: val start = threads.getThreadAllocatedBytes(id)

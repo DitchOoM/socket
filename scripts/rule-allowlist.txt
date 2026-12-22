@@ -9,7 +9,6 @@ file/src/commonMain/kotlin/com/ditchoom/file/FileSystem.kt|N|4|(b) FileScope.clo
 file/src/commonMain/kotlin/com/ditchoom/file/Files.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
 http-json/src/jvmTest/kotlin/com/ditchoom/http/json/HeldBytesBoundTest.kt|RT|1|real integration or CPU proof: few real markers (2) and 1.3 s: second look
 http-tunnel/src/commonTest/kotlin/com/ditchoom/http/tunnel/Http2ServerTunnelTests.kt|RT|1|real integration or CPU proof: a real loopback h2 server and client; the delay lets a peer-side event land before the next assertion
-http/src/jvmTest/kotlin/com/ditchoom/http/client/PumpedDeliveryTest.kt|RT|4|burn-down: convert to virtual time, no real I/O marker; waits via runBlocking,withTimeout,delay,Dispatchers.IO/Default,latch.await
 http/src/jvmTest/kotlin/com/ditchoom/http/client/PumpsTest.kt|RT|1|burn-down: convert to virtual time, no real I/O marker; waits via runBlocking,withTimeout,latch.await
 http/src/jvmTest/kotlin/com/ditchoom/http/h2/server/Http2PipeMemoryTest.kt|RT|1|real integration or CPU proof: settles the JVM heap after System.gc() to count live bytes; no connection time is measured
 http2/src/jvmTest/kotlin/com/ditchoom/http/h2/H2SpecCapture.kt|RT|1|real integration or CPU proof: real sockets / OS / foreign peer markers: 4

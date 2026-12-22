@@ -1,16 +1,15 @@
 package com.ditchoom.http.client
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.http.Method
+import com.ditchoom.io.readEach
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
 import com.ditchoom.testshared.AllocationWindows
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.runBlocking
 import java.lang.management.ManagementFactory
 import kotlin.coroutines.Continuation
@@ -40,11 +39,6 @@ class PooledCallAllocationTest {
                 ended++
             }
         }
-    private val handler =
-        FlowCollector<ReadBuffer> { chunk ->
-            sink += chunk.remaining()
-            chunk.position(chunk.limit())
-        }
     private val response = "HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\nhi".toReadBuffer()
     private val net = VirtualTransport(VirtualClock())
     private val http =
@@ -65,7 +59,13 @@ class PooledCallAllocationTest {
         val call: suspend () -> Any? = {
             val ex = http.begin(route)
             ex.path("/a")
-            ex.readEach(handler)
+            ex.readLent {
+                body
+                    .readEach {
+                        sink += remaining
+                        skip()
+                    }.let { }
+            }
         }
         call.startCoroutine(completion)
         val link = net.open()
@@ -87,7 +87,8 @@ class PooledCallAllocationTest {
             "ALLOC per pooled call (${if (c1) "C1" else "C2"}, min of $ROUNDS rounds of $PER_ROUND): $best B (rounds ${rounds.toList()})",
         )
         assertEquals(2L * ended, sink, "every response reached the handler")
-        assertTrue(best <= PINNED, "a pooled call allocates $best B, was pinned at $PINNED B")
+        val pinned = if (c1) PINNED_C1 else PINNED
+        assertTrue(best <= pinned, "a pooled call allocates $best B, was pinned at $pinned B")
     }
 
     private companion object {
@@ -95,5 +96,13 @@ class PooledCallAllocationTest {
         const val ROUNDS = 8
         const val PER_ROUND = 2_000
         const val PINNED = 376L
+
+        /**
+         * With C2 off, 48 B more than the pieces handed to a collector cost here before: a slice of the content (88 B: `HeapJvmBuffer` 40,
+         * `HeapByteBuffer` 48), because head and content come in one chunk and this caller, which has no dispatcher, reads while the
+         * connection's turn still holds that chunk; the response the block is lent (`LentResponse`, 32 B) and the `Success` it is answered
+         * with (24 B); less what the collector's loop needed.
+         */
+        const val PINNED_C1 = 424L
     }
 }
