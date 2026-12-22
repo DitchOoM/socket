@@ -10,7 +10,10 @@ plugins {
     id("com.ditchoom.conventions")
 }
 
-layer(LayerGroup.Support)
+layer(LayerGroup.Support) {
+    // the shared half of the generated clients: codec lookup, the text rule of a part, the processor driver
+    mayUse(":api-ksp")
+}
 
 // :http-ksp (com.ditchoom:http-ksp, package com.ditchoom.http.ksp): the KSP2 processor that turns an annotated
 // `interface XApi` into the client `fun XApi(http, …): XApi` running on :http. Build-time only: no artifact of the app's
