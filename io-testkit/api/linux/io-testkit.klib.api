@@ -1452,6 +1452,9 @@ abstract class com.ditchoom.io.testkit/FileContract { // com.ditchoom.io.testkit
     final fun aFileCutAtAnyByteOfARecordIsAppendedToFromTheCut(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.aFileCutAtAnyByteOfARecordIsAppendedToFromTheCut|aFileCutAtAnyByteOfARecordIsAppendedToFromTheCut(){}[0]
 
     // Targets: [js, wasmJs]
+    final fun aFileWithTheLongestNameThereIsCanBeReplaced(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.aFileWithTheLongestNameThereIsCanBeReplaced|aFileWithTheLongestNameThereIsCanBeReplaced(){}[0]
+
+    // Targets: [js, wasmJs]
     final fun aGatherAppendStoresEveryBufferInOrderAndSaysWhereTheFirstLanded(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.aGatherAppendStoresEveryBufferInOrderAndSaysWhereTheFirstLanded|aGatherAppendStoresEveryBufferInOrderAndSaysWhereTheFirstLanded(){}[0]
 
     // Targets: [js, wasmJs]
@@ -1465,6 +1468,9 @@ abstract class com.ditchoom.io.testkit/FileContract { // com.ditchoom.io.testkit
 
     // Targets: [js, wasmJs]
     final fun aLockedFileAndTheDirectoryItIsInAreTwoLocksAndTheDataStaysUsable(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.aLockedFileAndTheDirectoryItIsInAreTwoLocksAndTheDataStaysUsable|aLockedFileAndTheDirectoryItIsInAreTwoLocksAndTheDataStaysUsable(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aMoveThatSomethingIsInTheWayOfNamesWhatIsInTheWay(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.aMoveThatSomethingIsInTheWayOfNamesWhatIsInTheWay|aMoveThatSomethingIsInTheWayOfNamesWhatIsInTheWay(){}[0]
 
     // Targets: [js, wasmJs]
     final fun aReadAtTheEndIsTheEndAndOneInsideIsTheBytes(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.aReadAtTheEndIsTheEndAndOneInsideIsTheBytes|aReadAtTheEndIsTheEndAndOneInsideIsTheBytes(){}[0]
@@ -1544,6 +1550,9 @@ abstract class com.ditchoom.io.testkit/FileContract { // com.ditchoom.io.testkit
     // Targets: [js, wasmJs]
     final fun whatIsWrittenIsReadBack(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.whatIsWrittenIsReadBack|whatIsWrittenIsReadBack(){}[0]
 
+    // Targets: [js, wasmJs]
+    final fun whatTheBlockOfAListingThrowsReachesItsCaller(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.whatTheBlockOfAListingThrowsReachesItsCaller|whatTheBlockOfAListingThrowsReachesItsCaller(){}[0]
+
     // Targets: [linux]
     final fun aBlockFormClosesTheHandleWhenTheBlockThrows() // com.ditchoom.io.testkit/FileContract.aBlockFormClosesTheHandleWhenTheBlockThrows|aBlockFormClosesTheHandleWhenTheBlockThrows(){}[0]
 
@@ -1555,6 +1564,9 @@ abstract class com.ditchoom.io.testkit/FileContract { // com.ditchoom.io.testkit
 
     // Targets: [linux]
     final fun aFileCutAtAnyByteOfARecordIsAppendedToFromTheCut() // com.ditchoom.io.testkit/FileContract.aFileCutAtAnyByteOfARecordIsAppendedToFromTheCut|aFileCutAtAnyByteOfARecordIsAppendedToFromTheCut(){}[0]
+
+    // Targets: [linux]
+    final fun aFileWithTheLongestNameThereIsCanBeReplaced() // com.ditchoom.io.testkit/FileContract.aFileWithTheLongestNameThereIsCanBeReplaced|aFileWithTheLongestNameThereIsCanBeReplaced(){}[0]
 
     // Targets: [linux]
     final fun aGatherAppendStoresEveryBufferInOrderAndSaysWhereTheFirstLanded() // com.ditchoom.io.testkit/FileContract.aGatherAppendStoresEveryBufferInOrderAndSaysWhereTheFirstLanded|aGatherAppendStoresEveryBufferInOrderAndSaysWhereTheFirstLanded(){}[0]
@@ -1570,6 +1582,9 @@ abstract class com.ditchoom.io.testkit/FileContract { // com.ditchoom.io.testkit
 
     // Targets: [linux]
     final fun aLockedFileAndTheDirectoryItIsInAreTwoLocksAndTheDataStaysUsable() // com.ditchoom.io.testkit/FileContract.aLockedFileAndTheDirectoryItIsInAreTwoLocksAndTheDataStaysUsable|aLockedFileAndTheDirectoryItIsInAreTwoLocksAndTheDataStaysUsable(){}[0]
+
+    // Targets: [linux]
+    final fun aMoveThatSomethingIsInTheWayOfNamesWhatIsInTheWay() // com.ditchoom.io.testkit/FileContract.aMoveThatSomethingIsInTheWayOfNamesWhatIsInTheWay|aMoveThatSomethingIsInTheWayOfNamesWhatIsInTheWay(){}[0]
 
     // Targets: [linux]
     final fun aReadAtTheEndIsTheEndAndOneInsideIsTheBytes() // com.ditchoom.io.testkit/FileContract.aReadAtTheEndIsTheEndAndOneInsideIsTheBytes|aReadAtTheEndIsTheEndAndOneInsideIsTheBytes(){}[0]
@@ -1648,6 +1663,9 @@ abstract class com.ditchoom.io.testkit/FileContract { // com.ditchoom.io.testkit
 
     // Targets: [linux]
     final fun whatIsWrittenIsReadBack() // com.ditchoom.io.testkit/FileContract.whatIsWrittenIsReadBack|whatIsWrittenIsReadBack(){}[0]
+
+    // Targets: [linux]
+    final fun whatTheBlockOfAListingThrowsReachesItsCaller() // com.ditchoom.io.testkit/FileContract.whatTheBlockOfAListingThrowsReachesItsCaller|whatTheBlockOfAListingThrowsReachesItsCaller(){}[0]
 }
 
 abstract class com.ditchoom.io.testkit/PeerDrivenByteLinkContract : com.ditchoom.io.testkit/ByteLinkContract { // com.ditchoom.io.testkit/PeerDrivenByteLinkContract|null[0]

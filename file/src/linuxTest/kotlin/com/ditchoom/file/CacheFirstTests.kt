@@ -14,9 +14,9 @@ import kotlinx.cinterop.set
 import kotlinx.cinterop.toCPointer
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import platform.posix.EAGAIN
@@ -25,7 +25,6 @@ import platform.posix.EIO
 import platform.posix.EOPNOTSUPP
 import platform.posix.O_RDONLY
 import platform.posix.open
-import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -34,19 +33,9 @@ import kotlin.test.assertTrue
 
 /** What is in memory is read where it is asked for; what is not goes to the lane, and the caller sees one read. */
 class CacheFirstTests {
-    /** A lane that does nothing until it is told to. */
-    private class Asleep : CoroutineDispatcher() {
-        val asked = ArrayDeque<Runnable>()
-
-        override fun dispatch(
-            context: CoroutineContext,
-            block: Runnable,
-        ) = asked.addLast(block)
-
-        fun work() {
-            while (asked.isNotEmpty()) asked.removeFirst().run()
-        }
-    }
+    /** The close waits for the lane, whose threads are the test's to run. */
+    private suspend fun PosixHandle.closeOn(threads: HeldLane) =
+        coroutineScope { threads.finish(launch { closeHandle().fold({ }, { error("$it") }) }) }
 
     /** Answers each read with the next of [answers]: a count, whose bytes are `c`, or a negative `errno`. */
     private class Scripted(
@@ -84,7 +73,7 @@ class CacheFirstTests {
     @Test
     fun whatIsInMemoryNeedsNoLane() =
         runTest {
-            val asleep = Asleep()
+            val asleep = HeldLane()
             val handle = handle(file("0123456789"), asleep)
             val reads = readsOf(handle)
             val into = room
@@ -96,8 +85,8 @@ class CacheFirstTests {
             into.setLimit(8)
             assertEquals(2, reads.read(FilePosition.Start + 8.bytes, into).fold({ it.count }, { error("$it") }), "the end is no miss")
             assertTrue(reads.read(FilePosition.Start + 10.bytes, room).fold({ it.isEnd }, { error("$it") }))
-            assertTrue(asleep.asked.isEmpty())
-            handle.closeHandle().fold({ }, { error("$it") })
+            assertEquals(0, asleep.waiting)
+            handle.closeOn(asleep)
             assertEquals(FileFailure.Closed, reads.read(FilePosition.Start, room).fold({ error("read") }, { it }))
         }
 
@@ -105,7 +94,8 @@ class CacheFirstTests {
     @Test
     fun aCancelledCallerGetsNoMoreOfWhatIsInMemory() =
         runTest {
-            val handle = handle(file("0123456789"), Asleep())
+            val asleep = HeldLane()
+            val handle = handle(file("0123456789"), asleep)
             val reads = readsOf(handle)
             var read = 0
             val caller =
@@ -117,13 +107,13 @@ class CacheFirstTests {
                 }
             assertTrue(caller.isCancelled)
             assertEquals(1, read, "reads after the cancellation")
-            handle.closeHandle().fold({ }, { error("$it") })
+            handle.closeOn(asleep)
         }
 
     @Test
     fun whatIsNotInMemoryWaitsForTheLaneAndFollowsWhatWas() =
         runTest {
-            val asleep = Asleep()
+            val asleep = HeldLane()
             val handle = handle(file("0123456789"), asleep)
             for (answers in listOf(intArrayOf(-EAGAIN), intArrayOf(3, -EAGAIN), intArrayOf(-EINTR, 1, 2, -EAGAIN))) {
                 val cached = answers.filter { it > 0 }.sum()
@@ -134,14 +124,14 @@ class CacheFirstTests {
                         CacheFirst(handle, LaneReads(handle), cache).read(FilePosition.Start + 1.bytes, into)
                     }
                 assertFalse(read.isCompleted, "it answered without the bytes that are not in memory")
-                assertEquals(1, asleep.asked.size)
-                asleep.work()
+                assertEquals(1, asleep.waiting)
+                asleep.runAll()
                 assertEquals(8, read.await().fold({ it.count }, { error("$it") }))
                 into.resetForRead()
                 assertEquals("c".repeat(cached) + "12345678".substring(cached), into.readText(8))
                 assertEquals(1L + cached, cache.places.last(), "each asks where the last one ended")
             }
-            handle.closeHandle().fold({ }, { error("$it") })
+            handle.closeOn(asleep)
         }
 
     @Test

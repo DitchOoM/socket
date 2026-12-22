@@ -405,9 +405,8 @@ public final class com/ditchoom/file/FileSystemKt {
 	public static final field REPLACING_SUFFIX Ljava/lang/String;
 	public static final fun append-3q7-c8I (Lcom/ditchoom/file/FileSystem;Ljava/lang/String;Lcom/ditchoom/file/Create;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun append-3q7-c8I$default (Lcom/ditchoom/file/FileSystem;Ljava/lang/String;Lcom/ditchoom/file/Create;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun closedScope (Lcom/ditchoom/file/AppendScope;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun closedScope (Lcom/ditchoom/file/WriteScope;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun closing-fsZhVlI (Lcom/ditchoom/file/AppendScope;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun closing-fsZhVlI (Lcom/ditchoom/file/WriteScope;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun movedFile-Gbc7iA0 (Lcom/ditchoom/file/FileSystem;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun openedAppend-9bpoA3w (Lcom/ditchoom/file/FileSystem;Ljava/lang/String;Lcom/ditchoom/file/Create;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun openedBeside-7nXqohY (Lcom/ditchoom/file/FileSystem;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

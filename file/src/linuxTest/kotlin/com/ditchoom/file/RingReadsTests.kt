@@ -280,7 +280,8 @@ class RingReadsTests {
         runBlocking {
             besideASocket { stuck, writeEnd, _ ->
                 val fd = platform.posix.dup(stuck)
-                val handle = handle(FilePath.of("/pipe").fold({ it }, { error("$it") }), fd = fd)
+                val threads = HeldLane()
+                val handle = PosixHandle(FilePath.of("/pipe").fold({ it }, { error("$it") }), fd, FileLane(threads, capacity = 4))
                 val into = room
                 val read =
                     async(start = CoroutineStart.UNDISPATCHED) {
@@ -294,7 +295,9 @@ class RingReadsTests {
                 assertTrue(platform.posix.fcntl(fd, platform.posix.F_GETFD) >= 0, "the descriptor was closed under a read")
                 write8(writeEnd)
                 assertEquals(8, withTimeout(10.seconds) { read.await() })
-                assertEquals(-1, platform.posix.fcntl(fd, platform.posix.F_GETFD), "the last call closes it")
+                assertEquals(1, threads.waiting, "the last call has it closed, on the lane")
+                threads.runAll()
+                assertEquals(-1, platform.posix.fcntl(fd, platform.posix.F_GETFD))
             }
         }
 
