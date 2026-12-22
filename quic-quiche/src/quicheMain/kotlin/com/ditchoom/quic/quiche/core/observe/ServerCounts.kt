@@ -172,6 +172,9 @@ internal class ServerCounts(
         dropped(DropReason.UnderMinimumInitial)
     }
 
+    /** Stateless answers (Retry, version negotiation, reset) not sent because the pass's send batch was full. */
+    val repliesDropped: Long get() = replies.value()
+
     fun replyDropped() {
         replies.increment()
         dropped(DropReason.ReplyUnsendable)

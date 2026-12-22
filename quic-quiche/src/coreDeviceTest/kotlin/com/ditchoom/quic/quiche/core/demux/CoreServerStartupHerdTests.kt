@@ -254,8 +254,8 @@ class CoreServerStartupHerdTests {
                 "[startup herd] $CLIENTS clients: established=$established closed=${closed.size} (first at $firstClosed ms), " +
                     "slowest handshake=$slowest ms, server dropped ${server.counts.droppedAdmission} Initials for admission, " +
                     "accepted=${server.counts.accepted}, retries sent=${server.counts.retriesSent}, " +
-                    "refused for an address's share=${server.counts.refusedByShare}, " +
-                    "kernel dropped ${network.kernelDrops}, backlog dropped ${server.counts.droppedBacklog}, " +
+                    "refused for an address's share=${server.counts.refusedByShare}, stateless replies dropped for a full send batch=${server.counts.repliesDropped}, " +
+                    "kernel dropped ${network.kernelDrops} (long-header type-0 datagrams among them: ${network.droppedInitials}), backlog dropped ${server.counts.droppedBacklog}, " +
                     "Initials sent per client (initials=clients)=$initialsPerClient, " +
                     "retransmit times of the last client=${clients.last().initials.map { (it - START) / MILLI }} ms",
             )
@@ -307,9 +307,15 @@ class CoreServerStartupHerdTests {
         private val kernelBuffer: Int,
     ) : DatagramBatchIo {
         var kernelDrops = 0
+        var droppedInitials = 0
 
         fun arrive(datagram: Datagram) {
-            if (toServer.size >= kernelBuffer) kernelDrops++ else toServer.addLast(datagram)
+            if (toServer.size >= kernelBuffer) {
+                kernelDrops++
+                if (datagram.bytes.isNotEmpty() && (datagram.bytes[0].toInt() and 0x30) == 0 && datagram.bytes[0].toInt() < 0) droppedInitials++
+            } else {
+                toServer.addLast(datagram)
+            }
         }
 
         override val capability: BatchCapability = BatchCapability.OneByOne
