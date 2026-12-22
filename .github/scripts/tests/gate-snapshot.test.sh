@@ -267,6 +267,8 @@ OUT="$(env -u GATE_SNAPSHOT_HOST GATE_HOSTS=fakehost:2 bash "$script" --repo "$r
 check "auto: chooses the other host when it is the one with a free slot, runs the remote gate" "$([ "$rc" -eq 0 ] && has 'auto chose fakehost:' && has 'host=fakehost' && has 'result=PASS' && echo 0 || echo 1)"
 OUT="$(env -u GATE_SNAPSHOT_HOST GATE_HOSTS=fakehost:2 bash "$script" --repo "$repo" --host local --log "$logs/auto-forced" "$sha2" -- :sans-io:jvmTest 2>&1)"; rc=$?
 check "--host local overrides the choice" "$([ "$rc" -eq 0 ] && ! has 'auto chose' && ! has 'host=fakehost' && echo 0 || echo 1)"
+OUT="$(env -u GATE_SNAPSHOT_HOST GATE_ALIEN_HOST=alien bash "$script" --repo "$repo" --host alien --log "$logs/alien-explicit" "$sha2" -- :sans-io:jvmTest 2>&1)"; rc=$?
+check "--host alien asks gate-host for one of the box's lanes (no plain remote copy of this Mac's paths)" "$(has 'gate-host: alien' && ! has 'cannot copy the script' && ! has '/private/tmp' && echo 0 || echo 1)"
 OUT="$(env -u GATE_SNAPSHOT_HOST GATE_HOSTS=fakehost:2 GATE_SNAPSHOT_HOST=auto bash "$script" --repo "$repo" --log "$logs/auto-env" "$sha3" -- :sans-io:jvmTest 2>&1)"; rc=$?
 check "GATE_SNAPSHOT_HOST=auto is the same as the default" "$([ "$rc" -eq 0 ] && has 'auto chose fakehost:' && echo 0 || echo 1)"
 

@@ -18,6 +18,8 @@ check() { if [ "$2" -eq 0 ]; then echo "ok: $1"; pass=$((pass + 1)); else echo "
 
 fake="$tmp/fake" bin="$tmp/bin" root="$tmp/root"
 mkdir -p "$fake" "$bin" "$root/.locks"
+# The local probe reads CPU use the way this machine does (`top` on a Mac, /proc/stat on Linux); the tests fake `top`, so they say they are on a Mac.
+export GATE_HOST_OS=Darwin
 cat >"$bin/top" <<STUB
 #!/usr/bin/env bash
 echo "CPU usage: 1.0% user, 1.0% sys, \$(cat "$fake/local.idle")% idle"

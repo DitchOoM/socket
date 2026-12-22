@@ -66,7 +66,7 @@ fi
 probe_text() { # <root> <slots> <alien 1|0>: prints "cpu=<busy %> free=<n> [laneA=free|busy laneB=free|busy]"
   cat <<PROBE
 root='$1'; slots=$2
-if [ "\$(uname -s)" = Darwin ]; then
+if [ "\${GATE_HOST_OS:-\$(uname -s)}" = Darwin ]; then
   idle=\$(top -l 2 -n 0 -s 1 2>/dev/null | grep 'CPU usage' | tail -1 | sed -E 's/.* ([0-9.]+)% idle.*/\1/')
 else
   read -r _ u1 n1 s1 i1 w1 q1 sq1 st1 _ </proc/stat; sleep 1; read -r _ u2 n2 s2 i2 w2 q2 sq2 st2 _ </proc/stat
