@@ -7,28 +7,40 @@ import java.io.File
  * there), else `/proc/self/limits` (Android, which has no `java.lang.management`; reading it needs a descriptor, so a process at
  * its limit reads [DescriptorLimit.Unreadable]).
  *
- * The first use of the bean loads a library of the JDK's, and this is read while a failure is mapped, where the process may have
- * no descriptor left: so the bean is first asked for only while descriptors are free ([descriptorsAreFree]). A process that
- * never read its limit before it ran out reads [DescriptorLimit.Unreadable] then, and asks the bean at a later read. A server
- * reads it when it binds.
+ * The first use of the bean loads a library of the JDK's, and this is read on any thread while a failure is mapped, where the
+ * process may have no descriptor left: so this never asks for the bean. [askDescriptorLimit] does, off a caller's thread, where
+ * a socket is about to be opened or a server reports its limit; until then a JVM reads [DescriptorLimit.Unreadable].
  */
 @InternalIoApi
 actual fun readDescriptorLimit(): DescriptorLimit =
     try {
-        val fromBean =
-            when (val bean: LimitBean = limitBean.get()) {
-                is LimitBean.Ready -> bean.limit()
-                LimitBean.Absent -> DescriptorLimit.Unreadable
-                LimitBean.NotAsked ->
-                    if (hasManagement() &&
-                        descriptorsAreFree(LOAD_DESCRIPTORS)
-                    ) {
-                        askedBean().limit()
-                    } else {
-                        DescriptorLimit.Unreadable
-                    }
-            }
-        if (fromBean != DescriptorLimit.Unreadable) fromBean else withSmallDiskReadPermitted { procLimit() } ?: DescriptorLimit.Unreadable
+        when (val bean: LimitBean = limitBean.get()) {
+            is LimitBean.Ready -> bean.limit()
+            LimitBean.Absent -> withSmallDiskReadPermitted { procLimit() } ?: DescriptorLimit.Unreadable
+            LimitBean.NotAsked ->
+                if (hasManagement()) {
+                    DescriptorLimit.Unreadable
+                } else {
+                    withSmallDiskReadPermitted { procLimit() }
+                        ?: DescriptorLimit.Unreadable
+                }
+        }
+    } catch (_: Exception) {
+        DescriptorLimit.Unreadable
+    } catch (_: LinkageError) {
+        DescriptorLimit.Unreadable
+    }
+
+/**
+ * The limit, with the JDK's bean asked for if it was not yet: its first use loads a library, so off a caller's thread ([on]) and
+ * only while the process has descriptors for it ([descriptorsAreFree]). Throws nothing.
+ */
+@InternalIoApi
+fun askDescriptorLimit(on: OffCaller): DescriptorLimit =
+    try {
+        val now: LimitBean = limitBean.get()
+        if (now == LimitBean.NotAsked && hasManagement() && descriptorsAreFree(LOAD_DESCRIPTORS)) askedBean()
+        readDescriptorLimit()
     } catch (_: Exception) {
         DescriptorLimit.Unreadable
     } catch (_: LinkageError) {

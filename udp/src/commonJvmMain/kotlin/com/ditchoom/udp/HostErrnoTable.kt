@@ -8,6 +8,9 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.JdkErrnoTable
+import com.ditchoom.io.OffCaller
+import com.ditchoom.io.OpenPreparation
+import com.ditchoom.io.Prepared
 import com.ditchoom.io.PreparedErrnoTable
 import com.ditchoom.udp.natives.InternalQnetApi
 import com.ditchoom.udp.natives.QnetLoadRefusal
@@ -39,8 +42,14 @@ internal object HostErrnoTable {
     /** The table as it is now; [JdkErrnoTable.Unavailable] until [prepare] built it. Opens nothing. */
     val current: JdkErrnoTable get() = table.current
 
-    /** Before a socket is opened: builds the table once per process; a build that failed for a passing reason is made again. */
-    fun prepare() = table.prepare()
+    /**
+     * Before a socket is opened, off the caller's thread ([on]): builds the table once per process; a build that failed for a
+     * passing reason is made again. Whether the table is kept now.
+     */
+    fun prepare(on: OffCaller): Boolean {
+        table.prepare(on)
+        return table.kept
+    }
 
     private fun build(): JdkErrnoTable {
         if (System.getProperty("os.name") != "Linux") return JdkErrnoTable.NotLocalized
@@ -81,4 +90,18 @@ internal object HostErrnoTable {
     }
 
     private const val TEXT_BYTES = 512
+}
+
+/**
+ * What mapping a later send failure needs, made off the caller's thread ([on]): for the code that opens this module's links on a
+ * thread of its own (QUIC's setup lane). Whether it is kept now.
+ */
+@InternalDatagramLoopApi
+fun prepareDatagramFailures(on: OffCaller): Boolean = HostErrnoTable.prepare(on)
+
+private val linkOpens = OpenPreparation { on -> if (HostErrnoTable.prepare(on)) Prepared.Ready else Prepared.Again }
+
+/** Before a link is opened: the first open of a process hops off the caller's thread for the table; later opens read one reference. */
+internal actual suspend fun prepareLinkOpen() {
+    linkOpens.ensure()
 }

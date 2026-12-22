@@ -145,7 +145,6 @@ private suspend fun served(
     memory: BufferFactory,
 ): QuicServe<QuicListener> =
     try {
-        prepareOpenRefusals()
         serveOnTheCore(at, tls, options, memory)
     } catch (refused: QuicRefusedException) {
         QuicServe.Refused(refused.refusal)
@@ -235,7 +234,6 @@ internal suspend fun serveQuicOnCore(
 /** A connect on the core, its every outcome a value; see [connected]. */
 private suspend fun answered(connect: suspend () -> QuicConnect<CoreQuicConnection>): QuicConnect<CoreQuicConnection> =
     try {
-        prepareOpenRefusals()
         connect()
     } catch (cancelled: CancellationException) {
         throw cancelled

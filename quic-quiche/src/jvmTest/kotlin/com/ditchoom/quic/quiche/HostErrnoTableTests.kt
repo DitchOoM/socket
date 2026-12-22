@@ -20,7 +20,10 @@ import kotlin.test.assertTrue
 class HostErrnoTableTests {
     init {
         // As before a socket is opened: reading the table never builds it.
-        prepareHostErrnoTable()
+        prepareHostErrnoTable(
+            com.ditchoom.io.OffCaller
+                .vouchedOwnThread(),
+        )
     }
 
     private val linux = System.getProperty("os.name") == "Linux"

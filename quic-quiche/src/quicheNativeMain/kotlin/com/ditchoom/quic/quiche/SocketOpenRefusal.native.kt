@@ -12,4 +12,4 @@ internal actual fun platformRefusesOpen(thrown: Throwable): Boolean = false
 internal actual fun platformDescriptorsOf(thrown: Throwable): DescriptorErrno = DescriptorErrno.Other
 
 /** Nothing is built for a native refusal: its number is in it. */
-internal actual fun prepareOpenRefusals() = Unit
+internal actual fun com.ditchoom.quic.quiche.core.ready.SetupLaneProof.prepareOpenRefusals(): Boolean = true
