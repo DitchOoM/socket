@@ -124,6 +124,10 @@ class DatagramHost(
     private val outlet = HostOutlet()
     private val arrived = Arrived()
     private var closed = false
+
+    // How many of the host's own calls are on the stack: a machine may add, remove and close from inside one. A link that goes meanwhile is
+    // closed at once and its memory, which the machine may have been lent, is given back when the outermost call is over.
+    private var callsInside = 0
     private val observing = watch is Watch.On
     private val passes = PassCounter()
     private val lateBoundNanos = lateBound.inWholeNanoseconds
@@ -208,11 +212,24 @@ class DatagramHost(
         now: Nanos,
     ) {
         val entry = byLocal[local] ?: return
-        watch.tell(DatagramLayer, Level.Debug, passes) { HostMembership(Membership.Removed, entry.told.at) }
-        lose(entry, DatagramRefusal.LinkRefusal.Closed, Closing.ByHost, now)
-        byLocal.remove(local)
-        hosted.remove(entry)
-        freed(entry)
+        inside {
+            watch.tell(DatagramLayer, Level.Debug, passes) { HostMembership(Membership.Removed, entry.told.at) }
+            lose(entry, DatagramRefusal.LinkRefusal.Closed, Closing.ByHost, now)
+        }
+    }
+
+    /** Runs [call], and gives back what links that were lost in it held, once no call of the host's is on the stack. */
+    private inline fun <T> inside(call: () -> T): T {
+        callsInside++
+        try {
+            return call()
+        } finally {
+            callsInside--
+            if (callsInside == 0) {
+                reapLost()
+                if (closed) outlet.free()
+            }
+        }
     }
 
     private fun inboxOf(memory: LinkMemory): DatagramInbox =
@@ -247,7 +264,10 @@ class DatagramHost(
      */
     fun turn(now: Nanos): DatagramWake {
         if (closed) return DatagramWake.Idle
-        reapLost()
+        return inside { turned(now) }
+    }
+
+    private fun turned(now: Nanos): DatagramWake {
         passes.began()
         turns++
         if (observing) tellTurn(now)
@@ -257,11 +277,13 @@ class DatagramHost(
         while (true) {
             round++
             val moreToRead = receiveAll(now)
+            if (closed) return DatagramWake.Idle
             wake = machine.onFlush(outlet, now)
             tellAsked(now)
             val owed = outlet.takeFull()
             val sentBefore = datagramsOut
             val told = sendAll(now) + tellUnrouted(now)
+            if (closed) return DatagramWake.Idle
             if (round < maxRounds && (told > 0 || (owed && datagramsOut > sentBefore))) continue
             if (moreToRead) wake = wake.earlier(DatagramWake.at(now))
             break
@@ -272,7 +294,7 @@ class DatagramHost(
         return wake
     }
 
-    /** A link lost in an earlier turn is no longer hosted: it gives its memory back, and its key can be added again. */
+    /** A lost link is no longer hosted and gives its memory back. */
     private fun reapLost() {
         var i = hosted.size - 1
         while (i >= 0) {
@@ -323,19 +345,14 @@ class DatagramHost(
         }
     }
 
-    /** Closes every link and frees their memory; the machine is told each end was lost. A closed host answers every turn [DatagramWake.Idle]. */
+    /** Closes every link and frees their memory; the machine is told each end was lost, and may be the one that asks, from inside a call. A closed host answers every turn [DatagramWake.Idle]. */
     fun close(now: Nanos) {
         if (closed) return
         closed = true
         firstAt?.let { at -> watch.tell(DatagramLayer, Level.Debug, passes) { HostMembership(Membership.HostClosed, at) } }
-        for (i in hosted.indices) {
-            val entry = hosted[i]
-            lose(entry, DatagramRefusal.LinkRefusal.Closed, Closing.ByHost, now)
-            freed(entry)
+        inside {
+            for (i in hosted.indices) lose(hosted[i], DatagramRefusal.LinkRefusal.Closed, Closing.ByHost, now)
         }
-        hosted.clear()
-        byLocal.clear()
-        outlet.free()
     }
 
     /** Reads every live link until it is empty. Whether a link was left with datagrams unread (the rounds ran out). */
@@ -376,6 +393,7 @@ class DatagramHost(
                     continue
                 }
                 deliver(entry, count, cutBefore, now)
+                if (entry.lost) count = 0
                 if (count == 0) break
             }
             // The passes ran out with datagrams still arriving: the next turn reads on.
@@ -406,6 +424,9 @@ class DatagramHost(
             }
         }
         for (n in 0 until count) {
+            // The machine may have removed this link when it was handed the one before.
+            if (entry.lost) break
+            datagramsIn++
             val arrived = inbox.arrivedOn(n, keys)
             this.arrived.lend(
                 wireFrom = inbox.peer(n, keys),
@@ -419,7 +440,6 @@ class DatagramHost(
             )
             machine.onDatagram(this.arrived, now)
         }
-        datagramsIn += count
         inbox.release()
     }
 
@@ -467,6 +487,8 @@ class DatagramHost(
                     entry.told.sent(sentCount, sentBytes)
                     watch.tell(DatagramLayer, Level.Debug, passes) { DatagramsSent(sentCount, sentBytes.bytes, entry.told.at) }
                 }
+                // Told of a refused peer, the machine may have removed this link: what it had to send is gone.
+                if (entry.lost) break
                 outbox.consume(took)
                 if (took == 0 || outbox.count == before) break
             }
