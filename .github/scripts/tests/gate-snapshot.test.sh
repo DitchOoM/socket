@@ -275,8 +275,6 @@ OUT="$(env -u GATE_SNAPSHOT_HOST GATE_SNAPSHOT_REMOTE_ROOT="$tmp/fake-remote-roo
 check "auto: chooses the other host when it is the one with a free slot, runs the remote gate" "$([ "$rc" -eq 0 ] && has 'auto chose fakehost:' && has 'host=fakehost' && has 'result=PASS' && echo 0 || echo 1)"
 OUT="$(env -u GATE_SNAPSHOT_HOST GATE_SNAPSHOT_REMOTE_ROOT="$tmp/fake-remote-root" GATE_HOSTS=fakehost:2 bash "$script" --repo "$repo" --host local --log "$logs/auto-forced" "$sha2" -- :sans-io:jvmTest 2>&1)"; rc=$?
 check "--host local overrides the choice" "$([ "$rc" -eq 0 ] && ! has 'auto chose' && ! has 'host=fakehost' && echo 0 || echo 1)"
-OUT="$(env -u GATE_SNAPSHOT_HOST GATE_ALIEN_HOST=alien bash "$script" --repo "$repo" --host alien --log "$logs/alien-explicit" "$sha2" -- :sans-io:jvmTest 2>&1)"; rc=$?
-check "--host alien asks gate-host for one of the box's lanes (no plain remote copy of this Mac's paths)" "$(has 'gate-host: alien' && ! has 'cannot copy the script' && ! has '/private/tmp' && echo 0 || echo 1)"
 # --host alien takes the lane choice (gate-host, limited to that box); here the box's lanes cannot be probed (no flock), so it
 # waits for a lane: the output must show gate-host asking about alien, and no plain remote copy of this Mac's paths. Bounded: 8 s.
 env -u GATE_SNAPSHOT_HOST GATE_ALIEN_HOST=alien GATE_SNAPSHOT_SLOT_POLL=1 bash "$script" --repo "$repo" --host alien --log "$logs/alien-explicit" "$sha2" -- :sans-io:jvmTest >"$tmp/alien-explicit.out" 2>&1 &
