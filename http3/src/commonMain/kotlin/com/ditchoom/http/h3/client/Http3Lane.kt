@@ -104,8 +104,9 @@ import kotlin.concurrent.atomics.AtomicReference
  * - **Ends are the protocol's own.** A request the server did not act on (a GOAWAY at or below its stream, a reset with
  *   `H3_REQUEST_REJECTED`) ends with `End.PeerReset(H3_REQUEST_REJECTED)`, the HTTP/2 `REFUSED_STREAM` counterpart; any other reset
  *   ends with its code; a lost connection with the connection's own end; a violation of the peer with the [Http3Violation].
- * - **Busy and Closed.** [start] answers [LaneStart.Busy] when [maxStreams] exchanges run, [LaneStart.Closed] when the connection takes
- *   no more requests (closing, closed, or failed with a protocol error).
+ * - **Closed, never Busy.** [start] answers [LaneStart.Closed] when the connection takes no more requests (closing, closed, or failed with a
+ *   protocol error). The peer's stream limit is QUIC's: opening a request stream waits for the peer's MAX_STREAMS credit (`open(UntilClosed)`),
+ *   so a call above the limit waits inside the connection, and the limit is followed as the peer changes it.
  *
  * The caller's cancellation is the scope's: an exchange whose coroutine is cancelled resets its stream with `H3_REQUEST_CANCELLED`
  * and ends with `End.WeReset`.
@@ -115,7 +116,6 @@ internal class Http3Lane(
     private val connection: Http3Connection,
     private val scope: CoroutineScope,
     private val scheme: Scheme = Scheme.Https,
-    private val maxStreams: Int = DEFAULT_MAX_STREAMS,
 ) : ClientLane,
     ClientConnection {
     override val version: HttpVersion get() = HttpVersion.Http3
@@ -138,11 +138,7 @@ internal class Http3Lane(
         if (bound.isInvalid) throw ContentLengthMismatch.Unreadable()
         if (content === MessageContent.None && bound.declaresContent) throw bound.mismatch(0)
         val target = RequestParts.of(request, scheme)
-        while (true) {
-            val now = active.load()
-            if (now >= maxStreams) return LaneStart.Busy
-            if (active.compareAndSet(now, now + 1)) break
-        }
+        active.fetchAndAdd(1)
         val exchange = Exchange(target, request, content, events, bound, CallNotice.Silent)
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
@@ -198,9 +194,11 @@ internal class Http3Lane(
         content: MessageContent,
         events: CallEvents,
     ): BegunCall {
+        // On the caller's thread: a head that breaks the pool's contract (no Host) throws here, not inside the connection's scope.
+        val prepared = prepare(request, content)
         val job =
             scope.launch {
-                when (val prepared = prepare(request, content)) {
+                when (prepared) {
                     is Prepared.Refused -> events.notProcessed(prepared.why)
                     is Prepared.Ready -> {
                         if (!takeSlot()) {
@@ -228,15 +226,11 @@ internal class Http3Lane(
         override fun leave() = job.cancel(CallerLeft())
     }
 
-    // Waits for a free stream slot; false when the connection takes no new call (closing, a GOAWAY, over) before one frees.
-    private suspend fun takeSlot(): Boolean {
-        while (true) {
-            val seen = changes.value
-            if (over.isCompleted || connection.goingAway || !connection.acceptsRequests) return false
-            val now = active.load()
-            if (now < maxStreams && active.compareAndSet(now, now + 1)) return true
-            changes.first { it != seen }
-        }
+    // False when the connection takes no new call (closing, a GOAWAY, over); otherwise the call counts as running.
+    private fun takeSlot(): Boolean {
+        if (over.isCompleted || connection.goingAway || !connection.acceptsRequests) return false
+        active.fetchAndAdd(1)
+        return true
     }
 
     override suspend fun drain() {
@@ -275,13 +269,8 @@ internal class Http3Lane(
             bound.isInvalid -> Prepared.Refused(UnreadableContentLength)
             content === MessageContent.None && bound.declaresContent ->
                 Prepared.Refused(LengthMismatch(bound.fold(none = { 0L }, exactly = { it }, invalid = { 0L }), 0))
-            else ->
-                try {
-                    Prepared.Ready(RequestParts.of(request, scheme), bound)
-                } catch (_: NoAuthority) {
-                    // A pool always sends a Host field: a head without one names no origin this version can speak to.
-                    Prepared.Refused(Unsupported(HttpVersion.Http3))
-                }
+            // A pool puts one Host field on every request it begins: a head without one breaks that contract ([NoAuthority] is thrown).
+            else -> Prepared.Ready(RequestParts.of(request, scheme), bound)
         }
     }
 
@@ -473,6 +462,10 @@ internal class Http3Lane(
     private class Outlet : ContentOutlet {
         var staged: Staged = Staged.Nothing
 
+        // One holder of each kind for the stream's life: an offer fills it, nothing is allocated per piece.
+        private val pieceHolder = Staged.Piece()
+        private val endHolder = Staged.End()
+
         fun clear() {
             val now = staged
             if (now is Staged.Piece) now.segments.close()
@@ -481,13 +474,15 @@ internal class Http3Lane(
 
         override fun piece(piece: ByteSegments): Put {
             if (staged !== Staged.Nothing) return Put.Full
-            staged = Staged.Piece(piece)
+            pieceHolder.segments = piece
+            staged = pieceHolder
             return Put.Taken
         }
 
         override fun finish(trailers: Fields): Put {
             if (staged !== Staged.Nothing) return Put.Full
-            staged = Staged.End(trailers)
+            endHolder.trailers = trailers
+            staged = endHolder
             return Put.Taken
         }
     }
@@ -495,13 +490,13 @@ internal class Http3Lane(
     private sealed interface Staged {
         object Nothing : Staged
 
-        class Piece(
-            val segments: ByteSegments,
-        ) : Staged
+        class Piece : Staged {
+            lateinit var segments: ByteSegments
+        }
 
-        class End(
-            val trailers: Fields,
-        ) : Staged
+        class End : Staged {
+            var trailers: Fields = Fields.Empty
+        }
     }
 
     private enum class Stage { Opening, Sent, Answered }
@@ -680,10 +675,5 @@ internal class Http3Lane(
         }
 
         override fun toString(): String = "ReceivedHead(HTTP/3 $code, fields=${seen.size})"
-    }
-
-    companion object {
-        /** The concurrent streams one lane runs when the peer's own limit is not read: QUIC's own stream limits apply below it. */
-        const val DEFAULT_MAX_STREAMS: Int = 100
     }
 }
