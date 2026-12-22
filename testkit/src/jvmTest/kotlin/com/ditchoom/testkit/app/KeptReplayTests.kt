@@ -1,3 +1,4 @@
+@file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
 @file:OptIn(com.ditchoom.transport.InternalSocketApi::class, ExperimentalSansIoApi::class)
 
 package com.ditchoom.testkit.app
@@ -54,7 +55,13 @@ class KeptReplayTests {
         val header = File(path).inputStream().use { it.readNBytes(65536).decodeToString() }
         val dialed =
             Regex("""(?m)^connection ${Regex.escape(TcpWire.PROTOCOL)} at (.+):(\d+)$""").find(header)
-                ?: error("the file holds no connection of ${TcpWire.PROTOCOL} that says where it went: ${header.lines().filter { it.startsWith("connection") }}")
+                ?: error(
+                    "the file holds no connection of ${TcpWire.PROTOCOL} that says where it went: ${header.lines().filter {
+                        it.startsWith(
+                            "connection",
+                        )
+                    }}",
+                )
         val host = dialed.groupValues[1]
         val port = dialed.groupValues[2].toInt()
         val bytes = source.bytes()
@@ -90,7 +97,9 @@ class KeptReplayTests {
                 }
             }
             val same = got == expectedRead
-            println("REPLAY RESULT ${if (same) "same" else "DIFFERENT"} (tcp/1 client path at $host:$port): the connection read $got B, the recording's peer sent $expectedRead B; sent $toSend B")
+            println(
+                "REPLAY RESULT ${if (same) "same" else "DIFFERENT"} (tcp/1 client path at $host:$port): the connection read $got B, the recording's peer sent $expectedRead B; sent $toSend B",
+            )
             val marker = System.getProperty("core.replay.marker").orEmpty()
             if (marker.isNotEmpty()) File(marker).also { it.parentFile.mkdirs() }.writeText("played network recording\n")
             assertEquals(expectedRead, got, "the connection read what the recording's peer sent")
