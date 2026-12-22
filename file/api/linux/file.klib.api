@@ -77,6 +77,46 @@ final enum class com.ditchoom.file/PathProblem : kotlin/Enum<com.ditchoom.file/P
     final fun values(): kotlin/Array<com.ditchoom.file/PathProblem> // com.ditchoom.file/PathProblem.values|values#static(){}[0]
 }
 
+final enum class com.ditchoom.file/Power : kotlin/Enum<com.ditchoom.file/Power> { // com.ditchoom.file/Power|null[0]
+    enum entry BatteryLow // com.ditchoom.file/Power.BatteryLow|null[0]
+    enum entry BatteryNotLow // com.ditchoom.file/Power.BatteryNotLow|null[0]
+    enum entry NoBattery // com.ditchoom.file/Power.NoBattery|null[0]
+    enum entry Unknown // com.ditchoom.file/Power.Unknown|null[0]
+
+    final val entries // com.ditchoom.file/Power.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.file/Power> // com.ditchoom.file/Power.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.file/Power // com.ditchoom.file/Power.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.file/Power> // com.ditchoom.file/Power.values|values#static(){}[0]
+}
+
+abstract fun interface com.ditchoom.file/DurabilityPolicy { // com.ditchoom.file/DurabilityPolicy|null[0]
+    abstract fun durability(com.ditchoom.file/Power): com.ditchoom.file/Durability // com.ditchoom.file/DurabilityPolicy.durability|durability(com.ditchoom.file.Power){}[0]
+
+    final class Fixed : com.ditchoom.file/DurabilityPolicy { // com.ditchoom.file/DurabilityPolicy.Fixed|null[0]
+        constructor <init>(com.ditchoom.file/Durability) // com.ditchoom.file/DurabilityPolicy.Fixed.<init>|<init>(com.ditchoom.file.Durability){}[0]
+
+        final val level // com.ditchoom.file/DurabilityPolicy.Fixed.level|{}level[0]
+            final fun <get-level>(): com.ditchoom.file/Durability // com.ditchoom.file/DurabilityPolicy.Fixed.level.<get-level>|<get-level>(){}[0]
+
+        final fun durability(com.ditchoom.file/Power): com.ditchoom.file/Durability // com.ditchoom.file/DurabilityPolicy.Fixed.durability|durability(com.ditchoom.file.Power){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.file/DurabilityPolicy.Fixed.toString|toString(){}[0]
+    }
+
+    final object ByPower : com.ditchoom.file/DurabilityPolicy { // com.ditchoom.file/DurabilityPolicy.ByPower|null[0]
+        final fun durability(com.ditchoom.file/Power): com.ditchoom.file/Durability // com.ditchoom.file/DurabilityPolicy.ByPower.durability|durability(com.ditchoom.file.Power){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.file/DurabilityPolicy.ByPower.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.file/DurabilityPolicy.ByPower.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.file/DurabilityPolicy.ByPower.toString|toString(){}[0]
+    }
+}
+
+abstract fun interface com.ditchoom.file/PowerSource { // com.ditchoom.file/PowerSource|null[0]
+    abstract suspend fun read(): com.ditchoom.file/Power // com.ditchoom.file/PowerSource.read|read(){}[0]
+
+    final object Companion // com.ditchoom.file/PowerSource.Companion|null[0]
+}
+
 abstract interface com.ditchoom.file/AppendScope { // com.ditchoom.file/AppendScope|null[0]
     abstract val path // com.ditchoom.file/AppendScope.path|{}path[0]
         abstract fun <get-path>(): com.ditchoom.file/FilePath // com.ditchoom.file/AppendScope.path.<get-path>|<get-path>(){}[0]
@@ -346,6 +386,30 @@ sealed interface com.ditchoom.file/LockAnswer { // com.ditchoom.file/LockAnswer|
     }
 }
 
+final class com.ditchoom.file/DurabilityFollower { // com.ditchoom.file/DurabilityFollower|null[0]
+    constructor <init>(com.ditchoom.file/DurabilityPolicy = ..., com.ditchoom.file/PowerSource = ..., kotlin.time/Duration = ..., com.ditchoom.sansio/Clock = ..., kotlin/Function2<com.ditchoom.file/DurabilityState, com.ditchoom.file/DurabilityState, kotlin/Unit> = ...) // com.ditchoom.file/DurabilityFollower.<init>|<init>(com.ditchoom.file.DurabilityPolicy;com.ditchoom.file.PowerSource;kotlin.time.Duration;com.ditchoom.sansio.Clock;kotlin.Function2<com.ditchoom.file.DurabilityState,com.ditchoom.file.DurabilityState,kotlin.Unit>){}[0]
+
+    final val state // com.ditchoom.file/DurabilityFollower.state|{}state[0]
+        final fun <get-state>(): com.ditchoom.file/DurabilityState // com.ditchoom.file/DurabilityFollower.state.<get-state>|<get-state>(){}[0]
+
+    final suspend fun <#A1: kotlin/Any?> covering(com.ditchoom.file/AppendScope, kotlin.coroutines/SuspendFunction0<#A1>): #A1 // com.ditchoom.file/DurabilityFollower.covering|covering(com.ditchoom.file.AppendScope;kotlin.coroutines.SuspendFunction0<0:0>){0§<kotlin.Any?>}[0]
+    final suspend fun <#A1: kotlin/Any?> covering(com.ditchoom.file/WriteScope, kotlin.coroutines/SuspendFunction0<#A1>): #A1 // com.ditchoom.file/DurabilityFollower.covering|covering(com.ditchoom.file.WriteScope;kotlin.coroutines.SuspendFunction0<0:0>){0§<kotlin.Any?>}[0]
+    final suspend fun follow(): kotlin/Nothing // com.ditchoom.file/DurabilityFollower.follow|follow(){}[0]
+}
+
+final class com.ditchoom.file/DurabilityState { // com.ditchoom.file/DurabilityState|null[0]
+    constructor <init>(com.ditchoom.file/Power, com.ditchoom.file/Durability) // com.ditchoom.file/DurabilityState.<init>|<init>(com.ditchoom.file.Power;com.ditchoom.file.Durability){}[0]
+
+    final val durability // com.ditchoom.file/DurabilityState.durability|{}durability[0]
+        final fun <get-durability>(): com.ditchoom.file/Durability // com.ditchoom.file/DurabilityState.durability.<get-durability>|<get-durability>(){}[0]
+    final val power // com.ditchoom.file/DurabilityState.power|{}power[0]
+        final fun <get-power>(): com.ditchoom.file/Power // com.ditchoom.file/DurabilityState.power.<get-power>|<get-power>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.file/DurabilityState.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.file/DurabilityState.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.file/DurabilityState.toString|toString(){}[0]
+}
+
 final class com.ditchoom.file/FileLock { // com.ditchoom.file/FileLock|null[0]
     constructor <init>(com.ditchoom.file/FilePath, kotlin.coroutines/SuspendFunction0<kotlin/Unit>) // com.ditchoom.file/FileLock.<init>|<init>(com.ditchoom.file.FilePath;kotlin.coroutines.SuspendFunction0<kotlin.Unit>){}[0]
 
@@ -403,6 +467,19 @@ final class com.ditchoom.file/FileWriter : com.ditchoom.io/ByteOut { // com.ditc
 
     final var position // com.ditchoom.file/FileWriter.position|{}position[0]
         final fun <get-position>(): com.ditchoom.file/FilePosition // com.ditchoom.file/FileWriter.position.<get-position>|<get-position>(){}[0]
+}
+
+final class com.ditchoom.file/Saved { // com.ditchoom.file/Saved|null[0]
+    constructor <init>(com.ditchoom.file/FilePosition, com.ditchoom.file/Durability) // com.ditchoom.file/Saved.<init>|<init>(com.ditchoom.file.FilePosition;com.ditchoom.file.Durability){}[0]
+
+    final val at // com.ditchoom.file/Saved.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.file/FilePosition // com.ditchoom.file/Saved.at.<get-at>|<get-at>(){}[0]
+    final val durability // com.ditchoom.file/Saved.durability|{}durability[0]
+        final fun <get-durability>(): com.ditchoom.file/Durability // com.ditchoom.file/Saved.durability.<get-durability>|<get-durability>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.file/Saved.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.file/Saved.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.file/Saved.toString|toString(){}[0]
 }
 
 final value class com.ditchoom.file/FileFeature { // com.ditchoom.file/FileFeature|null[0]
@@ -503,6 +580,11 @@ final object com.ditchoom.file/FileLoss { // com.ditchoom.file/FileLoss|null[0]
         final fun <get-WriteFailed>(): com.ditchoom.outcome/LossKind // com.ditchoom.file/FileLoss.WriteFailed.<get-WriteFailed>|<get-WriteFailed>(){}[0]
 }
 
+final object com.ditchoom.file/LentChunks { // com.ditchoom.file/LentChunks|null[0]
+    final fun giveBack(com.ditchoom.buffer/PlatformBuffer, com.ditchoom.buffer/BufferFactory) // com.ditchoom.file/LentChunks.giveBack|giveBack(com.ditchoom.buffer.PlatformBuffer;com.ditchoom.buffer.BufferFactory){}[0]
+    final fun take(kotlin/Int, com.ditchoom.buffer/BufferFactory): com.ditchoom.buffer/PlatformBuffer // com.ditchoom.file/LentChunks.take|take(kotlin.Int;com.ditchoom.buffer.BufferFactory){}[0]
+}
+
 final object com.ditchoom.file/ReadDone // com.ditchoom.file/ReadDone|null[0]
 
 final const val com.ditchoom.file/REPLACING_SUFFIX // com.ditchoom.file/REPLACING_SUFFIX|{}REPLACING_SUFFIX[0]
@@ -510,6 +592,8 @@ final const val com.ditchoom.file/REPLACING_SUFFIX // com.ditchoom.file/REPLACIN
 
 final val com.ditchoom.file/System // com.ditchoom.file/System|@com.ditchoom.file.FileSystem.Companion{}System[0]
     final fun (com.ditchoom.file/FileSystem.Companion).<get-System>(): com.ditchoom.file/FileSystem // com.ditchoom.file/System.<get-System>|<get-System>@com.ditchoom.file.FileSystem.Companion(){}[0]
+final val com.ditchoom.file/System // com.ditchoom.file/System|@com.ditchoom.file.PowerSource.Companion{}System[0]
+    final fun (com.ditchoom.file/PowerSource.Companion).<get-System>(): com.ditchoom.file/PowerSource // com.ditchoom.file/System.<get-System>|<get-System>@com.ditchoom.file.PowerSource.Companion(){}[0]
 
 final fun (com.ditchoom.file/AppendScope).com.ditchoom.file/appender(): com.ditchoom.file/FileWriter // com.ditchoom.file/appender|appender@com.ditchoom.file.AppendScope(){}[0]
 final fun (com.ditchoom.file/AppendScope).com.ditchoom.file/link(com.ditchoom.file/Durability = ...): com.ditchoom.io/ByteLink // com.ditchoom.file/link|link@com.ditchoom.file.AppendScope(com.ditchoom.file.Durability){}[0]
@@ -518,6 +602,8 @@ final fun (com.ditchoom.file/ReadScope).com.ditchoom.file/reader(com.ditchoom.fi
 final fun (com.ditchoom.file/WriteScope).com.ditchoom.file/link(com.ditchoom.file/FilePosition = ..., com.ditchoom.io/Extent = ..., com.ditchoom.file/FilePosition, com.ditchoom.file/Durability = ...): com.ditchoom.io/ByteLink // com.ditchoom.file/link|link@com.ditchoom.file.WriteScope(com.ditchoom.file.FilePosition;com.ditchoom.io.Extent;com.ditchoom.file.FilePosition;com.ditchoom.file.Durability){}[0]
 final fun (com.ditchoom.file/WriteScope).com.ditchoom.file/writer(com.ditchoom.file/FilePosition = ...): com.ditchoom.file/FileWriter // com.ditchoom.file/writer|writer@com.ditchoom.file.WriteScope(com.ditchoom.file.FilePosition){}[0]
 final fun (com.ditchoom.outcome/Outcome<com.ditchoom.file/Durability>).com.ditchoom.file/atLeast(com.ditchoom.file/Durability): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.file/atLeast|atLeast@com.ditchoom.outcome.Outcome<com.ditchoom.file.Durability>(com.ditchoom.file.Durability){}[0]
+final suspend fun (com.ditchoom.file/AppendScope).com.ditchoom.file/append(com.ditchoom.buffer/ReadBuffer, com.ditchoom.file/DurabilityFollower): com.ditchoom.outcome/Outcome<com.ditchoom.file/Saved> // com.ditchoom.file/append|append@com.ditchoom.file.AppendScope(com.ditchoom.buffer.ReadBuffer;com.ditchoom.file.DurabilityFollower){}[0]
+final suspend fun (com.ditchoom.file/AppendScope).com.ditchoom.file/append(kotlin.collections/List<com.ditchoom.buffer/ReadBuffer>, com.ditchoom.file/DurabilityFollower): com.ditchoom.outcome/Outcome<com.ditchoom.file/Saved> // com.ditchoom.file/append|append@com.ditchoom.file.AppendScope(kotlin.collections.List<com.ditchoom.buffer.ReadBuffer>;com.ditchoom.file.DurabilityFollower){}[0]
 final suspend fun (com.ditchoom.file/FileSystem).com.ditchoom.file/movedFile(com.ditchoom.file/FilePath, com.ditchoom.file/FilePath): kotlin/Any // com.ditchoom.file/movedFile|movedFile@com.ditchoom.file.FileSystem(com.ditchoom.file.FilePath;com.ditchoom.file.FilePath){}[0]
 final suspend fun (com.ditchoom.file/FileSystem).com.ditchoom.file/openedAppend(com.ditchoom.file/FilePath, com.ditchoom.file/Create): kotlin/Any // com.ditchoom.file/openedAppend|openedAppend@com.ditchoom.file.FileSystem(com.ditchoom.file.FilePath;com.ditchoom.file.Create){}[0]
 final suspend fun (com.ditchoom.file/FileSystem).com.ditchoom.file/openedBeside(com.ditchoom.file/FilePath): kotlin/Any // com.ditchoom.file/openedBeside|openedBeside@com.ditchoom.file.FileSystem(com.ditchoom.file.FilePath){}[0]
