@@ -244,7 +244,7 @@ internal fun H2Link.writeBlock(
 
 /** Whether a head fits the bounds on it. */
 internal sealed interface HeadFit {
-    data object Fits : HeadFit
+    object Fits : HeadFit
 
     class Over(
         val end: End.Overrun,
