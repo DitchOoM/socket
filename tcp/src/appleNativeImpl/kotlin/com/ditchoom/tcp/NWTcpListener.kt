@@ -36,11 +36,11 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import platform.Network.nw_listener_t
+import platform.darwin.sysctlbyname
 import platform.posix.EACCES
 import platform.posix.EADDRINUSE
 import platform.posix.EADDRNOTAVAIL
 import platform.posix.strerror
-import platform.posix.sysctlbyname
 import kotlin.concurrent.AtomicInt
 import kotlin.concurrent.Volatile
 import kotlin.coroutines.Continuation
