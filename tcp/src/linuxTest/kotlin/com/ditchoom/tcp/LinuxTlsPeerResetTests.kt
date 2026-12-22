@@ -93,9 +93,41 @@ class LinuxTlsPeerResetTests {
                 signal(SIGPIPE, previous)
             }
         }
+
+    /**
+     * No write fails first: the goodbye is the first thing written after the reset. The peer closes, the client's next
+     * record meets the closed socket and is answered with a reset, and the close comes once that reset is here.
+     */
+    @Test
+    fun theGoodbyeToAPeerThatHasGoneRaisesNoSigpipe() =
+        runTestNoTimeSkipping {
+            val previous = signal(SIGPIPE, staticCFunction { _: Int -> sigpipes.incrementAndGet().let {} })
+            sigpipes.value = 0
+            try {
+                val server = ResettingTlsServer()
+                try {
+                    val closed = async(Dispatchers.IO) { server.acceptHandshakeAndClose() }
+                    connectTcp(
+                        Dial("127.0.0.1", server.port),
+                        TransportConfig.Default.leaked().withConnectTimeout(10.seconds),
+                        tls = TlsConfig.Insecure,
+                    ) {
+                        closed.await()
+                        val socket = socketConnectedTo(server.port)
+                        write { writeText("answered with a reset") }.orThrow()
+                        awaitReset(socket)
+                    }.orReturn { error("no connection: $it") }
+                } finally {
+                    server.close()
+                }
+                assertEquals(0, sigpipes.value, "SIGPIPEs raised by the goodbye to a peer that has gone")
+            } finally {
+                signal(SIGPIPE, previous)
+            }
+        }
 }
 
-/** One TLS handshake in this process, then a reset (SO_LINGER 0) in place of any byte. */
+/** One TLS handshake in this process, then a reset (SO_LINGER 0) or a plain close in place of any byte. */
 private class ResettingTlsServer {
     private val stem = "/tmp/reset-tls-server-${getpid()}"
     private val context = SSL_CTX_new(TLS_server_method()) ?: error("SSL_CTX_new failed")
@@ -124,7 +156,12 @@ private class ResettingTlsServer {
     }
 
     /** Blocks this thread for one client: completes its handshake, then closes with a reset. */
-    fun acceptHandshakeAndReset() {
+    fun acceptHandshakeAndReset() = acceptHandshake(reset = true)
+
+    /** Blocks this thread for one client: completes its handshake, then closes (a FIN, no close_notify). */
+    fun acceptHandshakeAndClose() = acceptHandshake(reset = false)
+
+    private fun acceptHandshake(reset: Boolean) {
         val peer = accept(listener, null, null)
         check(peer >= 0) { "accept() failed" }
         val ssl = SSL_new(context) ?: error("SSL_new failed")
@@ -133,11 +170,13 @@ private class ResettingTlsServer {
             check(SSL_accept(ssl) == 1) { "the handshake failed" }
         } finally {
             SSL_free(ssl)
-            memScoped {
-                val abort = alloc<linger>()
-                abort.l_onoff = 1
-                abort.l_linger = 0
-                setsockopt(peer, SOL_SOCKET, SO_LINGER, abort.ptr, sizeOf<linger>().convert())
+            if (reset) {
+                memScoped {
+                    val abort = alloc<linger>()
+                    abort.l_onoff = 1
+                    abort.l_linger = 0
+                    setsockopt(peer, SOL_SOCKET, SO_LINGER, abort.ptr, sizeOf<linger>().convert())
+                }
             }
             platform.posix.close(peer)
         }
