@@ -20,7 +20,7 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * What a listener says it bound is what was asked, read back from the system and not from the listener: a bind that names an
  * address listens on that address alone, and one that names none listens on every address. An engine that cannot listen on
- * the one address asked refuses the bind with a reason; none listens wider.
+ * the one address asked refuses the bind with a reason.
  */
 class ListenAddressContractTests {
     private fun tcp() = networkCapabilities().transports.contains(TransportKind.TCP)
@@ -133,7 +133,8 @@ class ListenAddressContractTests {
             val server = PlatformTcpListener.allocate(TcpConfig.server(TransportConfig.Default.leaked()))
             try {
                 server.bind(loopbackAt(0))
-                val connection = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(10.seconds))
+                // Refused at once, or never answered where the machine's network drops it: the connect's own limit ends that inside the test's.
+                val connection = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(2.seconds))
                 try {
                     assertFailsWith<TransportException>("a connection to $lan reached a listener that asked for 127.0.0.1") {
                         connection.open(Dial(lan, server.port().number))
@@ -147,7 +148,7 @@ class ListenAddressContractTests {
         }
 
     @Test
-    fun anAddressThatIsNotThisMachinesIsRefusedAtTheBindAndNeverListenedOnWider() =
+    fun anAddressThatIsNotThisMachinesIsRefusedAtTheBind() =
         runTestNoTimeSkipping {
             if (!tcp()) return@runTestNoTimeSkipping
             val server = PlatformTcpListener.allocate(TcpConfig.server(TransportConfig.Default.leaked()))
