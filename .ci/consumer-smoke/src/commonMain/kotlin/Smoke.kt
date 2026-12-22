@@ -51,7 +51,7 @@ object Smoke {
         ) {
             val r = request(Http3Request(method = Method.Get, authority = Authority(host), path = RequestTarget("/")))
             try {
-                r.status
+                r.status.code
             } finally {
                 r.close()
             }

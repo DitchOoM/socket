@@ -1,6 +1,8 @@
 package com.ditchoom.file
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.io.ExperimentalIoApi
@@ -32,6 +34,18 @@ interface ReadScope {
         at: FilePosition,
         into: WriteBuffer,
     ): Outcome<ReadAt>
+
+    /**
+     * The next [want] bytes of a stream at [at], read into a chunk from [memory] that the caller owns and frees: ready to read, or
+     * [com.ditchoom.outcome.End.PeerFinished] at the end. An engine may read the following chunk ahead once it sees two reads in
+     * sequence; the default reads just this one.
+     */
+    @InternalIoApi
+    suspend fun readChunk(
+        at: FilePosition,
+        want: Int,
+        memory: BufferFactory,
+    ): Outcome<PlatformBuffer> = plainChunk(this, at, want, memory)
 
     /** Releases the file once the block is over. Idempotent; the scope answers [FileFailure.Closed] after. */
     @InternalIoApi

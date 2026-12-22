@@ -3162,3 +3162,7 @@ Median echo 64: p1 2745, a10 2801, f1 2734 (-67 B, -2.4%); burst: a10 828, f1 80
 Neither is a speed regression, and neither exceeds a gate. Not fixed here (measurement only). Whether the 47 B and 116 B are real objects or a C2 escape-analysis flip (the alloc gates depend on C2, see the 2026-12-07 entry) needs an allocation profile at `60ae72ae6^` and `60ae72ae6`.
 
 **Not measured:** Android, Apple native / Network.framework, Kotlin/Native Linux (knbench), Windows, JS, TCP server CPU against Netty, many-connection scaling, wire links (TB5, 2.5 GbE), netem delay tests, 0-RTT / resumption. HTTP/3 and UDP numbers come from scratch harnesses written for this comparison, one per API era, and compare the two trees only against each other.
+
+## File stream read-ahead (a11, JVM)
+
+100 MB stream, page cache, Studio: 4087 -> 7415 MiB/s with one chunk read ahead after two reads in sequence (`withContext(IO)` around the whole file: 18,766). The 2x target was dropped: 7.4 GiB/s is faster than the disk or network behind it. Cost: one more chunk of memory per open file being streamed. The POSIX and Node engines keep plain reads (one chunk per hop) for now.
