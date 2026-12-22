@@ -1310,6 +1310,18 @@ afterEvaluate {
     }
 }
 
+// Every module's model checks say when each one starts and ends. One check runs for minutes, and a lane that prints nothing cannot be told
+// from one that hangs: CI's hang watchdog, which goes by silence, ended :http's and :http3's in the middle of their work after 15
+// minutes in which checks had come and gone unseen (run 51101032438, "Lincheck (modules-http)").
+allprojects {
+    tasks.withType<Test>().matching { it.name == "lincheckTest" }.configureEach {
+        testLogging {
+            events("started", "passed", "skipped", "failed")
+            exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+        }
+    }
+}
+
 // :io gets the same isolated task, for the byte layer's model checks (leases, the packing writer, the receive-chunk pool, the
 // driver's lane signal): plain Kotlin state, no sockets.
 project(":io") {
