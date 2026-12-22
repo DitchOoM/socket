@@ -10,7 +10,7 @@
 # Machines (GATE_HOSTS, default "local:8 laptop:4 alien"): `local` is this Mac with N slots (GATE_SNAPSHOT_SLOTS
 # overrides 8), `<ssh host>:N` another Mac with N slots, and `alien` the Linux box with its two gate lanes:
 #   lane A  flock ~/prepush/lock   CPUs 0-3,12-15   Docker, fixed ports, the harness
-#   lane B  flock ~/prepush/lock2  CPUs 16-23       everything else
+#   lane B  flock ~/prepush/lock2  CPUs 16-23       everything else (a plain JVM gate takes lane A when B is held and A is free)
 # A machine is probed by ssh (BatchMode, 5 s connect timeout; unreachable = skipped): its CPU use over one second
 # (top on macOS, /proc/stat on Linux; never the load average, which macOS inflates with waiting threads) and its free
 # slots (the slot lock files of gate-snapshot.sh, tried without keeping them).
@@ -116,6 +116,9 @@ while [ "$i" -lt "$n" ]; do
       else
         if [ "$harness" -eq 1 ]; then lane=A; else lane=B; fi
         st="$(sed -n "s/.*lane${lane}=\\([a-z]*\\).*/\\1/p" <<<"$res")"
+        # A plain JVM gate may take lane A when B is held and A was free for the whole probe (harness users keep priority
+        # only in that they never get B).
+        if [ "$harness" -eq 0 ] && [ "$st" != free ] && [ "$(sed -n 's/.*laneA=\([a-z]*\).*/\1/p' <<<"$res")" = free ]; then lane=A; st=free; fi
         any_eligible=1
         if [ "$timing" -eq 1 ] && [ "$cpu" -ge "$busy_limit" ]; then verdict="eligible but busy: CPU $cpu% is over $busy_limit% for a timing/allocation task"
         elif [ "$st" != free ]; then verdict="eligible but lane $lane is held"

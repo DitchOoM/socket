@@ -56,7 +56,10 @@ run :tcp:jvmTest
 check "a JVM-only gate may use alien: idle alien wins" "$([ $rc -eq 0 ] && chose alien-B && echo 0 || echo 1)"
 probe alien "cpu=1 free=0 laneA=free laneB=busy"
 run :tcp:jvmTest
-check "alien lane B held: not chosen" "$([ $rc -eq 0 ] && chose laptop && printf '%s' "$ERR" | grep -q 'lane B is held' && echo 0 || echo 1)"
+check "alien lane B held, lane A free: a plain JVM gate takes lane A" "$([ $rc -eq 0 ] && chose alien-A && echo 0 || echo 1)"
+probe alien "cpu=1 free=0 laneA=busy laneB=busy"
+run :tcp:jvmTest
+check "alien both lanes held: not chosen" "$([ $rc -eq 0 ] && chose laptop && printf '%s' "$ERR" | grep -q 'lane B is held' && echo 0 || echo 1)"
 probe alien "cpu=1 free=0 laneA=free laneB=free"
 
 run :tcp:macosArm64Test
