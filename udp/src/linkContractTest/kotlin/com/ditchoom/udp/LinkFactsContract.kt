@@ -256,7 +256,7 @@ internal abstract class LinkFactsContract {
         at: PeerKey,
         gone: PeerKey,
     ) {
-        val server = rig(LinkBind.Wildcard(stack))
+        val server = rig(LinkBind.Wildcard.of(stack))
         if (!server.honours(LinkHonours.Source)) return
         val hearer = rig(LinkBind.At(at))
         val refused = assertIs<RecordOutcome.Refused>(server.say(hearer.local, from = gone), "from $gone")
