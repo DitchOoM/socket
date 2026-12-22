@@ -11,7 +11,6 @@ import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.io.DescriptorTable
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
-import com.ditchoom.io.OsCode
 import com.ditchoom.io.descriptorExhaustion
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
@@ -50,8 +49,8 @@ import kotlin.time.Instant
  *
  * Failures come from the JDK's exception types; the JDK gives no errno, so the few that arrive only as a
  * [FileSystemException] reason are read from the reason text `strerror` gives (OpenJDK `UnixException.translateToIOException`
- * builds it from `strerror(errno)`; on Windows from the system message). A reason no case knows is [FileFailure.Os] with
- * [OsCode] 0, which no errno takes: the JDK did not say.
+ * builds it from `strerror(errno)`; on Windows from the system message). A reason no case knows is [FileFailure.PlatformSaid] with
+ * the JDK's text.
  */
 @ExperimentalIoApi
 internal class JvmFileEngine(
@@ -206,7 +205,7 @@ internal fun Exception.toFailure(at: FilePath): Failure =
         is FileSystemException -> reasonFailure(at, reason.orEmpty(), ByteCount.ZERO)
         is IOException -> reasonFailure(at, message.orEmpty(), ByteCount.ZERO)
         is SecurityException -> FileFailure.AccessDenied(at)
-        else -> FileFailure.Os(OsCode(0))
+        else -> FileFailure.PlatformSaid(this::class.simpleName.orEmpty())
     }
 
 private fun reasonFailure(
@@ -231,7 +230,7 @@ private fun reasonFailure(
         reason.contains("Read-only file system", ignoreCase = true) -> FileFailure.ReadOnlyVolume
         reason.contains("cross-device", ignoreCase = true) -> FileFailure.CrossDevice(at, at)
         reason.contains("Permission denied", ignoreCase = true) -> FileFailure.AccessDenied(at)
-        else -> FileFailure.Os(OsCode(0))
+        else -> FileFailure.PlatformSaid(reason)
     }
 
 private fun WriteBuffer.jvmBytes(): ByteBuffer = ((this as ReadBuffer).unwrapFully() as BaseJvmBuffer).byteBuffer

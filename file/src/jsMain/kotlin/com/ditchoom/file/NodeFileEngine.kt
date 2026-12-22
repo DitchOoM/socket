@@ -39,7 +39,7 @@ private suspend fun call(
         try {
             start(cb)
         } catch (e: Throwable) {
-            cont.resume(Outcome.failed(FileFailure.Os(OsCode(0))))
+            cont.resume(Outcome.failed(FileFailure.PlatformSaid(e.message.orEmpty())))
         }
     }
 

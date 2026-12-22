@@ -124,7 +124,17 @@ fun engineBench(args: Array<String>) {
         for ((v, r) in rates) {
             val med = r.sorted()[r.size / 2]
             val us = size / 1048576.0 / med * 1e6
-            println("RESULT %-6s %-12s med %9.0f MiB/s  (min %.0f max %.0f)  %9.1f us/op  alloc %d B/op".format(name, v, med, r.min(), r.max(), us, allocs[v]))
+            println(
+                "RESULT %-6s %-12s med %9.0f MiB/s  (min %.0f max %.0f)  %9.1f us/op  alloc %d B/op".format(
+                    name,
+                    v,
+                    med,
+                    r.min(),
+                    r.max(),
+                    us,
+                    allocs[v],
+                ),
+            )
         }
     }
 }
