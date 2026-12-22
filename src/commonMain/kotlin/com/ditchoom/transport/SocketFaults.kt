@@ -171,12 +171,15 @@ sealed interface IoFault : TransportFailure.Io {
         override val retry: Retry get() = Retry.Transient
     }
 
-    /** [attempts] draws found no free ephemeral port. */
+    /** [attempts] draws from [drawnFrom] found no free ephemeral port; [last] is why the last draw was refused. */
     @Value
     class NoEphemeralPort(
         val attempts: Int,
+        val drawnFrom: EphemeralRange,
+        val last: DrawRefusal,
     ) : IoFault {
-        override val description: String get() = "No ephemeral port was free after $attempts draws"
+        override val description: String
+            get() = "No ephemeral port was free after $attempts draws from ${drawnFrom.text()}; the last draw was refused: ${last.text()}"
         override val state: FailureFacts.State get() = TransportStates.neverOpened
         override val cause: Cause get() = Cause.Local
         override val retry: Retry get() = Retry.Transient
@@ -398,4 +401,81 @@ sealed interface TlsFault : TransportFailure.Tls {
         override val cause: Cause get() = Cause.Peer
         override val retry: Retry get() = Retry.NotAsIs
     }
+}
+
+/** Where an ephemeral port is drawn from. */
+sealed interface EphemeralRange {
+    /** The system picks the port and does not say from what range. */
+    data object ChosenByTheSystem : EphemeralRange
+
+    /** The system's own ephemeral range, [first] to [last]. */
+    @Value
+    class Between(
+        val first: Port,
+        val last: Port,
+    ) : EphemeralRange
+
+    fun text(): String =
+        when (this) {
+            ChosenByTheSystem -> "the system's range"
+            is Between -> "$first to $last"
+        }
+}
+
+/** Why one draw of an ephemeral port was refused. */
+sealed interface DrawRefusal {
+    /** [port] was drawn and a throwaway bind of it, as [step] names, found it held. */
+    @Value
+    class HeldAtProbe(
+        val port: Port,
+        val step: ProbeStep,
+        val platform: PlatformDetail,
+    ) : DrawRefusal
+
+    /** [port] passed the probe and the listener's own start found it held. */
+    @Value
+    class HeldAtListen(
+        val port: Port,
+        val platform: PlatformDetail,
+    ) : DrawRefusal
+
+    /** [port] was listened on, but IPv4 loopback reached another socket. */
+    @Value
+    class Intercepted(
+        val port: Port,
+    ) : DrawRefusal
+
+    /** No port was drawn: the system refused the draw itself. */
+    @Value
+    class NotDrawn(
+        val platform: PlatformDetail,
+    ) : DrawRefusal
+
+    fun text(): String =
+        when (this) {
+            is HeldAtProbe -> "port $port was held at the ${step.text()}${platform.suffix()}"
+            is HeldAtListen -> "port $port was held when the listener started${platform.suffix()}"
+            is Intercepted -> "port $port was listened on but IPv4 loopback reached another socket"
+            is NotDrawn -> "no port was drawn${platform.suffix()}"
+        }
+}
+
+/** The step of a port probe that found a port held. */
+enum class ProbeStep {
+    /** The draw from the IPv6 table. */
+    Ipv6Draw,
+
+    /** The throwaway bind of the IPv4 wildcard address. */
+    Ipv4Wildcard,
+
+    /** The throwaway bind of the IPv4 loopback address. */
+    Ipv4Loopback,
+    ;
+
+    fun text(): String =
+        when (this) {
+            Ipv6Draw -> "IPv6 draw"
+            Ipv4Wildcard -> "IPv4 wildcard bind"
+            Ipv4Loopback -> "IPv4 loopback bind"
+        }
 }

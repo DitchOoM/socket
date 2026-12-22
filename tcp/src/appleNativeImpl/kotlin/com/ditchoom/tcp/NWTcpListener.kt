@@ -16,12 +16,21 @@ import com.ditchoom.tcp.nwhelpers.nw_helper_listener_start
 import com.ditchoom.tcp.nwhelpers.nw_helper_remote_port
 import com.ditchoom.tcp.nwhelpers.nw_helper_set_state_handler
 import com.ditchoom.tcp.nwhelpers.nw_helper_start
+import com.ditchoom.transport.DrawRefusal
+import com.ditchoom.transport.EphemeralRange
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.PlatformDetail
+import com.ditchoom.transport.ProbeStep
 import com.ditchoom.transport.TransportException
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.IntVar
+import kotlinx.cinterop.alloc
+import kotlinx.cinterop.convert
+import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.ptr
 import kotlinx.cinterop.toKString
+import kotlinx.cinterop.value
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -31,6 +40,7 @@ import platform.posix.EACCES
 import platform.posix.EADDRINUSE
 import platform.posix.EADDRNOTAVAIL
 import platform.posix.strerror
+import platform.posix.sysctlbyname
 import kotlin.concurrent.AtomicInt
 import kotlin.concurrent.Volatile
 import kotlin.coroutines.Continuation
@@ -90,12 +100,21 @@ internal class NWTcpListener(
         val ephemeral = port <= 0
         val binding = WhileDialing.Binding(at.port)
         try {
+            // Why the last draw was refused, for the fault that reports all of them refused.
+            var last: DrawRefusal = DrawRefusal.NotDrawn(PlatformDetail.None)
             repeat(MAX_EPHEMERAL_LISTEN_ATTEMPTS) {
-                val probed = nw_helper_listen_port_probe(if (ephemeral) 0 else port)
-                trace.mark(if (probed > 0) "port probe: $probed free in both families" else "port probe: errno ${-probed}")
+                val (probed, drawn, step) =
+                    memScoped {
+                        val drawnVar = alloc<IntVar>()
+                        val stepVar = alloc<IntVar>()
+                        val result = nw_helper_listen_port_probe(if (ephemeral) 0 else port, drawnVar.ptr, stepVar.ptr)
+                        Triple(result, drawnVar.value, stepVar.value)
+                    }
+                trace.mark(if (probed > 0) "port probe: $probed free in both families" else "port probe: port $drawn step $step errno ${-probed}")
                 if (probed <= 0) {
                     // The drawn port's IPv4 half is held: draw another. A named port is refused.
                     if (!ephemeral || -probed != EADDRINUSE) throw portUnavailable(binding, port, -probed)
+                    last = DrawRefusal.HeldAtProbe(Port(drawn), probeStepOf(step), PlatformDetail.of(strerror(-probed)?.toKString()))
                     return@repeat
                 }
                 when (val start = listen(probed, queued, channel, binding)) {
@@ -105,10 +124,13 @@ internal class NWTcpListener(
                     }
                     // The port can be taken between the probe's close and the listen. Any port both
                     // families agree on is right for an ephemeral request, so draw again.
-                    is ListenStart.Failed -> if (!ephemeral || !start.addressInUse) throw start.error
+                    is ListenStart.Failed -> {
+                        if (!ephemeral || !start.addressInUse) throw start.error
+                        last = DrawRefusal.HeldAtListen(Port(probed), PlatformDetail.of(strerror(EADDRINUSE)?.toKString()))
+                    }
                 }
             }
-            throw TransportException(IoFault.NoEphemeralPort(MAX_EPHEMERAL_LISTEN_ATTEMPTS))
+            throw TransportException(IoFault.NoEphemeralPort(MAX_EPHEMERAL_LISTEN_ATTEMPTS, systemEphemeralRange(), last))
         } catch (e: Throwable) {
             channel.close()
             throw e
@@ -143,6 +165,26 @@ internal class NWTcpListener(
     } else {
         TransportException(IoFault.PortUnavailable(Port(requestedPort), PlatformDetail.of(strerror(errno)?.toKString())))
     }
+
+    private fun probeStepOf(step: Int): ProbeStep =
+        when (step) {
+            1 -> ProbeStep.Ipv6Draw
+            2 -> ProbeStep.Ipv4Wildcard
+            else -> ProbeStep.Ipv4Loopback
+        }
+
+    /** The range the system draws ephemeral ports from (`net.inet.ip.portrange`), or the system's own word for it when it cannot be read. */
+    private fun systemEphemeralRange(): EphemeralRange =
+        memScoped {
+            val first = alloc<IntVar>()
+            val last = alloc<IntVar>()
+            val size = alloc<platform.posix.size_tVar>()
+            size.value = 4.convert()
+            val readFirst = sysctlbyname("net.inet.ip.portrange.first", first.ptr, size.ptr, null, 0.convert()) == 0
+            size.value = 4.convert()
+            val readLast = sysctlbyname("net.inet.ip.portrange.last", last.ptr, size.ptr, null, 0.convert()) == 0
+            if (readFirst && readLast) EphemeralRange.Between(Port(first.value), Port(last.value)) else EphemeralRange.ChosenByTheSystem
+        }
 
     /** How one listener start ended. A failed listener has already been cancelled. */
     private sealed interface ListenStart {
