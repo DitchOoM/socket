@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.io.Clocks
+import com.ditchoom.quic.LinkClass
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnectionEnd
@@ -15,10 +16,12 @@ import com.ditchoom.quic.quiche.HandshakeRecord
 import com.ditchoom.quic.quiche.LeafCert
 import com.ditchoom.quic.quiche.core.conn.HandshakeFacts
 import com.ditchoom.quic.quiche.core.conn.HandshakeFate
+import com.ditchoom.quic.quiche.core.conn.HandshakeWent
 import com.ditchoom.quic.quiche.core.conn.HeldReads
 import com.ditchoom.quic.quiche.core.conn.Negotiation
 import com.ditchoom.quic.quiche.core.life.CloseOutcome
 import com.ditchoom.quic.quiche.core.life.ConnEnd
+import com.ditchoom.quic.quiche.core.life.RttSample
 import com.ditchoom.quic.quiche.trace.TraceCapture
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.tls.ApplicationProtocol
@@ -28,6 +31,7 @@ import kotlinx.coroutines.async
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * The order in which a connection's end reaches its callers. A waiter resumed by the end runs on an unconfined
@@ -72,7 +76,7 @@ class EdgeEndOrderTests {
                 ChainHome.NotKept,
                 watch = EdgeWatch(Clocks.System.marks),
             )
-        val facts = HandshakeFacts(ApplicationProtocol("test"), NOT_OFFERED, LeafCert.NotPresented, Negotiation.None)
+        val facts = HandshakeFacts(ApplicationProtocol("test"), NOT_OFFERED, LeafCert.NotPresented, Negotiation.None, WENT)
         val end = ConnEnd.ByPeerApplication(QuicAppErrorCode(7L))
         edge.ended(end, HeldReads(emptyMap(), emptyMap()), CloseOutcome.NotAsked, HandshakeFate.Completed(facts))
         assertEquals<HandlerStart>(HandlerStart.Now, edge.start.value, "a server offers a connection whose handshake completed")
@@ -106,5 +110,6 @@ class EdgeEndOrderTests {
     private companion object {
         const val ALPN = 32
         val NOT_OFFERED = QuicResumptionOutcome.FullHandshake(QuicFullHandshakeReason.NoTicketOffered)
+        val WENT = HandshakeWent(RttSample.None, 40.milliseconds, LinkClass.Ethernet, probes = 0)
     }
 }
