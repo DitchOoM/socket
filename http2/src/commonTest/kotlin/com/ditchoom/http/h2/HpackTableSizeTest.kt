@@ -206,7 +206,11 @@ class HpackTableSizeTest {
                 )
                 return
             }
-            assertEquals(-1L, rig.goAwayCode(frames), "$say: the connection stands; ${block.trace}; bytes=${block.bytes.size}; ${replay(sent, setting)}")
+            assertEquals(
+                -1L,
+                rig.goAwayCode(frames),
+                "$say: the connection stands; ${block.trace}; bytes=${block.bytes.size}; ${replay(sent, setting)}",
+            )
             val shown = block.fields.joinToString(", ") { it.first + "=" + it.second }
             assertTrue(rig.log.isNotEmpty(), say)
             assertEquals("s head 200 [$shown]", rig.log.first(), say)
