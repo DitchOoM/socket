@@ -17,6 +17,8 @@ The server advertises a QPACK dynamic table (default 4096; override with QPACK_M
 client's encoder uses (and evicts from) its dynamic table. Self-signed cert is generated on first run —
 the client connects with verifyPeer=false, so the cert identity does not matter.
 """
+from __future__ import annotations
+
 import asyncio
 import datetime
 import os
@@ -24,7 +26,8 @@ import pathlib
 
 from aioquic.asyncio import serve
 from aioquic.asyncio.protocol import QuicConnectionProtocol
-from aioquic.h3.connection import H3Connection
+from aioquic.buffer import encode_uint_var
+from aioquic.h3.connection import FrameType, H3Connection, encode_frame
 from aioquic.h3.events import (
     DataReceived,
     DatagramReceived,
@@ -82,6 +85,7 @@ class H3EchoProtocol(QuicConnectionProtocol):
         self._http: H3Connection | None = None
         self._request_headers: dict[int, list[tuple[bytes, bytes]]] = {}
         self._answered: set[int] = set()
+        self._uploaded: dict[int, int] = {}
         # WebTransport: accepted session (CONNECT) stream ids, and per-bidi-stream accumulators so a
         # stream is echoed back as one chunk on FIN (mirrors the request-on-stream-end QPACK path).
         self._wt_sessions: set[int] = set()
@@ -113,8 +117,10 @@ class H3EchoProtocol(QuicConnectionProtocol):
             self._request_headers[event.stream_id] = event.headers
             if event.stream_ended:
                 self._respond(event.stream_id)
-        elif isinstance(event, DataReceived) and event.stream_ended:
-            self._respond(event.stream_id)
+        elif isinstance(event, DataReceived):
+            self._uploaded[event.stream_id] = self._uploaded.get(event.stream_id, 0) + len(event.data)
+            if event.stream_ended:
+                self._respond(event.stream_id)
         elif isinstance(event, WebTransportStreamDataReceived):
             # Echo a bidirectional WebTransport stream back, byte-for-byte, FINishing on the peer's FIN.
             buf = self._wt_stream_data.setdefault(event.stream_id, bytearray())
@@ -134,13 +140,52 @@ class H3EchoProtocol(QuicConnectionProtocol):
             return
         self._answered.add(stream_id)
         request = self._request_headers.get(stream_id, [])
-        response = [(b":status", b"200")]
-        for name, value in request:
-            if name.startswith(b"x-"):
-                response.append((b"echo-" + name, value))
+        fields = dict(request)
+        method = fields.get(b":method", b"GET")
+        path = fields.get(b":path", b"/").decode()
         assert self._http is not None
-        self._http.send_headers(stream_id, response, end_stream=False)
-        self._http.send_data(stream_id, b"ok", end_stream=True)
+        http = self._http
+        if method == b"HEAD":
+            # Headers of the GET they stand for, no body: the length is what a GET of /big/1000 would carry.
+            http.send_headers(stream_id, [(b":status", b"200"), (b"content-length", b"1000")], end_stream=True)
+        elif path.startswith("/status/"):
+            code = path.split("/")[2].encode()
+            http.send_headers(stream_id, [(b":status", code)], end_stream=False)
+            http.send_data(stream_id, b"status " + code, end_stream=True)
+        elif path.startswith("/big/"):
+            size = int(path.split("/")[2])
+            http.send_headers(stream_id, [(b":status", b"200"), (b"content-length", str(size).encode())], end_stream=False)
+            chunk = bytes(i % 251 for i in range(65536))
+            left = size
+            while left > 0:
+                piece = chunk[: min(left, len(chunk))]
+                left -= len(piece)
+                http.send_data(stream_id, piece, end_stream=left == 0)
+        elif path == "/upload":
+            http.send_headers(stream_id, [(b":status", b"200")], end_stream=False)
+            http.send_data(stream_id, f"received {self._uploaded.get(stream_id, 0)}".encode(), end_stream=True)
+        elif path == "/redirect":
+            http.send_headers(stream_id, [(b":status", b"302"), (b"location", b"/redirected")], end_stream=True)
+        elif path == "/redirected":
+            http.send_headers(stream_id, [(b":status", b"200")], end_stream=False)
+            http.send_data(stream_id, b"arrived", end_stream=True)
+        elif path == "/trailers":
+            http.send_headers(stream_id, [(b":status", b"200")], end_stream=False)
+            http.send_data(stream_id, b"with trailers", end_stream=False)
+            http.send_headers(stream_id, [(b"x-trailer", b"done")], end_stream=True)
+        elif path == "/goaway":
+            # Answers this request, then says no request above it will be processed (RFC 9114 section 5.2).
+            http.send_headers(stream_id, [(b":status", b"200")], end_stream=False)
+            http.send_data(stream_id, b"bye", end_stream=True)
+            frame = encode_frame(FrameType.GOAWAY, encode_uint_var(stream_id + 4))
+            self._quic.send_stream_data(http._local_control_stream_id, frame, end_stream=False)
+        else:
+            response = [(b":status", b"200")]
+            for name, value in request:
+                if name.startswith(b"x-"):
+                    response.append((b"echo-" + name, value))
+            http.send_headers(stream_id, response, end_stream=False)
+            http.send_data(stream_id, b"ok", end_stream=True)
         self.transmit()
 
 
