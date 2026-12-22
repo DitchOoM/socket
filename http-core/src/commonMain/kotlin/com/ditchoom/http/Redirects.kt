@@ -1,0 +1,159 @@
+package com.ditchoom.http
+
+/**
+ * Whether a client follows the redirects (RFC 9110 section 15.4) the server answers, and how far. Followed by default, up to
+ * [Follow.DEFAULT_MAX_HOPS] hops; [Off] hands every 3xx answer to the caller. A client holds one, and a single request may carry another.
+ */
+@ExperimentalHttpApi
+public sealed interface Redirects {
+    /** A 3xx answer is the answer: nothing is followed. */
+    public object Off : Redirects {
+        override fun toString(): String = "Redirects.Off"
+    }
+
+    /** Follows up to [maxHops] redirects, then fails [TooManyRedirects]. */
+    public class Follow(
+        public val maxHops: Int = DEFAULT_MAX_HOPS,
+    ) : Redirects {
+        init {
+            require(maxHops in 1..MAX_HOPS_BOUND) { "maxHops must be in 1..$MAX_HOPS_BOUND: $maxHops" }
+        }
+
+        override fun equals(other: Any?): Boolean = other is Follow && other.maxHops == maxHops
+
+        override fun hashCode(): Int = maxHops
+
+        override fun toString(): String = "Redirects.Follow($maxHops)"
+
+        public companion object {
+            /** Go's and curl's-without-`-L` order of magnitude: the answer after 10 redirects is a failure (browsers allow 20). */
+            public const val DEFAULT_MAX_HOPS: Int = 10
+
+            /** The most a client may be told to follow. */
+            public const val MAX_HOPS_BOUND: Int = 50
+        }
+    }
+
+    public companion object {
+        /** [Follow] with its default limit. */
+        public val Default: Redirects = Follow()
+    }
+}
+
+/** The fragment of a URL reference (RFC 3986 section 3.5): it never goes on the wire, but a redirect inherits it (RFC 9110 section 10.2.2). */
+@ExperimentalHttpApi
+public sealed interface Fragment {
+    /** The URL has none. */
+    public object None : Fragment {
+        override fun toString(): String = "Fragment.None"
+    }
+
+    /** `#text`: [text] is what follows the `#`, possibly empty. */
+    public class Present(
+        public val text: String,
+    ) : Fragment {
+        override fun equals(other: Any?): Boolean = other is Present && other.text == text
+
+        override fun hashCode(): Int = text.hashCode()
+
+        override fun toString(): String = "Fragment.Present(#$text)"
+    }
+}
+
+/** One redirect that was followed: the server at [from] answered [status] and the request went on to [to] (with [fragment]). */
+@ExperimentalHttpApi
+public class Redirected(
+    public val status: Status,
+    public val from: Url,
+    public val to: Url,
+    public val fragment: Fragment,
+) {
+    override fun toString(): String = "Redirected($status $from -> $to$fragment)"
+}
+
+/** Why the answer a caller got is a redirect (3xx) that was not followed. */
+@ExperimentalHttpApi
+public sealed interface NotFollowed {
+    /** The request was made with [Redirects.Off]. */
+    public object TurnedOff : NotFollowed {
+        override fun toString(): String = "NotFollowed.TurnedOff"
+    }
+
+    /** 300 (a choice the caller makes), 304 (no new place) or a 3xx we do not know: not an automatic redirect. */
+    public object NotAutomatic : NotFollowed {
+        override fun toString(): String = "NotFollowed.NotAutomatic"
+    }
+
+    /** There is no `Location`, or more than one. */
+    public object NoUsableLocation : NotFollowed {
+        override fun toString(): String = "NotFollowed.NoUsableLocation"
+    }
+
+    /** `Location` is no http or https URL reference (another scheme, user information, a bad host, port or path). */
+    public object LocationRefused : NotFollowed {
+        override fun toString(): String = "NotFollowed.LocationRefused"
+    }
+
+    /** The redirect leaves https for http: credentials and content would cross in the clear. */
+    public object ToCleartext : NotFollowed {
+        override fun toString(): String = "NotFollowed.ToCleartext"
+    }
+
+    /** The request has content that cannot be sent again, and this redirect needs it sent again (307, 308, or a method that stays). */
+    public object ContentNotRepeatable : NotFollowed {
+        override fun toString(): String = "NotFollowed.ContentNotRepeatable"
+    }
+}
+
+/**
+ * The way a call went: every redirect followed ([hops], in order; empty when the first answer was the answer), and, when the
+ * answer is itself a redirect, why it was not followed ([notFollowed]).
+ */
+@ExperimentalHttpApi
+public sealed interface RedirectChain {
+    /** The redirects followed, in order. */
+    public val hops: List<Redirected>
+
+    /** The first answer was the answer. */
+    public object None : RedirectChain {
+        override val hops: List<Redirected> get() = emptyList()
+
+        override fun toString(): String = "RedirectChain.None"
+    }
+
+    /** [hops] were followed (possibly none) and the answer is a 3xx that stopped there, for [why]. */
+    public class Stopped(
+        override val hops: List<Redirected>,
+        public val why: NotFollowed,
+    ) : RedirectChain {
+        override fun toString(): String = "RedirectChain.Stopped(${hops.size} hops, $why)"
+    }
+
+    /** [hops] were followed (at least one) and the last answer is not a redirect. */
+    public class Followed(
+        override val hops: List<Redirected>,
+    ) : RedirectChain {
+        override fun toString(): String = "RedirectChain.Followed(${hops.size} hops)"
+    }
+}
+
+/**
+ * The server answered another redirect after [limit] had been followed. [chain] holds the [limit] followed; [next] is the
+ * one not followed. Nothing is sent after the last hop.
+ */
+@ExperimentalHttpApi
+public class TooManyRedirects(
+    public val limit: Int,
+    public val chain: List<Redirected>,
+    public val next: Redirected,
+) : HttpRejected {
+    override fun toString(): String = "Failure/Rejected/Http/TooManyRedirects(limit=$limit, last=$next)"
+}
+
+/** A redirect led to a request already made on this call (same method and URL): [chain] ends with the hop that came back to it. */
+@ExperimentalHttpApi
+public class RedirectLoop(
+    public val chain: List<Redirected>,
+) : HttpRejected {
+    override fun toString(): String = "Failure/Rejected/Http/RedirectLoop(hops=${chain.size}, last=${chain.last()})"
+}

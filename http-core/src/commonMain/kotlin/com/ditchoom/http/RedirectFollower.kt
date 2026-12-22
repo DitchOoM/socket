@@ -1,0 +1,231 @@
+package com.ditchoom.http
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.orReturn
+import com.ditchoom.sansio.Fields
+import kotlin.concurrent.atomics.AtomicInt
+
+/** The content of a request a [RedirectHop] sends. */
+@InternalHttpApi
+public sealed interface RedirectContent {
+    /** None. */
+    public object None : RedirectContent
+
+    /** [content], position to limit, sent from where it starts on every send: a redirect that needs it again sends it again. */
+    public class Again(
+        public val content: ReadBuffer,
+    ) : RedirectContent
+
+    /** Content that can be sent once (a stream): a redirect that needs it again is not followed. */
+    public object Once : RedirectContent
+}
+
+/** One request as the follower hands it to a hop: [fields] carry no `Host`, the hop derives it from [url]. */
+@InternalHttpApi
+public class RedirectRequest(
+    public val method: Method,
+    public val url: Url,
+    public val fields: Fields,
+    public val content: RedirectContent,
+)
+
+/**
+ * A response as a version's client hands it up: its [head] and its content, still to be read. The owner of a reply [close]s it exactly once
+ * when it is done, whatever happened.
+ */
+@InternalHttpApi
+public interface RedirectReply : AutoCloseable {
+    /** The final head. Valid until [close]. */
+    public val head: ResponseHead
+
+    /** The redirects that led to this reply; [RedirectChain.None] for a reply no redirect was followed to. */
+    public val chain: RedirectChain get() = RedirectChain.None
+
+    /**
+     * Reads and drops the content so the connection can be used again, as far as [bound] bytes; a longer content, or one that fails,
+     * ends the stream instead (HTTP/2 and HTTP/3 reset it, HTTP/1.1 closes the connection). Returns when the stream is no longer the
+     * connection's concern.
+     */
+    public suspend fun discardContent(bound: ByteCount)
+
+    /** Gives back everything the reply holds. Safe to call twice. */
+    override fun close()
+}
+
+/** One connection (or pool of them) to one origin, of whichever version: a request in, a reply out. */
+@InternalHttpApi
+public fun interface RedirectHop {
+    /** Sends [request]; the reply, or why there is none (a dial, an end, a refusal). */
+    public suspend fun send(request: RedirectRequest): Outcome<RedirectReply>
+}
+
+/** Where a request for an origin goes: the hop to it (reused when there is one), or why there is none. */
+@InternalHttpApi
+public fun interface RedirectHops {
+    public suspend fun hopTo(origin: Origin): Outcome<RedirectHop>
+}
+
+/**
+ * Follows redirects on top of any version's client (RFC 9110 section 15.4): sends a request, and while the answer is a redirect it may
+ * follow, discards that answer's content (so the connection is reusable), rewrites the request, and sends it to the place named, up to the
+ * limit of [Redirects]. A call whose first answer is no redirect costs one status check and hands the hop's reply up untouched.
+ *
+ * Each redirect's reply is closed once, whatever the path: followed, answered, failed, or cancelled.
+ */
+@InternalHttpApi
+public class RedirectFollower(
+    private val hops: RedirectHops,
+    private val buffers: BufferFactory,
+    private val redirects: Redirects = Redirects.Default,
+) {
+    /**
+     * Sends [request] (for [fragment], the part of its URL reference after `#`, which redirects inherit) and follows what [policy] allows.
+     * The reply is the caller's to close.
+     */
+    public suspend fun send(
+        request: RedirectRequest,
+        policy: Redirects = redirects,
+        fragment: Fragment = Fragment.None,
+    ): Outcome<RedirectReply> {
+        val hop = hops.hopTo(request.url.origin).orReturn { return Outcome.failed(it) }
+        val first = hop.send(request).orReturn { return Outcome.failed(it) }
+        if (first.head.status.statusClass != StatusClass.Redirection) return Outcome.ok(first)
+        return follow(first, request, policy, fragment)
+    }
+
+    private suspend fun follow(
+        first: RedirectReply,
+        request: RedirectRequest,
+        policy: Redirects,
+        fragment: Fragment,
+    ): Outcome<RedirectReply> {
+        // What this call holds, so the one `finally` gives back exactly what was not handed up or released.
+        var reply: RedirectReply? = first
+        var owned: FieldList? = null
+        var current = request
+        var inherited = fragment
+        val done = ArrayList<Redirected>()
+        val visited = ArrayList<RedirectRequest>()
+        visited.add(request)
+        try {
+            while (true) {
+                val held = reply ?: error("a redirect loop with no reply")
+                val status = held.head.status
+                if (status.statusClass != StatusClass.Redirection) {
+                    reply = null
+                    val chain = if (done.isEmpty()) RedirectChain.None else RedirectChain.Followed(done)
+                    val fields = owned
+                    owned = null
+                    return Outcome.ok(Delivered(held, chain, fields))
+                }
+                val next =
+                    when (policy) {
+                        Redirects.Off -> Next.Stop(NotFollowed.TurnedOff)
+                        is Redirects.Follow ->
+                            decide(status, current.method, current.url, inherited, locationOf(held.head.fields), repeatable(current.content))
+                    }
+                if (next is Next.Stop) {
+                    reply = null
+                    val fields = owned
+                    owned = null
+                    return Outcome.ok(Delivered(held, RedirectChain.Stopped(done, next.why), fields))
+                }
+                if (next !is Next.Follow || policy !is Redirects.Follow) error("a redirect followed with no limit")
+                val hopMade = Redirected(status, current.url, next.to, next.fragment)
+                if (done.size >= policy.maxHops) return Outcome.failed(TooManyRedirects(policy.maxHops, done.toList(), hopMade))
+                for (seen in visited) {
+                    if (seen.method == next.method && seen.url == next.to) return Outcome.failed(RedirectLoop(done + hopMade))
+                }
+                done.add(hopMade)
+                held.discardContent(DISCARD_BOUND)
+                reply = null
+                held.close()
+                val fields = rebuilt(current.fields, next)
+                owned?.release()
+                owned = fields
+                inherited = next.fragment
+                current =
+                    RedirectRequest(
+                        next.method,
+                        next.to,
+                        fields,
+                        if (next.content == ContentAfter.SentAgain) current.content else RedirectContent.None,
+                    )
+                visited.add(current)
+                val hop = hops.hopTo(next.to.origin).orReturn { return Outcome.failed(it) }
+                reply = hop.send(current).orReturn { return Outcome.failed(it) }
+            }
+        } finally {
+            reply?.close()
+            owned?.release()
+        }
+    }
+
+    private fun rebuilt(
+        from: Fields,
+        next: Next.Follow,
+    ): FieldList {
+        val list = FieldList(buffers)
+        try {
+            for (i in 0 until from.size) {
+                val name = from.name(i)
+                if (carriedOn(name.text, next.content, next.crossOrigin)) list.addBinary(name, from.value(i))
+            }
+        } catch (e: Throwable) {
+            list.release()
+            throw e
+        }
+        return list
+    }
+
+    /** The one `Location`; none, or more than one (which one is meant?), is [Location.Absent]. */
+    private fun locationOf(fields: Fields): Location {
+        var found = -1
+        for (i in 0 until fields.size) {
+            if (!fields.nameIs(i, FieldNames.Location)) continue
+            if (found >= 0) return Location.Absent
+            found = i
+        }
+        return if (found < 0) Location.Absent else Location.Value(fields.valueText(found))
+    }
+
+    private fun repeatable(content: RedirectContent): Repeatable =
+        when (content) {
+            RedirectContent.None -> Repeatable.NoContent
+            is RedirectContent.Again -> Repeatable.Again
+            RedirectContent.Once -> Repeatable.Once
+        }
+
+    private companion object {
+        /** A redirect's body is a few lines of text: more than this is not worth reading to reuse a connection. */
+        val DISCARD_BOUND: ByteCount = 16_384.bytes
+    }
+}
+
+/** The reply a followed call hands up: the hop's own, with the way it went, and the request fields of the last hop released with it. */
+private class Delivered(
+    private val inner: RedirectReply,
+    override val chain: RedirectChain,
+    private val fields: FieldList?,
+) : RedirectReply {
+    private val closed = AtomicInt(0)
+
+    override val head: ResponseHead get() = inner.head
+
+    override suspend fun discardContent(bound: ByteCount) = inner.discardContent(bound)
+
+    override fun close() {
+        if (!closed.compareAndSet(0, 1)) return
+        try {
+            inner.close()
+        } finally {
+            fields?.release()
+        }
+    }
+
+    override fun toString(): String = "Delivered($inner, $chain)"
+}
