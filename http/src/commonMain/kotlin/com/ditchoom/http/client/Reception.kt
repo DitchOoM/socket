@@ -17,6 +17,7 @@ import com.ditchoom.http.ContentLengthMismatch
 import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.FieldNames
+import com.ditchoom.http.HeadOctets
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Method
 import com.ditchoom.http.ReceivedHead
@@ -98,7 +99,7 @@ internal class Reception(
     /** The fields of the answer's head, in managed memory, when [wanted] says to keep them. */
     private var kept: HeadKept = HeadKept.None
 
-    private val again = HeadKept.Of(FieldList(buffers))
+    private val again = HeadKept.Octets(HeadOctets(buffers))
 
     /** What [head] kept of the last answer's fields; valid until the next [begin]. */
     fun keptHead(): HeadKept = kept
@@ -340,9 +341,8 @@ internal class Reception(
         if (wanted === HeadWanted.Always || Status(code).statusClass != StatusClass.Successful) {
             kept = HeadKept.Of(copied(response.fields))
         } else if (wanted === HeadWanted.IfCut) {
-            // Kept in this reception's own memory, used again by its next attempt: only a content cut short makes the caller a copy.
-            again.fields.clear()
-            for (i in 0 until response.fields.size) again.fields.addBinary(response.fields.name(i), response.fields.value(i))
+            // Kept as octets in this reception's own memory: only a content cut short, or a block, makes fields of them.
+            again.octets.keep(response.fields)
             kept = again
         }
         keepAlive = keepAliveTimeout(response.fields)
@@ -718,6 +718,11 @@ internal sealed interface HeadKept {
 
     class Of(
         val fields: FieldList,
+    ) : HeadKept
+
+    /** In memory the next attempt uses again. */
+    class Octets(
+        val octets: HeadOctets,
     ) : HeadKept
 }
 

@@ -34,7 +34,6 @@ import com.ditchoom.http.Versions
 import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.api.HttpResultOr
 import com.ditchoom.http.api.WithHead
-import com.ditchoom.http.copy
 import com.ditchoom.http.nameIs
 import com.ditchoom.http.valueBytes
 import com.ditchoom.io.keptMemory
@@ -451,7 +450,7 @@ public class Exchange internal constructor(
     /** The 2xx whose content was cut: its head, copied to outlive the call, and how far it came. */
     internal fun incomplete(): HttpResult<Nothing> =
         HttpResult.Incomplete(
-            answeredHead(reception.status, true).copy(keptMemory()),
+            answeredHead(reception.status, true),
             interrupted(reception.end),
             reception.received.bytes,
         )
@@ -469,6 +468,7 @@ public class Exchange internal constructor(
         val kept = if (received) reception.keptHead() else HeadKept.None
         val version = if (received) reception.version else HttpVersion.Http11
         if (kept is HeadKept.Of) return ResponseHead(Status(status), version, kept.fields)
+        if (kept is HeadKept.Octets) return ResponseHead(Status(status), version, kept.octets.fields(keptMemory()))
         val fields: Fields =
             when (val hint = if (received) reception.hint else RetryHint.Unstated) {
                 is RetryHint.After ->
@@ -668,7 +668,8 @@ public class Exchange internal constructor(
         return if (leadsOn()) redirected() else answered()
     }
 
-    private suspend fun answered(): CallResult<Any> {
+    @Suppress("NOTHING_TO_INLINE")
+    private suspend inline fun answered(): CallResult<Any> {
         if (refusal !== NotRefused) return CallResult.failed(refusal)
         return when (reception.streaming) {
             Reception.ON_LANE -> handledOnLane()
@@ -1032,8 +1033,12 @@ public class Exchange internal constructor(
 
     /** The head of the 2xx being lent, valid until the call is given back. */
     internal fun lentHead(): LentHead {
-        val kept = reception.keptHead()
-        val held = if (kept is HeadKept.Of) kept.fields else FieldList(keptMemory())
+        val held =
+            when (val kept = reception.keptHead()) {
+                is HeadKept.Of -> kept.fields
+                is HeadKept.Octets -> kept.octets.fields(keptMemory())
+                HeadKept.None -> FieldList(keptMemory())
+            }
         return LentHead(Status(reception.status), reception.version, held)
     }
 

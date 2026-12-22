@@ -15,9 +15,11 @@ import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
 import com.ditchoom.http.Url
 import com.ditchoom.http.Versions
+import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.client.HttpClient
 import com.ditchoom.http.client.HttpSettings
 import com.ditchoom.http.client.httpClientOn
+import com.ditchoom.http.h2.server.Http2ServerOptions
 import com.ditchoom.http.h2.server.serveHttp2
 import com.ditchoom.http.testkit.client.CallRun
 import com.ditchoom.http.testkit.client.CallScript
@@ -30,12 +32,10 @@ import com.ditchoom.io.keptMemory
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
 import com.ditchoom.tcp.Reach
 import com.ditchoom.tcp.TcpConnection
-import com.ditchoom.tcp.TcpListener
 import com.ditchoom.tcp.bindTcp
 import com.ditchoom.tcp.transport
 import com.ditchoom.testkit.net.FakeNetwork
@@ -45,6 +45,8 @@ import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -54,11 +56,15 @@ internal sealed interface ScriptNet {
     val config: TransportConfig
     val reach: Reach
 
-    /** Binds on this net and runs [listening] on the listener. */
-    suspend fun <R> bound(
+    /** Where this library's server runs: a simulated network's in the test's time, never on threads of its own. */
+    val server: Http2ServerOptions
+
+    /** Serves every connection with [answer] until [scope] ends, and says where. */
+    suspend fun serve(
+        scope: CoroutineScope,
         owner: ConnectionScope,
-        listening: suspend TcpListener.() -> R,
-    ): Outcome<R>
+        answer: suspend TcpConnection.() -> Unit,
+    ): Origin.Http
 
     class Fake(
         test: TestScope,
@@ -67,20 +73,41 @@ internal sealed interface ScriptNet {
         override val config: TransportConfig = net.config().leaked()
         override val reach: Reach = Reach.Through(net)
 
-        override suspend fun <R> bound(
+        @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+        override val server: Http2ServerOptions =
+            kotlinx.coroutines.test.StandardTestDispatcher(test.testScheduler).let {
+                Http2ServerOptions.Default.withDispatcher(it).withWorkers(it)
+            }
+
+        override suspend fun serve(
+            scope: CoroutineScope,
             owner: ConnectionScope,
-            listening: suspend TcpListener.() -> R,
-        ): Outcome<R> = net.bindTcp(BindTo.at(IpAddress("127.0.0.1"), LocalPort.At(Port(8080))), config) { listening() }
+            answer: suspend TcpConnection.() -> Unit,
+        ): Origin.Http {
+            net.host("script.test") {
+                launch { net.bindTcp(BindTo.anyAddress(Port(8080)), config) { serve { answer() } }.let { } }
+            }
+            return Origin.Http("script.test", 8080)
+        }
     }
 
     object Loopback : ScriptNet {
         override val config: TransportConfig get() = TransportConfig.Default.leaked()
         override val reach: Reach get() = Reach.Os
+        override val server: Http2ServerOptions get() = Http2ServerOptions.Default
 
-        override suspend fun <R> bound(
+        override suspend fun serve(
+            scope: CoroutineScope,
             owner: ConnectionScope,
-            listening: suspend TcpListener.() -> R,
-        ): Outcome<R> = owner.bindTcp(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), config = config) { listening() }
+            answer: suspend TcpConnection.() -> Unit,
+        ): Origin.Http {
+            val listener =
+                owner
+                    .bindTcp(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), config = owner.config)
+                    .fold({ it }, { error("no server: $it") })
+            scope.launch { listener.serve { answer() } }
+            return Origin.Http("127.0.0.1", listener.port.number)
+        }
     }
 }
 
@@ -101,27 +128,21 @@ internal class NetworkClientRig(
         val got = CompletableDeferred<String>()
         return connectionScope(net.config) {
             val owner = this
-            val http: HttpClient = httpClientOn(HttpSettings.Default.withVersions(Versions.Only(version)), net.reach)
-            val answered =
-                net.bound(owner) {
-                    val listener = this
-                    coroutineScope {
-                        val serving =
-                            launch {
-                                listener.serve {
-                                    if (version == HttpVersion.Http2) answerHttp2(owner, script, got) else answerHttp11(script, got)
-                                }
-                            }
-                        val url = Url.Http(Origin.Http("127.0.0.1", listener.port.number), RequestTarget("/up"))
-                        val side = ClientSide(http)
-                        val result = side.call(url, script)
-                        val run = side.run(result, got.await(), buffersOut = 0)
-                        http.shutdown(Shutdown.Graceful()).let { }
-                        serving.cancel()
-                        run
+            coroutineScope {
+                val serving = Job(coroutineContext[Job])
+                val at =
+                    net.serve(CoroutineScope(coroutineContext + serving), owner) {
+                        if (version == HttpVersion.Http2) answerHttp2(owner, script, got) else answerHttp11(script, got)
                     }
-                }
-            answered.fold({ it }, { error("no server: $it") })
+                val http: HttpClient = owner.httpClientOn(HttpSettings.Default.withVersions(Versions.Only(version)), net.reach)
+                val side = ClientSide(http)
+                val result = side.call(Url.Http(at, RequestTarget("/up")), script)
+                if (result is HttpResult.NotSent) error("not sent: ${result.why}")
+                val run = side.run(result, got.await(), buffersOut = 0)
+                http.shutdown(Shutdown.Graceful()).let { }
+                serving.cancel()
+                run
+            }
         }
     }
 
@@ -163,7 +184,7 @@ internal class NetworkClientRig(
         got: CompletableDeferred<String>,
     ) {
         owner
-            .serveHttp2(transport(net.config)) {
+            .serveHttp2(transport(net.config), net.server) {
                 val text = StringBuilder()
                 request.body.readEach { text.append(readString()) }.let { }
                 got.complete(text.toString())

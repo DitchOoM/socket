@@ -18,6 +18,7 @@ import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.Shutdown
+import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
@@ -86,7 +87,10 @@ internal class ClientRig(
     ): Transport = net(origin)
 
     /** The oldest dial to [origin] comes up: the test is its server. */
-    fun link(origin: Origin): MachineHarness = net(origin).open()
+    fun link(
+        origin: Origin,
+        room: Int = Int.MAX_VALUE,
+    ): MachineHarness = net(origin).open(room)
 
     /** As [link], an HTTP/2 server that said hello. */
     fun peer(
@@ -94,7 +98,11 @@ internal class ClientRig(
         vararg settings: Pair<Int, Long>,
     ): Http2Peer = Http2Peer(link(origin)).also { it.hello(*settings) }
 
-    suspend fun cut() = http.shutdown(Shutdown.Immediate)
+    /** The client's immediate end. A scripted dial nobody opened cannot be cancelled, so it comes up first. */
+    suspend fun cut(): ShutdownReport {
+        for (net in nets.values) while (net.waiting > 0) net.open().let { }
+        return http.shutdown(Shutdown.Immediate)
+    }
 
     companion object {
         val A = Origin.Https("a.test")

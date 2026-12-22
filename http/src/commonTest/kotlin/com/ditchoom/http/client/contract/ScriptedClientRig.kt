@@ -115,7 +115,13 @@ internal class ScriptedClientRig(
         fun cuts() = if (two) peer.rst(1, Http2Peer.INTERNAL_ERROR) else link.finish()
 
         /** The peer reads no more of the request. */
-        fun stops() = if (two) peer.rst(1, 0) else link.finish()
+        fun stops() =
+            when {
+                two -> peer.rst(1, 0)
+                // It may have closed as the answer ended: there is nobody left to stop.
+                link.isEnded -> Unit
+                else -> link.finish()
+            }
 
         fun got(): String =
             if (two) {
@@ -128,7 +134,7 @@ internal class ScriptedClientRig(
             when {
                 two && frames.any { it.type == Http2Peer.RST_STREAM && it.stream == 1 && it.code == 0L } -> PeerSaw.StoppedNoError
                 two && frames.any { it.stream == 1 && it.endStream } -> PeerSaw.Whole
-                !two && finished -> PeerSaw.ClosedConnection
+                !two && (finished || link.isEnded) -> PeerSaw.ClosedConnection
                 !two && got().length == expected -> PeerSaw.Whole
                 else -> PeerSaw.StillOpen
             }
@@ -190,8 +196,8 @@ internal class ScriptedClientRig(
             }
         val call = test.async { rig.http.send(HttpRequest.of(Method.Post, url).withContent(content), Bodies.Text) }
         test.runCurrent()
-        val server = Server(rig.link(origin))
-        if (waits && version != HttpVersion.Http2) server.link.room(headBytes(total) + script.pieces.first().length)
+        val held = waits && version != HttpVersion.Http2
+        val server = Server(rig.link(origin, if (held) headBytes(total) + script.pieces.first().length else Int.MAX_VALUE))
         server.hello(if (waits) script.pieces.first().length.toLong() else 1L shl 16)
         test.runCurrent()
         server.look()
