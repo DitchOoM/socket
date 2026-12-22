@@ -34,7 +34,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.yield
+import kotlinx.coroutines.flow.first
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -111,9 +111,8 @@ class Http3LaneStreamLimitTest {
                     first.started.await()
                     lane.begin(head("/2"), MessageContent.None, second)
                     val leaving = lane.begin(head("/3"), MessageContent.None, third)
-                    // The scope is single-threaded and the fake has no clock: yield lets every ready coroutine run, so the two waiting calls are
-                    // at their open by now, and neither has a stream.
-                    yield()
+                    // Both are at their open, waiting for credit; neither has a stream.
+                    connection.opensWaiting.first { it == 2 }
                     assertTrue(!second.started.isCompleted, "the second call must wait for credit")
                     assertTrue(wires[1].written.isEmpty() && wires[2].written.isEmpty(), "nothing is sent for a call that waits")
 
@@ -123,7 +122,6 @@ class Http3LaneStreamLimitTest {
                     wires[0].push(H3Wire.headers(":status" to "200"))
                     wires[0].finish()
                     assertEquals(End.PeerFinished, first.last.await())
-
                     connection.grantBidiStream()
                     second.started.await()
                     wires[1].push(H3Wire.headers(":status" to "200"))

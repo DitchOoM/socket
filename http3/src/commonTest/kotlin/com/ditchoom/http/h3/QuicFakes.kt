@@ -77,7 +77,9 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.withContext
@@ -580,8 +582,16 @@ internal class FakeQuicConnection(
     /** The peer's MAX_STREAMS: one more bidirectional stream may be opened. */
     fun grantBidiStream() = bidiCredits.release()
 
+    /** How many opens wait for credit now: a test learns that a call reached its open without guessing how long that takes. */
+    val opensWaiting = MutableStateFlow(0)
+
     override suspend fun open(wait: Deadline): StreamOpen<QuicStream> {
-        bidiCredits.acquire()
+        opensWaiting.update { it + 1 }
+        try {
+            bidiCredits.acquire()
+        } finally {
+            opensWaiting.update { it - 1 }
+        }
         return openScripted()
     }
 
