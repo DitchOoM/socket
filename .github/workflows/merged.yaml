@@ -59,7 +59,7 @@ jobs:
       gradle-args: ${{ needs.check-release.outputs.gradle-args }}
       # The one version this branch may publish. The run fails when the version computed from Maven Central is
       # anything else (a later stable release on Central would otherwise make this patch line compute that +1).
-      expected-version: "4.30.1"
+      expected-version: "4.30.2"
 
   build-linux:
     needs: [check-release, version]
@@ -424,7 +424,7 @@ jobs:
           # attaches the release to the tag that is already there (recovery path).
           # ${a[@]+"${a[@]}"} — expanding an EMPTY array under `set -u` is fatal on bash < 4.4.
           # ubuntu-latest ships 5.2, but the guard costs nothing and survives a runner/shell change.
-          # --latest: 4.30.1 is the highest stable release (the 5.0 alphas are prereleases, which are never "latest"),
+          # --latest: 4.30.2 is the highest stable release (the 5.0 alphas are prereleases, which are never "latest"),
           # so it is the latest release, stated rather than left to the default ordering.
           gh release create "$tag" \
               --repo="$GITHUB_REPOSITORY" \

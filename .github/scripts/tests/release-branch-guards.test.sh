@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 #
-# integrate/4.30.x publishes 4.30.1 and nothing else: the checks that keep that true. Reads the workflow files only (python3
+# integrate/4.30.x publishes 4.30.2 and nothing else: the checks that keep that true. Reads the workflow files only (python3
 # stdlib), so it also runs on the Linux runner that executes every .github/scripts test.
 #   * merged.yaml and release.yaml start only by workflow_dispatch: no push, pull_request, pull_request_target, schedule,
 #     release, workflow_run or other event can start a publish;
-#   * merged.yaml refuses any ref but integrate/4.30.x and expects exactly 4.30.1; release.yaml completes or cancels only 4.30.1;
+#   * merged.yaml refuses any ref but integrate/4.30.x and expects exactly 4.30.2; release.yaml completes or cancels only 4.30.2;
 #   * every job that reads the signing / Maven Central secrets sets `environment: release`;
 #   * every `uses:` of another repository is a commit hash, and every actions/checkout sets persist-credentials: false;
 #   * docs.yaml has no `release` trigger (a published release must not redeploy the documentation), and no workflow pushes a
@@ -36,12 +36,12 @@ for name in ("merged.yaml", "release.yaml"):
 
 merged = read("merged.yaml")
 check('"$REF" != "refs/heads/integrate/4.30.x"' in merged, "merged.yaml: refuses any ref but refs/heads/integrate/4.30.x")
-check('expected-version: "4.30.1"' in merged, "merged.yaml: expects exactly version 4.30.1")
+check('expected-version: "4.30.2"' in merged, "merged.yaml: expects exactly version 4.30.2")
 check("group: deploy-4.30.x" in merged and "cancel-in-progress: false" in merged, "merged.yaml: its own concurrency group, never main's deploy group (a 5.0 alpha publish is not queued behind or replaced by this run)")
 check("needs.check-release.result == 'success'" in merged, "merged.yaml: finalize needs a successful check-release")
 check("publish-harness-images" not in merged and ":latest" not in merged, "merged.yaml: pushes no harness image and no latest tag")
 rel = read("release.yaml")
-check(rel.count('"$VERSION" != "4.30.1"') == 2 and rel.count('refs/heads/integrate/4.30.x') == 2, "release.yaml: complete and cancel each accept only 4.30.1 from integrate/4.30.x")
+check(rel.count('"$VERSION" != "4.30.2"') == 2 and rel.count('refs/heads/integrate/4.30.x') == 2, "release.yaml: complete and cancel each accept only 4.30.2 from integrate/4.30.x")
 
 def job_blocks(text):
     parts = re.split(r"^  ([A-Za-z0-9_-]+):\n", text.split("\njobs:\n", 1)[1] if "\njobs:\n" in text else "", flags=re.M)
