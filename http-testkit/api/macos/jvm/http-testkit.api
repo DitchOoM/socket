@@ -133,6 +133,8 @@ public final class com/ditchoom/http/testkit/HttpPeer$Companion {
 
 public final class com/ditchoom/http/testkit/HttpRecordingKt {
 	public static final fun getHttpSettings (Lcom/ditchoom/testkit/app/AppRun;)Lcom/ditchoom/http/client/HttpSettings;
+	public static final fun httpClient (Lcom/ditchoom/testkit/app/AppRun;Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/http/client/HttpSettings;)Lcom/ditchoom/http/client/HttpClient;
+	public static synthetic fun httpClient$default (Lcom/ditchoom/testkit/app/AppRun;Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/http/client/HttpSettings;ILjava/lang/Object;)Lcom/ditchoom/http/client/HttpClient;
 }
 
 public final class com/ditchoom/http/testkit/NotAnHttpConnection : java/lang/IllegalArgumentException {
