@@ -5,8 +5,16 @@ package com.ditchoom.http.h3.h3spec
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Port
 import com.ditchoom.buffer.bytes
+import com.ditchoom.http.Authority
+import com.ditchoom.http.Method
+import com.ditchoom.http.Origin
+import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.Status
+import com.ditchoom.http.h3.client.Http3Request
+import com.ditchoom.http.h3.client.connectHttp3
 import com.ditchoom.http.h3.server.bindHttp3
+import com.ditchoom.outcome.getOrElse
+import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.Tracing
@@ -39,6 +47,12 @@ import java.util.concurrent.atomic.AtomicInteger
  *  - `H3SPEC_TRACE_DIR`      when set, one trace file per accepted connection (`server-0001.trace`, in accept order): every
  *                            datagram in and out with its time, the state changes and the close error. A failed h3spec case
  *                            is then decided by reading its connection's file, not by running the case again.
+ *                            `server-0001.trace` is the server's own warm-up request (below); h3spec's cases start at 0002.
+ *
+ * Before it prints the ready line the server answers one real HTTP/3 request from a client in this same process ([warmUp]).
+ * h3spec gives every case 2 s from its own start, connection included, and the first connection to a fresh JVM waits for class
+ * loading and the native libraries (870 ms to the first answer on a CI runner). Conformance is what the suite measures, not
+ * a cold start.
  *
  * The process serves until killed: [awaitCancellation] never returns, and the runner SIGTERMs it after
  * h3spec finishes. The `h3spec server ready on udp/<port>` line (flushed) is the runner's readiness gate.
@@ -61,12 +75,32 @@ fun main() {
             // minimal always-legal 200 (HEADERS + FIN) is the right baseline for its valid-request cases.
             onRequest = { response.send(Status(200)) },
         ) {
+            warmUp(port.number)
             // Readiness marker the runner greps for before launching h3spec (port resolves an ephemeral bind).
             println("h3spec server ready on udp/$port")
             System.out.flush()
             awaitCancellation()
         }
     }
+}
+
+/** One GET over a real connection to this process's own server on [port]; anything but a 200 ends the process before the ready line. */
+private suspend fun warmUp(port: Int) {
+    val status =
+        connectHttp3(
+            Quiche,
+            Origin.Https("localhost", port),
+            // The server presents the self-signed test certificate, which h3spec does not check either (`-n`).
+            QuicOptions.Default.withPeerVerification(PeerVerification.Skipped),
+        ) {
+            val response = request(Http3Request(Method.Get, Authority("localhost"), RequestTarget("/")))
+            try {
+                response.status
+            } finally {
+                response.close()
+            }
+        }.getOrElse { error("the h3spec server's own first request did not connect: $it") }
+    check(status == Status(200)) { "the h3spec server answered its own first request with $status" }
 }
 
 /** [QuicOptions.Default] recording each accepted connection onto its own `server-NNNN.trace` file in [directory]. */
