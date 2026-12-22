@@ -275,7 +275,7 @@ internal class ReceiveChunkPool(
          * One armed timer per idle period, never one per message.
          */
         const val IDLE_BEFORE_TRIM_NANOS = 5_000_000_000L
-        private const val SEGMENT = 8
+        private const val SEGMENT = 32
         const val TAKE_EXHAUSTED = -1
         const val TAKE_CLOSED = -2
         private const val CLOSED = -1L
