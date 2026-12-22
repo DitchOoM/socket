@@ -2703,6 +2703,7 @@ open class com.ditchoom.io/ChunkedReads : com.ditchoom.io/ScopedReads, com.ditch
     final fun failure(kotlin/Throwable): com.ditchoom.outcome/Failure // com.ditchoom.io/ChunkedReads.failure|failure(kotlin.Throwable){}[0]
     final fun frameDone() // com.ditchoom.io/ChunkedReads.frameDone|frameDone(){}[0]
     final fun landed(kotlin/Any, kotlin/Int): kotlin/Any // com.ditchoom.io/ChunkedReads.landed|landed(kotlin.Any;kotlin.Int){}[0]
+    final fun lookForLoss(): com.ditchoom.io/LinkLoss // com.ditchoom.io/ChunkedReads.lookForLoss|lookForLoss(){}[0]
     final fun lossSeen(): com.ditchoom.io/LinkLoss // com.ditchoom.io/ChunkedReads.lossSeen|lossSeen(){}[0]
     final fun readDone() // com.ditchoom.io/ChunkedReads.readDone|readDone(){}[0]
     final fun takeNow(kotlin/Int): kotlin/Any // com.ditchoom.io/ChunkedReads.takeNow|takeNow(kotlin.Int){}[0]

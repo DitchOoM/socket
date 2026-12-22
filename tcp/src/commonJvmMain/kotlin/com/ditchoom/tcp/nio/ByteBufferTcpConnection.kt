@@ -11,7 +11,9 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.io.BytesWritten
+import com.ditchoom.io.ChunkedReads
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.LinkLoss
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.CloseWaits
 import com.ditchoom.sansio.after
@@ -256,6 +258,12 @@ abstract class ByteBufferTcpConnection<T : NetworkChannel>(
         endingOurDirection {
             offTheAndroidMainThread {
                 if (!isOpen) throw TransportException(ClosedFault.Closed)
+                // The JDK answers success to a shutdown of a socket the peer reset (it swallows ENOTCONN): ask the link first. Under TLS the
+                // close_notify below is a write, which a reset socket refuses.
+                val reads = scopedReads
+                if (tlsHandler == null && reads is ChunkedReads && reads.lookForLoss() is LinkLoss.Seen) {
+                    throw TransportException(TransportFailure.Closed.ConnectionReset())
+                }
                 tlsHandler?.sendCloseNotify(Duration.INFINITE)
                 socket.shutdownOutputNow()
             }

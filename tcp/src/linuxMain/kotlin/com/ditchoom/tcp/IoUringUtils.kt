@@ -155,7 +155,8 @@ internal fun mapErrnoToException(
         // L24c (af_inet.c:916-918 @ v6.18): inet_shutdown answers ENOTCONN in TCP_CLOSE, where a received RST leaves a connection that was up
         // (tcp_reset -> tcp_done). closeWrite shuts down only a connection this side opened or accepted, so the peer's reset beat the FIN: the
         // JDK's own shutdown swallows this errno, and Network.framework maps it to a broken pipe.
-        established && operation == "shutdown" && errorCode == ENOTCONN -> TransportException(TransportFailure.Closed.ConnectionReset(detail))
+        established && operation == "shutdown" && errorCode == ENOTCONN ->
+            TransportException(TransportFailure.Closed.ConnectionReset(detail))
         else -> mapPlainErrno(errorCode, operation, message, context)
     }
 }
@@ -247,11 +248,17 @@ private fun mapPlainErrno(
     }
 }
 
-/** Whether [operation] under [context] is a read or write on a link that was up, rather than a connect, a socket, a bind or an accept. */
+/** Whether [operation] under [context] is a read, a write or a shutdown on a link that was up, rather than a connect, a socket, an option, a bind or an accept. */
 private fun endsAnEstablishedLink(
     context: WhileDialing,
     operation: String,
-): Boolean = context is WhileDialing.Not && !isConnectCall(operation) && operation != "accept"
+): Boolean =
+    context is WhileDialing.Not &&
+        when (siteOf(operation)) {
+            SocketOperation.Read, SocketOperation.Write, SocketOperation.Shutdown -> true
+            // An option, a flag, a bind or an accept is no I/O on the link: its failure is not the link's loss.
+            else -> false
+        }
 
 /** Whether [operation] is the call that opens the connection: a failure of it never reaches [TransportFailure.Closed]. */
 private fun isConnectCall(operation: String): Boolean = operation == "connect" || operation == "socket"

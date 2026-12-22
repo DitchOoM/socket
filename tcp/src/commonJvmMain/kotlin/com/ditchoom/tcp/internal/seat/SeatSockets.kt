@@ -17,6 +17,8 @@ import com.ditchoom.tcp.nio.applyTcpOptions
 import com.ditchoom.tcp.offTheAndroidMainThread
 import com.ditchoom.tcp.wrapJvmException
 import com.ditchoom.transport.AttemptVerdict
+import com.ditchoom.transport.SocketOperation
+import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.connectRace
 import com.ditchoom.transport.endpointsOf
 import com.ditchoom.transport.toInetSocketAddress
@@ -76,7 +78,7 @@ internal class SeatTcpClientConnection(
             won.channelClosed()
             releaseBuffers()
             // A peer that reset the connection as it was made refuses its options with the system's own words: typed, not raw.
-            throw if (e is java.io.IOException) wrapJvmException(e, WhileDialing.To(Dialed.Target(to))) else e
+            throw if (e is java.io.IOException) afterConnectFailure(e) else e
         }
     }
 }
@@ -128,3 +130,10 @@ internal class SeatAcceptedTcpConnection(
         tlsHandler = handler
     }
 }
+
+/**
+ * A system call after the connect won (an option, the TLS handshake's socket calls) that failed: not the connect's own failure, so
+ * the connect-only rows (EINVAL as a route that prohibits the destination) do not apply. macOS answers EINVAL to an option set on a
+ * connection the peer reset at once.
+ */
+internal fun afterConnectFailure(e: java.io.IOException): TransportException = wrapJvmException(e, WhileDialing.Not(SocketOperation.Open))
