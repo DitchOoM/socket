@@ -43,13 +43,17 @@ private suspend fun call(
         }
     }
 
+private fun errorName(err: dynamic): String = js("(err.code == null ? '' : String(err.code))") as String
+
+private fun errorNumber(err: dynamic): Int = js("(err.errno == null ? 0 : Math.abs(err.errno))") as Int
+
 /** libuv's error name for the error (`err.code`, from `uv_err_name`), mapped as the POSIX engine maps the number. */
 internal fun nodeFailure(
     err: dynamic,
     at: FilePath,
     written: ByteCount,
 ): Failure =
-    when (err.code as? String) {
+    when (errorName(err)) {
         "ENOENT" -> FileFailure.NotFound(at)
         "EEXIST" -> FileFailure.AlreadyExists(at)
         "EACCES", "EPERM" -> FileFailure.AccessDenied(at)
@@ -61,7 +65,7 @@ internal fun nodeFailure(
         "EMFILE" -> FileFailure.OutOfDescriptors(descriptorExhaustion(DescriptorTable.Process))
         "ENFILE" -> FileFailure.OutOfDescriptors(descriptorExhaustion(DescriptorTable.System))
         "EXDEV" -> FileFailure.CrossDevice(at, at)
-        else -> FileFailure.Os(OsCode(kotlin.math.abs((err.errno as? Int) ?: 0)))
+        else -> FileFailure.Os(OsCode(errorNumber(err)))
     }
 
 private fun kindOf(stats: dynamic): FileKind =

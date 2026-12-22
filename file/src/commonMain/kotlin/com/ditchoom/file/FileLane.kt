@@ -1,6 +1,5 @@
 package com.ditchoom.file
 
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
@@ -27,18 +26,17 @@ internal class FileLane(
 
     /** Takes a place in the lane, or the failure that says it has none. */
     @PublishedApi
-    internal fun admit(): Failure? {
+    internal fun admit(): Boolean {
         if (inFlight.addAndFetch(1) > capacity) {
             inFlight.addAndFetch(-1)
-            return FileFailure.Busy
+            return false
         }
-        return null
+        return true
     }
 
     /** Runs [op] on the lane; an inline function, so a value-class answer (an [Outcome]) is never boxed through a generic. */
     suspend inline fun <T> run(crossinline op: () -> Outcome<T>): Outcome<T> {
-        val full = admit()
-        if (full != null) return Outcome.failed(full)
+        if (!admit()) return Outcome.failed(FileFailure.Busy)
         try {
             // Carried in a class: the Kotlin compiler (2.5) boxes an inline-class answer a second time when it comes back from
             // a coroutine switch through a generic, and the caller then reads an Outcome where it expects the value in it.

@@ -202,7 +202,8 @@ internal fun Exception.toFailure(at: FilePath): Failure =
         is NotDirectoryException -> FileFailure.WrongKind(at, FileKind.File)
         is ReadOnlyFileSystemException -> FileFailure.ReadOnlyVolume
         is ClosedChannelException, is AsynchronousCloseException -> FileFailure.Closed
-        is IOException -> reasonFailure(at, (this as? FileSystemException)?.reason ?: message.orEmpty(), ByteCount.ZERO)
+        is FileSystemException -> reasonFailure(at, reason.orEmpty(), ByteCount.ZERO)
+        is IOException -> reasonFailure(at, message.orEmpty(), ByteCount.ZERO)
         is SecurityException -> FileFailure.AccessDenied(at)
         else -> FileFailure.Os(OsCode(0))
     }

@@ -527,3 +527,4 @@ webtransport/src/wasmJsMain/kotlin/com/ditchoom/webtransport/WebTransportWasmExt
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpConfig.kt|Z:nullable|2|burn-down: moved from TransportConfig (the tls / serverTls views), predates the rule, not a measured performance exception
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpReads.kt|Z:nullable|3|burn-down: moved from SocketReads (the unavailable-limit and owner slots), predates the rule, not a measured performance exception
 io/src/commonMain/kotlin/com/ditchoom/io/pipe/PieceInbox.kt|Z:nullable|1|ChunkReads.handOver's own contract: a source whose buffers cannot leave it (views of the connection's memory) answers null and the reader copies
+file/src/commonJvmMain/kotlin/com/ditchoom/file/JvmFileEngine.kt|Z:lock|2|the bounded blocking lane the files design names (platform threads, a queue sized by the lane's Busy bound): blocking file calls run there so they never run on a caller or an event loop; not a lock around state
