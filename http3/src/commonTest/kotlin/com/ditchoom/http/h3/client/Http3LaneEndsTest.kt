@@ -131,6 +131,8 @@ class Http3LaneEndsTest {
             } finally {
                 calls.cancel()
                 http3.close(Shutdown.Immediate)
+                // The peer's control stream is the connection's life: its end lets the connection's scope finish.
+                control.finish()
             }
         }
 
