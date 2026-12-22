@@ -132,6 +132,9 @@ class PumpedDeliveryTest {
                 .AtomicInteger()
         val secondHandedOver = CountDownLatch(1)
 
+        /** The thread the second connection's first turn ran on: a turn runs only when its thread is free. */
+        val secondRanOn = java.util.concurrent.atomic.AtomicReference<Thread?>(null)
+
         override fun pin(): kotlinx.coroutines.CoroutineDispatcher {
             val lane = pumps.pin()
             if (pins.incrementAndGet() != 2) return lane
@@ -140,7 +143,10 @@ class PumpedDeliveryTest {
                     context: kotlin.coroutines.CoroutineContext,
                     block: Runnable,
                 ) {
-                    lane.dispatch(context, block)
+                    lane.dispatch(context, Runnable {
+                        secondRanOn.compareAndSet(null, Thread.currentThread())
+                        block.run()
+                    })
                     secondHandedOver.countDown()
                 }
             }
@@ -164,10 +170,12 @@ class PumpedDeliveryTest {
             val entered = CountDownLatch(1)
             val release = CountDownLatch(1)
             var got = 0
+            val handlerThread = java.util.concurrent.atomic.AtomicReference<Thread?>(null)
             val callA =
                 async {
                     get(a) { piece ->
                         got += piece.remaining()
+                        handlerThread.compareAndSet(null, Thread.currentThread())
                         entered.countDown()
                         release.await(10, TimeUnit.SECONDS)
                     }
@@ -183,13 +191,16 @@ class PumpedDeliveryTest {
                 // Its dial is a turn on the blocked thread too: not even its connection is made until A's handler returns.
                 assertTrue(pumps.secondHandedOver.await(10, TimeUnit.SECONDS), "B's first turn went to A's blocked pump thread")
                 assertFalse(callB.isCompleted, "B, pinned to the same pump thread, waits for A's handler")
-                assertTrue(accepted.isEmpty(), "B's connection waits for its turn")
             }
             release.countDown()
             serverA.send("world")
             if (!otherGoesOn) nextRequest().send("HTTP/1.1 200 OK\r\ncontent-length: 3\r\n\r\ntwo")
             withTimeout(5.seconds) { callA.await() }.value()
             assertEquals(10, got)
+            if (!otherGoesOn) {
+                // B's first turn could only run once A's handler left the one thread of the lane: it ran on that very thread.
+                assertSame(handlerThread.get(), pumps.secondRanOn.get(), "B's turn ran on the thread A's handler held")
+            }
             assertEquals("two", withTimeout(5.seconds) { callB.await() }.value())
         } finally {
             a.endNow()
