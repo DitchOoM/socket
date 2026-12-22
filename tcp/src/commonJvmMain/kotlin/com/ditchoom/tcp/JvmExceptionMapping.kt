@@ -461,7 +461,10 @@ private fun unknownHostOf(
                 is Host.Literal ->
                     TransportException(TransportFailure.Connect.Unclassified(context.dialed, PlatformDetail.of(ex.message)), ex)
             }
-        is WhileDialing.Binding, is WhileDialing.Not ->
+        // A bind names an address, never a name to look up: what the JDK does not know is the interface of its zone ("no such interface
+        // eth9", Inet6Address.initstr), on every OS.
+        is WhileDialing.Binding -> TransportException(TransportFailure.Listen.AddressNotLocal(PlatformDetail.of(ex.message)), ex)
+        is WhileDialing.Not ->
             TransportException(context.unmapped(PlatformCode.Jdk(ex::class.java.name), PlatformDetail.of(ex.message)), ex)
     }
 

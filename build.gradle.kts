@@ -1968,6 +1968,10 @@ project(":quic-quiche") {
             javaLauncher.set(jvmTestTask.javaLauncher)
             jvmArgumentProviders.add(CommandLineArgumentProvider { jvmTestTask.jvmArgs.orEmpty() })
             doFirst { environment(jvmTestTask.environment) }
+            // By file name, not only by filter: a filter that starts with `*` cannot rule out a class before it is loaded, and with
+            // forkEvery = 1 every other test class then cost a JVM of its own that ran nothing (3.3 s each, over 9 minutes on Linux
+            // until the job was stopped, run 51093711410).
+            include("**/*MainThreadSafety*.class")
             filter {
                 includeTestsMatching("*MainThreadSafety*")
             }
@@ -3504,4 +3508,32 @@ tasks.register("compileEverything") {
             }
         },
     )
+}
+
+// A task that must run alone (a Lincheck run, an allocation gate, a measurement) never has a whole test task in its graph. Taking its
+// classes from `jvmTestTask.map { ... }` made the task depend on jvmTest itself: `:http3:lincheckTest` ran all 966 http3 tests first, the
+// interop ones included, in a lane that starts no foreign server, and cost 19 minutes. Checked on every build that schedules such a task.
+gradle.taskGraph.whenReady {
+    val alone = Regex("(?i).*(lincheck|allocation|measure|measurement).*")
+    val tests = allTasks.filterIsInstance<org.gradle.api.tasks.testing.Test>()
+    val guarded = tests.filter { alone.matches(it.name) }
+    if (guarded.isEmpty()) return@whenReady
+    val bad = mutableListOf<String>()
+    for (g in guarded) {
+        val seen = mutableSetOf<Task>()
+        val queue = ArrayDeque(getDependencies(g).toList())
+        while (queue.isNotEmpty()) {
+            val t = queue.removeFirst()
+            if (!seen.add(t)) continue
+            if (t is org.gradle.api.tasks.testing.Test && !alone.matches(t.name)) bad += "${g.path} depends on ${t.path}"
+            queue += getDependencies(t)
+        }
+    }
+    if (bad.isNotEmpty()) {
+        throw GradleException(
+            "A task that must run alone has a whole test task in its graph (a classpath or classes taken from " +
+                "`task.map { }` or `flatMap { }` carries that task as a dependency; " +
+                "use files(Callable { task.get().classpath }) or provider { }):\n  " + bad.distinct().joinToString("\n  "),
+        )
+    }
 }

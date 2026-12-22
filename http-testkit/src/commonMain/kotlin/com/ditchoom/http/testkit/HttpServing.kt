@@ -22,6 +22,7 @@ import com.ditchoom.http.h1.H1Server
 import com.ditchoom.http.h1.H1ServerSettings
 import com.ditchoom.http.h1.ReceivedRequest
 import com.ditchoom.http.h1.Requests
+import com.ditchoom.io.copyRemainingTo
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.CallBuilder
@@ -527,6 +528,7 @@ internal class HttpServing(
     }
 }
 
+@OptIn(com.ditchoom.io.InternalIoApi::class)
 internal fun bodyOf(
     pieces: List<PlatformBuffer>,
     memory: BufferFactory,
@@ -534,7 +536,7 @@ internal fun bodyOf(
     val total = pieces.sumOf { it.remaining() }
     if (total == 0) return HttpBody.Empty
     val whole = memory.allocate(total.bytes)
-    for (p in pieces) whole.write(p.slice())
+    for (p in pieces) p.copyRemainingTo(whole)
     whole.resetForRead()
     return HttpBody.Held(whole)
 }

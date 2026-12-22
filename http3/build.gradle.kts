@@ -618,9 +618,12 @@ afterEvaluate {
 val lincheckTest by tasks.registering(org.gradle.api.tasks.testing.Test::class) {
     description = "Model checks concurrent code with Lincheck (runs on a JVM with no other agents)"
     group = "verification"
+    // Callable, not a provider mapped from the jvmTest task: a mapped provider makes this task depend on jvmTest itself, which then ran
+    // every http3 test (the foreign-server ones included, red where no aioquic runs) for 19 minutes before the first model check.
     val jvmTestTask = tasks.named<org.gradle.api.tasks.testing.Test>("jvmTest")
-    testClassesDirs = files(jvmTestTask.map { it.testClassesDirs })
-    classpath = files(jvmTestTask.map { it.classpath })
+    dependsOn("jvmTestClasses", ":quic-quiche:stageQuicheNativeResources")
+    testClassesDirs = files(Callable { jvmTestTask.get().testClassesDirs })
+    classpath = files(Callable { jvmTestTask.get().classpath })
     filter { includeTestsMatching("*Lincheck*") }
 }
 // The allocation gates run in a JVM of their own: C2 removes an object only where it inlines the call it is passed to, and
@@ -632,9 +635,9 @@ fun org.gradle.api.tasks.testing.Test.configureHttp3Gate(gates: String = http3Al
     group = "verification"
     val jvmTestTask = tasks.named<org.gradle.api.tasks.testing.Test>("jvmTest")
     dependsOn("jvmTestClasses", ":quic-quiche:stageQuicheNativeResources")
-    testClassesDirs = files(jvmTestTask.map { it.testClassesDirs })
+    testClassesDirs = files(Callable { jvmTestTask.get().testClassesDirs })
     classpath = files(Callable { jvmTestTask.get().classpath })
-    javaLauncher.set(jvmTestTask.flatMap { it.javaLauncher })
+    javaLauncher.set(provider { jvmTestTask.get().javaLauncher.get() })
     // jvmTest's flags and properties but its flight lane and the coroutine probes: the gates measure the production path.
     jvmArgumentProviders.add(
         CommandLineArgumentProvider {
@@ -738,9 +741,9 @@ val jvmAllocationC1Test by tasks.registering(org.gradle.api.tasks.testing.Test::
     group = "verification"
     val jvmTestTask = tasks.named<org.gradle.api.tasks.testing.Test>("jvmTest")
     dependsOn("jvmTestClasses", ":quic-quiche:stageQuicheNativeResources")
-    testClassesDirs = files(jvmTestTask.map { it.testClassesDirs })
+    testClassesDirs = files(Callable { jvmTestTask.get().testClassesDirs })
     classpath = files(Callable { jvmTestTask.get().classpath })
-    javaLauncher.set(jvmTestTask.flatMap { it.javaLauncher })
+    javaLauncher.set(provider { jvmTestTask.get().javaLauncher.get() })
     jvmArgumentProviders.add(
         CommandLineArgumentProvider {
             val test = jvmTestTask.get()

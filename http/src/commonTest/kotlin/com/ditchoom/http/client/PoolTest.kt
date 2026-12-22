@@ -661,6 +661,7 @@ class PoolTest {
                             is NotProcessed -> "not processed"
                             is Later -> "busy, ${why.hint}"
                             is NeitherConnected -> "offline: $why"
+                            is com.ditchoom.http.Silent -> "silent: $why"
                         }
                     is Unavailable -> "offline: $why"
                     is HttpRejected -> "refused: $why"

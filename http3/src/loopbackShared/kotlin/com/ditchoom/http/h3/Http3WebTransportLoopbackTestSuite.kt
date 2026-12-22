@@ -908,60 +908,64 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
     @Test
     fun endedStreamsKeepNoMemoryOnEitherEnd() =
         runHttp3LoopbackTest {
-            val clientMemory = CountsOut()
-            val serverMemory = CountsOut()
-            bindHttp3(
-                port = 0,
-                tlsConfig = testTlsConfig(),
-                quicOptions = serverQuicOptions,
-                connectionOptions = TransportConfig.Default.withBufferFactory(serverMemory),
-                webTransport = on,
-                onWebTransport = { offer ->
-                    offer.accept {
-                        neutral().acceptEach { arrival ->
-                            val stream = (arrival as Arrival.Confirmed).stream
-                            stream.receive.read(atLeast = 4) { readInt() }.fold({ asked ->
-                                stream.send.write(asked + 1, Number).fold({ }, { })
-                            }, { })
-                            stream.send.closeWrite().fold({ }, { })
-                        }
-                    }
-                },
-                onRequest = { respond(h3Head(Status(404))) },
-            ) {
-                connectHttp3(
-                    "localhost",
-                    port.number,
-                    clientQuicOptions,
-                    TransportConfig.Default.withBufferFactory(clientMemory),
-                    15.seconds.scaled,
+            wrapTestBody {
+                val clientMemory = CountsOut()
+                val serverMemory = CountsOut()
+                bindHttp3(
+                    port = 0,
+                    tlsConfig = testTlsConfig(),
+                    quicOptions = serverQuicOptions,
+                    connectionOptions = TransportConfig.Default.withBufferFactory(serverMemory),
                     webTransport = on,
-                ) {
-                    connectWebTransport(request) {
-                        val session = neutral()
-
-                        suspend fun ask(times: Int) =
-                            repeat(times) { asked ->
-                                val stream = assertIs<StreamOpen.Opened<NeutralWebTransportStream>>(session.open()).stream
-                                stream.send.write(asked, Number).fold({ }, { fail("not sent: $it") })
-                                stream.send.closeWrite().fold({ }, { fail("not finished: $it") })
-                                assertEquals(
-                                    asked + 1,
-                                    stream.receive.read(atLeast = 4) { readInt() }.fold({ it }, { fail("no answer: $it") }),
-                                )
+                    onWebTransport = { offer ->
+                        offer.accept {
+                            neutral().acceptEach { arrival ->
+                                val stream = (arrival as Arrival.Confirmed).stream
+                                stream.receive.read(atLeast = 4) { readInt() }.fold({ asked ->
+                                    stream.send.write(asked + 1, Number).fold({ }, { })
+                                }, { })
+                                stream.send.closeWrite().fold({ }, { })
+                                // To the opener's end: a block that returns before it stops the opener, whose finish then answers that stop.
                                 stream.receive.read { skip() }.fold({ }, { })
                             }
-                        ask(WARM_STREAMS)
-                        val client = clientMemory.now + MORE_STREAMS / 4
-                        val server = serverMemory.now + MORE_STREAMS / 4
-                        ask(MORE_STREAMS)
-                        val clientLeft = clientMemory.awaitAtMost(client)
-                        val serverLeft = serverMemory.awaitAtMost(server)
-                        assertTrue(
-                            clientLeft <= client && serverLeft <= server,
-                            "$MORE_STREAMS more streams: client $clientLeft (at most $client), server $serverLeft (at most $server)",
-                        )
-                    }.session()
+                        }
+                    },
+                    onRequest = { respond(h3Head(Status(404))) },
+                ) {
+                    connectHttp3(
+                        "localhost",
+                        port.number,
+                        clientQuicOptions,
+                        TransportConfig.Default.withBufferFactory(clientMemory),
+                        15.seconds.scaled,
+                        webTransport = on,
+                    ) {
+                        connectWebTransport(request) {
+                            val session = neutral()
+
+                            suspend fun ask(times: Int) =
+                                repeat(times) { asked ->
+                                    val stream = assertIs<StreamOpen.Opened<NeutralWebTransportStream>>(session.open()).stream
+                                    stream.send.write(asked, Number).fold({ }, { fail("not sent: $it") })
+                                    stream.send.closeWrite().fold({ }, { fail("not finished: $it") })
+                                    assertEquals(
+                                        asked + 1,
+                                        stream.receive.read(atLeast = 4) { readInt() }.fold({ it }, { fail("no answer: $it") }),
+                                    )
+                                    stream.receive.read { skip() }.fold({ }, { })
+                                }
+                            ask(WARM_STREAMS)
+                            val client = clientMemory.now + MORE_STREAMS / 4
+                            val server = serverMemory.now + MORE_STREAMS / 4
+                            ask(MORE_STREAMS)
+                            val clientLeft = clientMemory.awaitAtMost(client)
+                            val serverLeft = serverMemory.awaitAtMost(server)
+                            assertTrue(
+                                clientLeft <= client && serverLeft <= server,
+                                "$MORE_STREAMS more streams: client $clientLeft (at most $client), server $serverLeft (at most $server)",
+                            )
+                        }.session()
+                    }
                 }
             }
         }

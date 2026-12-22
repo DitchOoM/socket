@@ -49,7 +49,7 @@ while [ "$(($(date +%s) - start))" -lt "$budget" ]; do
   marker="$out/run.marker"
   : > "$marker"
   ulimit -c unlimited 2> /dev/null || true
-  "$bin" "--ktest_filter=$filter" > "$log" 2>&1 &
+  "$(dirname "${BASH_SOURCE[0]}")/native-test-launcher.sh" --exec "$bin" "--ktest_filter=$filter" > "$log" 2>&1 &
   pid=$!
   (
     # Not holding the step's output: a finished run must not wait for this sleep to expire.

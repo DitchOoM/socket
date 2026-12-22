@@ -214,6 +214,7 @@ public class com/ditchoom/io/ChunkedSends : com/ditchoom/io/ScopedSends {
 
 public final class com/ditchoom/io/ClockWithinKt {
 	public static final fun isElapsedBudget (Ljava/lang/Throwable;)Z
+	public static final fun within (Lcom/ditchoom/sansio/Clock;Lcom/ditchoom/io/Deadline$Within;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun within-WPwdCS8 (Lcom/ditchoom/sansio/Clock;JLkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun withinOrElapsed-dWUq8MI (Lcom/ditchoom/sansio/Clock;JLkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
@@ -3353,11 +3354,14 @@ public final class com/ditchoom/io/pipe/PieceInbox {
 	public final fun deliver-XKxGLLw (J)V
 	public final fun ended (Lcom/ditchoom/outcome/End;)V
 	public final fun getArrived ()Lcom/ditchoom/io/pipe/Signal;
+	public final fun getEmptied ()Lkotlin/jvm/functions/Function0;
 	public final fun gone ()Z
+	public final fun holdsPieces ()Z
 	public final fun leave ()V
 	public final fun peer ()Lcom/ditchoom/io/pipe/PieceInbox$Peer;
 	public final fun pop ()J
 	public final fun renew ()V
+	public final fun setEmptied (Lkotlin/jvm/functions/Function0;)V
 }
 
 public abstract interface class com/ditchoom/io/pipe/PieceInbox$Peer {
@@ -3431,6 +3435,7 @@ public final class com/ditchoom/io/pipe/TunnelPipe {
 	public final fun endWrites (Lcom/ditchoom/outcome/End;)V
 	public final fun getReads ()Lcom/ditchoom/io/ScopedReads;
 	public final fun getSends ()Lcom/ditchoom/io/ScopedSends;
+	public final fun isLentOut ()Z
 	public final fun leave ()V
 	public final fun lentWrite (Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun readsEnded (Lcom/ditchoom/outcome/End;)V

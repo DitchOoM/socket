@@ -43,11 +43,12 @@ import kotlin.time.Duration.Companion.seconds
  * ```
  *
  * - [bufferFactory]: how read buffers are allocated (platform-aware default).
- * - [readPolicy] / [writePolicy]: the deadline policy of the connection's reads and writes. A request/response transport
- *   keeps [Deadline.Within]; a persistent stream overrides to [Deadline.UntilClosed]. For a protocol that multiplexes
- *   streams over one connection (HTTP/3), [readPolicy] bounds a read waiting for something the peer already owes, never
- *   a stream idle by design (control, QPACK), whose reads pass [Duration.INFINITE] and leave liveness to the idle timeout.
- *   Writes default to [Deadline.UntilClosed]: a stalled write is TCP flow control and suspends; only an opt-in
+ * - [readPolicy] / [writePolicy]: the deadline policy of the connection's reads and writes. Both default to
+ *   [Deadline.UntilClosed]: a plain connection waits for its peer without a limit, because how long silence is
+ *   acceptable is the protocol's to say (a request's head, a keep-alive, a ping), not the transport's. For a peer that has
+ *   gone without a word, use TCP keep-alive or the protocol's ping; for a read that must end, set a [Deadline.Within] here
+ *   or on the call. A protocol that needs a wait of its own (HTTP/3's SETTINGS, a request's first bytes) states it itself and
+ *   takes the shorter of it and [readPolicy]. A stalled write is TCP flow control and suspends; only an opt-in
  *   [Deadline.Within] fails, and destructively (RFC_WRITE_TIMEOUT_CONTRACT.md).
  * - [connectTimeout]: bound on the connect handshake itself, per address attempted.
  * - [nameResolution]: how a connect turns a name into addresses ([NameResolution]): the platform's way by default, or a
@@ -70,7 +71,7 @@ class TransportConfig private constructor(
     val bufferFactory: BufferFactory,
     val readPolicy: Deadline,
     val writePolicy: Deadline,
-    val connectTimeout: Duration,
+    private val connect: ConnectChoice,
     val io: IoTuning,
     val nameResolution: NameResolution,
     val connectPacing: ConnectPacing,
@@ -127,7 +128,7 @@ class TransportConfig private constructor(
         bufferFactory: BufferFactory = this.bufferFactory,
         readPolicy: Deadline = this.readPolicy,
         writePolicy: Deadline = this.writePolicy,
-        connectTimeout: Duration = this.connectTimeout,
+        connect: ConnectChoice = this.connect,
         io: IoTuning = this.io,
         nameResolution: NameResolution = this.nameResolution,
         connectPacing: ConnectPacing = this.connectPacing,
@@ -149,7 +150,7 @@ class TransportConfig private constructor(
             bufferFactory,
             readPolicy,
             writePolicy,
-            connectTimeout,
+            connect,
             io,
             nameResolution,
             connectPacing,
@@ -174,7 +175,23 @@ class TransportConfig private constructor(
 
     fun withWritePolicy(policy: Deadline): TransportConfig = with(writePolicy = policy)
 
-    fun withConnectTimeout(timeout: Duration): TransportConfig = with(connectTimeout = timeout)
+    /** The bound on one connect attempt: [withConnectTimeout]'s, else 15 seconds. */
+    val connectTimeout: Duration
+        get() =
+            when (connect) {
+                ConnectChoice.NotSet -> DEFAULT_CONNECT
+                is ConnectChoice.Set -> connect.limit
+            }
+
+    /** [connectTimeout] when [withConnectTimeout] was called, else [fallback]: for a client with a default of its own that an app's choice beats. */
+    @InternalSocketApi
+    fun connectTimeoutOr(fallback: Duration): Duration =
+        when (connect) {
+            ConnectChoice.NotSet -> fallback
+            is ConnectChoice.Set -> connect.limit
+        }
+
+    fun withConnectTimeout(timeout: Duration): TransportConfig = with(connect = ConnectChoice.Set(timeout))
 
     fun withIo(io: IoTuning): TransportConfig = with(io = io)
 
@@ -379,7 +396,7 @@ class TransportConfig private constructor(
             bufferFactory == other.bufferFactory &&
             readPolicy == other.readPolicy &&
             writePolicy == other.writePolicy &&
-            connectTimeout == other.connectTimeout &&
+            connect == other.connect &&
             io == other.io &&
             nameResolution == other.nameResolution &&
             connectPacing == other.connectPacing &&
@@ -416,7 +433,7 @@ class TransportConfig private constructor(
         var h = bufferFactory.hashCode()
         h = 31 * h + readPolicy.hashCode()
         h = 31 * h + writePolicy.hashCode()
-        h = 31 * h + connectTimeout.hashCode()
+        h = 31 * h + connect.hashCode()
         h = 31 * h + io.hashCode()
         h = 31 * h + nameResolution.hashCode()
         h = 31 * h + connectPacing.hashCode()
@@ -445,13 +462,13 @@ class TransportConfig private constructor(
         /** 64 MiB: `Limits.Default.maxHeldBytes`. */
         val DEFAULT_HELD_BYTES: ByteCount = 64.MiB
 
-        /** Plaintext; reads bounded at 15 s, writes back-pressured, 15 s per connect attempt, the platform's resolver. */
+        /** Plaintext; reads and writes wait without a limit, 15 s per connect attempt, the platform's resolver. */
         val Default: TransportConfig =
             TransportConfig(
                 bufferFactory = BufferPool.io,
-                readPolicy = Deadline.Within(15.seconds),
+                readPolicy = Deadline.UntilClosed,
                 writePolicy = Deadline.UntilClosed,
-                connectTimeout = 15.seconds,
+                connect = ConnectChoice.NotSet,
                 io = IoTuning.Default,
                 nameResolution = NameResolution.Platform,
                 connectPacing = ConnectPacing.Staggered.RECOMMENDED,
@@ -542,3 +559,14 @@ class IoTuning private constructor(
         val Default: IoTuning = IoTuning(64.KiB)
     }
 }
+
+/** Whether the connect timeout was chosen: one value, so a choice and a default cannot contradict each other. */
+internal sealed interface ConnectChoice {
+    object NotSet : ConnectChoice
+
+    data class Set(
+        val limit: Duration,
+    ) : ConnectChoice
+}
+
+private val DEFAULT_CONNECT: Duration = 15.seconds

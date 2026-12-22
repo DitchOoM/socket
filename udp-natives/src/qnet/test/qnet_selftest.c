@@ -734,7 +734,34 @@ static void gro_resident(void) {
 }
 #endif
 
+/* A socket that takes no more and holds something unread, watched for room alone: the wait sleeps, wakes for the room, and both are told again
+ * once it is read again. A socket pair, as a UDP socket is never full for longer than its interface takes. */
+static void poller_full_and_unread(void) {
+    int ends[2];
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, ends) == 0, "socketpair: %d", errno);
+    for (int i = 0; i < 2; i++) fcntl(ends[i], F_SETFL, fcntl(ends[i], F_GETFL) | O_NONBLOCK);
+    char block[4096] = {0};
+    while (write(ends[0], block, sizeof block) > 0) { }
+    CHECK(write(ends[1], block, 1) == 1, "nothing to read");
+    int64_t p = qn_poller_open(8);
+    CHECK(qn_poller_add(p, ends[0], 3) == 0, "add");
+    CHECK(qn_poller_modify(p, ends[0], 3, QN_WATCH_BOTH) == 0, "watch both");
+    CHECK(qn_poller_wait(p, QN_WAIT_TIMED, 1000000000LL) >> 1 == 1 && qn_poller_ready_at(p, 0) == ((3 << 2) | QN_READABLE), "unread, not told");
+    CHECK(qn_poller_modify(p, ends[0], 3, QN_WATCH_WRITE) == 0, "watch for room alone");
+    CHECK(qn_poller_modify(p, ends[0], 3, QN_WATCH_WRITE) == 0, "watch for room alone, twice");
+    CHECK(qn_poller_wait(p, QN_WAIT_TIMED, 50000000LL) == 0, "a full socket ended the wait for what it holds unread");
+    while (read(ends[1], block, sizeof block) > 0) { }
+    CHECK(qn_poller_wait(p, QN_WAIT_TIMED, 1000000000LL) >> 1 == 1 && qn_poller_ready_at(p, 0) == ((3 << 2) | QN_WRITABLE), "room, not told");
+    CHECK(qn_poller_modify(p, ends[0], 3, QN_WATCH_READ) == 0, "watch for reading");
+    CHECK(qn_poller_wait(p, QN_WAIT_TIMED, 1000000000LL) >> 1 == 1 && qn_poller_ready_at(p, 0) == ((3 << 2) | QN_READABLE), "read again, not told");
+    CHECK(qn_poller_remove(p, ends[0]) == 0, "remove");
+    qn_poller_close(p);
+    close(ends[0]);
+    close(ends[1]);
+}
+
 static void poller(void) {
+    poller_full_and_unread();
     int64_t p = qn_poller_open(8);
     CHECK(p > 0, "poller open %lld", (long long)p);
     CHECK(qn_poller_wait(p, QN_WAIT_NOW, 0) == 0, "an idle poller reported something");

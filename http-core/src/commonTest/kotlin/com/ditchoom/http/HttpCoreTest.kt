@@ -190,6 +190,7 @@ class HttpCoreTest {
             is NotProcessed -> "not processed ${why.code.describe()}"
             is Later -> "${why.status} ${why.hint}"
             is NeitherConnected -> "neither ${why.http3} nor ${why.tcp}"
+            is Silent -> "silent ${why.wait}"
         }
 
     private fun never(why: HttpRejected): String =

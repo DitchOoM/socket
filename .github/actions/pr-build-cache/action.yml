@@ -56,31 +56,42 @@ runs:
         echo "::error::pr-build-cache mode must be restore or save; got '${{ inputs.mode }}'"
         exit 1
 
-    # Which runs take part, and the key they use. `prefix` is restored by recency, so a branch run picks up
-    # the newest entry of its lane; the superseded ones are deleted after a save (below).
+    # Which runs take part. Decided before anything is computed: a ref the cache is off for (every ci/** branch) does nothing more.
+    - name: Decide whether this run takes part
+      id: on
+      shell: bash
+      env:
+        EVENT: ${{ github.event_name }}
+      run: |
+        set -euo pipefail
+        if [ "$EVENT" = pull_request ] || [[ "$GITHUB_REF" == refs/heads/integrate/* ]]; then
+          echo "enabled=true" >>"$GITHUB_OUTPUT"
+        else
+          echo "enabled=false" >>"$GITHUB_OUTPUT"
+          echo "build cache: off for ${EVENT} on ${GITHUB_REF} (pull requests and integrate/* branches only)"
+        fi
+
+    # The key. `prefix` is restored by recency, so a branch run picks up the newest entry of its lane; the superseded ones are deleted
+    # after a save (below). The build definition is hashed from git's index, not with hashFiles: `**/*.gradle.kts` walked the whole tree,
+    # build output included, and after a build that took over 120 s, which the runner answers with an invalid template: the save step
+    # turned a Mac job red whose tests had all passed (run 51101032438). The index names tracked files only and is the same before and after the build.
     - name: Scope the build cache to this pull request or integrate branch
       id: scope
+      if: steps.on.outputs.enabled == 'true'
       shell: bash
       env:
         EVENT: ${{ github.event_name }}
         PR: ${{ github.event.pull_request.number }}
-        BUILD_HASH: ${{ hashFiles('gradle/libs.versions.toml', 'gradle.properties', '**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
         LANE: gradle-bc-${{ inputs.os }}-${{ inputs.lane }}
       run: |
         set -euo pipefail
-        if [ "$EVENT" = "pull_request" ]; then
-          prefix="${LANE}-pr${PR}-"
-          { echo "enabled=true"; echo "prefix=${prefix}"; echo "key=${prefix}${BUILD_HASH}"; echo "ref=refs/pull/${PR}/merge"; } >>"$GITHUB_OUTPUT"
-          exit 0
+        hash="$("$GITHUB_ACTION_PATH/../../scripts/build-definition-hash.sh")"
+        if [ "$EVENT" = pull_request ]; then
+          prefix="${LANE}-pr${PR}-"; key="${prefix}${hash}"; ref="refs/pull/${PR}/merge"
+        else
+          prefix="${LANE}-${GITHUB_REF_NAME}-"; key="${prefix}${hash}-${GITHUB_SHA}"; ref="$GITHUB_REF"
         fi
-        case "$GITHUB_REF" in
-          refs/heads/integrate/*)
-            prefix="${LANE}-${GITHUB_REF_NAME}-"
-            { echo "enabled=true"; echo "prefix=${prefix}"; echo "key=${prefix}${BUILD_HASH}-${GITHUB_SHA}"; echo "ref=${GITHUB_REF}"; } >>"$GITHUB_OUTPUT" ;;
-          *)
-            echo "enabled=false" >>"$GITHUB_OUTPUT"
-            echo "build cache: off for ${EVENT} on ${GITHUB_REF} (pull requests and integrate/* branches only)" ;;
-        esac
+        { echo "enabled=true"; echo "prefix=$prefix"; echo "key=$key"; echo "ref=$ref"; } >>"$GITHUB_OUTPUT"
 
     # Key = lane + PR (or branch + commit) + a hash of everything that defines how tasks are wired (version catalog, build
     # scripts, wrapper, gradle.properties). A push that only edits sources hits the exact key (no
@@ -153,3 +164,9 @@ runs:
             echo "::warning::could not delete $key"
           fi
         done <<<"$ids"
+
+    # The caller goes on without the cache (continue-on-error on a save); this line is what a reader of the run sees.
+    - name: Say that the build cache failed
+      if: failure()
+      shell: bash
+      run: echo "::warning title=PR build cache::${{ inputs.mode }} of lane ${{ inputs.lane }} failed; the job goes on without it (a restore compiles cold, a save hands nothing to the next push)"

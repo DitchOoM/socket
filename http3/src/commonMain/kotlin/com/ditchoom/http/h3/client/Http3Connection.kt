@@ -50,6 +50,7 @@ import com.ditchoom.http.h3.Http3StreamWriter
 import com.ditchoom.http.h3.Http3TransportException
 import com.ditchoom.http.h3.Http3TransportFailure
 import com.ditchoom.http.h3.Http3Violation
+import com.ditchoom.http.h3.PROTOCOL_WAIT
 import com.ditchoom.http.h3.PriorityField
 import com.ditchoom.http.h3.QpackDecoder
 import com.ditchoom.http.h3.QpackDecoderDriver
@@ -677,14 +678,14 @@ class Http3Connection private constructor(
 
     /** The server's SETTINGS within the read deadline, or why there are none. */
     internal suspend fun awaitPeerSettings(): PeerSettingsSeen {
-        if (!peerSettingsDeferred.isCompleted) link.watch.tell { Waiting(it, WaitingFor.PeerSettings, config.readPolicy.toDuration()) }
+        if (!peerSettingsDeferred.isCompleted) link.watch.tell { Waiting(it, WaitingFor.PeerSettings, PROTOCOL_WAIT) }
         return peerSettingsSeen()
     }
 
     private suspend fun peerSettingsSeen(): PeerSettingsSeen =
         try {
             config.clock.within(
-                config.readPolicy.toDuration(),
+                PROTOCOL_WAIT,
                 { PeerSettingsSeen.DeadlinePassed },
             ) { PeerSettingsSeen.Got(peerSettings()) }
         } catch (_: Http3StreamException) {
@@ -733,7 +734,7 @@ class Http3Connection private constructor(
         reader: Http3StreamReader,
     ): ConnectHead {
         while (true) {
-            when (val frame = reader.nextFrame(config.readPolicy.toDuration())) {
+            when (val frame = reader.nextFrame(PROTOCOL_WAIT)) {
                 null -> throw Http3StreamException(Http3Violation.StreamEndedBeforeHeaders(Http3FrameContext.BEFORE_RESPONSE_HEADERS))
                 is Http3Frame.Headers -> {
                     // A CONNECT's head is read as text (WebTransport's, rare): its arena is the heap's, and nothing holds it.
@@ -1202,7 +1203,7 @@ class Http3Connection private constructor(
             // both roles: without a bound, a peer that opens a unidirectional stream and never says what
             // it is would park this handler for the life of the connection. Its expiry lands in the
             // transport-failure arm below, which names it and tells the peer.
-            when (frames.nextVarInt(config.readPolicy.toDuration())) {
+            when (frames.nextVarInt(PROTOCOL_WAIT)) {
                 Http3StreamType.CONTROL ->
                     claimCriticalStream(CriticalStreamType.CONTROL) {
                         handleControl(frames)
@@ -1235,7 +1236,7 @@ class Http3Connection private constructor(
             // stream and says nothing must not be waited on forever. The peer stopping this one stream, or the
             // connection ending under its reader, is the stream's or the connection's own end, not this
             // stream's fault: escaping would fail every sibling handler with it.
-            abandonIfStalled(stream, config.readPolicy.toDuration(), e)
+            abandonIfStalled(stream, PROTOCOL_WAIT, e)
         } finally {
             frames.release()
             stream.close()
@@ -1251,7 +1252,7 @@ class Http3Connection private constructor(
         frames: Http3StreamReader,
         router: WebTransportStreamRouter,
     ) {
-        when (val first = frames.nextVarInt(config.readPolicy.toDuration())) {
+        when (val first = frames.nextVarInt(PROTOCOL_WAIT)) {
             WebTransportWire.WT_BIDI_STREAM_SIGNAL -> routed(router.route(stream, frames))
             else -> abortConnection(Http3StreamException(Http3Violation.ServerBidiStreamNotWebTransport(first)))
         }
