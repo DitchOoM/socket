@@ -301,4 +301,22 @@ class Http2HangTest {
             assertTrue(waiting.isCompleted, "the end of the link answers the waiting request")
             assertIs<NotProcessed>(waiting.await().failure())
         }
+
+    // The peer's finish frees the one place (every stream is over, as the peer will not answer) before the lane is told the link ended: a request
+    // waiting for that place must not be opened on a link that is half closed, written, and end as Lost ("it may have acted").
+    @Test
+    fun aRequestWaitingForAStreamPlaceWhenThePeerFinishesIsNotProcessed() =
+        runTest {
+            val rig = connected(Http2Peer.SETTINGS_MAX_CONCURRENT_STREAMS to 1L)
+            rig.connection.send(post()).fold({ it }, { fail("send failed: $it") })
+            val waiting = async { rig.connection.send(post("/second")) }
+            runCurrent()
+            assertFalse(waiting.isCompleted, "the one place is taken: the second request waits for it")
+            rig.peer.frames()
+            rig.peer.finish()
+            runCurrent()
+            assertTrue(waiting.isCompleted, "the peer's finish answers the waiting request")
+            assertIs<NotProcessed>(waiting.await().failure())
+            assertTrue(rig.peer.frames().none { it.type == 1 }, "no head of the second request was written")
+        }
 }
