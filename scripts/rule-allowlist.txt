@@ -9,8 +9,10 @@ file/src/commonMain/kotlin/com/ditchoom/file/FileSystem.kt|N|4|(b) FileScope.clo
 file/src/commonMain/kotlin/com/ditchoom/file/Files.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
 http-json/src/jvmTest/kotlin/com/ditchoom/http/json/GeneratedClientTest.kt|RT|1|real integration or CPU proof: real sockets / OS / foreign peer markers: 3
 http-json/src/jvmTest/kotlin/com/ditchoom/http/json/HeldBytesBoundTest.kt|RT|1|real integration or CPU proof: few real markers (2) and 1.3 s: second look
+http-tunnel/src/commonTest/kotlin/com/ditchoom/http/tunnel/Http2ServerTunnelTests.kt|RT|1|real integration or CPU proof: a real loopback h2 server and client; the delay lets a peer-side event land before the next assertion
 http/src/jvmTest/kotlin/com/ditchoom/http/client/PumpedDeliveryTest.kt|RT|4|burn-down: convert to virtual time, no real I/O marker; waits via runBlocking,withTimeout,delay,Dispatchers.IO/Default,latch.await
 http/src/jvmTest/kotlin/com/ditchoom/http/client/PumpsTest.kt|RT|1|burn-down: convert to virtual time, no real I/O marker; waits via runBlocking,withTimeout,latch.await
+http/src/jvmTest/kotlin/com/ditchoom/http/h2/server/Http2PipeMemoryTest.kt|RT|1|real integration or CPU proof: settles the JVM heap after System.gc() to count live bytes; no connection time is measured
 http2/src/jvmTest/kotlin/com/ditchoom/http/h2/H2SpecCapture.kt|RT|1|real integration or CPU proof: real sockets / OS / foreign peer markers: 4
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/CriticalStreamGuard.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/H3MessageReader.kt|Z:nullable|4|burn-down: predates the rule (the two copies in Http3Response and Http3ServerRequest were 4 + 4 and became this one), not a measured performance exception
@@ -514,11 +516,11 @@ tcp/src/commonTest/kotlin/com/ditchoom/tcp/BuilderWriteZeroCopyTests.kt|RT|2|rea
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/CloseUnderCancellationTests.kt|RT|6|real integration or CPU proof: real sockets / OS / foreign peer markers: 4
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/CodecWriteAb.kt|RT|2|real integration or CPU proof: real sockets / OS / foreign peer markers: 7
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/CodecWriteGatherTests.kt|RT|4|real integration or CPU proof: real sockets / OS / foreign peer markers: 10
-tcp/src/commonTest/kotlin/com/ditchoom/tcp/ConnectShapeTests.kt|RT|32|real integration or CPU proof: real sockets / OS / foreign peer markers: 10
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/ConnectShapeTests.kt|RT|30|real integration or CPU proof: real sockets / OS / foreign peer markers: 10
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/DeadlineWaitTests.kt|RT|7|burn-down: convert to virtual time, no real I/O marker; waits via runTestNoTimeSkipping
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/DialInterceptorTests.kt|RT|15|real integration or CPU proof: real sockets / OS / foreign peer markers: 7
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/EarlyClientsTests.kt|RT|5|real integration or CPU proof: real sockets / OS / foreign peer markers: 3
-tcp/src/commonTest/kotlin/com/ditchoom/tcp/ErrorHandlingOnOsTests.kt|RT|2|real integration or CPU proof: real sockets / OS / foreign peer markers: 3
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/ErrorHandlingOnOsTests.kt|RT|1|real integration or CPU proof: real sockets / OS / foreign peer markers: 3
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/ExceptionIntegrationTests.kt|RT|13|real integration or CPU proof: real sockets / OS / foreign peer markers: 15
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/FileSocketZeroCopyTests.kt|RT|2|real integration or CPU proof: real sockets / OS / foreign peer markers: 5
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/ForeignReadBufferWriteTests.kt|RT|2|real integration or CPU proof: real sockets / OS / foreign peer markers: 3
@@ -588,11 +590,12 @@ tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeWriteBackpressureTests.kt|RT|2|real i
 tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeWriteLeavesTheSourceTests.kt|RT|2|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeZeroCopyReadTests.kt|RT|2|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/jsTest/kotlin/com/ditchoom/tcp/ReadStats.kt|RT|1|burn-down: convert to virtual time, platform-only test with a wait; time not measured
-tcp/src/jsTest/kotlin/com/ditchoom/tcp/WrapNodeErrorTests.kt|RT|12|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
+tcp/src/jsTest/kotlin/com/ditchoom/tcp/WrapNodeErrorTests.kt|RT|8|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/jvmLeakKitTest/kotlin/com/ditchoom/tcp/WriteOwnershipTests.kt|RT|7|burn-down: convert to virtual time, no real I/O marker; waits via runTestNoTimeSkipping,withTimeout,Dispatchers.IO/Default
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/CloseDrainsOnTheLoopTests.kt|RT|2|real integration or CPU proof: real sockets / OS / foreign peer markers: 3
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/CloseLosesNothingTests.kt|RT|9|real integration or CPU proof: real sockets / OS / foreign peer markers: 29
-tcp/src/jvmTest/kotlin/com/ditchoom/tcp/HappyEyeballsDualStackTests.kt|RT|9|real integration or CPU proof: real sockets / OS / foreign peer markers: 11
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/ConnectTimeoutRealTests.kt|RT|2|real integration or CPU proof: a real OS connect timeout against a full accept backlog; the kernel decides, not a clock we could inject
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/HappyEyeballsDualStackTests.kt|RT|10|real integration or CPU proof: real sockets / OS / foreign peer markers: 11
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/JvmTlsChainRejectionTests.kt|RT|2|real integration or CPU proof: real sockets / OS / foreign peer markers: 13
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/JvmTlsWriteTests.kt|RT|4|real integration or CPU proof: real sockets / OS / foreign peer markers: 5
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/PlainCloseKeepsOwedDataTests.kt|RT|1|real integration or CPU proof: real sockets / OS / foreign peer markers: 3
@@ -664,6 +667,7 @@ tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxTlsTests.kt|RT|1|burn-down: conve
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/OneRingForTcpAndUdpTests.kt|RT|1|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/ReadStats.kt|RT|2|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/posixNativeTest/kotlin/com/ditchoom/tcp/CloseLosesNothingNativeTests.kt|RT|2|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
+tcp/src/posixNativeTest/kotlin/com/ditchoom/tcp/ConnectTimeoutRealNativeTests.kt|RT|2|real integration or CPU proof: a real OS connect timeout against a full accept backlog; the kernel decides, not a clock we could inject
 tcp/src/posixNativeTest/kotlin/com/ditchoom/tcp/DescriptorExhaustionNativeTests.kt|RT|1|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/posixNativeTest/kotlin/com/ditchoom/tcp/DescriptorRaiseNativeTests.kt|RT|3|burn-down: convert to virtual time, platform-only test with a wait; time not measured
 tcp/src/posixNativeTest/kotlin/com/ditchoom/tcp/RawClosePeer.kt|RT|2|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
