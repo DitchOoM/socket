@@ -10,6 +10,7 @@ if (sourceTree != null) {
             substitute(module("com.ditchoom:transport")).using(project(":"))
             substitute(module("com.ditchoom:quic-quiche")).using(project(":quic-quiche"))
             substitute(module("com.ditchoom:http3")).using(project(":http3"))
+            substitute(module("com.ditchoom:http")).using(project(":http"))
             substitute(module("com.ditchoom:testsuite")).using(project(":testsuite"))
         }
     }
