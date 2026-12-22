@@ -59,6 +59,7 @@ import com.ditchoom.tcp.internal.seat.TcpSeat
 import com.ditchoom.tcp.internal.seat.Whose
 import com.ditchoom.tcp.internal.seat.sharedSeatReads
 import com.ditchoom.tcp.internal.seat.unsentLimitOf
+import com.ditchoom.tcp.sansio.onOnePumpThread
 import com.ditchoom.tcp.sessionLimits
 import com.ditchoom.tcp.testServerIdentity
 import com.ditchoom.tcp.writeGroupWithin
@@ -95,7 +96,8 @@ import kotlin.time.Duration
  *
  * Arms: `base` is the link as it ships; `copyN` copies every read N more times into memory of the same kind. Two are a link made
  * here on a bare seat (plain only): `seatcopy` reads the seat's buffer and copies it, `direct` has the seat's channel read
- * straight into the pump's chunk. Their difference is what a link with no copy could gain.
+ * straight into the pump's chunk. Their difference is what a link with no copy could gain. `onepump` is `base` with the pump's
+ * three coroutines on one thread at a time, as a dialled connection's pump runs and an accepted one's does not.
  *
  * One line a cell: `RESULT tls arm shape size ops/s MiB/s p50us p99us srvCpuUsPerOp srvCpuNsPerByte srvAllocPerOp srvReadsPerOp`.
  */
@@ -253,7 +255,7 @@ private class LinkReadServer(
             val backlog = (Backlog.AtMost.of(16) as Backlog.AtMost.Made.Ok).backlog
             val bound = TcpListener.bind(at, server, backlog).orReturn { error("not bound: $it") }
             launch(Dispatchers.Default) {
-                bound.serve { Session(EchoOrSink, Limits.Default, Reconnect.Never).runOn(BenchTransport(armed(this), config)) }
+                bound.serve { Session(EchoOrSink, Limits.Default, Reconnect.Never).runOn(BenchTransport(armed(this), config, arm == "onepump")) }
             }
             println(bound.port.number)
             answerCounters()
@@ -290,7 +292,7 @@ private class LinkReadServer(
     private fun armed(socket: TcpConnection): ByteLink {
         val base = ByteStreamLink(socket)
         return when {
-            arm == "base" -> CopyingLink(base, 0, bytes, reads)
+            arm == "base" || arm == "onepump" -> CopyingLink(base, 0, bytes, reads)
             arm.startsWith("copy") -> CopyingLink(base, arm.removePrefix("copy").toInt(), bytes, reads)
             else -> error("no arm $arm")
         }
@@ -420,12 +422,15 @@ private class CopyingLink(
 private class BenchTransport(
     private val link: ByteLink,
     private val config: TransportConfig,
+    private val onePump: Boolean = false,
 ) : Transport {
     override val clock: Clock get() = config.clocks.monotonic
 
     override val memory: BufferFactory get() = config.bufferFactory
 
-    override suspend fun run(session: Driven): Failure = drive(link, session, clock, config.sessionLimits(), config.io.readBufferSize)
+    override suspend fun run(session: Driven): Failure = if (onePump) onOnePumpThread { pump(session) } else pump(session)
+
+    private suspend fun pump(session: Driven): Failure = drive(link, session, clock, config.sessionLimits(), config.io.readBufferSize)
 
     override fun watch(): Watch = config.watch
 }
