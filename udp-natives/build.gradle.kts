@@ -261,6 +261,7 @@ tasks.register<Copy>("stageQnetNativeResources") {
 }
 
 // --- libditchoom_qnet for Android: one library per ABI, into the jniLibs the AAR packages ---
+
 /**
  * Linker flags that make a 64-bit Android library loadable on a device with 16 KB memory pages (required by Google Play for apps targeting
  * Android 15+). NDK r27 links with a 4 KB max-page-size unless told otherwise, and such a library cannot be mapped on a 16 KB-page device:
