@@ -628,7 +628,7 @@ abstract interface com.ditchoom.quic/QuicListener { // com.ditchoom.quic/QuicLis
         abstract fun <get-port>(): com.ditchoom.address/Port // com.ditchoom.quic/QuicListener.port.<get-port>|<get-port>(){}[0]
 
     abstract suspend fun accept(): com.ditchoom.quic/QuicAccept // com.ditchoom.quic/QuicListener.accept|accept(){}[0]
-    abstract suspend fun closeAll() // com.ditchoom.quic/QuicListener.closeAll|closeAll(){}[0]
+    abstract suspend fun closeAll(): com.ditchoom.transport/ShutdownReport // com.ditchoom.quic/QuicListener.closeAll|closeAll(){}[0]
     abstract suspend fun serve(kotlin/Function1<com.ditchoom.quic/QuicArrival, com.ditchoom.transport/ConnectionScope> = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.quic/QuicConnection, kotlin/Unit> = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.quic/QuicConnection, kotlin/Unit>) // com.ditchoom.quic/QuicListener.serve|serve(kotlin.Function1<com.ditchoom.quic.QuicArrival,com.ditchoom.transport.ConnectionScope>;kotlin.coroutines.SuspendFunction1<com.ditchoom.quic.QuicConnection,kotlin.Unit>;kotlin.coroutines.SuspendFunction1<com.ditchoom.quic.QuicConnection,kotlin.Unit>){}[0]
     abstract suspend fun stopAccepting() // com.ditchoom.quic/QuicListener.stopAccepting|stopAccepting(){}[0]
 

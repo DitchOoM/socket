@@ -185,12 +185,14 @@ internal class SendPort(
 
     /**
      * Loop thread, once the socket died or left the loop: every lane it holds is dropped and back, so none stays owed
-     * for a socket that sends no more.
+     * for a socket that sends no more. How many datagrams they held.
      */
-    fun dropWaiting() {
+    fun dropWaiting(): Int {
+        var dropped = 0
         while (true) {
             val lane = waiting.oldest()
-            if (lane !is CallerSend) return
+            if (lane !is CallerSend) return dropped
+            dropped += lane.batch.pending
             lane.batch.took(lane.batch.pending)
             finishOldest(lane)
         }

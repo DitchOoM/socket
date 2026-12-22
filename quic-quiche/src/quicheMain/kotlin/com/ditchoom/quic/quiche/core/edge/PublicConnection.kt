@@ -126,7 +126,7 @@ internal class PublicStreams(
 }
 
 /** More datagrams than this left unsent are told as this many: a report counts them in an `Int`. */
-private const val DATAGRAM_COUNT_CAP = 1_000_000_000L
+internal const val DATAGRAM_COUNT_CAP = 1_000_000_000L
 
 /** A [CoreConnection] as the public [QuicConnection]: its streams in their public shapes, and its outcomes as values. */
 @Published

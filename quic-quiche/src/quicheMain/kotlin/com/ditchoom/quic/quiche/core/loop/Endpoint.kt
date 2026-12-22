@@ -8,6 +8,7 @@ import com.ditchoom.io.loop.WriteInterest
 import com.ditchoom.network.NetworkId
 import com.ditchoom.quic.quiche.core.conn.Collected
 import com.ditchoom.quic.quiche.core.conn.LeftEnd
+import com.ditchoom.quic.quiche.core.demux.LastSends
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.observe.FlightRing
 import com.ditchoom.quic.quiche.core.observe.LoopCounts
@@ -22,6 +23,7 @@ import com.ditchoom.quic.quiche.core.time.LoopClock
 import com.ditchoom.quic.quiche.core.udp.BatchLimits
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
+import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SocketFault
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.core.udp.Thrown
@@ -175,7 +177,7 @@ internal class Endpoint(
         when (carries()) {
             Carries.Live -> socket.flushWaiting(seats.flight.ring, now)
             // Lanes handed over for a socket that sends no more are dropped, so none stays owed and holds its close.
-            Carries.Dead, Carries.Gone -> socket.dropWaiting()
+            Carries.Dead, Carries.Gone -> socket.dropWaiting().let { }
         }
         val send = out.batch()
         route.serveAndSend(send) {
@@ -193,6 +195,7 @@ internal class Endpoint(
             is Carriage.Single, is Carriage.Opening, is Carriage.Two -> Unit
         }
         noticeSocket(poller, seats)
+        dropLate(send, now)
         if (route.ended() && (!out.holds() || carries() !== Carries.Live) && !socket.hasWaiting()) {
             when (carries()) {
                 Carries.Gone -> Unit
@@ -215,6 +218,24 @@ internal class Endpoint(
         refreshInterest(poller, seats.receive.limits)
         lookAgain(now)
         return Stay.Stays
+    }
+
+    /** What a stopped server's socket did not take by its drain bound is dropped and counted, so its close ends. */
+    private fun dropLate(
+        send: SendBatch,
+        now: Nanos,
+    ) {
+        when (route) {
+            is Route.Fixed -> Unit
+            is Route.Demux ->
+                when (route.demux.lastSends(now)) {
+                    LastSends.Wait -> Unit
+                    LastSends.Over -> {
+                        route.demux.unsent(send.pending + socket.dropWaiting())
+                        send.took(send.pending)
+                    }
+                }
+        }
     }
 
     /**

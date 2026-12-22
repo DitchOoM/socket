@@ -7,19 +7,25 @@ import com.ditchoom.quic.QuicAccept
 import com.ditchoom.quic.QuicArrival
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicListener
+import com.ditchoom.quic.QuicUnfinished
 import com.ditchoom.quic.quiche.core.conn.HandshakeFate
 import com.ditchoom.quic.quiche.core.life.Tier
 import com.ditchoom.quic.quiche.core.life.Tiers
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.UnfinishedWhy
+import com.ditchoom.sansio.Where
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.Tallied
+import com.ditchoom.transport.shutdownReportOf
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
 
 /** A [CoreServer] as the public [QuicListener]: each accepted connection in its public shape. */
-@OptIn(InternalSocketApi::class)
+@OptIn(InternalSocketApi::class, ExperimentalSansIoApi::class)
 internal class CoreListener(
     private val server: CoreServer,
 ) : QuicListener,
@@ -85,7 +91,15 @@ internal class CoreListener(
     override suspend fun stopAccepting() = server.stopAccepting()
 
     @InternalQuicApi
-    override suspend fun closeAll() = server.close()
+    override suspend fun closeAll(): ShutdownReport {
+        server.close()
+        val unsent = server.counts.datagramsUnsent
+        if (unsent == 0L) return ShutdownReport.Clean
+        val datagrams = unsent.coerceAtMost(DATAGRAM_COUNT_CAP).toInt()
+        return shutdownReportOf(
+            listOf(QuicUnfinished(Where.Link("quic-server:${server.port}"), UnfinishedWhy.LimitReached, emptyList(), datagrams)),
+        )
+    }
 }
 
 /** A connection handler's failure is its connection's alone, an `Error` excepted. */

@@ -12,6 +12,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -141,6 +142,20 @@ class ServerFullSocketTests {
         rig.runUntil(10.seconds + 10.milliseconds)
         assertEquals(ServerPhase.Stopped, rig.demux.phase())
         assertTrue(BoundedIo.CLOSED in rig.io.events.toList(), "the socket is closed")
+    }
+
+    /** The last answers have the close's own time to leave, no more: a socket that never takes anything again does not keep the server for ever. */
+    @Test
+    fun aServerThatClosesWithASocketThatStaysFullStopsAtItsDrainBoundAndCountsWhatCouldNotLeave() {
+        val rig = ServerRig(NegotiatingApi())
+        rig.io.sendBufferFull = true
+        rig.asked(times = 1)
+        rig.runUntil(10.milliseconds)
+        rig.demux.beginShutdown()
+        val passes = rig.runUntil(1.minutes)
+        assertTrue(BoundedIo.CLOSED in rig.io.events.toList(), "the socket is closed")
+        assertEquals(1L, rig.counts.datagramsUnsent)
+        assertTrue(passes <= 8, "$passes passes in a minute")
     }
 
     private companion object {
