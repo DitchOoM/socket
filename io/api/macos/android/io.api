@@ -175,6 +175,7 @@ public class com/ditchoom/io/ChunkedReads : com/ditchoom/io/ScopedReads, com/dit
 	public final fun lookForLoss ()Lcom/ditchoom/io/LinkLoss;
 	public final fun lossSeen ()Lcom/ditchoom/io/LinkLoss;
 	public final fun readDone ()V
+	public final fun renew ()V
 	public final fun setMostUnused-LRkh7Os (J)V
 	public final fun takeNow (I)Ljava/lang/Object;
 	public final fun takeWaiting (Lcom/ditchoom/io/Deadline;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -3212,8 +3213,21 @@ public final class com/ditchoom/io/message/ResettableBidiStream$DefaultImpls {
 	public static fun getMemory (Lcom/ditchoom/io/message/ResettableBidiStream;)Lcom/ditchoom/buffer/BufferFactory;
 }
 
+public final class com/ditchoom/io/pipe/LookWait {
+	public static final field Companion Lcom/ditchoom/io/pipe/LookWait$Companion;
+	public fun <init> ()V
+	public final fun leave ()V
+	public final fun wake ()V
+}
+
+public final class com/ditchoom/io/pipe/LookWait$Companion {
+	public final fun getNone ()Lcom/ditchoom/io/pipe/LookWait;
+}
+
 public final class com/ditchoom/io/pipe/PieceInbox {
 	public fun <init> ()V
+	public fun <init> (Lcom/ditchoom/io/pipe/LookWait;)V
+	public synthetic fun <init> (Lcom/ditchoom/io/pipe/LookWait;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun awaitOver-VtjQ1oo (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun deliver-XKxGLLw (J)V
 	public final fun ended (Lcom/ditchoom/outcome/End;)V
@@ -3222,6 +3236,7 @@ public final class com/ditchoom/io/pipe/PieceInbox {
 	public final fun leave ()V
 	public final fun peer ()Lcom/ditchoom/io/pipe/PieceInbox$Peer;
 	public final fun pop ()J
+	public final fun renew ()V
 }
 
 public abstract interface class com/ditchoom/io/pipe/PieceInbox$Peer {
@@ -3261,6 +3276,7 @@ public final class com/ditchoom/io/pipe/PieceSource : com/ditchoom/io/chunk/Chun
 	public fun next-VtjQ1oo (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun now ()Ljava/lang/Object;
 	public fun placing (Lcom/ditchoom/io/decode/LoopFrameAsk;)V
+	public final fun renew ()V
 }
 
 public final class com/ditchoom/io/pipe/Signal {

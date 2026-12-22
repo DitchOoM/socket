@@ -7,7 +7,6 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.foreignByteSegments
 import com.ditchoom.http.Method
-import com.ditchoom.http.Redirects
 import com.ditchoom.outcome.End
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.sansio.testkit.VirtualClock
@@ -57,9 +56,7 @@ abstract class LateLane {
     private val ended = AtomicInteger(0)
     private val resumed = AtomicInteger(0)
 
-    /** A reception whose content goes to its caller, so that a late end would show in its stream. */
-    private fun streamed(): Reception =
-        Reception(http.core.state, BufferFactory.managed(), 1024).also { it.serve(Delivery.ToCaller(), CallProgress.Off, Redirects.Off) }
+    private fun streamed(): Reception = Reception(http.core.state, BufferFactory.managed(), 1024)
 
     private fun begin(reception: Reception): Begun = Begun(reception, reception.begin(0L, ex.lease.token))
 
@@ -71,13 +68,11 @@ abstract class LateLane {
         if (!ended.compareAndSet(0, 1)) return
         first.reception.settle(first.turn, Reception.O_ENDED, END)
         first.reception.finish(first.turn).let { }
-        first.reception.endStream(first.turn, END)
         resumed.set(1)
         val it = late(first)
         it.reception.piece(it.turn, foreignByteSegments(listOf(ReadBuffer.EMPTY_BUFFER)) {})
         it.reception.settle(it.turn, Reception.O_ENDED, END)
         it.reception.finish(it.turn).let { }
-        it.reception.endStream(it.turn, END)
     }
 
     /** The caller, once let go: the next attempt. */
@@ -103,7 +98,7 @@ abstract class LateLane {
         val now = current.get()
         if (now === first) return "fine"
         val r = now.reception
-        return if (r.stream.isEnded || r.isReusable || r.outcome != Reception.O_NONE) "ended by the attempt before" else "fine"
+        return if (r.isReusable || r.outcome != Reception.O_NONE) "ended by the attempt before" else "fine"
     }
 
     private companion object {

@@ -126,7 +126,7 @@ internal class Line(
         r.settle(placedTurn, if (sent) Reception.O_ENDED else Reception.O_NOT_PROCESSED, end)
         val begun = r.begun
         r.finish(placedTurn).resume(Unit)
-        r.endDelivery(placedTurn, begun, end.asEnd())
+        r.endDelivery(begun, end.asEnd())
     }
 
     // ── the exchange ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -174,7 +174,7 @@ internal class Line(
         conn.session.settle(servingSeq, DONE).let { }
         // Then the pool, and the caller last: its next call finds this connection idle.
         pool.giveBack(conn, lease, reusable, keep, caller)
-        r.endDelivery(turn, begun, end)
+        r.endDelivery(begun, end)
     }
 
     override fun toString(): String = "Line($conn)"

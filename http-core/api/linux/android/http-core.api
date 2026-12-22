@@ -759,6 +759,13 @@ public final class com/ditchoom/http/NamedFields$DefaultImpls {
 	public static fun octets (Lcom/ditchoom/http/NamedFields;I)I
 }
 
+public final class com/ditchoom/http/NeitherConnected : com/ditchoom/http/HttpUnavailable {
+	public fun <init> (Lcom/ditchoom/outcome/Failure;Lcom/ditchoom/outcome/Failure;)V
+	public final fun getHttp3 ()Lcom/ditchoom/outcome/Failure;
+	public final fun getTcp ()Lcom/ditchoom/outcome/Failure;
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/http/NoCodecFor : com/ditchoom/http/HttpRejected {
 	public fun <init> (Ljava/lang/String;)V
 	public fun equals (Ljava/lang/Object;)Z
