@@ -25,6 +25,15 @@ goes round the check. If neither connects, the call is `NotSent` with `NeitherCo
 
 ## Use it
 
+Two dependency lines and one call add HTTP/3 to the client. The module is an adapter, so an app that does not use HTTP/3 carries none of its code, and the QUIC engine stays the app's own choice.
+
+```kotlin skip="Gradle build script"
+dependencies {
+    implementation("com.ditchoom:http-quic")  // withHttp3; brings :http and :http3
+    implementation("com.ditchoom:quic-quiche") // the QUIC engine (Quiche)
+}
+```
+
 One line adds HTTP/3 to the client's settings. The QUIC engine goes with it, so there is no way to ask for HTTP/3 and not have it.
 
 ```kotlin
@@ -33,7 +42,7 @@ import com.ditchoom.http.client.Bodies
 import com.ditchoom.http.client.HttpSettings
 import com.ditchoom.http.client.get
 import com.ditchoom.http.client.httpClient
-import com.ditchoom.http.client.withHttp3
+import com.ditchoom.http.quic.withHttp3
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.transport.ConnectionScope
 

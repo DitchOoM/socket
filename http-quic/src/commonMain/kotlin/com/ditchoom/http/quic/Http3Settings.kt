@@ -1,9 +1,11 @@
-package com.ditchoom.http.client
+package com.ditchoom.http.quic
 
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.Versions
+import com.ditchoom.http.client.ConnectorOf
+import com.ditchoom.http.client.HttpSettings
 import com.ditchoom.http.h3.client.Http3Connector
 import com.ditchoom.quic.QuicEngine
 import com.ditchoom.quic.QuicOptions

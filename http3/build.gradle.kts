@@ -192,6 +192,7 @@ kotlin {
                     implementation(project(":tcp"))
                     implementation(project(":http"))
                     implementation(project(":http2"))
+                    implementation(project(":http-quic"))
                     implementation(project(":io-testkit"))
                     implementation(project(":udp"))
                 }
