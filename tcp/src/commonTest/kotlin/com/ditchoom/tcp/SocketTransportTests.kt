@@ -136,6 +136,13 @@ class SocketTransportTests {
     }
 
     @Test
+    fun aLostLinkKeepsItsLossKindInTheEnd() {
+        for (kind in listOf(LossKind.PeerUnanswered, LossKind.DestroyedByOs, LossKind.NetworkGone)) {
+            assertEquals(kind, assertIs<End.Lost>(linkEnd(TransportException(TransportFailure.Closed.LinkLost(kind)))).why)
+        }
+    }
+
+    @Test
     fun framesEchoBackInOrderAndThePeersFinishEndsTheLink() =
         runTest {
             val net = FakeNetwork(this)
