@@ -3,7 +3,6 @@ package com.ditchoom.quic.quiche.core.testing
 import com.ditchoom.quic.quiche.QuicheApi
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Proxy
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.LongAdder
 
 /**
@@ -13,7 +12,11 @@ import java.util.concurrent.atomic.LongAdder
 internal class CrossingCount(
     real: QuicheApi,
 ) {
-    private val counts = ConcurrentHashMap<String, LongAdder>()
+    /**
+     * One count per function, made before anything is counted: a loop must not wait for another thread's first call of a function, which is what a
+     * map that makes its entries on use has it do.
+     */
+    private val counts: Map<String, LongAdder> = QuicheApi::class.java.methods.associate { counted(it.name) to LongAdder() }
 
     @Volatile
     private var counting = false
@@ -30,7 +33,7 @@ internal class CrossingCount(
                 "hashCode" -> if (method.parameterCount == 0) return@newProxyInstance System.identityHashCode(proxy)
                 "toString" -> if (method.parameterCount == 0) return@newProxyInstance "CrossingCount($real)"
             }
-            if (counting) counts.computeIfAbsent(method.name.substringBefore('-')) { LongAdder() }.increment()
+            if (counting) counts.getValue(counted(method.name)).increment()
             try {
                 method.invoke(real, *(args ?: emptyArray()))
             } catch (thrown: InvocationTargetException) {
@@ -39,7 +42,7 @@ internal class CrossingCount(
         } as QuicheApi
 
     fun start() {
-        counts.clear()
+        counts.values.forEach { it.reset() }
         counting = true
     }
 
@@ -48,7 +51,11 @@ internal class CrossingCount(
     }
 
     /** The calls counted per function, most first. */
-    fun byFunction(): List<Pair<String, Long>> = counts.map { (name, n) -> name to n.sum() }.sortedByDescending { it.second }
+    fun byFunction(): List<Pair<String, Long>> =
+        counts.map { (name, n) -> name to n.sum() }.filter { it.second > 0 }.sortedByDescending { it.second }
+
+    /** A function's name as it is written: the compiled one of a call that takes value classes ends in a hash. */
+    private fun counted(compiled: String): String = compiled.substringBefore('-')
 
     fun total(): Long = counts.values.sumOf { it.sum() }
 

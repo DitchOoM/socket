@@ -5,6 +5,7 @@ import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.quiche.core.conn.Ledgers
 import com.ditchoom.quic.quiche.core.edge.IdleReadBank
 import com.ditchoom.quic.quiche.core.edge.OnSetupLane
 import com.ditchoom.quic.quiche.core.edge.PoolRuns
@@ -23,6 +24,8 @@ import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.platform.engine.TestExecutionResult
 import org.junit.platform.engine.support.descriptor.ClassSource
 import org.junit.platform.launcher.TestExecutionListener
@@ -134,7 +137,8 @@ class PoolOutListener : TestExecutionListener {
                 .withPeerVerification(PeerVerification.Skipped)
                 .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
         try {
-            recordedBlocking {
+            val ledgers = Ledgers()
+            recordedBlocking(ledgers) {
                 withEchoListener("127.0.0.1", platformTlsConfig(), options) { port ->
                     // Together, so the shared client loops, which a connection takes the least busy of, are each started.
                     coroutineScope {
@@ -144,7 +148,7 @@ class PoolOutListener : TestExecutionListener {
             }
             // The core's own client loops, which the connections of the core's tests share. Held open together, one more than
             // a dense placement puts on one loop, so every loop of the set starts, whichever placement the host uses.
-            recordedBlocking {
+            recordedBlocking(ledgers) {
                 withCoreServer(options = coreTestOptions, onConnection = { }) { server ->
                     coroutineScope {
                         val connections = List(SHARED_LOOP_FILL) { async { connectCore(server.port).connection } }.awaitAll()
@@ -159,6 +163,10 @@ class PoolOutListener : TestExecutionListener {
             // dial such a path, and its loops stay parked on their buffers for the process's life: that class would be charged
             // for them. Each class's loops are placed on and given back, so every set's loops are running and idle.
             recordedBlocking { startEveryClassOfShared() }
+            // A connection gives its runs back in its release, on its loop, after the call that closed it returned: counted before that, they would
+            // pass for the process's own, and the end of the run would forgive as many runs that a class left.
+            val released = recordedBlocking { withTimeoutOrNull(RELEASE_BOUND) { ledgers.conns.unreleased.first { it == 0 } } }
+            if (released == null) report("WARM-UP left ${ledgers.conns.unreleased.value} connections not released after $RELEASE_BOUND")
             untilQuiet()
         } catch (e: Throwable) {
             report("WARM-UP failed, the first class that opens a connection is charged for what the process keeps: $e")
@@ -398,6 +406,9 @@ class PoolOutListener : TestExecutionListener {
     companion object {
         /** The connections the warm-up opens together. */
         const val WARM_UP_CONNECTIONS = 4
+
+        /** Only a release that never comes reaches it. */
+        val RELEASE_BOUND = 30.seconds
 
         /** The connections held together to start every shared client loop: one more than a loop takes in a dense placement. */
         val SHARED_LOOP_FILL: Int = LoopPlacing.DENSE_CAP.toInt() + 1

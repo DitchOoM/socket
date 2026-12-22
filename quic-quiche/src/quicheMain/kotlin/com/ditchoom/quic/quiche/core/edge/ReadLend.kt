@@ -79,7 +79,14 @@ internal class ReadLend(
         var parked = false
         connection.ops.submitted(waiting.mark, stream.id) {
             parked = moved(ReadHold.Idle, waiting)
-            if (parked) inbox.scheduled(place) else OpPlace.Refused
+            if (parked) {
+                inbox.scheduled(place)
+            } else if (waitsForRest(waiting)) {
+                parked = true
+                OpPlace.AfterEnd
+            } else {
+                OpPlace.Refused
+            }
         }
         if (!parked) {
             // The buffer is not the loop's to lend: the read is answered without waiting.
@@ -170,9 +177,14 @@ internal class ReadLend(
         return bytes.copyKeptTo(into).also { bytes.giveBack() }
     }
 
-    override fun keptCount(): Int = bytes.until - bytes.from
+    override fun keptCount(): Int = bytes.kept()
 
-    override fun showsKept(): ReadNext {
+    override fun rests() = bytes.rest()
+
+    override fun heldBack(bytes: ReadBuffer) = connection.edge.heldDone(stream, bytes, Unread.Kept)
+
+    override fun showsKept(need: Int): ReadNext {
+        bytes.inHand(need)
         bytes.shows(bytes.from, bytes.until)
         return bytes.answer
     }

@@ -10,6 +10,7 @@ import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.codec.FrameSize
+import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.quic.QuicFrameFailure
 import com.ditchoom.quic.ScopedRead
@@ -32,6 +33,9 @@ import kotlin.time.Duration.Companion.hours
  * the stream's place among the end's unread streams. [between] runs once, at the moment the end has published that
  * the buffer keeps bytes and has not yet told the connection. A block may grow the buffer before it returns, as a
  * receive does for a frame: the buffer it had goes back at once and [storage] names the one that replaces it.
+ *
+ * The bytes are in pool memory until the ended connection puts them to rest ([memory]). Once the connection ended, work it refuses runs on the thread
+ * that handed it over, so a stop on another thread meets the end there too ([toLoop]).
  */
 internal class HoldModel(
     /** The control: a last read's return that only hands the buffer back, neither freeing one that keeps nothing nor settling. */
@@ -53,13 +57,31 @@ internal class HoldModel(
     val grewAfterFree = AtomicInt(0)
     val freedStale = AtomicInt(0)
 
+    /** Where the bytes are. Plain, as the real buffer's fields are: whoever has the buffer reads and writes it. */
+    private enum class Memory { Pool, Rest, Gone }
+
+    private var memory = Memory.Pool
+
+    /** How often the pool's buffer went back, and how often its bytes were read once it had. */
+    val poolBacks = AtomicInt(0)
+    val readAfterPoolBack = AtomicInt(0)
+
+    /** A read waits for the bytes to rest. */
+    private val readWaits = AtomicInt(0)
+
+    /** Whether a read that waited for the bytes to rest was never answered. */
+    fun leftWaiting(): Boolean = readWaits.load() == 1 && now() !is ReadHold.BeingRested
+
+    /** How often a read was told that another one is under way while the ended connection's bytes were put to rest, and none was. */
+    val busyForNothing = AtomicInt(0)
+
     /** Which buffer the bytes are in: written by the block that has it, read by whoever gives it back. */
     private var storage = 0
     var between: () -> Unit = {}
 
-    /** The loop, before the end, with nobody waiting: the buffer holds [count] bytes for the next read. */
+    /** The loop, before the end, with nobody waiting: the buffer holds [count] bytes for the next read. Once: the bytes are numbered from the first. */
     fun holds(count: Int) {
-        if (endPublished.load() == 0 && now() is ReadHold.Idle) {
+        if (total.load() == 0 && endPublished.load() == 0 && now() is ReadHold.Idle) {
             from = 0
             until = count
             total.store(count)
@@ -157,12 +179,36 @@ internal class HoldModel(
     /** A read that needs [need] bytes, made when the buffer is not the loop's; its block takes them and keeps the rest. */
     fun read(need: Int): ReadNext {
         if (blockHas.load() == 1) return ReadNext.Busy
+        // Before the end the loop has the buffer: a read of the model does not park there ([waits] does).
+        if (now() is ReadHold.Idle) return ReadNext.Busy
+        // As a read parks: the bytes being put to rest are waited for, and whoever rests them answers.
+        // Its caller is suspended until then, so it makes no other read.
+        if (!readWaits.compareAndSet(0, 1)) return ReadNext.Busy
+        val waiting = PlainWaiting(Reader(need), 1.hours, OpId(1), ReadWant.frame(need), REST_WAIT, DisposableHandle {})
+        if (waitsForRest(waiting)) return UNMET
+        readWaits.store(0)
         val next = notIdle(need)
+        if (next === ReadNext.Busy && now() is ReadHold.BeingRested) busyForNothing.incrementAndFetch()
         if (next === LENT) {
             takes(need)
             returned()
         }
         return next
+    }
+
+    /** The caller of a read that waited for the bytes to rest: its block takes what it needs when it is answered with them. */
+    private inner class Reader(
+        private val need: Int,
+    ) : Continuation<ReadNext> {
+        override val context: CoroutineContext = EmptyCoroutineContext
+
+        override fun resumeWith(result: Result<ReadNext>) {
+            if (result.getOrNull() === LENT) {
+                takes(need)
+                returned()
+            }
+            readWaits.store(0)
+        }
     }
 
     /** The connection ends: published first, then each stream's buffer is told. */
@@ -202,6 +248,7 @@ internal class HoldModel(
         val upTo = minOf(from + count, until)
         for (byte in from until upTo) {
             if (freed.load() > 0) seenAfterFree.incrementAndFetch()
+            readsMemory()
             val bit = 1 shl byte
             // One reader at a time: a read and a block's return are never made at once.
             val was = seenBits.load()
@@ -214,11 +261,27 @@ internal class HoldModel(
 
     override fun keptCount(): Int = until - from
 
-    override fun showsKept(): ReadNext = LENT
+    override fun showsKept(need: Int): ReadNext = LENT
+
+    override fun rests() {
+        repeat(until - from) { readsMemory() }
+        val was = memory
+        memory = Memory.Rest
+        if (was == Memory.Pool) poolBacks.incrementAndFetch()
+    }
+
+    private fun readsMemory() {
+        if (memory == Memory.Gone || memory == Memory.Pool && poolBacks.load() > 0) readAfterPoolBack.incrementAndFetch()
+    }
+
+    override fun heldBack(bytes: ReadBuffer) = bytes.freeIfNeeded()
 
     override fun giveBack() {
         given = storage
         freed.incrementAndFetch()
+        val was = memory
+        memory = Memory.Gone
+        if (was == Memory.Pool) poolBacks.incrementAndFetch()
     }
 
     /** The buffer [giveBack] gave back: a later growth would have replaced one already gone. */
@@ -245,6 +308,7 @@ internal class HoldModel(
 
     override fun toLoop() {
         handedToLoop.incrementAndFetch()
+        if (endPublished.load() == 1) connectionEnded()
     }
 
     override fun afterEnd(need: Int): ReadNext {
@@ -415,6 +479,9 @@ internal class HoldModel(
 
     companion object {
         private const val NOT_GIVEN = -1
+
+        /** The number of a read that waits for the bytes to rest. */
+        const val REST_WAIT = 1_000
         val LENT = ReadNext.Lent(BufferFactory.Default.allocate(1.bytes))
         val END = ReadNext.Ended(ScopedRead.End.PeerFinished)
         val UNMET = ReadNext.Unmet(ScopedRead.End.PeerFinished)

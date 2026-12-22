@@ -16,7 +16,7 @@ import kotlin.test.assertFailsWith
 /**
  * The real [ReadHoldCell] ([HoldModel]) under every interleaving of the loop (holds bytes, lends them to a block, ends
  * the connection, frees a let-go buffer), the stream's one reader (a read after the end, a lent block's return) and
- * the caller's stop. A lent block may grow the buffer before it returns. The audit after each: no byte seen twice or
+ * the caller's stop, which meets the end on its own thread once the connection refuses work. A lent block may grow the buffer before it returns. The audit after each: no byte seen twice or
  * after the buffer went back, the end never answered while bytes it did not show were kept, no kept byte lost, the
  * buffer given back at most once and only the one a block last grew into, never grown once given back, and the stream
  * unread at the end exactly while its buffer keeps bytes.
@@ -64,10 +64,18 @@ abstract class ReadHoldCellModel(
     @Operation(nonParallelGroup = "stopper")
     fun stop() = hold.stop()
 
+    /** The job of a read that waits for the ended connection's bytes to rest is cancelled. */
+    @Operation(nonParallelGroup = "stopper")
+    fun cancelsRead() = hold.cancelledAt(HoldModel.REST_WAIT)
+
     @Validate
     fun validate() {
         check(hold.seenTwice.load() == 0) { "a kept byte was seen by two reads" }
         check(hold.seenAfterFree.load() == 0) { "a kept byte was seen after the buffer went back" }
+        check(hold.poolBacks.load() <= 1) { "the pool's buffer went back twice" }
+        check(hold.readAfterPoolBack.load() == 0) { "the bytes were read where the pool's buffer had been" }
+        check(hold.busyForNothing.load() == 0) { "a read was told another one is under way, and none was" }
+        check(!hold.leftWaiting()) { "a read that waited for the bytes to rest was never answered" }
         check(hold.endBeforeBytes.load() == 0) { "a read was answered the end while bytes it was not shown were kept" }
         check(hold.freed.load() <= 1) { "the buffer went back twice" }
         check(hold.grewAfterFree.load() == 0) { "a block grew a buffer that had gone back" }
@@ -110,6 +118,21 @@ abstract class ReadHoldCellModel(
                     thread { actor(ReadHoldCellModel::end) }
                     thread { actor(ReadHoldCellModel::read, 2) }
                 }
+            }.addCustomScenario {
+                // A read that comes while the bytes are put to rest is cancelled, and another follows it.
+                initial { actor(ReadHoldCellModel::holds, 2) }
+                parallel {
+                    thread { actor(ReadHoldCellModel::end) }
+                    thread {
+                        actor(ReadHoldCellModel::read, 1)
+                        actor(ReadHoldCellModel::read, 2)
+                    }
+                    thread {
+                        actor(ReadHoldCellModel::cancelsRead)
+                        actor(ReadHoldCellModel::stop)
+                    }
+                }
+                post { actor(ReadHoldCellModel::runs) }
             }.addCustomScenario {
                 // A receive's block grows the buffer while the connection ends and the caller stops the stream.
                 initial {
@@ -175,6 +198,8 @@ class ReadHoldCellSpec {
     fun blockGrowsAndReturns(take: Int) = Unit
 
     fun stop() = Unit
+
+    fun cancelsRead() = Unit
 }
 
 @Param(name = "count", gen = IntGen::class, conf = "1:4")

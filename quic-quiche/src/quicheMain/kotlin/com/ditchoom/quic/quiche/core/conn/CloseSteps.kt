@@ -109,7 +109,12 @@ internal fun ConnParts.ending(
     return ending
 }
 
-/** The end of the end, inside: the sink publishes it first, so a resumed caller can read it; then work fails. */
+/**
+ * The end of the end, inside: the sink publishes it first, so a resumed caller can read it; then work fails, and the streams are told.
+ *
+ * From the moment the inbox is shut, "inside" is no longer one thread: work it refuses runs its `gone` on whichever thread hands it over, and may tell the
+ * same stream of the end while this thread does. What both may touch is won with one move first ([com.ditchoom.quic.quiche.core.edge.ReadHoldCell]).
+ */
 internal fun ConnParts.ended(
     end: ConnEnd,
     held: HeldReads,
@@ -174,7 +179,8 @@ internal enum class HoldAtEnd { ReadOut, LiveOnly }
  * At the end at [now], with quiche still alive: what it holds for every stream still being received, for the reads
  * after the end, a reader parked on one among them, and the datagrams no receive took, for the receives after it. A
  * handshake that never completed holds nothing, as what it received may be a 0-RTT replay. The datagrams are read out
- * last, so a stream's read-out that throws leaves none of them read. Allocates; once per connection.
+ * last, so a stream's read-out that throws leaves none of them read. What is held nobody has to give back ([Rested]).
+ * Allocates; once per connection.
  */
 internal fun ConnParts.heldAtEnd(
     how: HoldAtEnd,
@@ -183,48 +189,20 @@ internal fun ConnParts.heldAtEnd(
     val held = HashMap<Long, HeldStream>()
     val live = HashMap<Long, HeldTake>()
     val readOut = how == HoldAtEnd.ReadOut && handshake.reached() == Progress.Established
-    var readAll = false
-    try {
-        streams.forEachEntry { entry ->
-            live[entry.id.id] = afterTheEnd(entry.received)
-            if (readOut && entry.received is Side.Open) {
-                val one = endHold.stream(entry.id)
-                if (one.owed() == Owed.Yes) held[entry.id.id] = one
-            }
+    streams.forEachEntry { entry ->
+        live[entry.id.id] = afterTheEnd(entry.received)
+        if (readOut && entry.received is Side.Open) {
+            val one = endHold.stream(entry.id)
+            if (one.owed() == Owed.Yes) held[entry.id.id] = one
         }
-        readAll = true
-    } finally {
-        // The streams read out before the one that threw have no owner now.
-        if (!readAll) held.values.forEach { it.free() }
     }
     val datagrams =
         when (how) {
             HoldAtEnd.LiveOnly -> HeldDatagrams.None
-            HoldAtEnd.ReadOut ->
-                keepingStreams(
-                    held,
-                ) { slots.datagrams.heldAtEnd(now, if (readOut) DatagramHold.ReadOut else DatagramHold.Drop) }
+            HoldAtEnd.ReadOut -> slots.datagrams.heldAtEnd(now, if (readOut) DatagramHold.ReadOut else DatagramHold.Drop)
         }
     return HeldReads(held, live, datagrams, UndeliveredStreams.of(streams, streams.io))
 }
-
-/** What [read] answered; a read that throws frees what was [held] for the streams, which nobody else will. */
-private inline fun keepingStreams(
-    held: Map<Long, HeldStream>,
-    read: () -> HeldDatagrams,
-): HeldDatagrams {
-    var kept = StreamsKept.No
-    try {
-        return read().also { kept = StreamsKept.Yes }
-    } finally {
-        when (kept) {
-            StreamsKept.Yes -> Unit
-            StreamsKept.No -> held.values.forEach { it.free() }
-        }
-    }
-}
-
-private enum class StreamsKept { Yes, No }
 
 /**
  * What a read of a live stream with nothing held takes after the end, by how its receiving side stood: a FIN or a reset
