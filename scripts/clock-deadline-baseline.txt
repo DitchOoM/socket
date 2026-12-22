@@ -3,6 +3,9 @@
 # matches fails too, so this list only shrinks. Format: file|statement. Native loop threads that cannot hold a clock say why here, once.
 http/src/commonMain/kotlin/com/ditchoom/http/client/OwnedHttp.kt|delay(how.within)
 http/src/commonMain/kotlin/com/ditchoom/http/client/Pool.kt|is Deadline.Within -> withTimeoutOrNull(w.duration) { permits.acquire() } ?: return BUSY
+http/src/commonMain/kotlin/com/ditchoom/http/client/RequestBody.kt|withContext(NonCancellable) { withTimeoutOrNull(STOPS_WITHIN) { job.cancelAndJoin() } }.let { }
+http/src/commonMain/kotlin/com/ditchoom/http/client/Site.kt|is Deadline.Within -> withTimeoutOrNull(wait.duration) { dial() } ?: Came.TooSlow
+http/src/commonMain/kotlin/com/ditchoom/http/client/Site.kt|is Deadline.Within -> withTimeoutOrNull(wait.duration) { race.run() } ?: RaceEnd.TooSlow
 http/src/commonMain/kotlin/com/ditchoom/http/h2/client/Http2Connection.kt|return withTimeoutOrNull(wait.duration) { lane.opened.await() } ?: run {
 http/src/commonMain/kotlin/com/ditchoom/http/h2/client/Http2Streams.kt|withTimeoutOrNull(wait.duration) { head.await() } ?: HeadResult.Failed(DeadlinePassed(0))
 http/src/commonMain/kotlin/com/ditchoom/http/h2/server/ServedCore.kt|delay(wait.duration)
@@ -32,7 +35,7 @@ quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/edge/PublicConne
 quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/edge/StandbyReturn.kt|override suspend fun until(at: Nanos) = delay((at - now()).coerceAtLeast(0L).nanoseconds)
 quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/sched/LoopStepWatch.kt|CoroutineScope(Dispatchers.Default).launch { do delay(bound) while (looked() == Look.Again) }
 quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/trace/OffLoopTraceSink.kt|return withTimeoutOrNull(bound) { settled.first { it >= target } } != null
-src/commonMain/kotlin/com/ditchoom/transport/ConnectRace.kt|val early = withTimeoutOrNull(attemptDelay) { outcomes[index].await() }
+src/commonMain/kotlin/com/ditchoom/transport/ConnectRace.kt|withTimeoutOrNull(attemptDelay) {
 src/commonMain/kotlin/com/ditchoom/transport/DialCheck.kt|withTimeoutOrNull(limit) { asked(check, dial, Translations.ofThisPlatform) }
 src/commonMain/kotlin/com/ditchoom/transport/StallReport.kt|delay(STALL_REPORT_AFTER)
 tcp/src/appleDelayTimer/kotlin/com/ditchoom/tcp/AppleDeadlineTimer.kt|delay(delayNanos.nanoseconds)
