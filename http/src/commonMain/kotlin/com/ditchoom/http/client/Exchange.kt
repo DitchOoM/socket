@@ -16,6 +16,8 @@ import com.ditchoom.http.RetryHint
 import com.ditchoom.http.Status
 import com.ditchoom.http.StatusClass
 import com.ditchoom.http.Undecodable
+import com.ditchoom.http.api.HttpResult
+import com.ditchoom.http.api.HttpResultOr
 import com.ditchoom.http.valueBytes
 import com.ditchoom.outcome.Busy
 import com.ditchoom.outcome.End
@@ -236,6 +238,45 @@ public class Exchange internal constructor(
         if (!settle(currentCoroutineContext())) finish()
         return take() as Outcome<T>
     }
+
+    /**
+     * [read], answered as an [HttpResult]: the exact status of a success, every other status as its case (404 as
+     * `ClientError.NotFound`, 429 with its `Retry-After`), content that does not decode as `Unreadable`, a request that never
+     * left as `NotSent` and one that left without a usable response as `NoResponse`. Never throws for the network; a cancelled
+     * caller still gets its `CancellationException`.
+     */
+    public suspend inline fun <T : Any> readResult(decoder: BodyDecoder<T>): HttpResult<T> {
+        if (start(decoder)) suspendCancellableCoroutine { submit(it) }
+        if (!settle(currentCoroutineContext())) finish()
+        val status = answeredStatus()
+        val sent = requestLeft()
+        @Suppress("UNCHECKED_CAST")
+        return httpResultOf(take(), status, sent, null) as HttpResult<T>
+    }
+
+    /**
+     * [readResult] for a call with its own error type: a status [declared] answers (a non-null case) comes back as
+     * [HttpResultOr.Refused]. [declared] runs only for an error status, on the calling coroutine.
+     */
+    public suspend inline fun <T : Any, E : Any> readResultOr(
+        decoder: BodyDecoder<T>,
+        noinline declared: (Status) -> E?,
+    ): HttpResultOr<T, E> {
+        if (start(decoder)) suspendCancellableCoroutine { submit(it) }
+        if (!settle(currentCoroutineContext())) finish()
+        val status = answeredStatus()
+        val sent = requestLeft()
+        @Suppress("UNCHECKED_CAST")
+        return httpResultOf(take(), status, sent, declared) as HttpResultOr<T, E>
+    }
+
+    /** The status the last attempt was answered with, 0 when it was not. Read before [take]. */
+    @PublishedApi
+    internal fun answeredStatus(): Int = if (reception.outcome == Reception.O_ANSWERED) reception.status else 0
+
+    /** Whether the last attempt's request went out, so that the server may have acted on it. Read before [take]. */
+    @PublishedApi
+    internal fun requestLeft(): Boolean = reception.outcome == Reception.O_ENDED || reception.outcome == Reception.O_ANSWERED
 
     /** The first attempt sent without waiting: false when there is nothing to wait for yet. */
     @PublishedApi
