@@ -133,6 +133,12 @@ def main():
     ap.add_argument("--lincheck", action="store_true", help="add lincheckTest of every affected module")
     ap.add_argument("--linux", action="store_true",
                     help="print ONLY the linuxX64 test tasks of the affected modules, for a second gate on alien (the default list leaves them out)")
+    ap.add_argument("--modules", action="store_true",
+                    help="print the affected modules, one per line, instead of tasks (CI reuse: scripts/ci-reuse.py)")
+    ap.add_argument("--universe", action="store_true", help="with --modules: print every module of the graph instead")
+    ap.add_argument("--strict", action="store_true",
+                    help="for CI reuse: test kits are NOT a barrier and only docs and Markdown/text files are harmless "
+                         "(.github, scripts, api and every unknown path put every module in)")
     ap.add_argument("--no-lint", action="store_true", help="leave out ktlintCheck and checkKotlinAbi")
     ap.add_argument("--graph", help="read this graph file instead of asking Gradle (tests)")
     ap.add_argument("--files", help="read the changed files from this file, one per line (tests)")
@@ -163,7 +169,10 @@ def main():
             if "lincheck" in f.lower():
                 lincheck_mentioned.add(m)
             continue
-        if f.startswith(HARMLESS_PREFIXES) or f.endswith(HARMLESS_SUFFIXES) or f == "LICENSE.md":
+        if a.strict:
+            if f.startswith(("docs/", "THIRD_PARTY_NOTICES")) or f.endswith(HARMLESS_SUFFIXES):
+                continue
+        elif f.startswith(HARMLESS_PREFIXES) or f.endswith(HARMLESS_SUFFIXES) or f == "LICENSE.md":
             continue
         everything = everything or f
 
@@ -182,7 +191,7 @@ def main():
         # So a kit is affected (its own tests and compile run) but is a barrier: what merely USES a kit is selected only
         # when the kit's own files changed. A final gate runs everything.
         def kit(m):
-            return m.endswith("testkit")
+            return m.endswith("testkit") and not a.strict
         affected, todo = set(changed_modules), list(changed_modules)
         while todo:
             m = todo.pop()
@@ -204,6 +213,9 @@ def main():
         if above:
             sys.stderr.write("gate-tasks: above them: %s\n" % " ".join(above))
 
+    if a.modules:
+        print("\n".join(sorted(dirs if a.universe else affected)))
+        return 0
     out = []
     skipped = sorted(m for m in affected if m.startswith(NOT_GATED))
     if skipped:

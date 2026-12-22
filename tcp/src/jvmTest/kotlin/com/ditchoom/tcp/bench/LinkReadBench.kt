@@ -149,7 +149,7 @@ private fun cell(
     seconds: Double,
     counters: () -> List<Long>,
 ): String {
-    val socket: Socket = if (tls) trustAll.socketFactory.createSocket("127.0.0.1", port) else Socket("127.0.0.1", port)
+    val socket: Socket = if (tls) trustingAll.socketFactory.createSocket("127.0.0.1", port) else Socket("127.0.0.1", port)
     socket.tcpNoDelay = true
     socket.use {
         val out = socket.getOutputStream()
@@ -207,7 +207,7 @@ private fun InputStream.exactly(into: ByteArray) {
     }
 }
 
-private val trustAll: SSLContext by lazy {
+internal val trustingAll: SSLContext by lazy {
     SSLContext.getInstance("TLS").apply {
         init(
             null,

@@ -142,6 +142,19 @@ sealed interface FileFailure {
         FileUnavailable {
         override fun toString(): String = "Failure/Unavailable/FileFailure.Os(code=$code)"
     }
+
+    /**
+     * The platform failed the call and said so without a number: [detail] is the platform's own text (the JDK's reason, an
+     * exception's type), for a person reading a log. It carries no path and never a byte of a file. Not a case to match on:
+     * a failure that has a number is [Os].
+     */
+    @Value
+    class PlatformSaid(
+        val detail: String,
+    ) : FileFailure,
+        FileUnavailable {
+        override fun toString(): String = "Failure/Unavailable/FileFailure.PlatformSaid(detail=$detail)"
+    }
 }
 
 /** What a file system can lack, named in [FileFailure.Unsupported]. An open set. */

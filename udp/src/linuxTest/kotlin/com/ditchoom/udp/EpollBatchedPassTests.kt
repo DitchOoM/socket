@@ -105,6 +105,7 @@ internal class EpollBatchedPassTests {
                 }
                 ReceiveResult.Empty -> b.awaitReadable()
                 is ReceiveResult.Refused -> error("refused ${result.refusal}")
+                is ReceiveResult.PeerRefused -> Unit // a hint about one peer: read on
             }
         }
         assertEquals((0 until 48).map { payload(it, 1000).toList() }, got)
@@ -136,6 +137,7 @@ internal class EpollBatchedPassTests {
                 is ReceiveResult.Backlog -> kept += slots(b, result.count)
                 ReceiveResult.Empty -> b.awaitReadable()
                 is ReceiveResult.Refused -> error("refused ${result.refusal}")
+                is ReceiveResult.PeerRefused -> Unit // a hint about one peer: read on
             }
         }
         assertEquals(1L, b.inbox.truncatedCount)

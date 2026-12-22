@@ -115,13 +115,20 @@ interface DatagramOutlet {
         mark: Ecn = Ecn.NotEct,
     ): Put
 
-    /** The most payload a datagram to [to] from [from] carries now: the link's [DatagramLink.maxPayload], held to the slot size. */
+    /**
+     * The most payload a datagram to [to] from [from] carries now: the link's [DatagramLink.maxPayload], held to the slot size.
+     * **The answer can drop between two flushes**, and a datagram already cut to the larger size is then refused (told through
+     * [DatagramMachine.onPeerRefused] as a too-large refusal) and not sent: a machine reads this at every flush it sizes a datagram
+     * by, and re-segments what a refusal named, never repeating the size that was refused.
+     */
     fun maxPayload(
         to: PeerKey,
         from: PeerKey,
     ): PayloadLimit
 
-    /** The route epoch of the link behind [from]: when it changes, what [maxPayload] learned starts again. */
+    /**
+     * The route epoch of the link behind [from]: when it changes, what [maxPayload] learned starts again.
+     */
     fun pathEpoch(from: PeerKey): PathEpoch
 }
 
