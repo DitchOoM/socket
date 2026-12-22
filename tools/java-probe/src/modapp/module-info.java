@@ -9,7 +9,7 @@ module probe.app {
     requires com.ditchoom.address;
     requires kotlin.stdlib;
     requires kotlinx.coroutines.core;
-    requires buffer.jvm;
+    requires com.ditchoom.buffer;
     // buffer reads sun.misc.Unsafe; an automatic module cannot say so, and the main module's requires are the only roots on the module path.
     requires jdk.unsupported;
 }

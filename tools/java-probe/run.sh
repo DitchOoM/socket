@@ -10,14 +10,14 @@ keystore=${2:-$out/probe.p12}
 [ -f "$keystore" ] || "$jdk/bin/keytool" -genkeypair -alias probe -keyalg RSA -keysize 2048 -validity 2 -dname "CN=localhost" \
   -ext "san=dns:localhost,ip:127.0.0.1" -keystore "$keystore" -storetype PKCS12 -storepass probess -keypass probess >/dev/null 2>&1
 major=$("$jdk/bin/java" -XshowSettings:properties -version 2>&1 | sed -n 's/.*java.specification.version = //p')
-# JDK 17 has no FFM: quiche runs through JNI, which reads direct-buffer addresses through the buffer library (java.nio must be opened to buffer.jvm, the name its file gives it).
+# JDK 17 has no FFM: quiche runs through JNI, which reads direct-buffer addresses through the buffer library (java.nio must be opened to com.ditchoom.buffer, its Automatic-Module-Name since alpha10).
 if [ "$major" -lt 21 ]; then
   cp_flags="--add-opens java.base/java.nio=ALL-UNNAMED"
-  mp_flags="--add-opens java.base/java.nio=buffer.jvm"
+  mp_flags="--add-opens java.base/java.nio=com.ditchoom.buffer"
 else
   cp_flags="--enable-native-access=ALL-UNNAMED"
   # Every named module that calls a restricted method: the FFM tier of buffer, io-loop, network, udp and the quiche backend, and the JNI loaders.
-  mp_flags="--enable-native-access=buffer.jvm,com.ditchoom.io.loop,com.ditchoom.network,com.ditchoom.udp,com.ditchoom.udp.natives,com.ditchoom.tcp,com.ditchoom.tcp.natives,com.ditchoom.quic.quiche"
+  mp_flags="--enable-native-access=com.ditchoom.buffer,com.ditchoom.io.loop,com.ditchoom.network,com.ditchoom.udp,com.ditchoom.udp.natives,com.ditchoom.tcp,com.ditchoom.tcp.natives,com.ditchoom.quic.quiche"
 fi
 echo "== JDK $major, class path"
 "$jdk/bin/java" $cp_flags -cp "$out/classes:$out/jars/*" -Dprobe.keystore="$keystore" probe.Slice
