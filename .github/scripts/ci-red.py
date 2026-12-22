@@ -324,7 +324,7 @@ def matrix_entries(workflow, key):
     """The matrix entries of a job in file order: [{name, slug, args, ...}], so an entry's position is its strategy.job-index."""
     entries, cur, in_matrix = [], None, False
     for ln in job_block(workflow, key):
-        if re.match(r"^\s+steps:", ln):
+        if re.match(r"^\s+(steps|exclude):", ln):  # what `exclude` names is no entry of its own
             break
         if re.match(r"^\s+matrix:", ln):
             in_matrix = True
