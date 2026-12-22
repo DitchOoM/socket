@@ -70,7 +70,7 @@ public sealed interface PartRule {
         override val wrappers: List<ValueClass> get() = emptyList()
     }
 
-    /** A `Boolean`, `Double`, `Float` or `Char`, written as `toString()` writes it: only where [PartPolicy.displayScalars] allows; never read back. */
+    /** A `Boolean`, `Double`, `Float` or `Char`, written as `toString()` writes it, where [PartPolicy.displayScalars] allows; never read back. */
     public class Display(
         override val type: KSType,
         override val wrappers: List<ValueClass>,
@@ -175,7 +175,10 @@ private fun levelsOf(
             is PartLookup.Found ->
                 when (val rule = field.rule) {
                     is PartRule.Readable -> levels += Level(name, rule)
-                    else -> return PartLookup.Refused("${declaration.simpleName.asString()}.$name is not one level: use a whole number, a String, an enum or a value class around one")
+                    else -> {
+                        val owner = declaration.simpleName.asString()
+                        return PartLookup.Refused("$owner.$name is not one level: use a whole number, a String, an enum or a value class around one")
+                    }
                 }
             is PartLookup.Refused -> return PartLookup.Refused("${declaration.simpleName.asString()}.$name: ${field.why}")
         }
@@ -236,14 +239,17 @@ public class PartCode(
             else -> listOf(asText(rule, value))
         }
 
-    /** The `Boolean` expressions that must all hold before [rule]'s value for [value] is written (the text of a topic level is not empty and has no separator). */
+    /** The `Boolean` expressions that must all hold before [rule]'s value for [value] is written (a topic level's text is not empty, has no separator). */
     public fun checks(
         rule: PartRule,
         policy: PartPolicy,
         value: String,
     ): List<CodeBlock> =
         when (rule) {
-            is PartRule.Levels -> rule.fields.filter { needsCheck(it.rule, policy) }.map { check(it.rule as PartRule.Text, "$value.${it.name}") }
+            is PartRule.Levels ->
+                rule.fields
+                    .filter { needsCheck(it.rule, policy) }
+                    .map { check(it.rule as PartRule.Text, "$value.${it.name}") }
             is PartRule.Text -> if (needsCheck(rule, policy)) listOf(check(rule, value)) else emptyList()
             else -> emptyList()
         }

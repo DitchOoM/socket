@@ -92,7 +92,10 @@ public class CodecLookup(
         when (val named = lookupUseCodec(type, parameter, api)) {
             is UseCodecLookup.Named -> return CodecLookupResult.Found(CodecRef.Named(type, named.codec, named.site.toCodecSite()))
             is UseCodecLookup.NotAnObject -> {
-                val written = named.annotation.arguments.firstOrNull()?.value
+                val written =
+                    named.annotation.arguments
+                        .firstOrNull()
+                        ?.value
                 diagnostics.error(
                     "@UseCodec($written) names something that is not a Kotlin `object`: the generated code calls its decode directly",
                     named.annotation,

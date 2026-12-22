@@ -16,6 +16,7 @@ import com.squareup.kotlinpoet.ParameterSpec
 import com.squareup.kotlinpoet.ParameterizedTypeName.Companion.parameterizedBy
 import com.squareup.kotlinpoet.PropertySpec
 import com.squareup.kotlinpoet.asClassName
+import com.squareup.kotlinpoet.joinToCode
 import com.squareup.kotlinpoet.ksp.toClassName
 import com.squareup.kotlinpoet.ksp.toTypeName
 import com.tschuchort.compiletesting.KotlinCompilation
@@ -110,8 +111,10 @@ private class MqttFront : FrontEnd<MqttFront.Model> {
                     val onValue = CodeBlock.of("block(r, m)\n")
                     val onInvalid = CodeBlock.of("continue\n")
                     when (rule) {
-                        is PartRule.Levels ->
-                            body.add(pc.readLevels(rule, rule.fields.indices.map { "level($it)" }, "r", PartPolicy.Topic, onValue, onInvalid))
+                        is PartRule.Levels -> {
+                            val texts = rule.fields.indices.map { "level($it)" }
+                            body.add(pc.readLevels(rule, texts, "r", PartPolicy.Topic, onValue, onInvalid))
+                        }
                         is PartRule.Readable -> body.add(pc.read(rule, "level(0)", "r", PartPolicy.Topic, onValue, onInvalid))
                         is PartRule.Display -> error("not a topic level")
                     }
@@ -133,7 +136,8 @@ private class MqttFront : FrontEnd<MqttFront.Model> {
     ): Model {
         val calls = ArrayList<Call>()
         for (fn in api.getDeclaredFunctions()) {
-            val kind = fn.annotations.map { it.shortName.asString() }.firstOrNull { it in setOf("Publish", "Subscribe", "Request") } ?: continue
+            val names = fn.annotations.map { it.shortName.asString() }
+            val kind = names.firstOrNull { it in setOf("Publish", "Subscribe", "Request") } ?: continue
             val shape =
                 when (kind) {
                     "Publish" -> CallShape.OneWay
@@ -141,7 +145,8 @@ private class MqttFront : FrontEnd<MqttFront.Model> {
                     else -> CallShape.Unary
                 }
             val signature = signatureOf(fn, shape, kit.diagnostics, "suspend Incoming<Route, Payload>.() -> R") ?: continue
-            val routeParams = fn.parameters.filter { it != signature.block?.parameter }.let { if (kind == "Subscribe") it else it.dropLast(1) }
+            val withoutBlock = fn.parameters.filter { it != signature.block?.parameter }
+            val routeParams = if (kind == "Subscribe") withoutBlock else withoutBlock.dropLast(1)
             val routes = routeParams.mapNotNull { p ->
                 when (val found = partRuleOf(p.type.resolve(), PartPolicy.Topic)) {
                     is PartLookup.Found -> p.name!!.asString() to found.rule
@@ -179,7 +184,8 @@ private class MqttFront : FrontEnd<MqttFront.Model> {
     ): FileSpec {
         val file = FileSpec.builder(model.api.packageName.asString(), model.api.simpleName.asString() + "Mqtt")
         val code = PartCode()
-        if (code.needsHelpers(model.calls.flatMap { c -> c.routes.map { it.second } }, PartPolicy.Topic)) code.helpers().forEach { file.addFunction(it) }
+        val rules = model.calls.flatMap { c -> c.routes.map { it.second } }
+        if (code.needsHelpers(rules, PartPolicy.Topic)) code.helpers().forEach { file.addFunction(it) }
         val summary = ArrayList<String>()
         for (c in model.calls) {
             val name = c.fn.simpleName.asString()
@@ -191,7 +197,8 @@ private class MqttFront : FrontEnd<MqttFront.Model> {
                 }
             }
             val levels = c.routes.flatMap { (n, rule) -> code.levelTexts(rule, n) }
-            topic.addStatement("return listOf<String>(%L).joinToString(%S)", levels.map { CodeBlock.of("%L.toString()", it) }.joinToCode(), "/")
+            val texts = levels.map { CodeBlock.of("%L.toString()", it) }.joinToCode()
+            topic.addStatement("return listOf<String>(%L).joinToString(%S)", texts, "/")
             file.addFunction(topic.build())
             summary += "$name:${c.kind}:${c.shape}:${c.payload::class.simpleName}:${c.loop?.name ?: "-"}"
         }
