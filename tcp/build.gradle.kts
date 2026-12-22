@@ -666,7 +666,8 @@ afterEvaluate {
         classpath += files(project(":tcp-natives").layout.buildDirectory.dir("generated-native-resources/jvmMain"))
     }
     // The other JVM test tasks (allocation gates, lanes) copy that classpath, so each one waits for the staging too.
-    tasks.withType<Test>().matching { it.name.startsWith("jvm") }.configureEach {
+    // (The model-checking and retained-memory tasks copy it too.)
+    tasks.withType<Test>().matching { it.name.startsWith("jvm") || it.name == "lincheckTest" || it.name == "retainedMemoryTest" }.configureEach {
         dependsOn(":tcp-natives:stageTcpnatNativeResources")
     }
 }
