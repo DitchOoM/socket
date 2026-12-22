@@ -12,16 +12,15 @@ import kotlin.test.assertTrue
 
 /** The bank gives back what rested a whole period, in virtual time: no sleep, the timer is the test's clock. */
 class IdleReadBankSweepTests {
-    private class VirtualTimer : BankTimer.On() {
+    private class VirtualTimer {
         var due = Long.MAX_VALUE
         var armings = 0
-
-        override fun armAfter(period: Long) {
-            due = now + period
-            armings++
-        }
-
         var now = 0L
+        val timer =
+            BankTimer.On { period ->
+                due = now + period
+                armings++
+            }
 
         /** Moves time to [to]; fires [bank]'s sweep if the arming fell due. */
         fun advance(
@@ -47,7 +46,7 @@ class IdleReadBankSweepTests {
     @Test
     fun aBurstOfBuffersGoesInTwoPeriodsOfQuiet() {
         val timer = VirtualTimer()
-        val bank = IdleReadBank(4, timer = timer)
+        val bank = IdleReadBank(4, timer = timer.timer)
         repeat(10) { assertTrue(bank.park(data())) }
         assertEquals(1, timer.armings, "the first park arms one sweep, the rest do not")
         val period = IdleReadBank.IDLE_PERIOD_NANOS
@@ -61,7 +60,7 @@ class IdleReadBankSweepTests {
     @Test
     fun aBufferUsedBetweenSweepsStays() {
         val timer = VirtualTimer()
-        val bank = IdleReadBank(4, timer = timer)
+        val bank = IdleReadBank(4, timer = timer.timer)
         val busy = data()
         assertTrue(bank.park(busy))
         val period = IdleReadBank.IDLE_PERIOD_NANOS
@@ -77,7 +76,7 @@ class IdleReadBankSweepTests {
     @Test
     fun aSweepNeverFreesWhatAClaimerHolds() {
         val timer = VirtualTimer()
-        val bank = IdleReadBank(2, timer = timer)
+        val bank = IdleReadBank(2, timer = timer.timer)
         val kept = data()
         assertTrue(bank.park(kept))
         timer.advance(IdleReadBank.IDLE_PERIOD_NANOS, bank)
@@ -92,7 +91,7 @@ class IdleReadBankSweepTests {
     @Test
     fun aClosedBankFreesAndStaysEmpty() {
         val timer = VirtualTimer()
-        val bank = IdleReadBank(3, timer = timer)
+        val bank = IdleReadBank(3, timer = timer.timer)
         repeat(3) { bank.park(data()) }
         bank.close()
         assertEquals(0, bank.held())

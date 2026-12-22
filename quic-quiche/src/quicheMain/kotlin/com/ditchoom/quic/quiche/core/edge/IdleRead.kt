@@ -174,8 +174,10 @@ internal sealed interface BankTimer {
     data object Off : BankTimer
 
     /** Asks that [IdleReadBank.sweep] runs on the loop [period] from now. */
-    abstract class On : BankTimer {
-        abstract fun armAfter(period: Long)
+    class On(
+        private val arming: (Long) -> Unit,
+    ) : BankTimer {
+        fun armAfter(period: Long) = arming(period)
     }
 }
 
