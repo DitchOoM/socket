@@ -41,6 +41,7 @@ task :base jsBrowserTest
 task :base linuxX64Test
 task :base connectedDebugAndroidTest
 task :base lincheckTest
+task :base replayKeptRecording
 task :base iosX64Test
 task :mid jvmTest
 task :mid macosArm64Test
@@ -68,6 +69,7 @@ check "ktlintCheck and checkKotlinAbi of each selected module come with it" "$(h
 check "a module that only tests with a changed module is selected: :top via its test edge" "$(has :top:jvmTest && echo 0 || echo 1)"
 check "the root module's tasks are :jvmTest, not an unqualified name" "$(has :jvmTest && echo 0 || echo 1)"
 check "device, browser, other-OS and simulator tasks are left out" "$(lacks :base:jsBrowserTest && lacks :base:linuxX64Test && lacks :base:connectedDebugAndroidTest && lacks :base:iosSimulatorArm64Test && lacks :base:iosX64Test && echo 0 || echo 1)"
+check "replayKeptRecording needs a file by hand: left out" "$(lacks :base:replayKeptRecording && has :base:ktlintCheck && echo 0 || echo 1)"
 check "lincheckTest is left out unless asked" "$(lacks :base:lincheckTest && echo 0 || echo 1)"
 check "benchmarks are not selected, and the reason is on stderr" "$(lacks :benchmark-jvm:test && printf '%s' "$ERR" | grep -q 'not selected' && echo 0 || echo 1)"
 check "the test kit built on the changed module is selected, but not what merely tests with it" "$(has :kit-testkit:jvmTest && lacks :user:jvmTest && echo 0 || echo 1)"

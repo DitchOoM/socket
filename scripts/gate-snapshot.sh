@@ -477,8 +477,8 @@ gradle_pid=$!
 # Printed only once the pid is recorded, so a signal sent after this line always reaches finish() with a pid to stop.
 echo "gate-snapshot: gradle running (pid $gradle_pid)"
 # A hung run ends instead of holding its slot for hours. The build's own watchdog (gradle/failure-evidence.gradle.kts) prints
-# "NO-PROGRESS WATCHDOG" after each quiet period of a test task and takes the stacks of its test processes (at 10 and 20 minutes
-# by default). Once that happened GATE_HANG_STACKS times (default 2) and the log then stayed silent for GATE_HANG_GRACE_S seconds
+# "NO-PROGRESS WATCHDOG" after each quiet period of a test task and takes the stacks of its test processes (at 7 and 12 minutes
+# by default, so a hung gate ends after about 13). Once that happened GATE_HANG_STACKS times (default 2) and the log then stayed silent for GATE_HANG_GRACE_S seconds
 # (default 60), the run ends as FAIL(hang): the evidence is kept (collect_evidence runs as for any red), and only processes of this
 # snapshot are stopped, by exact pid (finish(): the Gradle client tree; daemons that appeared during this run; any process whose
 # command line names this snapshot's checkout).

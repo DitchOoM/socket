@@ -49,7 +49,7 @@ HARMLESS_PREFIXES = (
 )
 HARMLESS_SUFFIXES = (".md", ".txt", ".mdx")
 EXCLUDED_TASK = re.compile(
-    r"(Browser|connected|Instrumented|[Hh]arness|[Ii]nterop|Docker|^linux|^mingw|^iosArm64|^watchosArm|^tvosArm|^androidNative|X64Test$|^testReleaseUnitTest$)")
+    r"(Browser|connected|Instrumented|[Hh]arness|[Ii]nterop|Docker|^replayKeptRecording$|^linux|^mingw|^iosArm64|^watchosArm|^tvosArm|^androidNative|X64Test$|^testReleaseUnitTest$)")
 NOT_GATED = (":benchmark-", ":docs-samples", ":ios-probe", ":hprof-suspended")
 SIMULATOR_TASK = re.compile(r"(^ios|^tvos|^watchos).*Simulator")
 
