@@ -118,7 +118,8 @@ class PeerKey private constructor(
 
         /**
          * The IPv6 address whose first eight bytes are [hi] and last eight are [lo], each as a big-endian number, on [port],
-         * with the interface index [scope] of a link-local address (zero when it has none).
+         * with the interface index [scope] of a link-local address (zero when it has none). An IPv4-mapped address (`::ffff:a.b.c.d`) is
+         * the IPv4 key `a.b.c.d` ([PeerFamily.V4], scope dropped): one peer is one key on every engine, whichever way its socket reports it.
          *
          * @throws IllegalArgumentException when [port] is not 0 to 65535 or [scope] is negative.
          */
@@ -129,6 +130,7 @@ class PeerKey private constructor(
             scope: Int = 0,
         ): PeerKey {
             require(scope >= 0) { "a scope id is not negative: $scope" }
+            if (hi == 0L && (lo ushr Int.SIZE_BITS) == MAPPED_PREFIX) return PeerKey(PeerFamily.V4, portOf(port), 0L, lo and MAX_V4, 0)
             return PeerKey(PeerFamily.V6, portOf(port), hi, lo, scope)
         }
 
@@ -149,6 +151,9 @@ class PeerKey private constructor(
             }
 
         private const val MAX_V4 = 0xFFFFFFFFL
+
+        /** The 16 bits that follow 80 zero bits in an IPv4-mapped IPv6 address (`::ffff:a.b.c.d`). */
+        private const val MAPPED_PREFIX = 0xFFFFL
 
         private fun portOf(port: Int): Int {
             require(port in 0..65535) { "a port is 0..65535: $port" }
