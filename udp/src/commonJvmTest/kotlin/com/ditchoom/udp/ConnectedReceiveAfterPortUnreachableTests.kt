@@ -4,6 +4,7 @@ import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
@@ -40,7 +41,11 @@ class ConnectedReceiveAfterPortUnreachableTests {
                     DatagramChannel.open().use { server ->
                         server.bind(InetSocketAddress("127.0.0.1", port))
                         server.configureBlocking(false)
-                        client.send(BufferFactory.Default.allocate(4.bytes).also { b -> b.writeInt(2); b.resetForRead() })
+                        // Darwin and Linux report the earlier ICMP on a send and drop that one (PathGone); Windows reports it on
+                        // the receive. Either way the datagram that matters is sent once the error is out of the way.
+                        while (client.send(BufferFactory.Default.allocate(4.bytes).also { b -> b.writeInt(2); b.resetForRead() }) != DatagramSend.Sent) {
+                            delay(10)
+                        }
                         val seen = ByteBuffer.allocate(16)
                         var from: java.net.SocketAddress? = null
                         while (from == null) {
