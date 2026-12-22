@@ -80,7 +80,7 @@ def run_set(workflow_dir, names, known):
     implied = {k: v for k, v in IMPLIES.items() if split(k)[1] != "" and any(split(x)[1] in names for x in v)}
     names = set(names) | {split(k)[1] for k in implied}
     words = sorted(set(names) | set(ALIASES), key=len, reverse=True)
-    pat = re.compile(r"(?<![\w:./=${-])((?::[\w-]+)*:)?(" + "|".join(map(re.escape, words)) + r")(?![\w-])")
+    pat = re.compile(r"(?<![\w:./=${%-])((?::[\w-]+)*:)?(" + "|".join(map(re.escape, words)) + r")(?![\w-])")
     run = set()
     files = glob.glob(os.path.join(workflow_dir, "*.yaml")) + glob.glob(os.path.join(workflow_dir, "*.yml"))
     for f in files:
@@ -89,6 +89,8 @@ def run_set(workflow_dir, names, known):
                 continue  # a listing, not a run
             if "test-coverage.py" in line or re.search(r"\s-p\s+\.ci/", line):
                 continue  # this check's own call, and the consumer projects (a different build)
+            # What a step prints runs nothing: `echo "::error::a jvmTest task logged ..."` made every module's jvmTest look covered.
+            line = re.sub(r"\becho\s+(\"(?:[^\"\\]|\\.)*\"|'[^']*')", "echo", line)
             hit, excluded = set(), set()
             for m in pat.finditer(line):
                 prefix, name = m.group(1), m.group(2)
