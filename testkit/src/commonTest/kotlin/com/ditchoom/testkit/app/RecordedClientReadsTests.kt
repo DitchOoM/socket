@@ -229,6 +229,21 @@ class RecordedClientReadsTests {
             assertEquals(7L, recorded, "its recorded steps: $seen")
         }
 
+    @Test
+    fun aCodecServerThatWritesAndReturnsStillDeliversToACodecReadInsideTheBlock() =
+        runTest {
+            val recorded =
+                recordEcho(host = "127.0.0.1", codecServer = true, serverWaitsForOurEnd = false) { recording, net ->
+                    recording
+                        .connectTcp(Dial("127.0.0.1", 9100), net.config()) {
+                            val _ = write("hello", TextCodec)
+                            read(TextCodec) { t: String -> t }.fold({ it.length + 2 }, { seenEnd = it.toString(); -1 })
+                        }.fold({ it }, { seenEnd = it.toString(); -1 })
+                }
+            assertEquals(7, appRead, "the app read the echo: $seenEnd")
+            assertEquals(7L, recorded, "its recorded steps: $seen")
+        }
+
     /** The planted failure of the evidence work: codec write and codec read inside the connect verb's block. */
     @Test
     fun aCodecReadInsideTheConnectVerbsBlockIsInTheRecording() =
