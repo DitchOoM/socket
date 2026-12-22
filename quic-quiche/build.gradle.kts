@@ -12062,14 +12062,14 @@ val generateMozillaCaRoots =
 
 // --- Third-party notices of the native code inside this module's artifacts ---
 // libquiche (quiche, BoringSSL, the Rust crates) is in the aar's libquiche.so and in the klibs' libquiche.a, and the Apple klibs embed the
-// Mozilla CA bundle. Their licences ask for the notice to travel with the binary: it ships as META-INF/third-party/<file> in the jvm jar and
-// the aar, and in the klibs as the klib resources (the same META-INF/third-party path). The text is THIRD_PARTY_NOTICES/<file>; the
+// Mozilla CA bundle. Their licences ask for the notice to travel with the binary: it ships as META-INF/third-party/quic-quiche/<file> in the jvm jar and
+// the aar, and in the klibs as the klib resources (the same META-INF/third-party/quic-quiche path). The text is THIRD_PARTY_NOTICES/<file>; the
 // natives' own jars (quic-quiche-natives-<host>) carry the same files.
 val thirdPartyNoticesDir = layout.buildDirectory.dir("generated/third-party-notices")
 val syncThirdPartyNotices by tasks.registering(Sync::class) {
     from(rootProject.file("THIRD_PARTY_NOTICES")) {
         include("quiche.md", "boringssl.md", "quiche-rust-crates.md", "mozilla-ca.md")
-        into("META-INF/third-party")
+        into("META-INF/third-party/quic-quiche")
     }
     into(thirdPartyNoticesDir)
 }
@@ -12085,6 +12085,7 @@ val generateThirdPartyNoticeHolder by tasks.registering(com.ditchoom.conventions
             include("quiche.md", "boringssl.md", "quiche-rust-crates.md", "mozilla-ca.md")
         },
     )
+    artifactId.set("quic-quiche")
     packageName.set("com.ditchoom.quic.quiche")
     about.set("The licences of the native code inside this klib (libquiche.a: quiche, BoringSSL, the Rust crates; the Mozilla CA bundle).")
     outputDir.set(thirdPartyNoticeHolderDir)

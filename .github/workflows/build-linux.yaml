@@ -1044,6 +1044,11 @@ jobs:
       - name: Every jar is a module-path citizen
         run: ./gradlew checkJarModules --no-scan
 
+      # No resource path (a notice, a native library) is in two published jars: Android refuses an app that uses two such
+      # libraries, a jvm app silently takes one. The aars are read from the merged maven-local in the Android consumer job.
+      - name: No resource path in two jars
+        run: ./gradlew checkResourceClashes --no-scan
+
       # Flight Recorder ring on every Gradle test worker of this job (JNI backend, JDK 25): dumped
       # only if a test fails or a worker hangs, uploaded only on failure. Traced lanes on Linux:
       # this one and every quiche-jvm leg (owner, alpha09: every JVM lane has a ring).

@@ -415,6 +415,10 @@ jobs:
         with:
           path: ~/.gradle/wrapper
           key: gradle-wrapper-linux-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties') }}
+      # The same clash the assemble below would stop on, named at once and for every pair: no resource path (a notice, a
+      # native library, an asset) in two aars (and none in two jars) of what is published.
+      - name: No resource path shipped by two artifacts
+        run: java scripts/ResourceClashCheck.java --repo /tmp/maven-local-merged
       # The repo's wrapper with -p: the standalone build gets the same Gradle the library build uses,
       # and its AGP version comes from gradle/libs.versions.toml (see its settings.gradle.kts).
       - name: Assemble the minSdk 28 consumer app

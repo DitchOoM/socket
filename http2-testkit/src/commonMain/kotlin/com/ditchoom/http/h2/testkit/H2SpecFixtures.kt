@@ -21,7 +21,7 @@ import kotlin.io.encoding.ExperimentalEncodingApi
  * `scripts/conformance/h2spec_fixtures_holder.py` and checked against the files by a JVM test.
  *
  * **Licence.** The bytes are what h2spec (https://github.com/summerwind/h2spec, MIT, Copyright (c) 2014 Moto Ishizawa) sent: its
- * notice is [NOTICE], and `META-INF/third-party/h2spec.md` in the jar and the aar.
+ * notice is [NOTICE], and `META-INF/third-party/http2-testkit/h2spec.md` in the jar and the aar.
  */
 public object H2SpecFixtures {
     /** The notice of h2spec's licence, which ships with the fixtures in every artifact. */
