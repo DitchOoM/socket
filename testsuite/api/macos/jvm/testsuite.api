@@ -309,6 +309,17 @@ public abstract class com/ditchoom/testsuite/quic/QuicConcurrencySoakTestSuite {
 	protected fun wrapTestBody (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
+public abstract class com/ditchoom/testsuite/quic/QuicConnectCancelTestSuite {
+	public fun <init> ()V
+	public final fun cancelAtEverySuspensionPointOfTheConnect ()V
+	public final fun cancelWhileTheHandshakeWaitsAndWhileTheConnectionIsUp ()V
+	protected fun listsDescriptors ()Z
+	protected fun openDescriptors ()Ljava/util/Set;
+	protected fun socketsAmong (Ljava/util/Set;)Ljava/util/Set;
+	public abstract fun testTlsConfig ()Lcom/ditchoom/quic/QuicTlsConfig;
+	protected fun wrapTestBody (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
 public abstract class com/ditchoom/testsuite/quic/QuicDatagramTestSuite {
 	public fun <init> ()V
 	public final fun datagramRoundTrip ()V
