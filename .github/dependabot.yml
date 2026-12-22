@@ -50,3 +50,13 @@ updates:
         applies-to: version-updates
         patterns:
           - "*"
+
+  # The Rust version of rust-toolchain.toml: the compiler and standard library linked into libquiche. A bump PR stays red until the
+  # standard library notice is updated (the script-tests job compares it with the new toolchain's own library/Cargo.lock), see
+  # docs/docs/quic/cargo-lock.md.
+  - package-ecosystem: "rust-toolchain"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    labels:
+      - "dependencies"

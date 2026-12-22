@@ -1,5 +1,6 @@
 @file:OptIn(
     com.ditchoom.sansio.ExperimentalSansIoApi::class,
+    com.ditchoom.http.InternalHttpApi::class,
     com.ditchoom.io.InternalIoApi::class,
     com.ditchoom.buffer.InternalBufferApi::class,
     kotlin.concurrent.atomics.ExperimentalAtomicApi::class,
@@ -27,6 +28,7 @@ import com.ditchoom.http.h2.ExtendedConnect
 import com.ditchoom.http.h2.H2Code
 import com.ditchoom.http.h2.H2Stream
 import com.ditchoom.http.h2.H2StreamCode
+import com.ditchoom.http.stopsRequestContent
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.ScopedReads
@@ -310,6 +312,13 @@ internal class StreamLane(
             return
         }
         head.complete(HeadResult.Arrived(response.toHead(core.memory)))
+        // An error status stops a request's content (the connection's machine stops framing it too; a tunnel's refusal is let go of by its caller): what the writer still holds goes back,
+        // and its next write ends with this side's reset, no error (RFC 9113 §8.1). The response is read on.
+        if (start is Start.Plain && stopsRequestContent(response.status.code) && halves.load() === Halves.Open) {
+            dropHeld()
+            requestEnded()
+            pipe.endWrites(End.WeReset(H2Code.NoError))
+        }
     }
 
     override fun piece(content: ByteSegments) = pipe.deliver(content)

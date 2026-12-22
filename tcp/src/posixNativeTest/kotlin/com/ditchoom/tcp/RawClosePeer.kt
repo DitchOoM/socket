@@ -210,7 +210,10 @@ internal class RawListener private constructor(
     }
 
     companion object {
-        fun open(backlog: Int = 128): RawListener {
+        fun open(backlog: Int = 128): RawListener = open(backlog as Int?)
+
+        /** A loopback port that is bound and, when [backlog] is null, never listens. */
+        fun open(backlog: Int?): RawListener {
             val fd = socket(AF_INET, SOCK_STREAM, 0)
             check(fd >= 0) { "socket failed: errno $errno" }
             quiet(fd)
@@ -221,7 +224,7 @@ internal class RawListener private constructor(
                     address.sin_family = AF_INET.convert()
                     address.sin_addr.s_addr = LOOPBACK
                     check(bind(fd, address.ptr.reinterpret(), sizeOf<sockaddr_in>().convert()) == 0) { "bind failed: errno $errno" }
-                    check(listen(fd, backlog) == 0) { "listen failed: errno $errno" }
+                    if (backlog != null) check(listen(fd, backlog) == 0) { "listen failed: errno $errno" }
                     val length = alloc<socklen_tVar>()
                     length.value = sizeOf<sockaddr_in>().convert()
                     check(getsockname(fd, address.ptr.reinterpret(), length.ptr) == 0) { "getsockname failed" }
@@ -286,7 +289,7 @@ private fun unackedBytes(fd: Int): Int =
         queued.value
     }
 
-private const val LOOPBACK = 0x0100007Fu // 127.0.0.1, little-endian host
+internal const val LOOPBACK = 0x0100007Fu // 127.0.0.1, little-endian host
 private const val SO_NOSIGPIPE = 0x1022 // sys/socket.h on Darwin
 private const val MSG_NOSIGNAL = 0x4000 // bits/socket.h on Linux
 private val SEND_FLAGS = if (Platform.osFamily == OsFamily.LINUX) MSG_NOSIGNAL else 0

@@ -1,0 +1,122 @@
+#!/usr/bin/env bash
+#
+# Tests for scripts/gate-host.sh (the machine choice of `gate-snapshot.sh --host auto`) with faked machines: a stub ssh
+# that answers the probe from a file (or is unreachable), a stub `top` for this Mac, and real slot lock files held by
+# background python processes. Covers: least busy of the free machines, unreachable fallback, full machines, what
+# cannot run where (Apple/Android/JS/lint off alien; Lincheck only on this Mac; harness only on alien lane A;
+# timing/allocation only under 70% CPU), the exit codes and that the reason is printed.
+# shellcheck disable=SC2154
+set -uo pipefail
+
+here="$(cd "$(dirname "$0")" && pwd)"
+script="$here/../../../scripts/gate-host.sh"
+tmp="$(cd "$(mktemp -d)" && pwd -P)"
+bg=()
+trap 'for p in ${bg[@]+"${bg[@]}"}; do kill "$p" 2>/dev/null; done; rm -rf "$tmp"' EXIT
+pass=0 fail=0
+check() { if [ "$2" -eq 0 ]; then echo "ok: $1"; pass=$((pass + 1)); else echo "FAIL: $1"; echo "$OUT"; echo "$ERR"; fail=$((fail + 1)); fi; }
+
+fake="$tmp/fake" bin="$tmp/bin" root="$tmp/root"
+mkdir -p "$fake" "$bin" "$root/.locks"
+cat >"$bin/top" <<STUB
+#!/usr/bin/env bash
+echo "CPU usage: 1.0% user, 1.0% sys, \$(cat "$fake/local.idle")% idle"
+STUB
+cat >"$bin/ssh" <<STUB
+#!/usr/bin/env bash
+while [ \$# -gt 0 ]; do case "\$1" in -o) shift 2 ;; -*) shift ;; *) break ;; esac; done
+h="\$1"
+[ -e "$fake/\$h.down" ] && exit 255
+cat "$fake/\$h.probe"
+STUB
+chmod +x "$bin"/*
+export PATH="$bin:$PATH" GATE_SNAPSHOT_ROOT="$root" GATE_SNAPSHOT_SLOTS=2
+
+set_local() { echo "$1" >"$fake/local.idle"; }              # idle %
+probe() { echo "$2" >"$fake/$1.probe"; rm -f "$fake/$1.down"; }
+down() { touch "$fake/$1.down"; }
+hold() { # <slot index>: hold a real slot lock until the end of the test
+  python3 -c 'import fcntl,sys,time; f=open(sys.argv[1],"a"); fcntl.flock(f, fcntl.LOCK_EX); print("held", flush=True); time.sleep(300)' "$root/.locks/slot-$1.lock" >"$tmp/hold.$1" &
+  bg+=($!)
+  while ! grep -q held "$tmp/hold.$1" 2>/dev/null; do sleep 0.05; done
+}
+run() { OUT="$("$script" "$@" 2>"$tmp/err")"; rc=$?; ERR="$(cat "$tmp/err")"; }
+chose() { printf '%s' "$OUT" | grep -q "^choice=$1 "; }
+
+set_local 80   # 20% busy
+probe laptop "cpu=5 free=4"
+probe alien "cpu=30 free=0 laneA=free laneB=free"
+
+run :tcp:jvmTest
+check "idle machines: the least busy by CPU wins (alien 30%, local 20%, laptop 5% -> laptop)" "$([ $rc -eq 0 ] && chose laptop && printf '%s' "$OUT" | grep -q 'CPU 5%' && echo 0 || echo 1)"
+check "every machine is described with its reason on stderr" "$(printf '%s' "$ERR" | grep -q 'gate-host: local: CPU 20%, free: 2 of 2' && printf '%s' "$ERR" | grep -q 'gate-host: alien: CPU 30%, free: lane B' && echo 0 || echo 1)"
+
+probe alien "cpu=1 free=0 laneA=free laneB=free"
+run :tcp:jvmTest
+check "a JVM-only gate may use alien: idle alien wins" "$([ $rc -eq 0 ] && chose alien-B && echo 0 || echo 1)"
+probe alien "cpu=1 free=0 laneA=free laneB=busy"
+run :tcp:jvmTest
+check "alien lane B held: not chosen" "$([ $rc -eq 0 ] && chose laptop && printf '%s' "$ERR" | grep -q 'lane B is held' && echo 0 || echo 1)"
+probe alien "cpu=1 free=0 laneA=free laneB=free"
+
+run :tcp:macosArm64Test
+check "a macOS task never goes to alien even when alien is the idlest" "$([ $rc -eq 0 ] && chose laptop && printf '%s' "$ERR" | grep -q 'alien: .*need a Mac' && echo 0 || echo 1)"
+for t in ktlintCheck checkKotlinAbi :tcp:jsNodeTest :tcp:testDebugUnitTest :tcp:iosSimulatorArm64Test ":tcp:jvmTest :tcp:macosArm64Test"; do
+  run $t
+  check "'$t' needs a Mac" "$([ $rc -eq 0 ] && ! chose 'alien-.' && echo 0 || echo 1)"
+done
+
+down laptop
+run :tcp:macosArm64Test
+check "laptop unreachable: falls back to this Mac and says so" "$([ $rc -eq 0 ] && chose local && printf '%s' "$ERR" | grep -q 'laptop: skipped: unreachable' && echo 0 || echo 1)"
+probe laptop "cpu=5 free=4"
+
+hold 0; hold 1
+run :tcp:macosArm64Test
+check "this Mac full: the laptop" "$([ $rc -eq 0 ] && chose laptop && printf '%s' "$ERR" | grep -q 'all 2 slots busy' && echo 0 || echo 1)"
+probe laptop "cpu=5 free=0"
+run :tcp:macosArm64Test
+check "every Mac full and the task needs a Mac: exit 3, not alien" "$([ $rc -eq 3 ] && ! chose 'alien-.' && echo 0 || echo 1)"
+run :tcp:jvmTest
+check "a JVM task with the Macs full goes to alien" "$([ $rc -eq 0 ] && chose alien-B && echo 0 || echo 1)"
+for p in "${bg[@]}"; do kill "$p" 2>/dev/null; done; bg=()
+
+run :quic-quiche:lincheckTest
+check "Lincheck: this Mac only, even when the laptop is idler" "$([ $rc -eq 0 ] && chose local && printf '%s' "$ERR" | grep -q 'laptop: .*Lincheck runs on this Mac' && echo 0 || echo 1)"
+
+run :quic-quiche:lincheckTest :tcp:macosArm64Test
+check "Lincheck plus a Mac task: this Mac" "$([ $rc -eq 0 ] && chose local && echo 0 || echo 1)"
+
+run :quic-quiche:jvmHarnessTest
+check "a harness task: alien lane A" "$([ $rc -eq 0 ] && chose alien-A && printf '%s' "$ERR" | grep -q 'local: .*only on alien lane A' && echo 0 || echo 1)"
+probe alien "cpu=1 free=0 laneA=busy laneB=free"
+run :quic-quiche:jvmHarnessTest
+check "harness with lane A held: wait (exit 3), never lane B" "$([ $rc -eq 3 ] && echo 0 || echo 1)"
+probe alien "cpu=1 free=0 laneA=free laneB=free"
+down alien
+run :quic-quiche:jvmHarnessTest
+check "harness with alien unreachable: no machine (exit 2)" "$([ $rc -eq 2 ] && echo 0 || echo 1)"
+probe alien "cpu=1 free=0 laneA=free laneB=free"
+run :quic-quiche:jvmHarnessTest :tcp:macosArm64Test
+check "harness plus a Mac task: cannot be placed (exit 2)" "$([ $rc -eq 2 ] && printf '%s' "$ERR" | grep -q 'split them' && echo 0 || echo 1)"
+run :quic-quiche:lincheckTest :quic-quiche:jvmHarnessTest
+check "harness plus Lincheck: cannot be placed (exit 2)" "$([ $rc -eq 2 ] && echo 0 || echo 1)"
+
+set_local 15; probe laptop "cpu=75 free=4"; probe alien "cpu=90 free=0 laneA=free laneB=free"
+run :tcp:jvmAllocationTest
+check "allocation task: only machines under 70% CPU (local 85% busy, laptop 75%, alien 90%) -> wait" "$([ $rc -eq 3 ] && printf '%s' "$ERR" | grep -q 'over 70%' && echo 0 || echo 1)"
+run :tcp:macosArm64Test
+check "a plain task is not held back by CPU use" "$([ $rc -eq 0 ] && chose laptop && echo 0 || echo 1)"
+probe laptop "cpu=40 free=4"
+run :tcp:jvmAllocationC1Test :tcp:jvmTest
+check "allocation task goes to the machine under 70% (laptop 40%)" "$([ $rc -eq 0 ] && chose laptop && echo 0 || echo 1)"
+
+set_local 50; probe laptop "cpu=50 free=4"
+run :tcp:macosArm64Test
+check "a tie goes to the earlier machine in the list (this Mac)" "$([ $rc -eq 0 ] && chose local && echo 0 || echo 1)"
+
+run -PfooBar=1 --tests '*X*' :tcp:macosArm64Test
+check "options and their values are not read as tasks" "$([ $rc -eq 0 ] && echo 0 || echo 1)"
+
+echo "$pass passed, $fail failed"
+[ "$fail" -eq 0 ]

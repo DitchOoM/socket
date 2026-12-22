@@ -140,7 +140,8 @@ class TestFlightsTests {
                 }
             }
         val dump = File("${directory.path}/TestFlightsTests/$method.client-0.packets.txt")
-        assertTrue(dump.path in assertIs<EvidenceWritten.Files>(failure.evidence).paths, "${failure.evidence}")
+        // The paths are joined with a slash; File.path spells the separators the host's way.
+        assertTrue(dump.path in assertIs<EvidenceWritten.Files>(failure.evidence).paths.map { File(it).path }, "${failure.evidence}")
         assertEquals(
             listOf(
                 "O 00:00:00.001000",

@@ -1,5 +1,9 @@
+@file:OptIn(InternalIoApi::class)
+
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.Clocks
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.job
@@ -19,7 +23,7 @@ class KeptWithinTests {
         recordedBlocking {
             val released = Collections.synchronizedList(ArrayList<String>())
             launch {
-                keptWithin(10.seconds, { released += it }) {
+                keptWithin(Clocks.System, 10.seconds, { released += it }) {
                     // The caller is cancelled after the open finished and before what it opened reached the caller.
                     currentCoroutineContext().job.cancel()
                     OPENED

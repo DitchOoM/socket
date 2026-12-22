@@ -152,6 +152,10 @@ internal fun mapErrnoToException(
         context is WhileDialing.Binding && errorCode == EADDRINUSE ->
             TransportException(TransportFailure.Listen.AddressInUse(context.port, detail))
         context is WhileDialing.Binding && errorCode == EADDRNOTAVAIL -> TransportException(TransportFailure.Listen.AddressNotLocal(detail))
+        // L24c (af_inet.c:916-918 @ v6.18): inet_shutdown answers ENOTCONN in TCP_CLOSE, where a received RST leaves a connection that was up
+        // (tcp_reset -> tcp_done). closeWrite shuts down only a connection this side opened or accepted, so the peer's reset beat the FIN: the
+        // JDK's own shutdown swallows this errno, and Network.framework maps it to a broken pipe.
+        established && operation == "shutdown" && errorCode == ENOTCONN -> TransportException(TransportFailure.Closed.ConnectionReset(detail))
         else -> mapPlainErrno(errorCode, operation, message, context)
     }
 }

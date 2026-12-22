@@ -9,13 +9,14 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.Origin
+import com.ditchoom.http.Responded
 import com.ditchoom.http.h3.client.H3
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.client.forHttp3Client
 import com.ditchoom.http.h3.client.forHttp3Server
 import com.ditchoom.http.h3.server.Http3Server
 import com.ditchoom.http.h3.server.Http3ServerExchange
-import com.ditchoom.http.h3.server.Responded
+import com.ditchoom.http.h3.server.Http3ServerOptions
 import com.ditchoom.http.h3.webtransport.WebTransportOffer
 import com.ditchoom.http.h3.webtransport.WebTransportUse
 import com.ditchoom.outcome.getOrElse
@@ -174,8 +175,7 @@ abstract class Http3LoopbackHarness {
                 at = bindToOf(port),
                 quicOptions = quicOptions,
                 config = connectionOptions,
-                qpackCapacity = qpackCapacity.bytes,
-                webTransport = webTransport,
+                options = Http3ServerOptions.Default.withQpackCapacity(qpackCapacity.bytes).withWebTransport(webTransport),
                 onWebTransport = onWebTransport,
                 onRequest = onRequest,
                 block = block,

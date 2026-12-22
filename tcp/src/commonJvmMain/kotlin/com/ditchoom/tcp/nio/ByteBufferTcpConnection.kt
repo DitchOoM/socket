@@ -137,6 +137,9 @@ abstract class ByteBufferTcpConnection<T : NetworkChannel>(
     private val stagings = lazy { ReadBufferSource(config) }
     private val writeStaging: ReadBufferSource by stagings
 
+    /** [bytes] of a write were copied because the channel cannot take the memory they are in: for the engine's write tally. */
+    internal open fun staged(bytes: Int) = Unit
+
     /**
      * Sends [buffer] through [send], which takes a JVM buffer. A JVM buffer goes as it is, zero-copy, and the channel
      * moves its position. Any other [ReadBuffer] is copied by absolute index, [WRITE_STAGING_CHUNK] bytes at a time,
@@ -152,18 +155,19 @@ abstract class ByteBufferTcpConnection<T : NetworkChannel>(
         var total = 0
         while (buffer.hasRemaining()) {
             val chunk = minOf(buffer.remaining(), WRITE_STAGING_CHUNK)
-            val staged = writeStaging.acquire(chunk.bytes)
+            val room = writeStaging.acquire(chunk.bytes)
             val taken =
                 try {
-                    val target = staged.unwrapFully() as BaseJvmBuffer
+                    val target = room.unwrapFully() as BaseJvmBuffer
                     val from = buffer.position()
                     val into = target.byteBuffer
                     into.clear()
                     target.set(0, buffer, from, chunk)
+                    staged(chunk)
                     into.limit(chunk)
                     send(target).count
                 } finally {
-                    staged.freeNativeMemory()
+                    room.freeNativeMemory()
                 }
             buffer.position(buffer.position() + taken)
             total += taken

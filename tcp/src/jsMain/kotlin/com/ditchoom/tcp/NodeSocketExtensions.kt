@@ -62,11 +62,11 @@ internal suspend fun connect(
                     // The TCP socket under the TLS layer is made here, so that an abort can reset it (Node cannot reset a TLSSocket).
                     // It connects as `tls.connect` would have connected it (same options, a literal address and no Node racing),
                     // and `tls.connect` then runs the handshake over it with the same options and this socket.
-                    val transport = Net.connect(tcpOptions) {}
+                    val transport = nodeNet().connect(tcpOptions) {}
                     val over = js("Object.assign({}, tcpOptions)")
                     over.socket = transport
                     val secure =
-                        NodeTlsModule.connect(over.unsafeCast<Options>()) {
+                        nodeTls().connect(over.unsafeCast<Options>()) {
                             if (timeoutHandle != null) jsClearTimeout(timeoutHandle)
                             if (!cont.isCompleted) {
                                 cont.resume(Unit)
@@ -75,7 +75,7 @@ internal suspend fun connect(
                     secure.asDynamic()[TRANSPORT] = transport
                     secure
                 } else {
-                    Net.connect(tcpOptions) {
+                    nodeNet().connect(tcpOptions) {
                         if (timeoutHandle != null) jsClearTimeout(timeoutHandle)
                         if (!cont.isCompleted) {
                             cont.resume(Unit)
@@ -346,3 +346,23 @@ private const val RESET_AT_CONNECT = "ditchoomResetAtConnect"
 
 /** Whether [connect] found this socket reset before its `connect` event (a connection made, then reset). */
 internal val Socket.resetAtConnect: Boolean get() = asDynamic()[RESET_AT_CONNECT] == true
+
+/**
+ * Whether a SO_REUSEADDR `listen` can sit over a live listener on an overlapping address. Darwin and the BSDs let it through, so the
+ * listener probes first; Linux and Windows refuse a true overlap in `listen` themselves, and a probe there also refuses a listener on an
+ * address the bind does not overlap. Read once at the edge, as [NodeHost.running] is.
+ */
+internal sealed interface OverlapGuard {
+    data object KernelRefuses : OverlapGuard
+
+    data object ProbeFirst : OverlapGuard
+
+    companion object {
+        val running: OverlapGuard =
+            if (js("typeof process !== 'undefined' && (process.platform === 'linux' || process.platform === 'win32')") as Boolean) {
+                KernelRefuses
+            } else {
+                ProbeFirst
+            }
+    }
+}

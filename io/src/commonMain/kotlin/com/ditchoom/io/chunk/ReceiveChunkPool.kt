@@ -339,8 +339,12 @@ internal class KeptSlice(
     private val chunk: ReceiveChunk,
     private val view: PlatformBuffer,
 ) : PlatformBuffer by view,
+    BufferWrapper,
     CreditedRun {
     private val open = AtomicInt(0)
+
+    /** The chunk's own memory, at this slice's bytes: a link writes it as it is, with no copy to staging first. */
+    override fun wrapped(): PlatformBuffer = if (open.load() == 1) view else throw HeldAfterRelease(chunk.index)
 
     // Set by the lane before the release that reads them can see the slice (its open store publishes them).
     private var length = 0

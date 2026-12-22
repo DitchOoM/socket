@@ -51,21 +51,4 @@ class ErrorHandlingOnOsTests {
                 }
             }
         }
-
-    @Test
-    fun connectToNonRoutableAddress() =
-        runTestNoTimeSkipping {
-            // 10.255.255.1 is typically non-routable and should timeout
-            // Use 1 second timeout to complete before test framework timeout
-            try {
-                val socket = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(1.seconds))
-                socket.open(Dial("10.255.255.1", 80))
-                socket.close()
-                // If connection succeeded, the address was routable in this network
-            } catch (e: TransportException) {
-                // Expected - network unreachable or timeout
-            } catch (e: TimeoutCancellationException) {
-                // Expected - timeout
-            }
-        }
 }

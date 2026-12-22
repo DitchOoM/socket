@@ -5,14 +5,24 @@ quic-quiche/cargo/Cargo.lock. Fails when
   * a crate one of them depends on (in the lock) is neither linked nor named as not linked (a new dependency nobody has looked at),
   * the lock has no `quiche` at gradle/libs.versions.toml's quiche version, or no `boring`/`boring-sys` at its quicheBoringCrate pin,
   * a registry package of the lock lacks a checksum (a lock edited by hand), or
-  * a linked crate has no section with its licence text in the notice.
-Usage: check-quiche-crate-notices.py [repo-root]; exit 1 on any finding. Not a Gradle check: a script test runs it."""
+  * a linked crate has no section with its licence text in the notice,
+  * a crate the Rust standard library links (`std-linked`) lacks a section with its MIT text, or an in-tree third-party part of the
+    standard library (`std-in-tree`: backtrace, mpmc, Unicode tables, compiler-builtins) lacks its section, and
+  * with `--std-lock <library/Cargo.lock of a toolchain's rust-src>`: a std-linked crate is not in that lock at that version, or a
+    registry crate reachable from `std` in it is neither `std-linked` nor `std-not-linked` (the std dependency graph moved).
+Usage: check-quiche-crate-notices.py [repo-root] [--std-lock <path>]; exit 1 on any finding. Not a Gradle check: a script test runs it."""
 import os, re, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib_cargo_lock import read_lock
 
-root = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), "..", ".."))
+argv = sys.argv[1:]
+std_lock_path = None
+if "--std-lock" in argv:
+    i = argv.index("--std-lock")
+    std_lock_path = argv[i + 1]
+    del argv[i:i + 2]
+root = os.path.abspath(argv[0] if argv else os.path.join(os.path.dirname(__file__), "..", ".."))
 lock = read_lock(os.path.join(root, "quic-quiche/cargo/Cargo.lock"))
 notice = open(os.path.join(root, "THIRD_PARTY_NOTICES/quiche-rust-crates.md"), errors="replace").read()
 catalog = open(os.path.join(root, "gradle/libs.versions.toml")).read()
@@ -76,6 +86,59 @@ n_registry = text.count('source = "registry+')
 n_checksum = text.count("checksum = ")
 if n_registry != n_checksum:
     problems.append("the lock has %d registry packages and %d checksums" % (n_registry, n_checksum))
+# --- the Rust standard library's own third-party crates and in-tree parts
+std_linked = {}
+for item in block("std-linked"):
+    name, _, version = item.partition("=")
+    std_linked[name] = version
+std_not_linked = set(block("std-not-linked"))
+std_in_tree = {"backtrace": "backtrace", "std::sync::mpmc": "std::sync::mpmc", "Unicode": "Unicode tables", "compiler-builtins": "compiler-builtins"}
+for item in block("std-in-tree"):
+    if item not in std_in_tree:
+        problems.append("std-in-tree names %s, which this check does not know a section for" % item)
+
+
+def section(heading_start):
+    m = re.search(r"^## %s.*?(?=^## |\Z)" % re.escape(heading_start), notice, re.M | re.S)
+    return m.group(0) if m else None
+
+
+if not std_linked:
+    problems.append("quiche-rust-crates.md has no std-linked crates")
+for name, version in std_linked.items():
+    body = section("%s %s (Rust standard library" % (name, version))
+    if body is None:
+        problems.append("std crate %s %s has no `## %s %s (Rust standard library; ...` section" % (name, version, name, version))
+    elif "Permission is hereby granted" not in body:
+        problems.append("std crate %s %s: its section has no MIT licence text" % (name, version))
+for item in block("std-in-tree"):
+    body = section(std_in_tree.get(item, item))
+    want = {"Unicode": "UNICODE LICENSE V3", "compiler-builtins": "LLVM Exceptions"}.get(item, "Permission is hereby granted")
+    if body is None:
+        problems.append("std in-tree part %s has no section" % item)
+    elif want not in body:
+        problems.append("std in-tree part %s: its section lacks the licence text (%s)" % (item, want))
+if std_lock_path:
+    std_lock = read_lock(std_lock_path)
+    for name, version in std_linked.items():
+        if not any(p["version"] == version for p in std_lock.get(name, [])):
+            have = ", ".join(p["version"] for p in std_lock.get(name, [])) or "none"
+            problems.append("std crate %s %s: the toolchain's library/Cargo.lock has: %s" % (name, version, have))
+    by_name = {}
+    for name, packages in std_lock.items():
+        for p in packages:
+            by_name.setdefault(name, []).append(p)
+    seen, todo = set(), ["std"]
+    while todo:
+        n = todo.pop()
+        if n in seen or n not in by_name:
+            continue
+        seen.add(n)
+        for p in by_name[n]:
+            todo.extend(p["deps"])
+    for n in sorted(seen):
+        if any(p["source"] is not None for p in by_name[n]) and n not in std_linked and n not in std_not_linked:
+            problems.append("the standard library depends on %s, which the notice lists neither as std-linked nor as std-not-linked" % n)
 for p in problems:
     print("quiche-crate-notices: " + p)
 sys.exit(1 if problems else 0)

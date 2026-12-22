@@ -3,12 +3,12 @@
 package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.MiB
-import com.ditchoom.buffer.bytes
 import com.ditchoom.http.Authority
 import com.ditchoom.http.Method
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.Status
 import com.ditchoom.http.h3.client.Http3Request
+import com.ditchoom.http.h3.server.Http3ServerOptions
 import com.ditchoom.http.h3.server.serveHttp3
 import com.ditchoom.io.KeptBytes
 import com.ditchoom.io.retainAll
@@ -101,12 +101,12 @@ class Http3RetainAllFactoryTests {
                 )
             val config = TransportConfig.Default.leaked().withBufferFactory(other)
             withTimeoutOrNull(500.milliseconds) {
-                serveHttp3(QuicLink(quic, config), config, 0.bytes, Http3ReplaySafety.SafeMethods) {
+                serveHttp3(QuicLink(quic, config), config, Http3ServerOptions.Default) {
                     request.body
                         .retainAll(64.MiB)
                         .orReturn { throw AssertionError("body: $it") }
                         .close()
-                    response.send(Status(200))
+                    respond(h3Head(Status(200)))
                 }
             }
             quic.dropKept()

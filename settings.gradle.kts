@@ -124,6 +124,13 @@ for (host in listOf("linux-x64", "linux-arm64", "macos-x64", "macos-arm64", "all
     include(":tcp-natives:$host")
 }
 include(":tcp")
+// The thin JS/TS slice probe (never published): @JsExport facade over :tcp + :http for Node.
+include(":js-slice")
+// Never published: the library's Node code run from an ES-module build and a CommonJS build (js-check/).
+include(":js-check-esm")
+project(":js-check-esm").projectDir = file("js-check/esm")
+include(":js-check-cjs")
+project(":js-check-cjs").projectDir = file("js-check/cjs")
 include(":tcp-testkit")
 include(":socket-bom")
 include(":io")
@@ -206,3 +213,6 @@ if (providers.gradleProperty("socket.skipNativeMetadata").orNull == "true") {
         )
     gradle.startParameter.setExcludedTaskNames(gradle.startParameter.excludedTaskNames + skipped)
 }
+// Java-from-Kotlin probe (not published): a plain Java 17 program over the TCP and HTTP calls, and a named-module consumer app on the module path.
+include(":java-probe")
+project(":java-probe").projectDir = file("tools/java-probe")
