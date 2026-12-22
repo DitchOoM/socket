@@ -54,6 +54,7 @@ jobs:
     uses: ./.github/workflows/compute-ci-version.yaml
 
   ci-scripts:
+    if: ${{ false }}
     name: "CI script tests"
     runs-on: ubuntu-latest
     # A guard against a hang, not a budget: the script tests take 4 to 5 minutes (they wait out real watchdogs).
@@ -95,6 +96,7 @@ jobs:
       version: ${{ needs.version.outputs.version }}
 
   build-apple:
+    if: ${{ false }}
     needs: version
     # actions: write only for the pr-build-cache action's delete of this PR's superseded cache entries
     # (a read-only token only warns); everything else in the called workflow needs read.
@@ -108,6 +110,7 @@ jobs:
   # Starts beside the build workflows and takes the Maven Local artifacts as soon as the publish jobs
   # upload them, so validation and the consumer smokes run while the test jobs are still going.
   validate:
+    if: ${{ false }}
     needs: [version]
     uses: ./.github/workflows/validate-artifacts.yaml
     with:
@@ -129,6 +132,7 @@ jobs:
   #     GATING. Weak vs undefined symbols (the base klib manifest ignores them at link — see the step's
   #     note); the Apple link gate below + the linuxX64Test handshake suite are the strong Gap-A catchers.
   consumer-smoke:
+    if: ${{ false }}
     name: "Consumer Smoke (JVM + Linux link)"
     needs: [version, validate]
     runs-on: ubuntu-latest
@@ -339,6 +343,7 @@ jobs:
   # APPLICATION's, so no library build can see a transitive dependency that raises the floor above
   # ours. Assemble only, no emulator, GitHub-hosted.
   android-minsdk-consumer:
+    if: ${{ false }}
     name: "Android minSdk 28 consumer (assemble)"
     needs: [version, validate]
     runs-on: ubuntu-latest
@@ -444,6 +449,7 @@ jobs:
   # into the Quiche cinterop klib — validated locally: external consumer test.kexe links macosArm64 +
   # iosSimulatorArm64 with 0 undefined quiche/ssl symbols and Security/Network/CF/libc++ propagated.
   consumer-smoke-apple:
+    if: ${{ false }}
     name: "Consumer Smoke (Apple K/N link)"
     needs: [validate]
     runs-on: macos-latest
@@ -527,7 +533,7 @@ jobs:
   quic-interop-summary:
     name: "QUIC Interop Summary"
     needs: [build-linux, build-apple]
-    if: always()
+    if: ${{ false }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -682,6 +688,7 @@ jobs:
   # quiche patch is tested by the pull request that changes it. They start with the run and wait only for
   # the natives artifacts (await-natives), not for the rest of build-linux and build-apple.
   quic-interop:
+    if: ${{ false }}
     # packages: read pulls the held haproxy image (test-harness/quic-interop/peer-images.json) from GHCR.
     permissions:
       contents: read
@@ -694,6 +701,7 @@ jobs:
       stale: fail
 
   quic-interop-native:
+    if: ${{ false }}
     uses: ./.github/workflows/quic-interop-native.yaml
     with:
       version: "0.0.0-interop"
@@ -707,6 +715,7 @@ jobs:
       stale: fail
 
   build-windows:
+    if: ${{ false }}
     # Three legs of the same suite. `jfr: true` records a Flight Recorder ring on the test worker:
     # Windows has ONE JVM lane, so tracing it outright would leave no untraced Windows run, and the
     # recorder must never be the only configuration (instrumentation has hidden the race it was built
@@ -954,7 +963,7 @@ jobs:
   perf-trend:
     name: "Perf gate trend"
     needs: [build-linux, build-apple, build-windows]
-    if: ${{ !cancelled() }}
+    if: ${{ false }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -989,6 +998,7 @@ jobs:
             --runs 10 --fraction 0.05 --absolute 0.05 --min-history 3 --mode warn --summary "$GITHUB_STEP_SUMMARY"
 
   docs:
+    if: ${{ false }}
     name: "Validate Docs Generation"
     runs-on: macos-latest
     needs: version

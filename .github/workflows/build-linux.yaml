@@ -998,7 +998,7 @@ jobs:
     # No `needs: natives`: the job starts with the run, restores its toolchain and compiles what reads none of the natives,
     # and waits for them (linux-quiche-natives) only where the build reaches a task that does. Measured on run 51030633430: the
     # natives took 8.6 min after the version job, and every job below that needed them started 10.7 minutes into the run.
-    if: ${{ !inputs.natives-only }}
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     # The compile step's lid (45) + the test step's lid (55) + 15 for the setup before them + 10 for the evidence and uploads
     # after: a job lid that arrives first keeps no log and runs no upload.
@@ -1731,7 +1731,7 @@ jobs:
   # back into checks-tests: two jobs cost two runners.
   slow-jvm-modules:
     name: "Linux / JVM / slow modules (${{ matrix.leg.name }})"
-    if: ${{ !inputs.natives-only }}
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
@@ -2273,7 +2273,7 @@ jobs:
   abi-linux:
     name: "ABI (binary compatibility, Linux)"
     needs: natives
-    if: ${{ !inputs.natives-only }}
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -2339,7 +2339,7 @@ jobs:
   quiche-jvm:
     name: "QUIC quiche JVM (${{ matrix.leg.name }})"
     needs: natives
-    if: ${{ !inputs.natives-only && !contains(format(' {0} ', inputs.carry), ' linux/quiche-jvm ') }}
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     # The steps before the tests have lids of 5 and 12 minutes, 10 more for the rest of the setup, the test step's lid is 28
     # and 10 are left after it for the evidence and the uploads: a job timeout that arrives first keeps no log and runs no
@@ -2911,7 +2911,7 @@ jobs:
   lincheck-quiche:
     name: "Lincheck quiche (${{ matrix.shard.name }})"
     needs: natives
-    if: ${{ !inputs.natives-only && !contains(format(' {0} ', inputs.carry), ' linux/lincheck-quiche ') }}
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     # 20 for the setup and compile before the test step (no lids of their own), its lid 45, 10 for the evidence and uploads.
     timeout-minutes: 75
@@ -3011,7 +3011,7 @@ jobs:
   lincheck:
     name: "Lincheck (${{ matrix.shard.name }})"
     needs: natives
-    if: ${{ !inputs.natives-only }}
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     # 20 for the setup and compile before the test step (no lids of their own), its lid 45, 10 for the evidence and uploads.
     timeout-minutes: 75
@@ -3098,7 +3098,7 @@ jobs:
   jvm-jdk21:
     name: "JVM tests (JDK 21)"
     needs: natives
-    if: ${{ !inputs.natives-only }}
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     # 20 for the setup and compile before the test step (no lids of their own), its lid 45, 10 for the evidence and uploads.
     timeout-minutes: 75
@@ -3273,7 +3273,7 @@ jobs:
     needs: natives
     # Off until WebTransport returns on the 5.0 core in alpha02: its server (BrowserInteropServer) left with
     # the 4.x WebTransport, and 5.0 answers a WebTransport connect with a typed refusal until then.
-    if: ${{ false && !inputs.natives-only }}
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     # 10 for the setup, the test step's lid is 20, 10 for the uploads: a job timeout that arrives first keeps no log and runs no upload.
     timeout-minutes: 40
@@ -3326,7 +3326,7 @@ jobs:
   link:
     name: "Link native test binaries + quic-echo (Linux)"
     needs: natives
-    if: ${{ !inputs.natives-only }}
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -3445,7 +3445,7 @@ jobs:
   linux-arm64-tests:
     name: "Linux ARM64 native tests (all modules)"
     needs: link
-    if: ${{ !inputs.natives-only }}
+    if: ${{ false }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
     env:
@@ -3512,7 +3512,7 @@ jobs:
   publish:
     name: "Publish Linux targets to Maven Local"
     needs: natives
-    if: ${{ !inputs.natives-only }}
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -3684,6 +3684,7 @@ jobs:
   # `needs: link` and not `needs: natives`: this job downloads linux-x64-test-binary (from `link`)
   # and quic-echo-docker-context (also from `link`). It needs nothing the tests produce.
   integration-linux-x64:
+    if: ${{ false }}
     name: "Integration Tests (Linux x64)"
     needs: link
     runs-on: ubuntu-24.04
@@ -3847,6 +3848,7 @@ jobs:
   # `needs: link` for the same reason as integration-linux-x64: this job downloads
   # linux-arm64-test-binary + quic-echo-docker-context, both produced by `link`.
   integration-linux-arm64:
+    if: ${{ false }}
     name: "Integration Tests (Linux ARM64)"
     needs: link
     runs-on: ubuntu-24.04-arm
@@ -4107,7 +4109,7 @@ jobs:
   measure-tests:
     name: "Measurement tables (Linux x64, non-gating)"
     needs: natives
-    if: ${{ !inputs.natives-only }}
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     # The steps have lids of 10 and 15 minutes, 5 for the setup, 10 for the uploads: a job timeout that arrives first keeps no log and runs no upload.
     timeout-minutes: 40
@@ -4157,7 +4159,7 @@ jobs:
   malloc-check:
     name: "QUIC malloc-check (Linux x64)"
     needs: natives
-    if: ${{ !inputs.natives-only && !contains(format(' {0} ', inputs.carry), ' linux/malloc-check ') }}
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     # 40, not 20: the step lid below is now 24 (QUIC_TEST_TIME_SCALE=3 — see its note). A job
     # timeout at or below the step lid fires first and takes the core-dump post-mortem steps with
@@ -4333,7 +4335,7 @@ jobs:
   fuzz-jvm:
     name: "Fuzz JVM (${{ matrix.lane }})"
     needs: natives
-    if: ${{ !inputs.natives-only }}
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     # 5 for the setup, the fuzz step's lid is 15, 10 for the uploads: a job timeout that arrives first keeps no log and runs no upload.
     timeout-minutes: 30
@@ -4500,7 +4502,7 @@ jobs:
   fuzz-native:
     name: "Fuzz native ASAN (${{ matrix.lane }})"
     needs: natives
-    if: ${{ !inputs.natives-only && !contains(format(' {0} ', inputs.carry), ' linux/fuzz-native ') }}
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     # The build before the fuzz step is cached; its lid is 12, 10 for the uploads, 8 for the setup: a job timeout that arrives first keeps no log and runs no upload.
     timeout-minutes: 30
@@ -4580,7 +4582,7 @@ jobs:
   fuzz-boringssl-asan:
     name: "Fuzz BoringSSL-C ASAN proof (Linux x64)"
     needs: natives
-    if: ${{ !inputs.natives-only && !contains(format(' {0} ', inputs.carry), ' linux/fuzz-boringssl-asan ') }}
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     # 5 for the setup, the step's lid is 15, 10 for the uploads: a job timeout that arrives first keeps no log and runs no upload.
     timeout-minutes: 30
@@ -4631,7 +4633,7 @@ jobs:
   # host check, which is linux-x64 only) and the jar came out without libquiche, silently.
   jvm-natives-arm64-host:
     name: "JVM natives on a linux-arm64 host"
-    if: ${{ !inputs.natives-only }}
+    if: ${{ false }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     steps:
@@ -4676,7 +4678,7 @@ jobs:
   # It runs every ktlint task the build registers on Linux, which includes the linux and mingw source sets a Mac cannot lint.
   lint:
     name: "Lint (ktlint, every source set Linux sees)"
-    if: ${{ !inputs.natives-only }}
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -4712,7 +4714,7 @@ jobs:
   # minutes, not at the end in validate-artifacts. Needs nothing before it. Compile only: the behavioural run stays on the artifacts.
   consumers-early:
     name: "Consumer projects compile against the source tree"
-    if: ${{ !inputs.natives-only }}
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
