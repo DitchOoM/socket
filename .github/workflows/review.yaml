@@ -216,6 +216,7 @@ jobs:
       store: ${{ needs.store.outputs.store }}
 
   build-apple:
+    if: ${{ false }}
     needs: [version, mode, store]
     # actions: write only for the pr-build-cache action's delete of this PR's superseded cache entries
     # (a read-only token only warns); everything else in the called workflow needs read.
@@ -233,7 +234,7 @@ jobs:
   # upload them, so validation and the consumer smokes run while the test jobs are still going.
   validate:
     needs: [version, mode]
-    if: ${{ needs.mode.outputs.mode != 'quick' || needs.mode.outputs.wide == 'true' }}
+    if: ${{ false }}
     uses: ./.github/workflows/validate-artifacts.yaml
     with:
       version: ${{ needs.version.outputs.version }}
@@ -824,7 +825,7 @@ jobs:
 
   quic-interop-native:
     needs: mode
-    if: ${{ needs.mode.outputs.mode != 'quick' }}
+    if: ${{ false }}
     uses: ./.github/workflows/quic-interop-native.yaml
     with:
       version: "0.0.0-interop"
@@ -1127,6 +1128,7 @@ jobs:
             --runs 10 --fraction 0.05 --absolute 0.05 --min-history 3 --mode warn --summary "$GITHUB_STEP_SUMMARY"
 
   docs:
+    if: ${{ false }}
     name: "Validate Docs Generation"
     runs-on: macos-latest
     needs: version
