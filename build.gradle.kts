@@ -1637,6 +1637,7 @@ project(":quic-quiche") {
         listOf(
             "com.ditchoom.quic.quiche.core.edge.CoreQlogTests",
             "com.ditchoom.quic.quiche.core.edge.CoreQlogBudgetDoorTests",
+            "com.ditchoom.quic.quiche.QuicInteropShutdownQlogTests",
             "com.ditchoom.quic.quiche.release.ReleaseEntropyBehaviourTests",
         )
     // Tests that run in jvmTest too (they do not need qlog to pass on the shipped engine, or skip loudly there) and run
