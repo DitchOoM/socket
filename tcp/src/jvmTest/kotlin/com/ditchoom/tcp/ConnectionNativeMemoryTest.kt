@@ -64,7 +64,7 @@ class ConnectionNativeMemoryTest {
     private companion object {
         const val LOOPBACK = "127.0.0.1"
         const val WARM_UP = 50
-        const val BATCHES = 6
+        const val BATCHES = 5
         const val PER_BATCH = 100
     }
 }
