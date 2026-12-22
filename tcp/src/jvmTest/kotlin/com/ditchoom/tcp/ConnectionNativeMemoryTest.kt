@@ -43,6 +43,11 @@ class ConnectionNativeMemoryTest {
                     }.orReturn { fail("no connection: $it") }
                 }
                 repeat(WARM_UP) { connectOnceAndClose() }
+                val recording =
+                    jdk.jfr.Recording().apply {
+                        enable("jdk.ObjectAllocationSample").with("throttle", "100000/s").withStackTrace()
+                        start()
+                    }
                 val used = mutableListOf<Long>()
                 val counts = mutableListOf<Long>()
                 repeat(BATCHES) {
@@ -50,6 +55,22 @@ class ConnectionNativeMemoryTest {
                     used += direct.memoryUsed
                     counts += direct.count
                 }
+                recording.stop()
+                val dump = java.io.File.createTempFile("direct-sites", ".jfr").toPath()
+                recording.dump(dump)
+                recording.close()
+                val sites = HashMap<String, Int>()
+                jdk.jfr.consumer.RecordingFile(dump).use { file ->
+                    while (file.hasMoreEvents()) {
+                        val event = file.readEvent()
+                        if (event.getClass("objectClass").name != "java.nio.DirectByteBuffer") continue
+                        val frames = event.stackTrace?.frames.orEmpty()
+                        val site = frames.drop(1).take(SITE_FRAMES).joinToString(" <- ") { "${it.method.type.name}.${it.method.name}:${it.lineNumber}" }
+                        sites[site] = (sites[site] ?: 0) + 1
+                    }
+                }
+                sites.entries.sortedByDescending { it.value }.take(6).forEach { println("direct buffer allocated ${it.value}x at ${it.key}") }
+                java.nio.file.Files.deleteIfExists(dump)
                 println("direct bytes after each batch of $PER_BATCH closed connections: $used")
                 println("direct buffers after each batch: $counts")
                 // The median of the growth between batches: a collection inside one batch (which gives memory back) does not hide the others.
@@ -112,6 +133,7 @@ class ConnectionNativeMemoryTest {
         const val LOOPBACK = "127.0.0.1"
         const val WARM_UP = 50
         const val BATCHES = 5
+        const val SITE_FRAMES = 6
         const val PER_BATCH = 100
     }
 }
