@@ -20,9 +20,11 @@ import com.ditchoom.io.chunk.OwnedChunks
 import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.WriteCounting
 import com.ditchoom.io.descriptorExhaustion
+import com.ditchoom.outcome.End
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.CloseWaits
+import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.tcp.internal.seat.goodbyeLimit
 import com.ditchoom.tcp.nwhelpers.SocketErrorTypeDns
 import com.ditchoom.tcp.nwhelpers.SocketErrorTypePosix
@@ -34,6 +36,7 @@ import com.ditchoom.tcp.nwhelpers.nw_helper_tcp_receive
 import com.ditchoom.transport.ChainFault
 import com.ditchoom.transport.ChainVerdict
 import com.ditchoom.transport.ClosedFault
+import com.ditchoom.transport.GoodbyeOutcome
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.PeerCertificateRejection
@@ -94,7 +97,8 @@ internal open class NWSocketWrapper(
     /** Injected-once configuration, supplied at `allocate(config)` / accept time. */
     internal val config: TcpConfig = TcpConfig.Default,
 ) : TcpConnection,
-    KernelAcks {
+    KernelAcks,
+    LeavesAtClose {
     override val tls: Tls get() = Tls.None
     internal var connection: nw_connection_t = null
         private set
@@ -365,7 +369,37 @@ internal open class NWSocketWrapper(
      * What Network.framework still holds of the bytes we handed it: sends it took and has not completed. The bytes it already passed
      * to the socket are not visible from here, so this is a floor on what the peer has not acknowledged, never a guess above it.
      */
-    override fun unackedBytes(): Long = packerCell.value?.sink?.bytesInPlatform ?: 0L
+    override fun unackedBytes(): Long {
+        val held = packerCell.value?.sink?.bytesInPlatform ?: 0L
+        // Under TLS the records of sends already answered may still be inside Network.framework, which does not say how many are.
+        return if (held == 0L && underTls && tlsEnd.value !is TlsEnd.Over) -1L else held
+    }
+
+    /** Whether this connection's bytes go through TLS. Asked of the connection: an accepted one's config has no client TLS. */
+    private val underTls: Boolean get() = tls != Tls.None
+
+    /** How this side's graceful end under TLS went. */
+    private sealed interface TlsEnd {
+        data object NotYet : TlsEnd
+
+        class Over(
+            val outcome: GoodbyeOutcome,
+        ) : TlsEnd
+    }
+
+    private val tlsEnd = AtomicReference<TlsEnd>(TlsEnd.NotYet)
+
+    override fun leftAtClose(): AtClose =
+        when (val end = tlsEnd.value) {
+            TlsEnd.NotYet -> AtClose.Nothing
+            is TlsEnd.Over ->
+                when (end.outcome) {
+                    GoodbyeOutcome.Sent, GoodbyeOutcome.AlreadySent, GoodbyeOutcome.Aborted -> AtClose.Nothing
+                    GoodbyeOutcome.LimitReached -> AtClose.Cut(UnfinishedWhy.LimitReached)
+                    GoodbyeOutcome.PeerGone -> AtClose.Cut(UnfinishedWhy.PeerGone(End.Lost(LossKind.Other)))
+                    GoodbyeOutcome.Cut -> AtClose.Cut(UnfinishedWhy.Cut)
+                }
+        }
 
     /**
      * Writes [buffer]'s remaining bytes and advances its position past them, matching the JVM NIO contract. The
@@ -432,7 +466,7 @@ internal open class NWSocketWrapper(
      * stream context; plain TCP sends its FIN in every case. The header documents a "write close" for all of them.
      */
     override suspend fun closeWrite(): Outcome<Unit> {
-        if (config.tls != null) return Outcome.failed(HalfCloseNotOnTheWire)
+        if (underTls) return Outcome.failed(HalfCloseNotOnTheWire)
         return endingOurDirection {
             // A connection a receive saw fail ended with that failure (a reset), not with a close of ours.
             if (closedLocally) throw endedByError ?: TransportException(ClosedFault.Closed)
@@ -470,10 +504,13 @@ internal open class NWSocketWrapper(
     /**
      * Returns at once; what is still in flight drains in the background. The socket is closed from here on (reads and writes
      * fail as closed), the writer takes no more bytes, and the connection is cancelled by the first of: every send in flight
-     * (and the final context sent after them, on plain TCP) answered, the write policy's deadline (a bounded policy only), or
-     * the connection entering `failed` ([NwConnectionRelease.failed]), which does not always answer the sends in flight. A cancel drops the sends Network.framework has not written to the
+     * (and the final context sent after them, on plain TCP) answered, the write policy's deadline, or
+     * [STALLED_CLOSE_LIMIT] without any answer when the policy has none, or
+     * the connection entering `failed` ([NwConnectionRelease.failed]), which does not always answer the sends in flight. Under TLS the
+     * answers are not enough, and the records behind them are waited for too ([NwWire.sendNothing]). A cancel drops the sends Network.framework has not written to the
      * socket, and a write that returned owes its bytes to the peer, so the connection is not cancelled before they are.
-     * The drain holds the connection's release and the send sink, nothing of the caller or of this socket.
+     * On plain TCP the drain holds the connection's release and the send sink, nothing of the caller or of this socket; under TLS it
+     * holds this socket until the records are out, to tell its owner and its observer how the close went.
      */
     override suspend fun close() {
         // Codec writes still owed leave first, in the background (the caller's close returns at once); then the link closes.
@@ -481,7 +518,9 @@ internal open class NWSocketWrapper(
     }
 
     private suspend fun closeNow() {
-        scopedReads.close()
+        // Under TLS the link is over when its records left or were cut, not before: its end, and what its owner reports, wait for that.
+        val endsLater = underTls && holding is Holding.Connection && !closedLocally
+        if (!endsLater) scopedReads.close()
         scopedSends.close()
         val sending = packerCell.value
         val held = holding
@@ -496,15 +535,23 @@ internal open class NWSocketWrapper(
         inFlightRead?.completeExceptionally(TransportException(ClosedFault.ClosedDuring(SocketOperation.Read)))
         sending?.writer?.close(TransportException(ClosedFault.Closed))
         held.release.closeGracefully(
-            owed = sending?.sink?.whenSent(),
+            owed = sending?.sink?.whenSent(held.release::progressed),
             goodbye =
                 Goodbye(
-                    sendFinal = config.tls == null,
+                    sendFinal = !underTls,
                     limit = goodbyeLimit(writePolicy),
                     clock = config.clocks.monotonic,
-                    owedBound = writePolicy.toDuration(),
+                    owedBound = owedBoundOf(writePolicy),
+                    told = if (endsLater) ::tlsEnded else { _ -> },
                 ),
         )
+    }
+
+    /** The close under TLS is over: how it went is told, then the link's end. */
+    private fun tlsEnded(outcome: GoodbyeOutcome) {
+        tlsEnd.value = TlsEnd.Over(outcome)
+        linkReads.goodbye(outcome)
+        linkReads.close()
     }
 
     /**
