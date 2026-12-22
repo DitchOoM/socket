@@ -297,6 +297,34 @@ class HttpResultTest {
         assertEquals(HttpResult.unreadable(h, undecodable), HttpResult.unreadable(h, undecodable))
     }
 
+    /** The same bytes in a new object: what a test of an application builds to compare with what the client returned. */
+    private fun evidenceOf(text: String): Evidence {
+        val bytes = text.encodeToByteArray()
+        return com.ditchoom.outcome
+            .EvidenceBudget()
+            .capture(bytes.size.toLong(), bytes.size) { bytes[it] }
+    }
+
+    @Test
+    fun casesWithTheSameStatusFieldsAndBytesAreEqualWhateverObjectsHoldThem() {
+        val a = HttpResult.answered(head(404, FieldNames.Location to "/x"), evidenceOf("gone"))
+        val b = HttpResult.answered(head(404, FieldNames.Location to "/x"), evidenceOf("gone"))
+        assertEquals(a, b)
+        assertEquals(a.hashCode(), b.hashCode())
+        assertEquals(HttpResult.ClientError.NotFound::class, a::class)
+        assertNotEquals<HttpResult<Nothing>>(a, HttpResult.answered(head(404, FieldNames.Location to "/y"), evidenceOf("gone")))
+        assertNotEquals<HttpResult<Nothing>>(a, HttpResult.answered(head(404, FieldNames.Location to "/x"), evidenceOf("gonE")))
+        assertNotEquals<HttpResult<Nothing>>(a, HttpResult.answered(head(404), evidenceOf("gone")))
+        assertEquals(HttpResult.answered(head(404), Evidence.None), HttpResult.answered(head(404), Evidence.None))
+        assertEquals(WithHead(head(200, FieldNames.Location to "/x"), 1), WithHead(head(200, FieldNames.Location to "/x"), 1))
+        val cause = IllegalStateException()
+        assertEquals(
+            HttpResult.unreadable(head(200), Undecodable(cause, evidenceOf("bad"))),
+            HttpResult.unreadable(head(200), Undecodable(cause, evidenceOf("bad"))),
+        )
+        assertEquals(HttpResultOr.Refused(head(409), "taken"), HttpResultOr.Refused(head(409), "taken"))
+    }
+
     /** What a user writes in a test: a fake client built only from the public factories. */
     private class FakeRooms(
         private val answer: HttpResultOr<String, String>,
