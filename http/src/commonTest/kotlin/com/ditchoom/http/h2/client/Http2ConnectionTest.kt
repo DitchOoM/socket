@@ -129,7 +129,7 @@ class Http2ConnectionTest {
             context: CoroutineContext,
             block: Runnable,
         ) {
-            val _ = running.incrementAndFetch()
+            running.incrementAndFetch().let { }
             Dispatchers.Default.dispatch(
                 context,
                 Runnable {
