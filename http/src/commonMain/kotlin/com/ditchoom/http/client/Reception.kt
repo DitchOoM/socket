@@ -263,6 +263,7 @@ internal class Reception(
         if (wait == W_CONTENT && flow is Delivery.ToBlock && flow.content.holdsUnread()) {
             // No clock runs until the block has read what came: [read] starts it again. One compare-and-set takes the state, and the block may
             // have read everything between the look above and here (its read found W_CONTENT and did nothing): look again after the swap.
+            pool.pause(Pool.AT_SILENCE_READING)
             if (waiting.compareAndSet(W_CONTENT, W_READING)) {
                 if (flow.content.holdsUnread()) return SilenceWatch.NEVER
                 read()
