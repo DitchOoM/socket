@@ -14,11 +14,15 @@
 // Passing runs pay one directory listing per test task and one idle thread that wakes every 5 s. Nothing here is on a test's path
 // and nothing reaches a published artifact: it is Gradle-side only.
 import java.io.File
+import org.gradle.api.Named
+import org.gradle.api.NamedDomainObjectContainer
+import org.gradle.api.file.SourceDirectorySet
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
+import java.util.concurrent.Callable
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
@@ -144,8 +148,9 @@ fun reproduceText(
             appendLine("seed or schedule: none printed; this run is not seeded from the command line")
         }
         if (replays.isNotEmpty()) {
-            appendLine("replay files kept (play one in a test with `replayTest(recordingFile(path), <the protocol>)`; there is no standalone replay command yet):")
-            replays.forEach { appendLine("  $it") }
+            appendLine("replay: the recording of this failure is kept. Play it on virtual time, on any machine (prints same, or where it first differed):")
+            replays.forEach { appendLine("  ./gradlew replayRecording -Pfile=$it") }
+            appendLine("  (it is played by the module whose protocol the file names: HTTP/1 and HTTP/2 now; other kinds say so)")
         } else {
             appendLine("replay: none kept. A test on virtual time or a testkit FakeNetwork has no real clock in it: the command above IS its replay. A test that needed real time or a real network has none")
         }
@@ -287,5 +292,85 @@ allprojects {
             flight.mkdirs()
             failing().forEach { File(flight, "REPRODUCE.${it.name}.txt").writeText(reproduceText(it, factsByTask.getValue(it.path), flight)) }
         }
+    }
+}
+
+// ── 4. `./gradlew replayRecording -Pfile=<recording>` ────────────────────────────────────────────────────────────────────
+//
+// One command that plays a kept replay recording (`<method>.replay.recording`, named in REPRODUCE.txt) on virtual time, on any machine, and
+// prints `same` or the first difference. A recording names the protocols that can play it (its `connection <protocol> at ...` lines); a
+// module that plays a protocol has a `KeptReplayTests` class in its jvmTest sources (test-shared/replay-kept's KeptReplay does the work), and
+// this gives each such module a `replayKeptRecording` test task that runs only it with `core.replay.file`. The root task runs them all;
+// the modules whose protocol is not named skip, and the task fails if none played it, saying which protocols the file names.
+// A kind with no player yet (a FakeNetwork's connection recording, a QUIC trace pair, a seat tape) fails with that message.
+val replayFile = providers.gradleProperty("file")
+val keptReplaySources = rootProject.layout.projectDirectory.dir("test-shared/replay-kept/kotlin")
+
+allprojects {
+    pluginManager.withPlugin("org.jetbrains.kotlin.multiplatform") {
+        val hasPlayer = file("src/jvmTest").walkTopDown().any { it.name == "KeptReplayTests.kt" }
+        if (!hasPlayer) return@withPlugin
+        // The Kotlin plugin's types are not visible to a script plugin: its source sets are reached through their getters.
+        val kotlinExtension = extensions.getByName("kotlin")
+        val sourceSets = kotlinExtension.javaClass.getMethod("getSourceSets").invoke(kotlinExtension) as NamedDomainObjectContainer<*>
+        sourceSets.matching { (it as Named).name == "jvmTest" }.configureEach {
+            val kotlinDirectories = javaClass.getMethod("getKotlin").invoke(this) as SourceDirectorySet
+            kotlinDirectories.srcDir(keptReplaySources)
+        }
+        afterEvaluate {
+            val jvmTestTask = tasks.findByName("jvmTest") as? org.gradle.api.tasks.testing.Test ?: return@afterEvaluate
+            val marker = layout.buildDirectory.file("replay-kept/played.txt").get().asFile
+            tasks.register<org.gradle.api.tasks.testing.Test>("replayKeptRecording") {
+                description = "Plays the recording given with -Pfile=<path> if this module plays its protocol (see gradle/failure-evidence.gradle.kts)"
+                group = "verification"
+                testClassesDirs = jvmTestTask.testClassesDirs
+                classpath = files(Callable { jvmTestTask.classpath })
+                javaLauncher.set(jvmTestTask.javaLauncher)
+                useJUnitPlatform()
+                filter {
+                    includeTestsMatching("*KeptReplayTests")
+                    isFailOnNoMatchingTests = false
+                }
+                outputs.upToDateWhen { false }
+                testLogging {
+                    showStandardStreams = true
+                    events("failed")
+                    exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+                }
+                doFirst {
+                    val given = replayFile.orNull ?: throw GradleException("replayRecording needs the recording: ./gradlew replayRecording -Pfile=<path>")
+                    val path = rootDir.resolve(given).takeIf { it.isFile } ?: File(given).takeIf { it.isFile }
+                        ?: throw GradleException("no recording at $given (a path from the repository root, or absolute)")
+                    marker.delete()
+                    systemProperty("core.replay.file", path.absolutePath)
+                    systemProperty("core.replay.marker", marker.absolutePath)
+                }
+            }
+        }
+    }
+}
+
+tasks.register("replayRecording") {
+    group = "verification"
+    description = "Plays a kept replay recording: ./gradlew replayRecording -Pfile=<path>; prints same, or the first difference"
+    dependsOn(Callable { subprojects.flatMap { p -> p.tasks.matching { it.name == "replayKeptRecording" }.toList() } })
+    doLast {
+        val given = replayFile.orNull ?: throw GradleException("replayRecording needs the recording: ./gradlew replayRecording -Pfile=<path>")
+        val played = subprojects.filter { it.layout.buildDirectory.file("replay-kept/played.txt").get().asFile.isFile }
+        if (played.isEmpty()) {
+            val path = rootDir.resolve(given).takeIf { it.isFile } ?: File(given)
+            val names =
+                path.inputStream().buffered().use { String(it.readNBytes(64 * 1024), Charsets.ISO_8859_1) }
+                    .lineSequence().filter { it.startsWith("connection ") }.map { it.removePrefix("connection ").substringBefore(' ') }.toList()
+            val have = subprojects.filter { it.tasks.names.contains("replayKeptRecording") }.map { it.path }
+            throw GradleException(
+                if (names.isEmpty()) {
+                    "$given names no protocol that plays it (an older file, or one with no connection): it cannot be replayed by name"
+                } else {
+                    "no module plays $names. Modules with a player: $have. A recording of another kind (a FakeNetwork connection, a QUIC trace pair, a seat tape) has no replay command yet"
+                },
+            )
+        }
+        println("replayRecording: played by ${played.joinToString { it.path }}: the line REPLAY RESULT above says same, or where it first differed")
     }
 }
