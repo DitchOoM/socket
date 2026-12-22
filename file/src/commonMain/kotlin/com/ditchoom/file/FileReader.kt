@@ -92,7 +92,7 @@ internal class FileChunks(
 
     override suspend fun next(deadline: Duration): Any {
         if (left <= 0) return End.PeerFinished
-        reach.look(at)
+        reach.look()
         val want = minOf(left, grown).toInt()
         val chunk =
             file.readChunk(at, want, memory).fold({ it }, {
@@ -141,14 +141,15 @@ internal class Reach(
         if (known === Known.NotNeeded) known = Known.Wanted
     }
 
-    /** Before the read at [at]: asks how far the file goes, when that is to be known. A file that cannot say it now is read as it is. */
-    suspend fun look(at: FilePosition) {
+    /** Before a read: asks how far the file goes, when that is to be known. A file that cannot say it now is read as it is. */
+    suspend fun look() {
         if (known !== Known.Wanted) return
         val size = file.size().fold({ it }, { return })
         val end = FilePosition.endOf(size)
         val asked = extent
-        val until = if (asked is Extent.Bytes) minOf(end, from + asked.count) else end
-        known = Known.Until(maxOf(at, until))
+        // By difference: a range may be larger than any place in a file.
+        val isShorter = asked is Extent.Bytes && asked.count.inWholeBytes < end.fromStart - from.fromStart
+        known = Known.Until(if (isShorter) from + (asked as Extent.Bytes).count else end)
     }
 
     /** What the end of the file at [at] means: the stream's own end, or that the file was cut. */

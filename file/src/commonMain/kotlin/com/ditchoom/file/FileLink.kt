@@ -108,7 +108,7 @@ private class FileLink(
         val from = source ?: return to.finished()
         if (readLeft <= 0) return to.finished()
         val limit = into.limit()
-        from.look(readAt)
+        from.look()
         if (into.remaining() > readLeft) into.setLimit(into.position() + readLeft.toInt())
         val room = into.remaining()
         val read =

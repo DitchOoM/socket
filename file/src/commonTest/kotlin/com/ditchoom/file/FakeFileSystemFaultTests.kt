@@ -296,7 +296,7 @@ class FakeFileSystemFaultTests {
             fake.put("/a", long)
             fake.system
                 .read(path("/a")) {
-                    for (size in listOf(199_990, 199_991, 500_000)) {
+                    for (size in listOf(199_990, 199_991, 500_000, Long.MAX_VALUE)) {
                         var got = 0
                         val end = reader(FilePosition.Start + 10.bytes, Extent.Bytes(size.bytes)).readEach { got += readString().length }
                         assertEquals(199_990 to End.PeerFinished, got to end)
