@@ -29,8 +29,9 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.util.concurrent.Executors
 import kotlin.test.Test
-import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
+import kotlin.test.assertTrue
 
 /**
  * A call made from a main thread (Android's, a desktop UI's) never runs a codec there: a large request body is encoded on the
@@ -83,8 +84,8 @@ class MainThreadSafetyTest {
                         Thread.currentThread().name
                     }
                 }
-            assertEquals("fake-main", callerOn, "the call was made from the main thread")
-            assertNotEquals("fake-main", encodedOn, "a large request body was encoded on the main thread")
+            assertTrue(callerOn.startsWith("fake-main"), "the call was made from the main thread: $callerOn")
+            assertFalse(encodedOn.startsWith("fake-main"), "a large request body was encoded on the main thread: $encodedOn")
             assertNotEquals("", encodedOn, "the encoder ran")
         } finally {
             runBlocking { http.shutdown(Shutdown.Immediate) }
