@@ -134,7 +134,7 @@ fun reproduceText(
                 f.useLines { lines -> lines.filter { !it.trimStart().startsWith("at ") && Regex("(?i)\\b(seed|schedule|interleaving)\\b").containsMatchIn(it) }.take(3).map { l -> "${f.name}: ${l.trim().take(200)}" }.toList() }
             }.take(10)
             .toList()
-    val replays = flight.walkTopDown().filter { f -> f.isFile && f.name.contains(".replay.") && failedFiles.any { f.relativeTo(flight).path.replace('\\', '/').startsWith(it) } }.map { it.relativeTo(rootCheckout).path.replace('\\', '/') }.toList()
+    val replays = flight.walkTopDown().filter { f -> f.isFile && (f.name.contains(".replay.") || Regex("""\.client-\d+\.trace$""").containsMatchIn(f.name)) && failedFiles.any { f.relativeTo(flight).path.replace('\\', '/').startsWith(it) } }.map { it.relativeTo(rootCheckout).path.replace('\\', '/') }.toList()
     return buildString {
         appendLine("REPRODUCE: ${task.path}")
         appendLine("commit: $commit" + if (changed > 0) " (plus $changed uncommitted changes in the checkout this ran from: commit them to be sure of the same code)" else "")
@@ -151,7 +151,7 @@ fun reproduceText(
         if (replays.isNotEmpty()) {
             appendLine("replay: the recording of this failure is kept. Play it on virtual time, on any machine (prints same, or where it first differed):")
             replays.forEach { appendLine("  ./gradlew replayRecording -Pfile=$it") }
-            appendLine("  (it is played by the module whose protocol the file names: HTTP/1 and HTTP/2 now; other kinds say so)")
+            appendLine("  (a QUIC trace pair replays the order of datagrams and timers through quiche, not thread races; a FakeNetwork recording replays the real TCP client path against the recorded peer; a sans-io recording replays the protocol machine: HTTP/1, HTTP/2)")
         } else {
             appendLine("replay: none kept. A test on virtual time or a testkit FakeNetwork has no real clock in it: the command above IS its replay. A test that needed real time or a real network has none")
         }
@@ -386,10 +386,27 @@ allprojects {
 tasks.register("replayRecording") {
     group = "verification"
     description = "Plays a kept replay recording: ./gradlew replayRecording -Pfile=<path>; prints same, or the first difference"
-    dependsOn(Callable { subprojects.flatMap { p -> p.tasks.matching { it.name == "replayKeptRecording" }.toList() } })
+    val startedAt = System.currentTimeMillis()
+    // The kind of file says which modules can play it, so only those are compiled: a trace pair is quiche's, a network recording is the testkit's,
+    // a seat tape is the tcp module's, any other recording is played by the protocol modules that name it.
+    dependsOn(
+        Callable {
+            val name = replayFile.orNull.orEmpty().substringAfterLast('/')
+            val modules =
+                when {
+                    name.endsWith(".trace") -> listOf(":quic-quiche")
+                    name.endsWith(".network.replay.recording") -> listOf(":testkit")
+                    name.endsWith(".rec") -> listOf(":tcp")
+                    else -> null
+                }
+            subprojects
+                .filter { modules == null || it.path in modules }
+                .flatMap { p -> p.tasks.matching { it.name == "replayKeptRecording" }.toList() }
+        },
+    )
     doLast {
         val given = replayFile.orNull ?: throw GradleException("replayRecording needs the recording: ./gradlew replayRecording -Pfile=<path>")
-        val played = subprojects.filter { it.layout.buildDirectory.file("replay-kept/played.txt").get().asFile.isFile }
+        val played = subprojects.filter { it.layout.buildDirectory.file("replay-kept/played.txt").get().asFile.let { f -> f.isFile && f.lastModified() >= startedAt - 2000 } }
         if (played.isEmpty()) {
             val path = rootDir.resolve(given).takeIf { it.isFile } ?: File(given)
             val names =
@@ -400,7 +417,7 @@ tasks.register("replayRecording") {
                 if (names.isEmpty()) {
                     "$given names no protocol that plays it (an older file, or one with no connection): it cannot be replayed by name"
                 } else {
-                    "no module plays $names. Modules with a player: $have. A recording of another kind (a FakeNetwork connection, a QUIC trace pair, a seat tape) has no replay command yet"
+                    "no module plays $names. Modules with a player: $have. Plays: a sans-io recording (.replay.recording, by its connection names), a QUIC trace pair (.client-N.trace), a FakeNetwork recording (.network.replay.recording), a seat tape (.rec, once the seat tapes are merged). Other kinds have no replay command yet"
                 },
             )
         }
