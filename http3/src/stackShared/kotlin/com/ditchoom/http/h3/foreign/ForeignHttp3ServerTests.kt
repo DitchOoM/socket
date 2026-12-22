@@ -34,7 +34,6 @@ import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.testkit.flight.recordedTest
-import com.ditchoom.testkit.skip.SkipGate
 import com.ditchoom.testkit.skip.SkipReason
 import com.ditchoom.testkit.skip.recordSkip
 import com.ditchoom.transport.ConnectionScope
@@ -56,8 +55,9 @@ import kotlin.time.Duration.Companion.seconds
  * here. The server answers the paths `http3/docker-interop/server.py` documents: `/status/<code>`, `/big/<n>`, `/upload`, `/redirect`,
  * `/trailers`, `/goaway`, HEAD, and an echo of `x-*` request fields on anything else.
  *
- * A server that is not running skips visibly (a recorded skip naming the server), never fails; every failure after the first answer is a
- * regression. Each lane starts its servers (`build-linux.yaml`), so there nothing skips.
+ * A server that is not running skips visibly (a recorded skip naming the server). A lane that promised every test
+ * (`SOCKET_REQUIRE_ALL_TESTS=1`, which `build-linux.yaml` sets) turns that skip into a failure: the lane starts both servers, so there nothing
+ * may skip. Every failure after the first answer is a regression.
  */
 abstract class ForeignHttp3ServerTests(
     private val family: String,
@@ -69,7 +69,8 @@ abstract class ForeignHttp3ServerTests(
 ) {
     private val origin get() = "https://$host:$port"
 
-    private fun settings(versions: Versions): HttpSettings = HttpSettings.Default.withVersions(versions)
+    private fun settings(versions: Versions): HttpSettings =
+        HttpSettings.Default.withVersions(versions).withTls(com.ditchoom.tcp.TlsConfig.Insecure)
 
     private suspend fun <R> client(
         versions: Versions = Versions.Only(com.ditchoom.http.HttpVersion.Http3),
@@ -98,11 +99,30 @@ abstract class ForeignHttp3ServerTests(
                     recordSkip(
                         owner,
                         SkipReason.ServerNotRunning("$family at $host:$port did not answer (${probe.why}); the lane starts it"),
-                        SkipGate.HostCannotProvideIt("the $family HTTP/3 server, which the lane starts"),
                     )
                 } else {
                     body(http)
                 }
+            }
+        }
+    }
+
+    /** Where the blackhole is (HTTP/2 over TLS on TCP, a UDP socket that never answers, one port number), when the server has one. */
+    protected suspend fun blackhole(
+        blackholePort: Int,
+        body: suspend (HttpClient) -> Unit,
+    ) = withContext(Dispatchers.Default) {
+        client(Versions.Http3First) { http ->
+            val probe = http.get("https://$host:$blackholePort/probe", Bodies.Text)
+            if (probe is HttpResult.NotSent) {
+                recordSkip(
+                    owner,
+                    SkipReason.ServerNotRunning(
+                        "$family blackhole at $host:$blackholePort did not answer (${probe.why}); the lane starts it",
+                    ),
+                )
+            } else {
+                body(http)
             }
         }
     }
@@ -190,5 +210,24 @@ abstract class ForeignHttp3ServerTests(
         foreign(Versions.Http3First) { http ->
             val got = http.get("$origin/anything", Bodies.Text)
             assertEquals("ok", assertIs<HttpResult.Success<String>>(got, "$got").value)
+        }
+
+    /**
+     * A network that swallows QUIC: UDP datagrams are read and never answered, TCP answers HTTP/2. `Http3First` answers over HTTP/2, asks
+     * QUIC once, and for the next minute asks it no more (the server counts the datagrams it read).
+     */
+    protected fun http3FirstFallsBackToHttp2AndRemembers(blackholePort: Int) =
+        recordedTest(timeout = 120.seconds) {
+            blackhole(blackholePort) { http ->
+                val origin = "https://$host:$blackholePort"
+                val asked = http.get("$origin/after", Bodies.Text)
+                assertEquals("over HTTP/2.0", assertIs<HttpResult.Success<String>>(asked, "$asked").value)
+                val tried = assertIs<HttpResult.Success<String>>(http.get("$origin/udp-count", Bodies.Text)).value.toInt()
+                assertTrue(tried >= 1, "QUIC was tried first: the server's UDP socket read $tried datagrams")
+                val again = http.get("$origin/again", Bodies.Text)
+                assertEquals("over HTTP/2.0", assertIs<HttpResult.Success<String>>(again, "$again").value)
+                val after = assertIs<HttpResult.Success<String>>(http.get("$origin/udp-count", Bodies.Text)).value.toInt()
+                assertEquals(tried, after, "the origin is remembered: QUIC was not tried again")
+            }
         }
 }

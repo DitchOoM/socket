@@ -17,7 +17,9 @@ import (
 	"net/http"
 	"os"
 	"strconv"
+	"net"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/quic-go/quic-go/http3"
@@ -111,12 +113,40 @@ func serve(addr string, cert tls.Certificate) {
 	}
 }
 
+// blackhole is a network that swallows QUIC: HTTP/2 over TLS on TCP at addr, and on the same port number a UDP socket that reads every
+// datagram and never answers. /udp-count says how many datagrams the UDP socket has read, so a test sees whether a client tried QUIC.
+func blackhole(addr string, cert tls.Certificate) {
+	var datagrams atomic.Int64
+	udp, err := net.ListenPacket("udp", addr)
+	if err != nil {
+		panic(err)
+	}
+	go func() {
+		buf := make([]byte, 2048)
+		for {
+			if _, _, err := udp.ReadFrom(buf); err != nil {
+				return
+			}
+			datagrams.Add(1)
+		}
+	}()
+	mux := http.NewServeMux()
+	mux.HandleFunc("/udp-count", func(w http.ResponseWriter, r *http.Request) { fmt.Fprintf(w, "%d", datagrams.Load()) })
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) { fmt.Fprintf(w, "over %s", r.Proto) })
+	server := &http.Server{Addr: addr, Handler: mux, TLSConfig: &tls.Config{Certificates: []tls.Certificate{cert}, NextProtos: []string{"h2", "http/1.1"}}}
+	fmt.Println("blackhole h2 on tcp/" + addr + ", udp sink on the same port")
+	server.ListenAndServeTLS("", "")
+}
+
 func main() {
 	addr := os.Getenv("HTTP3_ADDR")
 	if addr == "" {
 		addr = "0.0.0.0:4433"
 	}
 	cert := selfSigned()
+	if sink := os.Getenv("HTTP3_BLACKHOLE_ADDR"); sink != "" {
+		go blackhole(sink, cert)
+	}
 	if goaway := os.Getenv("HTTP3_GOAWAY_ADDR"); goaway != "" {
 		go serve(goaway, cert)
 	}

@@ -6,5 +6,5 @@ RUN go mod init interop && go get github.com/quic-go/quic-go@v0.67.0 && CGO_ENAB
 
 FROM gcr.io/distroless/static
 COPY --from=build /server /server
-EXPOSE 4435/udp 4436/udp
+EXPOSE 4435/udp 4436/udp 4437/tcp 4437/udp
 ENTRYPOINT ["/server"]
