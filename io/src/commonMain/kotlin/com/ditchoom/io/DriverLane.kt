@@ -13,6 +13,8 @@ import com.ditchoom.buffer.pool.byteSegmentsOf
 import com.ditchoom.buffer.pool.handleOf
 import com.ditchoom.buffer.pool.runCountOf
 import com.ditchoom.io.chunk.ChunkMemory
+import com.ditchoom.io.chunk.Leases
+import com.ditchoom.io.chunk.LentBytes
 import com.ditchoom.io.chunk.ReceiveChunk
 import com.ditchoom.io.chunk.ReceiveChunkPool
 import com.ditchoom.outcome.End
@@ -213,9 +215,12 @@ internal class DriverLane(
     /** Reports of the write in flight; posted to the lane as [WRITTEN]. */
     val writes: WriteResult = WriteResult()
 
+    // What the machine reads: [rxView], with slices of it lent for the call that takes them. One for the lane's life.
+    private val lent = LentBytes(Leases.stripe())
+
     private val inlet =
         object : Inlet {
-            override val bytes: ReadBuffer get() = rxView
+            override val bytes: ReadBuffer get() = lent
 
             override fun keep(length: Int): ByteSegments {
                 val at = keepAt(length)
@@ -434,7 +439,13 @@ internal class DriverLane(
             rxView.position(head)
             fresh = 0
             val mark = if (markPending) Mark.Finished else Mark.None
-            val answer = machine.onBytes(inlet, mark, now)
+            lent.point(rxView)
+            val answer =
+                try {
+                    machine.onBytes(inlet, mark, now)
+                } finally {
+                    lent.end()
+                }
             val at = rxView.position()
             if (at < head || at > tail) throw ReadPastOffered(at, head, tail)
             val consumed = at - head
