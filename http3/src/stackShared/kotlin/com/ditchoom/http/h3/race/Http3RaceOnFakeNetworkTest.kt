@@ -19,6 +19,7 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.InternalHttpApi
+import com.ditchoom.http.NeitherConnected
 import com.ditchoom.http.Versions
 import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.client.Bodies
@@ -278,9 +279,9 @@ class Http3RaceOnFakeNetworkTest {
             w.client { http ->
                 val result = http.get(URL, Bodies.Discard)
                 val failed = assertIs<HttpResult.NotSent>(result, "$result")
-                val text = failed.why.toString()
-                assertTrue("NoUsablePath" in text, "names QUIC's failure: $text")
-                assertTrue("efused" in text, "names TCP's failure: $text")
+                val both = assertIs<NeitherConnected>(failed.why, "${failed.why}")
+                assertTrue("NoUsablePath" in both.http3.toString(), "QUIC's failure: ${both.http3}")
+                assertTrue("efused" in both.tcp.toString(), "TCP's failure: ${both.tcp}")
             }
         }
 
