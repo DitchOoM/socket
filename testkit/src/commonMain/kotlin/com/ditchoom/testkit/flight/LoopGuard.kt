@@ -56,7 +56,7 @@ class BlockedOnLoop(
                 MonitorEvidence.Unknown -> ""
                 is MonitorEvidence.Held ->
                     "\n  waiting on lock ${monitor.lock}, held by thread ${monitor.holder}\n" +
-                        monitor.holderStack.joinToString("\n") { "    holder at $it" }
+                        monitor.holderStack.joinToString("\n") { (if (monitor.holder.startsWith("none named")) "    thread " else "    holder at ") + it }
             }
 }
 

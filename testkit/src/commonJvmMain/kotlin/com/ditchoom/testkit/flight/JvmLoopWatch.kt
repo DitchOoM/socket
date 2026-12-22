@@ -233,7 +233,12 @@ internal object LoopSampler {
         if (owner <
             0
         ) {
-            return MonitorOwner.Held(emptyList(), MonitorEvidence.Held(lock, "none named (owner ${info.lockOwnerName})", emptyList()))
+            // The JVM names no holder (a j.u.c lock whose holder is not a platform thread, or one released as it looked): every other
+            // thread's top frames at this moment are the evidence, so whoever held `System.out` or the lock is on the page.
+            return MonitorOwner.Held(
+                emptyList(),
+                MonitorEvidence.Held(lock, "none named (owner ${info.lockOwnerName}); every other thread at that moment follows", othersAt(info.threadId)),
+            )
         }
         betweenReads()
         // One read of both threads: the JVM takes every stack of a call at one safepoint, so the holder's stack is what it was
@@ -256,6 +261,14 @@ internal object LoopSampler {
         )
     }
 
+    /** The other live threads, each as its name, its state and its top frames on one line (at most [OTHERS_LIMIT] threads). */
+    private fun othersAt(except: Long): List<String> =
+        threads
+            .dumpAllThreads(false, false, OTHER_DEPTH)
+            .filter { it.threadId != except }
+            .take(OTHERS_LIMIT)
+            .map { t -> "\"${t.threadName}\" ${t.threadState}: " + t.stackTrace.take(OTHER_DEPTH).joinToString(" <- ") { it.className.substringAfterLast('.') + "." + it.methodName } }
+
     private fun evidenceOf(monitor: MonitorOwner): MonitorEvidence =
         when (monitor) {
             MonitorOwner.NoJavaMonitor -> MonitorEvidence.Unknown
@@ -270,6 +283,9 @@ internal object LoopSampler {
             .firstOrNull { it.name == name }
             ?.id
 }
+
+private const val OTHERS_LIMIT = 80
+private const val OTHER_DEPTH = 10
 
 private fun runtimeOwned(frame: String): Boolean =
     frame.startsWith("kotlinx.coroutines.") || frame.startsWith("java.") || frame.startsWith("jdk.") || frame.startsWith("sun.")
