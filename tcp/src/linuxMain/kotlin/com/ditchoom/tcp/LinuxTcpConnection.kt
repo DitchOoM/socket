@@ -57,6 +57,7 @@ import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.TrustStoreUsed
 import com.ditchoom.transport.askedClose
 import com.ditchoom.transport.closeGracefully
+import com.ditchoom.transport.admitWithin
 import com.ditchoom.transport.connectRace
 import com.ditchoom.transport.endpointsOf
 import com.ditchoom.transport.tls.ApplicationProtocol
@@ -220,7 +221,10 @@ class LinuxTcpConnection internal constructor(
                             pacing = config.connectPacing,
                             verdict = AttemptVerdict::of,
                             close = { closeSocket(it) },
-                        ) { candidate -> connectCandidate(candidate, Dialed.Endpoint(candidate, to), timeout) }
+                        ) { candidate ->
+                            config.transport.admitWithin(candidate, to)
+                            connectCandidate(candidate, Dialed.Endpoint(candidate, to), timeout)
+                        }
                     connected = won
                 } finally {
                     watch.cancel()

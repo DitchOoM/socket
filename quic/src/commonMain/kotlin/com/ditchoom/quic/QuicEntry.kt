@@ -6,6 +6,7 @@ import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.OnThrow
+import com.ditchoom.transport.TransportFailure
 
 /**
  * What a connect came to: the connection, or for the block form what the block made of it, with how the race over the
@@ -39,6 +40,14 @@ sealed interface QuicConnect<out T> {
 
     /** The peer's name resolved to no address: nothing was dialled. */
     data object NameNotFound : NotConnected
+
+    /** The config's [com.ditchoom.transport.DialCheck] allowed none of the peer's addresses, so none was dialled: [refusal] is the last one's. */
+    @Value
+    class NotAllowed(
+        val refusal: TransportFailure.Connect.NotAllowed,
+    ) : NotConnected {
+        override fun toString(): String = "NotAllowed(${refusal.why} at ${refusal.dialed})"
+    }
 
     /**
      * No candidate's handshake completed: [end] is how the last one attempted ended. A server certificate the check

@@ -5,8 +5,10 @@ package com.ditchoom.transport
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
 import com.ditchoom.address.Host
+import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.DescriptorExhaustion
 import com.ditchoom.io.DescriptorLimit
@@ -193,6 +195,7 @@ private fun SocketOperation.isOpenPhase(): Boolean =
     this == SocketOperation.Connect || this == SocketOperation.Listen || this == SocketOperation.Open
 
 private val DIALED = Dialed.Target(Dial("h", 443))
+private val ENDPOINT = Dialed.Endpoint(SocketAddress(IpAddress("192.0.2.1"), Port(443)), Dial("h", 443))
 private val NAME = Host("h") as Host.Name
 private val STALL = LocalStall.Unsupported
 private val EXHAUSTION = DescriptorExhaustion(DescriptorTable.Process, DescriptorLimit.Unreadable)
@@ -228,6 +231,7 @@ private fun allLeaves(): List<TransportFailure> {
             TransportFailure.Connect.DescriptorsExhausted(DIALED, EXHAUSTION),
             TransportFailure.Connect.OsTimedOut(DIALED),
             TransportFailure.Connect.NoLocalPort(DIALED),
+            TransportFailure.Connect.NotAllowed(ENDPOINT, DialRefusal.CloudInternal),
             TransportFailure.Connect.Unclassified(DIALED, DETAIL),
             TransportFailure.Listen.AddressInUse(LocalPort.At(Port(80))),
             TransportFailure.Listen.AddressNotLocal(),
@@ -302,6 +306,7 @@ private fun leafName(leaf: TransportFailure): String =
         is TransportFailure.Connect.DescriptorsExhausted -> "ConnectDescriptorsExhausted"
         is TransportFailure.Connect.OsTimedOut -> "OsTimedOut"
         is TransportFailure.Connect.NoLocalPort -> "NoLocalPort"
+        is TransportFailure.Connect.NotAllowed -> "NotAllowed"
         is TransportFailure.Connect.Unclassified -> "Unclassified"
         is TransportFailure.Listen.AddressInUse -> "AddressInUse"
         is TransportFailure.Listen.AddressNotLocal -> "AddressNotLocal"

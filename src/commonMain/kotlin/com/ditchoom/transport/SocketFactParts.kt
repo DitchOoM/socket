@@ -129,7 +129,23 @@ fun FactWriter.put(
             group(name, Shown("Unclassified")) {
                 if (failure.platform is PlatformDetail.Text) put("raw", Foreign(failure.platform.text))
             }
+        is TransportFailure.Connect.NotAllowed -> group(name, Shown("NotAllowed")) { put("why", failure.why) }
         else -> put(name, Shown(failure.leafName()))
+    }
+}
+
+/** Why a [DialCheck] refused an address, by its leaf; a caller's own words, and what a check threw, are a [Foreign]. */
+@InternalSocketApi
+fun FactWriter.put(
+    name: String,
+    refusal: DialRefusal,
+) {
+    when (refusal) {
+        is DialRefusal.NotPublic -> put(name, Shown("NotPublic(${refusal.kind})"))
+        DialRefusal.CloudInternal -> put(name, Shown("CloudInternal"))
+        is DialRefusal.TranslationUnknown -> put(name, Shown("TranslationUnknown"))
+        is DialRefusal.Stated -> group(name, Shown("Stated")) { put("raw", Foreign(refusal.text)) }
+        is DialRefusal.CheckThrew -> group(name, Shown("CheckThrew")) { put("raw", Foreign(refusal.thrown.toString())) }
     }
 }
 
@@ -143,6 +159,10 @@ internal fun TransportFailure.describeTo(out: FactWriter) {
         is TransportFailure.Connect.Refused -> {
             out.put("dialed", Shown(dialed.toString()))
             if (platform is PlatformDetail.Text) out.put("platformError", Foreign(platform.text))
+        }
+        is TransportFailure.Connect.NotAllowed -> {
+            out.put("dialed", Shown(dialed.toString()))
+            out.put("why", why)
         }
         is TransportFailure.Connect -> out.put("dialed", Shown(dialed.toString()))
         is TransportFailure.UnknownHost -> out.put("host", Shown(name.ascii))

@@ -698,6 +698,39 @@ public final class com/ditchoom/transport/DescriptorLimitRaiseKt {
 	public static final field LOW_DESCRIPTOR_LIMIT J
 }
 
+public abstract interface class com/ditchoom/transport/DialAnswer {
+}
+
+public final class com/ditchoom/transport/DialAnswer$Allow : com/ditchoom/transport/DialAnswer {
+	public static final field INSTANCE Lcom/ditchoom/transport/DialAnswer$Allow;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/DialAnswer$Refuse : com/ditchoom/transport/DialAnswer {
+	public fun <init> (Lcom/ditchoom/transport/DialRefusal;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getWhy ()Lcom/ditchoom/transport/DialRefusal;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/transport/DialCheck {
+	public static final field Companion Lcom/ditchoom/transport/DialCheck$Companion;
+	public abstract fun check (Lcom/ditchoom/address/SocketAddress;)Lcom/ditchoom/transport/DialAnswer;
+}
+
+public final class com/ditchoom/transport/DialCheck$Companion {
+	public final fun getNone ()Lcom/ditchoom/transport/DialCheck;
+	public final fun getPublicAddressesOnly ()Lcom/ditchoom/transport/DialCheck;
+}
+
+public final class com/ditchoom/transport/DialCheckKt {
+	public static final fun admit (Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/address/SocketAddress;Lcom/ditchoom/address/Dial;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun admitWithin (Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/address/SocketAddress;Lcom/ditchoom/address/Dial;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
 public final class com/ditchoom/transport/DialEndsKt {
 	public static final fun acceptEnd (Ljava/lang/Throwable;)Lcom/ditchoom/outcome/Failure;
 	public static final fun dialEnd (Ljava/lang/Throwable;Lcom/ditchoom/address/Dialed;)Lcom/ditchoom/outcome/Failure;
@@ -708,6 +741,48 @@ public final class com/ditchoom/transport/DialOpen : com/ditchoom/transport/Outc
 	public fun <init> (Lkotlin/jvm/functions/Function1;)V
 	public synthetic fun open (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun repeat-Qnvnw9c (Lcom/ditchoom/outcome/Failure;)I
+}
+
+public abstract interface class com/ditchoom/transport/DialRefusal {
+}
+
+public final class com/ditchoom/transport/DialRefusal$CheckThrew : com/ditchoom/transport/DialRefusal {
+	public fun <init> (Ljava/lang/Throwable;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getThrown ()Ljava/lang/Throwable;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/DialRefusal$CloudInternal : com/ditchoom/transport/DialRefusal {
+	public static final field INSTANCE Lcom/ditchoom/transport/DialRefusal$CloudInternal;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/DialRefusal$NotPublic : com/ditchoom/transport/DialRefusal {
+	public fun <init> (Lcom/ditchoom/address/IpKind;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getKind ()Lcom/ditchoom/address/IpKind;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/DialRefusal$Stated : com/ditchoom/transport/DialRefusal {
+	public fun <init> (Ljava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getText ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/DialRefusal$TranslationUnknown : com/ditchoom/transport/DialRefusal {
+	public fun <init> (Lcom/ditchoom/transport/ResolveFailure;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getWhy ()Lcom/ditchoom/transport/ResolveFailure;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface class com/ditchoom/transport/DialTarget {
@@ -1907,6 +1982,7 @@ public final class com/ditchoom/transport/SocketFactPartsKt {
 	public static final fun put (Lcom/ditchoom/sansio/FactWriter;Ljava/lang/String;Lcom/ditchoom/transport/AttemptResult;)V
 	public static final fun put (Lcom/ditchoom/sansio/FactWriter;Ljava/lang/String;Lcom/ditchoom/transport/ConnectPhase;)V
 	public static final fun put (Lcom/ditchoom/sansio/FactWriter;Ljava/lang/String;Lcom/ditchoom/transport/ConnectTiming;)V
+	public static final fun put (Lcom/ditchoom/sansio/FactWriter;Ljava/lang/String;Lcom/ditchoom/transport/DialRefusal;)V
 	public static final fun put (Lcom/ditchoom/sansio/FactWriter;Ljava/lang/String;Lcom/ditchoom/transport/LinkTotals;)V
 	public static final fun put (Lcom/ditchoom/sansio/FactWriter;Ljava/lang/String;Lcom/ditchoom/transport/PhaseKind;)V
 	public static final fun put (Lcom/ditchoom/sansio/FactWriter;Ljava/lang/String;Lcom/ditchoom/transport/TransportFailure;)V
@@ -2331,6 +2407,7 @@ public final class com/ditchoom/transport/TransportConfig {
 	public final fun getConnectPacing ()Lcom/ditchoom/transport/ConnectPacing;
 	public final fun getConnectTimeout-UwyO8pc ()J
 	public final fun getDescriptorLimit ()Lcom/ditchoom/transport/DescriptorLimitPolicy;
+	public final fun getDialCheck ()Lcom/ditchoom/transport/DialCheck;
 	public final fun getDisclosure ()Lcom/ditchoom/sansio/Disclosure;
 	public final fun getEndWork ()Lkotlinx/coroutines/CoroutineDispatcher;
 	public final fun getHeldBytes-6dmygjs ()J
@@ -2355,6 +2432,7 @@ public final class com/ditchoom/transport/TransportConfig {
 	public final fun withConnectPacing (Lcom/ditchoom/transport/ConnectPacing;)Lcom/ditchoom/transport/TransportConfig;
 	public final fun withConnectTimeout-LRDsOJo (J)Lcom/ditchoom/transport/TransportConfig;
 	public final fun withDescriptorLimit (Lcom/ditchoom/transport/DescriptorLimitPolicy;)Lcom/ditchoom/transport/TransportConfig;
+	public final fun withDialCheck (Lcom/ditchoom/transport/DialCheck;)Lcom/ditchoom/transport/TransportConfig;
 	public final fun withDisclosure (Lcom/ditchoom/sansio/Disclosure;)Lcom/ditchoom/transport/TransportConfig;
 	public final fun withEndWork (Lkotlinx/coroutines/CoroutineDispatcher;)Lcom/ditchoom/transport/TransportConfig;
 	public final fun withHeldBytes-LRkh7Os (J)Lcom/ditchoom/transport/TransportConfig;
@@ -2580,6 +2658,21 @@ public final class com/ditchoom/transport/TransportFailure$Connect$NoLocalPort :
 	public fun getPlatform ()Lcom/ditchoom/transport/PlatformDetail;
 	public fun getRetry ()Lcom/ditchoom/outcome/FailureFacts$Retry;
 	public fun getState ()Lcom/ditchoom/outcome/FailureFacts$State;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/TransportFailure$Connect$NotAllowed : com/ditchoom/transport/TransportFailure$Connect {
+	public fun <init> (Lcom/ditchoom/address/Dialed$Endpoint;Lcom/ditchoom/transport/DialRefusal;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getCause ()Lcom/ditchoom/outcome/FailureFacts$Cause;
+	public fun getDescription ()Ljava/lang/String;
+	public fun getDialed ()Lcom/ditchoom/address/Dialed$Endpoint;
+	public synthetic fun getDialed ()Lcom/ditchoom/address/Dialed;
+	public fun getPlatform ()Lcom/ditchoom/transport/PlatformDetail;
+	public fun getRetry ()Lcom/ditchoom/outcome/FailureFacts$Retry;
+	public fun getState ()Lcom/ditchoom/outcome/FailureFacts$State;
+	public final fun getWhy ()Lcom/ditchoom/transport/DialRefusal;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }

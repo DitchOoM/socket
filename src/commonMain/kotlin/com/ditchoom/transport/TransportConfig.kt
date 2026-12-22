@@ -52,7 +52,8 @@ import kotlin.time.Duration.Companion.seconds
  * - [nameResolution]: how a connect turns a name into addresses ([NameResolution]): the platform's way by default, or a
  *   caller's [HostResolver] whose candidates are tried in order on every platform.
  * - [connectPacing]: how attempts across those addresses are paced ([ConnectPacing]): RFC 8305 §5 staggered by default.
- *   Apple's and Node's [NameResolution.Platform] TCP paths hand one endpoint to the platform's own race and ignore it.
+ *   Apple's [NameResolution.Platform] TCP path hands one endpoint to the platform's own race and ignores it.
+ * - [dialCheck]: which addresses a connect may dial ([DialCheck], [withDialCheck]): any by default.
  * - [io]: platform I/O knobs ([IoTuning]). TCP's own (its options, its TLS, its test network) are typed parameters of `connectTcp` and `bindTcp`.
  * - [heldBytes]: the most bytes a sans-io session's connection holds read and not yet released; past it the connection
  *   stops reading, so a slow consumer holds the peer back at this bound. 64 MiB by default.
@@ -104,6 +105,8 @@ class TransportConfig private constructor(
     /** The interceptors [withInterceptor] added, outermost first; empty by default. */
     @property:ExperimentalSansIoApi
     val interceptors: List<Interceptor>,
+    /** What is asked about every address right before it is dialled ([withDialCheck]); [DialCheck.None] by default. */
+    val dialCheck: DialCheck,
 ) {
     /** [interceptors] as the chain every dial, stream open, session open and request runs through; [Interceptors.None] when there are none. */
     @InternalSocketApi
@@ -130,6 +133,7 @@ class TransportConfig private constructor(
         endWork: CoroutineDispatcher = this.endWork,
         sendBudget: SendBudget = this.sendBudget,
         interceptors: List<Interceptor> = this.interceptors,
+        dialCheck: DialCheck = this.dialCheck,
     ): TransportConfig =
         TransportConfig(
             bufferFactory,
@@ -151,6 +155,7 @@ class TransportConfig private constructor(
             endWork,
             sendBudget,
             interceptors,
+            dialCheck,
         )
 
     fun withBufferFactory(factory: BufferFactory): TransportConfig = with(bufferFactory = factory)
@@ -166,6 +171,21 @@ class TransportConfig private constructor(
     fun withNameResolution(resolution: NameResolution): TransportConfig = with(nameResolution = resolution)
 
     fun withConnectPacing(pacing: ConnectPacing): TransportConfig = with(connectPacing = pacing)
+
+    /**
+     * This configuration dialling only the addresses [check] allows, for a program that connects to where a stranger says (a link
+     * preview, a webhook, a followed redirect). TCP, QUIC and `connectUdp` ask it about each address right before that address is
+     * dialled, IP literals included; a refused one is not dialled, and a connect with no address allowed fails with
+     * [TransportFailure.Connect.NotAllowed]. It replaces the check set before.
+     *
+     * On Apple a TCP connect with a check resolves the name itself and dials the address, so a system proxy or a VPN that is chosen by
+     * domain name does not see the name and is bypassed.
+     *
+     * ```
+     * val config = TransportConfig.Default.withDialCheck(DialCheck.PublicAddressesOnly)
+     * ```
+     */
+    fun withDialCheck(check: DialCheck): TransportConfig = with(dialCheck = check)
 
     /**
      * This configuration holding at most [bytes] read and not yet released per connection ([heldBytes]).
@@ -357,7 +377,8 @@ class TransportConfig private constructor(
             clocks === other.clocks &&
             endWork == other.endWork &&
             sendBudget == other.sendBudget &&
-            interceptors == other.interceptors
+            interceptors == other.interceptors &&
+            dialCheck == other.dialCheck
 
     /** Whether [other] asks for the same layers of the same destinations, in the same order. */
     private fun sameObserving(other: List<Observation>): Boolean {
@@ -393,13 +414,14 @@ class TransportConfig private constructor(
         h = 31 * h + clocks.hashCode()
         h = 31 * h + endWork.hashCode()
         h = 31 * h + sendBudget.hashCode()
-        return 31 * h + interceptors.size
+        h = 31 * h + interceptors.size
+        return 31 * h + dialCheck.hashCode()
     }
 
     override fun toString(): String =
         "TransportConfig(readPolicy=$readPolicy, writePolicy=$writePolicy, connectTimeout=$connectTimeout, " +
             "io=$io, nameResolution=$nameResolution, " +
-            "connectPacing=$connectPacing, " +
+            "connectPacing=$connectPacing, dialCheck=$dialCheck, " +
             "heldBytes=$heldBytes, redialHints=$redialHints, maxFrameBytes=$maxFrameBytes, " +
             "observing=$observing, interceptors=$interceptors, slowStep=$slowStep, descriptorLimit=$descriptorLimit)"
 
@@ -429,6 +451,7 @@ class TransportConfig private constructor(
                 endWork = blockingWork,
                 sendBudget = SendBudget.Default,
                 interceptors = emptyList(),
+                dialCheck = DialCheck.None,
             )
     }
 }

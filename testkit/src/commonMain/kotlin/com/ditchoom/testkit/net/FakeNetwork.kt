@@ -10,6 +10,7 @@ package com.ditchoom.testkit.net
 
 import com.ditchoom.address.Dialed
 import com.ditchoom.address.Host
+import com.ditchoom.address.IpAddress
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.network.InternetAccess
@@ -33,12 +34,20 @@ import com.ditchoom.tcp.forAccepted
 import com.ditchoom.testkit.fault.FaultSchedule
 import com.ditchoom.testkit.flight.FailureReplays
 import com.ditchoom.testkit.virtualClocks
+import com.ditchoom.transport.AttemptVerdict
+import com.ditchoom.transport.ConnectPacing
+import com.ditchoom.transport.DialCheck
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.PlatformDetail
+import com.ditchoom.transport.Resolution
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
+import com.ditchoom.transport.admitWithin
+import com.ditchoom.transport.connectRace
+import com.ditchoom.transport.endpointsOf
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -278,8 +287,43 @@ class FakeNetwork(
 
     override fun allocateServer(config: TcpConfig): PlatformTcpListener = sockets.allocateServer(config)
 
-    /** One connect from the host named [from] to [host]:[port] with the timeout of [config]. */
+    /**
+     * One connect from the host named [from] to [to], with the timeout of [config]. A config with a [DialCheck] is asked as a real dial
+     * asks it: about a literal as it is, else about each address its [NameResolution.Via] resolver gives, or about the host's
+     * [addressOf] when it has none. Whichever address is allowed, the host reached is the one [to] names.
+     */
     internal suspend fun dial(
+        client: NetSocket,
+        from: String,
+        to: DialTo,
+        config: TransportConfig,
+    ) {
+        if (config.dialCheck === DialCheck.None) return dialAllowed(client, from, to, config)
+        val resolution =
+            when (val chosen = config.nameResolution) {
+                NameResolution.Platform -> NameResolution.Via(::resolveHere)
+                is NameResolution.Via -> chosen
+            }
+        connectRace(
+            candidates = resolution.endpointsOf(to),
+            dialedOf = { Dialed.Endpoint(it, to) },
+            // One attempt at a time: [client] is the one socket every attempt of this connect would fill.
+            pacing = ConnectPacing.Sequential,
+            verdict = AttemptVerdict::of,
+            close = { },
+        ) { candidate ->
+            config.admitWithin(candidate, to)
+            dialAllowed(client, from, to, config)
+        }
+    }
+
+    private suspend fun resolveHere(name: Host.Name): Resolution =
+        when (val address = hosts.load()[name.certificateHost]) {
+            null -> Resolution.NoAddress(name)
+            else -> Resolution.Resolved(listOf(IpAddress(address)))
+        }
+
+    private suspend fun dialAllowed(
         client: NetSocket,
         from: String,
         to: DialTo,

@@ -34,6 +34,7 @@ import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
+import com.ditchoom.transport.admitWithin
 import com.ditchoom.transport.askedClose
 import com.ditchoom.transport.closeGracefully
 import com.ditchoom.transport.connectRace
@@ -548,6 +549,7 @@ internal class NodeTcpConnection internal constructor(
                 verdict = AttemptVerdict::of,
                 close = { it.destroy() },
             ) { endpoint ->
+                config.transport.admitWithin(endpoint.address, to)
                 // servername carries the name for SNI whichever endpoint the bytes go to; an IP literal carries none (RFC 6066 3).
                 val options =
                     Options(
@@ -661,7 +663,7 @@ private fun nodeHandshake(
 /** What one attempt of the race dials: one literal address, which an observed connect tells as its own attempt. */
 @OptIn(InternalSocketApi::class)
 private class NodeEndpoint(
-    private val address: SocketAddress,
+    val address: SocketAddress,
 ) : DialTarget {
     override val dialAddress: IpAddress get() = address.ip
     override val dialPort: Int get() = address.port.number

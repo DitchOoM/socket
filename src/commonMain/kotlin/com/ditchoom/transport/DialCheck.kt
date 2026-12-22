@@ -1,0 +1,215 @@
+@file:OptIn(InternalSocketApi::class, com.ditchoom.io.InternalIoApi::class)
+
+package com.ditchoom.transport
+
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Dialed
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.IpKind
+import com.ditchoom.address.SocketAddress
+import com.ditchoom.address.kind
+import com.ditchoom.address.untranslated
+import com.ditchoom.io.LocalStall
+import com.ditchoom.outcome.Value
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration
+
+/**
+ * Whether an address may be dialled ([TransportConfig.withDialCheck]): asked about the address a connect is about to dial, right before
+ * it does, so a name that resolves to something else a moment later, and an IP literal no resolver sees, are both judged as what they
+ * are. Asked again for every attempt of every connect.
+ *
+ * It runs on a worker thread, never on a connection's loop, and may block briefly (a list to read); several may run at once. A connect
+ * that is cancelled or times out leaves a slow check behind and dials nothing. What it throws is a refusal ([DialRefusal.CheckThrew]).
+ *
+ * It does not suspend on purpose: an answer must not grow old before the dial it is about, and a name looked up here may resolve
+ * differently from the address given.
+ *
+ * ```
+ * val officeOnly = DialCheck { to ->
+ *     if (to.ip.untranslated() in office) DialAnswer.Allow else DialAnswer.Refuse(DialRefusal.Stated("not the office"))
+ * }
+ * ```
+ *
+ * On Android and Apple devices an allowed IPv6 address that the network's own NAT64 translates (RFC 7050) is asked about twice: as it
+ * is, and as the IPv4 address it reaches.
+ */
+fun interface DialCheck {
+    /** Whether [to] may be dialled. An IPv6 address may stand for an IPv4 one: see [IpAddress.untranslated]. */
+    fun check(to: SocketAddress): DialAnswer
+
+    companion object {
+        /** Every address may be dialled, and nothing is asked. */
+        val None: DialCheck =
+            object : DialCheck {
+                override fun check(to: SocketAddress): DialAnswer = DialAnswer.Allow
+
+                override fun toString(): String = "DialCheck.None"
+            }
+
+        /**
+         * Only addresses meant to be reached across the internet: those whose [kind] is [IpKind.Public], which follows the IANA
+         * IPv4 and IPv6 special-purpose address registries as of 2026-12-22. This host, private networks, link-local addresses with
+         * the cloud metadata services on them, carrier NAT, multicast and reserved space are refused as [DialRefusal.NotPublic].
+         *
+         * Public-looking addresses that a cloud answers inside its own network are refused as [DialRefusal.CloudInternal] where they
+         * are known. That list is never complete, and neither is an address check: an address of your own that is public by
+         * number and trusted by position needs a check of its own.
+         */
+        val PublicAddressesOnly: DialCheck =
+            object : DialCheck {
+                override fun check(to: SocketAddress): DialAnswer {
+                    val kind = to.ip.kind
+                    return when {
+                        kind != IpKind.Public -> DialAnswer.Refuse(DialRefusal.NotPublic(kind))
+                        to.ip.untranslated() in cloudInternal -> DialAnswer.Refuse(DialRefusal.CloudInternal)
+                        else -> DialAnswer.Allow
+                    }
+                }
+
+                override fun toString(): String = "DialCheck.PublicAddressesOnly"
+            }
+    }
+}
+
+/**
+ * Addresses that are public by number and answer inside a cloud's network. The other metadata addresses need no entry, because their
+ * kind is not public: 169.254.169.254 (AWS, Azure, Google and most others), fd00:ec2::254 (AWS), fd20:ce::254 (Google),
+ * 100.100.100.200 (Alibaba), 192.0.0.192 (Oracle).
+ */
+private val cloudInternal: Set<IpAddress> =
+    setOf(
+        // Azure's platform address (DHCP, DNS, the VM agent's wire server):
+        // https://learn.microsoft.com/en-us/azure/virtual-network/what-is-ip-address-168-63-129-16
+        IpAddress("168.63.129.16"),
+    )
+
+/** What a [DialCheck] answers. */
+sealed interface DialAnswer {
+    /** The address may be dialled. */
+    data object Allow : DialAnswer
+
+    /** The address must not be dialled, for [why]. */
+    @Value
+    class Refuse(
+        val why: DialRefusal,
+    ) : DialAnswer
+}
+
+/** Why an address was not dialled. */
+sealed interface DialRefusal {
+    /** The address is not one of the public internet: it is [kind]. */
+    @Value
+    class NotPublic(
+        val kind: IpKind,
+    ) : DialRefusal
+
+    /** The address is public by number, and a cloud answers it inside its own network. */
+    data object CloudInternal : DialRefusal
+
+    /** The check's own reason, in [text]. */
+    @Value
+    class Stated(
+        val text: String,
+    ) : DialRefusal
+
+    /** The check threw [thrown] instead of answering. */
+    @Value
+    class CheckThrew(
+        val thrown: Throwable,
+    ) : DialRefusal
+
+    /** Whether the network translates the address to an IPv4 one (NAT64) could not be found out, for [why], so what it reaches is not known. */
+    @Value
+    class TranslationUnknown(
+        val why: ResolveFailure,
+    ) : DialRefusal
+}
+
+/**
+ * Asks this config's [TransportConfig.dialCheck] about [address], an endpoint of [to]: returns when it may be dialled, and throws a
+ * [TransportException] of [TransportFailure.Connect.NotAllowed] when not. Every dial of the library calls it, or [admitWithin], right
+ * before it opens the socket. With no check it is one comparison.
+ */
+@InternalSocketApi
+suspend fun TransportConfig.admit(
+    address: SocketAddress,
+    to: Dial,
+) {
+    if (dialCheck !== DialCheck.None) asked(address, to, Translations.ofThisPlatform)
+}
+
+/** [admit], for a dial whose own [TransportConfig.connectTimeout] starts after it: a check that takes longer is that timeout. */
+@InternalSocketApi
+suspend fun TransportConfig.admitWithin(
+    address: SocketAddress,
+    to: Dial,
+) {
+    if (dialCheck !== DialCheck.None) askedWithin(connectTimeout, address, to)
+}
+
+private suspend fun TransportConfig.askedWithin(
+    limit: Duration,
+    address: SocketAddress,
+    to: Dial,
+) {
+    withTimeoutOrNull(limit) { asked(address, to, Translations.ofThisPlatform) }
+        ?: throw TransportException(TransportFailure.Timeout.Connect(limit, Dialed.Endpoint(address, to), LocalStall.Unsupported))
+}
+
+internal suspend fun TransportConfig.asked(
+    address: SocketAddress,
+    to: Dial,
+    translations: Translations,
+) {
+    when (val answer = answerTo(address, translations)) {
+        DialAnswer.Allow -> Unit
+        is DialAnswer.Refuse ->
+            throw TransportException(TransportFailure.Connect.NotAllowed(Dialed.Endpoint(address, to), answer.why))
+    }
+}
+
+private suspend fun TransportConfig.answerTo(
+    address: SocketAddress,
+    translations: Translations,
+): DialAnswer =
+    when (val asIs = answerOnAWorker(address)) {
+        is DialAnswer.Refuse -> asIs
+        DialAnswer.Allow ->
+            when (val translated = translations.of(address.ip)) {
+                Translated.Not -> asIs
+                is Translated.To -> answerOnAWorker(SocketAddress(translated.address, address.port))
+                is Translated.Unknown -> DialAnswer.Refuse(DialRefusal.TranslationUnknown(translated.why))
+            }
+    }
+
+/**
+ * The check's answer, given on [TransportConfig.endWork]: a worker, or the dispatcher a simulation steps. It runs in a scope of its own
+ * and the caller only awaits it, as a blocking resolver does ([BlockingHostResolver]): a cancel or a timeout does not wait for a check
+ * that blocks, and what it answers later is dropped.
+ */
+private suspend fun TransportConfig.answerOnAWorker(address: SocketAddress): DialAnswer {
+    val check = dialCheck
+    val running =
+        CoroutineScope(endWork).async {
+            try {
+                // Exhaustive, so an answer that is none (null from Java) throws here and is a refusal.
+                val answer = check.check(address)
+                when (answer) {
+                    DialAnswer.Allow -> DialAnswer.Allow
+                    is DialAnswer.Refuse -> answer
+                }
+            } catch (thrown: Throwable) {
+                DialAnswer.Refuse(DialRefusal.CheckThrew(thrown))
+            }
+        }
+    try {
+        return running.await()
+    } catch (e: CancellationException) {
+        running.cancel()
+        throw e
+    }
+}

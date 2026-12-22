@@ -30,7 +30,7 @@ import kotlin.time.Duration
  * ├── Closed    the connection is gone: ConnectionReset, BrokenPipe, EndOfStream, EndUnconfirmed, LinkLost, ClosedFault.*
  * ├── Connect   no connection was made: Refused, NetworkUnreachable, HostUnreachable, ResetWhileConnecting, AccessDenied,
  *               HandshakeClosedByPeer, HandshakeClosedByPeerApplication, OutOfMemory, DescriptorsExhausted, OsTimedOut,
- *             NoLocalPort, LinkLost, Unclassified
+ *             NoLocalPort, LinkLost, NotAllowed, Unclassified
  * ├── Listen    AddressInUse, AddressNotLocal, PermissionDenied
  * ├── UnknownHost  NoAddress, ResolveFailed
  * ├── Timeout   Connect, Handshake, Read, Write, StreamOpen
@@ -315,6 +315,24 @@ sealed interface TransportFailure : FailureFacts {
             override val state: FailureFacts.State get() = TransportStates.neverOpened
             override val cause: Cause get() = Cause.Local
             override val retry: Retry get() = Retry.Transient
+        }
+
+        /**
+         * The config's [DialCheck] refused the address of [dialed], for [why], so it was not dialled: no address of the target was
+         * allowed. When some were, the connect fails with what dialling those came to. The same dial is refused again, so it is
+         * not retried as it is.
+         */
+        @Value
+        class NotAllowed(
+            override val dialed: Dialed.Endpoint,
+            val why: DialRefusal,
+        ) : Connect {
+            /** The platform was never asked. */
+            override val platform: PlatformDetail get() = PlatformDetail.None
+            override val description: String get() = "Not allowed to connect ($why): $dialed"
+            override val state: FailureFacts.State get() = TransportStates.neverOpened
+            override val cause: Cause get() = Cause.Local
+            override val retry: Retry get() = Retry.NotAsIs
         }
 
         /**

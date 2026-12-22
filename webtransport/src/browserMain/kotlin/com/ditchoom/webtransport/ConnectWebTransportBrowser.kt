@@ -10,6 +10,7 @@ import com.ditchoom.sansio.ScopeEnd
 import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.DialCheck
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkNames
 import com.ditchoom.transport.OnThrow
@@ -30,12 +31,15 @@ internal expect suspend fun openBrowserSession(
 
 /**
  * The browser dial: the platform's `WebTransport`, which is its own connection, so the session is what the owner holds. A connect
- * that failed holds nothing. [config] bounds nothing here: the browser decides when its connect gives up.
+ * that failed holds nothing. [config] bounds nothing here: the browser decides when its connect gives up. A config with a
+ * [DialCheck] dials nothing, because the browser never says which address it is about to dial.
  */
 private suspend fun ConnectionScope.dialBrowser(
     url: Url.Https,
     options: WebTransportOptions,
+    config: TransportConfig,
 ): Outcome<DialedWebTransport> {
+    if (config.dialCheck !== DialCheck.None) return Outcome.failed(WebTransportRejected(WebTransportFailure.DialCheckNotPossible))
     val session =
         try {
             openBrowserSession(url.toString(), options)
@@ -72,7 +76,7 @@ suspend fun ConnectionScope.connectWebTransport(
     options: WebTransportOptions = WebTransportOptions.Default,
     config: TransportConfig = this.config,
     onThrow: OnThrow = this.onThrow,
-): Outcome<WebTransportSession> = dialBrowser(url, options).fold({ dialed -> Outcome.ok(dialed.session) }, { Outcome.failed(it) })
+): Outcome<WebTransportSession> = dialBrowser(url, options, config).fold({ dialed -> Outcome.ok(dialed.session) }, { Outcome.failed(it) })
 
 /**
  * [connectWebTransport] on this owner, then [block] with the session as its receiver. When [block] ends the session is closed
@@ -85,7 +89,7 @@ suspend fun <R> ConnectionScope.connectWebTransport(
     config: TransportConfig = this.config,
     onThrow: OnThrow = this.onThrow,
     block: @IoDsl suspend WebTransportSession.() -> R,
-): Outcome<R> = dialBrowser(url, options).ran(onThrow, block)
+): Outcome<R> = dialBrowser(url, options, config).ran(onThrow, block)
 
 /** [connectWebTransport] with an owner of its own for [block]: the session and its connection end when [block] does. The owner's [config] and [onThrow] are the connect's. */
 suspend fun <R> connectWebTransport(
