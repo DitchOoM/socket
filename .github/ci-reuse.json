@@ -1,0 +1,11 @@
+{
+  "comment": "Jobs a dry run MAY carry forward from an earlier run of this workflow when it is dispatched with reuse_from. A job not listed here always runs. A job is carried only if (1) every module named here exists in the module graph, (2) none of them is affected by the diff between the two commits (scripts/gate-tasks.py --modules --strict: no test-kit barrier; a change to .github, scripts, the build files or any path no module owns affects everything), and (3) every job of the earlier run whose name contains `match` concluded success (a skipped or absent job is not success). Only jobs nothing else waits for may be listed: natives, link and publish jobs always run.",
+  "jobs": {
+    "linux/quiche-jvm":          {"match": "QUIC quiche JVM (",            "modules": [":quic-quiche", ":quic-quiche-sim", ":quic-quiche-diag", ":udp-natives", ":tcp-natives"]},
+    "linux/lincheck-quiche":     {"match": "Lincheck quiche (",            "modules": [":quic-quiche", ":udp-natives", ":tcp-natives"]},
+    "linux/malloc-check":        {"match": "QUIC malloc-check (",          "modules": [":quic-quiche", ":quic-quiche-sim", ":quic-quiche-diag", ":udp-natives", ":tcp-natives"]},
+    "linux/fuzz-native":         {"match": "Fuzz native ASAN (",           "modules": [":quic-quiche"]},
+    "linux/fuzz-boringssl-asan": {"match": "Fuzz BoringSSL-C ASAN proof",  "modules": [":quic-quiche"]},
+    "apple/jvm-tests":           {"match": "JVM quiche (",                 "modules": [":quic-quiche", ":quic-quiche-sim", ":quic-quiche-diag", ":udp-natives", ":tcp-natives"]}
+  }
+}
