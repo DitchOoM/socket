@@ -26,6 +26,13 @@ interface DatagramEngine {
 
     /** Opens the socket [spec] describes, or says why it could not. */
     fun open(spec: LinkSpec): Opened
+
+    /**
+     * The device's network changed, as whoever watches it says: what the engine keeps of the host's interfaces for its links' payload limits
+     * is read again by the next link that asks. A link that knows its limit keeps it until it is re-opened. An engine that keeps nothing
+     * has nothing to do.
+     */
+    fun networkChanged() = Unit
 }
 
 /** What a loop watches an engine's links by. A link that calls back (Network.framework) needs neither, and runs on either loop. Closed. */

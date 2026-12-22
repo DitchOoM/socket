@@ -60,6 +60,7 @@ internal class QnetDatagramLink(
     first: MadeSocket.Ready,
     private val spec: LinkSpec,
     private val factory: BufferFactory,
+    limits: InterfaceLimits,
 ) : DatagramLink {
     override val info: LinkInfo = infoOf(first, spec)
 
@@ -99,7 +100,7 @@ internal class QnetDatagramLink(
     override var pathEpoch: PathEpoch = PathEpoch.First
         private set
 
-    private val limit = LinkLimit()
+    private val limit = LinkLimit(limits)
 
     private val results = PassResults()
     private var sendRecords = Scratch.of(factory, MIN_RECORDS * Qn.SEND_RECORD)
@@ -146,7 +147,7 @@ internal class QnetDatagramLink(
         return LinkCapability(send, receive)
     }
 
-    override fun maxPayload(peer: PeerKey): PayloadLimit = limit.orRead { calls.payloadLimitOf(socket.local, factory) }
+    override fun maxPayload(peer: PeerKey): PayloadLimit = limit.of(socket.local)
 
     // ------------------------------------------------------------------------------------------------------------- send
 
@@ -489,7 +490,7 @@ internal class QnetDatagramLink(
                     waits = LinkWaits.Readiness(made.fd)
                     memberships.rejoin()
                     chooseBatching()
-                    limit.forget()
+                    limit.reopened()
                     pathEpoch = pathEpoch.next()
                     sendWait = SendWait.Open
                     Reopened.SameEndpoint
@@ -540,12 +541,8 @@ internal class QnetDatagramLink(
         }
     }
 
-    /** The kernel's "message too long" of a datagram of [attempted] bytes: the limit it may name, read now, and the link's limit stepped down to it. */
-    private fun refusedLimit(attempted: Int): Int {
-        val now = calls.payloadLimitOf(socket.local, factory)
-        limit.fallTo(now)
-        return refusedLimitBytes(spec.fragmentation, attempted, now)
-    }
+    /** The limit the kernel's "message too long" of a datagram of [attempted] bytes may name. */
+    private fun refusedLimit(attempted: Int): Int = refusedLimitBytes(spec.fragmentation, attempted, limit.refused(socket.local, attempted))
 
     private companion object {
         const val MIN_RECORDS = 16

@@ -9,7 +9,7 @@ import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.udp.qnet.qn_close
-import com.ditchoom.udp.qnet.qn_interface_mtu
+import com.ditchoom.udp.qnet.qn_interface_mtus
 import com.ditchoom.udp.qnet.qn_spec_layout
 import com.ditchoom.udp.qnet.qn_udp_capabilities
 import com.ditchoom.udp.qnet.qn_udp_group
@@ -41,9 +41,13 @@ import kotlinx.cinterop.ExperimentalForeignApi
 class PosixDatagramEngine(
     private val factory: BufferFactory = BufferFactory.deterministic(),
 ) : DatagramEngine {
+    private val limits = InterfaceLimits { LinkedSocketCalls.readInterfaceMtus(factory) }
+
+    override fun networkChanged() = limits.changed()
+
     override fun open(spec: LinkSpec): Opened =
         if (spec.binding == NetworkBinding.DefaultRoute) {
-            openQnetLink(LinkedSocketCalls, factory, spec).told(spec)
+            openQnetLink(LinkedSocketCalls, factory, spec, limits).told(spec)
         } else {
             Opened.Refused(DatagramRefusal.Pin.Unpinnable).told(spec)
         }
@@ -79,7 +83,10 @@ internal object LinkedSocketCalls : QnetSocketCalls {
         via: Int,
     ): Int = qn_udp_group(fd, change, group, source, via)
 
-    override fun interfaceMtu(address: Long): Int = qn_interface_mtu(address)
+    override fun interfaceMtus(
+        out: Long,
+        capacity: Int,
+    ): Int = qn_interface_mtus(out, capacity)
 
     override fun send(
         fd: Int,

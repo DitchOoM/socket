@@ -174,7 +174,7 @@
     X(QN_SPEC_LOCAL) X(QN_SPEC_TELL) X(QN_SPEC_NET) X(QN_SPEC_RCVBUF) X(QN_SPEC_SNDBUF) X(QN_SPEC_GRANTED_RCV)             \
     X(QN_SPEC_GRANTED_SND) X(QN_SPEC_BYTES) X(QN_SEND_RECORD) X(QN_SEND_TOS) X(QN_SEND_TARGET) X(QN_SEND_VIA)              \
     X(QN_SEND_SOURCE) X(QN_SEND_ASKS) X(QN_RECV_RECORD) X(QN_RECV_LENGTH) X(QN_RECV_OUTCOME) X(QN_RECV_FROM)               \
-    X(QN_RECV_VIA) X(QN_RECV_DEST) X(QN_RECV_HOPS)
+    X(QN_RECV_VIA) X(QN_RECV_DEST) X(QN_RECV_HOPS) X(QN_MTU_BYTES) X(QN_MTU_LOOPBACK) X(QN_MTU_RECORD)
 
 /* qn_udp_recv_coalesced's scratch block, which qnet owns (an anonymous mapping made when UDP_GRO is turned on, resident
  * only where the kernel wrote, unmapped by qn_close): a header holding the whole messages that did not fit the caller's
@@ -239,9 +239,13 @@ QN_EXPORT int32_t qn_udp_set_option(int32_t fd, int32_t family_of_socket, int32_
 #define QN_GROUP_LEAVE 0
 #define QN_GROUP_JOIN 1
 QN_EXPORT int32_t qn_udp_group(int32_t fd, int32_t change, int64_t group, int64_t source, int32_t via);
-/* The MTU of the interface that is up and holds the address whose record is at `address`, or -1 when none does. One pass over the host's
- * addresses. */
-QN_EXPORT int32_t qn_interface_mtu(int64_t address);
+/* The host's interface table, read once: a record for each address of an interface that is up, as many as `capacity` holds. How many there
+ * are, which may be more than that (ask again with room for them), or a negated QN_E* code. A record is the address (QN_ADDRESS_BYTES, its
+ * port 0), the interface's MTU, and 1 when it is a loopback. */
+#define QN_MTU_BYTES 28
+#define QN_MTU_LOOPBACK 32
+#define QN_MTU_RECORD 40
+QN_EXPORT int32_t qn_interface_mtus(int64_t out, int32_t capacity);
 QN_EXPORT int64_t qn_udp_send(int32_t fd, int32_t family, int32_t mode, int64_t base, int32_t stride, int64_t records,
                               int32_t count, int32_t segments);
 /* Receive into the records' slots of `size` bytes each: a datagram longer than its slot (MSG_TRUNC, or past the slot

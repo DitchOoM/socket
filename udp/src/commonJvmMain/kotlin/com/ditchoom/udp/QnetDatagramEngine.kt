@@ -47,11 +47,14 @@ class QnetDatagramEngine(
     private val factory: BufferFactory = BufferFactory.deterministic(),
 ) : DatagramEngine {
     private val sockets = BoundSocketCalls(calls)
+    private val limits = InterfaceLimits { sockets.readInterfaceMtus(factory) }
 
     /** Which binding carries this engine's calls. */
     val binding: QnetBinding get() = calls.binding
 
     override fun open(spec: LinkSpec): Opened = openSocket(spec).told(spec)
+
+    override fun networkChanged() = limits.changed()
 
     /**
      * Whether the socket under [link] is still open: a link of this engine that was not closed, whose descriptor the kernel still
@@ -67,7 +70,7 @@ class QnetDatagramEngine(
 
     private fun openSocket(spec: LinkSpec): Opened {
         if (!pinnableByQnet(spec.binding)) return Opened.Refused(DatagramRefusal.Pin.Unpinnable)
-        return openQnetLink(sockets, factory, spec) {
+        return openQnetLink(sockets, factory, spec, limits) {
             if (DualStackPorts.ofThisHost == DualStackPorts.HeldInIpv6Alone && spec.bind.isDualStack() && spec.peering == Peering.AnyPeer) {
                 makeDualStackOnDarwin(spec, spec.bind.address().port)
             } else {
@@ -167,7 +170,10 @@ internal class BoundSocketCalls(
         via: Int,
     ): Int = calls.udpGroup(fd, change, group, source, via)
 
-    override fun interfaceMtu(address: Long): Int = calls.interfaceMtu(address)
+    override fun interfaceMtus(
+        out: Long,
+        capacity: Int,
+    ): Int = calls.interfaceMtus(out, capacity)
 
     override fun send(
         fd: Int,

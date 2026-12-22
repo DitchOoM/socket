@@ -40,11 +40,19 @@ import java.nio.channels.UnsupportedAddressTypeException
  */
 @InternalDatagramLoopApi
 @OptIn(InternalIoApi::class, InternalSocketApi::class)
-class JdkDatagramEngine(
-    private val factory: BufferFactory = BufferFactory.Default,
-    /** How many peers' addresses each link keeps to send to, before it starts over: the JDK's own object, made of a [PeerKey] once. */
-    private val maxCachedPeers: Int = 256,
+class JdkDatagramEngine internal constructor(
+    private val factory: BufferFactory,
+    private val maxCachedPeers: Int,
+    private val limits: InterfaceLimits,
 ) : DatagramEngine {
+    constructor(
+        factory: BufferFactory = BufferFactory.Default,
+        /** How many peers' addresses each link keeps to send to, before it starts over: the JDK's own object, made of a [PeerKey] once. */
+        maxCachedPeers: Int = 256,
+    ) : this(factory, maxCachedPeers, jdkInterfaceLimits)
+
+    override fun networkChanged() = limits.changed()
+
     override val linksWaitBy: LinksWaitBy get() = LinksWaitBy.Channel
 
     override fun open(spec: LinkSpec): Opened = openSocket(spec).told(spec)
@@ -151,6 +159,7 @@ class JdkDatagramEngine(
                 factory = factory,
                 maxCachedPeers = maxCachedPeers,
                 spec = spec,
+                limits = limits,
                 local = local,
             )
         return Opened.Link(link, JdkLinkPaths(link), link.groups, local, granted)

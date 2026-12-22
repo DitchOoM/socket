@@ -103,6 +103,7 @@ internal fun openQnetLink(
     calls: QnetSocketCalls,
     factory: BufferFactory,
     spec: LinkSpec,
+    limits: InterfaceLimits,
     open: () -> MadeSocket = { makeSocket(calls, factory, spec, spec.bind) },
 ): Opened {
     val check = checked(spec)
@@ -119,7 +120,7 @@ internal fun openQnetLink(
         }
     val link =
         try {
-            QnetDatagramLink(calls, first, spec, factory)
+            QnetDatagramLink(calls, first, spec, factory, limits)
         } catch (unsupported: UnsupportedMemory) {
             calls.close(first.fd)
             return Opened.Refused(unsupported.refusal)

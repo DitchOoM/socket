@@ -104,6 +104,10 @@ object QnetCodes {
     const val QN_RECV_VIA = 44
     const val QN_RECV_DEST = 48
     const val QN_RECV_HOPS = 76
+
+    const val QN_MTU_BYTES = 28
+    const val QN_MTU_LOOPBACK = 32
+    const val QN_MTU_RECORD = 40
     const val QN_RECV_TRUNCATED = 1
 
     const val QN_GRO_MAX_DATAGRAMS = 64

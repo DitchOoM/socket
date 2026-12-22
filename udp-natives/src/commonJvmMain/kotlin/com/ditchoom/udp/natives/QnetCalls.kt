@@ -84,8 +84,11 @@ interface QnetCalls {
         via: Int,
     ): Int
 
-    /** The MTU of the interface that holds the address whose record is at [address], or -1 when no interface that is up does. */
-    fun interfaceMtu(address: Long): Int
+    /** Reads the host's interface table into [capacity] records of `QN_MTU_RECORD` at [out]: how many there are, more than [capacity] too, or a negated code. */
+    fun interfaceMtus(
+        out: Long,
+        capacity: Int,
+    ): Int
 
     /** Datagrams taken in the low 32 bits, the refusal that stopped the batch in bits 32..47, flags above. */
     fun udpSend(
@@ -204,7 +207,10 @@ internal class JniQnetCalls private constructor() : QnetCalls {
         via: Int,
     ): Int = JniQnet.udpGroup(fd, change, group, source, via)
 
-    override fun interfaceMtu(address: Long): Int = JniQnet.interfaceMtu(address)
+    override fun interfaceMtus(
+        out: Long,
+        capacity: Int,
+    ): Int = JniQnet.interfaceMtus(out, capacity)
 
     override fun udpSend(
         fd: Int,

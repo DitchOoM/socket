@@ -32,9 +32,12 @@ class QnetPayloadLimitTests {
         private val system = real
         var asked = 0
 
-        override fun interfaceMtu(address: Long): Int {
+        override fun interfaceMtus(
+            out: Long,
+            capacity: Int,
+        ): Int {
             asked++
-            return system.interfaceMtu(address)
+            return system.interfaceMtus(out, capacity)
         }
     }
 
@@ -56,6 +59,20 @@ class QnetPayloadLimitTests {
         } finally {
             rig.close()
         }
+    }
+
+    @Test
+    fun aHundredLinksAskOnceAndAgainWhenTheNetworkChanged() {
+        val calls = CountingCalls(qnetCallsOfThisRuntime())
+        val engine = QnetDatagramEngine(calls, BufferFactory.deterministic())
+        val links = List(100) { openOn(engine, specOf(loopback4())).link }
+        links.forEach { assertEquals(limitTheJdkNames(), it.maxPayload(PeerKey.Unknown)) }
+        assertEquals(1, calls.asked)
+        engine.networkChanged()
+        val later = openOn(engine, specOf(loopback4())).link
+        assertEquals(limitTheJdkNames(), later.maxPayload(PeerKey.Unknown))
+        assertEquals(2, calls.asked)
+        (links + later).forEach { it.close() }
     }
 
     private fun limitTheJdkNames(): PayloadLimit {

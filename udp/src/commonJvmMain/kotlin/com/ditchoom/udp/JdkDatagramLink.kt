@@ -36,9 +36,7 @@ import com.ditchoom.io.datagram.receive
 import java.io.IOException
 import java.net.Inet4Address
 import java.net.InetSocketAddress
-import java.net.NetworkInterface
 import java.net.PortUnreachableException
-import java.net.SocketException
 import java.nio.Buffer
 import java.nio.ByteBuffer
 import java.nio.channels.DatagramChannel
@@ -67,6 +65,7 @@ internal class JdkDatagramLink(
     private val factory: BufferFactory,
     private val maxCachedPeers: Int,
     private val spec: LinkSpec,
+    limits: InterfaceLimits,
     /** Where [initial] is bound. */
     local: PeerKey,
 ) : DatagramLink {
@@ -131,9 +130,9 @@ internal class JdkDatagramLink(
     private val handoff = LastOutHandoff()
     private val targets = HashMap<PeerKey, InetSocketAddress>()
 
-    private val limit = LinkLimit()
+    private val limit = LinkLimit(limits)
 
-    override fun maxPayload(peer: PeerKey): PayloadLimit = limit.orRead { limitOf(channel) }
+    override fun maxPayload(peer: PeerKey): PayloadLimit = limit.of(localOf(channel))
 
     override fun send(records: SendRecords): SendResult {
         if (closed) return SendResult.Refused(DatagramRefusal.LinkRefusal.Closed)
@@ -169,7 +168,7 @@ internal class JdkDatagramLink(
                     // An address of a family this socket cannot reach (an IPv6 target of an IPv4 socket): that peer is refused, the others go on.
                     unaddressable
                 } catch (e: IOException) {
-                    when (val refusal = refusalOf(e, refusedLimit(records.length(n)))) {
+                    when (val refusal = sendRefusalOf(e, records.length(n))) {
                         DatagramRefusal.NotNow.WouldBlock -> return blocked(records, n, SendWait.SocketFull, RecordOutcome.WouldBlock)
                         DatagramRefusal.NotNow.NoBuffers -> return blocked(records, n, SendWait.QueueFull, RecordOutcome.NoBuffers)
                         is DatagramRefusal.PeerRefusal -> RecordOutcome.Refused(refusal)
@@ -329,7 +328,7 @@ internal class JdkDatagramLink(
             }
         channel = fresh
         multicast.moveTo(fresh)
-        limit.forget()
+        limit.reopened()
         pathEpoch = pathEpoch.next()
         sendWait = SendWait.Open
         return null
@@ -346,11 +345,15 @@ internal class JdkDatagramLink(
         return made
     }
 
-    /** The system's "message too long" of a datagram of [attempted] bytes: the limit it may name, read now, and the link's limit stepped down to it. */
-    private fun refusedLimit(attempted: Int): Int {
-        val now = limitOf(channel)
-        limit.fallTo(now)
-        return refusedLimitBytes(spec.fragmentation, attempted, now)
+    /** What [e] refused a datagram of [attempted] bytes for. Only "message too long" asks for a limit: any other refusal reads nothing. */
+    private fun sendRefusalOf(
+        e: IOException,
+        attempted: Int,
+    ): DatagramRefusal {
+        val refusal = refusalOf(e, 0)
+        if (refusal !is DatagramRefusal.PeerRefusal.TooLarge) return refusal
+        val named = refusedLimitBytes(spec.fragmentation, attempted, limit.refused(localOf(channel), attempted))
+        return if (named > 0) DatagramRefusal.PeerRefusal.TooLarge.Over(named.bytes) else refusal
     }
 
     private fun sendViewOf(memory: PlatformBuffer): ByteBuffer? = viewOf(sendViews, memory)
@@ -417,17 +420,11 @@ internal class JdkDatagramLink(
                 PeerFamily.Unknown -> LinkFamilies.Unsaid
             }
 
-        /** The payload the bound address's interface carries: its MTU less the IP and UDP headers; unknown for a wildcard or an unlisted interface. */
-        fun limitOf(channel: DatagramChannel): PayloadLimit =
+        fun localOf(channel: DatagramChannel): PeerKey =
             try {
-                val local = channel.localAddress as? InetSocketAddress
-                val address = local?.address
-                val mtu = if (address == null || address.isAnyLocalAddress) -1 else NetworkInterface.getByInetAddress(address)?.mtu ?: -1
-                payloadLimitOfMtu(if (address is java.net.Inet6Address) PeerFamily.V6 else PeerFamily.V4, mtu)
-            } catch (unlisted: SocketException) {
-                PayloadLimit.Unknown
+                (channel.localAddress as? InetSocketAddress)?.toPeerKey() ?: PeerKey.Unknown
             } catch (closed: IOException) {
-                PayloadLimit.Unknown
+                PeerKey.Unknown
             }
 
         const val MAX_UDP_PAYLOAD = 65_507

@@ -77,7 +77,10 @@ object JniQnet {
         via: Int,
     ): Int
 
-    @JvmStatic external fun interfaceMtu(address: Long): Int
+    @JvmStatic external fun interfaceMtus(
+        out: Long,
+        capacity: Int,
+    ): Int
 
     @JvmStatic external fun udpSend(
         fd: Int,

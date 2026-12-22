@@ -39,6 +39,8 @@ class DarwinDatagramEngine internal constructor(
     private val posix = PosixDatagramEngine(factory)
     private val network = NwDatagramEngine()
 
+    override fun networkChanged() = posix.networkChanged()
+
     override fun open(spec: LinkSpec): Opened =
         when (spec.peering) {
             is Peering.OnePeer -> network.open(spec)

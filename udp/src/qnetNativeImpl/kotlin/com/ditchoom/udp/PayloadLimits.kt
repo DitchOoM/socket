@@ -8,5 +8,5 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.PayloadLimit
 import com.ditchoom.io.datagram.PeerKey
 
-/** The payload the interface of the bound address [local] carries, asked of the C compiled into this binary. */
-internal fun payloadLimitOf(local: PeerKey): PayloadLimit = LinkedSocketCalls.payloadLimitOf(local, BufferFactory.deterministic())
+/** The payload the interface of the bound address [local] carries, read now; unknown for a wildcard or an address no interface has. */
+internal fun payloadLimitOf(local: PeerKey): PayloadLimit = LinkedSocketCalls.readInterfaceMtus(BufferFactory.deterministic()).of(local)

@@ -836,7 +836,7 @@ static void spec_network(void) {
 /* The offsets this file and every binding read the spec block by are the ones the library was built with. */
 static void spec_layout(void) {
     /* The numbers written out a second time: an offset that moves in the header alone, or in a caller's table alone, folds apart. */
-    const int32_t fields[] = {28, 24, 0, 28, 32, 60, 64, 92, 96, 104, 108, 112, 116, 120, 72, 4, 8, 36, 40, 68, 80, 8, 12, 16, 44, 48, 76};
+    const int32_t fields[] = {28, 24, 0, 28, 32, 60, 64, 92, 96, 104, 108, 112, 116, 120, 72, 4, 8, 36, 40, 68, 80, 8, 12, 16, 44, 48, 76, 28, 32, 40};
     uint32_t h = 0;
     for (size_t i = 0; i < sizeof fields / sizeof fields[0]; i++) h = h * 31u + (uint32_t)fields[i];
     CHECK(qn_abi_version() == QN_ABI_VERSION && QN_ABI_VERSION > 0, "abi version %d, the header says %d", qn_abi_version(), QN_ABI_VERSION);
@@ -1614,8 +1614,29 @@ static void one_stack(void) {
     if (only >= 0) qn_close(only);
 }
 
+/* The interface table: 127.0.0.1 with its loopback's MTU, and a table larger than the room is counted whole and written only as far as it goes. */
+static void interface_mtus(void) {
+    static uint8_t table[512 * QN_MTU_RECORD];
+    int32_t there = qn_interface_mtus((int64_t)(uintptr_t)table, 512);
+    CHECK(there > 0 && there <= 512, "the interface table has %d addresses", there);
+    int found = 0;
+    for (int32_t i = 0; i < there && i < 512; i++) {
+        uint8_t *r = table + (size_t)i * QN_MTU_RECORD;
+        int64_t lo;
+        memcpy(&lo, r + 16, 8);
+        CHECK(rec_int(r, QN_MTU_BYTES) >= 576, "address %d has an MTU of %d", i, rec_int(r, QN_MTU_BYTES));
+        if (rec_int(r, 0) == 4 && lo == 0x7F000001) found += rec_int(r, QN_MTU_LOOPBACK) == 1 && rec_int(r, 4) == 0;
+    }
+    CHECK(found == 1, "127.0.0.1 is in the table %d times", found);
+    memset(table, 0xA5, sizeof table);
+    CHECK(qn_interface_mtus((int64_t)(uintptr_t)table, 1) == there, "a table with room for one counts another number of addresses");
+    CHECK(table[0] != 0xA5 && table[QN_MTU_RECORD] == 0xA5, "a table with room for one wrote %d and %d", table[0], table[QN_MTU_RECORD]);
+    CHECK(qn_interface_mtus(0, 0) == there, "a table with no room is not counted");
+}
+
 int main(void) {
     errno_codes();
+    interface_mtus();
     spec_layout();
     spec_network();
     send_base = calloc(SLOTS, STRIDE);

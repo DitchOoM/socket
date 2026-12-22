@@ -42,6 +42,12 @@ internal class NativeFirstDatagramEngine(
                 is QnetEngineLoad.Absent -> fallback.linksWaitBy
             }
 
+    override fun networkChanged() =
+        when (native) {
+            is QnetEngineLoad.Ready -> native.engine.networkChanged()
+            is QnetEngineLoad.Absent -> fallback.networkChanged()
+        }
+
     override fun open(spec: LinkSpec): Opened =
         when (native) {
             is QnetEngineLoad.Ready -> native.engine.open(spec)

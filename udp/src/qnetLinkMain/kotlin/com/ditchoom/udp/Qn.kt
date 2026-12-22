@@ -104,6 +104,10 @@ internal object Qn {
     const val RESULT_SEGMENT_REFUSED = 1L shl 48
     const val RESULT_BACKLOG = 1L shl 49
 
+    const val MTU_BYTES = 28
+    const val MTU_LOOPBACK = 32
+    const val MTU_RECORD = 40
+
     /** The offsets above folded as `qn_spec_layout()` folds the header's: in the order of `QN_LAYOUT`, `h * 31 + offset` from zero. */
     val LAYOUT: Int =
         intArrayOf(
@@ -134,6 +138,9 @@ internal object Qn {
             RECV_VIA,
             RECV_DEST,
             RECV_HOPS,
+            MTU_BYTES,
+            MTU_LOOPBACK,
+            MTU_RECORD,
         ).fold(0) { h, offset -> h * 31 + offset }
 }
 
@@ -167,7 +174,10 @@ internal interface QnetSocketCalls {
         via: Int,
     ): Int
 
-    fun interfaceMtu(address: Long): Int
+    fun interfaceMtus(
+        out: Long,
+        capacity: Int,
+    ): Int
 
     fun send(
         fd: Int,

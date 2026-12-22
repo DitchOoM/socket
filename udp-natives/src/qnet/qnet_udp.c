@@ -902,28 +902,21 @@ QN_EXPORT int32_t qn_close(int32_t fd) {
 }
 
 /* Linux asks SIOCGIFMTU; Darwin reads the interface's link entry. */
-QN_EXPORT int32_t qn_interface_mtu(int64_t address) {
-    const uint8_t *record = qn_at(address);
+QN_EXPORT int32_t qn_interface_mtus(int64_t out, int32_t capacity) {
     struct ifaddrs *all = NULL;
-    if (getifaddrs(&all) != 0) return -1;
+    if (getifaddrs(&all) != 0) return -qn_code(errno);
 #if !defined(__APPLE__)
-    int probe = socket(AF_INET, SOCK_DGRAM, 0);
+    int probe = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
 #endif
-    int32_t mtu = -1;
-    for (struct ifaddrs *a = all; a != NULL && mtu < 0; a = a->ifa_next) {
+    int32_t n = 0;
+    for (struct ifaddrs *a = all; a != NULL; a = a->ifa_next) {
         if (a->ifa_addr == NULL || !(a->ifa_flags & IFF_UP)) continue;
         if (a->ifa_addr->sa_family != AF_INET && a->ifa_addr->sa_family != AF_INET6) continue;
-        struct sockaddr_storage s;
-        memset(&s, 0, sizeof s);
-        memcpy(&s, a->ifa_addr, a->ifa_addr->sa_family == AF_INET ? sizeof(struct sockaddr_in) : sizeof(struct sockaddr_in6));
-        uint8_t k[QN_ADDRESS_BYTES];
-        qn_from_sockaddr(&s, k);
-        if (memcmp(k, record, 4) != 0 || memcmp(k + 8, record + 8, 16) != 0) continue;
+        int32_t mtu = -1;
 #if defined(__APPLE__)
         for (struct ifaddrs *l = all; l != NULL; l = l->ifa_next) {
-            if (l->ifa_addr != NULL && l->ifa_addr->sa_family == AF_LINK && l->ifa_data != NULL &&
-                strcmp(l->ifa_name, a->ifa_name) == 0) {
-                mtu = (int)((struct if_data *)l->ifa_data)->ifi_mtu;
+            if (l->ifa_addr != NULL && l->ifa_addr->sa_family == AF_LINK && l->ifa_data != NULL && strcmp(l->ifa_name, a->ifa_name) == 0) {
+                mtu = (int32_t)((struct if_data *)l->ifa_data)->ifi_mtu;
                 break;
             }
         }
@@ -933,10 +926,23 @@ QN_EXPORT int32_t qn_interface_mtu(int64_t address) {
         strncpy(req.ifr_name, a->ifa_name, IFNAMSIZ - 1);
         if (probe >= 0 && ioctl(probe, SIOCGIFMTU, &req) == 0) mtu = req.ifr_mtu;
 #endif
+        if (mtu <= 0) continue;
+        if (n < capacity) {
+            uint8_t *r = (uint8_t *)qn_at(out) + (size_t)n * QN_MTU_RECORD;
+            struct sockaddr_storage s;
+            memset(&s, 0, sizeof s);
+            memcpy(&s, a->ifa_addr, a->ifa_addr->sa_family == AF_INET ? sizeof(struct sockaddr_in) : sizeof(struct sockaddr_in6));
+            memset(r, 0, QN_MTU_RECORD);
+            qn_from_sockaddr(&s, r);
+            int32_t loopback = (a->ifa_flags & IFF_LOOPBACK) ? 1 : 0;
+            memcpy(r + QN_MTU_BYTES, &mtu, 4);
+            memcpy(r + QN_MTU_LOOPBACK, &loopback, 4);
+        }
+        n++;
     }
 #if !defined(__APPLE__)
     if (probe >= 0) close(probe);
 #endif
     freeifaddrs(all);
-    return mtu;
+    return n;
 }
