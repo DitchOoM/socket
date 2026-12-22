@@ -194,9 +194,13 @@ public class RedirectFollower(
                 if (decided is Next.Stop) return Outcome.ok(holding.handUp(RedirectChain.Stopped(done, decided.why)))
                 val next = decided as Next.Follow
                 val hopMade = Redirected(status, current.url, next.to, next.fragment)
-                if (done.size >= policy.maxHops) return Outcome.failed(TooManyRedirects(policy.maxHops, done.toList(), hopMade))
+                if (done.size >= policy.maxHops) {
+                    return Outcome.ok(holding.handUp(RedirectChain.Stopped(done, NotFollowed.LimitReached(policy.maxHops))))
+                }
                 for (seen in visited) {
-                    if (seen.method == next.method && seen.url == next.to) return Outcome.failed(RedirectLoop(done + hopMade))
+                    if (seen.method == next.method && seen.url == next.to) {
+                        return Outcome.ok(holding.handUp(RedirectChain.Stopped(done, NotFollowed.Loop)))
+                    }
                 }
                 val wait = retryAfter(held.head.fields)
                 if (wait > policy.retryAfterUpTo) {

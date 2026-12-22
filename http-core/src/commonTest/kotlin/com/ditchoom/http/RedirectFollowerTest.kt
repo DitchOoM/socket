@@ -401,12 +401,16 @@ class RedirectFollowerTest {
 
             val eleven = Rig()
             chain(eleven, 11)
-            val failure = assertIs<TooManyRedirects>(follower(eleven).failure(get("http://a.test/0")))
-            assertEquals(10, failure.limit)
-            assertEquals(10, failure.chain.size)
-            assertEquals(Url("http://a.test/10"), failure.chain.last().to)
-            assertEquals(Url("http://a.test/11"), failure.next.to)
+            val last = follower(eleven).reply(get("http://a.test/0"))
+            val stopped = assertIs<RedirectChain.Stopped>(last.chain)
+            assertEquals(10, assertIs<NotFollowed.LimitReached>(stopped.why).limit)
+            assertEquals(10, stopped.hops.size)
+            assertEquals(Url("http://a.test/10"), stopped.hops.last().to)
+            // The answer is the redirect the limit stopped: it points at the 11th.
+            assertEquals(Status(302), last.head.status)
+            assertEquals("/11", last.head.fields.valueOf("location"))
             assertEquals(11, eleven.sent.size)
+            last.close()
             eleven.assertAllClosedOnce()
         }
 
@@ -415,8 +419,9 @@ class RedirectFollowerTest {
         runTest {
             val rig = Rig()
             chain(rig, 3)
-            val failure = assertIs<TooManyRedirects>(follower(rig).failure(get("http://a.test/0"), following(2)))
-            assertEquals(2, failure.limit)
+            val limited = follower(rig).reply(get("http://a.test/0"), following(2))
+            assertEquals(2, assertIs<NotFollowed.LimitReached>(assertIs<RedirectChain.Stopped>(limited.chain).why).limit)
+            limited.close()
             assertEquals(0, assertIs<Redirects.Follow.Made.OutOfRange>(Redirects.Follow.of(0)).given)
             assertEquals(51, assertIs<Redirects.Follow.Made.OutOfRange>(Redirects.Follow.of(51)).given)
             assertEquals(Redirects.Default, following(Redirects.Follow.DEFAULT_MAX_HOPS))
@@ -447,15 +452,22 @@ class RedirectFollowerTest {
             rig.on("http://a.test/a", redirect(302, "/b"))
             rig.on("http://a.test/b", redirect(302, "/c"))
             rig.on("http://a.test/c", redirect(302, "/a"))
-            val loop = assertIs<RedirectLoop>(follower(rig).failure(get("http://a.test/a")))
-            assertEquals(3, loop.chain.size)
-            assertEquals(Url("http://a.test/a"), loop.chain.last().to)
+            val loop = follower(rig).reply(get("http://a.test/a"))
+            val chain = assertIs<RedirectChain.Stopped>(loop.chain)
+            assertSame(NotFollowed.Loop, chain.why)
+            assertEquals(2, chain.hops.size)
             assertEquals(3, rig.sent.size)
+            // The answer is the redirect that led back: /c points at /a.
+            assertEquals("/a", loop.head.fields.valueOf("location"))
+            loop.close()
             rig.assertAllClosedOnce()
 
             val self = Rig()
             self.on("http://a.test/a", redirect(302, "/a"))
-            assertEquals(1, assertIs<RedirectLoop>(follower(self).failure(get("http://a.test/a"))).chain.size)
+            val selfReply = follower(self).reply(get("http://a.test/a"))
+            assertSame(NotFollowed.Loop, assertIs<RedirectChain.Stopped>(selfReply.chain).why)
+            assertEquals(0, assertIs<RedirectChain.Stopped>(selfReply.chain).hops.size)
+            selfReply.close()
             self.assertAllClosedOnce()
         }
 
@@ -464,7 +476,9 @@ class RedirectFollowerTest {
         runTest {
             val rig = Rig()
             rig.on("http://a.test/a", redirect(302, ""))
-            assertIs<RedirectLoop>(follower(rig).failure(get("http://a.test/a")))
+            val reply = follower(rig).reply(get("http://a.test/a"))
+            assertSame(NotFollowed.Loop, assertIs<RedirectChain.Stopped>(reply.chain).why)
+            reply.close()
         }
 
     @Test

@@ -4,6 +4,7 @@ import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Method
 import com.ditchoom.http.Refused
+import com.ditchoom.http.RedirectChain
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.RetryHint
 import com.ditchoom.http.Status
@@ -93,7 +94,17 @@ public sealed interface HttpResult<out T> : HttpResultOr<T, Nothing> {
             override val content: Evidence,
             /** Where the server sent the call. */
             public val location: String,
-        ) : Redirection
+            /** The redirects followed before this one, and why this one was not ([RedirectChain.Stopped]); [RedirectChain.None] for a call that followed nothing. */
+            public val chain: RedirectChain,
+        ) : Redirection {
+            /** Why it was not followed: turned off, a limit, a loop, a refused `Location`, `https` to `http`... */
+            public val why: com.ditchoom.http.NotFollowed
+                get() =
+                    when (chain) {
+                        is RedirectChain.Stopped -> chain.why
+                        RedirectChain.None, is RedirectChain.Followed -> com.ditchoom.http.NotFollowed.TurnedOff
+                    }
+        }
 
         /** Any other 3xx: 300, or a move with no `Location`. */
         @Value
@@ -478,7 +489,7 @@ public sealed interface HttpResult<out T> : HttpResultOr<T, Nothing> {
                     ) {
                         Redirection.Other(head, content)
                     } else {
-                        Redirection.NotFollowed(head, content, location)
+                        Redirection.NotFollowed(head, content, location, RedirectChain.None)
                     }
                 }
                 in 400..499 -> clientError(head, content)

@@ -14,7 +14,7 @@ public sealed interface Redirects {
         override fun toString(): String = "Redirects.Off"
     }
 
-    /** Follows up to [maxHops] redirects, then fails [TooManyRedirects]. Make one with [of]; [Default] is 10. */
+    /** Follows up to [maxHops] redirects, then answers the last redirect as it is ([NotFollowed.LimitReached]). Make one with [of]; [Default] is 10. */
     public class Follow private constructor(
         public val maxHops: Int,
         /** The longest `Retry-After` (RFC 9110 section 10.2.3) of a redirect that is waited out; a longer one hands back the redirect. */
@@ -136,6 +136,18 @@ public sealed interface NotFollowed {
         override fun toString(): String = "NotFollowed.RetryAfterTooLong"
     }
 
+    /** Another redirect came after [limit] had been followed: the last redirect is the answer, and the chain holds the [limit] hops taken. */
+    public class LimitReached(
+        public val limit: Int,
+    ) : NotFollowed {
+        override fun toString(): String = "NotFollowed.LimitReached($limit)"
+    }
+
+    /** The redirect leads to a request already made on this call (same method and URL): following it would go round again. */
+    public object Loop : NotFollowed {
+        override fun toString(): String = "NotFollowed.Loop"
+    }
+
     /** The request has content that cannot be sent again, and this redirect needs it sent again (307, 308, or a method that stays). */
     public object ContentNotRepeatable : NotFollowed {
         override fun toString(): String = "NotFollowed.ContentNotRepeatable"
@@ -172,25 +184,4 @@ public sealed interface RedirectChain {
     ) : RedirectChain {
         override fun toString(): String = "RedirectChain.Followed(${hops.size} hops)"
     }
-}
-
-/**
- * The server answered another redirect after [limit] had been followed. [chain] holds the [limit] followed; [next] is the
- * one not followed. Nothing is sent after the last hop.
- */
-@ExperimentalHttpApi
-public class TooManyRedirects(
-    public val limit: Int,
-    public val chain: List<Redirected>,
-    public val next: Redirected,
-) : HttpRejected {
-    override fun toString(): String = "Failure/Rejected/Http/TooManyRedirects(limit=$limit, last=$next)"
-}
-
-/** A redirect led to a request already made on this call (same method and URL): [chain] ends with the hop that came back to it. */
-@ExperimentalHttpApi
-public class RedirectLoop(
-    public val chain: List<Redirected>,
-) : HttpRejected {
-    override fun toString(): String = "Failure/Rejected/Http/RedirectLoop(hops=${chain.size}, last=${chain.last()})"
 }
