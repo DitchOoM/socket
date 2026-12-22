@@ -349,11 +349,21 @@ internal open class JvmReadScope(
                 if (taken is Ahead.Pending) discard(taken)
                 lane.run { openOr { fetch(at.fromStart, want, memory) } }
             }
+        return followUp(answer, at.fromStart, want, memory)
+    }
+
+    /** Notes where the stream stands after [answer]; after two reads in sequence that came back full, starts the next one ahead. */
+    private fun followUp(
+        answer: Outcome<PlatformBuffer>,
+        at: Long,
+        want: Int,
+        memory: BufferFactory,
+    ): Outcome<PlatformBuffer> {
         val buffer = answer.fold({ it }, { return Outcome.failed(it) })
         val got = buffer.remaining()
-        val inSequence = at.fromStart == sequenceEnd.get()
-        sequenceEnd.set(at.fromStart + got)
-        if (inSequence && got == want) startAhead(at.fromStart + got, want, memory)
+        val inSequence = at == sequenceEnd.get()
+        sequenceEnd.set(at + got)
+        if (inSequence && got == want) startAhead(at + got, want, memory)
         return answer
     }
 
