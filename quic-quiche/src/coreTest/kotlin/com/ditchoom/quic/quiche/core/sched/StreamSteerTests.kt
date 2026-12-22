@@ -22,26 +22,23 @@ class StreamSteerTests {
     private val whys = ArrayList<MoveWhy>()
     private val crowd = ConnSteer(load)
 
-    private fun steer(start: StreamSide = StreamSide.Loop) =
-        StreamSteer(
-            load,
-            crowd,
-            start,
-            object : SeatReport {
-                override fun moved(
-                    to: StreamSide,
-                    why: MoveWhy,
-                ) {
-                    moves += to
-                    whys += why
-                }
+    private fun steer(start: StreamSide = StreamSide.Loop) = StreamSteer(load, crowd, start)
 
-                override fun held(
-                    on: StreamSide,
-                    nanos: Long,
-                ) = Unit
-            },
-        )
+    private val report =
+        object : SeatReport {
+            override fun moved(
+                to: StreamSide,
+                why: MoveWhy,
+            ) {
+                moves += to
+                whys += why
+            }
+
+            override fun held(
+                on: StreamSide,
+                nanos: Long,
+            ) = Unit
+        }
 
     /** The loop closes a window that was [busy] per mille in passes and [handler] per mille in handler steps. */
     private fun close(
@@ -50,7 +47,7 @@ class StreamSteerTests {
     ) = load.publish(LoopWindow.of(++window, busy, handler), clock)
 
     /** A step of [nanos] ending now, on the test's clock. */
-    private fun StreamSteer.stepped(nanos: Long): StreamSide = stepped(nanos, clock)
+    private fun StreamSteer.stepped(nanos: Long): StreamSide = stepped(nanos, clock, report)
 
     /** [windows] windows of the loop's time pass, and the loop, parked, closes none. */
     private fun idleFor(windows: Int) {

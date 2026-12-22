@@ -1,9 +1,9 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.BufferWrapper
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ByteOrder
-import com.ditchoom.buffer.BufferWrapper
 import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.NativeMemoryAccess
 import com.ditchoom.buffer.PlatformBuffer
@@ -75,5 +75,4 @@ class OutboxCopyThrowsTests {
         repeat(64) { writeByte(1) }
         resetForRead()
     }
-
 }

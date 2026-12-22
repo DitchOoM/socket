@@ -148,15 +148,17 @@ class ServerAbuseTest {
     }
 
     @Test
-    fun refusalsPilingInOneTurnEndTheConnectionAtTheOwedBound() {
+    fun refusalsPilingInOneTurnAreWrittenOutAsReadingIsHeldAtTheOwedBound() {
+        // What was a connection error is now back-pressure (as PING and SETTINGS are): the peer that is read and answered is not an attacker,
+        // and the one that is not answered is not read. The rapid-reset bucket (resets, unlimited here) is what counts the attack.
         val rig = ServerRig(settings = limits { it.withResets(H2Rate.Unlimited) }, handlers = Handlers.Run, watch = watched())
         rig.frames()
         rig.feed(repeated(10_000) { get(2 * it + 1, flags = 0) + rst(2 * it + 1) })
-        assertGoAway(rig, rig.frames(), H2Code.EnhanceYourCalm)
+        val frames = rig.frames()
+        assertEquals(-1L, rig.goAwayCode(frames), "refusing for want of room is not the peer's abuse")
         assertEquals(100, rig.log.started())
-        assertEquals(0, rig.server.active)
-        val fact = floods().single { it.row == H2Flood.ResetsOwed }
-        assertEquals(H2Server.OWED_RESETS.toLong(), fact.limit)
+        assertEquals(rig.server.slots.size, rig.server.active, "the places a reset does not free")
+        assertTrue(floods().all { it.row == H2Flood.ResetsOwed }, "the one fact told is the hold: ${floods()}")
         assertTrue(rig.server.owedCount <= H2Server.OWED_RESETS)
     }
 
@@ -216,18 +218,21 @@ class ServerAbuseTest {
 
     @Test
     fun aBlockGrowingPastTheBytesAHeadMayHoldIsCut() {
-        val rig = ServerRig(watch = watched())
+        // The head bound is 2 KiB: a block may be read up to four times that (a Huffman string written at its worst takes 3.75
+        // octets for each octet it decodes to), and no further.
+        val rig = ServerRig(settings = smallList(), watch = watched())
         rig.frames()
-        val capacity = rig.server.link.block.capacity
+        val most = rig.server.link.blockMost
+        assertEquals(4 * 2048 + 64, most)
         rig.feed(headBlockOpen)
         val chunk = ByteArray(4000) { 0 }
         var sent = 2
-        while (sent <= capacity + chunk.size && !rig.h.hasRefused) {
+        while (sent <= most + chunk.size && !rig.h.hasRefused) {
             rig.feed(frame(CONTINUATION, 0, 1, chunk))
             sent += chunk.size
             assertTrue(
                 rig.server.link.block
-                    .position() <= capacity,
+                    .position() <= most,
                 "the held bytes never pass the bound",
             )
         }
@@ -336,6 +341,24 @@ class ServerAbuseTest {
     }
 
     @Test
+    fun readingHeldAndNothingWrittenForTheStallWaitEndsTheConnection() {
+        // A peer that sends and never reads: the outlet stays closed, so reading is held at the bound. That cannot last for good.
+        // Room for the preface only: the connection is open, then the outlet is closed.
+        val rig = ServerRig(room = 60, watch = watched())
+        holdsUntilTheHostGivesUp { rig.feed(repeated(100) { ping() }) }
+        val wait = H2AbuseLimits.Default.windowStallWait
+        rig.h.advance((wait - 1.seconds).inWholeNanoseconds)
+        assertTrue(!rig.h.hasRefused && !rig.h.isEnded, "still within the wait")
+        rig.h.advance(2.seconds.inWholeNanoseconds)
+        assertTrue(
+            rig.h.hasRefused || rig.h.isEnded,
+            "the wait passed with the owed answers unwritten: the connection ends; ${rig.server.link} hold=${rig.server.link.holdTold} at=${rig.server.link.holdAt} now=${rig.server.link.nowRaw} pongs=${rig.server.link.pongCount} want=${rig.h.lastWant}",
+        )
+        assertEquals(H2Code.EnhanceYourCalm, rig.server.link.failCode)
+        assertEquals(H2Violation.Abuse.ResetsOwed, refusal().refusal)
+    }
+
+    @Test
     fun aSettingsFloodWithTheOutletClosedHoldsReadingAtTheOwedBound() {
         val rig = ServerRig(room = 0, watch = watched())
         holdsUntilTheHostGivesUp { rig.feed(repeated(100) { settings() }) }
@@ -352,16 +375,23 @@ class ServerAbuseTest {
     @Test
     fun aClientThatNeverReadsCannotMakeTheServerQueueResponses() {
         val rig = ServerRig(room = 0, respond = Respond.Empty, watch = watched())
-        for (turn in 0 until 40) {
-            rig.feed(repeated(8) { k -> get(2 * (turn * 8 + k) + 1) })
-            assertTrue(rig.server.active <= 100)
-            assertTrue(rig.server.owedCount <= H2Server.OWED_RESETS)
-            assertTrue(rig.server.link.pongCount <= H2AbuseLimits.Default.owedControl)
+        // Nothing can be written, so the places fill and the refusals owed reach their bound: reading is held there (as for PING), the
+        // places and the refusals owed stay bounded, and no more is queued.
+        holdsUntilTheHostGivesUp {
+            for (turn in 0 until 40) {
+                rig.feed(repeated(8) { k -> get(2 * (turn * 8 + k) + 1) })
+                assertTrue(rig.server.active <= 100)
+                assertTrue(rig.server.owedCount <= H2Server.OWED_RESETS)
+                assertTrue(rig.server.link.pongCount <= H2AbuseLimits.Default.owedControl)
+            }
         }
-        // Nothing could be written, so the places filled and the refusals owed reached their bound: the connection is over.
-        assertEquals(H2Code.EnhanceYourCalm, rig.server.link.failCode)
+        assertTrue(rig.server.active <= 100)
+        assertTrue(rig.server.owedCount <= H2Server.OWED_RESETS)
+        assertEquals(Want.Hold, rig.h.lastWant)
+        assertTrue(rig.h.held > 0, "the rest stays unread: the sender is pushed back")
+        // The outlet opens: what was owed is written, and the connection was never at fault.
         rig.h.room(1 shl 20)
-        assertGoAway(rig, rig.frames(), H2Code.EnhanceYourCalm)
+        assertEquals(-1L, rig.goAwayCode(rig.frames()))
     }
 
     // ── RST_STREAM flood, CVE-2019-9514 ──────────────────────────────────────────────────────────────────────────

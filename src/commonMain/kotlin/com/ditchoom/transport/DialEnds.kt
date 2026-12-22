@@ -59,8 +59,9 @@ fun linkEnd(e: Throwable): End =
     if (e !is TransportException) {
         End.Threw(e)
     } else {
-        when (e.failure) {
+        when (val failure = e.failure) {
             is TransportFailure.Closed.ConnectionReset, is TransportFailure.Closed.BrokenPipe -> LinkFailures.peerReset
+            is TransportFailure.Closed.LinkLost -> End.Lost(failure.kind)
             TransportFailure.Closed.EndUnconfirmed -> End.Lost(LossKind.EndUnconfirmed)
             else -> End.Lost(LossKind.Other)
         }
