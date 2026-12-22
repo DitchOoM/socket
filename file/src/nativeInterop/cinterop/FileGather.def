@@ -2,9 +2,28 @@ package = com.ditchoom.file.native
 ---
 #include <errno.h>
 #include <sys/uio.h>
+#ifdef __linux__
+#include <unistd.h>
+#endif
 
 // writev(2), which platform.posix does not carry: what it stored, or the negative errno.
 static inline long long ditchoom_file_writev(int fd, const void *vectors, int count) {
     ssize_t stored = writev(fd, (const struct iovec *)vectors, count);
     return stored < 0 ? -(long long)errno : (long long)stored;
 }
+
+#ifdef __linux__
+// preadv2 with RWF_NOWAIT (Linux 4.14): what the page cache holds of the range, 0 at the end of the file, or the negative errno;
+// -EAGAIN when it would have to wait for the drive. By number, since the C library Kotlin links against is older than the call.
+static inline long long ditchoom_file_read_cached(int fd, void *into, long long count, long long at) {
+    struct iovec part = {into, (size_t)count};
+#if defined(__x86_64__)
+    long got = syscall(327, fd, &part, 1L, at, 0L, 8);
+#elif defined(__aarch64__)
+    long got = syscall(286, fd, &part, 1L, at, 0L, 8);
+#else
+#error "preadv2 has another number here"
+#endif
+    return got < 0 ? -(long long)errno : (long long)got;
+}
+#endif

@@ -15,6 +15,7 @@ import com.ditchoom.io.descriptorExhaustion
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import kotlinx.cinterop.ByteVar
+import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.convert
@@ -76,9 +77,10 @@ import kotlin.time.Instant
 
 /**
  * The Apple and Linux engine: `pread`/`pwrite` and the POSIX path calls on a [FileLane] (a bounded set of threads), never on
- * the caller's thread or an event loop. Failures are read from `errno` directly, so each one is the number the kernel gave
+ * the caller's thread or an event loop, so far as they may wait. Failures are read from `errno` directly, so each one is the number the kernel gave
  * (XNU `bsd/sys/errno.h` and Linux `include/uapi/asm-generic/errno*.h`); a number no case names is [FileFailure.Os] with it.
  *
+ * Linux reads what the page cache holds where it is asked for, and the rest on the ring of the process's sockets when there is one.
  * On Apple the lane's threads are a dispatch queue's, and the call is still the plain one: a `dispatch_io` channel is slower for every
  * read from the page cache and brings memory of its own to copy out of (measured, `docs/perf-log.md`).
  */
@@ -288,7 +290,7 @@ internal fun failureOf(
     }
 
 /** An open descriptor that is closed once no call is using it: a close while a `pread` runs would let the number be reused. */
-private open class PosixHandle(
+internal open class PosixHandle(
     val path: FilePath,
     private val fd: Int,
     val lane: FileLane,
@@ -351,25 +353,57 @@ private open class PosixHandle(
     }
 }
 
-/** One `pread` into the room of [into], moving its position past what was read: how many bytes, or the negative `errno`. */
-private fun readAt(
-    fd: Int,
-    at: FilePosition,
-    into: WriteBuffer,
-): Long {
-    val room = into.remaining()
-    val got =
-        (into as ReadBuffer).withNativeAddress { address, _ ->
-            val ptr = address.toCPointer<ByteVar>()
-            var n: Long
-            do {
-                n = pread(fd, ptr, room.convert(), at.fromStart).toLong()
-            } while (n < 0 && errno == EINTR)
-            if (n < 0) -errno.toLong() else n
+/** How the bytes of one open file are read into memory the system can be given. */
+internal fun interface Reads {
+    suspend fun read(
+        at: FilePosition,
+        into: WriteBuffer,
+    ): Outcome<ReadAt>
+}
+
+/** The platform's reads of the file [handle] has open. */
+internal expect fun readsOf(handle: PosixHandle): Reads
+
+/** Each read is one `pread` on the lane. */
+internal class LaneReads(
+    private val handle: PosixHandle,
+) : Reads {
+    override suspend fun read(
+        at: FilePosition,
+        into: WriteBuffer,
+    ): Outcome<ReadAt> =
+        handle.lane.run {
+            handle.use { fd ->
+                answerOf(
+                    into,
+                ) { address, room -> pread(fd, address, room.convert(), at.fromStart).toLong().orErrno() }.toReadAt(handle.path)
+            }
         }
+}
+
+/** What a call answered, or the negative `errno` it failed with. */
+internal fun Long.orErrno(): Long = if (this < 0) -errno.toLong() else this
+
+/** Runs [call] with the room [into] has left, again when a signal interrupts it, and moves the position past what it read; its answer. */
+internal inline fun answerOf(
+    into: WriteBuffer,
+    call: (address: CPointer<ByteVar>?, room: Int) -> Long,
+): Long {
+    var got: Long
+    do {
+        got = (into as ReadBuffer).withNativeAddress { address, room -> call(address.toCPointer(), room) }
+    } while (got == -EINTR.toLong())
     if (got > 0) into.position(into.position() + got.toInt())
     return got
 }
+
+/** The answer of a read of the file at [path]: a count, 0 at the end, or the negative `errno`. */
+internal fun Long.toReadAt(path: FilePath): Outcome<ReadAt> =
+    when {
+        this < 0 -> Outcome.failed(failureOf(-toInt(), path))
+        this == 0L -> Outcome.ok(ReadAt.End)
+        else -> Outcome.ok(ReadAt.got(toInt()))
+    }
 
 private open class PosixReadScope(
     path: FilePath,
@@ -387,22 +421,12 @@ private open class PosixReadScope(
             }
         }
 
+    private val reads = readsOf(this)
+
     override suspend fun read(
         at: FilePosition,
         into: WriteBuffer,
-    ): Outcome<ReadAt> =
-        lane.run {
-            use { fd ->
-                val got = intoMemory(into) { readAt(fd, at, it) }
-                if (got < 0) {
-                    Outcome.failed(failureOf((-got).toInt(), path))
-                } else if (got == 0L) {
-                    Outcome.ok(ReadAt.End)
-                } else {
-                    Outcome.ok(ReadAt.got(got.toInt()))
-                }
-            }
-        }
+    ): Outcome<ReadAt> = intoMemory(into) { reads.read(at, it) }
 
     override suspend fun close() = closeHandle()
 }
@@ -513,9 +537,12 @@ private class PosixAppendScope(
     override suspend fun close() = closeHandle()
 }
 
-/** The lane of the process's [FileSystem.System]: four threads (disk calls wait on the device, not the CPU), 256 calls. */
+/**
+ * The lane of the process's [FileSystem.System]: up to 32 threads, 256 calls. Its calls wait for the drive and not for a core, and a drive
+ * works on many at once; the threads are there only while so many calls are.
+ */
 @OptIn(ExperimentalCoroutinesApi::class)
-internal fun newPosixLane(): FileLane = FileLane(blockingThreads.limitedParallelism(4), capacity = 256)
+internal fun newPosixLane(): FileLane = FileLane(blockingThreads.limitedParallelism(32), capacity = 256)
 
 /** Threads that may wait for a disk: the platform's cheapest way to one and back. */
 internal expect val blockingThreads: CoroutineDispatcher
