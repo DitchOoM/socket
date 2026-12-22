@@ -17,7 +17,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
- * `ReadScope.read(at, length) { }` lends from a chunk it reuses: after the first call, 0 B a call on the calling thread. The
+ * `ReadScope.read(at, length) { }` lends from a chunk it reuses: after the first call, one 48 B continuation a call on the calling thread, and no chunk. The
  * scope here is a bare engine that fills the buffer without suspending, so the number is the verb's own. `jvmAllocationC1Test`
  * runs it again with C2 off, where nothing is scalar-replaced.
  */
@@ -72,10 +72,15 @@ class ReadScopeAllocationTest {
             println(
                 "file ReadScope.read: ${rounds.min() / OPS} B/op; the per-call chunk it replaced: ${allocating.min() / OPS} B/op (sum $sum)",
             )
-            assertEquals(0L, rounds.min(), "bytes per round of $OPS positioned reads: $rounds")
+            // 48 B a read is the continuation of the one suspend helper the lent read calls (see readOrFailure). 0 B was only
+            // reachable by folding the suspend call's value-class answer in the inline body, the shape Kotlin 2.4.21 and 2.5.0
+            // mis-compile across modules (rule X of CoreDefaultsCheck), so 48 B is accepted. The chunk
+            // (64 B here, 64 KiB in use) is never allocated per call, which is what this pins.
+            assertEquals(OPS * HELPER_CONTINUATION_BYTES, rounds.min(), "bytes per round of $OPS positioned reads: $rounds")
         }
 
     private companion object {
+        const val HELPER_CONTINUATION_BYTES = 48L
         const val MESSAGE = 64
         const val OPS = 1_000
         const val WARM_UP = 5_000

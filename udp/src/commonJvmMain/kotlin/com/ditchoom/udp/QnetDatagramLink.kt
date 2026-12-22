@@ -348,14 +348,23 @@ internal class QnetDatagramLink(
                 }
                 return when (val refusal = refusalOfQnet(code, 0)) {
                     DatagramRefusal.Closed -> ReceiveResult.Refused(refusal)
-                    // An ICMP error an earlier send to the connected peer drew: the send side reports it, this read carries nothing.
-                    DatagramRefusal.PortUnreachable, is DatagramRefusal.NoRoute -> ReceiveResult.Empty
+                    // An ICMP error an earlier send to the connected peer drew: a hint about that one peer, which the host tells the
+                    // machine. A socket not connected to one peer cannot say whose it was, and this read carries nothing.
+                    DatagramRefusal.PortUnreachable -> peerRefusedOrEmpty(DatagramRefusal.PortUnreachable)
+                    DatagramRefusal.NoRoute.Host -> peerRefusedOrEmpty(DatagramRefusal.NoRoute.Host)
+                    is DatagramRefusal.NoRoute -> ReceiveResult.Empty
                     else -> ReceiveResult.Refused(refusal)
                 }
             }
             return filled(into, receiveRecords, received, slot, asked, result and QN_RESULT_BACKLOG != 0L)
         }
     }
+
+    private fun peerRefusedOrEmpty(why: DatagramRefusal.PerPeer): ReceiveResult =
+        when (val peering = spec.peering) {
+            is Peering.OnePeer -> ReceiveResult.PeerRefused(peering.peer, why)
+            else -> ReceiveResult.Empty
+        }
 
     private fun filled(
         into: ReceiveRecords,

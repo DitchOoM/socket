@@ -55,6 +55,11 @@ on:
         required: false
         default: false
         type: boolean
+      carry:
+        description: "Space-separated job keys this run does not run because an earlier run's green result is carried (alpha.yaml reuse_from; keys in .github/ci-reuse.json). Empty = run everything. Only the iteration path sets it; review.yaml and the candidate never do."
+        required: false
+        default: ""
+        type: string
       gradle-args:
         description: "Extra Gradle arguments (e.g., -PincrementMinor=true)"
         required: false
@@ -1388,6 +1393,28 @@ jobs:
           fi
           exit "$RC"
 
+      # The ES-module and CommonJS check programs the step above built, on the oldest Node the library's ES path supports (20.16: the first
+      # with process.getBuiltinModule in the 20 line) and on the newest. Each run takes seconds; the node package is a download of a few MB.
+      - name: JS check programs on Node 20.16 and the newest Node
+        if: always() && hashFiles('js-check/esm/build/compileSync/js/main/productionExecutable/kotlin/socket-js-check-esm.mjs') != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          for version in 20.16.0 latest; do
+            dir="$RUNNER_TEMP/node-$version"
+            mkdir -p "$dir"
+            npm install --prefix "$dir" --no-audit --no-fund "node@$version" >/dev/null
+            NODE_BIN="$(find "$dir/node_modules" -path '*node-bin-*/bin/node' -type f | head -1)"
+            echo "== Node $("$NODE_BIN" --version)"
+            for m in esm cjs; do
+              out="js-check/$m/build/compileSync/js/main/productionExecutable/kotlin"
+              file="$(ls "$out"/socket-js-check-$m.* | grep -E '\.(mjs|js)$' | head -1)"
+              certs="$PWD/js-check/$m/build/check-certs"
+              (cd "$out" && NODE_EXTRA_CA_CERTS="$certs/ca.pem" JS_CHECK_CERT="$certs/leaf.pem" JS_CHECK_KEY="$certs/leaf.key" \
+                timeout 120 "$NODE_BIN" "$(basename "$file")")
+            done
+          done
+
       - name: Runner facts (end)
         if: always()
         continue-on-error: true
@@ -1774,7 +1801,7 @@ jobs:
   quiche-jvm:
     name: "QUIC quiche JVM (${{ matrix.leg.name }})"
     needs: natives
-    if: ${{ !inputs.natives-only }}
+    if: ${{ !inputs.natives-only && !contains(format(' {0} ', inputs.carry), ' linux/quiche-jvm ') }}
     runs-on: ubuntu-24.04
     # The steps before the tests have lids of 5 and 12 minutes, 10 more for the rest of the setup, the test step's lid is 28
     # and 10 are left after it for the evidence and the uploads: a job timeout that arrives first keeps no log and runs no
@@ -2346,7 +2373,7 @@ jobs:
   lincheck-quiche:
     name: "Lincheck quiche (${{ matrix.shard.name }})"
     needs: natives
-    if: ${{ !inputs.natives-only }}
+    if: ${{ !inputs.natives-only && !contains(format(' {0} ', inputs.carry), ' linux/lincheck-quiche ') }}
     runs-on: ubuntu-24.04
     # 20 for the setup and compile before the test step (no lids of their own), its lid 45, 10 for the evidence and uploads.
     timeout-minutes: 75
@@ -3499,7 +3526,7 @@ jobs:
   malloc-check:
     name: "QUIC malloc-check (Linux x64)"
     needs: natives
-    if: ${{ !inputs.natives-only }}
+    if: ${{ !inputs.natives-only && !contains(format(' {0} ', inputs.carry), ' linux/malloc-check ') }}
     runs-on: ubuntu-24.04
     # 40, not 20: the step lid below is now 24 (QUIC_TEST_TIME_SCALE=3 — see its note). A job
     # timeout at or below the step lid fires first and takes the core-dump post-mortem steps with
@@ -3842,7 +3869,7 @@ jobs:
   fuzz-native:
     name: "Fuzz native ASAN (${{ matrix.lane }})"
     needs: natives
-    if: ${{ !inputs.natives-only }}
+    if: ${{ !inputs.natives-only && !contains(format(' {0} ', inputs.carry), ' linux/fuzz-native ') }}
     runs-on: ubuntu-24.04
     # The build before the fuzz step is cached; its lid is 12, 10 for the uploads, 8 for the setup: a job timeout that arrives first keeps no log and runs no upload.
     timeout-minutes: 30
@@ -3922,7 +3949,7 @@ jobs:
   fuzz-boringssl-asan:
     name: "Fuzz BoringSSL-C ASAN proof (Linux x64)"
     needs: natives
-    if: ${{ !inputs.natives-only }}
+    if: ${{ !inputs.natives-only && !contains(format(' {0} ', inputs.carry), ' linux/fuzz-boringssl-asan ') }}
     runs-on: ubuntu-24.04
     # 5 for the setup, the step's lid is 15, 10 for the uploads: a job timeout that arrives first keeps no log and runs no upload.
     timeout-minutes: 30

@@ -1,0 +1,443 @@
+@file:OptIn(ExperimentalForeignApi::class, InternalIoApi::class, ExperimentalAtomicApi::class)
+
+package com.ditchoom.file
+
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.withNativeAddress
+import com.ditchoom.io.DescriptorTable
+import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.OsCode
+import com.ditchoom.io.descriptorExhaustion
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.Outcome
+import kotlinx.cinterop.ByteVar
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.alloc
+import kotlinx.cinterop.convert
+import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.plus
+import kotlinx.cinterop.pointed
+import kotlinx.cinterop.ptr
+import kotlinx.cinterop.toCPointer
+import kotlinx.cinterop.toKString
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.IO
+import platform.posix.EACCES
+import platform.posix.EDQUOT
+import platform.posix.EEXIST
+import platform.posix.EINTR
+import platform.posix.EISDIR
+import platform.posix.EMFILE
+import platform.posix.ENFILE
+import platform.posix.ENOENT
+import platform.posix.ENOSPC
+import platform.posix.ENOTDIR
+import platform.posix.ENOTEMPTY
+import platform.posix.EPERM
+import platform.posix.EROFS
+import platform.posix.EXDEV
+import platform.posix.O_APPEND
+import platform.posix.O_CLOEXEC
+import platform.posix.O_CREAT
+import platform.posix.O_EXCL
+import platform.posix.O_RDONLY
+import platform.posix.O_RDWR
+import platform.posix.O_WRONLY
+import platform.posix.S_IFDIR
+import platform.posix.S_IFMT
+import platform.posix.S_IFREG
+import platform.posix.close
+import platform.posix.closedir
+import platform.posix.errno
+import platform.posix.fstat
+import platform.posix.ftruncate
+import platform.posix.lstat
+import platform.posix.mkdir
+import platform.posix.open
+import platform.posix.opendir
+import platform.posix.pread
+import platform.posix.pwrite
+import platform.posix.readdir
+import platform.posix.rename
+import platform.posix.rmdir
+import platform.posix.stat
+import platform.posix.unlink
+import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.time.Instant
+
+/**
+ * The Apple and Linux engine: `pread`/`pwrite` and the POSIX path calls on a [FileLane] (a bounded set of threads), never on
+ * the caller's thread or an event loop. Failures are read from `errno` directly, so each one is the number the kernel gave
+ * (XNU `bsd/sys/errno.h` and Linux `include/uapi/asm-generic/errno*.h`); a number no case names is [FileFailure.Os] with it.
+ *
+ * Apple's `dispatch_io` and Linux's io_uring are not used yet: both need the loop's queue or ring (`io-loop`), which this
+ * module does not depend on, and the lane is the engine the design names for platforms without one.
+ */
+@ExperimentalIoApi
+internal class PosixFileEngine(
+    private val lane: FileLane,
+) : FileEngine {
+    override suspend fun openRead(path: FilePath): Outcome<ReadScope> =
+        lane.run { openFd(path, O_RDONLY).fold({ Outcome.ok(PosixReadScope(path, it, lane) as ReadScope) }, { Outcome.failed(it) }) }
+
+    override suspend fun openWrite(
+        path: FilePath,
+        create: Create,
+    ): Outcome<WriteScope> =
+        lane.run {
+            openFd(
+                path,
+                O_RDWR or create.flags(),
+            ).fold({ Outcome.ok(PosixWriteScope(path, it, lane) as WriteScope) }, { Outcome.failed(it) })
+        }
+
+    override suspend fun openAppend(
+        path: FilePath,
+        create: Create,
+    ): Outcome<AppendScope> =
+        lane.run {
+            openFd(path, O_WRONLY or O_APPEND or create.flags()).fold({
+                Outcome.ok(PosixAppendScope(path, it, lane) as AppendScope)
+            }, { Outcome.failed(it) })
+        }
+
+    private fun Create.flags(): Int =
+        when (this) {
+            Create.IfMissing -> O_CREAT
+            Create.New -> O_CREAT or O_EXCL
+            Create.Existing -> 0
+        }
+
+    private fun openFd(
+        path: FilePath,
+        flags: Int,
+    ): Outcome<Int> {
+        var fd: Int
+        do {
+            fd = open(path.text, flags or O_CLOEXEC, 420)
+        } while (fd < 0 && errno == EINTR)
+        if (fd < 0) return Outcome.failed(failureOf(errno, path))
+        // open(2) on a directory succeeds for O_RDONLY, so the kind is read from the descriptor.
+        val kind = kindOfFd(fd)
+        if (kind == FileKind.Directory) {
+            close(fd)
+            return Outcome.failed(FileFailure.WrongKind(path, FileKind.Directory))
+        }
+        return Outcome.ok(fd)
+    }
+
+    override suspend fun metadata(path: FilePath): Outcome<FileMetadata> =
+        lane.run {
+            memScoped {
+                val st = alloc<stat>()
+                if (platform.posix.stat(path.text, st.ptr) != 0) return@memScoped Outcome.failed(failureOf(errno, path))
+                Outcome.ok(FileMetadata(st.st_size.bytes, kindOf(st.st_mode.toInt()), Instant.fromEpochSeconds(modifiedSeconds(st))))
+            }
+        }
+
+    override suspend fun createDirectories(path: FilePath): Outcome<Unit> =
+        lane.run {
+            var prefix = if (path.isAbsolute) "" else null
+            for (segment in path.segments) {
+                prefix = if (prefix == null) segment else "$prefix/$segment"
+                val here = if (path.isAbsolute) prefix else prefix
+                if (mkdir(here, 493u.convert()) != 0) {
+                    val e = errno
+                    if (e == EEXIST) {
+                        if (kindOfPath(here, follow = true) !=
+                            FileKind.Directory
+                        ) {
+                            return@run Outcome.failed(FileFailure.WrongKind(path, FileKind.File))
+                        }
+                    } else {
+                        return@run Outcome.failed(failureOf(e, path))
+                    }
+                }
+            }
+            Outcome.Ok
+        }
+
+    override suspend fun delete(
+        path: FilePath,
+        missing: Missing,
+    ): Outcome<Unit> =
+        lane.run {
+            val isDir = kindOfPath(path.text) == FileKind.Directory
+            val rc = if (isDir) rmdir(path.text) else unlink(path.text)
+            if (rc == 0) return@run Outcome.Ok
+            val e = errno
+            if (e == ENOENT && missing == Missing.Ignore) Outcome.Ok else Outcome.failed(failureOf(e, path))
+        }
+
+    override suspend fun move(
+        from: FilePath,
+        to: FilePath,
+    ): Outcome<Unit> =
+        lane.run {
+            if (rename(from.text, to.text) == 0) return@run Outcome.Ok
+            val e = errno
+            Outcome.failed(if (e == EXDEV) FileFailure.CrossDevice(from, to) else failureOf(e, from))
+        }
+
+    override suspend fun listEach(
+        dir: FilePath,
+        block: (FilePath, FileKind) -> Unit,
+    ): Outcome<Unit> =
+        lane.run {
+            val d = opendir(dir.text) ?: return@run Outcome.failed(failureOf(errno, dir))
+            try {
+                while (true) {
+                    val entry = readdir(d) ?: break
+                    val name = entry.pointed.d_name.toKString()
+                    if (name == "." || name == "..") continue
+                    val child = FilePath.of(if (dir.text.endsWith("/")) dir.text + name else dir.text + "/" + name)
+                    val path = child.fold({ it }, { return@run Outcome.failed(it) })
+                    block(path, kindOfPath(path.text))
+                }
+            } finally {
+                closedir(d)
+            }
+            Outcome.Ok
+        }
+}
+
+private fun kindOf(mode: Int): FileKind =
+    when (mode and S_IFMT.toInt()) {
+        S_IFREG.toInt() -> FileKind.File
+        S_IFDIR.toInt() -> FileKind.Directory
+        else -> FileKind.Other
+    }
+
+private fun kindOfFd(fd: Int): FileKind =
+    memScoped {
+        val st = alloc<stat>()
+        if (fstat(fd, st.ptr) != 0) FileKind.Other else kindOf(st.st_mode.toInt())
+    }
+
+/** What [path] is; a symbolic link is what it points at when [follow], and [FileKind.Other] when not. */
+private fun kindOfPath(
+    path: String,
+    follow: Boolean = false,
+): FileKind =
+    memScoped {
+        val st = alloc<stat>()
+        val rc = if (follow) platform.posix.stat(path, st.ptr) else lstat(path, st.ptr)
+        if (rc != 0) FileKind.Other else kindOf(st.st_mode.toInt())
+    }
+
+internal fun failureOf(
+    code: Int,
+    at: FilePath,
+    written: ByteCount = ByteCount.ZERO,
+): Failure =
+    when (code) {
+        ENOENT -> FileFailure.NotFound(at)
+        EEXIST -> FileFailure.AlreadyExists(at)
+        EACCES, EPERM -> FileFailure.AccessDenied(at)
+        EISDIR -> FileFailure.WrongKind(at, FileKind.Directory)
+        ENOTDIR -> FileFailure.WrongKind(at, FileKind.File)
+        ENOTEMPTY -> FileFailure.NotEmpty(at)
+        EROFS -> FileFailure.ReadOnlyVolume
+        ENOSPC, EDQUOT -> FileFailure.NoSpace(written)
+        EMFILE -> FileFailure.OutOfDescriptors(descriptorExhaustion(DescriptorTable.Process))
+        ENFILE -> FileFailure.OutOfDescriptors(descriptorExhaustion(DescriptorTable.System))
+        else -> FileFailure.Os(OsCode(code))
+    }
+
+/** An open descriptor that is closed once no call is using it: a close while a `pread` runs would let the number be reused. */
+private open class PosixHandle(
+    val path: FilePath,
+    private val fd: Int,
+    val lane: FileLane,
+) {
+    // In-flight calls, with the high bit set once closing.
+    private val state = AtomicInt(0)
+
+    /** Runs [op] with the descriptor, or answers [FileFailure.Closed] when the handle is closing. */
+    inline fun <T> use(op: (Int) -> Outcome<T>): Outcome<T> {
+        if (!enter()) return Outcome.failed(FileFailure.Closed)
+        try {
+            return op(fd)
+        } finally {
+            leave()
+        }
+    }
+
+    fun enter(): Boolean {
+        while (true) {
+            val s = state.load()
+            if (s < 0) return false
+            if (state.compareAndSet(s, s + 1)) return true
+        }
+    }
+
+    fun leave() {
+        while (true) {
+            val s = state.load()
+            if (state.compareAndSet(s, s - 1)) {
+                if (s - 1 == CLOSING) close(fd)
+                return
+            }
+        }
+    }
+
+    suspend fun closeHandle() {
+        while (true) {
+            val s = state.load()
+            if (s < 0) return
+            if (state.compareAndSet(s, s or CLOSING)) {
+                if (s == 0) close(fd)
+                return
+            }
+        }
+    }
+
+    fun syncNow(durability: Durability): Outcome<Unit> =
+        use { fd ->
+            if (durability == Durability.None) return@use Outcome.Ok
+            if (syncDescriptor(fd, durability) != 0) Outcome.failed(failureOf(errno, path)) else Outcome.Ok
+        }
+
+    private companion object {
+        const val CLOSING = Int.MIN_VALUE
+    }
+}
+
+private open class PosixReadScope(
+    path: FilePath,
+    fd: Int,
+    lane: FileLane,
+) : PosixHandle(path, fd, lane),
+    ReadScope {
+    override suspend fun size(): Outcome<ByteCount> =
+        lane.run {
+            use { fd ->
+                memScoped {
+                    val st = alloc<stat>()
+                    if (fstat(fd, st.ptr) != 0) Outcome.failed(failureOf(errno, path)) else Outcome.ok(st.st_size.bytes)
+                }
+            }
+        }
+
+    override suspend fun read(
+        at: FilePosition,
+        into: WriteBuffer,
+    ): Outcome<ReadAt> =
+        lane.run {
+            use { fd ->
+                val room = into.remaining()
+                val got =
+                    (into as ReadBuffer).withNativeAddress { address, _ ->
+                        val ptr = address.toCPointer<ByteVar>()!!
+                        var n: Long
+                        do {
+                            n = pread(fd, ptr, room.convert(), at.fromStart).toLong()
+                        } while (n < 0 && errno == EINTR)
+                        if (n < 0) -errno.toLong() else n
+                    }
+                if (got < 0) {
+                    Outcome.failed(failureOf((-got).toInt(), path))
+                } else if (got == 0L) {
+                    Outcome.ok(ReadAt.End)
+                } else {
+                    into.position(into.position() + got.toInt())
+                    Outcome.ok(ReadAt.got(got.toInt()))
+                }
+            }
+        }
+
+    override suspend fun close() = closeHandle()
+}
+
+private class PosixWriteScope(
+    path: FilePath,
+    fd: Int,
+    lane: FileLane,
+) : PosixReadScope(path, fd, lane),
+    WriteScope {
+    override suspend fun write(
+        at: FilePosition,
+        from: ReadBuffer,
+    ): Outcome<ByteCount> =
+        lane.run {
+            use { fd ->
+                val total = from.remaining()
+                var done = 0
+                var failed = 0
+                from.withNativeAddress { address, _ ->
+                    val base = address.toCPointer<ByteVar>()!!
+                    while (done < total) {
+                        val n = pwrite(fd, base + done, (total - done).convert(), at.fromStart + done).toInt()
+                        if (n < 0) {
+                            if (errno == EINTR) continue
+                            failed = errno
+                            break
+                        }
+                        done += n
+                    }
+                }
+                from.position(from.position() + done)
+                if (failed != 0) Outcome.failed(failureOf(failed, path, done.bytes)) else Outcome.ok(done.bytes)
+            }
+        }
+
+    override suspend fun truncate(to: ByteCount): Outcome<Unit> =
+        lane.run { use { fd -> if (ftruncate(fd, to.inWholeBytes) != 0) Outcome.failed(failureOf(errno, path)) else Outcome.Ok } }
+
+    override suspend fun sync(durability: Durability): Outcome<Unit> = lane.run { syncNow(durability) }
+}
+
+private class PosixAppendScope(
+    path: FilePath,
+    fd: Int,
+    lane: FileLane,
+) : PosixHandle(path, fd, lane),
+    AppendScope {
+    override suspend fun append(
+        from: ReadBuffer,
+        durability: Durability,
+    ): Outcome<FilePosition> =
+        lane.run {
+            use { fd ->
+                val total = from.remaining()
+                var done = 0
+                var failed = 0
+                from.withNativeAddress { address, _ ->
+                    val base = address.toCPointer<ByteVar>()!!
+                    while (done < total) {
+                        // write(2), not pwrite: Apple's pwrite on an O_APPEND descriptor writes at the offset it is given.
+                        val n = platform.posix.write(fd, base + done, (total - done).convert()).toInt()
+                        if (n < 0) {
+                            if (errno == EINTR) continue
+                            failed = errno
+                            break
+                        }
+                        done += n
+                    }
+                }
+                from.position(from.position() + done)
+                if (failed != 0) return@use Outcome.failed(failureOf(failed, path, done.bytes))
+                val end =
+                    memScoped {
+                        val st = alloc<stat>()
+                        if (fstat(fd, st.ptr) != 0) return@use Outcome.failed(failureOf(errno, path))
+                        st.st_size
+                    }
+                syncNow(durability).fold({ Outcome.ok(FilePosition.endOf(end.bytes).backBy(done.bytes)) }, { Outcome.failed(it) })
+            }
+        }
+
+    override suspend fun sync(durability: Durability): Outcome<Unit> = lane.run { syncNow(durability) }
+
+    override suspend fun close() = closeHandle()
+}
+
+/** The lane of the process's [FileSystem.System]: four threads (disk calls wait on the device, not the CPU), 256 calls. */
+@OptIn(ExperimentalCoroutinesApi::class)
+internal fun newPosixLane(): FileLane = FileLane(Dispatchers.IO.limitedParallelism(4), capacity = 256)

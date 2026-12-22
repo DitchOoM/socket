@@ -140,6 +140,7 @@ internal class LinkRig(
                 is ReceiveResult.Backlog -> collect(result.count, got)
                 ReceiveResult.Empty -> waiter.awaitReadable()
                 is ReceiveResult.Refused -> fail("the link refused a receive: ${result.refusal}")
+                is ReceiveResult.PeerRefused -> Unit // a hint about one peer: read on
             }
         }
         return got
@@ -154,6 +155,7 @@ internal class LinkRig(
                 is ReceiveResult.Backlog -> for (i in 0 until result.count) got += inbox.mark(i)
                 ReceiveResult.Empty -> waiter.awaitReadable()
                 is ReceiveResult.Refused -> fail("the link refused a receive: ${result.refusal}")
+                is ReceiveResult.PeerRefused -> Unit // a hint about one peer: read on
             }
             inbox.release()
         }

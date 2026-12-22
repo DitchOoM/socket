@@ -388,6 +388,18 @@ sealed interface ReceiveResult {
     class Refused(
         val refusal: DatagramRefusal,
     ) : ReceiveResult
+
+    /**
+     * The network answered a datagram this link sent to [peer] with a refusal ([why]: port unreachable, no route): nothing is
+     * filled by this call, and the link is as open as before. It is about that one peer only, and it is a hint: a host tells the
+     * machine ([DatagramMachine.onPeerRefused]) and goes on reading; it never closes the link or touches another peer, and a late
+     * or forged answer must not end anything by itself. Only a link whose socket raises the error to a read returns this (see
+     * the engine's stated early refusal); one that keeps it to itself returns [Empty].
+     */
+    class PeerRefused(
+        val peer: PeerKey,
+        val why: DatagramRefusal.PerPeer,
+    ) : ReceiveResult
 }
 
 /** What a [DatagramLink.close] did. */

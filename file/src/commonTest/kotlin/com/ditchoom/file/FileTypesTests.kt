@@ -107,6 +107,7 @@ class FileTypesTests {
                 FileFailure.OutOfDescriptors(DescriptorExhaustion(DescriptorTable.Process, DescriptorLimit.Soft(256))),
                 FileFailure.Busy,
                 FileFailure.Os(OsCode(5)),
+                FileFailure.PlatformSaid("the volume went away"),
             )
         rejected.forEach {
             assertIs<Rejected>(it)
@@ -117,6 +118,10 @@ class FileTypesTests {
             assertIs<FileFailure>(it)
         }
         assertEquals("Failure/Unavailable/FileFailure.Os(code=OsCode(5))", FileFailure.Os(OsCode(5)).toString())
+        assertEquals(
+            "Failure/Unavailable/FileFailure.PlatformSaid(detail=the volume went away)",
+            FileFailure.PlatformSaid("the volume went away").toString(),
+        )
         assertEquals(3.bytes, FileFailure.NoSpace(3.bytes).written)
     }
 }
