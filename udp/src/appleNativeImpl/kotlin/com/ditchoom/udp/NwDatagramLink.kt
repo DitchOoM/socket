@@ -6,9 +6,12 @@ import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramLink
 import com.ditchoom.io.datagram.DatagramRefusal
+import com.ditchoom.io.datagram.EarlyRefusal
 import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.LinkCapability
 import com.ditchoom.io.datagram.LinkClosed
+import com.ditchoom.io.datagram.LinkFacts
+import com.ditchoom.io.datagram.LinkInfo
 import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.io.datagram.LoopWake
 import com.ditchoom.io.datagram.PayloadLimit
@@ -107,9 +110,8 @@ private sealed interface Arming {
 internal class NwDatagramLink(
     private val connection: nw_connection_t,
     private val peer: PeerKey,
-) : DatagramLink,
-    StatesEarlyRefusal {
-    override val earlyRefusal: EarlyRefusal = EarlyRefusal.NotGiven
+) : DatagramLink {
+    override val info: LinkInfo = LinkInfo.Builder().put(LinkFacts.EarlyRefusal, EarlyRefusal.NotGiven).build()
 
     private val wake = LoopWake()
     private val state = AtomicReference<NwLinkState>(NwLinkState.Starting)

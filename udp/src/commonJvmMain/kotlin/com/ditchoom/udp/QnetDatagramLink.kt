@@ -7,9 +7,15 @@ import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramLink
 import com.ditchoom.io.datagram.DatagramRefusal
+import com.ditchoom.io.datagram.EarlyRefusal
 import com.ditchoom.io.datagram.Ecn
+import com.ditchoom.io.datagram.EntrySet
 import com.ditchoom.io.datagram.LinkCapability
 import com.ditchoom.io.datagram.LinkClosed
+import com.ditchoom.io.datagram.LinkFacts
+import com.ditchoom.io.datagram.LinkHonours
+import com.ditchoom.io.datagram.LinkInfo
+import com.ditchoom.io.datagram.LinkTells
 import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.io.datagram.PathEpoch
 import com.ditchoom.io.datagram.PayloadLimit
@@ -75,9 +81,14 @@ internal class QnetDatagramLink(
     private val spec: LinkSpec,
     private val factory: BufferFactory,
     maxCachedPeers: Int,
-) : DatagramLink,
-    StatesEarlyRefusal {
-    override val earlyRefusal: EarlyRefusal = EarlyRefusal.OnALaterSend
+) : DatagramLink {
+    override val info: LinkInfo =
+        LinkInfo
+            .Builder()
+            .put(LinkFacts.EarlyRefusal, EarlyRefusal.OnALaterSend)
+            .put(LinkFacts.Tells, EntrySet.of(LinkTells.ArrivalAddress, LinkTells.Mark))
+            .put(LinkFacts.Honours, EntrySet.of(LinkHonours.Source, LinkHonours.Mark))
+            .build()
 
     private var socket: MadeSocket.Ready = first
 

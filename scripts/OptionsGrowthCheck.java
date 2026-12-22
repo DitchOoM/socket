@@ -67,7 +67,9 @@ public final class OptionsGrowthCheck {
         "http3/api/macos/jvm/http3.api", "webtransport/api/macos/jvm/webtransport.api", "http2/api/macos/jvm/http2.api", "http/api/macos/jvm/http.api", "address/api/macos/jvm/address.api");
 
     /** Named like an options type, left alone on purpose (see the class comment): the scan skips it. */
-    static final Set<String> EXEMPT = Set.of();
+    static final Set<String> EXEMPT = Set.of(
+        // One datagram's send options packed in a Long value class (the per-record hot path, 0 B): grows by a new builder + reader over unused bits, and has no copy/componentN.
+        "com/ditchoom/io/datagram/SendOptions");
 
     static final Pattern OPTIONS_NAME = Pattern.compile("(Options|Config|Configuration)$|/(H1|H2|Http)(Server)?Settings$|/(WebTransport|Pool|Share|Head)Limits$");
     static final Pattern CLASS = Pattern.compile("^public (?:final |abstract )?(?:synthetic )?(class|interface|annotation|enum class)? ?(?:class )?(\\S+)(?: .*)?\\{$");

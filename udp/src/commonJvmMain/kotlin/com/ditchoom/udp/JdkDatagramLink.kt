@@ -9,8 +9,11 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.ChannelWait
 import com.ditchoom.io.datagram.DatagramLink
 import com.ditchoom.io.datagram.DatagramRefusal
+import com.ditchoom.io.datagram.EarlyRefusal
 import com.ditchoom.io.datagram.LinkCapability
 import com.ditchoom.io.datagram.LinkClosed
+import com.ditchoom.io.datagram.LinkFacts
+import com.ditchoom.io.datagram.LinkInfo
 import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.io.datagram.PathEpoch
 import com.ditchoom.io.datagram.PayloadLimit
@@ -58,14 +61,18 @@ internal class JdkDatagramLink(
     private val connected: Boolean,
     private val factory: BufferFactory,
     private val maxCachedPeers: Int,
-) : DatagramLink,
-    StatesEarlyRefusal {
+) : DatagramLink {
     // Windows reports a connected socket's ICMP port-unreachable only on a read; Linux, macOS and Android raise it on the next send.
-    override val earlyRefusal: EarlyRefusal =
-        when (HostErrnos.current) {
-            HostErrnos.Windows -> EarlyRefusal.OnARead
-            HostErrnos.Linux, HostErrnos.Darwin, HostErrnos.Unknown -> EarlyRefusal.OnALaterSend
-        }
+    override val info: LinkInfo =
+        LinkInfo
+            .Builder()
+            .put(
+                LinkFacts.EarlyRefusal,
+                when (HostErrnos.current) {
+                    HostErrnos.Windows -> EarlyRefusal.OnARead
+                    HostErrnos.Linux, HostErrnos.Darwin, HostErrnos.Unknown -> EarlyRefusal.OnALaterSend
+                },
+            ).build()
 
     @Volatile private var channel: DatagramChannel = initial
 

@@ -1636,6 +1636,8 @@ final class com.ditchoom.io.testkit.datagram/ImpairedLink : com.ditchoom.io.data
 
     final val capability // com.ditchoom.io.testkit.datagram/ImpairedLink.capability|{}capability[0]
         final fun <get-capability>(): com.ditchoom.io.datagram/LinkCapability // com.ditchoom.io.testkit.datagram/ImpairedLink.capability.<get-capability>|<get-capability>(){}[0]
+    final val info // com.ditchoom.io.testkit.datagram/ImpairedLink.info|{}info[0]
+        final fun <get-info>(): com.ditchoom.io.datagram/LinkInfo // com.ditchoom.io.testkit.datagram/ImpairedLink.info.<get-info>|<get-info>(){}[0]
     final val inner // com.ditchoom.io.testkit.datagram/ImpairedLink.inner|{}inner[0]
         final fun <get-inner>(): com.ditchoom.io.testkit.datagram/VirtualDatagramLink // com.ditchoom.io.testkit.datagram/ImpairedLink.inner.<get-inner>|<get-inner>(){}[0]
     final val pathEpoch // com.ditchoom.io.testkit.datagram/ImpairedLink.pathEpoch|{}pathEpoch[0]
@@ -1661,6 +1663,8 @@ final class com.ditchoom.io.testkit.datagram/ImpairedLink : com.ditchoom.io.data
 final class com.ditchoom.io.testkit.datagram/VirtualDatagramLink : com.ditchoom.io.datagram/DatagramLink { // com.ditchoom.io.testkit.datagram/VirtualDatagramLink|null[0]
     final val capability // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.capability|{}capability[0]
         final fun <get-capability>(): com.ditchoom.io.datagram/LinkCapability // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.capability.<get-capability>|<get-capability>(){}[0]
+    final val info // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.info|{}info[0]
+        final fun <get-info>(): com.ditchoom.io.datagram/LinkInfo // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.info.<get-info>|<get-info>(){}[0]
     final val local // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.local|{}local[0]
         final fun <get-local>(): com.ditchoom.io.datagram/PeerKey // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.local.<get-local>|<get-local>(){}[0]
     final val waits // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.waits|{}waits[0]

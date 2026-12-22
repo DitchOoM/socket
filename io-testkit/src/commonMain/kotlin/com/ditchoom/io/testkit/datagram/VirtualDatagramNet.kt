@@ -9,8 +9,13 @@ import com.ditchoom.io.datagram.DatagramLink
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.DatagramWake
 import com.ditchoom.io.datagram.Ecn
+import com.ditchoom.io.datagram.EntrySet
 import com.ditchoom.io.datagram.LinkCapability
 import com.ditchoom.io.datagram.LinkClosed
+import com.ditchoom.io.datagram.LinkFacts
+import com.ditchoom.io.datagram.LinkHonours
+import com.ditchoom.io.datagram.LinkInfo
+import com.ditchoom.io.datagram.LinkTells
 import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.io.datagram.LoopWake
 import com.ditchoom.io.datagram.PathEpoch
@@ -180,6 +185,13 @@ class VirtualDatagramLink internal constructor(
     // One result object per count, made once: a pass costs no object, as a real engine's must not.
     private val gots = Array(slots + 1) { ReceiveResult.Got(it) }
     private val tooks = Array(MAX_SEND + 1) { SendResult.Took(it) }
+
+    override val info: LinkInfo =
+        LinkInfo
+            .Builder()
+            .put(LinkFacts.Tells, EntrySet.of(LinkTells.ArrivalAddress, LinkTells.Mark))
+            .put(LinkFacts.Honours, EntrySet.of(LinkHonours.Source))
+            .build()
 
     override val capability = LinkCapability(SendBatching.Multi(16), ReceiveBatching.Multi(16))
     override val waits: LinkWaits = LinkWaits.Callbacks(LoopWake())

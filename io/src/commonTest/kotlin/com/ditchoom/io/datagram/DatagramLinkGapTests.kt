@@ -49,6 +49,7 @@ private class UnconnectedLink(
     val sentTo = ArrayList<PeerKey>()
     val forgotten = ArrayList<PeerKey>()
     var pathLimits = mapOf<PeerKey, PayloadLimit>()
+    override val info = LinkInfo.Nothing
     override val capability = LinkCapability(SendBatching.OneByOne, ReceiveBatching.OneByOne)
     override val waits: LinkWaits = LinkWaits.Callbacks(LoopWake())
 

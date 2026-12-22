@@ -1434,6 +1434,7 @@ public abstract interface class com/ditchoom/io/datagram/DatagramLink {
 	public abstract fun close ()Lcom/ditchoom/io/datagram/LinkClosed;
 	public abstract fun forget (Lcom/ditchoom/io/datagram/PeerKey;)V
 	public abstract fun getCapability ()Lcom/ditchoom/io/datagram/LinkCapability;
+	public abstract fun getInfo ()Lcom/ditchoom/io/datagram/LinkInfo;
 	public fun getPathEpoch-kroWggw ()I
 	public fun getRoomWake ()Lcom/ditchoom/io/datagram/RoomWake;
 	public fun getSendWait ()Lcom/ditchoom/io/datagram/SendWait;
@@ -1873,6 +1874,30 @@ public final class com/ditchoom/io/datagram/Dscp {
 	public final synthetic fun unbox-impl ()I
 }
 
+public abstract interface class com/ditchoom/io/datagram/EarlyRefusal {
+}
+
+public final class com/ditchoom/io/datagram/EarlyRefusal$NotGiven : com/ditchoom/io/datagram/EarlyRefusal {
+	public static final field INSTANCE Lcom/ditchoom/io/datagram/EarlyRefusal$NotGiven;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/datagram/EarlyRefusal$OnALaterSend : com/ditchoom/io/datagram/EarlyRefusal {
+	public static final field INSTANCE Lcom/ditchoom/io/datagram/EarlyRefusal$OnALaterSend;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/datagram/EarlyRefusal$OnARead : com/ditchoom/io/datagram/EarlyRefusal {
+	public static final field INSTANCE Lcom/ditchoom/io/datagram/EarlyRefusal$OnARead;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/io/datagram/Ecn : java/lang/Enum {
 	public static final field Ce Lcom/ditchoom/io/datagram/Ecn;
 	public static final field Companion Lcom/ditchoom/io/datagram/Ecn$Companion;
@@ -1904,6 +1929,26 @@ public final class com/ditchoom/io/datagram/EngineFellBack : com/ditchoom/sansio
 	public final fun getWanted ()Ljava/lang/String;
 	public final fun getWhy ()Ljava/lang/String;
 	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
+}
+
+public final class com/ditchoom/io/datagram/EntrySet {
+	public static final field Companion Lcom/ditchoom/io/datagram/EntrySet$Companion;
+	public static final synthetic fun box-impl (I)Lcom/ditchoom/io/datagram/EntrySet;
+	public static final fun contains-impl (ILjava/lang/Enum;)Z
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (ILjava/lang/Object;)Z
+	public static final fun equals-impl0 (II)Z
+	public fun hashCode ()I
+	public static fun hashCode-impl (I)I
+	public static final fun plus-ZY8MdZM (ILjava/lang/Enum;)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (I)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()I
+}
+
+public final class com/ditchoom/io/datagram/EntrySet$Companion {
+	public final fun none-SN6V9Wc ()I
+	public final fun of-ZY8MdZM ([Ljava/lang/Enum;)I
 }
 
 public abstract interface class com/ditchoom/io/datagram/GrantedSocketBuffers {
@@ -2037,6 +2082,59 @@ public final class com/ditchoom/io/datagram/LinkEnded : com/ditchoom/sansio/Fact
 	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
 }
 
+public final class com/ditchoom/io/datagram/LinkFact {
+	public fun <init> (Ljava/lang/String;Ljava/lang/Object;)V
+	public final fun getName ()Ljava/lang/String;
+	public final fun getUnsaid ()Ljava/lang/Object;
+}
+
+public final class com/ditchoom/io/datagram/LinkFacts {
+	public static final field INSTANCE Lcom/ditchoom/io/datagram/LinkFacts;
+	public final fun getEarlyRefusal ()Lcom/ditchoom/io/datagram/LinkFact;
+	public final fun getFamilies ()Lcom/ditchoom/io/datagram/LinkFact;
+	public final fun getHonours ()Lcom/ditchoom/io/datagram/LinkFact;
+	public final fun getTells ()Lcom/ditchoom/io/datagram/LinkFact;
+}
+
+public final class com/ditchoom/io/datagram/LinkFamilies : java/lang/Enum {
+	public static final field Both Lcom/ditchoom/io/datagram/LinkFamilies;
+	public static final field Unsaid Lcom/ditchoom/io/datagram/LinkFamilies;
+	public static final field V4 Lcom/ditchoom/io/datagram/LinkFamilies;
+	public static final field V6 Lcom/ditchoom/io/datagram/LinkFamilies;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/io/datagram/LinkFamilies;
+	public static fun values ()[Lcom/ditchoom/io/datagram/LinkFamilies;
+}
+
+public final class com/ditchoom/io/datagram/LinkHonours : java/lang/Enum {
+	public static final field Dscp Lcom/ditchoom/io/datagram/LinkHonours;
+	public static final field Fragmentation Lcom/ditchoom/io/datagram/LinkHonours;
+	public static final field HopLimit Lcom/ditchoom/io/datagram/LinkHonours;
+	public static final field Mark Lcom/ditchoom/io/datagram/LinkHonours;
+	public static final field Segments Lcom/ditchoom/io/datagram/LinkHonours;
+	public static final field Source Lcom/ditchoom/io/datagram/LinkHonours;
+	public static final field Via Lcom/ditchoom/io/datagram/LinkHonours;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/io/datagram/LinkHonours;
+	public static fun values ()[Lcom/ditchoom/io/datagram/LinkHonours;
+}
+
+public final class com/ditchoom/io/datagram/LinkInfo {
+	public static final field Companion Lcom/ditchoom/io/datagram/LinkInfo$Companion;
+	public final fun get (Lcom/ditchoom/io/datagram/LinkFact;)Ljava/lang/Object;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/datagram/LinkInfo$Builder {
+	public fun <init> ()V
+	public final fun build ()Lcom/ditchoom/io/datagram/LinkInfo;
+	public final fun put (Lcom/ditchoom/io/datagram/LinkFact;Ljava/lang/Object;)Lcom/ditchoom/io/datagram/LinkInfo$Builder;
+}
+
+public final class com/ditchoom/io/datagram/LinkInfo$Companion {
+	public final fun getNothing ()Lcom/ditchoom/io/datagram/LinkInfo;
+}
+
 public final class com/ditchoom/io/datagram/LinkOpened : com/ditchoom/sansio/Fact, com/ditchoom/io/datagram/DatagramObserved {
 	public fun <init> (Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/io/datagram/GrantedSocketBuffers;Lcom/ditchoom/io/datagram/SendBatching;Lcom/ditchoom/io/datagram/ReceiveBatching;Lcom/ditchoom/sansio/Where$Link;)V
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
@@ -2047,6 +2145,17 @@ public final class com/ditchoom/io/datagram/LinkOpened : com/ditchoom/sansio/Fac
 	public final fun getReceive ()Lcom/ditchoom/io/datagram/ReceiveBatching;
 	public final fun getSend ()Lcom/ditchoom/io/datagram/SendBatching;
 	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
+}
+
+public final class com/ditchoom/io/datagram/LinkTells : java/lang/Enum {
+	public static final field ArrivalAddress Lcom/ditchoom/io/datagram/LinkTells;
+	public static final field ArrivalInterface Lcom/ditchoom/io/datagram/LinkTells;
+	public static final field Group Lcom/ditchoom/io/datagram/LinkTells;
+	public static final field HopLimit Lcom/ditchoom/io/datagram/LinkTells;
+	public static final field Mark Lcom/ditchoom/io/datagram/LinkTells;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/io/datagram/LinkTells;
+	public static fun values ()[Lcom/ditchoom/io/datagram/LinkTells;
 }
 
 public abstract interface class com/ditchoom/io/datagram/LinkWaits {

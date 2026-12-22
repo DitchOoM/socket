@@ -8,6 +8,7 @@ import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.GrantedSocketBuffers
 import com.ditchoom.io.datagram.LinkCapability
 import com.ditchoom.io.datagram.LinkClosed
+import com.ditchoom.io.datagram.LinkInfo
 import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.io.datagram.PayloadLimit
 import com.ditchoom.io.datagram.PeerKey
@@ -525,6 +526,7 @@ private class ScriptedLink(
     override var capability: LinkCapability,
     private val record: Boolean = true,
 ) : DatagramLink {
+    override val info = LinkInfo.Nothing
     val reads = ArrayDeque<Read>()
 
     /** Served on every receive, once [reads] is empty. */

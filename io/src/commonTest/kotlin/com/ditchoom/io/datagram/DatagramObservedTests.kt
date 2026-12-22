@@ -321,6 +321,7 @@ class DatagramObservedTests {
     private class RefusingLink(
         private val why: DatagramRefusal.PassRefusal,
     ) : DatagramLink {
+        override val info = LinkInfo.Nothing
         override val capability = LinkCapability(SendBatching.OneByOne, ReceiveBatching.OneByOne)
         override val waits: LinkWaits = LinkWaits.Callbacks(LoopWake())
 

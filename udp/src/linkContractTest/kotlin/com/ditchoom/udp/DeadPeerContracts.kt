@@ -13,7 +13,9 @@ import com.ditchoom.io.datagram.DatagramMachine
 import com.ditchoom.io.datagram.DatagramOutlet
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.DatagramWake
+import com.ditchoom.io.datagram.EarlyRefusal
 import com.ditchoom.io.datagram.Ecn
+import com.ditchoom.io.datagram.LinkFacts
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.io.datagram.RecordOutcome
@@ -113,7 +115,7 @@ internal abstract class EarlyRefusalContract {
     fun theLinkDoesWhatItsStatedEarlyRefusalSays() {
         val a = deadConnected(engine)
         try {
-            when (assertIs<StatesEarlyRefusal>(a.link).earlyRefusal) {
+            when (a.link.info[LinkFacts.EarlyRefusal]) {
                 // The socket reports the error: a send after it is refused as PortUnreachable.
                 EarlyRefusal.OnALaterSend -> {
                     a.queue(PeerKey.Unknown, bytesOf(1))
@@ -159,7 +161,7 @@ internal abstract class EarlyRefusalContract {
         try {
             a.queue(PeerKey.Unknown, bytesOf(1))
             assertSame(RecordOutcome.Sent, a.flush()[0])
-            if (assertIs<StatesEarlyRefusal>(a.link).earlyRefusal == EarlyRefusal.NotGiven) {
+            if (a.link.info[LinkFacts.EarlyRefusal] == EarlyRefusal.NotGiven) {
                 assertEquals(ReceiveResult.Empty, a.link.receive(a.inbox))
                 return
             }

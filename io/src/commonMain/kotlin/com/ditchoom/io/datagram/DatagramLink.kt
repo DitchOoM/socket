@@ -25,6 +25,9 @@ import kotlin.jvm.JvmInline
  */
 @InternalIoApi
 interface DatagramLink {
+    /** What this link is, stated once when it opened: what it tells, what it obeys, how its socket reacts. Fixed for the life of the link. */
+    val info: LinkInfo
+
     /** What one call of this link carries. Read each pass; it can only step down. */
     val capability: LinkCapability
 

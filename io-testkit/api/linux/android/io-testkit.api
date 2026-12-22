@@ -557,6 +557,7 @@ public final class com/ditchoom/io/testkit/datagram/ImpairedLink : com/ditchoom/
 	public fun forget (Lcom/ditchoom/io/datagram/PeerKey;)V
 	public fun getCapability ()Lcom/ditchoom/io/datagram/LinkCapability;
 	public final fun getImpairment ()Lcom/ditchoom/io/testkit/datagram/Impairment;
+	public fun getInfo ()Lcom/ditchoom/io/datagram/LinkInfo;
 	public final fun getInner ()Lcom/ditchoom/io/testkit/datagram/VirtualDatagramLink;
 	public fun getPathEpoch-kroWggw ()I
 	public fun getRoomWake ()Lcom/ditchoom/io/datagram/RoomWake;
@@ -593,6 +594,7 @@ public final class com/ditchoom/io/testkit/datagram/VirtualDatagramLink : com/di
 	public fun close ()Lcom/ditchoom/io/datagram/LinkClosed;
 	public fun forget (Lcom/ditchoom/io/datagram/PeerKey;)V
 	public fun getCapability ()Lcom/ditchoom/io/datagram/LinkCapability;
+	public fun getInfo ()Lcom/ditchoom/io/datagram/LinkInfo;
 	public final fun getLocal ()Lcom/ditchoom/io/datagram/PeerKey;
 	public final fun getMtu ()I
 	public fun getPathEpoch-kroWggw ()I

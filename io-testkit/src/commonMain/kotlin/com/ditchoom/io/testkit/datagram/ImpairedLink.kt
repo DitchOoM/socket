@@ -11,6 +11,7 @@ import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.DatagramWake
 import com.ditchoom.io.datagram.LinkCapability
 import com.ditchoom.io.datagram.LinkClosed
+import com.ditchoom.io.datagram.LinkInfo
 import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.io.datagram.PathEpoch
 import com.ditchoom.io.datagram.PayloadLimit
@@ -91,6 +92,7 @@ class ImpairedLink(
     /** Datagrams the host handed to this link. */
     val sent: Int get() = taken
 
+    override val info: LinkInfo get() = inner.info
     override val capability: LinkCapability get() = inner.capability
     override val waits: LinkWaits get() = inner.waits
     override val pathEpoch: PathEpoch get() = inner.pathEpoch
