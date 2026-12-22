@@ -16,6 +16,7 @@ import com.ditchoom.io.chunk.HeldFrames
 import com.ditchoom.io.chunk.LeaseTable
 import com.ditchoom.io.chunk.Leases
 import com.ditchoom.io.chunk.LentKeeper
+import com.ditchoom.io.chunk.NoLookToWaitFor
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.chunk.ReadTurn
 import com.ditchoom.io.chunk.Staging
@@ -27,6 +28,7 @@ import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.FrameKind
 import com.ditchoom.outcome.Limit
 import com.ditchoom.sansio.Clock
+import kotlinx.coroutines.CompletableDeferred
 import kotlin.concurrent.Volatile
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
@@ -130,10 +132,13 @@ open class ChunkedReads(
         ) : Over
     }
 
-    final override fun takeNow(atLeast: Int): Any {
-        if (!turn.start()) return LinkFailures.weClosed
-        return within { look(atLeast) }
-    }
+    final override fun takeNow(atLeast: Int): Any =
+        when (turn.start()) {
+            ReadTurn.Start.Took -> within { look(atLeast) }
+            ReadTurn.Start.Closed -> LinkFailures.weClosed
+            // A look has the turn: the wait that follows is for its end, and then the read starts again.
+            ReadTurn.Start.Marked -> NotNow
+        }
 
     /** The bound of the wait that is under way, and when it began; [inWait] is whether one is. */
     private var inWait = false
@@ -144,7 +149,30 @@ open class ChunkedReads(
     final override suspend fun takeWaiting(
         policy: Deadline,
         atLeast: Int,
-    ): Any = source.next(timeLeft(policy))
+    ): Any {
+        val gate = turn.gate
+        // Both are tail calls: a wait on the link allocates no continuation of its own.
+        return if (gate === NoLookToWaitFor) source.next(timeLeft(policy)) else lookEnded(gate)
+    }
+
+    /** The read started during a half-close's look: it waits for the look's end, a bounded wait that no deadline cuts. */
+    private suspend fun lookEnded(gate: CompletableDeferred<Unit>): Any {
+        gate.await()
+        return LookEnded
+    }
+
+    /** The look that had the turn when a read started has ended. */
+    private object LookEnded
+
+    /** The turn after the look that the read waited for: its, or why not. */
+    private inline fun afterLook(look: () -> Any): Any {
+        turn.marked()
+        return when (turn.start()) {
+            ReadTurn.Start.Took -> within { look() }
+            ReadTurn.Start.Closed -> LinkFailures.weClosed
+            ReadTurn.Start.Marked -> NotNow
+        }
+    }
 
     private fun timeLeft(policy: Deadline): Duration {
         if (!inWait) {
@@ -159,6 +187,7 @@ open class ChunkedReads(
         answer: Any,
         atLeast: Int,
     ): Any {
+        if (answer === LookEnded) return afterLook { look(atLeast) }
         val got =
             within {
                 val arrived = arrived(answer)
@@ -169,6 +198,11 @@ open class ChunkedReads(
     }
 
     final override fun waitThrew(thrown: Throwable): Any {
+        if (turn.gate !== NoLookToWaitFor) {
+            // Cancelled while it waited for a look: it never had the turn.
+            turn.unmark()
+            throw thrown
+        }
         try {
             if (thrown is CancellationException) {
                 keepLate()
@@ -196,8 +230,11 @@ open class ChunkedReads(
         decoder: D,
         maxFrameBytes: ByteCount,
     ): Any where D : Decoder<*>, D : FrameDetector {
-        if (!turn.start()) return LinkFailures.weClosed
-        return within { lookForFrame(decoder, maxFrameBytes) }
+        return when (turn.start()) {
+            ReadTurn.Start.Took -> within { lookForFrame(decoder, maxFrameBytes) }
+            ReadTurn.Start.Closed -> LinkFailures.weClosed
+            ReadTurn.Start.Marked -> NotNow
+        }
     }
 
     final override suspend fun <D> frameWaiting(
@@ -205,6 +242,19 @@ open class ChunkedReads(
         maxFrameBytes: ByteCount,
         policy: Deadline,
     ): Any where D : Decoder<*>, D : FrameDetector {
+        while (turn.gate !== NoLookToWaitFor) {
+            // A look had the turn when the receive started: wait for its end, then start again.
+            val gate = turn.gate
+            try {
+                gate.await()
+            } catch (cancelled: CancellationException) {
+                turn.unmark()
+                throw cancelled
+            }
+            val got = afterLook { lookForFrame(decoder, maxFrameBytes) }
+            // Not now with the turn: the wait below. Marked again: another wait for a look.
+            if (got !== NotNow) return got
+        }
         val ask = askFor(decoder, maxFrameBytes)
         return waiting(policy, ask) { lookForFrame(decoder, maxFrameBytes) }
     }

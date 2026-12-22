@@ -3,6 +3,7 @@
 package com.ditchoom.io.chunk
 
 import com.ditchoom.io.ChunkedReads
+import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LinkFailures
 import com.ditchoom.io.ReadInProgress
@@ -38,10 +39,20 @@ class ReadAgainstLookModel {
             override fun failureOf(thrown: Throwable): Failure? = if (thrown is Reset) LinkFailures.peerReset else null
         }
 
+    // What a read verb does (ByteIn.read): the wait is for the look's end when a look had the turn, and the read goes on from there.
     @Operation(nonParallelGroup = "reader")
-    fun read() {
+    suspend fun read() {
         try {
-            reads.takeNow(1)
+            var taken = reads.takeNow(1)
+            while (reads.isNotNow(taken)) {
+                val answer =
+                    try {
+                        reads.takeWaiting(Deadline.UntilClosed, 1)
+                    } catch (thrown: Throwable) {
+                        reads.waitThrew(thrown)
+                    }
+                taken = reads.landed(answer, 1)
+            }
         } catch (_: ReadInProgress) {
             failedByTheLook.set(true)
         }
