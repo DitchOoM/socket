@@ -1,4 +1,4 @@
-@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
+@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class, InternalIoApi::class)
 
 package com.ditchoom.tcp
 
@@ -12,6 +12,7 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LinkFailures
 import com.ditchoom.io.LocalStall
 import com.ditchoom.io.MonotonicClock
@@ -23,6 +24,7 @@ import com.ditchoom.io.chunk.Leases
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.chunk.WriteRoute
 import com.ditchoom.io.chunk.erased
+import com.ditchoom.io.within
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
@@ -40,7 +42,6 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ChannelResult
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -60,7 +61,7 @@ class MemoryLink(
     /** Told of each send as it is made, in order: a copy the callee keeps, which is how a test network carries bytes to a peer. */
     private val onSent: (ReadBuffer) -> Unit = {},
     /** The clock a read's deadline is measured on: the process's, unless a test's virtual time drives it. */
-    clock: Clock = MonotonicClock,
+    private val clock: Clock = MonotonicClock,
     /** Where a value too large for a run is encoded: the test's dispatcher under a simulation, so its time does not pass while a real thread works. */
     worker: CoroutineDispatcher = Dispatchers.Default,
     /** What the link's reads and sends take their memory from: the connection's config's factory, which is how a watched connection's memory is counted. */
@@ -266,8 +267,8 @@ class MemoryLink(
         }
 
         override suspend fun next(deadline: Duration): Any {
-            val got =
-                withTimeoutOrNull<ChannelResult<Step>>(deadline) {
+            val answer: Any =
+                clock.within<Any>(deadline, { ReadTimedOut }) {
                     while (true) {
                         holding?.let {
                             it.gate.await()
@@ -275,18 +276,25 @@ class MemoryLink(
                         }
                         val result = arrivals.receiveCatching()
                         val step = result.getOrNull()
-                        if (step is Step.Hold) holding = step else return@withTimeoutOrNull result
+                        if (step is Step.Hold) holding = step else return@within result
                     }
                     @Suppress("UNREACHABLE_CODE")
                     error("unreachable")
                 }
-            val late = if (got == null) late() else ReadBuffer.EMPTY_BUFFER
+            val timedOut = answer === ReadTimedOut
+            val late = if (timedOut) late() else ReadBuffer.EMPTY_BUFFER
             return when {
                 late.hasRemaining() -> late
-                got == null -> throw TransportException(TransportFailure.Timeout.Read(deadline, LocalStall.Unsupported))
-                got.exceptionOrNull() is TransportException -> throw got.exceptionOrNull()!!
-                got.isClosed -> ends.receive().also { ends.trySend(it) }.erased()
-                else -> (got.getOrThrow() as Step.Chunk).bytes
+                timedOut -> throw TransportException(TransportFailure.Timeout.Read(deadline, LocalStall.Unsupported))
+                else -> {
+                    @Suppress("UNCHECKED_CAST")
+                    val got = answer as ChannelResult<Step>
+                    when {
+                        got.exceptionOrNull() is TransportException -> throw got.exceptionOrNull()!!
+                        got.isClosed -> ends.receive().also { ends.trySend(it) }.erased()
+                        else -> (got.getOrThrow() as Step.Chunk).bytes
+                    }
+                }
             }
         }
 
@@ -316,7 +324,11 @@ class MemoryLink(
             val held = sends.load()
             if (held is Sends.Stalled) {
                 recordFirst(bytes, held.allowance.exchange(0))
-                if (withTimeoutOrNull(deadline) { held.resumed.await() } == null) {
+                if (!clock.within(deadline, { false }) {
+                        held.resumed.await()
+                        true
+                    }
+                ) {
                     throw TransportException(TransportFailure.Timeout.Write(deadline, LocalStall.Unsupported))
                 }
             }
@@ -349,6 +361,8 @@ class MemoryLink(
         }
         onSent(copy)
     }
+
+    private object ReadTimedOut
 
     private companion object {
         const val MOST_UTF8_PER_CHAR = 3

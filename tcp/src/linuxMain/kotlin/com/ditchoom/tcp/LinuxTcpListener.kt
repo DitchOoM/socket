@@ -206,6 +206,7 @@ class LinuxTcpListener internal constructor(
         handshakenFlow<AcceptedFd>(
             maxPending = MAX_PENDING_HANDSHAKES,
             timeout = config.connectTimeout,
+            clock = config.clocks.monotonic,
             acceptEach = { deliver ->
                 while (coroutineContext.isActive && listening.value == 1) {
                     val fd = acceptWithIoUring() ?: continue

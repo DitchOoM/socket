@@ -1,5 +1,8 @@
+@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
+
 package com.ditchoom.tcp
 
+import com.ditchoom.io.MonotonicClock
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.awaitCancellation
@@ -20,7 +23,7 @@ class WithinDeadlineTests {
     @Test
     fun aBlockThatReturnsIsCompleted() =
         runTestNoTimeSkipping {
-            val result = withinDeadline(5.seconds) { 42 }
+            val result = withinDeadline(MonotonicClock, 5.seconds) { 42 }
             assertIs<WithinDeadline.Completed<Int>>(result)
             assertEquals(42, result.value)
         }
@@ -28,7 +31,7 @@ class WithinDeadlineTests {
     @Test
     fun itsOwnDeadlineIsExpiredAndLeavesTheCallerActive() =
         runTestNoTimeSkipping {
-            val result = withinDeadline(50.milliseconds) { awaitCancellation() }
+            val result = withinDeadline(MonotonicClock, 50.milliseconds) { awaitCancellation() }
             assertEquals(WithinDeadline.Expired, result)
             assertTrue(currentCoroutineContext().isActive, "the caller's job must stay active after its own deadline")
         }
@@ -40,7 +43,7 @@ class WithinDeadlineTests {
             // proves the enclosing timeout propagated out of withinDeadline as the caller's, untouched.
             val outer =
                 withTimeoutOrNull(50.milliseconds) {
-                    withinDeadline(5.seconds) { awaitCancellation() }
+                    withinDeadline(MonotonicClock, 5.seconds) { awaitCancellation() }
                     fail("withinDeadline returned after the enclosing deadline expired")
                 }
             assertEquals(null, outer)
@@ -54,7 +57,7 @@ class WithinDeadlineTests {
             val caller =
                 launch(start = CoroutineStart.UNDISPATCHED) {
                     val result =
-                        withinDeadline(5.seconds) {
+                        withinDeadline(MonotonicClock, 5.seconds) {
                             entered.complete(Unit)
                             awaitCancellation()
                         }

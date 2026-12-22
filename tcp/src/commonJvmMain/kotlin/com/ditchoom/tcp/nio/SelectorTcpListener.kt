@@ -163,6 +163,7 @@ class SelectorTcpListener(
         handshakenFlow<AcceptedChannel>(
             maxPending = MAX_PENDING_HANDSHAKES,
             timeout = config.connectTimeout,
+            clock = config.clocks.monotonic,
             acceptEach = { deliver -> acceptEach(bound) { channel -> deliver(AcceptedChannel(channel, remotePortOf(channel))) } },
             closeRaw = { it.channel.closeQuietly() },
             handshake = { accepted ->

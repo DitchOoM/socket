@@ -108,6 +108,7 @@ public class CoreDefaultsCheck {
             if (arg.equals("--selftest")) selftest = true;
             else if (arg.equals("--write-speed-baseline")) speedBaseline = true;
             else if (arg.equals("--write-cause-baseline")) writeCauseBaseline = true;
+            else if (arg.equals("--write-deadline-baseline")) writeDeadlineBaseline = true;
             else if (arg.equals("--write-allowlist")) writeAllowlist = true;
             else if (arg.equals("--allow-growth")) allowGrowth = true;
             else if (arg.equals("--rules=all")) all = true;
@@ -228,6 +229,7 @@ public class CoreDefaultsCheck {
             findings.addAll(surrogateFindings(Path.of(root)));
             findings.addAll(jdk17Findings(Path.of(root)));
             findings.addAll(causeFindings(Path.of(root), writeCauseBaseline));
+            findings.addAll(deadlineFindings(Path.of(root), writeDeadlineBaseline));
             findings.addAll(sourceSetFindings(Path.of(root), true));
             findings.addAll(virtualOwnerFindings(Path.of(root)));
         } else {
@@ -3981,6 +3983,7 @@ public class CoreDefaultsCheck {
         failures += selfTestSurrogate();
         failures += selfTestJdk17();
         failures += selfTestCause();
+        failures += selfTestDeadline();
         failures += selfTestSourceSets();
         failures += selfTestVirtualOwner();
         if (failures > 0) System.exit(1);
@@ -4472,6 +4475,7 @@ public class CoreDefaultsCheck {
     /** `--write-speed-baseline`: rewrite the baseline from today's hits (to be reviewed; it is meant only to shrink). */
     static boolean writeSpeedBaseline = false;
     static boolean writeCauseBaseline = false;
+    static boolean writeDeadlineBaseline = false;
 
     static final String SPEED_BASELINE = "scripts/test-speed-baseline.txt";
 
@@ -5211,6 +5215,146 @@ public class CoreDefaultsCheck {
         }
         System.out.println("  rule Y: " + scanned + " test sources, " + baselined + " baselined hits (the list only shrinks), " + out.size() + " new or stale");
         return out;
+    }
+
+    // Rule TO: a production source bounds a wait on the clock it was given (`Clock.within`, `sleepUntil`), never with kotlinx's own timer:
+    // `withTimeout`, `withTimeoutOrNull`, `delay` and `onTimeout` run on the dispatcher's time, so a simulation's virtual time, a recording's
+    // clock and an app's test dispatcher cannot decide them. The two places that ARE the real clock are allowed (below). Hits that existed
+    // when the rule was added are in scripts/clock-deadline-baseline.txt: new hits fail, a baseline entry nothing matches fails too.
+
+    static final String DEADLINE_BASELINE = "scripts/clock-deadline-baseline.txt";
+    static final Pattern DEADLINE_CALL = Pattern.compile("(?<![\\w.])(?:kotlinx\\.coroutines\\.)?(withTimeoutOrNull|withTimeout|delay)\\s*\\(|(?<![\\w])onTimeout\\s*\\(");
+    static final Set<String> DEADLINE_ALLOWED = Set.of(
+        // The process's clock: its sleep is the dispatcher's delay, and `within` on it is the dispatcher's timer.
+        "io/src/commonMain/kotlin/com/ditchoom/io/SystemClocks.kt",
+        "io/src/commonMain/kotlin/com/ditchoom/io/ClockWithin.kt");
+
+    static boolean inProductionScope(String path) {
+        String[] parts = path.split("/");
+        if (!path.endsWith(".kt") || UNPUBLISHED.contains(parts[0]) || parts[0].startsWith(".")) return false;
+        int src = parts[0].equals("src") ? 0 : 1;
+        if (parts.length < src + 3 || !parts[src].equals("src")) return false;
+        // The testkits and the testsuite are test infrastructure (they drive waits on purpose); rule X watches the tests that use them.
+        if (parts[0].equals("testsuite") || parts[0].endsWith("testkit")) return false;
+        return kindOfSet(parts[src + 1]) == Kind.PRODUCTION;
+    }
+
+    static List<Finding> ruleDeadline(String path, String source) {
+        List<Finding> out = new ArrayList<>();
+        if (!inProductionScope(path) || DEADLINE_ALLOWED.contains(path)) return out;
+        String s = strip(source);
+        String[] raw = source.split("\n", -1);
+        Matcher m = DEADLINE_CALL.matcher(s);
+        while (m.find()) {
+            int line = lineOf(s, m.start());
+            String before = s.substring(Math.max(0, s.lastIndexOf('\n', m.start()) + 1), m.start());
+            if (before.matches(".*\\bfun\\s+(?:[\\w<>.]+\\.)?$")) continue;
+            out.add(new Finding(path, line, "TO", statementAt(raw, line - 1, true)));
+        }
+        return out;
+    }
+
+    static List<Finding> deadlineFindings(Path root, boolean writeBaseline) throws IOException {
+        List<Finding> hits = new ArrayList<>();
+        List<Path> tops = new ArrayList<>();
+        tops.add(root.resolve("src"));
+        try (Stream<Path> modules = Files.list(root)) {
+            for (Path module : modules.filter(Files::isDirectory).sorted().toList()) tops.add(module.resolve("src"));
+        }
+        int scanned = 0;
+        for (Path top : tops) {
+            if (!Files.isDirectory(top)) continue;
+            try (Stream<Path> walk = Files.walk(top)) {
+                for (Path file : walk.filter(Files::isRegularFile).sorted().toList()) {
+                    String path = root.relativize(file).toString().replace('\\', '/');
+                    if (path.contains("/build/") || !inProductionScope(path)) continue;
+                    scanned++;
+                    hits.addAll(ruleDeadline(path, Files.readString(file)));
+                }
+            }
+        }
+        if (scanned == 0) {
+            System.err.println("CoreDefaultsCheck: rule TO found no production source under " + root + "; refusing to pass an empty scan");
+            System.exit(1);
+        }
+        Path baseline = root.resolve(DEADLINE_BASELINE);
+        if (writeBaseline) {
+            List<String> lines = new ArrayList<>();
+            lines.add("# Hits of rule TO (scripts/CoreDefaultsCheck.java) that existed when it was added: a production wait bounded by kotlinx's own timer");
+            lines.add("# (withTimeout, withTimeoutOrNull, delay, onTimeout) instead of the clock it was given (`Clock.within`). New hits fail; an entry nothing");
+            lines.add("# matches fails too, so this list only shrinks. Format: file|statement. Native loop threads that cannot hold a clock say why here, once.");
+            hits.stream().map(CoreDefaultsCheck::baselineKey).sorted().forEach(lines::add);
+            Files.write(baseline, lines);
+            System.out.println("CoreDefaultsCheck: wrote " + hits.size() + " rule TO entries to " + DEADLINE_BASELINE);
+            System.exit(0);
+        }
+        Map<String, Integer> allowed = new LinkedHashMap<>();
+        if (Files.isRegularFile(baseline)) {
+            for (String entry : Files.readAllLines(baseline)) {
+                if (entry.isBlank() || entry.startsWith("#")) continue;
+                allowed.merge(entry.strip(), 1, Integer::sum);
+            }
+        }
+        int baselined = 0;
+        List<Finding> out = new ArrayList<>();
+        for (Finding f : hits) {
+            Integer left = allowed.get(baselineKey(f));
+            if (left != null && left > 0) {
+                allowed.put(baselineKey(f), left - 1);
+                baselined++;
+            } else {
+                out.add(new Finding(f.file(), f.line(), "TO", "new: " + f.text().strip()
+                    + "  (bound the wait on the clock it was given: `clock.within(budget, { elapsed }) { ... }` or `clock.sleepUntil`; kotlinx's timer cannot be driven)"));
+            }
+        }
+        for (var entry : allowed.entrySet()) {
+            if (entry.getValue() > 0) {
+                out.add(new Finding(DEADLINE_BASELINE, 0, "TO", "stale baseline entry, remove it: " + entry.getKey()));
+            }
+        }
+        System.out.println("  rule TO: " + scanned + " production sources, " + baselined + " baselined hits (the list only shrinks), " + out.size() + " new or stale");
+        return out;
+    }
+
+    static int selfTestDeadline() {
+        int failures = 0;
+        String p = "tcp/src/commonMain/kotlin/A.kt";
+        List<String> planted = List.of(
+            "val r = withTimeout(5.seconds) { read() }",
+            "val r = withTimeoutOrNull(deadline) { read() }",
+            "delay(100.milliseconds)",
+            "select<Unit> { onTimeout(bound) { } }",
+            "kotlinx.coroutines.delay(10)");
+        for (String text : planted) {
+            if (ruleDeadline(p, text + "\n").isEmpty()) {
+                System.err.println("SELFTEST: a planted rule TO case was not caught: " + text);
+                failures++;
+            }
+        }
+        List<String> clean = List.of(
+            "val r = clock.within(5.seconds, { Late }) { read() }",
+            "clock.sleepUntil(until)",
+            "// withTimeout(5.seconds) is what this replaced",
+            "suspend fun delay(n: Int) = Unit",
+            "val s = \"delay(5)\"",
+            "val r = withDelay(5)");
+        for (String text : clean) {
+            List<Finding> found = ruleDeadline(p, text + "\n");
+            if (!found.isEmpty()) {
+                System.err.println("SELFTEST: a clean rule TO case was flagged: " + found);
+                failures++;
+            }
+        }
+        if (!ruleDeadline("tcp/src/commonTest/kotlin/A.kt", "delay(5)\n").isEmpty()) {
+            System.err.println("SELFTEST: rule TO flagged a test source");
+            failures++;
+        }
+        if (!ruleDeadline("io/src/commonMain/kotlin/com/ditchoom/io/SystemClocks.kt", "delay(5)\n").isEmpty()) {
+            System.err.println("SELFTEST: rule TO flagged the process clock");
+            failures++;
+        }
+        if (failures == 0) System.out.println("  rule TO: planted " + planted.size() + "/" + planted.size() + ", clean " + (clean.size() + 2) + "/" + (clean.size() + 2));
+        return failures;
     }
 
     static int selfTestCause() {

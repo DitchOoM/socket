@@ -221,7 +221,7 @@ internal abstract class SeatTcpConnection(
                 return
             }
             if (!isOpen) throw TransportException(ClosedFault.Closed)
-            val written = seat.writer.writeGroupWithin(direct, deadline)
+            val written = seat.writer.writeGroupWithin(direct, deadline, config.clocks.monotonic)
             if (written < 0) {
                 // Nothing of the write left (WRITE_EXPIRED_UNSENT): the link goes on; else part may be out and it ends.
                 if (written == WRITE_EXPIRED) close()
@@ -306,7 +306,7 @@ internal abstract class SeatTcpConnection(
                     Unit -> return
                     is Throwable -> throw now
                     is NowWrite -> now.await()
-                    else -> seat.writer.writeGroupWithin(group, Duration.INFINITE)
+                    else -> seat.writer.writeGroupWithin(group, Duration.INFINITE, config.clocks.monotonic)
                 }
             }
 
@@ -434,7 +434,7 @@ internal abstract class SeatTcpConnection(
             return super.writeGathered(buffers, deadline)
         }
         if (!isOpen) throw TransportException(ClosedFault.Closed)
-        val written = seat.writer.writeGroupWithin(direct, deadline)
+        val written = seat.writer.writeGroupWithin(direct, deadline, config.clocks.monotonic)
         if (written < 0) {
             // Destructive when part of the write may be out (RFC_WRITE_TIMEOUT_CONTRACT §4): the write capacity is gone.
             // Nothing of it left (WRITE_EXPIRED_UNSENT): the link goes on.

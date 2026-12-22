@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.io.MonotonicClock
 import com.ditchoom.testkit.FakeTcpConnection
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportException
@@ -46,6 +47,7 @@ class HandshakenFlowTests {
                 handshakenFlow<Raw>(
                     maxPending = 8,
                     timeout = 5.seconds,
+                    clock = MonotonicClock,
                     // The accept delivers the connection, then the collection is cancelled before any other coroutine had a turn.
                     acceptEach = { deliver ->
                         deliver(raw)
@@ -81,6 +83,7 @@ class HandshakenFlowTests {
                 handshakenFlow<Int>(
                     maxPending = 8,
                     timeout = 5.seconds,
+                    clock = MonotonicClock,
                     acceptEach = { deliver ->
                         // Three connections finish their handshakes in one step, then the collector is cancelled on the first.
                         repeat(3) { deliver(it) }
@@ -115,6 +118,7 @@ class HandshakenFlowTests {
                 handshakenFlow<Int>(
                     maxPending = 8,
                     timeout = 5.seconds,
+                    clock = MonotonicClock,
                     acceptEach = { deliver ->
                         deliver(1)
                         awaitCancellation()
@@ -138,6 +142,7 @@ class HandshakenFlowTests {
                 handshakenFlow<Int>(
                     maxPending = 8,
                     timeout = 5.seconds,
+                    clock = MonotonicClock,
                     acceptEach = { deliver ->
                         deliver(1)
                         deliver(2)
@@ -162,6 +167,7 @@ class HandshakenFlowTests {
                 handshakenFlow<Int>(
                     maxPending = 8,
                     timeout = 2.seconds,
+                    clock = MonotonicClock,
                     acceptEach = { deliver ->
                         deliver(7)
                         delay(3.seconds)
@@ -193,6 +199,7 @@ class HandshakenFlowTests {
                 handshakenFlow<Raw>(
                     maxPending = 1,
                     timeout = 5.seconds,
+                    clock = MonotonicClock,
                     acceptEach = { deliver ->
                         deliver(Raw(1))
                         deliver(over)
@@ -221,6 +228,7 @@ class HandshakenFlowTests {
                 handshakenFlow<Int>(
                     maxPending = 8,
                     timeout = 5.seconds,
+                    clock = MonotonicClock,
                     acceptEach = { deliver ->
                         deliver(1)
                         awaitCancellation()
