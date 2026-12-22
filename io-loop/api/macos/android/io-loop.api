@@ -53,6 +53,7 @@ public final class com/ditchoom/io/loop/ChannelLoopSeam_jvmKt {
 	public static final fun attach (Lcom/ditchoom/io/loop/ChannelLoop;Ljava/nio/channels/SelectableChannel;ILcom/ditchoom/io/loop/ChannelSeat;)Lcom/ditchoom/io/loop/SeatKey;
 	public static final fun hostSetting (Ljava/lang/String;)Lcom/ditchoom/io/loop/HostSetting;
 	public static final fun monotonicNanos ()J
+	public static final fun selectedKeysOfThisRuntime ()Lcom/ditchoom/io/loop/SelectedKeys;
 }
 
 public abstract interface class com/ditchoom/io/loop/ChannelSeat {
