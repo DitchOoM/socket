@@ -42,34 +42,36 @@ Scale it with concurrency, not with buffering: the most calls in flight is the m
 - `H2Settings.maxConcurrentStreams` (HTTP/2): streams per connection.
 - `H1ServerSettings.maxInFlight` (HTTP/1.1 server): requests read ahead of their handlers.
 
-## Stream and hold: `receiveEach`
+## Stream and hold: a block that reads in place
 
-A method that takes a `FlowCollector<ReadBuffer>` and returns `Outcome<Unit>` hands each piece to your
-handler as it arrives. A piece is valid only inside the handler and is released when the handler returns (or throws,
-or the call is cancelled). A handler that suspends is the backpressure, as with `Flow.collect`.
+A method that takes a `read: suspend HttpResponse.() -> T` block and returns `HttpResult<T>` lends the answer to your block, on a
+2xx only: any other answer is its own case of the result and the block does not run. The block reads the content in place as it
+comes (`body.readEach { }`), and sees `head`, `chain`, `download` and `trailers()`. A piece is valid only inside the block that
+reads it. A block that suspends is the backpressure, as with `Flow.collect`.
 
 ```kotlin
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.api.Get
+import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.api.Query
+import com.ditchoom.http.client.HttpResponse
 
 @OptIn(ExperimentalHttpApi::class)
 interface ExportApi {
     @Get("export")
-    suspend fun export(@Query since: Long, each: FlowCollector<ReadBuffer>): Outcome<Unit>
+    suspend fun <T> export(@Query since: Long, read: suspend HttpResponse.() -> T): HttpResult<T>
 }
 ```
 
 ```kotlin given="api: ExportApi, since: Long"
-api.export(since) { chunk -> process(chunk) } // copy out of `chunk` what you keep
-    .orReturn { return Outcome.failed(it) }
+val done = api.export(since) { body.readEach { process(readString()) } } // copy out of a piece what you keep
 ```
 
 Memory per call is the stream's window (HTTP/2, `H2Settings.streamWindow`) or the link's held bound (HTTP/1.1), never
-the size of the content. The answer is `Ok` once the content was read whole and `Interrupted` (phase `ResponseBody`)
-when it was cut. What the handler throws is rethrown unchanged, as from `Flow.collect`: every piece is released and a
-connection with content left unread is ended. A streamed call is not sent again by `retry` once a piece
-may have reached the handler. On a main thread the handler runs on `HttpSettings.dispatcher`.
+the size of the content. However the block is left (its value, a throw, a cancel, a `return` from the function around
+the call) the connection goes back: used again when the content was read to its end, or nearly, and ended otherwise.
+What the block throws is rethrown unchanged. A call that streams is not sent again by `retry` once a piece may have
+reached the block. On a main thread the block runs on `HttpSettings.dispatcher`.
 
 Pick decode-then-release when the value fits in memory and the slow work comes after; pick stream-and-hold when the
 content is large or unbounded and each piece can be handled on its own.
