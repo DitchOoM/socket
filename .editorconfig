@@ -12,6 +12,4 @@ insert_final_newline = true
 trim_trailing_whitespace = true
 
 [*.{kt,kts}]
-# The style the ktlint Gradle plugin's `android.set(true)` applies; written here so the ktlint CLI (scripts/gate-lint-linux.init.gradle) reads the same one.
-ktlint_code_style = android_studio
 ktlint_standard_no-wildcard-imports = disabled
