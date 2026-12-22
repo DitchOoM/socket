@@ -718,8 +718,8 @@ type	com.ditchoom.socket.http3.Http3Server	com.ditchoom.http.h3.server.Http3Serv
 type	com.ditchoom.socket.http3.Http3ServerConnection	com.ditchoom.http.h3.server.Http3ServerConnection
 type	com.ditchoom.socket.http3.Http3ServerExchange	com.ditchoom.http.h3.server.Http3ServerExchange
 type	com.ditchoom.socket.http3.Http3ServerPush	(deleted in alpha10: HTTP/3 server push is removed, client and server; browsers do not support it)
-type	com.ditchoom.socket.http3.Http3ServerRequest	com.ditchoom.http.h3.server.Http3ServerRequest
-type	com.ditchoom.socket.http3.Http3ServerResponse	com.ditchoom.http.h3.server.Http3ServerResponse
+type	com.ditchoom.socket.http3.Http3ServerRequest	(deleted in alpha11: the handler's receiver is com.ditchoom.http.h3.server.Http3ServerExchange; the request is its `request.head` (RequestHead), the answer is `respond(ResponseHead(...))`)
+type	com.ditchoom.socket.http3.Http3ServerResponse	(deleted in alpha11: the handler's receiver is com.ditchoom.http.h3.server.Http3ServerExchange; the request is its `request.head` (RequestHead), the answer is `respond(ResponseHead(...))`)
 type	com.ditchoom.socket.http3.Http3Settings	com.ditchoom.http.h3.client.Http3Settings
 type	com.ditchoom.socket.http3.Http3TransportException	com.ditchoom.http.h3.Http3TransportException
 type	com.ditchoom.socket.http3.Http3TransportFailure	com.ditchoom.http.h3.Http3TransportFailure
