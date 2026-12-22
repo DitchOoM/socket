@@ -1,9 +1,6 @@
 # One line per file and rule: file|rule|count|reason. A file holds at most `count` hits of the rule and fewer fails too (lower it),
 # so the list only shrinks. Rules: N (an uncancellable block with no bound helper in its function), S (a test skipped per platform), RT (a real-clock wait in a test), U (a platform UDP/TCP call outside its engine),
 # X (a suspend call answer folded with a return, held across a try or loop: Kotlin miscompile), Z:<name> (a strict text rule of CoreDefaultsCheck.LINE_RULES in a published module). Every line needs a written reason.
-# Added when the rules' scope grew to the folders a build file adds to a production set (appleNativeImpl, posixNativeImpl, qnetNativeImpl, seatShared, ...): old debt, listed so it can only shrink.
-# Reasoned entries in the newly scoped folders: what the platform's API forces, and tests that wait on real sockets.
-# Added when the scope reached a module's src/main: api-ksp and http-ksp.
 file/src/commonMain/kotlin/com/ditchoom/file/FileLink.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 file/src/commonMain/kotlin/com/ditchoom/file/FilePath.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 file/src/commonMain/kotlin/com/ditchoom/file/FilePosition.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
@@ -400,7 +397,6 @@ quic/src/commonMain/kotlin/com/ditchoom/quic/X509PinFields.kt|Z:nullable|1|burn-
 quic/src/commonMain/kotlin/com/ditchoom/quic/trust/CertificateHash.kt|Z:message-exception|2|burn-down: predates the rule, not a measured performance exception
 quic/src/commonMain/kotlin/com/ditchoom/quic/trust/PeerCertificateException.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 quic/src/commonMain/kotlin/com/ditchoom/quic/tuning/CongestionControl.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
-sans-io-testkit/src/commonMain/kotlin/com/ditchoom/sansio/testkit/conformance/ExaminedBuffer.kt|Z:buffer-hides-memory|1|it counts what a reader looks at, and what the platform reads is not seen: a machine that hands its input to native code is refused it, as its KDoc says
 sans-io/src/jvmTest/kotlin/com/ditchoom/sansio/ReplayCreditReleaseTest.kt|RT|1|burn-down: convert to virtual time, no real I/O marker; waits via sleep
 src/androidMain/kotlin/com/ditchoom/transport/PlatformHostResolver.android.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 src/commonMain/kotlin/com/ditchoom/transport/BufferSeat.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
@@ -875,6 +871,7 @@ http/src/commonMain/kotlin/com/ditchoom/http/h2/client/Http2Connection.kt|X|1|re
 file/src/commonMain/kotlin/com/ditchoom/file/FileSystem.kt|X|1|reviewed: the folded answer is the user block's own (a plain lambda, not a suspend call)
 file/src/nativeMain/kotlin/com/ditchoom/file/PosixFileEngine.kt|X|1|reviewed: the folded answer is FilePath.of, not a suspend call
 io-testkit/src/commonMain/kotlin/com/ditchoom/io/testkit/FakeFileSystem.kt|X|1|reviewed: the folded answer is FilePath.resolve, not a suspend call
+# Added when the rules' scope grew to the folders a build file adds to a production set (appleNativeImpl, posixNativeImpl, qnetNativeImpl, seatShared, ...): old debt, listed so it can only shrink.
 io/src/posixNativeImpl/kotlin/com/ditchoom/io/decode/ThreadAllocation.posix.kt|Z:boolean-property|1|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
 tcp/src/appleNativeImpl/kotlin/com/ditchoom/tcp/AppleServerTls.kt|Z:nullable|4|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
 tcp/src/appleNativeImpl/kotlin/com/ditchoom/tcp/AppleTlsIdentities.kt|Z:nullable|1|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
@@ -912,6 +909,7 @@ udp/src/appleNativeImpl/kotlin/com/ditchoom/udp/PosixUdpDatagramChannel.kt|N|3|b
 udp/src/appleNativeImpl/kotlin/com/ditchoom/udp/PosixUdpDatagramChannel.kt|Z:message-exception|2|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
 udp/src/appleNativeImpl/kotlin/com/ditchoom/udp/PosixUdpDatagramChannel.kt|Z:nullable|1|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
 udp/src/appleNativeImpl/kotlin/com/ditchoom/udp/UdpSocket.apple.kt|Z:nullable|5|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
+# Reasoned entries in the newly scoped folders: what the platform's API forces, and tests that wait on real sockets.
 http3/src/loopbackShared/kotlin/com/ditchoom/http/h3/Http3LoopbackTestSuite.kt|RT|1|real integration: real QUIC loopback, the client's control stream settles on the network's clock (no virtual clock reaches a real quiche connection)
 http3/src/loopbackShared/kotlin/com/ditchoom/http/h3/Http3WebTransportLoopbackTestSuite.kt|RT|2|real integration: writes go on over real QUIC loopback until the peer's STOP_SENDING (or a datagram) arrives on the network's clock; bounded by a withTimeout
 network-monitor/src/appleNativeImpl/kotlin/com/ditchoom/network/AppleNetworkMonitor.kt|Z:nullable|1|InterfaceName.of is the one place the C bridge's optional interface name (a cinterop String?) becomes a sealed InterfaceName; nothing downstream sees a null
@@ -919,6 +917,7 @@ src/posixNativeImpl/kotlin/com/ditchoom/transport/PosixHostResolver.kt|Z:nullabl
 src/scopedIoModel/kotlin/com/ditchoom/transport/ByteVerbsModel.kt|RT|2|the model's 0-4 ms jitter only varies interleaving: virtual under runTest in :tcp ScopedReadsModelTests, real on the live QUIC streams of :quic-quiche StreamVerbsModelTests
 udp/src/appleNativeImpl/kotlin/com/ditchoom/udp/NwDatagramLink.kt|Z:nullable|2|Apple's nw_connection receive callback hands back NSData? (nil on error or end of data): the platform's own callback type, narrowed to a typed outcome one call later
 webtransport/src/browserInterop/kotlin/com/ditchoom/webtransport/BrowserWebTransportInteropTest.kt|RT|1|real integration: a browser page against the real WebTransport harness; the STOP_SENDING reaches the page on the network's clock; bounded by a withTimeout
+# Added when the scope reached a module's src/main: api-ksp and http-ksp.
 api-ksp/src/main/kotlin/com/ditchoom/api/ksp/Parts.kt|Z:bare-exception|3|burn-down: the rules' scope grew to this folder (a JVM module's src/main, which only *Main sets were read before), no rule was weakened; predates the scope, not a measured performance exception
 api-ksp/src/main/kotlin/com/ditchoom/api/ksp/Parts.kt|Z:boolean-property|4|burn-down: the rules' scope grew to this folder (a JVM module's src/main, which only *Main sets were read before), no rule was weakened; predates the scope, not a measured performance exception
 api-ksp/src/main/kotlin/com/ditchoom/api/ksp/Shapes.kt|Z:boolean-property|1|burn-down: the rules' scope grew to this folder (a JVM module's src/main, which only *Main sets were read before), no rule was weakened; predates the scope, not a measured performance exception
@@ -926,3 +925,4 @@ http-ksp/src/main/kotlin/com/ditchoom/http/ksp/Analyzer.kt|Z:bare-exception|1|bu
 http-ksp/src/main/kotlin/com/ditchoom/http/ksp/Model.kt|Z:boolean-property|4|burn-down: the rules' scope grew to this folder (a JVM module's src/main, which only *Main sets were read before), no rule was weakened; predates the scope, not a measured performance exception
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/ListenAddressContractTests.kt|RT|9|real integration proof: real listening sockets read back from the operating system; no clock is waited on
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/ListeningAddresses.kt|S|2|one reader of the system's own listening table per platform (lsof, ss, the runtime's tables): the question has no common implementation
+sans-io-testkit/src/commonMain/kotlin/com/ditchoom/sansio/testkit/conformance/ExaminedBuffer.kt|Z:buffer-hides-memory|1|it counts what a reader looks at, and what the platform reads is not seen: a machine that hands its input to native code is refused it, as its KDoc says
