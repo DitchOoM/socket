@@ -1807,6 +1807,11 @@ type	com.ditchoom.sansio.call.CallException	(deleted: a call answers an Outcome 
 type	com.ditchoom.sansio.call.Sent	com.ditchoom.outcome.Outcome<Unit> (a send is Outcome<Unit>: Busy, a Rejected leaf, or the End)
 type	com.ditchoom.sansio.call.Received	com.ditchoom.outcome.Outcome<R> (a receive is Outcome<R>: the value, or the End)
 type	com.ditchoom.http.client.HttpResult	com.ditchoom.outcome.Outcome (a call answers Outcome<T>)
+type	com.ditchoom.http.client.Http	com.ditchoom.http.client.HttpOrigin (HttpClient.at(origin) gives it; HttpClient.shutdown ends the client)
+type	com.ditchoom.http.client.PieceDelivery	(deleted in alpha11: read a 2xx in a block, http.get(url) { body.readEach { ... } }; a generated method takes `read: suspend HttpResponse.() -> T`)
+type	com.ditchoom.http.client.PieceDelivery.CallerDispatcher	(deleted in alpha11: read a 2xx in a block, http.get(url) { body.readEach { ... } }; a generated method takes `read: suspend HttpResponse.() -> T`)
+type	com.ditchoom.http.client.PieceDelivery.ConnectionThread	(deleted in alpha11: read a 2xx in a block, http.get(url) { body.readEach { ... } }; a generated method takes `read: suspend HttpResponse.() -> T`)
+type	com.ditchoom.http.client.PieceHandler	(deleted in alpha11: read a 2xx in a block, http.get(url) { body.readEach { ... } }; a generated method takes `read: suspend HttpResponse.() -> T`)
 type	com.ditchoom.http.client.HttpException	(deleted: a call answers an Outcome and never throws; turn a failure into an exception yourself with orReturn { error(it) })
 report	.orThrow(	(deleted: HttpResult and its orThrow are gone; a call answers an Outcome, use orReturn or getOrElse)
 report	.receiveOrThrow(	(deleted: no throwing form; Exchange.read answers an Outcome, use orReturn or getOrElse)
@@ -1824,7 +1829,7 @@ report	HttpFailure.Unavailable	com.ditchoom.http.HttpUnavailable
 report	HttpFailure.Closed	the connection's End, as the call answers it (there is no HttpFailure.Closed)
 report	HttpFailure.Rejected.Untrusted	com.ditchoom.transport.Untrusted, the dial's own failure
 report	HttpFailure.Rejected.HeadTooLarge	com.ditchoom.http.HeadTooLarge
-report	HttpFailure.Rejected.ContentTooLarge	com.ditchoom.http.ContentTooLarge (allowed is a ByteCount)
+report	HttpFailure.Rejected.ContentTooLarge	com.ditchoom.http.ResponseTooLarge (allowed is a ByteCount; evidence is the content's start)
 report	HttpFailure.Rejected.Refused	com.ditchoom.http.Refused (evidence is the lent body)
 report	HttpFailure.Rejected.Undecodable	com.ditchoom.http.Undecodable (cause is what the decoder threw)
 report	HttpFailure.Rejected.Unsupported	com.ditchoom.http.Unsupported

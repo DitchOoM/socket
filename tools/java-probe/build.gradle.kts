@@ -13,6 +13,7 @@ layer(com.ditchoom.conventions.LayerGroup.Support)
 // Never published, no module depends on it. Written down in socket-design-drafts/java-slice-and-modules-2026-12-21.md.
 //
 //   ./gradlew :java-probe:stageProbe       the jars (build/probe/jars), the module path (build/probe/mods), the classes (build/probe/classes)
+//   ./gradlew :java-probe:runProbe         the same, then run.sh with JDK 25 (CI's Linux test job): it calls by name what no compiler checks
 //   tools/java-probe/run.sh <jdk home>     runs it on the class path and on the module path with that JDK
 
 repositories {
@@ -78,3 +79,14 @@ val stageProbe =
             }
         }
     }
+
+// Some of what the program calls it finds by reflection: only a run shows that a name is gone.
+tasks.register<Exec>("runProbe") {
+    group = "verification"
+    description = "Runs the program on the class path and on the module path with JDK 25; red when a check of it fails"
+    dependsOn(stageProbe)
+    val launcher = javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(25)) }
+    val script = file("run.sh")
+    commandLine("sh", script.path)
+    argumentProviders.add { listOf(launcher.get().metadata.installationPath.asFile.path) }
+}
