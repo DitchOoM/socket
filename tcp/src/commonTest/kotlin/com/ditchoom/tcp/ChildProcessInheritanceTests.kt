@@ -114,6 +114,18 @@ class ChildProcessInheritanceTests {
             }
         }
 
+    /** The same without a program: what the case above must not be blamed on. */
+    @Test
+    fun aStoppedListenersPortIsFreeAgainWithNoProgramStarted() =
+        runTestNoTimeSkipping {
+            if (!tcp()) return@runTestNoTimeSkipping
+            val first = TcpListener.bindLoopback(0).orReturn { fail("not bound: $it") }
+            val port = first.port.number
+            first.stopAccepting()
+            val second = TcpListener.bindLoopback(port).orReturn { fail("port $port is still held after stopAccepting: $it") }
+            second.stopAccepting()
+        }
+
     /** The started program, or null after recording that this host starts none. */
     private fun startedOrSkip(): IdleChild? {
         val child = startIdleChild()
