@@ -1416,13 +1416,15 @@ jobs:
           mkdir -p build/measure
           .github/scripts/gradle-retry.sh :quic-quiche:macosArm64MeasureTest :quic-quiche:verifyGeneratedTestCerts \
             -Psocket.skipNativeMetadata=true --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 | tee build/measure/macosArm64.log
+      # One worker: with the default three, the release links of :tcp and :http3 ran side by side and the Kotlin/Native compiler died with
+      # 'Java heap space' (reported as an escape-analysis failure, run 51030633430, this runner's 7 GB).
       # The allocation gates of the optimized macosArm64 binary (a task of their own, never a native test lane: their pins are counted on
       # the release build with the collector's heap account). Same job as the measurements: both want this binary and a quiet machine.
       - name: Allocation gates on the optimized macosArm64 test binary
         run: |
           set -o pipefail
           .github/scripts/gradle-retry.sh :quic-quiche:macosArm64AllocationGateTest :tcp:macosArm64AllocationGateTest :http3:macosArm64AllocationGateTest \
-            -Psocket.skipNativeMetadata=true --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 | tee build/measure/macosArm64-allocation-gates.log
+            -Psocket.skipNativeMetadata=true --max-workers=1 --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 | tee build/measure/macosArm64-allocation-gates.log
       - name: Upload the printed tables
         if: ${{ always() }}
         continue-on-error: true
