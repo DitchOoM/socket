@@ -314,13 +314,9 @@ class ServerAbuseTest {
         assertEquals(-1L, rig.goAwayCode(rig.frames()), "its DATA in flight is dropped")
     }
 
-    // The harness stands in for a driver that offers again once the outlet took something: with the outlet closed it never does, and its
-    // spin guard says so after 10 000 offers. What the machine held until then is what the rows assert.
-    private fun holdsUntilTheHostGivesUp(feed: () -> Unit) {
-        val spun = runCatching(feed).exceptionOrNull()
-        assertIs<com.ditchoom.sansio.testkit.ContractViolation>(spun)
-        assertTrue("Want.Hold" in spun.message.orEmpty(), spun.message)
-    }
+    // The harness acts as the lane does: with the outlet closed a hold no flush could relieve waits for room, an event or the machine's own
+    // deadline, and is not offered again in a loop. What the machine held is what the rows assert.
+    private fun holdsUntilTheHostGivesUp(feed: () -> Unit) = feed()
 
     // ── PING flood, CVE-2019-9512; SETTINGS flood, CVE-2019-9515; internal buffering, CVE-2019-9517 ──────────────
 

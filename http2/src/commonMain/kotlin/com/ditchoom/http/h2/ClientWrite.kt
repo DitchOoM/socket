@@ -94,7 +94,7 @@ internal fun H2Client.writeRequestHead(
     val extended = slot.extended
     val endStream = slot.content === MessageContent.None
     val bound = if (extended === NoExtended) requestBound(request) else extendedBound(extended)
-    val list = if (extended === NoExtended) requestList(request) else extendedList(extended)
+    val list = if (extended === NoExtended) requestList(request, scheme) else extendedList(extended)
     when (val fit = link.headFit(bound, list)) {
         is HeadFit.Over -> {
             // This request alone ends: nothing was written for it, and no id is owed.

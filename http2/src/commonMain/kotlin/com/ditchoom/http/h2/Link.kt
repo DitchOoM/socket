@@ -151,6 +151,11 @@ internal class H2Link(
     var holdCount = 0L
     var holdLimit = 0L
 
+    // A header block half written that no flush could move on (the outlet is full): since when. It ends the connection after
+    // [H2AbuseLimits.windowStallWait], as a hold does (a peer that stops reading in the middle of a head cannot keep it for good).
+    var headStalled = Owed.No
+    var headStalledAt = 0L
+
     // The header block being read: the CONTINUATION frames so far, and when it must have ended.
     var continuations = 0
     var blockDue = Long.MAX_VALUE
@@ -173,6 +178,10 @@ internal class H2Link(
     val blockMost: Int =
         maxOf(blockBase.toLong(), minOf(settings.headLimits.maxHeadBytes.inWholeBytes * 4 + 64, Int.MAX_VALUE.toLong())).toInt()
     var block: PlatformBuffer = factory.allocate(blockBase.bytes)
+
+    // What the factory gave for [blockBase] (a factory may round a capacity up): the size the idle buffer is, so a block that fits it
+    // never frees and allocates again.
+    private val blockIdle: Int = block.capacity
     var blockStream = 0
     var blockFlags = 0
     var inBlock = 0
@@ -207,7 +216,7 @@ internal class H2Link(
 
     /** The block was decoded (or dropped): a buffer grown for it goes back to the factory, the idle one is taken again. */
     fun settleBlock() {
-        if (block.capacity <= blockBase) return
+        if (block.capacity <= blockIdle) return
         block.freeNativeMemory()
         block = factory.allocate(blockBase.bytes)
     }
@@ -338,6 +347,12 @@ internal class H2Link(
             conn = Conn.Failed
             return Next.abort(failCode)
         }
+        // A header block half written is finished first: the GOAWAY may not stand between its frames, or the peer fails with PROTOCOL_ERROR
+        // and never reads ours (RFC 9113 §6.10). With no room for it the block waits, for as long as a hold does, and then the link is cut.
+        if (headOpen == Owed.Yes && !continueHead(out)) {
+            val due = headStalledAt + abuse.windowStallWait.inWholeNanoseconds
+            return if (now.raw >= due) Next.abort(failCode) else Next.wakeAt(Nanos(due))
+        }
         if (!writeGoAway(out, failCode)) return Next.Idle
         out.cut(Mark.Finished)
         conn = Conn.Failed
@@ -369,9 +384,21 @@ internal class H2Link(
 
     fun deadlines(now: Nanos): Next {
         var at = Long.MAX_VALUE
-        if (goodbye == Goodbye.Announced && goodbyeGap is GoodbyeGap.Fixed) at = goodbyeAt
+        // A time already past is no wake: the flush that was to act on it did not run (the head half written ahead of it), and waking at once
+        // for it again and again would be a loop. The next flush that runs sees it.
+        if (goodbye == Goodbye.Announced && goodbyeGap is GoodbyeGap.Fixed && goodbyeAt > now.raw) at = goodbyeAt
         if (inBlock != 0 && blockDue < at) at = blockDue
-        if (stallDue < at) at = stallDue
+        if (stallDue > now.raw && stallDue < at) at = stallDue
+        if (headOpen == Owed.Yes && headStalled == Owed.Yes) {
+            val due = headStalledAt + abuse.windowStallWait.inWholeNanoseconds
+            if (now.raw >= due) {
+                // The block began and the peer's side takes no more of it; nothing else may be written until it ends, so no GOAWAY either.
+                tripped(H2Flood.WindowStall, (now.raw - headStalledAt) / 1_000_000L, abuse.windowStallWait.inWholeMilliseconds)
+                fail(H2Violation.Abuse.WindowStall).discard()
+                return Next.abort(failCode)
+            }
+            if (due < at) at = due
+        }
         if (holdTold == Owed.Yes) {
             val due = holdAt + abuse.windowStallWait.inWholeNanoseconds
             if (now.raw >= due) {

@@ -286,6 +286,7 @@ internal fun H2Link.startHead(
     headStream = stream
     headFlags = endStream
     headAt = 0
+    headStalled = Owed.No
     continueHead(out).discard()
 }
 
@@ -294,9 +295,19 @@ internal fun H2Link.continueHead(out: Outlet): Boolean {
     val block = encoder.block
     val total = block.remaining()
     val w = out.buffer()
+    val began = headAt
     while (headAt < total) {
         val room = w.remaining() - FRAME_HEADER
-        if (room <= 0) return false
+        // No piece smaller than MIN_HEAD_PIECE (the block's own end excepted): a few octets of room is not worth a frame header, and the
+        // rest waits for the room of the next flush. The wait is bounded like any other (H2Link.deadlines).
+        if (room < minOf(total - headAt, MIN_HEAD_PIECE)) {
+            if (headAt > began) headStalled = Owed.No
+            if (headStalled == Owed.No) {
+                headStalled = Owed.Yes
+                headStalledAt = nowRaw
+            }
+            return false
+        }
         val n = minOf(total - headAt, peerMaxFrame, room)
         val first = headAt == 0
         val last = headAt + n == total
@@ -306,5 +317,9 @@ internal fun H2Link.continueHead(out: Outlet): Boolean {
         headAt += n
     }
     headOpen = Owed.No
+    headStalled = Owed.No
     return true
 }
+
+/** The least octets of a header block one frame carries while more of it follows. */
+private const val MIN_HEAD_PIECE = 256
