@@ -64,7 +64,6 @@ public final class com/ditchoom/io/ByteInVerbsKt {
 	public static synthetic fun readEach$default (Lcom/ditchoom/io/ByteIn;Lcom/ditchoom/io/Deadline;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static final fun readEach-Busm098 (Lcom/ditchoom/io/ByteIn;Lcom/ditchoom/buffer/codec/Decoder;JLcom/ditchoom/io/Deadline;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun readEach-Busm098$default (Lcom/ditchoom/io/ByteIn;Lcom/ditchoom/buffer/codec/Decoder;JLcom/ditchoom/io/Deadline;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static final fun readOrWait (Lcom/ditchoom/io/ByteIn;Lcom/ditchoom/io/Deadline;ILkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public abstract interface class com/ditchoom/io/ByteLink {
@@ -759,13 +758,11 @@ public final class com/ditchoom/io/ReadInProgress : java/lang/IllegalStateExcept
 
 public abstract interface class com/ditchoom/io/ReadRoom {
 	public abstract fun take ()Lcom/ditchoom/buffer/WriteBuffer;
-	public abstract fun waiting ()V
 }
 
 public final class com/ditchoom/io/ReadRoomOf : com/ditchoom/io/ReadRoom {
 	public fun <init> (Lcom/ditchoom/buffer/WriteBuffer;)V
 	public fun take ()Lcom/ditchoom/buffer/WriteBuffer;
-	public fun waiting ()V
 }
 
 public abstract interface class com/ditchoom/io/ReceiveStream : com/ditchoom/io/ByteIn {
