@@ -198,14 +198,6 @@ public class H2Client(
             override fun finish(trailers: Fields): Put = offerFinish(trailers)
         }
 
-    /**
-     * Opens a stream for [request] with [content] ([MessageContent.None] for none), its response to [events].
-     * [H2Open.Busy] while every stream the connection may run is running; [H2Open.Closed] once it opens no more.
-     *
-     * @throws ConnectionSpecificField when [request] has a field HTTP/2 does not carry.
-     * @throws ConnectNotSupported for CONNECT.
-     * @throws ContentLengthMismatch when [request] declares content and [content] is [MessageContent.None].
-     */
     override val version: HttpVersion get() = HttpVersion.Http2
 
     override fun start(
@@ -219,6 +211,14 @@ public class H2Client(
             { LaneStart.Closed },
         )
 
+    /**
+     * Opens a stream for [request] with [content] ([MessageContent.None] for none), its response to [events].
+     * [H2Open.Busy] while every stream the connection may run is running; [H2Open.Closed] once it opens no more.
+     *
+     * @throws ConnectionSpecificField when [request] has a field HTTP/2 does not carry.
+     * @throws ConnectNotSupported for CONNECT.
+     * @throws ContentLengthMismatch when [request] declares content and [content] is [MessageContent.None].
+     */
     public fun send(
         request: RequestHead,
         content: MessageContent,

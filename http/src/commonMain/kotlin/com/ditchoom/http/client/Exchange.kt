@@ -114,7 +114,7 @@ public class Exchange internal constructor(
     private var last: HopEnd = HopEnd.NotMade
         set(value) {
             field = value
-            if (value.mayHaveActed) acted = true
+            if (value is HopEnd.MayBeActedOn) acted = true
         }
 
     /** Whether a server may have acted on any attempt of this call: it is then never called not sent. */
@@ -124,24 +124,24 @@ public class Exchange internal constructor(
     private var retried = false
 
     /** How far a call that is read whole is without a frame of its own. */
-    private var stage = Stage.Whole
+    private var stage: Stage = Stage.Whole
     private var result: CallResult<Any> = NO_RESULT
 
     /** The status an interceptor named when it answered without the network ([answered]); 0 when none did. */
     @PublishedApi internal var answeredStatus: Int = 0
 
-    private enum class Stage {
+    private sealed interface Stage {
         /** Nothing was tried yet. */
-        Whole,
+        object Whole : Stage
 
         /** The first attempt ended. */
-        Tried,
+        object Tried : Stage
 
         /** It ended on a stale connection: a fresh one is next. */
-        Retry,
+        object Retry : Stage
 
         /** Its answer is a redirect the call may follow. */
-        Redirected,
+        object Redirected : Stage
     }
 
     internal fun claim(): Boolean = life.claim()
@@ -364,7 +364,7 @@ public class Exchange internal constructor(
     /** The first attempt's answer, when it is this call's and [context] may decode it; false leaves it to [finish]. */
     @PublishedApi
     internal fun settle(context: CoroutineContext): Boolean {
-        if (stage == Stage.Whole) return false
+        if (stage === Stage.Whole) return false
         last = HopEnd.of(reception)
         if (retryFresh()) {
             stage = Stage.Retry

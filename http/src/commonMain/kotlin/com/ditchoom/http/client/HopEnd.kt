@@ -4,50 +4,37 @@ import com.ditchoom.outcome.Failure
 
 /** What came of the last attempt of a call: the one place that says whether a server may have acted on it. */
 internal sealed interface HopEnd {
-    /** Whether the server may have acted on the request. */
-    val mayHaveActed: Boolean
+    /** The server certainly did not act on the request. */
+    sealed interface NotActedOn : HopEnd
+
+    /** The server may have acted on it: whatever comes after, the call is never [com.ditchoom.http.api.HttpResult.NotSent]. */
+    sealed interface MayBeActedOn : HopEnd
 
     /** No attempt has ended yet. */
-    object NotMade : HopEnd {
-        override val mayHaveActed: Boolean get() = false
-    }
+    object NotMade : NotActedOn
 
     /** There was no connection for it, for [why]. */
     class NoConnection(
         val why: Failure,
-    ) : HopEnd {
-        override val mayHaveActed: Boolean get() = false
-    }
+    ) : NotActedOn
 
     /** It had a connection, and the server certainly did not act on it. */
-    object NotProcessed : HopEnd {
-        override val mayHaveActed: Boolean get() = false
-    }
+    object NotProcessed : NotActedOn
 
     /** It ended before a final head came. */
-    object Unanswered : HopEnd {
-        override val mayHaveActed: Boolean get() = true
-    }
+    object Unanswered : MayBeActedOn
 
     /** Its caller left it: cancelled, or an interceptor's limit. */
-    object Left : HopEnd {
-        override val mayHaveActed: Boolean get() = true
-    }
+    object Left : MayBeActedOn
 
     /** A final head came, and its content was cut. */
-    object Cut : HopEnd {
-        override val mayHaveActed: Boolean get() = true
-    }
+    object Cut : MayBeActedOn
 
     /** The answer is whole. */
-    object Answered : HopEnd {
-        override val mayHaveActed: Boolean get() = true
-    }
+    object Answered : MayBeActedOn
 
     /** A 2xx whose content goes to its reader as it comes: how it ends, that reader sees. */
-    object Begun : HopEnd {
-        override val mayHaveActed: Boolean get() = true
-    }
+    object Begun : MayBeActedOn
 
     companion object {
         /** What [r]'s attempt came to, read once its caller was resumed. */
