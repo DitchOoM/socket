@@ -28,7 +28,7 @@ gradle.rootProject { root ->
                 def list = files.files.collect { it.absolutePath }.sort()
                 if (list.isEmpty()) throw new GradleException('ktlintLinuxMingwCheck: no linux or mingw sources found; the pattern is wrong')
                 logger.lifecycle("ktlintLinuxMingwCheck: ${list.size()} files")
-                args(['--android'] + list)
+                args(['--code-style=android_studio'] + list)
             }
         }
     }
