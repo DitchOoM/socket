@@ -294,7 +294,8 @@ internal class QnetDatagramLink(
 
     /**
      * What the kernel's refusal of record [at] is about. An interface the datagram named that is gone, or has no route or address, is that
-     * datagram's refusal: the socket and the other interfaces are as they were. So is a group that no interface routes now.
+     * datagram's refusal: the socket and the other interfaces are as they were. So is a group that no interface routes now, and on a link of
+     * any peer whatever else the kernel holds against that one target ([forRecordOfAnyPeer]).
      */
     private fun refusalOfSend(
         code: Int,
@@ -308,11 +309,9 @@ internal class QnetDatagramLink(
                     records.options(at).via() != Via.Unknown || (!connected && records.target(at).isGroup())
                 else -> false
             }
-        return if (interfaceTrouble) {
-            DatagramRefusal.PeerRefusal.Unreachable.Interface
-        } else {
-            refusalOfQnet(code, if (code == Qn.EMSGSIZE) refusedLimit(records.length(at)) else 0)
-        }
+        if (interfaceTrouble) return DatagramRefusal.PeerRefusal.Unreachable.Interface
+        val refusal = refusalOfQnet(code, if (code == Qn.EMSGSIZE) refusedLimit(records.length(at)) else 0)
+        return if (connected) refusal else refusal.forRecordOfAnyPeer()
     }
 
     private fun ecnCodepoint(mark: SendMark): Int =

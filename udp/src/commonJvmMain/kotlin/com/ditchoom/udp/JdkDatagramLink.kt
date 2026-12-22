@@ -168,13 +168,12 @@ internal class JdkDatagramLink(
                     // An address of a family this socket cannot reach (an IPv6 target of an IPv4 socket): that peer is refused, the others go on.
                     unaddressable
                 } catch (e: IOException) {
-                    when (val refusal = sendRefusalOf(e, records.length(n))) {
+                    when (val refusal = sendRefusalOf(e, records.length(n), toGroup)) {
                         DatagramRefusal.NotNow.WouldBlock -> return blocked(records, n, SendWait.SocketFull, RecordOutcome.WouldBlock)
                         DatagramRefusal.NotNow.NoBuffers -> return blocked(records, n, SendWait.QueueFull, RecordOutcome.NoBuffers)
+                        DatagramRefusal.PeerRefusal.Unreachable.Host -> unaddressable
+                        DatagramRefusal.PeerRefusal.Unreachable.Interface -> noInterface
                         is DatagramRefusal.PeerRefusal -> RecordOutcome.Refused(refusal)
-                        // One interface that has no address or route for a group is that datagram's trouble, not the socket's.
-                        DatagramRefusal.LinkRefusal.NetworkGone, is DatagramRefusal.Address ->
-                            if (toGroup) noInterface else return refusedAt(n, refusal)
                         else -> return refusedAt(n, refusal)
                     }
                 }
@@ -345,16 +344,29 @@ internal class JdkDatagramLink(
         return made
     }
 
-    /** What [e] refused a datagram of [attempted] bytes for. Only "message too long" asks for a limit: any other refusal reads nothing. */
+    /**
+     * What [e] refused a datagram of [attempted] bytes for. Only "message too long" asks for a limit: any other refusal reads nothing. One
+     * interface that has no address or route for a group is that datagram's trouble, and so is, on a link of any peer, what else the system
+     * holds against its target ([forRecordOfAnyPeer]).
+     */
     private fun sendRefusalOf(
         e: IOException,
         attempted: Int,
-    ): DatagramRefusal {
-        val refusal = refusalOf(e, 0)
-        if (refusal !is DatagramRefusal.PeerRefusal.TooLarge) return refusal
-        val named = refusedLimitBytes(spec.fragmentation, attempted, limit.refused(localOf(channel), attempted))
-        return if (named > 0) DatagramRefusal.PeerRefusal.TooLarge.Over(named.bytes) else refusal
-    }
+        toGroup: Boolean,
+    ): DatagramRefusal =
+        when (val refusal = refusalOf(e, 0)) {
+            is DatagramRefusal.PeerRefusal.TooLarge -> {
+                val named = refusedLimitBytes(spec.fragmentation, attempted, limit.refused(localOf(channel), attempted))
+                if (named > 0) DatagramRefusal.PeerRefusal.TooLarge.Over(named.bytes) else refusal
+            }
+            DatagramRefusal.PeerRefusal.Unreachable.Host, DatagramRefusal.LinkRefusal.NetworkGone, is DatagramRefusal.Address ->
+                when {
+                    toGroup -> DatagramRefusal.PeerRefusal.Unreachable.Interface
+                    connected -> refusal
+                    else -> refusal.forRecordOfAnyPeer()
+                }
+            else -> if (connected) refusal else refusal.forRecordOfAnyPeer()
+        }
 
     private fun sendViewOf(memory: PlatformBuffer): ByteBuffer? = viewOf(sendViews, memory)
 
