@@ -34,6 +34,9 @@ import kotlin.time.Duration
 /** How much of a file one read of a [FileReader] asks for. */
 private val ReadChunk: ByteCount = 64.KiB
 
+/** The largest chunk a long stream grows to. */
+private val MaxReadChunk: ByteCount = 1024.KiB
+
 /**
  * A stream over part of a file, with every [ByteIn] verb: [com.ditchoom.io.read], `readEach`, `receive`. It has its own
  * cursor and reads one chunk at a time, so a file larger than memory is read in place a chunk at a time. At the end of the
@@ -80,9 +83,13 @@ internal class FileChunks(
         private set
     private var left: Long = if (extent is Extent.Bytes) extent.count.inWholeBytes else Long.MAX_VALUE
 
+    // Every read is a hop to the file lane, so a stream that keeps going reads bigger chunks: 64 KiB, doubling to 1 MiB while the
+    // reads come back full. The chunk is taken from the injected factory per read and handed on to the caller, as before.
+    private var grown: Long = ReadChunk.inWholeBytes
+
     override suspend fun next(deadline: Duration): Any {
         if (left <= 0) return End.PeerFinished
-        val want = minOf(left, ReadChunk.inWholeBytes).toInt()
+        val want = minOf(left, grown).toInt()
         val chunk = memory.allocate(want.bytes)
         // A pool answers at least its own size: the read is bounded by what was asked, not by what the buffer could hold.
         chunk.setLimit(want)
@@ -100,6 +107,7 @@ internal class FileChunks(
         chunk.resetForRead()
         at += got.count.bytes
         left -= got.count
+        if (got.count.toLong() == want.toLong()) grown = minOf(grown * 2, MaxReadChunk.inWholeBytes)
         return chunk
     }
 }

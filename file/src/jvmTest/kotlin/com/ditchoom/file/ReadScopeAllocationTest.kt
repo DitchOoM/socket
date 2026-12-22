@@ -72,7 +72,9 @@ class ReadScopeAllocationTest {
             println(
                 "file ReadScope.read: ${rounds.min() / OPS} B/op; the per-call chunk it replaced: ${allocating.min() / OPS} B/op (sum $sum)",
             )
-            // 48 B a read is the continuation of the one suspend helper the lent read calls (see readOrFailure); the chunk
+            // 48 B a read is the continuation of the one suspend helper the lent read calls (see readOrFailure). 0 B was only
+            // reachable by folding the suspend call's value-class answer in the inline body, the shape Kotlin 2.4.21 and 2.5.0
+            // mis-compile across modules (rule X of CoreDefaultsCheck), so 48 B is accepted. The chunk
             // (64 B here, 64 KiB in use) is never allocated per call, which is what this pins.
             assertEquals(OPS * HELPER_CONTINUATION_BYTES, rounds.min(), "bytes per round of $OPS positioned reads: $rounds")
         }
