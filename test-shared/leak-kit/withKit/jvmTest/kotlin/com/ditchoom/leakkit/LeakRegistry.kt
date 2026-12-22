@@ -109,21 +109,17 @@ internal fun siteOf(run: OutRun): String {
 
 private val loopFrame = Regex("""\.loop\.|Loop[A-Z]|Loop\.""")
 
-/** A frame of a test's own code: a class named for a test, or one of its coroutine or lambda classes. */
-private val testFrame = Regex("""(Tests?|Suite)(\$|$)""")
-
 /**
- * Memory a loop took for its own life is the loop's, not a connection's: it is named, and does not fail a test. The walk goes from the
- * top of the stack down and stops at the first frame of a test's own code: a test that calls the API from a continuation the loop
- * resumed has loop frames far below it, and what it took is the test's to give back.
+ * Memory a loop took for its own life is the loop's, not a connection's: it is named, and does not fail a test. Who asked decides:
+ * the code that took the buffer is the first frame of ours on the stack. A loop's own set-up asks from a loop class; a connection
+ * asks from its own code, also when a loop's turn is what ran it (every frame below is the loop, and says nothing about who wanted
+ * the memory). What a connection took and nobody gave back is a finding.
  */
-internal fun isLoop(run: OutRun): Boolean {
-    for (frame in frameOf(run)) {
-        val method = frame.substringBefore('(')
-        if (loopFrame.containsMatchIn(method)) return true
-        if (testFrame.containsMatchIn(method.substringBeforeLast('.'))) return false
-    }
-    return false
+internal fun isLoop(run: OutRun): Boolean = askedByLoop(frameOf(run))
+
+internal fun askedByLoop(frames: List<String>): Boolean {
+    val asker = frames.firstOrNull { it.startsWith("com.ditchoom.") && !it.startsWith("com.ditchoom.buffer.") } ?: return false
+    return loopFrame.containsMatchIn(asker.substringBefore('('))
 }
 
 internal fun kindOfCaller(): String {
