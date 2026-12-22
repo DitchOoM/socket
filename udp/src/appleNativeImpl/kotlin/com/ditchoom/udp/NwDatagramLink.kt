@@ -237,7 +237,6 @@ internal class NwDatagramLink(
         }
     }
 
-
     override fun send(records: SendRecords): SendResult {
         val count = records.count
         val ended = state.load()

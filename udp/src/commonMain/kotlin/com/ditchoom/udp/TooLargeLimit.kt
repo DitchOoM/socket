@@ -22,7 +22,11 @@ internal fun refusedLimitBytes(
 ): Int =
     when (fragmentation) {
         Fragmentation.Allowed -> 0
-        Fragmentation.DontFragment -> path.fold(known = { if (attempted > it.inWholeBytes) it.inWholeBytes.toInt() else 0 }, unknown = { 0 })
+        Fragmentation.DontFragment ->
+            path.fold(
+                known = { limit -> if (attempted > limit.inWholeBytes) limit.inWholeBytes.toInt() else 0 },
+                unknown = { 0 },
+            )
     }
 
 /** This limit, stepped down to [fresh] when the system now says a smaller one: a link's limit only falls within one path epoch. */
