@@ -43,7 +43,6 @@ import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.NoCommonProtocol
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
-import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
