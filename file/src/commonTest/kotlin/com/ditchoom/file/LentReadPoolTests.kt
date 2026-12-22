@@ -37,4 +37,25 @@ class LentReadPoolTests {
             BufferPool.io.trim(ByteCount.ZERO)
             assertEquals(0, BufferPool.io.stats().currentPoolSize, "idle runs left only in a slab a run is still out of")
         }
+
+    @Test
+    fun eachLentReadUsesTheFactoryItWasGivenAndNoOthersMemory() =
+        runTest {
+            val fake = FakeFileSystem()
+            fake.put("/l", "0123456789")
+            val path = FilePath.of("/l").fold({ it }, { error("$it") })
+            val one = CountingMemory()
+            val other = CountingMemory()
+            fake.system
+                .read(path) {
+                    for (memory in listOf(one, other, one, other)) {
+                        read(FilePosition.Start, 3.bytes, memory) {
+                            assertEquals(1, memory.out)
+                            assertEquals("012", readString(3))
+                        }.fold({ }, { error("$it") })
+                    }
+                    Outcome.Ok
+                }.fold({ }, { error("$it") })
+            assertEquals(listOf(2, 0, 2, 0), listOf(one.given, one.out, other.given, other.out))
+        }
 }

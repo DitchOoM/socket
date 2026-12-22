@@ -250,6 +250,61 @@ class FakeFileSystemFaultTests {
             assertEquals("45", out.text)
         }
 
+    /** More than the first chunk of a stream, which is what fits one read. */
+    private val long = "0123456789".repeat(20_000)
+
+    private suspend fun FakeFileSystem.streamed(meanwhile: suspend (chunk: Int) -> Unit): Pair<Int, End> =
+        system
+            .read(path("/a")) {
+                var got = 0
+                var chunk = 0
+                val end =
+                    reader().readEach {
+                        got += readString().length
+                        meanwhile(++chunk)
+                    }
+                Outcome.ok(got to end)
+            }.fold({ it }, { error("$it") })
+
+    @Test
+    fun aStreamOverAFileThatIsCutDoesNotEndAsOneThatWasReadToItsEnd() =
+        runTest {
+            val fake = FakeFileSystem()
+            fake.put("/a", long)
+            suspend fun cutTo(size: Int) = fake.system.write(path("/a")) { truncate(size.bytes) }.fold({ }, { error("$it") })
+            // Behind what was read, and in front of it.
+            for (size in listOf(1_000, 197_000)) {
+                fake.put("/a", long)
+                val (got, end) = fake.streamed { chunk -> if (chunk == 2) cutTo(size) }
+                assertEquals(FileLoss.CutShort, assertIs<End.Lost>(end).why)
+                assertTrue(got < 200_000)
+            }
+            fake.put("/a", long)
+            assertEquals(200_000 to End.PeerFinished, fake.streamed { })
+            // One that grows is streamed to its new end.
+            val (more, end) =
+                fake.streamed { chunk ->
+                    if (chunk == 2) fake.system.append(path("/a")) { append("more".toReadBuffer()) }.fold({ }, { error("$it") })
+                }
+            assertEquals(200_004 to End.PeerFinished, more to end)
+        }
+
+    @Test
+    fun aRangeThatGoesPastTheEndOfAFileEndsWithTheFile() =
+        runTest {
+            val fake = FakeFileSystem()
+            fake.put("/a", long)
+            fake.system
+                .read(path("/a")) {
+                    for (size in listOf(199_990, 199_991, 500_000)) {
+                        var got = 0
+                        val end = reader(FilePosition.Start + 10.bytes, Extent.Bytes(size.bytes)).readEach { got += readString().length }
+                        assertEquals(199_990 to End.PeerFinished, got to end)
+                    }
+                    Outcome.Ok
+                }.fold({ }, { error("$it") })
+        }
+
     @Test
     fun aReplaceMakesTheNameAsDurableAsTheBytesOrSaysThatItIsNot() =
         runTest {

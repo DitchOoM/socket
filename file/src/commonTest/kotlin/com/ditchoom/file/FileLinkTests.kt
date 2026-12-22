@@ -154,4 +154,31 @@ class FileLinkTests {
             assertIs<End.WeClosed>(report.end)
             assertEquals(0, fake.openHandles)
         }
+
+    @Test
+    fun aFileCutWhileTheLinkReadsItIsNotAPeerThatFinished() =
+        runTest {
+            val fake = FakeFileSystem()
+            fake.put("/a", "0123456789")
+            val file = fake.openWrite(path("/a")).fold({ it }, { error("$it") })
+            for (size in listOf(10, 6, 2)) {
+                file.truncate(0.bytes).fold({ }, { error("$it") })
+                file.truncate(10.bytes).fold({ }, { error("$it") })
+                val link = file.link(writeAt = FilePosition.Start)
+                val into = BufferFactory.Default.allocate(4.bytes)
+
+                suspend fun read(): Report {
+                    into.position(0)
+                    into.setLimit(4)
+                    return Report().also { link.read(into, it) }
+                }
+                assertEquals(listOf(4, 4), listOf(read().bytes, read().bytes))
+                file.truncate(size.bytes).fold({ }, { error("$it") })
+                if (size == 10) assertEquals(2, read().bytes)
+                val last = read()
+                assertEquals(size == 10, last.finished)
+                if (size < 10) assertEquals(FileLoss.CutShort, assertIs<End.Lost>(last.end).why)
+            }
+            file.close().fold({ }, { error("$it") })
+        }
 }

@@ -27,7 +27,7 @@ import com.ditchoom.sansio.LinkInfo
 fun ReadScope.link(
     from: FilePosition = FilePosition.Start,
     extent: Extent = Extent.ToEnd,
-): ByteLink = FileLink(this, from, extent, null)
+): ByteLink = FileLink(Reach(this, from, extent), from, extent, null)
 
 /**
  * A link that reads from [from] and writes from [writeAt], each on its own cursor, so a machine can replay a file and add to
@@ -55,7 +55,7 @@ fun WriteScope.link(
 
             override suspend fun settle(): Outcome<Unit> = file.sync(durability).atLeast(durability)
         }
-    return FileLink(this, from, extent, sink)
+    return FileLink(Reach(this, from, extent), from, extent, sink)
 }
 
 /** A link that only appends: its read is the end at once. The link's finish makes what it appended [durability] durable. */
@@ -88,11 +88,11 @@ private interface Sink {
  *
  * A direction the handle was not opened for is closed from the start, as a socket's after a half-close: a link over a
  * [ReadScope] has no send direction (a write ends it as [End.WeClosed], its finish has nothing to end), and one over an
- * [AppendScope] has nothing to read (its read is [LinkReads.finished] at once). A failed read or write ends the link as
- * [End.Lost] with a [FileLoss] kind.
+ * [AppendScope] has nothing to read (its read is [LinkReads.finished] at once). A failed read or write, and a file cut while it is
+ * read, end the link as [End.Lost] with a [FileLoss] kind.
  */
 private class FileLink(
-    private val source: ReadScope?,
+    private val source: Reach?,
     private var readAt: FilePosition,
     extent: Extent,
     private val sink: Sink?,
@@ -108,18 +108,22 @@ private class FileLink(
         val from = source ?: return to.finished()
         if (readLeft <= 0) return to.finished()
         val limit = into.limit()
+        from.look(readAt)
         if (into.remaining() > readLeft) into.setLimit(into.position() + readLeft.toInt())
+        val room = into.remaining()
         val read =
             try {
-                from.read(readAt, into)
+                from.file.read(readAt, into)
             } finally {
                 into.setLimit(limit)
             }
         read.fold(
             { got ->
                 if (got.isEnd) {
-                    to.finished()
+                    val end = from.endAt(readAt)
+                    if (end === End.PeerFinished) to.finished() else to.ended(end)
                 } else {
+                    if (got.count == room) from.isFurther()
                     readAt += got.count.bytes
                     readLeft -= got.count
                     to.bytes(got.count)
