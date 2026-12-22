@@ -221,7 +221,7 @@ class HttpCoreTest {
         assertEquals("later: 503 After(2s)", text(Later(Status.ServiceUnavailable, RetryHint.After(2.seconds), Evidence.None)))
         assertEquals("never: refused 404", text(Refused(Status.NotFound, Evidence.None)))
         assertEquals("never: head 9 > 8", text(HeadTooLarge(HttpLimit.HeadBytes, 9, 8)))
-        assertEquals("never: content > 8", text(ResponseTooLarge(8.bytes)))
+        assertEquals("never: content > 8", text(ResponseTooLarge(8.bytes, Evidence.None)))
         assertEquals("never: interims > 100", text(TooManyInterimHeads(100)))
         assertEquals("never: HTTP/1.0", text(Unsupported(HttpVersion.Http10)))
         assertEquals("never: extended CONNECT not enabled", text(ExtendedConnectNotEnabled))

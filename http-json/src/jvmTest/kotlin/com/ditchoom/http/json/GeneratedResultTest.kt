@@ -8,6 +8,7 @@ import com.ditchoom.http.RetryHint
 import com.ditchoom.http.Status
 import com.ditchoom.http.api.HttpAnswered
 import com.ditchoom.http.api.HttpResult
+import com.ditchoom.http.api.SuccessStatus
 import com.ditchoom.http.api.HttpResultOr
 import com.ditchoom.http.api.WithHead
 import com.ditchoom.http.client.answered
@@ -237,7 +238,7 @@ class GeneratedResultTest {
                     override suspend fun <R> intercept(
                         call: CallInfo,
                         attempt: Attempt<R>,
-                    ): CallResult<R> = call.answered(Item(1, "stored") as R, Status.Created)
+                    ): CallResult<R> = call.answered(Item(1, "stored") as R, SuccessStatus.Created)
                 }
             val api = ResultApi(http.intercept(stored), Json)
             val got = api.item(7)

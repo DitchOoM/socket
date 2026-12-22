@@ -197,11 +197,16 @@ internal class LentResponse(
 
     override val head: ReceivedHead
         get() {
+            val exchange = lending()
             val now = shown
             if (now is LentHead) return now
-            return lending().lentHead().also { shown = it }
+            return exchange.lentHead().also { shown = it }
         }
-    override val body: ReceiveStream get() = this
+    override val body: ReceiveStream
+        get() {
+            lending().let { }
+            return this
+        }
     override val chain: RedirectChain get() = lending().chain()
     override val download: TransferProgress get() = lending().download()
 
@@ -360,7 +365,7 @@ internal suspend fun Caller.open(
 ): OpenedCall =
     when (val url = request.url) {
         is UrlParse.Parsed -> open(request.method, url.url.origin, url.url.target, request.asked, track)
-        is UrlParse.Invalid -> OpenedCall.Over(HttpResult.NotSent(BadUrl(url.problem)))
+        is UrlParse.Invalid -> OpenedCall.Over(HttpResult.notSent(BadUrl(url.problem)))
     }
 
 internal suspend fun <T : Any> Caller.whole(
@@ -370,5 +375,5 @@ internal suspend fun <T : Any> Caller.whole(
 ): HttpResult<T> =
     when (val url = request.url) {
         is UrlParse.Parsed -> whole(request.method, url.url.origin, url.url.target, request.asked, decoder, track)
-        is UrlParse.Invalid -> HttpResult.NotSent(BadUrl(url.problem))
+        is UrlParse.Invalid -> HttpResult.notSent(BadUrl(url.problem))
     }

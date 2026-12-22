@@ -818,7 +818,7 @@ public class Exchange internal constructor(
         lending++
     }
 
-    /** Throws once another call is lent than the one that was lent as [number]. */
+    /** Throws once the block the response was lent to as [number] is over. */
     internal fun ensureLends(number: Int) {
         if (lending != number) throw ResponseAfterBlock()
     }
@@ -836,7 +836,7 @@ public class Exchange internal constructor(
     private fun notLent(): HttpResult<Nothing> =
         when (val answer = resulted(false, emptyMap()) as HttpResult<Any>) {
             // An interceptor's own value has no response for the block to read.
-            is HttpResult.Success -> HttpResult.NoResponse(End.Threw(IllegalStateException(NOTHING_TO_READ)))
+            is HttpResult.Success -> HttpResult.noResponse(End.Threw(IllegalStateException(NOTHING_TO_READ)))
             else -> answer as HttpResult<Nothing>
         }
 
@@ -850,6 +850,7 @@ public class Exchange internal constructor(
 
     /** The block is over with the content: a content that came whole leaves the connection reusable, any other ends its stream. */
     internal fun lentOver() {
+        lending++
         val content = content
         content.leave()
         if (content.isOver) return recycle()

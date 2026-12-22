@@ -3,19 +3,32 @@ package com.ditchoom.http.api
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.http.BadUrl
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.FieldNames
+import com.ditchoom.http.FieldNotAllowed
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Method
+import com.ditchoom.http.NeitherConnected
+import com.ditchoom.http.NoCodecFor
+import com.ditchoom.http.NotProcessed
 import com.ditchoom.http.Refused
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.RetryHint
 import com.ditchoom.http.Status
 import com.ditchoom.http.Undecodable
+import com.ditchoom.http.UrlProblem
+import com.ditchoom.outcome.Busy
+import com.ditchoom.outcome.BusyKind
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Evidence
+import com.ditchoom.outcome.FailureFacts
+import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.NotEncoded
 import com.ditchoom.outcome.OriginalSize
+import com.ditchoom.outcome.PeerReason
+import com.ditchoom.outcome.Unavailable
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
 import kotlin.test.Test
@@ -32,10 +45,14 @@ class HttpResultTest {
         code: Int,
         vararg fields: Pair<FieldName, String>,
     ): ResponseHead {
-        if (fields.isEmpty()) return ResponseHead(Status(code), HttpVersion.Http11, Fields.Empty)
+        return ResponseHead(Status(code), HttpVersion.Http11, fields(*fields))
+    }
+
+    private fun fields(vararg fields: Pair<FieldName, String>): Fields {
+        if (fields.isEmpty()) return Fields.Empty
         val list = FieldList(BufferFactory.managed())
         for ((name, value) in fields) list.add(name, value)
-        return ResponseHead(Status(code), HttpVersion.Http11, list)
+        return list
     }
 
     private fun of(
@@ -236,44 +253,9 @@ class HttpResultTest {
     }
 
     @Test
-    fun unreadableKeepsACappedManagedCopyAndSaysTheFullSize() {
-        val content = ByteArray(100_000) { (it % 251).toByte() }
-        val h = head(200)
-        val big = HttpResult.Unreadable.of(h, IllegalStateException("x"), content.size.toLong(), content.size) { content[it] }
-        assertEquals(65_536, big.content.size)
-        assertEquals(OriginalSize.Exactly(100_000L), big.content.originalSize)
-        assertTrue(big.content.truncated)
-        assertEquals(content[1_000], big.content[1_000])
-        assertSame(h, big.head)
-        val small = HttpResult.Unreadable.of(h, IllegalStateException("x"), 100_000L, content.size, capBytes = 10) { content[it] }
-        assertEquals(10, small.content.size)
-        val none = HttpResult.Unreadable.of(h, IllegalStateException("x"), 5L, 5, capBytes = -1) { 1 }
-        assertEquals(0, none.content.size)
-        assertEquals(OriginalSize.Exactly(5L), none.content.originalSize)
-        val whole = HttpResult.Unreadable.of(h, IllegalStateException("x"), 3L, 3) { (it + 1).toByte() }
-        assertFalse(whole.content.truncated)
-    }
-
-    @Test
-    fun theCopyIsOwnedItDoesNotChangeWhenTheSourceDoes() {
-        val content = byteArrayOf(1, 2, 3)
-        val unreadable = HttpResult.Unreadable.of(head(200), IllegalStateException("x"), 3L, 3) { content[it] }
-        content.fill(9)
-        assertEquals(1.toByte(), unreadable.content[0])
-        assertEquals(3, unreadable.content.copy().size)
-    }
-
-    @Test
     fun toStringNeverPrintsContent() {
         val secret = "hunter2-secret-token"
-        val content = secret.encodeToByteArray()
-        val unreadable =
-            HttpResult.Unreadable.of(
-                head(200),
-                IllegalArgumentException("bad value $secret"),
-                content.size.toLong(),
-                content.size,
-            ) { content[it] }
+        val unreadable = HttpResult.unreadable(head(200), Undecodable(IllegalArgumentException("bad value $secret"), evidenceOf(secret)))
         val text = unreadable.toString()
         assertFalse(text.contains("hunter2"), text)
         assertTrue(text.contains("200"), text)
@@ -288,15 +270,12 @@ class HttpResultTest {
         assertNotEquals<HttpResult<Int>>(HttpResult.of(h, Evidence.None) { 1 }, HttpResult.of(head(410), Evidence.None) { 1 })
         assertEquals(HttpResult.success(1), HttpResult.success(1))
         assertNotEquals(HttpResult.success(1), HttpResult.success(2))
-        assertNotEquals(HttpResult.success(1), HttpResult.success(1, Status.Created))
+        assertNotEquals(HttpResult.success(1), HttpResult.success(1, SuccessStatus.Created))
         val why = NotEncoded(IllegalStateException())
         assertEquals(HttpResult.notSent(why), HttpResult.notSent(why))
         assertNotEquals(HttpResult.notSent(why), HttpResult.noResponse(why))
         assertEquals(HttpResultOr.Refused(h, "gone"), HttpResultOr.Refused(h, "gone"))
         assertNotEquals(HttpResultOr.Refused(h, "gone"), HttpResultOr.Refused(h, "here"))
-        assertEquals(ChannelResult.Closed(1), ChannelResult.Closed(1))
-        assertEquals(ChannelResult.Rejected(h, "no"), ChannelResult.Rejected(h, "no"))
-        assertEquals(ChannelResult.NotOpened(why), ChannelResult.NotOpened(why))
         assertEquals(WithHead(h, 1), WithHead(h, 1))
         val cause = IllegalStateException()
         val undecodable = Undecodable(cause, Evidence.None)
@@ -313,15 +292,15 @@ class HttpResultTest {
 
     @Test
     fun casesWithTheSameStatusFieldsAndBytesAreEqualWhateverObjectsHoldThem() {
-        val a = HttpResult.answered(head(404, FieldNames.Location to "/x"), evidenceOf("gone"))
-        val b = HttpResult.answered(head(404, FieldNames.Location to "/x"), evidenceOf("gone"))
+        val a = HttpResult.ClientError.NotFound(fields(FieldNames.Location to "/x"), evidenceOf("gone"))
+        val b = HttpResult.ClientError.NotFound(fields(FieldNames.Location to "/x"), evidenceOf("gone"))
         assertEquals(a, b)
         assertEquals(a.hashCode(), b.hashCode())
         assertEquals(HttpResult.ClientError.NotFound::class, a::class)
-        assertNotEquals<HttpResult<Nothing>>(a, HttpResult.answered(head(404, FieldNames.Location to "/y"), evidenceOf("gone")))
-        assertNotEquals<HttpResult<Nothing>>(a, HttpResult.answered(head(404, FieldNames.Location to "/x"), evidenceOf("gonE")))
-        assertNotEquals<HttpResult<Nothing>>(a, HttpResult.answered(head(404), evidenceOf("gone")))
-        assertEquals(HttpResult.answered(head(404), Evidence.None), HttpResult.answered(head(404), Evidence.None))
+        assertNotEquals<HttpResult<Nothing>>(a, HttpResult.ClientError.NotFound(fields(FieldNames.Location to "/y"), evidenceOf("gone")))
+        assertNotEquals<HttpResult<Nothing>>(a, HttpResult.ClientError.NotFound(fields(FieldNames.Location to "/x"), evidenceOf("gonE")))
+        assertNotEquals<HttpResult<Nothing>>(a, HttpResult.ClientError.NotFound(content = evidenceOf("gone")))
+        assertEquals(HttpResult.ClientError.NotFound(), HttpResult.ClientError.NotFound())
         assertEquals(WithHead(head(200, FieldNames.Location to "/x"), 1), WithHead(head(200, FieldNames.Location to "/x"), 1))
         val cause = IllegalStateException()
         assertEquals(
@@ -336,6 +315,76 @@ class HttpResultTest {
         private val answer: HttpResultOr<String, String>,
     ) {
         fun room(): HttpResultOr<String, String> = answer
+    }
+
+    /** An answer made by hand has its case's own status: there is none to give, so none to get wrong. */
+    @Test
+    fun everyAnswerMadeByHandIsTheCaseItsStatusMapsTo() {
+        val made: List<HttpFailed> =
+            listOf(
+                HttpResult.Redirection.NotModified(),
+                HttpResult.ClientError.BadRequest(),
+                HttpResult.ClientError.Unauthorized(),
+                HttpResult.ClientError.PaymentRequired(),
+                HttpResult.ClientError.Forbidden(),
+                HttpResult.ClientError.NotFound(),
+                HttpResult.ClientError.MethodNotAllowed(),
+                HttpResult.ClientError.NotAcceptable(),
+                HttpResult.ClientError.ProxyAuthenticationRequired(),
+                HttpResult.ClientError.RequestTimeout(),
+                HttpResult.ClientError.Conflict(),
+                HttpResult.ClientError.Gone(),
+                HttpResult.ClientError.LengthRequired(),
+                HttpResult.ClientError.PreconditionFailed(),
+                HttpResult.ClientError.ContentTooLarge(),
+                HttpResult.ClientError.UriTooLong(),
+                HttpResult.ClientError.UnsupportedMediaType(),
+                HttpResult.ClientError.RangeNotSatisfiable(),
+                HttpResult.ClientError.ExpectationFailed(),
+                HttpResult.ClientError.MisdirectedRequest(),
+                HttpResult.ClientError.UnprocessableContent(),
+                HttpResult.ClientError.TooEarly(),
+                HttpResult.ClientError.UpgradeRequired(),
+                HttpResult.ClientError.PreconditionRequired(),
+                HttpResult.ClientError.TooManyRequests(),
+                HttpResult.ClientError.RequestHeaderFieldsTooLarge(),
+                HttpResult.ClientError.UnavailableForLegalReasons(),
+                HttpResult.ServerError.InternalServerError(),
+                HttpResult.ServerError.NotImplemented(),
+                HttpResult.ServerError.BadGateway(),
+                HttpResult.ServerError.ServiceUnavailable(),
+                HttpResult.ServerError.GatewayTimeout(),
+                HttpResult.ServerError.HttpVersionNotSupported(),
+                HttpResult.ServerError.NetworkAuthenticationRequired(),
+            )
+        for (answer in made) assertEquals<Any>(of(answer.status.code)::class, answer::class, "$answer")
+        assertEquals(made.size, made.map { it.status }.toSet().size)
+    }
+
+    /** "Safe to send again" is not "useful to send again": the failures that stay what they are say so. */
+    @Test
+    fun aRequestThatWasNotSentSaysWhetherSendingItAgainCanHelp() {
+        val never =
+            listOf(
+                BadUrl(UrlProblem.NoScheme),
+                NoCodecFor("User"),
+                FieldNotAllowed(FieldNames.ContentLength),
+                End.WeClosed(EndCode.None),
+                NeitherConnected(BadUrl(UrlProblem.NoScheme), End.WeClosed(EndCode.None)),
+            )
+        val later = listOf(NotProcessed(EndCode.None), Busy(BusyKind(1)), End.Lost(LossKind.Other), NeitherConnected(never[0], NotProcessed(EndCode.None)))
+        for (why in never) assertEquals(FailureFacts.Retry.NotAsIs, assertIs<HttpResult.NotSent>(HttpResult.notSent(why)).retry, "$why")
+        for (why in later) assertEquals(FailureFacts.Retry.Transient, assertIs<HttpResult.NotSent>(HttpResult.notSent(why)).retry, "$why")
+        assertEquals(FailureFacts.Retry.Transient, assertIs<HttpResult.NoResponse>(HttpResult.noResponse(End.PeerClosed(EndCode.None, PeerReason.None))).retry)
+        val broken = End.Threw(IllegalStateException())
+        assertEquals(FailureFacts.Retry.NotAsIs, assertIs<HttpResult.NoResponse>(HttpResult.noResponse(broken)).retry)
+        val says =
+            object : Unavailable, FailureFacts {
+                override val state = FailureFacts.State.NeverOpened
+                override val cause = FailureFacts.Cause.Network
+                override val retry = FailureFacts.Retry.OnNetworkChange
+            }
+        assertEquals(FailureFacts.Retry.OnNetworkChange, assertIs<HttpResult.NotSent>(HttpResult.notSent(says)).retry)
     }
 
     @Test
@@ -363,7 +412,11 @@ class HttpResultTest {
             }
         assertEquals("left", value)
         assertEquals("refused no room", seen)
-        assertIs<HttpResult.ServerError.ServiceUnavailable>(HttpResult.answered(head(503)))
+        assertEquals(Status.ServiceUnavailable, HttpResult.ServerError.ServiceUnavailable().status)
+        val limited = HttpResult.ClientError.TooManyRequests(fields(FieldNames.RetryAfter to "7"))
+        assertEquals(7.seconds, assertIs<RetryHint.After>(limited.retryAfter).delay)
+        val cut = assertIs<HttpResult.Incomplete>(HttpResult.incomplete(End.Lost(LossKind.Other), 3.bytes, SuccessStatus.PartialContent))
+        assertEquals(Status.PartialContent, cut.status)
     }
 
     @Test
@@ -384,14 +437,6 @@ class HttpResultTest {
                 }
             }
         assertEquals(listOf("success v", "refused no room", "server"), names)
-        val channel: ChannelResult<Int, String> = ChannelResult.Closed(7)
-        val text =
-            when (channel) {
-                is ChannelResult.Closed -> "closed ${channel.value}"
-                is ChannelResult.Rejected -> "rejected ${channel.error}"
-                is ChannelResult.NotOpened -> "not opened"
-            }
-        assertEquals("closed 7", text)
     }
 
     @Test

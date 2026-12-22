@@ -134,7 +134,7 @@ internal suspend fun <T : Any> CodecHttp<JsonCodec>.call(
 ): HttpResult<T> =
     when (val how = codec.of(answer)) {
         is JsonOf.Known -> client.send(request, how.decoder) as HttpResult<T>
-        is JsonOf.Unknown -> HttpResult.NotSent(how.why)
+        is JsonOf.Unknown -> HttpResult.notSent(how.why)
     }
 
 @PublishedApi
@@ -146,5 +146,5 @@ internal suspend fun <T : Any> CodecHttp<JsonCodec>.call(
 ): HttpResult<T> =
     when (val how = codec.of(asked)) {
         is JsonOf.Known -> call(request.withContent(HttpContent.of(how.encoder, value)), answer)
-        is JsonOf.Unknown -> HttpResult.NotSent(how.why)
+        is JsonOf.Unknown -> HttpResult.notSent(how.why)
     }
