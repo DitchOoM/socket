@@ -1951,6 +1951,13 @@ public final class com/ditchoom/http/h3/ResetWhy$AfterAbort : com/ditchoom/http/
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/http/h3/ResetWhy$AnsweredEarly : com/ditchoom/http/h3/ResetWhy {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/ResetWhy$AnsweredEarly;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/http/h3/ResetWhy$ByApplication : com/ditchoom/http/h3/ResetWhy {
 	public static final field INSTANCE Lcom/ditchoom/http/h3/ResetWhy$ByApplication;
 	public fun equals (Ljava/lang/Object;)Z
@@ -2223,7 +2230,7 @@ public final class com/ditchoom/http/h3/client/Http3Connection$Companion {
 }
 
 public final class com/ditchoom/http/h3/client/Http3Connection$Http3RequestBody {
-	public final fun write (Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun write-ogkYw7w (Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public abstract interface class com/ditchoom/http/h3/client/Http3ConnectionEnd {

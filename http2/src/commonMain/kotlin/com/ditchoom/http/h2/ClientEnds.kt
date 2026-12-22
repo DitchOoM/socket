@@ -31,7 +31,21 @@ internal fun H2Client.completeResponse(
     link.notePeerClosed(slot.id, reset = false)
     // The response is whole: what the caller still holds of it is credited to the connection as it is released.
     tellEnd(slot, End.PeerFinished, trailers)
-    if (slot.send == Send.Done) release(slot)
+    if (slot.stopped == Owed.Yes) {
+        // RFC 9113 §8.1: the response is whole and the request is not: only this stream ends, without error.
+        slot.reset = Owed.Yes
+        slot.resetCode = H2Code.NoError
+    } else if (slot.send == Send.Done) {
+        release(slot)
+    }
+}
+
+// An error status came while the request content was going out: nothing more of it is sent, and what the windows held back
+// is closed, once (RFC 9112 §9.5, RFC 9113 §8.1). The response goes on being read.
+internal fun H2Client.stopContent(slot: Slot) {
+    dropPending(slot)
+    slot.send = Send.Done
+    slot.stopped = Owed.Yes
 }
 
 internal fun H2Client.streamError(
