@@ -64,6 +64,9 @@ fun rotatePreviousRun(flight: File) {
 class RunFacts(
     val failed: MutableList<String> = java.util.Collections.synchronizedList(ArrayList()),
     val running: MutableMap<String, Long> = ConcurrentHashMap(),
+    // Tests Gradle reported as skipped after they had run for a while: when a test process dies under a test, Gradle marks the test in flight
+    // skipped, and the failure names no test.
+    val diedUnder: MutableList<String> = java.util.Collections.synchronizedList(ArrayList()),
     val lastProgress: AtomicLong = AtomicLong(System.nanoTime()),
 )
 
@@ -103,7 +106,7 @@ fun reproduceText(
                 .filter { (k, _) -> !secretish.containsMatchIn(k) && noiseProperties.none { k.startsWith(it) } }
                 .map { (k, v) -> "-D$k=$v" }
     val failed = facts.failed.toList()
-    val ran = facts.running.keys.toList()
+    val ran = (facts.running.keys + (if (task.state.failure != null) facts.diedUnder else emptyList())).toList()
     // One --tests per failed test; a test that began and never ended (a crash, a kill, a hang) is named the same way.
     val names = (failed + ran).distinct()
     val filters =
@@ -133,7 +136,7 @@ fun reproduceText(
         appendLine("command: ./gradlew ${task.path} $filters ${properties.joinToString(" ")}".trimEnd())
         appendLine("jdk: ${launcher ?: ("the Gradle JVM " + System.getProperty("java.runtime.version") + "; the test binary has none")}  os: ${System.getProperty("os.name")} ${System.getProperty("os.arch")}  gradle: ${task.project.gradle.gradleVersion}")
         appendLine("failed tests: ${if (failed.isEmpty()) "none reported (the task ended without a result: a crash, a kill or a build failure)" else failed.joinToString(", ")}")
-        if (ran.isNotEmpty()) appendLine("began and never ended: ${ran.joinToString(", ")}")
+        if (ran.isNotEmpty()) appendLine("began and never ended (or was in flight when the test process died): ${ran.joinToString(", ")}")
         if (seedLines.isNotEmpty()) {
             appendLine("seed or schedule lines the failures printed:")
             seedLines.forEach { appendLine("  $it") }
@@ -141,10 +144,10 @@ fun reproduceText(
             appendLine("seed or schedule: none printed; this run is not seeded from the command line")
         }
         if (replays.isNotEmpty()) {
-            appendLine("replay files kept (the replay test suites read them; there is no standalone replay command yet):")
+            appendLine("replay files kept (play one in a test with `replayTest(recordingFile(path), <the protocol>)`; there is no standalone replay command yet):")
             replays.forEach { appendLine("  $it") }
         } else {
-            appendLine("replay: none kept for this run")
+            appendLine("replay: none kept. A test on virtual time or a testkit FakeNetwork has no real clock in it: the command above IS its replay. A test that needed real time or a real network has none")
         }
         appendLine("earlier runs of this module: build/core-flight-runs/")
     }
@@ -226,6 +229,7 @@ class ProgressListener(
         val name = "${testDescriptor.className}.${testDescriptor.name.substringBefore('[').substringBefore('(')}"
         facts.running.remove(name)
         if (result.resultType == TestResult.ResultType.FAILURE) facts.failed += name
+        if (result.resultType == TestResult.ResultType.SKIPPED && result.endTime - result.startTime >= 5) facts.diedUnder += name
     }
 
     override fun onOutput(
@@ -249,6 +253,7 @@ allprojects {
             checkoutCommit
             checkoutChanges
             facts.failed.clear()
+            facts.diedUnder.clear()
             facts.running.clear()
             facts.lastProgress.set(System.nanoTime())
             val limit = noProgressSeconds.get()

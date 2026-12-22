@@ -3465,7 +3465,7 @@ jobs:
           .github/scripts/gradle-retry.sh :quic-quiche:linuxX64MeasureTest --no-configuration-cache ${{ inputs.gradle-args }} \
             2>&1 | tee build/measure/linuxX64.log
       - name: Upload the printed tables
-        if: ${{ !cancelled() }}
+        if: ${{ always() }}
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
