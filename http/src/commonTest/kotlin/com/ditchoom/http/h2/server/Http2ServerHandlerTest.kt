@@ -16,7 +16,7 @@ import com.ditchoom.http.h2.H2ServerSettings
 import com.ditchoom.http.h2.client.Http2Peer
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.write
-import com.ditchoom.outcome.Value
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
@@ -120,6 +120,10 @@ class Http2ServerHandlerTest {
         assertEquals(5, calls)
     }
 
+    private fun Outcome<*>.mustSucceed() {
+        fold({ }, { throw AssertionError("expected the write to succeed, it failed with $it") })
+    }
+
     private object TwoLetters : Codec<String> {
         override val wireSize: WireSize = WireSize.exact(2.bytes)
 
@@ -143,8 +147,8 @@ class Http2ServerHandlerTest {
         val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
         owner.serving(net, onePlace) {
             respond(ok) {
-                check(write { writeText("ab") } is Value)
-                check(write("cd", TwoLetters) is Value) // the block ends right after a codec write: the end must not overtake it
+                write { writeText("ab") }.mustSucceed()
+                write("cd", TwoLetters).mustSucceed() // the block ends right after a codec write: the end must not overtake it
             }
         }
         val peer = Http2ClientPeer(net.open())
