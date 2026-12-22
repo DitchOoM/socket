@@ -42,7 +42,7 @@ internal const val DATAGRAM_HEAD_BYTES = 64
 internal class Tape(
     private val capBytes: Int = TAPE_CAP_BYTES,
 ) : CallSink {
-    private var words = LongArray(INITIAL_WORDS)
+    private var words = LongArray(minOf(INITIAL_WORDS, capBytes / 8 + 16))
     private var pos = 0
     private var startAt = 0
     private var argc = 0
@@ -184,7 +184,6 @@ internal class Tape(
     }
 
     private fun room(n: Int) {
-        if (pos + n <= words.size) return
         if ((pos + n).toLong() * 8 > capBytes) {
             // The record in progress is dropped whole: a tape never holds half a call.
             pos = startAt
@@ -192,9 +191,10 @@ internal class Tape(
             recording = false
             return
         }
+        if (pos + n <= words.size) return
         var size = words.size
-        while (pos + n > size) size = minOf(size * 2, capBytes / 8 + 16)
-        words = words.copyOf(size)
+        while (pos + n > size) size *= 2
+        words = words.copyOf(minOf(size, capBytes / 8 + 16))
     }
 
     companion object {
