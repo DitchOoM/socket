@@ -158,6 +158,7 @@ public class OrderedRing internal constructor(
 
     private val size: Int
     private val first: Long
+
     private sealed interface Made {
         object Not : Made
 

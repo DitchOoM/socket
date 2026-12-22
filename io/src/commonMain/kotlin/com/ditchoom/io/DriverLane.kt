@@ -703,8 +703,6 @@ internal class DriverLane(
         views.clear()
     }
 
-    /** A staging buffer and the segments of it already cut into a batch. */
-
     /** What a staging buffer holds: nothing until something is written, then the memory taken from the factory. */
     private sealed interface StagingMemory {
         data object Nothing : StagingMemory
@@ -714,6 +712,7 @@ internal class DriverLane(
         ) : StagingMemory
     }
 
+    /** A staging buffer and the segments of it already cut into a batch. */
     private class Staging(
         private val memory: ChunkMemory,
         private val size: Int,
