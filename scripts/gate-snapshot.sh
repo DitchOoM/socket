@@ -279,7 +279,7 @@ if [ "$host" = auto ]; then
     choice="${out#choice=}"; choice="${choice%% *}"
     echo "gate-snapshot: auto chose ${choice}: ${out#*why=}"
     case "$choice" in
-      alien-A|alien-B) alien_lane="${choice#alien-}"; host="${GATE_ALIEN_HOST:-alien}" ;;
+      alien-A|alien-B|alien-C) alien_lane="${choice#alien-}"; host="${GATE_ALIEN_HOST:-alien}" ;;
       local) host="" ;;
       *) host="$choice" ;;
     esac
@@ -290,12 +290,13 @@ elif [ "$host" = local ]; then
   host=""
 fi
 
-run_alien() { # <lane A|B> <sha> <gradle args...>: alien-run.sh inside the box's gate lane (its lock and CPU set)
+run_alien() { # <lane A|B|C> <sha> <gradle args...>: alien-run.sh inside the box's gate lane (its lock and CPU set)
   local lane="$1" sha="$2"; shift 2
   local wrap start code=0 pid ainterrupted=""
   case "$lane" in
     A) wrap='flock ~/prepush/lock taskset -c 0-3,12-15' ;;
     B) wrap='flock ~/prepush/lock2 taskset -c 16-23' ;;
+    C) wrap='flock ~/prepush/lock3 taskset -c 4-11' ;;
   esac
   stamp="$(date +%Y%m%d-%H%M%S)-$$"
   [ -n "$logdir" ] || logdir="$repo/../gate-snapshot-logs/$sha12-$stamp"
