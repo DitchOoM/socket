@@ -51,7 +51,6 @@ import platform.darwin.dispatch_semaphore_wait
 import platform.darwin.dispatch_time
 import platform.posix.memcpy
 import kotlin.concurrent.atomics.AtomicInt
-import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.concurrent.atomics.decrementAndFetch
@@ -131,7 +130,7 @@ internal class NwDatagramLink(
     // place a route change shows: each one is a new epoch, written on its queue and read by the loop. The limit is read again for it.
     // Counted on that queue, turned into an epoch by the reader: a compare-and-set over a boxed value class would compare identities.
     private val pathChanges = AtomicInt(0)
-    private val lastRoute = AtomicLong(NO_ROUTE)
+    private val route = RouteWatch()
     private var epochSeen = 0
     private var epochNow = PathEpoch.First
     private var limitEpoch = PathEpoch.First
@@ -232,8 +231,7 @@ internal class NwDatagramLink(
      * the last one it heard is a new [PathEpoch]: a layer that sees the epoch move asks the path again.
      */
     internal fun pathChanged(signature: Long) {
-        val before = lastRoute.exchange(signature)
-        if (before != NO_ROUTE && before != signature && state.load() is NwLinkState.Ready) {
+        if (route.heard(signature) && state.load() is NwLinkState.Ready) {
             pathChanges.incrementAndFetch()
             wake.fire()
         }
@@ -415,9 +413,6 @@ internal class NwDatagramLink(
 
         /** Datagrams received and not yet read before receiving pauses. */
         const val MAX_ARRIVALS = 64
-
-        /** No path has been heard yet. */
-        const val NO_ROUTE = Long.MIN_VALUE
 
         /** How long a closed link waits for its sends to complete before the connection is cancelled with them. */
         const val DRAIN_BOUND_NANOS = 1_000_000_000L
