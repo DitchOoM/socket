@@ -22,8 +22,10 @@ object AllocationWindows {
     fun allocatedBytes(threadId: Long = Thread.currentThread().id): Long = threads.getThreadAllocatedBytes(threadId)
 
     /** The bytes the calling thread allocated while running [block], once. */
-    inline fun bytesOf(block: () -> Unit): Long {
+    inline fun bytesOf(crossinline block: () -> Unit): Long {
         val id = Thread.currentThread().id
+        // Kept for the failure listener, which repeats the body under an allocation recording if the gate fails (AllocationRecorder).
+        AllocationRecorder.remember { block() }
         val before = allocatedBytes(id)
         block()
         return allocatedBytes(id) - before
@@ -42,7 +44,7 @@ object AllocationWindows {
     /** The smallest of [windows] runs of [block] on the calling thread: what the code allocates every time it runs. */
     inline fun smallestOf(
         windows: Int = WINDOWS,
-        block: () -> Unit,
+        crossinline block: () -> Unit,
     ): Long {
         var smallest = Long.MAX_VALUE
         repeat(windows) { smallest = minOf(smallest, bytesOf(block)) }

@@ -19,7 +19,10 @@ class FailureEvidenceListener : TestExecutionListener {
     override fun testPlanExecutionStarted(testPlan: TestPlan) = FailureBundles.keeping(FailureBundles.everyModulesLayers)
 
     override fun executionStarted(testIdentifier: TestIdentifier) {
-        if (testIdentifier.isTest) FailureBundles.begin(nameOf(testIdentifier))
+        if (testIdentifier.isTest) {
+            AllocationExplained.forget()
+            FailureBundles.begin(nameOf(testIdentifier))
+        }
     }
 
     override fun executionFinished(
@@ -28,11 +31,15 @@ class FailureEvidenceListener : TestExecutionListener {
     ) {
         if (!testIdentifier.isTest) return
         when (testExecutionResult.status) {
-            TestExecutionResult.Status.SUCCESSFUL, TestExecutionResult.Status.ABORTED -> FailureBundles.passed()
+            TestExecutionResult.Status.SUCCESSFUL, TestExecutionResult.Status.ABORTED -> {
+                AllocationExplained.forget()
+                FailureBundles.passed()
+            }
             TestExecutionResult.Status.FAILED -> {
                 val failure = testExecutionResult.throwable.orElseGet { NoFailureReported() }
                 val written = FailureBundles.failed(nameOf(testIdentifier), failure)
                 if (written !is EvidenceWritten.NoConnections) System.err.println("test failed\n" + written.note)
+                AllocationExplained.print(nameOf(testIdentifier))
             }
         }
     }
@@ -67,5 +74,29 @@ class PlainFailureEvidenceListener : TestExecutionListener {
             }
         val written = FailureBundles.failedPlain(name, failure)
         if (written !is EvidenceWritten.NoConnections) System.err.println("test failed\n" + written.note)
+    }
+}
+
+/**
+ * A failed allocation gate says which classes it allocated and where. The gate's helper (test-shared's `AllocationRecorder`, compiled into
+ * the tests of every module with JVM tests) remembers the body it measured; when the test failed this asks it, by name, to repeat that body
+ * under an allocation recording and writes the answer beside the failure, `<method>.allocations.txt`, and prints it next to the failed number.
+ * A module without the helper, or a test that measured no body, has nothing to say.
+ */
+internal object AllocationExplained {
+    private val recorder: Class<*>? = runCatching { Class.forName("com.ditchoom.testshared.AllocationRecorder") }.getOrNull()
+
+    fun forget() {
+        runCatching { recorder?.getMethod("forget")?.invoke(null) }
+    }
+
+    fun print(test: TestName) {
+        val text = runCatching { recorder?.getMethod("explainLast")?.invoke(null) as? String }.getOrNull() ?: return
+        System.err.println(text)
+        val dir = System.getProperty("core.flight.dir") ?: return
+        runCatching {
+            val directory = java.io.File(dir, test.testClass).also { it.mkdirs() }
+            java.io.File(directory, test.method + ".allocations.txt").writeText(text)
+        }
     }
 }
