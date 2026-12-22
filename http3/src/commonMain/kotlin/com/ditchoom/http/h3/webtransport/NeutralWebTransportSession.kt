@@ -85,13 +85,15 @@ internal class NeutralWebTransportSession(
 
     private suspend fun hold(incoming: WebTransportIncomingStream) {
         val done = CompletableDeferred<Unit>()
-        // The stream ends as this returns: what a codec write still owes leaves first, within the time a write is given.
+        // The stream ends as this returns, finished if its direction is still open: what a codec write still owes leaves first, however slow
+        // the peer, as closeWrite does (the session's end resets the stream, which ends the wait). What cannot leave cuts the stream: a finish
+        // after a dropped value would tell the peer that it read all of it.
         val flush: suspend () -> Unit =
             when (incoming) {
                 is RichBidi -> {
                     val stream = NeutralStream(incoming, session)
                     bidi.send(Held(stream, done))
-                    suspend { stream.send.scopedSends.flushed(stream.send.writePolicy) }
+                    suspend { if (stream.send.scopedSends.flushed(Deadline.UntilClosed) is Failure) incoming.send.live.cutSend() }
                 }
                 is RichReceive -> {
                     uni.send(Held(NeutralReceiveStream(incoming), done))
