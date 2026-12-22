@@ -49,7 +49,9 @@ class QuicInteropServerOutputHeldTests {
                 System.setOut(stdout)
                 try {
                     stdout.holdFromAnotherThread()
-                    withContext(Dispatchers.IO) { assertTrue(stdout.holding.await(30, TimeUnit.SECONDS), "no thread holds standard output") }
+                    withContext(
+                        Dispatchers.IO,
+                    ) { assertTrue(stdout.holding.await(30, TimeUnit.SECONDS), "no thread holds standard output") }
                     val served =
                         serveQuicOnCore(
                             BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral),
@@ -76,7 +78,9 @@ class QuicInteropServerOutputHeldTests {
                     stdout.release.countDown()
                     System.setOut(original)
                 }
-                withContext(Dispatchers.IO) { assertTrue(stdout.requestLine.await(30, TimeUnit.SECONDS), "the request's line was never written") }
+                withContext(
+                    Dispatchers.IO,
+                ) { assertTrue(stdout.requestLine.await(30, TimeUnit.SECONDS), "the request's line was never written") }
             } finally {
                 stdout.release.countDown()
                 root.deleteRecursively()
