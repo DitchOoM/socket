@@ -68,6 +68,7 @@ import platform.posix.pwrite
 import platform.posix.readdir
 import platform.posix.rename
 import platform.posix.rmdir
+import platform.posix.set_posix_errno
 import platform.posix.stat
 import platform.posix.unlink
 import kotlin.concurrent.atomics.AtomicInt
@@ -196,17 +197,23 @@ internal class PosixFileEngine(
             val d = opendir(dir.text) ?: return@run Outcome.failed(failureOf(errno, dir))
             try {
                 while (true) {
+                    // Null is the end or an error, and only errno tells which.
+                    set_posix_errno(0)
                     val entry = readdir(d) ?: break
                     val name = entry.pointed.d_name.toKString()
                     if (name == "." || name == "..") continue
                     val child = FilePath.of(if (dir.text.endsWith("/")) dir.text + name else dir.text + "/" + name)
                     val path = child.fold({ it }, { return@run Outcome.failed(it) })
-                    block(path, kindOfPath(path.text))
+                    val kind = kindOfPath(path.text)
+                    // Deleted since the directory named it: it is not there any more, so it is left out.
+                    if (kind == FileKind.Other && isGone(path.text)) continue
+                    block(path, kind)
                 }
+                val failed = errno
+                if (failed != 0) Outcome.failed(failureOf(failed, dir)) else Outcome.Ok
             } finally {
                 closedir(d)
             }
-            Outcome.Ok
         }
 
     override suspend fun syncDirectory(
@@ -247,6 +254,9 @@ private fun kindOfFd(fd: Int): FileKind =
         val st = alloc<stat>()
         if (fstat(fd, st.ptr) != 0) FileKind.Other else kindOf(st.st_mode.toInt())
     }
+
+/** Whether nothing is at [path], a link included. */
+private fun isGone(path: String): Boolean = memScoped { lstat(path, alloc<stat>().ptr) != 0 && errno == ENOENT }
 
 /** What [path] is; a symbolic link is what it points at when [follow], and [FileKind.Other] when not. */
 internal fun kindOfPath(
@@ -448,6 +458,7 @@ private class PosixAppendScope(
             use { fd ->
                 syncs.soFar().fold({ }, { return@use Outcome.failed(it) })
                 val total = from.remaining()
+                var landed = FilePosition.Start
                 var done = 0
                 var failed = 0
                 from.withNativeAddress { address, _ ->
@@ -458,9 +469,9 @@ private class PosixAppendScope(
                         if (n < 0) {
                             if (errno == EINTR) continue
                             failed = errno
-                var landed = FilePosition.Start
                             break
                         }
+                        if (done == 0) landed = lastWriteBegan(fd, n.toLong())
                         done += n
                     }
                 }
@@ -472,7 +483,6 @@ private class PosixAppendScope(
         }
 
     override suspend fun append(
-                        if (done == 0) landed = lastWriteBegan(fd, n.toLong())
         from: List<ReadBuffer>,
         durability: Durability,
     ): Outcome<FilePosition> =
@@ -489,15 +499,7 @@ private class PosixAppendScope(
     private fun synced(
         landed: FilePosition,
         durability: Durability,
-    ): Outcome<FilePosition> {
-        val end =
-            memScoped {
-                val st = alloc<stat>()
-                if (fstat(fd, st.ptr) != 0) return Outcome.failed(failureOf(errno, path))
-                st.st_size
-            }
-        return syncNow(durability).fold({ Outcome.ok(FilePosition.endOf(end.bytes).backBy(written)) }, { Outcome.failed(it) })
-    }
+    ): Outcome<FilePosition> = syncNow(durability).fold({ Outcome.ok(landed) }, { Outcome.failed(it) })
 
     override suspend fun sync(durability: Durability): Outcome<Unit> = inOrder.run { syncNow(durability) }
 

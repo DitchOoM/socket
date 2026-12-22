@@ -2,6 +2,7 @@
 
 package com.ditchoom.file
 
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.io.OsCode
@@ -33,7 +34,10 @@ import kotlinx.coroutines.runBlocking
 import platform.posix.EFBIG
 import platform.posix.FD_CLOEXEC
 import platform.posix.F_SETFD
+import platform.posix.O_APPEND
+import platform.posix.O_CREAT
 import platform.posix.O_WRONLY
+import platform.posix.SEEK_END
 import platform.posix.SIGKILL
 import platform.posix.SIGXFSZ
 import platform.posix.SIG_IGN
@@ -44,11 +48,13 @@ import platform.posix.dup2
 import platform.posix.fcntl
 import platform.posix.getenv
 import platform.posix.kill
+import platform.posix.lseek
 import platform.posix.open
 import platform.posix.pipe
 import platform.posix.read
 import platform.posix.setenv
 import platform.posix.signal
+import platform.posix.unlink
 import platform.posix.unsetenv
 import platform.posix.waitpid
 import platform.posix.write
@@ -270,4 +276,105 @@ class PosixDurabilityTests {
             val why = fs.append(path("/dev/full"), Create.Existing) { append(buffers) }.fold({ error("appended") }, { it })
             assertEquals(0.bytes, assertIs<FileFailure.NoSpace>(why).written)
         }
+
+    /** Its buffers, and an append of six bytes by [other] as soon as the engine looks at one of them with the first bytes in the file. */
+    private class Interrupted(
+        private val buffers: List<ReadBuffer>,
+        private val other: Int,
+    ) : AbstractList<ReadBuffer>() {
+        private var isOver = false
+
+        override val size get() = buffers.size
+
+        override fun get(index: Int): ReadBuffer {
+            if (!isOver && lseek(other, 0, SEEK_END) > 0) {
+                isOver = true
+                memScoped { write(other, "other!".cstr.ptr, 6u.convert()) }
+            }
+            return buffers[index]
+        }
+    }
+
+    @Test
+    fun anAppendBySomebodyElseRightAfterOursDoesNotMoveWhereWeSayOursLanded() =
+        runBlocking {
+            val file = "${newTempDir()}/log"
+            val other = open(file, O_WRONLY or O_CREAT or O_APPEND, 420)
+            val ours = Interrupted(listOf("ab".toReadBuffer(), "cd".toReadBuffer()), other)
+            val landed = fs.append(path(file)) { append(ours) }.fold({ it.fromStart }, { error("$it") })
+            close(other)
+            assertEquals(10.bytes, fs.metadata(path(file)).fold({ it.size }, { error("$it") }), "the other one wrote")
+            assertEquals(0L, landed)
+        }
+
+    /** Enough entries with long names that no single system call reads them all. */
+    private fun crowded(): String {
+        val dir = newTempDir()
+        repeat(CROWD) { close(open("$dir/${"x".repeat(200)}$it", O_WRONLY or O_CREAT, 420)) }
+        return dir
+    }
+
+    @Test
+    fun aListingThatBreaksOffIsAFailureAndNotAShortDirectory() =
+        runBlocking {
+            val dir = crowded()
+            val fd = nextDescriptor()
+            var seen = 0
+            val answer =
+                fs.listEach(path(dir)) { _, _ ->
+                    // From now on the listing's descriptor is a file, which the system refuses to list.
+                    if (seen++ == 0) {
+                        val file = open("/dev/null", O_WRONLY)
+                        dup2(file, fd)
+                        close(file)
+                    }
+                }
+            check(seen in 1 until CROWD) { "the listing did not break off: $seen" }
+            assertIs<FileFailure>(answer.fold({ error("answered as complete after $seen of $CROWD") }, { it }))
+            Unit
+        }
+
+    @Test
+    fun anEntryDeletedDuringTheListingIsLeftOut() =
+        runBlocking {
+            val dir = newTempDir()
+            for (name in listOf("a", "b", "c")) close(open("$dir/$name", O_WRONLY or O_CREAT, 420))
+            val seen = ArrayList<FileKind>()
+            fs
+                .listEach(path(dir)) { entry, kind ->
+                    seen += kind
+                    for (name in listOf("a", "b", "c")) if (name != entry.name) unlink("$dir/$name")
+                }.fold({ }, { error("$it") })
+            assertEquals(listOf(FileKind.File), seen)
+        }
+
+    @Test
+    fun afterAFailedSyncAFileOpenToWriteIsNeverDurableAgain() =
+        runBlocking {
+            val fd = nextDescriptor()
+            fs
+                .write(path("${newTempDir()}/f")) {
+                    write(FilePosition.Start, "a".toReadBuffer()).fold({ }, { error("$it") })
+                    val real = dup(fd)
+                    memScoped {
+                        val ends = allocArray<IntVar>(2)
+                        check(pipe(ends) == 0)
+                        dup2(ends[1], fd)
+                        close(ends[0])
+                        close(ends[1])
+                    }
+                    val why = sync(Durability.Flushed).fold({ error("a pipe was synced") }, { it })
+                    dup2(real, fd)
+                    close(real)
+                    assertIs<FileFailure.SyncFailed>(why)
+                    for (durability in Durability.entries) assertSame(why, sync(durability).fold({ error("synced") }, { it }))
+                    assertSame(why, write(FilePosition.Start, "b".toReadBuffer()).fold({ error("written") }, { it }))
+                    assertSame(why, truncate(0.bytes).fold({ error("cut") }, { it }))
+                    Outcome.Ok
+                }.fold({ }, { error("$it") })
+        }
+
+    private companion object {
+        const val CROWD = 2_000
+    }
 }
