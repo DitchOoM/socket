@@ -373,7 +373,7 @@ internal class Http2LaneMachine(
         }
     }
 
-    private fun closedWhy(): Failure = if (shutdown) End.WeClosed(EndCode.None) else Http2Core.unprocessed(client.verdict(End.WeFinished))
+    private fun closedWhy(): Failure = if (shutdown) End.WeClosed(EndCode.None) else Http2Core.unprocessed(client.verdict(End.PeerFinished))
 
     private fun opened(
         stream: StreamLane,

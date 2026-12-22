@@ -272,6 +272,8 @@ public class H2Client(
         upload: com.ditchoom.sansio.TransferMeter = com.ditchoom.sansio.TransferMeter.Off,
     ): H2Open {
         if (link.conn != Conn.Preface && link.conn != Conn.Open) return H2Open.Closed
+        // The peer finished its direction: no answer will come, so nothing is written (the finish frees every place before the lane is told).
+        if (link.peerFinished == Owed.Yes) return H2Open.Closed
         if (nextId > MAX_STREAM_ID) return H2Open.Closed
         if (active >= settings.maxConcurrentStreams || active >= link.peerMaxStreams) return H2Open.Busy
         val slot = freeSlot()
