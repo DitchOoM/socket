@@ -398,6 +398,7 @@ public class CoreDefaultsCheck {
         names.add("U");
         names.add("N");
         names.add("RT");
+        names.add("X");
         for (Rule rule : LINE_RULES) names.add("Z:" + rule.name());
         names.add("Z:bare-exception");
         ALLOWLISTED_RULES = names;
@@ -555,6 +556,34 @@ public class CoreDefaultsCheck {
     static final Pattern NON_CANCELLABLE_BLOCK = Pattern.compile("\\b(?:withContext|launch|async)\\s*\\([^{}]*\\bNonCancellable\\b[^{}]*\\)\\s*\\{");
     static final Pattern BOUND_HELPERS = Pattern.compile("\\bwithTimeoutOrNull\\s*\\(|\\bsleepUntil\\s*\\(|\\bShutdown\\.Graceful\\b|\\.within\\b|\\bgracefullyWithin\\s*\\(");
     static final Pattern FUN_DECL = Pattern.compile("\\bfun\\b");
+
+    // ─── Rule X: a value-class answer of a suspend call, folded with a non-local return, held across a try or a loop ──────────
+    //
+    // Kotlin (2.4.21 and 2.5.0 alike) mis-compiles `val x = suspendCall().fold({ it }, { return ... })` (also `.orReturn { return .. }`)
+    // when the call really switches threads and the function goes on to a try/finally or a loop: the resumed answer is read back as
+    // an Outcome inside an Outcome (a ClassCastException when the function is inlined into another module), and on Kotlin/Native a
+    // cancel landing in the same shape crashed in `finally`. The suspending step answers `Any` instead (the value or the Failure, from a
+    // non-inline suspend function), and the caller does `if (x is Failure) return Outcome.failed(x)`. The text rule cannot see whether
+    // the call suspends, so a hit that is not suspending is allow-listed with that written as the reason.
+    static final Pattern FOLD_RETURN = Pattern.compile(
+        "\\bval\\s+\\w+\\s*=[^\\n]*?(?:\\borReturn\\s*\\{[^}]*\\breturn\\b|\\.fold\\(\\s*\\{\\s*it\\s*\\}\\s*,\\s*\\{[^}]*\\breturn\\b)");
+    static final Pattern HELD_ACROSS = Pattern.compile("\\b(?:try|while|for)\\b");
+
+    static List<Finding> ruleFoldReturn(String path, String source) {
+        List<Finding> out = new ArrayList<>();
+        String[] code = strip(source).split("\n", -1);
+        String[] raw = source.split("\n", -1);
+        for (int i = 0; i < code.length; i++) {
+            String statement = code[i] + (i + 1 < code.length && code[i + 1].strip().startsWith(".") ? " " + code[i + 1].strip() : "");
+            if (!FOLD_RETURN.matcher(statement).find()) continue;
+            StringBuilder rest = new StringBuilder();
+            int from = i;
+            while (from > 0 && !FUN_DECL.matcher(code[from]).find()) from--;
+            for (int j = from; j < code.length && (j <= i || !FUN_DECL.matcher(code[j]).find()); j++) rest.append(j == i ? "" : code[j]).append('\n');
+            if (HELD_ACROSS.matcher(rest).find()) out.add(new Finding(path, i + 1, "X", raw[i].strip()));
+        }
+        return out;
+    }
 
     static List<Finding> ruleNonCancellable(String path, String source) {
         List<Finding> out = new ArrayList<>();
@@ -743,6 +772,7 @@ public class CoreDefaultsCheck {
                 String text = Files.readString(file);
                 hits.addAll(ruleOneImplementation(path, text));
                 hits.addAll(ruleNonCancellable(path, text));
+                hits.addAll(ruleFoldReturn(path, text));
                 if (!zCovered(path)) {
                     for (Finding hit : ruleStrict(path, text)) {
                         hits.add(hit);
@@ -890,6 +920,18 @@ public class CoreDefaultsCheck {
         }
         if (!ruleNonCancellable(prod, "suspend fun g() {\n    // withContext(NonCancellable) { done.await() }\n}\nsuspend fun h() = withContext(NonCancellable) { 1 }\nfun bounded() = withTimeoutOrNull(1) { 2 }\n").stream().allMatch(x -> x.line() == 4)) {
             System.err.println("SELFTEST: N read a comment, or took another function's bound");
+            failures++;
+        }
+        if (ruleFoldReturn(prod, "suspend inline fun f(): Outcome<R> {\n    val h = open().fold({ it }, { return Outcome.failed(it) })\n    try { return h.block() } finally { close() }\n}\n").size() != 1) {
+            System.err.println("SELFTEST: X missed a folded suspend answer with a return, held across a try");
+            failures++;
+        }
+        if (ruleFoldReturn(prod, "suspend fun f(): Outcome<R> {\n    while (true) {\n        val r = hop.send(q)\n            .orReturn { return Outcome.failed(it) }\n    }\n}\n").size() != 1) {
+            System.err.println("SELFTEST: X missed an orReturn on the next line, held across a loop");
+            failures++;
+        }
+        if (!ruleFoldReturn(prod, "suspend fun f(): Outcome<R> {\n    val h = open().fold({ it }, { return Outcome.failed(it) })\n    return Outcome.ok(h)\n}\nfun g() {\n    // val h = open().fold({ it }, { return x })\n    try { } finally { }\n}\n").isEmpty()) {
+            System.err.println("SELFTEST: X flagged a fold with no try or loop after it, or read a comment, or took the next function's try");
             failures++;
         }
         String t = "tcp/src/commonTest/kotlin/B.kt";

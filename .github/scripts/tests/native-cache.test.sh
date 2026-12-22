@@ -27,7 +27,7 @@ export JAVA_HOME="$jdk" GATE_NATIVE_CACHE_DIR="$tmp/cache"
 
 mkco() { # <dir>: the files quiche-native-inputs.sh reads, from the real tree
   mkdir -p "$1"
-  (cd "$repo" && git ls-files .github/scripts/quiche-native-inputs.sh gradle/libs.versions.toml quic-quiche/build.gradle.kts settings.gradle.kts rust-toolchain.toml \
+  (cd "$repo" && git ls-files .github/scripts/quiche-native-inputs.sh gradle/libs.versions.toml quic-quiche/build.gradle.kts settings.gradle.kts rust-toolchain.toml native-toolchains.properties gradle/native-toolchains.gradle.kts \
       quic-quiche/cargo quic-quiche/src/jni quic-quiche/src/nativeInterop quic-quiche/src/qnetMain quic-quiche/libs/quiche/include quic-quiche-sim/src/jni \
     | tar -cf - -T -) | tar -xf - -C "$1"
 }

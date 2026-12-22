@@ -8,6 +8,7 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.nio.channels.SocketChannel
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -18,6 +19,7 @@ import kotlin.test.assertTrue
 /** The libc texts behind a JDK socket exception, built in this module without `:tcp-natives`. */
 class HostErrnoTableTests {
     private val linux = System.getProperty("os.name") == "Linux"
+    private val windows = System.getProperty("os.name").orEmpty().startsWith("Windows")
 
     /**
      * Whether this run has the JDK 21 classes. The JDK's version does not say it: the JNI lane on JDK 21 runs the base classes, as a
@@ -64,7 +66,26 @@ class HostErrnoTableTests {
 
     @Test
     fun otherHostsAreNotLocalized() {
-        if (linux) return
+        if (linux || windows) return
+        assertEquals(JdkErrnoTable.NotLocalized, hostErrnoTable())
+    }
+
+    @Test
+    fun theWindowsTableHoldsTheSystemsWordsForTheWinsockErrors() {
+        if (!windows || !ffm) return
+        val table = hostErrnoTable()
+        assertIs<JdkErrnoTable.Built>(table)
+        // The words are the system's, in its language; the JDK's refused connect is its own English text ("Connection refused: connect"),
+        // which the mapping reads as English whatever the table says. English Windows only: no other language has been tried.
+        if (Locale.getDefault().language == "en") {
+            assertEquals(JdkErrnoTable.EMFILE, table.errnoOf("Too many open sockets: bind"))
+            assertEquals(JdkErrnoTable.ECONNRESET, table.errnoOf("An existing connection was forcibly closed by the remote host: read"))
+        }
+    }
+
+    @Test
+    fun theBaseClassesHaveNoTableOnWindowsAndNameWhy() {
+        if (!windows || ffm) return
         assertEquals(JdkErrnoTable.NotLocalized, hostErrnoTable())
     }
 

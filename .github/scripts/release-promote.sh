@@ -72,9 +72,18 @@ cmd_find() {
   [ -n "$rows" ] || die NO_MATCHING_DRY_RUN "no dry run of 5.0.0-alpha${alpha} at ${sha}${want_run:+ (run ${want_run})} has staged a bundle; dispatch alpha.yaml with dry_run=true on this commit first"
   local live; live="$(awk -F'\t' '$2 == "false" {print $1}' <<<"$rows")"
   [ -n "$live" ] || die ARTIFACTS_EXPIRED "the dry run(s) of 5.0.0-alpha${alpha} at ${sha} ($(awk -F'\t' '{print $1}' <<<"$rows" | paste -sd, -)) staged bundles that have expired; re-run the dry run, then publish"
+  # A partial run (alpha.yaml's reuse_from: jobs carried from an earlier run) leaves a marker artifact and never stages; a run
+  # holding the marker is refused here whatever else it holds. The candidate always runs everything.
+  local partial
+  partial="$(gh api "repos/$(repo)/actions/artifacts?name=alpha-partial-alpha${alpha}-${sha}&per_page=100" \
+    | jq -r '.artifacts[] | .workflow_run.id' | sort -u)"
   # The API lists newest first.
   local id info not_ok=""
   for id in $live; do
+    if grep -qx "$id" <<<"$partial"; then
+      not_ok="${not_ok} ${id}(partial)"
+      continue
+    fi
     info="$(gh api "repos/$(repo)/actions/runs/${id}")"
     if jq -e --arg sha "$sha" '.conclusion == "success" and .head_sha == $sha and .event == "workflow_dispatch"
                                and (.path | endswith("alpha.yaml"))' <<<"$info" >/dev/null; then
@@ -82,6 +91,7 @@ cmd_find() {
     fi
     not_ok="${not_ok} ${id}($(jq -r '.status + "/" + (.conclusion // "none")' <<<"$info"))"
   done
+  case "$not_ok" in *"(partial)"*) die PARTIAL_RUN "run(s)${not_ok} carried jobs forward from an earlier run (reuse_from) and are never published; dispatch a full dry run on ${sha}" ;; esac
   die DRY_RUN_NOT_SUCCESSFUL "the dry run(s) that staged a bundle for 5.0.0-alpha${alpha} at ${sha} did not conclude success:${not_ok}"
 }
 

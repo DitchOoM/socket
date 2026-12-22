@@ -362,9 +362,19 @@ class JvmSendErrorRealSocketTests {
                             outcomes += "$name: ART answered NotPermitted (EPERM) where a JDK host says no route"
                             continue
                         }
+                        val cause = (e.error as? DatagramSendError.Transport)?.cause
+                        if (isWindows && cause is BindException && cause.message == "Cannot assign requested address: sendto") {
+                            // Windows answers a send from a socket bound to ::1 to a global v6 address with WSAEADDRNOTAVAIL (10049), not a
+                            // route error (seen on a GitHub Windows runner, 2026-12-22). The mapping files EADDRNOTAVAIL on a send as Transport
+                            // on every host (see the Darwin case above), so this is the send0 path's answer there, and it counts as reached.
+                            outcomes += "$name: Windows answered WSAEADDRNOTAVAIL, Transport by the mapping's own rule"
+                            if (++reached == 2) return@withTimeout
+                            continue
+                        }
                         assertIs<DatagramSendError.Unreachable>(
                             e.error,
-                            "$name: the host refused the route, and that must reach a consumer as Unreachable",
+                            "$name: the host refused the route, and that must reach a consumer as Unreachable " +
+                                "(was ${e.error}, cause ${(e.error as? DatagramSendError.Transport)?.cause})",
                         )
                         // Both v6-loopback rungs are driven so the two native paths are each proven; the
                         // 240.0.0.1 fallbacks only have to work if neither of them could run.

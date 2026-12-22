@@ -18,8 +18,9 @@ runs:
         present=false
         [ -f "$sdk/ndk/$want/source.properties" ] && present=true
         { echo "version=$want"; echo "sdk=$sdk"; echo "present=$present"; } >> "$GITHUB_OUTPUT"
-    - if: steps.pin.outputs.present != 'true'
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+    - id: restore
+      if: steps.pin.outputs.present != 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: ${{ steps.pin.outputs.sdk }}/ndk/${{ steps.pin.outputs.version }}
         key: android-ndk-${{ steps.pin.outputs.version }}-${{ runner.os }}-${{ runner.arch }}
@@ -38,3 +39,9 @@ runs:
         [ "$have" = "$WANT" ] || { echo "::error::$dir is NDK '$have', native-toolchains.properties pins $WANT"; exit 1; }
         { echo "ANDROID_NDK_HOME=$dir"; echo "ANDROID_NDK_ROOT=$dir"; echo "ANDROID_NDK_LATEST_HOME=$dir"; } >> "$GITHUB_ENV"
         echo "NDK $have at $dir"
+    # An explicit save, never actions/cache's implicit post-job one, which also runs on a ci/** push (the rule in quiche-native-caches.test.sh).
+    - if: steps.pin.outputs.present != 'true' && steps.restore.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/')
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: ${{ steps.pin.outputs.sdk }}/ndk/${{ steps.pin.outputs.version }}
+        key: android-ndk-${{ steps.pin.outputs.version }}-${{ runner.os }}-${{ runner.arch }}

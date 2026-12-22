@@ -17,6 +17,7 @@ import com.ditchoom.http.h3.H3Wire
 import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.OwnedStream
 import com.ditchoom.http.h3.PeerSees
+import com.ditchoom.http.h3.TrackingBuffers
 import com.ditchoom.http.h3.bootstrapClient
 import com.ditchoom.http.h3.clientUniIds
 import com.ditchoom.http.h3.uniSinks
@@ -41,7 +42,6 @@ import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.QuicAppErrorCode
-import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
@@ -141,6 +141,7 @@ class H3EarlyAnswerRig : EarlyAnswerRig {
                 )
             val http3 = bootstrapClient(this, connection, TransportConfig.Default.leaked())
             val pieces = script.pieces
+            val pieceMemory = TrackingBuffers()
             val holding = script.at != AnswerAt.AfterTheLastPiece
             val room = CompletableDeferred<Unit>()
             if (holding) {
@@ -154,7 +155,7 @@ class H3EarlyAnswerRig : EarlyAnswerRig {
                 async {
                     http3.request(Method.Post, Authority("h.test"), RequestTarget("/up")) {
                         for (piece in pieces) {
-                            val buffer = FixtureBuffers.allocate(piece.length.bytes)
+                            val buffer = pieceMemory.allocate(piece.length.bytes)
                             buffer.writeText(piece)
                             buffer.resetForRead()
                             try {
@@ -168,6 +169,9 @@ class H3EarlyAnswerRig : EarlyAnswerRig {
                             } catch (e: kotlinx.coroutines.CancellationException) {
                                 writerSaw = WriterSaw.Cancelled
                                 throw e
+                            } finally {
+                                // The chunk stays the caller's (it is read in place): the app gives it back, and the library must not.
+                                buffer.freeNativeMemory()
                             }
                         }
                     }
@@ -220,7 +224,7 @@ class H3EarlyAnswerRig : EarlyAnswerRig {
                 peerSawMidAnswer = mid,
                 connection = if (reusable) ConnectionAfter.CarriesNext else ConnectionAfter.Ended,
                 writerSaw = writerSaw,
-                buffersOut = 0,
+                buffersOut = pieceMemory.live.size + pieceMemory.freedTwice,
             )
         }
 

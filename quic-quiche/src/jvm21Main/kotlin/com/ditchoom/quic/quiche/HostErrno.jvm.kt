@@ -5,10 +5,12 @@ package com.ditchoom.quic.quiche
 
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.JdkErrnoTable
+import com.ditchoom.io.WindowsErrnoTable
 import java.lang.foreign.Arena
 import java.lang.foreign.FunctionDescriptor
 import java.lang.foreign.Linker
 import java.lang.foreign.MemorySegment
+import java.lang.foreign.SymbolLookup
 import java.lang.foreign.ValueLayout
 import java.nio.charset.Charset
 
@@ -18,13 +20,16 @@ private val hostTable: JdkErrnoTable by lazy { buildHostErrnoTable() }
 /**
  * JDK 21+ shadow of the base `hostErrnoTable`: on Linux, libc's own `strerror_r` for each errno of [JdkErrnoTable.LINUX_ERRNOS],
  * called through `java.lang.foreign` (libc is in the process already: no library of ours), decoded the way the JDK decodes the
- * same call (`sun.jnu.encoding`, `JNU_NewStringPlatform`). Darwin's libc is not localized and Windows words its errors its own
- * way, so they are [JdkErrnoTable.NotLocalized].
+ * same call (`sun.jnu.encoding`, `JNU_NewStringPlatform`). On Windows, kernel32 `FormatMessageW` for the Winsock errors of
+ * [WindowsErrnoTable] (the call `:tcp-natives` makes too; tried on an English Windows only). Darwin's libc is not localized, so it is
+ * [JdkErrnoTable.NotLocalized].
  */
 internal fun hostErrnoTable(): JdkErrnoTable = hostTable
 
 private fun buildHostErrnoTable(): JdkErrnoTable {
-    if (System.getProperty("os.name") != "Linux") return JdkErrnoTable.NotLocalized
+    val os = System.getProperty("os.name").orEmpty()
+    if (os.startsWith("Windows")) return buildWindowsTable()
+    if (os != "Linux") return JdkErrnoTable.NotLocalized
     return try {
         val linker = Linker.nativeLinker()
         val libc = linker.defaultLookup()
@@ -67,3 +72,49 @@ private fun lengthOfText(buffer: MemorySegment): Int {
 }
 
 private const val TEXT_BYTES = 512
+
+private fun buildWindowsTable(): JdkErrnoTable =
+    try {
+        val symbol =
+            SymbolLookup
+                .libraryLookup("kernel32", Arena.global())
+                .find("FormatMessageW")
+                .orElse(null) ?: return JdkErrnoTable.Unavailable("kernel32 does not export FormatMessageW")
+        val call =
+            Linker.nativeLinker().downcallHandle(
+                symbol,
+                FunctionDescriptor.of(
+                    ValueLayout.JAVA_INT,
+                    ValueLayout.JAVA_INT,
+                    ValueLayout.ADDRESS,
+                    ValueLayout.JAVA_INT,
+                    ValueLayout.JAVA_INT,
+                    ValueLayout.ADDRESS,
+                    ValueLayout.JAVA_INT,
+                    ValueLayout.ADDRESS,
+                ),
+            )
+        Arena.ofConfined().use { arena ->
+            val buffer = arena.allocate(WINDOWS_TEXT_CHARS * 2L)
+            WindowsErrnoTable.build { winsock ->
+                // FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, language 0: the JDK's own call for a socket error.
+                val written =
+                    call.invokeExact(
+                        0x00001000 or 0x00000200,
+                        MemorySegment.NULL,
+                        winsock,
+                        0,
+                        buffer,
+                        WINDOWS_TEXT_CHARS,
+                        MemorySegment.NULL,
+                    ) as Int
+                if (written <= 0) null else String(CharArray(written) { buffer.getAtIndex(ValueLayout.JAVA_CHAR, it.toLong()) })
+            }
+        }
+    } catch (refused: LinkageError) {
+        JdkErrnoTable.Unavailable("kernel32 FormatMessageW did not link: ${refused.message}")
+    } catch (refused: IllegalArgumentException) {
+        JdkErrnoTable.Unavailable("kernel32 could not be looked up: ${refused.message}")
+    }
+
+private const val WINDOWS_TEXT_CHARS = 512

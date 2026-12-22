@@ -48,6 +48,8 @@ kotlin {
             defaultSourceSet {
                 kotlin.srcDir("src/jvm21Main/kotlin")
                 dependencies {
+                    // The Windows message table (WindowsErrnoTable) builds an :io JdkErrnoTable.
+                    implementation(project(":io"))
                     implementation(
                         this@jvm
                             .compilations

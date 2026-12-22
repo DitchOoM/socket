@@ -158,7 +158,13 @@ interface QuicListener {
      */
     suspend fun stopAccepting()
 
-    /** The one full close an implementation gives: stops accepting, closes every connection and the socket. */
+    /**
+     * The one full close an implementation gives: stops accepting, closes every connection and the socket. The close is the
+     * graceful one the server was configured with (`QuicCloseLinger`): a connection whose peer vanished never acknowledges, so
+     * it holds this call up to that limit. To end at once, end the listener's owner instead: `ConnectionScope.shutdown(Shutdown.Immediate)`
+     * closes every connection it owns without a wait and then the socket (a graceful `shutdown` or `drain` is the other choice,
+     * the caller's); see `OwnedQuicListenerEndTests` and `RollingDeployQuicheVirtualTests`.
+     */
     @InternalQuicApi
     suspend fun closeAll()
 

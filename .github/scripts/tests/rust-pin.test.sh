@@ -22,6 +22,14 @@ direct="$(grep -rn "dtolnay/rust-toolchain\|rustup default\|rustup toolchain ins
 grep -q "dtolnay/rust-toolchain" .github/actions/rust-toolchain/action.yml && ok "the action installs from the file's channel" || bad "the action does not use dtolnay/rust-toolchain"
 grep -q 'toolchain: \${{ steps.pin.outputs.version }}' .github/actions/rust-toolchain/action.yml && ok "the action's toolchain input is the file's version" || bad "the action's toolchain is not the file's version"
 
+bash .github/scripts/check-rust-targets.sh >"${TMPDIR:-/tmp}/rt.$$" 2>&1 && ok "$(cat "${TMPDIR:-/tmp}/rt.$$")" || bad "$(cat "${TMPDIR:-/tmp}/rt.$$")"
+rm -f "${TMPDIR:-/tmp}/rt.$$"
+# The action pinned by revision must have a `toolchain` input: run 50949337410 pinned a revision branch (1.100.0) that ignored it and installed 1.100.0.
+case "$(grep -o 'dtolnay/rust-toolchain@[0-9a-f]*' .github/actions/rust-toolchain/action.yml)" in
+  *@fb72c7dba8678c49f2203198a77b99871dcab9f6) bad "the action is pinned to the 1.100.0 revision branch, which ignores the toolchain input" ;;
+  *) ok "the action is not pinned to a toolchain-baked revision branch" ;;
+esac
+
 floating="$(grep -rn "toolchain: *\(stable\|beta\|nightly\)\|cargo install cargo-ndk" .github --include='*.yaml' --include='*.yml' | grep -v -- "--version [0-9]" || true)"
 [ -z "$floating" ] && ok "no floating toolchain, cargo-ndk always at a version" || bad "floating: $floating"
 

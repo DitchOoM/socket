@@ -75,6 +75,10 @@ public final class com/ditchoom/testkit/TestTimeScaleKt {
 }
 
 public final class com/ditchoom/testkit/VirtualClocksKt {
+	public static final fun ownerOnTheTest (Lkotlinx/coroutines/test/TestScope;Lcom/ditchoom/transport/TransportConfig;)Lcom/ditchoom/transport/ConnectionScope;
+	public static synthetic fun ownerOnTheTest$default (Lkotlinx/coroutines/test/TestScope;Lcom/ditchoom/transport/TransportConfig;ILjava/lang/Object;)Lcom/ditchoom/transport/ConnectionScope;
+	public static final fun testConfig (Lkotlinx/coroutines/test/TestScope;Lcom/ditchoom/transport/TransportConfig;)Lcom/ditchoom/transport/TransportConfig;
+	public static synthetic fun testConfig$default (Lkotlinx/coroutines/test/TestScope;Lcom/ditchoom/transport/TransportConfig;ILjava/lang/Object;)Lcom/ditchoom/transport/TransportConfig;
 	public static final fun virtualClocks (Lkotlinx/coroutines/test/TestCoroutineScheduler;)Lcom/ditchoom/io/Clocks;
 }
 

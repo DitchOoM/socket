@@ -309,7 +309,13 @@ internal class Conn(
         }
     }
 
-    private fun scheduleServe() = run { if (serveQueued.compareAndSet(IDLE, QUEUED)) port.submit(serve) }
+    private fun scheduleServe() =
+        run {
+            if (serveQueued.compareAndSet(IDLE, QUEUED)) {
+                counts.serveQueued()
+                port.submit(serve)
+            }
+        }
 
     /** Loop thread: the connection's deadline fell due; quiche's timeout runs inside, with the other work. */
     private fun timerFired() = run { if (timerQueued.compareAndSet(IDLE, QUEUED)) submit(timerWork) }

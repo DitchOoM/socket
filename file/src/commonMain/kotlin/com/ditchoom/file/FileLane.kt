@@ -1,0 +1,72 @@
+package com.ditchoom.file
+
+import com.ditchoom.outcome.Outcome
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Runnable
+import kotlinx.coroutines.withContext
+import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.coroutines.EmptyCoroutineContext
+
+/**
+ * Where a blocking file call runs: a bounded set of threads, never the caller's and never an event loop's. At most [capacity]
+ * calls are queued or running at once; one more answers [FileFailure.Busy] instead of waiting in a queue nobody sized.
+ *
+ * A call cannot be interrupted inside the system call, so a cancelled caller waits for it to return before it is released:
+ * the buffer the call reads or writes is never freed under the kernel.
+ */
+@OptIn(ExperimentalAtomicApi::class)
+internal class FileLane(
+    @PublishedApi internal val dispatcher: CoroutineDispatcher,
+    private val capacity: Int,
+) {
+    @PublishedApi
+    internal val inFlight = AtomicInt(0)
+
+    /** Calls queued or running now. */
+    val busy: Int get() = inFlight.load()
+
+    /** Takes a place in the lane, or the failure that says it has none. */
+    @PublishedApi
+    internal fun admit(): Boolean {
+        if (inFlight.addAndFetch(1) > capacity) {
+            inFlight.addAndFetch(-1)
+            return false
+        }
+        return true
+    }
+
+    /**
+     * Starts [op] on the lane without waiting for it, if there is a place: false when the lane is full (the caller goes without).
+     * Nothing waits for it but whoever [op] answers to; it must not throw.
+     */
+    fun launch(op: () -> Unit): Boolean {
+        if (!admit()) return false
+        try {
+            dispatcher.dispatch(
+                EmptyCoroutineContext,
+                Runnable {
+                    try {
+                        op()
+                    } finally {
+                        inFlight.addAndFetch(-1)
+                    }
+                },
+            )
+        } catch (e: Exception) {
+            inFlight.addAndFetch(-1)
+            return false
+        }
+        return true
+    }
+
+    /** Runs [op] on the lane; an inline function, so a value-class answer (an [Outcome]) is never boxed through a generic. */
+    suspend inline fun <T> run(crossinline op: () -> Outcome<T>): Outcome<T> {
+        if (!admit()) return Outcome.failed(FileFailure.Busy)
+        try {
+            return withContext(dispatcher) { op() }
+        } finally {
+            inFlight.addAndFetch(-1)
+        }
+    }
+}

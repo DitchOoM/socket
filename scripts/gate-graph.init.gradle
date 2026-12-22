@@ -1,0 +1,26 @@
+// Init script of scripts/gate-tasks.sh: writes the project graph the task choice reads, without running any task.
+//   dir  <project path> <relative dir>
+//   edge <project path> <project path it depends on> main|test   (every configuration, so test-only and root-wired edges
+//                                                                 count; `test` = a configuration whose name has "test")
+//   task <project path> <task name>                       (every test task, plus ktlintCheck and checkKotlinAbi)
+gradle.projectsEvaluated {
+    def out = new File(System.getProperty('gate.graph.out'))
+    def root = gradle.rootProject
+    def lines = new TreeSet<String>()
+    root.allprojects { p ->
+        def rel = root.projectDir.toPath().relativize(p.projectDir.toPath()).toString()
+        lines << "dir ${p.path} ${rel ?: '.'}".toString()
+        p.configurations.each { c ->
+            c.dependencies.withType(org.gradle.api.artifacts.ProjectDependency).each { d ->
+                def target = d.hasProperty('path') ? d.path : d.dependencyProject.path
+                def kind = c.name.toLowerCase().contains('test') ? 'test' : 'main'
+                lines << "edge ${p.path} ${target} ${kind}".toString()
+            }
+        }
+        p.tasks.matching { t -> t instanceof org.gradle.api.tasks.testing.AbstractTestTask || t.name == 'ktlintCheck' || t.name == 'checkKotlinAbi' }.each { t ->
+            lines << "task ${p.path} ${t.name}".toString()
+        }
+    }
+    out.parentFile.mkdirs()
+    out.text = lines.join('\n') + '\n'
+}

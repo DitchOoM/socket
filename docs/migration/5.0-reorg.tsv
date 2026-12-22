@@ -2226,3 +2226,11 @@ type	com.ditchoom.http.h3.QpackHeaderField	com.ditchoom.http.h3.QpackHeaderField
 type	com.ditchoom.http.h1.RequestEvents	com.ditchoom.http.RequestEvents (alpha10: moved to http-core, shared by every HTTP version's server; same members)
 type	com.ditchoom.http.h1.ResponseContent	com.ditchoom.http.MessageContent (alpha10: one content interface for a request and a response, in http-core; same members and MessageContent.None)
 type	com.ditchoom.http.RequestContent	com.ditchoom.http.MessageContent (alpha10: one content interface for a request and a response; same members and MessageContent.None)
+type	com.ditchoom.http.api.DELETE	com.ditchoom.http.api.Delete
+type	com.ditchoom.http.api.GET	com.ditchoom.http.api.Get
+type	com.ditchoom.http.api.HEAD	com.ditchoom.http.api.Head
+type	com.ditchoom.http.api.OPTIONS	com.ditchoom.http.api.Options
+type	com.ditchoom.http.api.PATCH	com.ditchoom.http.api.Patch
+type	com.ditchoom.http.api.POST	com.ditchoom.http.api.Post
+type	com.ditchoom.http.api.PUT	com.ditchoom.http.api.Put
+type	com.ditchoom.http.api.HTTP	(deleted in alpha11: a method outside the seven has no annotation; call the connection's request(Method.Custom(..)) directly)

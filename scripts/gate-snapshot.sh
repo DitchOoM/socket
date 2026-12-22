@@ -134,7 +134,7 @@ run_remote() { # <sha> <gradle args...>
     rm -f "$pack"
     host_complete || { remote_cleanup; die "could not get a complete $sha12 onto $host"; }
   fi
-  { scp -q "$self" "$host:$xfer/gate-snapshot.sh" && scp -q "$here/native-cache.sh" "$host:$xfer/native-cache.sh" && scp -q "$here/gate-build-cache.init.gradle" "$host:$xfer/gate-build-cache.init.gradle"; } || { remote_cleanup; die "cannot copy the script to $host"; }
+  { scp -q "$self" "$host:$xfer/gate-snapshot.sh" && scp -q "$here/native-cache.sh" "$host:$xfer/native-cache.sh" && scp -q "$here/gate-build-cache.init.gradle" "$host:$xfer/gate-build-cache.init.gradle" && { [ ! -f "$here/gate-lint-linux.init.gradle" ] || scp -q "$here/gate-lint-linux.init.gradle" "$host:$xfer/gate-lint-linux.init.gradle"; }; } || { remote_cleanup; die "cannot copy the script to $host"; }
 
   # A non-login ssh shell has a bare PATH, so cargo (rustup's, which has the Apple and Android targets) and node are
   # not found there. Add the usual install folders that exist on the host, before what PATH already holds.
@@ -266,10 +266,16 @@ sha12="$(printf '%s' "$sha" | cut -c1-12)"
 # --host auto (the default): gate-host.sh chooses the machine; "local" means here, alien-A / alien-B the Linux box's lanes.
 [ -n "$host" ] || host="${GATE_SNAPSHOT_HOST:-auto}"
 alien_lane=""
+# --host alien names the Linux box, whose gates run inside its lanes (A, B, C) with the box's own paths: it takes the same
+# lane choice as auto, limited to that one machine. (A plain remote copy would create this Mac's /private/... over there.)
+only_hosts=""
+if [ "$host" = "${GATE_ALIEN_HOST:-alien}" ] && [ -x "$here/gate-host.sh" ]; then
+  only_hosts="$host"; host=auto
+fi
 if [ "$host" = auto ]; then
   if [ -x "$here/gate-host.sh" ]; then
     while :; do
-      out="$("$here/gate-host.sh" "$@")"; rc=$?
+      out="$(GATE_HOSTS="${only_hosts:-${GATE_HOSTS:-}}" "$here/gate-host.sh" "$@")"; rc=$?
       case "$rc" in
         0) break ;;
         3) echo "gate-snapshot: every machine that can run these tasks is full; waiting"; sleep "${GATE_SNAPSHOT_SLOT_POLL:-10}" ;;
@@ -279,7 +285,7 @@ if [ "$host" = auto ]; then
     choice="${out#choice=}"; choice="${choice%% *}"
     echo "gate-snapshot: auto chose ${choice}: ${out#*why=}"
     case "$choice" in
-      alien-A|alien-B) alien_lane="${choice#alien-}"; host="${GATE_ALIEN_HOST:-alien}" ;;
+      alien-A|alien-B|alien-C) alien_lane="${choice#alien-}"; host="${GATE_ALIEN_HOST:-alien}" ;;
       local) host="" ;;
       *) host="$choice" ;;
     esac
@@ -290,12 +296,13 @@ elif [ "$host" = local ]; then
   host=""
 fi
 
-run_alien() { # <lane A|B> <sha> <gradle args...>: alien-run.sh inside the box's gate lane (its lock and CPU set)
+run_alien() { # <lane A|B|C> <sha> <gradle args...>: alien-run.sh inside the box's gate lane (its lock and CPU set)
   local lane="$1" sha="$2"; shift 2
   local wrap start code=0 pid ainterrupted=""
   case "$lane" in
     A) wrap='flock ~/prepush/lock taskset -c 0-3,12-15' ;;
     B) wrap='flock ~/prepush/lock2 taskset -c 16-23' ;;
+    C) wrap='flock ~/prepush/lock3 taskset -c 4-11' ;;
   esac
   stamp="$(date +%Y%m%d-%H%M%S)-$$"
   [ -n "$logdir" ] || logdir="$repo/../gate-snapshot-logs/$sha12-$stamp"
@@ -425,6 +432,14 @@ if [ "${GATE_SNAPSHOT_BUILD_CACHE:-on}" = off ] || [ ! -f "$here/gate-build-cach
 else
   has --no-build-cache || extra+=(--init-script "$here/gate-build-cache.init.gradle")
   has --build-cache --no-build-cache || extra+=(--build-cache)
+fi
+# The Linux and Windows source sets are linted by no task on a Mac (the ktlint plugin registers none there): the lint of
+# them comes first, so a long line in a linuxMain file is red within a minute and not 40 minutes into CI. On Linux the
+# build's own tasks cover those sources. GATE_LINT_LINUX=off skips it.
+if [ "$(uname -s)" = Darwin ] && [ "${GATE_LINT_LINUX:-on}" != off ] && [ -f "$here/gate-lint-linux.init.gradle" ]; then
+  extra+=(--init-script "$here/gate-lint-linux.init.gradle")
+  # The task is the init script's, so a caller that names it gets the script too (naming it alone used to fail "Task not found").
+  has ktlintLinuxMingwCheck || args=(ktlintLinuxMingwCheck "${args[@]}")
 fi
 if [ "${GATE_NATIVE_CACHE:-}" != off ] && [ -x "$here/native-cache.sh" ]; then
   "$here/native-cache.sh" restore "$wt" "$logdir/native-cache.key" 2>&1 | tee -a "$logdir/native-cache.log"
