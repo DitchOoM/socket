@@ -185,6 +185,12 @@ public class OrderedRing internal constructor(
         return (held.load() as Made.Yes).slots
     }
 
+    /** Whether this ring gave out place [seq], held or not. Any thread; exact on the lane. */
+    internal fun hasPlaced(seq: Seq): Boolean {
+        val since = (seq.raw - first) and SEQ_MASK
+        return since < ((next - first) and SEQ_MASK)
+    }
+
     /** The oldest unretired number as settlers see it; written only by the lane. */
     private val head: AtomicLong
 

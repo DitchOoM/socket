@@ -26,6 +26,17 @@ suspend fun showGreeting() =
     }
 ```
 
+The HTTP modules are experimental until their 1.0: opt in once, in your build.
+
+```kotlin skip="a build script"
+kotlin {
+    compilerOptions {
+        optIn.add("com.ditchoom.http.ExperimentalHttpApi")
+        optIn.add("com.ditchoom.sansio.ExperimentalSansIoApi") // progress, interceptors, steps
+    }
+}
+```
+
 An app keeps one owner for its lifetime, `val net = ConnectionScope(appScope)`, and one client, `val http = net.httpClient()`. When the
 owner ends, the client ends with it.
 
@@ -38,12 +49,50 @@ A call never throws because of the network. It answers an `HttpResult`:
 | `Success` | a 2xx, with the value you asked for |
 | `ClientError.…`, `ServerError.…` | the server's 4xx or 5xx, one case for each registered status, with the head and the start of the content |
 | `Redirection.…` | a redirect that was not followed; see [Redirects](./redirects.md) |
-| `Unreadable` | a 2xx whose content is not what your decoder reads |
+| `Unreadable` | the server answered, and your decoder cannot have the content: it is not what the decoder reads (`Undecodable`), or more than the client holds for one (`ResponseTooLarge`); with the head and the start of the content |
 | `Incomplete` | a 2xx whose content was cut: the head and how many bytes came |
 | `NotSent` | the server certainly did not act on it: sending it again is safe |
 | `NoResponse` | the server may have acted on it: only you know whether to send it again |
 
-There is no time limit unless you set one: put `withTimeout` around the call. Cancelling a call ends only that call.
+**Safe to send again and useful to send again are two things.** A text that is no URL is `NotSent`, and stays so however often you send it.
+`retry` on `NotSent` and `NoResponse` says whether asking again can help: `NotAsIs` when the same call fails the same way.
+
+```kotlin
+import com.ditchoom.http.api.HttpResult
+import com.ditchoom.http.client.Bodies
+import com.ditchoom.http.client.HttpClient
+import com.ditchoom.http.client.get
+
+suspend fun greetingWithOneMoreTry(http: HttpClient): HttpResult<String> {
+    val url = "https://api.example.com/greeting"
+    val first = http.get(url, Bodies.Text)
+    if (first !is HttpResult.NotSent || first.retry == FailureFacts.Retry.NotAsIs) return first
+    delay(1.seconds)
+    return http.get(url, Bodies.Text)
+}
+```
+
+**Time.** No call has a time limit of its own, neither for the whole answer nor for a server that stops in the middle: put `withTimeout` around
+the call. It throws `TimeoutCancellationException`, and does not say whether the request had left. Only connecting has a limit, of the owner's
+configuration (`TransportConfig.withConnectTimeout`). Cancelling a call ends only that call.
+
+**Exceptions** come from your side only: what your block or your upload throws, a cancelled caller, and a request built wrongly
+(`HttpRequest.withField` with a line end in the value).
+
+## Reading a field of the answer
+
+```kotlin
+import com.ditchoom.http.FieldNames
+import com.ditchoom.http.api.HttpResult
+import com.ditchoom.http.client.HttpClient
+import com.ditchoom.http.client.head
+import com.ditchoom.http.textOr
+
+suspend fun versionOf(http: HttpClient, url: String): HttpResult<String> = http.head(url) { head.fields.textOr(FieldNames.ETag, "no version") }
+```
+
+An error answer has its head too: `failed.head.fields.textOr(...)`. A few have a name of their own: `retryAfter`, and `challenges` of
+`Unauthorized`.
 
 ## JSON, chosen once
 
@@ -67,10 +116,32 @@ suspend fun users(http: HttpClient) {
 
 A type without a serializer is `NotSent(NoCodecFor)`, and a text that is no URL is `NotSent(BadUrl)`: nothing goes out for either.
 
+The short verbs find a missing serializer when the call is made; the compiler does not see it. Name the serializer and the compiler does: this
+does not compile for a class that is not `@Serializable`.
+
+```kotlin
+import com.ditchoom.http.api.HttpResult
+import com.ditchoom.http.client.HttpClient
+import com.ditchoom.http.client.get
+import com.ditchoom.http.json.JsonBody
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+@Serializable
+class Person(val name: String)
+
+suspend fun person(http: HttpClient): HttpResult<Person> =
+    http.get("https://api.example.com/people/1", JsonBody.decoder(Json, Person.serializer()))
+```
+
+An interface whose calls are [generated](./generated-apis.md) finds it when you build.
+
 ## Big answers
 
 Read a big answer as it arrives, in a block. The block runs for a 2xx only. It reads the connection's own memory, so nothing is copied, and a
-slow reader slows the server down instead of filling memory. What the block returns is the call's value.
+slow reader slows the server down instead of filling memory (see the [limits](#limits)). What the block returns is the call's value.
+The answer is the block's only while it runs: used later, every part of it throws `ResponseAfterBlock`. `head.toHead(BufferFactory.managed())`
+makes a copy to keep.
 
 ```kotlin
 import com.ditchoom.http.api.HttpResult
@@ -138,6 +209,55 @@ suspend fun account(http: HttpClient, token: String) {
 }
 ```
 
+The [short JSON verbs](#json-chosen-once) work there too: `bank.withCodec(JsonCodec(Json)).get<Account>(RequestTarget("/account"))`.
+
+### A token that runs out
+
+A step is asked for every attempt of a call. So an interceptor that gets a new token and runs the attempt again sends the new one. Here one
+refresh serves all the calls that found the same token old.
+
+```kotlin
+import com.ditchoom.http.FieldNames
+import com.ditchoom.http.Refused
+import com.ditchoom.http.Status
+import com.ditchoom.http.client.HttpClient
+import com.ditchoom.http.client.HttpOrigin
+import com.ditchoom.sansio.call.Attempt
+import com.ditchoom.sansio.call.CallInfo
+import com.ditchoom.sansio.call.CallResult
+import com.ditchoom.sansio.call.Interceptor
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlin.concurrent.Volatile
+
+/** [login] answers a new token. */
+class Tokens(private val login: suspend () -> String) : Interceptor {
+    private val refreshing = Mutex()
+
+    @Volatile
+    var current: String = ""
+        private set
+
+    override suspend fun <R> intercept(call: CallInfo, attempt: Attempt<R>): CallResult<R> {
+        val used = current
+        val first = attempt.run()
+        val why = (first as? CallResult.Failed)?.failure
+        if ((why as? Refused)?.status != Status.Unauthorized) return first
+        refreshing.withLock { if (current == used) current = login() }
+        return attempt.run() // once: a second 401 is the answer
+    }
+}
+
+fun bank(http: HttpClient, tokens: Tokens): HttpOrigin =
+    http
+        .at(Origin.Https("bank.example.com"))
+        .step { fields, _ -> fields.add(FieldNames.Authorization, "Bearer ${tokens.current}") }
+        .intercept(tokens)
+```
+
+Log in on the client itself, not on `bank`: that call has no token and no interceptor. A value that cannot be a field, such as a token read
+with its line end, is not sent and not thrown: the call is `NotSent(FieldNotAllowed)`.
+
 ## Connections
 
 - Over TLS the server picks HTTP/2 or HTTP/1.1 while the connection is set up. Without TLS it is HTTP/1.1, unless you ask for
@@ -157,17 +277,63 @@ The client sends a request again by itself, once, on another connection:
   observer is told each time (`RequestResent`).
 
 Content that you write while the call runs (`HttpContent.streamed`) is never sent twice. Everything else is yours to decide: `NotSent` means
-the server did not act and you may ask again; `NoResponse` means it may have.
+the server did not act and asking again is safe; `NoResponse` means it may have. `retry` of both says whether it can help.
 
 ## Limits
 
 | What | Default | Change it with |
 |---|---|---|
-| Content a decoder reads (`Bodies.Text`, JSON) | 8 MiB; more is `NoResponse(ContentTooLarge)`, and the client stops reading there | `HttpSettings.withMaxContentBytes`, or a block, which has no limit |
+| Content a decoder reads (`Bodies.Text`, JSON) | 8 MiB; more is `Unreadable(ResponseTooLarge)`, and the client stops reading there | `HttpSettings.withMaxContentBytes`, or a block, which has no limit |
+| Memory held for a block that does not read, HTTP/1.1 | 1 MiB for each connection, up to six to one server; then the server waits | `HttpSettings.withHeldBytes` |
+| The same, HTTP/2 | 1 MiB for each call, 16 MiB for each connection | `H2Settings.withStreamWindow`, `withConnectionWindow` |
 | Content kept of an error answer | 64 KiB; `content.originalSize` says how much there was, or `AtLeast` when it was not all read | `HttpSettings.withEvidence` |
 | Head of an answer | 64 KiB and 256 fields | `withH1`, `withH2`, each with its `HeadLimits` |
 | Interim heads (1xx) before an answer | 100; more is `NoResponse(TooManyInterimHeads)` | fixed |
 | Wait for a free connection | no limit | `HttpSettings.withPool(PoolLimits.Default.withWait(...))`; past it the call is `NotSent(Busy)` |
 
-The client neither asks for compressed answers nor unpacks them. If you add an `Accept-Encoding` field yourself, you get the bytes as the
-server packed them.
+## What the client does not do by itself
+
+- **Compressed answers.** It neither asks for them nor unpacks them. If you add an `Accept-Encoding` field yourself, you get the bytes as the
+  server packed them.
+- **Cookies.** It keeps none. `Set-Cookie` is a field of the answer like any other, and `Cookie` is one you add with a step, for one server.
+- **Caching.** It keeps no answer. A `304` is `Redirection.NotModified`: the copy you have is good.
+- **Which addresses it may call.** Any, unless you say so. See [Where a redirect may lead](./redirects.md#where-a-redirect-may-lead).
+
+It says `User-Agent: ditchoom-http`, with no version and nothing of the device, because some servers refuse a request that says nothing.
+`HttpSettings.Default.withUserAgent(UserAgent.Text("Shop/3.1"))` says your app's name, `UserAgent.None` nothing. A request or a step that sets
+the field itself wins.
+
+## In a test
+
+The `http-testkit` module has a server that lives in the test: no socket, and the test's own clock.
+
+```kotlin
+import com.ditchoom.http.Status
+import com.ditchoom.http.api.HttpResult
+import com.ditchoom.http.client.Bodies
+import com.ditchoom.http.client.get
+import com.ditchoom.http.testkit.CannedAnswer
+import com.ditchoom.http.testkit.httpClient
+import com.ditchoom.http.testkit.serveHttp
+import com.ditchoom.testkit.net.FakeNetwork
+
+class OrdersTest {
+    @Test
+    fun aSlowShopAnswersAndAGoneOrderIsNotFound() =
+        runTest {
+            val net = FakeNetwork(this)
+            val shop =
+                net.serveHttp(Origin.Https("api.shop.example")) { request ->
+                    if (request.path == "/orders") CannedAnswer.text("[]").after(3.seconds) else CannedAnswer.of(Status.NotFound)
+                }
+            val http = net.httpClient(ConnectionScope(backgroundScope, net.config()))
+            assertIs<HttpResult.Success<String>>(http.get("https://api.shop.example/orders", Bodies.Text))
+            assertIs<HttpResult.ClientError.NotFound>(http.get("https://api.shop.example/orders/7", Bodies.Text))
+            assertEquals(listOf("GET /orders", "GET /orders/7"), shop.requests.map { it.line() })
+        }
+}
+```
+
+`CannedAnswer.HangsUp`, `CannedAnswer.Silence` and `cutAfterHead()` make the bad days. Where your code takes a function or an interface instead
+of the client, build the results yourself: `HttpResult.success(value)`, `HttpResult.ClientError.NotFound()`, `HttpResult.notSent(why)`. A status
+that has no name of its own is made from its head: `HttpResult.of(head, content) { value }` answers the case that belongs to it.

@@ -832,6 +832,18 @@ allprojects {
             }
         }
     }
+    // A Test task empties its result directories when it runs, so a second run of the same task in one job (a filter of its own: the
+    // h2spec tool, the translated-locale rows) used to erase the first run's XML and reports before the job's artifact was taken
+    // (run 51046758225: the whole :http2:jvmTest results gone, two H2SpecRealTest rows left). `-PtestResultsLabel=<label>` sends that
+    // run's results to test-results/<task>@<label> and reports/tests/<task>@<label>, beside the first run's. Where the results go and nothing
+    // else: the tests, their inputs and their classpath are the same.
+    providers.gradleProperty("testResultsLabel").orNull?.let { label ->
+        tasks.withType<Test>().configureEach {
+            reports.junitXml.outputLocation.set(layout.buildDirectory.dir("test-results/$name@$label"))
+            reports.html.outputLocation.set(layout.buildDirectory.dir("reports/tests/$name@$label"))
+            binaryResultsDirectory.set(layout.buildDirectory.dir("test-results/$name@$label/binary"))
+        }
+    }
     tasks.withType<Test>().configureEach {
         // mainThreadSafetyTest too: on the JUnit 4 runner the module's listener never runs, and a red test there left its bundle
         // under core-flight/unnamed, which the evidence gap check does not find.
@@ -2793,6 +2805,23 @@ allprojects {
     }
 }
 
+// ─── the compileSdk an app needs to use a published AAR ──────────────────────────────────
+//
+// AGP writes `minCompileSdk` into every AAR (META-INF/com/android/build/gradle/aar-metadata.properties) and an app whose compileSdk
+// is lower cannot use the AAR at all. Left alone it is the library's own compileSdk (37): no app on 36 could use us. It is the floor
+// of what we really need instead: the largest minCompileSdk of the AARs we depend on (androidx.startup 1.2.0: 34; buffer
+// 7.0.0-alpha11: 36), and nothing we expose needs an API above it (no public signature, constant or resource of API 35 or higher).
+// One value for every module; `.ci/android-minsdk-consumer` compiles against exactly it, and `checkPublishedAarMetadata` fails when a
+// published AAR says anything else. compileSdk stays 37 for the library's own compilation.
+val minCompileSdkOfApps = 36
+allprojects {
+    pluginManager.withPlugin("com.android.library") {
+        extensions.configure<com.android.build.api.dsl.LibraryExtension> {
+            defaultConfig.aarMetadata.minCompileSdk = minCompileSdkOfApps
+        }
+    }
+}
+
 // ─── commonTest on a device (ART), not only on the host JVM ──────────────────────────────
 //
 // An Android library's androidUnitTest runs commonTest on the host JVM against android.jar stubs, never on ART. The
@@ -3475,4 +3504,32 @@ tasks.register("compileEverything") {
             }
         },
     )
+}
+
+// A task that must run alone (a Lincheck run, an allocation gate, a measurement) never has a whole test task in its graph. Taking its
+// classes from `jvmTestTask.map { ... }` made the task depend on jvmTest itself: `:http3:lincheckTest` ran all 966 http3 tests first, the
+// interop ones included, in a lane that starts no foreign server, and cost 19 minutes. Checked on every build that schedules such a task.
+gradle.taskGraph.whenReady {
+    val alone = Regex("(?i).*(lincheck|allocation|measure|measurement).*")
+    val tests = allTasks.filterIsInstance<org.gradle.api.tasks.testing.Test>()
+    val guarded = tests.filter { alone.matches(it.name) }
+    if (guarded.isEmpty()) return@whenReady
+    val bad = mutableListOf<String>()
+    for (g in guarded) {
+        val seen = mutableSetOf<Task>()
+        val queue = ArrayDeque(getDependencies(g).toList())
+        while (queue.isNotEmpty()) {
+            val t = queue.removeFirst()
+            if (!seen.add(t)) continue
+            if (t is org.gradle.api.tasks.testing.Test && !alone.matches(t.name)) bad += "${g.path} depends on ${t.path}"
+            queue += getDependencies(t)
+        }
+    }
+    if (bad.isNotEmpty()) {
+        throw GradleException(
+            "A task that must run alone has a whole test task in its graph (a classpath or classes taken from " +
+                "`task.map { }` or `flatMap { }` carries that task as a dependency; " +
+                "use files(Callable { task.get().classpath }) or provider { }):\n  " + bad.distinct().joinToString("\n  "),
+        )
+    }
 }

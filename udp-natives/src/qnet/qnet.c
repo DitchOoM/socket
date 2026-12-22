@@ -97,7 +97,7 @@ static int32_t qn_code(int e) {
     case EMFILE: return QN_EMFILE;
     case ENFILE: return QN_ENFILE;
     case ENODEV: case ENXIO: return QN_ENODEV;
-    default: return QN_OTHER;
+    default: return e > 0 && e < QN_OS_LIMIT ? QN_OS + e : QN_OTHER;
     }
 }
 

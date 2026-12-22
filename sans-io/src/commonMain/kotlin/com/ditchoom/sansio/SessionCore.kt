@@ -132,6 +132,22 @@ public class Session internal constructor(
     ) : this(machines, limits, reconnect, Watch.of(observer, drains), states, Interleave.None)
 
     /**
+     * As the constructor with [states], keeping its inputs in [replaying] from this moment: the calls made before [runOn] are kept too, so
+     * none is lost. [Replaying.Off] keeps nothing.
+     */
+    public constructor(
+        machines: MachineFactory,
+        limits: Limits,
+        reconnect: Reconnect,
+        observer: Observer,
+        drains: DrainStart,
+        states: SessionStateSink,
+        replaying: Replaying,
+    ) : this(machines, limits, reconnect, Watch.of(observer, drains), states, Interleave.None) {
+        if (replaying is Replaying.On) replay.store(Keeping(replaying, named(replaying)))
+    }
+
+    /**
      * A session of [session] that keeps its inputs in [replaying] from this moment: the calls made before [runOn] are kept
      * too, so none is lost. [Replaying.Off] keeps nothing.
      */
@@ -291,6 +307,13 @@ public class Session internal constructor(
         how: Settlement,
     ): Settle = rings.load().getOrNull(ring)?.settle(seq, how) ?: Settle.Superseded
 
+    /** Whether this session has a ring numbered [ring] that gave out place [seq], held or not: a settle that came late is no mistake. */
+    @InternalSansIoApi
+    public fun hasPlaced(
+        ring: Int,
+        seq: Seq,
+    ): Boolean = rings.load().let { ring in it.indices && it[ring].hasPlaced(seq) }
+
     internal val top: Machine = Top(this)
 
     /** The session as a pump drives it. */
@@ -312,7 +335,7 @@ public class Session internal constructor(
     private var links = 0
 
     /** The link opened last: the one the session's machine is on. */
-    private val link: LinkNumber get() = if (links == 0) throw LinkNotOpen() else LinkNumber(links)
+    internal val link: LinkNumber get() = if (links == 0) throw LinkNotOpen() else LinkNumber(links)
     private var store: SessionStore = SessionStore.None
     private var misuse: Misused = Misused { }
 
@@ -564,7 +587,8 @@ public class Session internal constructor(
     public suspend fun runOn(transport: Transport): SessionClosed {
         if (!runs.compareAndSet(0, 1)) throw SessionAlreadyRunning()
         try {
-            return run(machines.transport(transport))
+            val recorded = isRecorded() || transport.replay() is Replaying.On
+            return run(machines.transport(if (recorded) GivenTransport(transport) else transport))
         } finally {
             runs.store(0)
         }
@@ -664,7 +688,7 @@ public class Session internal constructor(
             val lived = phase is Phase.Up || phase is Phase.Over
             val seen = closeLink(linkEnd, now)
             val end = machines.verdict(seen)
-            if (life.load() is Life.Closing) return finish(if (abandoned) End.WeFinished else end, clock)
+            if (life.load() is Life.Closing) return finish(if (abandoned && !lived) End.WeFinished else end, clock)
             inRow = if (lived && now.raw - liveSince >= reconnect.stableAfter.inWholeNanoseconds) 1 else inRow + 1
             val at = reconnect.decide(end, inRow, now).fold({ -1L }) { it.raw }
             if (at < 0) return finish(end, clock)
@@ -818,10 +842,12 @@ public class Session internal constructor(
         link: LinkInfo,
         wake: LaneWake,
         layers: List<Machine>,
+        /** Whether the recording is made at the link: not when a transport's carriers are between ([RecordedAbove]). */
+        recordedHere: Boolean,
         now: Nanos,
     ): LinkLane {
         links++
-        val lane = replay.load().opened(this.link, link.rung, now)
+        val lane = if (recordedHere) laneFor(this.link, link.rung, now) else LinkLane.Off
         offline.takeNow()
         wakeNow.store(wake)
         carriers = layers
@@ -829,6 +855,16 @@ public class Session internal constructor(
         turn.up()
         return lane
     }
+
+    /** What keeps the inputs of [link], from [now] on. */
+    internal fun laneFor(
+        link: LinkNumber,
+        rung: RungName,
+        now: Nanos,
+    ): LinkLane = replay.load().opened(link, rung, now)
+
+    /** Whether this session keeps its inputs, so that a link under a transport's carriers needs a [RecordedAbove]. */
+    internal fun isRecorded(): Boolean = replay.load() !== ReplayLane.Off
 
     internal suspend fun awaitOffline() = offline.await()
 
@@ -871,7 +907,9 @@ public class Session internal constructor(
         now: Nanos,
     ): Next {
         val m = machine(now)
+        val before = table.takenEver
         table.drain(now)
+        if (table.takenEver != before) replay.load().callsTaken(link, (table.takenEver - before).toInt())
         val l = life.load()
         if (l is Life.Closing) {
             if (closeSeen !== l) {
@@ -902,6 +940,9 @@ public class Session internal constructor(
                 p.machine.onEnd(end, now)
                 transfers.endPass()
                 val _ = commit(now)
+                // The transport may go on to another link in the same dial: a close gives that one up, whichever of the two comes first.
+                dialled.store(Dialled.Pending(Quiet))
+                if (life.load() is Life.Closing) abandonDial()
             }
             is Phase.Opened -> {
                 phase = Phase.Missed(end)
@@ -976,14 +1017,85 @@ private class Top(
     ) = session.topEnd(end, now)
 }
 
+/**
+ * Where a recording is made when the transport a protocol was given has carriers of its own (a WebSocket): above them, and not at the link.
+ * At the link a WebSocket has masked the protocol's bytes with a mask that stands in the same frame, or compressed them, so a secret the
+ * protocol names could be read back; and its handshake has credentials nobody named. Here the protocol's own marks hold, and the protocol
+ * alone plays the recording. What the carriers said on the link is not in it.
+ *
+ * The link opens in the recording when the protocol first hears of it, as it does for the protocol; one that ends before (a handshake that
+ * was refused) opens and ends there at once.
+ */
+private class RecordedAbove(
+    private val session: Session,
+    private val above: Machine,
+) : Machine {
+    private sealed interface Heard {
+        object Nothing : Heard
+
+        class Up(
+            val link: LinkNumber,
+            val rung: RungName,
+        ) : Heard
+
+        class Of(
+            val lane: LinkLane,
+        ) : Heard
+    }
+
+    private var heard: Heard = Heard.Nothing
+
+    fun opened(
+        link: LinkNumber,
+        rung: RungName,
+    ) {
+        heard = Heard.Up(link, rung)
+    }
+
+    private fun lane(now: Nanos): LinkLane =
+        when (val at = heard) {
+            Heard.Nothing -> LinkLane.Off
+            is Heard.Of -> at.lane
+            is Heard.Up -> session.laneFor(at.link, at.rung, now).also { heard = Heard.Of(it) }
+        }
+
+    override fun onBytes(
+        input: Inlet,
+        mark: Mark,
+        now: Nanos,
+    ): Want = lane(now).bytes(above, input, mark, now)
+
+    override fun onFlush(
+        out: Outlet,
+        now: Nanos,
+    ): Next = lane(now).flush(above, out, now)
+
+    override fun onEnd(
+        end: Failure,
+        now: Nanos,
+    ) {
+        lane(now).ended(end, now)
+        above.onEnd(end, now)
+    }
+}
+
+/** The transport a protocol is given, when its session is recorded: what is under it is not the protocol's. */
+private class GivenTransport(
+    private val to: Transport,
+) : Transport by to {
+    override suspend fun run(session: Driven): Failure = to.run(session.handedOn())
+}
+
 /** A [Driven]: the session with [below] carriers under its machine, the last one nearest the link. */
 private class Stack(
     private val session: Session,
     private val below: List<Carrier>,
+    /** How many of [below] are the protocol's own: the recording is made under these. */
+    private val own: Int = 0,
 ) : Driven() {
     private var bottom: Machine = session.top
 
-    /** Keeps the inputs of the link this opened last. */
+    /** Keeps the inputs of the link this opened last, when that is done at the link. */
     private var lane: LinkLane = LinkLane.Off
 
     override suspend fun awaitOpen() = session.awaitOffline()
@@ -993,15 +1105,32 @@ private class Stack(
         wake: LaneWake,
         now: Nanos,
     ) {
-        var m = session.top
         val layers = ArrayList<Machine>(below.size)
-        // Top-down: each carrier wraps the stack built so far, so the last is nearest the link.
-        for (carrier in below) {
-            m = carrier.carry(m, wake)
+        if (own == below.size || !session.isRecorded()) {
+            bottom = carried(session.top, 0, below.size, wake, layers)
+            lane = session.linkOpened(link, wake, layers, recordedHere = true, now)
+            return
+        }
+        val recorded = RecordedAbove(session, carried(session.top, 0, own, wake, layers))
+        bottom = carried(recorded, own, below.size, wake, layers)
+        lane = session.linkOpened(link, wake, layers, recordedHere = false, now)
+        recorded.opened(session.link, link.rung)
+    }
+
+    /** [above] under the carriers from [from] until [to]. Top-down: each wraps the stack built so far, so the last is nearest the link. */
+    private fun carried(
+        above: Machine,
+        from: Int,
+        to: Int,
+        wake: LaneWake,
+        layers: ArrayList<Machine>,
+    ): Machine {
+        var m = above
+        for (i in from until to) {
+            m = below[i].carry(m, wake)
             layers.add(m)
         }
-        bottom = m
-        lane = session.linkOpened(link, wake, layers, now)
+        return m
     }
 
     override val at: Where.Session get() = session.at
@@ -1010,9 +1139,11 @@ private class Stack(
 
     override val turn: LinkTurn get() = session.turnNow()
 
-    override fun under(carrier: Carrier): Driven = Stack(session, below + carrier)
+    override fun under(carrier: Carrier): Driven = Stack(session, below + carrier, own)
 
-    override fun attempt(): Driven = Stack(session, below)
+    override fun handedOn(): Driven = Stack(session, below, below.size)
+
+    override fun attempt(): Driven = Stack(session, below, own)
 
     override fun reachedTop(): Boolean = session.reachedTop()
 

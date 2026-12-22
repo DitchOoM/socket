@@ -10,6 +10,7 @@ import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.StreamCode
 import com.ditchoom.io.message.asStream
 import com.ditchoom.io.message.send
@@ -31,7 +32,8 @@ import kotlin.test.assertSame
  * - a write goes out as messages none larger than the peer's maximum, whatever its size, and every byte arrives;
  * - `closeWrite` is the channel's: the peer reads the end after every byte;
  * - a codec write is a write: `closeWrite` right after it ends the channel after its bytes, not before;
- * - `reset(code)` is the channel's: the peer's read ends `PeerReset(code)`.
+ * - `reset(code)` is the channel's: the peer's read ends `PeerReset(code)`;
+ * - the engine says that our sending direction is over once, however it ended, so what the view keeps for it is given back.
  *
  * That the view copies nothing is each engine's own test (the memory fake's compares the buffers); a lossy channel has no such view.
  */
@@ -135,5 +137,35 @@ abstract class MessageStreamContract<K, C : StreamCode>(
             val read = reading.await()
             val reset = assertIs<End.PeerReset>(read.end)
             assertEquals(code.end, reset.code)
+        }
+
+    @OptIn(InternalIoApi::class)
+    @Test
+    @JupiterTest
+    fun theSendingDirectionSaysItIsOverOnceHoweverItEnds() =
+        runTest {
+            val ends =
+                listOf<Pair<String, suspend (LimitedMessagePair<K, C>) -> Unit>>(
+                    "finished" to { it.left.closeWrite().mustSucceed() },
+                    "reset by us" to { it.left.reset(it.code(9)) },
+                    "reset by the peer" to {
+                        it.right.reset(it.code(9))
+                        // The end reaches us as our read does.
+                        it.left.asStream(it.kind).readToEnd()
+                    },
+                )
+            for ((how, end) in ends) {
+                val pair = factory.create()
+                var told = 0
+                val over = pair.left.scopedMessageSends.over
+                over.whenOver { told++ }
+                assertEquals(0, told, how)
+                end(pair)
+                assertEquals(1, told, how)
+                pair.left.reset(pair.code(9))
+                assertEquals(1, told, "$how, then reset")
+                over.whenOver { told++ }
+                assertEquals(2, told, "$how: who asks later is told at once")
+            }
         }
 }

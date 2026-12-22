@@ -140,13 +140,14 @@ class RecordingFileV6Tests {
                 LinkOpened(at, two, Nanos(1_002), RungName("tcp")),
                 FlushBegan(at, two, Nanos(1_003)),
                 RoomGiven(at, one, 64),
+                CallsTaken(at, one, 3),
                 LinkAnswered(at, one, 5, Put.Taken),
                 BytesSent(at, one, EMPTY, 0),
-                Arrived(at, one, Nanos(1_007), Mark.None, 0, EMPTY, 0),
+                Arrived(at, one, Nanos(1_008), Mark.None, 0, EMPTY, 0),
                 Wanted(at, one, Want.More),
                 FlushEnded(at, two, 1, 2, 3, 4, Next.Idle),
                 Released(at, one, 0, 4),
-                LinkEnded(at, one, Nanos(1_011), End.PeerFinished),
+                LinkEnded(at, one, Nanos(1_012), End.PeerFinished),
             )
         val file = fileOf(*facts.toTypedArray())
         assertEquals(facts.map { "${it::class.simpleName} ${(it as LinkFact).link}" }, links(file))

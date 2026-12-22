@@ -6,7 +6,6 @@ package com.ditchoom.http
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.pool.ByteSegments
-import com.ditchoom.buffer.readText
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.CallBuilder
@@ -30,21 +29,23 @@ import com.ditchoom.sansio.UploadStep
  * session rebuilds it with [read]. The content itself is not in the call: the pieces the connection takes are the recording's
  * `UploadSent` facts, kept by an [UploadTap] and played back by [ReplayedContent].
  */
+@InternalHttpApi
 @ExperimentalHttpApi
 public object HttpCalls {
-    /** Writes [head] into [into] as a call of [kind]; [hasContent] says the call uploads content (its [MessageContent] is not [MessageContent.None]). */
+    /**
+     * Writes [head] into [into] as a call of [kind]; [hasContent] says the call uploads content (its [MessageContent] is not
+     * [MessageContent.None]). [hiding] is the connection's own: what stands for a secret field here is what its recording has on the wire.
+     */
     public fun describe(
         into: CallBuilder,
         kind: String,
         head: RequestHead,
         hasContent: Boolean = false,
+        hiding: FieldHiding = FieldHiding.Off,
     ) {
         into.kind(kind).text(head.method.token).text(head.target.text)
         into.number(head.fields.size.toLong()).number(if (hasContent) 1L else 0L).number(head.version.major * 10L + head.version.minor)
-        for (i in 0 until head.fields.size) {
-            val value = head.fields.value(i)
-            into.text(head.fields.name(i).text).text(value.readText(value.remaining()))
-        }
+        for (i in 0 until head.fields.size) hiding.describe(into, head.fields, i)
     }
 
     /** The request a [describe]d call asked, its fields copied into memory from [factory]. */
@@ -63,6 +64,7 @@ public object HttpCalls {
 }
 
 /** A request read back from a recording: its head, and [hasContent] (1 when it uploaded content, 0 when not). */
+@InternalHttpApi
 @ExperimentalHttpApi
 public class RecordedRequest(
     public val head: RequestHead,
@@ -74,9 +76,11 @@ public class RecordedRequest(
  * took it, and the end. [over] gives the connection's [ContentOutlet] itself when the session does not record, so a call that is
  * not recorded allocates and copies nothing.
  */
+@InternalHttpApi
 @ExperimentalHttpApi
 public class UploadTap(
     private val session: Session,
+    private val hiding: FieldHiding = FieldHiding.Off,
 ) : ContentOutlet {
     private var out: ContentOutlet = Unplaced
     private var seq = Seq(-1)
@@ -118,12 +122,16 @@ public class UploadTap(
     }
 
     override fun finish(trailers: Fields): Put {
-        val put = out.finish(trailers)
-        if (put == Put.Taken) {
-            session.uploadEnded(seq, trailers)
-            step++
-        } else {
-            session.uploadRefused(seq, step, -1)
+        var put = Put.Full
+        // What stands for a secret is settled before the connection writes the trailers, and so is what it says of them.
+        hiding.shown(trailers) { shown ->
+            put = out.finish(trailers)
+            if (put == Put.Taken) {
+                session.uploadEnded(seq, shown)
+                step++
+            } else {
+                session.uploadRefused(seq, step, -1)
+            }
         }
         return put
     }
@@ -136,12 +144,14 @@ public class UploadTap(
 }
 
 /** [content] as a call of [session] uploads it, kept in its recording: what a client without its own [UploadTap] puts in an [HttpCall]. */
+@InternalHttpApi
 @ExperimentalHttpApi
 public class RecordedContent(
     session: Session,
     private val content: MessageContent,
+    hiding: FieldHiding = FieldHiding.Off,
 ) : MessageContent {
-    private val tap = UploadTap(session)
+    private val tap = UploadTap(session, hiding)
     private var seq = Seq(-1)
 
     /** The call took place [seq]: its content is kept under it. Before the call runs. */
@@ -160,6 +170,7 @@ public class RecordedContent(
  * The content a replayed call uploads: what [upload] holds, offered to the connection as the recorded turns come. A piece the
  * connection does not take is offered again on the next turn.
  */
+@InternalHttpApi
 @ExperimentalHttpApi
 public class ReplayedContent(
     private val upload: UploadSource,
@@ -191,6 +202,7 @@ public class ReplayedContent(
  * Takes a response as a replay's answer: its status, how many fields, how many content bytes, and how it ended. It keeps
  * nothing of the content, and gives each piece back.
  */
+@InternalHttpApi
 @ExperimentalHttpApi
 public class AnsweredBy<H : ReceivedHead>(
     private val finished: (String) -> Unit,
@@ -220,6 +232,7 @@ public class AnsweredBy<H : ReceivedHead>(
  * machine's own `send`) when the session runs it, and answers [reply] with how the response went (its status, its fields, its
  * content size, how it ended), or with why it ended before. It saves itself as a call of [kind].
  */
+@InternalHttpApi
 @ExperimentalHttpApi
 public class HttpCall<H : ReceivedHead>(
     private val kind: String,
@@ -227,8 +240,9 @@ public class HttpCall<H : ReceivedHead>(
     private val content: MessageContent,
     private val reply: Reply<Any>,
     private val send: (RequestHead, MessageContent, ResponseEvents<H>) -> Any,
+    private val hiding: FieldHiding = FieldHiding.Off,
 ) : Op() {
-    override fun save(into: CallBuilder): Unit = HttpCalls.describe(into, kind, head, content !== MessageContent.None)
+    override fun save(into: CallBuilder): Unit = HttpCalls.describe(into, kind, head, content !== MessageContent.None, hiding)
 
     override fun run(now: Nanos) {
         val _ = send(head, content, AnsweredBy<H> { text -> val _ = reply.ok(text) })

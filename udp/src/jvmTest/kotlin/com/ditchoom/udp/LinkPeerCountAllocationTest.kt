@@ -16,9 +16,9 @@ import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.udp.natives.InternalQnetApi
 import com.ditchoom.udp.natives.qnetCallsOfThisRuntime
-import java.net.BindException
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.SocketException
 import java.nio.ByteBuffer
 import java.nio.channels.DatagramChannel
 import kotlin.test.Test
@@ -49,12 +49,11 @@ class LinkPeerCountAllocationTest {
             for (round in 0 until rounds) {
                 var bytes = 0L
                 var heard = 0
-                var port = BASE_PORT
+                val ports = FreePorts()
                 for (first in 0 until peers step batch) {
                     val count = minOf(batch, peers - first)
                     repeat(count) {
-                        DatagramChannel.open().use { sender ->
-                            port = bindFrom(sender, port) + 1
+                        ports.next().use { sender ->
                             payload.clear()
                             sender.send(payload, target)
                         }
@@ -80,22 +79,6 @@ class LinkPeerCountAllocationTest {
             rig.close()
         }
         return cheapest
-    }
-
-    /** Binds [sender] to the first free port from [from] on: a port another program holds is not one of the peers. */
-    private fun bindFrom(
-        sender: DatagramChannel,
-        from: Int,
-    ): Int {
-        var port = from
-        while (true) {
-            try {
-                sender.bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), port))
-                return port
-            } catch (held: BindException) {
-                port++
-            }
-        }
     }
 
     private fun perPeerCount(engine: DatagramEngine): Map<Int, Long> = PEER_COUNTS.associateWith { cheapestRound(engine, it, rounds = 5) }
@@ -152,9 +135,29 @@ class LinkPeerCountAllocationTest {
         return bytes
     }
 
+    /**
+     * Senders on ports of their own, none twice. No system hands these ports out by itself (Linux starts at 32,768, macOS and Windows at
+     * 49,152), and one that is held or reserved on this host is passed over.
+     */
+    private class FreePorts {
+        private var port = FIRST_PORT
+
+        fun next(): DatagramChannel {
+            while (port <= LAST_PORT) {
+                val sender = DatagramChannel.open()
+                try {
+                    return sender.bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), port++))
+                } catch (held: SocketException) {
+                    sender.close()
+                }
+            }
+            error("no port is free from $FIRST_PORT to $LAST_PORT")
+        }
+    }
+
     private companion object {
-        /** Ten thousand ports from here are below the ones every system hands out itself (Linux from 32768, macOS and Windows from 49152). */
-        const val BASE_PORT = 20_000
+        const val FIRST_PORT = 12_000
+        const val LAST_PORT = 32_000
         const val ROUNDS = 20
         val PEER_COUNTS = intArrayOf(100, 1_000, 10_000).toList()
     }

@@ -4175,11 +4175,17 @@ final class com.ditchoom.transport/TransportException : com.ditchoom.outcome/Fai
     final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/TransportException.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
 }
 
-final class com.ditchoom.transport/Unreachable : com.ditchoom.outcome/Unavailable, com.ditchoom.sansio/Described { // com.ditchoom.transport/Unreachable|null[0]
+final class com.ditchoom.transport/Unreachable : com.ditchoom.outcome/FailureFacts, com.ditchoom.outcome/Unavailable, com.ditchoom.sansio/Described { // com.ditchoom.transport/Unreachable|null[0]
     constructor <init>(com.ditchoom.transport/TransportFailure, com.ditchoom.address/Dialed) // com.ditchoom.transport/Unreachable.<init>|<init>(com.ditchoom.transport.TransportFailure;com.ditchoom.address.Dialed){}[0]
 
+    final val cause // com.ditchoom.transport/Unreachable.cause|{}cause[0]
+        final fun <get-cause>(): com.ditchoom.outcome/FailureFacts.Cause // com.ditchoom.transport/Unreachable.cause.<get-cause>|<get-cause>(){}[0]
     final val dialed // com.ditchoom.transport/Unreachable.dialed|{}dialed[0]
         final fun <get-dialed>(): com.ditchoom.address/Dialed // com.ditchoom.transport/Unreachable.dialed.<get-dialed>|<get-dialed>(){}[0]
+    final val retry // com.ditchoom.transport/Unreachable.retry|{}retry[0]
+        final fun <get-retry>(): com.ditchoom.outcome/FailureFacts.Retry // com.ditchoom.transport/Unreachable.retry.<get-retry>|<get-retry>(){}[0]
+    final val state // com.ditchoom.transport/Unreachable.state|{}state[0]
+        final fun <get-state>(): com.ditchoom.outcome/FailureFacts.State // com.ditchoom.transport/Unreachable.state.<get-state>|<get-state>(){}[0]
     final val why // com.ditchoom.transport/Unreachable.why|{}why[0]
         final fun <get-why>(): com.ditchoom.transport/TransportFailure // com.ditchoom.transport/Unreachable.why.<get-why>|<get-why>(){}[0]
 

@@ -4,14 +4,14 @@ package com.ditchoom.http.testkit
 
 import com.ditchoom.http.Method
 import com.ditchoom.http.client.Bodies
-import com.ditchoom.http.client.Http
+import com.ditchoom.http.client.HttpOrigin
 import com.ditchoom.http.client.Route
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.call.ReplaySafety
 
-/** The app under test: a shop client over `Http`, with two calls. Its own code never changes between recording and replay. */
+/** The app under test: a shop client over `HttpOrigin`, with two calls. Its own code never changes between recording and replay. */
 class Shop(
-    private val http: Http,
+    private val http: HttpOrigin,
 ) {
     private val get = Route(Method.Get, ReplaySafety.Safe)
     private val post = Route(Method.Post, ReplaySafety.Unsafe)

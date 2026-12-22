@@ -13,6 +13,7 @@ import com.ditchoom.quic.quiche.echoConnection
 import com.ditchoom.quic.quiche.serveQuic
 import com.ditchoom.testkit.evidence.PerfEvidence
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.trace.FlightEvidence
 import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -35,11 +36,25 @@ import kotlin.time.Duration.Companion.minutes
  * through the resident set and the NMT total. One side is in this JVM, the other in a JVM of its own. The server is one UDP
  * socket for every client; each client connection opens a UDP socket of its own. Run by `:quic-quiche:retainedMemoryTest`.
  * The method and the gates are those of the TCP `RetainedMemoryTest`.
+ *
+ * The cases measure without the flight evidence the test harness keeps in every other test ([asAnApp]): with it a connection's operation
+ * trail is 256 stages (10 KB) instead of the 64 (2.6 KB) an app's has, which adds 7.6 KB to the client's idle connection
+ * (49,161 against 41,510 B at 1,000 to 4,000 connections) and as much to a server's.
  */
 class QuicRetainedMemoryTest {
     private val few = Integer.getInteger("retained.few", FEW)
     private val many = Integer.getInteger("retained.many", MANY)
     private val gated = few == FEW && many == MANY
+
+    /**
+     * Runs [body] with the flight evidence the test harness keeps released: the gates are what a connection holds in an app, and a
+     * connection made while evidence is kept has a 256-stage operation trail (10 KB) where an app's has 64.
+     */
+    private fun <T> asAnApp(body: suspend CoroutineScope.() -> T): T =
+        recordedBlocking {
+            FlightEvidence.release()
+            body()
+        }
 
     private fun certPath(name: String): String =
         File(
@@ -91,7 +106,7 @@ class QuicRetainedMemoryTest {
 
     @Test
     fun quicClientIdle() =
-        recordedBlocking {
+        asAnApp {
             Peer("com.ditchoom.quic.quiche.retained.QuicRetainedPeer", "serve", certPath("cert.crt"), certPath("cert.key")).use { peer ->
                 val port =
                     peer
@@ -117,7 +132,7 @@ class QuicRetainedMemoryTest {
     /** The handshake alone: what a connection holds before any stream was opened, to tell the connection's state from a finished stream's. */
     @Test
     fun quicClientNoStream() =
-        recordedBlocking {
+        asAnApp {
             Peer("com.ditchoom.quic.quiche.retained.QuicRetainedPeer", "serve", certPath("cert.crt"), certPath("cert.key")).use { peer ->
                 val port =
                     peer
@@ -147,7 +162,7 @@ class QuicRetainedMemoryTest {
      */
     @Test
     fun quicManyFinishedStreamsOnOneConnection() =
-        recordedBlocking {
+        asAnApp {
             Peer("com.ditchoom.quic.quiche.retained.QuicRetainedPeer", "serve", certPath("cert.crt"), certPath("cert.key")).use { peer ->
                 val port =
                     peer
@@ -215,7 +230,7 @@ class QuicRetainedMemoryTest {
         gateHeap: Long,
         gateDirect: Long,
         mode: String,
-    ) = recordedBlocking {
+    ) = asAnApp {
         val scope = CoroutineScope(Dispatchers.Default)
         val options =
             QuicOptions.Default
@@ -305,7 +320,10 @@ class QuicRetainedMemoryTest {
 
     private companion object {
         const val FEW = 1_000
-        const val MANY = 4_000
+
+        // Not fewer: the datagram engine's tables (a 15 KB long[] and a 2 KB PeerKey[] a connection) grow in steps, so a slope
+        // taken at 4,000 reads 47 KB on both 97aa0e7f7 and its successor, against the 41 - 43 KB the gates hold at 10,000.
+        const val MANY = 10_000
         const val WARM_UP = 20
         const val STREAMS_FEW = 1_000
         const val STREAMS_MANY = 5_000
@@ -315,15 +333,15 @@ class QuicRetainedMemoryTest {
         // Gates, in bytes per idle connection: measured at 1,000 -> 10,000 connections (Mac Studio, JDK 25, 2026-12-11) plus about
         // 20% (heap) or one 4 KiB page (direct). New gates; docs/perf-log.md has the measured values. The resident set is
         // reported, not gated: it moves 170 - 230 KB a client connection between runs with the allocator's mood.
-        private const val GATE_CLIENT_HEAP = 43_000L // measured 39,266 (was 99,279 - 105,417: the flight ring grows from 2 KiB)
+        private const val GATE_CLIENT_HEAP = 43_000L // measured 41,008 (39,266 on 12-12; was 99,279 - 105,417)
         private const val GATE_CLIENT_DIRECT = 14_336L // measured 10,240, = no stream (was 90,112)
-        private const val GATE_SERVER_HEAP = 32_500L // measured 29,170 (was 36,846)
+        private const val GATE_SERVER_HEAP = 24_000L // measured 21,821 (29,170 on 12-12: the trail is made at its first stage)
         private const val GATE_SERVER_DIRECT = 10_240L // measured 6,144, = no stream (was 86,016)
         private const val GATE_STREAM_HEAP = 128L // measured 6 - 9 B a finished stream on one connection (2026-12-12)
         private const val GATE_STREAM_DIRECT = 2_048L // measured 0
-        private const val GATE_CLIENT_NS_HEAP = 41_000L // measured 37,336 (was 102,564 - 103,985)
+        private const val GATE_CLIENT_NS_HEAP = 41_000L // measured 37,011 on 2026-12-22 (37,336 on 12-12) (was 102,564 - 103,985)
         private const val GATE_CLIENT_NS_DIRECT = 14_336L // measured 10,240
-        private const val GATE_SERVER_NS_HEAP = 31_000L // measured 28,064 (was 35,518)
+        private const val GATE_SERVER_NS_HEAP = 23_400L // measured 21,293 (28,064 on 12-12)
         private const val GATE_SERVER_NS_DIRECT = 10_240L // measured 6,144
     }
 }

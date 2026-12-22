@@ -31,5 +31,4 @@
 :webtransport-testkit:linkDebugTestLinuxArm64 SKIPPED
 :http1-testkit:linkDebugTestLinuxArm64 SKIPPED
 :http-tunnel-testkit:linkDebugTestLinuxArm64 SKIPPED
-:benchmark-native:linkDebugTestLinuxArm64 SKIPPED
 :linkDebugTestLinuxArm64 SKIPPED

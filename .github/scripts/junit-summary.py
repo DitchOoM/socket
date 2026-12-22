@@ -98,7 +98,7 @@ def task_of(path):
 def gradle_task(module, task, android):
     """The Gradle path that reruns a results directory: <module>:<task>, AGP's connected<Variant>AndroidTest for Android."""
     m = re.fullmatch(r"connected/(\w+)", task) if android else None
-    name = f"connected{m.group(1)[:1].upper()}{m.group(1)[1:]}AndroidTest" if m else task.split("/")[0]
+    name = f"connected{m.group(1)[:1].upper()}{m.group(1)[1:]}AndroidTest" if m else re.sub(r"@.*", "", task.split("/")[0])  # `jvmTest@h2spec`: a second run of the task, labelled (-PtestResultsLabel)
     return (":" + module.replace("/", ":") + ":" if module != "." else "") + name
 
 

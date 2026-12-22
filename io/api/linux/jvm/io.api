@@ -44,6 +44,14 @@ public final class com/ditchoom/io/BidiStreams$DefaultImpls {
 	public static synthetic fun open$default (Lcom/ditchoom/io/BidiStreams;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
+public final class com/ditchoom/io/BudgetElapsed {
+	public static final field INSTANCE Lcom/ditchoom/io/BudgetElapsed;
+}
+
+public final class com/ditchoom/io/BudgetElapsedCancellation : java/util/concurrent/CancellationException {
+	public fun <init> ()V
+}
+
 public abstract interface class com/ditchoom/io/ByteIn {
 	public fun getMaxFrameBytes-6dmygjs ()J
 	public abstract fun getReadPolicy ()Lcom/ditchoom/io/Deadline;
@@ -162,6 +170,7 @@ public class com/ditchoom/io/ChunkedReads : com/ditchoom/io/ScopedReads, com/dit
 	public final fun frameNow-IKPSbEI (Lcom/ditchoom/buffer/codec/Decoder;J)Ljava/lang/Object;
 	public final fun frameWaiting-bf4m0lg (Lcom/ditchoom/buffer/codec/Decoder;JLcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getArrivalDecodesOverran ()J
+	public final fun getClock ()Lcom/ditchoom/sansio/Clock;
 	public final fun getDecodeReprobes ()J
 	public final fun getDecoded ()Ljava/lang/Object;
 	public final fun getDecodersDemoted ()J
@@ -201,6 +210,12 @@ public class com/ditchoom/io/ChunkedSends : com/ditchoom/io/ScopedSends {
 	public final fun sendWaiting (Ljava/lang/Object;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun valueNow (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;)Ljava/lang/Object;
 	public final fun valueWaiting (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/io/ClockWithinKt {
+	public static final fun isElapsedBudget (Ljava/lang/Throwable;)Z
+	public static final fun within-WPwdCS8 (Lcom/ditchoom/sansio/Clock;JLkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun withinOrElapsed-dWUq8MI (Lcom/ditchoom/sansio/Clock;JLkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/io/Clocks {
@@ -722,7 +737,7 @@ public final class com/ditchoom/io/LoopWaitedOn : java/lang/Enum {
 	public static fun values ()[Lcom/ditchoom/io/LoopWaitedOn;
 }
 
-public final class com/ditchoom/io/MonotonicClock : com/ditchoom/sansio/Clock {
+public final class com/ditchoom/io/MonotonicClock : com/ditchoom/io/TimerClock {
 	public static final field INSTANCE Lcom/ditchoom/io/MonotonicClock;
 	public fun now-KZdvzcA ()J
 	public fun sleepUntil-BCEHIn4 (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -735,6 +750,10 @@ public final class com/ditchoom/io/NoCode : com/ditchoom/io/StreamCode {
 	public fun getEnd ()Lcom/ditchoom/outcome/EndCode;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/NullAnswer {
+	public static final field INSTANCE Lcom/ditchoom/io/NullAnswer;
 }
 
 public final class com/ditchoom/io/OsCode {
@@ -960,6 +979,13 @@ public final class com/ditchoom/io/SystemClocksKt {
 
 public abstract interface class com/ditchoom/io/ThrownFailures {
 	public abstract fun failure (Ljava/lang/Throwable;)Lcom/ditchoom/outcome/Failure;
+}
+
+public abstract interface class com/ditchoom/io/TimerClock : com/ditchoom/sansio/Clock {
+}
+
+public final class com/ditchoom/io/TimerClock$DefaultImpls {
+	public static fun wakeAt-fv4YsJA (Lcom/ditchoom/io/TimerClock;JLkotlin/coroutines/CoroutineContext;Lcom/ditchoom/sansio/LaneWake;)Lcom/ditchoom/sansio/OneShot;
 }
 
 public abstract interface class com/ditchoom/io/UniStreams {
@@ -1435,6 +1461,7 @@ public final class com/ditchoom/io/datagram/DatagramHost {
 	public final fun getDatagramsRefused ()J
 	public final fun getDatagramsTruncated ()J
 	public final fun getLinkCount ()I
+	public final fun isClosed ()Z
 	public final fun remove-K7UplKY (Lcom/ditchoom/io/datagram/PeerKey;J)V
 	public final fun turn-2cn4-Tk (J)J
 }
@@ -1644,6 +1671,13 @@ public final class com/ditchoom/io/datagram/DatagramRefusal$Address$FamilyUnsupp
 
 public final class com/ditchoom/io/datagram/DatagramRefusal$Address$InUse : com/ditchoom/io/datagram/DatagramRefusal$Address {
 	public static final field INSTANCE Lcom/ditchoom/io/datagram/DatagramRefusal$Address$InUse;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/datagram/DatagramRefusal$Address$NotPermitted : com/ditchoom/io/datagram/DatagramRefusal$Address {
+	public static final field INSTANCE Lcom/ditchoom/io/datagram/DatagramRefusal$Address$NotPermitted;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -2283,6 +2317,7 @@ public final class com/ditchoom/io/datagram/LinkGroupReach : java/lang/Enum {
 	public static final field NeedsMulticastLock Lcom/ditchoom/io/datagram/LinkGroupReach;
 	public static final field NotAGroupLink Lcom/ditchoom/io/datagram/LinkGroupReach;
 	public static final field Ready Lcom/ditchoom/io/datagram/LinkGroupReach;
+	public static final field ReadyUntold Lcom/ditchoom/io/datagram/LinkGroupReach;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/io/datagram/LinkGroupReach;
 	public static fun values ()[Lcom/ditchoom/io/datagram/LinkGroupReach;
@@ -3159,6 +3194,8 @@ public abstract interface class com/ditchoom/io/message/MessageReads {
 
 public abstract interface class com/ditchoom/io/message/MessageSends {
 	public abstract fun abandon ()V
+	public abstract fun getMemory ()Lcom/ditchoom/buffer/BufferFactory;
+	public abstract fun getOver ()Lcom/ditchoom/io/message/SendsOver;
 	public fun pieceNow (Ljava/lang/Object;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/message/Boundary;)Ljava/lang/Object;
 	public abstract fun pieceWaiting-zkXUZaI (Ljava/lang/Object;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/message/Boundary;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
@@ -3211,6 +3248,12 @@ public abstract interface class com/ditchoom/io/message/ResettableBidiStream : c
 public final class com/ditchoom/io/message/ResettableBidiStream$DefaultImpls {
 	public static fun getMaxFrameBytes-6dmygjs (Lcom/ditchoom/io/message/ResettableBidiStream;)J
 	public static fun getMemory (Lcom/ditchoom/io/message/ResettableBidiStream;)Lcom/ditchoom/buffer/BufferFactory;
+}
+
+public final class com/ditchoom/io/message/SendsOver {
+	public fun <init> ()V
+	public final fun tell ()V
+	public final fun whenOver (Lkotlin/jvm/functions/Function0;)V
 }
 
 public final class com/ditchoom/io/pipe/LookWait {

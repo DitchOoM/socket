@@ -388,7 +388,7 @@ internal open class NWSocketWrapper(
         // per-send cancel, so cancel the connection. A caller's enclosing timeout is a cancellation from outside and,
         // like any other, leaves the connection open. A link that is free takes the bytes with nothing armed: the write
         // is over once nw_connection_send has taken its copy (EarlySendSink).
-        val written = packer.writeWithin(buffer, deadline)
+        val written = packer.writeWithin(buffer, deadline, config.clocks.monotonic)
         if (written < 0) {
             // Nothing of the write left (WRITE_EXPIRED_UNSENT): the link goes on; else part may be out and it ends.
             if (written == WRITE_EXPIRED) closeInternal()
@@ -411,7 +411,7 @@ internal open class NWSocketWrapper(
         if (closedLocally) throw TransportException(ClosedFault.Closed)
         ourDirection.refuseWrite()
         val conn = connection ?: throw TransportException(ClosedFault.Closed)
-        val written = packerFor(conn).writeGroupWithin(buffers, deadline)
+        val written = packerFor(conn).writeGroupWithin(buffers, deadline, config.clocks.monotonic)
         if (written < 0) {
             // Nothing of the write left (WRITE_EXPIRED_UNSENT): the link goes on; else part may be out and it ends.
             if (written == WRITE_EXPIRED) closeInternal()

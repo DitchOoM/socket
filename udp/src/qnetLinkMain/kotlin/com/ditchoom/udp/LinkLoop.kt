@@ -210,7 +210,7 @@ internal class LinkLoop(
         val session: Session,
         val link: DatagramLink,
         val token: Int,
-    ) {
+    ) : LinkSeat {
         private var write = WriteInterest.None
 
         /** What a link that calls back submits from its own thread: one object, queued at most once. */
@@ -227,7 +227,34 @@ internal class LinkLoop(
             val wanted = if (full) WriteInterest.Wanted else WriteInterest.None
             if (wanted == write) return
             write = wanted
-            poller.interest(token, wanted)
+            try {
+                poller.interest(token, wanted)
+            } catch (refused: PollerRefused) {
+                lostToThePoller()
+            }
+        }
+
+        /** The poller cannot watch the link any more: it is closed, and the machine hears it in its next turn. The others go on. */
+        private fun lostToThePoller() {
+            link.close()
+            port.submit(called)
+        }
+
+        override fun linkClosed() = port.submit(called)
+
+        override fun socketLeaves() = poller.remove(token)
+
+        override fun socketCame() {
+            write = WriteInterest.None
+            when (val ref = waiting.refOf(link)) {
+                is SeatRef.Polled ->
+                    try {
+                        poller.add(ref.socket, token)
+                    } catch (refused: PollerRefused) {
+                        lostToThePoller()
+                    }
+                is SeatRef.CallsBack, SeatRef.NotHere -> Unit
+            }
         }
     }
 
@@ -239,12 +266,15 @@ internal class LinkLoop(
         val token = free[freeCount - 1]
         val seat = Seat(session, link, token)
         when (val ref = waiting.refOf(link)) {
-            is SeatRef.Polled ->
+            is SeatRef.Polled -> {
+                if (link is SeatedLink && link.seated(seat) == Seating.LinkClosed) return Seated.NotDriven
                 try {
                     poller.add(ref.socket, token)
                 } catch (refused: PollerRefused) {
+                    if (link is SeatedLink) link.unseated()
                     return Seated.NotDriven
                 }
+            }
             is SeatRef.CallsBack -> ref.waits.wake.install { port.submit(seat.called) }
             SeatRef.NotHere -> return Seated.NotDriven
         }
@@ -265,6 +295,7 @@ internal class LinkLoop(
             seats[seat.token] = Place.Vacant
             free[freeCount++] = seat.token
             session.seats.removeAt(i)
+            if (link is SeatedLink) link.unseated()
             return
         }
     }
@@ -324,7 +355,7 @@ internal class LinkLoop(
                 object : LinkTask() {
                     override fun run(now: Nanos) = this@Session.run(command, now)
 
-                    override fun gone(how: LoopEnd) = command.gone(how)
+                    override fun gone(how: LoopEnd) = tellGone(command, how)
                 },
             )
 
@@ -343,13 +374,24 @@ internal class LinkLoop(
             command: LoopCommand,
             now: Nanos,
         ) {
-            if (stage != Stage.Running) return command.gone(how)
+            if (stage != Stage.Running) return tellGone(command, how)
             try {
                 command.run(host, now)
             } catch (thrown: Throwable) {
                 return end(LoopEnd.MachineThrew(End.Threw(thrown)), now)
             }
+            if (host.isClosed) return end(LoopEnd.Closed, now)
             news()
+        }
+
+        /** What a command throws when it is told is its own: the loop, or the poster's thread, goes on. */
+        private fun tellGone(
+            command: LoopCommand,
+            how: LoopEnd,
+        ) = try {
+            command.gone(how)
+        } catch (thrown: Throwable) {
+            reportOnThisThread(thrown)
         }
 
         /** This machine has a reason to be turned in this pass: once, however many reasons there are. */
@@ -368,6 +410,8 @@ internal class LinkLoop(
                 } catch (thrown: Throwable) {
                     return end(LoopEnd.MachineThrew(End.Threw(thrown)), now)
                 }
+            // The machine closed its host itself: that is its end.
+            if (host.isClosed) return end(LoopEnd.Closed, now)
             for (i in seats.indices) seats[i].look()
             if (wake == armed) return
             armed = wake

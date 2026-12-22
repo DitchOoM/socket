@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# apple-quiche-env waits (await-natives-producer) for the natives a job starts beside, then downloads them. Every same-run artifact it
+# apple-quiche-natives (called by apple-quiche-env) waits (await-natives-producer) for the natives a job starts beside, then downloads them. Every same-run artifact it
 # downloads is awaited by name first: build-apple.yaml uploads quiche-apple-natives BEFORE the simulation and diagnostic natives are
 # built, so waiting for the first alone lets a consumer reach the others before they exist ("Artifact not found for name:
 # quiche-sim-macos-natives", run 50959331362, all three Apple JVM quiche jobs).
 set -u
 here="$(cd "$(dirname "$0")" && pwd)"
-act="${APPLE_ENV_ACTION:-$here/../../actions/apple-quiche-env/action.yml}"
+act="${APPLE_ENV_ACTION:-$here/../../actions/apple-quiche-natives/action.yml}"
 pass=0 fail=0
 check() { if [ "$2" = 0 ]; then echo "ok: $1"; pass=$((pass + 1)); else echo "FAIL: $1"; fail=$((fail + 1)); fi; }
 res="$(python3 -I - "$act" <<'PY'

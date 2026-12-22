@@ -7,7 +7,8 @@ import com.ditchoom.buffer.ReadBuffer
  * of a long eight; a search for a byte is the bytes it passes; a bulk read, compare or mismatch is the bytes it covers. A
  * slice is not counted (what is read through it is not seen here). The count is the same on every platform, and a parser that
  * remembers where its scan stopped looks at each byte of a line once however the line is cut, where one that starts every
- * arrival over looks at the whole line again each time.
+ * arrival over looks at the whole line again each time. It hides its memory, since what the platform reads there is not seen here: a
+ * machine that hands its input to native code (an inflater) is refused it, and is metered as shown instead.
  */
 public class ExaminedBuffer(
     private val inner: ReadBuffer,

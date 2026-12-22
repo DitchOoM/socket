@@ -96,5 +96,32 @@ grep -q 'withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeH
     && ! grep -q 'withType<[^>]*KotlinNativeTest>' <<<"$block" \
     && ! grep -q 'withType<[^>]*KotlinNativeSimulatorTest>' <<<"$block"; check "the launcher wraps host tests only, never a simulator test" $?
 
+# 10. what a dying binary wrote is kept, and `collect` prints it with the signal; a pass keeps and prints nothing
+# A CI runner starts its steps with SIGPIPE ignored, every child inherits that, and a shell cannot undo it: python3 can.
+mk piped 'echo last-words; echo last-error >&2; exec python3 -c "import os, signal; signal.signal(signal.SIGPIPE, signal.SIG_DFL); os.kill(os.getpid(), signal.SIGPIPE)"'
+mk aborted 'echo before-abort; kill -ABRT $$'
+work="$tmp/work"
+mkdir -p "$work"
+bash "$script" "$work/build/native-exit/piped" piped "$tmp/piped" >/dev/null 2>&1; rc=$?
+bash "$script" "$work/build/native-exit/aborted" aborted "$tmp/aborted" >/dev/null 2>&1; rc2=$?
+bash "$script" "$work/build/native-exit/ok" ok "$tmp/ok" >/dev/null 2>&1
+out="$(cd "$work" && bash "$here/../linux-native-crash.sh" collect "$tmp/none" "$tmp/collected" 2>&1)"
+[ "$rc" -eq 141 ] && [ "$rc2" -eq 134 ] && grep -q last-words <<<"$out" && grep -q last-error <<<"$out" && grep -q '^signal_name=PIPE' <<<"$out" \
+  && grep -q before-abort <<<"$out" && grep -q '^signal_name=ABRT' <<<"$out" && ! grep -q out-line <<<"$out" \
+  && [ -s "$tmp/collected/build_native-exit_piped.tar.gz" ] && ! [ -e "$work/build/native-exit/ok/output.log" ]
+seen=$?
+check "deaths by SIGPIPE and SIGABRT: signal and last output are printed and collected" "$seen"
+[ "$seen" -eq 0 ] || printf 'SIGPIPE run exited %s (141 expected), SIGABRT run %s (134 expected); collect said:\n%s\n' "$rc" "$rc2" "$out"
+
+# 11. a process the binary leaves behind holds its output pipe: the launcher ends without it
+mk leaver 'sleep 30 & echo "$!" >"$LEFTFILE"; echo said-before; exit 4'
+d="$tmp/e11"
+began=$SECONDS
+LEFTFILE="$tmp/left" bash "$script" "$d" leaver "$tmp/leaver" >/dev/null 2>&1; rc=$?
+took=$((SECONDS - began))
+kill -0 "$(cat "$tmp/left")" 2>/dev/null; alive=$?
+kill "$(cat "$tmp/left")" 2>/dev/null
+[ "$rc" -eq 4 ] && [ "$alive" -eq 0 ] && grep -q said-before "$d/output.log"; check "a process left behind does not hold the launcher (exit $rc, ${took}s)" $?
+
 echo "passed $pass, failed $fail"
 [ "$fail" -eq 0 ]

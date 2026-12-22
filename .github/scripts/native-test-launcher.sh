@@ -17,6 +17,7 @@
 #                   the last 300-600 seconds only
 #   kernel.txt      on a bad end: OOM / segfault lines from dmesg or journalctl when readable without sudo,
 #                   the pressure files, free, the biggest processes
+#   output.log      on a bad end: the last OUTPUT_LINES lines the binary wrote to stdout and stderr
 #   <label>.kexe.gz on a death by signal: the binary, so a core can be read, when it fits KEXE_CAP_BYTES
 # Cores: when linux-native-crash.sh has been armed (NATIVE_CRASH_DIR and NATIVE_CRASH set by
 # .github/actions/linux-native-crash), a death by signal is read with gdb there, right after the run.
@@ -38,9 +39,10 @@ SAMPLE_SECONDS="${NATIVE_EXIT_SAMPLE_SECONDS:-1}"
 KEXE_CAP_BYTES="${NATIVE_EXIT_KEXE_CAP_BYTES:-40000000}"
 MEM_LINES="${NATIVE_EXIT_MEM_LINES:-300}"
 KERNEL_LINES=200
+OUTPUT_LINES=2000
 
 mkdir -p "$dir"
-rm -f "$dir"/mem.log "$dir"/mem.log.1 "$dir"/kernel.txt "$dir"/*.kexe.gz "$dir"/exit.txt
+rm -f "$dir"/mem.log "$dir"/mem.log.1 "$dir"/kernel.txt "$dir"/*.kexe.gz "$dir"/exit.txt "$dir"/output.log "$dir"/.out "$dir"/.err
 rec="$dir/exit.txt"
 marker="$dir/.run.marker"
 touch "$marker"
@@ -80,7 +82,14 @@ trap 'forward TERM' TERM
 trap 'forward INT' INT
 trap 'forward HUP' HUP
 
-"$binary" "$@" &
+# Everything the binary writes still goes where it went, and a copy stays here: Gradle drops the output of a test it
+# never saw end.
+mkfifo "$dir/.out" "$dir/.err"
+tee -a "$dir/output.log" <"$dir/.out" &
+tee_out=$!
+tee -a "$dir/output.log" <"$dir/.err" >&2 &
+tee_err=$!
+"$binary" "$@" >"$dir/.out" 2>"$dir/.err" &
 child=$!
 echo "child_pid=$child" >>"$rec"
 
@@ -115,6 +124,14 @@ status=$?
 while kill -0 "$child" 2>/dev/null; do wait "$child"; status=$?; done # a forwarded signal interrupts the first wait
 kill "$sampler" 2>/dev/null
 wait "$sampler" 2>/dev/null
+# The copies end when the last writer does. A process the binary left behind still holds the pipe: it gets 2 seconds.
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  kill -0 "$tee_out" 2>/dev/null || kill -0 "$tee_err" 2>/dev/null || break
+  sleep 0.2
+done
+kill "$tee_out" "$tee_err" 2>/dev/null
+wait "$tee_out" "$tee_err" 2>/dev/null
+rm -f "$dir/.out" "$dir/.err"
 trap - TERM INT HUP
 
 duration=$((SECONDS - start_s))
@@ -169,7 +186,11 @@ if [ -n "$signal" ]; then
   fi
 fi
 
-[ "$status" -eq 0 ] && rm -f "$dir/mem.log" "$dir/mem.log.1"
+if [ "$status" -eq 0 ]; then
+  rm -f "$dir/mem.log" "$dir/mem.log.1" "$dir/output.log"
+else
+  tail -n "$OUTPUT_LINES" "$dir/output.log" >"$dir/output.part" && mv "$dir/output.part" "$dir/output.log"
+fi
 rm -f "$marker"
 {
   echo "state=exited"

@@ -42,8 +42,8 @@ import com.ditchoom.sansio.Session
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.transport
 import com.ditchoom.testkit.app.AppReplay
-import com.ditchoom.testkit.app.loseAfterDelivery
-import com.ditchoom.testkit.app.resetAfterDelivery
+import com.ditchoom.transport.TransportConfig
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.concurrent.atomics.AtomicInt
@@ -51,10 +51,72 @@ import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Duration
 
-/**
- * The server side of one accepted connection: an [H1Server] session whose requests are matched in [pool] and answered as recorded,
- * each after the time its recorded answer took.
- */
+/** What one request is answered: [response], [took] after it was made, ended as [ends] says. */
+internal class Answer(
+    /** The recorded call it is, or [NO_CALL]. */
+    val number: Int,
+    val response: RecordedAnswer,
+    val took: Duration,
+    val ends: AnswerEnds,
+) {
+    companion object {
+        const val NO_CALL = -1
+    }
+}
+
+/** Who answers the requests of a server: a recording ([ReplayAnswers]), or a test's own words ([CannedServer]). */
+internal interface Answers {
+    val authority: String
+
+    /** Asked once for each request that came whole. */
+    fun answer(asked: RecordedHttpRequest): Reply
+
+    /** The connection ended before the answer to call [number] was out. */
+    fun giveBack(number: Int)
+}
+
+/** What a server does with a request. */
+internal sealed interface Reply {
+    class With(
+        val answer: Answer,
+    ) : Reply
+
+    /** Nothing, for as long as the connection lives. */
+    object Silence : Reply
+
+    /** The connection ends without an answer. */
+    object HangsUp : Reply
+}
+
+/** Where a server's connections run, and how one is cut. */
+internal class ServingOn(
+    val config: TransportConfig,
+    val scope: CoroutineScope,
+    val cut: (TcpConnection, AnswerEnd.Cut) -> Unit,
+)
+
+/** A recording's answers: matched in [pool], each after the time it took, and a request it does not hold is reported. */
+internal class ReplayAnswers(
+    private val pool: ExchangePool,
+    private val run: AppReplay,
+    private val ends: AnswerEnds,
+) : Answers {
+    override val authority: String get() = pool.authority
+
+    override fun answer(asked: RecordedHttpRequest): Reply =
+        when (val taken = pool.take(asked)) {
+            is Taken.Hit -> Reply.With(Answer(taken.exchange.number, taken.exchange.response, taken.exchange.took, ends))
+            is Taken.Miss -> {
+                run.ledger.unknown(taken.problem)
+                val notFound = RecordedHttpResponse(404, emptyList(), HttpBody.Empty)
+                Reply.With(Answer(Answer.NO_CALL, notFound, Duration.ZERO, AnswerEnds.AsRecorded))
+            }
+        }
+
+    override fun giveBack(number: Int) = pool.giveBack(number)
+}
+
+/** The server side of one accepted connection: an [H1Server] session whose requests are answered as [answers] says. */
 @OptIn(
     ExperimentalSansIoApi::class,
     ExperimentalHttpApi::class,
@@ -62,10 +124,9 @@ import kotlin.time.Duration
     ExperimentalAtomicApi::class,
 )
 internal class HttpServing(
-    private val pool: ExchangePool,
-    private val run: AppReplay,
+    private val answers: Answers,
+    private val on: ServingOn,
     private val memory: BufferFactory,
-    private val ends: AnswerEnds,
     private val connection: TcpConnection,
 ) {
     /** The calls this connection took: when it ends, those whose answer was on its way are the recording's again (the network took them, not the app). */
@@ -74,9 +135,9 @@ internal class HttpServing(
     suspend fun serve() {
         val session = Session(Machines(), Limits.Default.withMaxInFlightOps(64), Reconnect.Never)
         try {
-            val _ = session.runOn(connection.transport(run.config))
+            val _ = session.runOn(connection.transport(on.config))
         } finally {
-            for (a in taken.load()) if (a.state.load() == AnswerState.Open) pool.giveBack(a.number)
+            for (a in taken.load()) if (a.state.load() == AnswerState.Open) answers.giveBack(a.number)
         }
     }
 
@@ -135,19 +196,24 @@ internal class HttpServing(
                     trailers: Fields,
                 ) {
                     if (end !is End.PeerFinished) return
-                    val asked = RecordedHttpRequest(pool.authority, method, target, fields, bodyOf(pieces, memory))
-                    when (val taken = pool.take(asked)) {
-                        is Taken.Hit -> {
-                            val mine = Answering(taken.exchange.number)
-                            addTaken(mine)
-                            answer(taken.exchange.response, taken.exchange.took, session, server(), exchange, mine, ends)
+                    when (
+                        val reply =
+                            answers.answer(
+                                RecordedHttpRequest(answers.authority, method, target, fields, bodyOf(pieces, memory)),
+                            )
+                    ) {
+                        is Reply.With -> {
+                            val answer = reply.answer
+                            val mine = Answering(answer.number)
+                            if (answer.number == Answer.NO_CALL) mine.state.store(AnswerState.Spent) else addTaken(mine)
+                            when (val response = answer.response) {
+                                is RecordedHttpResponse ->
+                                    answer(response, answer.took, session, server(), exchange, mine, answer.ends)
+                                is NoHttpAnswer -> noAnswer(response.end, answer.took, session, mine)
+                            }
                         }
-                        is Taken.Miss -> {
-                            val none = Answering(-1).also { it.state.store(AnswerState.Spent) }
-                            val notFound = RecordedHttpResponse(404, emptyList(), HttpBody.Empty)
-                            answer(notFound, Duration.ZERO, session, server(), exchange, none, AnswerEnds.AsRecorded)
-                            run.ledger.unknown(taken.problem)
-                        }
+                        Reply.Silence -> Unit
+                        Reply.HangsUp -> cut(session, AnswerEnd.Closed)
                     }
                 }
 
@@ -172,14 +238,16 @@ internal class HttpServing(
         val plan = Plan.of(response, took, ends, memory)
         val head = headOf(response, plan.framing)
         val ready = AtomicInt(0)
-        val content = Streaming(plan, ready, mine) { cut(session, plan.ending) }
+        val streaming = Streaming(plan, ready, mine) { how -> cut(session, how) }
+        val content = if (plan.framing == Framing.NoContent) MessageContent.None else streaming
+        if (content === MessageContent.None) mine.state.store(AnswerState.Spent)
         if (plan.first <= Duration.ZERO) {
             ready.store(plan.countDue(Duration.ZERO))
             val _ = server.respond(exchange, head, content)
-            if (ready.load() < plan.pieces.size) run.backgroundScope.launch { tail(session, ready, plan, Duration.ZERO) }
+            if (ready.load() < plan.pieces.size) on.scope.launch { tail(session, ready, plan, Duration.ZERO) }
             return
         }
-        run.backgroundScope.launch {
+        on.scope.launch {
             delay(plan.first)
             lane(session) {
                 ready.store(plan.countDue(plan.first))
@@ -208,17 +276,22 @@ internal class HttpServing(
     /** The answer was cut at its recorded or chosen place: the stream is lost (or reset) after what was written has arrived. */
     private fun cut(
         session: Session,
-        ending: Ending,
+        how: AnswerEnd.Cut,
     ) {
-        if (ending !is Ending.Cut) return
-        run.backgroundScope.launch {
-            lane(session) {
-                when (val how = ending.how) {
-                    is AnswerEnd.Lost -> run.loseAfterDelivery(connection, how.why)
-                    AnswerEnd.Reset -> run.resetAfterDelivery(connection)
-                    AnswerEnd.Whole -> Unit
-                }
-            }
+        on.scope.launch { lane(session) { on.cut(connection, how) } }
+    }
+
+    /** The call never had an answer: what ended it happens again, [took] after the request. */
+    private fun noAnswer(
+        how: AnswerEnd.Cut,
+        took: Duration,
+        session: Session,
+        mine: Answering,
+    ) {
+        mine.state.store(AnswerState.Spent)
+        on.scope.launch {
+            delay(took)
+            cut(session, how)
         }
     }
 
@@ -246,6 +319,7 @@ internal class HttpServing(
         when (framing) {
             is Framing.Length -> fields.add(FieldName("content-length"), framing.bytes.toString())
             Framing.Chunked -> fields.add(FieldName("transfer-encoding"), "chunked")
+            Framing.NoContent -> Unit
         }
         return ResponseHead(Status(response.status), HttpVersion.Http11, fields)
     }
@@ -291,6 +365,9 @@ internal class HttpServing(
         ) : Framing
 
         data object Chunked : Framing
+
+        /** A status that has no content (204, 304): its head says no length (RFC 9110 section 8.6). */
+        data object NoContent : Framing
     }
 
     /** How the answer ends. */
@@ -300,7 +377,7 @@ internal class HttpServing(
         /** Cut after [after] body pieces. */
         class Cut(
             val after: Int,
-            val how: AnswerEnd,
+            val how: AnswerEnd.Cut,
         ) : Ending
     }
 
@@ -357,7 +434,7 @@ internal class HttpServing(
                         AnswerEnds.AsRecorded ->
                             when (val end = response.end) {
                                 AnswerEnd.Whole -> Ending.Finish
-                                else -> Ending.Cut(pieces.size, end)
+                                is AnswerEnd.Cut -> Ending.Cut(pieces.size, end)
                             }
                         is AnswerEnds.CutAfter ->
                             if (ends.pieces >= pieces.size && pieces.isNotEmpty()) {
@@ -375,7 +452,7 @@ internal class HttpServing(
                 val declared = declaredLength(response.fields)
                 val framing =
                     when (ending) {
-                        Ending.Finish -> Framing.Length(total.toLong())
+                        Ending.Finish -> if (response.status in noContent) Framing.NoContent else Framing.Length(total.toLong())
                         is Ending.Cut ->
                             when {
                                 declared > sent -> Framing.Length(declared)
@@ -386,6 +463,8 @@ internal class HttpServing(
                 val first = times.firstOrNull() ?: took
                 return Plan(framing, pieces, times, ending, first)
             }
+
+            private val noContent = setOf(204, 304)
 
             /** The Content-Length the recorded head declared, or -1 when it declared none. */
             private fun declaredLength(fields: List<HttpField>): Long {
@@ -404,7 +483,7 @@ internal class HttpServing(
         private val plan: Plan,
         private val ready: AtomicInt,
         private val mine: Answering,
-        private val cutHere: () -> Unit,
+        private val cutHere: (AnswerEnd.Cut) -> Unit,
     ) : MessageContent {
         private var next = 0
         private var ended = false
@@ -430,7 +509,7 @@ internal class HttpServing(
                     if (next == ending.after) {
                         ended = true
                         mine.state.store(AnswerState.Spent)
-                        cutHere()
+                        cutHere(ending.how)
                     }
             }
         }

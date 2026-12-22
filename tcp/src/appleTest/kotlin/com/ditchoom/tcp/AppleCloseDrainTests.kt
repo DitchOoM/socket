@@ -261,11 +261,17 @@ class AppleCloseDrainTests {
                             .orReturn { error("no connection: $it") }
                     }
                 val peers = List(SLOW_CONNECTIONS) { listener.accept() }
+                // The connect's own budget is read on the clock too: only what the closes read counts.
+                val readBeforeClose = clock.readings()
                 try {
                     clients.forEach { it.close() }
                     peers.map { async { it.readUntilEnd() } }.awaitAll().forEach { assertEquals(RawSeen(0, RawEnd.Fin), it) }
                     // Every FIN is here, so every limit is fixed: the clock a limit is counted on may move from now on without moving it.
-                    assertEquals(SLOW_CONNECTIONS, clock.readings(), "a goodbye's limit was still to be read after its FIN went")
+                    assertEquals(
+                        SLOW_CONNECTIONS,
+                        clock.readings() - readBeforeClose,
+                        "a goodbye's limit was still to be read after its FIN went",
+                    )
                     clients.forEach { it.abort() }
                     awaitHeld(before)
                 } finally {

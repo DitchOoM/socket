@@ -4,7 +4,9 @@ import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
 import com.ditchoom.address.Host
 import com.ditchoom.address.SocketAddress
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LocalStall
+import com.ditchoom.io.within
 import com.ditchoom.tcp.nwhelpers.ConnectionSecurityPlain
 import com.ditchoom.tcp.nwhelpers.ConnectionSecurityTlsChainAndName
 import com.ditchoom.tcp.nwhelpers.ConnectionSecurityTlsChainOnly
@@ -34,7 +36,6 @@ import com.ditchoom.transport.tls.Tls
 import com.ditchoom.transport.tls.TlsResumption
 import com.ditchoom.transport.tls.TlsVersion
 import kotlinx.cinterop.ExperimentalForeignApi
-import kotlinx.coroutines.withTimeoutOrNull
 import platform.Foundation.NSNumber
 import platform.Network.nw_connection_t
 
@@ -44,7 +45,7 @@ import platform.Network.nw_connection_t
  * Supports both plain TCP and TLS connections with zero-copy data transfer.
  * TLS is derived from [TcpConfig.tls] in [open].
  */
-@OptIn(ExperimentalForeignApi::class)
+@OptIn(ExperimentalForeignApi::class, InternalIoApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
 internal class NWTcpConnection internal constructor(
     config: TcpConfig,
     private val anchors: TrustAnchors,
@@ -215,7 +216,12 @@ internal class NWTcpConnection internal constructor(
             // Network.framework is given no connection timeout (timeout_seconds = 0 in create_tcp_parameters), so the whole
             // establishment, TCP and TLS together, is bounded here, by one limit: the same bound the JVM and Linux connects put
             // on their TLS handshake. NW's own would cover the TCP handshake only, and race this one.
-            withTimeoutOrNull(config.connectTimeout) {
+            config.clocks.monotonic.within(config.connectTimeout, {
+                trace.mark("connect timeout (${config.connectTimeout}) elapsed")
+                throw TransportException(
+                    TransportFailure.Timeout.Connect(config.connectTimeout, dialed, LocalStall.Unsupported),
+                )
+            }) {
                 states.awaitReady(
                     refusal = { errorDomain, errorCode, errorDesc ->
                         when (val withheld = withheldAccess(nw_helper_unsatisfied_reason(conn))) {
@@ -228,12 +234,6 @@ internal class NWTcpConnection internal constructor(
                     start = { nw_helper_start(conn) },
                 )
             }
-                ?: run {
-                    trace.mark("connect timeout (${config.connectTimeout}) elapsed")
-                    throw TransportException(
-                        TransportFailure.Timeout.Connect(config.connectTimeout, dialed, LocalStall.Unsupported),
-                    )
-                }
         } catch (e: Throwable) {
             attempted(attempt)
             release.abort()

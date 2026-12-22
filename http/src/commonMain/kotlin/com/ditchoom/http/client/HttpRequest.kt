@@ -53,8 +53,13 @@ internal class Asked(
  * One request: a value, built once and sent as often as you like (one whose content is [HttpContent.Streamed] writes it again each time).
  * For what the verbs do not cover: other fields, streamed content, its own redirects or versions.
  *
- * ```
- * val put = HttpRequest.of(Method.Put, "https://files.example.com/videos/42").withContent(HttpContent.streamed("video/mp4", total) { … })
+ * ```kotlin given="http: HttpClient"
+ * val note =
+ *     HttpRequest
+ *         .of(Method.Put, "https://files.example.com/notes/42")
+ *         .withField(FieldNames.AcceptLanguage, "de")
+ *         .withContent(HttpContent.of(Bodies.PlainText, "remember the milk"))
+ * println(http.send(note, Bodies.Text))
  * ```
  */
 @ExperimentalHttpApi

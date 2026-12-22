@@ -5,7 +5,6 @@ package com.ditchoom.http.client
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.http.ContentTooLarge
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.FieldNames
 import com.ditchoom.http.HttpVersion
@@ -13,6 +12,7 @@ import com.ditchoom.http.Later
 import com.ditchoom.http.NotProcessed
 import com.ditchoom.http.Refused
 import com.ditchoom.http.ResponseHead
+import com.ditchoom.http.ResponseTooLarge
 import com.ditchoom.http.RetryHint
 import com.ditchoom.http.Status
 import com.ditchoom.http.StatusClass
@@ -53,7 +53,7 @@ internal class AnswerReader(
     }
 
     private var reads: Reads = Reads.Value
-    private var usual = Reads.Result(HttpResult.Unreadable.DEFAULT_CAP_BYTES)
+    private var usual = Reads.Result(0)
 
     /** The statuses the call's own error type declares, with how each is read; empty for a call with none. */
     var declared: Map<Int, DeclaredStatus<Any>> = emptyMap()
@@ -88,13 +88,19 @@ internal class AnswerReader(
             // A "no" cut after its head is still that answer, read as a result: its evidence says it is not all of it.
             val evenCut = reads is Reads.Result && r.status >= 300
             // This side cut it at the bound: that is why it is not whole.
-            if (r.tooLarge != 0 && !evenCut) return CallResult.failed(ContentTooLarge(maxContent.bytes))
+            if (r.tooLarge != 0 && !evenCut) return CallResult.failed(tooLarge(r))
             if (r.outcome != Reception.O_ANSWERED && !(evenCut && r.outcome == Reception.O_ENDED)) return CallResult.failed(unanswered(r))
             val status = Status(r.status)
             return if (status.statusClass == StatusClass.Successful) decoded(r, decoder) else refused(r, status)
         } finally {
             r.releaseContent()
         }
+    }
+
+    /** There is more of it than a decoder is given: the bound, and the start of what came. */
+    private fun tooLarge(r: Reception): Failure {
+        val view = r.contentView()
+        return ResponseTooLarge(maxContent.bytes, kept(r, view, view.position()))
     }
 
     private fun decoded(
@@ -151,16 +157,23 @@ internal class AnswerReader(
         val n = content.limit() - from
         val cap =
             when (val reads = reads) {
-                Reads.Value -> return client.capture(n.toLong(), n) { content[from + it] }
+                Reads.Value -> return client.capture(sizeOf(r, n), n) { content[from + it] }
                 is Reads.Result -> maxOf(reads.cap, 0)
             }
-        // What a cut or a bound left out is not known.
-        val isWhole = r.outcome == Reception.O_ANSWERED && r.tooLarge == 0
-        val whole = if (isWhole) OriginalSize.Exactly(n.toLong()) else OriginalSize.AtLeast(n.toLong())
+        val whole = sizeOf(r, n)
         val budget = EvidenceBudget(EvidenceLimits.Default.withPerFailureBytes(cap).withTotalBytes(cap.toLong()))
         val kept = budget.capture(whole, n) { content[from + it] }.copy()
         budget.close()
         return kept
+    }
+
+    /** How big the content was of which [n] bytes came: what a cut or a bound left out is not known. */
+    private fun sizeOf(
+        r: Reception,
+        n: Int,
+    ): OriginalSize {
+        val isWhole = r.outcome == Reception.O_ANSWERED && r.tooLarge == 0
+        return if (isWhole) OriginalSize.Exactly(n.toLong()) else OriginalSize.AtLeast(n.toLong())
     }
 
     /**

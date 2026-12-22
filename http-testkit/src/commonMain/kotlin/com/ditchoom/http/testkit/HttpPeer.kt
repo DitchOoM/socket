@@ -18,11 +18,14 @@ import com.ditchoom.sansio.ReadBack
 import com.ditchoom.sansio.RecordedConnection
 import com.ditchoom.sansio.Secrets
 import com.ditchoom.sansio.Where
+import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.testkit.app.AppFileRefused
 import com.ditchoom.testkit.app.AppPeer
 import com.ditchoom.testkit.app.AppReplay
 import com.ditchoom.testkit.app.FileProblem
 import com.ditchoom.testkit.app.PeerScrub
+import com.ditchoom.testkit.app.loseAfterDelivery
+import com.ditchoom.testkit.app.resetAfterDelivery
 import com.ditchoom.testkit.net.bindTcp
 import kotlinx.coroutines.launch
 
@@ -100,8 +103,15 @@ internal sealed interface Served {
  * - The same call again is answered in recorded order; one more than recorded fails ([withRepeats] for an app that polls).
  * - A recorded call never made is listed in `AppReplay.calls`, and `AppReplay.assertAllCallsMade()` insists on it.
  *
- * ```
- * @Test fun buyingShowsTheNewOrder() = appReplayTest(OrdersFile, HttpPeer.Default.withIgnoredJson("requestId")) { ... }
+ * ```kotlin
+ * import com.ditchoom.sansio.testkit.RecordingSource
+ *
+ * fun buyingShowsTheNewOrder(recording: RecordingSource): TestResult =
+ *     appReplayTest(recording, HttpPeer.Default.withIgnoredJson("requestId")) {
+ *         val http = httpClient(ConnectionScope(backgroundScope, config))
+ *         println(http.get("https://api.shop.example/orders", Bodies.Text))
+ *         assertAllCallsMade()
+ *     }
  * ```
  */
 @ExperimentalHttpApi
@@ -162,14 +172,15 @@ class HttpPeer private constructor(
         val matching = HttpMatching(ignoredQuery, ignoredJson)
         val byAuthority = all.groupBy { named(it.request.authority) }
         for ((authority, exchanges) in byAuthority) {
-            val pool = ExchangePool(authority, exchanges, matching, repeats, order, run)
+            val answers = ReplayAnswers(ExchangePool(authority, exchanges, matching, repeats, order, run), run, ends)
+            val on = ServingOn(run.config, run.backgroundScope) { connection, how -> run.cut(connection, how) }
             val host = authority.substringBeforeLast(':')
             val port = authority.substringAfterLast(':').toInt()
             run.net.host(host) {
                 launch {
                     val _ =
                         run.net.bindTcp(BindTo.anyAddress(Port(port)), run.config) {
-                            serve { HttpServing(pool, run, memory, ends, this).serve() }
+                            serve { HttpServing(answers, on, memory, this).serve() }
                         }
                 }
             }
@@ -220,12 +231,7 @@ class HttpPeer private constructor(
                 return super.describe(file, memory)
             }
         return exchanges.map { e ->
-            val size =
-                when (val body = e.response.body) {
-                    HttpBody.Empty -> 0
-                    is HttpBody.Held -> body.size
-                }
-            "  ${e.request.method.padEnd(6)} ${e.request.target}  ${e.response.status}  ${sizeText(size)}  ${e.took.inWholeMilliseconds} ms"
+            "  ${e.request.method.padEnd(6)} ${e.request.target}  ${told(e.response)}  ${e.took.inWholeMilliseconds} ms"
         }
     }
 
@@ -237,4 +243,30 @@ class HttpPeer private constructor(
     }
 }
 
+/** The answer in a report's line: `200  2 B`, and how it was cut when it was. */
+private fun told(answer: RecordedAnswer): String =
+    when (answer) {
+        is NoHttpAnswer -> "no answer (${answer.end})"
+        is RecordedHttpResponse -> {
+            val body = answer.body
+            val size = if (body is HttpBody.Held) body.size else 0
+            val cut = if (answer.end is AnswerEnd.Cut) " (cut: ${answer.end})" else ""
+            "${answer.status}  ${sizeText(size)}$cut"
+        }
+    }
+
 private fun sizeText(bytes: Int): String = if (bytes < 1024) "$bytes B" else "${bytes / 1024}.${bytes % 1024 * 10 / 1024} KB"
+
+/** The recorded end of an answer happens to [connection], once what was written on it has arrived. */
+private fun AppReplay.cut(
+    connection: TcpConnection,
+    how: AnswerEnd.Cut,
+) {
+    when (how) {
+        is AnswerEnd.Lost -> loseAfterDelivery(connection, how.why)
+        AnswerEnd.Reset -> resetAfterDelivery(connection)
+        AnswerEnd.Closed -> backgroundScope.launch { connection.close() }
+        // The server says nothing more: the app gives up again by itself.
+        AnswerEnd.GivenUp -> Unit
+    }
+}

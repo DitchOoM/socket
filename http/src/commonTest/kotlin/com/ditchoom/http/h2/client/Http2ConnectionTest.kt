@@ -48,7 +48,6 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -340,10 +339,10 @@ class Http2ConnectionTest {
             val second = async { rig.connection.send(request(path = "/b")) }
             runCurrent()
             assertFalse(second.isCompleted, "the peer allows one stream: the second waits")
-            advanceTimeBy(4.seconds)
+            rig.net.clock.advance(4.seconds.inWholeNanoseconds)
             runCurrent()
             assertFalse(second.isCompleted)
-            advanceTimeBy(1.seconds)
+            rig.net.clock.advance(1.seconds.inWholeNanoseconds)
             runCurrent()
             assertEquals(HttpBusy.Streams, assertIs<Busy>(second.await().failure()).what)
             first.reset(H2StreamCode(H2Code.Cancel))

@@ -209,6 +209,7 @@ internal class Endpoint(
             }
         }
         refreshInterest(poller)
+        lookAgain(now)
         return Stay.Stays
     }
 
@@ -381,6 +382,14 @@ internal class Endpoint(
     private fun endConn(end: ConnEnd) = route.endWith(end)
 
     private fun carries(): Carries = seat.carriage().carries()
+
+    /** A resting socket is off the poller, so nothing tells of the room a waiting send needs: the loop comes back for it by itself. */
+    private fun lookAgain(now: Nanos) {
+        when (failedReads) {
+            is FailedReads.EndTheSocket -> Unit
+            is FailedReads.Rest -> if (interest === WriteInterest.Wanted) failedReads.rest.lookAgain(now)
+        }
+    }
 
     private fun refreshInterest(poller: Poller) {
         val wanted =

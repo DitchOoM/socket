@@ -410,6 +410,9 @@ def windows_artifact(entry):
 LANES = [
     Lane(r"Linux / JVM / JS / Android$", "Linux rig (x64)", artifacts=["test-reports-linux"],
          extras=["leakkit-linux-checks-tests", "jfr-ring-linux-checks-tests", "jfr-evidence-linux", "perf-evidence-linux"]),
+    Lane(r"Linux / JVM / slow modules \((?P<leg>.+)\)$", "Linux rig (x64)", "build-linux.yaml", "slow-jvm-modules",
+         ["test-reports-linux-slow-{slug}"],
+         ["leakkit-linux-slow-{slug}", "jfr-ring-linux-slow-{slug}", "jfr-evidence-linux-slow-{slug}"], flags=lambda e, m: ""),
     Lane(r"QUIC quiche JVM \((?P<leg>.+)\)$", "Linux rig (x64)", "build-linux.yaml", "quiche-jvm",
          ["test-reports-linux-quiche-jvm-{i}"],
          ["leakkit-linux-quiche-jvm-{i}", "jfr-evidence-linux-quiche-jvm-{i}", "jfr-ring-linux-quiche-jvm-{slug}",

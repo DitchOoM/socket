@@ -12,7 +12,6 @@ import com.squareup.kotlinpoet.FunSpec
 import com.squareup.kotlinpoet.KModifier
 import com.squareup.kotlinpoet.LambdaTypeName
 import com.squareup.kotlinpoet.MemberName
-import com.squareup.kotlinpoet.ParameterSpec
 import com.squareup.kotlinpoet.ParameterizedTypeName.Companion.parameterizedBy
 import com.squareup.kotlinpoet.PropertySpec
 import com.squareup.kotlinpoet.TypeSpec
@@ -20,7 +19,7 @@ import com.squareup.kotlinpoet.TypeVariableName
 import com.squareup.kotlinpoet.ksp.toClassName
 import com.squareup.kotlinpoet.ksp.toTypeName
 
-private val Http = ClassName("com.ditchoom.http.client", "Http")
+private val HttpOrigin = ClassName("com.ditchoom.http.client", "HttpOrigin")
 private val Route = ClassName("com.ditchoom.http.client", "Route")
 private val Bodies = ClassName("com.ditchoom.http.client", "Bodies")
 private val BodyDecoder = ClassName("com.ditchoom.http.client", "BodyDecoder")
@@ -34,7 +33,6 @@ private val Method = ClassName("com.ditchoom.http", "Method")
 private val FieldName = ClassName("com.ditchoom.sansio", "FieldName")
 private val ReplaySafety = ClassName("com.ditchoom.sansio.call", "ReplaySafety")
 private val Json = ClassName("kotlinx.serialization.json", "Json")
-private val Unreadable = ClassName("com.ditchoom.http.api", "HttpResult", "Unreadable")
 private val KMap = ClassName("kotlin.collections", "Map")
 private val DeclaredStatus = ClassName("com.ditchoom.http.client", "DeclaredStatus")
 private val KInt = ClassName("kotlin", "Int")
@@ -54,7 +52,6 @@ internal object Generator {
         val decl = api.declaration
         val apiType = decl.toClassName()
         val implName = "${apiType.simpleName}Impl"
-        val needsCap = api.methods.any { it.returns.shape !is ReturnShape.Plain }
         val needsJson =
             api.methods.any { m ->
                 m.returns.codec is Codec.Json ||
@@ -104,18 +101,10 @@ internal object Generator {
                 .primaryConstructor(
                     FunSpec
                         .constructorBuilder()
-                        .addParameter("http", Http)
+                        .addParameter("http", HttpOrigin)
                         .apply { if (needsJson) addParameter("json", Json) }
-                        .apply { if (needsCap) addParameter("unreadableCapBytes", KInt) }
                         .build(),
-                ).addProperty(PropertySpec.builder("http", Http, KModifier.PRIVATE).initializer("http").build())
-                .apply {
-                    if (needsCap) {
-                        addProperty(
-                            PropertySpec.builder("unreadableCapBytes", KInt, KModifier.PRIVATE).initializer("unreadableCapBytes").build(),
-                        )
-                    }
-                }
+                ).addProperty(PropertySpec.builder("http", HttpOrigin, KModifier.PRIVATE).initializer("http").build())
 
         // One map of declared statuses per error type, built once per client: an object case is Fixed, a case read from the content
         // is Decoded by a decoder the same way a return type's is.
@@ -171,20 +160,13 @@ internal object Generator {
                 .builder(apiType.simpleName)
                 .addKdoc("The generated client of [%T] on [http]: no reflection; codecs chosen when the API was processed.", apiType)
                 .addModifiers(visibility)
-                .addParameter("http", Http)
+                .addParameter("http", HttpOrigin)
                 .apply { if (needsJson) addParameter("json", Json) }
-                .apply {
-                    if (needsCap) {
-                        addParameter(
-                            ParameterSpec.builder("unreadableCapBytes", KInt).defaultValue("%T.DEFAULT_CAP_BYTES", Unreadable).build(),
-                        )
-                    }
-                }.returns(apiType)
+                .returns(apiType)
                 .addStatement(
-                    "return %N(http%L%L)",
+                    "return %N(http%L)",
                     implName,
                     if (needsJson) ", json" else "",
-                    if (needsCap) ", unreadableCapBytes" else "",
                 ).build()
 
         return FileSpec
@@ -315,9 +297,9 @@ internal object Generator {
             val suffix = if (m.returns.withHead) "WithHead" else ""
             when (val shape = m.returns.shape) {
                 ReturnShape.Plain -> f.addStatement("return call.read(%L)", decoder)
-                ReturnShape.Result -> f.addStatement("return call.readResult%L(%L, unreadableCapBytes)", suffix, decoder)
+                ReturnShape.Result -> f.addStatement("return call.readResult%L(%L)", suffix, decoder)
                 is ReturnShape.ResultOr ->
-                    f.addStatement("return call.readResultOr%L(%L, %N, unreadableCapBytes)", suffix, decoder, declaredMap(shape))
+                    f.addStatement("return call.readResultOr%L(%L, %N)", suffix, decoder, declaredMap(shape))
             }
         }
         return f.build()

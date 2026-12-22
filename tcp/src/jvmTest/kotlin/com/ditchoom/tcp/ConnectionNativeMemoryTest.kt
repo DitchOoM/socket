@@ -71,7 +71,8 @@ class ConnectionNativeMemoryTest {
         val server =
             java.nio.channels.ServerSocketChannel
                 .open()
-                .bind(java.net.InetSocketAddress("127.0.0.1", 0))
+                // A queue the dials cannot outrun while the acceptor thread is starved: Windows refuses past the JDK's default 50.
+                .bind(java.net.InetSocketAddress("127.0.0.1", 0), 1024)
         val accepted = ArrayList<java.nio.channels.SocketChannel>()
         val acceptor =
             Thread {

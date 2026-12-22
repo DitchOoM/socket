@@ -8,6 +8,7 @@ package com.ditchoom.benchmark
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.bytes
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Method
@@ -36,6 +37,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
 import okhttp3.Call
 import okhttp3.Callback
+import okhttp3.ConnectionPool
 import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -48,6 +50,7 @@ import java.lang.management.ManagementFactory
 import java.security.SecureRandom
 import java.security.cert.X509Certificate
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import javax.net.ssl.SSLContext
 import javax.net.ssl.X509TrustManager
@@ -57,15 +60,18 @@ import javax.net.ssl.X509TrustManager
  * time, this process's CPU, bytes allocated on all threads. The server is a process of its own (`server/compare-server.mjs`), so its cost is
  * in the wall time of both and in nobody's CPU or bytes.
  *
- *   ./gradlew :benchmark-jvm:httpClientCompare [-PcompareArgs="<minutes=8> [scenario filter]"]
+ *   ./gradlew :benchmark-jvm:httpClientCompare [-PcompareArgs="<minutes=8> [part of a row's name]"]
  *
  * That is all of it: the program starts the server itself (`node` must be on the PATH) and stops it. It measures only on a quiet machine
  * ([QuietMachine]): it refuses to start on a busy one, and says at the end which rounds others disturbed.
  *
- * Every round runs each scenario with both clients, and which goes first changes with the round. A row shows the median of the rounds and, in
+ * Rows: a small answer one at a time and 100 at a time, and one download of 256 MiB, over HTTP/1.1 and HTTP/2, each with the clients' own
+ * defaults and with equal limits ([Limits]). Uploads and cold connections run only when the filter names them.
+ *
+ * Every round runs each row with both clients, and which goes first changes with the round. A row shows the median of the rounds and, in
  * brackets, the smallest and the largest. Each client is used the way its users do: OkHttp blocks the calling thread (`execute`, or `enqueue`
- * for parallel calls, with its limit per host raised to fit them), this library suspends it. TLS trusts any certificate in both; whether a
- * cold call resumes an earlier TLS session is left to each library's default.
+ * for parallel calls), this library suspends it. TLS trusts any certificate in both; whether a cold call resumes an earlier TLS session is
+ * left to each library's default.
  */
 fun main(args: Array<String>) {
     val minutes = args.getOrElse(0) { "8" }.toDouble()
@@ -74,32 +80,36 @@ fun main(args: Array<String>) {
     machine.requireQuiet()
     CompareServer.start().use { server ->
         machine.watch(server.process)
-        val contenders = listOf(Ours(server.port), OkHttp(server.port))
+        val contenders = Limits.entries.associateWith { listOf(Ours(server.port, it), OkHttp(server.port, it)) }
+        val chosen = scenarios().filter { if (filter.isEmpty()) it.isUsual else filter in it.name }
         try {
-            compare(contenders, scenarios().filter { filter in it.name }, machine, (minutes * 60e9).toLong())
+            compare(contenders, chosen, machine, (minutes * 60e9).toLong())
         } finally {
-            for (c in contenders) c.close()
+            for (both in contenders.values) for (c in both) c.close()
         }
     }
 }
 
 private fun compare(
-    contenders: List<Contender>,
+    contenders: Map<Limits, List<Contender>>,
     scenarios: List<Scenario>,
     machine: QuietMachine,
     budgetNs: Long,
 ) {
     require(scenarios.isNotEmpty()) { "no scenario has that name" }
     // Warm-up: every scenario with both, twice, thrown away.
-    repeat(2) { for (s in scenarios) for (c in contenders) measure(c, s) }
-    val costs = scenarios.associateWith { contenders.associateWith { ArrayList<Cost>() } }
+    repeat(2) { for (s in scenarios) for (c in contenders.getValue(s.limits)) measure(c, s) }
+    val costs = scenarios.associateWith { s -> contenders.getValue(s.limits).associateWith { ArrayList<Cost>() } }
     val others = ArrayList<Double>()
     val start = System.nanoTime()
     // Rounds go in pairs, one with each order, so neither is first more often.
     while (others.isEmpty() || System.nanoTime() - start < budgetNs) {
-        for (order in listOf(contenders, contenders.reversed())) {
+        for (isReversed in listOf(false, true)) {
             machine.mark()
-            for (s in scenarios) for (c in order) costs.getValue(s).getValue(c).add(measure(c, s))
+            for (s in scenarios) {
+                val both = contenders.getValue(s.limits)
+                for (c in if (isReversed) both.reversed() else both) costs.getValue(s).getValue(c).add(measure(c, s))
+            }
             others.add(machine.othersSinceMark())
         }
     }
@@ -110,7 +120,7 @@ private fun compare(
         for ((c, all) in both) {
             val wall = spread(all.map { it.wallNs / 1_000.0 })
             val cpu = spread(all.map { it.cpuNs / 1_000.0 })
-            println("%-28s %-9s wall %s us  cpu %s us  alloc %s B".format(s.name, c.name, wall, cpu, spread(all.map { it.bytes })))
+            println("%-46s %-9s wall %s us  cpu %s us  alloc %s B".format(s.name, c.name, wall, cpu, spread(all.map { it.bytes })))
         }
     }
     println("cores other programs used, by round: ${others.joinToString(" ") { "%.1f".format(it) }}")
@@ -124,26 +134,47 @@ private fun spread(values: List<Double>): String {
     return "%,.1f [%,.1f..%,.1f]".format(median, v.first(), v.last())
 }
 
-private enum class What { GetSmall, GetBig, PostBig, ColdGet }
+private enum class What { GetSmall, GetLarge, PostBig, ColdGet }
+
+/** How much a client may do at once. */
+private enum class Limits(
+    val text: String,
+) {
+    /** What each comes with: OkHttp 5 calls at once to a server and a 16 MiB window for each HTTP/2 stream; this library 6 connections, or 100 streams of 1 MiB. */
+    Defaults("defaults"),
+
+    /** 6 calls at once over HTTP/1.1, 100 over HTTP/2, 16 MiB for each stream: OkHttp's window cannot be changed, so this library takes it over. */
+    Equal("equal limits"),
+}
 
 /** What is asked: [calls] in one measurement, [parallel] of them at a time. */
 private class Scenario(
-    val name: String,
+    says: String,
     val version: HttpVersion,
     val what: What,
     val calls: Int,
+    val limits: Limits,
     val parallel: Int = 1,
-)
+    /** Run when no filter is given. */
+    val isUsual: Boolean = true,
+) {
+    val name = "$says, ${if (version == HttpVersion.Http2) "h2" else "h1"}, ${limits.text}"
+}
 
 private fun scenarios(): List<Scenario> =
-    listOf(HttpVersion.Http11 to "h1", HttpVersion.Http2 to "h2").flatMap { (version, short) ->
-        listOf(
-            Scenario("GET 100 B, warm, $short", version, What.GetSmall, 2_000),
-            Scenario("GET 1 MiB, warm, $short", version, What.GetBig, 60),
-            Scenario("POST 1 MiB, warm, $short", version, What.PostBig, 60),
-            Scenario("GET 100 B, cold TLS, $short", version, What.ColdGet, 40),
-        )
-    } + Scenario("GET 100 B, 100 parallel, h2", HttpVersion.Http2, What.GetSmall, 5_000, parallel = 100)
+    listOf(HttpVersion.Http11, HttpVersion.Http2).flatMap { version ->
+        Limits.entries.flatMap { limits ->
+            listOf(
+                Scenario("GET 100 B, one at a time", version, What.GetSmall, 2_000, limits),
+                Scenario("GET 100 B, 100 at a time", version, What.GetSmall, 5_000, limits, parallel = 100),
+                Scenario("GET 256 MiB", version, What.GetLarge, 1, limits),
+            )
+        } +
+            listOf(
+                Scenario("POST 1 MiB", version, What.PostBig, 60, Limits.Defaults, isUsual = false),
+                Scenario("GET 100 B, cold TLS", version, What.ColdGet, 40, Limits.Defaults, isUsual = false),
+            )
+    }
 
 /** What one call cost. */
 private class Cost(
@@ -179,19 +210,28 @@ private interface Contender {
 
 private const val SMALL = 100L
 private const val BIG = 1L shl 20
+private const val LARGE = 256L shl 20
 
 private class Ours(
     port: Int,
+    private val limits: Limits,
 ) : Contender {
     override val name = "ditchoom"
     private val origin = Origin.Https("127.0.0.1", port)
     private val small = Url.Https(origin, RequestTarget("/small"))
-    private val big = Url.Https(origin, RequestTarget("/big"))
+    private val large = Url.Https(origin, RequestTarget("/large"))
     private val up = Url.Https(origin, RequestTarget("/up"))
     private val owner = ConnectionScope(CoroutineScope(SupervisorJob()))
 
-    private fun client(version: HttpVersion): HttpClient =
-        owner.httpClient(HttpSettings.Default.withTls(TlsConfig.Insecure).withVersions(Versions.Only(version)))
+    private fun client(version: HttpVersion): HttpClient {
+        val own = HttpSettings.Default.withTls(TlsConfig.Insecure).withVersions(Versions.Only(version))
+        return owner.httpClient(
+            when (limits) {
+                Limits.Defaults -> own
+                Limits.Equal -> own.withPool(own.pool.withMaxConnections(6)).withH2(own.h2.withStreamWindow(16.MiB))
+            },
+        )
+    }
 
     private val h1 = client(HttpVersion.Http11)
     private val h2 = client(HttpVersion.Http2)
@@ -244,7 +284,7 @@ private class Ours(
             repeat(scenario.calls) {
                 when (scenario.what) {
                     What.GetSmall -> get(http, small, SMALL)
-                    What.GetBig -> get(http, big, BIG)
+                    What.GetLarge -> get(http, large, LARGE)
                     What.PostBig -> post(http)
                     What.ColdGet -> cold(scenario.version)
                 }
@@ -257,6 +297,7 @@ private class Ours(
 
 private class OkHttp(
     private val port: Int,
+    private val limits: Limits,
 ) : Contender {
     override val name = "okhttp"
     private val trust =
@@ -282,18 +323,25 @@ private class OkHttp(
             .hostnameVerifier { _, _ -> true }
             // OkHttp wants HTTP/1.1 in every list that has HTTP/2; the server picks HTTP/2.
             .protocols(if (version == HttpVersion.Http2) listOf(Protocol.HTTP_2, Protocol.HTTP_1_1) else listOf(Protocol.HTTP_1_1))
-            .dispatcher(
-                Dispatcher().apply {
-                    maxRequests = 1_000
-                    maxRequestsPerHost = 1_000
-                },
-            ).build()
+            .apply { if (limits == Limits.Equal) atOnce(if (version == HttpVersion.Http2) 100 else 6) }
+            .build()
+
+    /** [calls] at once to a server, each HTTP/1.1 connection among them kept for the next. */
+    private fun OkHttpClient.Builder.atOnce(calls: Int) {
+        dispatcher(
+            Dispatcher().apply {
+                maxRequests = calls
+                maxRequestsPerHost = calls
+            },
+        )
+        connectionPool(ConnectionPool(calls, 5, TimeUnit.MINUTES))
+    }
 
     private val h1 = client(HttpVersion.Http11)
     private val h2 = client(HttpVersion.Http2)
     private val content = ByteArray(BIG.toInt()) { 'u'.code.toByte() }
     private val small = request("/small").build()
-    private val big = request("/big").build()
+    private val large = request("/large").build()
 
     private fun request(path: String): Request.Builder = Request.Builder().url("https://127.0.0.1:$port$path")
 
@@ -319,7 +367,7 @@ private class OkHttp(
         repeat(scenario.calls) {
             when (scenario.what) {
                 What.GetSmall -> read(http.newCall(small).execute(), SMALL)
-                What.GetBig -> read(http.newCall(big).execute(), BIG)
+                What.GetLarge -> read(http.newCall(large).execute(), LARGE)
                 What.PostBig -> read(http.newCall(request("/up").post(content.toRequestBody()).build()).execute(), 2)
                 What.ColdGet -> {
                     val cold = client(scenario.version)

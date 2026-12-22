@@ -24,7 +24,7 @@ internal class Owing(
 /** What every connection of a client shares, whatever its origin and version: whether it still lends, and what its end left undone. */
 internal class PoolState(
     /** The owner whose end closes the client: what calls after it fail with. */
-    private val owner: ConnectionScope,
+    val owner: ConnectionScope,
     /** Test hook: runs at the named points of an acquire and a give-back, on the caller's stack. */
     val pause: (Int) -> Unit = Pool.NoPause,
 ) {

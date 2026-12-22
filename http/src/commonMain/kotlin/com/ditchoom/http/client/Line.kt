@@ -45,7 +45,7 @@ internal class Line(
     private var servingTurn = Turn(0)
     private var servingLease = 0L
     private var servingSeq = Seq(0)
-    private val tap = UploadTap(conn.session)
+    private val tap = UploadTap(conn.session, conn.hiding)
 
     /** Whether the pool's end cut the attempt this connection last served before any response head came (read after its pump ended). */
     fun owes(): Boolean = placed.let { it is Reception && it.owes }
@@ -91,7 +91,7 @@ internal class Line(
     /** Says what the attempt that has the place asks, as a recording keeps it: the request, so a replay sends it again. */
     override fun save(into: CallBuilder) {
         val r = placed
-        if (r is Reception) HttpCalls.describe(into, Http1Protocol.SEND, r.head, r.hasContent)
+        if (r is Reception) HttpCalls.describe(into, Http1Protocol.SEND, r.head, r.hasContent, conn.hiding)
     }
 
     override fun run(now: Nanos) {

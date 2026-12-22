@@ -42,6 +42,7 @@ internal sealed interface MadeSocket {
     ) : MadeSocket {
         val hasMulti: Boolean get() = caps and Qn.CAP_MULTI != 0
         val usesPrivateCalls: Boolean get() = caps and Qn.CAP_PRIVATE != 0
+        val isDarwin: Boolean get() = caps and Qn.CAP_DARWIN != 0
         val hasSegments: Boolean get() = caps and Qn.CAP_GSO != 0
         val segmentCeiling: Int get() = caps shr Qn.CAP_SEGMENTS_SHIFT
         val hasGro: Boolean get() = caps and Qn.CAP_GRO != 0
