@@ -13,6 +13,9 @@ class AcceptRefusalTests {
             "Too many open files in system",
             "Cannot allocate memory",
             "No buffer space available",
+            // Windows's English text for WSAEMFILE and WSAENOBUFS, which its JDK words as the system's table does
+            "Too many open files.",
+            "An operation on a socket could not be performed because the system lacked sufficient buffer space or because a queue was full.",
         )) {
             assertEquals(AcceptRefusal.Shortage, acceptRefusal(IOException(text)), text)
         }
@@ -21,7 +24,13 @@ class AcceptRefusalTests {
 
     @Test
     fun anAbortedOrForbiddenConnectionIsDroppedAlone() {
-        for (text in listOf("Software caused connection abort", "Operation not permitted")) {
+        for (text in listOf(
+            "Software caused connection abort",
+            "Operation not permitted",
+            // Windows's English text for WSAECONNABORTED and WSAECONNRESET
+            "An established connection was aborted by the software in your host machine.",
+            "An existing connection was forcibly closed by the remote host.",
+        )) {
             assertEquals(AcceptRefusal.Dropped, acceptRefusal(IOException(text)), text)
         }
     }

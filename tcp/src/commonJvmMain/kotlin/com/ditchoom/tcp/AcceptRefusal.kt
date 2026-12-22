@@ -27,8 +27,31 @@ internal fun acceptRefusal(e: IOException): AcceptRefusal {
     return when {
         wrapJvmException(e, WhileDialing.Not(com.ditchoom.transport.SocketOperation.Accept)).failure is
             com.ditchoom.transport.TransportFailure.Resource.DescriptorsExhausted -> AcceptRefusal.Shortage
-        "no buffer space" in text || "cannot allocate memory" in text -> AcceptRefusal.Shortage
-        "connection abort" in text || "operation not permitted" in text || "protocol error" in text -> AcceptRefusal.Dropped
+        SHORTAGE_WORDS.any { it in text } -> AcceptRefusal.Shortage
+        DROPPED_WORDS.any { it in text } -> AcceptRefusal.Dropped
         else -> AcceptRefusal.Unnamed
     }
 }
+
+/**
+ * The words of a shortage in strerror's text and in Windows's own English text for WSAEMFILE (10024) and WSAENOBUFS (10055). The
+ * JDK's Windows accept words the error from the system's table in the user's language, so a Windows host in another language
+ * says none of these and its refusal is Unnamed: told with its text and waited out, as any refusal is.
+ */
+private val SHORTAGE_WORDS =
+    listOf(
+        "too many open files",
+        "no buffer space",
+        "cannot allocate memory",
+        "lacked sufficient buffer space",
+    )
+
+/** The words of one connection lost before it was accepted: strerror's, and Windows's WSAECONNABORTED (10053) and WSAECONNRESET (10054). */
+private val DROPPED_WORDS =
+    listOf(
+        "connection abort",
+        "operation not permitted",
+        "protocol error",
+        "aborted by the software in your host machine",
+        "forcibly closed by the remote host",
+    )
