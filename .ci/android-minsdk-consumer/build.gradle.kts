@@ -15,6 +15,22 @@
 //
 // Parameterised like .ci/consumer-smoke: -PsocketVersion + -PmavenRepoPath point it at the merged
 // maven-local repo in CI; without -PmavenRepoPath it reads mavenLocal().
+// AGP's built-in Kotlin compiles this app's sources; it would otherwise be the one AGP ships (older than the libraries' metadata), so the
+// build's own version, from the root catalog, is put on the build classpath first, as scripts/footprint/app does.
+buildscript {
+    val kotlinVersion =
+        Regex("""(?m)^kotlin\s*=\s*"([^"]+)"""")
+            .find(file("../../gradle/libs.versions.toml").readText())
+            ?.groupValues
+            ?.get(1)
+            ?: error("kotlin not found in gradle/libs.versions.toml")
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies { classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlinVersion") }
+}
+
 plugins {
     id("com.android.application")
 }
