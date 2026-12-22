@@ -120,7 +120,7 @@ class AppleNetworkStateMappingTests {
     fun unsatisfiedPathWithNoInterfaceIsOffline() {
         assertEquals(
             NetworkState.Offline,
-            state(status = NwPathStatus.Unsatisfied, interfaceType = -1, interfaceIndex = 0u, interfaceName = null, usesTypes = 0),
+            state(status = NwPathStatus.Unsatisfied, interfaceType = -1, interfaceIndex = 0u, interfaceName = InterfaceName.Missing, usesTypes = 0),
         )
     }
 
@@ -167,7 +167,7 @@ class AppleNetworkStateMappingTests {
     fun satisfiableWithNoInterfaceIsStillOffline() {
         assertEquals(
             NetworkState.Offline,
-            state(status = NwPathStatus.Satisfiable, interfaceType = -1, interfaceIndex = 0u, interfaceName = null, usesTypes = 0),
+            state(status = NwPathStatus.Satisfiable, interfaceType = -1, interfaceIndex = 0u, interfaceName = InterfaceName.Missing, usesTypes = 0),
         )
     }
 
@@ -202,8 +202,8 @@ class AppleNetworkStateMappingTests {
                 state(status = NwPathStatus.Satisfied),
                 state(status = NwPathStatus.Unsatisfied),
                 state(status = NwPathStatus.Satisfiable),
-                state(status = NwPathStatus.Satisfiable, interfaceType = -1, interfaceIndex = 0u, interfaceName = null, usesTypes = 0),
-                state(status = NwPathStatus.Unsatisfied, interfaceType = -1, interfaceIndex = 0u, interfaceName = null, usesTypes = 0),
+                state(status = NwPathStatus.Satisfiable, interfaceType = -1, interfaceIndex = 0u, interfaceName = InterfaceName.Missing, usesTypes = 0),
+                state(status = NwPathStatus.Unsatisfied, interfaceType = -1, interfaceIndex = 0u, interfaceName = InterfaceName.Missing, usesTypes = 0),
             )
         for (s in states) {
             assertTrue(
