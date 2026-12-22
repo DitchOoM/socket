@@ -1,37 +1,121 @@
 package com.ditchoom.http
 
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 
 /** Which HTTP versions a call may use for an origin. */
-@InternalHttpApi
+@ExperimentalHttpApi
 public sealed interface Versions {
-    /** Any version there is evidence for; today: ALPN. */
-    public object Auto : Versions
+    /** Any version there is evidence the origin speaks: over TLS the server picks HTTP/2 or HTTP/1.1 (ALPN), without TLS it is HTTP/1.1. */
+    public object Auto : Versions {
+        override fun toString(): String = "Versions.Auto"
+    }
 
-    /** QUIC first, TCP after a head start; needs an HTTP/3 connector. */
-    public object Http3First : Versions
+    /** HTTP/3 first, where the client has a connector for it, then as [Auto]; another version is only tried before the first byte of the request. */
+    public object Http3First : Versions {
+        override fun toString(): String = "Versions.Http3First"
+    }
 
-    /** Exactly [version]; never falls back. */
+    /** Exactly [version]: never falls back. HTTP/2 without TLS is spoken with prior knowledge (RFC 9113 section 3.3). */
     public class Only(
         public val version: HttpVersion,
-    ) : Versions
+    ) : Versions {
+        override fun equals(other: Any?): Boolean = other is Only && other.version == version
+
+        override fun hashCode(): Int = version.hashCode()
+
+        override fun toString(): String = "Versions.Only($version)"
+    }
+}
+
+/** What a pool may still do with a [ClientConnection]. It only ever moves down this list. */
+@InternalHttpApi
+public sealed interface ConnectionStanding {
+    /** It takes new calls. One that finds every stream running waits inside the connection for the next free one. */
+    public object Open : ConnectionStanding {
+        override fun toString(): String = "ConnectionStanding.Open"
+    }
+
+    /** It takes no new call (a GOAWAY either way, no stream ids left); the calls it carries go on. */
+    public object Draining : ConnectionStanding {
+        override fun toString(): String = "ConnectionStanding.Draining"
+    }
+
+    /** It is over, for [why]; every call it carried heard its own end first. */
+    public class Ended(
+        public val why: Failure,
+    ) : ConnectionStanding {
+        override fun toString(): String = "ConnectionStanding.Ended($why)"
+    }
 }
 
 /**
- * One connection of one version, on its lane. What the pool holds and starts exchanges on.
- *
- * Not yet here: `close(how: Shutdown): ShutdownReport` and the pool's reads (free stream slots, draining, ended and why). `Shutdown` and
- * `ShutdownReport` live in the root module, which `:http-core` cannot see; see the hand-over note of a11/h3-lane.
+ * What one call on a [ClientConnection] hears, on the connection's lane: [started] at most once, then what [ResponseEvents] says. The last
+ * event is exactly one of [ended] and [notProcessed], whatever happens to the connection.
  */
 @InternalHttpApi
-public interface ClientConnection : ClientLane
+public interface CallEvents : ResponseEvents<ReceivedHead> {
+    /** The call has its stream: from here its request goes out as the connection can write it. */
+    public fun started()
 
-/** Dials connections of the versions it makes: the seam for TLS per origin, a proxy, HTTP/3 and a test's network. */
+    /**
+     * Instead of [ended]: the peer certainly did not act on the request, so it may be sent again whatever its method. [why] is
+     * [NotProcessed] when another connection may carry it (this one closed before the head left, a GOAWAY below its stream, REFUSED_STREAM,
+     * H3_REQUEST_REJECTED), or an [HttpRejected] when no connection of this version can (a field it may not carry).
+     */
+    public fun notProcessed(why: Failure)
+}
+
+/** A call as the side that began it holds it. Any thread; never suspends. */
+@InternalHttpApi
+public interface BegunCall {
+    /** The request content has something new to offer: the connection asks it ([MessageContent.writeTo]) on its next turn. */
+    public fun contentReady()
+
+    /**
+     * The caller left: a stream still running is reset (CANCEL), one still waiting for a stream never starts. The last event of the call
+     * still comes. Safe to call twice, and after the end.
+     */
+    public fun leave()
+}
+
+/**
+ * One connection that carries many calls at once (HTTP/2, HTTP/3), as the pool holds it: dialled, its handshake done. Every function may be
+ * called from any thread. [ClientLane] is the same connection seen from inside its lane, which is what `HttpClientContract` runs.
+ *
+ * What an end cut is told by the calls themselves: each hears [CallEvents.ended] or [CallEvents.notProcessed] before [awaitEnd] returns.
+ */
+@InternalHttpApi
+public interface ClientConnection {
+    /** The version this connection speaks. */
+    public val version: HttpVersion
+
+    /** Whether it takes new calls. A call begun as this changes is not lost: it hears [CallEvents.notProcessed]. */
+    public val standing: ConnectionStanding
+
+    /** Asks for one call of [request] with [content] ([MessageContent.None] for none). Whatever comes of it, a refusal too, comes to [events]. */
+    public fun begin(
+        request: RequestHead,
+        content: MessageContent,
+        events: CallEvents,
+    ): BegunCall
+
+    /** Says goodbye: no new call from now on; returns once the calls in flight ended and the link is closed. Cancelled, the goodbye stands. */
+    public suspend fun drain()
+
+    /** Cuts the link now, the calls in flight with it. Does not wait: [awaitEnd] does. */
+    public fun abort()
+
+    /** Waits until the connection is over, however that came, and answers why. */
+    public suspend fun awaitEnd(): Failure
+}
+
+/** Dials [ClientConnection]s of the one [version] it makes: where HTTP/3 plugs into the client. */
 @InternalHttpApi
 public interface ClientConnector {
-    /** A connection to [origin] of a version [versions] allows, or why there is none. */
-    public suspend fun connect(
-        origin: Origin,
-        versions: Versions,
-    ): Outcome<ClientConnection>
+    /** The version of every connection it makes. */
+    public val version: HttpVersion
+
+    /** A connection to [origin], its handshake done, or why there is none. */
+    public suspend fun connect(origin: Origin): Outcome<ClientConnection>
 }
