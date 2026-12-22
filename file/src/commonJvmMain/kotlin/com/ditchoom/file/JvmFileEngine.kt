@@ -57,6 +57,8 @@ import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Instant
 
+private fun PosixFilePermission.isGroup(): Boolean = name.startsWith("GROUP")
+
 /** The permissions (rwx only), owner and group of the file a replace replaces. */
 private class Access(
     val permissions: Set<PosixFilePermission>,
@@ -144,26 +146,42 @@ internal class JvmFileEngine(
             FileChannel.open(
                 p,
                 setOf(StandardOpenOption.READ, StandardOpenOption.WRITE, StandardOpenOption.CREATE_NEW),
-                PosixFilePermissions.asFileAttribute(access.permissions.filterNot { it.name.startsWith("GROUP") }.toSet()),
+                PosixFilePermissions.asFileAttribute(access.permissions.filterNot { it.isGroup() }.toSet()),
             )
         try {
             val view = Files.getFileAttributeView(p, PosixFileAttributeView::class.java)
-            var permissions = access.permissions
-            if (view.readAttributes().owner() != access.owner) {
+            // Ask for a change only where the file differs, and judge the answer by what the file has afterwards, so a volume
+            // that keeps no real owners or bits (vfat, SMB, shared storage) works as long as the file is not wider than the old
+            // one was: an owner that cannot be kept, or bits wider than asked, are AccessDenied; a group that cannot be kept
+            // leaves the group's bits out.
+            var now = view.readAttributes()
+            if (now.owner() != access.owner) {
                 try {
                     view.setOwner(access.owner)
                 } catch (e: IOException) {
-                    throw java.nio.file.AccessDeniedException(old.text)
+                    // judged below
                 }
+                now = view.readAttributes()
+                if (now.owner() != access.owner) throw java.nio.file.AccessDeniedException(old.text)
             }
-            if (view.readAttributes().group() != access.group) {
+            if (now.group() != access.group) {
                 try {
                     view.setGroup(access.group)
                 } catch (e: IOException) {
-                    permissions = permissions.filterNot { it.name.startsWith("GROUP") }.toSet()
+                    // judged below
                 }
+                now = view.readAttributes()
             }
-            Files.setPosixFilePermissions(p, permissions)
+            val want = if (now.group() == access.group) access.permissions else access.permissions.filterNot { it.isGroup() }.toSet()
+            if (now.permissions() != want) {
+                try {
+                    view.setPermissions(want)
+                } catch (e: IOException) {
+                    // judged below
+                }
+                now = view.readAttributes()
+            }
+            if (!want.containsAll(now.permissions())) throw java.nio.file.AccessDeniedException(old.text)
         } catch (e: Exception) {
             channel.close()
             Files.deleteIfExists(p)

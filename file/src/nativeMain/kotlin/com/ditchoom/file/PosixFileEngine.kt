@@ -134,27 +134,48 @@ internal class PosixFileEngine(
             Outcome.ok(OldFile.Kept(Access(st.st_mode.toInt() and PERMISSION_BITS, st.st_uid, st.st_gid)))
         }
 
-    /** Gives the open new file [fd] the owner, group and bits of [old]; the owner it cannot keep is [FileFailure.AccessDenied]. */
+    /**
+     * Gives the open new file [fd] the owner, group and bits of [old], asking for a change only where the file differs and
+     * judging the answer by what the file has afterwards, so a volume that keeps no real owners or bits (vfat, SMB, shared
+     * storage) works as long as the file is not wider than the old one was: an owner that cannot be kept, or bits wider than
+     * asked, are [FileFailure.AccessDenied]; a group that cannot be kept leaves the group's bits out.
+     */
     private fun keepAccess(
         fd: Int,
         old: Access,
         at: FilePath,
     ): Outcome<Unit> {
-        val now =
-            memScoped {
-                val st = alloc<stat>()
-                if (fstat(fd, st.ptr) != 0) return Outcome.failed(FileFailure.AccessDenied(at))
-                st.st_uid to st.st_gid
-            }
-        var mode = old.mode
-        if (now.first != old.uid) {
-            if (fchown(fd, old.uid, old.gid) != 0) return Outcome.failed(FileFailure.AccessDenied(at))
-        } else if (now.second != old.gid && fchown(fd, UInt.MAX_VALUE, old.gid) != 0) {
-            mode = mode and WITHOUT_GROUP
+        var now = accessOf(fd, at).fold({ it }, { return Outcome.failed(it) })
+        if (now.uid != old.uid) {
+            fchown(fd, old.uid, old.gid)
+            now = accessOf(fd, at).fold({ it }, { return Outcome.failed(it) })
+            if (now.uid != old.uid) return Outcome.failed(FileFailure.AccessDenied(at))
+        } else if (now.gid != old.gid) {
+            fchown(fd, UInt.MAX_VALUE, old.gid)
+            now = accessOf(fd, at).fold({ it }, { return Outcome.failed(it) })
         }
-        if (fchmod(fd, mode.convert()) != 0) return Outcome.failed(FileFailure.AccessDenied(at))
+        val want = if (now.gid == old.gid) old.mode else old.mode and WITHOUT_GROUP
+        if (now.mode != want) {
+            fchmod(fd, want.convert())
+            now = accessOf(fd, at).fold({ it }, { return Outcome.failed(it) })
+        }
+        // Narrower is fine, wider than the old file gave is not, whether the system refused or only did nothing.
+        if (now.mode and want.inv() != 0) return Outcome.failed(FileFailure.AccessDenied(at))
         return Outcome.Ok
     }
+
+    private fun accessOf(
+        fd: Int,
+        at: FilePath,
+    ): Outcome<Access> =
+        memScoped {
+            val st = alloc<stat>()
+            if (fstat(fd, st.ptr) != 0) {
+                Outcome.failed(failureOf(errno, at))
+            } else {
+                Outcome.ok(Access(st.st_mode.toInt() and PERMISSION_BITS, st.st_uid, st.st_gid))
+            }
+        }
 
     override suspend fun openAppend(
         path: FilePath,

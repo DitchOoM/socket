@@ -238,6 +238,9 @@ suspend inline fun <R> FileSystem.append(
  * link, the new file is made as [write] makes one. When the owner cannot be kept (a process of another user that may not give
  * files away) the call fails with [FileFailure.AccessDenied] and [path] is as it was, so another user never owns the new content
  * unnoticed; when only the group cannot be kept the group's bits are left out and the others' bits are what the old file gave.
+ * A change is asked of the system only where the new file differs from the old one, and a volume that keeps no owners or bits (vfat,
+ * SMB, shared storage) is no failure: when the system refuses or ignores it, the replace goes on as long as the new file is no
+ * wider than the old one was.
  * The JVM on Windows has no permission bits to read, so there the new file gets the access list its directory gives a new
  * file, and the old file's list is not kept by the rename.
  */
