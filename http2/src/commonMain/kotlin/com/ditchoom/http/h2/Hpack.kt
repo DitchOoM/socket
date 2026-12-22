@@ -227,6 +227,10 @@ internal class DynamicTable(
         private set
 
     val store: PlatformBuffer = factory.allocate((maxOf(64, capacity * 2)).bytes)
+
+    /** The connection ended: the table's memory goes back to the factory it came from. */
+    fun release() = store.freeNativeMemory()
+
     private val slots = capacity / ENTRY_OVERHEAD + 1
     private val starts = IntArray(slots)
     private val nameLengths = IntArray(slots)
@@ -260,7 +264,7 @@ internal class DynamicTable(
     }
 
     fun resize(newMax: Int) {
-        maxSize = newMax
+        maxSize = minOf(newMax, capacity) // the store and the rings are sized for [capacity]: never past it
         while (size > maxSize) evict()
     }
 
@@ -430,6 +434,13 @@ internal class HpackDecoder(
 
     private val listLimit = limits.maxHeadBytes.toIntClamped()
     private val arena: PlatformBuffer = factory.allocate(limits.maxHeadBytes)
+
+    /** The connection ended: the table's and the arena's memory goes back to the factory it came from. */
+    fun release() {
+        table.release()
+        arena.freeNativeMemory()
+    }
+
     val fields = DecodedFields(limits.maxFields).also { it.arena = arena }
 
     /** The `:status` of the last block, or [NO_STATUS]. */
@@ -844,6 +855,13 @@ internal class HpackEncoder(
     private val factory: BufferFactory,
 ) {
     private val table = DynamicTable(tableCapacity, factory)
+
+    /** The connection ended: the table's and the block's memory goes back to the factory it came from. */
+    fun release() {
+        table.release()
+        block.freeNativeMemory()
+    }
+
     private var pendingUpdate = NO_UPDATE
     private var smallestUpdate = NO_UPDATE
 
@@ -1127,7 +1145,10 @@ internal class HpackEncoder(
         val grown = factory.allocate((maxOf(block.capacity * 2, used + bytes + 64)).bytes)
         for (i in 0 until used) grown[i] = block[i]
         grown.position(used)
+        // The block it replaces goes back to the factory: nothing reads it again (the table keeps its own octets).
+        val old = block
         block = grown
+        old.freeNativeMemory()
     }
 
     private companion object {
