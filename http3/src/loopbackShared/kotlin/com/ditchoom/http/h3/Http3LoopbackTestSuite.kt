@@ -633,13 +633,13 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                         ),
                     connectionOptions = connectionOptions,
                     onRequest = {
-                        when (request.method.token) {
+                        when (request.head.method.token) {
                             "POST" -> {
                                 // The answer waits for the client's second write to be parked: the order is forced by this signal.
                                 parked.await()
                                 val no = textBuffer("no")
                                 try {
-                                    response.send(Status(413), Fields.Empty, no)
+                                    respond(h3Head(Status(413), Fields.Empty), no)
                                 } finally {
                                     no.freeIfNeeded()
                                 }
@@ -647,7 +647,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                             else -> {
                                 val ok = textBuffer("next")
                                 try {
-                                    response.send(Status(200), Fields.Empty, ok)
+                                    respond(h3Head(Status(200), Fields.Empty), ok)
                                 } finally {
                                     ok.freeIfNeeded()
                                 }
