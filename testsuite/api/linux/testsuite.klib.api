@@ -177,6 +177,18 @@ abstract class com.ditchoom.testsuite.quic/QuicConcurrencySoakTestSuite { // com
     open suspend fun wrapTestBody(kotlin.coroutines/SuspendFunction0<kotlin/Unit>) // com.ditchoom.testsuite.quic/QuicConcurrencySoakTestSuite.wrapTestBody|wrapTestBody(kotlin.coroutines.SuspendFunction0<kotlin.Unit>){}[0]
 }
 
+abstract class com.ditchoom.testsuite.quic/QuicConnectCancelTestSuite { // com.ditchoom.testsuite.quic/QuicConnectCancelTestSuite|null[0]
+    constructor <init>() // com.ditchoom.testsuite.quic/QuicConnectCancelTestSuite.<init>|<init>(){}[0]
+
+    abstract fun testTlsConfig(): com.ditchoom.quic/QuicTlsConfig // com.ditchoom.testsuite.quic/QuicConnectCancelTestSuite.testTlsConfig|testTlsConfig(){}[0]
+    final fun cancelAtEverySuspensionPointOfTheConnect() // com.ditchoom.testsuite.quic/QuicConnectCancelTestSuite.cancelAtEverySuspensionPointOfTheConnect|cancelAtEverySuspensionPointOfTheConnect(){}[0]
+    final fun cancelWhileTheHandshakeWaitsAndWhileTheConnectionIsUp() // com.ditchoom.testsuite.quic/QuicConnectCancelTestSuite.cancelWhileTheHandshakeWaitsAndWhileTheConnectionIsUp|cancelWhileTheHandshakeWaitsAndWhileTheConnectionIsUp(){}[0]
+    open fun listsDescriptors(): kotlin/Boolean // com.ditchoom.testsuite.quic/QuicConnectCancelTestSuite.listsDescriptors|listsDescriptors(){}[0]
+    open fun openDescriptors(): kotlin.collections/Set<kotlin/Int> // com.ditchoom.testsuite.quic/QuicConnectCancelTestSuite.openDescriptors|openDescriptors(){}[0]
+    open fun socketsAmong(kotlin.collections/Set<kotlin/Int>): kotlin.collections/Set<kotlin/Int> // com.ditchoom.testsuite.quic/QuicConnectCancelTestSuite.socketsAmong|socketsAmong(kotlin.collections.Set<kotlin.Int>){}[0]
+    open suspend fun wrapTestBody(kotlin.coroutines/SuspendFunction0<kotlin/Unit>) // com.ditchoom.testsuite.quic/QuicConnectCancelTestSuite.wrapTestBody|wrapTestBody(kotlin.coroutines.SuspendFunction0<kotlin.Unit>){}[0]
+}
+
 abstract class com.ditchoom.testsuite.quic/QuicDatagramTestSuite { // com.ditchoom.testsuite.quic/QuicDatagramTestSuite|null[0]
     constructor <init>() // com.ditchoom.testsuite.quic/QuicDatagramTestSuite.<init>|<init>(){}[0]
 
