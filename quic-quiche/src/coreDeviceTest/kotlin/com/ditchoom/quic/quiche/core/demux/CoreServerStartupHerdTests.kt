@@ -83,10 +83,18 @@ class CoreServerStartupHerdTests {
      */
     @Test
     fun aServerShuttingDownWithAThousandConnectionsSendsEachItsCloseAndLetsGoOfEveryRoute() =
-        herd(kernelBuffer = Int.MAX_VALUE, wave = Int.MAX_VALUE, finishing = Finishing.Stops) { server, network, clients, now ->
+        herd(kernelBuffer = Int.MAX_VALUE, wave = Int.MAX_VALUE) { server, network, clients, now ->
             val closing = async { server.close() }
             yield()
-            server.loop.run()
+            // The server's drain waits on the harness's clock: advance it a millisecond at a time until the close is done.
+            var at = now
+            while (!closing.isCompleted) {
+                at += MILLI
+                network.now = at
+                api().setThreadVirtualTimeNanos(at)
+                server.loop.pass(Nanos(at))
+                yield()
+            }
             closing.await()
             val replies = network.toClients.toList()
             network.toClients.clear()
@@ -105,18 +113,9 @@ class CoreServerStartupHerdTests {
 
     private fun api() = loadQuicheApi()
 
-    /**
-     * What a client does once it is established. [Sends] it still sends its last flight (the Finished), so the server sees the
-     * handshake finish and stops counting it as in progress. [Stops] it is left alone as it was: the server never sees it finish
-     * (the shutdown test below keeps this, because a server holding a thousand finished connections waits out a drain on a clock
-     * this harness does not advance: a separate matter, not what this herd measures).
-     */
-    private enum class Finishing { Sends, Stops }
-
     private fun herd(
         kernelBuffer: Int,
         wave: Int,
-        finishing: Finishing = Finishing.Sends,
         afterHandshakes: suspend kotlinx.coroutines.CoroutineScope.(
             CoreServer,
             MemoryNetwork,
@@ -194,12 +193,8 @@ class CoreServerStartupHerdTests {
                 do {
                     for (client in clients) {
                         // An established client still owes the server its Finished: until the server has it, the server counts the
-                        // handshake as unfinished.
-                        when (client.state) {
-                            State.Closed -> continue
-                            State.Established -> if (finishing == Finishing.Stops) continue
-                            State.Handshaking -> Unit
-                        }
+                        // handshake as unfinished. Only a closed client is left alone.
+                        if (client.state == State.Closed) continue
                         val due = api.connTimeoutNanos(client.conn)
                         if (due == 0L) api.connOnTimeout(client.conn)
                         while (true) {
