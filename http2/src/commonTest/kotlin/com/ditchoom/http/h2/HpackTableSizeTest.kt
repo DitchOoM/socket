@@ -1,6 +1,9 @@
 package com.ditchoom.http.h2
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.managed
+import com.ditchoom.http.HeadLimits
 import com.ditchoom.http.Method
 import kotlin.random.Random
 import kotlin.test.Test
@@ -81,7 +84,7 @@ class HpackTableSizeTest {
         random: Random,
         length: Int,
         alphabet: String,
-    ): String = String(CharArray(length) { alphabet[random.nextInt(alphabet.length)] })
+    ): String = CharArray(length) { alphabet[random.nextInt(alphabet.length)] }.concatToString()
 
     private fun block(
         random: Random,
@@ -154,6 +157,15 @@ class HpackTableSizeTest {
         return Block(out, fields, false, trace.toString())
     }
 
+    // Where a decoder of its own stops on the same blocks, for a failure's message.
+    private fun replay(
+        sent: List<ByteArray>,
+        setting: Int,
+    ): String {
+        val decoder = HpackDecoder(maxOf(setting, 4096), HeadLimits.Default, BufferFactory.managed())
+        return sent.mapIndexed { i, b -> "block$i=" + decoder.decode(buffer(b), 0, b.size, HpackDecoder.RAW) }.joinToString(" ")
+    }
+
     private fun run(
         setting: Int,
         seed: Int,
@@ -165,6 +177,7 @@ class HpackTableSizeTest {
         val blocks = random.nextInt(2, 14)
         val ackAt = random.nextInt(0, blocks + 1)
         var stream = 1
+        val sent = ArrayList<ByteArray>()
         for (n in 0 until blocks) {
             if (n == ackAt) {
                 rig.feed(settingsAck)
@@ -176,6 +189,7 @@ class HpackTableSizeTest {
             rig.log.clear()
             rig.feed(headers(stream, END_STREAM, status200, block.bytes))
             val frames = rig.frames()
+            sent.add(block.bytes)
             val say = "setting=$setting seed=$seed block=$n/$blocks ack@$ackAt"
             if (block.broken) {
                 assertEquals(
@@ -185,7 +199,7 @@ class HpackTableSizeTest {
                 )
                 return
             }
-            assertEquals(-1L, rig.goAwayCode(frames), "$say: the connection stands; ${block.trace}; bytes=${block.bytes.size}")
+            assertEquals(-1L, rig.goAwayCode(frames), "$say: the connection stands; ${block.trace}; bytes=${block.bytes.size}; ${replay(sent, setting)}")
             val shown = block.fields.joinToString(", ") { it.first + "=" + it.second }
             assertTrue(rig.log.isNotEmpty(), say)
             assertEquals("s head 200 [$shown]", rig.log.first(), say)

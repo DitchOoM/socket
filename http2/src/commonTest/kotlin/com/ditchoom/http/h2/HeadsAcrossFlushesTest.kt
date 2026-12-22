@@ -1,6 +1,5 @@
 package com.ditchoom.http.h2
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.http.MessageContent
 import com.ditchoom.http.Method
 import com.ditchoom.http.Status
@@ -21,12 +20,10 @@ class HeadsAcrossFlushesTest {
         seed: Int = 7,
     ): String {
         var x = seed
-        return String(
-            CharArray(n) {
-                x = x * 1_103_515_245 + 12_345
-                ('!'.code + ((x ushr 16) and 0x7FFF) % 90).toChar()
-            },
-        )
+        return CharArray(n) {
+            x = x * 1_103_515_245 + 12_345
+            ('!'.code + ((x ushr 16) and 0x7FFF) % 90).toChar()
+        }.concatToString()
     }
 
     private fun Rig.flushes(
@@ -237,7 +234,4 @@ class HeadsAcrossFlushesTest {
         reader.fields(frames.first { it.type == HEADERS }.payload)
         assertEquals(value, reader.fields(payload).single().second)
     }
-
-    @Suppress("unused")
-    private val unused = 1.bytes
 }
