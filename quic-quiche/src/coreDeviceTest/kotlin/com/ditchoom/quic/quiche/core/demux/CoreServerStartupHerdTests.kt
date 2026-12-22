@@ -268,7 +268,10 @@ class CoreServerStartupHerdTests {
                 "clients that ended before their handshake completed (idle timeout ${coreTestOptions.idleTimeout}): ${closed.size}",
             )
             assertEquals(CLIENTS, established, "handshakes completed")
-            assertEquals(0, network.kernelDrops, "Initials the kernel buffer dropped because the server had not taken them yet")
+            // The buffer is smaller than the herd, so it may drop what arrives while it is full; by design that is only an Initial, whose client sends again.
+            // The server itself loses no reply: a send batch that is full goes out before the next read.
+            assertEquals(0L, server.counts.repliesDropped, "stateless replies the server dropped for want of room in its send batch")
+            assertEquals(network.kernelDrops, network.droppedInitials, "datagrams the kernel buffer dropped that were not Initials")
             afterHandshakes(server, network, clients, now)
         } finally {
             api.clearThreadVirtualTime()

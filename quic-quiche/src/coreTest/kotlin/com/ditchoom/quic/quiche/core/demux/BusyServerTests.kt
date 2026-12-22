@@ -249,7 +249,8 @@ class BusyServerTests {
     private fun everyInitialOfOnePassIsAnswered(count: Int) {
         val rig = BusyKit.rig(validation = AddressValidation.Retry())
         repeat(count) { n -> rig.io.arrive(initial(dcidOf(0x66, n)), host(n + 1)) }
-        rig.pass()
+        // A pass reads a bounded number of datagrams; what it leaves waits for the next one.
+        while (rig.io.unread > 0) rig.pass()
         assertEquals(count.toLong(), rig.counts.retriesSent, "a Retry was written for each of the $count Initials")
         assertEquals(0L, rig.counts.repliesDropped, "and none was dropped for want of room in the send batch")
         assertEquals(count, rig.io.sent.count { it.bytes[0] == RetryingStub.RETRY_MARK }, "and each reached the socket")
