@@ -247,7 +247,10 @@ public class ResponseHead(
 
     override fun hashCode(): Int {
         var h = status.hashCode() * 31 + version.hashCode()
-        for (i in 0 until fields.size) h = h * 31 + fields.name(i).text.lowercase().hashCode()
+        for (i in 0 until fields.size) {
+            val name = fields.name(i).text.lowercase()
+            h = h * 31 + name.hashCode()
+        }
         return h
     }
 
