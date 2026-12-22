@@ -2,9 +2,9 @@ package com.ditchoom.http.json
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.http.api.Body
-import com.ditchoom.http.api.GET
+import com.ditchoom.http.api.Get
 import com.ditchoom.http.api.Header
-import com.ditchoom.http.api.POST
+import com.ditchoom.http.api.Post
 import com.ditchoom.http.api.Path
 import com.ditchoom.http.api.Query
 import com.ditchoom.http.api.StaticHeader
@@ -25,29 +25,29 @@ class NewItem(
 
 /** The API the generated client is tested through: KSP writes `fun ItemApi(http, json)` for it. */
 interface ItemApi {
-    @GET("items/{id}")
+    @Get("items/{id}")
     suspend fun item(
         @Path id: Long,
     ): Outcome<Item>
 
-    @GET("search")
+    @Get("search")
     suspend fun search(
         @Query("q") text: String,
         @Query tag: List<String>,
         @Header("x-trace") trace: String,
     ): Outcome<String>
 
-    @POST("items")
+    @Post("items")
     @StaticHeader("accept", "application/json")
     suspend fun create(
         @Body item: NewItem,
     ): Outcome<Item>
 
-    @GET("ping")
+    @Get("ping")
     suspend fun ping(): Outcome<Unit>
 
     /** The content streamed to [each], piece by piece. */
-    @GET("export")
+    @Get("export")
     suspend fun export(
         @Query("size") size: Int,
         each: FlowCollector<ReadBuffer>,

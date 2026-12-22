@@ -14,7 +14,7 @@ internal class ApiModel(
 /** One method of an API. */
 internal class MethodModel(
     val declaration: KSFunctionDeclaration,
-    /** The request method token (`GET`, `PROPFIND`). */
+    /** The request method token (`GET`, `OPTIONS`). */
     val method: String,
     /** The target, as literal runs and `{name}` holes in order. */
     val template: List<TemplatePart>,
