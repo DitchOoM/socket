@@ -1,7 +1,6 @@
 package com.ditchoom.http
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.managed
 import com.ditchoom.sansio.Fields
 import kotlin.time.Duration.Companion.seconds
 
@@ -62,13 +61,13 @@ public fun ResponseHead.location(): String {
 }
 
 /**
- * This head with its fields copied into managed memory: valid after the buffers the response was read from are reused.
+ * This head with its fields copied into memory from [factory]: valid after the buffers the response was read from are reused.
  * Allocates; made only where a result keeps a head.
  */
 @ExperimentalHttpApi
-public fun ResponseHead.copy(): ResponseHead {
+public fun ResponseHead.copy(factory: BufferFactory): ResponseHead {
     if (fields.size == 0) return ResponseHead(status, version, Fields.Empty)
-    val own = FieldList(BufferFactory.managed())
+    val own = FieldList(factory)
     for (i in 0 until fields.size) own.addBinary(fields.name(i), fields.value(i))
     return ResponseHead(status, version, own)
 }

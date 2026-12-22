@@ -1,9 +1,7 @@
 package com.ditchoom.http.client
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.managed
 import com.ditchoom.http.ContentTooLarge
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.FieldList
@@ -314,7 +312,8 @@ public class Exchange internal constructor(
         val sent = placedAttempt && (reception.outcome == Reception.O_ENDED || reception.outcome == Reception.O_ANSWERED)
         val head = if (status == 0) null else answeredHead(status)
         resultCap = NO_CAP
-        return httpResultOf(take(), head, sent, withHead, declared)
+        val outcome = take()
+        return if (head == null) unansweredResultOf(outcome, sent) else httpResultOf(outcome, head, withHead, declared)
     }
 
     /**
@@ -327,7 +326,7 @@ public class Exchange internal constructor(
             when (val hint = reception.hint) {
                 is RetryHint.After ->
                     FieldList(
-                        BufferFactory.managed(),
+                        buffers,
                     ).also { it.add(FieldNames.RetryAfter, hint.delay.inWholeSeconds.toString()) }
                 RetryHint.Unstated -> Fields.Empty
             }

@@ -433,11 +433,11 @@ public sealed interface HttpResult<out T> : HttpResultOr<T, Nothing> {
                 of(ResponseHead(status, HttpVersion.Http11, Fields.Empty), Evidence.None) { value }
             }
 
-        /** [content] without a decoder: the failed answer for [head], whatever its status. */
+        /** The failed answer for [head] and [content]; a 2xx head is no failure and gives [NoResponse]. */
         public fun answered(
             head: ResponseHead,
             content: Evidence = Evidence.None,
-        ): HttpResult<Nothing> = of(head, content) { error("not a success") }
+        ): HttpResult<Nothing> = unsuccessful(head, content)
 
         /** [Unreadable] for [head], with [why] holding the content that did not decode. */
         public fun unreadable(
