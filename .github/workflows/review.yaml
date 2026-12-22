@@ -61,6 +61,10 @@ jobs:
         uses: ./.github/actions/setup-jdk
         with:
           java-version: '25'
+      # The pinned Rust, with rust-src: quiche-crate-notices.test.sh compares the notice of the standard library's third-party
+      # crates with this toolchain's own library/Cargo.lock, so a version bump that leaves the notice behind fails here.
+      - name: Install the pinned Rust toolchain
+        uses: ./.github/actions/rust-toolchain
       # Every test runs, and the step names each that failed: stopping at the first red hid the rest.
       - name: Run .github/scripts tests
         run: |

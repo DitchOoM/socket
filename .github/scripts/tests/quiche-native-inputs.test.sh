@@ -21,7 +21,7 @@ fresh() { # a copy of the inputs under $work/tree
   rm -rf "$work/tree"
   mkdir -p "$work/tree/gradle" "$work/tree/quic-quiche/src/jni" "$work/tree/quic-quiche/libs/quiche/include"
   cp "$repo/gradle/libs.versions.toml" "$work/tree/gradle/"
-  cp "$repo/settings.gradle.kts" "$work/tree/"
+  cp "$repo/settings.gradle.kts" "$repo/rust-toolchain.toml" "$work/tree/"
   cp "$repo/quic-quiche/build.gradle.kts" "$work/tree/quic-quiche/"
   cp -R "$repo/quic-quiche/src/jni/." "$work/tree/quic-quiche/src/jni/"
   mkdir -p "$work/tree/udp-natives/src/qnet"
@@ -66,6 +66,12 @@ differs "quiche.h moves it"
 fresh
 echo '# crate bump' >> "$work/tree/quic-quiche/cargo/Cargo.lock"
 differs "the crate lock moves it"
+fresh
+sed -i.bak -E 's/^channel = "[^"]*"/channel = "9.9.9"/' "$work/tree/rust-toolchain.toml"
+differs "the pinned Rust version moves it"
+fresh
+rm "$work/tree/rust-toolchain.toml"
+fails "a missing rust-toolchain.toml fails"
 fresh
 echo '/* pin edit */' >> "$work/tree/quic-quiche-sim/src/jni/quiche_sim_pin.c"
 differs "the simulation library's pin source moves it"

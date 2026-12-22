@@ -37,12 +37,10 @@ jobs:
         with:
           purpose: "baseline profile: libclang for boring-sys bindgen"
           packages: libclang-dev
-      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
-        with:
-          toolchain: stable
+      - uses: ./.github/actions/rust-toolchain
       - run: |
           rustup target add x86_64-linux-android aarch64-linux-android armv7-linux-androideabi
-          cargo install cargo-ndk
+          cargo install cargo-ndk --version 4.1.2 --locked
 
       # 30 + 20: under the job's 75 with the setup and the upload, so a hang ends in its step with the results still to upload.
       - name: Generate and distribute the profiles
