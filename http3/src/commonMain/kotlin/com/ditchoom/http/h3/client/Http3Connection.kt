@@ -404,6 +404,11 @@ class Http3Connection private constructor(
      * frames (e.g. a large upload, or a body produced incrementally), and finally FINs the send
      * side and reads the response. Pseudo-headers are sent first (RFC 9114 §4.3.1), exactly as in
      * the buffered overload.
+     *
+     * The response is read while [body] runs, but this call returns only after [body] returns: [body] is the caller's code and runs
+     * under this call, never cancelled for an answer. When the server answers with an error status, [Http3RequestBody.write]
+     * answers the end from then on (and wakes a write that waits), so a [body] that waits on a slow source must react to it, or
+     * it delays the answer by however long that source takes.
      */
     suspend fun request(
         method: Method,
