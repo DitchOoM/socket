@@ -1067,6 +1067,9 @@ abstract class <#A: kotlin/Any?, #B: com.ditchoom.io/StreamCode> com.ditchoom.io
     constructor <init>(com.ditchoom.io.testkit.contract/ContractFactory<com.ditchoom.io.testkit.contract/LimitedMessagePair<#A, #B>>) // com.ditchoom.io.testkit.contract/MessageStreamContract.<init>|<init>(com.ditchoom.io.testkit.contract.ContractFactory<com.ditchoom.io.testkit.contract.LimitedMessagePair<1:0,1:1>>){}[0]
 
     // Targets: [js, wasmJs]
+    final fun aCodecWriteIsDeliveredBeforeTheFinishThatFollowsIt(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/MessageStreamContract.aCodecWriteIsDeliveredBeforeTheFinishThatFollowsIt|aCodecWriteIsDeliveredBeforeTheFinishThatFollowsIt(){}[0]
+
+    // Targets: [js, wasmJs]
     final fun aWriteLargerThanThePeersMaximumGoesOutAsMessagesNoLargerThanIt(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/MessageStreamContract.aWriteLargerThanThePeersMaximumGoesOutAsMessagesNoLargerThanIt|aWriteLargerThanThePeersMaximumGoesOutAsMessagesNoLargerThanIt(){}[0]
 
     // Targets: [js, wasmJs]
@@ -1077,6 +1080,9 @@ abstract class <#A: kotlin/Any?, #B: com.ditchoom.io/StreamCode> com.ditchoom.io
 
     // Targets: [js, wasmJs]
     final fun theBytesOfSeveralMessagesReadAsOneStream(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/MessageStreamContract.theBytesOfSeveralMessagesReadAsOneStream|theBytesOfSeveralMessagesReadAsOneStream(){}[0]
+
+    // Targets: [linux]
+    final fun aCodecWriteIsDeliveredBeforeTheFinishThatFollowsIt() // com.ditchoom.io.testkit.contract/MessageStreamContract.aCodecWriteIsDeliveredBeforeTheFinishThatFollowsIt|aCodecWriteIsDeliveredBeforeTheFinishThatFollowsIt(){}[0]
 
     // Targets: [linux]
     final fun aWriteLargerThanThePeersMaximumGoesOutAsMessagesNoLargerThanIt() // com.ditchoom.io.testkit.contract/MessageStreamContract.aWriteLargerThanThePeersMaximumGoesOutAsMessagesNoLargerThanIt|aWriteLargerThanThePeersMaximumGoesOutAsMessagesNoLargerThanIt(){}[0]

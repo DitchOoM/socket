@@ -469,6 +469,7 @@ public final class com/ditchoom/io/testkit/contract/MessagePair {
 
 public abstract class com/ditchoom/io/testkit/contract/MessageStreamContract {
 	public fun <init> (Lcom/ditchoom/io/testkit/contract/ContractFactory;)V
+	public final fun aCodecWriteIsDeliveredBeforeTheFinishThatFollowsIt ()V
 	public final fun aWriteLargerThanThePeersMaximumGoesOutAsMessagesNoLargerThanIt ()V
 	public final fun closeWriteFinishesTheChannelAfterEveryByte ()V
 	public final fun resetOnTheStreamResetsTheChannelWithTheCode ()V
