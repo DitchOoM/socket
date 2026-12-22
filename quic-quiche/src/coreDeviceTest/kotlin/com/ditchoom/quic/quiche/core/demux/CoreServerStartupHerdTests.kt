@@ -52,6 +52,7 @@ import java.nio.ByteBuffer
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -86,10 +87,11 @@ class CoreServerStartupHerdTests {
         herd(kernelBuffer = Int.MAX_VALUE, wave = Int.MAX_VALUE) { server, network, clients, now ->
             val closing = async { server.close() }
             yield()
-            // The server's drain waits on the harness's clock: advance it a millisecond at a time until the close is done.
+            // The server's drain waits on the harness's clock: advance it 100 ms at a time until the close is done, at most a minute.
             var at = now
             while (!closing.isCompleted) {
-                at += MILLI
+                assertTrue(at - now < 60L * 1_000_000_000L, "the close of a thousand finished connections did not end within a virtual minute")
+                at += 100 * MILLI
                 network.now = at
                 api().setThreadVirtualTimeNanos(at)
                 server.loop.pass(Nanos(at))
