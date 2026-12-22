@@ -78,7 +78,7 @@ private val tcpOwner = ConnectionScope(CoroutineScope(SupervisorJob()))
  *  3. reportFullyDrawn(): time-to-full-display is therefore cold start through the first TCP and QUIC
  *     exchanges, which is what FirstRequestBenchmark compares with and without the baseline profile.
  *  4. [ROUNDS] more round trips on each (TCP 64 B, QUIC 64 B and 1 KiB on the stream, QUIC
- *     stream-per-request), so the profile generator also records the steady-state code. Then "done".
+ *     stream-per-request) and an app's file calls ([fileWorkload]), so the profile generator also records the steady-state code. Then "done".
  */
 class MainActivity : Activity() {
     private lateinit var status: TextView
@@ -137,6 +137,7 @@ class MainActivity : Activity() {
                                 roundTrip(stream, small)
                                 framesRoundTrip(stream)
                                 firstRequestsDone()
+                                fileWorkload(filesDir, ROUNDS)
                                 repeat(ROUNDS) {
                                     roundTrip(client, tcpRequest)
                                     framesRoundTrip(codecClient)
