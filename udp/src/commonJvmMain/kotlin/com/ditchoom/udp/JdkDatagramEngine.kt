@@ -49,16 +49,17 @@ class JdkDatagramEngine(
 
     private fun openSocket(spec: LinkSpec): Opened {
         if (spec.binding != NetworkBinding.DefaultRoute) return Opened.Refused(DatagramRefusal.Pin.Unpinnable)
-        val refused = refusedBeforeOpen(spec)
-        if (refused != null) return Opened.Refused(refused)
+        val check = checked(spec)
+        if (check is SpecCheck.Refused) return Opened.Refused(check.refusal)
         val bind = spec.bind
         if (bind is LinkBind.Wildcard && bind.stack == WildcardStack.V6) return Opened.Refused(DatagramRefusal.Address.DualStackOnly)
         if (bind !is LinkBind.Group && spec.hopLimit != HopLimit.Unknown) {
             return Opened.Refused(DatagramRefusal.LinkRefusal.Broken.Unsupported)
         }
         val peer = (spec.peering as? Peering.OnePeer)?.peer?.toInetSocketAddress()
+        val drawn = DualStackPorts.ofThisHost == DualStackPorts.HeldInIpv6Alone && bind.isDualStack() && peer == null
         val first =
-            when (val made = if (isDarwinHost && bind.isDualStack() && peer == null) dualStackOnDarwin(spec) else open(spec, bind, peer)) {
+            when (val made = if (drawn) dualStackOnDarwin(spec) else open(spec, bind, peer)) {
                 is MadeChannel.Failed -> return Opened.Refused(made.refusal.forOpen())
                 is MadeChannel.Ready -> made.channel
             }
@@ -148,6 +149,7 @@ class JdkDatagramEngine(
                 factory = factory,
                 maxCachedPeers = maxCachedPeers,
                 spec = spec,
+                local = local,
             )
         return Opened.Link(link, JdkLinkPaths(link), link.groups, local, granted)
     }

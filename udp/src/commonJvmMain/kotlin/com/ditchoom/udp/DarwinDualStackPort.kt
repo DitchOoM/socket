@@ -5,7 +5,23 @@ package com.ditchoom.udp
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramRefusal
 
-internal val isDarwinHost: Boolean = System.getProperty("os.name").lowercase().let { "mac" in it || "darwin" in it }
+/** How this host's dual-stack wildcard bind holds its port. */
+internal enum class DualStackPorts {
+    /** In both tables: an IPv4 socket on the same port is refused, whoever comes first. */
+    HeldInBoth,
+
+    /** In the IPv6 table alone: see [drawnFromIpv4Table]. */
+    HeldInIpv6Alone,
+    ;
+
+    companion object {
+        val ofThisHost: DualStackPorts =
+            when (HostErrnos.current) {
+                HostErrnos.Darwin -> HeldInIpv6Alone
+                HostErrnos.Linux, HostErrnos.Windows, HostErrnos.Unknown -> HeldInBoth
+            }
+    }
+}
 
 /** What the IPv4 table said of a port. */
 internal sealed interface Ipv4Table {

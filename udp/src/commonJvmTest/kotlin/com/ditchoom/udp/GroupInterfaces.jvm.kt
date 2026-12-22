@@ -9,7 +9,7 @@ import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.NetworkInterface
 
-internal actual fun groupInterfaces(stack: GroupStack): List<Via> =
+internal fun interfacesFor(stack: GroupStack): List<Via> =
     NetworkInterface
         .getNetworkInterfaces()
         .asSequence()
@@ -21,6 +21,8 @@ internal actual fun groupInterfaces(stack: GroupStack): List<Via> =
 
 internal class JdkGroupLinkTests : GroupLinkContract() {
     override val engine = JdkDatagramEngine(linkTestFactory)
+
+    override fun groupInterfaces(stack: GroupStack) = interfacesFor(stack)
 }
 
 internal class JdkLinkFactsTests : LinkFactsContract() {

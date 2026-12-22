@@ -54,6 +54,21 @@ internal fun specOf(
     at: Where.Link = Where.Link("udp"),
 ) = LinkSpec(bindOf(local), peering, binding, share, buffers, batching, fragmentation, watch, at)
 
+/**
+ * Runs [body] on a host with an IPv6 loopback. A host without one must refuse to open a socket there, by a typed refusal, and never hand out
+ * one that cannot carry: it is IPv6 that is missing, not a skipped test.
+ */
+internal inline fun onIpv6(
+    engine: DatagramEngine,
+    body: () -> Unit,
+) {
+    if (hostHasIpv6Loopback()) {
+        body()
+    } else if (engine.open(specOf(loopback6())) !is Opened.Refused) {
+        fail("a host with no IPv6 loopback opened an IPv6 loopback socket")
+    }
+}
+
 /** Opens a link on [engine] or fails the test with what the engine said. */
 internal fun openOn(
     engine: DatagramEngine,

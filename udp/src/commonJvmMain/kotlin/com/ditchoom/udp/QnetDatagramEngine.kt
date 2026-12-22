@@ -73,7 +73,7 @@ class QnetDatagramEngine(
     private fun openSocket(spec: LinkSpec): Opened {
         if (!pinnableByQnet(spec.binding)) return Opened.Refused(DatagramRefusal.Pin.Unpinnable)
         return openQnetLink(sockets, factory, spec) {
-            if (isDarwinHost && spec.bind.isDualStack() && spec.peering == Peering.AnyPeer) {
+            if (DualStackPorts.ofThisHost == DualStackPorts.HeldInIpv6Alone && spec.bind.isDualStack() && spec.peering == Peering.AnyPeer) {
                 makeDualStackOnDarwin(spec, spec.bind.address().port)
             } else {
                 makeSocket(sockets, factory, spec, spec.bind)
@@ -84,8 +84,8 @@ class QnetDatagramEngine(
     private fun makeDualStackOnDarwin(
         spec: LinkSpec,
         wanted: Int,
-    ): MadeSocket {
-        return drawnFromIpv4Table(
+    ): MadeSocket =
+        drawnFromIpv4Table(
             wanted,
             probe = { port ->
                 when (val probe = makeSocket(sockets, factory, probed(port), probed(port).bind)) {
@@ -100,7 +100,6 @@ class QnetDatagramEngine(
             inUse = { it is MadeSocket.Failed && it.refusal == DatagramRefusal.Address.InUse },
             bind = { makeSocket(sockets, factory, spec, LinkBind.Wildcard(WildcardStack.Dual, it)) },
         )
-    }
 
     private fun probed(port: Int): LinkSpec =
         LinkSpecBuilder(LinkBind.Wildcard(WildcardStack.V4, port)).batching(UdpBatching.OneDatagramPerCall).build()
@@ -110,9 +109,7 @@ class QnetDatagramEngine(
          * The engine over the library of this host, or the refusal that says why there is none: [QnetLoadRefusal.LibraryAbsent] names the
          * `udp-natives-<host>` artifact to add, [QnetLoadRefusal.NoQnetForHost] a platform (Windows) the library is not built for.
          */
-        fun ofThisHost(
-            factory: BufferFactory = BufferFactory.deterministic(),
-        ): QnetEngineLoad =
+        fun ofThisHost(factory: BufferFactory = BufferFactory.deterministic()): QnetEngineLoad =
             try {
                 QnetEngineLoad.Ready(QnetDatagramEngine(qnetCallsOfThisRuntime(), factory))
             } catch (refusal: QnetLoadRefusal) {

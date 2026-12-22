@@ -21,6 +21,7 @@ import com.ditchoom.io.datagram.LinkInfo
 import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.io.datagram.PathEpoch
 import com.ditchoom.io.datagram.PayloadLimit
+import com.ditchoom.io.datagram.PeerFamily
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.datagram.ReceiveBatching
 import com.ditchoom.io.datagram.ReceiveRecords
@@ -66,9 +67,12 @@ internal class JdkDatagramLink(
     private val factory: BufferFactory,
     private val maxCachedPeers: Int,
     private val spec: LinkSpec,
+    /** Where [initial] is bound. */
+    local: PeerKey,
 ) : DatagramLink {
     // The JDK opens IPv6 with IPv4 or not at all, so what comes from IPv4 to a group link of IPv6 is dropped here.
-    private val ipv6Alone: Boolean = spec.bind is LinkBind.Group && spec.bind.stack == GroupStack.V6
+    private val ipv4Senders: Ipv4Senders =
+        if (spec.bind is LinkBind.Group && spec.bind.stack == GroupStack.V6) Ipv4Senders.Dropped else Ipv4Senders.Heard
 
     // Windows reports a connected socket's ICMP port-unreachable only on a read; Linux, macOS and Android raise it on the next send.
     override val info: LinkInfo =
@@ -80,7 +84,7 @@ internal class JdkDatagramLink(
                     HostErrnos.Windows -> EarlyRefusal.OnARead
                     HostErrnos.Linux, HostErrnos.Darwin, HostErrnos.Unknown -> EarlyRefusal.OnALaterSend
                 },
-            ).put(LinkFacts.Families, if (ipv6Alone) LinkFamilies.V6 else familiesOf(initial))
+            ).put(LinkFacts.Families, if (ipv4Senders == Ipv4Senders.Dropped) LinkFamilies.V6 else familiesOf(local))
             .put(
                 LinkFacts.Honours,
                 if (spec.bind is LinkBind.Group) EntrySet.of(LinkHonours.GroupVia, LinkHonours.GroupHopLimit) else EntrySet.none(),
@@ -171,7 +175,9 @@ internal class JdkDatagramLink(
                         DatagramRefusal.NotNow.NoBuffers -> return blocked(records, n, SendWait.QueueFull, RecordOutcome.NoBuffers)
                         is DatagramRefusal.PeerRefusal -> RecordOutcome.Refused(refusal)
                         // One interface that has no address or route for a group is that datagram's trouble, not the socket's.
-                        else -> if (toGroup) noInterface else return refusedAt(n, refusal)
+                        DatagramRefusal.LinkRefusal.NetworkGone, is DatagramRefusal.Address ->
+                            if (toGroup) noInterface else return refusedAt(n, refusal)
+                        else -> return refusedAt(n, refusal)
                     }
                 }
             sendWait = SendWait.Open
@@ -257,7 +263,7 @@ internal class JdkDatagramLink(
                     return ReceiveResult.Refused(refusalOf(e, 0).forPass())
                 }
             if (from !is InetSocketAddress) break
-            if (ipv6Alone && from.address is Inet4Address) {
+            if (ipv4Senders == Ipv4Senders.Dropped && from.address is Inet4Address) {
                 strangers++
                 continue
             }
@@ -415,17 +421,17 @@ internal class JdkDatagramLink(
         return if (inner is BaseJvmBuffer) inner.byteBuffer.duplicate() else null
     }
 
+    /** What becomes of a datagram from an IPv4 sender. */
+    private enum class Ipv4Senders { Heard, Dropped }
+
     private companion object {
-        /** What a channel bound where this one is hears: IPv6's wildcard is always both, as the JDK opens it. */
-        fun familiesOf(channel: DatagramChannel): LinkFamilies {
-            val address = (channel.localAddress as? InetSocketAddress)?.address
-            return when {
-                address is Inet4Address -> LinkFamilies.V4
-                address != null && address.isAnyLocalAddress -> LinkFamilies.Both
-                address != null -> LinkFamilies.V6
-                else -> LinkFamilies.Unsaid
+        /** What a channel bound to [local] hears: IPv6's wildcard is always both, as the JDK opens it. */
+        fun familiesOf(local: PeerKey): LinkFamilies =
+            when (local.family) {
+                PeerFamily.V4 -> LinkFamilies.V4
+                PeerFamily.V6 -> if (local.hi == 0L && local.lo == 0L) LinkFamilies.Both else LinkFamilies.V6
+                PeerFamily.Unknown -> LinkFamilies.Unsaid
             }
-        }
 
         /** The payload the bound address's interface carries: its MTU less the IP and UDP headers; unknown for a wildcard or an unlisted interface. */
         fun limitOf(channel: DatagramChannel): PayloadLimit =

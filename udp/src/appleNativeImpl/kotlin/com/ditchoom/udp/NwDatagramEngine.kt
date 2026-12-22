@@ -39,7 +39,12 @@ internal class NwDatagramEngine : DatagramEngine {
     private fun connect(spec: LinkSpec): Opened {
         val required = requiredOf(spec.binding)
         if (required is Required.Unpinnable) return Opened.Refused(DatagramRefusal.Pin.Unpinnable)
-        if (spec.share != PortShare.Alone || spec.bind is LinkBind.Group || spec.bind.address().port != 0) return Opened.Refused(DatagramRefusal.LinkRefusal.Broken.Unsupported)
+        if (spec.share != PortShare.Alone ||
+            spec.bind is LinkBind.Group ||
+            spec.bind.address().port != 0
+        ) {
+            return Opened.Refused(DatagramRefusal.LinkRefusal.Broken.Unsupported)
+        }
         val peering = spec.peering
         if (peering !is Peering.OnePeer) return Opened.Refused(DatagramRefusal.LinkRefusal.Broken.Invalid)
         val peer = peering.peer

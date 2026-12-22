@@ -248,7 +248,7 @@ kotlin {
 
         // Shared JVM/Android implementation (NIO DatagramChannel), mirroring root :socket's manually
         // created commonJvmMain — the default hierarchy template has no such intermediate set.
-        val qnetLinkDir = file("src/qnetLinkImpl/kotlin")
+        val qnetLinkDir = file("src/qnetLinkMain/kotlin")
         val commonJvmMain by creating {
             dependsOn(commonMain.get())
             // The datagram link over qnet's sockets, written once for the JVM, Android, Linux and Apple; what carries its calls is per platform.

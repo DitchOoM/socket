@@ -1,4 +1,9 @@
-@file:OptIn(InternalIoApi::class, InternalDatagramLoopApi::class, InternalSocketApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
+@file:OptIn(
+    InternalIoApi::class,
+    InternalDatagramLoopApi::class,
+    InternalSocketApi::class,
+    com.ditchoom.sansio.ExperimentalSansIoApi::class,
+)
 
 package com.ditchoom.udp
 
@@ -49,7 +54,12 @@ internal abstract class LinkFactsContract {
     ): LinkRig {
         // Room for a datagram of the largest size: macOS takes none over 9216 bytes with the buffer it gives by default.
         val room = SocketBufferSizes.Sized(send = 1.MiB, receive = 1.MiB)
-        val spec = LinkSpecBuilder(bind).batching(UdpBatching.OneDatagramPerCall).buffers(room).hopLimit(hops).build()
+        val spec =
+            LinkSpecBuilder(bind)
+                .batching(UdpBatching.OneDatagramPerCall)
+                .buffers(room)
+                .hopLimit(hops)
+                .build()
         return LinkRig(openOn(engine, spec), slots = 1, slotBytes).also { rigs += it }
     }
 
@@ -93,7 +103,8 @@ internal abstract class LinkFactsContract {
     /** Every wildcard this engine opens on this host, with a sender's address of a family it takes. */
     private fun onEachWildcard(body: (LinkRig, LinkRig, PeerKey) -> Unit) {
         for ((stack, from) in wildcards) {
-            if (from.family == PeerFamily.V6 && !hostHasIpv6Loopback()) continue
+            // A family this host has not, or a stack this engine opens none of, is refused by name: other tests hold it to that.
+            if (engine.open(LinkSpecBuilder(LinkBind.At(from)).build()).alsoClosed() is Opened.Refused) continue
             if (engine.open(LinkSpecBuilder(LinkBind.Wildcard(stack)).build()).alsoClosed() is Opened.Refused) continue
             val hearer = rig(LinkBind.Wildcard(stack))
             val at = if (from.family == PeerFamily.V4) loopback4(hearer.local.port) else loopback6(hearer.local.port)
@@ -190,7 +201,10 @@ internal abstract class LinkFactsContract {
     fun fragmentationVariesPerDatagramOnlyWhereTheLinkSaysSo() {
         val four = rig(LinkBind.At(loopback4()))
         assertEquals(false, four.honours(LinkHonours.Fragmentation), "no system varies it for IPv4")
-        if (!hostHasIpv6Loopback()) return
+        onIpv6(engine) { fragmentationVariesForIpv6() }
+    }
+
+    private fun fragmentationVariesForIpv6() {
         val hearer = rig(LinkBind.At(loopback6()), slotBytes = BIG)
         val speaker = rig(LinkBind.At(loopback6()), slotBytes = BIG)
         if (!speaker.honours(LinkHonours.Fragmentation)) return
@@ -206,14 +220,18 @@ internal abstract class LinkFactsContract {
         onEachWildcard { hearer, speaker, at ->
             val families = hearer.link.info[LinkFacts.Families]
             assertNotEquals(LinkFamilies.Unsaid, families)
-            assertEquals(true, families == LinkFamilies.Both || families == if (at.family == PeerFamily.V4) LinkFamilies.V4 else LinkFamilies.V6)
+            assertEquals(
+                true,
+                families == LinkFamilies.Both || families == if (at.family == PeerFamily.V4) LinkFamilies.V4 else LinkFamilies.V6,
+            )
             speaker.say(at)
             hearer.await()
         }
 
     @Test
-    fun aWildcardOfIpv6AloneLeavesTheIpv4HalfOfItsPortToAnotherOrIsRefusedByName() {
-        if (!hostHasIpv6Loopback()) return
+    fun aWildcardOfIpv6AloneLeavesTheIpv4HalfOfItsPortToAnotherOrIsRefusedByName() = onIpv6(engine) { ipv6Alone() }
+
+    private fun ipv6Alone() {
         when (val opened = engine.open(LinkSpecBuilder(LinkBind.Wildcard(WildcardStack.V6)).build())) {
             is Opened.Refused -> assertSame(DatagramRefusal.Address.DualStackOnly, opened.refusal)
             is Opened.Link -> {
@@ -241,11 +259,12 @@ internal abstract class LinkFactsContract {
         both.await()
         assertEquals(four.local, both.inbox.peer(0))
         both.inbox.release()
-        if (!hostHasIpv6Loopback()) return
-        val six = rig(LinkBind.At(loopback6()))
-        six.say(loopback6(port))
-        both.await()
-        assertEquals(six.local, both.inbox.peer(0))
+        onIpv6(engine) {
+            val six = rig(LinkBind.At(loopback6()))
+            six.say(loopback6(port))
+            both.await()
+            assertEquals(six.local, both.inbox.peer(0))
+        }
     }
 
     @Test

@@ -7,6 +7,8 @@ import com.ditchoom.udp.natives.qnetCallsOfThisRuntime
 
 internal class QnetGroupLinkTests : GroupLinkContract() {
     override val engine = QnetDatagramEngine(qnetCallsOfThisRuntime(), linkTestFactory)
+
+    override fun groupInterfaces(stack: GroupStack) = interfacesFor(stack)
 }
 
 internal class QnetLinkFactsTests : LinkFactsContract() {

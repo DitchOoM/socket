@@ -34,13 +34,11 @@ internal sealed interface MadeSocket {
         val families: LinkFamilies,
         val granted: GrantedSocketBuffers.Granted,
         val caps: Int,
-        val groOn: Boolean,
+        val gro: GroState,
         /** The facts the kernel agreed to report with each datagram: `QN_TELL_*`. */
         val tells: Int,
-        /** Whether each datagram names the address it leaves from: an unconnected socket on a wildcard, which has several. */
-        val namesSource: Boolean,
-        /** Whether one datagram's fragmentation can differ from the next one's: IPv6 alone, on a socket that forbids none itself. */
-        val variesFragmentation: Boolean,
+        val source: SendSource,
+        val fragmentation: FragmentationSaid,
     ) : MadeSocket {
         val hasMulti: Boolean get() = caps and Qn.CAP_MULTI != 0
         val usesPrivateCalls: Boolean get() = caps and Qn.CAP_PRIVATE != 0
@@ -50,17 +48,52 @@ internal sealed interface MadeSocket {
     }
 }
 
+/** Whether the kernel joins received datagrams (`UDP_GRO`). */
+internal enum class GroState { Off, On }
+
+/** Where a datagram's source comes from; [code] is qnet's word for it. */
+internal enum class SendSource(
+    val code: Int,
+) {
+    /** Each datagram names it: an unconnected socket on a wildcard has several. */
+    Named(Qn.SOURCE_NAMED),
+
+    /** The address the socket is bound to. */
+    Bound(Qn.SOURCE_BOUND),
+
+    /** The socket is connected: its target is known too. */
+    Connected(Qn.SOURCE_CONNECTED),
+}
+
+/** Where it is said whether a datagram may be cut on its way. */
+internal enum class FragmentationSaid {
+    /** By each datagram: IPv6 alone, on a socket that forbids none itself. */
+    PerDatagram,
+
+    /** By the socket, for all of them. */
+    PerSocket,
+}
+
+/** Whether a spec can be opened at all by an engine over qnet or the JDK. */
+internal sealed interface SpecCheck {
+    data object Fits : SpecCheck
+
+    class Refused(
+        val refusal: DatagramRefusal.OpenRefusal,
+    ) : SpecCheck
+}
+
 /** What stops [spec] before any socket is made: what this engine has not, and a request that contradicts itself. */
-internal fun refusedBeforeOpen(spec: LinkSpec): DatagramRefusal.OpenRefusal? {
-    if (spec.share != PortShare.Alone) return DatagramRefusal.LinkRefusal.Broken.Unsupported
+internal fun checked(spec: LinkSpec): SpecCheck {
+    if (spec.share != PortShare.Alone) return SpecCheck.Refused(DatagramRefusal.LinkRefusal.Broken.Unsupported)
     return when (val peering = spec.peering) {
-        Peering.AnyPeer -> null
+        Peering.AnyPeer -> SpecCheck.Fits
         is Peering.OnePeer ->
             when {
                 // A socket of one peer hears no group: what it would join could never arrive.
-                spec.bind is LinkBind.Group -> DatagramRefusal.LinkRefusal.Broken.Invalid
-                peering.peer.family == PeerFamily.Unknown -> DatagramRefusal.Address.Unavailable
-                else -> null
+                spec.bind is LinkBind.Group -> SpecCheck.Refused(DatagramRefusal.LinkRefusal.Broken.Invalid)
+                peering.peer.family == PeerFamily.Unknown -> SpecCheck.Refused(DatagramRefusal.Address.Unavailable)
+                else -> SpecCheck.Fits
             }
     }
 }
@@ -72,8 +105,8 @@ internal fun openQnetLink(
     spec: LinkSpec,
     open: () -> MadeSocket = { makeSocket(calls, factory, spec, spec.bind) },
 ): Opened {
-    val refused = refusedBeforeOpen(spec)
-    if (refused != null) return Opened.Refused(refused)
+    val check = checked(spec)
+    if (check is SpecCheck.Refused) return Opened.Refused(check.refusal)
     if (calls.layout() != Qn.LAYOUT) throw QnetLayoutMismatch(Qn.LAYOUT, calls.layout())
     val first =
         try {
@@ -156,10 +189,20 @@ private fun makeSocketOn(
                     receive = block.getInt(Qn.SPEC_GRANTED_RCV).bytes,
                 ),
             caps = caps,
-            groOn = groAllowed && caps and Qn.CAP_GRO != 0 && calls.setGro(fd) == 1,
+            gro = if (groAllowed && caps and Qn.CAP_GRO != 0 && calls.setGro(fd) == 1) GroState.On else GroState.Off,
             tells = block.getInt(Qn.SPEC_TELL),
-            namesSource = peering == Peering.AnyPeer && local.hi == 0L && local.lo == 0L,
-            variesFragmentation = families == LinkFamilies.V6 && spec.fragmentation == Fragmentation.Allowed,
+            source =
+                when {
+                    peering != Peering.AnyPeer -> SendSource.Connected
+                    local.hi == 0L && local.lo == 0L -> SendSource.Named
+                    else -> SendSource.Bound
+                },
+            fragmentation =
+                if (families == LinkFamilies.V6 && spec.fragmentation == Fragmentation.Allowed) {
+                    FragmentationSaid.PerDatagram
+                } else {
+                    FragmentationSaid.PerSocket
+                },
         )
     } finally {
         block.free()
@@ -228,12 +271,7 @@ internal class QnetLinkPaths(
 
     override fun promote() = Unit
 
-    override fun reopen(): Reopened =
-        when (val refusal = link.reopen()) {
-            null -> Reopened.SameEndpoint
-            DatagramRefusal.LinkRefusal.Closed -> Reopened.LinkClosed
-            else -> Reopened.Refused(refusal.forOpen())
-        }
+    override fun reopen(): Reopened = link.reopen()
 
     override fun closeSecond() = Unit
 }

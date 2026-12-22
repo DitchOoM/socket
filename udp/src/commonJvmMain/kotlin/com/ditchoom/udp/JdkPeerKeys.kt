@@ -20,9 +20,12 @@ internal fun InetSocketAddress.toPeerKey(): PeerKey {
     return if (ip is Inet4Address) {
         PeerKey.v4(port, bigEndian(bytes, 0, 4))
     } else {
-        PeerKey.v6(port, bigEndian(bytes, 0, 8), bigEndian(bytes, 8, 8), (ip as? Inet6Address)?.scopeId ?: 0)
+        PeerKey.v6(port, bigEndian(bytes, 0, 8), bigEndian(bytes, 8, 8), scopeOf(ip))
     }
 }
+
+/** The interface index of an IPv6 address that has one, else 0. */
+private fun scopeOf(ip: InetAddress): Int = if (ip is Inet6Address) ip.scopeId else 0
 
 /** [ReceiveRecords.from] for the JDK's sender [address]: its bits, and no key. */
 @OptIn(InternalIoApi::class)
@@ -38,8 +41,7 @@ internal fun ReceiveRecords.from(
     if (ip is Inet4Address) {
         from(index, PeerFamily.V4, address.port, 0L, bigEndian(bytes, 0, 4), 0)
     } else {
-        val scope = (ip as? Inet6Address)?.scopeId ?: 0
-        from(index, PeerFamily.V6, address.port, bigEndian(bytes, 0, 8), bigEndian(bytes, 8, 8), scope)
+        from(index, PeerFamily.V6, address.port, bigEndian(bytes, 0, 8), bigEndian(bytes, 8, 8), scopeOf(ip))
     }
 }
 

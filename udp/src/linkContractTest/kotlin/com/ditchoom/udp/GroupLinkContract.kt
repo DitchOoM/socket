@@ -1,4 +1,9 @@
-@file:OptIn(InternalIoApi::class, InternalDatagramLoopApi::class, InternalSocketApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
+@file:OptIn(
+    InternalIoApi::class,
+    InternalDatagramLoopApi::class,
+    InternalSocketApi::class,
+    com.ditchoom.sansio.ExperimentalSansIoApi::class,
+)
 
 package com.ditchoom.udp
 
@@ -26,9 +31,6 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
-/** This host's interfaces that are up, have an address of [stack] and can be asked for multicast: the loopback first. */
-internal expect fun groupInterfaces(stack: GroupStack): List<Via>
-
 /** What one datagram of a group said of itself. */
 internal class Heard(
     val value: Int,
@@ -49,6 +51,9 @@ internal class Heard(
 internal abstract class GroupLinkContract {
     protected abstract val engine: DatagramEngine
 
+    /** This host's interfaces a group of [stack] can be tried on: the loopback first. */
+    protected abstract fun groupInterfaces(stack: GroupStack): List<Via>
+
     private val rigs = ArrayList<LinkRig>()
 
     @AfterTest
@@ -60,7 +65,10 @@ internal abstract class GroupLinkContract {
         bind: LinkBind,
         hops: HopLimit = HopLimit.Unknown,
     ): LinkRig =
-        LinkRig(openOn(engine, LinkSpecBuilder(bind).batching(UdpBatching.OneDatagramPerCall).hopLimit(hops).build()), slots = 1).also { rigs += it }
+        LinkRig(openOn(engine, LinkSpecBuilder(bind).batching(UdpBatching.OneDatagramPerCall).hopLimit(hops).build()), slots = 1).also {
+            rigs +=
+                it
+        }
 
     private fun group(
         stack: GroupStack = GroupStack.V4,
@@ -165,14 +173,16 @@ internal abstract class GroupLinkContract {
     /** The port the system's own responder holds: the open that name hiding needs, beside whatever is there, twice, in both families. */
     @Test
     fun theMdnsPortIsSharedWithWhateverHoldsItInBothFamilies() {
-        for (stack in GroupStack.entries) {
-            if (stack == GroupStack.V6 && !hostHasIpv6Loopback()) continue
-            val first = group(stack, MDNS_PORT)
-            val second = group(stack, MDNS_PORT)
-            assertEquals(MDNS_PORT, first.local.port)
-            assertEquals(MDNS_PORT, second.local.port)
-            assertSame(if (stack == GroupStack.V4) LinkFamilies.V4 else LinkFamilies.V6, first.link.info[LinkFacts.Families])
-        }
+        sharesTheMdnsPort(GroupStack.V4)
+        onIpv6(engine) { sharesTheMdnsPort(GroupStack.V6) }
+    }
+
+    private fun sharesTheMdnsPort(stack: GroupStack) {
+        val first = group(stack, MDNS_PORT)
+        val second = group(stack, MDNS_PORT)
+        assertEquals(MDNS_PORT, first.local.port)
+        assertEquals(MDNS_PORT, second.local.port)
+        assertSame(if (stack == GroupStack.V4) LinkFamilies.V4 else LinkFamilies.V6, first.link.info[LinkFacts.Families])
     }
 
     @Test
@@ -198,7 +208,11 @@ internal abstract class GroupLinkContract {
 
         fun refusal(change: GroupChange) = assertIs<GroupChange.Refused>(change).refusal
         assertSame(DatagramRefusal.Group.NotAGroup, refusal(groups.join(loopback4(), loopback)), "an address that is no group")
-        assertSame(DatagramRefusal.Group.NotAGroup, refusal(groups.join(PeerKey.v6(0, GROUP_V6_HI, 1L), loopback)), "a group of the other family")
+        assertSame(
+            DatagramRefusal.Group.NotAGroup,
+            refusal(groups.join(PeerKey.v6(0, GROUP_V6_HI, 1L), loopback)),
+            "a group of the other family",
+        )
         assertSame(DatagramRefusal.Group.NotAGroup, refusal(groups.join(v4(1), loopback, GroupSource.Only(v4(2)))), "a group as a sender")
         assertSame(DatagramRefusal.Group.NoSuchInterface, refusal(groups.join(v4(1), NO_INTERFACE)))
         assertSame(DatagramRefusal.Group.NotJoined, refusal(groups.leave(v4(1), loopback)))
@@ -289,8 +303,9 @@ internal abstract class GroupLinkContract {
     }
 
     @Test
-    fun aGroupOfIpv6IsHeardWithItsInterfaceAsItsScope() {
-        if (!hostHasIpv6Loopback()) return println("SKIPPED IPv6 groups: this host has no IPv6")
+    fun aGroupOfIpv6IsHeardWithItsInterfaceAsItsScope() = onIpv6(engine) { hearAGroupOfIpv6() }
+
+    private fun hearAGroupOfIpv6() {
         val hearer = group(GroupStack.V6)
         val port = hearer.local.port
         val speaker = group(GroupStack.V6)

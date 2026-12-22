@@ -12,7 +12,7 @@ import platform.posix.if_freenameindex
 import platform.posix.if_nameindex
 
 /** Every interface, the loopback first: one that has no address of [stack], or carries no group, refuses the join or gives nothing back. */
-internal actual fun groupInterfaces(stack: GroupStack): List<Via> {
+internal fun interfacesFor(stack: GroupStack): List<Via> {
     val all = if_nameindex() ?: return emptyList()
     val named =
         generateSequence(0) { it + 1 }
@@ -26,6 +26,8 @@ internal actual fun groupInterfaces(stack: GroupStack): List<Via> {
 
 internal class DarwinGroupLinkTests : GroupLinkContract() {
     override val engine = DarwinDatagramEngine(linkTestFactory)
+
+    override fun groupInterfaces(stack: GroupStack) = interfacesFor(stack)
 }
 
 internal class DarwinLinkFactsTests : LinkFactsContract() {

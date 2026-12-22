@@ -252,7 +252,10 @@ class LinkBatchIoSlabTests {
                     _,
                     _,
                     ->
-                    BesideLink.Made(Opened.Link(new, NoPaths, LinkGroups.None, PeerKey.v4(50001, 0x7F000001L), GrantedSocketBuffers.NotReported), peerPath)
+                    BesideLink.Made(
+                        Opened.Link(new, NoPaths, LinkGroups.None, PeerKey.v4(50001, 0x7F000001L), GrantedSocketBuffers.NotReported),
+                        peerPath,
+                    )
                 },
                 { SocketProbe.Open },
                 slab,

@@ -43,9 +43,10 @@ internal sealed interface JdkMulticast {
         fun prepare(options: SendOptions): Boolean {
             val via = options.via()
             if (via != Via.Unknown && via != leavesBy) {
-                val named = interfaceOf(via) ?: return false
+                val named = named(via)
+                if (named !is Named.There) return false
                 try {
-                    channel.setOption(StandardSocketOptions.IP_MULTICAST_IF, named)
+                    channel.setOption(StandardSocketOptions.IP_MULTICAST_IF, named.at)
                 } catch (gone: IOException) {
                     return false
                 }
@@ -69,10 +70,11 @@ internal sealed interface JdkMulticast {
 
         override fun join(membership: Membership): GroupChange {
             if (!channel.isOpen) return GroupChange.NotAGroupLink
-            // The JDK joins on an interface that is named, or on the one the channel was told to send by.
             val on =
-                (if (membership.via == Via.Unknown) channel.getOption(StandardSocketOptions.IP_MULTICAST_IF) else interfaceOf(membership.via))
-                    ?: return GroupChange.Refused(DatagramRefusal.Group.NoSuchInterface)
+                when (val named = named(membership.via)) {
+                    is Named.There -> named.at
+                    Named.NotThere -> return GroupChange.Refused(DatagramRefusal.Group.NoSuchInterface)
+                }
             val group = membership.group.toInetSocketAddress()?.address ?: return GroupChange.Refused(DatagramRefusal.Group.NotAGroup)
             val key =
                 try {
@@ -102,27 +104,38 @@ internal sealed interface JdkMulticast {
 
         private fun PeerKey.address() = toInetSocketAddress()?.address
 
-        private fun interfaceOf(via: Via): NetworkInterface? =
-            via.fold(
-                known = {
-                    try {
-                        NetworkInterface.getByIndex(it.value.toInt())
-                    } catch (unlisted: IOException) {
-                        null
-                    }
-                },
-                unknown = { null },
-            )
+        /** The interface [via] names; for none, the one the channel was told to send by, as the JDK joins on no other choice of the system's. */
+        private fun named(via: Via): Named {
+            val found =
+                try {
+                    via.fold(
+                        known = { NetworkInterface.getByIndex(it.value.toInt()) },
+                        unknown = { channel.getOption(StandardSocketOptions.IP_MULTICAST_IF) },
+                    )
+                } catch (unlisted: IOException) {
+                    return Named.NotThere
+                }
+            return if (found == null) Named.NotThere else Named.There(found)
+        }
 
         private fun refusalOfJoin(e: IOException): DatagramRefusal.OpenRefusal {
             val said = e.message.orEmpty()
             return when {
-                "No such device" in said || "assign requested address" in said || "not configured" in said -> DatagramRefusal.Group.NoSuchInterface
+                "No such device" in said || "assign requested address" in said || "not configured" in said ->
+                    DatagramRefusal.Group.NoSuchInterface
                 "in use" in said -> DatagramRefusal.Group.AlreadyJoined
                 "No buffer space" in said || "Too many" in said -> DatagramRefusal.Group.TooMany
                 "not permitted" in said || "Permission denied" in said -> DatagramRefusal.Group.NotPermitted
                 else -> refusalOf(e, 0).forOpen()
             }
+        }
+
+        private sealed interface Named {
+            class There(
+                val at: NetworkInterface,
+            ) : Named
+
+            data object NotThere : Named
         }
 
         private companion object {

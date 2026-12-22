@@ -20,12 +20,14 @@ public final class com/ditchoom/udp/natives/JniQnet {
 	public static final fun strerror (IJI)I
 	public static final fun udpCapabilities (I)I
 	public static final fun udpError (I)I
+	public static final fun udpGroup (IIJJI)I
 	public static final fun udpOpenSocket (J)I
 	public static final fun udpRecv (IIJII)J
 	public static final fun udpRecvCoalesced (IJII)J
 	public static final fun udpSend (IIIJIJII)J
 	public static final fun udpSetDontFragment (II)I
 	public static final fun udpSetGro (I)I
+	public static final fun udpSetOption (IIII)I
 }
 
 public final class com/ditchoom/udp/natives/QnetBinding : java/lang/Enum {
@@ -53,12 +55,14 @@ public abstract interface class com/ditchoom/udp/natives/QnetCalls {
 	public abstract fun strerror (IJI)I
 	public abstract fun udpCapabilities (I)I
 	public abstract fun udpError (I)I
+	public abstract fun udpGroup (IIJJI)I
 	public abstract fun udpOpenSocket (J)I
 	public abstract fun udpRecv (IIJII)J
 	public abstract fun udpRecvCoalesced (IJII)J
 	public abstract fun udpSend (IIIJIJII)J
 	public abstract fun udpSetDontFragment (II)I
 	public abstract fun udpSetGro (I)I
+	public abstract fun udpSetOption (IIII)I
 }
 
 public final class com/ditchoom/udp/natives/QnetCallsLoaderKt {
@@ -67,6 +71,9 @@ public final class com/ditchoom/udp/natives/QnetCallsLoaderKt {
 
 public final class com/ditchoom/udp/natives/QnetCodes {
 	public static final field INSTANCE Lcom/ditchoom/udp/natives/QnetCodes;
+	public static final field QN_ADDRESS_BYTES I
+	public static final field QN_ADDRESS_SCOPE I
+	public static final field QN_ASK_FRAGMENT_SHIFT I
 	public static final field QN_CAP_DARWIN I
 	public static final field QN_CAP_GRO I
 	public static final field QN_CAP_GSO I
@@ -90,6 +97,7 @@ public final class com/ditchoom/udp/natives/QnetCodes {
 	public static final field QN_ENETUNREACH I
 	public static final field QN_ENFILE I
 	public static final field QN_ENOBUFS I
+	public static final field QN_ENODEV I
 	public static final field QN_ENOMEM I
 	public static final field QN_ENOPROTOOPT I
 	public static final field QN_ENOSYS I
@@ -97,25 +105,41 @@ public final class com/ditchoom/udp/natives/QnetCodes {
 	public static final field QN_EPINREFUSED I
 	public static final field QN_EPIPE I
 	public static final field QN_EUNPINNABLE I
+	public static final field QN_FRAGMENT_ALLOWED I
+	public static final field QN_FRAGMENT_FORBIDDEN I
+	public static final field QN_GROUP_JOIN I
+	public static final field QN_GROUP_LEAVE I
 	public static final field QN_GRO_MAX_DATAGRAMS I
 	public static final field QN_IO_MULTI I
 	public static final field QN_IO_ONE I
 	public static final field QN_IO_SEGMENT I
+	public static final field QN_OPTION_GROUP_LOOP I
+	public static final field QN_OPTION_HOPS I
 	public static final field QN_READABLE I
 	public static final field QN_RECV_DEST I
 	public static final field QN_RECV_ECN_REPORTED I
 	public static final field QN_RECV_ECN_SHIFT I
+	public static final field QN_RECV_FROM I
+	public static final field QN_RECV_HOPS I
+	public static final field QN_RECV_LENGTH I
 	public static final field QN_RECV_OUTCOME I
 	public static final field QN_RECV_OUTCOME_MASK I
 	public static final field QN_RECV_RECORD I
 	public static final field QN_RECV_TRUNCATED I
+	public static final field QN_RECV_VIA I
 	public static final field QN_RESULT_BACKLOG J
 	public static final field QN_RESULT_SEGMENT_REFUSED J
-	public static final field QN_SEND_ECN I
-	public static final field QN_SEND_ECN_MAPPED I
+	public static final field QN_SEND_ASKS I
+	public static final field QN_SEND_MAPPED I
+	public static final field QN_SEND_OPTIONS I
 	public static final field QN_SEND_RECORD I
 	public static final field QN_SEND_SOURCE I
+	public static final field QN_SEND_TARGET I
+	public static final field QN_SEND_TOS I
+	public static final field QN_SEND_VIA I
 	public static final field QN_SHARE_ADDRESS I
+	public static final field QN_SHARE_GROUP I
+	public static final field QN_SHARE_GROUP_PORT I
 	public static final field QN_SHARE_NONE I
 	public static final field QN_SOURCE_BOUND I
 	public static final field QN_SOURCE_CONNECTED I
@@ -131,6 +155,13 @@ public final class com/ditchoom/udp/natives/QnetCodes {
 	public static final field QN_SPEC_RCVBUF I
 	public static final field QN_SPEC_SHARE I
 	public static final field QN_SPEC_SNDBUF I
+	public static final field QN_SPEC_STACK I
+	public static final field QN_SPEC_TELL I
+	public static final field QN_STACK_DUAL I
+	public static final field QN_STACK_ONLY I
+	public static final field QN_TELL_ARRIVAL I
+	public static final field QN_TELL_HOPS I
+	public static final field QN_TELL_MARK I
 	public static final field QN_WAIT_FOREVER I
 	public static final field QN_WAIT_NOW I
 	public static final field QN_WAIT_TIMED I

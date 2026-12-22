@@ -75,7 +75,11 @@ internal class QnetDatagramLink(
     private val connected = spec.peering is Peering.OnePeer
 
     // The kernel reaches an IPv4 peer over this IPv6 socket as IPv4-mapped: an ECN mark then rides IP_TOS, not IPV6_TCLASS.
-    private val connectedMapped = (spec.peering as? Peering.OnePeer)?.peer?.family == PeerFamily.V4 && first.family == 6
+    private val connectedMapped =
+        when (val peering = spec.peering) {
+            Peering.AnyPeer -> false
+            is Peering.OnePeer -> peering.peer.family == PeerFamily.V4 && first.family == 6
+        }
 
     private var sendMode = Qn.IO_ONE
     private var receiveMode = Qn.IO_ONE
@@ -124,7 +128,7 @@ internal class QnetDatagramLink(
             } else {
                 Qn.IO_ONE
             }
-        receiveCoalesced = multi && s.groOn
+        receiveCoalesced = multi && s.gro == GroState.On
         receiveMode = if (multi) Qn.IO_MULTI else Qn.IO_ONE
         capability = capabilityNow(s)
     }
@@ -257,13 +261,7 @@ internal class QnetDatagramLink(
     private val unaddressable = RecordOutcome.Refused(DatagramRefusal.PeerRefusal.Unreachable.Host)
 
     private fun sendModeWord(asked: Boolean): Int {
-        val source =
-            when {
-                connected -> Qn.SOURCE_CONNECTED
-                socket.namesSource -> Qn.SOURCE_NAMED
-                else -> Qn.SOURCE_BOUND
-            }
-        var word = sendMode or (source shl Qn.SOURCE_SHIFT)
+        var word = sendMode or (socket.source.code shl Qn.SOURCE_SHIFT)
         if (asked) word = word or Qn.SEND_OPTIONS or (if (connectedMapped) Qn.SEND_MAPPED else 0)
         return word
     }
@@ -284,7 +282,7 @@ internal class QnetDatagramLink(
         room.putInt(at + Qn.SEND_VIA, options.via().fold(known = { it.value.toInt() }, unknown = { 0 }))
         val hops = options.hopLimit().fold(known = { it }, unknown = { 0 })
         // Where the kernel takes no word on it per datagram, the socket's own setting is what each one gets, as LinkInfo says.
-        val fragment = if (socket.variesFragmentation) fragmentAsk(options.fragmentation()) else 0
+        val fragment = if (socket.fragmentation == FragmentationSaid.PerDatagram) fragmentAsk(options.fragmentation()) else 0
         room.putInt(at + Qn.SEND_ASKS, hops or (fragment shl Qn.ASK_FRAGMENT_SHIFT))
     }
 
@@ -465,7 +463,7 @@ internal class QnetDatagramLink(
     override fun close(): LinkClosed {
         val held = handoff
         if (held.close() === LastOutHandoff.Closing.AlreadyClosed) return LinkClosed.Closed
-        return leaving(held) ?: LinkClosed.Closed
+        return leaving(held)
     }
 
     /** One party out: the last one out releases the socket, and that is the only call that says how closing went. */
@@ -473,7 +471,8 @@ internal class QnetDatagramLink(
         leaving(handoff)
     }
 
-    private fun leaving(held: LastOutHandoff): LinkClosed? = if (held.exit() === LastOutHandoff.Departure.LastOut) release() else null
+    private fun leaving(held: LastOutHandoff): LinkClosed =
+        if (held.exit() === LastOutHandoff.Departure.LastOut) release() else LinkClosed.Closed
 
     /** Closes the descriptor if it is still open and frees the scratch, once: by whichever party is last out. */
     private fun release(): LinkClosed {
@@ -490,17 +489,17 @@ internal class QnetDatagramLink(
      * with the descriptor out of its poller. It is a party in the link like a send or a receive: a [close] from another thread that
      * comes meanwhile waits for it to be out, and so never meets the descriptor number it closed and the process may have reused.
      */
-    fun reopen(): DatagramRefusal? {
+    fun reopen(): Reopened {
         val held = handoff
-        if (held.enter() === LastOutHandoff.Admission.Refused) return DatagramRefusal.LinkRefusal.Closed
+        if (held.enter() === LastOutHandoff.Admission.Refused) return Reopened.LinkClosed
         calls.close(socket.fd)
         descriptorOpen = false
-        val refusal =
+        val done =
             when (val made = makeSocket(calls, factory, spec, spec.bind.heldAt(socket.local))) {
                 is MadeSocket.Failed -> {
                     // No socket to carry on with: the link is closed, and whoever is last out frees the scratch.
                     if (held.close() === LastOutHandoff.Closing.Admitted) held.exit()
-                    made.refusal
+                    Reopened.Refused(made.refusal.forOpen())
                 }
                 is MadeSocket.Ready -> {
                     socket = made
@@ -511,11 +510,11 @@ internal class QnetDatagramLink(
                     mtu = payloadLimitOf(made.local)
                     pathEpoch = pathEpoch.next()
                     sendWait = SendWait.Open
-                    null
+                    Reopened.SameEndpoint
                 }
             }
         leave()
-        return refusal
+        return done
     }
 
     val isClosed: Boolean get() = handoff.closed
@@ -594,8 +593,8 @@ private fun infoOf(
             LinkHonours.GroupVia,
             LinkHonours.GroupHopLimit,
         )
-    if (socket.namesSource) honours += LinkHonours.Source
-    if (socket.variesFragmentation) honours += LinkHonours.Fragmentation
+    if (socket.source == SendSource.Named) honours += LinkHonours.Source
+    if (socket.fragmentation == FragmentationSaid.PerDatagram) honours += LinkHonours.Fragmentation
     return LinkInfo
         .Builder()
         .put(LinkFacts.EarlyRefusal, EarlyRefusal.OnALaterSend)
