@@ -16,7 +16,8 @@ import kotlin.test.fail
  * ```
  * REPLAY RESULT same                      the same failure again: the core asked for what the tape holds, and the test failed as it did
  * REPLAY RESULT DIFFERENT at call 4812    the core asked for something else than the tape holds there (named), or stopped early
- * REPLAY RESULT followed, no failure      every call matched and the test passed: the cause is outside the tape
+ * REPLAY RESULT followed, no failure      every call matched and the test passed: on the code that failed, the cause is outside the tape;
+ *                                         on changed code, the change mends the failure without another call on quiche, a socket or the clock
  * ```
  *
  * A tape that was cut at its cap is followed to the cut: `REPLAY RESULT followed to the cut at call N`, with how many later calls it lost.

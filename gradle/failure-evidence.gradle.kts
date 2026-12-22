@@ -168,7 +168,7 @@ fun reproduceText(
                 appendLine("  ./gradlew replayRecording -Pfile=$path")
                 tapeLosses(File(rootCheckout, path)).forEach { appendLine("    $it") }
             }
-            appendLine("  (a QUIC trace pair replays the order of datagrams and timers through quiche, not thread races; a QUIC tape (.qtape) reruns the failed test with the core answered from what quiche answered when it failed: same, DIFFERENT at call N, followed, no failure, or followed to the cut; a FakeNetwork recording replays the real TCP client path against the recorded peer; a sans-io recording replays the protocol machine: HTTP/1, HTTP/2)")
+            appendLine("  (a QUIC trace pair replays the order of datagrams and timers through quiche, not thread races; a QUIC tape (.qtape) reruns the failed test with the core answered from what quiche answered when it failed: same, DIFFERENT at call N, followed, no failure (the code was mended without another call, or the cause is outside the tape), or followed to the cut; a FakeNetwork recording replays the real TCP client path against the recorded peer; a sans-io recording replays the protocol machine: HTTP/1, HTTP/2)")
         } else {
             appendLine("replay: none kept. A test on virtual time or a testkit FakeNetwork has no real clock in it: the command above IS its replay. A test that needed real time or a real network has none")
         }
