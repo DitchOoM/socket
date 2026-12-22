@@ -18,11 +18,14 @@ import com.ditchoom.sansio.ReadBack
 import com.ditchoom.sansio.RecordedConnection
 import com.ditchoom.sansio.Secrets
 import com.ditchoom.sansio.Where
+import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.testkit.app.AppFileRefused
 import com.ditchoom.testkit.app.AppPeer
 import com.ditchoom.testkit.app.AppReplay
 import com.ditchoom.testkit.app.FileProblem
 import com.ditchoom.testkit.app.PeerScrub
+import com.ditchoom.testkit.app.loseAfterDelivery
+import com.ditchoom.testkit.app.resetAfterDelivery
 import com.ditchoom.testkit.net.bindTcp
 import kotlinx.coroutines.launch
 
@@ -100,8 +103,15 @@ internal sealed interface Served {
  * - The same call again is answered in recorded order; one more than recorded fails ([withRepeats] for an app that polls).
  * - A recorded call never made is listed in `AppReplay.calls`, and `AppReplay.assertAllCallsMade()` insists on it.
  *
- * ```
- * @Test fun buyingShowsTheNewOrder() = appReplayTest(OrdersFile, HttpPeer.Default.withIgnoredJson("requestId")) { ... }
+ * ```kotlin
+ * import com.ditchoom.sansio.testkit.RecordingSource
+ *
+ * fun buyingShowsTheNewOrder(recording: RecordingSource): TestResult =
+ *     appReplayTest(recording, HttpPeer.Default.withIgnoredJson("requestId")) {
+ *         val http = httpClient(ConnectionScope(backgroundScope, config))
+ *         println(http.get("https://api.shop.example/orders", Bodies.Text))
+ *         assertAllCallsMade()
+ *     }
  * ```
  */
 @ExperimentalHttpApi
@@ -162,14 +172,15 @@ class HttpPeer private constructor(
         val matching = HttpMatching(ignoredQuery, ignoredJson)
         val byAuthority = all.groupBy { named(it.request.authority) }
         for ((authority, exchanges) in byAuthority) {
-            val pool = ExchangePool(authority, exchanges, matching, repeats, order, run)
+            val answers = ReplayAnswers(ExchangePool(authority, exchanges, matching, repeats, order, run), run, ends)
+            val on = ServingOn(run.config, run.backgroundScope) { connection, how -> run.cut(connection, how) }
             val host = authority.substringBeforeLast(':')
             val port = authority.substringAfterLast(':').toInt()
             run.net.host(host) {
                 launch {
                     val _ =
                         run.net.bindTcp(BindTo.anyAddress(Port(port)), run.config) {
-                            serve { HttpServing(pool, run, memory, ends, this).serve() }
+                            serve { HttpServing(answers, on, memory, this).serve() }
                         }
                 }
             }
@@ -238,3 +249,13 @@ class HttpPeer private constructor(
 }
 
 private fun sizeText(bytes: Int): String = if (bytes < 1024) "$bytes B" else "${bytes / 1024}.${bytes % 1024 * 10 / 1024} KB"
+
+/** The recorded end of an answer happens to [connection], once what was written on it has arrived. */
+private fun AppReplay.cut(
+    connection: TcpConnection,
+    how: AnswerEnd,
+) = when (how) {
+    is AnswerEnd.Lost -> loseAfterDelivery(connection, how.why)
+    AnswerEnd.Reset -> resetAfterDelivery(connection)
+    AnswerEnd.Whole -> Unit
+}

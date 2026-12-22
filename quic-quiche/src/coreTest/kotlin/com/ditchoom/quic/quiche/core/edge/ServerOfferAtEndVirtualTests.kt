@@ -10,11 +10,11 @@ import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.core.conn.HandshakeFate
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.transport.tls.ApplicationProtocol
-import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.async
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
-import kotlin.test.assertNull
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -75,7 +75,10 @@ class ServerOfferAtEndVirtualTests {
             pair.runUntil { pair.client.connection.end() is EdgeEnd.Ended }
             pair.runFor(pair.oneWay * 6)
             assertEquals(Completion.Never, seen.completion, "the server's handshake never completed")
-            assertNull(withTimeoutOrNull(OFFER_WAIT) { pair.server.accept() }, "a connection whose handshake never completed was offered")
+            val offer = async { pair.server.accept() }
+            pair.runFor(pair.oneWay * 6)
+            assertFalse(offer.isCompleted, "a connection whose handshake never completed was offered")
+            offer.cancel()
         }
     }
 
@@ -102,8 +105,5 @@ class ServerOfferAtEndVirtualTests {
 
     private companion object {
         const val APP_CODE = 0x2AL
-
-        /** The offer runs on the server's handler pool, on the wall clock: an offer due would be made well within this. */
-        val OFFER_WAIT = 2.seconds
     }
 }

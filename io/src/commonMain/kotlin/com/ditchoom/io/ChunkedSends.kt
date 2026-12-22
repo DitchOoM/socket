@@ -145,6 +145,8 @@ open class ChunkedSends(
     final override fun owedBytes(): Long = pending.load()?.owedBytes() ?: 0L
 
     final override fun close() {
+        // The runs a codec write staged (idle, open or sealed) are freed before the staging's own pool is closed.
+        pending.load()?.end()
         while (true) {
             when (val now = cell.load()) {
                 is StagingCell.Made -> return now.staging.close()

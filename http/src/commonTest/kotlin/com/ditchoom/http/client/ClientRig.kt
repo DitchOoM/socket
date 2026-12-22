@@ -49,6 +49,7 @@ internal class ClientRig(
     /** Where the facts of the client and its connections go. */
     private val watching: Watch = Watch.Off,
     override val memory: BufferFactory = BufferFactory.managed(),
+    pause: (Int) -> Unit = Pool.NoPause,
     settings: (HttpSettings) -> HttpSettings = { it },
 ) : Dials {
     private val nets = LinkedHashMap<Origin, VirtualTransport>()
@@ -59,7 +60,7 @@ internal class ClientRig(
     var held: CompletableDeferred<Unit> = CompletableDeferred(Unit)
     override val clock: VirtualClock = VirtualClock()
     val owner = ConnectionScope(CoroutineScope(SupervisorJob()))
-    val http = owner.httpClientOver(this, settings(HttpSettings.Default.withDispatcher(Dispatchers.Unconfined)))
+    val http = owner.httpClientOver(this, settings(HttpSettings.Default.withDispatcher(Dispatchers.Unconfined)), pause = pause)
 
     fun net(origin: Origin): VirtualTransport = nets.getOrPut(origin) { VirtualTransport(clock, LinkInfo.ByteStream, 1 shl 20, memory) }
 

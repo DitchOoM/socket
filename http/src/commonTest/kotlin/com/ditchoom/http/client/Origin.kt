@@ -55,7 +55,7 @@ internal class Origin(
                     .withPool(
                         limits
                             .withMaxConnections(
-                                (PoolConnections.of(maxConnections) as PoolConnections.Made.Ok).connections,
+                                maxConnections,
                             ).withWait(wait),
                     ),
             ),

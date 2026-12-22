@@ -117,6 +117,8 @@ internal sealed interface Stepped {
 /** The request of a call as its caller fills it, then the head and content of the hop under way. Its memory is used again by the next call. */
 internal class RequestDraft(
     private val buffers: BufferFactory,
+    /** What the client says it is; empty for nothing. */
+    private val userAgent: String,
 ) {
     var route: Route = Route(com.ditchoom.http.Method.Get, ReplaySafety.Safe)
         private set
@@ -267,16 +269,21 @@ internal class RequestDraft(
         ownContent = content
     }
 
-    /** An attempt begins: [steps] add what they say now, in place of what they said for the one before. */
+    /** An attempt begins: [steps] add what they say now, in place of what they said for the one before; then the client's own name. */
     fun step(
         steps: Array<Step<FieldsWriter>>,
         info: CallInfo,
     ): Stepped {
         stepped = Stepped.Ready
-        if (steps.isEmpty()) return stepped
         fields.keepFirst(ownFields)
         for (step in steps) step.apply(forSteps, info)
+        if (userAgent.isNotEmpty() && !says(FieldNames.UserAgent)) fields.add(FieldNames.UserAgent, userAgent)
         return stepped
+    }
+
+    private fun says(name: FieldName): Boolean {
+        for (i in 0 until fields.size) if (fields.name(i).text.equals(name.text, ignoreCase = true)) return true
+        return false
     }
 
     private inline fun checked(

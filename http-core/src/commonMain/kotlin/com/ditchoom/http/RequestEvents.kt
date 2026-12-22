@@ -9,6 +9,7 @@ import com.ditchoom.sansio.Fields
  * [ended] once, last. What a server machine of any HTTP version hands a request to; the counterpart of [ResponseEvents],
  * which a client machine hands a response to.
  */
+@InternalHttpApi
 @ExperimentalHttpApi
 public interface RequestEvents {
     /** Content of the request, kept without a copy. Release it once done; held pieces count against the link's bound. */

@@ -63,3 +63,10 @@ public fun Fields.valueText(index: Int): String {
     val value = value(index)
     return latin1Of(value, value.position(), value.limit())
 }
+
+/** The value of the first field named [name] as text ([valueText]), or [absent] when there is none: `head.fields.textOr(FieldNames.ETag, "")`. */
+@ExperimentalHttpApi
+public fun Fields.textOr(
+    name: FieldName,
+    absent: String,
+): String = first(name, { valueText(it) }, { absent })

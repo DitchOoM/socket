@@ -713,6 +713,7 @@ final class com.ditchoom.tcp/DialledAhead { // com.ditchoom.tcp/DialledAhead|nul
         final fun <get-transport>(): com.ditchoom.sansio/Transport // com.ditchoom.tcp/DialledAhead.transport.<get-transport>|<get-transport>(){}[0]
 
     final fun toString(): kotlin/String // com.ditchoom.tcp/DialledAhead.toString|toString(){}[0]
+    final fun transportHolding(com.ditchoom.buffer/ByteCount): com.ditchoom.sansio/Transport // com.ditchoom.tcp/DialledAhead.transportHolding|transportHolding(com.ditchoom.buffer.ByteCount){}[0]
     final suspend fun drop() // com.ditchoom.tcp/DialledAhead.drop|drop(){}[0]
 }
 

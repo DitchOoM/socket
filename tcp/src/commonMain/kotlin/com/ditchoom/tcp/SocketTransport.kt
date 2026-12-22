@@ -5,6 +5,7 @@ package com.ditchoom.tcp
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.io.ByteLink
@@ -185,9 +186,15 @@ private suspend fun dialSocket(
 @InternalSocketApi
 class DialledAhead internal constructor(
     val tls: Tls,
-    val transport: Transport,
     private val socket: TcpConnection,
+    private val config: TransportConfig,
+    private val to: Dial,
 ) {
+    val transport: Transport = AheadTransport(socket, config, to)
+
+    /** [transport] holding at most [bytes] read and not released ([TransportConfig.heldBytes]): the protocol the server picked may want its own bound. */
+    fun transportHolding(bytes: ByteCount): Transport = AheadTransport(socket, config.withHeldBytes(bytes), to)
+
     /** Closes the connection when no session is to run on it. */
     suspend fun drop() = socket.close()
 
@@ -209,7 +216,7 @@ suspend fun TcpConnection.Companion.dialAhead(
 ): Outcome<DialledAhead> {
     val tcp = TcpConfig.client(disclosedThrough(reach, config), tls, options)
     val socket = dialThrough(to, tcp, reach).getOrElse { return Outcome.failed(it) }
-    return Outcome.ok(DialledAhead(socket.tls, AheadTransport(socket, tcp.transport, to), socket))
+    return Outcome.ok(DialledAhead(socket.tls, socket, tcp.transport, to))
 }
 
 /** The one link of a connection dialled before its session: the same pump and the same facts as [SocketTransport]'s. */

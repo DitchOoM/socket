@@ -1089,6 +1089,8 @@ final class com.ditchoom.sansio.testkit/VirtualClock : com.ditchoom.sansio/Clock
     constructor <init>() // com.ditchoom.sansio.testkit/VirtualClock.<init>|<init>(){}[0]
     constructor <init>(com.ditchoom.sansio/Nanos) // com.ditchoom.sansio.testkit/VirtualClock.<init>|<init>(com.ditchoom.sansio.Nanos){}[0]
 
+    final val sleepsKept // com.ditchoom.sansio.testkit/VirtualClock.sleepsKept|{}sleepsKept[0]
+        final fun <get-sleepsKept>(): kotlin.collections/List<com.ditchoom.sansio/Nanos> // com.ditchoom.sansio.testkit/VirtualClock.sleepsKept.<get-sleepsKept>|<get-sleepsKept>(){}[0]
     final val wakesKept // com.ditchoom.sansio.testkit/VirtualClock.wakesKept|{}wakesKept[0]
         final fun <get-wakesKept>(): kotlin.collections/List<com.ditchoom.sansio/Nanos> // com.ditchoom.sansio.testkit/VirtualClock.wakesKept.<get-wakesKept>|<get-wakesKept>(){}[0]
 

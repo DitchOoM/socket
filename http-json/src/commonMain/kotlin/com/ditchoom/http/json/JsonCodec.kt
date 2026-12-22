@@ -40,10 +40,19 @@ internal sealed interface JsonOf {
 /**
  * JSON, chosen once for a client: `net.httpClient().withCodec(JsonCodec(Json))` gives the verbs that take only a type.
  *
- * ```
- * val api = net.httpClient().withCodec(JsonCodec(Json { ignoreUnknownKeys = true }))
- * val user: HttpResult<User> = api.get("https://api.example.com/users/1")
- * val made: HttpResult<User> = api.post<NewUser, User>("https://api.example.com/users", NewUser("Ada"))
+ * ```kotlin
+ * @Serializable
+ * class NewUser(val name: String)
+ *
+ * @Serializable
+ * class User(val id: Long, val name: String)
+ *
+ * suspend fun users(http: HttpClient) {
+ *     val api = http.withCodec(JsonCodec(Json { ignoreUnknownKeys = true }))
+ *     val user: HttpResult<User> = api.get("https://api.example.com/users/1")
+ *     val made: HttpResult<User> = api.post<NewUser, User>("https://api.example.com/users", NewUser("Ada"))
+ *     println("$user $made")
+ * }
  * ```
  *
  * One origin with its own credentials has the same verbs: `http.at(origin).step { … }.withCodec(JsonCodec(Json))`.

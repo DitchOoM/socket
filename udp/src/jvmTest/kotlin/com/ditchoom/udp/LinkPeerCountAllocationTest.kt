@@ -16,6 +16,7 @@ import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.udp.natives.InternalQnetApi
 import com.ditchoom.udp.natives.qnetCallsOfThisRuntime
+import java.net.BindException
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.nio.ByteBuffer
@@ -48,11 +49,12 @@ class LinkPeerCountAllocationTest {
             for (round in 0 until rounds) {
                 var bytes = 0L
                 var heard = 0
+                var port = BASE_PORT
                 for (first in 0 until peers step batch) {
                     val count = minOf(batch, peers - first)
-                    for (i in 0 until count) {
+                    repeat(count) {
                         DatagramChannel.open().use { sender ->
-                            sender.bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), BASE_PORT + first + i))
+                            port = bindFrom(sender, port) + 1
                             payload.clear()
                             sender.send(payload, target)
                         }
@@ -78,6 +80,22 @@ class LinkPeerCountAllocationTest {
             rig.close()
         }
         return cheapest
+    }
+
+    /** Binds [sender] to the first free port from [from] on: a port another program holds is not one of the peers. */
+    private fun bindFrom(
+        sender: DatagramChannel,
+        from: Int,
+    ): Int {
+        var port = from
+        while (true) {
+            try {
+                sender.bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), port))
+                return port
+            } catch (held: BindException) {
+                port++
+            }
+        }
     }
 
     private fun perPeerCount(engine: DatagramEngine): Map<Int, Long> = PEER_COUNTS.associateWith { cheapestRound(engine, it, rounds = 5) }
@@ -135,7 +153,8 @@ class LinkPeerCountAllocationTest {
     }
 
     private companion object {
-        const val BASE_PORT = 30_000
+        /** Ten thousand ports from here are below the ones every system hands out itself (Linux from 32768, macOS and Windows from 49152). */
+        const val BASE_PORT = 20_000
         const val ROUNDS = 20
         val PEER_COUNTS = intArrayOf(100, 1_000, 10_000).toList()
     }

@@ -29,6 +29,7 @@ import com.ditchoom.sansio.UploadStep
  * session rebuilds it with [read]. The content itself is not in the call: the pieces the connection takes are the recording's
  * `UploadSent` facts, kept by an [UploadTap] and played back by [ReplayedContent].
  */
+@InternalHttpApi
 @ExperimentalHttpApi
 public object HttpCalls {
     /**
@@ -63,6 +64,7 @@ public object HttpCalls {
 }
 
 /** A request read back from a recording: its head, and [hasContent] (1 when it uploaded content, 0 when not). */
+@InternalHttpApi
 @ExperimentalHttpApi
 public class RecordedRequest(
     public val head: RequestHead,
@@ -74,6 +76,7 @@ public class RecordedRequest(
  * took it, and the end. [over] gives the connection's [ContentOutlet] itself when the session does not record, so a call that is
  * not recorded allocates and copies nothing.
  */
+@InternalHttpApi
 @ExperimentalHttpApi
 public class UploadTap(
     private val session: Session,
@@ -141,6 +144,7 @@ public class UploadTap(
 }
 
 /** [content] as a call of [session] uploads it, kept in its recording: what a client without its own [UploadTap] puts in an [HttpCall]. */
+@InternalHttpApi
 @ExperimentalHttpApi
 public class RecordedContent(
     session: Session,
@@ -166,6 +170,7 @@ public class RecordedContent(
  * The content a replayed call uploads: what [upload] holds, offered to the connection as the recorded turns come. A piece the
  * connection does not take is offered again on the next turn.
  */
+@InternalHttpApi
 @ExperimentalHttpApi
 public class ReplayedContent(
     private val upload: UploadSource,
@@ -197,6 +202,7 @@ public class ReplayedContent(
  * Takes a response as a replay's answer: its status, how many fields, how many content bytes, and how it ended. It keeps
  * nothing of the content, and gives each piece back.
  */
+@InternalHttpApi
 @ExperimentalHttpApi
 public class AnsweredBy<H : ReceivedHead>(
     private val finished: (String) -> Unit,
@@ -226,6 +232,7 @@ public class AnsweredBy<H : ReceivedHead>(
  * machine's own `send`) when the session runs it, and answers [reply] with how the response went (its status, its fields, its
  * content size, how it ended), or with why it ended before. It saves itself as a call of [kind].
  */
+@InternalHttpApi
 @ExperimentalHttpApi
 public class HttpCall<H : ReceivedHead>(
     private val kind: String,

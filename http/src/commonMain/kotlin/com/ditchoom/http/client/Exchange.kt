@@ -82,7 +82,7 @@ public class Exchange internal constructor(
     private val life = CallLife()
 
     // ── the call ─────────────────────────────────────────────────────────────────────────────────────────────────
-    private val draft = RequestDraft(buffers)
+    private val draft = RequestDraft(buffers, core.userAgent)
     private val journey = RedirectJourney(core.sites, buffers)
     private val answers = AnswerReader(state, core.evidence, buffers, maxContent)
     private var decoder: BodyDecoder<Any> = Bodies.Discard
