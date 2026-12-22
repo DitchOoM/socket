@@ -28,7 +28,7 @@ class ChildProcessInheritanceTests {
     private fun tcp() = networkCapabilities().transports.contains(TransportKind.TCP)
 
     @Test
-    fun aClientsCloseReachesItsPeerWhileAProgramWeStartedLives() =
+    fun aClientsAbortReachesItsPeerAsAResetWhileAProgramWeStartedLives() =
         runTestNoTimeSkipping {
             if (!tcp()) return@runTestNoTimeSkipping
             val server = TcpListener.bindLoopback(0).orReturn { fail("not bound: $it") }
@@ -39,9 +39,10 @@ class ChildProcessInheritanceTests {
                     val client = TcpConnection.connect(Dial(LOOPBACK, server.port.number)).orReturn { fail("no connection: $it") }
                     val child = startedOrSkip() ?: return@runTestNoTimeSkipping client.close()
                     try {
-                        client.close()
+                        // An abort is the reset a last close sends; a copy of the descriptor in the program keeps it from going out.
+                        client.abort()
                         val end = withTimeout(WAIT) { peerEnd.await() }
-                        assertTrue(end is End.PeerFinished || end is End.PeerReset, "the peer did not hear our close: $end")
+                        assertTrue(end is End.PeerReset, "the peer did not hear our abort as a reset: $end")
                     } finally {
                         child.stop()
                     }
@@ -54,7 +55,7 @@ class ChildProcessInheritanceTests {
         }
 
     @Test
-    fun anAcceptedConnectionsCloseReachesItsClientWhileAProgramWeStartedLives() =
+    fun anAcceptedConnectionsAbortReachesItsClientAsAResetWhileAProgramWeStartedLives() =
         runTestNoTimeSkipping {
             if (!tcp()) return@runTestNoTimeSkipping
             val server = TcpListener.bindLoopback(0).orReturn { fail("not bound: $it") }
@@ -66,6 +67,7 @@ class ChildProcessInheritanceTests {
                         server.serve {
                             accepted.complete(Unit)
                             release.await()
+                            abort()
                         }
                     }
                 try {
@@ -74,9 +76,9 @@ class ChildProcessInheritanceTests {
                         withTimeout(WAIT) { accepted.await() }
                         val child = startedOrSkip() ?: return@runTestNoTimeSkipping
                         try {
-                            release.complete(Unit) // the handler returns, and the server closes its end
+                            release.complete(Unit) // the handler aborts its end
                             val end = withTimeout(WAIT) { client.readEach { } }
-                            assertTrue(end is End.PeerFinished || end is End.PeerReset, "the client did not hear the close: $end")
+                            assertTrue(end is End.PeerReset, "the client did not hear the abort as a reset: $end")
                         } finally {
                             child.stop()
                         }
