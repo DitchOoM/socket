@@ -77,8 +77,7 @@ internal class ReadTurn(
                 // Two reads at once is the caller's mistake, as it is without a look.
                 is LookMarked -> throw ReadInProgress()
                 // A close came while a read had the turn, and that read may be the caller itself.
-                State.Ending, State.Closed -> return Start.Closed
-                else -> error("unknown read turn state $now")
+                else -> return Start.Closed
             }
         }
     }
