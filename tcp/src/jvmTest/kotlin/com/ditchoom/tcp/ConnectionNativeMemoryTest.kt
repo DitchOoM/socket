@@ -68,15 +68,30 @@ class ConnectionNativeMemoryTest {
      */
     @Test
     fun theJdkAloneLeavesWhatInTheSameLoop() {
-        val server = java.nio.channels.ServerSocketChannel.open().bind(java.net.InetSocketAddress("127.0.0.1", 0))
+        val server =
+            java.nio.channels.ServerSocketChannel
+                .open()
+                .bind(java.net.InetSocketAddress("127.0.0.1", 0))
         val accepted = ArrayList<java.nio.channels.SocketChannel>()
-        val acceptor = Thread { while (true) { accepted += server.accept() ?: break } }.also { it.isDaemon = true; it.start() }
-        val selector = java.nio.channels.Selector.open()
+        val acceptor =
+            Thread {
+                while (true) {
+                    accepted += server.accept() ?: break
+                }
+            }.also {
+                it.isDaemon = true
+                it.start()
+            }
+        val selector =
+            java.nio.channels.Selector
+                .open()
         val used = mutableListOf<Long>()
         val counts = mutableListOf<Long>()
         repeat(BATCHES) {
             repeat(PER_BATCH) {
-                val channel = java.nio.channels.SocketChannel.open()
+                val channel =
+                    java.nio.channels.SocketChannel
+                        .open()
                 channel.connect(server.localAddress)
                 channel.configureBlocking(false)
                 val key = channel.register(selector, java.nio.channels.SelectionKey.OP_READ)

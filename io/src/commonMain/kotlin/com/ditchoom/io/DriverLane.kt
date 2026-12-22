@@ -158,6 +158,7 @@ internal class DriverLane(
     private var viewsLoose = false
     private lateinit var rxView: PlatformBuffer
     private lateinit var rxReadView: PlatformBuffer
+
     // Sized to the chunks that exist (a few), grown by [roomForView] as the pool creates more: a pool of a hundred chunks costs nothing idle.
     private var laneViews = arrayOfNulls<PlatformBuffer>(minOf(pool.capacity, FIRST_VIEWS))
     private var readViews = arrayOfNulls<PlatformBuffer>(minOf(pool.capacity, FIRST_VIEWS))
@@ -170,6 +171,7 @@ internal class DriverLane(
         readViews = readViews.copyOf(size)
         viewOwners = viewOwners.copyOf(size)
     }
+
     private var head = 0
     private var tail = 0
     private var fresh = 0

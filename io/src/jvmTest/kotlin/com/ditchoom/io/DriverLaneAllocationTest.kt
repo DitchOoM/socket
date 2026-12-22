@@ -133,7 +133,7 @@ class DriverLaneAllocationTest {
                 pool,
                 memory,
                 bounds,
-                        LaneWake { signal.post(DriverLane.WAKE) },
+                LaneWake { signal.post(DriverLane.WAKE) },
             )
         session.driven.opened(LinkInfo.ByteStream, LaneWake { signal.post(DriverLane.WAKE) }, Nanos(0))
         lane.start(Nanos(0))
