@@ -150,6 +150,10 @@ public class RecordedContent(
     }
 
     override fun writeTo(out: ContentOutlet): Unit = content.writeTo(tap.over(out, seq))
+
+    // What the recorded content lent is told as the content itself is: the recording lends nothing of its own.
+    @OptIn(InternalHttpApi::class)
+    override fun gone(end: End): Unit = content.gone(end)
 }
 
 /**

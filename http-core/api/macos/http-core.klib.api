@@ -239,6 +239,7 @@ final enum class com.ditchoom.http/TargetForm : kotlin/Enum<com.ditchoom.http/Ta
 
 abstract fun interface com.ditchoom.http/MessageContent { // com.ditchoom.http/MessageContent|null[0]
     abstract fun writeTo(com.ditchoom.http/ContentOutlet) // com.ditchoom.http/MessageContent.writeTo|writeTo(com.ditchoom.http.ContentOutlet){}[0]
+    open fun gone(com.ditchoom.outcome/End) // com.ditchoom.http/MessageContent.gone|gone(com.ditchoom.outcome.End){}[0]
 
     final object Companion { // com.ditchoom.http/MessageContent.Companion|null[0]
         final val None // com.ditchoom.http/MessageContent.Companion.None|{}None[0]
@@ -896,6 +897,7 @@ final class com.ditchoom.http/NotProcessed : com.ditchoom.http/HttpUnavailable {
 final class com.ditchoom.http/RecordedContent : com.ditchoom.http/MessageContent { // com.ditchoom.http/RecordedContent|null[0]
     constructor <init>(com.ditchoom.sansio/Session, com.ditchoom.http/MessageContent) // com.ditchoom.http/RecordedContent.<init>|<init>(com.ditchoom.sansio.Session;com.ditchoom.http.MessageContent){}[0]
 
+    final fun gone(com.ditchoom.outcome/End) // com.ditchoom.http/RecordedContent.gone|gone(com.ditchoom.outcome.End){}[0]
     final fun placed(com.ditchoom.sansio/Seq) // com.ditchoom.http/RecordedContent.placed|placed(com.ditchoom.sansio.Seq){}[0]
     final fun writeTo(com.ditchoom.http/ContentOutlet) // com.ditchoom.http/RecordedContent.writeTo|writeTo(com.ditchoom.http.ContentOutlet){}[0]
 }
