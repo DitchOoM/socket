@@ -215,6 +215,12 @@ internal class JvmTlsHandler(
                         return slicePlainText(plainTextReadBuffer)
                     }
                     SSLEngineResult.Status.BUFFER_UNDERFLOW -> {
+                        if (plainTextReadBuffer.position() > 0) {
+                            // The records before this incomplete one are the caller's now: the rest of it may take long, or never
+                            // come because the peer is gone. The next read goes on with it.
+                            overflowEncryptedReadBuffer = encryptedReadBuffer
+                            return slicePlainText(plainTextReadBuffer)
+                        }
                         encryptedReadBuffer.byteBuffer.compactCompat()
                         rawRead(encryptedReadBuffer, timeout)
                         encryptedReadBuffer.resetForRead()
