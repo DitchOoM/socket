@@ -16,6 +16,7 @@ import com.ditchoom.io.readEach
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.sansio.call.ReplaySafety
+import com.ditchoom.sansio.testkit.Lending
 import com.ditchoom.sansio.testkit.MachineHarness
 import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
@@ -118,7 +119,11 @@ class GeneratedGetAllocationTest {
     ) {
         call.startCoroutine(completion)
         if (response == null) return
-        if (!::link.isInitialized) link = net.open()
+        if (!::link.isInitialized) {
+            link = net.open()
+            // The harness's own check of lent slices costs 24 B for each slice: not the client's.
+            link.lending = Lending.Unchecked
+        }
         link.discardOutput()
         response.position(0)
         link.feed(response)
