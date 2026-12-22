@@ -206,7 +206,14 @@ internal suspend fun plainChunk(
     val chunk = memory.allocate(want.bytes)
     // A pool answers at least its own size: the read is bounded by what was asked, not by what the buffer could hold.
     chunk.setLimit(want)
-    val read = readFilled(scope, at, chunk)
+    val read =
+        try {
+            readFilled(scope, at, chunk)
+        } catch (e: Throwable) {
+            // Cancelled, and the read is over: nobody else has the chunk.
+            chunk.freeIfNeeded()
+            throw e
+        }
     if (read is Failure) {
         chunk.freeIfNeeded()
         return Outcome.failed(read)

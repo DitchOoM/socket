@@ -89,6 +89,11 @@ class FileLock
 
 private val RELEASED: suspend () -> Unit = {}
 
+/** Gives up the lock [answer] holds, if it holds one. */
+internal suspend fun letGo(answer: LockAnswer) {
+    if (answer is LockAnswer.Held) answer.lock.release()
+}
+
 /** The name of a lock file inside a directory, and what is added to a file's name for the one beside it. */
 internal const val LOCK_SUFFIX: String = ".lock"
 

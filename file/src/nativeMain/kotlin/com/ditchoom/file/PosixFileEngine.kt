@@ -88,13 +88,15 @@ internal class PosixFileEngine(
     private val lane: FileLane,
 ) : FileEngine {
     override suspend fun openRead(path: FilePath): Outcome<ReadScope> =
-        lane.run { openFd(path, O_RDONLY).fold({ Outcome.ok(PosixReadScope(path, it, lane) as ReadScope) }, { Outcome.failed(it) }) }
+        lane.make({ it.close() }) {
+            openFd(path, O_RDONLY).fold({ Outcome.ok(PosixReadScope(path, it, lane) as ReadScope) }, { Outcome.failed(it) })
+        }
 
     override suspend fun openWrite(
         path: FilePath,
         create: Create,
     ): Outcome<WriteScope> =
-        lane.run {
+        lane.make({ it.close() }) {
             openFd(
                 path,
                 O_RDWR or create.flags(),
@@ -105,7 +107,7 @@ internal class PosixFileEngine(
         path: FilePath,
         create: Create,
     ): Outcome<AppendScope> =
-        lane.run {
+        lane.make({ it.close() }) {
             openFd(path, O_WRONLY or O_APPEND or create.flags()).fold({
                 Outcome.ok(PosixAppendScope(path, it, lane) as AppendScope)
             }, { Outcome.failed(it) })
@@ -230,7 +232,7 @@ internal class PosixFileEngine(
         }
     }
 
-    override suspend fun lock(path: FilePath): Outcome<LockAnswer> = lane.run { posixLock(path) }
+    override suspend fun lock(path: FilePath): Outcome<LockAnswer> = lane.make(::letGo) { posixLock(path) }
 }
 
 /** Runs [call], which answers -1 with `errno` when it fails, again for as long as a signal interrupts it: 0, or the error. */

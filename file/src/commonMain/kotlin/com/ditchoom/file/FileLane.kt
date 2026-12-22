@@ -3,11 +3,13 @@ package com.ditchoom.file
 import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.withContext
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * Where a blocking file call runs: a bounded set of threads, never the caller's and never an event loop's. At most [capacity]
@@ -85,6 +87,27 @@ internal class FileLane private constructor(
             return withContext(dispatcher) { op() }
         } finally {
             inFlight.addAndFetch(-1)
+        }
+    }
+
+    /**
+     * As [run], for an [op] that makes something its caller has to let go of (an open file, a lock, a buffer). A caller cancelled while [op]
+     * runs is resumed with its cancellation and never sees what was made, so that goes to [giveBack] here.
+     */
+    suspend inline fun <T> make(
+        crossinline giveBack: suspend (T) -> Unit,
+        crossinline op: () -> Outcome<T>,
+    ): Outcome<T> {
+        var made: Outcome<T> = Outcome.failed(FileFailure.Closed)
+        try {
+            return run {
+                val answer = op()
+                made = answer
+                answer
+            }
+        } catch (e: CancellationException) {
+            withContext(NonCancellable) { made.fold({ giveBack(it) }, { }) }
+            throw e
         }
     }
 }

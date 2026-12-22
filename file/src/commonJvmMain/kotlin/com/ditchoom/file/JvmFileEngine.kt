@@ -71,7 +71,7 @@ internal class JvmFileEngine(
     private fun path(p: FilePath): Path = Paths.get(p.text)
 
     override suspend fun openRead(path: FilePath): Outcome<ReadScope> =
-        lane.run {
+        lane.make({ it.close() }) {
             guard(path) {
                 val p = path(path)
                 if (Files.isDirectory(p)) return@guard Outcome.failed(FileFailure.WrongKind(path, FileKind.Directory))
@@ -83,7 +83,7 @@ internal class JvmFileEngine(
         path: FilePath,
         create: Create,
     ): Outcome<WriteScope> =
-        lane.run {
+        lane.make({ it.close() }) {
             guard(path) {
                 val p = path(path)
                 if (Files.isDirectory(p)) return@guard Outcome.failed(FileFailure.WrongKind(path, FileKind.Directory))
@@ -101,7 +101,7 @@ internal class JvmFileEngine(
         path: FilePath,
         create: Create,
     ): Outcome<AppendScope> =
-        lane.run {
+        lane.make({ it.close() }) {
             guard(path) {
                 val p = path(path)
                 if (Files.isDirectory(p)) return@guard Outcome.failed(FileFailure.WrongKind(path, FileKind.Directory))
@@ -110,11 +110,16 @@ internal class JvmFileEngine(
                 FileChannel.open(p, StandardOpenOption.WRITE, *create.options()).use {
                     val made = keyOf(p)
                     val stream = FileOutputStream(p.toFile(), true)
-                    if (keyOf(p) != made) {
+                    try {
+                        if (keyOf(p) == made) {
+                            return@guard Outcome.ok(JvmAppendScope(path, stream.channel, lane, StreamCursor(stream)) as AppendScope)
+                        }
+                    } catch (e: IOException) {
                         stream.close()
-                        return@guard Outcome.failed(FileFailure.NotFound(path))
+                        throw e
                     }
-                    Outcome.ok(JvmAppendScope(path, stream.channel, lane, StreamCursor(stream)) as AppendScope)
+                    stream.close()
+                    Outcome.failed(FileFailure.NotFound(path))
                 }
             }
         }
@@ -425,13 +430,19 @@ internal open class JvmReadScope(
                         throw e
                     }
                 // An end read ahead may be stale (the file grew since): it is confirmed by a read of its own, once, at the end.
-                if (reachedEnd(ready)) lane.run { openOr { fetch(at.fromStart, want, memory) } } else ready
+                if (reachedEnd(ready)) read(at.fromStart, want, memory) else ready
             } else {
                 if (taken is Ahead.Pending) discard(taken)
-                lane.run { openOr { fetch(at.fromStart, want, memory) } }
+                read(at.fromStart, want, memory)
             }
         return followUp(answer, at.fromStart, want, memory)
     }
+
+    private suspend fun read(
+        at: Long,
+        want: Int,
+        memory: BufferFactory,
+    ): Outcome<PlatformBuffer> = lane.make({ it.freeIfNeeded() }) { openOr { fetch(at, want, memory) } }
 
     /** Notes where the stream stands after [answer]; after two reads in sequence that came back full, starts the next one ahead. */
     private fun followUp(

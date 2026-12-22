@@ -312,7 +312,8 @@ internal suspend fun FileSystem.openedBeside(path: FilePath): Any {
     while (true) {
         val beside = nameBeside(path, taken)
         if (beside !is FilePath) return beside
-        val opened = openedWrite(beside, Create.New)
+        // Not cancelled in between: only who has the open file removes it again.
+        val opened = withContext(NonCancellable) { openedWrite(beside, Create.New) }
         if (opened !is FileFailure.AlreadyExists) return opened
         taken++
     }
@@ -340,11 +341,12 @@ internal suspend fun syncedScope(
     durability: Durability,
 ): Any = scope.sync(durability).atLeast(durability).fold({ Unit }, { it })
 
+/** The rename of a replace, whose caller must know whether it happened: the name it frees may be another replace's the moment after. */
 @PublishedApi
 internal suspend fun FileSystem.movedFile(
     from: FilePath,
     to: FilePath,
-): Any = engine.move(from, to).fold({ Unit }, { it })
+): Any = withContext(NonCancellable) { engine.move(from, to).fold({ Unit }, { it }) }
 
 /** The suffix of the file a [replace] writes beside its target. */
 @PublishedApi

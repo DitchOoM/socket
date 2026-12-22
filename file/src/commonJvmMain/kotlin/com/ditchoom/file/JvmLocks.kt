@@ -41,7 +41,7 @@ internal class JvmLocks(
     }
 
     suspend fun lock(path: FilePath): Outcome<LockAnswer> =
-        lane.run {
+        lane.make(::letGo) {
             guard(path) {
                 val real = Paths.get(path.text).toRealPath()
                 val kind = if (Files.isDirectory(real)) FileKind.Directory else FileKind.File
