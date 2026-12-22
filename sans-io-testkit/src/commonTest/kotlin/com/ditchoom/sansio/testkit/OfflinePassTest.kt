@@ -15,8 +15,11 @@ import com.ditchoom.sansio.OfflinePassBegan
 import com.ditchoom.sansio.OfflinePassRunning
 import com.ditchoom.sansio.QueuedCancel
 import com.ditchoom.sansio.QueuedCancelled
+import com.ditchoom.sansio.ReadBack
+import com.ditchoom.sansio.RealBytesOnCi
 import com.ditchoom.sansio.Reconnect
 import com.ditchoom.sansio.Recorder
+import com.ditchoom.sansio.RecordingFile
 import com.ditchoom.sansio.RecordsRealBytes
 import com.ditchoom.sansio.Replaying
 import com.ditchoom.sansio.Seq
@@ -26,6 +29,7 @@ import com.ditchoom.sansio.Settlement
 import com.ditchoom.sansio.StoreAnswered
 import com.ditchoom.sansio.StorePlace
 import com.ditchoom.sansio.WhenFull
+import com.ditchoom.sansio.encode
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.cancellation.CancellationException
@@ -549,7 +553,20 @@ class OfflinePassTest {
         assertEquals(old.asked, fresh.sessions.single().asked, "asked in the same passes, at the same times")
         assertEquals(journal.log.toString(), (fresh.sessions.single().store as Journal).log.toString())
         played.close()
+
+        // The same from a file: every new kind of fact is written and read back.
+        val file = recorder.recording().encode(memory, "posts/1", RealBytesOnCi.Allow)
         recorder.release()
+        val read = assertIs<ReadBack.Replayable>(RecordingFile.read(file, memory))
+        val fromFile = PostsProtocol(memory) { Journal() }
+        val again = play(read, fromFile, memory)
+        assertEquals(ReplayResult.Same, again.result, "$again")
+        assertEquals(old.asked, fromFile.sessions.single().asked)
+        val readBack = read.recorder.recording().all
+        assertEquals(facts.map { it::class }, readBack.map { it.fact::class })
+        again.close()
+        read.release()
+        file.freeNativeMemory()
         memory.assertNoneLive()
     }
 }
