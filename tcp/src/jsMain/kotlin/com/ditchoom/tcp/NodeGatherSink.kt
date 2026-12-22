@@ -38,11 +38,16 @@ internal class NodeGatherSink(
     /** The staging copy the gather in flight reads: grown (never shrunk) up to [STAGING_KEPT], then one per larger gather. */
     private var staging: PlatformBuffer? = null
 
+    /** The memory of a gather larger than [STAGING_KEPT], made for it alone: given back when its last chunk is flushed. */
+    private var oneOff: PlatformBuffer? = null
+
     /** Bytes of the gather in flight; one is in flight at a time. */
     private var inFlight = 0L
 
     /** The last chunk's flush: Node flushes in order, so every chunk of the gather is out. */
     private val flushed: (Any?) -> Unit = { error ->
+        oneOff?.freeNativeMemory()
+        oneOff = null
         if (error == null) {
             writer.gatherDone(inFlight)
         } else {
@@ -82,10 +87,21 @@ internal class NodeGatherSink(
     private fun stagingFor(total: Int): PlatformBuffer {
         val kept = staging
         if (kept != null && kept.capacity >= total) return kept
-        if (total > STAGING_KEPT) return copies.allocate(total.bytes)
+        if (total > STAGING_KEPT) return copies.allocate(total.bytes).also { oneOff = it }
         var size = STAGING_FIRST
         while (size < total) size = size shl 1
         return copies.allocate(size.bytes).also { staging = it }
+    }
+
+    /**
+     * The socket is destroyed: Node cancels what it still queued and reads none of it any more, so the connection's staging memory (and a
+     * gather's own, if its flush never came) goes back to the factory it came from.
+     */
+    fun release() {
+        oneOff?.freeNativeMemory()
+        oneOff = null
+        staging?.freeNativeMemory()
+        staging = null
     }
 
     override fun takenCancelled() = closeLink()
