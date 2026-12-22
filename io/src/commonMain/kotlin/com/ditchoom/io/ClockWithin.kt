@@ -93,10 +93,14 @@ fun Throwable?.isElapsedBudget(): Boolean = this is TimeoutCancellationException
 /** The one claim on a call and the wake that makes it: the budget's ring or the answer, whichever takes it first. */
 private class Claim : LaneWake {
     val state = AtomicInt(OPEN)
-    var scope: CoroutineScope? = null
+    lateinit var scope: CoroutineScope
 
     override fun wake() {
-        if (state.compareAndSet(OPEN, ELAPSED)) scope?.cancel(BudgetElapsedCancellation())
+        if (state.compareAndSet(OPEN, ELAPSED)) {
+            if (::scope.isInitialized) {
+                scope.cancel(BudgetElapsedCancellation())
+            }
+        }
     }
 }
 
