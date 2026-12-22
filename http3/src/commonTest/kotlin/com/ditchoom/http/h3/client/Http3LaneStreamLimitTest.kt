@@ -133,6 +133,8 @@ class Http3LaneStreamLimitTest {
                     assertEquals(Http3ErrorCode.NO_ERROR, Http3ErrorCode.NO_ERROR)
                 } finally {
                     calls.cancel()
+                    http3.close(com.ditchoom.transport.Shutdown.Immediate)
+                    // The peer's control stream is the connection's life: its end lets the connection's scope finish.
                     control.finish()
                 }
             }
