@@ -2,6 +2,10 @@ import com.ditchoom.conventions.LayerGroup
 import org.gradle.process.ExecOperations
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
+import java.nio.channels.FileChannel
+import java.nio.channels.FileLock
+import java.nio.channels.OverlappingFileLockException
+import java.nio.file.StandardOpenOption
 import javax.inject.Inject
 
 plugins {
@@ -720,11 +724,11 @@ afterEvaluate {
 // Two retained-memory runs at once (an agent's, a gate's) exhaust the machine's ephemeral ports (each leaves ten thousand connections in
 // TIME_WAIT), and every other test then fails to bind or dial. One run at a time, machine-wide: a file lock in the temp dir, waited for
 // with a bound, released by a finalizer task that runs even when the tests fail.
-val retainedLock =
-    object {
-        var channel: java.nio.channels.FileChannel? = null
-        var lock: java.nio.channels.FileLock? = null
-    }
+class RetainedLock {
+    var channel: FileChannel? = null
+    var lock: FileLock? = null
+}
+val retainedLock = RetainedLock()
 tasks.register("releaseRetainedMemoryLock") {
     doLast {
         retainedLock.lock?.release()
@@ -738,17 +742,17 @@ tasks.register<Test>("retainedMemoryTest") {
     doFirst {
         val file = File(System.getProperty("java.io.tmpdir"), "ditchoom-retained-memory.lock")
         val channel =
-            java.nio.channels.FileChannel.open(
+            FileChannel.open(
                 file.toPath(),
-                java.nio.file.StandardOpenOption.CREATE,
-                java.nio.file.StandardOpenOption.WRITE,
+                StandardOpenOption.CREATE,
+                StandardOpenOption.WRITE,
             )
         // Polls for up to 90 minutes (a full run is about 40): the message names the file, and its holder is the other run.
         repeat(5_400) {
             val taken =
                 try {
                     channel.tryLock()
-                } catch (_: java.nio.channels.OverlappingFileLockException) {
+                } catch (_: OverlappingFileLockException) {
                     null
                 }
             if (taken != null) {
