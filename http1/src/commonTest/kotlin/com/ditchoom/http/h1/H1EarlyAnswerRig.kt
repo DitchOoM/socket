@@ -15,13 +15,13 @@ import com.ditchoom.http.testkit.client.AnsweredWhile
 import com.ditchoom.http.testkit.client.AppHeard
 import com.ditchoom.http.testkit.client.ConnectionAfter
 import com.ditchoom.http.testkit.client.ContentEnd
-import com.ditchoom.http.testkit.client.WriterSaw
 import com.ditchoom.http.testkit.client.EarlyAnswerRig
 import com.ditchoom.http.testkit.client.EarlyAnswerRun
 import com.ditchoom.http.testkit.client.EarlyAnswerScript
 import com.ditchoom.http.testkit.client.GatedContent
 import com.ditchoom.http.testkit.client.PeerSaw
 import com.ditchoom.http.testkit.client.TrackedPieces
+import com.ditchoom.http.testkit.client.WriterSaw
 import com.ditchoom.http.testkit.server.Heard
 import com.ditchoom.outcome.End
 import com.ditchoom.sansio.Fields

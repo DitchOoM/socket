@@ -99,8 +99,8 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.RawCode
 import com.ditchoom.quic.QuicConnectionEnd
-import com.ditchoom.quic.QuicStreamClosedException
 import com.ditchoom.quic.QuicError
+import com.ditchoom.quic.QuicStreamClosedException
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamPriority
 import com.ditchoom.quic.handleStreams

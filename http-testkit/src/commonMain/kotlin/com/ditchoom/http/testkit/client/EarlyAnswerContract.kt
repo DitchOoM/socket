@@ -3,8 +3,8 @@ package com.ditchoom.http.testkit.client
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.testkit.server.Heard
 import com.ditchoom.outcome.End
-import com.ditchoom.outcome.WireCode
 import com.ditchoom.outcome.Value
+import com.ditchoom.outcome.WireCode
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
@@ -142,6 +142,9 @@ public class EarlyAnswerContract(
     private val everything = "aaaabbbbcccc"
     private val http1 = rig.version == HttpVersion.Http11
 
+    // NO_ERROR on the wire: 0x0 in HTTP/2 (RFC 9113 §7), H3_NO_ERROR 0x100 in HTTP/3 (RFC 9114 §8.1).
+    private val noError = if (rig.version == HttpVersion.Http3) 0x100L else 0L
+
     private fun stoppedBy() = if (http1) PeerSaw.ClosedConnection else PeerSaw.StoppedNoError
 
     private fun script(
@@ -232,7 +235,7 @@ public class EarlyAnswerContract(
                 WriterSaw.NotAsked -> assertNotEquals(HttpVersion.Http3, rig.version, "a write is answered: $at")
                 is WriterSaw.Told -> {
                     val end = assertIs<End.WeReset>(saw.end, "our stop, as HTTP/2's writer sees it: $at")
-                    assertEquals(0L, (end.code as WireCode).wire, "NO_ERROR: $at")
+                    assertEquals(noError, (end.code as WireCode).wire, "NO_ERROR: $at")
                 }
                 WriterSaw.Cancelled -> throw AssertionError("the sender was cancelled, though its scope did not end: $at")
             }
@@ -245,7 +248,7 @@ public class EarlyAnswerContract(
             WriterSaw.NotAsked -> assertNotEquals(HttpVersion.Http3, rig.version)
             is WriterSaw.Told -> {
                 val end = assertIs<End.PeerReset>(saw.end, "their stop")
-                assertEquals(0L, (end.code as WireCode).wire)
+                assertEquals(noError, (end.code as WireCode).wire)
             }
             WriterSaw.Cancelled -> throw AssertionError("the sender was cancelled")
         }

@@ -14,6 +14,7 @@ import com.ditchoom.http.testkit.client.EarlyAnswerScript
 import com.ditchoom.http.testkit.client.GatedContent
 import com.ditchoom.http.testkit.client.PeerSaw
 import com.ditchoom.http.testkit.client.TrackedPieces
+import com.ditchoom.http.testkit.client.WriterSaw
 import com.ditchoom.http.testkit.server.Heard
 
 /** The HTTP/2 client machine on a scripted link: a stream window of one piece makes the second write wait. */
