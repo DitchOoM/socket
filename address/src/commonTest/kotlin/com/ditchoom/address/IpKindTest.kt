@@ -2,6 +2,7 @@ package com.ditchoom.address
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /** What the registries' "Globally Reachable" column says of a block. */
 private enum class Reachable { True, False, NotSaid }
@@ -102,6 +103,15 @@ class IpKindTest {
         assertEquals(IpKind.Public, IpAddress("::ffff:8.8.8.8").kind)
         assertEquals(IpKind.Public, IpAddress("64:ff9b::808:808").kind)
         assertEquals(IpKind.Public, IpAddress("2002:808:808::1").kind)
+    }
+
+    /** An interface zone is part of an address's equality and says nothing of where a global address goes: a list is compared without it. */
+    @Test
+    fun aZoneDoesNotHideAnAddressFromAList() {
+        val denied = setOf(IpAddress("2606:4700:4700::1111"), IpAddress("8.8.8.8"))
+        for (text in listOf("2606:4700:4700::1111%1", "2606:4700:4700::1111%en0", "::ffff:8.8.8.8%1", "64:ff9b::808:808%1")) {
+            assertTrue(IpAddress(text).untranslated() in denied, text)
+        }
     }
 
     /** Teredo (RFC 4380) carries its client's IPv4 address inverted, IPv4-compatible (RFC 4291) carries one as it is. */
