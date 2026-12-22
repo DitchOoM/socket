@@ -21,6 +21,7 @@ import com.ditchoom.http.ReceivedHead
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.Unsupported
+import com.ditchoom.http.NeitherConnected
 import com.ditchoom.http.Versions
 import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.client.Bodies
@@ -35,6 +36,7 @@ import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
 import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.DialCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -42,6 +44,7 @@ import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 import kotlin.test.fail
 
 /**
@@ -128,6 +131,47 @@ abstract class Http3LaneLoopbackTestSuite : Http3LoopbackHarness() {
                         val http = owner.httpClient(settings)
                         val result = http.get("https://localhost:$port/x", Bodies.Discard)
                         assertEquals(201, assertIs<HttpResult.Success<*>>(result, "$result").status.code)
+                    } finally {
+                        serverJob.cancel()
+                        owner.shutdown()
+                    }
+                }
+            }
+        }
+
+    /**
+     * A dial check on the owner's config holds for HTTP/3 and for the TCP beside it: loopback is not public, so under
+     * `Versions.Only(Http3)` the call is NotSent with the check's reason, and `Http3First` does not go round the check over TCP: both
+     * dials name the refusal.
+     */
+    @Test
+    fun aDialCheckRefusesTheAddressForHttp3AndHttp3FirstDoesNotGoRoundItOverTcp() =
+        runHttp3LoopbackTest {
+            wrapTestBody {
+                val server =
+                    Http3LoopbackServer(connectionOptions, diagnostics = diagnostics) {
+                        Http3LoopbackServer.Response(201, body = "must not be reached")
+                    }
+                withLoopbackQuicServer(port = 0, tlsConfig = testTlsConfig(), quicOptions = serverQuicOptions) {
+                    val serverJob = launch { connections { server.serve(this) } }
+                    val owner = ConnectionScope(CoroutineScope(Job()), config = connectionOptions.withDialCheck(DialCheck.PublicAddressesOnly))
+                    try {
+                        val connector = with(owner) { Http3Connector(Quiche, clientQuicOptions) }
+                        val url = "https://127.0.0.1:$port/x"
+                        val only =
+                            owner
+                                .httpClient(HttpSettings.Default.withConnector(connector).withVersions(Versions.Only(HttpVersion.Http3)))
+                                .get(url, Bodies.Discard)
+                        val refused = assertIs<HttpResult.NotSent>(only, "$only")
+                        assertTrue("NotPublic" in refused.why.toString(), "the check's reason: ${refused.why}")
+
+                        val first =
+                            owner
+                                .httpClient(HttpSettings.Default.withConnector(connector).withVersions(Versions.Http3First))
+                                .get(url, Bodies.Discard)
+                        val both = assertIs<NeitherConnected>(assertIs<HttpResult.NotSent>(first, "$first").why)
+                        assertTrue("NotPublic" in both.http3.toString(), "HTTP/3 refused by the check: ${both.http3}")
+                        assertTrue("NotPublic" in both.tcp.toString(), "TCP refused by the check, not dialled: ${both.tcp}")
                     } finally {
                         serverJob.cancel()
                         owner.shutdown()
