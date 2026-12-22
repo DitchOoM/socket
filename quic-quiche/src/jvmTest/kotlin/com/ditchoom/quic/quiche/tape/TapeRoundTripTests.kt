@@ -81,7 +81,7 @@ class TapeRoundTripTests {
         assertFailsWith<Throwable> { run(quiet = 20) }
         val difference = assertNotNull(player.divergence)
         assertTrue(difference.call > 0)
-        assertContains(difference.text, "DIFFERENT at call ${difference.call}")
+        assertContains(difference.text, "the tape holds")
     }
 
     @Test
