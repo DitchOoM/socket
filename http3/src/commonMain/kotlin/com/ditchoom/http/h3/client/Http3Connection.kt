@@ -371,7 +371,13 @@ class Http3Connection private constructor(
                     Upload.Library { Http3StreamWriter.writeBody(stream, body.content, Http3DataPiece(), SendEnd.Finish) },
                 )
             } else {
-                readResponse(stream, request.method.token)
+                try {
+                    readResponse(stream, request.method.token)
+                } catch (cancelled: CancellationException) {
+                    // A caller that gives up (withTimeout, a cancelled job) ends its own request, by name: the server stops sending a response nobody reads.
+                    cutQuietly(stream, Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.Cancelled)
+                    throw cancelled
+                }
             }
         }
     }
@@ -483,6 +489,13 @@ class Http3Connection private constructor(
             throw t
         }
 
+    /** Resets [stream] with [code] and stops its reading, to the end even when the caller was cancelled. */
+    private suspend fun cutQuietly(
+        stream: H3Stream,
+        code: Long,
+        why: ResetWhy,
+    ) = withContext(NonCancellable) { stream.resetQuietly(code, why) }
+
     /**
      * Sends a request's content with [upload] and reads its response head at the same time (RFC 9114 §4.1), so an answer is never
      * kept waiting behind the upload.
@@ -555,7 +568,7 @@ class Http3Connection private constructor(
                     t is CancellationException && sent.load() == 0 -> Http3ErrorCode.REQUEST_CANCELLED to ResetWhy.Cancelled
                     else -> null
                 }
-            if (resetWith != null) withContext(NonCancellable) { stream.resetQuietly(resetWith.first, resetWith.second) }
+            if (resetWith != null) cutQuietly(stream, resetWith.first, resetWith.second)
             throw if (ended is UploadEnd.Threw) ended.cause else t
         }
     }

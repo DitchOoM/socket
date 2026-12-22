@@ -7,6 +7,7 @@ name: "Build & Test (Linux)"
 #             ├── jvm-jdk21      (every other module's jvmTest on a JDK 21 launcher; checks-tests runs them on 25)
 #             ├── link ──┬── integration-linux-x64
 #             │          └── integration-linux-arm64
+#             ├── allocation-gates (every module's JVM allocation gates, one at a time; starts beside natives)
 #             ├── abi-linux      (checkKotlinAbi against the api/linux/ dumps)
 #             ├── lint           (ktlint on every source set Linux sees; needs nothing, so it is red in minutes)
 #             ├── publish        (publishToMavenLocal + the JDK-25 MR-jar link-check)
@@ -1298,9 +1299,10 @@ jobs:
               idle=$(( now - mtime ))
               # 15 min of TOTAL output silence = deadlocked (the real hang is ~46 min silent);
               # a slow-but-healthy native link/test suite is never quiet this long.
-              # Near this step's own 45 min, 5 min of silence is enough: past it the step is cut with no dump
-              # (run 47961146325 went silent at 31 min and was cut 874 s later).
-              if [ "$idle" -ge 900 ] || { [ $(( now - began )) -ge 2520 ] && [ "$idle" -ge 300 ]; }; then
+              # Near this step's own limit less silence is enough: past it the step is cut with no dump
+              # (run 47961146325 went silent at 31 min and was cut 874 s later). 480: later than the build's own watchdog, which at 420 s ends
+              # a test process that will not exit, so that task alone is red and the others go on (gradle/failure-evidence.gradle.kts).
+              if [ "$idle" -ge 900 ] || { [ $(( now - began )) -ge 2520 ] && [ "$idle" -ge 480 ]; }; then
                 group="HANG WATCHDOG dump (${idle}s silent)"
                 echo "::group::${group}"
                 {
@@ -1385,7 +1387,9 @@ jobs:
           #
           # Through gradle-retry.sh: a transient repository answer (Central 429/5xx/403) re-runs the
           # build instead of failing it; anything else fails on the first attempt.
-          .github/scripts/gradle-retry.sh :jvmTest :tcp:jvmTest :tcp:jvmAllocationC1Test :tcp:jvmAllocationNarrowCacheTest :jsTest :tcp:jsTest :js-check-esm:runCheck :js-check-cjs:runCheck :java-probe:runProbe :wasmJsNodeTest :tcp:wasmJsNodeTest :testDebugUnitTest :tcp:testDebugUnitTest :ktlintCheck :tcp:ktlintCheck \
+          # No allocation gate here: jvmTest would run each module's as its finalizer, in the middle of everything else on these 4 cores, and a
+          # hang of any task took their results with it. The `allocation-gates` job runs them all.
+          .github/scripts/gradle-retry.sh :jvmTest :tcp:jvmTest :jsTest :tcp:jsTest :js-check-esm:runCheck :js-check-cjs:runCheck :java-probe:runProbe :wasmJsNodeTest :tcp:wasmJsNodeTest :testDebugUnitTest :tcp:testDebugUnitTest :ktlintCheck :tcp:ktlintCheck \
             :network-monitor:jvmTest :network-monitor:jsNodeTest :network-monitor:wasmJsNodeTest :network-monitor:testDebugUnitTest :network-monitor:ktlintCheck \
             :network-monitor:netnsJvmProbeClasspath \
             :quic-quiche:testDebugUnitTest :quic-quiche:jsNodeTest :quic-quiche:wasmJsNodeTest \
@@ -1398,25 +1402,27 @@ jobs:
             :webtransport:jvmTest :webtransport:testDebugUnitTest :webtransport:jsNodeTest :webtransport:wasmJsNodeTest :webtransport:ktlintCheck \
             :webtransport-testkit:jvmTest :webtransport-testkit:ktlintCheck \
             :tcp-testkit:jvmTest :tcp-testkit:ktlintCheck :http1-testkit:jvmTest :http1-testkit:ktlintCheck :http-testkit:jvmTest :http-testkit:jsNodeTest :http-testkit:wasmJsNodeTest :http-testkit:ktlintCheck :http-tunnel:jsNodeTest :http-tunnel:wasmJsNodeTest :http-tunnel:ktlintCheck :http-tunnel-testkit:ktlintCheck \
-            :io:jvmTest :io:jvmAllocationC1Test :io:testDebugUnitTest :io:jsNodeTest :io:wasmJsNodeTest :io:ktlintCheck \
+            :io:jvmTest :io:testDebugUnitTest :io:jsNodeTest :io:wasmJsNodeTest :io:ktlintCheck \
             :io-loop:jvmTest :io-loop:testDebugUnitTest :io-loop:ktlintCheck \
             :udp:jvmTest :udp:testDebugUnitTest :udp:jsNodeTest :udp:wasmJsNodeTest :udp:ktlintCheck \
             :udp-natives:jvmTest :udp-natives:testDebugUnitTest :udp-natives:ktlintCheck :udp-natives:verifyRuntimeGraph \
-            :outcome:jvmTest :outcome:jvmAllocationC1Test :outcome:testDebugUnitTest :outcome:jsNodeTest :outcome:wasmJsNodeTest :outcome:ktlintCheck :outcome:verifyRuntimeGraph :outcome:pinReturnValueChecker \
+            :outcome:jvmTest :outcome:testDebugUnitTest :outcome:jsNodeTest :outcome:wasmJsNodeTest :outcome:ktlintCheck :outcome:verifyRuntimeGraph :outcome:pinReturnValueChecker \
             :sans-io:jvmTest :sans-io:testDebugUnitTest :sans-io:jsNodeTest :sans-io:wasmJsNodeTest :sans-io:ktlintCheck :sans-io:verifyNoCoroutines \
             :sans-io-testkit:jvmTest :sans-io-testkit:testDebugUnitTest :sans-io-testkit:jsNodeTest :sans-io-testkit:wasmJsNodeTest :sans-io-testkit:ktlintCheck \
-            :sans-io-call:jvmTest :sans-io-call:jvmAllocationC1Test :sans-io-call:testDebugUnitTest :sans-io-call:jsNodeTest :sans-io-call:wasmJsNodeTest :sans-io-call:ktlintCheck \
+            :sans-io-call:jvmTest :sans-io-call:testDebugUnitTest :sans-io-call:jsNodeTest :sans-io-call:wasmJsNodeTest :sans-io-call:ktlintCheck \
             :http-core:jvmTest :http-core:testDebugUnitTest :http-core:jsNodeTest :http-core:wasmJsNodeTest :http-core:ktlintCheck \
             :http1:jvmTest :http1:testDebugUnitTest :http1:jsNodeTest :http1:wasmJsNodeTest :http1:ktlintCheck \
             :http:jvmTest :http:testDebugUnitTest :http:jsNodeTest :http:wasmJsNodeTest :http:ktlintCheck \
-            :http-json:jvmTest :http-json:jvmAllocationC1Test :http-json:testDebugUnitTest :http-json:jsNodeTest :http-json:wasmJsNodeTest :http-json:ktlintCheck \
+            :http-json:jvmTest :http-json:testDebugUnitTest :http-json:jsNodeTest :http-json:wasmJsNodeTest :http-json:ktlintCheck \
             :http-ksp:test :http-ksp:ktlintCheck \
-            :http2:jvmTest :http2:jvmAllocationC1Test :http2:testDebugUnitTest :http2:jsNodeTest :http2:wasmJsNodeTest :http2:ktlintCheck \
+            :http2:jvmTest :http2:testDebugUnitTest :http2:jsNodeTest :http2:wasmJsNodeTest :http2:ktlintCheck \
             :http3:testDebugUnitTest :http3:jsNodeTest :http3:wasmJsNodeTest :http3:ktlintCheck \
             :address:wasmJsNodeTest :file:wasmJsNodeTest :io-testkit:wasmJsNodeTest :http2-testkit:wasmJsNodeTest :quic:wasmJsNodeTest \
             :tcp-testkit:wasmJsNodeTest \
             :address:jsNodeTest :file:jsNodeTest :http2-testkit:jsNodeTest :io-testkit:jsNodeTest :quic:jsNodeTest :tcp-testkit:jsNodeTest :address:testDebugUnitTest :file:testDebugUnitTest :http-testkit:testDebugUnitTest :http-tunnel:testDebugUnitTest :http2-testkit:testDebugUnitTest :io-testkit:testDebugUnitTest :quic:testDebugUnitTest :tcp-testkit:testDebugUnitTest \
+            :address:jvmTest :file:jvmTest :quic:jvmTest :io-testkit:jvmTest :http2-testkit:jvmTest :io-loop-testkit:jvmTest \
             :docs-samples:checkDocSamples :docs-samples:ktlintCheck \
+            -x jvmAllocationTest \
             -PquicEchoAllArches=true -PjfrEvidence \
             --continue --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 | tee -a "$LOG"
           RC=${PIPESTATUS[0]}
@@ -2095,14 +2101,6 @@ jobs:
         if: always()
         run: http3/qpack-diff/run-qpack-diff.sh stop
 
-      # The C1 allocation gates of the modules no other lane ran (-XX:TieredStopAtLevel=1: a 0 B pass that only C2's escape analysis earns shows
-      # here as bytes). Alone: every server is stopped, the native tests are done, and one worker runs one gate at a time, so the counts
-      # are the gate's own. :quic-quiche's runs as a finalizer of its jvmTest in quiche-jvm; the others of the family run in checks-tests.
-      - name: JVM C1 allocation gates of the remaining modules (alone, one worker)
-        run: |
-          .github/scripts/gradle-retry.sh :address:jvmAllocationC1Test :udp:jvmAllocationC1Test :file:jvmAllocationC1Test :http-tunnel:jvmAllocationC1Test :http3:jvmAllocationC1Test :http:jvmAllocationC1Test :io-loop:jvmAllocationC1Test :sans-io:jvmAllocationC1Test \
-            --max-workers=1 --continue --no-configuration-cache ${{ inputs.gradle-args }}
-
       - name: Evidence gap check (a failed test must leave a bundle)
         if: ${{ !cancelled() }}
         uses: ./.github/actions/evidence-gap
@@ -2160,6 +2158,129 @@ jobs:
             udp-natives/libs/qnet/linux-x64/lib/libditchoom_qnet.so
           retention-days: 7
           if-no-files-found: ignore
+
+      - name: Test summary
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/test-summary
+        with:
+          title: "Linux native tests (K/N)"
+          artifact: test-reports-linux-native
+          status: ${{ job.status }}
+          skip-inventory: "false"
+
+  # ── The allocation gates of every module, in a job of their own ─────────────────────────────────────────────────────────
+  # They were finalizers of jvmTest in checks-tests and a step behind the Linux native tests. A hang of another task ended the first with no
+  # word about the gates (runs 51093711410 and 51101032438: `:http`'s was red on every head and nobody saw it), a red native test skipped the
+  # second (run 51105345096: eight C1 gates). Here nothing stands in front of them. The task names are unqualified, so a module's gate runs the
+  # day it is added; one gate at a time, so the counts are the gate's own. :quic-quiche's run in quiche-jvm (.github/allocation-gates-elsewhere.txt).
+  allocation-gates:
+    name: "Allocation gates (JVM, every module)"
+    if: ${{ !inputs.natives-only }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    env:
+      RUST_BACKTRACE: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/linux-quiche-env
+        with:
+          await-natives-producer: "quiche natives (Linux/Android/Windows)"
+          github-token: ${{ github.token }}
+
+      # :tcp's test tasks bring up the Docker harness, whose servers use these.
+      - name: Generate harness TLS certs
+        run: bash test-harness/tls/gen-certs.sh
+
+      - name: Trust harness CA (Linux)
+        run: |
+          sudo cp test-harness/tls/certs/ca.crt /usr/local/share/ca-certificates/harness-root.crt
+          sudo update-ca-certificates
+
+      - name: Trust harness CA in JVM keystore (Linux)
+        run: |
+          sudo keytool -delete -alias harness-root \
+              -keystore "$JAVA_HOME/lib/security/cacerts" \
+              -storepass changeit >/dev/null 2>&1 || true  # absent on a fresh runner; keytool says so on stdout
+          sudo keytool -importcert -trustcacerts \
+              -file test-harness/tls/certs/ca.crt \
+              -alias harness-root \
+              -keystore "$JAVA_HOME/lib/security/cacerts" \
+              -storepass changeit -noprompt
+
+      - name: Compile every module's JVM tests
+        id: compile_gates
+        continue-on-error: true # the step that runs the gates compiles again and is the verdict; one module that does not compile must not cost the others
+        timeout-minutes: 30
+        run: .github/scripts/gradle-retry.sh jvmTestClasses -PlinuxTargets=false --continue --no-configuration-cache ${{ inputs.gradle-args }}
+
+      # Before any gate runs, so a gate that hangs or a job that is cut cannot take the list with it.
+      - name: List every allocation gate the build declares
+        continue-on-error: true # the gates run all the same; without the list the comparison after them is red
+        run: |
+          .github/scripts/gradle-retry.sh help --init-script scripts/allocation-gates.init.gradle -Dallocation.gates.out="$RUNNER_TEMP/allocation-gates/declared-linux.txt" \
+            -PlinuxTargets=false --no-configuration-cache ${{ inputs.gradle-args }}
+          cat "$RUNNER_TEMP/allocation-gates/declared-linux.txt"
+      - name: Upload the list for the run summary
+        continue-on-error: true # the run summary is red without it
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: allocation-gates-declared-linux
+          path: ${{ runner.temp }}/allocation-gates/declared-linux.txt
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Run every allocation gate (alone, one worker)
+        id: checks
+        timeout-minutes: 40
+        env:
+          SOCKET_REQUIRE_ALL_TESTS: "1"
+        run: >-
+          .github/scripts/gradle-retry.sh jvmAllocationTest jvmAllocationC1Test jvmAllocationNarrowCacheTest http3AllocationTest http3AllocationC1Test
+          -x :quic-quiche:jvmAllocationC1Test
+          -PlinuxTargets=false --max-workers=1 --continue --no-configuration-cache ${{ inputs.gradle-args }}
+
+      # Compares Gradle's own list with the results on disk: a gate without one is red here, whatever kept it from running.
+      - name: Every allocation gate left a result
+        if: ${{ !cancelled() }}
+        run: |
+          python3 -I .github/scripts/allocation-gates.py --declared "$RUNNER_TEMP/allocation-gates/declared-linux.txt" \
+            --elsewhere .github/allocation-gates-elsewhere.txt --xml . | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "${PIPESTATUS[0]}"
+
+      - name: Evidence gap check (a failed test must leave a bundle)
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/evidence-gap
+
+      - uses: ./.github/actions/skip-inventory
+        if: ${{ !cancelled() }}
+
+      - name: Upload test reports (on failure)
+        if: ${{ failure() || cancelled() }}
+        continue-on-error: true # an upload hiccup must not mask the failure it was capturing
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: test-reports-linux-allocation-gates
+          path: |
+            **/build/reports/tests/
+            **/build/test-results/
+            **/build/core-flight/
+            **/build/jvm-logs/
+            **/hs_err_pid*.log
+            **/replay_pid*.log
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Test summary
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/test-summary
+        with:
+          title: "Allocation gates (JVM, every module)"
+          artifact: test-reports-linux-allocation-gates
+          status: ${{ job.status }}
+          skip-inventory: "false"
 
   abi-linux:
     name: "ABI (binary compatibility, Linux)"
@@ -2265,6 +2386,7 @@ jobs:
           # here, where the native is built fresh and 127.0.0.2 is bindable, so a broken native can't pass
           # as green.
           - name: "FFM"
+            part: "tests"
             slug: "ffm"
             args: ""
             test-launcher-jdk: ""
@@ -2279,6 +2401,7 @@ jobs:
           # `core-dump: true` on this leg only: this is the lane where the intermittent JNI SIGSEGV
           # (recv_info UAF) was first caught, so it arms core capture + --no-daemon.
           - name: "JDK 21 / JNI"
+            part: "tests"
             slug: "jdk21-jni"
             args: "-PquicheJvmBackend=jni -PjvmTestLauncher=21 -Porg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64"
             test-launcher-jdk: "21"
@@ -2295,6 +2418,7 @@ jobs:
           # factory, which takes another path than an app's (the idle read bank is not used: `isProcessNetworkFactory` does not
           # see through the tracked factory). This leg is the one QUIC lane of this OS that runs the memory an app gets.
           - name: "JDK 21 / FFM"
+            part: "tests"
             slug: "jdk21-ffm"
             args: "-PleakKit=false -PquicheJvmBackend=ffm -PjvmTestLauncher=21 -Porg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64"
             test-launcher-jdk: "21"
@@ -2313,11 +2437,51 @@ jobs:
           # one leg also keeps the `quic-audit-linux-jvm` artifact name unique across the
           # matrix — review.yaml / merged.yaml collect `quic-audit-*` with merge-multiple.
           - name: "JDK 17 / JNI"
+            part: "tests"
             slug: "jdk17-jni"
             args: "-PjvmTestLauncher=17 -Porg.gradle.java.installations.fromEnv=JAVA_HOME_17_X64"
             test-launcher-jdk: "17"
             core-dump: "false"
             audit: "true"
+            ring: "0"
+            jfr: "true"
+          # The same four legs' other test tasks, each leg in a job of its own: the allocation and timing gates, the seeded simulation, the
+          # diagnostic library and the main-thread check ran after jvmTest in one call, 28 minutes together on run 51134408944, and the last
+          # of them was stopped by the step's own clock.
+          - name: "FFM / gates"
+            part: "gates"
+            slug: "ffm-gates"
+            args: ""
+            test-launcher-jdk: ""
+            core-dump: "true"
+            audit: "false"
+            ring: "0"
+            jfr: "true"
+          - name: "JDK 21 / JNI / gates"
+            part: "gates"
+            slug: "jdk21-jni-gates"
+            args: "-PquicheJvmBackend=jni -PjvmTestLauncher=21 -Porg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64"
+            test-launcher-jdk: "21"
+            core-dump: "true"
+            audit: "false"
+            ring: "1"
+            jfr: "true"
+          - name: "JDK 21 / FFM / gates"
+            part: "gates"
+            slug: "jdk21-ffm-gates"
+            args: "-PleakKit=false -PquicheJvmBackend=ffm -PjvmTestLauncher=21 -Porg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64"
+            test-launcher-jdk: "21"
+            core-dump: "false"
+            audit: "false"
+            ring: "0"
+            jfr: "true"
+          - name: "JDK 17 / JNI / gates"
+            part: "gates"
+            slug: "jdk17-jni-gates"
+            args: "-PjvmTestLauncher=17 -Porg.gradle.java.installations.fromEnv=JAVA_HOME_17_X64"
+            test-launcher-jdk: "17"
+            core-dump: "false"
+            audit: "false"
             ring: "0"
             jfr: "true"
     steps:
@@ -2446,20 +2610,22 @@ jobs:
         with:
           artifact: test-reports-linux-quiche-jvm-${{ strategy.job-index }}
       - name: Run quic JVM tests (${{ matrix.leg.name }})
-        # 36: the hang evidence starts at 28 minutes and takes at most 262 s (test-hang-evidence.sh), then the step ends by itself.
-        # A healthy run takes 19 to 23 minutes since the leak kit counts every buffer of every jvmTest (319 s became 593 s, and
-        # the timing-sensitive tests run after them in the same Gradle call); at 20 minutes the evidence stopped a soak that was
-        # only sleeping, 72 s into it (run 49990921666, the JDK 21 / JNI leg).
+        # 36: the hang evidence is taken after 15 minutes without output (test-hang-evidence.sh, at most 262 s); a run that is alive ends at this
+        # limit. It was a clock of 28 minutes, which stopped a leg whose tests were getting on (JDK 21 / JNI, run 51134408944).
         timeout-minutes: 36
         env:
           # Every leg builds its own natives and inventoried zero skips.
           SOCKET_REQUIRE_ALL_TESTS: "1"
+          # jvmTest is finalized by the five tasks of the gates job, so the tests job leaves them out by name; every one of them is named there.
+          TASKS: >-
+            ${{ matrix.leg.part == 'tests'
+            && ':quic-quiche:jvmTest :quic-quiche:handshakeSweepTest -x :quic-quiche:coreAllocationTest -x :quic-quiche:jvmAllocationC1Test -x :quic-quiche:timingSensitiveTest -x :quic-quiche:jvmSimTest -x :quic-quiche:jvmDiagTest'
+            || ':quic-quiche:coreAllocationTest :quic-quiche:jvmAllocationC1Test :quic-quiche:jvmSimTest :quic-quiche:jvmDiagTest :quic-quiche:mainThreadSafetyTest :quic-quiche:timingSensitiveTest' }}
         run: |
-          # A run still going at 28 of its 36 minutes is hung (a healthy one takes 19 to 23 with the leak kit on): print
-          # every test worker's threads into this log before the step lid kills them without a trace. The wait
-          # is shortened to what is left of the job's 95 minutes, so a slow setup cannot let the job
-          # timeout arrive first.
-          .github/scripts/test-hang-evidence.sh "$(.github/scripts/runner-health.sh hang-wait 1680 95)" &
+          set -o pipefail
+          LOG="$RUNNER_TEMP/gradle-step.log"
+          : > "$LOG"
+          EVIDENCE_QUIET_FILE="$LOG" EVIDENCE_QUIET=900 .github/scripts/test-hang-evidence.sh 0 &
           HANG_DUMP=$!
           trap 'kill "$HANG_DUMP" 2>/dev/null || true' EXIT
           if [ "${{ matrix.leg.core-dump }}" = "true" ]; then
@@ -2470,11 +2636,11 @@ jobs:
             ulimit -c unlimited
             sudo mkdir -p /tmp/cores && sudo chmod 1777 /tmp/cores
             echo '/tmp/cores/core.%e.%p' | sudo tee /proc/sys/kernel/core_pattern >/dev/null
-            .github/scripts/gradle-retry.sh :quic-quiche:jvmTest :quic-quiche:handshakeSweepTest :quic-quiche:mainThreadSafetyTest ${{ matrix.leg.args }} -PlinuxTargets=false -PjfrEvidence \
-              --continue --no-daemon --no-configuration-cache ${{ inputs.gradle-args }}
+            .github/scripts/gradle-retry.sh $TASKS ${{ matrix.leg.args }} -PlinuxTargets=false -PjfrEvidence \
+              --continue --no-daemon --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 | tee -a "$LOG"
           else
-            .github/scripts/gradle-retry.sh :quic-quiche:jvmTest :quic-quiche:handshakeSweepTest :quic-quiche:mainThreadSafetyTest ${{ matrix.leg.args }} -PlinuxTargets=false -PjfrEvidence \
-              --continue --no-configuration-cache ${{ inputs.gradle-args }}
+            .github/scripts/gradle-retry.sh $TASKS ${{ matrix.leg.args }} -PlinuxTargets=false -PjfrEvidence \
+              --continue --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 | tee -a "$LOG"
           fi
 
       # :quic-quiche's FFM strerror table under a translated locale (the :tcp-natives table's own step is in checks-tests). The FFM leg
@@ -2508,7 +2674,7 @@ jobs:
       # that calls a JDK 19+ API (Thread.threadId() once did) crashes here, not in the 25 lanes; CoreDefaultsCheck rule JDK17
       # rejects those calls at lint time. Only the JDK 17 leg runs it: the launcher is the point.
       - name: Run every module's allocation gates on JDK 17 (${{ matrix.leg.name }})
-        if: ${{ !cancelled() && matrix.leg.test-launcher-jdk == '17' }}
+        if: ${{ !cancelled() && matrix.leg.test-launcher-jdk == '17' && matrix.leg.part == 'gates' }}
         timeout-minutes: 30
         env:
           SOCKET_REQUIRE_ALL_TESTS: "1"
@@ -2915,7 +3081,11 @@ jobs:
           - name: "modules-io"
             tasks: ":testkit:lincheckTest :io:lincheckTest :io-loop:lincheckTest :udp:lincheckTest :sans-io:lincheckTest :sans-io-call:lincheckTest"
           - name: "modules-http"
-            tasks: ":http:lincheckTest :http3:lincheckTest"
+            tasks: ":http:lincheckTest"
+          # On its own: 21 checks, 863 s of them on a Mac beside :http's 14 (660 s), and the longest single check of the two is 297 s. On one 4-core
+          # runner, after the compile of :quic-quiche's tests, the two together do not fit the step's 45 minutes with room to spare.
+          - name: "modules-http3"
+            tasks: ":http3:lincheckTest"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -3752,6 +3922,7 @@ jobs:
           persist-credentials: false
 
       - name: Download ARM64 test binary
+        id: arm_binary
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: linux-arm64-test-binary
@@ -3819,6 +3990,7 @@ jobs:
       # so the arm64 datapath is only validatable on native arm64. The .kexe was linked in the
       # `link` job (:udp:linkDebugTestLinuxArm64) and uploaded via linux-arm64-test-binary.
       - name: Run ARM64 tests (udp)
+        if: ${{ !cancelled() && steps.arm_binary.outcome == 'success' }}
         run: |
           if [ -f udp/build/bin/linuxArm64/debugTest/test.kexe ]; then
             chmod +x udp/build/bin/linuxArm64/debugTest/test.kexe
@@ -3828,6 +4000,7 @@ jobs:
           fi
 
       - name: Run ARM64 tests (quic)
+        if: ${{ !cancelled() && steps.arm_binary.outcome == 'success' }}
         run: |
           # pipefail: Actions' default `bash -e {0}` shell doesn't set it, so the `| tee`
           # below otherwise reports tee's exit code and a failing kexe passes the step —

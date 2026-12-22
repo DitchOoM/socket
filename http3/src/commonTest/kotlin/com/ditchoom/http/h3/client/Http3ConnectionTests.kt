@@ -545,7 +545,10 @@ class Http3ConnectionTests {
                     }
                 }
             try {
-                testScheduler.advanceTimeBy(20.seconds) // past the 15s default read deadline
+                testScheduler.advanceTimeBy(14.seconds) // inside the protocol's own 15 s wait
+                testScheduler.runCurrent()
+                assertEquals(Disposition.Open, stalled.disposition, "inside the protocol's wait the stream is still waited on")
+                testScheduler.advanceTimeBy(6.seconds)
                 testScheduler.runCurrent()
 
                 assertEquals(

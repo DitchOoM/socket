@@ -54,7 +54,9 @@ internal class FreeCountingFactory(
         EdgeMemory({ it.className == "com.ditchoom.quic.quiche.core.edge.EdgeMemory" }),
         SockAddr({ it.methodName == "encodeToNative" }),
         AddressTokens({ it.className == "com.ditchoom.quic.quiche.core.demux.AddressTokens" }),
-        EndHold({ it.className == "com.ditchoom.quic.quiche.core.conn.EndHold" }),
+
+        /** What a connection's end reads its unread bytes through, and the copies its reads are lent. */
+        EndHold({ it.className in END_HOLD }),
 
         /** The read buffer a stream's inbox takes when it is made (and the connection's idle one, when a stream gave it back). */
         IdleRead({ it.className == "com.ditchoom.quic.quiche.core.edge.IdleRead" }),
@@ -83,7 +85,7 @@ internal class FreeCountingFactory(
         }
         val made = inner.allocate(size, byteOrder)
         val site = sites.firstOrNull { stack.any(it.matches) } ?: return made
-        return CountedBuffer(made, site, placeOf(stack), Party.of(stack), coreFrames(stack)).also { edge.add(it) }
+        return CountedBuffer(made, size, site, placeOf(stack), Party.of(stack), coreFrames(stack)).also { edge.add(it) }
     }
 
     /** The kept buffers not freed exactly once: never, or more than once. */
@@ -131,6 +133,8 @@ internal class FreeCountingFactory(
     @OptIn(InternalBufferApi::class)
     class CountedBuffer(
         private val inner: PlatformBuffer,
+        /** What was asked for; a pool may give more. */
+        val asked: ByteCount,
         val site: Site,
         /** The core frame that allocated it. */
         val place: String,
@@ -226,6 +230,7 @@ private fun coreFrames(stack: Array<StackTraceElement>): List<String> =
     stack.filter { it.className.startsWith(CORE) && !it.className.startsWith(TEST_FACTORY) }.map { it.frame() }
 
 private const val CORE = "com.ditchoom.quic.quiche.core."
+private val END_HOLD = setOf("${CORE}conn.EndHold", "${CORE}conn.Rested")
 private const val TEST_FACTORY = "com.ditchoom.quic.quiche.core.edge.FreeCountingFactory"
 private const val LANE_HAND = "com.ditchoom.quic.quiche.core.edge.LaneHand"
 private const val SETUP_LANE = "com.ditchoom.quic.quiche.core.edge.OnSetupLane"

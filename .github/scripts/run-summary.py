@@ -7,13 +7,16 @@ Usage: run-summary.py --dir DIR [--needs JSON] [--run-url U]
 
   dir    where the junit-summary-* artifacts were downloaded (each a junit-summary.json, at any depth)
   needs  the calling job's `toJSON(needs)`: {"<job id>": {"result": "success" | "failure" | "cancelled" | "skipped"}}
-  jobs   this run's jobs from the API, a file holding a list of {"name", "conclusion"} (gh api .../jobs --paginate --jq '[.jobs[]|{name,conclusion}]').
+  Exit 1 when a time limit or a watchdog ended a job (GitHub may call that "cancelled"); 0 otherwise, whatever failed.
+
+  jobs   this run's jobs from the API, a file holding a list of {"name", "conclusion", "notes": [failure annotations]} (gh api .../jobs --paginate --jq '[.jobs[]|{name,conclusion}]').
          `needs` cannot see a job that has `continue-on-error: true` (its result there is "success" although the job failed: run
          51030633430, build-windows), so a job that failed, timed out or was cancelled and left no test summary is named from here.
 """
 import argparse
 import json
 import os
+import re
 import sys
 
 ICON = {"passed": "✅", "failed": "❌", "build-failed": "❌", "no-results": "⚠️", "cancelled": "⚠️"}
@@ -33,6 +36,25 @@ def summaries(root):
     return sorted(out, key=lambda d: (d.get("verdict") == "passed", d.get("job", "")))
 
 
+# What ended a job from outside its own work, as GitHub's annotations and our watchdogs word it.
+# Only words that say something was STOPPED: a watchdog that merely looked (the Mac JVM lanes') said "a test process was still running at the
+# budget" of a job that ran to its end, and the job was reported as cut (run 51134408944).
+ENDED = re.compile(r"has timed out after \d+|exceeded the maximum execution time|stopped by our hang watchdog|HANG WATCHDOG killed|Test task hung .*ended its own", re.I)
+
+
+def ended_by_limit(api):
+    """[(job, reason)] of the jobs a time limit or a watchdog ended. GitHub reports a job cut by its own limit as "cancelled", which reads as if
+    somebody had stopped it; the annotation says what it was."""
+    out = []
+    for x in api:
+        if not isinstance(x, dict) or x.get("conclusion") not in ("failure", "timed_out", "cancelled"):
+            continue
+        note = next((n for n in x.get("notes") or [] if ENDED.search(n)), None)
+        if note or x.get("conclusion") == "timed_out":
+            out.append((x.get("name"), " ".join((note or "its own time limit").split())[:300]))
+    return sorted(out)
+
+
 def render(a):
     jobs = summaries(a.dir)
     try:
@@ -50,10 +72,15 @@ def render(a):
                    and x.get("name") and x.get("name") not in summarised})
     failures = [(j, f) for j in jobs for f in j.get("failures", [])]
     bad_jobs = sorted(k for k, v in needs.items() if isinstance(v, dict) and v.get("result") in ("failure", "cancelled"))
-    red = bool(failures) or any(j.get("verdict") not in ("passed",) for j in jobs) or bool(bad_jobs) or bool(dead)
+    ended = ended_by_limit(api)
+    red = bool(ended) or bool(failures) or any(j.get("verdict") not in ("passed",) for j in jobs) or bool(bad_jobs) or bool(dead)
     t = [sum(j.get("totals", {}).get(k, 0) for j in jobs) for k in ("passed", "failed", "skipped", "flaky")]
     out = [f"# {'❌' if red else '✅'} Run summary — {len(failures)} failed test(s) across {len(jobs)} test job(s)", ""]
     out += [f"✅ {t[0]} passed, ❌ {t[1]} failed, ⏭️ {t[2]} skipped" + (f", ⚠️ {t[3]} flaky" if t[3] else "") + ".", ""]
+    if ended:
+        out += [f"## ❌ Ended by a time limit or a watchdog ({len(ended)})", "",
+                "What such a job had not reached yet did not run: it is neither passed nor skipped.", ""]
+        out += [f"- {name}: {why}" for name, why in ended] + [""]
     if failures:
         out += [f"## ❌ Failed tests ({len(failures)})", ""]
         for j, f in failures:
@@ -83,7 +110,7 @@ def render(a):
         out += ["No test job left a summary (junit-summary-* artifacts), so nothing here proves tests ran.", ""]
     if a.run_url:
         out += [f"[All artifacts]({a.run_url}#artifacts)", ""]
-    return "\n".join(out)
+    return "\n".join(out), bool(ended)
 
 
 def main(argv):
@@ -92,8 +119,9 @@ def main(argv):
     ap.add_argument("--needs", default="")
     ap.add_argument("--jobs", default="")
     ap.add_argument("--run-url", default="")
-    sys.stdout.buffer.write((render(ap.parse_args(argv)) + "\n").encode("utf-8"))
-    return 0
+    text, ended = render(ap.parse_args(argv))
+    sys.stdout.buffer.write((text + "\n").encode("utf-8"))
+    return 1 if ended else 0
 
 
 if __name__ == "__main__":

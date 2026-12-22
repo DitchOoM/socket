@@ -180,9 +180,7 @@ internal class ConnCounts(
     /** A datagram was dropped without a connection answer; [why] says where, and the flight's own record names its path. */
     fun datagramDropped(why: DropReason = DropReason.CopyRefusedAtEnd) {
         dropped.increment()
-        if (why != DropReason.NoSocketForPath &&
-            why != DropReason.TooManyPeerAddresses
-        ) {
+        if (why != DropReason.NoSocketForPath) {
             facts.leveled(why.level) { Dropped(it, why, null, null) }
         }
     }

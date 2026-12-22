@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.pool.BufferPool
@@ -13,6 +13,7 @@ import com.ditchoom.quic.quiche.core.conn.HandshakeFate
 import com.ditchoom.quic.quiche.core.conn.HeldEnd
 import com.ditchoom.quic.quiche.core.conn.HeldReads
 import com.ditchoom.quic.quiche.core.conn.HeldStream
+import com.ditchoom.quic.quiche.core.conn.Rested
 import com.ditchoom.quic.quiche.core.life.CloseOutcome
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.stream.InHand
@@ -22,8 +23,6 @@ import com.ditchoom.quic.quiche.core.stream.Waiter
 import com.ditchoom.quic.quiche.trace.TraceCapture
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertTrue
 
 /**
  * A read that was handed bytes when the connection ended keeps its stream unread until its caller takes them, so a block
@@ -68,13 +67,11 @@ class EdgeUnreadAtEndTests {
         assertEquals<QuicUnreadAtClose>(QuicUnreadAtClose.AllRead, edge.unread.value)
     }
 
-    /** What a stream still holds for a reader at the end, as one chunk of pooled memory a test can tell the freeing of. */
-    private fun heldChunk(): Pair<PlatformBuffer, HeldReads> {
-        val chunk = BufferPool.io.allocate(CHUNK.bytes)
-        return chunk to HeldReads(mapOf(STREAM.id to HeldStream(listOf(chunk), HeldEnd.Open)), emptyMap())
+    /** What a stream still holds for a reader at the end. */
+    private fun heldBytes(): HeldReads {
+        val from = BufferFactory.Default.allocate(CHUNK.bytes)
+        return HeldReads(mapOf(STREAM.id to HeldStream(listOf(Rested.of(from, 0, CHUNK)), HeldEnd.Open, BufferPool.io)), emptyMap())
     }
-
-    private fun isFreed(buffer: PlatformBuffer): Boolean = runCatching { buffer.get(0) }.isFailure
 
     private fun edgeState() =
         EdgeState(
@@ -88,21 +85,21 @@ class EdgeUnreadAtEndTests {
     @Test
     fun aCallerGivingUpBeforeTheEndHasTheEndFreeWhatItHolds() {
         val edge = edgeState()
-        val (chunk, held) = heldChunk()
+        val held = heldBytes()
         edge.giveUp()
-        assertFalse(isFreed(chunk), "nothing is held yet")
+        assertEquals(CHUNK.toLong(), held.unread().bytes, "nothing has ended yet")
         edge.ended(BY_PEER, held, NOT_ASKED, HandshakeFate.NotCompleted)
-        assertTrue(isFreed(chunk), "the end freed what the caller who left had no reader for")
+        assertEquals(0L, held.unread().bytes, "the end let go of what the caller who left had no reader for")
     }
 
     @Test
     fun aCallerGivingUpAfterTheEndFreesWhatItHoldsItself() {
         val edge = edgeState()
-        val (chunk, held) = heldChunk()
+        val held = heldBytes()
         edge.ended(BY_PEER, held, NOT_ASKED, HandshakeFate.NotCompleted)
-        assertFalse(isFreed(chunk), "the caller has not given the connection up")
+        assertEquals(CHUNK.toLong(), held.unread().bytes, "the caller has not given the connection up")
         edge.giveUp()
-        assertTrue(isFreed(chunk), "the give-up found the end and freed what it holds")
+        assertEquals(0L, held.unread().bytes, "the give-up found the end and let go of what it holds")
     }
 
     private class Read(

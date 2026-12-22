@@ -1,11 +1,11 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.quiche.core.conn.CallerPlace
+import com.ditchoom.quic.quiche.core.conn.HeldLend
 import com.ditchoom.quic.quiche.core.conn.HeldTake
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.stream.InHand
@@ -24,7 +24,9 @@ internal suspend fun CoreConnection.readNext(
     question: Question,
 ): ReadNext {
     when (lend.now()) {
-        is ReadHold.Idle -> Unit
+        // While the ended connection's bytes are put to rest the read waits for them, which is moments.
+        is ReadHold.Idle, is ReadHold.BeingRested.Alone -> Unit
+        is ReadHold.BeingRested.For, is ReadHold.BeingRested.LetGo -> return lend.notIdle(want.need)
         is ReadHold.Waiting, is ReadHold.Lent, is ReadHold.LentLast, is ReadHold.EndedLent, is ReadHold.EndedKept,
         is ReadHold.Passing, is ReadHold.Leaving, is ReadHold.LeavingLent, is ReadHold.Left, is ReadHold.Spent,
         is ReadHold.SpentLent,
@@ -41,15 +43,11 @@ internal fun CoreConnection.afterEnd(
     stream: QuicStreamId,
     need: Int,
 ): ReadNext =
-    when (val held = edge.take(stream)) {
-        is HeldTake.Bytes ->
-            if (held.buffer.remaining() < need) {
-                // The pieces the end holds are not joined: this one stays the next, for a read that needs no more.
-                edge.putBack(stream, held.buffer)
-                unmetAfterEnd()
-            } else {
-                ReadNext.Held(held.buffer)
-            }
+    when (val held = edge.lend(stream, need)) {
+        is HeldTake.Bytes -> ReadNext.Held(held.buffer)
+        // The pieces the end holds are not joined: this one stays the next, for a read that needs no more.
+        is HeldLend.Short -> unmetAfterEnd()
+        is HeldTake.Busy -> ReadNext.Busy
         is HeldTake.Finished -> ReadNext.Ended(ScopedRead.End.PeerFinished)
         is HeldTake.Reset -> ReadNext.Ended(ScopedRead.End.PeerReset(held.code))
         is HeldTake.Closed -> ReadNext.Ended(ScopedRead.End.ConnectionEnded(endNow()))
@@ -62,8 +60,8 @@ internal fun CoreConnection.unmetAfterEnd(): ReadNext = ReadNext.Unmet(ScopedRea
 internal fun ReadLend.inHand(): InHand =
     when (now()) {
         is ReadHold.Lent, is ReadHold.LentLast, is ReadHold.EndedLent, is ReadHold.LeavingLent, is ReadHold.SpentLent -> InHand.Yes
-        is ReadHold.Idle, is ReadHold.Waiting, is ReadHold.EndedKept, is ReadHold.Passing, is ReadHold.Leaving,
-        is ReadHold.Left, is ReadHold.Spent,
+        is ReadHold.Idle, is ReadHold.Waiting, is ReadHold.EndedKept, is ReadHold.BeingRested, is ReadHold.Passing,
+        is ReadHold.Leaving, is ReadHold.Left, is ReadHold.Spent,
         -> InHand.No
     }
 
@@ -74,31 +72,23 @@ private fun CoreConnection.endNow() =
     }
 
 /**
- * A read's block is done with [bytes] the connection's end held for [stream]: what it left goes back to the end's
- * held bytes when [unread] keeps it, and is freed otherwise.
+ * A read's block is done with [bytes], a copy of what the connection's end held for [stream]: it is freed, and what the block left of it is the next
+ * read's when [unread] keeps it.
  */
 internal fun EdgeState.heldDone(
     stream: QuicStreamId,
     bytes: ReadBuffer,
     unread: Unread,
 ) {
-    when (unread) {
-        Unread.Kept -> if (bytes.remaining() > 0 && bytes is PlatformBuffer) putBack(stream, bytes) else bytes.freeIfNeeded()
-        Unread.Dropped -> bytes.freeIfNeeded()
+    val left =
+        when (unread) {
+            Unread.Kept -> bytes.remaining()
+            Unread.Dropped -> 0
+        }
+    bytes.freeIfNeeded()
+    when (val now = end()) {
+        is EdgeEnd.Open -> Unit
+        is EdgeEnd.Ended -> now.held.back(stream, left)
     }
     returned(stream)
-}
-
-/**
- * Any thread, after the end: a read left [rest] of what it took of [stream], which the next read of the stream takes
- * first. Freed when nothing is held for the stream any more.
- */
-internal fun EdgeState.putBack(
-    stream: QuicStreamId,
-    rest: PlatformBuffer,
-) {
-    when (val now = end()) {
-        is EdgeEnd.Open -> rest.freeIfNeeded()
-        is EdgeEnd.Ended -> now.held.back(stream, rest)
-    }
 }

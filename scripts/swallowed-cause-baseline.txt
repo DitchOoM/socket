@@ -32,7 +32,6 @@ quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/CloseLingerVi
 quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreEarlyDataServerTests.kt|} catch (ended: Exception) {
 quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreEarlyEdgeTests.kt|} catch (ended: Exception) {
 quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreSecondSocketVirtualTests.kt|runCatching { echo(pair) }
-quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/EdgeUnreadAtEndTests.kt|private fun isFreed(buffer: PlatformBuffer): Boolean = runCatching { buffer.get(0) }.isFailure
 quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/HandshakeRebindVirtualTests.kt|runCatching {
 quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/HandshakeRebindVirtualTests.kt|val accepted = async { runCatching { pair.accept() }.getOrNull() }
 quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/OpDeadlinesEndTests.kt|runCatching { op.answer() }
