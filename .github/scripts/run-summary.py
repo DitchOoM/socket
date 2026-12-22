@@ -37,7 +37,9 @@ def summaries(root):
 
 
 # What ended a job from outside its own work, as GitHub's annotations and our watchdogs word it.
-ENDED = re.compile(r"has timed out after \d+|exceeded the maximum execution time|HANG\b|hang watchdog|Test task hung", re.I)
+# Only words that say something was STOPPED: a watchdog that merely looked (the Mac JVM lanes') said "a test process was still running at the
+# budget" of a job that ran to its end, and the job was reported as cut (run 51134408944).
+ENDED = re.compile(r"has timed out after \d+|exceeded the maximum execution time|stopped by our hang watchdog|HANG WATCHDOG killed|Test task hung .*ended its own", re.I)
 
 
 def ended_by_limit(api):

@@ -43,10 +43,14 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
+import kotlin.time.Duration.Companion.seconds
 
 /** What a call's last event was: the shared answer to "what became of this request". */
 private sealed interface LastEvent {
@@ -70,6 +74,10 @@ private class Recorded(
     val last = CompletableDeferred<LastEvent>()
     private var heard = false
 
+    /** How many last events came: exactly one is the contract. */
+    var lastEvents = 0
+        private set
+
     override fun started() {
         started.complete(Unit)
     }
@@ -84,11 +92,13 @@ private class Recorded(
         end: End,
         trailers: Fields,
     ) {
+        lastEvents++
         standingAtLast.complete(standing())
         last.complete(LastEvent.Ended(end, heard))
     }
 
     override fun notProcessed(why: Failure) {
+        lastEvents++
         standingAtLast.complete(standing())
         last.complete(LastEvent.Unprocessed(why))
     }
@@ -120,6 +130,7 @@ class Http3LaneEndsTest {
         val control: PushedStream,
         val lane: Http3Lane,
         val connection: Http3Connection,
+        val calls: CoroutineScope,
     )
 
     private suspend fun <R> withPeer(block: suspend CoroutineScope.(Peer) -> R): R =
@@ -137,7 +148,7 @@ class Http3LaneEndsTest {
             // The lane's own scope: its two watches never end by themselves, so the test ends it.
             val calls = CoroutineScope(currentCoroutineContext().minusKey(Job) + SupervisorJob())
             try {
-                block(Peer(wire, control, Http3Lane(http3, calls, com.ditchoom.http.Scheme.Https).watching(), http3))
+                block(Peer(wire, control, Http3Lane(http3, calls, com.ditchoom.http.Scheme.Https).watching(), http3, calls))
             } finally {
                 calls.cancel()
                 http3.close(Shutdown.Immediate)
@@ -237,5 +248,55 @@ class Http3LaneEndsTest {
             val last = assertIs<LastEvent.Ended>(run(Row.ConnectionLostAfterTheHead), Row.ConnectionLostAfterTheHead.peer)
             assertIs<End.Lost>(last.end)
             assertEquals(LossKind.NetworkGone, assertIs<End.Lost>(last.end).why)
+        }
+
+    /** A call given up before its body ran still hears exactly one last event: nothing else would tell its caller. */
+    @Test
+    fun aCallLeftBeforeItsBodyRanHearsOneLastEventAndTheConnectionGoesIdle() =
+        recordedTest {
+            withPeer { p ->
+                val events = Recorded { p.lane.standing }
+                p.lane.begin(head(), MessageContent.None, events).leave()
+                withTimeout(5.seconds) { events.last.await() }.let { assertIs<LastEvent.Unprocessed>(it) }
+                p.lane.abort()
+                withTimeout(5.seconds) { p.lane.awaitEnd() }
+                advanceUntilIdle()
+                assertEquals(1, events.lastEvents, "one last event, and no second")
+            }
+        }
+
+    /** The slot is counted where the call is begun: the connection's end waits for a call whose body has not run, and the call then ends. */
+    @Test
+    fun aCallBegunJustBeforeTheConnectionEndsIsCountedAndTheEndWaitsForIt() =
+        recordedTest {
+            withPeer { p ->
+                val events = Recorded { p.lane.standing }
+                val begun = p.lane.begin(head(), MessageContent.None, events)
+                p.lane.abort()
+                begun.leave()
+                runCurrent()
+                withTimeout(5.seconds) { p.lane.awaitEnd() }
+                withTimeout(5.seconds) { events.last.await() }
+                advanceUntilIdle()
+                assertEquals(1, events.lastEvents, "one last event, and no second")
+            }
+        }
+
+    /** The order a real app meets: the connection ended, the lane's scope was cancelled after it, and a call is begun then. */
+    @Test
+    fun aCallBegunOnAnEndedConnectionWhoseScopeWasCancelledHearsNotProcessedOnce() =
+        recordedTest {
+            withPeer { p ->
+                p.control.finish()
+                p.connection.awaitEnd()
+                withTimeout(5.seconds) { p.lane.awaitEnd() }
+                p.calls.cancel()
+                val events = Recorded { p.lane.standing }
+                p.lane.begin(head(), MessageContent.None, events)
+                runCurrent()
+                assertIs<LastEvent.Unprocessed>(withTimeout(5.seconds) { events.last.await() })
+                advanceUntilIdle()
+                assertEquals(1, events.lastEvents, "one last event, and no second")
+            }
         }
 }

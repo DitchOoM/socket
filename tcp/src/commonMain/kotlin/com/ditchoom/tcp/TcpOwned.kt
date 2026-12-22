@@ -112,8 +112,15 @@ internal class OwnedTcp(
     /** The link is over (its final close ran): it leaves its owner, and an end that waits for it goes on. */
     fun ended(end: End) {
         over.complete(end)
-        held.load()?.let { it.owner.leave(it.place) }
+        held.load()?.let { it.owner.leave(it.place, cutAtClose()) }
     }
+
+    /** What the background part of a graceful close cut, for a system that can lose the end of an answered write there. */
+    private fun cutAtClose(): OwnedEnd =
+        when (val left = if (connection is LeavesAtClose) connection.leftAtClose() else AtClose.Nothing) {
+            AtClose.Nothing -> OwnedEnd.Clean
+            is AtClose.Cut -> OwnedEnd.of(TcpUnfinished(at, left.why, 0L.bytes, Counted.NotVisible))
+        }
 
     private fun owing(): Owing {
         val acks = connection as? KernelAcks
@@ -166,7 +173,7 @@ internal class OwnedTcp(
         askClose(by)
         val end = over.await()
         return when (end) {
-            End.PeerFinished, End.WeFinished, is End.WeClosed -> OwnedEnd.Clean
+            End.PeerFinished, End.WeFinished, is End.WeClosed -> cutAtClose()
             else -> unfinishedBy(UnfinishedWhy.PeerGone(end), owing())
         }
     }
@@ -276,6 +283,9 @@ internal suspend fun ConnectionScope.holding(
  * [TcpUnfinished]. [Shutdown.Graceful] says what was written, says goodbye (under TLS: close_notify first) and closes, within its
  * limit; what is left at the limit ends as with [Shutdown.Immediate], a reset. The connection leaves its owner. Safe to call twice.
  * `close()` is the same as `close(Shutdown.Graceful())` without waiting for the end.
+ *
+ * A program that ends right after a close must use this one and wait for its answer: a `close()`, or a connect block that returned,
+ * goes on in the background, and what is still in the process when it exits is lost.
  */
 suspend fun TcpConnection.close(how: Shutdown): ShutdownReport {
     val owned = (scopedReads as? TcpReads)?.ownership as? OwnedTcp

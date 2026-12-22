@@ -679,6 +679,7 @@ internal class Pool(
 
         /** The silence watch found a call past its limit and is about to end it. */
         const val BEFORE_SILENCE_CUT = 90
+        const val AT_SILENCE_READING = 91
 
         /** A reaper found nothing idle, and has not said yet that it ends. */
         const val BEFORE_REAPER_RESTS = 7

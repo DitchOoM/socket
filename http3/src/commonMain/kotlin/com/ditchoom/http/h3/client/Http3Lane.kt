@@ -81,6 +81,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -178,13 +179,30 @@ internal class Http3Lane(
      */
     fun watching(): Http3Lane {
         scope.launch { connection.goAway.collect { changes.update { it + 1 } } }
-        scope.launch {
-            val why = connection.awaitEnd().asFailure()
-            finished.store(ConnectionStanding.Ended(why))
-            over.complete(why)
-            changes.update { it + 1 }
-        }
+        scope.launch { noteEnd() }
         return this
+    }
+
+    // The connection's end, once, as the pool's reads see it.
+    private suspend fun noteEnd() {
+        val why = connection.awaitEnd().asFailure()
+        finished.store(ConnectionStanding.Ended(why))
+        over.complete(why)
+        changes.update { it + 1 }
+    }
+
+    // A close the lane asks for runs although its scope was cancelled first (an app that cancels and then shuts down): it starts regardless,
+    // and the end is noted here too, since the watch that notes it lives in that scope.
+    private fun closing(how: Shutdown) {
+        scope.launch(start = CoroutineStart.ATOMIC) {
+            withContext(NonCancellable) {
+                try {
+                    connection.close(how)
+                } finally {
+                    noteEnd()
+                }
+            }
+        }
     }
 
     override val standing: ConnectionStanding
@@ -206,23 +224,22 @@ internal class Http3Lane(
     ): BegunCall {
         // On the caller's thread: a head that breaks the pool's contract (no Host) throws here, not inside the connection's scope.
         val prepared = prepare(request, content)
+        // Counted here, on the caller's thread: the end of this connection waits for every call that was begun, whether its body ran or not.
+        val counted = prepared is Prepared.Ready && takeSlot()
         val job =
-            scope.launch {
-                when (prepared) {
-                    is Prepared.Refused -> events.notProcessed(prepared.why)
-                    is Prepared.Ready -> {
-                        if (!takeSlot()) {
-                            events.notProcessed(NotProcessed(EndCode.None))
-                        } else {
-                            try {
-                                Exchange(prepared.parts, request, content, events, prepared.bound, CallNotice.Pool(events)).run()
-                            } catch (e: CancellationException) {
-                                throw e
-                            } finally {
-                                release()
-                            }
+            // It always runs, even when it was given up before it began: it is what says the call's one last event.
+            scope.launch(start = CoroutineStart.ATOMIC) {
+                try {
+                    when {
+                        prepared is Prepared.Refused -> events.notProcessed(prepared.why)
+                        !counted || !isActive -> events.notProcessed(NotProcessed(EndCode.None))
+                        else -> {
+                            val ready = prepared as Prepared.Ready
+                            Exchange(ready.parts, request, content, events, ready.bound, CallNotice.Pool(events)).run()
                         }
                     }
+                } finally {
+                    if (counted) release()
                 }
             }
         return Begun(job)
@@ -238,18 +255,22 @@ internal class Http3Lane(
 
     // False when the connection takes no new call (closing, a GOAWAY, over); otherwise the call counts as running.
     private fun takeSlot(): Boolean {
-        if (over.isCompleted || connection.goingAway || !connection.acceptsRequests) return false
+        // Counted first, then looked at: a connection that ends in between sees this call and waits for it.
         active.fetchAndAdd(1)
+        if (over.isCompleted || connection.goingAway || !connection.acceptsRequests) {
+            release()
+            return false
+        }
         return true
     }
 
     override suspend fun drain() {
-        scope.launch { connection.close(Shutdown.Graceful()) }
+        closing(Shutdown.Graceful())
         awaitEnd()
     }
 
     override fun abort() {
-        scope.launch { connection.close(Shutdown.Immediate) }
+        closing(Shutdown.Immediate)
     }
 
     override suspend fun awaitEnd(): Failure {

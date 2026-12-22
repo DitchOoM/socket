@@ -112,6 +112,33 @@ internal class RawConnection(
         withTimeout(RAW_HANG_GUARD) { while (unackedBytes(fd) > 0) delay(1.milliseconds) }
     }
 
+    /** What the next read brings, at most [atMost] bytes; empty at the end, a reset included. */
+    suspend fun receive(atMost: Int): ByteArray =
+        withContext(Dispatchers.IO) {
+            val into = ByteArray(atMost)
+            val n = into.usePinned { recv(fd, it.addressOf(0), atMost.convert(), 0) }.toLong()
+            if (n > 0) into.copyOf(n.toInt()) else ByteArray(0)
+        }
+
+    /** Sends all of [bytes]; false once the connection takes no more. */
+    suspend fun forward(bytes: ByteArray): Boolean =
+        withContext(Dispatchers.IO) {
+            var at = 0
+            bytes.usePinned { pinned ->
+                while (at < bytes.size) {
+                    val sent = send(fd, pinned.addressOf(at), (bytes.size - at).convert(), SEND_FLAGS).toInt()
+                    if (sent <= 0) return@withContext false
+                    at += sent
+                }
+            }
+            true
+        }
+
+    /** Ends this side's direction with a FIN; the other goes on. */
+    fun endOutput() {
+        platform.posix.shutdown(fd, platform.posix.SHUT_WR)
+    }
+
     /** Reads until the connection ends (a FIN or a reset), however long that takes; the caller bounds it. */
     suspend fun readUntilEnd(): RawSeen = withContext(Dispatchers.IO) { readBlocking() }
 

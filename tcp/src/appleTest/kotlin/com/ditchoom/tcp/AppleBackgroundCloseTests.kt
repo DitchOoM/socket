@@ -266,6 +266,11 @@ class AppleBackgroundCloseTests {
 internal fun NwConnectionRelease.closeWhileOwing() {
     closeGracefully(
         kotlinx.coroutines.CompletableDeferred(),
-        Goodbye(sendFinal = true, limit = 1.seconds, clock = com.ditchoom.io.Clocks.System.monotonic, owedBound = Duration.INFINITE),
+        Goodbye(
+            sendFinal = true,
+            limit = 1.seconds,
+            clock = com.ditchoom.io.Clocks.System.monotonic,
+            owedBound = owedBoundOf(Deadline.UntilClosed),
+        ),
     )
 }
