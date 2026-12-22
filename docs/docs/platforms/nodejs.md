@@ -20,7 +20,12 @@ The browser target throws `UnsupportedOperationException` for socket operations,
 
 ## Requirements
 
-- Node.js runtime (for `net` module access)
+- Node.js **20.16 or newer, or 22.3 or newer**. The library loads Node's built-in modules (`net`, `tls`, `dgram`, `os`, `dns`, `fs`) through `process.getBuiltinModule`, which exists from those versions and works in both ES-module and CommonJS output. An ES-module build has no `require`, so on an older Node it cannot load them; a CommonJS build falls back to `require` and works on older Node versions that have the other APIs used, but those are not tested.
+- Kotlin/JS output may be ES modules or CommonJS (`moduleKind`); both are checked in CI (`:js-check-esm:runCheck`, `:js-check-cjs:runCheck`).
+
+### Private certificate authorities
+
+Roots in `NODE_EXTRA_CA_CERTS` are trusted. On Node 22.15 and newer (and 24.5 and newer) the library lists them through `tls.getCACertificates("extra")`; on older Node it reads the file `NODE_EXTRA_CA_CERTS` names itself. Roots added another way (for example `--use-openssl-ca` with a system store Node cannot list) are not seen by the library on a Node without `tls.getCACertificates`.
 
 ## Testing
 
