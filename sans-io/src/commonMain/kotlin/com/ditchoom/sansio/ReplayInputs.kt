@@ -11,6 +11,8 @@ import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.describe
 import kotlin.concurrent.atomics.AtomicBoolean
+import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.decrementAndFetch
 import kotlin.time.Duration
 
 /**
@@ -89,6 +91,9 @@ public class Arrived internal constructor(
     HoldsBytes {
     private val freed = AtomicBoolean(false)
 
+    /** Who still needs the copy: the recording, and whoever hides a secret in it now. The last one gives it back. */
+    private val holders = AtomicInt(1)
+
     override val held: ByteCount get() = size.bytes
 
     /** Writes the new bytes to [out]. */
@@ -96,8 +101,23 @@ public class Arrived internal constructor(
         if (size > 0) copy.forEachRun { out.write(it, it.position(), it.remaining()) }
     }
 
+    /** Runs [change] on the copy while it is there; not at all once the recording gave it back. */
+    internal inline fun changed(change: () -> Unit) {
+        while (true) {
+            val now = holders.load()
+            if (now == 0) return
+            if (holders.compareAndSet(now, now + 1)) break
+        }
+        change()
+        letGo()
+    }
+
+    private fun letGo() {
+        if (holders.decrementAndFetch() == 0) copy.close()
+    }
+
     override fun release() {
-        if (size > 0 && freed.compareAndSet(expectedValue = false, newValue = true)) copy.close()
+        if (size > 0 && freed.compareAndSet(expectedValue = false, newValue = true)) letGo()
     }
 
     override fun write(out: FactWriter) {

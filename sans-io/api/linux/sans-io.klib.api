@@ -172,6 +172,7 @@ abstract interface com.ditchoom.sansio/Inlet { // com.ditchoom.sansio/Inlet|null
 
     abstract fun keep(kotlin/Int): com.ditchoom.buffer.pool/ByteSegments // com.ditchoom.sansio/Inlet.keep|keep(kotlin.Int){}[0]
     abstract fun keep(kotlin/Int, com.ditchoom.sansio/Credit): com.ditchoom.buffer.pool/ByteSegments // com.ditchoom.sansio/Inlet.keep|keep(kotlin.Int;com.ditchoom.sansio.Credit){}[0]
+    open fun readSecret(kotlin/Int, kotlin/Int) // com.ditchoom.sansio/Inlet.readSecret|readSecret(kotlin.Int;kotlin.Int){}[0]
 }
 
 abstract interface com.ditchoom.sansio/LinkMemory { // com.ditchoom.sansio/LinkMemory|null[0]
@@ -218,6 +219,7 @@ abstract interface com.ditchoom.sansio/Outlet { // com.ditchoom.sansio/Outlet|nu
     abstract fun buffer(): com.ditchoom.buffer/WriteBuffer // com.ditchoom.sansio/Outlet.buffer|buffer(){}[0]
     abstract fun cut(com.ditchoom.sansio/Mark) // com.ditchoom.sansio/Outlet.cut|cut(com.ditchoom.sansio.Mark){}[0]
     abstract fun link(com.ditchoom.buffer.pool/ByteSegments, com.ditchoom.sansio/Mark): com.ditchoom.sansio/Put // com.ditchoom.sansio/Outlet.link|link(com.ditchoom.buffer.pool.ByteSegments;com.ditchoom.sansio.Mark){}[0]
+    open fun wroteSecret(kotlin/Int, kotlin/Int) // com.ditchoom.sansio/Outlet.wroteSecret|wroteSecret(kotlin.Int;kotlin.Int){}[0]
 }
 
 abstract interface com.ditchoom.sansio/Probe { // com.ditchoom.sansio/Probe|null[0]
@@ -231,6 +233,9 @@ abstract interface com.ditchoom.sansio/ProtocolSession : com.ditchoom.sansio/Mac
         open fun <get-reconnect>(): com.ditchoom.sansio/Reconnect // com.ditchoom.sansio/ProtocolSession.reconnect.<get-reconnect>|<get-reconnect>(){}[0]
 
     abstract fun replay(com.ditchoom.sansio/CallParts, com.ditchoom.sansio/Reply<kotlin/Any>): com.ditchoom.sansio/Op // com.ditchoom.sansio/ProtocolSession.replay|replay(com.ditchoom.sansio.CallParts;com.ditchoom.sansio.Reply<kotlin.Any>){}[0]
+    open fun handled(com.ditchoom.sansio/Session, kotlin/Int, com.ditchoom.sansio/Seq, com.ditchoom.sansio/Settlement): com.ditchoom.sansio/Settle // com.ditchoom.sansio/ProtocolSession.handled|handled(com.ditchoom.sansio.Session;kotlin.Int;com.ditchoom.sansio.Seq;com.ditchoom.sansio.Settlement){}[0]
+    open fun replay(com.ditchoom.sansio/Session, com.ditchoom.sansio/CallParts, com.ditchoom.sansio/Reply<kotlin/Any>): com.ditchoom.sansio/Op // com.ditchoom.sansio/ProtocolSession.replay|replay(com.ditchoom.sansio.Session;com.ditchoom.sansio.CallParts;com.ditchoom.sansio.Reply<kotlin.Any>){}[0]
+    open fun told(com.ditchoom.sansio/CallParts) // com.ditchoom.sansio/ProtocolSession.told|told(com.ditchoom.sansio.CallParts){}[0]
 }
 
 abstract interface com.ditchoom.sansio/RandomSource { // com.ditchoom.sansio/RandomSource|null[0]
@@ -2183,6 +2188,7 @@ final class com.ditchoom.sansio/Session { // com.ditchoom.sansio/Session|null[0]
     constructor <init>(com.ditchoom.sansio/MachineFactory, com.ditchoom.sansio/Limits, com.ditchoom.sansio/Reconnect) // com.ditchoom.sansio/Session.<init>|<init>(com.ditchoom.sansio.MachineFactory;com.ditchoom.sansio.Limits;com.ditchoom.sansio.Reconnect){}[0]
     constructor <init>(com.ditchoom.sansio/MachineFactory, com.ditchoom.sansio/Limits, com.ditchoom.sansio/Reconnect, com.ditchoom.sansio/Observer, com.ditchoom.sansio/DrainStart) // com.ditchoom.sansio/Session.<init>|<init>(com.ditchoom.sansio.MachineFactory;com.ditchoom.sansio.Limits;com.ditchoom.sansio.Reconnect;com.ditchoom.sansio.Observer;com.ditchoom.sansio.DrainStart){}[0]
     constructor <init>(com.ditchoom.sansio/MachineFactory, com.ditchoom.sansio/Limits, com.ditchoom.sansio/Reconnect, com.ditchoom.sansio/Observer, com.ditchoom.sansio/DrainStart, com.ditchoom.sansio/SessionStateSink) // com.ditchoom.sansio/Session.<init>|<init>(com.ditchoom.sansio.MachineFactory;com.ditchoom.sansio.Limits;com.ditchoom.sansio.Reconnect;com.ditchoom.sansio.Observer;com.ditchoom.sansio.DrainStart;com.ditchoom.sansio.SessionStateSink){}[0]
+    constructor <init>(com.ditchoom.sansio/MachineFactory, com.ditchoom.sansio/Limits, com.ditchoom.sansio/Reconnect, com.ditchoom.sansio/Observer, com.ditchoom.sansio/DrainStart, com.ditchoom.sansio/SessionStateSink, com.ditchoom.sansio/Replaying) // com.ditchoom.sansio/Session.<init>|<init>(com.ditchoom.sansio.MachineFactory;com.ditchoom.sansio.Limits;com.ditchoom.sansio.Reconnect;com.ditchoom.sansio.Observer;com.ditchoom.sansio.DrainStart;com.ditchoom.sansio.SessionStateSink;com.ditchoom.sansio.Replaying){}[0]
     constructor <init>(com.ditchoom.sansio/ProtocolSession, com.ditchoom.sansio/Replaying) // com.ditchoom.sansio/Session.<init>|<init>(com.ditchoom.sansio.ProtocolSession;com.ditchoom.sansio.Replaying){}[0]
     constructor <init>(com.ditchoom.sansio/ProtocolSession, com.ditchoom.sansio/Replaying, com.ditchoom.sansio/RandomSource) // com.ditchoom.sansio/Session.<init>|<init>(com.ditchoom.sansio.ProtocolSession;com.ditchoom.sansio.Replaying;com.ditchoom.sansio.RandomSource){}[0]
 
@@ -2203,6 +2209,7 @@ final class com.ditchoom.sansio/Session { // com.ditchoom.sansio/Session|null[0]
     final fun cancelQueued(com.ditchoom.sansio/Seq): com.ditchoom.sansio/QueuedCancel // com.ditchoom.sansio/Session.cancelQueued|cancelQueued(com.ditchoom.sansio.Seq){}[0]
     final fun close(kotlin.time/Duration, com.ditchoom.outcome/EndCode) // com.ditchoom.sansio/Session.close|close(kotlin.time.Duration;com.ditchoom.outcome.EndCode){}[0]
     final fun endedWith(): com.ditchoom.outcome/Failure // com.ditchoom.sansio/Session.endedWith|endedWith(){}[0]
+    final fun hasPlaced(kotlin/Int, com.ditchoom.sansio/Seq): kotlin/Boolean // com.ditchoom.sansio/Session.hasPlaced|hasPlaced(kotlin.Int;com.ditchoom.sansio.Seq){}[0]
     final fun isFull(kotlin/Long): kotlin/Boolean // com.ditchoom.sansio/Session.isFull|isFull(kotlin.Long){}[0]
     final fun layer(kotlin/Int): kotlin/Any // com.ditchoom.sansio/Session.layer|layer(kotlin.Int){}[0]
     final fun layerCount(): kotlin/Int // com.ditchoom.sansio/Session.layerCount|layerCount(){}[0]

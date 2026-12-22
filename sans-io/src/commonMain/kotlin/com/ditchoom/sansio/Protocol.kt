@@ -51,6 +51,32 @@ public interface ProtocolSession : MachineFactory {
         call: CallParts,
         reply: Reply<Any>,
     ): Op
+
+    /** As the other [replay], told which [session] places the operation. A replay asks this one; it is the other unless a protocol needs the session. */
+    public fun replay(
+        session: Session,
+        call: CallParts,
+        reply: Reply<Any>,
+    ): Op = replay(call, reply)
+
+    /**
+     * An event this protocol told its own recording ([Replaying.On.lane] for the session), given back where the recording has it: what
+     * another thread made the lane do and no fact of a session says. One told while the lane was reading, writing or ending is given
+     * before that call is made again, so its machine knows it in time.
+     */
+    public fun told(event: CallParts) {
+    }
+
+    /**
+     * The app gave a received message back: place [seq] of the session's ring numbered [ring], as [how]. A protocol that looks after places
+     * a ring no longer holds answers for them here; the others settle the ring.
+     */
+    public fun handled(
+        session: Session,
+        ring: Int,
+        seq: Seq,
+        how: Settlement,
+    ): Settle = session.settleRing(ring, seq, how)
 }
 
 /** How a machine answers a call. The first answer counts; a later one gets [Settle.AlreadySettled]. */

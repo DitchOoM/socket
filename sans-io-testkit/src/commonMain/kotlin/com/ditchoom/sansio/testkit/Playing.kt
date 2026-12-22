@@ -330,6 +330,7 @@ private class Playing(
             }
             is Arrived -> {
                 // What the app did while the bytes were being read comes after them: a piece it let go of was kept by that read.
+                tellAgain(i) { it is Wanted && it.isOf(f) }
                 step(i) { arrive(i, f) }
                 i + 1
             }
@@ -337,9 +338,35 @@ private class Playing(
                 flush(i, f)
                 i + 1
             }
+            is LinkEnded -> {
+                tellAgain(i) { it.at == f.at && (it is DialAnswered || it is LinkFact && it !is Released) }
+                step(i) { execute(i) }
+                i + 1
+            }
+            is OfflinePassBegan -> {
+                tellAgain(i) { it.at == f.at && it is OfflinePassEnded }
+                step(i) { execute(i) }
+                i + 1
+            }
             else -> {
                 step(i) { execute(i) }
                 i + 1
+            }
+        }
+    }
+
+    /** What the protocol told its recording while the lane call at [i] was under way, up to the fact that [ends] it, is told again before it. */
+    private inline fun tellAgain(
+        i: Int,
+        ends: (ReplayFact) -> Boolean,
+    ) {
+        val at = (facts[i].fact as ReplayFact).at
+        for (j in i + 1 until facts.size) {
+            val f = facts[j].fact as ReplayFact
+            if (ends(f)) return
+            if (f is LayerEvent && f.at == at && !playedEarly[j]) {
+                step(j) { execute(j) }
+                playedEarly[j] = true
             }
         }
     }
@@ -520,15 +547,15 @@ private class Playing(
             }
             is MessageHandled -> {
                 clock.advanceTo(r.at)
-                val settle = lane.session.settleRing(f.ring, Seq(f.seq), f.how)
-                if (settle ==
-                    Settle.Superseded
-                ) {
+                val settle = player.handled(lane.session, f.ring, Seq(f.seq), f.how)
+                // Superseded is a fair answer for a place that went with its link: the recorded one was too late as well.
+                if (settle == Settle.Superseded && !lane.session.hasPlaced(f.ring, Seq(f.seq))) {
                     refuse(index, "ring ${f.ring} place ${f.seq} handled as ${f.how}", "the session made no such place")
                 }
             }
-            // A layer's event (a socket read, a datagram) belongs to the peer of that layer, never to a protocol machine.
-            is LayerEvent, is RandomUsed, is Arrived, is FlushBegan, is RoomGiven, is LinkAnswered, is ReplayAnswer -> Unit
+            // An event of this very session: its protocol's own. A socket's or a datagram's has a session of its own, which no protocol hears.
+            is LayerEvent -> player.told(lane.session, f.call)
+            is RandomUsed, is Arrived, is FlushBegan, is RoomGiven, is LinkAnswered, is ReplayAnswer -> Unit
         }
     }
 
@@ -669,7 +696,7 @@ private class Playing(
                     given += j
                 }
                 g is DialAnswered || g is LinkOpened -> runsCalls = false
-                g is Released && g.isOf(began) || runsCalls && g.isTheApps() -> {
+                g is Released && g.isOf(began) || runsCalls && (g.isTheApps() || g is LayerEvent) -> {
                     step(j) { execute(j) }
                     playedEarly[j] = true
                 }
