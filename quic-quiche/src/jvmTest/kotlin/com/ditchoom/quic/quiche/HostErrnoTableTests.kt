@@ -18,6 +18,7 @@ import kotlin.test.assertTrue
 /** The libc texts behind a JDK socket exception, built in this module without `:tcp-natives`. */
 class HostErrnoTableTests {
     private val linux = System.getProperty("os.name") == "Linux"
+    private val windows = System.getProperty("os.name").orEmpty().startsWith("Windows")
 
     /**
      * Whether this run has the JDK 21 classes. The JDK's version does not say it: the JNI lane on JDK 21 runs the base classes, as a
@@ -64,7 +65,22 @@ class HostErrnoTableTests {
 
     @Test
     fun otherHostsAreNotLocalized() {
-        if (linux) return
+        if (linux || windows) return
+        assertEquals(JdkErrnoTable.NotLocalized, hostErrnoTable())
+    }
+
+    @Test
+    fun theWindowsTableHoldsTheJdksOwnRefusedConnectWords() {
+        if (!windows || !ffm) return
+        val table = hostErrnoTable()
+        assertIs<JdkErrnoTable.Built>(table)
+        val message = refusedConnectMessage()
+        assertEquals(JdkErrnoTable.ECONNREFUSED, table.errnoOf(message), "the table does not hold the JDK's own words: $message")
+    }
+
+    @Test
+    fun theBaseClassesHaveNoTableOnWindowsAndNameWhy() {
+        if (!windows || ffm) return
         assertEquals(JdkErrnoTable.NotLocalized, hostErrnoTable())
     }
 

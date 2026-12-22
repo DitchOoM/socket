@@ -9,8 +9,7 @@ package com.ditchoom.io
  * installed the text is translated. This table is that same call, made once in the same process, so it holds the same
  * words. [errnoOf] compares a message's prefix to them.
  *
- * Linux only: bionic (Android) and Darwin's libc have English-only texts, and Windows' JDK text is its own table, so those
- * hosts are [NotLocalized] and the mapping reads the English words there. A Linux JVM whose natives did not load is
+ * Linux and Windows: bionic (Android) and Darwin's libc have English-only texts, so those hosts are [NotLocalized]. Windows' words are `FormatMessageW`'s ([WindowsErrnoTable]). A Linux JVM whose natives did not load is
  * [Unavailable], which names why; the mapper then falls back to the English words and says so in the failure's detail.
  *
  * The table is built where the host allows it (`:tcp`: `:tcp-natives`' `HostErrnoTable`; `:quic-quiche`: libc through `java.lang.foreign` on
@@ -19,7 +18,7 @@ package com.ditchoom.io
  */
 @InternalIoApi
 sealed interface JdkErrnoTable {
-    /** The errno [message] starts with the text of, or [NO_ERRNO]. A match ends at the message's end or before the JDK's `" ("` suffix. */
+    /** The errno [message] starts with the text of, or [NO_ERRNO]. A match ends at the message's end or before the JDK's `" ("` suffix (Linux) or `": "` suffix (Windows: `: connect`, `: bind`). */
     fun errnoOf(message: String): Int
 
     /** The texts of this process's libc, one per errno in [LINUX_ERRNOS]. */
@@ -31,7 +30,7 @@ sealed interface JdkErrnoTable {
         override fun errnoOf(message: String): Int {
             for (i in texts.indices) {
                 val text = texts[i]
-                if (message.startsWith(text) && (message.length == text.length || message.startsWith(" (", text.length))) return errnos[i]
+                if (message.startsWith(text) && (message.length == text.length || message.startsWith(" (", text.length) || message.startsWith(": ", text.length))) return errnos[i]
             }
             return NO_ERRNO
         }
