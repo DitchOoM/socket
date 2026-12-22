@@ -156,10 +156,10 @@ class Http3LaneAllocationTest {
         const val ROUNDS = 5
         const val PER_ROUND = 500
 
-        // What the lane adds to the same exchange made straight on the connection, per request. Measured over repeated runs: C2 840 B (the
+        // What the lane adds to the same exchange made straight on the connection, per request. Measured over repeated runs: C2 656 B after the no-content exchange became one coroutine (840 to 872 before; the
         // difference of two minima of 5 rounds, each carrying the fake's own noise of some tens of bytes, so a ceiling and not an equality),
-        // C1 2374 B. A per-request GOAWAY collector coroutine took 1112 B (C2) and 2471 B (C1) of this before it became one handler.
-        const val LANE_SHARE_C2 = 900L
-        const val LANE_SHARE_C1 = 2450L
+        // C1 1902 B (2374 before). A per-request GOAWAY collector coroutine took 1112 B (C2) and 2471 B (C1) of this before it became one handler.
+        const val LANE_SHARE_C2 = 700L
+        const val LANE_SHARE_C1 = 1950L
     }
 }
