@@ -30,14 +30,10 @@ internal class HandClock : Clock {
     private val time = AtomicLong(0L)
     private val sleepers = AtomicReference<List<Sleeper>>(emptyList())
 
-    /** Each sleep a caller began on this clock, in order: what it asked to wait until (a test reads it to know the wait is armed). */
-    val sleeps = Channel<Nanos>(Channel.UNLIMITED)
-
     override fun now(): Nanos = Nanos(time.load())
 
     override suspend fun sleepUntil(time: Nanos) {
         if (time.raw <= this.time.load()) return
-        sleeps.trySend(time)
         val sleeper = Sleeper(time.raw)
         sleeps.trySend(time)
         while (true) {

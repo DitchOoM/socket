@@ -14,7 +14,9 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlin.test.Test
@@ -22,6 +24,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -187,6 +190,36 @@ class HandshakenFlowTests {
             advanceUntilIdle()
             assertEquals(listOf(7), refusals)
             assertTrue(cleaned, "the late handshake closed what it held")
+            collecting.cancel()
+        }
+
+    @Test
+    fun aHandshakesTimeoutIsTheClocksNotTheDispatchers() =
+        runTest {
+            val refusals = ArrayList<Int>()
+            val clock = HandClock()
+            val flow =
+                handshakenFlow<Int>(
+                    maxPending = 8,
+                    timeout = 2.seconds,
+                    clock = clock,
+                    acceptEach = { deliver ->
+                        deliver(7)
+                        awaitCancellation()
+                    },
+                    closeRaw = { },
+                    handshake = { awaitCancellation() },
+                    refused = { n, _ -> refusals += n },
+                )
+            val collecting = launch { flow.collect { } }
+            clock.sleeps.receive()
+            // An hour of the dispatcher's time passes and the budget, which is the clock's, has not.
+            advanceTimeBy(1.hours)
+            runCurrent()
+            assertEquals(emptyList(), refusals)
+            clock.advance(2.seconds)
+            runCurrent()
+            assertEquals(listOf(7), refusals)
             collecting.cancel()
         }
 
