@@ -347,7 +347,8 @@ internal abstract class SocketLinkContract {
         tidy {
             val a = rig()
             val b = rig()
-            val marks = listOf(Ecn.NotEct, Ecn.Ect0, Ecn.Ect1, Ecn.Ce)
+            // The three a sender may set (SendMark): CE is a router's word, and goes out as not-ECT.
+            val marks = listOf(Ecn.NotEct, Ecn.Ect0, Ecn.Ect1)
             for (mark in marks) {
                 val buffer = a.outbox.buffer(PeerKey.Unknown)
                 buffer.writeByte(1)
@@ -364,7 +365,7 @@ internal abstract class SocketLinkContract {
             withIpv6Loopback {
                 val a = rig(loopback6())
                 val b = rig(loopback6())
-                val marks = listOf(Ecn.Ect0, Ecn.Ce)
+                val marks = listOf(Ecn.Ect0, Ecn.Ect1)
                 for (mark in marks) {
                     a.outbox.buffer(PeerKey.Unknown).writeByte(1)
                     a.outbox.cut(b.local, mark)
