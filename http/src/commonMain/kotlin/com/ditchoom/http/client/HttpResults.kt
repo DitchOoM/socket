@@ -1,15 +1,18 @@
 package com.ditchoom.http.client
 
+import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Later
 import com.ditchoom.http.NotProcessed
 import com.ditchoom.http.Refused
 import com.ditchoom.http.ResponseHead
+import com.ditchoom.http.Status
 import com.ditchoom.http.Undecodable
 import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.api.HttpResultOr
 import com.ditchoom.http.api.WithHead
 import com.ditchoom.outcome.Evidence
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.sansio.Fields
 
 /**
  * What one call's [outcome] is as an [HttpResult] (or an [HttpResultOr] when [declared] maps the statuses of the call's own
@@ -27,8 +30,9 @@ internal fun httpResultOf(
 ): Any =
     outcome.fold(
         ok = { value ->
-            // A success is answered: its head is known whenever the attempt was.
-            val h = checkNotNull(head) { "a decoded answer has a head" }
+            // A decoded value came from an answered attempt. One an interceptor made without the network has no head: OPEN, it
+            // reads as a 200 with no fields until the design says what such an answer is.
+            val h = head ?: ResponseHead(Status.Ok, HttpVersion.Http11, Fields.Empty)
             HttpResult.of(h, Evidence.None) { if (withHead) WithHead(h, value) else value }
         },
         no = { failure ->
@@ -48,7 +52,8 @@ private fun byStatus(
     content: Evidence,
     declared: Map<Int, Any>,
 ): Any {
-    val answered = checkNotNull(head) { "a status failure has a head" }
+    // A status failure always has a head; the fallback only keeps the mapper total.
+    val answered = head ?: return HttpResult.NoResponse(Refused(Status.InternalServerError, content))
     val own = declared[answered.status.code]
     return if (own == null) HttpResult.answered(answered, content) else HttpResultOr.Refused(answered, own)
 }

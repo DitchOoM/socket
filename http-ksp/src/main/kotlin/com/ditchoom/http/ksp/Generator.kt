@@ -9,6 +9,7 @@ import com.squareup.kotlinpoet.FileSpec
 import com.squareup.kotlinpoet.FunSpec
 import com.squareup.kotlinpoet.KModifier
 import com.squareup.kotlinpoet.MemberName
+import com.squareup.kotlinpoet.ParameterSpec
 import com.squareup.kotlinpoet.ParameterizedTypeName.Companion.parameterizedBy
 import com.squareup.kotlinpoet.PropertySpec
 import com.squareup.kotlinpoet.TypeSpec
@@ -27,6 +28,7 @@ private val Method = ClassName("com.ditchoom.http", "Method")
 private val FieldName = ClassName("com.ditchoom.sansio", "FieldName")
 private val ReplaySafety = ClassName("com.ditchoom.sansio.call", "ReplaySafety")
 private val Json = ClassName("kotlinx.serialization.json", "Json")
+private val Unreadable = ClassName("com.ditchoom.http.api", "HttpResult", "Unreadable")
 private val KMap = ClassName("kotlin.collections", "Map")
 private val KInt = ClassName("kotlin", "Int")
 private val JsonBody = ClassName("com.ditchoom.http.json", "JsonBody")
@@ -43,6 +45,7 @@ internal object Generator {
         val decl = api.declaration
         val apiType = decl.toClassName()
         val implName = "${apiType.simpleName}Impl"
+        val needsCap = api.methods.any { it.returns.shape !is ReturnShape.Plain }
         val needsJson = api.methods.any { m -> m.returns.codec is Codec.Json || m.body?.codec is Codec.Json }
         val visibility = if (decl.isInternal()) KModifier.INTERNAL else KModifier.PUBLIC
 
@@ -86,8 +89,16 @@ internal object Generator {
                         .constructorBuilder()
                         .addParameter("http", Http)
                         .apply { if (needsJson) addParameter("json", Json) }
+                        .apply { if (needsCap) addParameter("unreadableCapBytes", KInt) }
                         .build(),
                 ).addProperty(PropertySpec.builder("http", Http, KModifier.PRIVATE).initializer("http").build())
+                .apply {
+                    if (needsCap) {
+                        addProperty(
+                            PropertySpec.builder("unreadableCapBytes", KInt, KModifier.PRIVATE).initializer("unreadableCapBytes").build(),
+                        )
+                    }
+                }
 
         val declared = LinkedHashMap<String, Pair<String, ReturnShape.ResultOr>>()
 
@@ -141,9 +152,19 @@ internal object Generator {
                 .addModifiers(visibility)
                 .addParameter("http", Http)
                 .apply { if (needsJson) addParameter("json", Json) }
-                .returns(apiType)
-                .addStatement(if (needsJson) "return %N(http, json)" else "return %N(http)", implName)
-                .build()
+                .apply {
+                    if (needsCap) {
+                        addParameter(
+                            ParameterSpec.builder("unreadableCapBytes", KInt).defaultValue("%T.DEFAULT_CAP_BYTES", Unreadable).build(),
+                        )
+                    }
+                }.returns(apiType)
+                .addStatement(
+                    "return %N(http%L%L)",
+                    implName,
+                    if (needsJson) ", json" else "",
+                    if (needsCap) ", unreadableCapBytes" else "",
+                ).build()
 
         return FileSpec
             .builder(apiType.packageName, "${apiType.simpleName}Client")
@@ -254,10 +275,12 @@ internal object Generator {
             f.addStatement("return call.readEach(%N)", stream.name!!.asString())
         } else {
             val decoder = codec(m.returns.codec, false)
+            val suffix = if (m.returns.withHead) "WithHead" else ""
             when (val shape = m.returns.shape) {
                 ReturnShape.Plain -> f.addStatement("return call.read(%L)", decoder)
-                ReturnShape.Result -> f.addStatement("return call.readResult(%L)", decoder)
-                is ReturnShape.ResultOr -> f.addStatement("return call.readResultOr(%L, %N)", decoder, declaredMap(shape))
+                ReturnShape.Result -> f.addStatement("return call.readResult%L(%L, unreadableCapBytes)", suffix, decoder)
+                is ReturnShape.ResultOr ->
+                    f.addStatement("return call.readResultOr%L(%L, %N, unreadableCapBytes)", suffix, decoder, declaredMap(shape))
             }
         }
         return f.build()

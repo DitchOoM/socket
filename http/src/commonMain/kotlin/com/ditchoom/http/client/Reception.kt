@@ -21,6 +21,7 @@ import com.ditchoom.http.RetryHint
 import com.ditchoom.http.Status
 import com.ditchoom.http.StatusClass
 import com.ditchoom.http.h1.ReceivedResponse
+import com.ditchoom.http.retryAfter
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Fields

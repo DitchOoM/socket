@@ -9,6 +9,7 @@ import com.ditchoom.http.Status
 import com.ditchoom.http.api.HttpAnswered
 import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.api.HttpResultOr
+import com.ditchoom.http.api.WithHead
 import com.ditchoom.http.client.http
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.transport
@@ -100,6 +101,35 @@ class GeneratedResultTest {
         }
 
     @Test
+    fun aFailureKeepsItsHeadAndTheStartOfItsContent() =
+        runBlocking {
+            val missing = api.item(9)
+            assertIs<HttpResult.ClientError.NotFound>(missing)
+            assertEquals(Status.NotFound, missing.head.status)
+            assertEquals("""{"error":"no item"}""", missing.content.decodeToString())
+        }
+
+    @Test
+    fun aSuccessAsksForItsHeadInTheReturnType() =
+        runBlocking {
+            val got = api.itemWithHead(8)
+            assertIs<HttpResult.Success<WithHead<Item>>>(got)
+            assertEquals("eight", got.value.value.name)
+            assertEquals(Status.Created, got.value.head.status)
+            assertEquals(Status.Created, got.status)
+        }
+
+    @Test
+    fun theUnreadableCapIsSetOnTheFactory() =
+        runBlocking {
+            val small = ResultApi(http, Json, unreadableCapBytes = 5)
+            val bad = small.item(14)
+            assertIs<HttpResult.Unreadable>(bad)
+            assertEquals(5, bad.content.size)
+            assertTrue(bad.content.truncated)
+        }
+
+    @Test
     fun anUndeclaredStatusIsItsCase() =
         runBlocking {
             assertIs<HttpResult.ClientError.NotFound>(api.item(9))
@@ -145,8 +175,8 @@ class GeneratedResultTest {
             val bad = api.item(14)
             assertIs<HttpResult.Unreadable>(bad)
             assertEquals(Status.Ok, bad.status)
-            assertTrue(bad.bytes.size > 0)
-            assertEquals("""{"id":"not a number","name":"bad"}""", bad.bytes.decodeToString())
+            assertTrue(bad.content.size > 0)
+            assertEquals("""{"id":"not a number","name":"bad"}""", bad.content.decodeToString())
             assertFalse(bad.toString().contains("not a number"), bad.toString())
         }
 

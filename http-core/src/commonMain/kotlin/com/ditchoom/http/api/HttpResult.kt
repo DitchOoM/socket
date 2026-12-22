@@ -110,8 +110,7 @@ public sealed interface HttpResult<out T> : HttpResultOr<T, Nothing> {
         public class BadRequest(
             override val head: ResponseHead,
             override val content: Evidence,
-        ) : ClientError {
-        }
+        ) : ClientError
 
         /** 401. */
         @Value
@@ -121,7 +120,6 @@ public sealed interface HttpResult<out T> : HttpResultOr<T, Nothing> {
         ) : ClientError {
             /** The `WWW-Authenticate` challenges, one text per field. Read from [head]. */
             public val challenges: List<String> get() = head.challenges()
-
         }
 
         /** 402. */
@@ -129,24 +127,21 @@ public sealed interface HttpResult<out T> : HttpResultOr<T, Nothing> {
         public class PaymentRequired(
             override val head: ResponseHead,
             override val content: Evidence,
-        ) : ClientError {
-        }
+        ) : ClientError
 
         /** 403. */
         @Value
         public class Forbidden(
             override val head: ResponseHead,
             override val content: Evidence,
-        ) : ClientError {
-        }
+        ) : ClientError
 
         /** 404. */
         @Value
         public class NotFound(
             override val head: ResponseHead,
             override val content: Evidence,
-        ) : ClientError {
-        }
+        ) : ClientError
 
         /** 405. */
         @Value
@@ -156,7 +151,6 @@ public sealed interface HttpResult<out T> : HttpResultOr<T, Nothing> {
         ) : ClientError {
             /** The methods the resource allows (its `Allow` field); empty when it did not say. Read from [head]. */
             public val allowed: List<Method> get() = head.allowed()
-
         }
 
         /** 406. */
@@ -164,160 +158,140 @@ public sealed interface HttpResult<out T> : HttpResultOr<T, Nothing> {
         public class NotAcceptable(
             override val head: ResponseHead,
             override val content: Evidence,
-        ) : ClientError {
-        }
+        ) : ClientError
 
         /** 407. */
         @Value
         public class ProxyAuthenticationRequired(
             override val head: ResponseHead,
             override val content: Evidence,
-        ) : ClientError {
-        }
+        ) : ClientError
 
         /** 408. */
         @Value
         public class RequestTimeout(
             override val head: ResponseHead,
             override val content: Evidence,
-        ) : ClientError {
-        }
+        ) : ClientError
 
         /** 409. */
         @Value
         public class Conflict(
             override val head: ResponseHead,
             override val content: Evidence,
-        ) : ClientError {
-        }
+        ) : ClientError
 
         /** 410. */
         @Value
         public class Gone(
             override val head: ResponseHead,
             override val content: Evidence,
-        ) : ClientError {
-        }
+        ) : ClientError
 
         /** 411. */
         @Value
         public class LengthRequired(
             override val head: ResponseHead,
             override val content: Evidence,
-        ) : ClientError {
-        }
+        ) : ClientError
 
         /** 412. */
         @Value
         public class PreconditionFailed(
             override val head: ResponseHead,
             override val content: Evidence,
-        ) : ClientError {
-        }
+        ) : ClientError
 
         /** 413. */
         @Value
         public class ContentTooLarge(
             override val head: ResponseHead,
             override val content: Evidence,
-        ) : ClientError {
-        }
+        ) : ClientError
 
         /** 414. */
         @Value
         public class UriTooLong(
             override val head: ResponseHead,
             override val content: Evidence,
-        ) : ClientError {
-        }
+        ) : ClientError
 
         /** 415. */
         @Value
         public class UnsupportedMediaType(
             override val head: ResponseHead,
             override val content: Evidence,
-        ) : ClientError {
-        }
+        ) : ClientError
 
         /** 416. */
         @Value
         public class RangeNotSatisfiable(
             override val head: ResponseHead,
             override val content: Evidence,
-        ) : ClientError {
-        }
+        ) : ClientError
 
         /** 417. */
         @Value
         public class ExpectationFailed(
             override val head: ResponseHead,
             override val content: Evidence,
-        ) : ClientError {
-        }
+        ) : ClientError
 
         /** 421. */
         @Value
         public class MisdirectedRequest(
             override val head: ResponseHead,
             override val content: Evidence,
-        ) : ClientError {
-        }
+        ) : ClientError
 
         /** 422. */
         @Value
         public class UnprocessableContent(
             override val head: ResponseHead,
             override val content: Evidence,
-        ) : ClientError {
-        }
+        ) : ClientError
 
         /** 425. */
         @Value
         public class TooEarly(
             override val head: ResponseHead,
             override val content: Evidence,
-        ) : ClientError {
-        }
+        ) : ClientError
 
         /** 426. */
         @Value
         public class UpgradeRequired(
             override val head: ResponseHead,
             override val content: Evidence,
-        ) : ClientError {
-        }
+        ) : ClientError
 
         /** 428. */
         @Value
         public class PreconditionRequired(
             override val head: ResponseHead,
             override val content: Evidence,
-        ) : ClientError {
-        }
+        ) : ClientError
 
         /** 429. */
         @Value
         public class TooManyRequests(
             override val head: ResponseHead,
             override val content: Evidence,
-        ) : ClientError {
-        }
+        ) : ClientError
 
         /** 431. */
         @Value
         public class RequestHeaderFieldsTooLarge(
             override val head: ResponseHead,
             override val content: Evidence,
-        ) : ClientError {
-        }
+        ) : ClientError
 
         /** 451. */
         @Value
         public class UnavailableForLegalReasons(
             override val head: ResponseHead,
             override val content: Evidence,
-        ) : ClientError {
-        }
+        ) : ClientError
 
         /** A 4xx status that has no case of its own (`499`, or a code registered later). */
         @Value
@@ -336,56 +310,49 @@ public sealed interface HttpResult<out T> : HttpResultOr<T, Nothing> {
         public class InternalServerError(
             override val head: ResponseHead,
             override val content: Evidence,
-        ) : ServerError {
-        }
+        ) : ServerError
 
         /** 501. */
         @Value
         public class NotImplemented(
             override val head: ResponseHead,
             override val content: Evidence,
-        ) : ServerError {
-        }
+        ) : ServerError
 
         /** 502. */
         @Value
         public class BadGateway(
             override val head: ResponseHead,
             override val content: Evidence,
-        ) : ServerError {
-        }
+        ) : ServerError
 
         /** 503. */
         @Value
         public class ServiceUnavailable(
             override val head: ResponseHead,
             override val content: Evidence,
-        ) : ServerError {
-        }
+        ) : ServerError
 
         /** 504. */
         @Value
         public class GatewayTimeout(
             override val head: ResponseHead,
             override val content: Evidence,
-        ) : ServerError {
-        }
+        ) : ServerError
 
         /** 505. */
         @Value
         public class HttpVersionNotSupported(
             override val head: ResponseHead,
             override val content: Evidence,
-        ) : ServerError {
-        }
+        ) : ServerError
 
         /** 511. */
         @Value
         public class NetworkAuthenticationRequired(
             override val head: ResponseHead,
             override val content: Evidence,
-        ) : ServerError {
-        }
+        ) : ServerError
 
         /** A 5xx status that has no case of its own. */
         @Value
@@ -457,7 +424,14 @@ public sealed interface HttpResult<out T> : HttpResultOr<T, Nothing> {
         public fun <T> success(
             value: T,
             status: Status = Status.Ok,
-        ): HttpResult<T> = if (status.code in 200..299) Success(value, status) else of(ResponseHead(status, HttpVersion.Http11, Fields.Empty), Evidence.None) { value }
+        ): HttpResult<T> =
+            if (status.code in
+                200..299
+            ) {
+                Success(value, status)
+            } else {
+                of(ResponseHead(status, HttpVersion.Http11, Fields.Empty), Evidence.None) { value }
+            }
 
         /** [content] without a decoder: the failed answer for [head], whatever its status. */
         public fun answered(
@@ -497,7 +471,13 @@ public sealed interface HttpResult<out T> : HttpResultOr<T, Nothing> {
                 304 -> Redirection.NotModified(head, content)
                 in 300..399 -> {
                     val location = head.location()
-                    if (location.isEmpty() || head.status.code == 300) Redirection.Other(head, content) else Redirection.NotFollowed(head, content, location)
+                    if (location.isEmpty() ||
+                        head.status.code == 300
+                    ) {
+                        Redirection.Other(head, content)
+                    } else {
+                        Redirection.NotFollowed(head, content, location)
+                    }
                 }
                 in 400..499 -> clientError(head, content)
                 in 500..599 -> serverError(head, content)

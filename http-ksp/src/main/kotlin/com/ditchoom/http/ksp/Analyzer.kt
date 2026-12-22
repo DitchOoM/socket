@@ -365,8 +365,22 @@ internal class Analyzer(
             error("${fn.simpleName.asString()} returns a nullable type: a call answers a value or a typed failure, never null", fn)
             return null
         }
-        val codec = codec(value, fn, encoding = false) ?: return null
-        return ReturnModel(value, codec, shape)
+        val withHead = shape !is ReturnShape.Plain && value.declaration.qualifiedName?.asString() == "com.ditchoom.http.api.WithHead"
+        val content =
+            if (withHead) {
+                value.arguments
+                    .firstOrNull()
+                    ?.type
+                    ?.resolve() ?: return null
+            } else {
+                value
+            }
+        if (content.isMarkedNullable) {
+            error("${fn.simpleName.asString()} returns a nullable type: a call answers a value or a typed failure, never null", fn)
+            return null
+        }
+        val codec = codec(content, fn, encoding = false) ?: return null
+        return ReturnModel(content, codec, shape, withHead)
     }
 
     /**

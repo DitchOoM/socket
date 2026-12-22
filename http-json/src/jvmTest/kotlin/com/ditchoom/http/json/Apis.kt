@@ -13,6 +13,7 @@ import com.ditchoom.http.api.Post
 import com.ditchoom.http.api.Query
 import com.ditchoom.http.api.StaticHeader
 import com.ditchoom.http.api.StatusCode
+import com.ditchoom.http.api.WithHead
 import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.serialization.Serializable
@@ -85,4 +86,10 @@ interface ResultApi {
 
     @Get("ping")
     suspend fun ping(): HttpResult<Unit>
+
+    /** The success also holds the head of the response. */
+    @Get("items/{id}")
+    suspend fun itemWithHead(
+        @Path id: Long,
+    ): HttpResult<WithHead<Item>>
 }

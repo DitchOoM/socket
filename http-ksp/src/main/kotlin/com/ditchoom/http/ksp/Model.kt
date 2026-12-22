@@ -78,6 +78,8 @@ internal class ReturnModel(
     val type: KSType,
     val codec: Codec,
     val shape: ReturnShape = ReturnShape.Plain,
+    /** `HttpResult<WithHead<T>>`: the success also holds the response's head. */
+    val withHead: Boolean = false,
 )
 
 /** The wrapper the method returns its value in. */

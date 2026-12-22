@@ -1,7 +1,9 @@
 package com.ditchoom.http.client
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.managed
 import com.ditchoom.http.ContentTooLarge
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.FieldList
@@ -12,25 +14,21 @@ import com.ditchoom.http.NotProcessed
 import com.ditchoom.http.Refused
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.RetryHint
 import com.ditchoom.http.Status
 import com.ditchoom.http.StatusClass
 import com.ditchoom.http.Undecodable
-import com.ditchoom.http.ResponseHead
-import com.ditchoom.http.retryAfter
 import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.api.HttpResultOr
 import com.ditchoom.http.api.WithHead
-import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.managed
-import com.ditchoom.http.FieldList
-import com.ditchoom.outcome.EvidenceBudget
-import com.ditchoom.outcome.EvidenceLimits
 import com.ditchoom.http.valueBytes
 import com.ditchoom.outcome.Busy
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Evidence
+import com.ditchoom.outcome.EvidenceBudget
+import com.ditchoom.outcome.EvidenceLimits
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
@@ -327,7 +325,10 @@ public class Exchange internal constructor(
     private fun answeredHead(status: Int): ResponseHead {
         val fields: Fields =
             when (val hint = reception.hint) {
-                is RetryHint.After -> FieldList(BufferFactory.managed()).also { it.add(FieldNames.RetryAfter, hint.delay.inWholeSeconds.toString()) }
+                is RetryHint.After ->
+                    FieldList(
+                        BufferFactory.managed(),
+                    ).also { it.add(FieldNames.RetryAfter, hint.delay.inWholeSeconds.toString()) }
                 RetryHint.Unstated -> Fields.Empty
             }
         return ResponseHead(Status(status), HttpVersion.Http11, fields)
@@ -624,7 +625,22 @@ public class Exchange internal constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                CallResult.failed(if (refusedContent(e)) Undecodable(e, if (resultCap == NO_CAP) evidence(view, from) else ownedContent(view, from, resultCap)) else End.Threw(e))
+                CallResult.failed(
+                    if (refusedContent(e)) {
+                        Undecodable(
+                            e,
+                            if (resultCap ==
+                                NO_CAP
+                            ) {
+                                evidence(view, from)
+                            } else {
+                                ownedContent(view, from, resultCap)
+                            },
+                        )
+                    } else {
+                        End.Threw(e)
+                    },
+                )
             }
         } finally {
             r.releaseContent()
@@ -737,7 +753,6 @@ internal fun keepAliveTimeout(fields: Fields): Long {
 }
 
 /** The server's `Retry-After` in seconds; [RetryHint.Unstated] when absent or a date. */
-
 
 private fun timeoutParam(
     b: ReadBuffer,
