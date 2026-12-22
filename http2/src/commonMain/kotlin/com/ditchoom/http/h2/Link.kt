@@ -156,6 +156,7 @@ internal class H2Link(
     var dataLeft = 0
     var padLeft = 0
     var dataFlags = 0
+
     // The header block being read across frames. Idle, it is [blockBase] octets (one frame, or the head bound when that is less);
     // a block that needs more takes a bigger buffer from the factory while it is read and gives it back when it is decoded, up to
     // [blockMost]: four times the head bound we advertise, since a Huffman string written at its worst takes up to 3.75 octets for

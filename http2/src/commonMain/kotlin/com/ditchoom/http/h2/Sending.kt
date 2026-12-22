@@ -12,9 +12,8 @@ import com.ditchoom.buffer.pool.byteSegmentsOf
 import com.ditchoom.buffer.pool.handleOf
 import com.ditchoom.http.BodyBound
 import com.ditchoom.http.BodyFit
-import com.ditchoom.http.HttpLimit
-import com.ditchoom.outcome.End
 import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.http.HttpLimit
 import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.h2.H2Wire.CONTINUATION
 import com.ditchoom.http.h2.H2Wire.DATA
@@ -24,6 +23,7 @@ import com.ditchoom.http.h2.H2Wire.FRAME_HEADER
 import com.ditchoom.http.h2.H2Wire.HEADERS
 import com.ditchoom.http.h2.H2Wire.frameHeader
 import com.ditchoom.http.tell
+import com.ditchoom.outcome.End
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Level
 import com.ditchoom.sansio.Mark
