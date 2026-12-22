@@ -39,6 +39,7 @@ import com.ditchoom.testkit.app.RealBytes
 import com.ditchoom.testkit.app.replayApp
 import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.Shutdown
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -91,6 +92,7 @@ class ClientReplayTests {
         val recorder = Recorder(4.MiB, WhenFull.Stop)
         val http = net.httpClient(ConnectionScope(backgroundScope, net.config()), HttpSettings.Default.withReplay(recorder, SentBytes.Keep))
         assertEquals(expected, session(http))
+        http.shutdown(Shutdown.Immediate).let { }
         val recording = recorder.recording()
         val sessions = LinkedHashSet<String>()
         for (r in recording.all) (r.fact as? ReplayFact)?.let { sessions += it.at.name }
@@ -109,7 +111,9 @@ class ClientReplayTests {
             val file = recorded()
             replayApp(recordingOf(file), HttpPeer.Default, realBytes = RealBytes.Allow) {
                 val before = currentTime
-                assertEquals(expected, session(client()))
+                val http = client()
+                assertEquals(expected, session(http))
+                http.shutdown(Shutdown.Immediate).let { }
                 assertEquals(240L, currentTime - before, "each answer after its recorded time")
                 assertAllCallsMade()
             }
@@ -121,7 +125,12 @@ class ClientReplayTests {
             val file = recorded()
             assertFailsWith<AppReplayFailed> {
                 replayApp(recordingOf(file), HttpPeer.Default, realBytes = RealBytes.Allow) {
-                    assertIs<HttpResult<String>>(client().get("$shop/orders?page=9", Bodies.Text))
+                    val http = client()
+                    try {
+                        assertIs<HttpResult<String>>(http.get("$shop/orders?page=9", Bodies.Text))
+                    } finally {
+                        http.shutdown(Shutdown.Immediate).let { }
+                    }
                 }
             }
         }

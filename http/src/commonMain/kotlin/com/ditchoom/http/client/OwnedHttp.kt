@@ -107,6 +107,7 @@ internal class OwnedHttp(
         val owing = core.owing()
         core.scope.cancel()
         core.evidence.close()
+        core.exchanges.release()
         if (owing.requests.isEmpty()) return OwnedEnd.Clean
         return OwnedEnd.of(HttpUnfinished(at, why(owing), owing.requests))
     }

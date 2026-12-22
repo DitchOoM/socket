@@ -10,6 +10,7 @@ import com.ditchoom.http.HttpWatch
 import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.Method
 import com.ditchoom.http.Origin
+import com.ditchoom.http.RedirectFieldsWithheld
 import com.ditchoom.http.Redirects
 import com.ditchoom.http.RequestResent
 import com.ditchoom.http.RequestUnfinished
@@ -112,7 +113,6 @@ internal class Caller(
 ) {
     val interceptors: Interceptors =
         if (layers.isEmpty()) Interceptors.None else Interceptors.of(layers[0], *layers.drop(1).toTypedArray())
-    private val spare = AtomicReference(emptyArray<Exchange>())
 
     /** This caller with [interceptor] outside its own. */
     fun within(interceptor: Interceptor): Caller = Caller(core, listOf(interceptor) + layers, steps)
@@ -125,22 +125,52 @@ internal class Caller(
         route: Route,
         to: Origin,
     ): Exchange {
-        val ex = takeSpare()
-        ex.begin(route, core.ids.incrementAndFetch(), to)
+        val ex = core.exchanges.take(this)
+        ex.begin(this, route, core.ids.incrementAndFetch(), to)
         return ex
     }
+}
 
-    @Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
-    private fun takeSpare(): Exchange {
+/** The exchanges a client's calls use again, with the memory each holds between them, until the client's end. */
+internal class Exchanges(
+    private val state: PoolState,
+) {
+    private val spare = AtomicReference(emptyArray<Exchange>())
+
+    /** One for a call of [caller]: whoever begins it owns it until [giveBack]. */
+    fun take(caller: Caller): Exchange {
         val pool = spare.load()
         for (ex in pool) if (ex.claim()) return ex
-        val made = Exchange(this)
-        val _ = made.claim()
+        val made = Exchange(caller)
+        made.claim().let { }
         // Kept for the next call when the array did not change meanwhile; otherwise this one is used once.
-        if (pool.size < MAX_SPARE) {
-            val _ = spare.compareAndSet(pool, pool + made)
-        }
+        if (pool.size < MAX_SPARE) spare.compareAndSet(pool, pool + made).let { }
         return made
+    }
+
+    /** The call [ex] was taken for is over. */
+    fun giveBack(ex: Exchange) {
+        if (spare.load().none { it === ex }) return ex.dispose()
+        ex.free()
+        // The client ended meanwhile and may have looked before this.
+        if (state.isClosed) release()
+    }
+
+    /** The call [ex] was taken for left an attempt: its connection may still read it, so no other call has it again. */
+    fun drop(ex: Exchange) {
+        while (true) {
+            val pool = spare.load()
+            if (pool.none { it === ex }) return
+            if (spare.compareAndSet(pool, pool.filter { it !== ex }.toTypedArray())) return
+        }
+    }
+
+    /** How many are kept (tests). */
+    val size: Int get() = spare.load().size
+
+    /** The client is over: what no call has goes back now, and the rest as its call ends. */
+    fun release() {
+        for (ex in spare.load()) if (ex.claim()) ex.dispose()
     }
 
     private companion object {
@@ -148,17 +178,14 @@ internal class Caller(
     }
 }
 
-/**
- * Which requests a client sends again by itself, once, though the server may have read them: a connection that had carried requests before
- * ended, and not one byte of a response had come. It is what a server closing an idle connection just then looks like, and RFC 9110 section
- * 9.2.2 allows it for these. A request the server certainly did not act on is sent again whatever this says.
- */
-internal sealed interface Resend {
-    /** GET, HEAD and OPTIONS without content. */
-    object SafeMethods : Resend
+/** Which calls of a client may be sent again under a server that perhaps read them: [HttpSettings.resend], or for a transport of the caller's own any replay-safe one. */
+internal sealed interface Resending {
+    class As(
+        val chosen: Resend,
+    ) : Resending
 
-    /** As [SafeMethods], for every call that is replay-safe (a `PUT`, a `POST` with an idempotency key). */
-    object ReplaySafe : Resend
+    /** GET, HEAD and OPTIONS without content, and every other call its route says is replay-safe (a `PUT`, a `POST` with an idempotency key). */
+    object ReplaySafe : Resending
 }
 
 /** What everything made from one client shares: its settings, its connections to every origin, and its place with its owner. */
@@ -168,7 +195,7 @@ internal class HttpCore(
     chosen: HttpSettings,
     owner: ConnectionScope,
     pause: (Int) -> Unit,
-    val resend: Resend,
+    val resend: Resending,
 ) {
     /** The settings of the client: the app's, and where its connections run unless it chose, the network's say (a test's steps its own). */
     val settings: HttpSettings = chosen.pumpedOn(dials)
@@ -177,6 +204,7 @@ internal class HttpCore(
     val sites = Sites(Makings(dials, settings, state, scope))
     val stages: List<HopStage> = settings.stages
     val ids = AtomicLong(0)
+    val exchanges = Exchanges(state)
 
     /** What error bodies are kept in: the client's, not a connection's, so a body outlives the connection it closed. */
     val evidence = EvidenceBudget(settings.evidence)
@@ -190,6 +218,12 @@ internal class HttpCore(
         method: Method,
         end: End,
     ) = watch.tell(HttpClients, Level.Info) { client -> RequestResent(client, method, end) }
+
+    /** A redirect to [to] left the request's fields [names] behind. */
+    fun withheld(
+        to: Origin,
+        names: List<FieldName>,
+    ) = watch.tell(HttpClients, Level.Info) { client -> RedirectFieldsWithheld(client, to, names) }
 
     fun stopLending(
         within: Duration = Duration.ZERO,
@@ -235,7 +269,7 @@ internal fun httpOn(
     settings: HttpSettings,
     pause: (Int) -> Unit,
 ): Http {
-    val core = HttpCore(TransportDials(transport), buffers, settings.withRedirects(Redirects.Off), owner, pause, Resend.ReplaySafe)
+    val core = HttpCore(TransportDials(transport), buffers, settings.withRedirects(Redirects.Off), owner, pause, Resending.ReplaySafe)
     core.owned.takenOnto(owner)
     return Http(Caller(core, emptyList(), emptyArray()), origin)
 }

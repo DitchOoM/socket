@@ -227,4 +227,74 @@ class ResendTest {
             runCurrent()
             assertEquals(1, peer.rig.net(peer.origin).dials)
         }
+
+    @Test
+    fun aClientToldNeverToSendAgainDoesNot() =
+        runTest {
+            val rig = ClientRig { it.withResend(Resend.Never) }
+            for (two in listOf(false, true)) {
+                val peer = Peer(rig, two, this)
+                val old = warm(peer)
+                val call = async { rig.http.get(peer.url, Bodies.Discard) }
+                runCurrent()
+                old.lose()
+                runCurrent()
+                assertIs<HttpResult.NoResponse>(call.await())
+                assertEquals(1, rig.net(peer.origin).dials)
+            }
+            rig.cut()
+        }
+
+    @Test
+    fun aMisdirectedRequestIsSentOnceMoreOnAnotherConnectionWhateverItsMethod() =
+        rows { peer ->
+            val content = HttpContent.of(Bodies.PlainText, "x")
+            val call = async { peer.rig.http.post(peer.url, content, Bodies.Discard) }
+            runCurrent()
+            peer.answer(peer.link(), 421)
+            assertEquals(2, peer.rig.net(peer.origin).dials, "http2=${peer.two}")
+            peer.answer(peer.link(), 201)
+            assertEquals(201, assertIs<HttpResult.Success<Unit>>(call.await()).status.code)
+
+            // And no more than once.
+            val again = async { peer.rig.http.post(peer.url, content, Bodies.Discard) }
+            runCurrent()
+            assertEquals(2, peer.rig.net(peer.origin).dials, "the new connection is used")
+            peer.rig.net(peer.origin).link.let { link ->
+                if (peer.two) Http2Peer(link).head(3, 421, end = true) else link.feed("HTTP/1.1 421 X\r\ncontent-length: 0\r\n\r\n")
+            }
+            runCurrent()
+            peer.answer(peer.link(), 421)
+            assertIs<HttpResult.ClientError.MisdirectedRequest>(again.await())
+            assertEquals(3, peer.rig.net(peer.origin).dials)
+        }
+
+    @Test
+    fun aServerThatWantsHttp11GetsItAndIsNotAskedForHttp2Again() =
+        runTest {
+            val rig = ClientRig()
+            val url = Url("$A/x")
+            val call = async { rig.http.post(url, HttpContent.of(Bodies.PlainText, "x"), Bodies.Discard) }
+            runCurrent()
+            peer(rig, A).rst(1, HTTP_1_1_REQUIRED)
+            runCurrent()
+            val link = rig.link(A)
+            runCurrent()
+            assertEquals("POST /x HTTP/1.1", link.requestLine())
+            link.feed("HTTP/1.1 201 Created\r\ncontent-length: 0\r\n\r\n")
+            runCurrent()
+            assertEquals(201, assertIs<HttpResult.Success<Unit>>(call.await()).status.code)
+            val next = async { rig.http.get(url, Bodies.Discard) }
+            runCurrent()
+            assertEquals("GET /x HTTP/1.1", link.requestLine())
+            link.feed("HTTP/1.1 200 OK\r\ncontent-length: 0\r\n\r\n")
+            runCurrent()
+            next.await().success()
+            assertEquals(1, rig.offers.size, "one handshake offered HTTP/2")
+            rig.cut()
+        }
+
+    private companion object {
+        const val HTTP_1_1_REQUIRED = 0xd
+    }
 }

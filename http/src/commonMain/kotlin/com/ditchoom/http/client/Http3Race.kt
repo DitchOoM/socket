@@ -80,6 +80,9 @@ internal sealed interface RaceEnd {
 
     object Closed : RaceEnd
 
+    /** For one call: it waited as long as [PoolLimits.wait] allows. The race goes on. */
+    object TooSlow : RaceEnd
+
     /** Within the race: one of the two failed, the other goes on. */
     object OneFailed : RaceEnd
 
@@ -100,6 +103,8 @@ internal class Http3Race(
     private val tcp: suspend () -> Came,
     /** Gives the TCP dial up. */
     private val giveUpTcp: () -> Unit,
+    /** Held while the race runs: the calls that wait for it may leave. */
+    private val site: Held,
     private val memory: Http3Memory,
     private val makings: Makings,
 ) {
@@ -136,13 +141,16 @@ internal class Http3Race(
     }
 
     private fun begin(race: Now.Running) {
-        makings.scope.launch {
+        site.holdMore()
+        // It always runs, even when the client is over by now: it is what says that the race is.
+        makings.scope.launch(start = CoroutineStart.ATOMIC) {
             var end: RaceEnd = RaceEnd.Closed
             try {
                 end = coroutineScope { decide(async { quic.dialled() }, async(start = CoroutineStart.LAZY) { tcp() }) }
             } finally {
                 now.compareAndSet(race, Now.None).let { }
                 race.end.complete(end)
+                site.release()
             }
         }
         if (makings.state.isClosed) race.end.complete(RaceEnd.Closed).let { }

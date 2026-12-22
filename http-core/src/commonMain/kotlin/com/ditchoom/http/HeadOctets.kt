@@ -64,6 +64,11 @@ public class HeadOctets(
         return list
     }
 
+    /** Gives the memory back; nothing is kept or read after. */
+    public fun release() {
+        arena.freeIfNeeded()
+    }
+
     private fun view(
         from: Int,
         to: Int,

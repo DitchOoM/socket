@@ -75,7 +75,7 @@ class JsonCodecTest {
                     }.let { }
             }
         }
-        return net.httpClient(ConnectionScope(backgroundScope, net.config())).with(JsonCodec(Json))
+        return net.httpClient(ConnectionScope(backgroundScope, net.config())).withCodec(JsonCodec(Json))
     }
 
     private fun <T> HttpResult<T>.value(): T = assertIs<HttpResult.Success<T>>(this, "$this").value

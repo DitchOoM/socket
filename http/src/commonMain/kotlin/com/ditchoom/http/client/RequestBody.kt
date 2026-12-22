@@ -63,7 +63,7 @@ public interface RequestBody : SendStream {
 internal class Outflow(
     memory: BufferFactory,
     clock: Clock,
-    private val tracking: CallTracking,
+    private val tracking: CallProgress,
     /** What the content's size was declared as. */
     val total: TransferTotal,
 ) : StreamEnder {

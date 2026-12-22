@@ -54,6 +54,7 @@ internal class CallLife {
     fun leave() = change { it or LEFT }
 
     val hasLeft: Boolean get() = word.load() and LEFT != 0
+    val isRunning: Boolean get() = word.load() and RUNNING != 0
 
     /** Whether the call is over with it and it may be pooled: no run under way, no attempt left. */
     val isOver: Boolean get() = word.load() == CLAIMED

@@ -23,10 +23,12 @@ import com.ditchoom.http.Versions
 import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.api.HttpResultOr
 import com.ditchoom.http.api.WithHead
+import com.ditchoom.http.h2.H2Code
 import com.ditchoom.http.valueBytes
 import com.ditchoom.io.keptMemory
 import com.ditchoom.outcome.Busy
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Rejected
@@ -69,7 +71,7 @@ import kotlin.time.Duration.Companion.seconds
 @ExperimentalHttpApi
 @HttpBindingApi
 public class Exchange internal constructor(
-    private val http: Caller,
+    private var http: Caller,
 ) : CallInfo,
     Attempt<Any> {
     private val core = http.core
@@ -77,7 +79,7 @@ public class Exchange internal constructor(
     private val settings = core.settings
     private val buffers = core.buffers
     private val maxContent = settings.maxContentBytes.inWholeBytes
-    private val bound = http.interceptors.wrap(this, this)
+    private var bound = http.interceptors.wrap(this, this)
     private val life = CallLife()
 
     // ── the call ─────────────────────────────────────────────────────────────────────────────────────────────────
@@ -100,7 +102,7 @@ public class Exchange internal constructor(
     internal var versions: Versions = settings.versions
         private set
     private var redirects: Redirects = settings.redirects
-    private var tracking: CallTracking = CallTracking.Off
+    private var tracking: CallProgress = CallProgress.Off
 
     // ── the attempts, on the caller ──────────────────────────────────────────────────────────────────────────────
 
@@ -108,7 +110,7 @@ public class Exchange internal constructor(
     internal val lease = Lease()
 
     /** The attempt under way, or the last one: what the connection's lane writes and the caller reads once resumed. */
-    private var reception = Reception(state, buffers, maxContent)
+    private var reception = newReception()
 
     /** What the last attempt of this call came to: every question about it is asked here, never of the [reception], which may hold an earlier call's. */
     private var last: HopEnd = HopEnd.NotMade
@@ -126,6 +128,9 @@ public class Exchange internal constructor(
     /** How far a call that is read whole is without a frame of its own. */
     private var stage: Stage = Stage.Whole
     private var result: CallResult<Any> = NO_RESULT
+
+    /** What the last run through the interceptors came to. */
+    private var ran: CallResult<Any> = GAVE_UP
 
     /** The status an interceptor named when it answered without the network ([answered]); 0 when none did. */
     @PublishedApi internal var answeredStatus: Int = 0
@@ -146,17 +151,31 @@ public class Exchange internal constructor(
 
     internal fun claim(): Boolean = life.claim()
 
+    /** Another call may have it from here. */
+    internal fun free() = life.free()
+
+    /** Not used again: its memory goes back. By whoever [claim]ed it. */
+    internal fun dispose() {
+        reception.discard()
+        draft.release()
+    }
+
     internal fun begin(
+        by: Caller,
         route: Route,
         id: Long,
         to: Origin,
     ) {
+        if (by !== http) {
+            http = by
+            bound = by.interceptors.wrap(this, this)
+        }
         this.id = CallId(id)
         journey.begin(to)
         draft.begin(route, journey.site.authority)
         versions = settings.versions
         redirects = settings.redirects
-        tracking = CallTracking.Off
+        tracking = CallProgress.Off
         last = HopEnd.NotMade
         acted = false
         answeredStatus = 0
@@ -167,7 +186,7 @@ public class Exchange internal constructor(
     internal fun asks(
         versions: Versions,
         redirects: Redirects,
-        tracking: CallTracking,
+        tracking: CallProgress,
     ) {
         this.versions = versions
         this.redirects = redirects
@@ -229,8 +248,9 @@ public class Exchange internal constructor(
         encoder: BodyEncoder<B>,
         value: B,
     ) {
-        val bytes = offMain { encoder.encode(value, buffers) }
-        draft.sends(bytes, encoder.contentType)
+        val memory = EncoderMemory(buffers)
+        val bytes = offMain { encoder.encode(value, memory) }
+        draft.sends(bytes, memory.origin(bytes), encoder.contentType)
         tracking.uploads(TransferTotal.Known(bytes.remaining().bytes))
     }
 
@@ -306,6 +326,39 @@ public class Exchange internal constructor(
         return resulted(true, declared) as HttpResultOr<WithHead<T>, E>
     }
 
+    /**
+     * Runs the call and lends a 2xx to [read], which reads its content in place as it comes ([HttpResponse.body]) and answers the call's value;
+     * any other answer is its own case, and [read] does not run. However [read] is left (a value, a throw, a cancel, a `return` from the
+     * function around the call) the connection goes back: used again when the content was read to its end, or nearly.
+     */
+    @com.ditchoom.io.ExperimentalIoApi
+    public suspend inline fun <T> readLent(read: HttpResponse.() -> T): HttpResult<T> = openLent().reading(read)
+
+    @PublishedApi
+    internal suspend fun openLent(): OpenedCall {
+        // The response says how far it is.
+        if (tracking === CallProgress.Off) tracking = CallTracking.Default.counted()
+        return opened(Writing.Not)
+    }
+
+    /** Runs the call to its answer's head; [writing] ends with it. */
+    internal suspend fun opened(writing: Writing): OpenedCall {
+        val lent =
+            try {
+                lend()
+            } catch (e: Throwable) {
+                writing.end()
+                throw e
+            }
+        return when (lent) {
+            is Lent.Open -> OpenedCall.Reading(LentResponse(this, lent.content, writing, tracking))
+            is Lent.Answered -> {
+                writing.end()
+                OpenedCall.Over(lent.result)
+            }
+        }
+    }
+
     /** The call is read as a result: what a failure keeps of its content, and that a success cut short has its head. */
     @PublishedApi
     internal fun asResult(cap: Int): Unit = answers.asResult(cap)
@@ -335,7 +388,7 @@ public class Exchange internal constructor(
         val succeeded = result is CallResult.Ok<*>
         if (status == 0) return unansweredResultOf(take(), sent)
         if (status in 200..299 && !withHead && succeeded) return plainSuccessOf(take(), status)
-        if (named == 0 && status in 200..299 && last === HopEnd.Cut && !succeeded) {
+        if (named == 0 && status in 200..299 && last === HopEnd.Cut && !succeeded && reception.tooLarge == 0) {
             return answers.incomplete(reception).also { take().let { } }
         }
         // The head is read from the attempt, which take() gives back to its pool.
@@ -488,11 +541,24 @@ public class Exchange internal constructor(
         if (!life.beginRun()) throw AttemptRunning()
         try {
             retried = false
-            giveUpBegun()
-            return attempts()
+            if (last !== HopEnd.NotMade) {
+                // What an earlier run let go of a written content cannot be said again: its answer stands.
+                if (!isRepeatable()) return ran
+                giveUpBegun()
+                again()
+            }
+            ran = GAVE_UP
+            return attempts().also { ran = it }
         } finally {
             life.endRun()
         }
+    }
+
+    /** Another run is the call's own request again, wherever redirects had led the one before. */
+    private fun again() {
+        journey.restart()
+        draft.restart()
+        carry(if (reception.isReusable) reception else freshReception(), draft.content)
     }
 
     /** A run after one whose 2xx had begun for the caller's block: that response is given up, and the block reads the next. */
@@ -502,7 +568,6 @@ public class Exchange internal constructor(
         to.content.leave()
         leave()
         lendAnew()
-        carry(freshReception(), copied(draft.content))
     }
 
     /**
@@ -516,6 +581,10 @@ public class Exchange internal constructor(
         while (true) {
             var got = journey.site.tryAcquire(this, retried)
             if (got === Acquired.MustWait) got = journey.site.acquire(this, retried)
+            if (got === Acquired.Forgotten) {
+                journey.lookUpAgain()
+                continue
+            }
             if (got !== Acquired.Got) {
                 last = HopEnd.NoConnection(whyNot(got))
                 return
@@ -583,7 +652,7 @@ public class Exchange internal constructor(
     /** The follower over this call's hops, each going through the client's stages. */
     private fun follower(): RedirectFollower {
         val hop = core.stages.foldRight(RedirectHop { send(it) }) { stage, next -> RedirectHop { stage.send(it, next) } }
-        return RedirectFollower({ Outcome.ok(hop) }, buffers, core.dials.clock, redirects)
+        return RedirectFollower({ Outcome.ok(hop) }, buffers, core.dials.clock, redirects, core::withheld)
     }
 
     private suspend fun arrived(outcome: Outcome<RedirectReply>): CallResult<Any> =
@@ -602,8 +671,7 @@ public class Exchange internal constructor(
     internal suspend fun send(request: RedirectRequest): Outcome<RedirectReply> {
         if (request.fields !== draft.fields) {
             journey.hop(request, draft)
-            if (!reception.isReusable) reception = Reception(state, buffers, maxContent)
-            carry(reception, draft.content)
+            carry(if (reception.isReusable) reception else freshReception(), draft.content)
         }
         retried = false
         hop()
@@ -627,6 +695,7 @@ public class Exchange internal constructor(
         val r = reception
         when {
             certainlyNotActedOn(r) -> Unit
+            asksForAnotherConnection(r) -> Unit
             mayRepeat(r) -> core.resent(draft.head.method, r.end.asEnd())
             else -> return false
         }
@@ -638,10 +707,38 @@ public class Exchange internal constructor(
     /** The server provably did not act on the attempt, and another connection may carry it. A writer asked for its content cannot say it again. */
     private fun certainlyNotActedOn(r: Reception): Boolean {
         if (last !== HopEnd.NotProcessed) return false
-        val content = draft.content
-        if (content is RequestContent.Written && !content.outflow.isUntouched) return false
+        if (!isRepeatable()) return false
         // A connection of its own that never came up is the dial's failure, not a request to place again.
         return if (lease.on is SharedConnection) r.end is NotProcessed else lease.isReused && r.end is End
+    }
+
+    /**
+     * The server would not serve the request on this connection, and so did not act on it: 421 (RFC 9110 section 15.5.20) wants another
+     * connection, HTTP_1_1_REQUIRED (RFC 9113 section 7) one that speaks HTTP/1.1. The origin's shared connection takes no more calls.
+     */
+    private fun asksForAnotherConnection(r: Reception): Boolean {
+        if (!isRepeatable()) return false
+        val on = lease.on
+        val misdirected = last === HopEnd.Answered && Status(r.status) == Status.MisdirectedRequest
+        val end = r.end
+        val code =
+            when (end) {
+                is End.PeerReset -> end.code
+                is End.PeerClosed -> end.code
+                else -> EndCode.None
+            }
+        val http11 = last === HopEnd.Unanswered && code == H2Code.Http11Required
+        if (!misdirected && !http11) return false
+        if (http11 && versions is Versions.Only) return false
+        if (http11) journey.site.http11Only()
+        if (on is SharedConnection) on.retire()
+        return true
+    }
+
+    /** Whether the request's content can still be said whole. */
+    private fun isRepeatable(): Boolean {
+        val content = draft.content
+        return content !is RequestContent.Written || content.outflow.isUntouched
     }
 
     /** The connection ended under a request it may have delivered, and the client may repeat this one all the same ([Resend]). */
@@ -649,10 +746,14 @@ public class Exchange internal constructor(
         if (r.outcome != Reception.O_ENDED || !lease.isReused || r.heard || draft.content is RequestContent.Written) return false
         if (!endedByConnection(r.end)) return false
         val method = draft.head.method
-        return when (core.resend) {
-            Resend.ReplaySafe -> replay == ReplaySafety.Safe
-            Resend.SafeMethods ->
-                draft.content === RequestContent.None && (method == Method.Get || method == Method.Head || method == Method.Options)
+        return when (val may = core.resend) {
+            Resending.ReplaySafe -> replay == ReplaySafety.Safe
+            is Resending.As ->
+                when (may.chosen) {
+                    Resend.SafeMethods ->
+                        draft.content === RequestContent.None && (method == Method.Get || method == Method.Head || method == Method.Options)
+                    Resend.Never -> false
+                }
         }
     }
 
@@ -663,7 +764,7 @@ public class Exchange internal constructor(
     private fun place(): Boolean {
         val on = lease.on
         if (on !is Carrier) return false
-        if (!reception.isReusable) carry(freshReception(), copied(draft.content))
+        if (!reception.isReusable) carry(freshReception(), draft.content)
         val turn = reception.begin(id.raw, lease.token)
         if (on.place(reception, turn, lease.token)) return true
         reception.notPlaced()
@@ -672,10 +773,12 @@ public class Exchange internal constructor(
     }
 
     /** The reception of an attempt after one the caller left. */
-    private fun freshReception(): Reception = Reception(state, buffers, maxContent).also { reception = it }
+    private fun freshReception(): Reception {
+        reception.discard()
+        return newReception().also { reception = it }
+    }
 
-    /** The lane of an attempt the caller left may still read that one's request content: the next has a copy. */
-    private fun copied(content: RequestContent): RequestContent = if (content is RequestContent.Whole) content.copy(buffers) else content
+    private fun newReception(): Reception = Reception(state, buffers, maxContent) { leave() }
 
     /** Waits for the place [place] took: on the lane, the response's end, or the session's, resumes [cont]. */
     @PublishedApi
@@ -686,13 +789,23 @@ public class Exchange internal constructor(
 
     /** The caller left the attempt: the connection is ended, what was held is released, and this is not pooled again. */
     private fun leave() {
-        last = HopEnd.Left
         val r = reception
+        last = HopEnd.Left
+        // Told by the cancel itself, and again where the wait was.
+        if (r.isLeft) return
+        r.owns(journey.giveUpFields())
+        r.owns(draft.giveUpFields(goesOn = bound !== this))
+        r.owns(draft.giveUpContent(goesOn = bound !== this))
         r.leave()
         if (delivery is Delivery.ToCaller) r.stream.close()
         // The handler on the lane may have had a piece.
         if (delivery is Delivery.OnConnection && r.mayHaveHandled) draft.replay = ReplaySafety.Unsafe
+        abandon()
+    }
+
+    private fun abandon() {
         life.leave()
+        core.exchanges.drop(this)
     }
 
     // ── the caller, after the attempt ─────────────────────────────────────────────────────────────────────────────
@@ -738,7 +851,7 @@ public class Exchange internal constructor(
 
     /** Runs the call to its answer's head. A 2xx's content is [Lent.Open] for the block to read; any other answer is read, and its result. */
     internal suspend fun lend(): Lent {
-        answers.asResult(HttpResult.Unreadable.DEFAULT_CAP_BYTES)
+        answers.asResult(settings.evidence.perFailureBytes)
         lendAnew()
         prepare(Bodies.Discard)
         retried = false
@@ -796,7 +909,7 @@ public class Exchange internal constructor(
         } else {
             leave()
         }
-        journey.closeReply()
+        journey.close()
     }
 
     /**
@@ -804,30 +917,41 @@ public class Exchange internal constructor(
      * One whose server does not send it soon is closed. This exchange is the connection's until then, so it is not used again.
      */
     private fun readOn(content: LentContent) {
-        life.leave()
+        abandon()
         val r = reception
+        r.owns(journey.giveUpFields())
+        r.owns(draft.giveUpFields(goesOn = false))
+        r.owns(draft.giveUpContent(goesOn = false))
         val clock = core.dials.clock
-        core.scope.launch {
-            clock.sleepUntil(clock.now().after(LEFTOVER_WITHIN))
-            if (!content.isOver) r.cut()
-        }
+        core.scope
+            .launch {
+                clock.sleepUntil(clock.now().after(LEFTOVER_WITHIN))
+                if (!content.isOver) r.cut()
+            }.invokeOnCompletion { r.discard() }
     }
 
     private fun recycle() {
         // An attempt the caller left may still be read by its lane, or a run still be under way: never pooled again.
-        if (!life.isOver) return
+        if (!life.isOver) {
+            if (life.hasLeft && !life.isRunning) {
+                reception.discard()
+                journey.close()
+            }
+            return
+        }
         lease.over()
         journey.close()
         tracking.over(NOTHING_MORE)
-        tracking = CallTracking.Off
+        tracking = CallProgress.Off
         reception.rest()
         draft.rest()
         decoder = Bodies.Discard
         answers.rest()
+        ran = GAVE_UP
         delivery = Delivery.Decoded
         toCaller.each = NoHandler
         onConnection.each = NoPieceHandler
-        life.free()
+        core.exchanges.giveBack(this)
     }
 
     override fun toString(): String = "Exchange($draft, $reception)"
@@ -842,6 +966,9 @@ public class Exchange internal constructor(
 
     private companion object {
         val NO_RESULT: CallResult<Any> = CallResult.ok(Unit)
+
+        /** A run its interceptor left. */
+        val GAVE_UP: CallResult<Any> = CallResult.failed(End.WeReset(EndCode.None))
         val STREAMING: CallResult<Any> = CallResult.ok(Unit)
 
         /** How long an HTTP/1.1 connection may take for the last few bytes of a content nobody reads. */

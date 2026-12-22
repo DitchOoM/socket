@@ -1050,9 +1050,13 @@ final class com.ditchoom.sansio.testkit/VirtualClock : com.ditchoom.sansio/Clock
     constructor <init>() // com.ditchoom.sansio.testkit/VirtualClock.<init>|<init>(){}[0]
     constructor <init>(com.ditchoom.sansio/Nanos) // com.ditchoom.sansio.testkit/VirtualClock.<init>|<init>(com.ditchoom.sansio.Nanos){}[0]
 
+    final val wakesKept // com.ditchoom.sansio.testkit/VirtualClock.wakesKept|{}wakesKept[0]
+        final fun <get-wakesKept>(): kotlin.collections/List<com.ditchoom.sansio/Nanos> // com.ditchoom.sansio.testkit/VirtualClock.wakesKept.<get-wakesKept>|<get-wakesKept>(){}[0]
+
     final fun advance(kotlin/Long) // com.ditchoom.sansio.testkit/VirtualClock.advance|advance(kotlin.Long){}[0]
     final fun advanceTo(com.ditchoom.sansio/Nanos) // com.ditchoom.sansio.testkit/VirtualClock.advanceTo|advanceTo(com.ditchoom.sansio.Nanos){}[0]
     final fun now(): com.ditchoom.sansio/Nanos // com.ditchoom.sansio.testkit/VirtualClock.now|now(){}[0]
+    final fun wakeAt(com.ditchoom.sansio/Nanos, kotlin.coroutines/CoroutineContext, com.ditchoom.sansio/LaneWake): com.ditchoom.sansio/OneShot // com.ditchoom.sansio.testkit/VirtualClock.wakeAt|wakeAt(com.ditchoom.sansio.Nanos;kotlin.coroutines.CoroutineContext;com.ditchoom.sansio.LaneWake){}[0]
     final suspend fun sleepUntil(com.ditchoom.sansio/Nanos) // com.ditchoom.sansio.testkit/VirtualClock.sleepUntil|sleepUntil(com.ditchoom.sansio.Nanos){}[0]
     final suspend fun sleepUntil(com.ditchoom.sansio/Nanos, com.ditchoom.sansio/Redial) // com.ditchoom.sansio.testkit/VirtualClock.sleepUntil|sleepUntil(com.ditchoom.sansio.Nanos;com.ditchoom.sansio.Redial){}[0]
 }
@@ -1096,6 +1100,7 @@ final class com.ditchoom.sansio.testkit/VirtualTransport : com.ditchoom.sansio/T
 
     final fun advance(kotlin/Long) // com.ditchoom.sansio.testkit/VirtualTransport.advance|advance(kotlin.Long){}[0]
     final fun disclosure(com.ditchoom.sansio/Disclosure): com.ditchoom.sansio/Disclosure // com.ditchoom.sansio.testkit/VirtualTransport.disclosure|disclosure(com.ditchoom.sansio.Disclosure){}[0]
+    final fun misused(com.ditchoom.sansio/DueNotAhead) // com.ditchoom.sansio.testkit/VirtualTransport.misused|misused(com.ditchoom.sansio.DueNotAhead){}[0]
     final fun open(): com.ditchoom.sansio.testkit/MachineHarness // com.ditchoom.sansio.testkit/VirtualTransport.open|open(){}[0]
     final fun open(kotlin/Int): com.ditchoom.sansio.testkit/MachineHarness // com.ditchoom.sansio.testkit/VirtualTransport.open|open(kotlin.Int){}[0]
     final fun refuse(com.ditchoom.outcome/Failure) // com.ditchoom.sansio.testkit/VirtualTransport.refuse|refuse(com.ditchoom.outcome.Failure){}[0]

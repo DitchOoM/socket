@@ -59,7 +59,7 @@ abstract class LateLane {
 
     /** A reception whose content goes to its caller, so that a late end would show in its stream. */
     private fun streamed(): Reception =
-        Reception(http.core.state, BufferFactory.managed(), 1024).also { it.serve(Delivery.ToCaller(), CallTracking.Off, Redirects.Off) }
+        Reception(http.core.state, BufferFactory.managed(), 1024).also { it.serve(Delivery.ToCaller(), CallProgress.Off, Redirects.Off) }
 
     private fun begin(reception: Reception): Begun = Begun(reception, reception.begin(0L, ex.lease.token))
 

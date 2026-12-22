@@ -9,6 +9,7 @@ import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.after
 import kotlin.concurrent.atomics.AtomicInt
@@ -140,6 +141,8 @@ public class RedirectFollower(
     /** What a `Retry-After` is waited on: the transport config's clock. */
     private val clock: Clock,
     private val redirects: Redirects = Redirects.Default,
+    /** Told the names of the fields that stayed behind when a redirect went to another origin; not called when none did. */
+    private val withheld: (to: Origin, names: List<FieldName>) -> Unit = { _, _ -> },
 ) {
     /**
      * Sends [request] (for [fragment], the part of its URL reference after `#`, which redirects inherit) and follows what [policy] allows.
@@ -223,7 +226,7 @@ public class RedirectFollower(
                 held.discardContent(DISCARD_BOUND)
                 holding.closeReply()
                 if (wait > Duration.ZERO) clock.sleepUntil(clock.now().after(wait))
-                val fields = rebuilt(current.fields, next)
+                val fields = rebuilt(current.fields, next, policy.fieldsAcrossOrigins)
                 holding.own(fields)
                 inherited = next.fragment
                 current =
@@ -258,13 +261,20 @@ public class RedirectFollower(
     private fun rebuilt(
         from: Fields,
         next: Next.Follow,
+        named: Set<FieldName>,
     ): FieldList {
         val list = FieldList(buffers)
+        val behind = ArrayList<FieldName>(0)
         try {
             for (i in 0 until from.size) {
                 val name = from.name(i)
-                if (carriedOn(name.text, next.content, next.credentials)) list.addBinary(name, from.value(i))
+                when (fieldGoes(name.text, next.content, next.leaves, named)) {
+                    FieldGoes.Along -> list.addBinary(name, from.value(i))
+                    FieldGoes.Out -> Unit
+                    FieldGoes.Withheld -> behind.add(name)
+                }
             }
+            if (behind.isNotEmpty()) withheld(next.to.origin, behind)
         } catch (e: Throwable) {
             list.release()
             throw e

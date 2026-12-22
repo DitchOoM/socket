@@ -5,12 +5,12 @@ package com.ditchoom.http.client
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.BadUrl
+import com.ditchoom.http.ContentTooLarge
 import com.ditchoom.http.FieldNames
 import com.ditchoom.http.LengthMismatch
 import com.ditchoom.http.Method
 import com.ditchoom.http.NotFollowed
 import com.ditchoom.http.RedirectChain
-import com.ditchoom.http.TrackingUsed
 import com.ditchoom.http.Trailers
 import com.ditchoom.http.UrlProblem
 import com.ditchoom.http.api.HttpResult
@@ -23,10 +23,14 @@ import com.ditchoom.io.read
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EvidenceLimits
+import com.ditchoom.outcome.OriginalSize
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Unavailable
+import com.ditchoom.sansio.TransferProgress
 import com.ditchoom.sansio.TransferState
 import com.ditchoom.sansio.TransferTotal
+import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
 import kotlinx.coroutines.CompletableDeferred
@@ -73,20 +77,30 @@ class HttpClientCallTest {
         }
 
     @Test
-    fun aTrackingFollowsOneCall() =
+    fun oneTrackingServesManyCallsAndEachCountsForItself() =
         runTest {
             val rig = ClientRig()
-            val track = CallTracking.create()
+            val seen = LinkedHashSet<TransferProgress>()
+            val track = CallTracking.Default.onDownload { seen.add(it) }
             val request = HttpRequest.of(Method.Get, plain)
-            val first = async { rig.http.send(request, Bodies.Text, track) }
+            val calls = List(2) { async { rig.http.send(request, Bodies.Text, track) } }
             runCurrent()
-            assertSame(TrackingUsed, assertIs<HttpResult.NotSent>(rig.http.send(request, Bodies.Text, track)).why)
-            rig.link(PLAIN).feed(ok("12345"))
+            val links = List(2) { rig.link(PLAIN) }
+            links[0].feed(ok("12345"))
+            links[1].feed("HTTP/1.1 200 OK\r\ncontent-length: 4\r\n\r\n12")
             runCurrent()
-            first.await().success()
-            assertEquals(5L, track.download.received.inWholeBytes)
-            assertEquals(TransferTotal.Known(5.bytes), track.download.total)
-            assertIs<TransferState.Over>(track.download.state)
+            assertEquals("12345", calls[0].await().success())
+            val (whole, half) = seen.toList()
+            assertEquals(5L, whole.received.inWholeBytes)
+            assertEquals(TransferTotal.Known(5.bytes), whole.total)
+            assertIs<TransferState.Over>(whole.state)
+            // What the callback gave is read whenever its owner likes, and goes on.
+            assertEquals(2L, half.received.inWholeBytes)
+            links[1].feed("34")
+            runCurrent()
+            assertEquals(4L, half.received.inWholeBytes)
+            calls[1].await().success()
+            assertEquals(2, seen.size)
             rig.cut()
         }
 
@@ -404,6 +418,99 @@ class HttpClientCallTest {
         }
 
     @Test
+    fun anAnswerPastTheBoundEndsThereThoughTheServerNeverStops() =
+        runTest {
+            val rig = ClientRig { it.withMaxContentBytes(8.bytes) }
+            // Over HTTP/1.1 the connection goes with it, over HTTP/2 the one stream.
+            val one = async { rig.http.get(plain, Bodies.Text) }
+            runCurrent()
+            val link = rig.link(PLAIN)
+            link.feed("HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\n\r\n6\r\nabcdef\r\n6\r\nghijkl\r\n")
+            runCurrent()
+            assertIs<ContentTooLarge>(assertIs<HttpResult.NoResponse>(one.await()).why)
+            assertTrue(link.isEnded)
+            assertEquals(0, link.keptOutstanding)
+
+            val two = async { rig.http.get(url, Bodies.Text) }
+            runCurrent()
+            val peer = peer(rig, A)
+            peer.head(1, 200)
+            peer.data(1, 6)
+            peer.data(1, 6)
+            runCurrent()
+            assertIs<ContentTooLarge>(assertIs<HttpResult.NoResponse>(two.await()).why)
+            assertEquals(1, peer.wrote(Http2Peer.RST_STREAM).size)
+
+            // A "no" is still that answer, with the start of its content.
+            val no = async { rig.http.get(url, Bodies.Text) }
+            runCurrent()
+            peer.head(3, 500)
+            peer.data(3, "abcdef")
+            peer.data(3, "ghijkl")
+            runCurrent()
+            val answer = assertIs<HttpResult.ServerError.InternalServerError>(no.await())
+            assertEquals("abcdef", answer.content.decodeToString())
+            assertEquals(OriginalSize.AtLeast(6), answer.content.originalSize)
+            rig.cut()
+        }
+
+    @Test
+    fun anErrorKeepsAsMuchOfItsContentAsTheSettingsSay() =
+        runTest {
+            val rig = ClientRig { it.withEvidence(EvidenceLimits.Default.withPerFailureBytes(3)) }
+            val calls = listOf(async { rig.http.get(plain, Bodies.Text) }, async { rig.http.get(plain) { "read" } })
+            runCurrent()
+            repeat(2) { rig.link(PLAIN).feed("HTTP/1.1 500 X\r\ncontent-length: 6\r\n\r\nabcdef") }
+            runCurrent()
+            for (call in calls) {
+                val answer = assertIs<HttpResult.ServerError.InternalServerError>(call.await())
+                assertEquals("abc", answer.content.decodeToString())
+                assertEquals(OriginalSize.Exactly(6), answer.content.originalSize)
+            }
+            rig.cut()
+        }
+
+    /** What a generated method does: its interface cannot be inline, so its block is a value. */
+    private suspend fun <T> photo(
+        http: HttpClient,
+        read: suspend HttpResponse.() -> T,
+    ): HttpResult<T> {
+        val call = http.at(PLAIN).begin(Route(Method.Get, ReplaySafety.Safe))
+        call.path("/photo")
+        return call.readLent { read() }
+    }
+
+    @Test
+    fun aGeneratedMethodLendsItsAnswerToABlock() =
+        runTest {
+            val rig = ClientRig()
+            val whole =
+                async {
+                    photo(rig.http) {
+                        val text = StringBuilder()
+                        body.readEach { text.append(readString()) }
+                        "$text, ${download.received.inWholeBytes} bytes"
+                    }
+                }
+            runCurrent()
+            val link = rig.link(PLAIN)
+            link.feed("HTTP/1.1 200 OK\r\ncontent-length: 4\r\n\r\nab")
+            runCurrent()
+            link.feed("cd")
+            runCurrent()
+            assertEquals("abcd, 4 bytes", whole.await().success())
+            var ran = 0
+            val missing = async { photo(rig.http) { ran++ } }
+            runCurrent()
+            link.feed("HTTP/1.1 404 X\r\ncontent-length: 0\r\n\r\n")
+            runCurrent()
+            assertIs<HttpResult.ClientError.NotFound>(missing.await())
+            assertEquals(0, ran)
+            assertEquals(1, rig.net(PLAIN).dials)
+            rig.cut()
+        }
+
+    @Test
     fun theLastFewBytesABlockLeavesComeInByThemselvesAndTheHttp11ConnectionIsUsedAgain() =
         runTest {
             val rig = ClientRig()
@@ -452,6 +559,39 @@ class HttpClientCallTest {
         }
 
     @Test
+    fun aConnectionThatStillReceivesALeftoverIsBusyAndTheClientsEndEndsIt() =
+        runTest {
+            for (how in listOf(Shutdown.Immediate, Shutdown.Graceful(5.seconds))) {
+                val rig = ClientRig()
+                val early = async { rig.http.get(plain) { head.status.code } }
+                runCurrent()
+                val link = rig.link(PLAIN)
+                link.feed("HTTP/1.1 200 OK\r\ncontent-length: 20\r\n\r\n0123456789")
+                runCurrent()
+                early.await().success()
+                val pool =
+                    rig.http.core.sites
+                        .at(PLAIN)
+                        .own
+                assertEquals(1, pool.lentCount())
+                assertEquals(0, pool.idleCount())
+                val ending = async { rig.http.shutdown(how) }
+                runCurrent()
+                if (how is Shutdown.Graceful) {
+                    assertFalse(ending.isCompleted, "it is let finish")
+                    link.feed("0123456789")
+                    runCurrent()
+                    link.finish()
+                    runCurrent()
+                }
+                assertTrue(ending.isCompleted, "$how")
+                assertEquals(ShutdownReport.Clean, ending.await(), "the call had its answer")
+                assertTrue(link.isEnded)
+                assertEquals(0, link.keptOutstanding)
+            }
+        }
+
+    @Test
     fun trailersAreThereOnceTheContentWasReadToItsEnd() =
         runTest {
             val rig = ClientRig()
@@ -483,7 +623,8 @@ class HttpClientCallTest {
         runTest {
             val rig = ClientRig()
             val answered = CompletableDeferred<Unit>()
-            val track = CallTracking.create()
+            val uploads = LinkedHashSet<TransferProgress>()
+            val track = CallTracking.Default.onUpload { uploads.add(it) }
             val content =
                 HttpContent.streamed("text/plain", TransferTotal.Unknown) {
                     write { writeText("ping") }.let { }
@@ -513,7 +654,7 @@ class HttpClientCallTest {
             peer.data(1, " got pong", end = true)
             runCurrent()
             assertEquals("got ping got pong", call.await().success())
-            assertEquals(8L, track.upload.sent.inWholeBytes)
+            assertEquals(8L, uploads.single().sent.inWholeBytes)
             rig.cut()
         }
 

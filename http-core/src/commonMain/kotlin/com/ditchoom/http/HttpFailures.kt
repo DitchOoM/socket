@@ -145,10 +145,12 @@ public class NoCodecFor(
     override fun toString(): String = "Failure/Rejected/Http/NoCodecFor(type=$type)"
 }
 
-/** The call was given a tracking that already followed another call: one tracking follows one call. Nothing was sent. */
+/** The server sent more than [limit] interim heads (1xx) for one request and no final one: the client ended the wait. */
 @ExperimentalHttpApi
-public object TrackingUsed : HttpRejected {
-    override fun toString(): String = "Failure/Rejected/Http/TrackingUsed"
+public class TooManyInterimHeads(
+    public val limit: Int,
+) : HttpRejected {
+    override fun toString(): String = "Failure/Rejected/Http/TooManyInterimHeads(limit=$limit)"
 }
 
 /** The connection's version cannot carry the request (a trailer to an HTTP/1.0 peer, CONNECT-UDP over HTTP/1.1). */

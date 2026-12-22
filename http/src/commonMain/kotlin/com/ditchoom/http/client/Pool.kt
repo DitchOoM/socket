@@ -224,7 +224,7 @@ internal class Pool(
     /** What each connection dials itself on. */
     private val transport: Transport,
     private val makings: Makings,
-    /** A connection is about to be dialled, and one has ended: what the origin's [Site] keeps its listing by. */
+    /** A connection is about to be dialled, and one has ended: what holds the origin's [Site]. */
     private val dialling: () -> Unit = {},
     private val emptied: () -> Unit = {},
 ) {

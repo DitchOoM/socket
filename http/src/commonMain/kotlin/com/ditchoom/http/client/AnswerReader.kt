@@ -26,6 +26,7 @@ import com.ditchoom.outcome.EvidenceBudget
 import com.ditchoom.outcome.EvidenceLimits
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
+import com.ditchoom.outcome.OriginalSize
 import com.ditchoom.outcome.Rejected
 import com.ditchoom.outcome.Unavailable
 import com.ditchoom.sansio.Fields
@@ -86,8 +87,9 @@ internal class AnswerReader(
         try {
             // A "no" cut after its head is still that answer, read as a result: its evidence says it is not all of it.
             val evenCut = reads is Reads.Result && r.status >= 300
-            if (r.outcome != Reception.O_ANSWERED && !(evenCut && r.outcome == Reception.O_ENDED)) return CallResult.failed(unanswered(r))
+            // This side cut it at the bound: that is why it is not whole.
             if (r.tooLarge != 0 && !evenCut) return CallResult.failed(ContentTooLarge(maxContent.bytes))
+            if (r.outcome != Reception.O_ANSWERED && !(evenCut && r.outcome == Reception.O_ENDED)) return CallResult.failed(unanswered(r))
             val status = Status(r.status)
             return if (status.statusClass == StatusClass.Successful) decoded(r, decoder) else refused(r, status)
         } finally {
@@ -152,8 +154,9 @@ internal class AnswerReader(
                 Reads.Value -> return client.capture(n.toLong(), n) { content[from + it] }
                 is Reads.Result -> maxOf(reads.cap, 0)
             }
-        // What a cut or a bound left out is not known, only that there was more.
-        val whole = if (r.outcome == Reception.O_ANSWERED && r.tooLarge == 0) n.toLong() else n + 1L
+        // What a cut or a bound left out is not known.
+        val isWhole = r.outcome == Reception.O_ANSWERED && r.tooLarge == 0
+        val whole = if (isWhole) OriginalSize.Exactly(n.toLong()) else OriginalSize.AtLeast(n.toLong())
         val budget = EvidenceBudget(EvidenceLimits.Default.withPerFailureBytes(cap).withTotalBytes(cap.toLong()))
         val kept = budget.capture(whole, n) { content[from + it] }.copy()
         budget.close()
@@ -187,9 +190,9 @@ internal class AnswerReader(
 
     /** Why [r]'s attempt has no answer. */
     fun unanswered(r: Reception): Failure {
-        val fault = r.contentFault
+        val fault = r.fault
         return when {
-            fault is ContentFault.Is -> fault.why
+            fault is Fault.Is -> fault.why
             r.outcome == Reception.O_NOT_PROCESSED -> notProcessed(r)
             else -> interrupted(r.end)
         }

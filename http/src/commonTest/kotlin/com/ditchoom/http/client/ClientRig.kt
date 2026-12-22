@@ -48,6 +48,7 @@ internal sealed interface Server {
 internal class ClientRig(
     /** Where the facts of the client and its connections go. */
     private val watching: Watch = Watch.Off,
+    override val memory: BufferFactory = BufferFactory.managed(),
     settings: (HttpSettings) -> HttpSettings = { it },
 ) : Dials {
     private val nets = LinkedHashMap<Origin, VirtualTransport>()
@@ -57,7 +58,6 @@ internal class ClientRig(
     val offers = ArrayList<List<ApplicationProtocol>>()
     var held: CompletableDeferred<Unit> = CompletableDeferred(Unit)
     override val clock: VirtualClock = VirtualClock()
-    override val memory: BufferFactory = BufferFactory.managed()
     val owner = ConnectionScope(CoroutineScope(SupervisorJob()))
     val http = owner.httpClientOver(this, settings(HttpSettings.Default.withDispatcher(Dispatchers.Unconfined)))
 

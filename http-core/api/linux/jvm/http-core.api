@@ -492,6 +492,7 @@ public final class com/ditchoom/http/HeadOctets {
 	public fun <init> (Lcom/ditchoom/buffer/BufferFactory;)V
 	public final fun fields (Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/http/FieldList;
 	public final fun keep (Lcom/ditchoom/http/NamedFields;)V
+	public final fun release ()V
 }
 
 public final class com/ditchoom/http/HeadOctetsKt {
@@ -1095,9 +1096,19 @@ public final class com/ditchoom/http/RedirectContent$Once : com/ditchoom/http/Re
 	public static final field INSTANCE Lcom/ditchoom/http/RedirectContent$Once;
 }
 
+public final class com/ditchoom/http/RedirectFieldsWithheld : com/ditchoom/sansio/Fact, com/ditchoom/http/HttpClientObserved {
+	public fun <init> (Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/http/Origin;Ljava/util/List;)V
+	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
+	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
+	public fun getLevel-al5wPf0 ()I
+	public final fun getNames ()Ljava/util/List;
+	public final fun getTo ()Lcom/ditchoom/http/Origin;
+	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
+}
+
 public final class com/ditchoom/http/RedirectFollower {
-	public fun <init> (Lcom/ditchoom/http/RedirectHops;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/sansio/Clock;Lcom/ditchoom/http/Redirects;)V
-	public synthetic fun <init> (Lcom/ditchoom/http/RedirectHops;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/sansio/Clock;Lcom/ditchoom/http/Redirects;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lcom/ditchoom/http/RedirectHops;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/sansio/Clock;Lcom/ditchoom/http/Redirects;Lkotlin/jvm/functions/Function2;)V
+	public synthetic fun <init> (Lcom/ditchoom/http/RedirectHops;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/sansio/Clock;Lcom/ditchoom/http/Redirects;Lkotlin/jvm/functions/Function2;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun continueFrom-xXcTGO4 (Lcom/ditchoom/http/RedirectReply;Lcom/ditchoom/http/RedirectRequest;Lcom/ditchoom/http/Redirects;Lcom/ditchoom/http/Fragment;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun continueFrom-xXcTGO4$default (Lcom/ditchoom/http/RedirectFollower;Lcom/ditchoom/http/RedirectReply;Lcom/ditchoom/http/RedirectRequest;Lcom/ditchoom/http/Redirects;Lcom/ditchoom/http/Fragment;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun send-KRF7Z4I (Lcom/ditchoom/http/RedirectRequest;Lcom/ditchoom/http/Redirects;Lcom/ditchoom/http/Fragment;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -1158,10 +1169,12 @@ public final class com/ditchoom/http/Redirects$Follow : com/ditchoom/http/Redire
 	public static final field DEFAULT_MAX_HOPS I
 	public static final field MAX_HOPS_BOUND I
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFieldsAcrossOrigins ()Ljava/util/Set;
 	public final fun getMaxHops ()I
 	public final fun getRetryAfterUpTo-UwyO8pc ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+	public final fun withFieldsAcrossOrigins (Ljava/util/Collection;)Lcom/ditchoom/http/Redirects$Follow;
 	public final fun withRetryAfterUpTo-LRDsOJo (J)Lcom/ditchoom/http/Redirects$Follow;
 }
 
@@ -1561,8 +1574,9 @@ public final class com/ditchoom/http/TargetForm$Companion {
 	public final fun of-33GIGA8 (Ljava/lang/String;Ljava/lang/String;)Lcom/ditchoom/http/TargetForm;
 }
 
-public final class com/ditchoom/http/TrackingUsed : com/ditchoom/http/HttpRejected {
-	public static final field INSTANCE Lcom/ditchoom/http/TrackingUsed;
+public final class com/ditchoom/http/TooManyInterimHeads : com/ditchoom/http/HttpRejected {
+	public fun <init> (I)V
+	public final fun getLimit ()I
 	public fun toString ()Ljava/lang/String;
 }
 

@@ -47,6 +47,59 @@ class KeptReplayTests {
         return client to server
     }
 
+    /**
+     * What the two recordings say of each other, byte for byte: every datagram an end read was written by the other end, and every
+     * payload is as long as its record says. A datagram read with no writer, or a payload cut or changed, is a recording that does
+     * not hold together (removed, edited, or from two runs); a datagram written and never read is a loss, which is allowed.
+     */
+    private fun disagreements(
+        client: List<TraceEvent>,
+        server: List<TraceEvent>,
+    ): List<String> =
+        readsWithoutWriter("client", client, server) + readsWithoutWriter("server", server, client) +
+            payloadsNotWhole("client", client) + payloadsNotWhole("server", server)
+
+    private fun readsWithoutWriter(
+        role: String,
+        mine: List<TraceEvent>,
+        theirs: List<TraceEvent>,
+    ): List<String> {
+        val problems = ArrayList<String>()
+        val written = HashMap<String, Int>()
+        for (out in theirs.filterIsInstance<TraceEvent.DgramOut>()) written.merge(out.payloadHex, 1, Int::plus)
+        for (read in mine.filterIsInstance<TraceEvent.DgramIn>()) {
+            val left = written[read.payloadHex] ?: 0
+            if (left == 0) {
+                val size = read.len.inWholeBytes
+                problems +=
+                    "the $role read a $size B datagram at ${read.at} that the other end never wrote (removed from its trace, edited, or another run)"
+            } else {
+                written[read.payloadHex] = left - 1
+            }
+        }
+        return problems
+    }
+
+    private fun payloadsNotWhole(
+        role: String,
+        events: List<TraceEvent>,
+    ): List<String> =
+        events.mapNotNull { event ->
+            val (hex, len) =
+                when (event) {
+                    is TraceEvent.DgramOut -> event.payloadHex to event.len.inWholeBytes
+                    is TraceEvent.DgramIn -> event.payloadHex to event.len.inWholeBytes
+                    else -> return@mapNotNull null
+                }
+            if (hex.length ==
+                len.toInt() * 2
+            ) {
+                null
+            } else {
+                "the $role's datagram of $len B at ${event.at} holds ${hex.length / 2} B of payload"
+            }
+        }
+
     @Test
     fun theKeptTracePairReplays() =
         recordedBlocking {
@@ -58,6 +111,15 @@ class KeptReplayTests {
                 val (clientFile, serverFile) = pair!!
                 val client = TraceEvent.parseAll(clientFile.readText())
                 val server = TraceEvent.parseAll(serverFile.readText())
+                val inconsistent = disagreements(client, server)
+                if (inconsistent.isNotEmpty()) {
+                    val pair = "${clientFile.name} + ${serverFile.name}"
+                    println(
+                        "REPLAY RESULT DIFFERENT (quic trace pair $pair): the two recordings do not agree\n" +
+                            inconsistent.joinToString("\n") { "  $it" },
+                    )
+                }
+                assertTrue(inconsistent.isEmpty(), "the two recordings do not agree with each other: $inconsistent")
                 val converted =
                     RecordingToRun.convert(
                         name = clientFile.name.substringBeforeLast(".client-"),

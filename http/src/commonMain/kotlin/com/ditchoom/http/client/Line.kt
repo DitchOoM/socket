@@ -6,6 +6,7 @@ import com.ditchoom.http.HttpCalls
 import com.ditchoom.http.MessageContent
 import com.ditchoom.http.RequestUnfinished
 import com.ditchoom.http.ResponseEvents
+import com.ditchoom.http.Status
 import com.ditchoom.http.UploadTap
 import com.ditchoom.http.h1.Begun
 import com.ditchoom.http.h1.Http1Protocol
@@ -162,7 +163,9 @@ internal class Line(
         if (!complete && conn.machine.responseBegan()) r.heardSomething(turn)
         r.trailers(turn, trailers)
         r.settle(turn, if (complete) Reception.O_ANSWERED else Reception.O_ENDED, end)
-        val reusable = complete && r.tooLarge == 0 && conn.machine.readiness() == Begun.Started
+        // 421: the server does not serve this origin here, whatever is asked next.
+        val isWelcome = r.status != Status.MisdirectedRequest.code
+        val reusable = complete && isWelcome && r.tooLarge == 0 && conn.machine.readiness() == Begun.Started
         val keep = r.keepAlive
         val begun = r.begun
         pool.pause(Pool.BEFORE_SETTLE)

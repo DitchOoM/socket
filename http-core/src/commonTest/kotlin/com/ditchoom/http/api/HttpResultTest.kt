@@ -15,6 +15,7 @@ import com.ditchoom.http.Undecodable
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Evidence
 import com.ditchoom.outcome.NotEncoded
+import com.ditchoom.outcome.OriginalSize
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
 import kotlin.test.Test
@@ -240,7 +241,7 @@ class HttpResultTest {
         val h = head(200)
         val big = HttpResult.Unreadable.of(h, IllegalStateException("x"), content.size.toLong(), content.size) { content[it] }
         assertEquals(65_536, big.content.size)
-        assertEquals(100_000L, big.content.originalSize)
+        assertEquals(OriginalSize.Exactly(100_000L), big.content.originalSize)
         assertTrue(big.content.truncated)
         assertEquals(content[1_000], big.content[1_000])
         assertSame(h, big.head)
@@ -248,7 +249,7 @@ class HttpResultTest {
         assertEquals(10, small.content.size)
         val none = HttpResult.Unreadable.of(h, IllegalStateException("x"), 5L, 5, capBytes = -1) { 1 }
         assertEquals(0, none.content.size)
-        assertEquals(5L, none.content.originalSize)
+        assertEquals(OriginalSize.Exactly(5L), none.content.originalSize)
         val whole = HttpResult.Unreadable.of(h, IllegalStateException("x"), 3L, 3) { (it + 1).toByte() }
         assertFalse(whole.content.truncated)
     }

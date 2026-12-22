@@ -46,6 +46,8 @@ internal class RedirectJourney(
     /** The fields of the hop under way when it is not the first: the journey's own, given back with the next hop's. */
     private var hopFields: Fields = Fields.Empty
 
+    /** Where the call's own request goes. */
+    private lateinit var first: Origin
     lateinit var origin: Origin
         private set
     lateinit var site: Site
@@ -58,8 +60,12 @@ internal class RedirectJourney(
 
     fun begin(to: Origin) {
         trail = Trail.None
+        first = to
         goTo(to)
     }
+
+    /** The client forgot [site] since: the origin's of now. */
+    fun lookUpAgain() = goTo(origin)
 
     private fun goTo(to: Origin) {
         origin = to
@@ -88,7 +94,9 @@ internal class RedirectJourney(
         request: RedirectRequest,
         draft: RequestDraft,
     ) {
+        val before = site
         goTo(request.url.origin)
+        if (site !== before) before.unused()
         val next = FieldList(buffers)
         next.add(FieldNames.Host, site.authority)
         for (i in 0 until request.fields.size) {
@@ -109,17 +117,27 @@ internal class RedirectJourney(
         if (trail === Trail.None) trail = Trail.Broken
     }
 
+    /** From the call's own origin again: another run of the call. */
+    fun restart() {
+        if (origin == first && !isUnderWay) return
+        close()
+        begin(first)
+    }
+
+    /** The fields of the hop under way are the caller's from here: an attempt that was left still has them, and releases them. */
+    fun giveUpFields(): Fields = hopFields.also { hopFields = Fields.Empty }
+
     /** The journey is over: what its last reply and its hop's fields held goes back. */
     fun close() {
         closeReply()
         releaseFields()
     }
 
-    /** As [close] for a call that left an attempt: its lane may still read the hop's fields. */
-    fun closeReply() {
+    private fun closeReply() {
         val went = trail
         trail = Trail.None
         if (went is Trail.Of) went.reply.close()
+        site.unused()
     }
 
     private fun releaseFields() {
