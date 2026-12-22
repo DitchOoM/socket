@@ -53,18 +53,19 @@ kotlin {
         nodejs { testTask { useMocha { timeout = "60s" } } }
     }
     // No sockets here (the TCP actuals throw, as in a JS browser): the loopback tests bind and dial a real listener.
+    val socketTests =
+        listOf(
+            "com.ditchoom.http.h2.server.Http2ServerLoopbackTest",
+            "com.ditchoom.http.h2.server.Http2ServerContractTest",
+            "com.ditchoom.http.client.contract.Http11LoopbackContractTest",
+            "com.ditchoom.http.client.contract.Http2LoopbackContractTest",
+        )
     wasmJs {
-        browser {
-            testTask {
-                filter.excludeTestsMatching("com.ditchoom.http.h2.server.Http2ServerLoopbackTest")
-                filter.excludeTestsMatching("com.ditchoom.http.h2.server.Http2ServerContractTest")
-            }
-        }
+        browser { testTask { socketTests.forEach(filter::excludeTestsMatching) } }
         // WholeResponseSuite cuts responses at every byte: seconds a test on a slow runner, past Mocha's own 2.
         nodejs {
             testTask {
-                filter.excludeTestsMatching("com.ditchoom.http.h2.server.Http2ServerLoopbackTest")
-                filter.excludeTestsMatching("com.ditchoom.http.h2.server.Http2ServerContractTest")
+                socketTests.forEach(filter::excludeTestsMatching)
                 useMocha { timeout = "60s" }
             }
         }

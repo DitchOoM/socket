@@ -203,7 +203,7 @@ connectWebTransport(Quiche, Url.Https("https://example.com/wt")) { /* this: WebT
 
 HTTP/1.1 and HTTP/2 clients live on an owner and take an `Origin`:
 
-```kotlin
+```kotlin skip="the alpha09 entry point; since alpha11 a client is made with httpClient(), see the HTTP client page"
 import com.ditchoom.http.client.http
 import com.ditchoom.sansio.ExperimentalSansIoApi
 

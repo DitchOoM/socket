@@ -42,13 +42,13 @@ import com.ditchoom.quic.readEach
 import com.ditchoom.quic.readKeeping
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testkit.jit.settledRounds
+import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
-import java.lang.management.ManagementFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -257,10 +257,8 @@ class WebTransportStreamAllocationTest {
         assertTrue(extra <= extraMaxBytes, "$what: ours adds $extra B a round of $perRound over the core's, more than $extraMaxBytes")
     }
 
-    private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
-
     // Of the test's one thread: reading it allocates nothing.
-    private fun allocated(): Long = threads.getThreadAllocatedBytes(Thread.currentThread().id)
+    private fun allocated(): Long = AllocationWindows.allocatedBytes(Thread.currentThread().id)
 
     private fun tlsConfig(): QuicTlsConfig {
         fun path(name: String) =

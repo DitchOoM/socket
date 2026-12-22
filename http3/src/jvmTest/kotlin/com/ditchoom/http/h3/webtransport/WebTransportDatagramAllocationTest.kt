@@ -38,13 +38,13 @@ import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
-import java.lang.management.ManagementFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
@@ -73,16 +73,15 @@ class WebTransportDatagramAllocationTest {
         val core = (table.admit(QuicStreamId(0)) as SessionAdmit.Admitted).session.also { it.opened() }
         var seen = 0L
         demux.registerDirect(core, link.carried()) { seen += remaining }
-        val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
         val id = Thread.currentThread().id
 
         val perRound =
             recordedBlocking {
                 (1..WARM_UP).forEach { demux.run() }
                 (1..ROUNDS).map {
-                    val before = threads.getThreadAllocatedBytes(id)
+                    val before = AllocationWindows.allocatedBytes(id)
                     demux.run()
-                    threads.getThreadAllocatedBytes(id) - before
+                    AllocationWindows.allocatedBytes(id) - before
                 }
             }
         val smallest = perRound.min()
@@ -107,7 +106,6 @@ class WebTransportDatagramAllocationTest {
         val bound = (DatagramQueueBound.of(PER_ROUND) as DatagramQueueBoundOf.Made).bound
         val queued = demux.registerQueued(core, link.carried(), bound)
         var seen = 0L
-        val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
         val id = Thread.currentThread().id
 
         val perRound =
@@ -119,10 +117,10 @@ class WebTransportDatagramAllocationTest {
                     repeat(PER_ROUND) { assertSame(ReceiveStep.Delivered, queued.receiveStep(handler)) }
                 }
                 (1..ROUNDS).map {
-                    val before = threads.getThreadAllocatedBytes(id)
+                    val before = AllocationWindows.allocatedBytes(id)
                     demux.run()
                     repeat(PER_ROUND) { queued.receiveStep(handler) }
-                    threads.getThreadAllocatedBytes(id) - before
+                    AllocationWindows.allocatedBytes(id) - before
                 }
             }
         val smallest = perRound.min()
@@ -145,16 +143,15 @@ class WebTransportDatagramAllocationTest {
         val table = WebTransportSessions(WebTransportSessionLimit.WithoutFlowControl, link)
         val core = (table.admit(QuicStreamId(0)) as SessionAdmit.Admitted).session.also { it.opened() }
         val queued = demux.registerQueued(core, link.carried())
-        val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
         val id = Thread.currentThread().id
 
         val perRound =
             recordedBlocking {
                 repeat(WARM_UP) { demux.run() }
                 (1..ROUNDS).map {
-                    val before = threads.getThreadAllocatedBytes(id)
+                    val before = AllocationWindows.allocatedBytes(id)
                     demux.run()
-                    threads.getThreadAllocatedBytes(id) - before
+                    AllocationWindows.allocatedBytes(id) - before
                 }
             }
         val smallest = perRound.min()
@@ -196,16 +193,15 @@ class WebTransportDatagramAllocationTest {
                                 val payload = BufferPool.io.allocate(SENT_PAYLOAD.bytes)
                                 repeat(SENT_PAYLOAD) { payload.writeByte(it.toByte()) }
                                 payload.resetForRead()
-                                val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
                                 val id = Thread.currentThread().id
                                 var sent = 0
                                 val rounds =
                                     (1..WARM_UP + SEND_ROUNDS).map {
-                                        val before = threads.getThreadAllocatedBytes(id)
+                                        val before = AllocationWindows.allocatedBytes(id)
                                         repeat(SENDS) {
                                             if (session.send(payload) === DatagramSend.Sent) sent++
                                         }
-                                        val after = threads.getThreadAllocatedBytes(id)
+                                        val after = AllocationWindows.allocatedBytes(id)
                                         delay(20.milliseconds)
                                         after - before
                                     }

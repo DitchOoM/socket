@@ -60,6 +60,26 @@ internal class FfmQnetCalls private constructor(
         family: Int,
     ): Int = FfmQnet.hUdpSetDontFragment.invokeExact(fd, family) as Int
 
+    override fun udpSetOption(
+        fd: Int,
+        family: Int,
+        option: Int,
+        value: Int,
+    ): Int = FfmQnet.hUdpSetOption.invokeExact(fd, family, option, value) as Int
+
+    override fun udpGroup(
+        fd: Int,
+        change: Int,
+        group: Long,
+        source: Long,
+        via: Int,
+    ): Int = FfmQnet.hUdpGroup.invokeExact(fd, change, group, source, via) as Int
+
+    override fun interfaceMtus(
+        out: Long,
+        capacity: Int,
+    ): Int = FfmQnet.hInterfaceMtus.invokeExact(out, capacity) as Int
+
     override fun udpSend(
         fd: Int,
         family: Int,

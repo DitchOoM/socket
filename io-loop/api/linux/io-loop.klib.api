@@ -590,9 +590,7 @@ final class com.ditchoom.io.loop/LoopStopped { // com.ditchoom.io.loop/LoopStopp
 final class com.ditchoom.io.loop/LoopThread { // com.ditchoom.io.loop/LoopThread|null[0]
     constructor <init>(kotlin/String, kotlinx.coroutines/Runnable) // com.ditchoom.io.loop/LoopThread.<init>|<init>(kotlin.String;kotlinx.coroutines.Runnable){}[0]
 
-    final val isCurrent // com.ditchoom.io.loop/LoopThread.isCurrent|{}isCurrent[0]
-        final fun <get-isCurrent>(): kotlin/Boolean // com.ditchoom.io.loop/LoopThread.isCurrent.<get-isCurrent>|<get-isCurrent>(){}[0]
-
+    final fun isCurrent(): kotlin/Boolean // com.ditchoom.io.loop/LoopThread.isCurrent|isCurrent(){}[0]
     final fun start() // com.ditchoom.io.loop/LoopThread.start|start(){}[0]
 }
 
@@ -636,12 +634,11 @@ final class com.ditchoom.io.loop/Rearmable : com.ditchoom.io.loop/PostLink { // 
 }
 
 final class com.ditchoom.io.loop/SeatKey { // com.ditchoom.io.loop/SeatKey|null[0]
-    final val isValid // com.ditchoom.io.loop/SeatKey.isValid|{}isValid[0]
-        final fun <get-isValid>(): kotlin/Boolean // com.ditchoom.io.loop/SeatKey.isValid.<get-isValid>|<get-isValid>(){}[0]
-
     final var interest // com.ditchoom.io.loop/SeatKey.interest|{}interest[0]
         final fun <get-interest>(): kotlin/Int // com.ditchoom.io.loop/SeatKey.interest.<get-interest>|<get-interest>(){}[0]
         final fun <set-interest>(kotlin/Int) // com.ditchoom.io.loop/SeatKey.interest.<set-interest>|<set-interest>(kotlin.Int){}[0]
+
+    final fun isValid(): kotlin/Boolean // com.ditchoom.io.loop/SeatKey.isValid|isValid(){}[0]
 }
 
 final class com.ditchoom.io.loop/SocketRef { // com.ditchoom.io.loop/SocketRef|null[0]

@@ -14,6 +14,7 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readCopyOrNull
 import kotlinx.coroutines.Dispatchers
@@ -47,7 +48,7 @@ class ServerTlsPerfTest {
 
     private fun allocated(): Long {
         val ids = threads.allThreadIds
-        return threads.getThreadAllocatedBytes(ids).filter { it >= 0 }.sum()
+        return AllocationWindows.allocatedBytes(ids).filter { it >= 0 }.sum()
     }
 
     private val trustAll: SSLContext =

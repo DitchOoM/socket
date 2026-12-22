@@ -1,4 +1,5 @@
 @file:OptIn(
+    com.ditchoom.http.InternalHttpApi::class,
     com.ditchoom.http.ExperimentalHttpApi::class,
     com.ditchoom.sansio.ExperimentalSansIoApi::class,
     com.ditchoom.http.client.HttpBindingApi::class,

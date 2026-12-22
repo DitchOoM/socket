@@ -2361,6 +2361,7 @@ public final class com/ditchoom/sansio/ToolSource$None : com/ditchoom/sansio/Too
 }
 
 public final class com/ditchoom/sansio/TransferBoard {
+	public fun <init> ()V
 	public final fun endPass ()V
 	public final fun meter ()Lcom/ditchoom/sansio/TransferMeter;
 }

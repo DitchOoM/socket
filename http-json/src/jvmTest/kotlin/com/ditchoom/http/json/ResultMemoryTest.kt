@@ -10,6 +10,7 @@ import com.ditchoom.http.Origin
 import com.ditchoom.http.RetryHint
 import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.client.http
+import com.ditchoom.outcome.OriginalSize
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.transport
 import com.ditchoom.transport.ConnectionScope
@@ -118,12 +119,12 @@ class ResultMemoryTest {
             val whole = ResultApi(http, Json).item(20)
             assertIs<HttpResult.ClientError.Conflict>(whole)
             assertEquals(5_000, whole.content.size, "the 1 KiB evidence budget cut a real error body")
-            assertEquals(5_000L, whole.content.originalSize)
+            assertEquals(OriginalSize.Exactly(5_000L), whole.content.originalSize)
             val cut = ResultApi(http, Json, unreadableCapBytes = 100).item(20)
             assertIs<HttpResult.ClientError.Conflict>(cut)
             assertEquals(100, cut.content.size)
             assertTrue(cut.content.truncated)
-            assertEquals(5_000L, cut.content.originalSize)
+            assertEquals(OriginalSize.Exactly(5_000L), cut.content.originalSize)
         }
 
     private companion object {

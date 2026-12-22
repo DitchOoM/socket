@@ -9,8 +9,8 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.io.chunk.Leases
 import com.ditchoom.io.chunk.WriteRoute
+import com.ditchoom.testshared.AllocationWindows
 import kotlinx.coroutines.runBlocking
-import java.lang.management.ManagementFactory
 import kotlin.contracts.InvocationKind
 import kotlin.contracts.contract
 import kotlin.test.Test
@@ -24,15 +24,13 @@ import kotlin.time.Duration
  * the same with C2 off, where nothing is scalar-replaced and an escaping receiver or a boxed lease would show.
  */
 class ScopeShapeAllocationTest {
-    private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
-
     private inline fun leastBytes(round: () -> Unit): List<Long> {
         repeat(WARM_UP) { round() }
         val id = Thread.currentThread().id
         return List(ROUNDS) {
-            val before = threads.getThreadAllocatedBytes(id)
+            val before = AllocationWindows.allocatedBytes(id)
             round()
-            threads.getThreadAllocatedBytes(id) - before
+            AllocationWindows.allocatedBytes(id) - before
         }
     }
 

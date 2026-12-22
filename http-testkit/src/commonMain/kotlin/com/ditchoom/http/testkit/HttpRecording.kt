@@ -1,11 +1,30 @@
 package com.ditchoom.http.testkit
 
 import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.http.client.HttpClient
 import com.ditchoom.http.client.HttpSettings
+import com.ditchoom.http.client.httpClientThrough
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.SentBytes
 import com.ditchoom.testkit.app.AppRun
 import com.ditchoom.testkit.app.Capture
+import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.InternalSocketApi
+
+/**
+ * The app's HTTP client in this run, on [owner]: a real one while the app is recorded, answered from the file in a replay. It speaks HTTP/1.1,
+ * which is what a file is served in. Make [owner] with the run's `config`; settings of your own start from [httpSettings].
+ *
+ * ```
+ * val http = httpClient(ConnectionScope(backgroundScope, config))
+ * ```
+ */
+@ExperimentalHttpApi
+@OptIn(InternalSocketApi::class)
+fun AppRun.httpClient(
+    owner: ConnectionScope,
+    settings: HttpSettings = httpSettings,
+): HttpClient = owner.httpClientThrough(settings) { to, tls -> transport(to, tls) }
 
 /**
  * The settings the app's `Http` client takes in this run: [HttpSettings.Default] in a replay, and the same keeping every input in the
@@ -13,7 +32,7 @@ import com.ditchoom.testkit.app.Capture
  * in both:
  *
  * ```
- * val http = owner.http(transport(origin.dial), origin, settings = httpSettings)
+ * val http = httpClient(owner, httpSettings.withRedirects(Redirects.Off))
  * ```
  */
 @ExperimentalHttpApi

@@ -1,5 +1,7 @@
 package com.ditchoom.http
 
+import com.ditchoom.sansio.FieldName
+
 /** What a `Location` value made, resolved against the URL it answered (RFC 9110 section 10.2.2, RFC 3986 section 5). */
 internal sealed interface Resolved {
     class To(
@@ -93,7 +95,7 @@ internal sealed interface Next {
         val to: Url,
         val fragment: Fragment,
         val content: ContentAfter,
-        val credentials: Credentials,
+        val leaves: Leaves,
     ) : Next
 
     class Stop(
@@ -101,8 +103,8 @@ internal sealed interface Next {
     ) : Next
 }
 
-/** Whether the caller's credentials go on to the next request: not to another origin. */
-internal enum class Credentials { Kept, Dropped }
+/** Whether the next request goes to another origin (scheme, host or port), which the application did not write its fields for. */
+internal enum class Leaves { Stays, ForAnother }
 
 /** What happens to the request's content on a redirect. */
 internal enum class ContentAfter { Dropped, SentAgain }
@@ -150,8 +152,8 @@ internal fun decide(
             content == Repeatable.Again -> ContentAfter.SentAgain
             else -> return Next.Stop(NotFollowed.ContentNotRepeatable)
         }
-    val credentials = if (from.origin == resolved.url.origin) Credentials.Kept else Credentials.Dropped
-    return Next.Follow(next, resolved.url, resolved.fragment, after, credentials)
+    val leaves = if (from.origin == resolved.url.origin) Leaves.Stays else Leaves.ForAnother
+    return Next.Follow(next, resolved.url, resolved.fragment, after, leaves)
 }
 
 /** The request's content as the redirect rules need it. */
@@ -166,8 +168,21 @@ internal sealed interface Location {
     ) : Location
 }
 
-private val CredentialFields =
-    arrayOf("authorization", "cookie", "cookie2", "proxy-authorization")
+/**
+ * What goes along to another origin without being named: what says how to answer, and what the content sent again is. Everything else may be
+ * a secret of the first origin, whatever its name (`X-Api-Key`), so it stays behind.
+ */
+private val HarmlessFields =
+    arrayOf(
+        "accept",
+        "accept-language",
+        "user-agent",
+        "content-type",
+        "content-language",
+        "content-encoding",
+        "content-length",
+        "transfer-encoding",
+    )
 
 /** Fields that describe the content of a request: gone with the content when the method became GET (RFC 9110 section 15.4, item 5). */
 private val ContentFields =
@@ -188,17 +203,29 @@ private val ContentFields =
 /** Fields the connection writes for the origin it reaches: the next hop's own replace them (RFC 9110 section 15.4, item 2). */
 private val OriginFields = arrayOf("host")
 
-/**
- * Whether the field [name] of the request being redirected goes on to the next one: not the origin's own ([OriginFields]), not the content's
- * when the content is [ContentAfter.Dropped], and not a credential when [credentials] are [Credentials.Dropped].
- */
-internal fun carriedOn(
+/** What a redirect does with one field of the request. */
+internal enum class FieldGoes {
+    /** With the next request. */
+    Along,
+
+    /** Nowhere: the connection writes its own, or it described content that is not sent again. */
+    Out,
+
+    /** Nowhere: the next request is another origin's, and nobody said this field may go there. */
+    Withheld,
+}
+
+/** What happens to the field [name] of the request being redirected; [named] are the ones that go to other origins too. */
+internal fun fieldGoes(
     name: String,
     content: ContentAfter,
-    credentials: Credentials,
-): Boolean {
-    for (n in OriginFields) if (n.equals(name, ignoreCase = true)) return false
-    if (content == ContentAfter.Dropped) for (n in ContentFields) if (n.equals(name, ignoreCase = true)) return false
-    if (credentials == Credentials.Dropped) for (n in CredentialFields) if (n.equals(name, ignoreCase = true)) return false
-    return true
+    leaves: Leaves,
+    named: Set<FieldName>,
+): FieldGoes {
+    if (OriginFields.has(name)) return FieldGoes.Out
+    if (content == ContentAfter.Dropped && ContentFields.has(name)) return FieldGoes.Out
+    if (leaves == Leaves.Stays || HarmlessFields.has(name) || named.any { it.text.equals(name, ignoreCase = true) }) return FieldGoes.Along
+    return FieldGoes.Withheld
 }
+
+private fun Array<String>.has(name: String): Boolean = any { it.equals(name, ignoreCase = true) }

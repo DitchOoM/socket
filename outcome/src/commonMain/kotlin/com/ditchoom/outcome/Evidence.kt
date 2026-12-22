@@ -24,8 +24,8 @@ public class Evidence private constructor(
     // The one place this module holds a ByteArray: the owned copy itself. Never exposed; read through get/decodeToString.
     @Suppress("NoByteArrayInProd") // owned evidence copy; the module has no buffer dependency to hold it in
     private val bytes: ByteArray,
-    /** How many bytes there were before the cap. */
-    public val originalSize: Long,
+    /** How many bytes there were before the cap, as far as it is known. */
+    public val originalSize: OriginalSize,
     private val hold: Hold,
 ) {
     // What a copy is lent from: a budget (until the block ends or the budget closes), or nothing (it stays valid).
@@ -59,7 +59,7 @@ public class Evidence private constructor(
     public val size: Int get() = bytes.size
 
     /** Whether fewer bytes were kept than there were. */
-    public val truncated: Boolean get() = originalSize > bytes.size
+    public val truncated: Boolean get() = originalSize is OriginalSize.AtLeast || originalSize.bytes > bytes.size
 
     /** The kept byte at [index], `0 until `[size]. */
     public operator fun get(index: Int): Byte {
@@ -126,7 +126,7 @@ public class Evidence private constructor(
         @PublishedApi
         internal constructor(
             granted: Int,
-            private val originalSize: Long,
+            private val originalSize: OriginalSize,
             private val owner: EvidenceBudget,
         ) {
             @Suppress("NoByteArrayInProd") // owned evidence copy
@@ -150,7 +150,35 @@ public class Evidence private constructor(
     public companion object {
         /** No bytes, and none dropped. */
         @Suppress("NoByteArrayInProd") // the empty owned copy
-        public val None: Evidence = Evidence(ByteArray(0), 0, Hold.Unbudgeted)
+        public val None: Evidence = Evidence(ByteArray(0), OriginalSize.Exactly(0), Hold.Unbudgeted)
+    }
+}
+
+/** How many bytes a failure had before [Evidence] kept some: counted, or known only from below because the reading stopped or was cut. */
+public sealed interface OriginalSize {
+    /** The number that is known: all of them, or the least there were. */
+    public val bytes: Long
+
+    /** There were [bytes]. */
+    public class Exactly(
+        override val bytes: Long,
+    ) : OriginalSize {
+        override fun equals(other: Any?): Boolean = other is Exactly && other.bytes == bytes
+
+        override fun hashCode(): Int = bytes.hashCode()
+
+        override fun toString(): String = "$bytes"
+    }
+
+    /** [bytes] came, and how many more there were nobody knows. */
+    public class AtLeast(
+        override val bytes: Long,
+    ) : OriginalSize {
+        override fun equals(other: Any?): Boolean = other is AtLeast && other.bytes == bytes
+
+        override fun hashCode(): Int = bytes.hashCode().inv()
+
+        override fun toString(): String = "at least $bytes"
     }
 }
 
@@ -231,9 +259,15 @@ public class EvidenceBudget(
         originalSize: Long,
         available: Int,
         byteAt: (Int) -> Byte,
+    ): Evidence = if (originalSize <= 0) Evidence.None else capture(OriginalSize.Exactly(originalSize), available, byteAt)
+
+    /** As the other [capture], for a failure whose bytes were not all counted: [OriginalSize.AtLeast]. */
+    public inline fun capture(
+        originalSize: OriginalSize,
+        available: Int,
+        byteAt: (Int) -> Byte,
     ): Evidence {
-        if (originalSize <= 0) return Evidence.None
-        val fill = Evidence.Fill(reserve(minOf(originalSize, available.toLong())), originalSize, this)
+        val fill = Evidence.Fill(reserve(minOf(originalSize.bytes, available.toLong())), originalSize, this)
         for (i in 0 until fill.granted()) fill.set(i, byteAt(i))
         return fill.done()
     }

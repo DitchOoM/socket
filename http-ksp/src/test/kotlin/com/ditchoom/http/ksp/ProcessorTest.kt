@@ -121,39 +121,35 @@ class ProcessorTest {
     }
 
     @Test
-    fun aFlowCollectorParameterStreamsTheContentInTheGoldenClient() {
+    fun aReaderBlockLendsTheAnswerInTheGoldenClient() {
         val c =
             compile(
                 "FeedApi.kt" to
                     """
                     package sample
 
-                    import com.ditchoom.buffer.ReadBuffer
                     import com.ditchoom.http.api.*
-                    import com.ditchoom.outcome.Outcome
-                    import kotlinx.coroutines.flow.FlowCollector
+                    import com.ditchoom.http.client.HttpResponse
 
                     @OptIn(com.ditchoom.http.ExperimentalHttpApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
                     interface FeedApi {
                         @Get("export")
-                        suspend fun export(@Query since: Long, each: FlowCollector<ReadBuffer>): Outcome<Unit>
+                        suspend fun <T> export(@Query since: Long, read: suspend HttpResponse.() -> T): HttpResult<T>
 
                         @Get("logs/{id}")
-                        suspend fun logs(@Path id: Long, each: FlowCollector<ReadBuffer>): Outcome<Unit>
+                        suspend fun <T> logs(@Path id: Long, read: suspend HttpResponse.() -> T): HttpResult<T>
                     }
                     """.trimIndent(),
                 "Use.kt" to
                     """
                     package sample
 
+                    import com.ditchoom.http.api.HttpResult
                     import com.ditchoom.http.client.Http
-                    import com.ditchoom.outcome.orReturn
 
-                    @OptIn(com.ditchoom.http.ExperimentalHttpApi::class)
-                    // What an application writes: the handler is a trailing lambda, each piece valid inside it.
-                    suspend fun copy(http: Http, into: MutableList<Int>) {
-                        FeedApi(http).logs(7) { chunk -> into.add(chunk.remaining()) }.orReturn { return }
-                    }
+                    @OptIn(com.ditchoom.http.ExperimentalHttpApi::class, com.ditchoom.io.ExperimentalIoApi::class)
+                    // What an application writes: the block runs on a 2xx only, and reads the content in place.
+                    suspend fun size(http: Http): HttpResult<Int> = FeedApi(http).logs(7) { head.status.code }
                     """.trimIndent(),
             )
         assertEquals(KotlinCompilation.ExitCode.OK, c.result.exitCode, c.result.messages)
@@ -161,7 +157,7 @@ class ProcessorTest {
     }
 
     @Test
-    fun aStreamedMethodReturningAValueIsRefused() =
+    fun aFlowCollectorContentHandlerIsRefusedWithTheWayToTheNewForm() =
         assertRejected(
             """
             package sample
@@ -169,39 +165,38 @@ class ProcessorTest {
             import com.ditchoom.buffer.ReadBuffer
             import com.ditchoom.http.api.*
             import kotlinx.coroutines.flow.FlowCollector
-            interface A { @Get("a") suspend fun a(each: FlowCollector<ReadBuffer>): Outcome<String> }
+            interface A { @Get("a") suspend fun a(each: FlowCollector<ReadBuffer>): Outcome<Unit> }
             """.trimIndent(),
-            "a streams its content to each: it returns Outcome<Unit>",
+            "a FlowCollector content handler is gone: take `read: suspend HttpResponse.() -> T` and return HttpResult<T>",
         )
 
     @Test
-    fun aHandlerOfAnotherTypeIsRefused() =
-        assertRejected(
-            """
-            package sample
-            import com.ditchoom.http.api.*
-            import kotlinx.coroutines.flow.FlowCollector
-            interface A { @Get("a") suspend fun a(each: FlowCollector<String>) }
-            """.trimIndent(),
-            "a content handler is a FlowCollector<ReadBuffer>",
-        )
-
-    @Test
-    fun twoHandlersOrAStreamedHeadAreRefused() =
+    fun aReaderThatDoesNotReturnItsAnswerInAResultIsRefused() =
         assertRejected(
             """
             package sample
             import com.ditchoom.outcome.Outcome
-            import com.ditchoom.buffer.ReadBuffer
             import com.ditchoom.http.api.*
-            import kotlinx.coroutines.flow.FlowCollector
+            import com.ditchoom.http.client.HttpResponse
+            interface A { @Get("a") suspend fun <T> a(read: suspend HttpResponse.() -> T): Outcome<String> }
+            """.trimIndent(),
+            "a reads its answer in read: it is `fun <T> ...(read: suspend HttpResponse.() -> T): HttpResult<T>`",
+        )
+
+    @Test
+    fun twoReadersOrAReadHeadAreRefused() =
+        assertRejected(
+            """
+            package sample
+            import com.ditchoom.http.api.*
+            import com.ditchoom.http.client.HttpResponse
             interface A {
-                @Get("a") suspend fun a(one: FlowCollector<ReadBuffer>, two: FlowCollector<ReadBuffer>): Outcome<Unit>
-                @Head("b") suspend fun b(each: FlowCollector<ReadBuffer>): Outcome<Unit>
+                @Get("a") suspend fun <T> a(one: suspend HttpResponse.() -> T, two: suspend HttpResponse.() -> T): HttpResult<T>
+                @Head("b") suspend fun <T> b(read: suspend HttpResponse.() -> T): HttpResult<T>
             }
             """.trimIndent(),
-            "only one FlowCollector<ReadBuffer> per method",
-            "a HEAD response has no content to stream",
+            "only one `suspend HttpResponse.() -> T` reader per method",
+            "a HEAD response has no content to read",
         )
 
     @Test
@@ -622,19 +617,5 @@ class ProcessorTest {
             """.trimIndent(),
             "no codec for sample.E.A",
             "Api.kt:5",
-        )
-
-    @Test
-    fun aStreamedMethodCannotReturnAResult() =
-        assertRejected(
-            """
-            @file:OptIn(com.ditchoom.http.ExperimentalHttpApi::class)
-            package sample
-            import com.ditchoom.buffer.ReadBuffer
-            import com.ditchoom.http.api.*
-            import kotlinx.coroutines.flow.FlowCollector
-            interface Api { @Get("a") suspend fun a(each: FlowCollector<ReadBuffer>): HttpResult<Unit> }
-            """.trimIndent(),
-            "it returns Outcome<Unit>",
         )
 }

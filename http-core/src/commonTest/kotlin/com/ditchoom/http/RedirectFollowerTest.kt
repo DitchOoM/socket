@@ -5,6 +5,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Nanos
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -308,17 +309,41 @@ class RedirectFollowerTest {
         )
 
     @Test
-    fun toAnotherOriginItFollowsWithNoCredentialsAndNoHost() =
+    fun toAnotherOriginItFollowsWithTheHarmlessFieldsAloneAndSaysWhichStayedBehind() =
         runTest {
             for (to in listOf("https://b.test/x", "http://a.test:8080/x", "http://b.test/x")) {
                 val rig = Rig()
                 rig.on("http://a.test/old", redirect(307, to))
                 rig.on(to, ok())
-                follower(rig).reply(get("http://a.test/old", *secrets)).close()
+                val told = ArrayList<Pair<Origin, List<String>>>()
+                RedirectFollower(rig.hops, BufferFactory.Default, RecordingClock(), Redirects.Default) { at, names ->
+                    told.add(
+                        at to names.map { it.text },
+                    )
+                }.reply(get("http://a.test/old", *secrets))
+                    .close()
                 val second = rig.sent[1].fieldsSeen.map { it.first.lowercase() }
-                assertEquals(listOf("accept", "x-trace"), second, to)
+                assertEquals(listOf("accept"), second, to)
+                assertEquals(1, told.size, to)
+                assertEquals(
+                    listOf("authorization", "cookie", "cookie2", "proxy-authorization", "x-trace"),
+                    told[0].second.map { it.lowercase() },
+                    "$to: Host is the connection's own and not told",
+                )
                 assertEquals(listOf(Origin(to.substringBefore("/x")).let { it }), rig.dialed.drop(1), to)
             }
+        }
+
+    @Test
+    fun aFieldNamedForOtherOriginsGoesThereAndToTheNextOne() =
+        runTest {
+            val rig = Rig()
+            rig.on("https://a.test/1", redirect(307, "https://b.test/2"))
+            rig.on("https://b.test/2", redirect(307, "https://c.test/3"))
+            rig.on("https://c.test/3", ok())
+            val policy = (Redirects.Default as Redirects.Follow).withFieldsAcrossOrigins(listOf(FieldName("X-Trace")))
+            follower(rig, policy).reply(get("https://a.test/1", *secrets)).close()
+            for (hop in 1..2) assertEquals(listOf("accept", "x-trace"), rig.sent[hop].fieldsSeen.map { it.first.lowercase() })
         }
 
     @Test

@@ -51,7 +51,7 @@ internal suspend fun connectOnTheCore(
     radios: RadioSource = radioSourceOfThisRuntime,
     loops: Loops = Loops.Shared,
 ): QuicConnect<CoreQuicConnection> {
-    when (val verdict = verdictOn(options, radios = radios)) {
+    when (val verdict = clientVerdictOn(options, radios = radios)) {
         is OptionVerdict.Refused -> return QuicConnect.Refused(verdict.refusal)
         is OptionVerdict.Honoured -> Unit
     }
@@ -156,7 +156,7 @@ internal suspend fun connectOverLent(
     loops: Loops = Loops.Shared,
 ): QuicConnect<CoreQuicConnection> {
     // Before the claim and the lane: a connect whose options cannot be honoured touches neither.
-    when (val verdict = verdictOn(options, radios = radioSourceOfThisRuntime)) {
+    when (val verdict = clientVerdictOn(options, radios = radioSourceOfThisRuntime)) {
         is OptionVerdict.Refused -> return QuicConnect.Refused(verdict.refusal)
         is OptionVerdict.Honoured -> Unit
     }
