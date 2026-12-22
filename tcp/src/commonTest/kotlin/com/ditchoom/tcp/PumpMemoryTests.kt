@@ -11,7 +11,6 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.write
-import com.ditchoom.transport.orThrow
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.Reconnect
@@ -20,6 +19,7 @@ import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.testkit.net.transport
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readCopyOrNull
 import com.ditchoom.transport.sansio.Frames
 import com.ditchoom.transport.sansio.body

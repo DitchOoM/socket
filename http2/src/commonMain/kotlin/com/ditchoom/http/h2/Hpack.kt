@@ -437,6 +437,7 @@ internal class HpackDecoder(
         table.release()
         arena.freeNativeMemory()
     }
+
     val fields = DecodedFields(limits.maxFields).also { it.arena = arena }
 
     /** The `:status` of the last block, or [NO_STATUS]. */
