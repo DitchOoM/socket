@@ -100,6 +100,7 @@ public class MachineHarness(
     private val outBuf: PlatformBuffer = BufferFactory.managed().allocate(outputCapacity.bytes)
     private var outLen = 0
     private var roomNow = 0
+    private var flushWrote = false
     private val cutAt = IntArray(MARKS)
     private val cutOf = IntArray(MARKS)
     private var cuts = 0
@@ -417,7 +418,10 @@ public class MachineHarness(
 
     private fun turnOnce() {
         var rounds = 0
+        // An event reached the machine: what it holds is offered again, once.
+        if (holding == HoldState.Parked) holding = HoldState.Offering
         while (!ended) {
+            val before = progress
             offer()
             if (ended) return
             flushOnce()
@@ -426,6 +430,12 @@ public class MachineHarness(
             // A re-offer always gets its offer and the flush after it; the progress rule bounds a chain of them.
             if (reofferedAt != NO_REOFFER) continue
             if (!released || !hasOfferable()) return
+            // The lane's rule: a hold that no flush could relieve (nothing read, nothing written, the outlet has no room) waits for the next
+            // event, room or a deadline instead of being offered again; with room available it is a spin, as before.
+            if (before == progress && !flushWrote && roomNow == 0) {
+                holding = HoldState.Parked
+                return
+            }
             if (++rounds > MAX_ROUNDS) violation(ContractRule.Spin, "Want.Hold answered $MAX_ROUNDS times in one turn")
         }
     }
@@ -491,6 +501,7 @@ public class MachineHarness(
         val at = outBuf.position()
         if (at < outLen || at > outLen + room) violation(ContractRule.WrotePastRoom, "wrote to $at with room [$outLen, ${outLen + room})")
         roomNow -= at - outLen
+        flushWrote = at > outLen
         outLen = at
         outBuf.setLimit(outBuf.capacity)
         lastNext = next
@@ -616,7 +627,7 @@ public class MachineHarness(
         detail: String,
     ): Nothing = throw ContractViolation(rule, detail)
 
-    private enum class HoldState { Offering, Held, Released }
+    private enum class HoldState { Offering, Held, Released, Parked }
 
     private enum class Phase { Open, Finished }
 

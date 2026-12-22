@@ -168,6 +168,9 @@ internal class DriverLane(
     private var fresh = 0
     private var want: Want = Want.More
     private var holding = Holding.Offering
+
+    // Whether the last flush wrote anything (staged bytes or a linked body).
+    private var flushWrote = false
     private var input = Input.Open
 
     // Bytes read or kept plus marks handed over, ever: what a re-offer must move to be progress.
@@ -311,7 +314,7 @@ internal class DriverLane(
         // Stopped: read on, dropping what comes, to see the peer finish.
         val atLeast =
             when (input) {
-                Input.Open -> if (holding == Holding.Held) return Grant.No else want.fold({ 1 }, { it.toIntClamped() }, { 1 }, { 1 })
+                Input.Open -> if (holding == Holding.Held || holding == Holding.Parked) return Grant.No else want.fold({ 1 }, { it.toIntClamped() }, { 1 }, { 1 })
                 Input.Stopped -> 1
                 else -> return Grant.No
             }
@@ -404,7 +407,10 @@ internal class DriverLane(
 
     private fun hostTurn(now: Nanos) {
         var rounds = 0
+        // An event reached the lane (a write done, a wake, the machine's own deadline): what the machine holds is offered again, once.
+        if (holding == Holding.Parked) holding = Holding.Offering
         while (phase == LanePhase.Open) {
+            val before = progress
             offer(now)
             if (phase != LanePhase.Open) return
             flushOnce(now)
@@ -413,6 +419,13 @@ internal class DriverLane(
             // A re-offer always gets its offer and the flush after it; the progress rule bounds a chain of them.
             if (reofferedAt != NO_REOFFER) continue
             if (!released || !(tail > head || input == Input.PeerFinished)) return
+            // A hold that no flush could relieve (nothing read, nothing written) while output is waiting on the link: the outlet is full, and
+            // only a finished write gives room back. Reading stays held (the peer is pushed back) and the lane waits for that write, any
+            // other event, or the machine's own deadline, with no spin. With the outlet empty there is room, so the hold is the machine's bug.
+            if (before == progress && !flushWrote && outputWaitsOnLink()) {
+                holding = Holding.Parked
+                return
+            }
             // A machine that holds and releases forever with bytes unread breaks the Spin rule, as the kit's harness says.
             if (++rounds > MAX_ROUNDS) return spun(HoldSpin(MAX_ROUNDS, tail - head), now)
         }
@@ -456,12 +469,16 @@ internal class DriverLane(
         link.stop(code)
     }
 
+    private fun outputWaitsOnLink(): Boolean = writing != Io.Idle || fill.pending() || batch.isNotEmpty()
+
     private fun flushOnce(now: Nanos) {
         val start = fill.buffer.position()
+        val queued = linkedQueued
         val follows = reofferedAt
         reofferedAt = NO_REOFFER
         val next = machine.onFlush(outlet, now)
         if (fill.buffer.position() < start) throw WrotePastRoom(fill.buffer.position(), start)
+        flushWrote = fill.buffer.position() > start || linkedQueued != queued
         if (holding == Holding.Held) holding = Holding.Released
         next.fold(
             { wakeAt = NEVER },
@@ -714,7 +731,7 @@ internal class DriverLane(
 
     enum class Grant { Go, Starved, No }
 
-    private enum class Holding { Offering, Held, Released }
+    private enum class Holding { Offering, Held, Released, Parked }
 
     /** The peer's direction: open; finished with the mark not yet offered; offered; stopped by us; stopped and finished. */
     private enum class Input { Open, PeerFinished, FinishOffered, Stopped, StoppedPeerDone }
