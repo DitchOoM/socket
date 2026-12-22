@@ -6,10 +6,13 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.http.Method
 import com.ditchoom.http.Origin
+import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.client.Bodies
+import com.ditchoom.http.client.HttpResponse
 import com.ditchoom.http.client.HttpSettings
 import com.ditchoom.http.client.Route
 import com.ditchoom.http.client.http
+import com.ditchoom.io.readEach
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.sansio.call.ReplaySafety
@@ -40,6 +43,7 @@ import kotlin.test.assertTrue
  * allocation every round). `jvmAllocationC1Test` runs it again with -XX:TieredStopAtLevel=1, so a gate cannot pass only
  * through C2's escape analysis.
  */
+@OptIn(com.ditchoom.io.ExperimentalIoApi::class)
 class GeneratedGetAllocationTest {
     private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
     private val net = VirtualTransport(VirtualClock())
@@ -78,6 +82,21 @@ class GeneratedGetAllocationTest {
         val call = http.begin(route)
         call.path("/ping")
         return call.read(Bodies.Discard)
+    }
+
+    private val lentRead: suspend HttpResponse.() -> Int = {
+        body.readEach { skip() }
+        1
+    }
+    private val lentCall: suspend () -> Any? = { api.lent(lentRead) }
+    private val handLentCall: suspend () -> Any? = { handLent(lentRead) }
+    private val lentAnswer = wire("HTTP/1.1 200 OK\r\ncontent-length: 4\r\n\r\nabcd")
+
+    /** What the processor writes for `lent`, by hand. */
+    private suspend fun <T> handLent(read: suspend HttpResponse.() -> T): HttpResult<T> {
+        val call = http.begin(route)
+        call.path("/lent")
+        return call.readLent { read() }
     }
 
     private val decoder = JsonBody.decoder(Json, Item.serializer())
@@ -162,6 +181,16 @@ class GeneratedGetAllocationTest {
         // content copy, no map lookup.
         assertTrue(resultItem <= outcomeItem + SUCCESS_BYTES, "HttpResult JSON: $resultItem B > $outcomeItem B + $SUCCESS_BYTES B")
         assertTrue(resultPing <= outcomePing + SUCCESS_BYTES, "HttpResult Unit: $resultPing B > $outcomePing B + $SUCCESS_BYTES B")
+    }
+
+    @Test
+    fun aGeneratedMethodThatLendsItsAnswerCostsWhatTheSameCallByHandCosts() {
+        once(lentCall, lentAnswer)
+        val generated = perCall(lentCall, lentAnswer).min()
+        val hand = perCall(handLentCall, lentAnswer).min()
+        val c1 = "-XX:TieredStopAtLevel=1" in ManagementFactory.getRuntimeMXBean().inputArguments
+        println("ALLOC per call (${if (c1) "C1" else "C2"}): generated lent GET=$generated B, the same call by hand=$hand B")
+        assertEquals(hand, generated, "the generated method costs ${generated - hand} B over the same call by hand")
     }
 
     private companion object {

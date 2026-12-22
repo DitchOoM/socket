@@ -34,6 +34,28 @@ abstract interface <#A: in kotlin/Any?> com.ditchoom.http.client/BodyEncoder { /
     abstract fun encode(#A, com.ditchoom.buffer/BufferFactory): com.ditchoom.buffer/ReadBuffer // com.ditchoom.http.client/BodyEncoder.encode|encode(1:0;com.ditchoom.buffer.BufferFactory){}[0]
 }
 
+abstract interface com.ditchoom.http.client/HttpCodec // com.ditchoom.http.client/HttpCodec|null[0]
+
+abstract interface com.ditchoom.http.client/HttpResponse { // com.ditchoom.http.client/HttpResponse|null[0]
+    abstract val body // com.ditchoom.http.client/HttpResponse.body|{}body[0]
+        abstract fun <get-body>(): com.ditchoom.io/ReceiveStream // com.ditchoom.http.client/HttpResponse.body.<get-body>|<get-body>(){}[0]
+    abstract val chain // com.ditchoom.http.client/HttpResponse.chain|{}chain[0]
+        abstract fun <get-chain>(): com.ditchoom.http/RedirectChain // com.ditchoom.http.client/HttpResponse.chain.<get-chain>|<get-chain>(){}[0]
+    abstract val download // com.ditchoom.http.client/HttpResponse.download|{}download[0]
+        abstract fun <get-download>(): com.ditchoom.sansio/TransferProgress // com.ditchoom.http.client/HttpResponse.download.<get-download>|<get-download>(){}[0]
+    abstract val head // com.ditchoom.http.client/HttpResponse.head|{}head[0]
+        abstract fun <get-head>(): com.ditchoom.http/ReceivedHead // com.ditchoom.http.client/HttpResponse.head.<get-head>|<get-head>(){}[0]
+
+    abstract fun trailers(): com.ditchoom.http/Trailers // com.ditchoom.http.client/HttpResponse.trailers|trailers(){}[0]
+}
+
+abstract interface com.ditchoom.http.client/RequestBody : com.ditchoom.io/SendStream { // com.ditchoom.http.client/RequestBody|null[0]
+    abstract val upload // com.ditchoom.http.client/RequestBody.upload|{}upload[0]
+        abstract fun <get-upload>(): com.ditchoom.sansio/TransferProgress // com.ditchoom.http.client/RequestBody.upload.<get-upload>|<get-upload>(){}[0]
+
+    abstract suspend fun closeWrite(com.ditchoom.sansio/Fields): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.http.client/RequestBody.closeWrite|closeWrite(com.ditchoom.sansio.Fields){}[0]
+}
+
 abstract interface com.ditchoom.http.h2.client/Http2Call { // com.ditchoom.http.h2.client/Http2Call|null[0]
     abstract val stream // com.ditchoom.http.h2.client/Http2Call.stream|{}stream[0]
         abstract fun <get-stream>(): com.ditchoom.http.h2/H2Stream // com.ditchoom.http.h2.client/Http2Call.stream.<get-stream>|<get-stream>(){}[0]
@@ -72,6 +94,25 @@ abstract interface com.ditchoom.http.h2.server/Http2ServerExchange : com.ditchoo
     abstract suspend fun answerStreaming(com.ditchoom.http/ResponseHead): com.ditchoom.http.h2.server/StreamedAnswer // com.ditchoom.http.h2.server/Http2ServerExchange.answerStreaming|answerStreaming(com.ditchoom.http.ResponseHead){}[0]
 }
 
+sealed interface com.ditchoom.http.client/HttpContent { // com.ditchoom.http.client/HttpContent|null[0]
+    final class Streamed : com.ditchoom.http.client/HttpContent { // com.ditchoom.http.client/HttpContent.Streamed|null[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.client/HttpContent.Streamed.toString|toString(){}[0]
+    }
+
+    final class Whole : com.ditchoom.http.client/HttpContent { // com.ditchoom.http.client/HttpContent.Whole|null[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.client/HttpContent.Whole.toString|toString(){}[0]
+    }
+
+    final object Companion { // com.ditchoom.http.client/HttpContent.Companion|null[0]
+        final fun <#A2: kotlin/Any?> of(com.ditchoom.http.client/BodyEncoder<#A2>, #A2): com.ditchoom.http.client/HttpContent.Whole // com.ditchoom.http.client/HttpContent.Companion.of|of(com.ditchoom.http.client.BodyEncoder<0:0>;0:0){0§<kotlin.Any?>}[0]
+        final fun streamed(kotlin/String, com.ditchoom.sansio/TransferTotal, kotlin.coroutines/SuspendFunction1<com.ditchoom.http.client/RequestBody, kotlin/Unit>): com.ditchoom.http.client/HttpContent.Streamed // com.ditchoom.http.client/HttpContent.Companion.streamed|streamed(kotlin.String;com.ditchoom.sansio.TransferTotal;kotlin.coroutines.SuspendFunction1<com.ditchoom.http.client.RequestBody,kotlin.Unit>){}[0]
+    }
+
+    final object None : com.ditchoom.http.client/HttpContent { // com.ditchoom.http.client/HttpContent.None|null[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.client/HttpContent.None.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.http.client/Lifetime { // com.ditchoom.http.client/Lifetime|null[0]
     final class Bounded : com.ditchoom.http.client/Lifetime { // com.ditchoom.http.client/Lifetime.Bounded|null[0]
         final val lifetime // com.ditchoom.http.client/Lifetime.Bounded.lifetime|{}lifetime[0]
@@ -105,6 +146,22 @@ sealed interface com.ditchoom.http.client/Lifetime { // com.ditchoom.http.client
     }
 }
 
+sealed interface com.ditchoom.http.client/OpenedCall { // com.ditchoom.http.client/OpenedCall|null[0]
+    final class Over : com.ditchoom.http.client/OpenedCall { // com.ditchoom.http.client/OpenedCall.Over|null[0]
+        constructor <init>(com.ditchoom.http.api/HttpResult<kotlin/Nothing>) // com.ditchoom.http.client/OpenedCall.Over.<init>|<init>(com.ditchoom.http.api.HttpResult<kotlin.Nothing>){}[0]
+
+        final val result // com.ditchoom.http.client/OpenedCall.Over.result|{}result[0]
+            final fun <get-result>(): com.ditchoom.http.api/HttpResult<kotlin/Nothing> // com.ditchoom.http.client/OpenedCall.Over.result.<get-result>|<get-result>(){}[0]
+    }
+
+    final class Reading : com.ditchoom.http.client/OpenedCall { // com.ditchoom.http.client/OpenedCall.Reading|null[0]
+        constructor <init>(com.ditchoom.http.client/LentResponse) // com.ditchoom.http.client/OpenedCall.Reading.<init>|<init>(com.ditchoom.http.client.LentResponse){}[0]
+
+        final val response // com.ditchoom.http.client/OpenedCall.Reading.response|{}response[0]
+            final fun <get-response>(): com.ditchoom.http.client/LentResponse // com.ditchoom.http.client/OpenedCall.Reading.response.<get-response>|<get-response>(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.http.client/PieceDelivery { // com.ditchoom.http.client/PieceDelivery|null[0]
     final class CallerDispatcher : com.ditchoom.http.client/PieceDelivery { // com.ditchoom.http.client/PieceDelivery.CallerDispatcher|null[0]
         constructor <init>(kotlinx.coroutines.flow/FlowCollector<com.ditchoom.buffer/ReadBuffer>) // com.ditchoom.http.client/PieceDelivery.CallerDispatcher.<init>|<init>(kotlinx.coroutines.flow.FlowCollector<com.ditchoom.buffer.ReadBuffer>){}[0]
@@ -118,6 +175,16 @@ sealed interface com.ditchoom.http.client/PieceDelivery { // com.ditchoom.http.c
 
         final val each // com.ditchoom.http.client/PieceDelivery.ConnectionThread.each|{}each[0]
             final fun <get-each>(): com.ditchoom.http.client/PieceHandler // com.ditchoom.http.client/PieceDelivery.ConnectionThread.each.<get-each>|<get-each>(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.http.client/Resend { // com.ditchoom.http.client/Resend|null[0]
+    final object Never : com.ditchoom.http.client/Resend { // com.ditchoom.http.client/Resend.Never|null[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.client/Resend.Never.toString|toString(){}[0]
+    }
+
+    final object SafeMethods : com.ditchoom.http.client/Resend { // com.ditchoom.http.client/Resend.SafeMethods|null[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.client/Resend.SafeMethods.toString|toString(){}[0]
     }
 }
 
@@ -158,10 +225,50 @@ sealed interface com.ditchoom.http.h2.server/StreamedAnswer { // com.ditchoom.ht
     }
 }
 
+final class <#A: out com.ditchoom.http.client/HttpCodec> com.ditchoom.http.client/CodecHttp { // com.ditchoom.http.client/CodecHttp|null[0]
+    constructor <init>(com.ditchoom.http.client/HttpClient, #A) // com.ditchoom.http.client/CodecHttp.<init>|<init>(com.ditchoom.http.client.HttpClient;1:0){}[0]
+
+    final val client // com.ditchoom.http.client/CodecHttp.client|{}client[0]
+        final fun <get-client>(): com.ditchoom.http.client/HttpClient // com.ditchoom.http.client/CodecHttp.client.<get-client>|<get-client>(){}[0]
+    final val codec // com.ditchoom.http.client/CodecHttp.codec|{}codec[0]
+        final fun <get-codec>(): #A // com.ditchoom.http.client/CodecHttp.codec.<get-codec>|<get-codec>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.http.client/CodecHttp.toString|toString(){}[0]
+    final suspend fun <#A1: kotlin/Any> get(kotlin/String, com.ditchoom.http.client/BodyDecoder<#A1>): com.ditchoom.http.api/HttpResult<#A1> // com.ditchoom.http.client/CodecHttp.get|get(kotlin.String;com.ditchoom.http.client.BodyDecoder<0:0>){0§<kotlin.Any>}[0]
+}
+
 final class com.ditchoom.http.client/AttemptRunning : kotlin/IllegalStateException { // com.ditchoom.http.client/AttemptRunning|null[0]
     constructor <init>() // com.ditchoom.http.client/AttemptRunning.<init>|<init>(){}[0]
 
     final fun toString(): kotlin/String // com.ditchoom.http.client/AttemptRunning.toString|toString(){}[0]
+}
+
+final class com.ditchoom.http.client/CallTracking { // com.ditchoom.http.client/CallTracking|null[0]
+    final fun onDownload(com.ditchoom.sansio/TransferChange): com.ditchoom.http.client/CallTracking // com.ditchoom.http.client/CallTracking.onDownload|onDownload(com.ditchoom.sansio.TransferChange){}[0]
+    final fun onUpload(com.ditchoom.sansio/TransferChange): com.ditchoom.http.client/CallTracking // com.ditchoom.http.client/CallTracking.onUpload|onUpload(com.ditchoom.sansio.TransferChange){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.http.client/CallTracking.toString|toString(){}[0]
+
+    final object Companion { // com.ditchoom.http.client/CallTracking.Companion|null[0]
+        final val Default // com.ditchoom.http.client/CallTracking.Companion.Default|{}Default[0]
+            final fun <get-Default>(): com.ditchoom.http.client/CallTracking // com.ditchoom.http.client/CallTracking.Companion.Default.<get-Default>|<get-Default>(){}[0]
+    }
+}
+
+final class com.ditchoom.http.client/Caller { // com.ditchoom.http.client/Caller|null[0]
+    constructor <init>(com.ditchoom.http.client/HttpCore, kotlin.collections/List<com.ditchoom.sansio.call/Interceptor>, kotlin/Array<com.ditchoom.sansio.call/Step<com.ditchoom.sansio/FieldsWriter>>) // com.ditchoom.http.client/Caller.<init>|<init>(com.ditchoom.http.client.HttpCore;kotlin.collections.List<com.ditchoom.sansio.call.Interceptor>;kotlin.Array<com.ditchoom.sansio.call.Step<com.ditchoom.sansio.FieldsWriter>>){}[0]
+
+    final val core // com.ditchoom.http.client/Caller.core|{}core[0]
+        final fun <get-core>(): com.ditchoom.http.client/HttpCore // com.ditchoom.http.client/Caller.core.<get-core>|<get-core>(){}[0]
+    final val interceptors // com.ditchoom.http.client/Caller.interceptors|{}interceptors[0]
+        final fun <get-interceptors>(): com.ditchoom.sansio.call/Interceptors // com.ditchoom.http.client/Caller.interceptors.<get-interceptors>|<get-interceptors>(){}[0]
+    final val layers // com.ditchoom.http.client/Caller.layers|{}layers[0]
+        final fun <get-layers>(): kotlin.collections/List<com.ditchoom.sansio.call/Interceptor> // com.ditchoom.http.client/Caller.layers.<get-layers>|<get-layers>(){}[0]
+    final val steps // com.ditchoom.http.client/Caller.steps|{}steps[0]
+        final fun <get-steps>(): kotlin/Array<com.ditchoom.sansio.call/Step<com.ditchoom.sansio/FieldsWriter>> // com.ditchoom.http.client/Caller.steps.<get-steps>|<get-steps>(){}[0]
+
+    final fun after(com.ditchoom.sansio.call/Step<com.ditchoom.sansio/FieldsWriter>): com.ditchoom.http.client/Caller // com.ditchoom.http.client/Caller.after|after(com.ditchoom.sansio.call.Step<com.ditchoom.sansio.FieldsWriter>){}[0]
+    final fun begin(com.ditchoom.http.client/Route, com.ditchoom.http/Origin): com.ditchoom.http.client/Exchange // com.ditchoom.http.client/Caller.begin|begin(com.ditchoom.http.client.Route;com.ditchoom.http.Origin){}[0]
+    final fun within(com.ditchoom.sansio.call/Interceptor): com.ditchoom.http.client/Caller // com.ditchoom.http.client/Caller.within|within(com.ditchoom.sansio.call.Interceptor){}[0]
 }
 
 final class com.ditchoom.http.client/ContentBoundOutOfRange : kotlin/IllegalArgumentException { // com.ditchoom.http.client/ContentBoundOutOfRange|null[0]
@@ -174,27 +281,20 @@ final class com.ditchoom.http.client/ContentBoundOutOfRange : kotlin/IllegalArgu
 }
 
 final class com.ditchoom.http.client/Exchange : com.ditchoom.sansio.call/Attempt<kotlin/Any>, com.ditchoom.sansio.call/CallInfo { // com.ditchoom.http.client/Exchange|null[0]
+    final val replay // com.ditchoom.http.client/Exchange.replay|{}replay[0]
+        final fun <get-replay>(): com.ditchoom.sansio.call/ReplaySafety // com.ditchoom.http.client/Exchange.replay.<get-replay>|<get-replay>(){}[0]
     final val resume // com.ditchoom.http.client/Exchange.resume|{}resume[0]
         final fun <get-resume>(): com.ditchoom.sansio.call/Resume // com.ditchoom.http.client/Exchange.resume.<get-resume>|<get-resume>(){}[0]
 
     final var answeredStatus // com.ditchoom.http.client/Exchange.answeredStatus|{}answeredStatus[0]
         final fun <get-answeredStatus>(): kotlin/Int // com.ditchoom.http.client/Exchange.answeredStatus.<get-answeredStatus>|<get-answeredStatus>(){}[0]
         final fun <set-answeredStatus>(kotlin/Int) // com.ditchoom.http.client/Exchange.answeredStatus.<set-answeredStatus>|<set-answeredStatus>(kotlin.Int){}[0]
-    final var declaredStatuses // com.ditchoom.http.client/Exchange.declaredStatuses|{}declaredStatuses[0]
-        final fun <get-declaredStatuses>(): kotlin.collections/Map<kotlin/Int, com.ditchoom.http.client/DeclaredStatus<kotlin/Any>> // com.ditchoom.http.client/Exchange.declaredStatuses.<get-declaredStatuses>|<get-declaredStatuses>(){}[0]
-        final fun <set-declaredStatuses>(kotlin.collections/Map<kotlin/Int, com.ditchoom.http.client/DeclaredStatus<kotlin/Any>>) // com.ditchoom.http.client/Exchange.declaredStatuses.<set-declaredStatuses>|<set-declaredStatuses>(kotlin.collections.Map<kotlin.Int,com.ditchoom.http.client.DeclaredStatus<kotlin.Any>>){}[0]
-    final var declaredValue // com.ditchoom.http.client/Exchange.declaredValue|{}declaredValue[0]
-        final fun <get-declaredValue>(): kotlin/Any // com.ditchoom.http.client/Exchange.declaredValue.<get-declaredValue>|<get-declaredValue>(){}[0]
-        final fun <set-declaredValue>(kotlin/Any) // com.ditchoom.http.client/Exchange.declaredValue.<set-declaredValue>|<set-declaredValue>(kotlin.Any){}[0]
     final var id // com.ditchoom.http.client/Exchange.id|{}id[0]
         final fun <get-id>(): com.ditchoom.sansio.call/CallId // com.ditchoom.http.client/Exchange.id.<get-id>|<get-id>(){}[0]
-    final var replay // com.ditchoom.http.client/Exchange.replay|{}replay[0]
-        final fun <get-replay>(): com.ditchoom.sansio.call/ReplaySafety // com.ditchoom.http.client/Exchange.replay.<get-replay>|<get-replay>(){}[0]
-    final var resultCap // com.ditchoom.http.client/Exchange.resultCap|{}resultCap[0]
-        final fun <get-resultCap>(): kotlin/Int // com.ditchoom.http.client/Exchange.resultCap.<get-resultCap>|<get-resultCap>(){}[0]
-        final fun <set-resultCap>(kotlin/Int) // com.ditchoom.http.client/Exchange.resultCap.<set-resultCap>|<set-resultCap>(kotlin.Int){}[0]
 
+    final fun asResult(kotlin/Int) // com.ditchoom.http.client/Exchange.asResult|asResult(kotlin.Int){}[0]
     final fun asksHead() // com.ditchoom.http.client/Exchange.asksHead|asksHead(){}[0]
+    final fun declares(kotlin.collections/Map<kotlin/Int, com.ditchoom.http.client/DeclaredStatus<kotlin/Any>>) // com.ditchoom.http.client/Exchange.declares|declares(kotlin.collections.Map<kotlin.Int,com.ditchoom.http.client.DeclaredStatus<kotlin.Any>>){}[0]
     final fun header(com.ditchoom.sansio/FieldName, kotlin/CharSequence) // com.ditchoom.http.client/Exchange.header|header(com.ditchoom.sansio.FieldName;kotlin.CharSequence){}[0]
     final fun header(com.ditchoom.sansio/FieldName, kotlin/Long) // com.ditchoom.http.client/Exchange.header|header(com.ditchoom.sansio.FieldName;kotlin.Long){}[0]
     final fun path(kotlin/String) // com.ditchoom.http.client/Exchange.path|path(kotlin.String){}[0]
@@ -212,6 +312,7 @@ final class com.ditchoom.http.client/Exchange : com.ditchoom.sansio.call/Attempt
     final fun toString(): kotlin/String // com.ditchoom.http.client/Exchange.toString|toString(){}[0]
     final suspend fun <#A1: kotlin/Any?> body(com.ditchoom.http.client/BodyEncoder<#A1>, #A1) // com.ditchoom.http.client/Exchange.body|body(com.ditchoom.http.client.BodyEncoder<0:0>;0:0){0§<kotlin.Any?>}[0]
     final suspend fun finish() // com.ditchoom.http.client/Exchange.finish|finish(){}[0]
+    final suspend fun openLent(): com.ditchoom.http.client/OpenedCall // com.ditchoom.http.client/Exchange.openLent|openLent(){}[0]
     final suspend fun readEach(com.ditchoom.http.client/PieceDelivery): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.http.client/Exchange.readEach|readEach(com.ditchoom.http.client.PieceDelivery){}[0]
     final suspend fun readEach(kotlinx.coroutines.flow/FlowCollector<com.ditchoom.buffer/ReadBuffer>): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.http.client/Exchange.readEach|readEach(kotlinx.coroutines.flow.FlowCollector<com.ditchoom.buffer.ReadBuffer>){}[0]
     final suspend fun run(): com.ditchoom.sansio.call/CallResult<kotlin/Any> // com.ditchoom.http.client/Exchange.run|run(){}[0]
@@ -220,6 +321,7 @@ final class com.ditchoom.http.client/Exchange : com.ditchoom.sansio.call/Attempt
     final suspend inline fun <#A1: kotlin/Any> read(com.ditchoom.http.client/BodyDecoder<#A1>): com.ditchoom.outcome/Outcome<#A1> // com.ditchoom.http.client/Exchange.read|read(com.ditchoom.http.client.BodyDecoder<0:0>){0§<kotlin.Any>}[0]
     final suspend inline fun <#A1: kotlin/Any> readResult(com.ditchoom.http.client/BodyDecoder<#A1>, kotlin/Int = ...): com.ditchoom.http.api/HttpResult<#A1> // com.ditchoom.http.client/Exchange.readResult|readResult(com.ditchoom.http.client.BodyDecoder<0:0>;kotlin.Int){0§<kotlin.Any>}[0]
     final suspend inline fun <#A1: kotlin/Any> readResultWithHead(com.ditchoom.http.client/BodyDecoder<#A1>, kotlin/Int = ...): com.ditchoom.http.api/HttpResult<com.ditchoom.http.api/WithHead<#A1>> // com.ditchoom.http.client/Exchange.readResultWithHead|readResultWithHead(com.ditchoom.http.client.BodyDecoder<0:0>;kotlin.Int){0§<kotlin.Any>}[0]
+    final suspend inline fun <#A1: kotlin/Any?> readLent(kotlin/Function1<com.ditchoom.http.client/HttpResponse, #A1>): com.ditchoom.http.api/HttpResult<#A1> // com.ditchoom.http.client/Exchange.readLent|readLent(kotlin.Function1<com.ditchoom.http.client.HttpResponse,0:0>){0§<kotlin.Any?>}[0]
 }
 
 final class com.ditchoom.http.client/FieldReserved : kotlin/IllegalArgumentException { // com.ditchoom.http.client/FieldReserved|null[0]
@@ -234,14 +336,51 @@ final class com.ditchoom.http.client/FieldReserved : kotlin/IllegalArgumentExcep
 final class com.ditchoom.http.client/Http { // com.ditchoom.http.client/Http|null[0]
     final val buffers // com.ditchoom.http.client/Http.buffers|{}buffers[0]
         final fun <get-buffers>(): com.ditchoom.buffer/BufferFactory // com.ditchoom.http.client/Http.buffers.<get-buffers>|<get-buffers>(){}[0]
+    final val caller // com.ditchoom.http.client/Http.caller|{}caller[0]
+        final fun <get-caller>(): com.ditchoom.http.client/Caller // com.ditchoom.http.client/Http.caller.<get-caller>|<get-caller>(){}[0]
     final val clock // com.ditchoom.http.client/Http.clock|{}clock[0]
         final fun <get-clock>(): com.ditchoom.sansio/Clock // com.ditchoom.http.client/Http.clock.<get-clock>|<get-clock>(){}[0]
+    final val origin // com.ditchoom.http.client/Http.origin|{}origin[0]
+        final fun <get-origin>(): com.ditchoom.http/Origin // com.ditchoom.http.client/Http.origin.<get-origin>|<get-origin>(){}[0]
 
     final fun begin(com.ditchoom.http.client/Route): com.ditchoom.http.client/Exchange // com.ditchoom.http.client/Http.begin|begin(com.ditchoom.http.client.Route){}[0]
     final fun intercept(com.ditchoom.sansio.call/Interceptor): com.ditchoom.http.client/Http // com.ditchoom.http.client/Http.intercept|intercept(com.ditchoom.sansio.call.Interceptor){}[0]
     final fun step(com.ditchoom.sansio.call/Step<com.ditchoom.sansio/FieldsWriter>): com.ditchoom.http.client/Http // com.ditchoom.http.client/Http.step|step(com.ditchoom.sansio.call.Step<com.ditchoom.sansio.FieldsWriter>){}[0]
     final fun toString(): kotlin/String // com.ditchoom.http.client/Http.toString|toString(){}[0]
     final suspend fun shutdown(com.ditchoom.transport/Shutdown = ...): com.ditchoom.transport/ShutdownReport // com.ditchoom.http.client/Http.shutdown|shutdown(com.ditchoom.transport.Shutdown){}[0]
+}
+
+final class com.ditchoom.http.client/HttpClient { // com.ditchoom.http.client/HttpClient|null[0]
+    final val buffers // com.ditchoom.http.client/HttpClient.buffers|{}buffers[0]
+        final fun <get-buffers>(): com.ditchoom.buffer/BufferFactory // com.ditchoom.http.client/HttpClient.buffers.<get-buffers>|<get-buffers>(){}[0]
+    final val caller // com.ditchoom.http.client/HttpClient.caller|{}caller[0]
+        final fun <get-caller>(): com.ditchoom.http.client/Caller // com.ditchoom.http.client/HttpClient.caller.<get-caller>|<get-caller>(){}[0]
+    final val clock // com.ditchoom.http.client/HttpClient.clock|{}clock[0]
+        final fun <get-clock>(): com.ditchoom.sansio/Clock // com.ditchoom.http.client/HttpClient.clock.<get-clock>|<get-clock>(){}[0]
+
+    final fun <#A1: com.ditchoom.http.client/HttpCodec> withCodec(#A1): com.ditchoom.http.client/CodecHttp<#A1> // com.ditchoom.http.client/HttpClient.withCodec|withCodec(0:0){0§<com.ditchoom.http.client.HttpCodec>}[0]
+    final fun at(com.ditchoom.http/Origin): com.ditchoom.http.client/Http // com.ditchoom.http.client/HttpClient.at|at(com.ditchoom.http.Origin){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.http.client/HttpClient.toString|toString(){}[0]
+    final suspend fun shutdown(com.ditchoom.transport/Shutdown = ...): com.ditchoom.transport/ShutdownReport // com.ditchoom.http.client/HttpClient.shutdown|shutdown(com.ditchoom.transport.Shutdown){}[0]
+    final suspend inline fun <#A1: kotlin/Any?> send(com.ditchoom.http.client/HttpRequest, com.ditchoom.http.client/CallTracking = ..., kotlin/Function1<com.ditchoom.http.client/HttpResponse, #A1>): com.ditchoom.http.api/HttpResult<#A1> // com.ditchoom.http.client/HttpClient.send|send(com.ditchoom.http.client.HttpRequest;com.ditchoom.http.client.CallTracking;kotlin.Function1<com.ditchoom.http.client.HttpResponse,0:0>){0§<kotlin.Any?>}[0]
+}
+
+final class com.ditchoom.http.client/HttpRequest { // com.ditchoom.http.client/HttpRequest|null[0]
+    final val method // com.ditchoom.http.client/HttpRequest.method|{}method[0]
+        final fun <get-method>(): com.ditchoom.http/Method // com.ditchoom.http.client/HttpRequest.method.<get-method>|<get-method>(){}[0]
+    final val url // com.ditchoom.http.client/HttpRequest.url|{}url[0]
+        final fun <get-url>(): com.ditchoom.http/UrlParse // com.ditchoom.http.client/HttpRequest.url.<get-url>|<get-url>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.http.client/HttpRequest.toString|toString(){}[0]
+    final fun withContent(com.ditchoom.http.client/HttpContent): com.ditchoom.http.client/HttpRequest // com.ditchoom.http.client/HttpRequest.withContent|withContent(com.ditchoom.http.client.HttpContent){}[0]
+    final fun withField(com.ditchoom.sansio/FieldName, kotlin/String): com.ditchoom.http.client/HttpRequest // com.ditchoom.http.client/HttpRequest.withField|withField(com.ditchoom.sansio.FieldName;kotlin.String){}[0]
+    final fun withRedirects(com.ditchoom.http/Redirects): com.ditchoom.http.client/HttpRequest // com.ditchoom.http.client/HttpRequest.withRedirects|withRedirects(com.ditchoom.http.Redirects){}[0]
+    final fun withVersions(com.ditchoom.http/Versions): com.ditchoom.http.client/HttpRequest // com.ditchoom.http.client/HttpRequest.withVersions|withVersions(com.ditchoom.http.Versions){}[0]
+
+    final object Companion { // com.ditchoom.http.client/HttpRequest.Companion|null[0]
+        final fun of(com.ditchoom.http/Method, com.ditchoom.http/Url): com.ditchoom.http.client/HttpRequest // com.ditchoom.http.client/HttpRequest.Companion.of|of(com.ditchoom.http.Method;com.ditchoom.http.Url){}[0]
+        final fun of(com.ditchoom.http/Method, kotlin/String): com.ditchoom.http.client/HttpRequest // com.ditchoom.http.client/HttpRequest.Companion.of|of(com.ditchoom.http.Method;kotlin.String){}[0]
+    }
 }
 
 final class com.ditchoom.http.client/HttpSettings { // com.ditchoom.http.client/HttpSettings|null[0]
@@ -251,23 +390,55 @@ final class com.ditchoom.http.client/HttpSettings { // com.ditchoom.http.client/
         final fun <get-evidence>(): com.ditchoom.outcome/EvidenceLimits // com.ditchoom.http.client/HttpSettings.evidence.<get-evidence>|<get-evidence>(){}[0]
     final val h1 // com.ditchoom.http.client/HttpSettings.h1|{}h1[0]
         final fun <get-h1>(): com.ditchoom.http.h1/H1Settings // com.ditchoom.http.client/HttpSettings.h1.<get-h1>|<get-h1>(){}[0]
+    final val h2 // com.ditchoom.http.client/HttpSettings.h2|{}h2[0]
+        final fun <get-h2>(): com.ditchoom.http.h2/H2Settings // com.ditchoom.http.client/HttpSettings.h2.<get-h2>|<get-h2>(){}[0]
     final val maxContentBytes // com.ditchoom.http.client/HttpSettings.maxContentBytes|{}maxContentBytes[0]
         final fun <get-maxContentBytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.http.client/HttpSettings.maxContentBytes.<get-maxContentBytes>|<get-maxContentBytes>(){}[0]
     final val pool // com.ditchoom.http.client/HttpSettings.pool|{}pool[0]
         final fun <get-pool>(): com.ditchoom.http.client/PoolLimits // com.ditchoom.http.client/HttpSettings.pool.<get-pool>|<get-pool>(){}[0]
+    final val redirects // com.ditchoom.http.client/HttpSettings.redirects|{}redirects[0]
+        final fun <get-redirects>(): com.ditchoom.http/Redirects // com.ditchoom.http.client/HttpSettings.redirects.<get-redirects>|<get-redirects>(){}[0]
+    final val resend // com.ditchoom.http.client/HttpSettings.resend|{}resend[0]
+        final fun <get-resend>(): com.ditchoom.http.client/Resend // com.ditchoom.http.client/HttpSettings.resend.<get-resend>|<get-resend>(){}[0]
+    final val versions // com.ditchoom.http.client/HttpSettings.versions|{}versions[0]
+        final fun <get-versions>(): com.ditchoom.http/Versions // com.ditchoom.http.client/HttpSettings.versions.<get-versions>|<get-versions>(){}[0]
 
     final fun toString(): kotlin/String // com.ditchoom.http.client/HttpSettings.toString|toString(){}[0]
+    final fun withConnector(com.ditchoom.http/ClientConnector): com.ditchoom.http.client/HttpSettings // com.ditchoom.http.client/HttpSettings.withConnector|withConnector(com.ditchoom.http.ClientConnector){}[0]
     final fun withDispatcher(kotlinx.coroutines/CoroutineDispatcher): com.ditchoom.http.client/HttpSettings // com.ditchoom.http.client/HttpSettings.withDispatcher|withDispatcher(kotlinx.coroutines.CoroutineDispatcher){}[0]
     final fun withEvidence(com.ditchoom.outcome/EvidenceLimits): com.ditchoom.http.client/HttpSettings // com.ditchoom.http.client/HttpSettings.withEvidence|withEvidence(com.ditchoom.outcome.EvidenceLimits){}[0]
     final fun withH1(com.ditchoom.http.h1/H1Settings): com.ditchoom.http.client/HttpSettings // com.ditchoom.http.client/HttpSettings.withH1|withH1(com.ditchoom.http.h1.H1Settings){}[0]
+    final fun withH2(com.ditchoom.http.h2/H2Settings): com.ditchoom.http.client/HttpSettings // com.ditchoom.http.client/HttpSettings.withH2|withH2(com.ditchoom.http.h2.H2Settings){}[0]
     final fun withMaxContentBytes(com.ditchoom.buffer/ByteCount): com.ditchoom.http.client/HttpSettings // com.ditchoom.http.client/HttpSettings.withMaxContentBytes|withMaxContentBytes(com.ditchoom.buffer.ByteCount){}[0]
     final fun withPool(com.ditchoom.http.client/PoolLimits): com.ditchoom.http.client/HttpSettings // com.ditchoom.http.client/HttpSettings.withPool|withPool(com.ditchoom.http.client.PoolLimits){}[0]
+    final fun withRedirects(com.ditchoom.http/Redirects): com.ditchoom.http.client/HttpSettings // com.ditchoom.http.client/HttpSettings.withRedirects|withRedirects(com.ditchoom.http.Redirects){}[0]
     final fun withReplay(com.ditchoom.sansio/Recorder<out com.ditchoom.sansio/Replayable>, com.ditchoom.sansio/SentBytes = ...): com.ditchoom.http.client/HttpSettings // com.ditchoom.http.client/HttpSettings.withReplay|withReplay(com.ditchoom.sansio.Recorder<out|com.ditchoom.sansio.Replayable>;com.ditchoom.sansio.SentBytes){}[0]
+    final fun withResend(com.ditchoom.http.client/Resend): com.ditchoom.http.client/HttpSettings // com.ditchoom.http.client/HttpSettings.withResend|withResend(com.ditchoom.http.client.Resend){}[0]
+    final fun withTls(com.ditchoom.http/Origin.Https, com.ditchoom.tcp/TlsConfig): com.ditchoom.http.client/HttpSettings // com.ditchoom.http.client/HttpSettings.withTls|withTls(com.ditchoom.http.Origin.Https;com.ditchoom.tcp.TlsConfig){}[0]
+    final fun withTls(com.ditchoom.tcp/TlsConfig): com.ditchoom.http.client/HttpSettings // com.ditchoom.http.client/HttpSettings.withTls|withTls(com.ditchoom.tcp.TlsConfig){}[0]
+    final fun withVersions(com.ditchoom.http/Versions): com.ditchoom.http.client/HttpSettings // com.ditchoom.http.client/HttpSettings.withVersions|withVersions(com.ditchoom.http.Versions){}[0]
 
     final object Companion { // com.ditchoom.http.client/HttpSettings.Companion|null[0]
         final val Default // com.ditchoom.http.client/HttpSettings.Companion.Default|{}Default[0]
             final fun <get-Default>(): com.ditchoom.http.client/HttpSettings // com.ditchoom.http.client/HttpSettings.Companion.Default.<get-Default>|<get-Default>(){}[0]
     }
+}
+
+final class com.ditchoom.http.client/LentResponse : com.ditchoom.http.client/HttpResponse { // com.ditchoom.http.client/LentResponse|null[0]
+    constructor <init>(com.ditchoom.http.client/Exchange, com.ditchoom.http.client/LentContent, com.ditchoom.http.client/Writing, com.ditchoom.http.client/CallProgress) // com.ditchoom.http.client/LentResponse.<init>|<init>(com.ditchoom.http.client.Exchange;com.ditchoom.http.client.LentContent;com.ditchoom.http.client.Writing;com.ditchoom.http.client.CallProgress){}[0]
+
+    final val body // com.ditchoom.http.client/LentResponse.body|{}body[0]
+        final fun <get-body>(): com.ditchoom.io/ReceiveStream // com.ditchoom.http.client/LentResponse.body.<get-body>|<get-body>(){}[0]
+    final val chain // com.ditchoom.http.client/LentResponse.chain|{}chain[0]
+        final fun <get-chain>(): com.ditchoom.http/RedirectChain // com.ditchoom.http.client/LentResponse.chain.<get-chain>|<get-chain>(){}[0]
+    final val download // com.ditchoom.http.client/LentResponse.download|{}download[0]
+        final fun <get-download>(): com.ditchoom.sansio/TransferProgress // com.ditchoom.http.client/LentResponse.download.<get-download>|<get-download>(){}[0]
+    final val head // com.ditchoom.http.client/LentResponse.head|{}head[0]
+        final fun <get-head>(): com.ditchoom.http/ReceivedHead // com.ditchoom.http.client/LentResponse.head.<get-head>|<get-head>(){}[0]
+
+    final fun trailers(): com.ditchoom.http/Trailers // com.ditchoom.http.client/LentResponse.trailers|trailers(){}[0]
+    final suspend fun <#A1: kotlin/Any?> finished(#A1): com.ditchoom.http.api/HttpResult<#A1> // com.ditchoom.http.client/LentResponse.finished|finished(0:0){0§<kotlin.Any?>}[0]
+    final suspend fun left() // com.ditchoom.http.client/LentResponse.left|left(){}[0]
 }
 
 final class com.ditchoom.http.client/PoolLimits { // com.ditchoom.http.client/PoolLimits|null[0]
@@ -502,13 +673,42 @@ final val com.ditchoom.http.client/Http2Alpn // com.ditchoom.http.client/Http2Al
     final fun <get-Http2Alpn>(): com.ditchoom.transport.tls/ApplicationProtocol // com.ditchoom.http.client/Http2Alpn.<get-Http2Alpn>|<get-Http2Alpn>(){}[0]
 
 final fun (com.ditchoom.transport/ConnectionScope).com.ditchoom.http.client/http(com.ditchoom.sansio/Transport, com.ditchoom.http/Origin, com.ditchoom.buffer/BufferFactory = ..., com.ditchoom.http.client/HttpSettings = ...): com.ditchoom.http.client/Http // com.ditchoom.http.client/http|http@com.ditchoom.transport.ConnectionScope(com.ditchoom.sansio.Transport;com.ditchoom.http.Origin;com.ditchoom.buffer.BufferFactory;com.ditchoom.http.client.HttpSettings){}[0]
+final fun (com.ditchoom.transport/ConnectionScope).com.ditchoom.http.client/httpClient(com.ditchoom.http.client/HttpSettings = ...): com.ditchoom.http.client/HttpClient // com.ditchoom.http.client/httpClient|httpClient@com.ditchoom.transport.ConnectionScope(com.ditchoom.http.client.HttpSettings){}[0]
+final fun (com.ditchoom.transport/ConnectionScope).com.ditchoom.http.client/httpClientOn(com.ditchoom.http.client/HttpSettings, com.ditchoom.tcp/Reach): com.ditchoom.http.client/HttpClient // com.ditchoom.http.client/httpClientOn|httpClientOn@com.ditchoom.transport.ConnectionScope(com.ditchoom.http.client.HttpSettings;com.ditchoom.tcp.Reach){}[0]
+final fun (com.ditchoom.transport/ConnectionScope).com.ditchoom.http.client/httpClientThrough(com.ditchoom.http.client/HttpSettings, kotlin/Function2<com.ditchoom.address/Dial, com.ditchoom.tcp/ClientTls, com.ditchoom.sansio/Transport>): com.ditchoom.http.client/HttpClient // com.ditchoom.http.client/httpClientThrough|httpClientThrough@com.ditchoom.transport.ConnectionScope(com.ditchoom.http.client.HttpSettings;kotlin.Function2<com.ditchoom.address.Dial,com.ditchoom.tcp.ClientTls,com.ditchoom.sansio.Transport>){}[0]
 final fun <#A: kotlin/Any> (com.ditchoom.outcome/Evidence).com.ditchoom.http.client/body(com.ditchoom.http.client/BodyDecoder<#A>, com.ditchoom.buffer/BufferFactory): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.http.client/body|body@com.ditchoom.outcome.Evidence(com.ditchoom.http.client.BodyDecoder<0:0>;com.ditchoom.buffer.BufferFactory){0§<kotlin.Any>}[0]
 final fun <#A: kotlin/Any?> (com.ditchoom.sansio.call/CallInfo).com.ditchoom.http.client/answered(#A, com.ditchoom.http/Status): com.ditchoom.sansio.call/CallResult<#A> // com.ditchoom.http.client/answered|answered@com.ditchoom.sansio.call.CallInfo(0:0;com.ditchoom.http.Status){0§<kotlin.Any?>}[0]
-final fun com.ditchoom.http.client/httpResultOf(com.ditchoom.outcome/Outcome<kotlin/Any>, com.ditchoom.http/ResponseHead, kotlin/Boolean, kotlin.collections/Map<kotlin/Int, com.ditchoom.http.client/DeclaredStatus<kotlin/Any>>, kotlin/Any): kotlin/Any // com.ditchoom.http.client/httpResultOf|httpResultOf(com.ditchoom.outcome.Outcome<kotlin.Any>;com.ditchoom.http.ResponseHead;kotlin.Boolean;kotlin.collections.Map<kotlin.Int,com.ditchoom.http.client.DeclaredStatus<kotlin.Any>>;kotlin.Any){}[0]
+final fun com.ditchoom.http.client/httpResultOf(com.ditchoom.outcome/Outcome<kotlin/Any>, com.ditchoom.http/ResponseHead, kotlin/Boolean, kotlin.collections/Map<kotlin/Int, com.ditchoom.http.client/DeclaredStatus<kotlin/Any>>, kotlin/Any, com.ditchoom.http/RedirectChain): kotlin/Any // com.ditchoom.http.client/httpResultOf|httpResultOf(com.ditchoom.outcome.Outcome<kotlin.Any>;com.ditchoom.http.ResponseHead;kotlin.Boolean;kotlin.collections.Map<kotlin.Int,com.ditchoom.http.client.DeclaredStatus<kotlin.Any>>;kotlin.Any;com.ditchoom.http.RedirectChain){}[0]
 final fun com.ditchoom.http.client/plainSuccessOf(com.ditchoom.outcome/Outcome<kotlin/Any>, kotlin/Int): kotlin/Any // com.ditchoom.http.client/plainSuccessOf|plainSuccessOf(com.ditchoom.outcome.Outcome<kotlin.Any>;kotlin.Int){}[0]
 final fun com.ditchoom.http.client/unansweredResultOf(com.ditchoom.outcome/Outcome<kotlin/Any>, kotlin/Boolean): kotlin/Any // com.ditchoom.http.client/unansweredResultOf|unansweredResultOf(com.ditchoom.outcome.Outcome<kotlin.Any>;kotlin.Boolean){}[0]
+final suspend fun (com.ditchoom.http.client/Caller).com.ditchoom.http.client/open(com.ditchoom.http.client/HttpRequest, com.ditchoom.http.client/CallTracking): com.ditchoom.http.client/OpenedCall // com.ditchoom.http.client/open|open@com.ditchoom.http.client.Caller(com.ditchoom.http.client.HttpRequest;com.ditchoom.http.client.CallTracking){}[0]
+final suspend fun (com.ditchoom.http.client/Caller).com.ditchoom.http.client/open(com.ditchoom.http/Method, com.ditchoom.http/Origin, com.ditchoom.http/RequestTarget, com.ditchoom.http.client/Asked, com.ditchoom.http.client/CallTracking): com.ditchoom.http.client/OpenedCall // com.ditchoom.http.client/open|open@com.ditchoom.http.client.Caller(com.ditchoom.http.Method;com.ditchoom.http.Origin;com.ditchoom.http.RequestTarget;com.ditchoom.http.client.Asked;com.ditchoom.http.client.CallTracking){}[0]
+final suspend fun (com.ditchoom.http.client/Caller).com.ditchoom.http.client/openPlain(com.ditchoom.http/Method, com.ditchoom.http/Origin, com.ditchoom.http/RequestTarget): com.ditchoom.http.client/OpenedCall // com.ditchoom.http.client/openPlain|openPlain@com.ditchoom.http.client.Caller(com.ditchoom.http.Method;com.ditchoom.http.Origin;com.ditchoom.http.RequestTarget){}[0]
 final suspend fun (com.ditchoom.transport/ConnectionScope).com.ditchoom.http.h2.client/connectHttp2(com.ditchoom.sansio/Transport, com.ditchoom.http/Origin, com.ditchoom.http.h2.client/Http2Options = ...): com.ditchoom.outcome/Outcome<com.ditchoom.http.h2.client/Http2Connection> // com.ditchoom.http.h2.client/connectHttp2|connectHttp2@com.ditchoom.transport.ConnectionScope(com.ditchoom.sansio.Transport;com.ditchoom.http.Origin;com.ditchoom.http.h2.client.Http2Options){}[0]
 final suspend fun (com.ditchoom.transport/ConnectionScope).com.ditchoom.http.h2.server/bindHttp2(com.ditchoom.http.h2.server/Http2Security, com.ditchoom.address/BindTo = ..., com.ditchoom.http.h2.server/Http2ServerOptions = ..., com.ditchoom.transport/TransportConfig = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.http.h2.server/Http2ServerExchange, com.ditchoom.http/Responded>): com.ditchoom.outcome/Outcome<com.ditchoom.http.h2.server/Http2Server> // com.ditchoom.http.h2.server/bindHttp2|bindHttp2@com.ditchoom.transport.ConnectionScope(com.ditchoom.http.h2.server.Http2Security;com.ditchoom.address.BindTo;com.ditchoom.http.h2.server.Http2ServerOptions;com.ditchoom.transport.TransportConfig;kotlin.coroutines.SuspendFunction1<com.ditchoom.http.h2.server.Http2ServerExchange,com.ditchoom.http.Responded>){}[0]
 final suspend fun (com.ditchoom.transport/ConnectionScope).com.ditchoom.http.h2.server/serveHttp2(com.ditchoom.sansio/Transport, com.ditchoom.http.h2.server/Http2ServerOptions = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.http.h2.server/Http2ServerExchange, com.ditchoom.http/Responded>): com.ditchoom.outcome/Outcome<com.ditchoom.http.server/ServedConnection> // com.ditchoom.http.h2.server/serveHttp2|serveHttp2@com.ditchoom.transport.ConnectionScope(com.ditchoom.sansio.Transport;com.ditchoom.http.h2.server.Http2ServerOptions;kotlin.coroutines.SuspendFunction1<com.ditchoom.http.h2.server.Http2ServerExchange,com.ditchoom.http.Responded>){}[0]
+final suspend fun <#A: kotlin/Any> (com.ditchoom.http.client/Http).com.ditchoom.http.client/delete(com.ditchoom.http/RequestTarget, com.ditchoom.http.client/BodyDecoder<#A>): com.ditchoom.http.api/HttpResult<#A> // com.ditchoom.http.client/delete|delete@com.ditchoom.http.client.Http(com.ditchoom.http.RequestTarget;com.ditchoom.http.client.BodyDecoder<0:0>){0§<kotlin.Any>}[0]
+final suspend fun <#A: kotlin/Any> (com.ditchoom.http.client/Http).com.ditchoom.http.client/get(com.ditchoom.http/RequestTarget, com.ditchoom.http.client/BodyDecoder<#A>): com.ditchoom.http.api/HttpResult<#A> // com.ditchoom.http.client/get|get@com.ditchoom.http.client.Http(com.ditchoom.http.RequestTarget;com.ditchoom.http.client.BodyDecoder<0:0>){0§<kotlin.Any>}[0]
+final suspend fun <#A: kotlin/Any> (com.ditchoom.http.client/Http).com.ditchoom.http.client/patch(com.ditchoom.http/RequestTarget, com.ditchoom.http.client/HttpContent, com.ditchoom.http.client/BodyDecoder<#A>): com.ditchoom.http.api/HttpResult<#A> // com.ditchoom.http.client/patch|patch@com.ditchoom.http.client.Http(com.ditchoom.http.RequestTarget;com.ditchoom.http.client.HttpContent;com.ditchoom.http.client.BodyDecoder<0:0>){0§<kotlin.Any>}[0]
+final suspend fun <#A: kotlin/Any> (com.ditchoom.http.client/Http).com.ditchoom.http.client/post(com.ditchoom.http/RequestTarget, com.ditchoom.http.client/HttpContent, com.ditchoom.http.client/BodyDecoder<#A>): com.ditchoom.http.api/HttpResult<#A> // com.ditchoom.http.client/post|post@com.ditchoom.http.client.Http(com.ditchoom.http.RequestTarget;com.ditchoom.http.client.HttpContent;com.ditchoom.http.client.BodyDecoder<0:0>){0§<kotlin.Any>}[0]
+final suspend fun <#A: kotlin/Any> (com.ditchoom.http.client/Http).com.ditchoom.http.client/put(com.ditchoom.http/RequestTarget, com.ditchoom.http.client/HttpContent, com.ditchoom.http.client/BodyDecoder<#A>): com.ditchoom.http.api/HttpResult<#A> // com.ditchoom.http.client/put|put@com.ditchoom.http.client.Http(com.ditchoom.http.RequestTarget;com.ditchoom.http.client.HttpContent;com.ditchoom.http.client.BodyDecoder<0:0>){0§<kotlin.Any>}[0]
+final suspend fun <#A: kotlin/Any> (com.ditchoom.http.client/HttpClient).com.ditchoom.http.client/delete(com.ditchoom.http/Url, com.ditchoom.http.client/BodyDecoder<#A>): com.ditchoom.http.api/HttpResult<#A> // com.ditchoom.http.client/delete|delete@com.ditchoom.http.client.HttpClient(com.ditchoom.http.Url;com.ditchoom.http.client.BodyDecoder<0:0>){0§<kotlin.Any>}[0]
+final suspend fun <#A: kotlin/Any> (com.ditchoom.http.client/HttpClient).com.ditchoom.http.client/delete(kotlin/String, com.ditchoom.http.client/BodyDecoder<#A>): com.ditchoom.http.api/HttpResult<#A> // com.ditchoom.http.client/delete|delete@com.ditchoom.http.client.HttpClient(kotlin.String;com.ditchoom.http.client.BodyDecoder<0:0>){0§<kotlin.Any>}[0]
+final suspend fun <#A: kotlin/Any> (com.ditchoom.http.client/HttpClient).com.ditchoom.http.client/get(com.ditchoom.http/Url, com.ditchoom.http.client/BodyDecoder<#A>): com.ditchoom.http.api/HttpResult<#A> // com.ditchoom.http.client/get|get@com.ditchoom.http.client.HttpClient(com.ditchoom.http.Url;com.ditchoom.http.client.BodyDecoder<0:0>){0§<kotlin.Any>}[0]
+final suspend fun <#A: kotlin/Any> (com.ditchoom.http.client/HttpClient).com.ditchoom.http.client/get(kotlin/String, com.ditchoom.http.client/BodyDecoder<#A>): com.ditchoom.http.api/HttpResult<#A> // com.ditchoom.http.client/get|get@com.ditchoom.http.client.HttpClient(kotlin.String;com.ditchoom.http.client.BodyDecoder<0:0>){0§<kotlin.Any>}[0]
+final suspend fun <#A: kotlin/Any> (com.ditchoom.http.client/HttpClient).com.ditchoom.http.client/patch(com.ditchoom.http/Url, com.ditchoom.http.client/HttpContent, com.ditchoom.http.client/BodyDecoder<#A>): com.ditchoom.http.api/HttpResult<#A> // com.ditchoom.http.client/patch|patch@com.ditchoom.http.client.HttpClient(com.ditchoom.http.Url;com.ditchoom.http.client.HttpContent;com.ditchoom.http.client.BodyDecoder<0:0>){0§<kotlin.Any>}[0]
+final suspend fun <#A: kotlin/Any> (com.ditchoom.http.client/HttpClient).com.ditchoom.http.client/patch(kotlin/String, com.ditchoom.http.client/HttpContent, com.ditchoom.http.client/BodyDecoder<#A>): com.ditchoom.http.api/HttpResult<#A> // com.ditchoom.http.client/patch|patch@com.ditchoom.http.client.HttpClient(kotlin.String;com.ditchoom.http.client.HttpContent;com.ditchoom.http.client.BodyDecoder<0:0>){0§<kotlin.Any>}[0]
+final suspend fun <#A: kotlin/Any> (com.ditchoom.http.client/HttpClient).com.ditchoom.http.client/post(com.ditchoom.http/Url, com.ditchoom.http.client/HttpContent, com.ditchoom.http.client/BodyDecoder<#A>): com.ditchoom.http.api/HttpResult<#A> // com.ditchoom.http.client/post|post@com.ditchoom.http.client.HttpClient(com.ditchoom.http.Url;com.ditchoom.http.client.HttpContent;com.ditchoom.http.client.BodyDecoder<0:0>){0§<kotlin.Any>}[0]
+final suspend fun <#A: kotlin/Any> (com.ditchoom.http.client/HttpClient).com.ditchoom.http.client/post(kotlin/String, com.ditchoom.http.client/HttpContent, com.ditchoom.http.client/BodyDecoder<#A>): com.ditchoom.http.api/HttpResult<#A> // com.ditchoom.http.client/post|post@com.ditchoom.http.client.HttpClient(kotlin.String;com.ditchoom.http.client.HttpContent;com.ditchoom.http.client.BodyDecoder<0:0>){0§<kotlin.Any>}[0]
+final suspend fun <#A: kotlin/Any> (com.ditchoom.http.client/HttpClient).com.ditchoom.http.client/put(com.ditchoom.http/Url, com.ditchoom.http.client/HttpContent, com.ditchoom.http.client/BodyDecoder<#A>): com.ditchoom.http.api/HttpResult<#A> // com.ditchoom.http.client/put|put@com.ditchoom.http.client.HttpClient(com.ditchoom.http.Url;com.ditchoom.http.client.HttpContent;com.ditchoom.http.client.BodyDecoder<0:0>){0§<kotlin.Any>}[0]
+final suspend fun <#A: kotlin/Any> (com.ditchoom.http.client/HttpClient).com.ditchoom.http.client/put(kotlin/String, com.ditchoom.http.client/HttpContent, com.ditchoom.http.client/BodyDecoder<#A>): com.ditchoom.http.api/HttpResult<#A> // com.ditchoom.http.client/put|put@com.ditchoom.http.client.HttpClient(kotlin.String;com.ditchoom.http.client.HttpContent;com.ditchoom.http.client.BodyDecoder<0:0>){0§<kotlin.Any>}[0]
+final suspend fun <#A: kotlin/Any> (com.ditchoom.http.client/HttpClient).com.ditchoom.http.client/send(com.ditchoom.http.client/HttpRequest, com.ditchoom.http.client/BodyDecoder<#A>, com.ditchoom.http.client/CallTracking = ...): com.ditchoom.http.api/HttpResult<#A> // com.ditchoom.http.client/send|send@com.ditchoom.http.client.HttpClient(com.ditchoom.http.client.HttpRequest;com.ditchoom.http.client.BodyDecoder<0:0>;com.ditchoom.http.client.CallTracking){0§<kotlin.Any>}[0]
 final suspend fun <#A: kotlin/Any?> (com.ditchoom.transport/ConnectionScope).com.ditchoom.http.h2.client/connectHttp2(com.ditchoom.sansio/Transport, com.ditchoom.http/Origin, com.ditchoom.http.h2.client/Http2Options = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.http.h2.client/Http2Connection, #A>): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.http.h2.client/connectHttp2|connectHttp2@com.ditchoom.transport.ConnectionScope(com.ditchoom.sansio.Transport;com.ditchoom.http.Origin;com.ditchoom.http.h2.client.Http2Options;kotlin.coroutines.SuspendFunction1<com.ditchoom.http.h2.client.Http2Connection,0:0>){0§<kotlin.Any?>}[0]
 final suspend fun <#A: kotlin/Any?> com.ditchoom.http.h2.client/connectHttp2(com.ditchoom.sansio/Transport, com.ditchoom.http/Origin, com.ditchoom.http.h2.client/Http2Options = ..., com.ditchoom.transport/TransportConfig = ..., com.ditchoom.transport/OnThrow = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.http.h2.client/Http2Connection, #A>): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.http.h2.client/connectHttp2|connectHttp2(com.ditchoom.sansio.Transport;com.ditchoom.http.Origin;com.ditchoom.http.h2.client.Http2Options;com.ditchoom.transport.TransportConfig;com.ditchoom.transport.OnThrow;kotlin.coroutines.SuspendFunction1<com.ditchoom.http.h2.client.Http2Connection,0:0>){0§<kotlin.Any?>}[0]
+final suspend inline fun <#A: kotlin/Any?> (com.ditchoom.http.client/Http).com.ditchoom.http.client/get(com.ditchoom.http/RequestTarget, kotlin/Function1<com.ditchoom.http.client/HttpResponse, #A>): com.ditchoom.http.api/HttpResult<#A> // com.ditchoom.http.client/get|get@com.ditchoom.http.client.Http(com.ditchoom.http.RequestTarget;kotlin.Function1<com.ditchoom.http.client.HttpResponse,0:0>){0§<kotlin.Any?>}[0]
+final suspend inline fun <#A: kotlin/Any?> (com.ditchoom.http.client/Http).com.ditchoom.http.client/head(com.ditchoom.http/RequestTarget, kotlin/Function1<com.ditchoom.http.client/HttpResponse, #A>): com.ditchoom.http.api/HttpResult<#A> // com.ditchoom.http.client/head|head@com.ditchoom.http.client.Http(com.ditchoom.http.RequestTarget;kotlin.Function1<com.ditchoom.http.client.HttpResponse,0:0>){0§<kotlin.Any?>}[0]
+final suspend inline fun <#A: kotlin/Any?> (com.ditchoom.http.client/HttpClient).com.ditchoom.http.client/get(com.ditchoom.http/Url, kotlin/Function1<com.ditchoom.http.client/HttpResponse, #A>): com.ditchoom.http.api/HttpResult<#A> // com.ditchoom.http.client/get|get@com.ditchoom.http.client.HttpClient(com.ditchoom.http.Url;kotlin.Function1<com.ditchoom.http.client.HttpResponse,0:0>){0§<kotlin.Any?>}[0]
+final suspend inline fun <#A: kotlin/Any?> (com.ditchoom.http.client/HttpClient).com.ditchoom.http.client/get(kotlin/String, kotlin/Function1<com.ditchoom.http.client/HttpResponse, #A>): com.ditchoom.http.api/HttpResult<#A> // com.ditchoom.http.client/get|get@com.ditchoom.http.client.HttpClient(kotlin.String;kotlin.Function1<com.ditchoom.http.client.HttpResponse,0:0>){0§<kotlin.Any?>}[0]
+final suspend inline fun <#A: kotlin/Any?> (com.ditchoom.http.client/HttpClient).com.ditchoom.http.client/head(com.ditchoom.http/Url, kotlin/Function1<com.ditchoom.http.client/HttpResponse, #A>): com.ditchoom.http.api/HttpResult<#A> // com.ditchoom.http.client/head|head@com.ditchoom.http.client.HttpClient(com.ditchoom.http.Url;kotlin.Function1<com.ditchoom.http.client.HttpResponse,0:0>){0§<kotlin.Any?>}[0]
+final suspend inline fun <#A: kotlin/Any?> (com.ditchoom.http.client/HttpClient).com.ditchoom.http.client/head(kotlin/String, kotlin/Function1<com.ditchoom.http.client/HttpResponse, #A>): com.ditchoom.http.api/HttpResult<#A> // com.ditchoom.http.client/head|head@com.ditchoom.http.client.HttpClient(kotlin.String;kotlin.Function1<com.ditchoom.http.client.HttpResponse,0:0>){0§<kotlin.Any?>}[0]
+final suspend inline fun <#A: kotlin/Any?> (com.ditchoom.http.client/OpenedCall).com.ditchoom.http.client/reading(kotlin/Function1<com.ditchoom.http.client/HttpResponse, #A>): com.ditchoom.http.api/HttpResult<#A> // com.ditchoom.http.client/reading|reading@com.ditchoom.http.client.OpenedCall(kotlin.Function1<com.ditchoom.http.client.HttpResponse,0:0>){0§<kotlin.Any?>}[0]
