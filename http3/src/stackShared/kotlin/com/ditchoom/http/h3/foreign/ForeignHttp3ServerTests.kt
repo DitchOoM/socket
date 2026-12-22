@@ -1,0 +1,192 @@
+@file:OptIn(
+    ExperimentalHttpApi::class,
+    ExperimentalIoApi::class,
+    InternalHttpApi::class,
+    InternalSocketApi::class,
+    InternalQuicApi::class,
+)
+
+package com.ditchoom.http.h3.foreign
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.managed
+import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.http.InternalHttpApi
+import com.ditchoom.http.Trailers
+import com.ditchoom.http.Versions
+import com.ditchoom.http.api.HttpAnswered
+import com.ditchoom.http.api.HttpResult
+import com.ditchoom.http.client.Bodies
+import com.ditchoom.http.client.HttpClient
+import com.ditchoom.http.client.HttpContent
+import com.ditchoom.http.client.HttpSettings
+import com.ditchoom.http.client.get
+import com.ditchoom.http.client.head
+import com.ditchoom.http.client.httpClient
+import com.ditchoom.http.client.post
+import com.ditchoom.http.h3.client.Http3Connector
+import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.io.readEach
+import com.ditchoom.leakkit.leaked
+import com.ditchoom.quic.InternalQuicApi
+import com.ditchoom.quic.PeerVerification
+import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.quiche.Quiche
+import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.testkit.skip.SkipGate
+import com.ditchoom.testkit.skip.SkipReason
+import com.ditchoom.testkit.skip.recordSkip
+import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.Shutdown
+import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.connectionScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlin.reflect.KClass
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * The one public HTTP client, `Versions.Only(Http3)` and `Versions.Http3First`, against an HTTP/3 server somebody else wrote: the QUIC and
+ * HTTP/3 of the client and of the server share no code, so a bug symmetric across our own client and server (the loopback suites) shows
+ * here. The server answers the paths `http3/docker-interop/server.py` documents: `/status/<code>`, `/big/<n>`, `/upload`, `/redirect`,
+ * `/trailers`, `/goaway`, HEAD, and an echo of `x-*` request fields on anything else.
+ *
+ * A server that is not running skips visibly (a recorded skip naming the server), never fails; every failure after the first answer is a
+ * regression. Each lane starts its servers (`build-linux.yaml`), so there nothing skips.
+ */
+abstract class ForeignHttp3ServerTests(
+    private val family: String,
+    private val host: String,
+    private val port: Int,
+    private val owner: KClass<*>,
+) {
+    private val origin get() = "https://$host:$port"
+
+    private fun settings(versions: Versions): HttpSettings = HttpSettings.Default.withVersions(versions)
+
+    private suspend fun <R> client(
+        versions: Versions = Versions.Only(com.ditchoom.http.HttpVersion.Http3),
+        block: suspend (HttpClient) -> R,
+    ): R =
+        connectionScope(TransportConfig.Default.leaked().withConnectTimeout(10.seconds)) {
+            val scope: ConnectionScope = this
+            val options = QuicOptions.Default.withPeerVerification(PeerVerification.Skipped)
+            val http = scope.httpClient(settings(versions).withConnector(scope.Http3Connector(Quiche, options)))
+            try {
+                block(http)
+            } finally {
+                http.shutdown(Shutdown.Graceful()).let { }
+            }
+        }
+
+    /** Runs [body] against the server, or records a skip when nothing answers (the first call is the probe). */
+    private fun foreign(
+        versions: Versions = Versions.Only(com.ditchoom.http.HttpVersion.Http3),
+        body: suspend (HttpClient) -> Unit,
+    ) = recordedTest(timeout = 120.seconds) {
+        withContext(Dispatchers.Default) {
+            client(versions) { http ->
+                val probe = http.get("$origin/status/204", Bodies.Discard)
+                if (probe is HttpResult.NotSent) {
+                    recordSkip(
+                        owner,
+                        SkipReason.ServerNotRunning("$family at $host:$port did not answer (${probe.why}); the lane starts it"),
+                        SkipGate.HostCannotProvideIt("the $family HTTP/3 server, which the lane starts"),
+                    )
+                } else {
+                    body(http)
+                }
+            }
+        }
+    }
+
+    private fun HttpResult<*>.status(): Int = assertIs<HttpAnswered>(this, "$this").status.code
+
+    protected fun getsAnswerAndBody() =
+        foreign { http ->
+            val got = http.get("$origin/anything", Bodies.Text)
+            assertEquals("ok", assertIs<HttpResult.Success<String>>(got, "$got").value)
+        }
+
+    protected fun aLargeDownloadArrivesWhole() =
+        foreign { http ->
+            val size = 8L * 1024 * 1024
+            var counted = 0L
+            val got =
+                http.get("$origin/big/$size") {
+                    body.readEach {
+                        counted += remaining
+                        skip()
+                    }
+                    counted
+                }
+            assertEquals(size, assertIs<HttpResult.Success<Long>>(got, "$got").value)
+        }
+
+    protected fun anUploadArrivesWhole() =
+        foreign { http ->
+            val size = 2 * 1024 * 1024
+            val data = BufferFactory.managed().allocate(size.bytes)
+            repeat(size) { data.writeByte((it % 251).toByte()) }
+            data.resetForRead()
+            val got = http.post("$origin/upload", HttpContent.of(Bodies.OctetStream, data), Bodies.Text)
+            assertEquals("received $size", assertIs<HttpResult.Success<String>>(got, "$got").value)
+        }
+
+    protected fun aHeadHasTheHeadersAndNoBody() =
+        foreign { http ->
+            val got = http.head("$origin/anything") { head.status.code }
+            assertEquals(200, assertIs<HttpResult.Success<Int>>(got, "$got").value)
+        }
+
+    protected fun a404IsItsOwnAnswerNotAFailure() =
+        foreign { http ->
+            val got = http.get("$origin/status/404", Bodies.Text)
+            assertEquals(404, got.status())
+        }
+
+    protected fun aRedirectIsFollowed() =
+        foreign { http ->
+            val got = http.get("$origin/redirect", Bodies.Text)
+            assertEquals("arrived", assertIs<HttpResult.Success<String>>(got, "$got").value)
+        }
+
+    protected fun trailersArrive() =
+        foreign { http ->
+            val got =
+                http.get("$origin/trailers") {
+                    body.readEach { }
+                    trailers()
+                }
+            val trailers = assertIs<Trailers.Received>(assertIs<HttpResult.Success<Trailers>>(got, "$got").value)
+            assertTrue(trailers.fields.size > 0, "the server's trailing field section is empty")
+        }
+
+    protected fun twoHundredRequestsShareOneConnection() =
+        foreign { http ->
+            repeat(200) {
+                val got = http.get("$origin/item-$it", Bodies.Text)
+                assertEquals("ok", assertIs<HttpResult.Success<String>>(got, "request $it: $got").value)
+            }
+        }
+
+    protected fun aGoawayEndsTheConnectionForNewCallsAndTheNextOneDialsAgain() =
+        foreign { http ->
+            val first = http.get("$origin/goaway", Bodies.Text)
+            assertEquals("bye", assertIs<HttpResult.Success<String>>(first, "$first").value)
+            // The server said nothing above the first request is processed: the next call goes over a connection of its own.
+            val next = http.get("$origin/after-goaway", Bodies.Text)
+            assertEquals("ok", assertIs<HttpResult.Success<String>>(next, "$next").value)
+        }
+
+    protected fun http3FirstIsAnsweredOverQuic() =
+        foreign(Versions.Http3First) { http ->
+            val got = http.get("$origin/anything", Bodies.Text)
+            assertEquals("ok", assertIs<HttpResult.Success<String>>(got, "$got").value)
+        }
+}
