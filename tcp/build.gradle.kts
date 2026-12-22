@@ -2,6 +2,10 @@ import com.ditchoom.conventions.LayerGroup
 import org.gradle.process.ExecOperations
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
+import java.nio.channels.FileChannel
+import java.nio.channels.FileLock
+import java.nio.channels.OverlappingFileLockException
+import java.nio.file.StandardOpenOption
 import javax.inject.Inject
 
 plugins {
@@ -717,7 +721,50 @@ afterEvaluate {
 // What the library retains per idle connection (live heap and direct memory, slope between 1k and 10k connections): its own
 // task, because it opens ten thousand descriptors and settles the heap between counts, which no timing-sensitive lane should
 // share. `-Pretained.report=<dir>` adds the class-histogram diff and the NMT summary per case.
+// Two retained-memory runs at once (an agent's, a gate's) exhaust the machine's ephemeral ports (each leaves ten thousand connections in
+// TIME_WAIT), and every other test then fails to bind or dial. One run at a time, machine-wide: a file lock in the temp dir, waited for
+// with a bound, released by a finalizer task that runs even when the tests fail.
+class RetainedLock {
+    var channel: FileChannel? = null
+    var lock: FileLock? = null
+}
+val retainedLock = RetainedLock()
+tasks.register("releaseRetainedMemoryLock") {
+    doLast {
+        retainedLock.lock?.release()
+        retainedLock.channel?.close()
+        retainedLock.lock = null
+        retainedLock.channel = null
+    }
+}
 tasks.register<Test>("retainedMemoryTest") {
+    finalizedBy("releaseRetainedMemoryLock")
+    doFirst {
+        val file = File(System.getProperty("java.io.tmpdir"), "ditchoom-retained-memory.lock")
+        val channel =
+            FileChannel.open(
+                file.toPath(),
+                StandardOpenOption.CREATE,
+                StandardOpenOption.WRITE,
+            )
+        // Polls for up to 90 minutes (a full run is about 40): the message names the file, and its holder is the other run.
+        repeat(5_400) {
+            val taken =
+                try {
+                    channel.tryLock()
+                } catch (_: OverlappingFileLockException) {
+                    null
+                }
+            if (taken != null) {
+                retainedLock.channel = channel
+                retainedLock.lock = taken
+                return@doFirst
+            }
+            Thread.sleep(1_000)
+        }
+        channel.close()
+        throw GradleException("another retained-memory run held $file for 90 minutes")
+    }
     description = "Measures and gates the heap and direct bytes the TCP and TLS sockets retain per idle connection"
     group = "verification"
     dependsOn("compileTestKotlinJvm")

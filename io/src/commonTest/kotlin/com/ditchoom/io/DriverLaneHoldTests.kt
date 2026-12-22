@@ -120,8 +120,6 @@ class DriverLaneHoldTests {
             pool,
             memory,
             bounds,
-            BufferFactory.Default.allocate(bounds.stagingBytes.bytes),
-            BufferFactory.Default.allocate(bounds.stagingBytes.bytes),
             LaneWake { },
         )
     }
