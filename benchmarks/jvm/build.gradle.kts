@@ -123,6 +123,37 @@ tasks.register<JavaExec>("httpClientCompare") {
     systemProperty("compare.cert", rootDir.resolve("quic-quiche/testcerts/cert.crt").path)
 }
 
+// SCRATCH, for the receive-slots measurement (alpha12): a bulk download on one stream and on 16, at each receive-batch size, one JVM per size,
+// interleaved, only on a quiet machine (exit 75 otherwise), ending VALID or NOT VALID. -PslotsArgs="<rounds=6> <MiB=256> <slot counts=64,16,8>".
+tasks.register<JavaExec>("quicSlotsCompare") {
+    description = "Download throughput at each receive-batch size (SCRATCH_SLOTS), one stream and 16 streams, interleaved."
+    group = "benchmark"
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("com.ditchoom.benchmark.QuicSlotsCompareKt")
+    args(
+        providers
+            .gradleProperty("slotsArgs")
+            .getOrElse("")
+            .split(' ')
+            .filter { it.isNotBlank() },
+    )
+    jvmArgs(
+        "--enable-native-access=ALL-UNNAMED",
+        "--add-opens",
+        "java.base/java.nio=ALL-UNNAMED",
+        "-Dquiche.expectedJvmBackend=$expectedBackend",
+        "-Dbench.certDir=${certDir.asFile.absolutePath}",
+    )
+    if (!multiRelease) jvmArgs("-Djdk.util.jar.enableMultiRelease=false")
+    if (quicheBackend == "jni") {
+        dependsOn(quicheJniOnlyJar)
+        val replacement = quicheJniOnlyJar.flatMap { it.archiveFile }
+        classpath = files(replacement) + classpath.filter { !it.isQuicheJvmJar() }
+    }
+    javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(benchLauncherVersion)) })
+    outputs.upToDateWhen { false }
+}
+
 // The comparison benchmarks (other stacks, plus this library's own matching shapes as the reference) run in
 // their own configuration: the PR A/B lane and the nightly compare this library against itself and must not
 // pay for, or be moved by, a third-party stack.

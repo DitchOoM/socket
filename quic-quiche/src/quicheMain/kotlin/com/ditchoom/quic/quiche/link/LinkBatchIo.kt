@@ -181,7 +181,7 @@ internal class LinkBatchIo(
                 is ReceiveBatching.OneByOne -> 1
                 is ReceiveBatching.Multi -> receive.max
                 is ReceiveBatching.Coalesced -> receive.max
-            }.coerceIn(1, slab.slots),
+            }.coerceIn(1, if (senders == ReceiveKeys.ONE) minOf(slab.slots, scratchSlots()) else slab.slots),
             senders,
         )
     private val peers = HashMap<PathKey, PeerKey>()
@@ -691,3 +691,9 @@ internal fun udpErrorOf(refusal: DatagramRefusal): UdpError =
 
 /** Whether the link holds whole messages back after a read. */
 private enum class BacklogHeld { None, Some }
+
+/**
+ * SCRATCH, for the receive-slots measurement of alpha12 (`:benchmark-jvm:quicSlotsCompare`); removed or replaced by the measured constant before
+ * anything ships: the batch a connected client socket takes from the kernel, from the environment, 64 when unset.
+ */
+private fun scratchSlots(): Int = System.getenv("SCRATCH_SLOTS")?.toInt() ?: 64
