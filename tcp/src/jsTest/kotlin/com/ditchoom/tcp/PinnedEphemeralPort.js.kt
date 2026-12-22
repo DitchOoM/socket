@@ -11,7 +11,7 @@ internal actual fun pinnedEphemeralPort(): Int? {
         try {
             nodeModule("fs").readFileSync("/proc/sys/net/ipv4/ip_local_port_range", "utf8").unsafeCast<String>()
         } catch (e: Throwable) {
-            // swallowed-cause-ok: no such file means this host is not Linux
+            println("no ephemeral range to read here: $e") // no such file: not Linux
             return null
         }
     val range = text.trim().split(Regex("\\s+"))
