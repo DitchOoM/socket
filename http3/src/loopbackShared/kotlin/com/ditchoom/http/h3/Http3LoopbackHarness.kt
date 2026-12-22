@@ -19,7 +19,6 @@ import com.ditchoom.http.h3.server.Http3ServerExchange
 import com.ditchoom.http.h3.server.Http3ServerOptions
 import com.ditchoom.http.h3.webtransport.WebTransportOffer
 import com.ditchoom.http.h3.webtransport.WebTransportUse
-import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.IdleTimeout
@@ -107,8 +106,7 @@ abstract class Http3LoopbackHarness {
     // a native-memory-backed factory (deterministic()) — the same choice QuicServerTestSuite and the
     // live interop test make. Both the client (connectHttp3's bootstrap + request frames) and
     // the server (Http3LoopbackServer) allocate through this.
-    internal val connectionOptions: TransportConfig
-        get() = TransportConfig.Default.leaked().withBufferFactory(BufferFactory.deterministic())
+    internal val connectionOptions = TransportConfig.Default.withBufferFactory(BufferFactory.deterministic())
 
     /** A native-memory (zero-copy-safe) buffer holding [s] as UTF-8, positioned for reading. */
     internal fun textBuffer(s: String): PlatformBuffer =

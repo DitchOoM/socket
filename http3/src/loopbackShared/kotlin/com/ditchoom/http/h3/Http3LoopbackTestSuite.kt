@@ -22,7 +22,6 @@ import com.ditchoom.http.h3.server.bindHttp3
 import com.ditchoom.http.h3.server.serveHttp3
 import com.ditchoom.http.h3.webtransport.trySend
 import com.ditchoom.io.retainAll
-import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.WireCode
@@ -1084,7 +1083,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                 Dial("localhost", port),
                                 Alpn("raw-echo"),
                                 rawOptions,
-                                TransportConfig.Default.leaked().withConnectTimeout(15.seconds.scaled),
+                                TransportConfig.Default.withConnectTimeout(15.seconds.scaled),
                             ) {
                                 val connection = this
                                 val echoed =

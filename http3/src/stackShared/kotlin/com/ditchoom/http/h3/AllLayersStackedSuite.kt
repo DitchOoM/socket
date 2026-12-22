@@ -49,7 +49,6 @@ import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.read
 import com.ditchoom.io.testkit.datagram.VirtualDatagramNet
 import com.ditchoom.io.write
-import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.Quic
 import com.ditchoom.quic.QuicConnected
@@ -197,7 +196,7 @@ abstract class AllLayersStackedSuite : Http3LoopbackHarness() {
     /** An HTTP/1.1 GET through the [HttpOrigin] client over TCP, answered by a server that reads the request head and says `ok`. */
     private suspend fun http1Exchange(config: TransportConfig) {
         val server =
-            TcpListener.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), TransportConfig.Default.leaked()).orReturn {
+            TcpListener.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), TransportConfig.Default).orReturn {
                 fail("not bound: $it")
             }
         try {
@@ -333,7 +332,7 @@ abstract class AllLayersStackedSuite : Http3LoopbackHarness() {
                 val config = connectionOptions.observe(selection, told.observer)
 
                 // TCP: plain, and the connection's pulled counters agree with what its end told.
-                val plain = tcpRoundTrip(TransportConfig.Default.leaked(), config) ?: fail("TCP could not run")
+                val plain = tcpRoundTrip(TransportConfig.Default, config) ?: fail("TCP could not run")
                 val connected = told.await(Tcp) { it is Connected && it.tls === Tls.None } as Connected
                 val ended = told.await(Tcp) { it is Ended && it.at == connected.at } as Ended
                 val counted = assertIs<LinkStats.Counted>(plain.stats())
@@ -342,7 +341,7 @@ abstract class AllLayersStackedSuite : Http3LoopbackHarness() {
 
                 // TCP with TLS: the handshake's result rides the connection's facts. A platform with no TCP server TLS skips this part.
                 if (tcpRoundTrip(
-                        TransportConfig.Default.leaked(),
+                        TransportConfig.Default,
                         config,
                         serverTls = TlsServerConfig.of(serverIdentity()),
                         clientTls = TlsConfig.Insecure,

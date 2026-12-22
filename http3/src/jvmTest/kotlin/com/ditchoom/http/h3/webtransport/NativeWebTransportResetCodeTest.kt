@@ -15,7 +15,6 @@ import com.ditchoom.http.h3.server.Http3ServerOptions
 import com.ditchoom.http.h3.server.bindHttp3
 import com.ditchoom.io.read
 import com.ditchoom.io.write
-import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.WireCode
@@ -26,7 +25,6 @@ import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.testkit.flight.recordedBlocking
-import com.ditchoom.transport.TransportConfig
 import com.ditchoom.webtransport.WebTransportAppErrorCode
 import com.ditchoom.webtransport.WebTransportSession
 import kotlinx.coroutines.withTimeout
@@ -68,7 +66,6 @@ class NativeWebTransportResetCodeTest {
             at = BindTo.Ephemeral,
             quicOptions = QuicOptions.Default.withPeerVerification(PeerVerification.Skipped),
             options = Http3ServerOptions.Default.withWebTransport(WebTransportUse.On()),
-            config = TransportConfig.Default.leaked(),
             onWebTransport = { offer ->
                 offer.accept {
                     handleStreams {

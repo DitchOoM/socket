@@ -13,7 +13,6 @@ import com.ditchoom.buffer.utf8Size
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.client.Http3Settings
-import com.ditchoom.leakkit.leaked
 import com.ditchoom.quic.Bytes
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.handleStreams
@@ -49,7 +48,7 @@ import kotlin.concurrent.Volatile
  * asserts. Request/response bodies are modeled as UTF-8 strings for test ergonomics.
  */
 internal class Http3LoopbackServer(
-    private val config: TransportConfig = TransportConfig.Default.leaked(),
+    private val config: TransportConfig = TransportConfig.Default,
     // When > 0 the server advertises that QPACK dynamic-table capacity, decodes requests through a
     // QpackDecoderDriver, and dynamically compresses responses through a QpackEncoderDriver — making the loopback
     // exercise dynamic QPACK in BOTH directions. 0 (default) keeps the original static-only behaviour.
