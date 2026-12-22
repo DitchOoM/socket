@@ -234,7 +234,7 @@ abstract interface com.ditchoom.sansio/ProtocolSession : com.ditchoom.sansio/Mac
 
     abstract fun replay(com.ditchoom.sansio/CallParts, com.ditchoom.sansio/Reply<kotlin/Any>): com.ditchoom.sansio/Op // com.ditchoom.sansio/ProtocolSession.replay|replay(com.ditchoom.sansio.CallParts;com.ditchoom.sansio.Reply<kotlin.Any>){}[0]
     open fun handled(com.ditchoom.sansio/Session, kotlin/Int, com.ditchoom.sansio/Seq, com.ditchoom.sansio/Settlement): com.ditchoom.sansio/Settle // com.ditchoom.sansio/ProtocolSession.handled|handled(com.ditchoom.sansio.Session;kotlin.Int;com.ditchoom.sansio.Seq;com.ditchoom.sansio.Settlement){}[0]
-    open fun replay(com.ditchoom.sansio/Session, com.ditchoom.sansio/CallParts, com.ditchoom.sansio/Reply<kotlin/Any>): com.ditchoom.sansio/Op // com.ditchoom.sansio/ProtocolSession.replay|replay(com.ditchoom.sansio.Session;com.ditchoom.sansio.CallParts;com.ditchoom.sansio.Reply<kotlin.Any>){}[0]
+    open fun replayedIn(com.ditchoom.sansio/Session) // com.ditchoom.sansio/ProtocolSession.replayedIn|replayedIn(com.ditchoom.sansio.Session){}[0]
     open fun told(com.ditchoom.sansio/CallParts) // com.ditchoom.sansio/ProtocolSession.told|told(com.ditchoom.sansio.CallParts){}[0]
 }
 

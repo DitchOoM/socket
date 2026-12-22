@@ -95,7 +95,10 @@ internal class ProtocolPlayer(
         val protocol = protocolOf(at)
         names[at] = protocol.name
         val one = Watched(protocol.newSession { })
-        return Session(one, Replaying.Off, random).also { made[it] = one }
+        return Session(one, Replaying.Off, random).also {
+            made[it] = one
+            one.replayedIn(it)
+        }
     }
 
     override fun wraps(session: Session): Boolean = made.getValue(session).wraps
@@ -117,7 +120,7 @@ internal class ProtocolPlayer(
     override fun again(
         session: Session,
         call: RecordedCall,
-    ): Op = made.getValue(session).replay(session, call.parts, Told(session, call))
+    ): Op = made.getValue(session).replay(call.parts, Told(session, call))
 
     override fun answers(): List<PlayedCall> = told
 

@@ -1308,7 +1308,7 @@ public abstract interface class com/ditchoom/sansio/ProtocolSession : com/ditcho
 	public fun getReconnect ()Lcom/ditchoom/sansio/Reconnect;
 	public fun handled-nWT6wp8 (Lcom/ditchoom/sansio/Session;IJI)I
 	public abstract fun replay (Lcom/ditchoom/sansio/CallParts;Lcom/ditchoom/sansio/Reply;)Lcom/ditchoom/sansio/Op;
-	public fun replay (Lcom/ditchoom/sansio/Session;Lcom/ditchoom/sansio/CallParts;Lcom/ditchoom/sansio/Reply;)Lcom/ditchoom/sansio/Op;
+	public fun replayedIn (Lcom/ditchoom/sansio/Session;)V
 	public fun told (Lcom/ditchoom/sansio/CallParts;)V
 }
 
@@ -1317,7 +1317,7 @@ public final class com/ditchoom/sansio/ProtocolSession$DefaultImpls {
 	public static fun getReconnect (Lcom/ditchoom/sansio/ProtocolSession;)Lcom/ditchoom/sansio/Reconnect;
 	public static fun getStore (Lcom/ditchoom/sansio/ProtocolSession;)Lcom/ditchoom/sansio/SessionStore;
 	public static fun handled-nWT6wp8 (Lcom/ditchoom/sansio/ProtocolSession;Lcom/ditchoom/sansio/Session;IJI)I
-	public static fun replay (Lcom/ditchoom/sansio/ProtocolSession;Lcom/ditchoom/sansio/Session;Lcom/ditchoom/sansio/CallParts;Lcom/ditchoom/sansio/Reply;)Lcom/ditchoom/sansio/Op;
+	public static fun replayedIn (Lcom/ditchoom/sansio/ProtocolSession;Lcom/ditchoom/sansio/Session;)V
 	public static fun told (Lcom/ditchoom/sansio/ProtocolSession;Lcom/ditchoom/sansio/CallParts;)V
 	public static fun transport (Lcom/ditchoom/sansio/ProtocolSession;Lcom/ditchoom/sansio/Transport;)Lcom/ditchoom/sansio/Transport;
 }

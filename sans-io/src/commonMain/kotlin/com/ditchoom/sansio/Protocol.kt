@@ -52,12 +52,9 @@ public interface ProtocolSession : MachineFactory {
         reply: Reply<Any>,
     ): Op
 
-    /** As the other [replay], told which [session] places the operation. A replay asks this one; it is the other unless a protocol needs the session. */
-    public fun replay(
-        session: Session,
-        call: CallParts,
-        reply: Reply<Any>,
-    ): Op = replay(call, reply)
+    /** A replay made [session] for these machines, and has not played anything yet: for a protocol whose calls need the session they are placed in. */
+    public fun replayedIn(session: Session) {
+    }
 
     /**
      * An event this protocol told its own recording ([Replaying.On.lane] for the session), given back where the recording has it: what
