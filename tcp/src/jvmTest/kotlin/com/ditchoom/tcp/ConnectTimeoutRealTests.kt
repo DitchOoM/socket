@@ -37,6 +37,7 @@ class ConnectTimeoutRealTests {
                 repeat(6) {
                     val filler = java.net.Socket()
                     fillers += filler
+                    // swallowed-cause-ok: the backlog is being filled; a filler that times out is the point
                     runCatching { filler.connect(InetSocketAddress("127.0.0.1", port), 300) }
                 }
             } else {

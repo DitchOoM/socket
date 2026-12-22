@@ -142,10 +142,6 @@ tcp/src/jvmTest/kotlin/com/ditchoom/tcp/HappyEyeballsDualStackTests.kt|runCatchi
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/HappyEyeballsDualStackTests.kt|runCatching { blocker.close() }
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/HappyEyeballsDualStackTests.kt|runCatching { filler.connect(InetSocketAddress(v6, stalledSocket.localPort), 300) }
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/HappyEyeballsDualStackTests.kt|} catch (e: Throwable) {
-tcp/src/jvmTest/kotlin/com/ditchoom/tcp/HappyEyeballsDualStackTests.kt|} catch (e: Throwable) {
-tcp/src/jvmTest/kotlin/com/ditchoom/tcp/HappyEyeballsDualStackTests.kt|} catch (e: Throwable) {
-tcp/src/jvmTest/kotlin/com/ditchoom/tcp/HappyEyeballsDualStackTests.kt|} catch (e: Throwable) {
-tcp/src/jvmTest/kotlin/com/ditchoom/tcp/HappyEyeballsDualStackTests.kt|} catch (e: Throwable) {
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/JvmTlsChainRejectionTests.kt|runCatching { peer.use { it.startHandshake() } }
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/JvmTlsChainRejectionTests.kt|val peer = runCatching { listener.accept() as SSLSocket }.getOrNull() ?: break
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/RawTlsPeer.kt|runCatching { socket.close() }
