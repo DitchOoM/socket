@@ -341,6 +341,7 @@ class ServerAbuseTest {
         // A peer that sends and never reads: the outlet stays closed, so reading is held at the bound. That cannot last for good.
         // Room for the preface only: the connection is open, then the outlet is closed.
         val rig = ServerRig(room = 60, watch = watched())
+        rig.h.room(0) // what is left of the 60 octets could still take a small frame: the outlet is closed now
         holdsUntilTheHostGivesUp { rig.feed(repeated(100) { ping() }) }
         val wait = H2AbuseLimits.Default.windowStallWait
         rig.h.advance((wait - 1.seconds).inWholeNanoseconds)
