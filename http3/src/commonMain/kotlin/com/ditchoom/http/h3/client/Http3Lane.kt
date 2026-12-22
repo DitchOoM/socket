@@ -7,28 +7,26 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.readText
 import com.ditchoom.http.Authority
+import com.ditchoom.http.BegunCall
 import com.ditchoom.http.BodyBound
 import com.ditchoom.http.BodyFit
-import com.ditchoom.http.BegunCall
 import com.ditchoom.http.CallEvents
 import com.ditchoom.http.ClientConnection
 import com.ditchoom.http.ClientLane
 import com.ditchoom.http.ConnectionStanding
-import com.ditchoom.http.FieldNotAllowed
-import com.ditchoom.http.HeadTooLarge
-import com.ditchoom.http.LengthMismatch
-import com.ditchoom.http.NotProcessed
-import com.ditchoom.http.UnreadableContentLength
-import com.ditchoom.http.Unsupported
 import com.ditchoom.http.ContentLengthMismatch
 import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.FieldNames
+import com.ditchoom.http.FieldNotAllowed
+import com.ditchoom.http.HeadTooLarge
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.LaneStart
+import com.ditchoom.http.LengthMismatch
 import com.ditchoom.http.MessageContent
 import com.ditchoom.http.NamedFields
+import com.ditchoom.http.NotProcessed
 import com.ditchoom.http.ReceivedHead
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
@@ -38,10 +36,13 @@ import com.ditchoom.http.Scheme
 import com.ditchoom.http.Status
 import com.ditchoom.http.TargetForm
 import com.ditchoom.http.Trailers
+import com.ditchoom.http.UnreadableContentLength
+import com.ditchoom.http.Unsupported
 import com.ditchoom.http.h3.H3Fields
 import com.ditchoom.http.h3.H3Stream
 import com.ditchoom.http.h3.Http3DataPiece
 import com.ditchoom.http.h3.Http3ErrorCode
+import com.ditchoom.http.h3.Http3Fault
 import com.ditchoom.http.h3.Http3StreamException
 import com.ditchoom.http.h3.Http3StreamWriter
 import com.ditchoom.http.h3.Http3TransportException
@@ -56,24 +57,21 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Limit
-import com.ditchoom.outcome.WireCode
-import com.ditchoom.http.h3.Http3Fault
-import com.ditchoom.quic.QuicConnectionEnd
-import com.ditchoom.transport.Shutdown
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Job
-import kotlin.concurrent.atomics.AtomicReference
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.RawCode
+import com.ditchoom.outcome.WireCode
 import com.ditchoom.quic.QuicStreamClosedException
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.asEnd
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Put
+import com.ditchoom.transport.Shutdown
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
@@ -84,7 +82,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.concurrent.atomics.AtomicInt
-import kotlin.concurrent.atomics.fetchAndIncrement
+import kotlin.concurrent.atomics.AtomicReference
 
 /**
  * One HTTP/3 connection as the call layer's [ClientConnection]: each [start] runs one request on its own QUIC stream, as a coroutine
@@ -186,7 +184,13 @@ internal class Http3Lane(
     override val standing: ConnectionStanding
         get() {
             val now = finished.load()
-            return if (now is ConnectionStanding.Open && (connection.goingAway || !connection.acceptsRequests)) ConnectionStanding.Draining else now
+            return if (now is ConnectionStanding.Open &&
+                (connection.goingAway || !connection.acceptsRequests)
+            ) {
+                ConnectionStanding.Draining
+            } else {
+                now
+            }
         }
 
     override fun begin(
@@ -311,7 +315,14 @@ internal class Http3Lane(
             val sent = if (content === MessageContent.None) SendEnd.Finish else SendEnd.More
             val stream =
                 try {
-                    connection.openRequestStream(request.method, parts.scheme, parts.authority, parts.path, WithoutHost.of(request.fields), sent)
+                    connection.openRequestStream(
+                        request.method,
+                        parts.scheme,
+                        parts.authority,
+                        parts.path,
+                        WithoutHost.of(request.fields),
+                        sent,
+                    )
                 } catch (e: CancellationException) {
                     tell(End.WeReset(RawCode(Http3ErrorCode.REQUEST_CANCELLED)))
                     throw e
@@ -357,7 +368,10 @@ internal class Http3Lane(
             val view = HeadView(connection.bufferFactory)
             val response =
                 try {
-                    connection.readResponse(stream, request.method.token) { status, fields -> view.over(status, fields).also { events.head(it) } }
+                    connection.readResponse(
+                        stream,
+                        request.method.token,
+                    ) { status, fields -> view.over(status, fields).also { events.head(it) } }
                 } catch (t: Throwable) {
                     uploading?.cancelAndJoin()
                     throw t

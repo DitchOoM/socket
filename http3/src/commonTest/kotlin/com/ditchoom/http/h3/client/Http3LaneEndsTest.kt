@@ -139,7 +139,9 @@ class Http3LaneEndsTest {
     private suspend fun run(row: Row): LastEvent =
         withPeer { p ->
             if (row == Row.ConnectionClosedBeforeTheHead) {
-                p.connection.close(Shutdown.Immediate)
+                // The peer's control stream ends: a critical stream closed is the connection's end (RFC 9114 §6.2.1).
+                p.control.finish()
+                p.connection.awaitEnd()
                 val events = Recorded()
                 p.lane.begin(head(), MessageContent.None, events)
                 return@withPeer events.last.await()

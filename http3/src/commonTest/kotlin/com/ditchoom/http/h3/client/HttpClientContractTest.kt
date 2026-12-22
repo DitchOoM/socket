@@ -38,7 +38,8 @@ class HttpClientContractTest {
         recordedTest { contract.earlyAnswer.anErrorAnswerInTheSameTurnAsTheLastPieceStopsBeforeItIsFramed() }
 
     @Test
-    fun anErrorAnswerAfterTheLastPieceChangesNothing() = recordedTest { contract.earlyAnswer.anErrorAnswerAfterTheLastPieceChangesNothing() }
+    fun anErrorAnswerAfterTheLastPieceChangesNothing() =
+        recordedTest { contract.earlyAnswer.anErrorAnswerAfterTheLastPieceChangesNothing() }
 
     @Test
     fun aSuccessAnswerWhileAWriteWaitsKeepsSending() = recordedTest { contract.earlyAnswer.aSuccessAnswerWhileAWriteWaitsKeepsSending() }

@@ -13,7 +13,6 @@ import com.ditchoom.quic.QuicOptions
 import com.ditchoom.transport.ConnectionScope
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -28,16 +27,18 @@ import kotlinx.coroutines.launch
 public fun ConnectionScope.Http3Connector(
     engine: QuicEngine,
     options: QuicOptions = QuicOptions.Default,
-): ClientConnector = Http3ClientConnector(this, engine, options)
+): Http3Connector = Http3Connector(this, engine, options)
 
 /** [Http3Connector] on an owner of its own. */
 @InternalHttpApi
 public fun Http3Connector(
     engine: QuicEngine,
     options: QuicOptions = QuicOptions.Default,
-): ClientConnector = Http3ClientConnector(ConnectionScope(CoroutineScope(SupervisorJob())), engine, options)
+): Http3Connector = Http3Connector(ConnectionScope(CoroutineScope(SupervisorJob())), engine, options)
 
-private class Http3ClientConnector(
+/** What [Http3Connector] makes: dials with [engine] on connections that belong to [owner]. */
+@InternalHttpApi
+public class Http3Connector(
     private val owner: ConnectionScope,
     private val engine: QuicEngine,
     private val options: QuicOptions,

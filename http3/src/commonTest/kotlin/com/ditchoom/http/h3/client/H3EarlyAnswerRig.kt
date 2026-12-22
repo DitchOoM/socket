@@ -3,25 +3,22 @@
 package com.ditchoom.http.h3.client
 
 import com.ditchoom.buffer.MiB
-import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.Authority
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Method
-import com.ditchoom.http.stopsRequestContent
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.h3.FakeQuicConnection
 import com.ditchoom.http.h3.FakeStream
 import com.ditchoom.http.h3.H3Wire
 import com.ditchoom.http.h3.Http3ErrorCode
-import com.ditchoom.http.h3.OwnedStream
-import com.ditchoom.http.h3.PeerSees
 import com.ditchoom.http.h3.TrackingBuffers
 import com.ditchoom.http.h3.bootstrapClient
 import com.ditchoom.http.h3.clientUniIds
 import com.ditchoom.http.h3.uniSinks
+import com.ditchoom.http.stopsRequestContent
 import com.ditchoom.http.testkit.client.AfterAnswer
 import com.ditchoom.http.testkit.client.AnswerAt
 import com.ditchoom.http.testkit.client.AnsweredWhile
@@ -34,23 +31,16 @@ import com.ditchoom.http.testkit.client.EarlyAnswerScript
 import com.ditchoom.http.testkit.client.PeerSaw
 import com.ditchoom.http.testkit.client.WriterSaw
 import com.ditchoom.http.testkit.server.Heard
-import com.ditchoom.io.Deadline
-import com.ditchoom.io.WriteResult
 import com.ditchoom.io.retainAll
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
-import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.seconds
 
 /** The HTTP/3 client over a scripted QUIC connection: the request stream is fed by the row, the write that waits is held at the send fake. */
 class H3EarlyAnswerRig : EarlyAnswerRig {

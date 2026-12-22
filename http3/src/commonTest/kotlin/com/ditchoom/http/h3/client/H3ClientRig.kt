@@ -4,6 +4,8 @@ package com.ditchoom.http.h3.client
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.LaneStart
 import com.ditchoom.http.MessageContent
@@ -12,7 +14,6 @@ import com.ditchoom.http.ReceivedHead
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.ResponseEvents
-import com.ditchoom.http.FieldList
 import com.ditchoom.http.h3.FakeQuicConnection
 import com.ditchoom.http.h3.FakeStream
 import com.ditchoom.http.h3.H3Wire
@@ -45,7 +46,6 @@ import com.ditchoom.quic.Gone
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
-import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -126,7 +126,12 @@ class H3ClientRig : HttpClientRig {
                 val content = GatedContent(pieces, tracked)
                 val events = SignalledCall()
                 check(s.lane.start(head(Method.Post, "/up"), content, events) == LaneStart.Started)
-                if (holding) s.request.send.gateReached.await() else s.wire.sendingOver.await()
+                if (holding) {
+                    s.request.send.gateReached
+                        .await()
+                } else {
+                    s.wire.sendingOver.await()
+                }
                 val first = script.answer.length / 2
                 s.wire.push(H3Wire.headers(":status" to script.status.toString()) + H3Wire.data(script.answer.substring(0, first)))
                 // The final head is the app's as it is read, whatever the status and whatever the write still waits for.

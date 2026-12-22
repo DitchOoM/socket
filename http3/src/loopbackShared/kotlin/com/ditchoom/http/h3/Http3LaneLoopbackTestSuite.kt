@@ -1,0 +1,155 @@
+@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class)
+
+package com.ditchoom.http.h3
+
+import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.buffer.pool.byteSegmentsOfChunk
+import com.ditchoom.buffer.readText
+import com.ditchoom.http.CallEvents
+import com.ditchoom.http.ConnectionStanding
+import com.ditchoom.http.FieldList
+import com.ditchoom.http.HttpVersion
+import com.ditchoom.http.MessageContent
+import com.ditchoom.http.Method
+import com.ditchoom.http.Origin
+import com.ditchoom.http.ReceivedHead
+import com.ditchoom.http.RequestHead
+import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.Unsupported
+import com.ditchoom.http.h3.client.Http3Connector
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.getOrElse
+import com.ditchoom.quic.quiche.Quiche
+import com.ditchoom.sansio.FieldName
+import com.ditchoom.sansio.Fields
+import com.ditchoom.transport.ConnectionScope
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.fail
+
+/**
+ * The HTTP/3 connector and the pool's connection over real QUIC on loopback: [Http3Connector] dials a server, a call is begun through
+ * [com.ditchoom.http.ClientConnection.begin] with request content pulled from a [MessageContent], the answer comes to the call's
+ * events, a second call uses the same connection, and the connection drains. A platform subclasses it as it does [Http3LoopbackTestSuite].
+ */
+abstract class Http3LaneLoopbackTestSuite : Http3LoopbackHarness() {
+    /** What one call heard, whole: its status, its body text, and how it ended. */
+    private class Heard : CallEvents {
+        val last = CompletableDeferred<Failure>()
+        var status = 0
+        val body = StringBuilder()
+
+        override fun started() = Unit
+
+        override fun head(response: ReceivedHead) {
+            if (response.status.code >= 200) status = response.status.code
+        }
+
+        override fun piece(content: ByteSegments) {
+            content.forEachRun { run -> body.append(run.readText(run.remaining())) }
+            content.close()
+        }
+
+        override fun ended(
+            end: End,
+            trailers: Fields,
+        ) {
+            last.complete(end)
+        }
+
+        override fun notProcessed(why: Failure) {
+            last.complete(why)
+        }
+    }
+
+    /** Request content that is [text], then its end: one piece from native memory (QUIC reads it in place), then `finish`. */
+    private inner class Text(
+        private val text: String,
+    ) : MessageContent {
+        private var step = 0
+
+        override fun writeTo(out: com.ditchoom.http.ContentOutlet) {
+            if (step == 0) {
+                val buffer: PlatformBuffer = textBuffer(text)
+                val segments = byteSegmentsOfChunk(buffer)
+                if (out.piece(segments) == com.ditchoom.sansio.Put.Taken) step = 1 else segments.close()
+            }
+            if (step == 1 && out.finish(Fields.Empty) == com.ditchoom.sansio.Put.Taken) step = 2
+        }
+    }
+
+    private fun head(
+        method: Method,
+        path: String,
+        port: Int,
+    ): RequestHead {
+        val fields = FieldList(connectionOptions.bufferFactory)
+        fields.add(FieldName("host"), "localhost:$port")
+        return RequestHead(method, RequestTarget(path), HttpVersion.Http3, fields)
+    }
+
+    @Test
+    fun aCallThroughTheConnectorIsAnsweredAndTheNextUsesTheSameConnection() =
+        runHttp3LoopbackTest {
+            wrapTestBody {
+                val server =
+                    Http3LoopbackServer(connectionOptions, diagnostics = diagnostics) { request ->
+                        Http3LoopbackServer.Response(201, body = "${request.method} ${request.path} ${request.body}")
+                    }
+                withLoopbackQuicServer(port = 0, tlsConfig = testTlsConfig(), quicOptions = serverQuicOptions) {
+                    val serverJob = launch { connections { server.serve(this) } }
+                    val owner = ConnectionScope(CoroutineScope(Job()), config = connectionOptions)
+                    try {
+                        val connector = with(owner) { Http3Connector(Quiche, clientQuicOptions) }
+                        assertEquals(HttpVersion.Http3, connector.version)
+                        val connection =
+                            connector
+                                .connect(
+                                    Origin.Https("localhost", port),
+                                ).getOrElse { fail("HTTP/3 connector to localhost:$port: $it") }
+                        assertEquals(ConnectionStanding.Open, connection.standing)
+
+                        val first = Heard()
+                        connection.begin(head(Method.Post, "/echo", port), Text("payload"), first)
+                        assertEquals(End.PeerFinished, first.last.await())
+                        assertEquals(201, first.status)
+                        assertEquals("POST /echo payload", first.body.toString())
+
+                        val second = Heard()
+                        connection.begin(head(Method.Get, "/again", port), MessageContent.None, second)
+                        assertEquals(End.PeerFinished, second.last.await())
+                        assertEquals("GET /again ", second.body.toString())
+
+                        connection.drain()
+                        assertIs<ConnectionStanding.Ended>(connection.standing)
+                    } finally {
+                        serverJob.cancel()
+                        owner.shutdown()
+                    }
+                }
+            }
+        }
+
+    @Test
+    fun aCleartextOriginIsNotSomethingHttp3Dials() =
+        runHttp3LoopbackTest {
+            wrapTestBody {
+                val owner = ConnectionScope(CoroutineScope(Job()), config = connectionOptions)
+                try {
+                    val connector = with(owner) { Http3Connector(Quiche, clientQuicOptions) }
+                    val failure =
+                        connector.connect(Origin.Http("localhost", 80)).fold({ fail("a cleartext origin was dialled") }, { it })
+                    assertEquals(HttpVersion.Http3, assertIs<Unsupported>(failure).version)
+                } finally {
+                    owner.shutdown()
+                }
+            }
+        }
+}
