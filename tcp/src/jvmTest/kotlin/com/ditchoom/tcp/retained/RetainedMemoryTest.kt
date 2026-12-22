@@ -395,9 +395,10 @@ class RetainedMemoryTest {
         private const val GATE_TLS_CLIENT_PARKED_HEAP = 10_000L // measured 9,050 (12-15, was 9,520 - 9,663)
         private const val GATE_TLS_SERVER_NO_READ_HEAP = 9_900L // measured 8,978
         private const val GATE_TLS_SERVER_PARKED_HEAP = 10_600L // measured 9,637
-        private const val GATE_SESSION_HEAP = 100_000L // not yet gated: measured on 2026-12-22
-        private const val GATE_SESSION_TLS_HEAP = 100_000L
-        private const val GATE_SESSION_DIRECT = 1_000_000L
+        private const val SESSION_MORE = 2_048L // an idle session over the pump holds at most this much more than the bare connection
+        private const val GATE_SESSION_HEAP = GATE_TCP_CLIENT_HEAP + SESSION_MORE
+        private const val GATE_SESSION_TLS_HEAP = GATE_TLS_CLIENT_HEAP + SESSION_MORE
+        private const val GATE_SESSION_DIRECT = 1_024L // no direct memory: a waiting read and an idle write hold no buffer
         private const val GATE_PLAIN_DIRECT = 1_024L // measured 0: a plain connection holds no read buffer
         private const val GATE_TLS_IDLE_DIRECT = 4_096L // measured 0 (was 65,536: the ciphertext buffer, now borrowed from the pool)
         private const val GATE_TLS_PARKED_DIRECT = 4_096L // measured 0 (was 131,072: a waiting read now takes no chunk)
