@@ -46,7 +46,7 @@ import kotlin.test.assertTrue
 class CoreLentClaimTests {
     @Test
     fun aSecondConnectOrServeOnAHeldChannelIsRefusedTypedUntilTheFirstHasLetGo() =
-        recordedBlocking {
+        recordedBlocking<Unit> {
             val shared =
                 UdpSocket
                     .bind(

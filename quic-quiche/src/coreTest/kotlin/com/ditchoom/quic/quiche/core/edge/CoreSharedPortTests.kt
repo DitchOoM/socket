@@ -120,7 +120,7 @@ class CoreSharedPortTests {
      */
     @Test
     fun theRfc9443FamilyAndQuicShareOnePortEndToEnd() =
-        recordedBlocking {
+        recordedBlocking<Unit> {
             val prober = UdpSocket.bind(BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral), bufferFactory = leakedMemory())
             val relays = setOf(prober.localAddress)
             val shared =
