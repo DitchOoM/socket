@@ -4317,3 +4317,49 @@ jobs:
         run: >-
           .github/scripts/gradle-retry.sh -p .ci/consumer-smoke -PsourceTree=../.. compileKotlinJvm compileTestKotlinJvm
           --no-configuration-cache --no-scan -Dorg.gradle.jvmargs=-Xmx6g -Pkotlin.daemon.jvmargs=-Xmx6g ${{ inputs.gradle-args }}
+
+  # ── Browser tests: the modules we publish for browsers, run in one (headless Chrome) ─────────────────────────────────────
+  # js and wasmJs browser tests existed in 28 and 30 modules and no job ran them. The modules that need no socket come first; the
+  # ones that open sockets (tcp, udp, quic, http3, webtransport and what stands on them) follow once each has a browser-safe contract.
+  # The runner's own Chrome, headless, on Linux only: never on a Mac. For the slow set that runs behind the fast gate.
+  browser-tests:
+    name: "Browser tests (headless Chrome, JS and Wasm)"
+    needs: natives
+    if: ${{ !inputs.natives-only }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      ORG_GRADLE_PROJECT_linuxTargets: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/linux-quiche-env
+        with:
+          konan: "false"
+      - name: Setup Chrome
+        id: chrome
+        uses: browser-actions/setup-chrome@48ad923757ca74d66703209fe939badbdf80f2f4 # v2
+      # Ubuntu 24.04's AppArmor forbids unprivileged user namespaces, which Chrome's sandbox needs, so headless Chrome aborts with
+      # "No usable sandbox!". Lifting the restriction keeps the sandbox on.
+      - name: Allow Chrome's sandbox (unprivileged user namespaces)
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Run the JS and Wasm browser tests
+        timeout-minutes: 45
+        env:
+          CHROME_BIN: ${{ steps.chrome.outputs.chrome-path }}
+        run: >-
+          .github/scripts/gradle-retry.sh
+          :address:jsBrowserTest :address:wasmJsBrowserTest :file:jsBrowserTest :file:wasmJsBrowserTest :io:jsBrowserTest :io:wasmJsBrowserTest :io-testkit:jsBrowserTest :io-testkit:wasmJsBrowserTest :outcome:jsBrowserTest :outcome:wasmJsBrowserTest :sans-io:jsBrowserTest :sans-io:wasmJsBrowserTest :sans-io-call:jsBrowserTest :sans-io-call:wasmJsBrowserTest :sans-io-testkit:jsBrowserTest :sans-io-testkit:wasmJsBrowserTest :trace:jsBrowserTest :trace:wasmJsBrowserTest :http-core:jsBrowserTest :http-core:wasmJsBrowserTest :http-json:jsBrowserTest :http-json:wasmJsBrowserTest :http1:jsBrowserTest :http1:wasmJsBrowserTest :http2:jsBrowserTest :http2:wasmJsBrowserTest
+          --continue --no-configuration-cache ${{ inputs.gradle-args }}
+      - name: Upload browser test reports (on failure)
+        if: ${{ failure() || cancelled() }}
+        continue-on-error: true # an upload hiccup must not mask the failure it was capturing
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: test-reports-browser-linux
+          path: |
+            **/build/reports/tests/
+            **/build/test-results/
+          retention-days: 14
+          if-no-files-found: ignore
