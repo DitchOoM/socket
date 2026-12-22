@@ -52,6 +52,7 @@ import platform.posix.ENONET
 import platform.posix.EPERM
 import platform.posix.EPROTO
 import platform.posix.EWOULDBLOCK
+import platform.posix.SOCK_CLOEXEC
 import platform.posix.SOCK_STREAM
 import platform.posix.SOMAXCONN
 import platform.posix.close
@@ -137,15 +138,12 @@ class LinuxTcpListener internal constructor(
             val isIPv6Host = host != null && host.contains(':')
             val useIPv6 = isIPv6Host || host == null || host == "::" || host == "0.0.0.0"
 
-            // Create socket (prefer IPv6 for dual-stack support)
+            // Create socket (prefer IPv6 for dual-stack support). Close-on-exec: a program we start must not hold the listener open.
             val fd =
-                if (useIPv6 && !isIPv6Host && (host == null || host == "0.0.0.0")) {
-                    // Use IPv6 dual-stack socket to accept both IPv4 and IPv6
-                    socket(AF_INET6, SOCK_STREAM, 0)
-                } else if (isIPv6Host || host == "::") {
-                    socket(AF_INET6, SOCK_STREAM, 0)
+                if (useIPv6) {
+                    socket(AF_INET6, SOCK_STREAM or SOCK_CLOEXEC, 0)
                 } else {
-                    socket(AF_INET, SOCK_STREAM, 0)
+                    socket(AF_INET, SOCK_STREAM or SOCK_CLOEXEC, 0)
                 }
             checkSocketResult(fd, "socket")
             descriptor.adopt(fd)
@@ -374,7 +372,7 @@ class LinuxTcpListener internal constructor(
                         // Accepted for a caller cancelled meanwhile, which will never adopt it.
                         abandoned = { accepted -> closeSocket(accepted) },
                     ) { sqe, open ->
-                        io_uring_prep_accept(sqe, open, addrPtr, addrLenPtr, 0)
+                        io_uring_prep_accept(sqe, open, addrPtr, addrLenPtr, SOCK_CLOEXEC)
                     }.unboundedResult()
 
             return when {

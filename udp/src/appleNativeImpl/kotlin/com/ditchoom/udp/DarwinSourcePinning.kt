@@ -136,7 +136,7 @@ internal class DarwinSourcePinning {
                 }
             val storage = alloc<sockaddr_storage>()
             val length = address.writeSockaddr(storage)
-            val probe = socket(if (address.family == IpFamily.V6) AF_INET6 else AF_INET, SOCK_DGRAM, IPPROTO_UDP)
+            val probe = closeOnExec(socket(if (address.family == IpFamily.V6) AF_INET6 else AF_INET, SOCK_DGRAM, IPPROTO_UDP))
             if (probe < 0) return@memScoped AddressLocality.Unprobed(errno)
             try {
                 if (bind(probe, storage.ptr.reinterpret(), length) == 0) {

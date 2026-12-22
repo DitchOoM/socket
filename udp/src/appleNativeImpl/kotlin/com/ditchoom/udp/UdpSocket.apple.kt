@@ -387,7 +387,7 @@ actual object UdpSocket {
 
     /** A datagram socket of [local]'s family, or a typed refusal carrying `socket(2)`'s errno. */
     private fun openSocket(local: AppleEndpoint): Int {
-        val fd = socket(if (local.family == IpFamily.V6) AF_INET6 else AF_INET, SOCK_DGRAM, IPPROTO_UDP)
+        val fd = closeOnExec(socket(if (local.family == IpFamily.V6) AF_INET6 else AF_INET, SOCK_DGRAM, IPPROTO_UDP))
         if (fd < 0) throw UdpBindException(local.asBindTo(), bindErrnoToError())
         return fd
     }

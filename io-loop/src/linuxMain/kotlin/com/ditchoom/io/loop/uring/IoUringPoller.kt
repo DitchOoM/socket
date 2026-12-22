@@ -68,7 +68,7 @@ internal fun IoUringManager.initRing(): CPointer<io_uring> {
 
 /** Opens the eventfd and arms a multi-shot poll on it. On the event loop thread. */
 internal fun IoUringManager.setupEventfd(ring: CPointer<io_uring>) {
-    val fd = eventfd(0u, EFD_NONBLOCK)
+    val fd = eventfd(0u, EFD_NONBLOCK or EFD_CLOEXEC)
     if (fd < 0) {
         throw IoUringFailure(errno, "Failed to create eventfd: errno=$errno")
     }

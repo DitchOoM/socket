@@ -586,6 +586,8 @@ internal class PosixUdpDatagramChannel(
                         owned.forEach { close(it) }
                         error("pipe() for the receive wake failed: errno $code")
                     }
+                    closeOnExec(ends[0])
+                    closeOnExec(ends[1])
                     if (nonBlocking) {
                         for (end in listOf(ends[0], ends[1])) fcntl(end, F_SETFL, fcntl(end, F_GETFL) or O_NONBLOCK)
                     }

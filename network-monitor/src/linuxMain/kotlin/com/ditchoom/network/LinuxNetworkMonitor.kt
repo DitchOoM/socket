@@ -191,7 +191,7 @@ class LinuxNetworkMonitor : NetworkMonitor {
         if (netlink < 0) return Listening.None
         return memScoped {
             val ends = allocArray<IntVar>(2)
-            if (pipe(ends) < 0) {
+            if (pipe2(ends, O_CLOEXEC) < 0) {
                 close(netlink)
                 Listening.None
             } else {
@@ -296,7 +296,7 @@ class LinuxNetworkMonitor : NetworkMonitor {
 
         private fun createNetlinkSocket(): Int =
             memScoped {
-                val fd = socket(AF_NETLINK, SOCK_DGRAM, NETLINK_ROUTE)
+                val fd = socket(AF_NETLINK, SOCK_DGRAM or SOCK_CLOEXEC, NETLINK_ROUTE)
                 if (fd < 0) return -1
 
                 val addr = alloc<sockaddr_nl>()
@@ -566,7 +566,7 @@ class LinuxNetworkMonitor : NetworkMonitor {
          */
         private fun queryDefaultRoute(): DefaultRoute =
             memScoped {
-                val fd = socket(AF_NETLINK, SOCK_RAW, NETLINK_ROUTE)
+                val fd = socket(AF_NETLINK, SOCK_RAW or SOCK_CLOEXEC, NETLINK_ROUTE)
                 if (fd < 0) return DefaultRoute.None
                 try {
                     // Bound the blocking recv. On a sandboxed host (e.g. a CI runner that restricts
@@ -740,7 +740,7 @@ class LinuxNetworkMonitor : NetworkMonitor {
         /** Read a small `/proc` or `/sys` file into a native buffer and return its text, or null on any error. */
         private fun readFileOrNull(path: String): String? =
             memScoped {
-                val fd = open(path, O_RDONLY)
+                val fd = open(path, O_RDONLY or O_CLOEXEC)
                 if (fd < 0) return null
                 try {
                     val cap = 16384

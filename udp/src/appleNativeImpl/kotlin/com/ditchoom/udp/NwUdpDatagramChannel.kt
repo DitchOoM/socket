@@ -242,7 +242,7 @@ internal class NwUdpDatagramChannel(
          * Kotlin/Native's `platform.posix`.
          */
         private fun darwinUdpSendCeiling(): ByteCount {
-            val fd = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)
+            val fd = closeOnExec(socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP))
             if (fd < 0) return MAX_UDP_PAYLOAD
             return try {
                 memScoped {

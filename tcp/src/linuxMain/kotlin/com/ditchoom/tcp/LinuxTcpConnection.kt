@@ -86,6 +86,7 @@ import platform.posix.ECANCELED
 import platform.posix.MSG_NOSIGNAL
 import platform.posix.POLLIN
 import platform.posix.POLLOUT
+import platform.posix.SOCK_CLOEXEC
 import platform.posix.SOCK_STREAM
 import platform.posix.close
 import platform.posix.errno
@@ -271,7 +272,7 @@ class LinuxTcpConnection internal constructor(
                     TransportFailure.Connect.Unclassified(dialed, PlatformDetail.Text("No address found for ${candidate.ip}")),
                 )
             try {
-                val fd = socket(entry.ai_family, SOCK_STREAM, 0)
+                val fd = socket(entry.ai_family, SOCK_STREAM or SOCK_CLOEXEC, 0)
                 if (fd < 0) throw mapErrnoToException(errno, "socket", context)
                 try {
                     setNonBlocking(fd)

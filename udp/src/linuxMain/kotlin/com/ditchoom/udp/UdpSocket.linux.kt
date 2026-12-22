@@ -34,6 +34,7 @@ import kotlinx.cinterop.value
 import platform.posix.AF_INET
 import platform.posix.AF_INET6
 import platform.posix.IPPROTO_UDP
+import platform.posix.SOCK_CLOEXEC
 import platform.posix.SOCK_DGRAM
 import platform.posix.SOL_SOCKET
 import platform.posix.SO_REUSEADDR
@@ -106,7 +107,7 @@ actual object UdpSocket {
         val peer = resolve(to.host, to.port) as LinuxSocketAddress
         // Every refusal on the way to a connected socket is reported typed, with the errno read at the
         // failing call, so a sealed reason is constructible on Linux.
-        val fd = socket(if (peer.family == IpFamily.V6) AF_INET6 else AF_INET, SOCK_DGRAM, IPPROTO_UDP)
+        val fd = socket(if (peer.family == IpFamily.V6) AF_INET6 else AF_INET, SOCK_DGRAM or SOCK_CLOEXEC, IPPROTO_UDP)
         if (fd < 0) throw UdpConnectException(connectErrnoToError())
         // NO SO_REUSEADDR here — see [reuseAddrIsMulticastOnly].
         // Bind the local endpoint only when one was named (else the kernel auto-binds on connect).
@@ -192,7 +193,7 @@ actual object UdpSocket {
 
     private fun openDatagramSocket(family: IpFamily): Int {
         val af = if (family == IpFamily.V6) AF_INET6 else AF_INET
-        val fd = socket(af, SOCK_DGRAM, IPPROTO_UDP)
+        val fd = socket(af, SOCK_DGRAM or SOCK_CLOEXEC, IPPROTO_UDP)
         check(fd >= 0) { "socket(AF=$af, SOCK_DGRAM) failed" }
         return fd
     }

@@ -91,6 +91,7 @@ import platform.posix.IPPROTO_UDP
 import platform.posix.IPV6_TCLASS
 import platform.posix.IP_TOS
 import platform.posix.IP_TTL
+import platform.posix.SOCK_CLOEXEC
 import platform.posix.SOCK_DGRAM
 import platform.posix.close
 import platform.posix.errno
@@ -828,7 +829,7 @@ internal abstract class IoUringDatagramChannelCore(
             val storage = alloc<sockaddr_storage>()
             val portless = LinuxEndpoint(address.ip, 0)
             val len = portless.writeSockaddr(storage)
-            val probeFd = socket(if (ipv6) AF_INET6 else AF_INET, SOCK_DGRAM, IPPROTO_UDP)
+            val probeFd = socket(if (ipv6) AF_INET6 else AF_INET, SOCK_DGRAM or SOCK_CLOEXEC, IPPROTO_UDP)
             if (probeFd < 0) return@memScoped AddressLocality.Unprobed(errno)
             try {
                 if (socket_bind(probeFd, storage.ptr.reinterpret(), len) == 0) {
