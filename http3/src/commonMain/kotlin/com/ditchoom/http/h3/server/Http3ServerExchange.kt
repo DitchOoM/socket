@@ -1,0 +1,157 @@
+@file:OptIn(com.ditchoom.io.InternalIoApi::class)
+
+package com.ditchoom.http.h3.server
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.http.Authority
+import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.http.InternalHttpApi
+import com.ditchoom.http.Responded
+import com.ditchoom.http.ResponseHead
+import com.ditchoom.http.Scheme
+import com.ditchoom.http.StatusNotAllowedHere
+import com.ditchoom.http.h3.Http3TransportException
+import com.ditchoom.http.server.ServerExchange
+import com.ditchoom.http.server.ServerRequest
+import com.ditchoom.http.server.ServerResponseBody
+import com.ditchoom.io.ChunkedSends
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.io.IoDsl
+import com.ditchoom.io.ScopedSends
+import com.ditchoom.io.ThrownFailures
+import com.ditchoom.io.chunk.WriteRoute
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.Outcome
+import com.ditchoom.quic.QuicAppErrorCode
+import com.ditchoom.sansio.Fields
+import kotlin.time.Duration
+
+/**
+ * One request of an HTTP/3 server and the answer to it: the [ServerExchange] every HTTP version shares, and what only an HTTP/3 request
+ * has. A handler returns the [Responded] its answer gave. A handler that throws has its stream reset with `H3_INTERNAL_ERROR`, never the
+ * connection; one that is cancelled, with `H3_REQUEST_CANCELLED`.
+ *
+ * `request.head` carries the method, the target (`:path`) and the regular fields; the pseudo-headers that are not a part of a
+ * [com.ditchoom.http.RequestHead] are [scheme] and [authority] (RFC 9114 section 4.3.1).
+ */
+@ExperimentalHttpApi
+@ExperimentalIoApi
+public interface Http3ServerExchange : ServerExchange {
+    /** The request's `:scheme`. */
+    public val scheme: Scheme
+
+    /** The request's `:authority`, the host the request is for (RFC 9114 section 4.3.1). */
+    public val authority: Authority
+
+    /**
+     * Answers with no response: the stream's sending side is reset with [code] (an HTTP/3 code of [com.ditchoom.http.h3.Http3ErrorCode], e.g. `QuicAppErrorCode(Http3ErrorCode.REQUEST_REJECTED)`,
+     * which tells the client the request was not processed and is safe to send again), and the request's receiving side is stopped with it. The first end wins.
+     */
+    public suspend fun reset(code: QuicAppErrorCode): Responded
+}
+
+/** The exchange a handler is called with: the request stream's request and response, under the shared lane's verbs. */
+@ExperimentalHttpApi
+@ExperimentalIoApi
+internal class H3ServerExchange(
+    private val http3Request: Http3ServerRequest,
+    internal val response: Http3ServerResponse,
+    private val writePolicy: Deadline,
+    private val memory: BufferFactory,
+) : Http3ServerExchange {
+    override val request: ServerRequest get() = http3Request
+    override val scheme: Scheme get() = http3Request.scheme
+    override val authority: Authority get() = http3Request.authority
+
+    override suspend fun respond(
+        head: ResponseHead,
+        body: @IoDsl suspend ServerResponseBody.() -> Unit,
+    ): Responded {
+        if (head.status.code < 200) return refused(head)
+        return response.answeredOr {
+            try {
+                response.sendHeaders(head.status, head.fields)
+            } catch (e: Http3TransportException) {
+                return Responded.NotSent(End.Threw(e))
+            }
+            val content = H3ResponseBody(response, writePolicy, memory)
+            try {
+                content.body()
+            } finally {
+                content.sends.close()
+            }
+            // The block's return ends the response; a block that closed it itself changes nothing.
+            response.finish()
+        }
+    }
+
+    override suspend fun respond(
+        head: ResponseHead,
+        content: ReadBuffer,
+    ): Responded {
+        if (head.status.code < 200) return refused(head)
+        return response.send(head.status, head.fields, content)
+    }
+
+    override suspend fun respond(head: ResponseHead): Responded {
+        if (head.status.code < 200) return refused(head)
+        return response.send(head.status, head.fields)
+    }
+
+    // A final answer is not an interim head: nothing of it is written (RFC 9114 section 4.1).
+    private fun refused(head: ResponseHead): Responded = Responded.NotSent(StatusNotAllowedHere(head.status))
+
+    override suspend fun interim(head: ResponseHead): Outcome<Unit> = response.interim(head.status, head.fields)
+
+    override suspend fun reset(code: QuicAppErrorCode): Responded = response.reset(code.value)
+
+    override fun toString(): String = "Http3ServerExchange(${http3Request.scheme}://${http3Request.authority})"
+}
+
+/** The HTTP/3 response of [this] exchange, with the verbs the shared lane has no name for (`sendHeaders`, `writeBody`, `finish`, `reset` with a raw code): for the wire tests of this module. */
+internal val Http3ServerExchange.h3Response: Http3ServerResponse get() = (this as H3ServerExchange).response
+
+/** The content of a streamed response: DATA frames on the request stream, written under QUIC's flow control. */
+@ExperimentalHttpApi
+@ExperimentalIoApi
+internal class H3ResponseBody(
+    private val response: Http3ServerResponse,
+    override val writePolicy: Deadline,
+    memory: BufferFactory,
+) : ServerResponseBody {
+    private val route = Frames(response)
+    val sends = ChunkedSends(route, route, { memory })
+
+    override val scopedSends: ScopedSends get() = sends
+
+    override suspend fun closeWrite(): Outcome<Unit> = response.finish().ended()
+
+    override suspend fun closeWrite(trailers: Fields): Outcome<Unit> = response.finish(trailers).ended()
+
+    /** Each write is the DATA frames of its bytes; the stream's own flow control is the wait. */
+    private class Frames(
+        private val response: Http3ServerResponse,
+    ) : WriteRoute,
+        ThrownFailures {
+        override suspend fun write(
+            bytes: ReadBuffer,
+            deadline: Duration,
+        ) = response.writeBody(bytes)
+
+        override fun failure(thrown: Throwable): Failure = if (thrown is Http3TransportException) End.Threw(thrown) else throw thrown
+    }
+}
+
+/** How the answer ended, as a close of the response's write side says it: ok when the whole response went out, else the end it came to. */
+@OptIn(InternalHttpApi::class)
+internal fun Responded.ended(): Outcome<Unit> =
+    when (this) {
+        is Responded.Sent -> Outcome.Ok
+        is Responded.SentNoAck -> Outcome.failed(why)
+        is Responded.NotSent -> Outcome.failed(why)
+        is Responded.Reset -> Outcome.failed(End.WeReset(code))
+        is Responded.AlreadyAnswered -> first.ended()
+    }

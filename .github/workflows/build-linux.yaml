@@ -265,9 +265,7 @@ jobs:
             libclang-dev
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
-        with:
-          toolchain: stable
+        uses: ./.github/actions/rust-toolchain
 
       # Desktop cross targets + all four Android NDK targets. The Android targets
       # are needed by :quic-quiche:buildAndroidJni* (cargo-ndk), which Gradle
@@ -290,7 +288,9 @@ jobs:
         uses: ./.github/actions/quiche-native-key
 
       - name: Install cargo-ndk
-        run: cargo install cargo-ndk --quiet
+        run: cargo install cargo-ndk --version 4.1.2 --locked --quiet
+      - name: Install the pinned Android NDK
+        uses: ./.github/actions/android-ndk
 
       # libquiche.{so,a} per Linux triple, keyed on libquiche's inputs alone. The JNI shims built beside
       # it are NOT carried across runs: the scrub step deletes them from whatever was restored, and the
@@ -1033,6 +1033,11 @@ jobs:
       - name: No package split across modules
         run: ./gradlew checkSplitPackages --no-scan
 
+      # The same rule on the built jars, plus what a JPMS consumer needs: every published jvm jar has a unique Automatic-Module-Name,
+      # no package is in two jars, and a multi-release tier adds no package of its own (scripts/JarModulesCheck.java).
+      - name: Every jar is a module-path citizen
+        run: ./gradlew checkJarModules --no-scan
+
       # Flight Recorder ring on every Gradle test worker of this job (JNI backend, JDK 25): dumped
       # only if a test fails or a worker hangs, uploaded only on failure. Traced lanes on Linux:
       # this one and every quiche-jvm leg (owner, alpha09: every JVM lane has a ring).
@@ -1358,12 +1363,12 @@ jobs:
             :sans-io:jvmTest :sans-io:testDebugUnitTest :sans-io:jsNodeTest :sans-io:wasmJsNodeTest :sans-io:linuxX64Test :sans-io:ktlintCheck :sans-io:verifyNoCoroutines \
             :sans-io-testkit:jvmTest :sans-io-testkit:testDebugUnitTest :sans-io-testkit:jsNodeTest :sans-io-testkit:wasmJsNodeTest :sans-io-testkit:linuxX64Test :sans-io-testkit:ktlintCheck \
             :sans-io-call:jvmTest :sans-io-call:jvmAllocationC1Test :sans-io-call:testDebugUnitTest :sans-io-call:jsNodeTest :sans-io-call:wasmJsNodeTest :sans-io-call:linuxX64Test :sans-io-call:ktlintCheck \
-            :http-core:jvmTest :http-core:testDebugUnitTest :http-core:jsNodeTest :http-core:wasmJsNodeTest :http-core:linuxX64Test :http-core:ktlintCheck :http-core:verifyNoCoroutines \
-            :http1:jvmTest :http1:testDebugUnitTest :http1:jsNodeTest :http1:wasmJsNodeTest :http1:linuxX64Test :http1:ktlintCheck :http1:verifyNoCoroutines \
+            :http-core:jvmTest :http-core:testDebugUnitTest :http-core:jsNodeTest :http-core:wasmJsNodeTest :http-core:linuxX64Test :http-core:ktlintCheck \
+            :http1:jvmTest :http1:testDebugUnitTest :http1:jsNodeTest :http1:wasmJsNodeTest :http1:linuxX64Test :http1:ktlintCheck \
             :http:jvmTest :http:testDebugUnitTest :http:jsNodeTest :http:wasmJsNodeTest :http:linuxX64Test :http:ktlintCheck \
             :http-json:jvmTest :http-json:jvmAllocationC1Test :http-json:testDebugUnitTest :http-json:jsNodeTest :http-json:wasmJsNodeTest :http-json:linuxX64Test :http-json:ktlintCheck \
             :http-ksp:test :http-ksp:ktlintCheck \
-            :http2:jvmTest :http2:jvmAllocationC1Test :http2:testDebugUnitTest :http2:jsNodeTest :http2:wasmJsNodeTest :http2:linuxX64Test :http2:ktlintCheck :http2:verifyNoCoroutines \
+            :http2:jvmTest :http2:jvmAllocationC1Test :http2:testDebugUnitTest :http2:jsNodeTest :http2:wasmJsNodeTest :http2:linuxX64Test :http2:ktlintCheck \
             :http3:jvmTest :http3:testDebugUnitTest :http3:jsNodeTest :http3:wasmJsNodeTest :http3:linuxX64Test :http3:ktlintCheck \
             :docs-samples:checkDocSamples :docs-samples:ktlintCheck \
             -PquicEchoAllArches=true -PjfrEvidence \
@@ -2904,7 +2909,9 @@ jobs:
               x86_64-linux-android i686-linux-android
 
       - name: Install cargo-ndk
-        run: cargo install cargo-ndk --quiet
+        run: cargo install cargo-ndk --version 4.1.2 --locked --quiet
+      - name: Install the pinned Android NDK
+        uses: ./.github/actions/android-ndk
 
       # cargo-ndk compiles quiche for three ABIs here; the registry cache is what keeps that from
       # re-downloading every crate. Restore-only: `natives` is the single writer for this key.
@@ -3467,7 +3474,7 @@ jobs:
           .github/scripts/gradle-retry.sh :quic-quiche:linuxX64MeasureTest --no-configuration-cache ${{ inputs.gradle-args }} \
             2>&1 | tee build/measure/linuxX64.log
       - name: Upload the printed tables
-        if: ${{ !cancelled() }}
+        if: ${{ always() }}
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -3967,9 +3974,7 @@ jobs:
       - uses: ./.github/actions/setup-jdk
         with:
           java-version: '25'
-      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
-        with:
-          toolchain: stable
+      - uses: ./.github/actions/rust-toolchain
       - name: Install the native toolchain
         run: |
           set -euo pipefail

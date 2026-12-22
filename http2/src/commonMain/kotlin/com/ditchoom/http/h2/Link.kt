@@ -192,7 +192,7 @@ internal class H2Link(
     fun verdict(link: Failure): Failure =
         when {
             conn == Conn.Failed || conn == Conn.EndedFailed -> failure
-            goAwayLast != Int.MAX_VALUE -> goAway
+            goAway is End.PeerClosed -> goAway
             closedInOrder == Owed.Yes -> End.WeFinished
             else -> link
         }

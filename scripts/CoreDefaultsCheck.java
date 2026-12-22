@@ -55,7 +55,7 @@ import java.util.stream.Stream;
  * Both rule sets also scan the sans-io contract (sans-io/ and sans-io-testkit/ production sources, `sansioScan`): the
  * seven defaults as text rules, where `throw` (typed wiring errors) and `suspend` (Clock, Transport) are part of the
  * contract, plus its own stability rules: no `data class`/`data object` (R2), no `enum class` in sans-io (open sets are
- * value classes, R2), and no kotlinx.coroutines (the module's promise; its build check is `verifyNoCoroutines`). The
+ * value classes, R2), and no kotlinx.coroutines (the module's promise; its build check is `verifyNoCoroutines`). http1, http2 and http-core's machine side (outside `server`) name none either, by source (`http-machine-coroutines`). The
  * test kit is test support: it may build buffers, carry assertion messages and keep private enums. Rule K does not
  * scan sans-io, whose R2 forbids the data classes K asks for.
  */
@@ -107,6 +107,7 @@ public class CoreDefaultsCheck {
         for (String arg : args) {
             if (arg.equals("--selftest")) selftest = true;
             else if (arg.equals("--write-speed-baseline")) speedBaseline = true;
+            else if (arg.equals("--write-cause-baseline")) writeCauseBaseline = true;
             else if (arg.equals("--write-allowlist")) writeAllowlist = true;
             else if (arg.equals("--allow-growth")) allowGrowth = true;
             else if (arg.equals("--rules=all")) all = true;
@@ -226,6 +227,7 @@ public class CoreDefaultsCheck {
             findings.addAll(portFindings(Path.of(root)));
             findings.addAll(surrogateFindings(Path.of(root)));
             findings.addAll(jdk17Findings(Path.of(root)));
+            findings.addAll(causeFindings(Path.of(root), writeCauseBaseline));
         } else {
             for (Path file : files) {
                 String piece = pieceOf(file);
@@ -269,6 +271,22 @@ public class CoreDefaultsCheck {
         for (Path file : http3) {
             findings.addAll(checkHttp3(Path.of(root).relativize(file).toString().replace('\\', '/'), Files.readString(file)));
         }
+        // http1, http2 and the machine side of http-core (everything outside the `server` package) name no kotlinx-coroutines:
+        // :io brings the library to their classpath, so the promise is kept by their sources.
+        List<Path> machines = new ArrayList<>();
+        for (String module : List.of("http-core", "http1", "http2")) {
+            for (Path file : mainSources(Path.of(root), module)) {
+                if (!file.toString().replace('\\', '/').contains("/com/ditchoom/http/server/")) machines.add(file);
+            }
+        }
+        if (machines.isEmpty()) {
+            System.err.println("CoreDefaultsCheck: no http-core, http1 or http2 production source found under " + root + "; refusing to pass an empty scan");
+            System.exit(1);
+        }
+        for (Path file : machines) {
+            findings.addAll(checkHttpMachine(Path.of(root).relativize(file).toString().replace('\\', '/'), Files.readString(file)));
+        }
+        findings.addAll(httpServerContractFindings(Path.of(root)));
         findings.forEach(System.out::println);
         if (all) {
             Map<String, Integer> perRule = new TreeMap<>();
@@ -379,6 +397,7 @@ public class CoreDefaultsCheck {
         names.add("S");
         names.add("U");
         names.add("N");
+        names.add("RT");
         for (Rule rule : LINE_RULES) names.add("Z:" + rule.name());
         names.add("Z:bare-exception");
         ALLOWLISTED_RULES = names;
@@ -407,6 +426,10 @@ public class CoreDefaultsCheck {
         "\\bjava\\.nio\\.channels\\.(SocketChannel|ServerSocketChannel|AsynchronousSocketChannel|AsynchronousServerSocketChannel)\\b"
             + "|\\bjava\\.net\\.(Socket|ServerSocket)\\b|\\bnw_listener_create\\b");
     static final Pattern NODE_NET = Pattern.compile("require\\(\\s*[\"'](dgram|net)[\"']\\s*\\)|@JsModule\\(\\s*[\"'](dgram|net)[\"']\\s*\\)");
+    // R: a CommonJS `require('x')` in Kotlin/JS source. An ES module (Kotlin's default Node output) has no `require`, so it is a ReferenceError there;
+    // Node's modules are read through `nodeModule(...)`, which also keeps a browser bundle from resolving them. A non-literal `require(name)` is
+    // how the helpers themselves fall back, so only a literal module name is a finding.
+    static final Pattern JS_REQUIRE = Pattern.compile("(?<![\\w.])require\\(\\s*[\"']");
     static final Pattern UDP_ENGINE = Pattern.compile("^(io|udp|udp-natives)/src/.*");
     static final Pattern TCP_ENGINE = Pattern.compile("^(tcp|tcp-natives|io-loop)/src/.*");
 
@@ -419,6 +442,9 @@ public class CoreDefaultsCheck {
         for (int i = 0; i < code.length; i++) {
             String line = code[i];
             boolean comment = raw[i].strip().startsWith("//") || raw[i].strip().startsWith("*") || raw[i].strip().startsWith("/*");
+            if (!comment && path.contains("Main/") && JS_REQUIRE.matcher(raw[i]).find()) {
+                out.add(new Finding(path, i + 1, "R", "a CommonJS require('...') in Kotlin/JS source (a ReferenceError in an ES module): read Node's module through nodeModule(\"...\"): " + raw[i].strip()));
+            }
             if (!udpHome && UDP_CALL.matcher(line).find()) out.add(new Finding(path, i + 1, "U", "a platform UDP call outside the DatagramLink engines: " + raw[i].strip()));
             else if (!tcpHome && TCP_CALL.matcher(line).find()) out.add(new Finding(path, i + 1, "U", "a platform TCP socket call outside the tcp engines: " + raw[i].strip()));
             else if (!comment && !udpHome && !tcpHome && NODE_NET.matcher(raw[i]).find()) out.add(new Finding(path, i + 1, "U", "Node dgram/net outside the engines: " + raw[i].strip()));
@@ -467,6 +493,47 @@ public class CoreDefaultsCheck {
             for (int j = Math.max(0, i - 2); j <= Math.min(code.length - 1, i + 3); j++) around.append(code[j]).append('\n');
             if (around.indexOf("recordSkip(") >= 0 || around.indexOf("cannotRunHere") >= 0 || around.indexOf("skippedOnArt") >= 0) continue;
             out.add(new Finding(path, i + 1, "S", "an untyped skip per platform: " + raw[i].strip()));
+        }
+        return out;
+    }
+
+    // ── RT ──
+    //
+    // RT: a test runs on virtual time unless it is a real integration test (owner, 2026-12-22). A real-clock wait in test source
+    //     is a `Thread.sleep(..)`, a latch or `TimeUnit` await with a number, a `runTestNoTimeSkipping`, or a `delay(..)` in a file
+    //     that has no virtual-time test (`runTest`, a test dispatcher or scope, VirtualPair, HandClock, VirtualClock,
+    //     VirtualTransport). Each file that waits is listed in scripts/rule-allowlist.txt with its reason (a real socket, the
+    //     operating system, a foreign peer, a real crypto library or a measurement; or "burn-down: convert" for one that should
+    //     move), and the list only shrinks, so a new wait, or a wait in a new file, fails the build.
+    //
+    //     What it cannot see: it is a text rule. A `delay` in a file that also holds a `runTest` is not counted (the file is
+    //     judged virtual), and a wait hidden in a helper of another file is the helper's file's.
+
+    static final Pattern RT_SLEEP = Pattern.compile(
+        "\\bThread\\s*\\.\\s*sleep\\s*\\(|\\bTimeUnit\\s*\\.\\s*\\w+\\s*\\.\\s*sleep\\s*\\(|\\.\\s*await\\(\\s*[\\w.]+\\s*,\\s*(java\\.util\\.concurrent\\.)?TimeUnit\\b");
+    static final Pattern RT_NO_SKIP = Pattern.compile("\\brunTestNoTimeSkipping\\b");
+    static final Pattern RT_DELAY = Pattern.compile("(?<![\\w.])delay\\s*\\(");
+    static final Pattern RT_VIRTUAL = Pattern.compile(
+        "\\brunTest\\b|\\bTestScope\\b|\\bTestDispatcher\\b|\\bVirtualPair\\b|\\bVirtualClock\\b|\\bVirtualTransport\\b|\\bHandClock\\b");
+
+    static boolean inRealTimeScope(String path) {
+        if (path.contains("/build/") || path.startsWith("benchmarks/")) return false;
+        return path.matches(".*(^|/)src/[^/]*[Tt]est[^/]*/.*\\.kt");
+    }
+
+    static List<Finding> ruleRealTimeWait(String path, String source) {
+        List<Finding> out = new ArrayList<>();
+        String[] raw = source.split("\n", -1);
+        String code = strip(source);
+        String[] lines = code.split("\n", -1);
+        boolean virtual = RT_VIRTUAL.matcher(code).find();
+        for (int i = 0; i < lines.length; i++) {
+            String line = lines[i];
+            String why = null;
+            if (RT_SLEEP.matcher(line).find()) why = "a real sleep or timed await";
+            else if (RT_NO_SKIP.matcher(line).find()) why = "runTestNoTimeSkipping waits on the real clock";
+            else if (!virtual && RT_DELAY.matcher(line).find()) why = "a delay in a file with no virtual-time test";
+            if (why != null) out.add(new Finding(path, i + 1, "RT", why + ": " + raw[i].strip()));
         }
         return out;
     }
@@ -711,6 +778,17 @@ public class CoreDefaultsCheck {
             skipScanned++;
             hits.addAll(ruleSilentSkip(path, Files.readString(file)));
         }
+        int rtScanned = 0;
+        for (Path file : kotlinFiles.stream().sorted().toList()) {
+            String path = root.relativize(file).toString().replace('\\', '/');
+            if (!inRealTimeScope(path)) continue;
+            rtScanned++;
+            hits.addAll(ruleRealTimeWait(path, Files.readString(file)));
+        }
+        if (rtScanned == 0) {
+            System.err.println("CoreDefaultsCheck: rule RT found no test source under " + root + "; refusing to pass an empty scan");
+            System.exit(1);
+        }
         if (skipScanned == 0) {
             System.err.println("CoreDefaultsCheck: rule S found no test source under " + root + "; refusing to pass an empty scan");
             System.exit(1);
@@ -728,7 +806,7 @@ public class CoreDefaultsCheck {
             }
             List<String> lines = new ArrayList<>();
             lines.add("# One line per file and rule: file|rule|count|reason. A file holds at most `count` hits of the rule and fewer fails too (lower it),");
-            lines.add("# so the list only shrinks. Rules: N (an uncancellable block with no bound helper in its function), S (a test skipped per platform), U (a platform UDP/TCP call outside its engine),");
+            lines.add("# so the list only shrinks. Rules: N (an uncancellable block with no bound helper in its function), S (a test skipped per platform), RT (a real-clock wait in a test), U (a platform UDP/TCP call outside its engine),");
             lines.add("# Z:<name> (a strict text rule of CoreDefaultsCheck.LINE_RULES in a published module). Every line needs a written reason.");
             for (var e : byKey.entrySet()) {
                 Finding first = e.getValue().get(0);
@@ -792,6 +870,12 @@ public class CoreDefaultsCheck {
             System.err.println("SELFTEST: U missed a SocketChannel outside the tcp engines");
             failures++;
         }
+        if (ruleOneImplementation("tcp/src/jsMain/kotlin/A.kt", "val t = js(\"require('tls')\")\n").stream().noneMatch(f -> f.rule().equals("R"))
+            || ruleOneImplementation("tcp/src/jsMain/kotlin/A.kt", "val t = nodeModule(\"tls\")\n").stream().anyMatch(f -> f.rule().equals("R"))
+            || ruleOneImplementation("tcp/src/jsMain/kotlin/A.kt", "return require(name)\n").stream().anyMatch(f -> f.rule().equals("R"))) {
+            System.err.println("SELFTEST: R missed a literal require('tls') in js source, or flagged nodeModule or a non-literal require(name)");
+            failures++;
+        }
         if (ruleNonCancellable(prod, "suspend fun g() {\n    withContext(NonCancellable) { done.await() }\n}\n").size() != 1) {
             System.err.println("SELFTEST: N missed an unbounded wait in an uncancellable block");
             failures++;
@@ -815,6 +899,22 @@ public class CoreDefaultsCheck {
         }
         if (ruleSilentSkip(t, "fun t() {\n    if (isWindowsJvm()) {\n        return\n    }\n}\n").isEmpty()) {
             System.err.println("SELFTEST: S missed a braced early return per platform");
+            failures++;
+        }
+        for (String wait : List.of("fun t() { Thread.sleep(100) }", "fun t() = runTestNoTimeSkipping { }", "fun t() { latch.await(5, TimeUnit.SECONDS) }",
+            "fun t() = runBlocking { delay(50.milliseconds) }")) {
+            if (ruleRealTimeWait(t, wait + "\n").isEmpty()) {
+                System.err.println("SELFTEST: RT missed a real-clock wait: " + wait);
+                failures++;
+            }
+        }
+        if (!ruleRealTimeWait(t, "fun t() = runTest { delay(50.milliseconds) }\n").isEmpty()
+            || !ruleRealTimeWait(t, "// Thread.sleep(5)\nval s = \"delay(1)\"\nfun t() = clock.delay(1)\n").isEmpty()) {
+            System.err.println("SELFTEST: RT flagged a virtual-time delay, a comment, a string or a method delay");
+            failures++;
+        }
+        if (!inRealTimeScope("tcp/src/jvmTest/kotlin/A.kt") || !inRealTimeScope("quic-quiche/src/coreDeviceTest/kotlin/A.kt") || inRealTimeScope("tcp/src/commonMain/kotlin/A.kt")) {
+            System.err.println("SELFTEST: RT scope is not the test source sets");
             failures++;
         }
         if (ruleSilentSkip(t, "expect val serverCloseEndsAccepted: Boolean\n").isEmpty()) {
@@ -2451,7 +2551,7 @@ public class CoreDefaultsCheck {
     }
 
     /** Directories at the repository root that hold a `src` tree and publish nothing. */
-    static final Set<String> UNPUBLISHED = Set.of("quic-quiche-sim", "ios-probe", "benchmarks", "buildSrc", "test-harness");
+    static final Set<String> UNPUBLISHED = Set.of("quic-quiche-sim", "ios-probe", "js-slice", "js-check", "benchmarks", "buildSrc", "test-harness");
 
     /**
      * Published, but every public declaration is an opt-in internal API between the transports (`@InternalIoApi`),
@@ -3149,6 +3249,68 @@ public class CoreDefaultsCheck {
         return findings;
     }
 
+    /** A declaration that has {@code HttpServer} among its supertypes: a class, an interface or an object. */
+    static final Pattern HTTP_SERVER_IMPL = Pattern.compile(
+        "(?m)\\b(?:class|interface|object)\\s+\\w+[^{=]*:[^{=]*\\bHttpServer\\b");
+
+    /** A test that runs the shared server rows: it constructs {@code HttpServerContract(...)}. */
+    static final Pattern HTTP_SERVER_CONTRACT_RUN = Pattern.compile("\\bHttpServerContract\\s*\\(");
+
+    /**
+     * http-server-contract: a module whose production sources implement {@code HttpServer} has a test class that runs
+     * {@code HttpServerContract} (http-testkit), so a version's server answers the shared rows by default. [main] and [tests] map a module
+     * name to the text of its production and test sources.
+     */
+    static List<Finding> httpServerWithoutContract(Map<String, String> main, Map<String, String> tests) {
+        List<Finding> findings = new ArrayList<>();
+        for (Map.Entry<String, String> e : new TreeMap<>(main).entrySet()) {
+            Matcher m = HTTP_SERVER_IMPL.matcher(strip(e.getValue()));
+            if (m.find() && !HTTP_SERVER_CONTRACT_RUN.matcher(strip(tests.getOrDefault(e.getKey(), ""))).find()) {
+                findings.add(new Finding(e.getKey() + "/src", 1, "http-server-contract",
+                    "implements HttpServer (" + m.group().strip() + ") and no test of the module runs HttpServerContract"));
+            }
+        }
+        return findings;
+    }
+
+    /** [httpServerWithoutContract] over every module of the repository. */
+    static List<Finding> httpServerContractFindings(Path root) throws IOException {
+        Map<String, String> main = new TreeMap<>();
+        Map<String, String> tests = new TreeMap<>();
+        try (Stream<Path> modules = Files.list(root)) {
+            for (Path module : modules.filter(Files::isDirectory).sorted().toList()) {
+                Path src = module.resolve("src");
+                if (!Files.isDirectory(src)) continue;
+                String name = module.getFileName().toString();
+                try (Stream<Path> sets = Files.list(src)) {
+                    for (Path set : sets.filter(Files::isDirectory).sorted().toList()) {
+                        boolean production = set.getFileName().toString().endsWith("Main");
+                        try (Stream<Path> walk = Files.walk(set)) {
+                            for (Path file : walk.filter(p -> p.toString().endsWith(".kt")).sorted().toList()) {
+                                (production ? main : tests).merge(name, Files.readString(file) + "\n", String::concat);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return httpServerWithoutContract(main, tests);
+    }
+
+    /**
+     * http1, http2 and the machine side of http-core: kotlinx-coroutines is on their classpath (http-core's `api(:io)`), and no
+     * source names it. This replaced the classpath check `verifyNoCoroutines`, which can no longer hold.
+     */
+    static List<Finding> checkHttpMachine(String path, String source) {
+        List<Finding> findings = new ArrayList<>();
+        String[] raw = source.split("\n", -1);
+        String[] code = strip(source).split("\n", -1);
+        for (int i = 0; i < code.length; i++) {
+            if (COROUTINES.matcher(code[i]).find()) findings.add(new Finding(path, i + 1, "http-machine-coroutines", raw[i]));
+        }
+        return findings;
+    }
+
     /**
      * The only source allowed to read an exception's message, once: it hands the text on as a `Foreign`, which the fact's
      * disclosure prints or hides. Any other read, or a second one here, is a finding.
@@ -3201,6 +3363,23 @@ public class CoreDefaultsCheck {
         if (checkHttp3("http3/src/commonMain/kotlin/A.kt", "import kotlinx.coroutines.sync.Mutex\n").size() != 1
             || !checkHttp3("http3/src/commonMain/kotlin/A.kt", "// kotlinx.coroutines\ndata object B\n").isEmpty()) {
             System.err.println("SELFTEST: http3-coroutines must catch an import of kotlinx.coroutines and nothing else");
+            failures++;
+        }
+        if (checkHttpMachine("http1/src/commonMain/kotlin/A.kt", "import kotlinx.coroutines.flow.Flow\n").size() != 1
+            || checkHttpMachine("http2/src/commonMain/kotlin/A.kt", "val x = kotlinx.coroutines.Job()\n").size() != 1
+            || !checkHttpMachine("http-core/src/commonMain/kotlin/A.kt", "// kotlinx.coroutines\ndata object B\n").isEmpty()) {
+            System.err.println("SELFTEST: http-machine-coroutines must catch a planted kotlinx.coroutines name and nothing else");
+            failures++;
+        }
+        Map<String, String> serverMain = Map.of(
+            "http3", "class Http3Server internal constructor(val l: Int) : HttpServer {}\n",
+            "http", "public interface Http2Server : HttpServer {}\n",
+            "http-core", "public interface HttpServer {}\n",
+            "udp", "class Pump : Closeable {}\n");
+        if (httpServerWithoutContract(serverMain, Map.of("http", "HttpServerContract(Rig).block()\n")).size() != 1
+            || httpServerWithoutContract(serverMain, Map.of("http", "HttpServerContract(Rig)\n", "http3", "val c = HttpServerContract(rig)\n")).size() != 0
+            || httpServerWithoutContract(serverMain, Map.of("http", "HttpServerContract(Rig)\n", "http3", "// HttpServerContract(rig)\n")).size() != 1) {
+            System.err.println("SELFTEST: http-server-contract must flag a module with an HttpServer implementation and no HttpServerContract run, and only that");
             failures++;
         }
         List<Finding> httpData = checkSansIo("http1/src/commonMain/kotlin/com/ditchoom/http/h1/D.kt", "public data class Head(val a: Int)\n");
@@ -3401,6 +3580,7 @@ public class CoreDefaultsCheck {
         failures += selfTestPort();
         failures += selfTestSurrogate();
         failures += selfTestJdk17();
+        failures += selfTestCause();
         if (failures > 0) System.exit(1);
         int legacyCaught = perRule.values().stream().mapToInt(c -> c[1]).sum();
         System.out.println("CoreDefaultsCheck selftest: legacy rules, " + legacyCaught + " planted violations caught, clean code passes");
@@ -3892,6 +4072,7 @@ public class CoreDefaultsCheck {
 
     /** `--write-speed-baseline`: rewrite the baseline from today's hits (to be reviewed; it is meant only to shrink). */
     static boolean writeSpeedBaseline = false;
+    static boolean writeCauseBaseline = false;
 
     static final String SPEED_BASELINE = "scripts/test-speed-baseline.txt";
 
@@ -4493,5 +4674,183 @@ public class CoreDefaultsCheck {
         }
         System.out.println("  rule JDK17: " + scanned + " sources the 17 base compiles, " + hits.size() + " violations");
         return hits;
+    }
+
+    // ─── Rule Y: a test does not drop the cause of a failure ─────────────────────────────────────────────────────────────
+    //
+    // A test that catches Throwable/Exception and neither uses nor rethrows it hides the real reason a later assertion fails (a bind
+    // error became "no port free after 20 tries"). Flagged in test sources: `catch (e: Throwable|Exception) { ... }` whose body never names
+    // `e` (`catch (_: ...)` included), and `runCatching { }` used as a statement or reduced with getOrNull/getOrDefault/isSuccess/
+    // isFailure/onSuccess/map, which drop the exception. Fine where the cleanup is best effort: say why in a comment on the same or the
+    // previous line, `// swallowed-cause-ok: <reason>`. Hits that existed when the rule was added are in scripts/swallowed-cause-baseline.txt:
+    // new hits fail, a baseline entry nothing matches fails too, so the list only shrinks.
+
+    static final String CAUSE_BASELINE = "scripts/swallowed-cause-baseline.txt";
+    static final Pattern CAUSE_CATCH = Pattern.compile("\\bcatch\\s*\\(\\s*(\\w+)\\s*:\\s*(?:kotlin\\.)?(?:java\\.lang\\.)?(Throwable|Exception)\\s*\\)\\s*\\{");
+    static final Pattern CAUSE_RUN_CATCHING = Pattern.compile("\\brunCatching\\s*\\{");
+
+    static int closeOfBlock(String s, int afterOpen) {
+        int depth = 1;
+        int i = afterOpen;
+        while (i < s.length() && depth > 0) {
+            char c = s.charAt(i++);
+            if (c == '{') depth++;
+            else if (c == '}') depth--;
+        }
+        return depth == 0 ? i : -1;
+    }
+
+    static boolean causeOk(String[] raw, int line) {
+        for (int l = Math.max(0, line - 2); l <= Math.min(raw.length - 1, line - 1); l++) {
+            if (raw[l].contains("swallowed-cause-ok:")) return true;
+        }
+        return false;
+    }
+
+    static List<Finding> ruleCause(String path, String source) {
+        List<Finding> out = new ArrayList<>();
+        if (!inSpeedScope(path)) return out;
+        String s = strip(source);
+        String[] raw = source.split("\n", -1);
+        Matcher c = CAUSE_CATCH.matcher(s);
+        while (c.find()) {
+            int end = closeOfBlock(s, c.end());
+            if (end < 0) continue;
+            String body = s.substring(c.end(), end - 1);
+            String name = c.group(1);
+            boolean uses = !name.equals("_") && Pattern.compile("\\b" + Pattern.quote(name) + "\\b").matcher(body).find();
+            // A use inside a string template ("$e", "${e.message}") is gone from the stripped body: read it from the raw lines of the block.
+            int firstLine = lineOf(s, c.start());
+            int lastLine = lineOf(s, end);
+            for (int l = firstLine - 1; !uses && !name.equals("_") && l < Math.min(raw.length, lastLine); l++) {
+                if (raw[l].contains("$" + name) || raw[l].contains("${" + name)) uses = true;
+            }
+            int line = lineOf(s, c.start());
+            if (!uses && !causeOk(raw, line)) {
+                out.add(new Finding(path, line, "Y", raw[line - 1].strip()));
+            }
+        }
+        Matcher r = CAUSE_RUN_CATCHING.matcher(s);
+        while (r.find()) {
+            int end = closeOfBlock(s, r.end());
+            if (end < 0) continue;
+            int line = lineOf(s, r.start());
+            int ls = s.lastIndexOf('\n', r.start()) + 1;
+            String before = s.substring(ls, r.start()).strip();
+            String after = s.substring(end).stripLeading();
+            boolean chained = after.startsWith(".");
+            boolean keeps = after.startsWith(".getOrThrow") || after.startsWith(".onFailure") || after.startsWith(".exceptionOrNull")
+                || after.startsWith(".fold") || after.startsWith(".getOrElse") || after.startsWith(".recover");
+            boolean drops = after.startsWith(".getOrNull") || after.startsWith(".getOrDefault") || after.startsWith(".isSuccess")
+                || after.startsWith(".isFailure") || after.startsWith(".onSuccess") || after.startsWith(".map");
+            // A result that is kept in a value or passed on is read later; a bare statement drops it.
+            boolean bare = !chained && before.isEmpty();
+            if (keeps || !(drops || bare)) continue;
+            if (!causeOk(raw, line)) out.add(new Finding(path, line, "Y", raw[line - 1].strip()));
+        }
+        return out;
+    }
+
+    static List<Finding> causeFindings(Path root, boolean writeBaseline) throws IOException {
+        List<Finding> hits = new ArrayList<>();
+        List<Path> tops = new ArrayList<>();
+        tops.add(root.resolve("src"));
+        try (Stream<Path> modules = Files.list(root)) {
+            for (Path module : modules.filter(Files::isDirectory).sorted().toList()) tops.add(module.resolve("src"));
+        }
+        int scanned = 0;
+        for (Path top : tops) {
+            if (!Files.isDirectory(top)) continue;
+            try (Stream<Path> walk = Files.walk(top)) {
+                for (Path file : walk.filter(Files::isRegularFile).sorted().toList()) {
+                    String path = root.relativize(file).toString().replace('\\', '/');
+                    if (path.contains("/build/") || !inSpeedScope(path)) continue;
+                    scanned++;
+                    hits.addAll(ruleCause(path, Files.readString(file)));
+                }
+            }
+        }
+        if (scanned == 0) {
+            System.err.println("CoreDefaultsCheck: rule Y found no test source under " + root + "; refusing to pass an empty scan");
+            System.exit(1);
+        }
+        Path baseline = root.resolve(CAUSE_BASELINE);
+        if (writeBaseline) {
+            List<String> lines = new ArrayList<>();
+            lines.add("# Hits of rule Y (scripts/CoreDefaultsCheck.java) that existed when it was added: a test that catches Throwable/Exception or runs");
+            lines.add("# runCatching and drops the cause. New hits fail; an entry nothing matches fails too, so this list only shrinks.");
+            lines.add("# Format: file|statement. Keep the cause (rethrow it, add it to the failure, assert on it), or say why a best-effort cleanup is fine with");
+            lines.add("# `// swallowed-cause-ok: <reason>` on that line or the one above, then delete its line here.");
+            hits.stream().map(CoreDefaultsCheck::baselineKey).sorted().forEach(lines::add);
+            Files.write(baseline, lines);
+            System.out.println("CoreDefaultsCheck: wrote " + hits.size() + " rule Y entries to " + CAUSE_BASELINE);
+            System.exit(0);
+        }
+        Map<String, Integer> allowed = new LinkedHashMap<>();
+        if (Files.isRegularFile(baseline)) {
+            for (String entry : Files.readAllLines(baseline)) {
+                if (entry.isBlank() || entry.startsWith("#")) continue;
+                allowed.merge(entry.strip(), 1, Integer::sum);
+            }
+        }
+        int baselined = 0;
+        List<Finding> out = new ArrayList<>();
+        for (Finding f : hits) {
+            Integer left = allowed.get(baselineKey(f));
+            if (left != null && left > 0) {
+                allowed.put(baselineKey(f), left - 1);
+                baselined++;
+            } else {
+                out.add(new Finding(f.file(), f.line(), "Y", "new: " + f.text().strip()
+                    + "  (a test must keep the cause: use the exception, rethrow it, or say why with `// swallowed-cause-ok: <reason>`)"));
+            }
+        }
+        for (var entry : allowed.entrySet()) {
+            if (entry.getValue() > 0) {
+                out.add(new Finding(CAUSE_BASELINE, 0, "Y", "stale baseline entry, remove it: " + entry.getKey()));
+            }
+        }
+        System.out.println("  rule Y: " + scanned + " test sources, " + baselined + " baselined hits (the list only shrinks), " + out.size() + " new or stale");
+        return out;
+    }
+
+    static int selfTestCause() {
+        int failures = 0;
+        String t = "tcp/src/jvmTest/kotlin/A.kt";
+        Map<String, String> planted = new LinkedHashMap<>();
+        planted.put("try { bind() } catch (e: Throwable) { retries++ }", t);
+        planted.put("try { bind() } catch (_: Throwable) { }", t);
+        planted.put("try { bind() } catch (e: Exception) { fail(\"no port free\") }", t);
+        planted.put("runCatching { server.close() }", t);
+        planted.put("val port = runCatching { bind() }.getOrNull()", "io/src/commonTest/kotlin/A.kt");
+        planted.put("if (runCatching { bind() }.isSuccess) go()", "io/src/commonTest/kotlin/A.kt");
+        planted.put("// swallowed-cause-ok:\ntry { a() } catch (e: Throwable) { n++ }\ntry { b() } catch (e: Throwable) { n++ }", t);
+        for (var e : planted.entrySet()) {
+            String text = e.getKey().replace("\\n", "\n");
+            if (ruleCause(e.getValue(), text + "\n").isEmpty()) {
+                System.err.println("SELFTEST: a planted rule Y case was not caught: " + e.getValue() + "\n" + text);
+                failures++;
+            }
+        }
+        Map<String, String> clean = new LinkedHashMap<>();
+        clean.put("try { bind() } catch (e: Throwable) { fail(\"no port free: $e\") }", t);
+        clean.put("try { bind() } catch (e: Exception) { throw AssertionError(\"bind\", e) }", t);
+        clean.put("try { bind() } catch (e: java.io.IOException) { retries++ }", t);
+        clean.put("// swallowed-cause-ok: best-effort close after the assertion\ntry { close() } catch (_: Throwable) { }", t);
+        clean.put("try { close() } catch (_: Throwable) { } // swallowed-cause-ok: the server is gone already", t);
+        clean.put("val r = runCatching { bind() }\nassertTrue(r.isFailure)", t);
+        clean.put("runCatching { bind() }.onFailure { log(it) }", t);
+        clean.put("val port = runCatching { bind() }.getOrThrow()", t);
+        clean.put("try { bind() } catch (e: Throwable) { retries++ }", "tcp/src/jvmMain/kotlin/A.kt");
+        for (var e : clean.entrySet()) {
+            String text = e.getKey().replace("\\n", "\n");
+            List<Finding> found = ruleCause(e.getValue(), text + "\n");
+            if (!found.isEmpty()) {
+                System.err.println("SELFTEST: a clean rule Y case was flagged: " + found);
+                failures++;
+            }
+        }
+        if (failures == 0) System.out.println("  rule Y: planted " + planted.size() + "/" + planted.size() + ", clean " + clean.size() + "/" + clean.size());
+        return failures;
     }
 }

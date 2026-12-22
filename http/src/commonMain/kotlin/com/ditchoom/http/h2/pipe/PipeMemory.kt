@@ -1,6 +1,6 @@
 @file:OptIn(com.ditchoom.io.InternalIoApi::class, kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
 
-package com.ditchoom.http.h2
+package com.ditchoom.http.h2.pipe
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.KiB

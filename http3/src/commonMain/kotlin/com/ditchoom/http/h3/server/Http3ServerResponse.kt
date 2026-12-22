@@ -1,10 +1,11 @@
 package com.ditchoom.http.h3.server
 
-import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.http.Responded
 import com.ditchoom.http.Status
+import com.ditchoom.http.StatusNotAllowedHere
 import com.ditchoom.http.h3.H3Role
 import com.ditchoom.http.h3.H3Stream
 import com.ditchoom.http.h3.Http3DataPiece
@@ -15,18 +16,19 @@ import com.ditchoom.http.h3.QpackHeaderField
 import com.ditchoom.http.h3.ResetWhy
 import com.ditchoom.http.h3.requestAnswered
 import com.ditchoom.outcome.End
-import com.ditchoom.outcome.Failure
-import com.ditchoom.outcome.Value
+import com.ditchoom.outcome.LossKind
+import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.RawCode
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.sansio.Fields
 
 /**
- * The response side of a server [Http3ServerExchange] (RFC 9114 §4.1). Answer in one call, [send], or stream: [sendHeaders]
- * (the `:status` pseudo-header is added automatically), then zero or more [writeBody] DATA frames, then [finish], which
- * ends the response and may carry trailers. The request handler returns the [Responded] a call of [send], [finish] or [reset]
- * gives, and only those create one: a handler that answers nothing does not compile, and nothing answers for it.
+ * The response side of one request stream (RFC 9114 §4.1), under the shared lane's exchange ([H3ServerExchange]). Answer in one call,
+ * [send], or stream: [sendHeaders] (the `:status` pseudo-header is added automatically), then zero or more [writeBody] DATA frames,
+ * then [finish], which ends the response and may carry trailers. The [Responded] a call of [send], [finish] or [reset] gives is what the
+ * handler returns, and only those create one.
  */
-class Http3ServerResponse internal constructor(
+internal class Http3ServerResponse(
     private val stream: H3Stream,
     // Encodes a field section through the server's QPACK (dynamic when capacity > 0, else static).
     private val encodeSection: suspend (head: List<QpackHeaderField>, fields: Fields) -> ReadBuffer,
@@ -34,7 +36,8 @@ class Http3ServerResponse internal constructor(
     private val piece = Http3DataPiece()
 
     private var headersSent = false
-    private var answer: Answer = Answer.Open
+
+    @PublishedApi internal var answer: Answer = Answer.Open
     private var bodyBytes = 0L
 
     /** Send the response HEADERS frame: `:status` first (RFC 9114 §4.3.1), then [headers]. Once only. */
@@ -124,7 +127,37 @@ class Http3ServerResponse internal constructor(
         val prior = answer
         if (prior is Answer.Done) return Responded.AlreadyAnswered(prior.responded)
         stream.reset(code, ResetWhy.ByApplication)
-        return Responded.Reset(code).also { answer = Answer.Done(it) }
+        return Responded.Reset(RawCode(code)).also { answer = Answer.Done(it) }
+    }
+
+    /**
+     * An interim head (RFC 9114 §4.1): HEADERS with a 1xx `:status` before the final one, which is not [Status] 101 (a switch of protocols is
+     * not an interim answer in HTTP/3). Answers why it was not written: a status that is not interim, a response already begun or over, or a
+     * stream that ended.
+     */
+    suspend fun interim(
+        status: Status,
+        fields: Fields,
+    ): Outcome<Unit> {
+        if (status.code !in 100..199 || status.code == 101) return Outcome.failed(StatusNotAllowedHere(status))
+        if (headersSent || answer !== Answer.Open) return Outcome.failed(End.Lost(LossKind.Other))
+        return try {
+            val section = encodeSection(listOf(QpackHeaderField(":status", status.code.toString())), fields)
+            try {
+                Http3StreamWriter.writeFrame(stream, Http3Frame.Headers(section), SendEnd.More)
+            } finally {
+                section.freeIfNeeded()
+            }
+            Outcome.Ok
+        } catch (e: Http3TransportException) {
+            Outcome.failed(End.Threw(e))
+        }
+    }
+
+    /** [open] when no response was begun or ended; otherwise a second answer is [Responded.AlreadyAnswered], never a throw. */
+    inline fun answeredOr(open: () -> Responded): Responded {
+        val prior = answer
+        return if (prior is Answer.Done) Responded.AlreadyAnswered(prior.responded) else open()
     }
 
     // Runs [write], the writes of an answer; one that fails because the QUIC stream or connection ended is the answer's typed end.
@@ -150,7 +183,7 @@ class Http3ServerResponse internal constructor(
         answer = Answer.Done(Responded.Sent(bodyBytes.bytes))
     }
 
-    private sealed interface Answer {
+    @PublishedApi internal sealed interface Answer {
         object Open : Answer
 
         class Done(
@@ -158,47 +191,3 @@ class Http3ServerResponse internal constructor(
         ) : Answer
     }
 }
-
-/**
- * What became of a request's answer. A request handler returns one, and only [Http3ServerResponse]'s [send][Http3ServerResponse.send],
- * [finish][Http3ServerResponse.finish] and [reset][Http3ServerResponse.reset] create one (the constructors are internal), so a handler
- * answers, resets or fails typed, and the compiler holds it to that.
- */
-sealed interface Responded {
-    /** The whole answer was handed to QUIC, the FIN with it: [bytes] of body went out. */
-    @Value
-    class Sent internal constructor(
-        val bytes: ByteCount,
-    ) : Responded
-
-    /** The answer was no response: the stream was reset with [code]. */
-    @Value
-    class Reset internal constructor(
-        val code: Long,
-    ) : Responded
-
-    /** The stream or connection ended before any of the answer left: [why]. */
-    @Value
-    class NotSent internal constructor(
-        val why: Failure,
-    ) : Responded
-
-    /** A second answer: nothing was written for it, and [first] is what the first answer became. */
-    @Value
-    class AlreadyAnswered internal constructor(
-        val first: Responded,
-    ) : Responded
-
-    /** The stream or connection ended with part of the answer sent, [bytes] of body: [why]. The client does not read the part as the whole. */
-    @Value
-    class SentNoAck internal constructor(
-        val why: Failure,
-        val bytes: ByteCount,
-    ) : Responded
-}
-
-/** A server-side request/response pair handed to the `bindHttp3` request handler. */
-class Http3ServerExchange internal constructor(
-    val request: Http3ServerRequest,
-    val response: Http3ServerResponse,
-)

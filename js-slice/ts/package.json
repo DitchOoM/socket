@@ -1,0 +1,6 @@
+{
+  "name": "js-slice-probe",
+  "private": true,
+  "type": "commonjs",
+  "devDependencies": { "typescript": "^5.6.0", "@types/node": "^22.0.0" }
+}

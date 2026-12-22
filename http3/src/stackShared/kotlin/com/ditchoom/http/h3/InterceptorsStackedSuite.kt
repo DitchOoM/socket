@@ -151,7 +151,7 @@ abstract class InterceptorsStackedSuite : Http3LoopbackHarness() {
             onWebTransport = { offer -> offer.accept { awaitEnd() } },
             onRequest = {
                 requests.fetchAndIncrement()
-                response.send(Status(404))
+                respond(h3Head(Status(404)))
             },
         ) {
             connectHttp3("localhost", port.number, clientQuicOptions, config, 15.seconds.scaled, webTransport = on, block = block)

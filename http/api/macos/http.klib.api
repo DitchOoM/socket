@@ -72,36 +72,6 @@ abstract interface com.ditchoom.http.h2.server/Http2ServerExchange : com.ditchoo
     abstract suspend fun answerStreaming(com.ditchoom.http/ResponseHead): com.ditchoom.http.h2.server/StreamedAnswer // com.ditchoom.http.h2.server/Http2ServerExchange.answerStreaming|answerStreaming(com.ditchoom.http.ResponseHead){}[0]
 }
 
-abstract interface com.ditchoom.http.server/HttpServer { // com.ditchoom.http.server/HttpServer|null[0]
-    abstract val port // com.ditchoom.http.server/HttpServer.port|{}port[0]
-        abstract fun <get-port>(): com.ditchoom.address/Port // com.ditchoom.http.server/HttpServer.port.<get-port>|<get-port>(){}[0]
-
-    abstract suspend fun stopAccepting() // com.ditchoom.http.server/HttpServer.stopAccepting|stopAccepting(){}[0]
-}
-
-abstract interface com.ditchoom.http.server/ServerExchange { // com.ditchoom.http.server/ServerExchange|null[0]
-    abstract val request // com.ditchoom.http.server/ServerExchange.request|{}request[0]
-        abstract fun <get-request>(): com.ditchoom.http.server/ServerRequest // com.ditchoom.http.server/ServerExchange.request.<get-request>|<get-request>(){}[0]
-
-    abstract suspend fun interim(com.ditchoom.http/ResponseHead): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.http.server/ServerExchange.interim|interim(com.ditchoom.http.ResponseHead){}[0]
-    abstract suspend fun respond(com.ditchoom.http/ResponseHead): com.ditchoom.http/Responded // com.ditchoom.http.server/ServerExchange.respond|respond(com.ditchoom.http.ResponseHead){}[0]
-    abstract suspend fun respond(com.ditchoom.http/ResponseHead, com.ditchoom.buffer/ReadBuffer): com.ditchoom.http/Responded // com.ditchoom.http.server/ServerExchange.respond|respond(com.ditchoom.http.ResponseHead;com.ditchoom.buffer.ReadBuffer){}[0]
-    abstract suspend fun respond(com.ditchoom.http/ResponseHead, kotlin.coroutines/SuspendFunction1<com.ditchoom.http.server/ServerResponseBody, kotlin/Unit>): com.ditchoom.http/Responded // com.ditchoom.http.server/ServerExchange.respond|respond(com.ditchoom.http.ResponseHead;kotlin.coroutines.SuspendFunction1<com.ditchoom.http.server.ServerResponseBody,kotlin.Unit>){}[0]
-}
-
-abstract interface com.ditchoom.http.server/ServerRequest { // com.ditchoom.http.server/ServerRequest|null[0]
-    abstract val body // com.ditchoom.http.server/ServerRequest.body|{}body[0]
-        abstract fun <get-body>(): com.ditchoom.io/ReceiveStream // com.ditchoom.http.server/ServerRequest.body.<get-body>|<get-body>(){}[0]
-    abstract val head // com.ditchoom.http.server/ServerRequest.head|{}head[0]
-        abstract fun <get-head>(): com.ditchoom.http/RequestHead // com.ditchoom.http.server/ServerRequest.head.<get-head>|<get-head>(){}[0]
-
-    abstract fun trailers(): com.ditchoom.http/Trailers // com.ditchoom.http.server/ServerRequest.trailers|trailers(){}[0]
-}
-
-abstract interface com.ditchoom.http.server/ServerResponseBody : com.ditchoom.io/SendStream { // com.ditchoom.http.server/ServerResponseBody|null[0]
-    abstract suspend fun closeWrite(com.ditchoom.sansio/Fields): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.http.server/ServerResponseBody.closeWrite|closeWrite(com.ditchoom.sansio.Fields){}[0]
-}
-
 sealed interface com.ditchoom.http.client/Lifetime { // com.ditchoom.http.client/Lifetime|null[0]
     final class Bounded : com.ditchoom.http.client/Lifetime { // com.ditchoom.http.client/Lifetime.Bounded|null[0]
         final val lifetime // com.ditchoom.http.client/Lifetime.Bounded.lifetime|{}lifetime[0]
@@ -417,17 +387,6 @@ final class com.ditchoom.http.h2.server/ServedStream { // com.ditchoom.http.h2.s
     final suspend fun awaitPeerEnd(kotlin.time/Duration): kotlin/Boolean // com.ditchoom.http.h2.server/ServedStream.awaitPeerEnd|awaitPeerEnd(kotlin.time.Duration){}[0]
     final suspend fun closeWrite(): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.http.h2.server/ServedStream.closeWrite|closeWrite(){}[0]
     final suspend fun ended(): com.ditchoom.http/Responded // com.ditchoom.http.h2.server/ServedStream.ended|ended(){}[0]
-}
-
-final class com.ditchoom.http.server/ServedConnection { // com.ditchoom.http.server/ServedConnection|null[0]
-    constructor <init>(com.ditchoom.outcome/Failure, kotlin/Int) // com.ditchoom.http.server/ServedConnection.<init>|<init>(com.ditchoom.outcome.Failure;kotlin.Int){}[0]
-
-    final val cut // com.ditchoom.http.server/ServedConnection.cut|{}cut[0]
-        final fun <get-cut>(): kotlin/Int // com.ditchoom.http.server/ServedConnection.cut.<get-cut>|<get-cut>(){}[0]
-    final val end // com.ditchoom.http.server/ServedConnection.end|{}end[0]
-        final fun <get-end>(): com.ditchoom.outcome/Failure // com.ditchoom.http.server/ServedConnection.end.<get-end>|<get-end>(){}[0]
-
-    final fun toString(): kotlin/String // com.ditchoom.http.server/ServedConnection.toString|toString(){}[0]
 }
 
 final value class com.ditchoom.http.client/PoolConnections { // com.ditchoom.http.client/PoolConnections|null[0]

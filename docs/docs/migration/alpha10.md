@@ -102,9 +102,9 @@ Each field of `DatagramSendOptions` is a type that says what it asks, so `-1` an
 
 | alpha09 | alpha10 |
 |---|---|
-| `dscp = 46`, `dscp = -1` | `dscp = Dscp.Code(46)`, `Dscp.OsDefault` |
+| `dscp = 46`, `dscp = -1` | `dscp = dscp` from `Dscp.Code.of(46)`, `Dscp.OsDefault` |
 | `dontFragment = true` | `fragmentation = Fragmentation.DontFragment` (`Fragmentation.Allowed` is the default) |
-| `hopLimit = 64`, `hopLimit = -1` | `hopLimit = HopLimitPreference.Hops(64)`, `HopLimitPreference.OsDefault` |
+| `hopLimit = 64`, `hopLimit = -1` | `hopLimit = hops` from `HopLimitPreference.Hops.of(64)`, `HopLimitPreference.OsDefault` |
 | `fromLocal = address`, `fromLocal = null` | `source = SourceAddress.From(address)`, `SourceAddress.Os` |
 | `ecn = EcnPreference.Ect0` | unchanged |
 
@@ -116,13 +116,13 @@ DatagramSendOptions(dscp = 46, dontFragment = true, hopLimit = 64, fromLocal = r
 ```kotlin skip="needs :udp, which the docs samples do not build against"
 // alpha10
 DatagramSendOptions.Default
-    .withDscp(Dscp.Code(46))
+    .withDscp((Dscp.Code.of(46) as Dscp.Code.Made.Ok).dscp)
     .withFragmentation(Fragmentation.DontFragment)
-    .withHopLimit(HopLimitPreference.Hops(64))
+    .withHopLimit((HopLimitPreference.Hops.of(64) as HopLimitPreference.Hops.Made.Ok).hops)
     .withSource(SourceAddress.From(reply))
 ```
 
-The multicast setters take the same kind of value: `setTimeToLive(HopLimitPreference.Hops(ttl))` replaces `setTimeToLive(ttl)`, and
+The multicast setters take the same kind of value: `setTimeToLive(hops)`, with the `hops` that `HopLimitPreference.Hops.of(ttl)` made, replaces `setTimeToLive(ttl)`, and
 `setLoopback(MulticastLoopback.Delivered)` or `setLoopback(MulticastLoopback.Suppressed)` replaces `setLoopbackEnabled(Boolean)`.
 The matching `MulticastOperation` entry is `SetLoopback`, not `SetLoopbackEnabled`.
 
@@ -378,19 +378,19 @@ the QPACK codec's own type now (`@InternalHttpApi`): nothing public takes or ret
 | `Http3Request("GET", "example.com", "/")` | `Http3Request(Method.Get, Authority("example.com"), RequestTarget.Root)` |
 | `Http3Request(..., body = buffer)`; `request.copy(...)` | `Http3Request(..., body = RequestBody.Bytes(buffer))`; `RequestBody.None` is the default. `Http3Request` is a value: no `copy`, no `componentN` |
 | `@OptIn(ExperimentalSansIoApi::class)` to build a request with `Fields` | not needed: `Fields`, `FieldsWriter`, `FieldName` and `FieldIndexOutOfRange` are stable |
-| a second `response.send(...)`, `finish()` or `reset(code)` threw `IllegalStateException` | writes nothing and returns `Responded.AlreadyAnswered(first)`, holding the answer the first call gave |
+| a second `response.send(...)`, `finish()` or `reset(code)` threw `IllegalStateException` | a second `respond(...)` or `reset(code)` writes nothing and returns `Responded.AlreadyAnswered(first)`, holding the answer the first call gave |
 | `Http3Request(..., headers = listOf(QpackHeaderField("a", "b")))` | `Http3Request(..., headers = fields)`, `fields` a `FieldList` you built (`fields.add(FieldName("a"), "b")`) |
 | `connection.request(method = "POST", authority = a, path = p) { }` | `connection.request(method = Method.Post, authority = Authority(a), path = RequestTarget(p)) { }` |
 | `response.status` (an `Int`) | `response.status` (a `Status`); `response.status.code` is the number |
 | `response.headers` (`List<QpackHeaderField>`) | `response.headers` (`Fields`, valid until `close()`); `headers.nameIs(i, FieldName("x"))`, `headers.valueText(i)` |
 | `response.trailers` (nullable list) | `response.trailers()`: `Trailers.NotReached` until the body ended, then `None` or `Received(fields)` |
-| `request.method`, `.path`, `.authority`, `.scheme` (`String`) | `Method`, `RequestTarget`, `Authority`, `Scheme`; `request.path.text` is the text |
-| `request.headers`, `request.trailers` | `Fields`, `request.trailers()` as on a response |
+| `request.method`, `.path`, `.authority`, `.scheme` (`String`) | `request.head.method` (`Method`), `request.head.target` (`RequestTarget`; `.text` is the text), and `authority`, `scheme` (`Authority`, `Scheme`) on the `Http3ServerExchange` |
+| `request.headers`, `request.trailers` | `request.head.fields` (`Fields`), `request.trailers()` as on a response |
 | `onRequest: suspend Http3ServerExchange.() -> Unit` | `onRequest: suspend Http3ServerExchange.() -> Responded` (also `Http3RequestHandler`) |
-| `response.send(200, headers, body)` | `response.send(Status.Ok, fields, body)`; a head only is `response.send(Status.NoContent, fields)` |
-| `response.sendHeaders(200, headers)` | `response.sendHeaders(Status.Ok, fields)` |
-| `response.sendTrailers(list)`, then the framework's FIN | `response.finish(trailers)`: ends the response and returns the `Responded` |
-| a handler that answers nothing is answered `500` | does not compile: return what `send`, `finish` or `reset(code)` returned |
+| `response.send(200, headers, body)` | `respond(ResponseHead(Status.Ok, HttpVersion.Http3, fields), body)`; a head only is `respond(ResponseHead(Status.NoContent, HttpVersion.Http3, fields))` |
+| `response.sendHeaders(200, headers)` | `respond(ResponseHead(Status.Ok, HttpVersion.Http3, fields)) { write { ... } }` |
+| `response.sendTrailers(list)`, then the framework's FIN | `closeWrite(trailers)` in the `respond` block: ends the response with them |
+| a handler that answers nothing is answered `500` | does not compile: return what `respond` or `reset(code)` returned |
 | `WebTransportRequest(headers = list)`, `WebTransportAnswer(headers = list)`, `offer.headers` | `Fields` |
 | `offer.reject(403)`, `WebTransportConnectFailure.Rejected(status: Int, headers)` | `offer.reject(Status.Forbidden)`, `Rejected(status: Status, headers: Fields)` |
 
@@ -408,13 +408,19 @@ bindHttp3(Quiche, at = BindTo.Ephemeral, tls = tls, onRequest = {
 ```
 
 ```kotlin given="tls: QuicTlsConfig, body: ReadBuffer, contentType: Fields"
+import com.ditchoom.http.HttpVersion
+import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
 import com.ditchoom.http.h3.server.bindHttp3
 import com.ditchoom.sansio.Fields
 
 // alpha10: every path answers
 bindHttp3(Quiche, at = BindTo.Ephemeral, tls = tls, onRequest = {
-    if (request.path.text == "/hello") response.send(Status.Ok, contentType, body) else response.send(Status.NotFound)
+    if (request.head.target.text == "/hello") {
+        respond(ResponseHead(Status.Ok, HttpVersion.Http3, contentType), body)
+    } else {
+        respond(ResponseHead(Status.NotFound, HttpVersion.Http3, Fields.Empty))
+    }
 }) { awaitCancellation() }
 ```
 
@@ -544,3 +550,27 @@ Change the two imports; no other code changes.
 | `ContentLengthMismatch(declared: Long, offered: Long)` | `ContentLengthMismatch.Passed(declared, offered)` (more content than declared) and `ContentLengthMismatch.Short(declared, offered)` (less); a mismatch caught at the send of a head, before any content, is `ContentLengthMismatch.Declared(declared)` |
 
 `H3Watch` was internal; it is now the shared `HttpWatch`, and the HTTP/3 link names (`h3#N`) do not change.
+
+## The server types of every HTTP version are in `http-core`; the HTTP/3 server answers on them
+
+`ServerExchange`, `ServerRequest`, `ServerResponseBody`, `HttpServer` and `ServedConnection` (package `com.ditchoom.http.server`) were in the artifact `http`; they are now in `http-core`, in the same package, so no import changes.
+An HTTP/3 server answers on the same exchange the HTTP/2 server does, and the same rows (`HttpServerContract`) run against both.
+`http-core` now depends on `io` (the stream types the exchange names), so `http-core`, `http1` and `http2` bring kotlinx-coroutines to their classpath; their sources still name none of it.
+
+| Was | Now |
+|---|---|
+| artifact `http`: `com.ditchoom.http.server.ServerExchange`, `ServerRequest`, `ServerResponseBody`, `HttpServer`, `ServedConnection` | artifact `http-core`, same package and names |
+| `onRequest = { response.send(Status.Ok, fields, body) }` | `onRequest = { respond(ResponseHead(Status.Ok, HttpVersion.Http3, fields), body) }` |
+| `response.send(Status.NotFound)` | `respond(ResponseHead(Status.NotFound, HttpVersion.Http3, Fields.Empty))` |
+| `response.sendHeaders(status, fields)`, `response.writeBody(chunk)`, `response.finish(trailers)` | `respond(head) { write { ... }; closeWrite(trailers) }`; the block's return ends the response |
+| `response.reset(Http3ErrorCode.REQUEST_REJECTED)` (a `Long`) | `reset(QuicAppErrorCode(Http3ErrorCode.REQUEST_REJECTED))` on the `Http3ServerExchange` |
+| `request.method`, `request.path`, `request.headers` | `request.head.method`, `request.head.target`, `request.head.fields` |
+| `request.scheme`, `request.authority` | `scheme`, `authority` on the `Http3ServerExchange` |
+| `request.body` (a `ByteIn`) | `request.body` (a `ReceiveStream`, which is a `ByteIn`) |
+| `com.ditchoom.http.h3.server.Responded` | `com.ditchoom.http.Responded` |
+| `bindHttp3(..., qpackCapacity = c, replaySafety = r, webTransport = w)` | `bindHttp3(..., options = Http3ServerOptions.Default.withQpackCapacity(c).withReplaySafety(r).withWebTransport(w))`; the same for `serveHttp3` |
+| `Http3ReplaySafety.isReplaySafe(request: Http3ServerRequest)` | `isReplaySafe(request: RequestHead)` |
+| `Http3Server.stopAccepting()` | the same, now the override of `HttpServer.stopAccepting()` |
+| `Http3ServerRequest`, `Http3ServerResponse` (public) | internal: use the exchange |
+
+`scripts/convert-h3-server-handlers.py` converts handlers of the old shape in a source tree; run it, then fix what the compiler still names.

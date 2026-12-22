@@ -92,8 +92,15 @@ kotlin {
     }
 }
 
+// The one pinned NDK (native-toolchains.properties); see gradle/native-toolchains.gradle.kts
+apply(from = rootProject.file("gradle/native-toolchains.gradle.kts"))
+val androidNdkPin: String = extra["androidNdkPin"] as String
+val androidNdkDir: File? = extra["androidNdkDir"] as File?
+val androidNdkProblem: String? = extra["androidNdkProblem"] as String?
+
 android {
     compileSdk = 37
+    ndkVersion = androidNdkPin
     (this as com.android.build.api.dsl.LibraryExtension)
         .sourceSets
         .getByName("main")
@@ -254,18 +261,15 @@ tasks.register<Copy>("stageQnetNativeResources") {
 }
 
 // --- libditchoom_qnet for Android: one library per ABI, into the jniLibs the AAR packages ---
-val androidNdkDir: File? by lazy {
-    val envNdk = System.getenv("ANDROID_NDK_HOME")
-    if (envNdk != null && File(envNdk).exists()) return@lazy File(envNdk)
-    val sdkRoot = System.getenv("ANDROID_SDK_ROOT") ?: System.getenv("ANDROID_HOME")
-    if (sdkRoot != null) {
-        val ndkDir = File(sdkRoot, "ndk")
-        if (ndkDir.exists()) return@lazy ndkDir.listFiles()?.filter { it.isDirectory }?.maxByOrNull { it.name }
-    }
-    val homeNdk = File(System.getProperty("user.home"), "Android/ndk")
-    if (homeNdk.exists()) return@lazy homeNdk.listFiles()?.filter { it.isDirectory }?.maxByOrNull { it.name }
-    null
-}
+
+/**
+ * Linker flags that make a 64-bit Android library loadable on a device with 16 KB memory pages (required by Google Play for apps targeting
+ * Android 15+). NDK r27 links with a 4 KB max-page-size unless told otherwise, and such a library cannot be mapped on a 16 KB-page device:
+ * System.loadLibrary throws. 32-bit ABIs are exempt and keep the NDK default. Checked on every shipped AAR by
+ * .github/scripts/check-android-page-alignment.py.
+ */
+fun androidPageSizeLinkFlags(abi: String): List<String> =
+    if (abi == "arm64-v8a" || abi == "x86_64") listOf("-Wl,-z,max-page-size=16384", "-Wl,-z,common-page-size=16384") else emptyList()
 
 data class AndroidAbi(
     val abi: String,
@@ -300,7 +304,8 @@ val androidNativesPrebuilt =
     providers.gradleProperty("qnetAndroidNativesPrebuilt").map(String::toBooleanStrict).getOrElse(false)
 
 fun createBuildAndroidQnetTask(abi: AndroidAbi): TaskProvider<Task>? {
-    val ndk = androidNdkDir ?: return null
+    val resolvedNdk = androidNdkDir
+    if (resolvedNdk == null && androidNdkProblem == null) return null
     val outputDir = projectDir.resolve("src/androidMain/jniLibs/${abi.abi}")
     val qnetLib = outputDir.resolve("libditchoom_qnet.so")
 
@@ -323,6 +328,7 @@ fun createBuildAndroidQnetTask(abi: AndroidAbi): TaskProvider<Task>? {
                 logger.lifecycle("Android ${abi.abi} qnet restored from cache: ${qnetLib.absolutePath}")
                 return@doLast
             }
+            val ndk = resolvedNdk ?: throw GradleException(androidNdkProblem ?: "Android NDK is not available")
             val ndkHost = if (org.jetbrains.kotlin.konan.target.HostManager.hostIsMac) "darwin-x86_64" else "linux-x86_64"
             val ndkToolchain = ndk.resolve("toolchains/llvm/prebuilt/$ndkHost")
             val ndkClang = ndkToolchain.resolve("bin/${abi.ndkClangPrefix}-clang")
@@ -355,6 +361,7 @@ fun createBuildAndroidQnetTask(abi: AndroidAbi): TaskProvider<Task>? {
                     "-lm",
                     "-ldl",
                     "-Wl,--no-undefined",
+                    *androidPageSizeLinkFlags(abi.abi).toTypedArray(),
                 ).redirectErrorStream(true)
                     .start()
                     .also { it.inputStream.bufferedReader().forEachLine { line -> logger.lifecycle(line) } }

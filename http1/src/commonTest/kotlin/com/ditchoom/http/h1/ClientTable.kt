@@ -236,7 +236,7 @@ internal class ClientTable : ConformanceTable<ClientFacts>("h1-client") {
             ),
             Row(
                 "9110 10.1.1",
-                "a final answer before Continue keeps the content",
+                "a final answer before Continue sends no content",
                 ClientCase(
                     "100-continue refused",
                     requestHead(Method.Put, "/up", "Host" to "h", "Content-Length" to "4", "Expect" to "100-continue"),

@@ -1,4 +1,9 @@
+@file:OptIn(InternalSocketApi::class)
+
 package com.ditchoom.testkit.flight
+
+import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.nodeModule
 
 // Files: on Node a bundle is written with `fs` under `CORE_FLIGHT_DIR` (the Gradle test task sets it to the module's build/core-flight, which
 // CI uploads). A browser has no files: each file is printed to the test log as a marker line (FlightMarker.kt) that scripts/ci-red extracts.
@@ -20,7 +25,7 @@ internal actual fun flightDirectory(): String =
 internal actual fun makeDirectories(path: String): Boolean {
     if (!isNode()) return true // a browser has no directories: a file is a log line
     return try {
-        js("require('fs').mkdirSync(path, { recursive: true })")
+        nodeModule("fs").mkdirSync(path, js("({ recursive: true })"))
         true
     } catch (e: Throwable) {
         false
@@ -36,7 +41,7 @@ internal actual fun writeTextFile(
         return true
     }
     return try {
-        js("require('fs').writeFileSync(path, text)")
+        nodeModule("fs").writeFileSync(path, text)
         true
     } catch (e: Throwable) {
         false
@@ -61,7 +66,7 @@ internal actual fun writeBytesFile(
         kotlin.io.encoding.Base64
             .encode(array)
     return try {
-        js("require('fs').writeFileSync(path, require('buffer').Buffer.from(encoded, 'base64'))")
+        nodeModule("fs").writeFileSync(path, nodeModule("buffer").Buffer.from(encoded, "base64"))
         true
     } catch (e: Throwable) {
         false
@@ -82,7 +87,7 @@ internal actual fun appendText(
         return true
     }
     return try {
-        js("require('fs').appendFileSync(path, text)")
+        nodeModule("fs").appendFileSync(path, text)
         true
     } catch (e: Throwable) {
         false

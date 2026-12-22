@@ -1,6 +1,7 @@
 package com.ditchoom.testkit.flight
 
 import com.ditchoom.buffer.bytes
+import java.nio.file.Paths
 
 internal fun jvmMakeDirectories(path: String): Boolean = java.io.File(path).let { it.isDirectory || it.mkdirs() }
 
@@ -86,7 +87,11 @@ internal fun jvmSetting(
 
 internal fun jvmRepoRelative(path: String): String {
     val root = jvmSetting("core.flight.root", "CORE_FLIGHT_ROOT").ifEmpty { System.getProperty("user.dir") }
-    return path.removePrefix("$root/")
+    // Path, not a "$root/" prefix: a Windows path spells its separators with backslashes, and the manifest spells them with slashes.
+    val under = Paths.get(path)
+    val base = Paths.get(root)
+    val relative = if (under.startsWith(base)) base.relativize(under).toString() else path
+    return relative.replace(java.io.File.separatorChar, '/')
 }
 
 internal fun jvmFlightLane(): String =

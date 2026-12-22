@@ -79,7 +79,7 @@ class Http3ReadAllVirtualTest {
                         val body = BufferFactory.deterministic().allocate(size.bytes)
                         repeat(size) { body.writeByte((it and 0x7F).toByte()) }
                         body.resetForRead()
-                        response.send(Status(200), Fields.Empty, body)
+                        respond(h3Head(Status(200), Fields.Empty), body)
                     }
                 }
             var done = false

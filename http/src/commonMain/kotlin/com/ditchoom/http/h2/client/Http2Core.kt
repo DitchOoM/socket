@@ -27,7 +27,7 @@ import com.ditchoom.http.h2.ExtendedConnect
 import com.ditchoom.http.h2.H2Client
 import com.ditchoom.http.h2.H2Stream
 import com.ditchoom.http.h2.H2TunnelOpen
-import com.ditchoom.http.h2.PipeMemory
+import com.ditchoom.http.h2.pipe.PipeMemory
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode

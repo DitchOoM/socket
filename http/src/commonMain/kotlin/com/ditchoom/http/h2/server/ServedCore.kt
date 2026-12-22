@@ -25,7 +25,7 @@ import com.ditchoom.http.h2.H2ReceivedRequest
 import com.ditchoom.http.h2.H2Requests
 import com.ditchoom.http.h2.H2Server
 import com.ditchoom.http.h2.H2Stream
-import com.ditchoom.http.h2.PipeMemory
+import com.ditchoom.http.h2.pipe.PipeMemory
 import com.ditchoom.http.server.ServedConnection
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi

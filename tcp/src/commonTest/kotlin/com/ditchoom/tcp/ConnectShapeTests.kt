@@ -3,7 +3,6 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.address.Dial
-import com.ditchoom.address.IpAddress
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.IoDsl
 import com.ditchoom.io.read
@@ -12,6 +11,7 @@ import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.Resolution
@@ -27,6 +27,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -174,23 +175,29 @@ class ConnectShapeTests {
             assertIs<TransportFailure.UnknownHost>(assertIs<Unreachable>(dialFailure("nowhere.example", 9, config)).why)
         }
 
+    /**
+     * The shape, on the fake network in virtual time: a host that never answers ends the dial at its connect timeout as
+     * Unreachable(Timeout.Connect), never as a cancellation and never as anything the outside network decides. That a real
+     * engine enforces the limit is `ConnectTimeoutRealTests` (a destination on this machine that stays silent): JVM in `ConnectTimeoutRealTests`, Apple and Linux native in
+     * `ConnectTimeoutRealNativeTests`. Node has none: it cannot bind a port without listening, and its listener accepts at once, so
+     * no local destination stays silent there; its limit is the virtual-time row above plus Node's own timer in `NodeSocketClient`.
+     */
     @Test
     fun aDialPastItsConnectTimeoutIsUnreachableNotACancellation() =
-        runTestNoTimeSkipping(timeout = 30.seconds) {
-            if (!tcp()) return@runTestNoTimeSkipping
-            // TEST-NET-1 (RFC 5737): nothing answers, or the first hop says there is no route.
-            val config =
-                TransportConfig.Default
-                    .leaked()
-                    .withConnectTimeout(1.seconds)
-                    .withNameResolution(NameResolution.Via { Resolution.Resolved(listOf(IpAddress("192.0.2.1"))) })
-            val why = assertIs<Unreachable>(dialFailure("blackhole.example", 9, config))
-            assertTrue(
-                why.why is TransportFailure.Timeout ||
-                    why.why is TransportFailure.Connect.HostUnreachable ||
-                    why.why is TransportFailure.Connect.NetworkUnreachable,
-                "$why",
-            )
+        runTest {
+            val net = FakeNetwork(this)
+            net.host(SILENT_HOST) { }
+            net.noAnswer(SILENT_HOST)
+            val started = testScheduler.currentTime
+            val config = net.config(TransportConfig.Default.leaked().withConnectTimeout(1.seconds))
+            val why =
+                TcpConnection
+                    .connect(Dial(SILENT_HOST, 9), config, ClientTls.Plaintext, TcpOptions.Default, Reach.Through(net))
+                    .fold({ it.close().let { fail("connected") } }, { it })
+            val unreachable = assertIs<Unreachable>(why, "was $why")
+            val timeout = assertIs<TransportFailure.Timeout.Connect>(unreachable.why, "was ${unreachable.why}")
+            assertEquals(1.seconds, timeout.deadline)
+            assertEquals(1000L, testScheduler.currentTime - started, "ended at the limit, in virtual time")
         }
 
     @Test
@@ -306,5 +313,6 @@ class ConnectShapeTests {
 
     private companion object {
         const val LOOPBACK = "127.0.0.1"
+        const val SILENT_HOST = "silent.fake"
     }
 }

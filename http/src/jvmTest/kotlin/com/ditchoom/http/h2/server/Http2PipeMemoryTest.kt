@@ -6,8 +6,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.http.h2.H2Code
-import com.ditchoom.http.h2.PipeMemory
 import com.ditchoom.http.h2.client.Http2Peer
+import com.ditchoom.http.h2.pipe.PipeMemory
 import com.ditchoom.io.chunk.Staging
 import com.ditchoom.io.read
 import com.ditchoom.sansio.testkit.VirtualClock
