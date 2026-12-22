@@ -86,12 +86,14 @@ internal class Admission(
     /** The stateless reset token of each id a connection here hands its peer. */
     private val resets: ResetTokens,
     private val counts: ServerCounts,
+    /** What the server does about addresses it has not proven: it is busy, and keeps a share, only under WhenBusy. */
+    validation: AddressValidation,
 ) {
     /** Handshakes begun and not finished; any thread that is inside one of them counts it down. */
     private val inProgress = Counter()
 
     /** How busy the server is with handshakes: it decides whether a new Initial needs a Retry, and whether a share is kept. */
-    private val busyness = Busyness(bounds.inProgress, counts)
+    private val busyness = Busyness.of(validation, bounds.inProgress, counts)
     private var startedThisPass = 0
     private var chunkEnd = 0
 

@@ -9,8 +9,9 @@ import com.ditchoom.quic.quiche.core.observe.ServerCounts
  * tells each change once. Loop thread only.
  */
 @LoopOnly
-internal class Busyness(
+internal class Busyness private constructor(
     bound: Int,
+    private val begins: Long,
     private val counts: ServerCounts,
 ) {
     sealed interface Level {
@@ -19,8 +20,7 @@ internal class Busyness(
         data object Busy : Level
     }
 
-    private val begins = maxOf(1, bound / BEGIN_DIVISOR)
-    private val ends = maxOf(1, bound / END_DIVISOR)
+    private val ends = maxOf(1, bound / END_DIVISOR).toLong()
     private var level: Level = Level.Calm
 
     /** The level as of the last [read]. */
@@ -36,6 +36,20 @@ internal class Busyness(
     }
 
     companion object {
+        /**
+         * The server's busyness under [validation]: only [AddressValidation.WhenBusy] has a busy level; with validation off,
+         * or a Retry for everyone, the server is never busy and no share is kept.
+         */
+        fun of(
+            validation: AddressValidation,
+            bound: Int,
+            counts: ServerCounts,
+        ): Busyness =
+            when (validation) {
+                is AddressValidation.WhenBusy -> Busyness(bound, maxOf(1, bound / BEGIN_DIVISOR).toLong(), counts)
+                is AddressValidation.Off, is AddressValidation.Retry -> Busyness(bound, Long.MAX_VALUE, counts)
+            }
+
         /** Busy begins at this fraction of the bound: 1/4. */
         const val BEGIN_DIVISOR = 4
 
