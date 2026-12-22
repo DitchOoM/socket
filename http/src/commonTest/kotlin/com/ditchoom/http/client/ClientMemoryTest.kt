@@ -6,11 +6,24 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.BufferWrapper
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ByteOrder
+import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.KiB
+import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.buffer.pool.ThreadingMode
+import com.ditchoom.buffer.writeText
 import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.client.ClientRig.Companion.A
 import com.ditchoom.http.client.ClientRig.Companion.PLAIN
+import com.ditchoom.io.readEach
+import com.ditchoom.io.write
+import com.ditchoom.sansio.Recorder
+import com.ditchoom.sansio.SentBytes
+import com.ditchoom.sansio.TransferTotal
+import com.ditchoom.sansio.WhenFull
 import com.ditchoom.sansio.testkit.MachineHarness
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -25,15 +38,29 @@ import kotlin.test.assertTrue
 class ClientMemoryTest {
     private val url = "$PLAIN/x"
 
-    /** What is still held after [calls] on a client that then ended. */
+    /**
+     * What is still held after [calls] on a client that then ended: buffers not freed, or, on a pool, runs that did not come back. A view of
+     * a pooled buffer holds its run until it is freed itself, which only the pool shows.
+     */
     private suspend fun TestScope.heldAfter(calls: suspend TestScope.(ClientRig) -> Unit): Int {
-        val memory = CountedMemory()
+        val counted = CountedMemory()
+        ends(counted, calls)
+        assertTrue(counted.made > 0)
+        val pool = BufferPool(ThreadingMode.MultiThreaded, maxPoolSize = 1_024, defaultBufferSize = 8.KiB, factory = BufferFactory.Default)
+        ends(pool, calls)
+        val runs = pool.stats()
+        pool.trim(ByteCount.ZERO)
+        return counted.held + (runs.poolMisses - runs.currentPoolSize).toInt()
+    }
+
+    private suspend fun TestScope.ends(
+        memory: BufferFactory,
+        calls: suspend TestScope.(ClientRig) -> Unit,
+    ) {
         val rig = ClientRig(memory = memory)
         calls(rig)
-        assertTrue(memory.made > 0)
         rig.cut()
         runCurrent()
-        return memory.held
     }
 
     private suspend fun TestScope.answered(
@@ -143,6 +170,116 @@ class ClientMemoryTest {
                     runCurrent()
                 }
             assertEquals(0, held)
+        }
+
+    @Test
+    fun aBufferOfTheApplicationsOwnPoolThatWasSentGoesBackToIt() =
+        runTest {
+            val pool =
+                BufferPool(ThreadingMode.MultiThreaded, maxPoolSize = 8, defaultBufferSize = 64.bytes, factory = BufferFactory.Default)
+            for (cancelled in listOf(false, true)) {
+                val rig = ClientRig()
+                val mine = pool.allocate(3.bytes)
+                mine.writeText("one")
+                mine.resetForRead()
+                val call = async { rig.http.post(url, HttpContent.of(Bodies.OctetStream, mine), Bodies.Discard) }
+                runCurrent()
+                val link = rig.link(PLAIN)
+                if (cancelled) call.cancel() else link.feed(small)
+                runCurrent()
+                if (!cancelled) call.await().success()
+                mine.freeNativeMemory()
+                rig.cut()
+                runCurrent()
+                val runs = pool.stats()
+                assertEquals(0L, runs.poolMisses - runs.currentPoolSize, "cancelled=$cancelled")
+            }
+            pool.trim(ByteCount.ZERO)
+        }
+
+    @Test
+    fun aContentWrittenBesideTheCall() =
+        runTest {
+            val held =
+                heldAfter { rig ->
+                    val content =
+                        HttpContent.streamed("text/plain", TransferTotal.Known(8.bytes)) {
+                            write { writeText("half") }.let { }
+                            write { writeText("rest") }.let { }
+                        }
+                    answered(rig, small) { put(url, content, Bodies.Text) }.let { }
+                }
+            assertEquals(0, held)
+        }
+
+    @Test
+    fun aRedirectReadWhole() =
+        runTest {
+            val held =
+                heldAfter { rig ->
+                    val call =
+                        async {
+                            rig.http.get(url) {
+                                val text = StringBuilder()
+                                body.readEach { text.append(readString()) }
+                                text.toString()
+                            }
+                        }
+                    runCurrent()
+                    val link = rig.link(PLAIN)
+                    link.feed("HTTP/1.1 302 Found\r\nlocation: /y\r\ncontent-length: 0\r\n\r\n")
+                    runCurrent()
+                    link.feed(small)
+                    runCurrent()
+                    assertEquals("ok", call.await().success())
+                }
+            assertEquals(0, held)
+        }
+
+    @Test
+    fun aBlockThatWaitsForItsContent() =
+        runTest {
+            for (redirected in listOf(false, true)) {
+                val held =
+                    heldAfter { rig ->
+                        val call =
+                            async {
+                                rig.http.get(url) {
+                                    val text = StringBuilder()
+                                    body.readEach { text.append(readString()) }
+                                    text.toString()
+                                }
+                            }
+                        runCurrent()
+                        val link = rig.link(PLAIN)
+                        if (redirected) {
+                            link.feed("HTTP/1.1 302 Found\r\nlocation: /y\r\ncontent-length: 2\r\n\r\nno")
+                            runCurrent()
+                        }
+                        link.feed("HTTP/1.1 200 OK\r\ncontent-length: 4\r\n\r\n")
+                        runCurrent()
+                        link.feed("ab")
+                        runCurrent()
+                        link.feed("cd")
+                        runCurrent()
+                        assertEquals("abcd", call.await().success())
+                    }
+                assertEquals(0, held, "redirected=$redirected")
+            }
+        }
+
+    @OptIn(com.ditchoom.sansio.RecordsRealBytes::class)
+    @Test
+    fun aClientThatKeepsItsInput() =
+        runTest {
+            val memory = CountedMemory()
+            val recorder = Recorder(4.MiB, WhenFull.Stop)
+            val rig = ClientRig(memory = memory) { it.withReplay(recorder, SentBytes.Keep) }
+            answered(rig, small) { post(url, HttpContent.of(Bodies.PlainText, "one"), Bodies.Text) }.let { }
+            rig.cut()
+            runCurrent()
+            recorder.release()
+            assertEquals(0, memory.held)
         }
 
     @Test

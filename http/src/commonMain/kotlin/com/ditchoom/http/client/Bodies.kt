@@ -80,7 +80,12 @@ public object Bodies {
         override fun encode(
             value: ReadBuffer,
             buffers: BufferFactory,
-        ): ReadBuffer = value.slice()
+        ): ReadBuffer {
+            // Of a pooled buffer the slice holds a share: the call gives it back when it is over.
+            val view = value.slice()
+            if (buffers is EncoderMemory) buffers.note(view)
+            return view
+        }
 
         override fun toString(): String = "Bodies.bytes($contentType)"
     }
