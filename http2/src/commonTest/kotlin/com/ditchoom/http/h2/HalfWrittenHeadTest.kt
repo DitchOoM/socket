@@ -57,9 +57,9 @@ class HalfWrittenHeadTest {
         rig.feed(frame(DATA, 0, 0, ByteArray(1)))
         val wait = H2AbuseLimits.Default.windowStallWait
         rig.h.advance((wait - 1.seconds).inWholeNanoseconds)
-        assertTrue(!rig.h.hasRefused && !rig.h.isEnded, "still within the wait")
+        assertTrue(!rig.h.isEnded, "still within the wait (its input is refused, the link is not cut)")
         rig.h.advance(2.seconds.inWholeNanoseconds)
-        assertTrue(rig.h.hasRefused || rig.h.isEnded, "the wait passed: the link is cut")
+        assertTrue(rig.h.isEnded, "the wait passed: the link is cut")
         assertTrue(parseFrames(rig.h.writtenBytes()).none { it.type == GOAWAY }, "no GOAWAY inside the block")
     }
 

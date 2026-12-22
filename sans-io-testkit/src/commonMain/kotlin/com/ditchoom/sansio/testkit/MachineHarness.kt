@@ -430,9 +430,9 @@ public class MachineHarness(
             // A re-offer always gets its offer and the flush after it; the progress rule bounds a chain of them.
             if (reofferedAt != NO_REOFFER) continue
             if (!released || !hasOfferable()) return
-            // The lane's rule: a hold that no flush could relieve (nothing read, nothing written, the outlet has no room) waits for the next
+            // The lane's rule: a hold that no flush could relieve (nothing read, nothing written, the outlet closed or output not yet taken) waits for the next
             // event, room or a deadline instead of being offered again; with room available it is a spin, as before.
-            if (before == progress && !flushWrote && roomNow == 0) {
+            if (before == progress && !flushWrote && (roomNow == 0 || outLen > 0)) {
                 holding = HoldState.Parked
                 return
             }
