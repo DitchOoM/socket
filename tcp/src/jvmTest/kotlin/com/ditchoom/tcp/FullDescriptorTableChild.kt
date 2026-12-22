@@ -1,7 +1,13 @@
+@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
+
 package com.ditchoom.tcp
 
-import kotlinx.coroutines.async
-import kotlinx.coroutines.flow.first
+import com.ditchoom.sansio.Observer
+import com.ditchoom.transport.AcceptFailed
+import com.ditchoom.transport.TransportConfig
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import java.io.File
 import java.io.FileInputStream
@@ -9,9 +15,10 @@ import kotlin.system.exitProcess
 
 /**
  * The child JVM of [FullDescriptorTableTests], started under a low `ulimit -n`: a real listener whose process has no descriptor left
- * to give an accepted connection. It says `PORT n`, then `FULL` once the table is full, waits for `FREE` on its input, closes what it
- * held, and says `SERVED` when the listener delivers the connection that came while the table was full. It ends by itself: a
- * watchdog halts it (after printing every thread's stack, exit code [WATCHDOG_EXIT]), so the parent never has to stop it.
+ * to give an accepted connection. It says `PORT n`, then `FULL` once the table is full and `REFUSED` each time its observer hears of
+ * an accept the system refused. It waits for `FREE` on its input, closes what it held and says `FREED`; it says `SERVED p` for each
+ * connection the listener delivers, `p` the client's port, and closes it. `END` on its input ends it, and a watchdog halts it
+ * otherwise (after printing every thread's stack, exit code [WATCHDOG_EXIT]), so the parent never has to stop it.
  */
 object FullDescriptorTableChild {
     /** The exit code of the watchdog's halt; the parent names it. */
@@ -38,10 +45,20 @@ object FullDescriptorTableChild {
         val input = System.`in`.bufferedReader()
         loadEveryClass()
         runBlocking {
-            val server = PlatformTcpListener.allocate()
+            val observer =
+                Observer { fact ->
+                    if (fact is AcceptFailed) println("REFUSED")
+                }
+            val server = PlatformTcpListener.allocate(TcpConfig.client(TransportConfig.Default.observe(Tcp.Info, observer)))
             val flow = server.bindLoopback()
             println("PORT ${server.port().number}")
-            val served = this.async(kotlinx.coroutines.Dispatchers.Default) { flow.first() }
+            val serving =
+                launch(Dispatchers.Default) {
+                    flow.collect { connection ->
+                        println("SERVED ${connection.remotePort()}")
+                        connection.close()
+                    }
+                }
             val held = ArrayList<FileInputStream>()
             try {
                 while (true) held += FileInputStream("/dev/null")
@@ -51,9 +68,10 @@ object FullDescriptorTableChild {
             println("FULL")
             check(input.readLine() == "FREE")
             held.forEach { it.close() }
-            served.await().close()
-            println("SERVED")
+            println("FREED")
+            check(input.readLine() == "END")
             server.close()
+            serving.cancelAndJoin()
         }
         exitProcess(0)
     }
