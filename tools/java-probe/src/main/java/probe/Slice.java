@@ -40,7 +40,7 @@ public final class Slice {
         System.out.println("java " + Runtime.version() + " module=" + Slice.class.getModule());
         String keystore = args.length > 0 ? args[0] : System.getProperty("probe.keystore");
         try (Net net = new Net();
-                ServerSocket plain = new ServerSocket(0);
+                ServerSocket plain = new ServerSocket(0, 1024);
                 SSLServerSocket secure = tlsServer(keystore)) {
             serve(plain, "plain");
             serve(secure, "tls");
@@ -49,6 +49,7 @@ public final class Slice {
             failures(net, plain.getLocalPort());
             cancelAndClose(net, plain.getLocalPort());
             Http.oneRequest(net, plain.getLocalPort());
+            virtualThreads(net, plain.getLocalPort());
             Quic.connectToNobody(net);
         }
         System.out.println(checks + " checks, " + (failed.get() ? "FAILED" : "all ok"));
@@ -130,6 +131,48 @@ public final class Slice {
         check(NoCommonProtocol.class != null, "NoCommonProtocol is nameable");
     }
 
+    // 5. the blocking form on virtual threads (JDK 21+; the program is Java 17, so the factory is found by name)
+    static void virtualThreads(Net net, int port) throws Exception {
+        if (Runtime.version().feature() < 21) {
+            System.out.println("skip  virtual threads (JDK " + Runtime.version().feature() + ")");
+            return;
+        }
+        Object builder = Thread.class.getMethod("ofVirtual").invoke(null);
+        java.lang.reflect.Method start = Class.forName("java.lang.Thread$Builder").getMethod("start", Runnable.class);
+        int n = 200;
+        // the test's own echo server has the kernel's accept queue (macOS: 128), so no more than 4 dial at once
+        java.util.concurrent.Semaphore dialing = new java.util.concurrent.Semaphore(4);
+        java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(n);
+        java.util.concurrent.atomic.AtomicInteger good = new java.util.concurrent.atomic.AtomicInteger();
+        for (int i = 0; i < n; i++) {
+            int id = i;
+            Runnable job =
+                    () -> {
+                        try {
+                            dialing.acquire();
+                            Net.Connection c;
+                            try {
+                                c = net.connectBlocking(Dial.Companion.invoke("127.0.0.1", port), ClientTls.Plaintext.INSTANCE);
+                            } finally {
+                                dialing.release();
+                            }
+                            try (c) {
+                            StringBuilder got = new StringBuilder();
+                            c.sendBlocking("v" + id + "\nbye\n");
+                            c.receiveToEndBlocking(got::append);
+                            if (got.toString().equals("v" + id + "\nbye\n")) good.incrementAndGet();
+                            }
+                        } catch (Throwable t) {
+                            t.printStackTrace();
+                        } finally {
+                            done.countDown();
+                        }
+                    };
+            start.invoke(builder, job);
+        }
+        check(done.await(60, TimeUnit.SECONDS) && good.get() == n, "blocking form on " + n + " virtual threads: " + good.get() + " good");
+    }
+
     // 4. cancel a receive that is waiting; abort; close
     static void cancelAndClose(Net net, int port) throws Exception {
         try (Net.Connection c = net.connectBlocking(Dial.Companion.invoke("127.0.0.1", port), ClientTls.Plaintext.INSTANCE)) {
@@ -138,7 +181,13 @@ public final class Slice {
             Thread.sleep(200);
             check(!waiting.isDone(), "a receive with nothing to read waits");
             Suspend.cancelAndJoin(job);
-            check(waiting.isDone(), "the receive is over once cancelAndJoin returns: cancelled=" + waiting.isCancelled());
+            // the job is over once join returns; the future is completed by that job's last step, a moment later on another thread
+            try {
+                waiting.get(5, TimeUnit.SECONDS);
+                check(false, "a cancelled receive must not answer");
+            } catch (java.util.concurrent.ExecutionException | java.util.concurrent.CancellationException cancelled) {
+                check(true, "the receive ends with a cancellation: " + cancelled.getClass().getSimpleName());
+            }
             // the connection is still usable after the cancel? read again
             StringBuilder got = new StringBuilder();
             c.sendBlocking("after cancel\nbye\n");

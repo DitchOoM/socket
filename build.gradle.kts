@@ -3281,16 +3281,15 @@ gradle.projectsEvaluated {
 // ─── checkJarModules ────────────────────────────────────────────────────────────────────────────
 //
 // What a JPMS consumer needs of the published jars, read from the jars themselves (the jvm jar of every module that publishes):
-//   1. every jar names itself (`Automatic-Module-Name`), and no two jars share a name;
-//   2. no package is in two jars (the module path refuses the pair at startup);
-//   3. a multi-release jar adds no package of its own under `META-INF/versions/N` (a modular jar is refused with one).
+// every jar names itself and no name is shared, no package is in two jars, a multi-release tier adds no package of its own.
 // `checkSplitPackages` reads the sources and runs in `check`; this reads what was built, so it sees what generated code and the
-// multi-release tiers add. It is run by the java-probe module's `moduleRun` and by CI after the jars exist.
+// multi-release tiers add. The rules are scripts/JarModulesCheck.java (its self-test is .github/scripts/tests/jar-modules.test.sh).
 val checkJarModules =
-    tasks.register("checkJarModules") {
+    tasks.register<Exec>("checkJarModules") {
         group = "verification"
         description = "Fails when a published jvm jar has no Automatic-Module-Name, shares one, shares a package, or a versioned tier adds a package"
         outputs.upToDateWhen { false }
+        workingDir = layout.projectDirectory.asFile
     }
 gradle.projectsEvaluated {
     val jarTasks =
@@ -3299,40 +3298,8 @@ gradle.projectsEvaluated {
             .mapNotNull { p -> (p.tasks.findByName("jvmJar") ?: p.tasks.findByName("jar")) as? Jar }
     checkJarModules.configure {
         dependsOn(jarTasks.map { "${it.project.path}:${it.name}" })
-        val jars = jarTasks.map { it.project.path to it.archiveFile }
-        doLast {
-            val problems = mutableListOf<String>()
-            val names = linkedMapOf<String, MutableList<String>>()
-            val packageOwners = linkedMapOf<String, MutableList<String>>()
-            for ((path, file) in jars) {
-                val jar = file.get().asFile
-                if (!jar.exists()) continue
-                ZipFile(jar).use { zip ->
-                    val manifest = zip.getEntry("META-INF/MANIFEST.MF")?.let { zip.getInputStream(it).bufferedReader().readText() } ?: ""
-                    val name = manifest.lineSequence().firstOrNull { it.startsWith("Automatic-Module-Name:") }?.substringAfter(':')?.trim()
-                    if (name.isNullOrEmpty()) problems += "$path: ${jar.name} has no Automatic-Module-Name" else names.getOrPut(name) { mutableListOf() } += path
-                    val base = linkedSetOf<String>()
-                    val versioned = linkedMapOf<String, String>()
-                    zip.entries().asSequence().filter { !it.isDirectory && it.name.endsWith(".class") }.forEach { entry ->
-                        val slash = entry.name.lastIndexOf('/')
-                        if (slash < 0) return@forEach
-                        val dir = entry.name.substring(0, slash)
-                        if (dir.startsWith("META-INF/versions/")) {
-                            val inner = dir.removePrefix("META-INF/versions/").substringAfter('/', "")
-                            if (inner.isNotEmpty()) versioned[inner.replace('/', '.')] = dir
-                        } else if (!dir.startsWith("META-INF")) {
-                            base += dir.replace('/', '.')
-                        }
-                    }
-                    for (pkg in base) packageOwners.getOrPut(pkg) { mutableListOf() } += path
-                    for ((pkg, dir) in versioned) if (pkg !in base) problems += "$path: $dir adds package $pkg that the base tier does not have"
-                }
-            }
-            for ((name, owners) in names) if (owners.size > 1) problems += "module name $name is on ${owners.joinToString(", ")}"
-            for ((pkg, owners) in packageOwners) if (owners.size > 1) problems += "package $pkg is in ${owners.joinToString(", ")}"
-            if (problems.isNotEmpty()) throw GradleException("checkJarModules (${problems.size}):\n" + problems.joinToString("\n") { "  - $it" })
-            logger.lifecycle("checkJarModules: ${names.size} module names, ${packageOwners.size} packages, none shared")
-        }
+        val jars = jarTasks.map { it.archiveFile.get().asFile.path }
+        commandLine(listOf("java", "scripts/JarModulesCheck.java") + jars)
     }
 }
 
