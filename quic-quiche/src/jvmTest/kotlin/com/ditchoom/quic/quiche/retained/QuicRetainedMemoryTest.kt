@@ -36,6 +36,10 @@ import kotlin.time.Duration.Companion.minutes
  * through the resident set and the NMT total. One side is in this JVM, the other in a JVM of its own. The server is one UDP
  * socket for every client; each client connection opens a UDP socket of its own. Run by `:quic-quiche:retainedMemoryTest`.
  * The method and the gates are those of the TCP `RetainedMemoryTest`.
+ *
+ * The cases measure without the flight evidence the test harness keeps in every other test ([asAnApp]): with it a connection's operation
+ * trail is 256 stages (10 KB) instead of the 64 (2.6 KB) an app's has, which adds 7.6 KB to the client's idle connection
+ * (49,161 against 41,510 B at 1,000 to 4,000 connections) and as much to a server's.
  */
 class QuicRetainedMemoryTest {
     private val few = Integer.getInteger("retained.few", FEW)
