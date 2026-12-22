@@ -1,8 +1,8 @@
 # quic-go HTTP/3 server for the public client's interop tests (see main.go). Run via ../run-server.sh quicgo.
-FROM golang:1.24 AS build
+FROM golang:1.26 AS build
 WORKDIR /src
 COPY main.go .
-RUN go mod init interop && go get github.com/quic-go/quic-go@v0.67.0 && CGO_ENABLED=0 go build -o /server .
+RUN go mod init interop && go get github.com/quic-go/quic-go@v0.67.0 && go mod tidy && CGO_ENABLED=0 go build -o /server .
 
 FROM gcr.io/distroless/static
 COPY --from=build /server /server
