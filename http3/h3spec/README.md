@@ -54,6 +54,19 @@ in `quic-quiche/build.gradle.kts`; the in-process rows (`H3SpecTransportRows`) h
 ## Evidence of a failed run
 
 `run-h3spec.sh` starts the server with `H3SPEC_TRACE_DIR`, so the server writes one trace file per accepted connection
-(`server-0001.trace`, in the order h3spec opened them: one connection per case): every datagram in and out with its time, the
+(`server-0001.trace` is the server's own warm-up request before its ready line; h3spec's cases follow from
+`server-0002.trace`, in the order it opened them, one connection per case): every datagram in and out with its time, the
 state changes and the close error. A passing run deletes them; a failing run prints the tail of the server log and keeps the
 directory, which CI uploads as `h3spec-server-traces`. A failed case is decided by reading its connection's file.
+
+### A stall of one second in a connection is h3spec's own
+
+In about 1 connection in 40 on a busy machine the client goes silent after our first answer, and the handshake finishes only
+when our probe timer (1 s, RFC 9002 §6.2.2, there is no RTT sample yet) sends the Handshake flight again. Our datagram was not
+lost. h3spec 0.1.15's QUIC library sets a Handshake packet aside when its keys are not there within 10 ms; if the keys arrive
+between that timeout and the setting aside, nothing takes the packet out again. Its qlog (`H3SPEC_ARGS='-q <dir>'`) then says
+`not decryptable: HandshakeLevel` and never logs that packet as received.
+
+In our trace it is a `TIMER_FIRED` about 1 s after the first `DGRAM_OUT`. A case has 2 s in all, so it still passes, unless the
+server's first answer is late as well: that is how a CI run failed its first case (870 ms for a cold JVM's first answer, then
+the stall), and why the server now answers a request of its own before the ready line.

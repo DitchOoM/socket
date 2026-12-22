@@ -86,7 +86,7 @@ private suspend fun transferMoving(
             .take(1)
             .joinToString { "move ${it.number}: ${it.outcome.describe()}" }
             .ifEmpty { "none" }
-    println(
+    printLine(
         "MIGRATION-SUMMARY attempted=${moves.size} succeeded=$succeeded consecutive=$leadingSuccesses " +
             "firstUnmoved=$firstUnmoved carriedPort=${client.parts.carried.read().local.port} bytes=${received.total()}",
     )
@@ -118,7 +118,7 @@ private suspend fun moveWhileTransferring(
         val move = Move(number, afterBytes, moveOnce(client, wildcardOf(client)), started.elapsedNow().inWholeMilliseconds)
         moves += move
         pace.moved(number)
-        println(
+        printLine(
             "MIGRATION move=${move.number} afterBytes=${move.afterBytes} result=${move.outcome.describe()} tookMs=${move.tookMillis}",
         )
         if (move.outcome is MoveOutcome.Hung) {

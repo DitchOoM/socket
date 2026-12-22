@@ -283,6 +283,7 @@ internal abstract class SocketLinkContract {
                     is ReceiveResult.Backlog -> kept += slotOf(b, result.count)
                     ReceiveResult.Empty -> b.awaitReadable()
                     is ReceiveResult.Refused -> error("refused ${result.refusal}")
+                    is ReceiveResult.PeerRefused -> Unit // a hint about one peer: read on
                 }
             }
             assertEquals(2L, b.inbox.truncatedCount)

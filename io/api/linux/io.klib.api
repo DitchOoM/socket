@@ -1123,6 +1123,15 @@ sealed interface com.ditchoom.io.datagram/ReceiveResult { // com.ditchoom.io.dat
             final fun <get-count>(): kotlin/Int // com.ditchoom.io.datagram/ReceiveResult.Got.count.<get-count>|<get-count>(){}[0]
     }
 
+    final class PeerRefused : com.ditchoom.io.datagram/ReceiveResult { // com.ditchoom.io.datagram/ReceiveResult.PeerRefused|null[0]
+        constructor <init>(com.ditchoom.io.datagram/PeerKey, com.ditchoom.io.datagram/DatagramRefusal.PerPeer) // com.ditchoom.io.datagram/ReceiveResult.PeerRefused.<init>|<init>(com.ditchoom.io.datagram.PeerKey;com.ditchoom.io.datagram.DatagramRefusal.PerPeer){}[0]
+
+        final val peer // com.ditchoom.io.datagram/ReceiveResult.PeerRefused.peer|{}peer[0]
+            final fun <get-peer>(): com.ditchoom.io.datagram/PeerKey // com.ditchoom.io.datagram/ReceiveResult.PeerRefused.peer.<get-peer>|<get-peer>(){}[0]
+        final val why // com.ditchoom.io.datagram/ReceiveResult.PeerRefused.why|{}why[0]
+            final fun <get-why>(): com.ditchoom.io.datagram/DatagramRefusal.PerPeer // com.ditchoom.io.datagram/ReceiveResult.PeerRefused.why.<get-why>|<get-why>(){}[0]
+    }
+
     final class Refused : com.ditchoom.io.datagram/ReceiveResult { // com.ditchoom.io.datagram/ReceiveResult.Refused|null[0]
         constructor <init>(com.ditchoom.io.datagram/DatagramRefusal) // com.ditchoom.io.datagram/ReceiveResult.Refused.<init>|<init>(com.ditchoom.io.datagram.DatagramRefusal){}[0]
 
@@ -2703,6 +2712,7 @@ open class com.ditchoom.io/ChunkedReads : com.ditchoom.io/ScopedReads, com.ditch
     final fun failure(kotlin/Throwable): com.ditchoom.outcome/Failure // com.ditchoom.io/ChunkedReads.failure|failure(kotlin.Throwable){}[0]
     final fun frameDone() // com.ditchoom.io/ChunkedReads.frameDone|frameDone(){}[0]
     final fun landed(kotlin/Any, kotlin/Int): kotlin/Any // com.ditchoom.io/ChunkedReads.landed|landed(kotlin.Any;kotlin.Int){}[0]
+    final fun lookForLoss(): com.ditchoom.io/LinkLoss // com.ditchoom.io/ChunkedReads.lookForLoss|lookForLoss(){}[0]
     final fun lossSeen(): com.ditchoom.io/LinkLoss // com.ditchoom.io/ChunkedReads.lossSeen|lossSeen(){}[0]
     final fun readDone() // com.ditchoom.io/ChunkedReads.readDone|readDone(){}[0]
     final fun takeNow(kotlin/Int): kotlin/Any // com.ditchoom.io/ChunkedReads.takeNow|takeNow(kotlin.Int){}[0]

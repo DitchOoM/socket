@@ -160,6 +160,7 @@ public class com/ditchoom/io/ChunkedReads : com/ditchoom/io/ScopedReads, com/dit
 	public final fun getMostUnused-6dmygjs ()J
 	protected final fun getOurSide ()Lcom/ditchoom/io/OurSide;
 	public final fun landed (Ljava/lang/Object;I)Ljava/lang/Object;
+	public final fun lookForLoss ()Lcom/ditchoom/io/LinkLoss;
 	public final fun lossSeen ()Lcom/ditchoom/io/LinkLoss;
 	public final fun readDone ()V
 	public final fun setMostUnused-LRkh7Os (J)V
@@ -2231,6 +2232,12 @@ public final class com/ditchoom/io/datagram/ReceiveResult$Empty : com/ditchoom/i
 public final class com/ditchoom/io/datagram/ReceiveResult$Got : com/ditchoom/io/datagram/ReceiveResult {
 	public fun <init> (I)V
 	public final fun getCount ()I
+}
+
+public final class com/ditchoom/io/datagram/ReceiveResult$PeerRefused : com/ditchoom/io/datagram/ReceiveResult {
+	public fun <init> (Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/io/datagram/DatagramRefusal$PerPeer;)V
+	public final fun getPeer ()Lcom/ditchoom/io/datagram/PeerKey;
+	public final fun getWhy ()Lcom/ditchoom/io/datagram/DatagramRefusal$PerPeer;
 }
 
 public final class com/ditchoom/io/datagram/ReceiveResult$Refused : com/ditchoom/io/datagram/ReceiveResult {

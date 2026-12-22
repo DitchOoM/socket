@@ -177,6 +177,26 @@ runs:
         github-token: ${{ inputs.github-token }}
         poll-seconds: "60"
 
+    # build-apple.yaml uploads quiche-apple-natives BEFORE it builds the simulation and diagnostic natives (the jobs that only need the
+    # first start 4 minutes earlier), so a job that downloads those two waits for each by name.
+    - name: Wait for the simulation natives of this run
+      if: inputs.await-natives-producer != '' && inputs.simulation-natives == 'required' && inputs.natives-run-id == ''
+      uses: ./.github/actions/await-artifact
+      with:
+        name: quiche-sim-macos-natives
+        producer: ${{ inputs.await-natives-producer }}
+        github-token: ${{ inputs.github-token }}
+        poll-seconds: "30"
+
+    - name: Wait for the diagnostic natives of this run
+      if: inputs.await-natives-producer != '' && inputs.simulation-natives == 'required' && inputs.natives-run-id == ''
+      uses: ./.github/actions/await-artifact
+      with:
+        name: quiche-diag-macos-natives
+        producer: ${{ inputs.await-natives-producer }}
+        github-token: ${{ inputs.github-token }}
+        poll-seconds: "30"
+
     # The five Apple libquiche.a / dylib / JNI shim sets built once by `natives`. Restored to the
     # exact paths the Gradle build and the K/N `-force_load` link expect.
     - name: Download prebuilt Apple quiche natives (this run)
@@ -352,8 +372,7 @@ runs:
     # The simulation natives of :quic-quiche-sim, which the jvmSimTest and handshakeSweepTest tasks of :quic-quiche load.
     # Same-run only: a standalone workflow that borrows another run's natives builds these itself when it
     # runs that task. The markers are touched for the reason the production ones are.
-    # A job that waits for this run's natives (await-natives-producer) needs no second wait: the natives job
-    # uploads this artifact before quiche-apple-natives, and fails without the latter if this upload fails.
+    # A job that waits for this run's natives (await-natives-producer) waits for this artifact by name above.
     - name: Download prebuilt quiche simulation natives
       if: inputs.simulation-natives == 'required' && inputs.natives-run-id == ''
       uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
@@ -382,8 +401,7 @@ runs:
     # The diagnostic natives of :quic-quiche-diag, which the jvmDiagTest task of :quic-quiche loads (the shipped library has no qlog).
     # Same-run only: a standalone workflow that borrows another run's natives builds these itself when it
     # runs that task. The markers are touched for the reason the production ones are.
-    # A job that waits for this run's natives (await-natives-producer) needs no second wait: the natives job
-    # uploads this artifact before quiche-apple-natives, and fails without the latter if this upload fails.
+    # A job that waits for this run's natives (await-natives-producer) waits for this artifact by name above.
     - name: Download prebuilt quiche diagnostic natives
       if: inputs.simulation-natives == 'required' && inputs.natives-run-id == ''
       uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8

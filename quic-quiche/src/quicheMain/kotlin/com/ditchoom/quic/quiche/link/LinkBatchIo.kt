@@ -447,6 +447,8 @@ internal class LinkBatchIo(
                         ReceiveBatchResult.Failed(udpErrorOf(result.refusal))
                     }
                 is ReceiveResult.Empty -> BacklogHeld.None
+                // One peer's refusal is a hint for the connection's own timers; the datagrams of this call (if any) are delivered.
+                is ReceiveResult.PeerRefused -> BacklogHeld.None
                 is ReceiveResult.Got -> BacklogHeld.None
                 is ReceiveResult.Backlog -> BacklogHeld.Some
             }
