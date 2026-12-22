@@ -14,6 +14,7 @@ trap 'rm -rf "$tmp"' EXIT
 pass=0 fail=0
 check() { if [ "$2" -eq 0 ]; then echo "ok: $1"; pass=$((pass + 1)); else echo "FAIL: $1"; fail=$((fail + 1)); fi; }
 
+mkdir -p "$tmp/nojava"; printf '#!/bin/sh\nexit 0\n' >"$tmp/nojava/java"; chmod +x "$tmp/nojava/java"
 # Tool shims first on PATH: rustup cannot answer, so the script falls back to the rustc/cargo found on PATH.
 bin="$tmp/bin"; mkdir -p "$bin"
 printf '#!/bin/sh\nexit 1\n' >"$bin/rustup"
@@ -26,7 +27,7 @@ export JAVA_HOME="$jdk" GATE_NATIVE_CACHE_DIR="$tmp/cache"
 
 mkco() { # <dir>: the files quiche-native-inputs.sh reads, from the real tree
   mkdir -p "$1"
-  (cd "$repo" && git ls-files .github/scripts/quiche-native-inputs.sh gradle/libs.versions.toml quic-quiche/build.gradle.kts settings.gradle.kts \
+  (cd "$repo" && git ls-files .github/scripts/quiche-native-inputs.sh gradle/libs.versions.toml quic-quiche/build.gradle.kts settings.gradle.kts rust-toolchain.toml \
       quic-quiche/cargo quic-quiche/src/jni quic-quiche/src/nativeInterop quic-quiche/src/qnetMain quic-quiche/libs/quiche/include quic-quiche-sim/src/jni \
     | tar -cf - -T -) | tar -xf - -C "$1"
 }
@@ -56,11 +57,11 @@ moves "the quiche header" quic-quiche/libs/quiche/include/quiche.h '1s/$/ /'
 
 noop="$tmp/noop"; mkco "$noop"; echo "unrelated" >"$noop/README.md"; mkdir -p "$noop/tcp/src"; echo "x" >"$noop/tcp/src/A.kt"
 check "an unrelated file does not move the key" "$([ "$(key "$noop")" = "$k0" ] && echo 0 || echo 1)"
-check "rustc moves the key" "$([ "$(FAKE_RUSTC=2.0.0 key "$a")" != "$k0" ] && echo 0 || echo 1)"
-check "cargo moves the key" "$([ "$(FAKE_CARGO=2.0.0 key "$a")" != "$k0" ] && echo 0 || echo 1)"
+moves "the Rust pin (rust-toolchain.toml)" rust-toolchain.toml 's/channel = "\([^"]*\)"/channel = "\1.1"/'
+check "the key does not ask the machine's rustc" "$([ "$(FAKE_RUSTC=2.0.0 key "$a")" = "$k0" ] && [ "$(FAKE_CARGO=2.0.0 key "$a")" = "$k0" ] && echo 0 || echo 1)"
 printf 'JAVA_VERSION="26"\n' >"$tmp/jdk2.release"; mkdir -p "$tmp/jdk2"; mv "$tmp/jdk2.release" "$tmp/jdk2/release"
 check "the JDK moves the key" "$([ "$(JAVA_HOME="$tmp/jdk2" key "$a")" != "$k0" ] && echo 0 || echo 1)"
-FAKE_SILENT=1 "$script" key "$a" >/dev/null 2>&1; rc=$?
+JAVA_HOME="" PATH="$tmp/nojava:$PATH" "$script" key "$a" >/dev/null 2>&1; rc=$?
 check "a toolchain that cannot answer yields no key, not a short one" "$([ "$rc" -ne 0 ] && echo 0 || echo 1)"
 
 unit() { # <checkout> <content tag>
@@ -78,8 +79,7 @@ check "restore into a fresh checkout gives the same bytes" "$(cmp -s "$a/quic-qu
 d="$tmp/d"; mkco "$d"; sed -i.bak '1s/$/ /' "$d/quic-quiche/cargo/Cargo.lock"; rm -f "$d/quic-quiche/cargo/Cargo.lock.bak"
 "$script" restore "$d" >/dev/null 2>&1
 check "a checkout with one changed input gets nothing" "$([ ! -e "$d/quic-quiche/libs/quiche/macos-arm64" ] && echo 0 || echo 1)"
-FAKE_RUSTC=9.9.9 "$script" restore "$d" >/dev/null 2>&1
-e="$tmp/e"; mkco "$e"; FAKE_RUSTC=9.9.9 "$script" restore "$e" >/dev/null 2>&1
+e="$tmp/e"; mkco "$e"; sed -i.bak 's/channel = "\([^"]*\)"/channel = "\1.1"/' "$e/rust-toolchain.toml"; rm -f "$e/rust-toolchain.toml.bak"; "$script" restore "$e" >/dev/null 2>&1
 check "a changed compiler gets nothing" "$([ ! -e "$e/quic-quiche/libs/quiche/macos-arm64" ] && echo 0 || echo 1)"
 
 # Corruption: flip a byte in the cached binary.

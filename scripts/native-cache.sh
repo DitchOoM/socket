@@ -14,8 +14,8 @@
 #   * .github/scripts/quiche-native-inputs.sh (the digest CI already keys its native caches on: the quiche pins, the
 #     `quiche-native-inputs` regions of quic-quiche/build.gradle.kts, Cargo.lock, every native source file by path and
 #     content, the boringssl plugin version),
-#   * the toolchain that turns those inputs into bytes: rustc -vV and cargo -V of the cargo Gradle will find, the C
-#     compiler (xcrun clang / cc), the Xcode and SDK version on macOS, the JDK that provides the JNI headers, the NDK
+#   * the toolchain that turns those inputs into bytes beyond the Rust pin (rust-toolchain.toml is part of the digest above):
+#     the C compiler (xcrun clang / cc), the Xcode and SDK version on macOS, the JDK that provides the JNI headers, the NDK
 #     versions, the OS and CPU,
 #   * this script's FORMAT string.
 # A change to any of those moves the key; nothing else does. No toolchain answer is allowed to be empty: the script
@@ -52,18 +52,10 @@ cmd_out() { # <what> <command...>: stdout of the command, fatal when it fails or
 }
 
 toolchain() {
-  # The cargo Gradle uses: rustup's, else the first on PATH (quic-quiche/build.gradle.kts rustToolchain).
-  local rustc cargo
-  if command -v rustup >/dev/null 2>&1 && rustc="$(rustup which rustc 2>/dev/null)" && [ -x "$rustc" ]; then
-    cargo="$(dirname "$rustc")/cargo"
-  else
-    rustc="$(command -v rustc)" || die "rustc not found"
-    cargo="$(command -v cargo)" || die "cargo not found"
-  fi
+  # rustc and cargo are NOT asked of the machine: rust-toolchain.toml pins the compiler, quiche-native-inputs.sh hashes the
+  # pin, and the builds refuse any other rustc, so the pin is what the binary was built with.
   echo "format $FORMAT"
   echo "uname $(uname -sm)"
-  cmd_out rustc "$rustc" -vV
-  cmd_out cargo "$cargo" -V
   case "$(uname -s)" in
     Darwin)
       cmd_out xcodebuild xcodebuild -version
