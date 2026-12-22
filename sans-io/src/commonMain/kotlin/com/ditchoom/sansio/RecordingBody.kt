@@ -23,10 +23,15 @@ internal object FactKind {
     const val BYTES_SENT = 19
     const val UPLOAD_REFUSED = 20
     const val LAYER_EVENT = 21
+
+    // Since v6.
     const val QUEUED_CANCELLED = 22
     const val STORE_ANSWERED = 23
     const val OFFLINE_BEGAN = 24
     const val OFFLINE_ENDED = 25
+
+    /** The newest kind a file of format [version] can hold. */
+    fun newestIn(version: Int): Int = if (version < 6) LAYER_EVENT else OFFLINE_ENDED
 }
 
 /** The cases of a [QueuedCancel]. */

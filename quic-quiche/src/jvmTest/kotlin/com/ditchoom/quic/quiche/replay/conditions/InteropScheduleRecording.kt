@@ -31,7 +31,7 @@ import com.ditchoom.sansio.recordConformance
 import kotlin.time.Duration.Companion.microseconds
 
 /**
- * An interop cell's schedule as one `socket-recording v5` SYNTHETIC file, the one recording format (the `.isched` text is the
+ * An interop cell's schedule as one `socket-recording v6` SYNTHETIC file, the one recording format (the `.isched` text is the
  * converter's input only and is no longer written or committed as a test resource). A cell has a session `cell/1` holding what the
  * header of the text held, and one session `udp/<n>` for each connection, whose facts are the datagrams in the order they were sent,
  * each stamped with its send time on the capture's clock:
