@@ -18,9 +18,9 @@ import com.ditchoom.http.ClientLane
 import com.ditchoom.http.ContentLengthMismatch
 import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.http.FieldHiding
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
-import com.ditchoom.http.FieldHiding
 import com.ditchoom.http.HttpWatch
 import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.LaneStart

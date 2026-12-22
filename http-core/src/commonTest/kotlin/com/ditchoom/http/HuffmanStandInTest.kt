@@ -60,11 +60,15 @@ class HuffmanStandInTest {
 
     @Test
     fun aReceivedCodeKeepsItsLengthAndWhetherItIsAValue() {
-        val broken = listOf("a\u0001bcdef", " abcdef", "abcdef ", "\tabc", "abc\u007F", "\u0000", "\n", "ab\r\nset-cookie: q", "\u0016xyzzy")
+        val broken =
+            listOf("a\u0001bcdef", " abcdef", "abcdef ", "\tabc", "abc\u007F", "\u0000", "\n", "ab\r\nset-cookie: q", "\u0016xyzzy")
         for (value in values() + broken) {
             val coded = Huffman.encodedLength(value)
             val from = octets(value)
-            for (shown in listOf(HuffmanStandIn.received(from, 0, value.length, coded), HuffmanStandIn.receivedPlain(from, 0, value.length))) {
+            for (shown in listOf(
+                HuffmanStandIn.received(from, 0, value.length, coded),
+                HuffmanStandIn.receivedPlain(from, 0, value.length),
+            )) {
                 assertEquals(value.length, shown.length, "$value and $shown")
                 assertEquals(
                     FieldRules.checkValue(from, 0, value.length) === FieldVerdict.Accepted,

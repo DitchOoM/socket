@@ -76,7 +76,9 @@ public class SecretFields private constructor(
 @ExperimentalHttpApi
 public class FieldNotHideable(
     public val name: FieldName,
-) : IllegalArgumentException("a connection reads ${name.text} itself, so a recording keeps its value")
+) : IllegalArgumentException() {
+    override fun toString(): String = "FieldNotHideable(${name.text}: a connection reads it itself, so a recording keeps its value)"
+}
 
 /** What stands for the secret fields of one connection in its recording: [Off] nothing, the connection is not recorded. Lane only. */
 @ExperimentalHttpApi

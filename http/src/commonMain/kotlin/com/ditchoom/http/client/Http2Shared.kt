@@ -9,8 +9,8 @@ import com.ditchoom.http.ClientConnection
 import com.ditchoom.http.ConnectionStanding
 import com.ditchoom.http.ContentLengthMismatch
 import com.ditchoom.http.ContentOutlet
-import com.ditchoom.http.FieldNotAllowed
 import com.ditchoom.http.FieldHiding
+import com.ditchoom.http.FieldNotAllowed
 import com.ditchoom.http.HttpCalls
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.HttpWatch
@@ -320,7 +320,8 @@ internal class Http2Shared(
             events.notProcessed(why)
         }
 
-        override fun save(into: CallBuilder) = HttpCalls.describe(into, Http2Protocol.SEND, request, content !== MessageContent.None, hiding)
+        override fun save(into: CallBuilder) =
+            HttpCalls.describe(into, Http2Protocol.SEND, request, content !== MessageContent.None, hiding)
 
         override fun run(now: Nanos) {
             if (phase == Phase.Over) return giveBackPlace()

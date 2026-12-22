@@ -119,12 +119,16 @@ public class UploadTap(
     }
 
     override fun finish(trailers: Fields): Put {
-        val put = out.finish(trailers)
-        if (put == Put.Taken) {
-            hiding.shown(trailers) { session.uploadEnded(seq, it) }
-            step++
-        } else {
-            session.uploadRefused(seq, step, -1)
+        var put = Put.Full
+        // What stands for a secret is settled before the connection writes the trailers, and so is what it says of them.
+        hiding.shown(trailers) { shown ->
+            put = out.finish(trailers)
+            if (put == Put.Taken) {
+                session.uploadEnded(seq, shown)
+                step++
+            } else {
+                session.uploadRefused(seq, step, -1)
+            }
         }
         return put
     }

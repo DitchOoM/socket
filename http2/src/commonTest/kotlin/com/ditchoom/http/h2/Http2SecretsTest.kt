@@ -8,12 +8,14 @@ import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.FieldHiding
+import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpCall
 import com.ditchoom.http.Huffman
 import com.ditchoom.http.MessageContent
 import com.ditchoom.http.Method
 import com.ditchoom.http.PrefixedInteger
 import com.ditchoom.http.ReceivedHead
+import com.ditchoom.http.RecordedContent
 import com.ditchoom.http.Scheme
 import com.ditchoom.http.SecretFields
 import com.ditchoom.outcome.Failure
@@ -44,7 +46,8 @@ import kotlin.test.assertEquals
  */
 class Http2SecretsTest {
     // The others have the same characters in another order: as long, and as long in Huffman code.
-    private val secrets = listOf("Basic YWRhOmNvcnJlY3QgaG9yc2U=", "sid=31d4d96e407aad42", "key~{9}|Zq", "sid=9f8e7d6c5b4a; Path=/; HttpOnly")
+    private val secrets =
+        listOf("Basic YWRhOmNvcnJlY3QgaG9yc2U=", "sid=31d4d96e407aad42", "key~{9}|Zq", "sid=9f8e7d6c5b4a; Path=/; HttpOnly")
     private val others = secrets.map { it.reversed() }
 
     /** What one connection goes through: requests with these fields, then the server's bytes in pieces of [cut], then the link is lost. */
@@ -53,6 +56,7 @@ class Http2SecretsTest {
         server: ByteArray,
         cut: Int,
         sent: SentBytes = SentBytes.Keep,
+        uploads: List<Pair<String, String>> = emptyList(),
     ): Recorder<FromStart> {
         val transport = VirtualTransport(VirtualClock(), BufferFactory.managed())
         val recorder = Recorder(4.MiB, WhenFull.Stop)
@@ -64,8 +68,34 @@ class Http2SecretsTest {
         link.feed(buffer(serverHello))
         for (fields in requests) {
             val reply = Answer(session)
-            val call = HttpCall<ReceivedHead>(Http2Protocol.SEND, request(Method.Get, "/", "host" to "example.test", *fields.toTypedArray()), MessageContent.None, reply, h.client::send, hiding)
+            val call =
+                HttpCall<ReceivedHead>(
+                    Http2Protocol.SEND,
+                    request(Method.Get, "/", "host" to "example.test", *fields.toTypedArray()),
+                    MessageContent.None,
+                    reply,
+                    h.client::send,
+                    hiding,
+                )
             session.reserve(call, { error("full") }, { error("ended") }) { reply.seq = it }
+            val _ = session.submit(reply.seq)
+        }
+        if (uploads.isNotEmpty()) {
+            val reply = Answer(session)
+            val trailers = FieldList(BufferFactory.managed())
+            for ((name, value) in uploads) trailers.add(FieldName(name), value)
+            val content =
+                RecordedContent(
+                    session,
+                    PiecesContent(BufferFactory.managed(), listOf("ab".encodeToByteArray()), trailers = trailers),
+                    hiding,
+                )
+            val head = request(Method.Post, "/", "host" to "example.test")
+            val call = HttpCall<ReceivedHead>(Http2Protocol.SEND, head, content, reply, h.client::send, hiding)
+            session.reserve(call, { error("full") }, { error("ended") }) {
+                reply.seq = it
+                content.placed(it)
+            }
             val _ = session.submit(reply.seq)
         }
         transport.advance(1_000)
@@ -100,6 +130,8 @@ class Http2SecretsTest {
             listOf("authorization" to s[0], "cookie" to s[1], "x-api-key" to s[2]),
             listOf("cookie" to s[3], "x-api-key" to s[2]),
             listOf("cookie" to s[1]),
+            // As long as the one before in both forms, and not the same: no index may stand for it.
+            listOf("cookie" to s[1].drop(1) + s[1].take(1), "x-api-key" to s[2]),
         )
 
     private fun check(
@@ -183,7 +215,13 @@ class Http2SecretsTest {
             frames(1, status200 + byteArrayOf(0x40) + string("set-cookie", Form.Raw) + coded + tail(s), 4096)
         }
         // A string that is longer than its block.
-        check(4096) { s -> frames(1, status200 + byteArrayOf(0x40) + string("cookie", Form.Raw) + byteArrayOf(0x7E) + s[3].encodeToByteArray(), 4096) }
+        check(4096) { s ->
+            frames(
+                1,
+                status200 + byteArrayOf(0x40) + string("cookie", Form.Raw) + byteArrayOf(0x7E) + s[3].encodeToByteArray(),
+                4096,
+            )
+        }
         // An index the table does not have, a table size where none may stand.
         check(4096) { s -> frames(1, status200 + tail(s) + byteArrayOf(0xFE.toByte()) + tail(s), 4096) }
         check(4096) { s -> frames(1, status200 + byteArrayOf(0x20) + tail(s), 4096) }
@@ -207,5 +245,14 @@ class Http2SecretsTest {
     fun aHeadOfManyFrames() {
         val long = { s: List<String> -> listOf(listOf("cookie" to s[3].repeat(300), "authorization" to s[0].repeat(200))) }
         assertNoSecretsRecorded("http2-client/1", secrets, others) { recorded(long(it), ByteArray(0), 1) }
+    }
+
+    @Test
+    fun theTrailersOfAnUpload() {
+        for (sent in listOf(SentBytes.Keep, SentBytes.Checksum)) {
+            assertNoSecretsRecorded("http2-client/1", secrets, others) {
+                recorded(emptyList(), ByteArray(0), 1, sent, listOf("x-sum" to "ok", "x-api-key" to it[2]))
+            }
+        }
     }
 }

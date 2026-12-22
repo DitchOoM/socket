@@ -1,9 +1,10 @@
+@file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
+
 package com.ditchoom.http.h1
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.FieldHiding
-import com.ditchoom.http.Syntax
 import com.ditchoom.http.valueBytes
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Inlet

@@ -18,6 +18,7 @@ class PiecesContent(
     private val memory: BufferFactory,
     private val pieces: List<ByteArray>,
     private val cancelAfter: Int = pieces.size + 1,
+    private val trailers: Fields = Fields.Empty,
 ) : MessageContent {
     private var next = 0
     private var finished = false
@@ -35,6 +36,6 @@ class PiecesContent(
             }
             next++
         }
-        if (next >= pieces.size && !finished && out.finish(Fields.Empty) == Put.Taken) finished = true
+        if (next >= pieces.size && !finished && out.finish(trailers) == Put.Taken) finished = true
     }
 }

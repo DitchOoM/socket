@@ -7,9 +7,11 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.FieldHiding
+import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpCall
 import com.ditchoom.http.MessageContent
 import com.ditchoom.http.Method
+import com.ditchoom.http.RecordedContent
 import com.ditchoom.http.SecretFields
 import com.ditchoom.http.h1.testkit.requestHead
 import com.ditchoom.outcome.Failure
@@ -37,7 +39,8 @@ import kotlin.test.assertEquals
 /** A recording of an HTTP/1.1 connection holds no credential, however the head arrived and wherever it ended, and replays the same. */
 class Http1SecretsTest {
     // The others have the same characters in another order: as long, and as long in Huffman code.
-    private val secrets = listOf("Basic YWRhOmNvcnJlY3QgaG9yc2U=", "sid=31d4d96e407aad42", "key~{9}|Zq", "sid=9f8e7d6c5b4a; Path=/; HttpOnly")
+    private val secrets =
+        listOf("Basic YWRhOmNvcnJlY3QgaG9yc2U=", "sid=31d4d96e407aad42", "key~{9}|Zq", "sid=9f8e7d6c5b4a; Path=/; HttpOnly")
     private val others = secrets.map { it.reversed() }
 
     /** What one connection goes through: requests with these fields, then the server's bytes in pieces of [cut], then the link is lost. */
@@ -46,6 +49,7 @@ class Http1SecretsTest {
         server: String,
         cut: Int,
         sent: SentBytes = SentBytes.Keep,
+        uploads: List<Pair<String, String>> = emptyList(),
     ): Recorder<FromStart> {
         val transport = VirtualTransport(VirtualClock(), BufferFactory.managed())
         val recorder = Recorder(4.MiB, WhenFull.Stop)
@@ -56,8 +60,34 @@ class Http1SecretsTest {
         val link = transport.open()
         for (fields in requests) {
             val reply = Answer(session)
-            val call = HttpCall<ReceivedResponse>(Http1Protocol.SEND, requestHead(Method.Get, "/", "host" to "example.test", *fields.toTypedArray()), MessageContent.None, reply, h.client::send, hiding)
+            val call =
+                HttpCall<ReceivedResponse>(
+                    Http1Protocol.SEND,
+                    requestHead(Method.Get, "/", "host" to "example.test", *fields.toTypedArray()),
+                    MessageContent.None,
+                    reply,
+                    h.client::send,
+                    hiding,
+                )
             session.reserve(call, { error("full") }, { error("ended") }) { reply.seq = it }
+            val _ = session.submit(reply.seq)
+        }
+        if (uploads.isNotEmpty()) {
+            val reply = Answer(session)
+            val trailers = FieldList(BufferFactory.managed())
+            for ((name, value) in uploads) trailers.add(FieldName(name), value)
+            val content =
+                RecordedContent(
+                    session,
+                    PiecesContent(BufferFactory.managed(), listOf("ab".encodeToByteArray()), trailers = trailers),
+                    hiding,
+                )
+            val head = requestHead(Method.Post, "/", "host" to "example.test", "transfer-encoding" to "chunked")
+            val call = HttpCall<ReceivedResponse>(Http1Protocol.SEND, head, content, reply, h.client::send, hiding)
+            session.reserve(call, { error("full") }, { error("ended") }) {
+                reply.seq = it
+                content.placed(it)
+            }
             val _ = session.submit(reply.seq)
         }
         transport.advance(1_000)
@@ -118,5 +148,14 @@ class Http1SecretsTest {
         check(4096) { "HTTP/1.1 200 OK\r\nset-cookie: a\r\n ${it[3]}\r\n\r\n" }
         // A second response nobody asked for.
         check(4096) { "HTTP/1.1 204 No Content\r\n\r\nHTTP/1.1 200 OK\r\nset-cookie: ${it[3]}\r\n\r\n" }
+    }
+
+    @Test
+    fun theTrailersOfAnUpload() {
+        for (sent in listOf(SentBytes.Keep, SentBytes.Checksum)) {
+            assertNoSecretsRecorded("http1-client/1", secrets, others) {
+                recorded(emptyList(), "", 1, sent, listOf("x-sum" to "ok", "x-api-key" to it[2]))
+            }
+        }
     }
 }

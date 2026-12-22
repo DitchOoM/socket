@@ -271,10 +271,13 @@ internal sealed interface BlocksWritten {
 private object Unoffered : Inlet {
     override val bytes: ReadBuffer get() = ReadBuffer.EMPTY_BUFFER
 
-    override fun keep(length: Int): ByteSegments = throw IllegalStateException()
+    override fun keep(length: Int): ByteSegments = throw NoBlockOffered()
 
     override fun keep(
         length: Int,
         credit: Credit,
-    ): ByteSegments = throw IllegalStateException()
+    ): ByteSegments = throw NoBlockOffered()
 }
+
+/** A recorded block was asked to keep bytes while nothing was offered. */
+internal class NoBlockOffered : IllegalStateException()

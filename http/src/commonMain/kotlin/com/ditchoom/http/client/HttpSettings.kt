@@ -21,11 +21,11 @@ import com.ditchoom.sansio.RecordsRealBytes
 import com.ditchoom.sansio.Replayable
 import com.ditchoom.sansio.SentBytes
 import com.ditchoom.tcp.TlsConfig
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlin.jvm.JvmInline
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
-import kotlinx.coroutines.CoroutineDispatcher
 
 /** How long a connection may live: for ever, or retired once it is [Bounded.lifetime] old (DNS and load balancers move). */
 @ExperimentalHttpApi

@@ -23,11 +23,11 @@ import com.ditchoom.http.h2.H2Wire.PADDED
 import com.ditchoom.http.h2.H2Wire.PING
 import com.ditchoom.http.h2.H2Wire.PREFACE
 import com.ditchoom.http.h2.H2Wire.PRIORITY_FLAG
+import com.ditchoom.http.h2.H2Wire.PUSH_PROMISE
 import com.ditchoom.http.h2.H2Wire.SETTINGS
 import com.ditchoom.http.h2.H2Wire.SETTINGS_ENABLE_CONNECT_PROTOCOL
 import com.ditchoom.http.h2.H2Wire.SETTINGS_ENABLE_PUSH
 import com.ditchoom.http.h2.H2Wire.SETTINGS_HEADER_TABLE_SIZE
-import com.ditchoom.http.h2.H2Wire.PUSH_PROMISE
 import com.ditchoom.http.h2.H2Wire.SETTINGS_INITIAL_WINDOW_SIZE
 import com.ditchoom.http.h2.H2Wire.SETTINGS_MAX_CONCURRENT_STREAMS
 import com.ditchoom.http.h2.H2Wire.SETTINGS_MAX_FRAME_SIZE
