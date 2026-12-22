@@ -1,0 +1,132 @@
+@file:OptIn(InternalSocketApi::class)
+
+package com.ditchoom.tcp
+
+import com.ditchoom.address.Dial
+import com.ditchoom.io.readEach
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.orReturn
+import com.ditchoom.testkit.skip.SkipGate
+import com.ditchoom.testkit.skip.SkipReason
+import com.ditchoom.testkit.skip.recordSkip
+import com.ditchoom.transport.InternalSocketApi
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
+import kotlin.test.Test
+import kotlin.test.assertTrue
+import kotlin.test.fail
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * Edge case F4 (os-edge-case-catalogue 14): a program the process starts holds every descriptor that is not close-on-exec, so a
+ * socket we close stays open, with its port taken and its peer waiting, until that program ends. Each test opens its sockets,
+ * starts [IdleChild], then closes ours: what the peer hears, or what the port allows, must not wait for the child. The tests
+ * start the program after the sockets exist, as an app that starts a helper while it serves does.
+ */
+class ChildProcessInheritanceTests {
+    private fun tcp() = networkCapabilities().transports.contains(TransportKind.TCP)
+
+    @Test
+    fun aClientsCloseReachesItsPeerWhileAProgramWeStartedLives() =
+        runTestNoTimeSkipping {
+            if (!tcp()) return@runTestNoTimeSkipping
+            val server = TcpListener.bindLoopback(0).orReturn { fail("not bound: $it") }
+            try {
+                val peerEnd = CompletableDeferred<End>()
+                val serving = launch { server.serve { peerEnd.complete(readEach { }) } }
+                try {
+                    val client = TcpConnection.connect(Dial(LOOPBACK, server.port.number)).orReturn { fail("no connection: $it") }
+                    val child = startedOrSkip() ?: return@runTestNoTimeSkipping client.close()
+                    try {
+                        client.close()
+                        val end = withTimeout(WAIT) { peerEnd.await() }
+                        assertTrue(end is End.PeerFinished || end is End.PeerReset, "the peer did not hear our close: $end")
+                    } finally {
+                        child.stop()
+                    }
+                } finally {
+                    serving.cancel()
+                }
+            } finally {
+                server.stopAccepting()
+            }
+        }
+
+    @Test
+    fun anAcceptedConnectionsCloseReachesItsClientWhileAProgramWeStartedLives() =
+        runTestNoTimeSkipping {
+            if (!tcp()) return@runTestNoTimeSkipping
+            val server = TcpListener.bindLoopback(0).orReturn { fail("not bound: $it") }
+            try {
+                val accepted = CompletableDeferred<Unit>()
+                val release = CompletableDeferred<Unit>()
+                val serving =
+                    launch {
+                        server.serve {
+                            accepted.complete(Unit)
+                            release.await()
+                        }
+                    }
+                try {
+                    val client = TcpConnection.connect(Dial(LOOPBACK, server.port.number)).orReturn { fail("no connection: $it") }
+                    try {
+                        withTimeout(WAIT) { accepted.await() }
+                        val child = startedOrSkip() ?: return@runTestNoTimeSkipping
+                        try {
+                            release.complete(Unit) // the handler returns, and the server closes its end
+                            val end = withTimeout(WAIT) { client.readEach { } }
+                            assertTrue(end is End.PeerFinished || end is End.PeerReset, "the client did not hear the close: $end")
+                        } finally {
+                            child.stop()
+                        }
+                    } finally {
+                        client.close()
+                    }
+                } finally {
+                    serving.cancel()
+                }
+            } finally {
+                server.stopAccepting()
+            }
+        }
+
+    @Test
+    fun aStoppedListenersPortIsFreeAgainWhileAProgramWeStartedLives() =
+        runTestNoTimeSkipping {
+            if (!tcp()) return@runTestNoTimeSkipping
+            val first = TcpListener.bindLoopback(0).orReturn { fail("not bound: $it") }
+            val port = first.port.number
+            // Started after the bind and before the stop: it holds the listening socket if that socket is inheritable.
+            val child =
+                startedOrSkip() ?: run {
+                    first.stopAccepting()
+                    return@runTestNoTimeSkipping
+                }
+            try {
+                first.stopAccepting()
+                val second = TcpListener.bindLoopback(port).orReturn { fail("port $port is still held after stopAccepting: $it") }
+                second.stopAccepting()
+            } finally {
+                child.stop()
+            }
+        }
+
+    /** The started program, or null after recording that this host starts none. */
+    private fun startedOrSkip(): IdleChild? {
+        val child = startIdleChild()
+        if (child == null) {
+            recordSkip(
+                ChildProcessInheritanceTests::class,
+                SkipReason.TransportUnavailable("this host starts no program"),
+                gate = SkipGate.HostCannotProvideIt("starting a program"),
+            )
+        }
+        return child
+    }
+
+    private companion object {
+        const val LOOPBACK = "127.0.0.1"
+        val WAIT = 10.seconds
+    }
+}
