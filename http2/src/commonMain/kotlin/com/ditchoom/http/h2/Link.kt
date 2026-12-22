@@ -208,8 +208,10 @@ internal class H2Link(
     /** The block was decoded (or dropped): a buffer grown for it goes back to the factory, the idle one is taken again. */
     fun settleBlock() {
         if (block.capacity <= blockBase) return
+        // Allocated first: a factory that throws leaves [block] the buffer it was, freed once at the end.
+        val idle = factory.allocate(blockBase.bytes)
         block.freeNativeMemory()
-        block = factory.allocate(blockBase.bytes)
+        block = idle
     }
 
     // ── commands ─────────────────────────────────────────────────────────────────────────────────────────────────
