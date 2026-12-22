@@ -50,8 +50,9 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * What code running on a connection is told when the connection ends, through the public entry points on every
  * platform. Nothing is cancelled: a block waiting on the connection ([QuicConnection.awaitEnd], or a handler of its
- * streams) returns with the end, whether the peer closed or the connection idled out, and a block that closed its own
- * connection runs on to its own return. A reply the block never read does not hold it past the peer's close.
+ * streams) returns with the peer's close, and a block that closed its own connection runs on to its own return. A reply
+ * the block never read does not hold it past the peer's close. The same for the idle timeout, on a virtual clock:
+ * [QuicIdleTimeoutVirtualTests.aWaitingBlockOfEitherEndReturnsWithTheIdleTimeout].
  */
 class CoreConnectionEndContractTests {
     @Test
@@ -111,26 +112,6 @@ class CoreConnectionEndContractTests {
                     QuicConnectionEnd.ByASide.ByLocal(QuicError.ApplicationError(CLIENT_CODE)),
                     assertIs<QuicConnectionLife.Ended>(life).end,
                 )
-                serving.cancel()
-            }
-        }
-
-    @Test
-    fun bothEndsReturnWithTheIdleTimeout() =
-        recordedBlocking {
-            val idle = options.withIdleTimeout((IdleTimeout.After.of(1.seconds) as IdleTimeout.After.Made.Ok).timeout)
-            val handled = CompletableDeferred<QuicConnectionEnd>()
-            serving(idle) { listener ->
-                val serving =
-                    launch {
-                        listener.serve {
-                            val it = this
-                            handled.complete(it.handleStreams { })
-                        }
-                    }
-                val connect = connectBlock(listener.port.number, idle) { withTimeout(IDLE_BOUND) { it.awaitEnd() } }
-                assertIs<QuicConnectionEnd.TimedOut.Idle>(assertIs<QuicConnect.Connected<QuicConnectionEnd>>(connect).value)
-                assertIs<QuicConnectionEnd.TimedOut.Idle>(withTimeout(IDLE_BOUND) { handled.await() })
                 serving.cancel()
             }
         }
@@ -218,9 +199,6 @@ class CoreConnectionEndContractTests {
 
         /** How long a peer's CONNECTION_CLOSE may take to reach code on loopback: far below any idle timeout here. */
         val CLOSE_BOUND: Duration = 5.seconds
-
-        /** The idle timer fires at the timeout, give or take a PTO: an end still not told well past it never was. */
-        val IDLE_BOUND: Duration = 10.seconds
         val GRACE = 250.milliseconds
         val options =
             QuicOptions.Default
