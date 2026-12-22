@@ -1,5 +1,6 @@
 package com.ditchoom.http.client
 
+import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.Later
 import com.ditchoom.http.NotProcessed
 import com.ditchoom.http.Refused
@@ -9,9 +10,12 @@ import com.ditchoom.http.Undecodable
 import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.api.HttpResultOr
 import com.ditchoom.http.api.WithHead
+import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Evidence
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.sansio.call.CallInfo
+import com.ditchoom.sansio.call.CallResult
 
 /**
  * What the [outcome] of a call answered with [head] is as an [HttpResult] (or an [HttpResultOr] when [declared] maps the statuses of
@@ -49,9 +53,9 @@ internal fun plainSuccessOf(
     )
 
 /**
- * The [outcome] of a call that was not answered by a response: an interceptor's answer or a failure. OPEN: a value an
- * interceptor made without the network has no status; it reads as `HttpResult.success(value)`, a 200, until the design says what
- * such an answer is.
+ * The [outcome] of a call that no response answered: an interceptor's answer or a failure. A value an interceptor made
+ * without the network and without saying a status ([answered]) is not guessed to be a 200: it is a [HttpResult.NoResponse] that
+ * names the interceptor's mistake.
  */
 @PublishedApi
 internal fun unansweredResultOf(
@@ -59,9 +63,26 @@ internal fun unansweredResultOf(
     sent: Boolean,
 ): Any =
     outcome.fold(
-        ok = { value -> HttpResult.success(value) },
+        ok = { HttpResult.NoResponse(End.Threw(IllegalStateException(NO_STATUS))) },
         no = { failure -> notAnswered(failure, sent) },
     )
+
+private const val NO_STATUS =
+    "an interceptor answered without the network and named no status: answer with call.answered(value, status)"
+
+/**
+ * An interceptor's answer without the network: [value], standing for a response with the 2xx [status] (the cached copy of a
+ * 200, a stored 201). A result of the call is then a success with that status; an interceptor that answers `CallResult.ok` with no
+ * status gets no success, see [unansweredResultOf]. A call that is not an HTTP call is answered as `CallResult.ok(value)`.
+ */
+@ExperimentalHttpApi
+public fun <R> CallInfo.answered(
+    value: R,
+    status: Status,
+): CallResult<R> {
+    if (this is Exchange) answeredStatus = status.code
+    return CallResult.ok(value)
+}
 
 private fun notAnswered(
     failure: Failure,

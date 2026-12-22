@@ -128,6 +128,9 @@ public class Exchange internal constructor(
     /** Whether the current call put an attempt on a connection: before that, [reception] still holds an earlier call's end. */
     private var placedAttempt = false
 
+    /** The status an interceptor named when it answered without the network ([answered]); 0 when none did. */
+    @PublishedApi internal var answeredStatus: Int = 0
+
     /** The cap of the copy an `Unreadable` and the content of a failure keep, or [NO_CAP] when the call is not read as a result. */
     @PublishedApi internal var resultCap: Int = NO_CAP
 
@@ -145,6 +148,7 @@ public class Exchange internal constructor(
         replay = route.replay
         placedAttempt = false
         resultCap = NO_CAP
+        answeredStatus = 0
         target.setLength(0)
         queries = 0
         fields.clear()
@@ -310,14 +314,16 @@ public class Exchange internal constructor(
         withHead: Boolean,
         declared: Map<Int, Any>,
     ): Any {
-        val status = if (placedAttempt && reception.outcome == Reception.O_ANSWERED) reception.status else 0
+        val received = placedAttempt && reception.outcome == Reception.O_ANSWERED
+        // What an interceptor named for its own answer wins over the status of an attempt it did not use.
+        val status = if (answeredStatus != 0) answeredStatus else if (received) reception.status else 0
         val sent = placedAttempt && (reception.outcome == Reception.O_ENDED || reception.outcome == Reception.O_ANSWERED)
         resultCap = NO_CAP
         // A plain success is its Success object and nothing more: no head is made for it.
         if (status in 200..299 && !withHead && result is CallResult.Ok<*>) return plainSuccessOf(take(), status)
         if (status == 0) return unansweredResultOf(take(), sent)
         // The head is read from the attempt, which take() gives back to its pool.
-        val head = answeredHead(status)
+        val head = answeredHead(status, answeredStatus == 0)
         return httpResultOf(take(), head, withHead, declared)
     }
 
@@ -328,9 +334,12 @@ public class Exchange internal constructor(
      * the result for as long as it likes and nobody frees it, so the head is in garbage-collected memory ([BufferFactory.managed]),
      * never in the client's own factory, which a pool takes back.
      */
-    private fun answeredHead(status: Int): ResponseHead {
+    private fun answeredHead(
+        status: Int,
+        received: Boolean,
+    ): ResponseHead {
         val fields: Fields =
-            when (val hint = reception.hint) {
+            when (val hint = if (received) reception.hint else RetryHint.Unstated) {
                 is RetryHint.After ->
                     FieldList(
                         BufferFactory.managed(),

@@ -14,6 +14,7 @@ import com.ditchoom.sansio.call.Attempt
 import com.ditchoom.sansio.call.CallInfo
 import com.ditchoom.sansio.call.CallResult
 import com.ditchoom.sansio.call.Interceptor
+import com.ditchoom.http.client.answered
 import com.ditchoom.http.client.http
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.transport
@@ -211,5 +212,26 @@ class GeneratedResultTest {
             val got = ResultApi(http.intercept(cachedWithoutStatus), Json).item(7)
             assertFalse(got is HttpResult.Success<*>, "a 200 was guessed for an answer that named no status: $got")
             assertIs<HttpResult.NoResponse>(got)
+        }
+
+    @Test
+    fun anAnswerWithoutTheNetworkSaysItsStatus() =
+        runBlocking {
+            val stored =
+                object : Interceptor {
+                    @Suppress("UNCHECKED_CAST")
+                    override suspend fun <R> intercept(
+                        call: CallInfo,
+                        attempt: Attempt<R>,
+                    ): CallResult<R> = call.answered(Item(1, "stored") as R, Status.Created)
+                }
+            val api = ResultApi(http.intercept(stored), Json)
+            val got = api.item(7)
+            assertIs<HttpResult.Success<Item>>(got)
+            assertEquals("stored", got.value.name)
+            assertEquals(Status.Created, got.status)
+            val withHead = api.itemWithHead(7)
+            assertIs<HttpResult.Success<WithHead<Item>>>(withHead)
+            assertEquals(Status.Created, withHead.value.head.status)
         }
 }
