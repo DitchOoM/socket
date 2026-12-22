@@ -3,11 +3,13 @@ package com.ditchoom.http.json
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.Method
 import com.ditchoom.http.NoCodecFor
+import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.Url
 import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.client.BodyDecoder
 import com.ditchoom.http.client.BodyEncoder
 import com.ditchoom.http.client.CodecHttp
+import com.ditchoom.http.client.CodecHttpOrigin
 import com.ditchoom.http.client.HttpCodec
 import com.ditchoom.http.client.HttpContent
 import com.ditchoom.http.client.HttpRequest
@@ -44,7 +46,10 @@ internal sealed interface JsonOf {
  * val made: HttpResult<User> = api.post<NewUser, User>("https://api.example.com/users", NewUser("Ada"))
  * ```
  *
- * A type's serializer is looked up the first time the type is used and kept. A type that has none is `NotSent(NoCodecFor)`: nothing is sent.
+ * One origin with its own credentials has the same verbs: `http.at(origin).step { … }.withCodec(JsonCodec(Json))`.
+ *
+ * A type's serializer is looked up the first time the type is used and kept. A type that has none is `NotSent(NoCodecFor)`: nothing is sent. The
+ * compiler does not see it. Where it must, name the serializer: `http.get(url, JsonBody.decoder(Json, User.serializer()))`.
  */
 @ExperimentalHttpApi
 @OptIn(ExperimentalAtomicApi::class)
@@ -76,10 +81,13 @@ public class JsonCodec(
             } catch (_: IllegalArgumentException) {
                 null
             }
-        if (serializer == null) return JsonOf.Unknown(NoCodecFor(type.toString()))
+        if (serializer == null) return JsonOf.Unknown(NoCodecFor(nameOf(type)))
         val any = serializer as KSerializer<Any>
         return JsonOf.Known(JsonBody.decoder(json, any), JsonBody.encoder(json, any))
     }
+
+    // Without kotlin-reflect the JVM's text ends with a remark that it is missing.
+    private fun nameOf(type: KType): String = type.toString().substringBefore(" (Kotlin reflection")
 
     override fun toString(): String = "JsonCodec"
 }
@@ -146,5 +154,68 @@ internal suspend fun <T : Any> CodecHttp<JsonCodec>.call(
 ): HttpResult<T> =
     when (val how = codec.of(asked)) {
         is JsonOf.Known -> call(request.withContent(HttpContent.of(how.encoder, value)), answer)
+        is JsonOf.Unknown -> HttpResult.notSent(how.why)
+    }
+
+/** GET [target] on this origin, its JSON as a [T]. */
+@ExperimentalHttpApi
+public suspend inline fun <reified T : Any> CodecHttpOrigin<JsonCodec>.get(target: RequestTarget): HttpResult<T> =
+    call(Method.Get, target, typeOf<T>())
+
+/** DELETE [target] on this origin, the answer's JSON as a [T]. */
+@ExperimentalHttpApi
+public suspend inline fun <reified T : Any> CodecHttpOrigin<JsonCodec>.delete(target: RequestTarget): HttpResult<T> =
+    call(Method.Delete, target, typeOf<T>())
+
+/** POST [value] as JSON to [target] on this origin, the answer's JSON as a [T]. */
+@ExperimentalHttpApi
+public suspend inline fun <reified B : Any, reified T : Any> CodecHttpOrigin<JsonCodec>.post(
+    target: RequestTarget,
+    value: B,
+): HttpResult<T> = call(Method.Post, target, value, typeOf<B>(), typeOf<T>())
+
+/** PUT [value] as JSON to [target] on this origin, the answer's JSON as a [T]. */
+@ExperimentalHttpApi
+public suspend inline fun <reified B : Any, reified T : Any> CodecHttpOrigin<JsonCodec>.put(
+    target: RequestTarget,
+    value: B,
+): HttpResult<T> = call(Method.Put, target, value, typeOf<B>(), typeOf<T>())
+
+/** PATCH [target] on this origin with [value] as JSON, the answer's JSON as a [T]. */
+@ExperimentalHttpApi
+public suspend inline fun <reified B : Any, reified T : Any> CodecHttpOrigin<JsonCodec>.patch(
+    target: RequestTarget,
+    value: B,
+): HttpResult<T> = call(Method.Patch, target, value, typeOf<B>(), typeOf<T>())
+
+@PublishedApi
+internal suspend fun <T : Any> CodecHttpOrigin<JsonCodec>.call(
+    method: Method,
+    target: RequestTarget,
+    answer: KType,
+): HttpResult<T> = call(method, target, HttpContent.None, answer)
+
+@PublishedApi
+internal suspend fun <T : Any> CodecHttpOrigin<JsonCodec>.call(
+    method: Method,
+    target: RequestTarget,
+    value: Any,
+    asked: KType,
+    answer: KType,
+): HttpResult<T> =
+    when (val how = codec.of(asked)) {
+        is JsonOf.Known -> call(method, target, HttpContent.of(how.encoder, value), answer)
+        is JsonOf.Unknown -> HttpResult.notSent(how.why)
+    }
+
+@Suppress("UNCHECKED_CAST") // the decoder of [answer] makes a [T], which it is the type of
+private suspend fun <T : Any> CodecHttpOrigin<JsonCodec>.call(
+    method: Method,
+    target: RequestTarget,
+    content: HttpContent,
+    answer: KType,
+): HttpResult<T> =
+    when (val how = codec.of(answer)) {
+        is JsonOf.Known -> http.send(method, target, content, how.decoder) as HttpResult<T>
         is JsonOf.Unknown -> HttpResult.notSent(how.why)
     }

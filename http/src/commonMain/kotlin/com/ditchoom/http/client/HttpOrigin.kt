@@ -95,6 +95,9 @@ public class HttpOrigin internal constructor(
      */
     public fun step(step: Step<FieldsWriter>): HttpOrigin = HttpOrigin(caller.after(step), origin)
 
+    /** This origin with the codec chosen once: a codec's module adds the verbs that need none at the call ([CodecHttpOrigin]). */
+    public fun <C : HttpCodec> withCodec(codec: C): CodecHttpOrigin<C> = CodecHttpOrigin(this, codec)
+
     /** Begins a call of [route]: a pooled exchange the generated method fills, then [Exchange.receive]s. */
     @HttpBindingApi
     public fun begin(route: Route): Exchange = caller.begin(route, origin)

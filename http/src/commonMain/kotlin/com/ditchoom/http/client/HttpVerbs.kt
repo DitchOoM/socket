@@ -1,6 +1,7 @@
 package com.ditchoom.http.client
 
 import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.Method
 import com.ditchoom.http.Origin
 import com.ditchoom.http.RequestTarget
@@ -133,6 +134,16 @@ public suspend inline fun <T> HttpClient.head(
     url: String,
     read: HttpResponse.() -> T,
 ): HttpResult<T> = caller.open(HttpRequest.of(Method.Head, url), CallTracking.Default).reading(read)
+
+/** One call on this origin, whatever its method: what a codec's module builds its verbs on. */
+@ExperimentalHttpApi
+@InternalHttpApi
+public suspend fun <T : Any> HttpOrigin.send(
+    method: Method,
+    target: RequestTarget,
+    content: HttpContent,
+    decoder: BodyDecoder<T>,
+): HttpResult<T> = caller.whole(method, origin, target, Asked.content(content), decoder, CallTracking.Default)
 
 /** GET [target] on this origin. */
 @ExperimentalHttpApi
