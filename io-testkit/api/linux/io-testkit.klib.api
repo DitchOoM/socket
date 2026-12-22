@@ -1142,6 +1142,9 @@ abstract class com.ditchoom.io.testkit.contract/BidiStreamContract { // com.ditc
     constructor <init>(com.ditchoom.io.testkit.contract/ContractFactory<com.ditchoom.io.testkit.contract/BidiPair>) // com.ditchoom.io.testkit.contract/BidiStreamContract.<init>|<init>(com.ditchoom.io.testkit.contract.ContractFactory<com.ditchoom.io.testkit.contract.BidiPair>){}[0]
 
     // Targets: [js, wasmJs]
+    final fun aCodecWriteIsDeliveredBeforeTheFinThatFollowsIt(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BidiStreamContract.aCodecWriteIsDeliveredBeforeTheFinThatFollowsIt|aCodecWriteIsDeliveredBeforeTheFinThatFollowsIt(){}[0]
+
+    // Targets: [js, wasmJs]
     final fun afterTheEndEveryReadSaysSoAgain(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BidiStreamContract.afterTheEndEveryReadSaysSoAgain|afterTheEndEveryReadSaysSoAgain(){}[0]
 
     // Targets: [js, wasmJs]
@@ -1161,6 +1164,9 @@ abstract class com.ditchoom.io.testkit.contract/BidiStreamContract { // com.ditc
 
     // Targets: [js, wasmJs]
     final fun writesAfterCloseWriteFailWeFinished(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BidiStreamContract.writesAfterCloseWriteFailWeFinished|writesAfterCloseWriteFailWeFinished(){}[0]
+
+    // Targets: [linux]
+    final fun aCodecWriteIsDeliveredBeforeTheFinThatFollowsIt() // com.ditchoom.io.testkit.contract/BidiStreamContract.aCodecWriteIsDeliveredBeforeTheFinThatFollowsIt|aCodecWriteIsDeliveredBeforeTheFinThatFollowsIt(){}[0]
 
     // Targets: [linux]
     final fun afterTheEndEveryReadSaysSoAgain() // com.ditchoom.io.testkit.contract/BidiStreamContract.afterTheEndEveryReadSaysSoAgain|afterTheEndEveryReadSaysSoAgain(){}[0]
