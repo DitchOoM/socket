@@ -9,9 +9,6 @@ import com.ditchoom.io.datagram.DatagramLink
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.LinkGroupReach
 import com.ditchoom.io.datagram.LinkWaits
-import com.ditchoom.io.datagram.PayloadLimit
-import com.ditchoom.io.datagram.PeerFamily
-import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.outcome.Value
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NetworkBinding
@@ -20,8 +17,6 @@ import com.ditchoom.udp.natives.QnetBinding
 import com.ditchoom.udp.natives.QnetCalls
 import com.ditchoom.udp.natives.QnetLoadRefusal
 import com.ditchoom.udp.natives.qnetCallsOfThisRuntime
-import java.io.IOException
-import java.net.NetworkInterface
 
 /**
  * The engine over qnet, the native library the QUIC stack already runs on: JVM (JDK 17 and newer, over JNI or FFM) and Android
@@ -172,6 +167,8 @@ internal class BoundSocketCalls(
         via: Int,
     ): Int = calls.udpGroup(fd, change, group, source, via)
 
+    override fun interfaceMtu(address: Long): Int = calls.interfaceMtu(address)
+
     override fun send(
         fd: Int,
         family: Int,
@@ -204,21 +201,3 @@ internal class BoundSocketCalls(
 /** Android's Wi-Fi driver drops multicast unless the application holds a lock, and the system never says so. */
 internal val platformGroupReach: LinkGroupReach =
     if (System.getProperty("java.vm.name") == "Dalvik") LinkGroupReach.NeedsMulticastLock else LinkGroupReach.Ready
-
-private const val IPV4_UDP_HEADER = 28
-private const val IPV6_UDP_HEADER = 48
-private const val MAX_UDP_PAYLOAD = 65_507
-
-/** The payload the bound address's interface carries: its MTU less the IP and UDP headers; unknown for a wildcard or an unlisted interface. */
-internal fun payloadLimitOf(local: PeerKey): PayloadLimit {
-    if (local.family == PeerFamily.Unknown || (local.hi == 0L && local.lo == 0L)) return PayloadLimit.Unknown
-    val address = local.toInetSocketAddress()?.address ?: return PayloadLimit.Unknown
-    val mtu =
-        try {
-            NetworkInterface.getByInetAddress(address)?.mtu ?: -1
-        } catch (unlisted: IOException) {
-            -1
-        }
-    val header = if (local.family == PeerFamily.V6) IPV6_UDP_HEADER else IPV4_UDP_HEADER
-    return if (mtu > header) PayloadLimit.of(minOf(mtu - header, MAX_UDP_PAYLOAD)) else PayloadLimit.Unknown
-}

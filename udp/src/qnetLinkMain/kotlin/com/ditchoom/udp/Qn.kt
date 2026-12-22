@@ -167,6 +167,8 @@ internal interface QnetSocketCalls {
         via: Int,
     ): Int
 
+    fun interfaceMtu(address: Long): Int
+
     fun send(
         fd: Int,
         family: Int,

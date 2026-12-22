@@ -131,9 +131,9 @@ internal class JdkDatagramLink(
     private val handoff = LastOutHandoff()
     private val targets = HashMap<PeerKey, InetSocketAddress>()
 
-    private var mtu: PayloadLimit = limitOf(initial)
+    private val limit = LinkLimit()
 
-    override fun maxPayload(peer: PeerKey): PayloadLimit = mtu
+    override fun maxPayload(peer: PeerKey): PayloadLimit = limit.orRead { limitOf(channel) }
 
     override fun send(records: SendRecords): SendResult {
         if (closed) return SendResult.Refused(DatagramRefusal.LinkRefusal.Closed)
@@ -329,7 +329,7 @@ internal class JdkDatagramLink(
             }
         channel = fresh
         multicast.moveTo(fresh)
-        mtu = limitOf(fresh)
+        limit.forget()
         pathEpoch = pathEpoch.next()
         sendWait = SendWait.Open
         return null
@@ -349,7 +349,7 @@ internal class JdkDatagramLink(
     /** The system's "message too long" of a datagram of [attempted] bytes: the limit it may name, read now, and the link's limit stepped down to it. */
     private fun refusedLimit(attempted: Int): Int {
         val now = limitOf(channel)
-        mtu = mtu.steppedDownTo(now)
+        limit.fallTo(now)
         return refusedLimitBytes(spec.fragmentation, attempted, now)
     }
 
@@ -423,16 +423,13 @@ internal class JdkDatagramLink(
                 val local = channel.localAddress as? InetSocketAddress
                 val address = local?.address
                 val mtu = if (address == null || address.isAnyLocalAddress) -1 else NetworkInterface.getByInetAddress(address)?.mtu ?: -1
-                val header = if (address is java.net.Inet6Address) IPV6_UDP_HEADER else IPV4_UDP_HEADER
-                if (mtu > header) PayloadLimit.of(minOf(mtu - header, MAX_UDP_PAYLOAD)) else PayloadLimit.Unknown
+                payloadLimitOfMtu(if (address is java.net.Inet6Address) PeerFamily.V6 else PeerFamily.V4, mtu)
             } catch (unlisted: SocketException) {
                 PayloadLimit.Unknown
             } catch (closed: IOException) {
                 PayloadLimit.Unknown
             }
 
-        const val IPV4_UDP_HEADER = 28
-        const val IPV6_UDP_HEADER = 48
         const val MAX_UDP_PAYLOAD = 65_507
     }
 }

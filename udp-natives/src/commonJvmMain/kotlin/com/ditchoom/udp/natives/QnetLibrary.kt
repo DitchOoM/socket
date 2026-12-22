@@ -41,6 +41,7 @@ object QnetLibrary {
             "qn_udp_set_dont_fragment",
             "qn_udp_set_option",
             "qn_udp_group",
+            "qn_interface_mtu",
             "qn_udp_send",
             "qn_udp_recv",
             "qn_udp_recv_coalesced",

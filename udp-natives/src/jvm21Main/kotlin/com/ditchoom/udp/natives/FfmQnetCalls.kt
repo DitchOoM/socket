@@ -75,6 +75,8 @@ internal class FfmQnetCalls private constructor(
         via: Int,
     ): Int = FfmQnet.hUdpGroup.invokeExact(fd, change, group, source, via) as Int
 
+    override fun interfaceMtu(address: Long): Int = FfmQnet.hInterfaceMtu.invokeExact(address) as Int
+
     override fun udpSend(
         fd: Int,
         family: Int,

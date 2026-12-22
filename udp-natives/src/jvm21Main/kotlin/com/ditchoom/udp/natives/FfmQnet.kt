@@ -116,6 +116,9 @@ object FfmQnet {
         downcall("qn_udp_group", FunctionDescriptor.of(JAVA_INT, JAVA_INT, JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_INT))
 
     @JvmField
+    val hInterfaceMtu: MethodHandle = downcall("qn_interface_mtu", FunctionDescriptor.of(JAVA_INT, JAVA_LONG))
+
+    @JvmField
     val hUdpSend: MethodHandle =
         downcall(
             "qn_udp_send",

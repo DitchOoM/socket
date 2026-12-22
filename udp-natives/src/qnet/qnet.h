@@ -239,6 +239,9 @@ QN_EXPORT int32_t qn_udp_set_option(int32_t fd, int32_t family_of_socket, int32_
 #define QN_GROUP_LEAVE 0
 #define QN_GROUP_JOIN 1
 QN_EXPORT int32_t qn_udp_group(int32_t fd, int32_t change, int64_t group, int64_t source, int32_t via);
+/* The MTU of the interface that is up and holds the address whose record is at `address`, or -1 when none does. One pass over the host's
+ * addresses. */
+QN_EXPORT int32_t qn_interface_mtu(int64_t address);
 QN_EXPORT int64_t qn_udp_send(int32_t fd, int32_t family, int32_t mode, int64_t base, int32_t stride, int64_t records,
                               int32_t count, int32_t segments);
 /* Receive into the records' slots of `size` bytes each: a datagram longer than its slot (MSG_TRUNC, or past the slot

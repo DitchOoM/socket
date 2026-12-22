@@ -94,6 +94,8 @@ static jint QN_JNI(fdBudget)(JNIEnv *env, jclass cls) { return qn_fd_budget(); }
 
 static jint QN_JNI(hostHas)(JNIEnv *env, jclass cls, jlong record) { return qn_host_has(record); }
 
+static jint QN_JNI(interfaceMtu)(JNIEnv *env, jclass cls, jlong address) { return qn_interface_mtu(address); }
+
 static jint QN_JNI(strerror)(JNIEnv *env, jclass cls, jint err, jlong out, jint capacity) { return qn_strerror(err, out, capacity); }
 
 static jint QN_JNI(close)(JNIEnv *env, jclass cls, jint fd) { return qn_close(fd); }
@@ -119,6 +121,7 @@ static const JNINativeMethod qnj_natives[] = {
     QN_ENTRY(udpSetDontFragment, "(II)I"),
     QN_ENTRY(udpSetOption, "(IIII)I"),
     QN_ENTRY(udpGroup, "(IIJJI)I"),
+    QN_ENTRY(interfaceMtu, "(J)I"),
     QN_ENTRY(udpSend, "(IIIJIJII)J"),
     QN_ENTRY(udpRecv, "(IIJII)J"),
     QN_ENTRY(udpRecvCoalesced, "(IJII)J"),

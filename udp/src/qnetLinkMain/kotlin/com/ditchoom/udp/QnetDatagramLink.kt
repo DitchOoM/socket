@@ -99,7 +99,7 @@ internal class QnetDatagramLink(
     override var pathEpoch: PathEpoch = PathEpoch.First
         private set
 
-    private var mtu: PayloadLimit = payloadLimitOf(first.local)
+    private val limit = LinkLimit()
 
     private val results = PassResults()
     private var sendRecords = Scratch.of(factory, MIN_RECORDS * Qn.SEND_RECORD)
@@ -146,7 +146,7 @@ internal class QnetDatagramLink(
         return LinkCapability(send, receive)
     }
 
-    override fun maxPayload(peer: PeerKey): PayloadLimit = mtu
+    override fun maxPayload(peer: PeerKey): PayloadLimit = limit.orRead { calls.payloadLimitOf(socket.local, factory) }
 
     // ------------------------------------------------------------------------------------------------------------- send
 
@@ -489,7 +489,7 @@ internal class QnetDatagramLink(
                     waits = LinkWaits.Readiness(made.fd)
                     memberships.rejoin()
                     chooseBatching()
-                    mtu = payloadLimitOf(made.local)
+                    limit.forget()
                     pathEpoch = pathEpoch.next()
                     sendWait = SendWait.Open
                     Reopened.SameEndpoint
@@ -542,8 +542,8 @@ internal class QnetDatagramLink(
 
     /** The kernel's "message too long" of a datagram of [attempted] bytes: the limit it may name, read now, and the link's limit stepped down to it. */
     private fun refusedLimit(attempted: Int): Int {
-        val now = payloadLimitOf(socket.local)
-        mtu = mtu.steppedDownTo(now)
+        val now = calls.payloadLimitOf(socket.local, factory)
+        limit.fallTo(now)
         return refusedLimitBytes(spec.fragmentation, attempted, now)
     }
 

@@ -9,6 +9,7 @@ import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.udp.qnet.qn_close
+import com.ditchoom.udp.qnet.qn_interface_mtu
 import com.ditchoom.udp.qnet.qn_spec_layout
 import com.ditchoom.udp.qnet.qn_udp_capabilities
 import com.ditchoom.udp.qnet.qn_udp_group
@@ -77,6 +78,8 @@ internal object LinkedSocketCalls : QnetSocketCalls {
         source: Long,
         via: Int,
     ): Int = qn_udp_group(fd, change, group, source, via)
+
+    override fun interfaceMtu(address: Long): Int = qn_interface_mtu(address)
 
     override fun send(
         fd: Int,

@@ -18,6 +18,7 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <ifaddrs.h>
 #include <net/if.h>
 #include <netinet/in.h>
 #if defined(__APPLE__) && !defined(IPV6_PKTINFO)
@@ -28,6 +29,7 @@
 #endif
 #include <stdlib.h>
 #include <string.h>
+#include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <sys/resource.h>
 #include <sys/socket.h>
@@ -38,7 +40,6 @@
 
 #if defined(__APPLE__)
 #include <TargetConditionals.h>
-#include <ifaddrs.h>
 #include <sys/event.h>
 #define QN_KQUEUE 1
 #if TARGET_OS_IPHONE

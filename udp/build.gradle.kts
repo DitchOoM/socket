@@ -371,6 +371,7 @@ afterEvaluate {
             filter.excludeTestsMatching("com.ditchoom.udp.QnetGroupLinkTests")
             filter.excludeTestsMatching("com.ditchoom.udp.QnetLinkFactsTests")
             filter.excludeTestsMatching("com.ditchoom.udp.QnetSharedLoopTests")
+            filter.excludeTestsMatching("com.ditchoom.udp.QnetPayloadLimitTests")
             filter.excludeTestsMatching("com.ditchoom.udp.LinkBatchSizeAllocationTest")
             filter.excludeTestsMatching("com.ditchoom.udp.LinkPeerCountAllocationTest.theQnetEngine*")
         }
