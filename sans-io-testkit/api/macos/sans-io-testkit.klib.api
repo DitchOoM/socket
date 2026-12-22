@@ -1131,6 +1131,8 @@ final value class com.ditchoom.sansio.testkit/ContractRule { // com.ditchoom.san
             final fun <get-KeptPastOffered>(): com.ditchoom.sansio.testkit/ContractRule // com.ditchoom.sansio.testkit/ContractRule.Companion.KeptPastOffered.<get-KeptPastOffered>|<get-KeptPastOffered>(){}[0]
         final val Leaked // com.ditchoom.sansio.testkit/ContractRule.Companion.Leaked|{}Leaked[0]
             final fun <get-Leaked>(): com.ditchoom.sansio.testkit/ContractRule // com.ditchoom.sansio.testkit/ContractRule.Companion.Leaked.<get-Leaked>|<get-Leaked>(){}[0]
+        final val LentAfterCall // com.ditchoom.sansio.testkit/ContractRule.Companion.LentAfterCall|{}LentAfterCall[0]
+            final fun <get-LentAfterCall>(): com.ditchoom.sansio.testkit/ContractRule // com.ditchoom.sansio.testkit/ContractRule.Companion.LentAfterCall.<get-LentAfterCall>|<get-LentAfterCall>(){}[0]
         final val NotRefusedFromHeader // com.ditchoom.sansio.testkit/ContractRule.Companion.NotRefusedFromHeader|{}NotRefusedFromHeader[0]
             final fun <get-NotRefusedFromHeader>(): com.ditchoom.sansio.testkit/ContractRule // com.ditchoom.sansio.testkit/ContractRule.Companion.NotRefusedFromHeader.<get-NotRefusedFromHeader>|<get-NotRefusedFromHeader>(){}[0]
         final val ReadPastOffered // com.ditchoom.sansio.testkit/ContractRule.Companion.ReadPastOffered|{}ReadPastOffered[0]

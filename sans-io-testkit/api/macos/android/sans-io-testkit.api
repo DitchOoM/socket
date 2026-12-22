@@ -23,6 +23,7 @@ public final class com/ditchoom/sansio/testkit/ContractRule$Companion {
 	public final fun getHeldPastBound-Ef7lv5M ()I
 	public final fun getKeptPastOffered-Ef7lv5M ()I
 	public final fun getLeaked-Ef7lv5M ()I
+	public final fun getLentAfterCall-Ef7lv5M ()I
 	public final fun getNotRefusedFromHeader-Ef7lv5M ()I
 	public final fun getReadPastOffered-Ef7lv5M ()I
 	public final fun getSpin-Ef7lv5M ()I

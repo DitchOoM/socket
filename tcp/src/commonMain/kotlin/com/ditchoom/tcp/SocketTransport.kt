@@ -11,6 +11,8 @@ import com.ditchoom.io.ByteLink
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.LinkReads
 import com.ditchoom.io.LinkWrites
+import com.ditchoom.io.ReadRoom
+import com.ditchoom.io.ReadRoomOf
 import com.ditchoom.io.dialUnlessAbandoned
 import com.ditchoom.io.drive
 import com.ditchoom.io.read
@@ -182,13 +184,20 @@ internal class ByteStreamLink(
 ) : ByteLink {
     override val info: LinkInfo get() = LinkInfo.ByteStream
 
+    override val readsWithoutBuffer: Boolean get() = true
+
     override suspend fun read(
         into: WriteBuffer,
+        to: LinkReads,
+    ) = read(ReadRoomOf(into), to)
+
+    override suspend fun read(
+        room: ReadRoom,
         to: LinkReads,
     ) {
         val copied =
             try {
-                stream.read(Deadline.UntilClosed) { readInto(into) }
+                stream.read(Deadline.UntilClosed) { readInto(room.take()) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {

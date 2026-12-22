@@ -8,6 +8,10 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
 import java.lang.management.ManagementFactory
 import java.net.URI
+import java.nio.channels.FileChannel
+import java.nio.channels.FileLock
+import java.nio.channels.OverlappingFileLockException
+import java.nio.file.StandardOpenOption
 import java.security.MessageDigest
 import java.util.Base64
 import java.util.concurrent.Callable
@@ -1059,7 +1063,9 @@ val leakKitOn =
         leakKitExplicit != null -> true
         else -> providers.environmentVariable("CI").orNull == "true" && !leakKitUnmeasured
     }
-val leakKitModules = setOf("tcp", "udp", "quic-quiche", "http", "http3")
+// webtransport has no JVM target (js, wasm, android), so no jvmTest to run the kit in; io and sans-io do not depend on the transport module
+// the kit's common stub needs, so it would not compile there on JS, wasm or native.
+val leakKitModules = setOf("tcp", "udp", "quic-quiche", "http", "http3", "http1", "http2", "http-tunnel")
 val leakKitBufferVersion = providers.gradleProperty("bufferVersion").orElse(libs.versions.buffer)
 allprojects {
     if (this != rootProject && name !in leakKitModules) return@allprojects
@@ -1566,7 +1572,45 @@ project(":quic-quiche") {
     }
     // What an idle QUIC connection retains (heap, direct, resident set): thousands of connections and a settled heap between
     // counts, so its own task, on the allocation gates' conditions. `-Pretained.report=<dir>` adds the histogram diff and NMT.
+    // One retained-memory run at a time on a machine, QUIC's and TCP's alike: the TCP run leaves ten thousand ports in TIME_WAIT, and
+    // another run's dials then fail. The same lock file as :tcp:retainedMemoryTest; a finalizer task releases it, tests failed or not.
+    val retainedHeld = arrayOfNulls<Any>(2)
+    tasks.register("releaseRetainedMemoryLock") {
+        doLast {
+            (retainedHeld[1] as? FileLock)?.release()
+            (retainedHeld[0] as? FileChannel)?.close()
+            retainedHeld[0] = null
+            retainedHeld[1] = null
+        }
+    }
     tasks.register<Test>("retainedMemoryTest") {
+        finalizedBy("releaseRetainedMemoryLock")
+        doFirst {
+            val file = File(System.getProperty("java.io.tmpdir"), "ditchoom-retained-memory.lock")
+            val channel =
+                FileChannel.open(
+                    file.toPath(),
+                    StandardOpenOption.CREATE,
+                    StandardOpenOption.WRITE,
+                )
+            // Polls for up to 90 minutes (a full run is about 40).
+            repeat(5_400) {
+                val taken =
+                    try {
+                        channel.tryLock()
+                    } catch (_: OverlappingFileLockException) {
+                        null
+                    }
+                if (taken != null) {
+                    retainedHeld[0] = channel
+                    retainedHeld[1] = taken
+                    return@doFirst
+                }
+                Thread.sleep(1_000)
+            }
+            channel.close()
+            throw GradleException("another retained-memory run held $file for 90 minutes")
+        }
         description = "Measures and gates the heap and direct bytes an idle QUIC connection retains"
         group = "verification"
         dependsOn("compileTestKotlinJvm", "prepareQuicheNativeLib", "stageQuicheNativeResources")
@@ -2815,6 +2859,8 @@ val probeFreeTasks =
         "jvmAllocationTest",
         "jvmAllocationC1Test",
         "jvmAllocationNarrowCacheTest",
+        // Measures what a connection retains: no coroutine debug registry, flight ring or loop guard on the path.
+        "retainedMemoryTest",
     )
 // -PcoroutineDump=off runs every test task without the probes, to time a suite with and without them.
 val coroutineDump = providers.gradleProperty("coroutineDump").getOrElse("on")
