@@ -90,24 +90,15 @@ internal class FileChunks(
     override suspend fun next(deadline: Duration): Any {
         if (left <= 0) return End.PeerFinished
         val want = minOf(left, grown).toInt()
-        val chunk = memory.allocate(want.bytes)
-        // A pool answers at least its own size: the read is bounded by what was asked, not by what the buffer could hold.
-        chunk.setLimit(want)
-        val read = file.read(at, chunk)
-        val got =
-            read.fold({ it }, {
-                chunk.freeIfNeeded()
+        val chunk =
+            file.readChunk(at, want, memory).fold({ it }, {
+                if (it === End.PeerFinished) left = 0
                 return if (it === FileFailure.Closed) End.WeClosed(EndCode.None) else it
             })
-        if (got.isEnd) {
-            chunk.freeIfNeeded()
-            left = 0
-            return End.PeerFinished
-        }
-        chunk.resetForRead()
-        at += got.count.bytes
-        left -= got.count
-        if (got.count.toLong() == want.toLong()) grown = minOf(grown * 2, MaxReadChunk.inWholeBytes)
+        val got = chunk.remaining()
+        at += got.bytes
+        left -= got
+        if (got == want) grown = minOf(grown * 2, MaxReadChunk.inWholeBytes)
         return chunk
     }
 }
@@ -199,3 +190,33 @@ internal object ScratchChunks {
         if (chunk.capacity != SCRATCH_BYTES || !slot.compareAndSet(null, chunk)) chunk.freeIfNeeded()
     }
 }
+
+/** The chunk at [at] read the plain way: allocated from [memory], filled by one positioned read, ready to read. */
+@PublishedApi
+internal suspend fun plainChunk(
+    scope: ReadScope,
+    at: FilePosition,
+    want: Int,
+    memory: BufferFactory,
+): Outcome<PlatformBuffer> {
+    val chunk = memory.allocate(want.bytes)
+    // A pool answers at least its own size: the read is bounded by what was asked, not by what the buffer could hold.
+    chunk.setLimit(want)
+    val read = readFilled(scope, at, chunk)
+    if (read is Failure) {
+        chunk.freeIfNeeded()
+        return Outcome.failed(read)
+    }
+    if (chunk.position() == 0) {
+        chunk.freeIfNeeded()
+        return Outcome.failed(End.PeerFinished)
+    }
+    chunk.resetForRead()
+    return Outcome.ok(chunk)
+}
+
+private suspend fun readFilled(
+    scope: ReadScope,
+    at: FilePosition,
+    into: PlatformBuffer,
+): Any = scope.read(at, into).fold({ ReadDone }, { it })
