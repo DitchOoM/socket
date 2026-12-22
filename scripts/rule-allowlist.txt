@@ -926,3 +926,13 @@ http-ksp/src/main/kotlin/com/ditchoom/http/ksp/Model.kt|Z:boolean-property|4|bur
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/ListenAddressContractTests.kt|RT|9|real integration proof: real listening sockets read back from the operating system; no clock is waited on
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/ListeningAddresses.kt|S|2|one reader of the system's own listening table per platform (lsof, ss, the runtime's tables): the question has no common implementation
 sans-io-testkit/src/commonMain/kotlin/com/ditchoom/sansio/testkit/conformance/ExaminedBuffer.kt|Z:buffer-hides-memory|1|it counts what a reader looks at, and what the platform reads is not seen: a machine that hands its input to native code is refused it, as its KDoc says
+
+# F3/F4/F8/F9 edge cases (a12-listener-edges): tests on real sockets, and the host facts they read.
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/ChildProcessInheritanceTests.kt|RT|11|real sockets and a real program the test starts: a descriptor a child holds is a fact of the operating system
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/EveryAddressListenerTests.kt|RT|2|a real listener and a real IPv4 client: the case is the host having no IPv6
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/PrivilegedPortTests.kt|RT|3|a real bind below 1024: the case is the operating system's privilege rule
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/SelfConnectTests.kt|RT|3|a real dial on a host whose ephemeral range is one port: the kernel connects the socket to itself
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/HostPortRules.kt|S|1|which hosts let any user listen below 1024 is a fact of the operating system, read from its name
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/IdleChild.kt|S|1|starting a program is a platform call (ProcessBuilder, child_process, fork and exec); a browser starts none
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/PinnedEphemeralPort.kt|S|1|the ephemeral range is read from the host (/proc on Linux): the question has no common implementation
+udp/src/commonTest/kotlin/com/ditchoom/udp/IdleChild.kt|S|1|starting a program is a platform call (ProcessBuilder, child_process, fork and exec); a browser starts none
