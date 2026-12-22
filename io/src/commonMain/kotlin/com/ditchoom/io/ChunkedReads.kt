@@ -277,6 +277,28 @@ open class ChunkedReads(
         }
     }
 
+    /**
+     * One look at the link, with no wait, for a half-close on a transport whose own shutdown cannot say that the link was reset (the
+     * JDK swallows ENOTCONN there): what arrives is held for the next read, a loss is noted for [lossSeen], and nothing is lent. A read
+     * in progress, a link that closed, and a source with nothing there now are left as they are.
+     */
+    fun lookForLoss(): LinkLoss {
+        val took =
+            try {
+                turn.start()
+            } catch (_: ReadInProgress) {
+                false
+            }
+        if (took) {
+            try {
+                more()
+            } finally {
+                turn.finish()
+            }
+        }
+        return lossSeen()
+    }
+
     /** Which side closed the link, as the reads saw it. */
     protected val ourSide: OurSide get() = turn.ourSide
 
