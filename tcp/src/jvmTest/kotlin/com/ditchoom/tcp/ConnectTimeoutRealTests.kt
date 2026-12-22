@@ -7,6 +7,7 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.Unreachable
+import org.junit.Assume
 import java.net.InetSocketAddress
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -24,15 +25,18 @@ import kotlin.time.Duration.Companion.seconds
  */
 class ConnectTimeoutRealTests {
     @Test
-    fun aDialNothingAnswersEndsAtItsConnectTimeoutAsATimeout() =
+    fun aDialNothingAnswersEndsAtItsConnectTimeoutAsATimeout() {
+        Assume.assumeFalse(
+            "Windows refuses every silent loopback destination, so no real dial can stay unanswered here",
+            System.getProperty("os.name").orEmpty().startsWith("Windows"),
+        )
         runTestNoTimeSkipping(timeout = 30.seconds) {
             if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
             val os = System.getProperty("os.name").orEmpty()
-            // Windows has no silent loopback destination: a dial to a bound, unlistening port is refused at once, and so is a dial to a
-            // listener whose accept queue is full ("Connection refused: getsockopt", measured on a GitHub Windows runner, 2026-12-22). Only a
-            // destination off this machine would stay silent, and no outside network may decide this test. The timeout's shape is
-            // `ConnectShapeTests` in virtual time, which runs everywhere.
-            if (os.startsWith("Windows")) return@runTestNoTimeSkipping
+            // Skipped above on Windows: a dial to a bound, unlistening port is refused at once, and so is a dial to a listener whose
+            // accept queue is full ("Connection refused: getsockopt", measured on a GitHub Windows runner, 2026-12-22). Only a destination
+            // off this machine would stay silent, and no outside network may decide this test. The timeout's shape is `ConnectShapeTests`
+            // in virtual time, which runs everywhere.
             val fullQueue = os.startsWith("Linux")
             val fillers = ArrayList<java.net.Socket>()
             val silent: AutoCloseable
@@ -62,5 +66,5 @@ class ConnectTimeoutRealTests {
                 fillers.forEach { runCatching { it.close() } }
                 silent.close()
             }
-        }
+        }    }
 }
