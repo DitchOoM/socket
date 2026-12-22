@@ -98,8 +98,6 @@ class DriverLaneCreditTests {
             pool,
             memory,
             bounds,
-            BufferFactory.Default.allocate(bounds.stagingBytes.bytes),
-            BufferFactory.Default.allocate(bounds.stagingBytes.bytes),
             wake,
         )
     }

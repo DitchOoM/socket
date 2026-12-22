@@ -78,10 +78,8 @@ private class Driver(
     private val memory = FactoryChunkMemory(factory)
     private val starved = StarveLatch(signal)
     private val pool = ReceiveChunkPool(bounds.chunkBytes, bounds.chunks, memory, starved::recycled)
-    private val stagingA = factory.allocate(bounds.stagingBytes.bytes)
-    private val stagingB = factory.allocate(bounds.stagingBytes.bytes)
     private val wake = LaneWake { signal.post(DriverLane.WAKE) }
-    private val lane = DriverLane(session, link, pool, memory, bounds, stagingA, stagingB, wake)
+    private val lane = DriverLane(session, link, pool, memory, bounds, wake)
 
     /** The time the running timer posts [DriverLane.TIMER] at, or [DriverLane.NEVER]. */
     private var armedAt = DriverLane.NEVER
@@ -129,8 +127,6 @@ private class Driver(
                     writer.cancelAndJoin()
                     lane.release()
                     pool.close()
-                    stagingA.freeNativeMemory()
-                    stagingB.freeNativeMemory()
                 }
             }
         }

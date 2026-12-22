@@ -131,8 +131,6 @@ internal class DriverLane(
     private val pool: ReceiveChunkPool,
     private val memory: ChunkMemory,
     private val bounds: DriveBounds,
-    stagingA: PlatformBuffer,
-    stagingB: PlatformBuffer,
     /** Wakes the lane: what a release of a slice kept with a credit calls. Any thread. */
     private val wake: LaneWake,
 ) {
@@ -214,8 +212,8 @@ internal class DriverLane(
     val reads: ReadResult = ReadResult()
 
     // ── outbound ───────────────────────────────────────────────────────────────────────────────────────────────────
-    private var fill: Staging = Staging(stagingA)
-    private var spare: Staging = Staging(stagingB)
+    private var fill: Staging = Staging(memory, bounds.stagingBytes)
+    private var spare: Staging = Staging(memory, bounds.stagingBytes)
     private var flight: Staging = spare
     private var batch = ArrayList<ReadBuffer>()
     private var inFlight = ArrayList<ReadBuffer>()
@@ -504,11 +502,11 @@ internal class DriverLane(
     }
 
     private fun flushOnce(now: Nanos) {
-        val start = fill.buffer.position()
+        val start = fill.position()
         val follows = reofferedAt
         reofferedAt = NO_REOFFER
         val next = machine.onFlush(outlet, now)
-        if (fill.buffer.position() < start) throw WrotePastRoom(fill.buffer.position(), start)
+        if (fill.position() < start) throw WrotePastRoom(fill.position(), start)
         if (holding == Holding.Held) holding = Holding.Released
         next.fold(
             { wakeAt = NEVER },
@@ -595,6 +593,9 @@ internal class DriverLane(
             bothFinished(now)
         } else {
             inFlight.clear()
+            // The staging just written is empty now; with nothing waiting to go out, both are given back until there is.
+            spare.free()
+            if (!fill.pending() && batch.isEmpty()) fill.free()
             freeAll(flightViews)
             linkedInFlight = 0
             flightHandles.closeAll()
@@ -684,21 +685,30 @@ internal class DriverLane(
 
     /** A staging buffer and the segments of it already cut into a batch. */
     private class Staging(
-        val buffer: PlatformBuffer,
+        private val memory: ChunkMemory,
+        private val size: Int,
     ) {
+        private var held: PlatformBuffer? = null
         private val views = ArrayList<PlatformBuffer>()
         private var used = 0
 
         /** Where the bytes not yet cut into a batch start. */
         private var cutAt = 0
 
-        fun pending(): Boolean = buffer.position() > cutAt
+        /** The memory, taken from the factory when first written to and given back by [free]. */
+        val buffer: PlatformBuffer get() = held ?: memory.allocate(size).also { held = it }
+
+        /** Where the next byte is written; nothing is taken for asking. */
+        fun position(): Int = held?.position() ?: 0
+
+        fun pending(): Boolean = position() > cutAt
 
         /** Adds the bytes written since the last cut to [batch] as one segment. */
         fun cutInto(batch: MutableList<ReadBuffer>) {
-            val end = buffer.position()
+            val end = position()
             if (end == cutAt) return
-            if (used == views.size) views.add(wholeView(buffer))
+            val whole = held!!
+            if (used == views.size) views.add(wholeView(whole))
             val view = views[used++]
             view.setLimit(end)
             view.position(cutAt)
@@ -706,18 +716,23 @@ internal class DriverLane(
             cutAt = end
         }
 
-        /** Gives back the share of the buffer's run each view holds. */
+        /** Gives back the share of the buffer's run each view holds, and the memory with them. */
         fun free() {
             for (view in views) view.freeNativeMemory()
             views.clear()
             used = 0
+            cutAt = 0
+            held?.let { memory.free(it) }
+            held = null
         }
 
         fun reset() {
             used = 0
             cutAt = 0
-            buffer.position(0)
-            buffer.setLimit(buffer.capacity)
+            held?.let {
+                it.position(0)
+                it.setLimit(it.capacity)
+            }
         }
     }
 
