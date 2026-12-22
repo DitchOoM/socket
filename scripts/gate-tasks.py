@@ -49,8 +49,14 @@ HARMLESS_PREFIXES = (
 )
 HARMLESS_SUFFIXES = (".md", ".txt", ".mdx")
 EXCLUDED_TASK = re.compile(
-    r"(Browser|connected|Instrumented|[Hh]arness|[Ii]nterop|Docker|^linux|^mingw|^iosArm64|^watchosArm|^tvosArm|^androidNative|X64Test$|^testReleaseUnitTest$)")
+    r"(Browser|connected|Instrumented|[Hh]arness|[Ii]nterop|Docker|^replayKeptRecording$|^linux|^mingw|^iosArm64|^watchosArm|^tvosArm|^androidNative|X64Test$|^testReleaseUnitTest$)")
 NOT_GATED = (":benchmark-", ":docs-samples", ":ios-probe", ":hprof-suspended")
+# No test gate compiles C for bionic, and a change that builds on glibc and Apple libc can still break there (qn_strerror did). A C source, a
+# header or the module's build script that changes adds the Android build of that module's glue, which takes seconds. quic-quiche's own
+# Android task runs cargo for quiche (minutes), so it stays with the final gate.
+ANDROID_NATIVE = (
+    (":udp-natives", re.compile(r"\.(c|h|cc|cpp|hpp)$|(^|/)build\.gradle\.kts$|(^|/)gradle\.properties$"), "buildAndroidQnetArm64v8a"),
+)
 SIMULATOR_TASK = re.compile(r"(^ios|^tvos|^watchos).*Simulator")
 
 
@@ -158,6 +164,14 @@ def main():
         return 2
 
     changed_modules, reasons, everything = set(), {}, None
+    native_tasks = []
+    for f in changed:
+        for mod, pattern, task in ANDROID_NATIVE:
+            if mod in dirs and owner(f, dirs) == mod and pattern.search(f):
+                t = mod + ":" + task
+                if t not in native_tasks:
+                    native_tasks.append(t)
+                    sys.stderr.write("gate-tasks: %s changed: %s compiles it for Android (bionic)\n" % (f, t))
     for f in changed:
         if f in GLOBAL_FILES or f.startswith(GLOBAL_PREFIXES):
             everything = everything or f
@@ -240,6 +254,8 @@ def main():
                 if t == "lincheckTest" and not (a.lincheck or m in lincheck_mentioned):
                     continue
             out.append((m if m != ":" else "") + ":" + t)
+    if not a.linux:
+        out.extend(t for t in native_tasks if t not in out)
     if not out:
         sys.stderr.write("gate-tasks: no Gradle task is affected by this diff (documentation, scripts or workflows only)\n")
     print(" ".join(out))
