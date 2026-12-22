@@ -8,6 +8,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramCloseReason
@@ -268,7 +269,10 @@ internal abstract class NioDatagramChannelCore(
         // jvmSendErrorOf also recognizes: this keeps the JVM reporting the same drop for the same condition every other backend
         // does, without a syscall to find out.
         if (length.bytes > maxPayload) return DatagramSend.Dropped.TooBig
-        val bytes = (payload.unwrapFully() as BaseJvmBuffer).byteBuffer
+        val storage = payload.unwrapFully()
+        // An application's own buffer may show no memory the JDK can send from: its bytes are read into one that does.
+        val copy = if (storage is BaseJvmBuffer) ReadBuffer.EMPTY_BUFFER else copied(payload)
+        val bytes = ((if (storage is BaseJvmBuffer) storage else copy.unwrapFully()) as BaseJvmBuffer).byteBuffer
         val start = bytes.position()
         val written =
             try {
@@ -284,9 +288,20 @@ internal abstract class NioDatagramChannelCore(
                 return jvmSendErrorOf(e, attempted = length.bytes, limit = maxPayload).dropOrThrow()
             } finally {
                 bytes.position(start)
+                copy.freeIfNeeded()
             }
         // A zero return is a socket with no room right now: nothing was sent and the payload is untouched.
         return if (written > 0) DatagramSend.Sent else DatagramSend.Dropped.Full
+    }
+
+    /** What [payload] has left, in memory of the channel's factory; [payload] stays where it was. */
+    private fun copied(payload: ReadBuffer): ReadBuffer {
+        val start = payload.position()
+        val copy = bufferFactory.allocate(payload.remaining().bytes)
+        copy.write(payload)
+        payload.position(start)
+        copy.resetForRead()
+        return copy
     }
 
     /**
