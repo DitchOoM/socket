@@ -19,6 +19,7 @@ import com.ditchoom.io.ByteLink
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LinkReads
 import com.ditchoom.io.LinkWrites
+import com.ditchoom.io.MonotonicClock
 import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.io.drive
 import com.ditchoom.outcome.End
@@ -365,7 +366,7 @@ private class BareSeatLink(
         if (jvm.size == 1) {
             while (jvm[0].hasRemaining()) seat.writer.write(jvm[0])
         } else {
-            seat.writer.writeGroupWithin(jvm, Duration.INFINITE)
+            seat.writer.writeGroupWithin(jvm, Duration.INFINITE, MonotonicClock)
         }
         to.written()
     }

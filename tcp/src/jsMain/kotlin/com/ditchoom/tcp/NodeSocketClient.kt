@@ -265,7 +265,7 @@ internal open class NodeSocket(
         // Axis 3); a caller's enclosing timeout stays the caller's cancellation. Node reads are
         // non-destructive, so the connection stays usable either way.
         val waited =
-            withinDeadline(timeout) {
+            withinDeadline(config.clocks.monotonic, timeout) {
                 try {
                     incomingMessageChannel.receive()
                 } catch (e: ClosedReceiveChannelException) {
@@ -327,7 +327,7 @@ internal open class NodeSocket(
             throw TransportException(nodeClosure(hadTransmissionError))
         }
         ourDirection.refuseWrite()
-        val written = packerFor(socket).writeGroupWithin(buffers, deadline)
+        val written = packerFor(socket).writeGroupWithin(buffers, deadline, config.clocks.monotonic)
         if (written < 0) {
             if (written == WRITE_EXPIRED) {
                 cleanSocket(socket)
@@ -356,7 +356,7 @@ internal open class NodeSocket(
             if (deadline.isInfinite()) {
                 packer.write(buffer)
             } else {
-                when (val waited = withinDeadline(deadline) { packer.write(buffer) }) {
+                when (val waited = withinDeadline(config.clocks.monotonic, deadline) { packer.write(buffer) }) {
                     is WithinDeadline.Completed -> waited.value
                     WithinDeadline.Expired -> {
                         cleanSocket(socket)

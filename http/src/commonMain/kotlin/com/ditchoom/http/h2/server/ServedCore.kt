@@ -50,6 +50,7 @@ import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.sansio.Want
 import com.ditchoom.sansio.Where
+import com.ditchoom.sansio.after
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.LinkNames
 import com.ditchoom.transport.OnThrow
@@ -62,7 +63,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.concurrent.atomics.AtomicBoolean
@@ -199,7 +199,7 @@ internal class ServedCore(
         work.launch {
             while (true) {
                 val before = started.load()
-                delay(wait.duration)
+                clock.sleepUntil(clock.now().after(wait.duration))
                 if (started.load() == before && active.load() == 0) {
                     closing.store(true)
                     session.laneWake.wake()

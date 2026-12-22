@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalAtomicApi::class)
+@file:OptIn(com.ditchoom.io.InternalIoApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class, ExperimentalAtomicApi::class)
 
 package com.ditchoom.http.h3.webtransport
 
@@ -21,6 +21,7 @@ import com.ditchoom.io.IoDsl
 import com.ditchoom.io.Lent
 import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.chunk.Leases
+import com.ditchoom.io.within
 import com.ditchoom.outcome.Handle
 import com.ditchoom.quic.Bytes
 import com.ditchoom.quic.Gone
@@ -42,7 +43,6 @@ import com.ditchoom.sansio.Fact
 import com.ditchoom.sansio.Where
 import com.ditchoom.webtransport.WebTransportAppErrorCode
 import com.ditchoom.webtransport.WebTransportStreamCode
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -513,9 +513,8 @@ class WebTransportReceiveStream internal constructor(
         reset: WebTransportRead.End.PeerReset,
         policy: Deadline,
     ): WebTransportRead.NoData =
-        when (val ended = withTimeoutOrNull(policy.toDuration()) { live.session.awaitEnd() }) {
-            null -> reset
-            else -> WebTransportRead.End.SessionEnded(ended)
+        live.session.table.link.clock.within<WebTransportRead.NoData>(policy.toDuration(), { reset }) {
+            WebTransportRead.End.SessionEnded(live.session.awaitEnd())
         }
 
     /** [read]'s steps around [next], the quic stream's read of the policy it is told. */
