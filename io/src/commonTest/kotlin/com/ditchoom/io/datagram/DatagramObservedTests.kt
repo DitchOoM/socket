@@ -220,32 +220,41 @@ class DatagramObservedTests {
     }
 
     @Test
-    fun aRunOfDroppedGroupDatagramsIsToldOnceForEachInterfaceWithItsNumber() {
+    fun aRunOfDroppedGroupDatagramsIsToldForEachInterfaceWhenItBeginsAndWhenItIsOver() {
         val vias = List(4) { Via.of(InterfaceIndex(it + 1L)) }
         val net = VirtualDatagramNet(memory, latencyNanos = 0L)
         val link = FullInterfaces(net.link(a))
         val host = DatagramHost(ByEach(b, vias), memory, HostOptions.Default.withWatch(watch(DatagramLayer.Info)))
         host.add(a, link, Where.Link("udp#1"))
+        var read = 0
 
-        fun dropped() =
-            recorder
-                .recording()
-                .of(DatagramLayer)
-                .map { it.fact }
-                .filterIsInstance<GroupDatagramsDropped>()
-                .map { it.via to it.count }
+        /** What was told since the last look. */
+        fun told(): Set<Pair<Via, String>> {
+            val all =
+                recorder
+                    .recording()
+                    .of(DatagramLayer)
+                    .map { it.fact }
+                    .filterIsInstance<GroupDatagramsDropped>()
+                    .map { it.via to it.drops.toString() }
+            val fresh = all.drop(read)
+            read = all.size
+            return fresh.toSet().also { assertEquals(fresh.size, it.size, "something was told twice: $fresh") }
+        }
 
         link.full += vias.take(3)
-        repeat(5) { host.turn(Nanos(it * MS)) }
-        assertEquals(emptyList(), dropped(), "the runs are not over")
+        host.turn(Nanos(0))
+        assertEquals(vias.take(3).map { it to "Began" }.toSet(), told(), "told at once")
+        repeat(4) { host.turn(Nanos((1 + it) * MS)) }
+        assertEquals(emptySet(), told(), "the runs go on")
         link.full -= vias[1]
         repeat(2) { host.turn(Nanos((5 + it) * MS)) }
-        assertEquals(listOf(vias[1] to 5L), dropped(), "once, and only the interface that takes datagrams again")
+        assertEquals(setOf(vias[1] to "Ended(5)"), told(), "only the interface that takes datagrams again")
         link.full += vias[1]
         host.turn(Nanos(7 * MS))
+        assertEquals(setOf(vias[1] to "Began"), told(), "a run of its own")
         host.close(Nanos(8 * MS))
-        assertEquals(setOf(vias[0] to 8L, vias[1] to 1L, vias[2] to 8L), dropped().drop(1).toSet(), "the link ended")
-        assertEquals(4, dropped().size)
+        assertEquals(setOf(vias[0] to "Ended(8)", vias[1] to "Ended(1)", vias[2] to "Ended(8)"), told(), "the link ended")
         assertEquals(22L, host.datagramsDropped)
     }
 

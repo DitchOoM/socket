@@ -504,7 +504,7 @@ class DatagramHost private constructor(
                         RecordOutcome.WouldBlock -> datagramsDropped++
                         RecordOutcome.NoBuffers -> {
                             datagramsDropped++
-                            if (observing) entry.told.groupDropped(outbox.options(n).via())
+                            if (observing) entry.told.groupDropped(watch, passes, outbox.options(n).via())
                         }
                     }
                 }

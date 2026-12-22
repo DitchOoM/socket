@@ -3277,4 +3277,10 @@ Rejected: a table of sender keys per link (it is what grew with the peers); read
 array but is not promised by the JDK. Found on the way: the JVM specialises the handle of a native call once, on the calling thread, after a number of calls
 (47 KB under `Invokers.maybeCustomize`), so an allocation gate over FFM judges the cheapest warmed round and not the last one.
 
+Rejected (2026-12-22): a route probe that only connects, to save one of the two binds of a QUIC dial (the probe's, and the connection's own socket). Under
+WSL2 (kernel 6.18) the whole machine does about 92 UDP binds a second, one after another: 10.8 ms each for one process, 21.8 for two, 43.1 for four, 86.5 for
+eight, and a connect without a bind takes 0.01 ms. That is all of the 85 to 235 ms a loopback dial takes there; the handshake is 2 to 5 ms. But the JDK's
+channel binds by itself inside `connect`, so it needs a change in the native code and a probe through that engine, and the cost was only seen under WSL2.
+Worth another look if a Linux that is not WSL2 shows a bind of milliseconds.
+
 **Not measured:** Linux, Android, Kotlin/Native, Windows, a real network, thousands of machines that are busy at once.

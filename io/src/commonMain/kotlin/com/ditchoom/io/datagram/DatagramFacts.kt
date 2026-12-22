@@ -209,15 +209,28 @@ internal class SendUnblocked
         }
     }
 
+/** A run of dropped datagrams to groups on one interface. */
+internal sealed interface GroupDrops {
+    /** The first of a run was dropped. */
+    data object Began : GroupDrops
+
+    /** The interface took a datagram again, or the link ended: [count] were dropped in a row. */
+    class Ended(
+        val count: Long,
+    ) : GroupDrops {
+        override fun toString(): String = "Ended($count)"
+    }
+}
+
 /**
- * [count] datagrams to groups in a row were dropped because the interface [via] had no buffer for them ([RecordOutcome.NoBuffers]). Told once for each
- * run, when it is over: the interface took a datagram again, or the link ended. The machine is not told.
+ * The interface [via] had no buffer for datagrams to groups, which are dropped ([RecordOutcome.NoBuffers]): told once when a run of them begins and once
+ * when it is over, with how many they were. The machine is not told.
  */
 internal class GroupDatagramsDropped
     @InternalIoApi
     constructor(
         val via: Via,
-        val count: Long,
+        val drops: GroupDrops,
         override val at: Where.Link,
     ) : Fact(),
         DatagramObserved {
@@ -225,7 +238,7 @@ internal class GroupDatagramsDropped
 
         override fun write(out: FactWriter) {
             out.put("via", Shown(via.toString()))
-            out.put("count", count)
+            out.put("drops", Shown(drops.toString()))
         }
     }
 

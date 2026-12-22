@@ -86,7 +86,11 @@ internal class HostedWatch(
     }
 
     /** [via] had no buffer for a datagram to a group. */
-    fun groupDropped(via: Via) {
+    fun groupDropped(
+        watch: Watch,
+        passes: PassCounter,
+        via: Via,
+    ) {
         for (i in 0 until runs) {
             if (full[i] != via) continue
             dropped[i]++
@@ -98,6 +102,7 @@ internal class HostedWatch(
         }
         full[runs] = via
         dropped[runs++] = 1L
+        watch.tell(DatagramLayer, Level.Info, passes) { GroupDatagramsDropped(via, GroupDrops.Began, at) }
     }
 
     /** [via] took a datagram: a run of drops there is over. */
@@ -127,7 +132,7 @@ internal class HostedWatch(
         runs--
         full[place] = full[runs]
         dropped[place] = dropped[runs]
-        watch.tell(DatagramLayer, Level.Info, passes) { GroupDatagramsDropped(via, count, at) }
+        watch.tell(DatagramLayer, Level.Info, passes) { GroupDatagramsDropped(via, GroupDrops.Ended(count), at) }
     }
 
     /** Looks at what the link says of itself once per turn and tells what changed since the last look. */
