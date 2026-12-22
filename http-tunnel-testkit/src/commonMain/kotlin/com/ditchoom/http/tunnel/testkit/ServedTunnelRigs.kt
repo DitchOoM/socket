@@ -8,6 +8,7 @@ import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
 import com.ditchoom.http.Authority
 import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.ProtocolName
 import com.ditchoom.http.RequestTarget
@@ -25,7 +26,11 @@ import com.ditchoom.http.h2.server.Http2ServerOptions
 import com.ditchoom.http.h2.server.bindHttp2
 import com.ditchoom.http.tunnel.H2ServedTunnelStream
 import com.ditchoom.http.tunnel.Http2Tunnels
+import com.ditchoom.http.tunnel.TunnelOpen
+import com.ditchoom.http.tunnel.TunnelOpener
+import com.ditchoom.http.tunnel.TunnelRefusal
 import com.ditchoom.http.tunnel.TunnelRequest
+import com.ditchoom.http.tunnel.TunnelStream
 import com.ditchoom.http.tunnel.acceptTunnel
 import com.ditchoom.io.BidiStream
 import com.ditchoom.io.Deadline
@@ -55,14 +60,18 @@ import kotlinx.coroutines.launch
 public class ServedTunnelRigs(
     private val settings: H2ServerSettings = H2ServerSettings.Default.withExtendedConnect(ExtendedConnectUse.On),
     private val policy: Deadline = Deadline.UntilClosed,
+    /** The config of a rig's server and client, made for each rig: a test that counts memory gives each its own factory. */
+    private val config: () -> TransportConfig = { TransportConfig.Default },
 ) : ContractFactory<TunnelRig> {
     private val scopes = ArrayList<Job>()
     private val peers = ArrayList<ServedTunnelPeer>()
+    private val openers = ArrayList<Letting>()
 
     override suspend fun create(): TunnelRig {
         val peer = ServedTunnelPeer()
         peers += peer
-        val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
+        val made = config()
+        val owner = ConnectionScope(CoroutineScope(SupervisorJob()), made)
         peer.ownedBy(owner)
         val server =
             owner
@@ -77,17 +86,55 @@ public class ServedTunnelRigs(
                 .fold({ it }, { throw AssertionError("the server did not bind: $it") })
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         scopes += scope.coroutineContext[Job]!!
-        val transport = TcpConnection.transport(Dial("127.0.0.1", server.port), TransportConfig.Default)
+        val transport = TcpConnection.transport(Dial("127.0.0.1", server.port), made)
         val request =
             TunnelRequest.Upgrade(Authority("127.0.0.1:${server.port}"), RequestTarget("/chat"), ProtocolName.WebSocket, Scheme.Http)
-        return TunnelRig(Http2Tunnels(transport, scope, policy = policy), peer, request)
+        val opener = Letting(Http2Tunnels(transport, scope, policy = policy))
+        openers += opener
+        return TunnelRig(opener, peer, request)
     }
 
     override suspend fun dispose() {
+        // What the rig's tests opened and were refused is let go of, as an app's are; a stream's head is the stream's until then.
+        openers.forEach { it.letGo() }
+        openers.clear()
         peers.forEach { it.end() }
         peers.clear()
         scopes.forEach { it.cancelAndJoin() }
         scopes.clear()
+    }
+}
+
+/** An opener that remembers what it handed out, so the rig can let go of it when the test is over. */
+@ExperimentalHttpApi
+@ExperimentalIoApi
+private class Letting(
+    private val inner: TunnelOpener,
+) : TunnelOpener {
+    private val streams = ArrayList<TunnelStream>()
+    private val refusals = ArrayList<ResponseHead>()
+
+    override suspend fun open(request: TunnelRequest): TunnelOpen =
+        inner.open(request).also {
+            when (it) {
+                is TunnelOpen.Opened -> streams += it.stream
+                is TunnelOpen.Refused -> {
+                    val why = it.why
+                    if (why is TunnelRefusal.Declined) refusals += why.head
+                }
+            }
+        }
+
+    override suspend fun close() = inner.close()
+
+    fun letGo() {
+        streams.forEach { it.abort() }
+        streams.clear()
+        refusals.forEach {
+            val fields = it.fields
+            if (fields is FieldList) fields.release()
+        }
+        refusals.clear()
     }
 }
 

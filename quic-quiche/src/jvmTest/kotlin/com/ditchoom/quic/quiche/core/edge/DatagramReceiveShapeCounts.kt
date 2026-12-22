@@ -22,6 +22,7 @@ import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.testing.withDescriptorsAbove127
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testkit.scaled
+import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -285,8 +286,8 @@ class DatagramReceiveShapeCounts {
         constructor(loop: Long, caller: Long, dispatcher: CountingDispatcher) : this(loop, caller, { dispatcher.dispatches.get() })
 
         private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
-        private val loopFrom = threads.getThreadAllocatedBytes(loop)
-        private val callerFrom = threads.getThreadAllocatedBytes(caller)
+        private val loopFrom = AllocationWindows.allocatedBytes(loop)
+        private val callerFrom = AllocationWindows.allocatedBytes(caller)
         private val dispatchesFrom = dispatches()
         private val loopCpuFrom = threads.getThreadCpuTime(loop)
         private val callerCpuFrom = threads.getThreadCpuTime(caller)
@@ -294,8 +295,8 @@ class DatagramReceiveShapeCounts {
 
         fun since() =
             Row(
-                threads.getThreadAllocatedBytes(loop) - loopFrom,
-                threads.getThreadAllocatedBytes(caller) - callerFrom,
+                AllocationWindows.allocatedBytes(loop) - loopFrom,
+                AllocationWindows.allocatedBytes(caller) - callerFrom,
                 dispatches() - dispatchesFrom,
                 threads.getThreadCpuTime(loop) - loopCpuFrom,
                 threads.getThreadCpuTime(caller) - callerCpuFrom,

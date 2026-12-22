@@ -1,6 +1,7 @@
 package com.ditchoom.transport
 
 import com.ditchoom.address.SocketAddress
+import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.udp.InternedJvmSocketAddress
 import com.sun.management.ThreadMXBean
 import java.lang.management.ManagementFactory
@@ -34,9 +35,9 @@ class SocketAddressAllocationTest {
 
     private inline fun allocatedBytes(block: () -> Unit): Long {
         val tid = Thread.currentThread().id
-        val before = bean.getThreadAllocatedBytes(tid)
+        val before = AllocationWindows.allocatedBytes(tid)
         block()
-        val after = bean.getThreadAllocatedBytes(tid)
+        val after = AllocationWindows.allocatedBytes(tid)
         return after - before
     }
 

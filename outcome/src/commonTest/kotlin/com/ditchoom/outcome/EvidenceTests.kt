@@ -4,6 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 class EvidenceTests {
@@ -16,7 +17,7 @@ class EvidenceTests {
         val budget = EvidenceBudget(EvidenceLimits.Default.withPerFailureBytes(16))
         val e = budget.take(source)
         assertEquals(16, e.size)
-        assertEquals(100L, e.originalSize)
+        assertEquals(OriginalSize.Exactly(100L), e.originalSize)
         assertTrue(e.truncated)
         assertEquals(source.substring(0, 16), e.decodeToString())
         assertEquals("Evidence(size=16, originalSize=100, truncated)", e.toString())
@@ -31,7 +32,7 @@ class EvidenceTests {
         val fourth = budget.take(source)
         assertEquals(listOf(16, 16, 8, 0), listOf(first, second, third, fourth).map { it.size })
         assertTrue(fourth.truncated)
-        assertEquals(100L, fourth.originalSize)
+        assertEquals(OriginalSize.Exactly(100L), fourth.originalSize)
         assertEquals(0L, budget.remaining())
     }
 
@@ -174,5 +175,14 @@ class EvidenceTests {
     fun anOutOfRangeLimitIsRefused() {
         assertFailsWith<EvidenceLimitOutOfRange> { EvidenceLimits.Default.withPerFailureBytes(-1) }
         assertFailsWith<EvidenceLimitOutOfRange> { EvidenceLimits.Default.withTotalBytes(-1) }
+    }
+
+    @Test
+    fun whatWasNotCountedIsSaidToBeAtLeastThatMuch() {
+        val cut = EvidenceBudget().capture(OriginalSize.AtLeast(3), 3) { 'x'.code.toByte() }
+        assertEquals(3, cut.size)
+        assertTrue(cut.truncated, "though all that came was kept")
+        assertEquals("Evidence(size=3, originalSize=at least 3, truncated)", cut.toString())
+        assertNotEquals(cut, EvidenceBudget().capture(3, 3) { 'x'.code.toByte() })
     }
 }

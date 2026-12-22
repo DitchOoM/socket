@@ -16,16 +16,25 @@ import com.ditchoom.io.datagram.DatagramLink
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.GrantedSocketBuffers
+import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.io.datagram.LinkAdded
 import com.ditchoom.io.datagram.LinkBindRefused
+import com.ditchoom.io.datagram.LinkFacts
+import com.ditchoom.io.datagram.LinkFamilies
+import com.ditchoom.io.datagram.LinkHonours
 import com.ditchoom.io.datagram.LinkOpened
+import com.ditchoom.io.datagram.LinkTells
 import com.ditchoom.io.datagram.PeerFamily
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.io.datagram.RecordOutcome
 import com.ditchoom.io.datagram.RoomWake
+import com.ditchoom.io.datagram.SendMark
+import com.ditchoom.io.datagram.SendOptions
 import com.ditchoom.io.datagram.SendResult
+import com.ditchoom.io.datagram.Via
 import com.ditchoom.io.datagram.receive
+import com.ditchoom.io.datagram.toEcn
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.DrainStart
 import com.ditchoom.sansio.Level
@@ -205,6 +214,43 @@ internal abstract class SocketLinkContract {
             assertEquals(listOf<Byte>(2), b.receive(1)[0].second)
         }
 
+    /** A refused record is that record's, and the link goes on. Port 0 is an address no system sends to. */
+    @Test
+    fun aTargetTheSystemRefusesCostsItsOwnRecordAndEveryOtherPeerIsServed() =
+        tidy {
+            val a = rig(PeerKey.v4(0, 0L))
+            val b = rig()
+            val nowhere = loopback4(port = 0)
+            for (target in listOf(nowhere, b.local, nowhere, nowhere, b.local)) a.queue(target, bytesOf(a.outbox.count))
+            val outcomes = a.flush()
+            for (refused in listOf(0, 2, 3)) {
+                val outcome = assertIs<RecordOutcome.Refused>(outcomes[refused], "record $refused of $outcomes")
+                assertIs<DatagramRefusal.PeerRefusal.Unreachable>(outcome.reason)
+            }
+            assertEquals(listOf<Any>(RecordOutcome.Sent, RecordOutcome.Sent), listOf(outcomes[1], outcomes[4]))
+            assertEquals(listOf(listOf<Byte>(1), listOf<Byte>(4)), b.receive(2).map { it.second })
+        }
+
+    @Test
+    fun aMachineIsToldWhichPeerTheSystemRefusedAndKeepsItsLink() {
+        val b = rig()
+        val opened = openOn(engine, spec(PeerKey.Unknown))
+        val nowhere = loopback4(port = 0)
+        val machine = SendsOnceTo(listOf(nowhere, b.local))
+        val host = DatagramHost(machine, linkTestFactory)
+        try {
+            assertSame(LinkAdded.Added, host.add(opened.local, opened.link))
+            host.turn(Nanos(0))
+            assertEquals(listOf<PeerKey>(nowhere), machine.refused)
+            assertEquals(0, machine.linksLost, "the link was closed for one peer")
+            assertEquals(1, b.receive(1).size)
+            assertEquals(1, host.linkCount)
+        } finally {
+            host.close(Nanos(1))
+            closeAll()
+        }
+    }
+
     @Test
     fun aDatagramOverTheUdpLimitIsRefusedAsTooLargeAndTheNextOneStillGoes() =
         tidy {
@@ -262,6 +308,27 @@ internal abstract class SocketLinkContract {
             val got = a.receive(1)[0]
             assertEquals(b.local, got.first)
             assertEquals(listOf<Byte>(3), got.second)
+        }
+
+    /** What a connected link says of itself is held to what it does: a mark it does not tell stays unknown, and so does every other fact. */
+    @Test
+    fun aConnectedLinkTellsOfADatagramWhatItSaysItTells() =
+        tidy {
+            val b = rig()
+            val a = rig(peering = Peering.OnePeer(b.local))
+            a.queue(PeerKey.Unknown, bytesOf(1))
+            a.flush()
+            b.outbox.buffer(PeerKey.Unknown).writeByte(2)
+            b.outbox.cut(b.receive(1)[0].first, SendOptions.Plain.mark(SendMark.Ect0))
+            b.flush()
+            while (a.link.receive(a.inbox) !is ReceiveResult.Got) a.awaitReadable()
+            val tells = a.link.info[LinkFacts.Tells]
+            assertSame(LinkFamilies.V4, a.link.info[LinkFacts.Families])
+            assertEquals(LinkTells.Mark in tells && LinkHonours.Mark in b.link.info[LinkFacts.Honours], a.inbox.mark(0) == Ecn.Ect0)
+            assertEquals(LinkTells.ArrivalAddress in tells, a.inbox.arrivedOn(0) != PeerKey.Unknown)
+            assertEquals(LinkTells.ArrivalInterface in tells, a.inbox.via(0) != Via.Unknown)
+            assertEquals(LinkTells.HopLimit in tells, a.inbox.hopLimit(0) != HopLimit.Unknown)
+            a.inbox.release()
         }
 
     @Test
@@ -347,16 +414,15 @@ internal abstract class SocketLinkContract {
         tidy {
             val a = rig()
             val b = rig()
-            // The three a sender may set (SendMark): CE is a router's word, and goes out as not-ECT.
-            val marks = listOf(Ecn.NotEct, Ecn.Ect0, Ecn.Ect1)
+            val marks = SendMark.entries
             for (mark in marks) {
                 val buffer = a.outbox.buffer(PeerKey.Unknown)
                 buffer.writeByte(1)
-                a.outbox.cut(b.local, mark)
+                a.outbox.cut(b.local, SendOptions.Plain.mark(mark))
             }
             a.flush()
             val seen = b.receiveMarks(marks.size)
-            assertEquals(marks.map { reportedMark(it) }, seen)
+            assertEquals(marks.map { reportedMark(it.toEcn()) }, seen)
         }
 
     @Test
@@ -365,13 +431,13 @@ internal abstract class SocketLinkContract {
             withIpv6Loopback {
                 val a = rig(loopback6())
                 val b = rig(loopback6())
-                val marks = listOf(Ecn.Ect0, Ecn.Ect1)
+                val marks = listOf(SendMark.Ect0, SendMark.Ect1)
                 for (mark in marks) {
                     a.outbox.buffer(PeerKey.Unknown).writeByte(1)
-                    a.outbox.cut(b.local, mark)
+                    a.outbox.cut(b.local, SendOptions.Plain.mark(mark))
                 }
                 a.flush()
-                assertEquals(marks.map { reportedMark(it) }, b.receiveMarks(marks.size))
+                assertEquals(marks.map { reportedMark(it.toEcn()) }, b.receiveMarks(marks.size))
             }
         }
 

@@ -56,11 +56,12 @@ internal sealed interface Route {
 
     /**
      * A server's unconnected socket carries every connection it accepted. Its receive phase answers datagrams into [out],
-     * so the batch is the socket's own.
+     * so the batch is the socket's own. Reading the socket pauses as [rest] says when it fails.
      */
     class Demux(
         val demux: com.ditchoom.quic.quiche.core.demux.Demux,
         val out: OwnBatch,
+        val rest: ReceiveRest,
     ) : Route
 }
 

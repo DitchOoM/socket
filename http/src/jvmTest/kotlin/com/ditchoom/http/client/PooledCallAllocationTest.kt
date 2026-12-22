@@ -1,17 +1,16 @@
 package com.ditchoom.http.client
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.toReadBuffer
-import com.ditchoom.http.Authority
 import com.ditchoom.http.Method
+import com.ditchoom.io.readEach
 import com.ditchoom.sansio.call.ReplaySafety
+import com.ditchoom.sansio.testkit.Lending
 import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
 import com.ditchoom.testshared.AllocationWindows
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.runBlocking
 import java.lang.management.ManagementFactory
 import kotlin.coroutines.Continuation
@@ -41,15 +40,16 @@ class PooledCallAllocationTest {
                 ended++
             }
         }
-    private val handler =
-        FlowCollector<ReadBuffer> { chunk ->
-            sink += chunk.remaining()
-            chunk.position(chunk.limit())
-        }
     private val response = "HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\nhi".toReadBuffer()
     private val net = VirtualTransport(VirtualClock())
     private val http =
-        httpForTest(net, Authority("example.test"), BufferFactory.managed(), HttpSettings.Default.withDispatcher(Dispatchers.Unconfined))
+        httpForTest(
+            net,
+            com.ditchoom.http.Origin
+                .Http("example.test"),
+            BufferFactory.managed(),
+            HttpSettings.Default.withDispatcher(Dispatchers.Unconfined),
+        )
 
     @AfterTest
     fun close() = runBlocking { http.endNow() }
@@ -60,10 +60,17 @@ class PooledCallAllocationTest {
         val call: suspend () -> Any? = {
             val ex = http.begin(route)
             ex.path("/a")
-            ex.readEach(handler)
+            ex.readLent {
+                body
+                    .readEach {
+                        sink += remaining
+                        skip()
+                    }.let { }
+            }
         }
         call.startCoroutine(completion)
         val link = net.open()
+        link.lending = Lending.Unchecked
         link.discardOutput()
 
         fun one() {
@@ -82,7 +89,8 @@ class PooledCallAllocationTest {
             "ALLOC per pooled call (${if (c1) "C1" else "C2"}, min of $ROUNDS rounds of $PER_ROUND): $best B (rounds ${rounds.toList()})",
         )
         assertEquals(2L * ended, sink, "every response reached the handler")
-        assertTrue(best <= PINNED, "a pooled call allocates $best B, was pinned at $PINNED B")
+        val pinned = if (c1) PINNED_C1 else PINNED
+        assertTrue(best <= pinned, "a pooled call allocates $best B, was pinned at $pinned B")
     }
 
     private companion object {
@@ -90,5 +98,14 @@ class PooledCallAllocationTest {
         const val ROUNDS = 8
         const val PER_ROUND = 2_000
         const val PINNED = 376L
+
+        /**
+         * With C2 off, 48 B more than the pieces handed to a collector cost here before. Its largest part is a slice of the content (88 B:
+         * `HeapJvmBuffer` 40, `HeapByteBuffer` 48): head and content come in one chunk, of which the link keeps a share. A caller on a
+         * dispatcher, which reads after the connection's turn, gets the slice too (measured with C1: the same objects, and 48 B for its
+         * dispatched continuation). The rest is the response the block is lent (`LentResponse`, 32 B) and the `Success` (24 B), less what the
+         * collector's loop needed.
+         */
+        const val PINNED_C1 = 424L
     }
 }

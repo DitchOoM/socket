@@ -31,7 +31,7 @@ internal class CountingLinks {
             object : DatagramEngine {
                 override fun open(spec: LinkSpec): Opened =
                     when (val opened = real.engine.open(spec)) {
-                        is Opened.Link -> Opened.Link(counting(opened.link), opened.paths, opened.local, opened.granted)
+                        is Opened.Link -> Opened.Link(counting(opened.link), opened.paths, opened.groups, opened.local, opened.granted)
                         is Opened.Refused -> opened
                     }
             },

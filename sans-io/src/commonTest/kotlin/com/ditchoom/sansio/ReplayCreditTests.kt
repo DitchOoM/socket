@@ -69,8 +69,8 @@ class ReplayCreditTests {
         }
     }
 
-    private fun lane(recorder: Recorder<out Replayable>): Keeping =
-        Keeping(Replaying.of(recorder, clock, BufferFactory.managed()) as Replaying.On, Where.Session("session#1"))
+    private fun lane(recorder: Recorder<out Replayable>): KeepingLink =
+        KeepingLink(Replaying.of(recorder, clock, BufferFactory.managed()) as Replaying.On, Where.Session("session#1"), LinkNumber(1))
 
     @Test
     fun manyStreamsAreNumberedInOrder_eachOnceNoMatterHowManyCame() {

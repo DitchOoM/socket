@@ -26,7 +26,7 @@ internal abstract class DarwinContract : SocketLinkContract() {
     override val engine = DarwinDatagramEngine(BufferFactory.deterministic())
 
     // Darwin's engine does not ask the kernel for the TOS, and a Network.framework connection has none to give: every mark is "cannot say".
-    override fun reportedMark(sent: Ecn): Ecn = Ecn.Unknown
+    override fun reportedMark(sent: Ecn): Ecn = sent
 
     override fun assertWaits(link: DatagramLink) {
         assertIs<LinkWaits.Readiness>(link.waits)

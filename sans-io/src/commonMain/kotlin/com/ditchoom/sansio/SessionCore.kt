@@ -40,6 +40,13 @@ public interface MachineFactory {
 
     /** Where the session's operations are kept beyond the process: told the end of every pass of the lane. Read once, when it runs. */
     public val store: SessionStore get() = SessionStore.None
+
+    /**
+     * What the session runs on: [to], or [to] with what the protocol does around a link (one that says a last word on a link the
+     * session has left). [Session.runOn] asks it, once, so a live session and the replay of its recording run the same: a protocol
+     * wraps its transport here and nowhere else.
+     */
+    public fun transport(to: Transport): Transport = to
 }
 
 /** The answer to [Session.submit]. An open set. */
@@ -198,9 +205,6 @@ public class Session internal constructor(
 
     internal val table: InFlightTable = InFlightTable(limits.maxInFlightOps, pause, ::ahead)
 
-    /** Where the replay recording of this session's link is kept; [ReplayLane.Off] when it keeps none. */
-    internal fun replayLane(): ReplayLane = replay.load()
-
     private val life = AtomicReference<Life>(Life.Running)
     private val runs = AtomicInt(0)
     private val wakeNow = AtomicReference<LaneWake>(Quiet)
@@ -303,6 +307,12 @@ public class Session internal constructor(
     private var closeSeen: Life = Life.Running
     private var liveSince = 0L
     private var turn: LinkTurn = LinkTurn.None
+
+    /** How many links this session has opened. */
+    private var links = 0
+
+    /** The link opened last: the one the session's machine is on. */
+    private val link: LinkNumber get() = if (links == 0) throw LinkNotOpen() else LinkNumber(links)
     private var store: SessionStore = SessionStore.None
     private var misuse: Misused = Misused { }
 
@@ -419,7 +429,8 @@ public class Session internal constructor(
     /**
      * Asks the session to end: no reconnect after the current link. The protocol first submits its own orderly close
      * (DISCONNECT, a close frame); if the link is still up [within] after the lane first sees this, the session aborts
-     * it with [code]. A session waiting to reconnect ends at once, when its transport's [Transport.idle] heeds the [Redial] (the default one sleeps to the retry time; cancel [runOn] to end it at once).
+     * it with [code]. While no link has reached the protocol there is nobody to say goodbye to: the dial is abandoned
+     * ([Driven.whenAbandoned]), a carrier's unfinished handshake aborted, and the session ends with `End.WeFinished` at once. A session waiting to reconnect ends at once, when its transport's [Transport.idle] heeds the [Redial] (the default one sleeps to the retry time; cancel [runOn] to end it at once).
      */
     public fun close(
         within: Duration,
@@ -436,12 +447,54 @@ public class Session internal constructor(
                 is Life.Running -> Unit
             }
             if (life.compareAndSet(l, Life.Closing(within, code))) {
-                laneWake.wake()
+                abandonDial()
+                // With no link there is no goodbye to run, and the session asks what is queued one last time as it ends: no pass is needed.
+                val lane = wakeNow.load()
+                if (lane !== offline) lane.wake()
                 redial.ring()
                 return
             }
         }
     }
+
+    /** The dial under way, as a close finds it. */
+    private sealed interface Dialled {
+        /** None, or its link has reached the protocol machine, which says goodbye. */
+        object NotPending : Dialled
+
+        /** Nothing has reached the machine yet: [abandon] ends the dial. */
+        class Pending(
+            val abandon: LaneWake,
+        ) : Dialled
+
+        /** A close came first. */
+        object Abandoned : Dialled
+    }
+
+    private val dialled = AtomicReference<Dialled>(Dialled.NotPending)
+
+    /** A close was asked: a dial that is pending is not waited for. Any thread. */
+    private fun abandonDial() {
+        while (true) {
+            val now = dialled.load()
+            if (now !is Dialled.Pending) return
+            if (dialled.compareAndSet(now, Dialled.Abandoned)) return now.abandon.wake()
+        }
+    }
+
+    /** What ends the dial under way, from whoever makes it; told at once when the dial is abandoned already. */
+    internal fun whenAbandoned(abandon: LaneWake) {
+        while (true) {
+            when (val now = dialled.load()) {
+                is Dialled.Pending -> if (dialled.compareAndSet(now, Dialled.Pending(abandon))) return
+                Dialled.Abandoned -> return abandon.wake()
+                Dialled.NotPending -> return
+            }
+        }
+    }
+
+    /** Whether a close came before the link of the dial under way reached the machine. */
+    internal fun isAbandoned(): Boolean = dialled.load() === Dialled.Abandoned
 
     // ── the machine, on the lane ────────────────────────────────────────────────────────────────────────────────────
 
@@ -510,6 +563,14 @@ public class Session internal constructor(
     @Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
     public suspend fun runOn(transport: Transport): SessionClosed {
         if (!runs.compareAndSet(0, 1)) throw SessionAlreadyRunning()
+        try {
+            return run(machines.transport(transport))
+        } finally {
+            runs.store(0)
+        }
+    }
+
+    private suspend fun run(transport: Transport): SessionClosed {
         val held = watching.load()
         if (held is Watch.On) watching.store(held.disclosing(transport.disclosure(held.disclosure)))
         observing.store(transport.watch())
@@ -547,7 +608,6 @@ public class Session internal constructor(
             throw e
         } finally {
             offline.finish()
-            runs.store(0)
         }
     }
 
@@ -562,6 +622,8 @@ public class Session internal constructor(
         wakeNow.store(offline)
         offline.open()
         while (true) {
+            // Before the look at the session's life: a close that comes after the look finds the dial, one that came before is seen here.
+            dialled.store(Dialled.Pending(Quiet))
             when (val l = life.load()) {
                 is Life.Ended -> return SessionClosed(l.end)
                 is Life.Closing -> return finish(End.WeFinished, clock)
@@ -593,6 +655,7 @@ public class Session internal constructor(
                     throw e
                 }
             turn = LinkTurn.None
+            val abandoned = dialled.exchange(Dialled.NotPending) === Dialled.Abandoned
             dial.over(linkEnd)
             wakeNow.store(offline)
             offline.await()
@@ -601,7 +664,7 @@ public class Session internal constructor(
             val lived = phase is Phase.Up || phase is Phase.Over
             val seen = closeLink(linkEnd, now)
             val end = machines.verdict(seen)
-            if (life.load() is Life.Closing) return finish(end, clock)
+            if (life.load() is Life.Closing) return finish(if (abandoned) End.WeFinished else end, clock)
             inRow = if (lived && now.raw - liveSince >= reconnect.stableAfter.inWholeNanoseconds) 1 else inRow + 1
             val at = reconnect.decide(end, inRow, now).fold({ -1L }) { it.raw }
             if (at < 0) return finish(end, clock)
@@ -750,16 +813,21 @@ public class Session internal constructor(
 
     // ── the pump's side, on the lane ────────────────────────────────────────────────────────────────────────────────
 
+    /** The one place a link is opened and gets its number; answers what keeps its inputs. A session opens one link at a time. */
     internal fun linkOpened(
         link: LinkInfo,
         wake: LaneWake,
         layers: List<Machine>,
-    ) {
+        now: Nanos,
+    ): LinkLane {
+        links++
+        val lane = replay.load().opened(this.link, link.rung, now)
         offline.takeNow()
         wakeNow.store(wake)
         carriers = layers
         phase = Phase.Opened(link.rung)
         turn.up()
+        return lane
     }
 
     internal suspend fun awaitOffline() = offline.await()
@@ -768,12 +836,16 @@ public class Session internal constructor(
 
     internal fun reachedTop(): Boolean = phase is Phase.Up || phase is Phase.Over
 
+    /** Whether the link is up, has not reached the protocol machine, and was abandoned by a close: its pump is to abort it. */
+    internal fun abandonsLink(): Boolean = phase is Phase.Opened && isAbandoned()
+
     private fun machine(now: Nanos): Machine =
         when (val p = phase) {
             is Phase.Up -> p.machine
             is Phase.Opened -> {
                 val m = machines.machine(this, attempt)
                 phase = Phase.Up(m)
+                dialled.store(Dialled.NotPending)
                 liveSince = now.raw
                 changed(SessionState.Live(p.rung))
                 m
@@ -790,7 +862,7 @@ public class Session internal constructor(
             Sessions,
             Level.Debug,
             passes,
-        ) { BytesIn(at, input.bytes.remaining().bytes, mark) }
+        ) { BytesIn(at, link, input.bytes.remaining().bytes, mark) }
         return machine(now).onBytes(input, mark, now)
     }
 
@@ -813,7 +885,7 @@ public class Session internal constructor(
         }
         val next = m.onFlush(out, now)
         transfers.endPass()
-        observing.load().tell(Sessions, Level.Debug, passes) { Flushed(at, next) }
+        observing.load().tell(Sessions, Level.Debug, passes) { Flushed(at, link, next) }
         val wakeBy = minOf(closeAt, commit(now).raw)
         if (wakeBy == Long.MAX_VALUE) return next
         // A re-offer is always followed by another flush, which comes back here for the deadline.
@@ -911,6 +983,9 @@ private class Stack(
 ) : Driven() {
     private var bottom: Machine = session.top
 
+    /** Keeps the inputs of the link this opened last. */
+    private var lane: LinkLane = LinkLane.Off
+
     override suspend fun awaitOpen() = session.awaitOffline()
 
     override fun opened(
@@ -926,8 +1001,7 @@ private class Stack(
             layers.add(m)
         }
         bottom = m
-        session.replayLane().opened(link.rung, now)
-        session.linkOpened(link, wake, layers)
+        lane = session.linkOpened(link, wake, layers, now)
     }
 
     override val at: Where.Session get() = session.at
@@ -942,31 +1016,59 @@ private class Stack(
 
     override fun reachedTop(): Boolean = session.reachedTop()
 
+    override fun whenAbandoned(abandon: LaneWake) = session.whenAbandoned(abandon)
+
+    override fun isAbandoned(): Boolean = session.isAbandoned()
+
     override fun onBytes(
         input: Inlet,
         mark: Mark,
         now: Nanos,
     ): Want {
-        val lane = session.replayLane()
-        return if (lane === ReplayLane.Off) bottom.onBytes(input, mark, now) else lane.bytes(bottom, input, mark, now)
+        val lane = lane
+        return if (lane === LinkLane.Off) bottom.onBytes(input, mark, now) else lane.bytes(bottom, input, mark, now)
     }
 
     override fun onFlush(
         out: Outlet,
         now: Nanos,
     ): Next {
-        val lane = session.replayLane()
-        return if (lane === ReplayLane.Off) bottom.onFlush(out, now) else lane.flush(bottom, out, now)
+        val lane = lane
+        if (session.abandonsLink() && bottom !is AbandonedLink) bottom = AbandonedLink(bottom)
+        return if (lane === LinkLane.Off) bottom.onFlush(out, now) else lane.flush(bottom, out, now)
     }
 
     override fun onEnd(
         end: Failure,
         now: Nanos,
     ) {
-        val lane = session.replayLane()
-        if (lane !== ReplayLane.Off) lane.ended(end, now)
+        lane.ended(end, now)
         bottom.onEnd(end, now)
     }
+}
+
+/** A link whose session closed before anything reached its machine ([below] is a carrier still at its handshake): it is aborted. */
+private class AbandonedLink(
+    private val below: Machine,
+) : Machine {
+    override fun onBytes(
+        input: Inlet,
+        mark: Mark,
+        now: Nanos,
+    ): Want {
+        input.bytes.position(input.bytes.limit())
+        return Want.stop(EndCode.None)
+    }
+
+    override fun onFlush(
+        out: Outlet,
+        now: Nanos,
+    ): Next = Next.abort(EndCode.None)
+
+    override fun onEnd(
+        end: Failure,
+        now: Nanos,
+    ) = below.onEnd(end, now)
 }
 
 /** How a session is named: by the process-wide number, or by the number of the recording that keeps it. */

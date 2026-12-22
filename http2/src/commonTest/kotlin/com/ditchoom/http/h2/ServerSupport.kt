@@ -125,6 +125,7 @@ internal class ServerRig(
     var respond: Respond = Respond.Never,
     /** Whether the handlers return when their exchange ends, as the call layer's do. */
     val handlers: Handlers = Handlers.Return,
+    memory: BufferFactory = BufferFactory.managed(),
 ) {
     /** What the handler saw, in order: `request 1 GET /`, `contentEnded 1 PeerFinished bytes=4`, `ended 1 WeFinished`. */
     val log = ArrayList<String>()
@@ -132,7 +133,7 @@ internal class ServerRig(
     /** The bytes of request content, by stream. */
     val bodies = HashMap<Int, StringBuilder>()
     val server: H2Server =
-        H2Server(settings, BufferFactory.managed(), watch) { request, stream ->
+        H2Server(settings, memory, watch) { request, stream ->
             log.add("request ${stream.id} ${request.method} ${latin1(request.pathBytes())}")
             when (val r = respond) {
                 Respond.Never -> Unit

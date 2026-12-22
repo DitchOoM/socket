@@ -6,9 +6,10 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.Method
 import com.ditchoom.http.Origin
+import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.client.Route
 import com.ditchoom.http.client.http
-import com.ditchoom.outcome.Outcome
+import com.ditchoom.io.readEach
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TcpOptions
@@ -30,6 +31,7 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
@@ -101,9 +103,12 @@ class HeldBytesBoundTest {
                 async(Dispatchers.Default) {
                     val ex = http.begin(GET)
                     ex.path("/")
-                    ex.readEach { piece ->
-                        gate.await()
-                        read += piece.remaining()
+                    ex.readLent {
+                        body.readEach {
+                            gate.await()
+                            read += remaining
+                            skip()
+                        }
                     }
                 }
             // Stalled once the server makes no progress for a while.
@@ -116,7 +121,7 @@ class HeldBytesBoundTest {
             }
             val stalled = written.get()
             gate.complete(Unit)
-            assertEquals(Outcome.Ok, call.await())
+            assertIs<HttpResult.Success<*>>(call.await())
             assertEquals(SIZE, read, "released, the handler reads the rest whole")
             writer.join()
             return stalled

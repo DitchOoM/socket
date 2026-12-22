@@ -72,7 +72,8 @@ class ReplayCreditReleaseTest {
     @Test
     fun aCreditTheMachineLetGoOfIsCollectedWhileTheLaneLives() {
         val recorder = Recorder(64.MiB, WhenFull.Stop)
-        val lane = Keeping(Replaying.of(recorder, clock, BufferFactory.managed()) as Replaying.On, Where.Session("session#1"))
+        val lane =
+            KeepingLink(Replaying.of(recorder, clock, BufferFactory.managed()) as Replaying.On, Where.Session("session#1"), LinkNumber(1))
         val machine = ForgetsEachCredit()
         repeat(STREAMS) { lane.bytes(machine, WordInlet(), Mark.None, Nanos(it.toLong())) }
         repeat(5) {

@@ -2,13 +2,12 @@
 
 package com.ditchoom.udp.proof
 
-import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.datagram.Arrived
 import com.ditchoom.io.datagram.DatagramMachine
 import com.ditchoom.io.datagram.DatagramOutlet
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.DatagramWake
-import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Nanos
@@ -76,15 +75,12 @@ internal class IceMachine(
     val isConnected: Boolean get() = nominated != null
 
     override fun onDatagram(
-        from: PeerKey,
-        on: PeerKey,
-        payload: ReadBuffer,
-        mark: Ecn,
+        d: Arrived,
         now: Nanos,
     ) {
-        val message = MiniStun.decode(payload.copyOut()) ?: return
-        heard += on to from
-        val pair = pairs.firstOrNull { it.local == on && it.remote == from } ?: return
+        val message = MiniStun.decode(d.payload.copyOut()) ?: return
+        heard += d.on to d.from
+        val pair = pairs.firstOrNull { it.local == d.on && it.remote == d.from } ?: return
         when (message.type) {
             MiniStun.BINDING_REQUEST -> onRequest(pair, message)
             MiniStun.BINDING_SUCCESS -> onResponse(pair, message, now)

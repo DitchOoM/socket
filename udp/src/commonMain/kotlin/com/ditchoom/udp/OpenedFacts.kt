@@ -23,7 +23,7 @@ internal fun Opened.told(spec: LinkSpec): Opened {
                 DatagramLayer,
                 Level.Info,
             ) { LinkOpened(local, granted, link.capability.send, link.capability.receive, spec.at) }
-        is Opened.Refused -> spec.watch.tell(DatagramLayer, Level.Warning) { LinkBindRefused(spec.local, refusal, spec.at) }
+        is Opened.Refused -> spec.watch.tell(DatagramLayer, Level.Warning) { LinkBindRefused(spec.bind.address(), refusal, spec.at) }
     }
     return this
 }

@@ -4,7 +4,7 @@ import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
-import java.lang.management.ManagementFactory
+import com.ditchoom.testshared.AllocationWindows
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -16,8 +16,6 @@ import kotlin.test.assertEquals
  * because C2's escape analysis removed an allocation is not a gate.
  */
 class SessionAllocationTest {
-    private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
-
     private class Owed(
         private val session: Session,
     ) : Machine {
@@ -132,9 +130,9 @@ class SessionAllocationTest {
         val id = Thread.currentThread().id
         val perRound =
             LongArray(ROUNDS) {
-                val before = threads.getThreadAllocatedBytes(id)
+                val before = AllocationWindows.allocatedBytes(id)
                 round()
-                threads.getThreadAllocatedBytes(id) - before
+                AllocationWindows.allocatedBytes(id) - before
             }
         assertEquals(0L, perRound.min(), "bytes per round of ${BATCHES * OPS} operations: ${perRound.toList()}")
         assertEquals(0, session.table.inFlight)

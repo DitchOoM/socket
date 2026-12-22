@@ -31,6 +31,8 @@ import com.ditchoom.sansio.InternalSansIoApi
 import com.ditchoom.sansio.LayerEvent
 import com.ditchoom.sansio.LinkAnswered
 import com.ditchoom.sansio.LinkEnded
+import com.ditchoom.sansio.LinkFact
+import com.ditchoom.sansio.LinkNumber
 import com.ditchoom.sansio.LinkOpened
 import com.ditchoom.sansio.MessageHandled
 import com.ditchoom.sansio.Nanos
@@ -158,6 +160,9 @@ private class Playing(
     /** Which input a fact is: the number of the inputs up to and including it, per fact. */
     private val numbered = IntArray(facts.size)
 
+    /** The facts inside a turn that were played with it, before their own place came. */
+    private val playedEarly = BooleanArray(facts.size)
+
     private enum class Kind { Differs, Stuck }
 
     private class Difference(
@@ -175,18 +180,19 @@ private class Playing(
         val at: Where.Session,
     ) {
         val session: Session = player.session(at, Draws(at))
-        val transport = VirtualTransport(clock, memory).also { it.replaying = replaying }
+
+        /** The dials of the new code that were over and that no fact of the recording has answered yet, in order. */
+        val over = ArrayDeque<Failure>()
+        val transport =
+            VirtualTransport(clock, memory).also {
+                it.replaying = replaying
+                it.dialOver = over::addLast
+                // A dial that a close gives up is over where the recording says so: what the app did in between came before.
+                it.givesUp = { }
+            }
         val run = session.startOn(transport)
         val played: String = session.driven.at.name
-        private val open = ArrayList<ReplayLink>(1)
-        val link get() = open.firstOrNull()
-
-        fun hold(next: ReplayLink) {
-            open.clear()
-            open.add(next)
-        }
-
-        fun drop() = open.clear()
+        val links = PlayedLinks()
 
         val places = HashMap<Long, Forwarding>()
 
@@ -290,7 +296,7 @@ private class Playing(
             while (i < facts.size) i = next(i)
         } finally {
             for (lane in lanes.values) {
-                lane.link?.dispose()
+                lane.links.dispose()
                 for (u in lane.uploads.values) u.close()
             }
         }
@@ -315,6 +321,7 @@ private class Playing(
 
     /** Plays what starts at [i]; answers where the next begins. */
     private fun next(i: Int): Int {
+        if (playedEarly[i]) return i + 1
         val r = facts[i]
         return when (val f = r.fact as ReplayFact) {
             is ReplayAnswer -> {
@@ -322,13 +329,14 @@ private class Playing(
                 i + 1
             }
             is Arrived -> {
-                val end = interior(i + 1)
-                step(i) { arrive(i, f) }
                 // What the app did while the bytes were being read comes after them: a piece it let go of was kept by that read.
-                for (k in i + 1 until end) step(k) { execute(k) }
-                end
+                step(i) { arrive(i, f) }
+                i + 1
             }
-            is FlushBegan -> flush(i, f)
+            is FlushBegan -> {
+                flush(i, f)
+                i + 1
+            }
             else -> {
                 step(i) { execute(i) }
                 i + 1
@@ -336,33 +344,15 @@ private class Playing(
         }
     }
 
-    /** Where the inputs the app made while a lane call was under way end: before the next lane call or answer. */
-    private fun interior(from: Int): Int {
-        var j = from
-        while (j < facts.size) {
-            val f = facts[j].fact
-            if (f is ReplayAnswer ||
-                f is Arrived ||
-                f is FlushBegan ||
-                f is LinkEnded ||
-                f is DialAnswered ||
-                f is LinkOpened ||
-                f is OfflinePassBegan
-            ) {
-                break
-            }
-            j++
-        }
-        return j
-    }
-
-    /** Whether the last answer the recording holds for the session of the fact at [index] was a turn that aborted. */
-    private fun abortedBefore(index: Int): Boolean {
-        val at = (facts[index].fact as ReplayFact).at
+    /** Whether the last answer the recording holds for the link that ended at [index] was a turn that aborted. */
+    private fun abortedBefore(
+        index: Int,
+        ended: LinkEnded,
+    ): Boolean {
         for (j in index - 1 downTo 0) {
             val f = facts[j].fact
-            if (f is FlushEnded && f.at == at) return f.next.fold({ false }, { false }, { false }, { true })
-            if (f is Wanted && f.at == at) return false
+            if (f is FlushEnded && f.isOf(ended)) return f.next.fold({ false }, { false }, { false }, { true })
+            if (f is Wanted && f.isOf(ended)) return false
         }
         return false
     }
@@ -401,38 +391,34 @@ private class Playing(
         when (f) {
             is LinkOpened -> {
                 clock.advanceTo(f.now)
-                if (lane.link != null) return refuse(index, "link opened", "the last link is not over")
+                val held = lane.links.held
+                if (held is Held.By) {
+                    val end = held.link.ended ?: return refuse(index, "link opened", "the last link is not over")
+                    if (!player.wraps(lane.session)) return refuse(index, "link opened", "the last link is not over")
+                    // One dial of the session, two links: the protocol's own transport goes on to the next when it hears how this one ended.
+                    held.link.answer(end)
+                }
                 if (lane.transport.waiting == 0) return refuse(index, "link opened", "no dial is waiting")
-                lane.hold(lane.transport.takeReplayLink().also { it.open() })
+                lane.links.open(f.link, lane.transport.takeReplayLink(lane.links.credits))
             }
             is LinkEnded -> {
                 clock.advanceTo(f.now)
-                val link = lane.link ?: return refuse(index, "link ended with ${f.end}", "no link is open")
+                val link = lane.links.up(f.link) ?: return refuse(index, "link ended with ${f.end}", "no link is open")
                 val ours = link.ended
                 when {
                     // The end the pump makes of a machine's abort: the replay made it already, when the new code aborted.
                     ours != null -> if ("$ours" != "${f.end}") differ(index, "link ended with ${f.end}", "link ended with $ours")
                     f.end is End.WeReset &&
-                        abortedBefore(
-                            index,
-                        ) -> refuse(index, "link ended with ${f.end}: the machine aborted", "the machine did not abort")
+                        abortedBefore(index, f) ->
+                        refuse(index, "link ended with ${f.end}: the machine aborted", "the machine did not abort")
                     else -> link.end(f.end)
                 }
+                // The session left this link before it ended, so no dial is answered with its end: what still runs it hears it now.
+                if (!lane.links.isHeld(f.link)) link.answer(f.end)
             }
             is DialAnswered -> {
                 clock.advanceTo(f.now)
-                val link = lane.link
-                if (link != null && link.ended == null) {
-                    // A dial is over when its link is: the new code's link is still up, so the dial is not answered.
-                    refuse(index, "dial answered with ${f.end}", "the link is still up")
-                } else if (link != null) {
-                    link.answer(f.end)
-                    lane.drop()
-                } else if (lane.transport.waiting > 0) {
-                    lane.transport.refuse(f.end)
-                } else {
-                    refuse(index, "dial answered ${f.end}", "no dial is waiting")
-                }
+                dialAnswered(index, lane, f)
             }
             is Reserved -> {
                 clock.advanceTo(r.at)
@@ -489,7 +475,7 @@ private class Playing(
             }
             is Released -> {
                 clock.advanceTo(r.at)
-                val link = lane.link ?: return refuse(index, "${f.bytes} B released", "no link is open")
+                val link = lane.links.any(f.link) ?: return refuse(index, "${f.bytes} B released", "no link is open")
                 if (!link.release(
                         f.credit,
                         f.bytes,
@@ -546,6 +532,51 @@ private class Playing(
         }
     }
 
+    /** The recorded dial was over with [f]'s end: the new code's is too, because its link ended, or because it left the link itself. */
+    private fun dialAnswered(
+        index: Int,
+        lane: Lane,
+        f: DialAnswered,
+    ) {
+        val left = lane.over.removeFirstOrNull()
+        when (val held = lane.links.held) {
+            is Held.By -> {
+                val link = held.link
+                if (left == null && link.ended == null) {
+                    if (!player.wraps(lane.session) && goesOn(index, f.at, held.number)) {
+                        return stuck(
+                            index,
+                            "the recording leaves link ${held.number} while it is up; ${player.nameOf(f.at)} has no transport of its own " +
+                                "that does (MachineFactory.transport)",
+                        )
+                    }
+                    // A dial is over when its link is: the new code's link is still up, so the dial is not answered.
+                    return refuse(index, "dial answered with ${f.end}", "the link is still up")
+                }
+                if (left != null && "$left" != "${f.end}") differ(index, "dial answered with ${f.end}", "dial answered with $left")
+                lane.links.leave()
+                if (link.ended != null) link.answer(f.end)
+            }
+            Held.Nothing -> {
+                if (lane.transport.waiting == 0) return refuse(index, "dial answered ${f.end}", "no dial is waiting")
+                lane.transport.refuse(f.end)
+            }
+        }
+        // The answer given here reached the session at once: it is this fact's, not a later one's.
+        if (left == null) lane.over.clear()
+    }
+
+    /** Whether the recording still has something of link [link] of the session [at] after [index]. */
+    private fun goesOn(
+        index: Int,
+        at: Where.Session,
+        link: LinkNumber,
+    ): Boolean =
+        (index + 1 until facts.size).any {
+            val f = facts[it].fact as ReplayFact
+            f.at == at && f is LinkFact && f !is Released && f !is ReplayAnswer && f.link == link
+        }
+
     /** Counts [seq]'s next step reached in the recording's order, and answers how many were reached before it. */
     private fun reached(
         lane: Lane,
@@ -593,7 +624,7 @@ private class Playing(
     ) {
         val lane = lane(f.at, facts[index].at)
         clock.advanceTo(f.now)
-        val link = lane.link ?: return refuse(index, "${f.size} B arrived", "no link is open")
+        val link = lane.links.up(f.link) ?: return refuse(index, "${f.size} B arrived", "no link is open")
         if (link.leftover != f.kept) differ(index, "the machine left ${f.kept} B unread", "the machine left ${link.leftover} B unread")
         val fresh = memory.allocate(maxOf(f.size, 1).bytes)
         try {
@@ -605,43 +636,69 @@ private class Playing(
         }
     }
 
-    /** A turn of output: its room and the answers to the bodies it linked come from the facts inside it. */
+    /**
+     * A turn of output: its room and the answers to the bodies it linked come from the facts inside it. Another link's facts may
+     * stand among them (two links, two threads): they are played in their own place.
+     */
     private fun flush(
         i: Int,
         began: FlushBegan,
-    ): Int {
+    ) {
+        val lane = lane(began.at, facts[i].at)
         var room = 0
         // Bodies the machine linked before it first asked for the buffer: the room recorded is what was left after them.
         var linkedFirst = 0L
         var asked = false
         val puts = ArrayList<Boolean>()
-        var j = i + 1
-        while (j < facts.size && facts[j].fact !is FlushEnded && facts[j].fact !is FlushBegan) {
-            when (val g = facts[j].fact) {
-                is RoomGiven -> {
+        val given = ArrayList<Int>()
+        // What the app did while the turn was under way is done before it: the turn may have run it. Only the turn of the link the
+        // session is on can have; a link the session has left runs nothing of it.
+        var runsCalls = lane.links.isHeld(began.link)
+        for (j in i + 1 until turnEnd(i, began)) {
+            val g = facts[j].fact as ReplayFact
+            if (g.at != began.at) continue
+            when {
+                g is RoomGiven && g.isOf(began) -> {
                     room = g.room
                     asked = true
+                    given += j
                 }
-                is LinkAnswered -> {
+                g is LinkAnswered && g.isOf(began) -> {
                     puts += g.answer == Put.Taken
                     if (!asked && g.answer == Put.Taken) linkedFirst += g.size
+                    given += j
                 }
-                is ReplayAnswer -> lane(g.at, facts[j].at).answers.add(j to g)
-                else -> step(j) { execute(j) }
+                g is DialAnswered || g is LinkOpened -> runsCalls = false
+                g is Released && g.isOf(began) || runsCalls && g.isTheApps() -> {
+                    step(j) { execute(j) }
+                    playedEarly[j] = true
+                }
             }
-            j++
         }
         step(i) {
-            val lane = lane(began.at, facts[i].at)
             clock.advanceTo(began.now)
-            val link = lane.link ?: return@step refuse(i, "a turn to write", "no link is open")
+            val link = lane.links.up(began.link) ?: return@step refuse(i, "a turn to write", "no link is open")
             val next = link.flush((room + linkedFirst).coerceIn(0L, MAX_ROOM.toLong()).toInt(), puts)
             // A pump ends the link of a machine that aborts, telling it so.
             next.fold({ }, { }, { }) { code -> if (link.ended == null) link.end(End.WeReset(code)) }
         }
         // The room and the answers to linked bodies are inputs of the turn: delivered with it.
-        for (k in i + 1 until j) if (facts[k].fact is RoomGiven || facts[k].fact is LinkAnswered) deliveredInputs.add(numbered[k])
-        return j
+        for (k in given) {
+            deliveredInputs.add(numbered[k])
+            playedEarly[k] = true
+        }
+    }
+
+    /** Where the turn that began at [i] is over: at its end, or where its link goes on without one (a machine that threw). */
+    private fun turnEnd(
+        i: Int,
+        began: FlushBegan,
+    ): Int {
+        for (j in i + 1 until facts.size) {
+            val f = facts[j].fact as ReplayFact
+            if ((f is FlushEnded || f is FlushBegan || f is Arrived || f is LinkEnded) && f.isOf(began)) return j
+        }
+        return facts.size
     }
 
     // ── what differs ─────────────────────────────────────────────────────────────────────────────────────────────────
@@ -674,65 +731,88 @@ private class Playing(
         differences += Difference(index, r.at, numbered[index], describe(f), f.at, recorded, played, kind)
     }
 
-    /** The answers the machines gave, in order, per session, against the recording's. */
+    /**
+     * The answers the machines gave, in order, against the recording's: those of each link by themselves, for two links that are open
+     * at once answer in no order of their own, and those of the session.
+     */
     private fun compareAnswers() {
-        val played = replayed.recording().all
+        val played =
+            replayed
+                .recording()
+                .all
+                .map { it.fact }
+                .filterIsInstance<ReplayAnswer>()
+                .groupBy { it.at.name }
         for (lane in lanes.values) {
-            val now = played.map { it.fact }.filter { it is ReplayAnswer && it.at.name == lane.played }
-            val was = lane.answers
-            for (k in 0 until maxOf(now.size, was.size)) {
-                val recordedAnswer = was.getOrNull(k)?.second
-                val playedAnswer = now.getOrNull(k) as ReplayAnswer?
-                val recordedText = recordedAnswer?.let { answerText(it, playedAnswer ?: it, recorded = true) }
-                val playedText = playedAnswer?.let { answerText(it, recordedAnswer ?: it, recorded = false) }
-                if (recordedText == playedText) continue
-                val at = was.getOrNull(k)?.first
-                // An answer the recording has not: it belongs after the lane's last input.
-                val input = inputBefore(at ?: lastInputOf(lane), lane)
-                differences +=
-                    Difference(
-                        at ?: (lastInputOf(lane) + 1),
-                        facts[input].at,
-                        numbered[input],
-                        describe(facts[input].fact as ReplayFact),
-                        lane.at,
-                        recordedText ?: "no further answer",
-                        playedText ?: "no answer",
-                        Kind.Differs,
-                    )
-                break
-            }
+            val now = played[lane.played].orEmpty().groupBy { source(it) }
+            val was = lane.answers.groupBy { (_, answer) -> lane.links.asPlayed(answer) }
+            for (source in was.keys + now.keys) compareAnswers(lane, source, was[source].orEmpty(), now[source].orEmpty())
         }
     }
 
-    /** The index of the last lane input of [lane] in the recording. */
-    private fun lastInputOf(lane: Lane): Int {
-        for (j in facts.indices.reversed()) {
-            val f = facts[j].fact
-            if (f is ReplayInput && f.at == lane.at) return j
+    private fun compareAnswers(
+        lane: Lane,
+        source: Source,
+        was: List<Pair<Int, ReplayAnswer>>,
+        now: List<ReplayAnswer>,
+    ) {
+        for (k in 0 until maxOf(now.size, was.size)) {
+            val recordedAnswer = was.getOrNull(k)?.second
+            val playedAnswer = now.getOrNull(k)
+            val recordedText = recordedAnswer?.let { answerText(it, playedAnswer ?: it, recorded = true) }
+            val playedText = playedAnswer?.let { answerText(it, recordedAnswer ?: it, recorded = false) }
+            if (recordedText == playedText) continue
+            val at = was.getOrNull(k)?.first
+            // An answer the recording has not: it belongs after the last input of what gave it.
+            val last = lastInputOf(lane, source)
+            val input = inputBefore(at ?: last, lane, source)
+            differences +=
+                Difference(
+                    at ?: (last + 1),
+                    facts[input].at,
+                    numbered[input],
+                    describe(facts[input].fact as ReplayFact),
+                    lane.at,
+                    recordedText ?: "no further answer",
+                    playedText ?: "no answer",
+                    Kind.Differs,
+                )
+            return
         }
-        return 0
     }
 
-    /** The lane input of [lane]'s session that an answer at [index] answers: the nearest before it. */
+    /** The index of the last input of [lane] in the recording that [source] can have answered. */
+    private fun lastInputOf(
+        lane: Lane,
+        source: Source,
+    ): Int = facts.indices.lastOrNull { (facts[it].fact as ReplayFact).let { f -> f is ReplayInput && f.concerns(lane, source) } } ?: 0
+
+    /** The lane input that an answer of [source] at [index] answers: the nearest before it. */
     private fun inputBefore(
         index: Int,
         lane: Lane,
+        source: Source,
     ): Int {
         var j = minOf(index, facts.size - 1)
         while (j > 0) {
-            val f = facts[j].fact
-            if ((f is Arrived || f is FlushBegan || f is OfflinePassBegan) && f.at == lane.at) return j
+            val f = facts[j].fact as ReplayFact
+            if ((f is Arrived || f is FlushBegan || f is OfflinePassBegan) && f.concerns(lane, source)) return j
             j--
         }
         return j
     }
 
+    /** Whether this recorded fact is [lane]'s, and of no other link than [source]'s. */
+    private fun ReplayFact.concerns(
+        lane: Lane,
+        source: Source,
+    ): Boolean = at == lane.at && (source == Source.Session || this !is LinkFact || lane.links.asPlayed(this) == source)
+
     /** At the end of a whole recording, a session still waiting for a dial the recording never answered: the peer is a tape. */
     private fun waitingDials() {
         if (recording.handed != Handed.Whole) return
         for (lane in lanes.values) {
-            if (lane.transport.waiting > 0 && lane.link == null) {
+            if (lane.transport.waiting > 0 && lane.links.held == Held.Nothing) {
                 val at = facts.lastOrNull()?.at ?: Nanos(0)
                 differences +=
                     Difference(
