@@ -1,62 +1,52 @@
 package com.ditchoom.http.ksp
 
-import com.google.devtools.ksp.processing.CodeGenerator
-import com.google.devtools.ksp.processing.Dependencies
+import com.ditchoom.api.ksp.ApiKit
+import com.ditchoom.api.ksp.ApiProcessor
+import com.ditchoom.api.ksp.BuiltInCodecs
+import com.ditchoom.api.ksp.Diagnostics
+import com.ditchoom.api.ksp.FrontEnd
+import com.ditchoom.api.ksp.LoopTemplate
 import com.google.devtools.ksp.processing.KSPLogger
 import com.google.devtools.ksp.processing.Resolver
 import com.google.devtools.ksp.processing.SymbolProcessor
 import com.google.devtools.ksp.processing.SymbolProcessorEnvironment
 import com.google.devtools.ksp.processing.SymbolProcessorProvider
-import com.google.devtools.ksp.symbol.KSAnnotated
 import com.google.devtools.ksp.symbol.KSClassDeclaration
-import com.google.devtools.ksp.symbol.KSFunctionDeclaration
-import com.squareup.kotlinpoet.ksp.writeTo
+import com.squareup.kotlinpoet.FileSpec
 
-/** Registers [HttpApiProcessor] with KSP. */
+/** Registers the HTTP client generator with KSP. */
 public class HttpApiProcessorProvider : SymbolProcessorProvider {
     override fun create(environment: SymbolProcessorEnvironment): SymbolProcessor =
-        HttpApiProcessor(environment.codeGenerator, environment.logger)
+        ApiProcessor(HttpFront(environment.logger), environment.codeGenerator, environment.logger)
 }
 
 /**
- * Finds every interface with an HTTP method annotation on a function and writes its client. Each output is isolating: it
- * depends on its interface's file alone.
+ * The HTTP half of the generated client: its annotations, its rules for a path, a query, a field and a status, and the client it writes.
+ * What every generated client shares (finding the interfaces, waiting for types that do not resolve yet, codec lookup, the text rule
+ * of a part, errors at the source line, writing the file) is in `:api-ksp`. Each output is isolating: it depends on its interface's file
+ * alone.
  */
-internal class HttpApiProcessor(
-    private val codeGenerator: CodeGenerator,
+internal class HttpFront(
     private val logger: KSPLogger,
-) : SymbolProcessor {
-    private val done = mutableSetOf<String>()
+) : FrontEnd<ApiModel> {
+    override val tool = "http-ksp"
+    override val callAnnotations = methodAnnotationNames
+    override val strayMessage = "an HTTP method annotation belongs on a function of an interface"
+    override val builtIns = BuiltInCodecs.None
+    override val loopTemplate: LoopTemplate? = null
 
-    override fun process(resolver: Resolver): List<KSAnnotated> {
-        val apis = LinkedHashMap<String, KSClassDeclaration>()
-        val strays = mutableListOf<KSFunctionDeclaration>()
-        for (name in methodAnnotationNames) {
-            for (symbol in resolver.getSymbolsWithAnnotation(name)) {
-                val fn = symbol as? KSFunctionDeclaration ?: continue
-                val owner = fn.parentDeclaration as? KSClassDeclaration
-                if (owner == null) {
-                    strays += fn
-                    continue
-                }
-                owner.qualifiedName?.asString()?.let { apis.putIfAbsent(it, owner) }
-            }
-        }
-        strays.forEach { logger.error("http-ksp: an HTTP method annotation belongs on a function of an interface", it) }
-        StatusCodeChecker(resolver, logger).check()
-        val analyzer = Analyzer(resolver, logger)
-        val deferred = mutableListOf<KSAnnotated>()
-        for ((name, api) in apis) {
-            if (name in done) continue
-            if (analyzer.needsAnotherRound(api)) {
-                deferred += api
-                continue
-            }
-            done += name
-            val model = analyzer.analyze(api) ?: continue
-            val file = api.containingFile
-            Generator.file(model).writeTo(codeGenerator, if (file == null) Dependencies(false) else Dependencies(false, file))
-        }
-        return deferred
-    }
+    override fun checkAll(
+        resolver: Resolver,
+        diagnostics: Diagnostics,
+    ) = StatusCodeChecker(resolver, logger).check()
+
+    override fun analyze(
+        api: KSClassDeclaration,
+        kit: ApiKit,
+    ): ApiModel? = Analyzer(kit.resolver, logger, kit.diagnostics).analyze(api)
+
+    override fun file(
+        model: ApiModel,
+        kit: ApiKit,
+    ): FileSpec = Generator.file(model)
 }

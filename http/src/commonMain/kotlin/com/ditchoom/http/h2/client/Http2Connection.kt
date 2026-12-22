@@ -119,7 +119,7 @@ private suspend fun <R> Http2Connection.ran(
 @ExperimentalHttpApi
 @ExperimentalIoApi
 public class Http2Connection internal constructor(
-    private val core: Http2Core,
+    internal val core: Http2Core,
 ) {
     /** The origin this connection reaches. A request with no `Host` is sent with this origin's authority. */
     public val origin: Origin get() = core.origin

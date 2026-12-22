@@ -10,7 +10,10 @@ plugins {
     id("com.ditchoom.conventions")
 }
 
-layer(LayerGroup.Support)
+layer(LayerGroup.Support) {
+    // the shared half of the generated clients: codec lookup, the text rule of a part, the processor driver
+    mayUse(":api-ksp")
+}
 
 // :http-ksp (com.ditchoom:http-ksp, package com.ditchoom.http.ksp): the KSP2 processor that turns an annotated
 // `interface XApi` into the client `fun XApi(http, …): XApi` running on :http. Build-time only: no artifact of the app's
@@ -42,6 +45,8 @@ dependencies {
     implementation("com.google.devtools.ksp:symbol-processing-api:${libs.versions.ksp.get()}")
     implementation("com.squareup:kotlinpoet:${providers.gradleProperty("kotlinpoetVersion").get()}")
     implementation("com.squareup:kotlinpoet-ksp:${providers.gradleProperty("kotlinpoetVersion").get()}")
+    // The shared half: call shapes, codec lookup, path-part text rule, receive loops, the processor driver.
+    implementation(project(":api-ksp"))
     testImplementation(kotlin("test"))
     testImplementation("dev.zacsweers.kctfork:ksp:${providers.gradleProperty("kctforkVersion").get()}")
     // What generated code compiles against in the processor tests (their classpath is inherited).

@@ -1,0 +1,5 @@
+# linuxX64Test tasks the linux-native-tests job of build-linux.yaml does not run, each with where it runs instead.
+# Checked by .github/scripts/linux-native-coverage.py against `./gradlew linuxX64Test -m` on every run.
+:quic-quiche:linuxX64Test  # linked in `link`, run as test.kexe against the Docker harness by integration-linux-x64
+:http1-testkit:linuxX64Test  # no tests: Gradle skips the task
+:http-tunnel-testkit:linuxX64Test  # no tests: Gradle skips the task

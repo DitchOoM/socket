@@ -242,10 +242,10 @@ kotlin.targets
     }
 
 // Third-party notice: the QPACK static table (RFC 9204 Appendix A) is copied from an IETF RFC (code components, Revised BSD), and its licence travels with the artifact:
-// META-INF/third-party/ietf-rfc.md in the jar and the aar, and `ThirdPartyNotices.TEXTS` in the klibs (see GenerateThirdPartyNoticeHolder).
+// META-INF/third-party/http3/ietf-rfc.md in the jar and the aar, and `ThirdPartyNotices.TEXTS` in the klibs (see GenerateThirdPartyNoticeHolder).
 val thirdPartyNoticesDir = layout.buildDirectory.dir("generated/third-party-notices")
 val syncThirdPartyNotices by tasks.registering(Sync::class) {
-    from(rootProject.file("THIRD_PARTY_NOTICES/ietf-rfc.md")) { into("META-INF/third-party") }
+    from(rootProject.file("THIRD_PARTY_NOTICES/ietf-rfc.md")) { into("META-INF/third-party/http3") }
     into(thirdPartyNoticesDir)
 }
 val thirdPartyNoticeFiles = files(thirdPartyNoticesDir).builtBy(syncThirdPartyNotices)
@@ -254,6 +254,7 @@ tasks.configureEach { if (name.contains("JavaRes")) dependsOn(syncThirdPartyNoti
 val thirdPartyNoticeHolderDir = layout.buildDirectory.dir("generated/third-party-notice-holder/nativeMain")
 val generateThirdPartyNoticeHolder by tasks.registering(com.ditchoom.conventions.GenerateThirdPartyNoticeHolder::class) {
     notices.from(rootProject.file("THIRD_PARTY_NOTICES/ietf-rfc.md"))
+    artifactId.set("http3")
     packageName.set("com.ditchoom.http.h3")
     about.set("The licence of the QPACK static table (RFC 9204 Appendix A).")
     outputDir.set(thirdPartyNoticeHolderDir)

@@ -154,6 +154,7 @@ public final class com/ditchoom/http/tunnel/testkit/ScriptedTransport : com/ditc
 	public fun getMemory ()Lcom/ditchoom/buffer/BufferFactory;
 	public fun idle-fv4YsJA (JLcom/ditchoom/sansio/Redial;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun link (Lcom/ditchoom/sansio/Driven;)Lcom/ditchoom/sansio/LinkTurn;
+	public fun misused (Lcom/ditchoom/sansio/DueNotAhead;)V
 	public fun replay ()Lcom/ditchoom/sansio/Replaying;
 	public fun run (Lcom/ditchoom/sansio/Driven;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun watch ()Lcom/ditchoom/sansio/Watch;

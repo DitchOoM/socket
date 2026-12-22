@@ -13,6 +13,8 @@ import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Method
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.Responded
+import com.ditchoom.http.ResponseHead
+import com.ditchoom.http.Status
 import com.ditchoom.http.Trailers
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.client.Http3Request
@@ -33,12 +35,14 @@ import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.core.edge.VirtualPair
 import com.ditchoom.quic.quiche.core.edge.public
+import com.ditchoom.sansio.Fields
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.completeWith
 import kotlinx.coroutines.launch
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -120,6 +124,11 @@ class Http3ServerContractTest {
                             (response.trailers() as? Trailers.Received)?.fields?.let { f ->
                                 (0 until f.size).map { f.name(it).text to f.value(it).let { v -> v.readText(v.remaining()) } }
                             }
+                        val fields = response.headers
+                        Heads.lastContentLength =
+                            (0 until fields.size).firstOrNull { fields.name(it).text.equals("content-length", ignoreCase = true) }?.let {
+                                fields.value(it).let { v -> v.readText(v.remaining()) }
+                            }
                         Heard.Answer(response.status.code, text, trailers ?: emptyList())
                     } finally {
                         response.close()
@@ -158,4 +167,29 @@ class Http3ServerContractTest {
     @Test fun anInterimHeadIsWrittenBeforeTheFinalAnswer() = contract { anInterimHeadIsWrittenBeforeTheFinalAnswer() }
 
     @Test fun aFinalStatusIsNotAnInterimHead() = contract { aFinalStatusIsNotAnInterimHead() }
+
+    @Test fun aHeadRequestRunsItsHandlerAndItsContentIsDropped() = contract { aHeadRequestRunsItsHandlerAndItsContentIsDropped() }
+
+    @Test fun aHeadRequestsStreamedWritesAreTakenAndDropped() = contract { aHeadRequestsStreamedWritesAreTakenAndDropped() }
+
+    @Test fun contentGivenToAStatusWithoutContentIsRefused() = contract { contentGivenToAStatusWithoutContentIsRefused() }
+
+    @Test fun contentWrittenToAStatusWithoutContentFailsItsWrite() = contract { contentWrittenToAStatusWithoutContentFailsItsWrite() }
+
+    @Test fun aHeadRequestsAnswerHasTheContentLengthItsContentWouldHave() =
+        VirtualPair.with(options, oneWay = 5.milliseconds) { pair ->
+            val rig = Rig(pair, this)
+            val content = rig.memory.allocate(5.bytes)
+            content.writeText("hello", Utf8.Strict)
+            content.resetForRead()
+            Heads.lastContentLength = null
+            rig.serving({ respond(ResponseHead(Status.Ok, HttpVersion.Http3, Fields.Empty), content) }) { call(Method.Head, "/length") }
+            assertEquals("5", Heads.lastContentLength)
+            content.freeIfNeeded()
+        }
+}
+
+/** The Content-Length of the last head the client of this test heard, or null. */
+private object Heads {
+    var lastContentLength: String? = null
 }

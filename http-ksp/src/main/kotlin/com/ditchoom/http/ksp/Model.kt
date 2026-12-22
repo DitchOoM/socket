@@ -1,5 +1,6 @@
 package com.ditchoom.http.ksp
 
+import com.ditchoom.api.ksp.PartRule
 import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSFunctionDeclaration
 import com.google.devtools.ksp.symbol.KSType
@@ -23,7 +24,7 @@ internal class MethodModel(
     /** The `FlowCollector<ReadBuffer>` parameter the response's content streams to, or null for a decoded answer. */
     val stream: KSValueParameter?,
     val returns: ReturnModel,
-    val replay: Replay,
+    val safe: Boolean,
     val staticFields: List<Pair<String, String>>,
 )
 
@@ -36,12 +37,6 @@ internal sealed interface TemplatePart {
         val name: String,
     ) : TemplatePart
 }
-
-/** Whether the call may be sent again after a lost answer. */
-internal enum class Replay { Safe, Unsafe }
-
-/** How many values a parameter writes: a null leaves it out of the request, a List, Set, Iterable or Array writes one query parameter per element. */
-internal enum class Shape { One, OptionalOne, Many, OptionalMany }
 
 /** How a value reaches the request. */
 internal enum class Place { Path, RawPath, Query, Header }
@@ -67,7 +62,12 @@ internal class ParameterModel(
     /** The path hole, query parameter or field name. */
     val name: String,
     val scalar: Scalar,
-    val shape: Shape,
+    /** The shared rule that writes the value as text: whole numbers, text, an enum, or a value class around one. */
+    val rule: PartRule,
+    /** Null leaves the value out of the request. */
+    val nullable: Boolean,
+    /** A List, Set, Iterable or Array of scalars: one query parameter per element. */
+    val repeated: Boolean,
 )
 
 /** A [Body] parameter and its codec. */
@@ -76,10 +76,38 @@ internal class BodyModel(
     val codec: Codec,
 )
 
-/** What the method returns: the value type of its `Outcome`, decoded by [codec]. */
+/** What the method returns: the value type of its `Outcome` or result, decoded by [codec]. */
 internal class ReturnModel(
     val type: KSType,
     val codec: Codec,
+    val shape: ReturnShape = ReturnShape.Plain,
+    /** `HttpResult<WithHead<T>>`: the success also holds the response's head. */
+    val withHead: Boolean = false,
+)
+
+/** The wrapper the method returns its value in. */
+internal sealed interface ReturnShape {
+    /** `Outcome<T>`. */
+    object Plain : ReturnShape
+
+    /** `HttpResult<T>`. */
+    object Result : ReturnShape
+
+    /** `HttpResultOr<T, E>`: [cases] are the declared statuses of `E`: an object each, or a type read from the content. */
+    class ResultOr(
+        val error: KSType,
+        val cases: List<DeclaredCase>,
+    ) : ReturnShape
+}
+
+/**
+ * One case of a declared error type, for [code]. An object stands for the status alone ([codec] is null, the content is ignored);
+ * a class or a sealed type is read from the content with [codec], found like the codec of any other type.
+ */
+internal class DeclaredCase(
+    val declaration: KSClassDeclaration,
+    val code: Int,
+    val codec: Codec?,
 )
 
 /** A codec chosen when the API is processed, never at run time. */

@@ -1491,6 +1491,15 @@ final class com.ditchoom.testkit.app/AppCalls { // com.ditchoom.testkit.app/AppC
     final fun toString(): kotlin/String // com.ditchoom.testkit.app/AppCalls.toString|toString(){}[0]
 }
 
+final class com.ditchoom.testkit.app/AppDidNotEnd : kotlin/IllegalStateException { // com.ditchoom.testkit.app/AppDidNotEnd|null[0]
+    constructor <init>(kotlin/Int, kotlin.time/Duration) // com.ditchoom.testkit.app/AppDidNotEnd.<init>|<init>(kotlin.Int;kotlin.time.Duration){}[0]
+
+    final val stillEnding // com.ditchoom.testkit.app/AppDidNotEnd.stillEnding|{}stillEnding[0]
+        final fun <get-stillEnding>(): kotlin/Int // com.ditchoom.testkit.app/AppDidNotEnd.stillEnding.<get-stillEnding>|<get-stillEnding>(){}[0]
+    final val waited // com.ditchoom.testkit.app/AppDidNotEnd.waited|{}waited[0]
+        final fun <get-waited>(): kotlin.time/Duration // com.ditchoom.testkit.app/AppDidNotEnd.waited.<get-waited>|<get-waited>(){}[0]
+}
+
 final class com.ditchoom.testkit.app/AppFileRefused : kotlin/IllegalStateException { // com.ditchoom.testkit.app/AppFileRefused|null[0]
     constructor <init>(com.ditchoom.testkit.app/FileProblem) // com.ditchoom.testkit.app/AppFileRefused.<init>|<init>(com.ditchoom.testkit.app.FileProblem){}[0]
 
