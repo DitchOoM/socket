@@ -3,17 +3,24 @@
 package com.ditchoom.file
 
 import com.ditchoom.buffer.BaseJvmBuffer
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.io.DescriptorTable
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.descriptorExhaustion
+import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.asCoroutineDispatcher
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -40,6 +47,8 @@ import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Instant
 
 /**
@@ -237,7 +246,7 @@ private fun WriteBuffer.jvmBytes(): ByteBuffer = ((this as ReadBuffer).unwrapFul
 
 private fun ReadBuffer.jvmBytes(): ByteBuffer = (unwrapFully() as BaseJvmBuffer).byteBuffer
 
-private open class JvmHandle(
+internal open class JvmHandle(
     val path: FilePath,
     val channel: FileChannel,
     val lane: FileLane,
@@ -255,8 +264,12 @@ private open class JvmHandle(
             }
         }
 
+    /** Called once, as the handle closes, before the descriptor is released. */
+    protected open fun closing() {}
+
     suspend fun close() {
         if (closed.compareAndSet(false, true)) {
+            closing()
             // Closing never waits for the lane: it is one non-blocking call, and a read in flight answers Closed.
             try {
                 channel.close()
@@ -278,7 +291,7 @@ private open class JvmHandle(
         }
 }
 
-private open class JvmReadScope(
+internal open class JvmReadScope(
     path: FilePath,
     channel: FileChannel,
     lane: FileLane,
@@ -297,6 +310,134 @@ private open class JvmReadScope(
                 Outcome.ok(if (got <= 0) ReadAt.End else ReadAt.got(got))
             }
         }
+
+    // Read-ahead: after two reads in sequence the next chunk is read on the lane while the caller uses this one. The handle owns
+    // at most that one chunk until the next read takes it; a failure in it belongs to the read that asks for it, and the
+    // handle's close frees whatever is left. A lent read at a position (`read(at, length)`) never comes through here.
+    private val ahead = AtomicReference<Ahead>(Ahead.None)
+
+    /** Where a test steps in: before the read ahead reads (to hold it), and a failure for it to meet after its chunk is taken. */
+    internal class AheadSeam {
+        val before = AtomicReference<() -> Unit> { }
+        val fault = AtomicReference<Any>(NoFault)
+    }
+
+    internal object NoFault
+
+    internal val seam = AheadSeam()
+    private val sequenceEnd = AtomicLong(-1)
+
+    override suspend fun readChunk(
+        at: FilePosition,
+        want: Int,
+        memory: BufferFactory,
+    ): Outcome<PlatformBuffer> {
+        val taken = ahead.getAndUpdate { if (it is Ahead.Closed) it else Ahead.None }
+        val answer: Outcome<PlatformBuffer> =
+            if (taken is Ahead.Pending && taken.at == at.fromStart) {
+                val ready =
+                    try {
+                        taken.done.await()
+                    } catch (e: CancellationException) {
+                        // The caller stopped waiting: the chunk the read ahead brings is nobody's, so it is given back.
+                        discard(taken)
+                        throw e
+                    }
+                // An end read ahead may be stale (the file grew since): it is confirmed by a read of its own, once, at the end.
+                if (reachedEnd(ready)) lane.run { openOr { fetch(at.fromStart, want, memory) } } else ready
+            } else {
+                if (taken is Ahead.Pending) discard(taken)
+                lane.run { openOr { fetch(at.fromStart, want, memory) } }
+            }
+        return followUp(answer, at.fromStart, want, memory)
+    }
+
+    /** Notes where the stream stands after [answer]; after two reads in sequence that came back full, starts the next one ahead. */
+    private fun followUp(
+        answer: Outcome<PlatformBuffer>,
+        at: Long,
+        want: Int,
+        memory: BufferFactory,
+    ): Outcome<PlatformBuffer> {
+        val buffer = answer.fold({ it }, { return Outcome.failed(it) })
+        val got = buffer.remaining()
+        val inSequence = at == sequenceEnd.get()
+        sequenceEnd.set(at + got)
+        if (inSequence && got == want) startAhead(at + got, want, memory)
+        return answer
+    }
+
+    private fun reachedEnd(answer: Outcome<PlatformBuffer>): Boolean = answer.fold({ false }, { it === End.PeerFinished })
+
+    private fun startAhead(
+        at: Long,
+        want: Int,
+        memory: BufferFactory,
+    ) {
+        val done = CompletableDeferred<Outcome<PlatformBuffer>>()
+        val pending = Ahead.Pending(at, done)
+        if (!ahead.compareAndSet(Ahead.None, pending)) return
+        if (!lane.launch {
+                seam.before.get().invoke()
+                done.complete(openOr { fetch(at, want, memory, ahead = true) })
+            }
+        ) {
+            ahead.compareAndSet(pending, Ahead.None)
+        }
+    }
+
+    private fun fetch(
+        at: Long,
+        want: Int,
+        memory: BufferFactory,
+        ahead: Boolean = false,
+    ): Outcome<PlatformBuffer> {
+        val chunk = memory.allocate(want.bytes)
+        chunk.setLimit(want)
+        try {
+            if (ahead) {
+                val fault = seam.fault.getAndSet(NoFault)
+                if (fault is Failure) {
+                    chunk.freeIfNeeded()
+                    return Outcome.failed(fault)
+                }
+            }
+            val got = channel.read((chunk as WriteBuffer).jvmBytes(), at)
+            if (got <= 0) {
+                chunk.freeIfNeeded()
+                return Outcome.failed(End.PeerFinished)
+            }
+            chunk.resetForRead()
+            return Outcome.ok(chunk)
+        } catch (e: Exception) {
+            chunk.freeIfNeeded()
+            return Outcome.failed(e.toFailure(path))
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun discard(pending: Ahead.Pending) {
+        pending.done.invokeOnCompletion { cause ->
+            if (cause == null) pending.done.getCompleted().fold({ it.freeIfNeeded() }, { })
+        }
+    }
+
+    override fun closing() {
+        val left = ahead.getAndSet(Ahead.Closed)
+        if (left is Ahead.Pending) discard(left)
+    }
+
+    /** What the read-ahead holds. */
+    private sealed interface Ahead {
+        object None : Ahead
+
+        object Closed : Ahead
+
+        class Pending(
+            val at: Long,
+            val done: CompletableDeferred<Outcome<PlatformBuffer>>,
+        ) : Ahead
+    }
 }
 
 private class JvmWriteScope(
