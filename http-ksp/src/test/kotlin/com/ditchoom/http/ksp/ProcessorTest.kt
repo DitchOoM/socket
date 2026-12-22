@@ -440,6 +440,7 @@ class ProcessorTest {
             compile(
                 "Refused.kt" to
                     """
+                    @file:OptIn(com.ditchoom.http.ExperimentalHttpApi::class)
                     package sample
                     import com.ditchoom.http.api.*
                     sealed interface RoomRefused {
@@ -457,6 +458,7 @@ class ProcessorTest {
     fun aStatusCodeBelow400IsRefusedAtItsLine() =
         assertRejected(
             """
+            @file:OptIn(com.ditchoom.http.ExperimentalHttpApi::class)
             package sample
             import com.ditchoom.http.api.*
             sealed interface E {
@@ -464,13 +466,14 @@ class ProcessorTest {
             }
             """.trimIndent(),
             "@StatusCode(200): use 400 to 599",
-            "Api.kt:4",
+            "Api.kt:5",
         )
 
     @Test
     fun aStatusCodeAbove599IsRefused() =
         assertRejected(
             """
+            @file:OptIn(com.ditchoom.http.ExperimentalHttpApi::class)
             package sample
             import com.ditchoom.http.api.*
             sealed interface E {
@@ -484,6 +487,7 @@ class ProcessorTest {
     fun twoCasesWithOneCodeAreRefused() =
         assertRejected(
             """
+            @file:OptIn(com.ditchoom.http.ExperimentalHttpApi::class)
             package sample
             import com.ditchoom.http.api.*
             sealed interface RoomRefused {
@@ -492,13 +496,14 @@ class ProcessorTest {
             }
             """.trimIndent(),
             "404 is used twice in RoomRefused: NoSuchRoom and Missing",
-            "Api.kt:5",
+            "Api.kt:6",
         )
 
     @Test
     fun aCaseWithoutACodeNextToCasesWithOneIsRefused() =
         assertRejected(
             """
+            @file:OptIn(com.ditchoom.http.ExperimentalHttpApi::class)
             package sample
             import com.ditchoom.http.api.*
             sealed interface RoomRefused {
@@ -507,6 +512,6 @@ class ProcessorTest {
             }
             """.trimIndent(),
             "Busy has no @StatusCode",
-            "Api.kt:5",
+            "Api.kt:6",
         )
 }

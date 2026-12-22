@@ -2,6 +2,7 @@ package com.ditchoom.http.ksp
 
 import com.google.devtools.ksp.processing.KSPLogger
 import com.google.devtools.ksp.processing.Resolver
+import com.google.devtools.ksp.symbol.FileLocation
 import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.Modifier
 
@@ -37,7 +38,8 @@ internal class StatusCodeChecker(
                 .distinctBy { it.qualifiedName?.asString() }
         for (parent in parents) {
             val seen = HashMap<Int, KSClassDeclaration>()
-            for (case in parent.getSealedSubclasses()) {
+            // Source order, so the second of two equal codes is the one reported.
+            for (case in parent.getSealedSubclasses().sortedBy { (it.location as? FileLocation)?.lineNumber ?: 0 }) {
                 if (case.annotations.none { it.qualified() == STATUS_CODE }) {
                     error("${case.simpleName.asString()} has no @StatusCode: every case of ${parent.simpleName.asString()} stands for one status", case)
                     continue
