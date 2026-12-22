@@ -14,7 +14,11 @@ import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.FieldNames
 import com.ditchoom.http.HttpWatch
 import com.ditchoom.http.InternalHttpApi
+import com.ditchoom.http.ClientLane
+import com.ditchoom.http.HttpVersion
+import com.ditchoom.http.LaneStart
 import com.ditchoom.http.MessageContent
+import com.ditchoom.http.ReceivedHead
 import com.ditchoom.http.Method
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.ResponseEvents
@@ -87,7 +91,8 @@ public class H1Client(
     settings: H1Settings,
     /** Whether this connection tells facts, and as which link: [HttpWatch.Off] unless its transport's config observes [Http1]. */
     private val watch: HttpWatch = HttpWatch.Off,
-) : Machine {
+) : Machine,
+    ClientLane {
     private val parser = ResponseParser(settings.headLimits)
     private val chunks = ChunkedDecoder(settings.headLimits)
     private val continueWait = settings.continueWait
@@ -163,6 +168,19 @@ public class H1Client(
         events: ResponseEvents<ReceivedResponse>,
         then: Machine,
     ): Begun = begin(request, content, events, then, SWITCH_ASKED)
+
+    override val version: HttpVersion get() = HttpVersion.Http11
+
+    override fun start(
+        request: RequestHead,
+        content: MessageContent,
+        events: ResponseEvents<ReceivedHead>,
+    ): LaneStart =
+        when (send(request, content, events)) {
+            Begun.Started -> LaneStart.Started
+            Begun.Busy -> LaneStart.Busy
+            else -> LaneStart.Closed
+        }
 
     /**
      * What [send] would answer now, starting nothing. On the lane, inside [ResponseEvents.ended] it is the reuse verdict:

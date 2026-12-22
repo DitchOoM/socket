@@ -18,7 +18,9 @@ import com.ditchoom.http.ContentLengthMismatch
 import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.FieldList
+import com.ditchoom.http.ClientLane
 import com.ditchoom.http.HttpVersion
+import com.ditchoom.http.LaneStart
 import com.ditchoom.http.HttpWatch
 import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.MessageContent
@@ -101,7 +103,8 @@ public class H2Client(
      */
     internal val watch: HttpWatch = HttpWatch.Off,
 ) : Machine,
-    Probe {
+    Probe,
+    ClientLane {
     // The connection's rules (framing, SETTINGS, PING, GOAWAY, the connection window, HPACK) are the link's; this table is the
     // client's stream rules, which the link asks as it reads and writes.
     internal val rules =
@@ -203,6 +206,19 @@ public class H2Client(
      * @throws ConnectNotSupported for CONNECT.
      * @throws ContentLengthMismatch when [request] declares content and [content] is [MessageContent.None].
      */
+    override val version: HttpVersion get() = HttpVersion.Http2
+
+    override fun start(
+        request: RequestHead,
+        content: MessageContent,
+        events: ResponseEvents<ReceivedHead>,
+    ): LaneStart =
+        send(request, content, events).fold(
+            { LaneStart.Started },
+            { LaneStart.Busy },
+            { LaneStart.Closed },
+        )
+
     public fun send(
         request: RequestHead,
         content: MessageContent,
