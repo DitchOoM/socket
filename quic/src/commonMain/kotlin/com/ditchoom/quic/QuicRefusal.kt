@@ -16,8 +16,8 @@ sealed interface QuicRefusal {
     /** An option's value can never work. */
     sealed interface Option : QuicRefusal {
         /**
-         * [QuicOptions.applicationProtocols] is empty: a handshake that offers no protocol cannot complete. [connectQuic] and
-         * [bindQuic] set it from their [Alpn]; an engine called with options that never went through one is refused here.
+         * A connect's [QuicOptions.applicationProtocols] is empty: a handshake that offers no protocol cannot complete. [connectQuic]
+         * sets it from its [Alpn]; an engine connect with options that never went through one is refused here.
          */
         data object NoApplicationProtocol : Option
 

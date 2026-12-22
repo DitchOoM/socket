@@ -70,7 +70,7 @@ internal suspend fun coreConnect(
     maxFrameBytes: ByteCount = DEFAULT_MAX_FRAME_BYTES,
 ): CoreClient {
     // Before the setup lane, a socket or a file: a connect whose option values cannot be honoured opens nothing.
-    verdictOn(options, radios = radios).orRefuse()
+    clientVerdictOn(options, radios = radios).orRefuse()
     ride.pinVerdict(options.migration).orRefuse()
     // An observed connect names its connection and says who watches it: its recorder rides this coroutine's context, which the
     // setup lane's thread does not see.
