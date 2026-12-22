@@ -173,14 +173,23 @@ def main():
         for a_, b_, kind in edges:
             if kind == "main":
                 rdeps.setdefault(b_, set()).add(a_)
+        # Test kits (:testkit, :*-testkit) are used by the tests of almost every module, and :testkit itself builds on :tcp,
+        # :udp and :quic-quiche. Following that chain would put every module's tests in for any change below the kit.
+        # So a kit is affected (its own tests and compile run) but is a barrier: what merely USES a kit is selected only
+        # when the kit's own files changed. A final gate runs everything.
+        def kit(m):
+            return m.endswith("testkit")
         affected, todo = set(changed_modules), list(changed_modules)
         while todo:
             m = todo.pop()
+            if kit(m) and m not in changed_modules:
+                continue
             for up in rdeps.get(m, ()):
                 if up not in affected:
                     affected.add(up)
                     todo.append(up)
-        tests_only = {a_ for a_, b_, kind in edges if kind == "test" and b_ in affected and a_ not in affected}
+        tests_only = {a_ for a_, b_, kind in edges
+                      if kind == "test" and b_ in affected and a_ not in affected and not (kit(b_) and b_ not in changed_modules)}
         affected |= tests_only
         for m in sorted(changed_modules):
             fs = reasons[m]
