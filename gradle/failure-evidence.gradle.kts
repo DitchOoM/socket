@@ -19,6 +19,7 @@ import java.nio.file.StandardCopyOption
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
+import java.util.concurrent.Callable
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
@@ -144,8 +145,9 @@ fun reproduceText(
             appendLine("seed or schedule: none printed; this run is not seeded from the command line")
         }
         if (replays.isNotEmpty()) {
-            appendLine("replay files kept (play one in a test with `replayTest(recordingFile(path), <the protocol>)`; there is no standalone replay command yet):")
-            replays.forEach { appendLine("  $it") }
+            appendLine("replay: the recording of this failure is kept. Play it on virtual time, on any machine (prints same, or where it first differed):")
+            replays.forEach { appendLine("  ./gradlew replayRecording -Pfile=$it") }
+            appendLine("  (it is played by the module whose protocol the file names: HTTP/1 and HTTP/2 now; other kinds say so)")
         } else {
             appendLine("replay: none kept. A test on virtual time or a testkit FakeNetwork has no real clock in it: the command above IS its replay. A test that needed real time or a real network has none")
         }
