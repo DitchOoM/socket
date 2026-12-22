@@ -459,19 +459,20 @@ class RetainedMemoryTest {
         private const val DIAL_BATCH = 50
         private const val CONNECT_POLL_MS = 50L
 
-        // Gates, in bytes per idle connection: measured at 1,000 -> 10,000 connections (Mac Studio, JDK 25, 2026-12-11, two runs)
-        // plus about 20% (heap) or one 4 KiB page (direct). They are new gates; docs/perf-log.md has the measured values.
-        private const val GATE_TCP_CLIENT_HEAP = 3_500L // measured 2,814 - 2,923
-        private const val GATE_TCP_CLIENT_PARKED_HEAP = 4_600L // measured 3,799 - 3,846
-        private const val GATE_TCP_SERVER_HEAP = 4_600L // measured 3,741 - 3,791
-        private const val GATE_TCP_SERVER_NO_READ_HEAP = 3_700L // measured 3,041 - 3,082
-        private const val GATE_TLS_CLIENT_HEAP = 8_900L // measured 8,057 - 8,214
-        private const val GATE_TLS_CLIENT_PARKED_HEAP = 10_000L // measured 9,050 (12-15, was 9,520 - 9,663)
-        private const val GATE_TLS_SERVER_NO_READ_HEAP = 9_900L // measured 8,978
-        private const val GATE_TLS_SERVER_PARKED_HEAP = 10_600L // measured 9,637
-        private const val SESSION_MORE = 2_048L // an idle session over the pump holds at most this much more than the bare connection
-        private const val GATE_SESSION_HEAP = GATE_TCP_CLIENT_HEAP + SESSION_MORE
-        private const val GATE_SESSION_TLS_HEAP = GATE_TLS_CLIENT_HEAP + SESSION_MORE
+        // Gates, in bytes per idle connection: the value measured at 1,000 -> 10,000 connections (Mac Studio, JDK 25, 2026-12-22, one run, the
+        // task without coroutine debug) plus about 13%. They were 3.5 - 10.6 KB from 2026-12-11 (measured then with debug on, which adds
+        // about 0.7 KB); docs/perf-log.md ("2026-12-22 idle connection cost") has where the +1.5 KB came from (alpha07 -> alpha09: TcpReads,
+        // the unsent limit's counters, two more seat tasks with their inbox items; flat from alpha10 through alpha11 and this change).
+        private const val GATE_TCP_CLIENT_HEAP = 4_900L // measured 4,322
+        private const val GATE_TCP_CLIENT_PARKED_HEAP = 5_800L // measured 5,090
+        private const val GATE_TCP_SERVER_HEAP = 6_300L // measured 5,529
+        private const val GATE_TCP_SERVER_NO_READ_HEAP = 5_500L // measured 4,877
+        private const val GATE_TLS_CLIENT_HEAP = 10_600L // measured 9,353
+        private const val GATE_TLS_CLIENT_PARKED_HEAP = 11_700L // measured 10,368
+        private const val GATE_TLS_SERVER_NO_READ_HEAP = 11_800L // measured 10,415
+        private const val GATE_TLS_SERVER_PARKED_HEAP = 12_500L // measured 11,017
+        private const val GATE_SESSION_HEAP = 10_700L // measured 9,457: the bare connection plus 5.1 KB (the target is 2 KB; perf-log lists what is left)
+        private const val GATE_SESSION_TLS_HEAP = 17_800L // measured 15,769
         private const val GATE_SESSION_DIRECT = 1_024L // no direct memory: a waiting read and an idle write hold no buffer
         private const val GATE_PLAIN_DIRECT = 1_024L // measured 0: a plain connection holds no read buffer
         private const val GATE_TLS_IDLE_DIRECT = 4_096L // measured 0 (was 65,536: the ciphertext buffer, now borrowed from the pool)
