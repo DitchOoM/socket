@@ -249,14 +249,33 @@ internal class ServedCore(
         closing.store(true)
         session.laneWake.wake()
         session.close(within, EndCode.None)
-        val end = ended.await()
+        val end =
+            try {
+                ended.await()
+            } catch (cancelled: CancellationException) {
+                askedNoMore()
+                throw cancelled
+            }
         return finish { gracefulWhy(end) }
+    }
+
+    // The asker was cancelled while it waited for the link's end: nobody will report it, so [serve] does, as for a link that ended by
+    // itself (or now, when it already ended).
+    private fun askedNoMore() {
+        asked.store(false)
+        val now = over.load()
+        if (now is Over.Yes) finish { UnfinishedWhy.PeerGone(if (now.failure is End) now.failure else End.Lost(LossKind.Other)) }.let { }
     }
 
     private suspend fun immediate(why: UnfinishedWhy): OwnedEnd {
         asked.store(true)
         session.close(Duration.ZERO, EndCode.None)
-        ended.await()
+        try {
+            ended.await()
+        } catch (cancelled: CancellationException) {
+            askedNoMore()
+            throw cancelled
+        }
         return finish { why }
     }
 

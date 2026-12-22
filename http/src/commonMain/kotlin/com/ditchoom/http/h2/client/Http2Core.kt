@@ -203,14 +203,32 @@ internal class Http2Core(
         if (asks.trySend(Ask.Shutdown).isSuccess) session.laneWake.wake()
         // GOAWAY says no new streams and the link ends when the last one does; what is still running at the limit is cut.
         session.close(within, EndCode.None)
-        pump.load().join()
+        try {
+            pump.load().join()
+        } catch (cancelled: CancellationException) {
+            askedNoMore()
+            throw cancelled
+        }
         return finish { gracefulWhy(it) }
+    }
+
+    // The asker was cancelled while it waited for the link's end: nobody will report it, so the link's own end does, as a link that ended
+    // by itself would (or now, when it already ended).
+    private fun askedNoMore() {
+        asked.store(false)
+        val now = over.load()
+        if (now is Over.Yes) finish { UnfinishedWhy.PeerGone(endOf(now.failure)) }.let { }
     }
 
     private suspend fun immediate(why: UnfinishedWhy): OwnedEnd {
         asked.store(true)
         session.close(Duration.ZERO, EndCode.None)
-        pump.load().join()
+        try {
+            pump.load().join()
+        } catch (cancelled: CancellationException) {
+            askedNoMore()
+            throw cancelled
+        }
         return finish { why }
     }
 
