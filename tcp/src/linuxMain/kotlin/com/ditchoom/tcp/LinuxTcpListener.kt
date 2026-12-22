@@ -290,7 +290,9 @@ class LinuxTcpListener internal constructor(
                         val zone = host.substringAfter('%', "")
                         if (zone.isNotEmpty()) {
                             val index = zone.toUIntOrNull() ?: if_nametoindex(zone)
-                            if (index == 0u) throw TransportException(TransportFailure.Listen.AddressNotLocal(PlatformDetail.Text("no interface $zone")))
+                            if (index == 0u) {
+                                throw TransportException(TransportFailure.Listen.AddressNotLocal(PlatformDetail.Text("no interface $zone")))
+                            }
                             addr.sin6_scope_id = index
                         }
                     }
