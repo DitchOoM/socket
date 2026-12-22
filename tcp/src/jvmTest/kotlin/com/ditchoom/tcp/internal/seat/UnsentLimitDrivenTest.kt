@@ -150,7 +150,8 @@ class UnsentLimitDrivenTest {
                 )
                 val expectedMark = if (counted) UnsentRule.CEILING / 2 else UnsentRule.CEILING
                 assertEquals(expectedMark.toInt(), rig.kernel.lowats.last(), "$label: the kernel's mark follows the limit")
-                val raisedOnly = rig.kernel.lowats.zipWithNext().all { (a, b) -> b >= a }
+                val marks = rig.kernel.lowats
+                val raisedOnly = (1 until marks.size).all { marks[it] >= marks[it - 1] }
                 assertTrue(raisedOnly, "$label: a rising limit only raised the mark: ${rig.kernel.lowats}")
             }
         }
