@@ -348,7 +348,10 @@ public final class com/ditchoom/http/testkit/client/WriterSaw$NotAsked : com/dit
 
 public final class com/ditchoom/http/testkit/client/WriterSaw$Told : com/ditchoom/http/testkit/client/WriterSaw {
 	public fun <init> (Lcom/ditchoom/outcome/End;)V
+	public fun equals (Ljava/lang/Object;)Z
 	public final fun getEnd ()Lcom/ditchoom/outcome/End;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/http/testkit/rules/Judged : java/lang/Enum {

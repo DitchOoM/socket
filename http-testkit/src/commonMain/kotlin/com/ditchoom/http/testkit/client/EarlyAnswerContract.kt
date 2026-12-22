@@ -90,6 +90,7 @@ public sealed interface WriterSaw {
     public data object NotAsked : WriterSaw
 
     /** Its next write, or the write that was waiting, answered with [end]. */
+    @Value
     public class Told(
         public val end: End,
     ) : WriterSaw
