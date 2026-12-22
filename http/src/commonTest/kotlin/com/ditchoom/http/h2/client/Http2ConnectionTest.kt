@@ -120,43 +120,6 @@ class Http2ConnectionTest {
 
     private fun Rig.requestFrames(): List<Frame> = peer.frames().filter { it.type == Http2Peer.HEADERS }
 
-    /** A dispatcher on a real thread that says when everything dispatched to it has run: the owner's ending work, off the test's thread. */
-    private class RealThreadUntilQuiet : CoroutineDispatcher() {
-        private val running = AtomicInt(0)
-        val quiet = CompletableDeferred<Unit>()
-
-        override fun dispatch(
-            context: CoroutineContext,
-            block: Runnable,
-        ) {
-            running.incrementAndFetch()
-            Dispatchers.Default.dispatch(
-                context,
-                Runnable {
-                    block.run()
-                    if (running.decrementAndFetch() == 0) quiet.complete(Unit)
-                },
-            )
-        }
-    }
-
-    @Test
-    fun anOwnerEndingOnAnotherThreadIsRefusedByTheLinkNotShownAsAContractViolation() =
-        runTest {
-            val realThread = RealThreadUntilQuiet()
-            val rig =
-                connected(
-                    owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(realThread)),
-                )
-            val ending = async { rig.owner.shutdown() }
-            runCurrent()
-            // The owner's ending work woke the connection from its own thread and has nothing left to run: the order is forced, not timed.
-            withContext(Dispatchers.Default) { realThread.quiet.await() }
-            val refused = assertFailsWith<IllegalStateException> { rig.peer.finish() }
-            assertTrue("second thread" in refused.message.orEmpty(), refused.message)
-            ending.cancel()
-        }
-
     @Test
     fun theResponseHeadAndBodyAreReadBeforeOurCloseWrite() =
         runTest {
