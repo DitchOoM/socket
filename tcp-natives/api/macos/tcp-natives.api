@@ -112,8 +112,8 @@ public final class com/ditchoom/tcp/natives/TcpNatLoadRefusal$NoLibraryForHost :
 	public final fun getOsName ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/tcp/natives/WindowsErrnoTable {
-	public static final field INSTANCE Lcom/ditchoom/tcp/natives/WindowsErrnoTable;
-	public final fun build ()Lcom/ditchoom/io/JdkErrnoTable;
+public final class com/ditchoom/tcp/natives/WindowsFormatMessage {
+	public static final field INSTANCE Lcom/ditchoom/tcp/natives/WindowsFormatMessage;
+	public final fun table ()Lcom/ditchoom/io/JdkErrnoTable;
 }
 
