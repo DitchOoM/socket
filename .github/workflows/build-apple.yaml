@@ -1760,10 +1760,17 @@ jobs:
           # `only` names modules; the other part takes what is left.
           all=$(find . -name test.kexe -type f)
           named="tcp http3"
-          found=$(while IFS= read -r bin; do
+          # No `case` inside $( ): the bash 3.2 of macOS cannot parse it (run 51155129811).
+          found=""
+          while IFS= read -r bin; do
+            [ -n "$bin" ] || continue
             m=${bin#./}; m=${m%%/build/*}
-            case " $named " in *" $m "*) [ -n "$ONLY" ] && echo "$bin" ;; *) [ -z "$ONLY" ] && echo "$bin" ;; esac
-          done <<< "$all"; true)
+            is_named=""
+            case " $named " in *" $m "*) is_named=1 ;; esac
+            if [ -n "$ONLY" ] && [ -n "$is_named" ]; then found="$found$bin"$'\n'; fi
+            if [ -z "$ONLY" ] && [ -z "$is_named" ]; then found="$found$bin"$'\n'; fi
+          done <<< "$all"
+          found=${found%$'\n'}
           if [ -z "$found" ]; then
             echo "::error::no macosArm64 test.kexe for this part — check the linkDebugTestMacosArm64 upload in the link job"
             exit 1
