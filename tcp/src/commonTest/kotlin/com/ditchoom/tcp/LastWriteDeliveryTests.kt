@@ -123,9 +123,9 @@ class LastWriteDeliveryTests {
         withServer(tls, handler = { sendAll(messages) }) { port ->
             val read =
                 if (tls) {
-                    connectTcp(Dial(LOOPBACK, port), client()) { readToTheEnd(messages) }
+                    connectTcp(Dial(LOOPBACK_V4, port), client()) { readToTheEnd(messages) }
                 } else {
-                    connectTcp(Dial(LOOPBACK, port)) { readToTheEnd(messages) }
+                    connectTcp(Dial(LOOPBACK_V4, port)) { readToTheEnd(messages) }
                 }.orReturn { fail("no connection: $it") }
             assertEquals(messages.total, read, "bytes the client read before the server's end")
         }
@@ -140,9 +140,9 @@ class LastWriteDeliveryTests {
         withServer(tls, handler = { got.complete(readToTheEnd(messages)) }) { port ->
             val _ =
                 if (tls) {
-                    connectTcp(Dial(LOOPBACK, port), client()) { sendAll(messages) }
+                    connectTcp(Dial(LOOPBACK_V4, port), client()) { sendAll(messages) }
                 } else {
-                    connectTcp(Dial(LOOPBACK, port)) { sendAll(messages) }
+                    connectTcp(Dial(LOOPBACK_V4, port)) { sendAll(messages) }
                 }.orReturn { fail("no connection: $it") }
             assertEquals(messages.total, withTimeout(30.seconds) { got.await() }, "bytes the server read before the client's end")
         }
