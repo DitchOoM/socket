@@ -186,7 +186,7 @@ class Http2ServerHangTest {
 
     // The row of the table of endings that was missing: the server itself shuts down (its owner's immediate end) while a handler's write waits.
     @Test
-    fun theServersShutdownWhileAWriteWaitsAnswersTheWriteAndTheHandlerReturns() =
+    fun theServersShutdownWhileAWriteWaitsEndsTheHandler() =
         runTest {
             var answer: Outcome<Unit>? = null
             var returned = false
@@ -195,7 +195,9 @@ class Http2ServerHangTest {
             rig.peer.frames()
             assertTrue(answer == null, "the window is zero: the write waits")
             rig.owner.shutdown(Shutdown.Immediate)
-            assertTrue(answer != null && returned, "the shutdown answered the write and the handler returned")
+            // The immediate end cancels the handlers' scope: the waiting write is cancelled (it answers nothing), the handler returns, its place is free.
+            assertTrue(returned, "the shutdown ended the handler that waited for the window")
+            assertTrue(answer == null, "the write was cancelled, not answered")
         }
 
     // A graceful end whose asker was cancelled while it waited for the link: the connection must still leave its owner when the link ends.
