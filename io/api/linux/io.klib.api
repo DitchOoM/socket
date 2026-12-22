@@ -718,6 +718,8 @@ abstract interface com.ditchoom.io/StreamCode { // com.ditchoom.io/StreamCode|nu
         abstract fun <get-end>(): com.ditchoom.outcome/EndCode // com.ditchoom.io/StreamCode.end.<get-end>|<get-end>(){}[0]
 }
 
+abstract interface com.ditchoom.io/TimerClock : com.ditchoom.sansio/Clock // com.ditchoom.io/TimerClock|null[0]
+
 sealed interface <#A: out kotlin/Any?> com.ditchoom.io.datagram/DatagramReceipt { // com.ditchoom.io.datagram/DatagramReceipt|null[0]
     final class <#A1: out kotlin/Any?> Received : com.ditchoom.io.datagram/DatagramReceipt<#A1> { // com.ditchoom.io.datagram/DatagramReceipt.Received|null[0]
         constructor <init>(#A1) // com.ditchoom.io.datagram/DatagramReceipt.Received.<init>|<init>(1:0){}[0]
@@ -2822,6 +2824,10 @@ final class com.ditchoom.io.pipe/TunnelSends : com.ditchoom.io/ScopedSends { // 
     final suspend fun sendWaiting(kotlin/Any, com.ditchoom.buffer/ReadBuffer, com.ditchoom.io/Deadline): kotlin/Any // com.ditchoom.io.pipe/TunnelSends.sendWaiting|sendWaiting(kotlin.Any;com.ditchoom.buffer.ReadBuffer;com.ditchoom.io.Deadline){}[0]
 }
 
+final class com.ditchoom.io/BudgetElapsedCancellation : kotlin.coroutines.cancellation/CancellationException { // com.ditchoom.io/BudgetElapsedCancellation|null[0]
+    constructor <init>() // com.ditchoom.io/BudgetElapsedCancellation.<init>|<init>(){}[0]
+}
+
 final class com.ditchoom.io/Clocks { // com.ditchoom.io/Clocks|null[0]
     constructor <init>(com.ditchoom.sansio/Clock, kotlin.time/Clock) // com.ditchoom.io/Clocks.<init>|<init>(com.ditchoom.sansio.Clock;kotlin.time.Clock){}[0]
 
@@ -3140,6 +3146,8 @@ open class com.ditchoom.io/ChunkedReads : com.ditchoom.io/ScopedReads, com.ditch
 
     final val arrivalDecodesOverran // com.ditchoom.io/ChunkedReads.arrivalDecodesOverran|{}arrivalDecodesOverran[0]
         final fun <get-arrivalDecodesOverran>(): kotlin/Long // com.ditchoom.io/ChunkedReads.arrivalDecodesOverran.<get-arrivalDecodesOverran>|<get-arrivalDecodesOverran>(){}[0]
+    final val clock // com.ditchoom.io/ChunkedReads.clock|{}clock[0]
+        final fun <get-clock>(): com.ditchoom.sansio/Clock // com.ditchoom.io/ChunkedReads.clock.<get-clock>|<get-clock>(){}[0]
     final val decodeReprobes // com.ditchoom.io/ChunkedReads.decodeReprobes|{}decodeReprobes[0]
         final fun <get-decodeReprobes>(): kotlin/Long // com.ditchoom.io/ChunkedReads.decodeReprobes.<get-decodeReprobes>|<get-decodeReprobes>(){}[0]
     final val decoded // com.ditchoom.io/ChunkedReads.decoded|{}decoded[0]
@@ -3246,6 +3254,8 @@ final object com.ditchoom.io.datagram/LinkFacts { // com.ditchoom.io.datagram/Li
         final fun <get-Tells>(): com.ditchoom.io.datagram/LinkFact<com.ditchoom.io.datagram/EntrySet<com.ditchoom.io.datagram/LinkTells>> // com.ditchoom.io.datagram/LinkFacts.Tells.<get-Tells>|<get-Tells>(){}[0]
 }
 
+final object com.ditchoom.io/BudgetElapsed // com.ditchoom.io/BudgetElapsed|null[0]
+
 final object com.ditchoom.io/LateLoops { // com.ditchoom.io/LateLoops|null[0]
     final const val BOUND_NANOS // com.ditchoom.io/LateLoops.BOUND_NANOS|{}BOUND_NANOS[0]
         final fun <get-BOUND_NANOS>(): kotlin/Long // com.ditchoom.io/LateLoops.BOUND_NANOS.<get-BOUND_NANOS>|<get-BOUND_NANOS>(){}[0]
@@ -3280,7 +3290,7 @@ final object com.ditchoom.io/LinkFailures { // com.ditchoom.io/LinkFailures|null
         final fun <get-weClosed>(): com.ditchoom.outcome/End.WeClosed // com.ditchoom.io/LinkFailures.weClosed.<get-weClosed>|<get-weClosed>(){}[0]
 }
 
-final object com.ditchoom.io/MonotonicClock : com.ditchoom.sansio/Clock { // com.ditchoom.io/MonotonicClock|null[0]
+final object com.ditchoom.io/MonotonicClock : com.ditchoom.io/TimerClock { // com.ditchoom.io/MonotonicClock|null[0]
     final fun now(): com.ditchoom.sansio/Nanos // com.ditchoom.io/MonotonicClock.now|now(){}[0]
     final fun wakeAt(com.ditchoom.sansio/Nanos, kotlin.coroutines/CoroutineContext, com.ditchoom.sansio/LaneWake): com.ditchoom.sansio/OneShot // com.ditchoom.io/MonotonicClock.wakeAt|wakeAt(com.ditchoom.sansio.Nanos;kotlin.coroutines.CoroutineContext;com.ditchoom.sansio.LaneWake){}[0]
     final suspend fun sleepUntil(com.ditchoom.sansio/Nanos) // com.ditchoom.io/MonotonicClock.sleepUntil|sleepUntil(com.ditchoom.sansio.Nanos){}[0]
@@ -3294,6 +3304,8 @@ final object com.ditchoom.io/NoCode : com.ditchoom.io/StreamCode { // com.ditcho
     final fun hashCode(): kotlin/Int // com.ditchoom.io/NoCode.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.io/NoCode.toString|toString(){}[0]
 }
+
+final object com.ditchoom.io/NullAnswer // com.ditchoom.io/NullAnswer|null[0]
 
 final const val com.ditchoom.io.datagram/HOP_LIMIT_UNKNOWN_RAW // com.ditchoom.io.datagram/HOP_LIMIT_UNKNOWN_RAW|{}HOP_LIMIT_UNKNOWN_RAW[0]
     final fun <get-HOP_LIMIT_UNKNOWN_RAW>(): kotlin/Int // com.ditchoom.io.datagram/HOP_LIMIT_UNKNOWN_RAW.<get-HOP_LIMIT_UNKNOWN_RAW>|<get-HOP_LIMIT_UNKNOWN_RAW>(){}[0]
@@ -3317,6 +3329,7 @@ final fun (com.ditchoom.outcome/Failure).com.ditchoom.io.message/asMessageLoopEn
 final fun (com.ditchoom.outcome/Failure).com.ditchoom.io/asLoopEnd(): com.ditchoom.outcome/End // com.ditchoom.io/asLoopEnd|asLoopEnd@com.ditchoom.outcome.Failure(){}[0]
 final fun (com.ditchoom.sansio/Clock).com.ditchoom.io/asTimeSource(): kotlin.time/TimeSource.WithComparableMarks // com.ditchoom.io/asTimeSource|asTimeSource@com.ditchoom.sansio.Clock(){}[0]
 final fun (com.ditchoom.sansio/Clock).com.ditchoom.io/droppableShot(com.ditchoom.sansio/Nanos, kotlin.coroutines/CoroutineContext, com.ditchoom.sansio/LaneWake): com.ditchoom.sansio/OneShot // com.ditchoom.io/droppableShot|droppableShot@com.ditchoom.sansio.Clock(com.ditchoom.sansio.Nanos;kotlin.coroutines.CoroutineContext;com.ditchoom.sansio.LaneWake){}[0]
+final fun (kotlin/Throwable?).com.ditchoom.io/isElapsedBudget(): kotlin/Boolean // com.ditchoom.io/isElapsedBudget|isElapsedBudget@kotlin.Throwable?(){}[0]
 final fun (kotlinx.coroutines.flow/Flow<kotlin/String>).com.ditchoom.io/lines(): kotlinx.coroutines.flow/Flow<kotlin/String> // com.ditchoom.io/lines|lines@kotlinx.coroutines.flow.Flow<kotlin.String>(){}[0]
 final fun <#A: kotlin/Any?, #B: com.ditchoom.io/StreamCode> (com.ditchoom.io.message/MessageChannel<#A, #B>).com.ditchoom.io.message/asStream(#A): com.ditchoom.io.message/ResettableBidiStream<#B> // com.ditchoom.io.message/asStream|asStream@com.ditchoom.io.message.MessageChannel<0:0,0:1>(0:0){0§<kotlin.Any?>;1§<com.ditchoom.io.StreamCode>}[0]
 final fun <#A: kotlin/Any?> (com.ditchoom.buffer.codec/Decoder<#A>).com.ditchoom.io.decode/decodedAs(kotlin/Any): #A // com.ditchoom.io.decode/decodedAs|decodedAs@com.ditchoom.buffer.codec.Decoder<0:0>(kotlin.Any){0§<kotlin.Any?>}[0]
@@ -3343,6 +3356,7 @@ final suspend fun <#A: kotlin/Any> (com.ditchoom.sansio/Driven).com.ditchoom.io/
 final suspend fun <#A: kotlin/Any?> (com.ditchoom.io.message/MessageOut<#A>).com.ditchoom.io.message/sendPieces(#A, com.ditchoom.io/Deadline = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.io.message/PieceWriter<#A>, kotlin/Unit>): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.io.message/sendPieces|sendPieces@com.ditchoom.io.message.MessageOut<0:0>(0:0;com.ditchoom.io.Deadline;kotlin.coroutines.SuspendFunction1<com.ditchoom.io.message.PieceWriter<0:0>,kotlin.Unit>){0§<kotlin.Any?>}[0]
 final suspend fun <#A: kotlin/Any?> (com.ditchoom.io.message/ReceivedMessage<#A>).com.ditchoom.io.message/readAll(com.ditchoom.buffer/BufferFactory = ...): com.ditchoom.outcome/Outcome<com.ditchoom.buffer/PlatformBuffer> // com.ditchoom.io.message/readAll|readAll@com.ditchoom.io.message.ReceivedMessage<0:0>(com.ditchoom.buffer.BufferFactory){0§<kotlin.Any?>}[0]
 final suspend fun <#A: kotlin/Any?> (com.ditchoom.io/ByteIn).com.ditchoom.io/readAll(com.ditchoom.buffer/ByteCount, kotlin.coroutines/SuspendFunction1<com.ditchoom.io/KeptBytes, #A>): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.io/readAll|readAll@com.ditchoom.io.ByteIn(com.ditchoom.buffer.ByteCount;kotlin.coroutines.SuspendFunction1<com.ditchoom.io.KeptBytes,0:0>){0§<kotlin.Any?>}[0]
+final suspend fun <#A: kotlin/Any?> (com.ditchoom.sansio/Clock).com.ditchoom.io/withinOrElapsed(kotlin.time/Duration, kotlin.coroutines/SuspendFunction0<#A>): kotlin/Any // com.ditchoom.io/withinOrElapsed|withinOrElapsed@com.ditchoom.sansio.Clock(kotlin.time.Duration;kotlin.coroutines.SuspendFunction0<0:0>){0§<kotlin.Any?>}[0]
 final suspend fun com.ditchoom.io/copy(com.ditchoom.io/ByteIn, com.ditchoom.io/ByteOut, com.ditchoom.io/Extent = ..., com.ditchoom.io/Deadline = ...): com.ditchoom.outcome/Outcome<com.ditchoom.buffer/ByteCount> // com.ditchoom.io/copy|copy(com.ditchoom.io.ByteIn;com.ditchoom.io.ByteOut;com.ditchoom.io.Extent;com.ditchoom.io.Deadline){}[0]
 final suspend fun com.ditchoom.io/drive(com.ditchoom.io/ByteLink, com.ditchoom.sansio/Driven, com.ditchoom.sansio/Clock, com.ditchoom.sansio/Limits, com.ditchoom.buffer/ByteCount, com.ditchoom.buffer/BufferFactory = ...): com.ditchoom.outcome/End // com.ditchoom.io/drive|drive(com.ditchoom.io.ByteLink;com.ditchoom.sansio.Driven;com.ditchoom.sansio.Clock;com.ditchoom.sansio.Limits;com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.BufferFactory){}[0]
 final suspend inline fun (com.ditchoom.io.datagram/DatagramReceiver).com.ditchoom.io.datagram/receiveEach(crossinline kotlin/Function1<com.ditchoom.io.datagram/ReceivedDatagram, kotlin/Unit>): com.ditchoom.io.datagram/DatagramReceipt.Closed // com.ditchoom.io.datagram/receiveEach|receiveEach@com.ditchoom.io.datagram.DatagramReceiver(kotlin.Function1<com.ditchoom.io.datagram.ReceivedDatagram,kotlin.Unit>){}[0]
@@ -3365,3 +3379,4 @@ final suspend inline fun <#A: kotlin/Any?> (com.ditchoom.io.message/ReceivedMess
 final suspend inline fun <#A: kotlin/Any?> (com.ditchoom.io/ByteIn).com.ditchoom.io/read(com.ditchoom.io/Deadline = ..., kotlin/Int = ..., kotlin/Function1<com.ditchoom.io/Lent, #A>): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.io/read|read@com.ditchoom.io.ByteIn(com.ditchoom.io.Deadline;kotlin.Int;kotlin.Function1<com.ditchoom.io.Lent,0:0>){0§<kotlin.Any?>}[0]
 final suspend inline fun <#A: kotlin/Any?> (com.ditchoom.io/ByteOut).com.ditchoom.io/write(#A, com.ditchoom.buffer.codec/Codec<#A>, com.ditchoom.io/Deadline = ...): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.io/write|write@com.ditchoom.io.ByteOut(0:0;com.ditchoom.buffer.codec.Codec<0:0>;com.ditchoom.io.Deadline){0§<kotlin.Any?>}[0]
 final suspend inline fun <#A: kotlin/Any?> (com.ditchoom.io/ByteOut).com.ditchoom.io/write(#A, com.ditchoom.buffer.codec/Encoder<#A>, com.ditchoom.io/Deadline = ...): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.io/write|write@com.ditchoom.io.ByteOut(0:0;com.ditchoom.buffer.codec.Encoder<0:0>;com.ditchoom.io.Deadline){0§<kotlin.Any?>}[0]
+final suspend inline fun <#A: kotlin/Any?> (com.ditchoom.sansio/Clock).com.ditchoom.io/within(kotlin.time/Duration, kotlin/Function0<#A>, crossinline kotlin.coroutines/SuspendFunction0<#A>): #A // com.ditchoom.io/within|within@com.ditchoom.sansio.Clock(kotlin.time.Duration;kotlin.Function0<0:0>;kotlin.coroutines.SuspendFunction0<0:0>){0§<kotlin.Any?>}[0]
