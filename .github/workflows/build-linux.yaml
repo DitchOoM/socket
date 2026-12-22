@@ -2086,7 +2086,7 @@ jobs:
       - name: Compile what needs no quiche natives, while they build
         continue-on-error: true
         run: >-
-          .github/scripts/gradle-retry.sh linuxX64TestBinaries
+          .github/scripts/gradle-retry.sh linuxX64TestBinaries -x :quic-quiche:linkDebugTestLinuxX64 -x :quic-quiche:linkReleaseTestLinuxX64
           --init-script scripts/ci-before-natives.init.gradle --continue
           --no-configuration-cache ${{ inputs.gradle-args }}
 
@@ -2212,12 +2212,13 @@ jobs:
           .github/scripts/gradle-retry.sh linkDebugTestLinuxArm64 -m --no-configuration-cache --console=plain ${{ inputs.gradle-args }} | tee /tmp/linux-arm64-link-tasks.txt
           python3 -I .github/scripts/test-coverage.py --tasks linuxArm64Test --alias linkDebugTestLinuxArm64=linuxArm64Test --listing /tmp/linux-arm64-link-tasks.txt --workflows .github/workflows --elsewhere .github/test-elsewhere.txt
 
-      # Compiled and linked in a call of its own, so the outputs can be handed on before any test runs.
+      # Compiled and linked in a call of its own, so the outputs can be handed on before any test runs. Without :quic-quiche's two binaries: `link`
+      # links the debug one for integration-linux-x64, and the release one (5 minutes) is for the measurement job.
       - name: Compile and link the Linux native test binaries
         id: store_compile
         continue-on-error: true # the next step builds what is missing and is the verdict
         timeout-minutes: 45
-        run: .github/scripts/gradle-retry.sh linuxX64TestBinaries --continue --no-configuration-cache ${{ inputs.gradle-args }}
+        run: .github/scripts/gradle-retry.sh linuxX64TestBinaries -x :quic-quiche:linkDebugTestLinuxX64 -x :quic-quiche:linkReleaseTestLinuxX64 --continue --no-configuration-cache ${{ inputs.gradle-args }}
 
       - name: Hand compile outputs on to later runs
         if: ${{ steps.store_compile.outcome == 'success' }}
@@ -2236,6 +2237,7 @@ jobs:
           command -v gdb >/dev/null 2>&1 || sudo apt-get install -y gdb >/dev/null 2>&1 || true
           .github/scripts/gradle-retry.sh linuxX64TestBinaries \
             :linuxX64Test :tcp:linuxX64Test :network-monitor:linuxX64Test :trace:linuxX64Test :transport-network:linuxX64Test :testkit:linuxX64Test :testsuite:linuxX64Test :http3:linuxX64Test :webtransport:linuxX64Test :http-testkit:linuxX64Test :http-tunnel:linuxX64Test :io:linuxX64Test :io-loop:linuxX64Test :udp:linuxX64Test :outcome:linuxX64Test :sans-io:linuxX64Test :sans-io-testkit:linuxX64Test :sans-io-call:linuxX64Test :http-core:linuxX64Test :http1:linuxX64Test :http:linuxX64Test :http-json:linuxX64Test :http2:linuxX64Test :network-monitor:netnsJvmProbeClasspath :address:linuxX64Test :file:linuxX64Test :quic:linuxX64Test :io-testkit:linuxX64Test :io-loop-testkit:linuxX64Test :tcp-testkit:linuxX64Test :webtransport-testkit:linuxX64Test :http2-testkit:linuxX64Test :benchmark-native:linuxX64Test \
+            -x :quic-quiche:linkDebugTestLinuxX64 -x :quic-quiche:linkReleaseTestLinuxX64 \
             --continue --no-configuration-cache ${{ inputs.gradle-args }}
 
       # Exercise the REAL Linux route-resolution paths against controlled network namespaces — the
