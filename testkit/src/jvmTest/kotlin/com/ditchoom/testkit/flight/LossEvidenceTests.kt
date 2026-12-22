@@ -81,7 +81,7 @@ class LossEvidenceTests {
         val paths = assertIs<EvidenceWritten.Files>(failure.evidence).paths
         val prefix = "${directory.path}/LossEvidenceTests/$method"
         for (name in listOf("$STOPPED.loop", "$RUNNING.loop", "sockets.txt", "kernel-udp.txt")) {
-            assertTrue("$prefix.$name" in paths, "$name is in the bundle: $paths")
+            assertTrue(File("$prefix.$name").path in paths.map { File(it).path }, "$name is in the bundle: $paths")
         }
         val running = File("$prefix.$RUNNING.loop").readLines()
         assertEquals("running at the failure: read from its own thread", running[0])
@@ -93,7 +93,11 @@ class LossEvidenceTests {
         val kernel = File("$prefix.kernel-udp.txt").readText()
         val names = DropCounter.FullSocketBuffer.names.joinToString("|") { Regex.escape(it) }
         val delta = Regex("^  ($names): \\+(\\d+) ", RegexOption.MULTILINE).find(kernel)
-        assertTrue(delta != null && delta.groupValues[2].toLong() > 0, "the full-buffer drops moved:\n$kernel")
+        // Windows keeps no counter for a full socket buffer (DropCounter.FullSocketBuffer names none for it): on 2026-12-21 its UDP
+        // "Receive Errors" stayed at +0 while all 2000 datagrams were counted received. The delta can only be asserted where one exists.
+        if (!System.getProperty("os.name").orEmpty().startsWith("Windows")) {
+            assertTrue(delta != null && delta.groupValues[2].toLong() > 0, "the full-buffer drops moved:\n$kernel")
+        }
         assertTrue("other Gradle test workers alive at the failure" in kernel, "the file says what else ran:\n$kernel")
     }
 

@@ -22,7 +22,7 @@ has() { grep -qF -- "$2" "$1"; }
 mkdir -p "$tmp/bin"
 printf '#!/bin/sh\necho "gh must not be called" >&2\nexit 99\n' >"$tmp/bin/gh"
 chmod +x "$tmp/bin/gh"
-conv() { PATH="$tmp/bin:$PATH" python3 -I "$script" "$@"; }
+conv() { PATH="$tmp/bin:$PATH" python3 -I "$script" --text-only "$@"; }
 
 conv "$fx/cell" our-server/quiche/handshakeloss --results "$fx/results" --out "$tmp/a.isched" >"$tmp/out" 2>&1
 check "a cell converts" $?
@@ -68,6 +68,12 @@ has "$tmp/out" "kept no capture of the simulated link"; check "the refusal names
 conv "$fx/cell" our-client/quiche/handshakeloss --out "$tmp/f.isched" >/dev/null 2>&1
 has "$tmp/f.isched" "ours client"; check "an our-client cell is ours-client" $?
 has "$tmp/f.isched" "runner-result=unknown"; check "no results file gives an unknown verdict, not a guess" $?
+
+# the recording is the converter's, never this script's: --text-only writes the schedule text and no .rec, and --install refuses it
+[ ! -e "$tmp/a.rec" ]; check "text-only writes no recording" $?
+conv "$fx/cell" our-server/quiche/handshakeloss --results "$fx/results" --out "$tmp/g.isched" --install >"$tmp/out" 2>&1
+[ $? -eq 2 ]; check "--install with --text-only is refused with exit 2" $?
+has "$tmp/out" "--install needs the recording"; check "the refusal says why" $?
 
 conv 12345 bogus >"$tmp/out" 2>&1
 [ $? -ne 0 ]; check "a run id needs a three-part cell" $?

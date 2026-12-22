@@ -119,7 +119,7 @@ internal class NodeTcpListener(
 
         try {
             val binding = WhileDialing.Binding(if (port > 0) LocalPort.At(Port(port)) else LocalPort.Ephemeral)
-            if (port > 0) requirePortNotHeldElsewhere(port, binding)
+            if (port > 0 && OverlapGuard.running == OverlapGuard.ProbeFirst) requirePortNotHeldElsewhere(port, binding)
             server.listenSuspend(port, host, queued, binding)
         } catch (e: Throwable) {
             server.removeAllListeners()
@@ -333,7 +333,8 @@ internal suspend fun Server.listenSuspend(
  * Node's `listen` sets SO_REUSEADDR, and on Darwin that lets a wildcard and a specific address share a port: the newcomer
  * takes every connection to the overlapped address and the first listener is silently deaf. An exact duplicate is still
  * refused, so a listen on each of the two addresses a client of this host dials, every address and IPv4 loopback, finds a
- * holder of either. Each is closed unaccepted, which leaves no TIME_WAIT. A host that refuses the overlap itself refuses here too.
+ * holder of either. Each is closed unaccepted, which leaves no TIME_WAIT. Only where [OverlapGuard.ProbeFirst]: Linux and
+ * Windows refuse a true overlap in `listen`, and a probe there also refuses a listener on an address the bind does not overlap.
  *
  * @throws SocketIOException when a probe is refused.
  */
