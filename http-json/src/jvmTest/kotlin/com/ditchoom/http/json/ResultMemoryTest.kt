@@ -58,7 +58,7 @@ class ResultMemoryTest {
         fun takeBackAll() {
             for (b in handedOut) {
                 b.resetForWrite()
-                for (i in 0 until b.limit()) b.set(i, 0)
+                for (i in 0 until b.limit()) b.set(i, 0.toByte())
             }
         }
     }

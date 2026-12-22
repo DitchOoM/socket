@@ -219,6 +219,7 @@ class GeneratedResultTest {
             val got = ResultApi(http.intercept(cachedWithoutStatus), Json).item(7)
             assertFalse(got is HttpResult.Success<*>, "a 200 was guessed for an answer that named no status: $got")
             assertIs<HttpResult.NoResponse>(got)
+            Unit
         }
 
     @Test
@@ -240,6 +241,7 @@ class GeneratedResultTest {
             val withHead = api.itemWithHead(7)
             assertIs<HttpResult.Success<WithHead<Item>>>(withHead)
             assertEquals(Status.Created, withHead.value.head.status)
+            Unit
         }
 
     @Test
@@ -282,5 +284,6 @@ class GeneratedResultTest {
             val names = NameApi(http, Json)
             assertIs<HttpResult.Success<Item>>(names.name(35))
             assertIs<HttpResult.ServerError.ServiceUnavailable>(names.name(36))
+            Unit
         }
 }
