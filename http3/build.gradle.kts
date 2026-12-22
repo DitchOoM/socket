@@ -175,6 +175,8 @@ kotlin {
                 implementation(project(":http-testkit"))
                 // The engine the loopback suites pass, with the cinterop klib the native test binaries link.
                 implementation(project(":quic-quiche"))
+                // The public door the loopback suite opens the client with (withHttp3), compiled on every platform it runs on.
+                implementation(project(":http-quic"))
             }
         }
         // The 0-RTT tests bind the server's UDP socket themselves, to drop the client's Handshake packets.

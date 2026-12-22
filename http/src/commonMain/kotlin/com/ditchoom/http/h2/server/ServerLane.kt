@@ -303,14 +303,17 @@ internal class ServerLane(
                 ask.answer.complete(Outcome.failed(FieldNotAllowed(e.name)))
                 return
             }
-        when (answer) {
-            com.ditchoom.http.h2.H2Answer.Busy -> return // Asked again at the next flush.
-            com.ditchoom.http.h2.H2Answer.Taken -> ask.answer.complete(Outcome.Ok)
-            com.ditchoom.http.h2.H2Answer.WrongStatus -> ask.answer.complete(Outcome.failed(StatusNotAllowedHere(ask.head.status)))
-            com.ditchoom.http.h2.H2Answer.StreamGone -> ask.answer.complete(Outcome.failed(End.Lost(com.ditchoom.outcome.LossKind.Other)))
-            com.ditchoom.http.h2.H2Answer.Closed -> ask.answer.complete(Outcome.failed(core.endOfConnection()))
-        }
+        val told: Outcome<Unit> =
+            when (answer) {
+                com.ditchoom.http.h2.H2Answer.Busy -> return // Asked again at the next flush.
+                com.ditchoom.http.h2.H2Answer.Taken -> Outcome.Ok
+                com.ditchoom.http.h2.H2Answer.WrongStatus -> Outcome.failed(StatusNotAllowedHere(ask.head.status))
+                com.ditchoom.http.h2.H2Answer.StreamGone -> Outcome.failed(End.Lost(com.ditchoom.outcome.LossKind.Other))
+                com.ditchoom.http.h2.H2Answer.Closed -> Outcome.failed(core.endOfConnection())
+            }
+        // The place is free before the handler is told: it may ask for its next interim head at once, from another thread.
         interim.store(InterimAsk.None)
+        ask.answer.complete(told)
     }
 
     /** The whole response was written, its end included. */

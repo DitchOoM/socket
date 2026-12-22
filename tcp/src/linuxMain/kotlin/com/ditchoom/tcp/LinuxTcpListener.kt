@@ -55,6 +55,7 @@ import platform.posix.EWOULDBLOCK
 import platform.posix.SOCK_STREAM
 import platform.posix.SOMAXCONN
 import platform.posix.close
+import platform.posix.if_nametoindex
 import platform.posix.listen
 import platform.posix.memset
 import platform.posix.socket
@@ -107,7 +108,8 @@ class LinuxTcpListener internal constructor(
                         Stack.V6Only -> "::"
                     }
                 is BindAddress.Loopback -> if (wanted.family == IpFamily.V6) "::1" else "127.0.0.1"
-                is BindAddress.At -> wanted.address.withoutZone().toString()
+                // With its zone: a link-local address is one interface's.
+                is BindAddress.At -> wanted.address.toString()
             }
         val queued =
             when (backlog) {
@@ -280,9 +282,18 @@ class LinuxTcpListener internal constructor(
                     addr.sin6_port = htons(effectivePort.toUShort())
 
                     if (host != null && host != "::" && host != "0.0.0.0") {
-                        val result = inet_pton(AF_INET6, host, addr.sin6_addr.ptr)
+                        val result = inet_pton(AF_INET6, host.substringBefore('%'), addr.sin6_addr.ptr)
                         if (result != 1) {
                             throw TransportException(IoFault.InvalidAddress(host))
+                        }
+                        // The zone is an interface by name or by number: it is the scope of the bind.
+                        val zone = host.substringAfter('%', "")
+                        if (zone.isNotEmpty()) {
+                            val index = zone.toUIntOrNull() ?: if_nametoindex(zone)
+                            if (index == 0u) {
+                                throw TransportException(TransportFailure.Listen.AddressNotLocal(PlatformDetail.Text("no interface $zone")))
+                            }
+                            addr.sin6_scope_id = index
                         }
                     }
                     // sin6_addr is already zeroed (in6addr_any equivalent)

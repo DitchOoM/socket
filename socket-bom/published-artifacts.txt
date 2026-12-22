@@ -4,6 +4,7 @@ file
 http
 http-core
 http-json
+http-quic
 http-ksp
 http-testkit
 http-tunnel

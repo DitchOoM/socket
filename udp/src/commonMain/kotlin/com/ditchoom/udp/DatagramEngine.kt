@@ -29,8 +29,9 @@ interface DatagramEngine {
 
     /**
      * The device's network changed, as whoever watches it says: what the engine keeps of the host's interfaces for its links' payload limits
-     * is read again by the next link that asks. A link that knows its limit keeps it until it is re-opened. An engine that keeps nothing
-     * has nothing to do.
+     * is read again by the next link that asks. A link that knows its limit keeps it until it is re-opened. The interfaces a JDK group link
+     * sends by are looked up again too; without this word only when a group is joined on one, or the system refuses it. An engine that keeps
+     * nothing has nothing to do.
      */
     fun networkChanged() = Unit
 }

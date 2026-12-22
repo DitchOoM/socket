@@ -89,6 +89,7 @@ dependencies {
     implementation(project(":http1"))
     implementation(project(":http2"))
     implementation(project(":http3"))
+    implementation(project(":http-quic"))
     implementation(project(":webtransport"))
     implementation(project(":file"))
     implementation(project(":io"))
