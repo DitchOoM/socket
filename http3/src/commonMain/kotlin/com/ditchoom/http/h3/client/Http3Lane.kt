@@ -81,6 +81,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -223,23 +224,22 @@ internal class Http3Lane(
     ): BegunCall {
         // On the caller's thread: a head that breaks the pool's contract (no Host) throws here, not inside the connection's scope.
         val prepared = prepare(request, content)
+        // Counted here, on the caller's thread: the end of this connection waits for every call that was begun, whether its body ran or not.
+        val counted = prepared is Prepared.Ready && takeSlot()
         val job =
-            scope.launch {
-                when (prepared) {
-                    is Prepared.Refused -> events.notProcessed(prepared.why)
-                    is Prepared.Ready -> {
-                        if (!takeSlot()) {
-                            events.notProcessed(NotProcessed(EndCode.None))
-                        } else {
-                            try {
-                                Exchange(prepared.parts, request, content, events, prepared.bound, CallNotice.Pool(events)).run()
-                            } catch (e: CancellationException) {
-                                throw e
-                            } finally {
-                                release()
-                            }
+            // It always runs, even when it was given up before it began: it is what says the call's one last event.
+            scope.launch(start = CoroutineStart.ATOMIC) {
+                try {
+                    when {
+                        prepared is Prepared.Refused -> events.notProcessed(prepared.why)
+                        !counted || !isActive -> events.notProcessed(NotProcessed(EndCode.None))
+                        else -> {
+                            val ready = prepared as Prepared.Ready
+                            Exchange(ready.parts, request, content, events, ready.bound, CallNotice.Pool(events)).run()
                         }
                     }
+                } finally {
+                    if (counted) release()
                 }
             }
         return Begun(job)
@@ -255,8 +255,12 @@ internal class Http3Lane(
 
     // False when the connection takes no new call (closing, a GOAWAY, over); otherwise the call counts as running.
     private fun takeSlot(): Boolean {
-        if (over.isCompleted || connection.goingAway || !connection.acceptsRequests) return false
+        // Counted first, then looked at: a connection that ends in between sees this call and waits for it.
         active.fetchAndAdd(1)
+        if (over.isCompleted || connection.goingAway || !connection.acceptsRequests) {
+            release()
+            return false
+        }
         return true
     }
 

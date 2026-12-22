@@ -43,10 +43,13 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
+import kotlin.time.Duration.Companion.seconds
 
 /** What a call's last event was: the shared answer to "what became of this request". */
 private sealed interface LastEvent {
@@ -237,5 +240,33 @@ class Http3LaneEndsTest {
             val last = assertIs<LastEvent.Ended>(run(Row.ConnectionLostAfterTheHead), Row.ConnectionLostAfterTheHead.peer)
             assertIs<End.Lost>(last.end)
             assertEquals(LossKind.NetworkGone, assertIs<End.Lost>(last.end).why)
+        }
+
+    /** A call given up before its body ran still hears exactly one last event: nothing else would tell its caller. */
+    @Test
+    fun aCallLeftBeforeItsBodyRanHearsOneLastEventAndTheConnectionGoesIdle() =
+        recordedTest {
+            withPeer { p ->
+                val events = Recorded { p.lane.standing }
+                p.lane.begin(head(), MessageContent.None, events).leave()
+                withTimeout(5.seconds) { events.last.await() }.let { assertIs<LastEvent.Unprocessed>(it) }
+                p.lane.abort()
+                withTimeout(5.seconds) { p.lane.awaitEnd() }
+            }
+        }
+
+    /** The slot is counted where the call is begun: the connection's end waits for a call whose body has not run, and the call then ends. */
+    @Test
+    fun aCallBegunJustBeforeTheConnectionEndsIsCountedAndTheEndWaitsForIt() =
+        recordedTest {
+            withPeer { p ->
+                val events = Recorded { p.lane.standing }
+                val begun = p.lane.begin(head(), MessageContent.None, events)
+                p.lane.abort()
+                begun.leave()
+                runCurrent()
+                withTimeout(5.seconds) { p.lane.awaitEnd() }
+                withTimeout(5.seconds) { events.last.await() }
+            }
         }
 }
