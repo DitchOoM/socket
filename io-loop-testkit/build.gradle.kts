@@ -7,7 +7,10 @@ plugins {
     id("com.ditchoom.conventions")
 }
 
-layer(LayerGroup.Support)
+layer(LayerGroup.Support) {
+    // KnownEdge and HostSystem: the pollers' edges are findings of the same kind; api
+    mayUse(":io-testkit")
+}
 
 // :io-loop-testkit (package com.ditchoom.io.loop.testkit): the contract every loop part passes, written once against the seams
 // and run against each implementation. PollerContract takes a poller factory and a source the poller can watch; LoopContract
@@ -52,6 +55,7 @@ kotlin {
         }
         commonMain.dependencies {
             api(project(":io-loop"))
+            api(project(":io-testkit"))
             // api: the suites are test classes their users subclass, so kotlin-test's annotations are their API.
             api(kotlin("test"))
         }

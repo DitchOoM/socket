@@ -10,8 +10,13 @@ import com.ditchoom.io.loop.SelectorPoller
 import com.ditchoom.io.loop.SocketRef
 import kotlinx.coroutines.Runnable
 import java.net.InetSocketAddress
+import java.net.StandardProtocolFamily
+import java.net.UnixDomainSocketAddress
 import java.nio.ByteBuffer
 import java.nio.channels.DatagramChannel
+import java.nio.channels.ServerSocketChannel
+import java.nio.channels.SocketChannel
+import java.nio.file.Files
 
 /** A connected pair of loopback datagram channels: the selector watches the first, the second fills it. */
 private class DatagramSource : PollSource {
@@ -38,11 +43,50 @@ private class DatagramSource : PollSource {
     }
 }
 
+/**
+ * One end of a Unix socket pair, which is full exactly when its peer reads nothing: a UDP socket is only for as long as its interface takes, and a
+ * TCP one as the kernels please.
+ */
+private class UnixSource : FullSource {
+    private val listener = ServerSocketChannel.open(StandardProtocolFamily.UNIX).bind(null)
+    private val watched = SocketChannel.open(listener.localAddress).also { it.configureBlocking(false) }
+    private val peer = listener.accept().also { it.configureBlocking(false) }
+    private val block = ByteBuffer.allocateDirect(64 * 1024)
+
+    override val ref: SocketRef = SocketRef(watched)
+
+    override fun fill() {
+        peer.write(ByteBuffer.wrap(byteArrayOf(1)))
+    }
+
+    override fun drain() {
+        do block.clear() while (watched.read(block) > 0)
+    }
+
+    override fun stuff() {
+        do block.clear() while (watched.write(block) > 0)
+    }
+
+    override fun makeRoom() {
+        do block.clear() while (peer.read(block) > 0)
+    }
+
+    override fun close() {
+        watched.close()
+        peer.close()
+        val path = (listener.localAddress as UnixDomainSocketAddress).path
+        listener.close()
+        Files.deleteIfExists(path)
+    }
+}
+
 /** The JDK selector's poller keeps the poller contract. */
 class SelectorPollerContractTests : PollerContract() {
     override fun poller(): Poller = SelectorPoller(SelectedKeys.ByConsumer)
 
     override fun source(poller: Poller): PollSource = DatagramSource()
+
+    override val capabilities = setOf(PollerCapability.WriteReadiness, PollerCapability.FullSources { UnixSource() })
 }
 
 /** The reference loop, on the polling driver over the JDK selector, keeps the loop contract. */

@@ -4,6 +4,7 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.loop.Nanos
+import com.ditchoom.io.loop.Poller
 import com.ditchoom.io.loop.notPolledRef
 import com.ditchoom.io.loop.pool.FixedPool
 import com.ditchoom.io.loop.pool.MemoryHold
@@ -173,13 +174,15 @@ internal class ServerRig(
     key: ResetKey = ResetKey.PerServer,
     /** Who the server's facts are told to: nobody unless a test watches. */
     observe: Watch = Watch.Off,
+    /** What the loop is given to watch its sockets with: [poller], unless a test puts another behind it. */
+    watchedBy: (FakePoller) -> Poller = { it },
 ) {
     private val resets = ResetTokens(key, SystemEntropy.shared)
 
     val clock = VirtualClock()
     val io = BoundedIo(kernelBuffer)
     val poller = FakePoller()
-    val loop = loopOver(poller, clock)
+    val loop = loopOver(watchedBy(poller), clock)
     val counts = ServerCounts(ServerFacts.of(observe, Where.Server(LOCAL.port), PassCounter()))
     val sinks = ArrayList<RecordingSink>()
 

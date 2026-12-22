@@ -30,7 +30,7 @@ class SpinPoller : Poller {
         }
     }
 
-    /** A source this poller can watch, readable once filled. */
+    /** A source this poller can watch, readable once filled, and writable unless stuffed. */
     fun source(): FakeSource = FakeSource(opaqueRef()).also { sources[it.ref] = it }
 
     override fun add(
@@ -67,31 +67,42 @@ class SpinPoller : Poller {
         val skew = KitClock.now() - now
         var looks = 0
         while (true) {
-            ready.clear()
-            var readable = false
-            var writable = false
-            for (token in slots.indices) {
-                when (val slot = slots[token]) {
-                    is Slot.Watched -> {
-                        val r = slot.source.readable && slot.write != WriteInterest.Alone
-                        val w = slot.write != WriteInterest.None
-                        if (r || w) ready.add(token)
-                        readable = readable || r
-                        writable = writable || w
-                    }
-                    Slot.Vacant -> Unit
-                }
+            when (look(ready)) {
+                Seen.Nothing -> Unit
+                Seen.Readable -> return WakeCause.Readable
+                Seen.Writable -> return WakeCause.Writable
             }
-            when {
-                readable -> return WakeCause.Readable
-                writable -> return WakeCause.Writable
-                woken.exchange(NOT_WOKEN) == WOKEN -> return WakeCause.Woken
-            }
+            if (woken.exchange(NOT_WOKEN) == WOKEN) return WakeCause.Woken
             val due = until.fold(none = { false }, due = { KitClock.now().value - skew >= it })
             if (due) return WakeCause.Deadline
             if (++looks > SPINS) pauseMillis(1)
         }
     }
+
+    /** What a wait that began now would end for, without waiting: what a loop driven in virtual time asks between its passes. */
+    fun look(ready: ReadyTokens): Seen {
+        ready.clear()
+        var seen = Seen.Nothing
+        for (token in slots.indices) {
+            when (val slot = slots[token]) {
+                is Slot.Watched -> {
+                    val readable = slot.source.readable && slot.write != WriteInterest.Alone
+                    val writable = slot.source.hasRoom && slot.write != WriteInterest.None
+                    if (readable || writable) ready.add(token)
+                    if (readable) {
+                        seen = Seen.Readable
+                    } else if (writable && seen == Seen.Nothing) {
+                        seen = Seen.Writable
+                    }
+                }
+                Slot.Vacant -> Unit
+            }
+        }
+        return seen
+    }
+
+    /** What [look] saw. */
+    enum class Seen { Nothing, Readable, Writable }
 
     override fun wake() {
         if (closed.load() == OPEN) woken.store(WOKEN)
@@ -114,10 +125,18 @@ class SpinPoller : Poller {
 /** A [SpinPoller]'s source: readable from [fill] until [drain], from any thread. */
 class FakeSource internal constructor(
     override val ref: SocketRef,
-) : PollSource {
+) : FullSource {
     private val filled = AtomicInt(EMPTY)
+    private val room = AtomicInt(ROOM)
 
     val readable: Boolean get() = filled.load() == FILLED
+
+    /** Whether a send would be taken: until [stuff], and again from [makeRoom]. */
+    val hasRoom: Boolean get() = room.load() == ROOM
+
+    override fun stuff() = room.store(FULL)
+
+    override fun makeRoom() = room.store(ROOM)
 
     override fun fill() = filled.store(FILLED)
 
@@ -128,5 +147,7 @@ class FakeSource internal constructor(
     private companion object {
         const val EMPTY = 0
         const val FILLED = 1
+        const val FULL = 0
+        const val ROOM = 1
     }
 }

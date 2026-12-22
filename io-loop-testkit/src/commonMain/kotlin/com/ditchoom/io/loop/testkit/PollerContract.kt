@@ -30,6 +30,20 @@ interface PollSource {
 sealed interface PollerCapability {
     /** Watched sources' write readiness is reported while write interest is on. */
     data object WriteReadiness : PollerCapability
+
+    /** [source] makes a source the poller can watch whose send buffer can be full. */
+    class FullSources(
+        val source: (Poller) -> FullSource,
+    ) : PollerCapability
+}
+
+/** A [PollSource] whose room to send ends and comes back. */
+interface FullSource : PollSource {
+    /** Takes all the room there is. */
+    fun stuff()
+
+    /** Its peer reads: there is room again, at once or soon. */
+    fun makeRoom()
 }
 
 /**
@@ -271,6 +285,49 @@ abstract class PollerContract {
 
     @Test
     @JupiterTest
+    fun unreadWhileFull() = edge(PollerEdge.UnreadWhileFull)
+
+    /** Exhaustive, so an edge without a row does not compile. */
+    private fun edge(edge: PollerEdge<*>) =
+        when (edge) {
+            PollerEdge.UnreadWhileFull ->
+                when (PollerEdge.UnreadWhileFull.on(hostSystem()).does) {
+                    PollerEdge.UnreadWhileFull.Does.EndsEveryWait -> unreadEndsEveryWaitWhileFull()
+                }
+        }
+
+    private fun unreadEndsEveryWaitWhileFull() =
+        rig {
+            val full =
+                capabilities.firstNotNullOfOrNull { it as? PollerCapability.FullSources }
+                    ?: return@rig notVerified(name, "unreadWhileFull", "FullSources")
+            val source = full.source(poller).also { sources += it }
+            poller.add(source.ref, TOKEN)
+
+            fun cause(millis: Long): WakeCause {
+                val now = KitClock.now()
+                return poller.await(NextDue.at((now + millis * NANOS_PER_MILLI).value), ReadyTokens(CAPACITY), now)
+            }
+            source.stuff()
+            source.fill()
+            assertEquals(WakeCause.Readable, cause(BOUND_MILLIS), "it holds something")
+            poller.interest(TOKEN, WriteInterest.Wanted)
+            repeat(3) { assertEquals(WakeCause.Readable, cause(BOUND_MILLIS), "what it holds ends every wait, though it is full") }
+            poller.interest(TOKEN, WriteInterest.Alone)
+            assertEquals(WakeCause.Deadline, cause(WAIT_MILLIS), "nothing to do until there is room")
+            val until = KitClock.now() + BOUND_MILLIS * NANOS_PER_MILLI
+            var woke = WakeCause.Deadline
+            while (woke == WakeCause.Deadline && KitClock.now() < until) {
+                source.makeRoom()
+                woke = cause(SHORT_MILLIS)
+            }
+            assertEquals(WakeCause.Writable, woke, "there is room")
+            poller.interest(TOKEN, WriteInterest.None)
+            assertEquals(WakeCause.Readable, cause(BOUND_MILLIS), "read again")
+        }
+
+    @Test
+    @JupiterTest
     fun aSecondCloseAndAWakeAfterTheCloseReachNothing() {
         val poller = poller()
         poller.close()
@@ -329,6 +386,7 @@ abstract class PollerContract {
         const val TOKEN = 5
         const val CAPACITY = 16
         const val WAIT_MILLIS = 50L
+        const val SHORT_MILLIS = 10L
         const val TIMED_MILLIS = 20L
         const val SETTLE_MILLIS = 30L
         const val CLOSE_RACES = 20

@@ -5,12 +5,14 @@ package com.ditchoom.tcp.edge
 import com.ditchoom.address.Dial
 import com.ditchoom.io.testkit.edge.HostSystem
 import com.ditchoom.tcp.TcpConnection
+import com.ditchoom.tcp.connect
 import com.ditchoom.tcp.runTestNoTimeSkipping
 import com.ditchoom.testkit.net.NetworkEdge
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestResult
 import kotlinx.coroutines.withTimeoutOrNull
@@ -52,22 +54,26 @@ internal class SystemNetworkEdgeTests : NetworkEdgeContract() {
         ): List<Dialled> =
             ServerSocket(0, queue, InetAddress.getByName(LOOPBACK)).use { listener ->
                 coroutineScope {
-                    val came = Channel<Pair<Dialled, () -> Unit>>(Channel.UNLIMITED)
+                    val came = Channel<Dialled>(Channel.UNLIMITED)
+                    // Held to the end: a client that leaves gives its place back on some systems.
+                    val held = Channel<TcpConnection>(Channel.UNLIMITED)
                     val dials =
                         List(clients) {
                             launch {
                                 val outcome = TcpConnection.connect(Dial(LOOPBACK, listener.localPort), CONFIG)
-                                came.send(Dialled.of(outcome) to { outcome.fold({ it.abort() }, { }) })
+                                outcome.fold({ held.send(it) }, { })
+                                came.send(Dialled.of(outcome))
                             }
                         }
                     val dialled = ArrayList<Dialled>()
                     // What a system ends, it ends within a round trip of loopback; a dial that has said nothing for this long waits.
                     while (dialled.size < clients) {
-                        val (what, close) = withTimeoutOrNull(SILENCE) { came.receive() } ?: break
-                        dialled += what
-                        close()
+                        dialled += withTimeoutOrNull(SILENCE) { came.receive() } ?: break
                     }
                     dials.forEach { it.cancel() }
+                    dials.joinAll()
+                    held.close()
+                    for (connection in held) connection.abort()
                     dialled + List(clients - dialled.size) { Dialled.Waiting }
                 }
             }

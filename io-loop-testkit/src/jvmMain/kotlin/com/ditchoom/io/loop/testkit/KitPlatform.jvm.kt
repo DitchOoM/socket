@@ -1,6 +1,7 @@
 package com.ditchoom.io.loop.testkit
 
 import com.ditchoom.io.loop.SocketRef
+import com.ditchoom.io.testkit.edge.HostSystem
 import java.lang.management.ManagementFactory
 import java.util.concurrent.locks.LockSupport
 import java.util.function.IntSupplier
@@ -41,5 +42,14 @@ internal actual fun allocatedBytes(key: Long): Allocated =
 
 /** A descriptor no poller of this process holds: a fake poller tells sources apart by the handle's identity. */
 internal actual fun opaqueRef(): SocketRef = SocketRef(IntSupplier { -1 })
+
+internal actual fun hostSystem(): HostSystem {
+    val name = System.getProperty("os.name")
+    return when {
+        name.startsWith("Windows") -> HostSystem.Windows
+        name.startsWith("Mac") -> HostSystem.MacOs
+        else -> HostSystem.Linux
+    }
+}
 
 internal actual typealias JupiterTest = org.junit.jupiter.api.Test
