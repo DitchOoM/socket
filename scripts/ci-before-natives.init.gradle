@@ -15,7 +15,8 @@ gradle.taskGraph.whenReady { graph ->
         def key = task.path
         if (memo.containsKey(key)) return memo[key]
         memo[key] = false // a cycle cannot happen in a task graph; this only keeps the recursion finite
-        def r = (key ==~ needsRoot) || graph.getDependencies(task).any { needs(it) }
+        // A dependency that is not in the plan (excluded with -x) is not scheduled, so it reads nothing here.
+        def r = (key ==~ needsRoot) || (graph.hasTask(task) && graph.getDependencies(task).any { graph.hasTask(it) && needs(it) })
         memo[key] = r
         return r
     }

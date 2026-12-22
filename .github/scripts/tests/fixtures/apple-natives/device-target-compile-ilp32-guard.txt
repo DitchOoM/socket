@@ -1,0 +1,16 @@
+needs :http3:compileTestKotlinIosArm64
+needs :http3:kspTestKotlinIosArm64
+needs :ios-probe:compileKotlinIosArm64
+needs :ios-probe:compileTestKotlinIosArm64
+needs :ios-probe:iosArm64MainKlibrary
+needs :quic-quiche:buildQuicheStaticIosArm64
+needs :quic-quiche:cinteropQuicheIosArm64
+needs :quic-quiche:compileKotlinIosArm64
+needs :quic-quiche:compileTestKotlinIosArm64
+needs :quic-quiche:generateQuicheEmbedDefIosArm64
+needs :quic-quiche:iosArm64MainKlibrary
+needs :quic-quiche:kspKotlinIosArm64
+needs :quic-quiche:kspTestKotlinIosArm64
+needs :testsuite:compileKotlinIosArm64
+needs :testsuite:compileTestKotlinIosArm64
+needs :testsuite:iosArm64MainKlibrary
