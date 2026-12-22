@@ -6,6 +6,7 @@ import com.ditchoom.io.Clocks
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import java.io.IOException
 import java.nio.channels.ClosedChannelException
 import kotlin.test.Test
@@ -13,6 +14,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * The JVM listener's accept loop through a shortage, on the configuration's clock. What the accept answers is scripted at the loop's
@@ -46,6 +48,13 @@ class AcceptLoopShortageTests {
 
     private val fewMs = { n: Int -> n.milliseconds }
 
+    /** Returns once the loop sleeps until [ms]; a wait that never comes (a wrong pause) fails the test instead of hanging it. */
+    private suspend fun sleepsUntil(ms: Int) = withTimeout(HANG_GUARD) { clock.awaitSleepUntil(fewMs(ms)) }
+
+    private companion object {
+        val HANG_GUARD = 30.seconds
+    }
+
     @Test
     fun aShortagePassesWithAGrowingPauseThatAConnectionResets() =
         runBlocking {
@@ -66,16 +75,16 @@ class AcceptLoopShortageTests {
                     )
                 }
             // 10 ms after the first refusal, 20 ms after the second: the pause doubles while it lasts.
-            clock.awaitSleepUntil(fewMs(10))
+            sleepsUntil(10)
             assertEquals(emptyList(), delivered)
             clock.advance(fewMs(10))
-            clock.awaitSleepUntil(fewMs(30))
+            sleepsUntil(30)
             clock.advance(fewMs(20))
             // "a" got through: the next refusal waits the first pause again, not 40 ms.
-            clock.awaitSleepUntil(fewMs(40))
+            sleepsUntil(40)
             assertEquals(listOf("a"), delivered)
             clock.advance(fewMs(10))
-            flow.join()
+            withTimeout(HANG_GUARD) { flow.join() }
             assertEquals(listOf("a", "b"), delivered)
             assertEquals(listOf(10L, 30L, 40L), clock.slept.map { it / 1_000_000 })
             assertEquals(3, told.size, "each refusal was told to the observer: $told")
@@ -115,9 +124,9 @@ class AcceptLoopShortageTests {
                 launch(start = CoroutineStart.UNDISPATCHED) {
                     loop().run(isListening = { true }, accept = script(IOException("Too many open files"), "never"), deliver = { })
                 }
-            clock.awaitSleepUntil(fewMs(10))
+            sleepsUntil(10)
             flow.cancel()
-            flow.join()
+            withTimeout(HANG_GUARD) { flow.join() }
             assertEquals(1, closedBound)
         }
 }
