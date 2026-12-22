@@ -331,6 +331,12 @@ fun Project.registerReplayTask() {
                 isFailOnNoMatchingTests = false
             }
             outputs.upToDateWhen { false }
+            // What jvmTest needs before it runs (a module's staged natives, generated resources), not its own self-tests.
+            dependsOn(
+                Callable {
+                    jvmTestTask.taskDependencies.getDependencies(jvmTestTask).filter { !it.name.contains("Selftest") && it !is org.gradle.api.tasks.testing.Test }
+                },
+            )
             testLogging {
                 showStandardStreams = true
                 events("failed")
