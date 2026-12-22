@@ -1,0 +1,23 @@
+name: "Xcode"
+description: >-
+  Selects the one Xcode of native-toolchains.properties (`xcode=`, /Applications/Xcode_<version>.app) for the rest of the job and fails
+  if the runner image does not carry it: Apple binaries we publish must not depend on which Xcode the image defaults to.
+  Needs the repository checked out and a macOS runner.
+runs:
+  using: "composite"
+  steps:
+    - shell: bash
+      run: |
+        set -euo pipefail
+        want=$(sed -n 's/^xcode=\(.*\)$/\1/p' "${GITHUB_WORKSPACE}/native-toolchains.properties")
+        [ -n "$want" ] || { echo "::error::native-toolchains.properties has no xcode="; exit 1; }
+        app="/Applications/Xcode_${want}.app"
+        if [ ! -d "$app" ]; then
+          echo "::error::$app is not on this runner image. Installed: $(ls -d /Applications/Xcode*.app | tr '\n' ' ')"
+          exit 1
+        fi
+        sudo xcode-select -s "$app/Contents/Developer"
+        echo "DEVELOPER_DIR=$app/Contents/Developer" >> "$GITHUB_ENV"
+        have=$(DEVELOPER_DIR="$app/Contents/Developer" xcodebuild -version | sed -n '1s/^Xcode //p')
+        [ "$have" = "$want" ] || { echo "::error::xcodebuild reports $have, native-toolchains.properties pins $want"; exit 1; }
+        echo "Xcode $have ($(xcrun clang --version | head -1))"

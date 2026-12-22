@@ -57,6 +57,7 @@ val checkSocketBom =
                 ":hprof-suspended",
                 ":docs-samples",
                 ":ios-probe",
+                ":js-slice",
                 ":benchmark-jvm",
                 ":benchmark-android",
                 ":benchmark-android-app",

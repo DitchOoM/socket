@@ -1,0 +1,37 @@
+name: "Rust toolchain"
+description: >-
+  Installs the one Rust version of rust-toolchain.toml (the `channel` there), with its rust-src component, and fails if
+  `rustc` is another version. Every CI step that installs Rust uses this action, never a version of its own: a
+  published libquiche must not depend on which Rust was `stable` that day. Needs the repository checked out.
+inputs:
+  targets:
+    description: "Comma-separated extra rustup targets."
+    required: false
+    default: ""
+outputs:
+  version:
+    description: "The installed Rust version (the channel of rust-toolchain.toml)."
+    value: ${{ steps.pin.outputs.version }}
+runs:
+  using: "composite"
+  steps:
+    - id: pin
+      shell: bash
+      run: |
+        set -euo pipefail
+        version=$(sed -n 's/^[[:space:]]*channel[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "${GITHUB_WORKSPACE}/rust-toolchain.toml")
+        [ -n "$version" ] || { echo "::error::rust-toolchain.toml has no channel"; exit 1; }
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+    - uses: dtolnay/rust-toolchain@fb72c7dba8678c49f2203198a77b99871dcab9f6 # action revision; the toolchain is the input
+      with:
+        toolchain: ${{ steps.pin.outputs.version }}
+        components: rust-src
+        targets: ${{ inputs.targets }}
+    - shell: bash
+      env:
+        WANT: ${{ steps.pin.outputs.version }}
+      run: |
+        set -euo pipefail
+        have=$(rustc --version | cut -d' ' -f2)
+        [ "$have" = "$WANT" ] || { echo "::error::rustc is $have, rust-toolchain.toml pins $WANT"; exit 1; }
+        echo "rustc $have"
