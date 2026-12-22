@@ -103,11 +103,11 @@ internal class H3ServerExchange(
             ContentClip.Refuse -> if (size > 0) return Responded.NotSent(noContentFor(size.toLong()))
             // The head it would have for GET, with the length when it is known; the content is not read and stays the caller's.
             ContentClip.Drop -> {
-                val (sent, made) = headWithLength(head, size.toLong(), memory)
+                val sent = headWithLength(head, size.toLong(), memory)
                 try {
-                    return response.send(sent.status, sent.fields)
+                    return response.send(sent.head.status, sent.head.fields)
                 } finally {
-                    made?.release()
+                    sent.release()
                 }
             }
             ContentClip.Pass -> Unit

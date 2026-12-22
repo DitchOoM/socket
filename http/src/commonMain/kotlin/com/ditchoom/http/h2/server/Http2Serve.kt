@@ -143,11 +143,11 @@ internal class ServerExchangeHandle(
             ContentClip.Refuse -> if (size > 0) return Responded.NotSent(noContentFor(size.toLong()))
             // The head it would have for GET, with the length when it is known; the content is not read and stays the caller's.
             ContentClip.Drop -> {
-                val (sent, made) = headWithLength(head, size.toLong(), lane.core.memory)
+                val sent = headWithLength(head, size.toLong(), lane.core.memory)
                 try {
-                    return respond(sent)
+                    return respond(sent.head)
                 } finally {
-                    made?.release()
+                    sent.release()
                 }
             }
             ContentClip.Pass -> Unit

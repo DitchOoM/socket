@@ -26,13 +26,13 @@ import com.ditchoom.io.ScopedSends
 @InternalHttpApi
 public sealed interface ContentClip {
     /** The content goes on the wire. */
-    public data object Pass : ContentClip
+    public object Pass : ContentClip
 
     /** The content is taken and dropped: a response to HEAD. */
-    public data object Drop : ContentClip
+    public object Drop : ContentClip
 
     /** The content is refused: a status that forbids it. */
-    public data object Refuse : ContentClip
+    public object Refuse : ContentClip
 
     public companion object {
         /** What [head], the answer to a request made with [method], does with its content. */
@@ -54,20 +54,43 @@ public fun noContentFor(bytes: Long): LengthMismatch = LengthMismatch(0L, bytes)
 
 /**
  * [head] for the answer to HEAD whose content, were it a GET's, is [length] bytes: the head it would have for GET, `Content-Length`
- * included when it has none (RFC 9110 section 9.3.2). The list is the caller's to release once the head was written; [head] itself when it
- * declares a length already.
+ * included when it has none (RFC 9110 section 9.3.2). Call [Lengthened.release] once the head was written.
  */
 @InternalHttpApi
 public fun headWithLength(
     head: ResponseHead,
     length: Long,
     memory: BufferFactory,
-): Pair<ResponseHead, FieldList?> {
-    if (head.fields.first(FieldNames.ContentLength, { true }, { false })) return head to null
+): Lengthened {
+    if (head.fields.first(FieldNames.ContentLength, { true }, { false })) return Lengthened.AsGiven(head)
     val copy = FieldList(memory)
     for (i in 0 until head.fields.size) copy.addBinary(head.fields.name(i), head.fields.value(i))
     copy.add(FieldNames.ContentLength, length.toString())
-    return ResponseHead(head.status, head.version, copy) to copy
+    return Lengthened.Added(ResponseHead(head.status, head.version, copy), copy)
+}
+
+/** A head of an answer to HEAD with its length: the caller's own, or a copy with the length added (whose memory is [release]d). */
+@InternalHttpApi
+public sealed interface Lengthened {
+    public val head: ResponseHead
+
+    /** Gives back what the head made, if anything. */
+    public fun release()
+
+    /** The head already declared a length. */
+    public class AsGiven(
+        override val head: ResponseHead,
+    ) : Lengthened {
+        override fun release(): Unit = Unit
+    }
+
+    /** A copy of the head with the length added. */
+    public class Added(
+        override val head: ResponseHead,
+        private val fields: FieldList,
+    ) : Lengthened {
+        override fun release(): Unit = fields.release()
+    }
 }
 
 /**
