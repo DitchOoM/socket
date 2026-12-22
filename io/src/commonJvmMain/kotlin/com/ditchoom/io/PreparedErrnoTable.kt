@@ -43,11 +43,14 @@ class PreparedErrnoTable(
                 is State.BuildFailed -> now.table
             }
 
+    /** Whether the table is built and kept: no later [prepare] builds again. */
+    val kept: Boolean get() = state.get() is State.Kept
+
     /**
-     * Builds the table unless it is kept or being built. Any thread; throws nothing. After the first kept answer it is one read
-     * of a reference.
+     * Builds the table unless it is kept or being built. Off a caller's thread ([on]): a build opens files and may load a
+     * library. Throws nothing. After the first kept answer it is one read of a reference.
      */
-    fun prepare() {
+    fun prepare(on: OffCaller) {
         while (true) {
             val seen: State = state.get()
             when (seen) {

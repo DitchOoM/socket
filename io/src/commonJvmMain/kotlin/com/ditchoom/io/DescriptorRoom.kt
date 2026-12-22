@@ -14,6 +14,7 @@ const val LOAD_DESCRIPTORS: Int = 8
 /**
  * Whether this process can hold [count] more descriptors right now: that many are opened at once on a file every host has, then
  * closed. Asked before work that must not begin with too few (a library load, the JDK's first use of a bean); throws nothing.
+ * It opens files: only off a caller's thread, where every caller of it runs (a load, an [OpenPreparation]).
  */
 @InternalIoApi
 fun descriptorsAreFree(count: Int): Boolean {
@@ -55,7 +56,7 @@ object FirstOpen {
             .AtomicReference<State>(State.NotYet)
 
     /** Whether an open may begin: always once one has, else only while [LOAD_DESCRIPTORS] descriptors are free. Throws nothing. */
-    fun hasRoom(): Boolean {
+    fun hasRoom(on: OffCaller): Boolean {
         val now: State = state.get()
         if (now == State.Begun) return true
         if (!descriptorsAreFree(LOAD_DESCRIPTORS)) return false

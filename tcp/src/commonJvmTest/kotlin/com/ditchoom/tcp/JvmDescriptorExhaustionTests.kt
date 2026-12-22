@@ -7,6 +7,8 @@ import com.ditchoom.io.DescriptorLimit
 import com.ditchoom.io.DescriptorTable
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.JdkErrnoTable
+import com.ditchoom.io.OffCaller
+import com.ditchoom.io.askDescriptorLimit
 import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
@@ -25,6 +27,8 @@ import java.net.SocketException as JdkSocketException
 class JvmDescriptorExhaustionTests {
     @Test
     fun aProcessTableFullNamesTheProcessAndItsLimit() {
+        // The limit a failure names is the one read where a socket was opened; mapping itself asks the JDK for nothing.
+        askDescriptorLimit(OffCaller.vouchedOwnThread())
         val mapped =
             wrapJvmException(
                 JdkSocketException("Too many open files"),

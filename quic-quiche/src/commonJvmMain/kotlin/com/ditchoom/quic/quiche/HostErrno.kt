@@ -12,4 +12,5 @@ import com.ditchoom.io.JdkErrnoTable
 internal expect fun hostErrnoTable(): JdkErrnoTable
 
 /** Builds the table [hostErrnoTable] reads, where there is one to build: before a socket is opened, never where a failure is mapped. */
-internal expect fun prepareHostErrnoTable()
+@OptIn(com.ditchoom.io.InternalIoApi::class)
+internal expect fun prepareHostErrnoTable(on: com.ditchoom.io.OffCaller): Boolean

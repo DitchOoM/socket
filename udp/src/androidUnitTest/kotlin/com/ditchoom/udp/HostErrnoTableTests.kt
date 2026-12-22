@@ -13,7 +13,10 @@ import kotlin.test.assertIs
 class HostErrnoTableTests {
     @Test
     fun aHostWithoutQnetSaysThatItHasNoTableAndWhy() {
-        HostErrnoTable.prepare()
+        HostErrnoTable.prepare(
+            com.ditchoom.io.OffCaller
+                .vouchedOwnThread(),
+        )
         val table = HostErrnoTable.current
         if (System.getProperty("os.name") == "Linux") {
             assertContains(assertIs<JdkErrnoTable.Unavailable>(table).reason, "add the udp-natives-")

@@ -13,10 +13,10 @@ import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.tcp.TlsConfig
 import com.ditchoom.tcp.TlsSide
 import com.ditchoom.tcp.WhileDialing
-import com.ditchoom.tcp.admitFirstOpen
 import com.ditchoom.tcp.internal.nio.util.openSocketChannel
 import com.ditchoom.tcp.nio.applyTcpOptions
 import com.ditchoom.tcp.offTheAndroidMainThread
+import com.ditchoom.tcp.preparedToOpen
 import com.ditchoom.tcp.wrapJvmException
 import com.ditchoom.transport.AttemptVerdict
 import com.ditchoom.transport.DialTransport
@@ -38,7 +38,7 @@ internal class SeatTcpClientConnection(
     override suspend fun open(to: Dial) = offTheAndroidMainThread { connect(to) }
 
     private suspend fun connect(to: Dial) {
-        admitFirstOpen(WhileDialing.Not(SocketOperation.Open))
+        preparedToOpen(WhileDialing.Not(SocketOperation.Open))
         val timeout = config.connectTimeout
         val won =
             connectRace(

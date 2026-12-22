@@ -8,3 +8,9 @@ import kotlinx.coroutines.CoroutineDispatcher
  * thread. `Dispatchers.IO` wherever one exists; JS has one thread and nothing to hand the work to.
  */
 internal expect val blockingWork: CoroutineDispatcher
+
+/**
+ * The process's descriptor limit as code on [blockingWork] reads it: there the platform may ask for what a read on a caller's
+ * thread must not (a JVM loads a library of its own for the first read).
+ */
+internal expect fun descriptorLimitOnBlockingWork(): com.ditchoom.io.DescriptorLimit

@@ -302,6 +302,8 @@ internal suspend fun ConnectionScope.openDatagramLinkOn(
             config.watch,
             linkName,
         )
+    // Before the socket: a later send's failure is mapped with what this makes, and mapping must load nothing.
+    prepareLinkOpen()
     val opened =
         when (val made = engine.open(spec)) {
             is Opened.Refused -> return Outcome.failed(LinkNotOpened(made.refusal))
@@ -318,3 +320,9 @@ internal suspend fun ConnectionScope.openDatagramLinkOn(
 
 /** What opens this platform's links, or null where there is none: JVM and Android the native-first engine, Linux native the epoll engine. */
 internal expect fun platformLinkEngine(factory: BufferFactory): DatagramEngine?
+
+/**
+ * What this platform makes before it opens a link, so that mapping a later failure opens and loads nothing; never on the caller's
+ * thread. Nothing where a failure carries its number.
+ */
+internal expect suspend fun prepareLinkOpen()

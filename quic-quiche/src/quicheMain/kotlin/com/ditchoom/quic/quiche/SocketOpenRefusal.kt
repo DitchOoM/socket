@@ -9,6 +9,7 @@ import com.ditchoom.io.descriptorExhaustion
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicSocketFault
+import com.ditchoom.quic.quiche.core.ready.SetupLaneProof
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.udp.UdpConnectError
 import com.ditchoom.udp.UdpConnectException
@@ -81,7 +82,7 @@ internal expect fun platformRefusesOpen(thrown: Throwable): Boolean
 internal expect fun platformDescriptorsOf(thrown: Throwable): DescriptorErrno
 
 /**
- * Called before a socket is opened: what [platformDescriptorsOf] reads is made now, while the process has descriptors. Once per
- * process; one read of a reference afterwards.
+ * What [platformDescriptorsOf] and a later send failure's mapping read, made before a socket is opened, while the process has
+ * descriptors. On the setup lane only: it may load a library. Whether all of it is kept now; the lane asks again until it is.
  */
-internal expect fun prepareOpenRefusals()
+internal expect fun SetupLaneProof.prepareOpenRefusals(): Boolean

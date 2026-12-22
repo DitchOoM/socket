@@ -30,7 +30,10 @@ private val hostTable = PreparedErrnoTable(build = ::buildHostErrnoTable)
  */
 internal fun hostErrnoTable(): JdkErrnoTable = hostTable.current
 
-internal fun prepareHostErrnoTable() = hostTable.prepare()
+internal fun prepareHostErrnoTable(on: com.ditchoom.io.OffCaller): Boolean {
+    hostTable.prepare(on)
+    return hostTable.kept
+}
 
 private fun buildHostErrnoTable(): JdkErrnoTable {
     val os = System.getProperty("os.name").orEmpty()

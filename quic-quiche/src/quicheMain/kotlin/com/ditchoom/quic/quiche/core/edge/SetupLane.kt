@@ -20,6 +20,7 @@ import com.ditchoom.quic.quiche.core.observe.Landed
 import com.ditchoom.quic.quiche.core.ready.NetStack
 import com.ditchoom.quic.quiche.core.ready.SetupLaneProof
 import com.ditchoom.quic.quiche.core.ready.loadNetStack
+import com.ditchoom.quic.quiche.prepareOpenRefusals
 import com.ditchoom.quic.quiche.trace.LateTraceSink
 import com.ditchoom.quic.quiche.trace.OffLoopTraceSink
 import com.ditchoom.quic.quiche.trace.QuicTraceRecorder
@@ -119,6 +120,20 @@ internal class OnSetupLane private constructor() : SetupLaneProof() {
 
     /** The host's interface MTUs, which bound each connection's datagrams. */
     val mtus: HostMtus get() = laneMtus
+
+    /**
+     * The lane, with what a failure's mapping reads made: every block the lane runs begins here, before it opens a socket. Reads
+     * of a reference once it is made.
+     */
+    private fun prepared(): OnSetupLane {
+        if (refusals == Refusals.NotYet && prepareOpenRefusals()) refusals = Refusals.Made
+        return this
+    }
+
+    /** Whether what a failure's mapping reads is made and kept, read and written only on the lane. */
+    private var refusals: Refusals = Refusals.NotYet
+
+    private enum class Refusals { NotYet, Made }
 
     /** What the lane has loaded of the process's runtime, read and written only on the lane. */
     private var loaded: Loaded = Loaded.NotYet
@@ -238,7 +253,7 @@ internal class OnSetupLane private constructor() : SetupLaneProof() {
         private val handed = CoroutineScope(setupLane + SupervisorJob() + CoroutineName("quic-core/setup"))
 
         /** Runs [block] on the setup lane; a caller cancelled meanwhile returns once the lane has taken [block] and ended it. */
-        suspend fun <T> run(block: suspend OnSetupLane.() -> T): T = withContext(setupLane) { lane.block() }
+        suspend fun <T> run(block: suspend OnSetupLane.() -> T): T = withContext(setupLane) { lane.prepared().block() }
 
         /**
          * Runs [block] on the setup lane and waits for it until [bound] passes on [clocks], the clocks the caller's deadline
@@ -255,7 +270,7 @@ internal class OnSetupLane private constructor() : SetupLaneProof() {
         ): LaneAnswer<T> {
             val hand = LaneHand(release)
             val turn = LaneTurn(clocks.marks)
-            val task = handed.async { turn.take { hand.handOver { lane.block() } } }
+            val task = handed.async { turn.take { hand.handOver { lane.prepared().block() } } }
             var waited = Waited.Cancelled
             try {
                 joinWithin(bound, clocks, task)

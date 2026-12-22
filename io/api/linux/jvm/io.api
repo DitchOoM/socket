@@ -353,6 +353,7 @@ public final class com/ditchoom/io/DescriptorLimit$Unreadable : com/ditchoom/io/
 }
 
 public final class com/ditchoom/io/DescriptorLimit_jvmKt {
+	public static final fun askDescriptorLimit (Lcom/ditchoom/io/OffCaller;)Lcom/ditchoom/io/DescriptorLimit;
 	public static final fun descriptorErrnoOf (Ljava/lang/Throwable;)Lcom/ditchoom/io/DescriptorErrno;
 	public static final fun descriptorErrnoOf (Ljava/lang/Throwable;Lcom/ditchoom/io/JdkErrnoTable;)Lcom/ditchoom/io/DescriptorErrno;
 	public static final fun raiseDescriptorLimit ()Lcom/ditchoom/io/DescriptorRaise;
@@ -456,7 +457,7 @@ public final class com/ditchoom/io/Extent$ToEnd : com/ditchoom/io/Extent {
 
 public final class com/ditchoom/io/FirstOpen {
 	public static final field INSTANCE Lcom/ditchoom/io/FirstOpen;
-	public final fun hasRoom ()Z
+	public final fun hasRoom (Lcom/ditchoom/io/OffCaller;)Z
 }
 
 public final class com/ditchoom/io/FlowLinesKt {
@@ -767,6 +768,20 @@ public final class com/ditchoom/io/NullAnswer {
 	public static final field INSTANCE Lcom/ditchoom/io/NullAnswer;
 }
 
+public final class com/ditchoom/io/OffCaller {
+	public static final field Companion Lcom/ditchoom/io/OffCaller$Companion;
+}
+
+public final class com/ditchoom/io/OffCaller$Companion {
+	public final fun run (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun vouchedOwnThread ()Lcom/ditchoom/io/OffCaller;
+}
+
+public final class com/ditchoom/io/OpenPreparation {
+	public fun <init> (Lkotlin/jvm/functions/Function1;)V
+	public final fun ensure (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
 public final class com/ditchoom/io/OsCode {
 	public static final synthetic fun box-impl (I)Lcom/ditchoom/io/OsCode;
 	public static fun constructor-impl (I)I
@@ -794,11 +809,36 @@ public final class com/ditchoom/io/OutcomeWritesKt {
 	public static final fun ScopedSends (Lkotlin/jvm/functions/Function3;)Lcom/ditchoom/io/ChunkedSends;
 }
 
+public abstract interface class com/ditchoom/io/Prepared {
+}
+
+public final class com/ditchoom/io/Prepared$Again : com/ditchoom/io/Prepared {
+	public static final field INSTANCE Lcom/ditchoom/io/Prepared$Again;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/Prepared$NoRoom : com/ditchoom/io/Prepared {
+	public static final field INSTANCE Lcom/ditchoom/io/Prepared$NoRoom;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/Prepared$Ready : com/ditchoom/io/Prepared {
+	public static final field INSTANCE Lcom/ditchoom/io/Prepared$Ready;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/io/PreparedErrnoTable {
 	public fun <init> (Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;)V
 	public synthetic fun <init> (Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getCurrent ()Lcom/ditchoom/io/JdkErrnoTable;
-	public final fun prepare ()V
+	public final fun getKept ()Z
+	public final fun prepare (Lcom/ditchoom/io/OffCaller;)V
 }
 
 public final class com/ditchoom/io/ReadInProgress : java/lang/IllegalStateException {

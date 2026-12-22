@@ -11,6 +11,8 @@ import kotlin.test.assertSame
 
 /** A failure's mapping reads the table and never builds it; the build happens where a socket is opened, and a build that failed for a passing reason is made again there. */
 class PreparedErrnoTableTests {
+    private val on = OffCaller.vouchedOwnThread()
+
     private val built = JdkErrnoTable.Built(arrayOf("Zu viele offene Dateien"), intArrayOf(JdkErrnoTable.EMFILE))
 
     @Test
@@ -34,8 +36,8 @@ class PreparedErrnoTableTests {
                 builds++
                 built
             }
-        table.prepare()
-        table.prepare()
+        table.prepare(on)
+        table.prepare(on)
         assertSame(built, table.current)
         assertEquals(1, builds)
     }
@@ -49,8 +51,8 @@ class PreparedErrnoTableTests {
                 builds++
                 never
             }
-        table.prepare()
-        table.prepare()
+        table.prepare(on)
+        table.prepare(on)
         assertSame(never, table.current)
         assertEquals(1, builds)
     }
@@ -65,13 +67,13 @@ class PreparedErrnoTableTests {
                 { built },
             )
         val table = PreparedErrnoTable(room = { true }) { answers.removeAt(0)() }
-        table.prepare()
+        table.prepare(on)
         assertContains(assertIs<JdkErrnoTable.Unavailable>(table.current).reason, "Too many open files")
-        table.prepare()
+        table.prepare(on)
         assertContains(assertIs<JdkErrnoTable.Unavailable>(table.current).reason, "a file of the JDK's")
-        table.prepare()
+        table.prepare(on)
         assertContains(assertIs<JdkErrnoTable.Unavailable>(table.current).reason, "Could not initialize class")
-        table.prepare()
+        table.prepare(on)
         assertSame(built, table.current)
         assertEquals(0, answers.size)
     }
@@ -85,12 +87,12 @@ class PreparedErrnoTableTests {
                 builds++
                 built
             }
-        table.prepare()
-        table.prepare()
+        table.prepare(on)
+        table.prepare(on)
         assertEquals(0, builds, "no build began while the process had no room for it")
         assertIs<JdkErrnoTable.Unavailable>(table.current)
         free = true
-        table.prepare()
+        table.prepare(on)
         assertSame(built, table.current)
         assertEquals(1, builds)
     }
@@ -104,9 +106,9 @@ class PreparedErrnoTableTests {
                 builds++
                 throw IOException("No space left on device")
             }
-        table.prepare()
+        table.prepare(on)
         free = false
-        table.prepare()
+        table.prepare(on)
         assertEquals(1, builds)
         assertContains(assertIs<JdkErrnoTable.Unavailable>(table.current).reason, "No space left on device")
     }

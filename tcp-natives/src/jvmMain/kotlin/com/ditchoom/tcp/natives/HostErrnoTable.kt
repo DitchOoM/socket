@@ -4,6 +4,7 @@ package com.ditchoom.tcp.natives
 
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.JdkErrnoTable
+import com.ditchoom.io.OffCaller
 import com.ditchoom.io.PreparedErrnoTable
 import java.nio.ByteBuffer
 import java.nio.charset.Charset
@@ -19,8 +20,14 @@ object HostErrnoTable {
     /** The table as it is now; [JdkErrnoTable.Unavailable] until [prepare] built it. Opens nothing. */
     val current: JdkErrnoTable get() = table.current
 
-    /** Before a socket is opened: builds the table once per process; a build that failed for a passing reason is made again. */
-    fun prepare() = table.prepare()
+    /**
+     * Before a socket is opened, off the caller's thread ([on]): builds the table once per process; a build that failed for a
+     * passing reason is made again. Whether the table is kept now.
+     */
+    fun prepare(on: OffCaller): Boolean {
+        table.prepare(on)
+        return table.kept
+    }
 }
 
 /**

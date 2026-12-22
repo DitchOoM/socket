@@ -188,6 +188,16 @@ afterEvaluate {
             dependsOn(quicProject.tasks.named("stageQuicheNativeResources"))
             classpath += files(stagedNatives)
         }
+    // The TCP natives too, as an application has them with its tcp-natives-<host> artifact: without the library on the
+    // classpath a first TCP open loads nothing, and the main-thread suite could not see a load on the caller's thread.
+    val tcpNatives = project(":tcp-natives")
+    tasks
+        .withType<org.gradle.api.tasks.testing.Test>()
+        .matching { it.name == "jvmTest" || it.name == "mainThreadSafetyTest" }
+        .configureEach {
+            dependsOn(tcpNatives.tasks.named("stageTcpnatNativeResources"))
+            classpath += files(tcpNatives.layout.buildDirectory.dir("generated-native-resources/jvmMain"))
+        }
 }
 
 // The JVM flags every QUIC module already gives its test JVMs (:quic-quiche): FFM native access for quiche on JDK 21+, and --add-opens java.base/java.nio

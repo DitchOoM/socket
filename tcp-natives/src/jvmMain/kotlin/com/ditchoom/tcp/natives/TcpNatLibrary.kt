@@ -3,6 +3,7 @@
 package com.ditchoom.tcp.natives
 
 import com.ditchoom.io.LOAD_DESCRIPTORS
+import com.ditchoom.io.OffCaller
 import com.ditchoom.io.descriptorsAreFree
 import java.io.File
 import java.nio.file.Files
@@ -33,7 +34,9 @@ object TcpNatLibrary {
     // Not the initialiser: a class that failed to initialise never answers the refusal again, only NoClassDefFoundError.
     private val jniOutcome: Result<Unit> by lazy { refusalKept { loadJni() } }
 
-    private val openOutcome: Result<TcpNat> by lazy { refusalKept { openBest() } }
+    private val opening = lazy { refusalKept { openBest() } }
+
+    private val openOutcome: Result<TcpNat> by opening
 
     /**
      * A load, or the refusal that will be the same at every try (the artifact is absent, the file does not load, it is not the
@@ -54,6 +57,34 @@ object TcpNatLibrary {
      * native is not bound, or the library's ABI version is not [ABI_VERSION].
      */
     fun open(): TcpNat = openOutcome.getOrThrow()
+
+    /**
+     * [open] off the caller's thread ([on]), where a socket is about to be opened: the load extracts a file and maps it. Whether
+     * the answer is kept now (the binding, or a refusal that is the same at every try); a failure that may pass is not, and the
+     * next call loads again.
+     */
+    fun load(on: OffCaller): Boolean =
+        try {
+            open()
+            true
+        } catch (_: TcpNatLoadRefusal) {
+            true
+        } catch (_: java.io.IOException) {
+            false
+        } catch (_: LinkageError) {
+            false
+        }
+
+    /**
+     * The binding if [load] made it: never loads, so it is for any thread.
+     *
+     * @throws TcpNatLoadRefusal the kept refusal.
+     * @throws java.io.IOException when nothing is loaded yet.
+     */
+    fun opened(): TcpNat {
+        if (!opening.isInitialized()) throw java.io.IOException("tcp-natives is not loaded yet")
+        return openOutcome.getOrThrow()
+    }
 
     /** The JNI binding, once the library is loaded and checked. */
     fun jni(): JniTcpNat {
