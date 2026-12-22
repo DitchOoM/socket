@@ -6,6 +6,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.KiB
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
@@ -22,6 +23,7 @@ import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.io.chunk.Leases
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -31,6 +33,9 @@ import kotlin.time.Duration
 
 /** How much of a file one read of a [FileReader] asks for. */
 private val ReadChunk: ByteCount = 64.KiB
+
+/** The largest chunk a long stream grows to. */
+private val MaxReadChunk: ByteCount = 1024.KiB
 
 /**
  * A stream over part of a file, with every [ByteIn] verb: [com.ditchoom.io.read], `readEach`, `receive`. It has its own
@@ -78,9 +83,13 @@ internal class FileChunks(
         private set
     private var left: Long = if (extent is Extent.Bytes) extent.count.inWholeBytes else Long.MAX_VALUE
 
+    // Every read is a hop to the file lane, so a stream that keeps going reads bigger chunks: 64 KiB, doubling to 1 MiB while the
+    // reads come back full. The chunk is taken from the injected factory per read and handed on to the caller, as before.
+    private var grown: Long = ReadChunk.inWholeBytes
+
     override suspend fun next(deadline: Duration): Any {
         if (left <= 0) return End.PeerFinished
-        val want = minOf(left, ReadChunk.inWholeBytes).toInt()
+        val want = minOf(left, grown).toInt()
         val chunk = memory.allocate(want.bytes)
         // A pool answers at least its own size: the read is bounded by what was asked, not by what the buffer could hold.
         chunk.setLimit(want)
@@ -98,6 +107,7 @@ internal class FileChunks(
         chunk.resetForRead()
         at += got.count.bytes
         left -= got.count
+        if (got.count.toLong() == want.toLong()) grown = minOf(grown * 2, MaxReadChunk.inWholeBytes)
         return chunk
     }
 }
@@ -120,8 +130,13 @@ suspend inline fun <R> ReadScope.read(
     val want = length.toIntOrThrow()
     val chunk = ScratchChunks.take(want, memory)
     try {
-        val got = read(at, chunk).fold({ it }, { return Outcome.failed(it) })
-        if (got.isEnd) return Outcome.failed(End.PeerFinished)
+        // The suspension is in a function of its own that answers `Any`: an inline body that folds a suspend call's value-class
+        // answer with a non-local return is mis-compiled when it is inlined into another module and the call really switches
+        // threads (Kotlin 2.4.21 and 2.5.0: the resumed answer is read back as an Outcome inside an Outcome). The answer here is a
+        // failure or nothing, and the position says whether bytes came (none: the end).
+        val read = readOrFailure(at, chunk)
+        if (read is Failure) return Outcome.failed(read)
+        if (chunk.position() == 0) return Outcome.failed(End.PeerFinished)
         chunk.resetForRead()
         val lease = Leases.lend(chunk, Leases.stripe())
         try {
@@ -133,6 +148,17 @@ suspend inline fun <R> ReadScope.read(
         ScratchChunks.giveBack(chunk)
     }
 }
+
+/** Reads into [into] at [at]: [ReadDone] when it read (see its position) or reached the end (position unmoved), else the [Failure]. */
+@PublishedApi
+internal suspend fun ReadScope.readOrFailure(
+    at: FilePosition,
+    into: WriteBuffer,
+): Any = read(at, into).fold({ ReadDone }, { it })
+
+/** The answer of a read that did not fail. */
+@PublishedApi
+internal object ReadDone
 
 /**
  * The one chunk a positioned read lends from, kept between reads. A read takes it (leaving the slot empty), so two reads at

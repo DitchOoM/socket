@@ -85,6 +85,7 @@ internal class EpollLinkAllocationTests {
                 is ReceiveResult.Backlog -> received += result.count
                 ReceiveResult.Empty -> if (a.outbox.count == 0) b.awaitReadable()
                 is ReceiveResult.Refused -> check(false) { "refused ${result.refusal}" }
+                is ReceiveResult.PeerRefused -> Unit // a hint about one peer: read on
             }
             b.inbox.release()
         }

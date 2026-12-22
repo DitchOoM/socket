@@ -138,6 +138,14 @@ public final class com/ditchoom/file/FileFailure$OutOfDescriptors : com/ditchoom
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/file/FileFailure$PlatformSaid : com/ditchoom/file/FileFailure, com/ditchoom/file/FileUnavailable {
+	public fun <init> (Ljava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDetail ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/file/FileFailure$ReadOnlyVolume : com/ditchoom/file/FileFailure, com/ditchoom/file/FileRejected {
 	public static final field INSTANCE Lcom/ditchoom/file/FileFailure$ReadOnlyVolume;
 	public fun equals (Ljava/lang/Object;)Z
@@ -275,6 +283,7 @@ public final class com/ditchoom/file/FileReader : com/ditchoom/io/ByteIn {
 public final class com/ditchoom/file/FileReaderKt {
 	public static final fun read-hIRRxhs (Lcom/ditchoom/file/ReadScope;JJLcom/ditchoom/buffer/BufferFactory;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun read-hIRRxhs$default (Lcom/ditchoom/file/ReadScope;JJLcom/ditchoom/buffer/BufferFactory;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun readOrFailure-jKyDcGM (Lcom/ditchoom/file/ReadScope;JLcom/ditchoom/buffer/WriteBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun reader-jKyDcGM (Lcom/ditchoom/file/ReadScope;JLcom/ditchoom/io/Extent;Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/file/FileReader;
 	public static synthetic fun reader-jKyDcGM$default (Lcom/ditchoom/file/ReadScope;JLcom/ditchoom/io/Extent;Lcom/ditchoom/buffer/BufferFactory;ILjava/lang/Object;)Lcom/ditchoom/file/FileReader;
 }
@@ -283,6 +292,7 @@ public abstract interface class com/ditchoom/file/FileRejected : com/ditchoom/ou
 }
 
 public final class com/ditchoom/file/FileSystem {
+	public static final field Companion Lcom/ditchoom/file/FileSystem$Companion;
 	public fun <init> (Lcom/ditchoom/file/FileEngine;)V
 	public final fun createDirectories-LgQ-22I (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun delete-OE-M3js (Ljava/lang/String;Lcom/ditchoom/file/Missing;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -293,12 +303,20 @@ public final class com/ditchoom/file/FileSystem {
 	public final fun move-GPEkSv0 (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
+public final class com/ditchoom/file/FileSystem$Companion {
+}
+
 public final class com/ditchoom/file/FileSystemKt {
 	public static final field REPLACING_SUFFIX Ljava/lang/String;
 	public static final fun append-3q7-c8I (Lcom/ditchoom/file/FileSystem;Ljava/lang/String;Lcom/ditchoom/file/Create;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun append-3q7-c8I$default (Lcom/ditchoom/file/FileSystem;Ljava/lang/String;Lcom/ditchoom/file/Create;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun movedFile-Gbc7iA0 (Lcom/ditchoom/file/FileSystem;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun openedAppend-9bpoA3w (Lcom/ditchoom/file/FileSystem;Ljava/lang/String;Lcom/ditchoom/file/Create;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun openedRead-7nXqohY (Lcom/ditchoom/file/FileSystem;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun openedWrite-9bpoA3w (Lcom/ditchoom/file/FileSystem;Ljava/lang/String;Lcom/ditchoom/file/Create;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun read-9bpoA3w (Lcom/ditchoom/file/FileSystem;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun replace-3q7-c8I (Lcom/ditchoom/file/FileSystem;Ljava/lang/String;Lcom/ditchoom/file/Durability;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun syncedScope (Lcom/ditchoom/file/WriteScope;Lcom/ditchoom/file/Durability;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun write-3q7-c8I (Lcom/ditchoom/file/FileSystem;Ljava/lang/String;Lcom/ditchoom/file/Create;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun write-3q7-c8I$default (Lcom/ditchoom/file/FileSystem;Ljava/lang/String;Lcom/ditchoom/file/Create;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
@@ -357,6 +375,10 @@ public final class com/ditchoom/file/ReadAt$Companion {
 	public final fun got-suH5B8s (I)I
 }
 
+public final class com/ditchoom/file/ReadDone {
+	public static final field INSTANCE Lcom/ditchoom/file/ReadDone;
+}
+
 public abstract interface class com/ditchoom/file/ReadScope {
 	public abstract fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getPath-5WqABvM ()Ljava/lang/String;
@@ -368,6 +390,10 @@ public final class com/ditchoom/file/ScratchChunks {
 	public static final field INSTANCE Lcom/ditchoom/file/ScratchChunks;
 	public final fun giveBack (Lcom/ditchoom/buffer/PlatformBuffer;)V
 	public final fun take (ILcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/buffer/PlatformBuffer;
+}
+
+public final class com/ditchoom/file/SystemFileSystem_jvmKt {
+	public static final fun getSystem (Lcom/ditchoom/file/FileSystem$Companion;)Lcom/ditchoom/file/FileSystem;
 }
 
 public abstract interface class com/ditchoom/file/WriteScope : com/ditchoom/file/ReadScope {
