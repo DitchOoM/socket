@@ -22,11 +22,14 @@ runs:
         version=$(sed -n 's/^[[:space:]]*channel[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "${GITHUB_WORKSPACE}/rust-toolchain.toml")
         [ -n "$version" ] || { echo "::error::rust-toolchain.toml has no channel"; exit 1; }
         echo "version=$version" >> "$GITHUB_OUTPUT"
-    - uses: dtolnay/rust-toolchain@fb72c7dba8678c49f2203198a77b99871dcab9f6 # action revision; the toolchain is the input
+        # The targets of rust-toolchain.toml (all the build compiles std for), then the caller's extras.
+        listed=$(tr -d '\n' < "${GITHUB_WORKSPACE}/rust-toolchain.toml" | sed -n 's/.*targets[[:space:]]*=[[:space:]]*\[\([^]]*\)\].*/\1/p' | tr -d '" ' )
+        echo "targets=${listed}" >> "$GITHUB_OUTPUT"
+    - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master: it has the `toolchain` input; a pinned revision branch (1.100.0) ignored it and installed its own version
       with:
         toolchain: ${{ steps.pin.outputs.version }}
         components: rust-src
-        targets: ${{ inputs.targets }}
+        targets: ${{ steps.pin.outputs.targets }}${{ inputs.targets != '' && format(',{0}', inputs.targets) || '' }}
     - shell: bash
       env:
         WANT: ${{ steps.pin.outputs.version }}
