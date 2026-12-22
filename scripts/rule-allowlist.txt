@@ -105,6 +105,7 @@ io-testkit/src/commonMain/kotlin/com/ditchoom/io/testkit/datagram/VirtualDatagra
 io-testkit/src/commonMain/kotlin/com/ditchoom/io/testkit/datagram/VirtualDatagramNet.kt|Z:message-exception|5|burn-down: predates the rule, not a measured performance exception
 io-testkit/src/commonMain/kotlin/com/ditchoom/io/testkit/echo/LaneGauge.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 io-testkit/src/commonMain/kotlin/com/ditchoom/io/testkit/echo/MotionDebounce.kt|Z:boolean-property|3|burn-down: predates the rule, not a measured performance exception
+io-testkit/src/commonMain/kotlin/com/ditchoom/io/testkit/edge/BufferKinds.kt|Z:buffer-hides-memory|1|it hides its memory on purpose: it stands for an application's own wrapper, which a transport must send by reading it
 io/src/androidMain/kotlin/com/ditchoom/io/decode/ThreadAllocation.android.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
 io/src/commonJvmMain/kotlin/com/ditchoom/io/DescriptorLimit.jvm.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
 io/src/commonJvmMain/kotlin/com/ditchoom/io/DescriptorLimit.jvm.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
@@ -612,6 +613,7 @@ tcp/src/jvmTest/kotlin/com/ditchoom/tcp/TlsBuffersReturnedTests.kt|RT|3|real int
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/TlsGoodbyeTests.kt|RT|2|real integration or CPU proof: real sockets / OS / foreign peer markers: 4
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/UnsentLimitObservedTest.kt|RT|6|real integration or CPU proof: real sockets / OS / foreign peer markers: 3
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/bench/TcpPackingBench.kt|RT|3|real integration or CPU proof: real sockets / OS / foreign peer markers: 7
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/edge/SystemNetworkEdgeTests.kt|RT|2|real integration or CPU proof: it asks the operating system what it does with real sockets
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/internal/seat/CodecWriteBurstTest.kt|RT|1|burn-down: convert to virtual time, a fixed Thread.sleep loop shows the writer stays parked; needs a parked event, not a sleep
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/internal/seat/ScopedIoAllocationTest.kt|RT|1|measurement: allocation or measurement gate: counts bytes or time on purpose
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/internal/seat/SeatCancelledWriteTest.kt|RT|6|burn-down: convert to virtual time, already uses runTest/virtual clock somewhere in the file; waits left are runBlocking,withTimeout,sleep,latch.await

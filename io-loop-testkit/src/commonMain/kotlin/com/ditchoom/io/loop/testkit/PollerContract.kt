@@ -6,6 +6,7 @@ import com.ditchoom.io.loop.ReadyTokens
 import com.ditchoom.io.loop.SocketRef
 import com.ditchoom.io.loop.WakeCause
 import com.ditchoom.io.loop.WriteInterest
+import com.ditchoom.outcome.Value
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.incrementAndFetch
 import kotlin.test.Test
@@ -32,6 +33,7 @@ sealed interface PollerCapability {
     data object WriteReadiness : PollerCapability
 
     /** [source] makes a source the poller can watch whose send buffer can be full. */
+    @Value
     class FullSources(
         val source: (Poller) -> FullSource,
     ) : PollerCapability

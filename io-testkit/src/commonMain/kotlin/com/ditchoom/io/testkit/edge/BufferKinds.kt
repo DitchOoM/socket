@@ -29,45 +29,46 @@ enum class MemoryKind {
     /** Fresh memory of this kind. */
     fun memory(): KindOfMemory =
         when (this) {
-            Native -> KindOfMemory.Plain(BufferFactory.deterministic())
-            Heap -> KindOfMemory.Plain(BufferFactory.managed())
-            PooledNative -> KindOfMemory.Pooled(BufferFactory.deterministic())
-            PooledHeap -> KindOfMemory.Pooled(BufferFactory.managed())
+            Native -> Plain(BufferFactory.deterministic())
+            Heap -> Plain(BufferFactory.managed())
+            PooledNative -> Lending(BufferFactory.deterministic())
+            PooledHeap -> Lending(BufferFactory.managed())
         }
 }
 
 /** What a transport under test takes its buffers from: [factory] goes into its config. */
-sealed interface KindOfMemory {
-    val factory: BufferFactory
+abstract class KindOfMemory internal constructor() {
+    abstract val factory: BufferFactory
 
     /** The transport is closed: a pool has every buffer back that it ever lent. */
-    suspend fun assertHome()
+    abstract suspend fun assertHome()
+}
 
-    /** [factory] keeps no account of what it gave. */
-    class Plain internal constructor(
-        override val factory: BufferFactory,
-    ) : KindOfMemory {
-        override suspend fun assertHome() = Unit
+/** [factory] keeps no account of what it gave. */
+private class Plain(
+    override val factory: BufferFactory,
+) : KindOfMemory() {
+    override suspend fun assertHome() = Unit
+}
+
+/** A pool over [under]. */
+private class Lending(
+    under: BufferFactory,
+) : KindOfMemory() {
+    private val pool = BufferPool(ThreadingMode.MultiThreaded, maxPoolSize = 1_024, defaultBufferSize = 8.KiB, factory = under)
+
+    override val factory: BufferFactory get() = pool
+
+    override suspend fun assertHome() {
+        // A close may give the last ones back from the transport's own thread: they come, or the test says how many did not.
+        val began = TimeSource.Monotonic.markNow()
+        while (out() != 0L && began.elapsedNow() < BOUND) yield()
+        val left = out()
+        pool.trim(ByteCount.ZERO)
+        if (left != 0L) throw AssertionError("$left buffers of the pool never came back")
     }
 
-    class Pooled internal constructor(
-        under: BufferFactory,
-    ) : KindOfMemory {
-        private val pool = BufferPool(ThreadingMode.MultiThreaded, maxPoolSize = 1_024, defaultBufferSize = 8.KiB, factory = under)
-
-        override val factory: BufferFactory get() = pool
-
-        override suspend fun assertHome() {
-            // A close may give the last ones back from the transport's own thread: they come, or the test says how many did not.
-            val began = TimeSource.Monotonic.markNow()
-            while (out() != 0L && began.elapsedNow() < BOUND) yield()
-            val left = out()
-            pool.trim(ByteCount.ZERO)
-            if (left != 0L) throw AssertionError("$left buffers of the pool never came back")
-        }
-
-        private fun out(): Long = pool.stats().let { it.poolMisses - it.currentPoolSize }
-    }
+    private fun out(): Long = pool.stats().let { it.poolMisses - it.currentPoolSize }
 
     private companion object {
         val BOUND = 5.seconds
