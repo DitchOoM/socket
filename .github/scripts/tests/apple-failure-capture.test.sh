@@ -195,6 +195,42 @@ if [ -x "$work/bin/$uniq" ]; then
   "$script" start "$work/cap6" 1 1 >/dev/null
   sleep 14
   [ ! -e "$work/cap6/watchdog-fired" ] && grep -q "no test process alive" "$work/cap6/watchdog.log" && ok "watchdog: idle at the budget does nothing" || bad "watchdog: fired with nothing to dump" "$(cat "$work/cap6/watchdog.log" 2>/dev/null)"
+
+  # ── silence instead of a clock (job 158031824246: a 20-minute clock ended a step whose tests were passing) ──
+  export CAPTURE_QUIET_POLL=1
+  quiet_start() { "$script" start "$work/$1" 0 1 none "$2" "$work/$1.log" >/dev/null; } # <name> <quiet, in seconds here>
+  live() { "$work/bin/$uniq" & HANG_PID=$!; }
+  end_live() { kill "$HANG_PID" 2>/dev/null; wait "$HANG_PID" 2>/dev/null; HANG_PID=""; }
+  # A step that goes on talking for four times the limit is left alone.
+  : >"$work/q1.log"; live; quiet_start q1 5
+  for n in $(seq 1 20); do echo "TEST SUCCESS a.A.t$n (1ms)" >>"$work/q1.log"; sleep 1; done
+  if [ ! -e "$work/q1/watchdog-fired" ] && kill -0 "$HANG_PID" 2>/dev/null; then ok "silence: a step that keeps printing is not ended, however long it takes"; else bad "silence: a talking step was ended" "$(cat "$work/q1/watchdog.log" 2>/dev/null)"; fi
+  # The same step falls silent: sampled, ended, named.
+  for _ in $(seq 1 60); do kill -0 "$HANG_PID" 2>/dev/null || break; sleep 1; done
+  if kill -0 "$HANG_PID" 2>/dev/null; then bad "silence: a silent step was not ended" "$(cat "$work/q1/watchdog.log" 2>/dev/null)"; else ok "silence: the same step is ended once it prints nothing"; fi
+  q1pid=$HANG_PID; end_live
+  out="$(bounded_collect "$work/q1" "$work/outq1" 2>&1)"
+  expect "silence: what was stopped is named" "::error title=Stopped by our hang watchdog::apple-failure-capture.sh stopped $work/bin/$uniq (pid $q1pid): the step had printed nothing for " "$out"
+  expect "silence: with the limit and the last line" "s (the limit is 5 s); its last line: TEST SUCCESS a.A.t20 (1ms)" "$out"
+  # No log: the step's output is not where the watchdog looks, so its silence says nothing.
+  live; quiet_start q2 3; sleep 9
+  if [ ! -e "$work/q2/watchdog-fired" ] && kill -0 "$HANG_PID" 2>/dev/null; then ok "silence: without the step's log nothing is ended"; else bad "silence: ended without a log"; fi
+  touch "$work/q2/stop"; end_live
+  # An old log (a link before it, or another module's tests) does not count against a test process that has just started.
+  : >"$work/q3.log"; touch -t 202001010000 "$work/q3.log"; quiet_start q3 6; sleep 8; live; sleep 3
+  if [ ! -e "$work/q3/watchdog-fired" ] && kill -0 "$HANG_PID" 2>/dev/null; then ok "silence: it counts from the start of the test process, not from an older line"; else bad "silence: a process that had just started was ended"; fi
+  touch "$work/q3/stop"; end_live
+  if [ "$(uname -s)" = Darwin ]; then # the stacks take seconds only where `sample` runs
+    # The step goes on while its stacks are taken: it was slow, so it is left alone, and it is still watched afterwards.
+    : >"$work/q4.log"; live; quiet_start q4 4
+    for _ in $(seq 1 40); do [ -s "$work/q4/watchdog.log" ] && break; sleep 0.2; done
+    for _ in $(seq 1 60); do echo "TEST START a.A.slow" >>"$work/q4.log"; [ -e "$work/q4/watchdog-quiet" ] && break; sleep 0.5; done
+    if kill -0 "$HANG_PID" 2>/dev/null && grep -q "nothing stopped" "$work/q4/watchdog.log"; then ok "silence: a step that goes on during the evidence is not ended"; else bad "silence: ended although it went on" "$(tail -3 "$work/q4/watchdog.log")"; fi
+    for _ in $(seq 1 60); do kill -0 "$HANG_PID" 2>/dev/null || break; sleep 1; done
+    if kill -0 "$HANG_PID" 2>/dev/null; then bad "silence: it was not watched any more after that"; else ok "silence: and is still ended if it falls silent for good"; fi
+    touch "$work/q4/stop"; end_live
+  fi
+  unset CAPTURE_QUIET_POLL
 else
   echo "skip: no C compiler for the hang half"
 fi
@@ -468,6 +504,28 @@ else
 fi
 
 if [ -s "$work/collect-timeouts" ]; then bad "collect bound: $(cat "$work/collect-timeouts")"; fi
+
+# Every watchdog in the workflows waits for silence, and in the very file its step writes.
+if command -v python3 >/dev/null 2>&1; then
+  pins="$(python3 -I - "$here/../../workflows" <<'PY'
+import glob, re, sys
+bad, seen = [], 0
+for f in sorted(glob.glob(sys.argv[1] + "/*.yaml")):
+    t = open(f).read()
+    for m in re.finditer(r"uses: \./\.github/actions/apple-failure-capture\n(?:        if:[^\n]*\n)?        with:\n((?:          [^\n]*\n)+)", t):
+        w = m[1]
+        if not re.search(r"mode: (start|rearm)", w): continue
+        seen += 1
+        q, log = re.search(r'quiet-minutes: "(\d+)"', w), re.search(r"quiet-log: (\S.*)", w)
+        if "hang-budget-minutes" in w or not q or int(q[1]) < 15 or not log: bad.append(f"{f}: a clock, or silence without a log"); continue
+        name = log[1].replace("${{ runner.temp }}", "$RUNNER_TEMP")
+        if not re.search(r"(stamp \"|tee -a )" + re.escape(name), t[m.end():]): bad.append(f"no later step writes {name}")
+print("; ".join(bad) or ("ok" if seen == 4 else f"{seen} watchdogs, expected 4"))
+PY
+)"
+  [ "$pins" = ok ] && ok "workflows: the four watchdogs wait for silence in the log their step writes" || bad "workflows: $pins"
+fi
+
 echo "---"
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]
