@@ -4,6 +4,7 @@ package com.ditchoom.file
 
 import com.ditchoom.io.testkit.FileContract
 import com.ditchoom.io.testkit.FileRig
+import kotlinx.cinterop.cstr
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.toKString
 import platform.posix.getenv
