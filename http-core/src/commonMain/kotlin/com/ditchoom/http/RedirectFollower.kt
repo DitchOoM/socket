@@ -52,28 +52,40 @@ public interface RedirectReply : AutoCloseable {
      */
     public suspend fun discardContent(bound: ByteCount)
 
-    /** The follower's: this reply is the answer of a call that followed [chain], and [fields] (the last request's) are released with it. */
+    /** The follower's: this reply is the answer of a call that followed [chain], and the last request's [fields] are released with it. */
     public fun arrived(
         chain: RedirectChain,
-        fields: FieldList?,
+        fields: RequestFields,
     )
 
     /** Gives back everything the reply holds. Safe to call twice. */
     override fun close()
 }
 
+/** The fields the follower built for a request: released with the reply that answered it. */
+@InternalHttpApi
+public sealed interface RequestFields {
+    /** The caller's own fields: not the follower's to release. */
+    public object Callers : RequestFields
+
+    /** Fields the follower built from [list]. */
+    public class Built internal constructor(
+        internal val list: FieldList,
+    ) : RequestFields
+}
+
 /** What every version's reply shares: the chain it was told, the request fields it releases, and a [close] that runs [releaseResponse] once. */
 @InternalHttpApi
 public abstract class RedirectReplyBase : RedirectReply {
     private val closed = AtomicInt(0)
-    private var carried: FieldList? = null
+    private var carried: RequestFields = RequestFields.Callers
 
     final override var chain: RedirectChain = RedirectChain.None
         private set
 
     final override fun arrived(
         chain: RedirectChain,
-        fields: FieldList?,
+        fields: RequestFields,
     ) {
         this.chain = chain
         carried = fields
@@ -87,8 +99,9 @@ public abstract class RedirectReplyBase : RedirectReply {
         try {
             releaseResponse()
         } finally {
-            carried?.release()
-            carried = null
+            val held = carried
+            carried = RequestFields.Callers
+            if (held is RequestFields.Built) held.list.release()
         }
     }
 }
@@ -131,18 +144,24 @@ public class RedirectFollower(
         val hop = hops.hopTo(request.url.origin).orReturn { return Outcome.failed(it) }
         val first = hop.send(request).orReturn { return Outcome.failed(it) }
         if (first.head.status.statusClass != StatusClass.Redirection) return Outcome.ok(first)
-        return follow(first, request, policy, fragment)
+        return when (policy) {
+            Redirects.Off -> {
+                first.arrived(RedirectChain.Stopped(emptyList(), NotFollowed.TurnedOff), RequestFields.Callers)
+                Outcome.ok(first)
+            }
+            is Redirects.Follow -> follow(first, request, policy, fragment)
+        }
     }
 
     private suspend fun follow(
         first: RedirectReply,
         request: RedirectRequest,
-        policy: Redirects,
+        policy: Redirects.Follow,
         fragment: Fragment,
     ): Outcome<RedirectReply> {
         // What this call holds, so the one `finally` gives back exactly what was not handed up or released.
-        var reply: RedirectReply? = first
-        var owned: FieldList? = null
+        var reply: Held<RedirectReply> = Held.Has(first)
+        var owned: Held<FieldList> = Held.Empty
         var current = request
         var inherited = fragment
         val done = ArrayList<Redirected>()
@@ -150,65 +169,77 @@ public class RedirectFollower(
         visited.add(request)
         try {
             while (true) {
-                val held = reply ?: error("a redirect loop with no reply")
+                val held = (reply as Held.Has<RedirectReply>).value
                 val status = held.head.status
                 if (status.statusClass != StatusClass.Redirection) {
-                    reply = null
                     val chain = if (done.isEmpty()) RedirectChain.None else RedirectChain.Followed(done)
-                    val fields = owned
-                    owned = null
-                    held.arrived(chain, fields)
-                    return Outcome.ok(held)
+                    val answer = handUp(held, chain, owned)
+                    reply = Held.Empty
+                    owned = Held.Empty
+                    return Outcome.ok(answer)
                 }
-                val next =
-                    when (policy) {
-                        Redirects.Off -> Next.Stop(NotFollowed.TurnedOff)
-                        is Redirects.Follow ->
-                            decide(
-                                status,
-                                current.method,
-                                current.url,
-                                inherited,
-                                locationOf(held.head.fields),
-                                repeatable(current.content),
-                            )
+                when (
+                    val next =
+                        decide(
+                            status,
+                            current.method,
+                            current.url,
+                            inherited,
+                            locationOf(held.head.fields),
+                            repeatable(current.content),
+                        )
+                ) {
+                    is Next.Stop -> {
+                        val answer = handUp(held, RedirectChain.Stopped(done, next.why), owned)
+                        reply = Held.Empty
+                        owned = Held.Empty
+                        return Outcome.ok(answer)
                     }
-                if (next is Next.Stop) {
-                    reply = null
-                    val fields = owned
-                    owned = null
-                    held.arrived(RedirectChain.Stopped(done, next.why), fields)
-                    return Outcome.ok(held)
+                    is Next.Follow -> {
+                        val hopMade = Redirected(status, current.url, next.to, next.fragment)
+                        if (done.size >= policy.maxHops) return Outcome.failed(TooManyRedirects(policy.maxHops, done.toList(), hopMade))
+                        for (seen in visited) {
+                            if (seen.method == next.method && seen.url == next.to) return Outcome.failed(RedirectLoop(done + hopMade))
+                        }
+                        done.add(hopMade)
+                        held.discardContent(DISCARD_BOUND)
+                        reply = Held.Empty
+                        held.close()
+                        val fields = rebuilt(current.fields, next)
+                        release(owned)
+                        owned = Held.Has(fields)
+                        inherited = next.fragment
+                        current =
+                            RedirectRequest(
+                                next.method,
+                                next.to,
+                                fields,
+                                if (next.content == ContentAfter.SentAgain) current.content else RedirectContent.None,
+                            )
+                        visited.add(current)
+                        val hop = hops.hopTo(next.to.origin).orReturn { return Outcome.failed(it) }
+                        reply = Held.Has(hop.send(current).orReturn { return Outcome.failed(it) })
+                    }
                 }
-                if (next !is Next.Follow || policy !is Redirects.Follow) error("a redirect followed with no limit")
-                val hopMade = Redirected(status, current.url, next.to, next.fragment)
-                if (done.size >= policy.maxHops) return Outcome.failed(TooManyRedirects(policy.maxHops, done.toList(), hopMade))
-                for (seen in visited) {
-                    if (seen.method == next.method && seen.url == next.to) return Outcome.failed(RedirectLoop(done + hopMade))
-                }
-                done.add(hopMade)
-                held.discardContent(DISCARD_BOUND)
-                reply = null
-                held.close()
-                val fields = rebuilt(current.fields, next)
-                owned?.release()
-                owned = fields
-                inherited = next.fragment
-                current =
-                    RedirectRequest(
-                        next.method,
-                        next.to,
-                        fields,
-                        if (next.content == ContentAfter.SentAgain) current.content else RedirectContent.None,
-                    )
-                visited.add(current)
-                val hop = hops.hopTo(next.to.origin).orReturn { return Outcome.failed(it) }
-                reply = hop.send(current).orReturn { return Outcome.failed(it) }
             }
         } finally {
-            reply?.close()
-            owned?.release()
+            val left = reply
+            if (left is Held.Has) left.value.close()
+            release(owned)
         }
+    }
+
+    private fun release(fields: Held<FieldList>) {
+        if (fields is Held.Has) fields.value.release()
+    }
+
+    private fun handUp(
+        reply: RedirectReply,
+        chain: RedirectChain,
+        owned: Held<FieldList>,
+    ): RedirectReply {
+        reply.arrived(chain, if (owned is Held.Has) RequestFields.Built(owned.value) else RequestFields.Callers)
+        return reply
     }
 
     private fun rebuilt(
@@ -219,7 +250,7 @@ public class RedirectFollower(
         try {
             for (i in 0 until from.size) {
                 val name = from.name(i)
-                if (carriedOn(name.text, next.content, next.crossOrigin)) list.addBinary(name, from.value(i))
+                if (carriedOn(name.text, next.content, next.credentials)) list.addBinary(name, from.value(i))
             }
         } catch (e: Throwable) {
             list.release()
@@ -245,6 +276,15 @@ public class RedirectFollower(
             is RedirectContent.Again -> Repeatable.Again
             RedirectContent.Once -> Repeatable.Once
         }
+
+    /** Something a call holds, or nothing. */
+    private sealed interface Held<out T> {
+        object Empty : Held<Nothing>
+
+        class Has<T>(
+            val value: T,
+        ) : Held<T>
+    }
 
     private companion object {
         /** A redirect's body is a few lines of text: more than this is not worth reading to reuse a connection. */

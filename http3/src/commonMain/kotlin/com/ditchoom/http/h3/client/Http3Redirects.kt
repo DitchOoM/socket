@@ -31,17 +31,27 @@ internal class Http3RedirectHop(
             }
         val http3 =
             Http3Request(request.method, request.url.origin.authority, request.url.target, request.url.origin.scheme, request.fields, body)
-        val start = (body as? RequestBody.Bytes)?.content?.position()
-        return try {
-            Outcome.ok(Http3Reply(connection.request(http3)))
+        return when (body) {
+            RequestBody.None -> sent(http3)
+            is RequestBody.Bytes -> {
+                val start = body.content.position()
+                try {
+                    sent(http3)
+                } finally {
+                    body.content.position(start)
+                }
+            }
+        }
+    }
+
+    private suspend fun sent(request: Http3Request): Outcome<RedirectReply> =
+        try {
+            Outcome.ok(Http3Reply(connection.request(request)))
         } catch (e: Http3TransportException) {
             Outcome.failed(End.Threw(e))
         } catch (e: Http3StreamException) {
             Outcome.failed(End.Threw(e))
-        } finally {
-            if (start != null) (body as RequestBody.Bytes).content.position(start)
         }
-    }
 }
 
 /** A response of one HTTP/3 request stream: discarding reads what is left within the bound, else cancels the request. */

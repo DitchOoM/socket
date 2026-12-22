@@ -12,7 +12,6 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -38,6 +37,8 @@ class RedirectFollowerTest {
         request: RedirectRequest,
         policy: Redirects = Redirects.Default,
     ): Failure = send(request, policy).fold(ok = { fail("answered ${it.head}") }, no = { it })
+
+    private fun following(hops: Int): Redirects = assertIs<Redirects.Follow.Made.Ok>(Redirects.Follow.of(hops)).follow
 
     private fun fail(text: String): Nothing = throw AssertionError(text)
 
@@ -408,10 +409,11 @@ class RedirectFollowerTest {
         runTest {
             val rig = Rig()
             chain(rig, 3)
-            val failure = assertIs<TooManyRedirects>(follower(rig).failure(get("http://a.test/0"), Redirects.Follow(2)))
+            val failure = assertIs<TooManyRedirects>(follower(rig).failure(get("http://a.test/0"), following(2)))
             assertEquals(2, failure.limit)
-            assertFailsWith<IllegalArgumentException> { Redirects.Follow(0) }
-            assertFailsWith<IllegalArgumentException> { Redirects.Follow(51) }
+            assertEquals(0, assertIs<Redirects.Follow.Made.OutOfRange>(Redirects.Follow.of(0)).given)
+            assertEquals(51, assertIs<Redirects.Follow.Made.OutOfRange>(Redirects.Follow.of(51)).given)
+            assertEquals(Redirects.Default, following(Redirects.Follow.DEFAULT_MAX_HOPS))
 
             val off = Rig()
             chain(off, 3)

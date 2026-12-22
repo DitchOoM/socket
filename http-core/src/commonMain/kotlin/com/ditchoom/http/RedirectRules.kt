@@ -93,13 +93,16 @@ internal sealed interface Next {
         val to: Url,
         val fragment: Fragment,
         val content: ContentAfter,
-        val crossOrigin: Boolean,
+        val credentials: Credentials,
     ) : Next
 
     class Stop(
         val why: NotFollowed,
     ) : Next
 }
+
+/** Whether the caller's credentials go on to the next request: not to another origin. */
+internal enum class Credentials { Kept, Dropped }
 
 /** What happens to the request's content on a redirect. */
 internal enum class ContentAfter { Dropped, SentAgain }
@@ -147,7 +150,8 @@ internal fun decide(
             content == Repeatable.Again -> ContentAfter.SentAgain
             else -> return Next.Stop(NotFollowed.ContentNotRepeatable)
         }
-    return Next.Follow(next, resolved.url, resolved.fragment, after, from.origin != resolved.url.origin)
+    val credentials = if (from.origin == resolved.url.origin) Credentials.Kept else Credentials.Dropped
+    return Next.Follow(next, resolved.url, resolved.fragment, after, credentials)
 }
 
 /** The request's content as the redirect rules need it. */
@@ -162,7 +166,7 @@ internal sealed interface Location {
     ) : Location
 }
 
-private val Credentials =
+private val CredentialFields =
     arrayOf("authorization", "cookie", "cookie2", "proxy-authorization")
 
 /** Fields that describe the content of a request: gone with the content when the method became GET (RFC 9110 section 15.4, item 5). */
@@ -186,15 +190,15 @@ private val OriginFields = arrayOf("host")
 
 /**
  * Whether the field [name] of the request being redirected goes on to the next one: not the origin's own ([OriginFields]), not the content's
- * when the content is [ContentAfter.Dropped], and not a credential when the next request is for [crossOrigin] another origin.
+ * when the content is [ContentAfter.Dropped], and not a credential when [credentials] are [Credentials.Dropped].
  */
 internal fun carriedOn(
     name: String,
     content: ContentAfter,
-    crossOrigin: Boolean,
+    credentials: Credentials,
 ): Boolean {
     for (n in OriginFields) if (n.equals(name, ignoreCase = true)) return false
     if (content == ContentAfter.Dropped) for (n in ContentFields) if (n.equals(name, ignoreCase = true)) return false
-    if (crossOrigin) for (n in Credentials) if (n.equals(name, ignoreCase = true)) return false
+    if (credentials == Credentials.Dropped) for (n in CredentialFields) if (n.equals(name, ignoreCase = true)) return false
     return true
 }

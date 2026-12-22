@@ -11,32 +11,46 @@ public sealed interface Redirects {
         override fun toString(): String = "Redirects.Off"
     }
 
-    /** Follows up to [maxHops] redirects, then fails [TooManyRedirects]. */
-    public class Follow(
-        public val maxHops: Int = DEFAULT_MAX_HOPS,
+    /** Follows up to [maxHops] redirects, then fails [TooManyRedirects]. Make one with [of]; [Default] is 10. */
+    public class Follow private constructor(
+        public val maxHops: Int,
     ) : Redirects {
-        init {
-            require(maxHops in 1..MAX_HOPS_BOUND) { "maxHops must be in 1..$MAX_HOPS_BOUND: $maxHops" }
-        }
-
         override fun equals(other: Any?): Boolean = other is Follow && other.maxHops == maxHops
 
         override fun hashCode(): Int = maxHops
 
         override fun toString(): String = "Redirects.Follow($maxHops)"
 
+        /** What [of] made: the policy, or the refusal of a limit outside 1..[MAX_HOPS_BOUND]. */
+        public sealed interface Made {
+            /** [follow] is the policy asked for. */
+            public class Ok(
+                public val follow: Follow,
+            ) : Made
+
+            /** The limit was outside 1..[MAX_HOPS_BOUND]; [given] is what was asked for. */
+            public class OutOfRange(
+                public val given: Int,
+            ) : Made
+        }
+
         public companion object {
-            /** Go's and curl's-without-`-L` order of magnitude: the answer after 10 redirects is a failure (browsers allow 20). */
+            /** Ten hops, then the answer is a failure (browsers allow 20, Go 10, curl 30 when told to follow). */
             public const val DEFAULT_MAX_HOPS: Int = 10
 
             /** The most a client may be told to follow. */
             public const val MAX_HOPS_BOUND: Int = 50
+
+            /** The policy following up to [maxHops] redirects, or [Made.OutOfRange]. */
+            public fun of(maxHops: Int): Made = if (maxHops in 1..MAX_HOPS_BOUND) Made.Ok(Follow(maxHops)) else Made.OutOfRange(maxHops)
+
+            internal val Default: Follow = Follow(DEFAULT_MAX_HOPS)
         }
     }
 
     public companion object {
         /** [Follow] with its default limit. */
-        public val Default: Redirects = Follow()
+        public val Default: Redirects = Follow.Default
     }
 }
 
