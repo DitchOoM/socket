@@ -154,9 +154,8 @@ jobs:
       # native only), iOS device and iOS simulator arm64. Pre-installing them here means the Gradle build
       # step doesn't have to.
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        uses: ./.github/actions/rust-toolchain
         with:
-          toolchain: stable
           targets: aarch64-apple-darwin,x86_64-apple-darwin,aarch64-apple-ios,aarch64-apple-ios-sim
 
       # The digest of libquiche's inputs (the quiche pins, the native-input regions of

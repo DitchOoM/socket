@@ -265,9 +265,7 @@ jobs:
             libclang-dev
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
-        with:
-          toolchain: stable
+        uses: ./.github/actions/rust-toolchain
 
       # Desktop cross targets + all four Android NDK targets. The Android targets
       # are needed by :quic-quiche:buildAndroidJni* (cargo-ndk), which Gradle
@@ -290,7 +288,7 @@ jobs:
         uses: ./.github/actions/quiche-native-key
 
       - name: Install cargo-ndk
-        run: cargo install cargo-ndk --quiet
+        run: cargo install cargo-ndk --version 4.1.2 --locked --quiet
 
       # libquiche.{so,a} per Linux triple, keyed on libquiche's inputs alone. The JNI shims built beside
       # it are NOT carried across runs: the scrub step deletes them from whatever was restored, and the
@@ -2904,7 +2902,7 @@ jobs:
               x86_64-linux-android i686-linux-android
 
       - name: Install cargo-ndk
-        run: cargo install cargo-ndk --quiet
+        run: cargo install cargo-ndk --version 4.1.2 --locked --quiet
 
       # cargo-ndk compiles quiche for three ABIs here; the registry cache is what keeps that from
       # re-downloading every crate. Restore-only: `natives` is the single writer for this key.
@@ -3967,9 +3965,7 @@ jobs:
       - uses: ./.github/actions/setup-jdk
         with:
           java-version: '25'
-      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
-        with:
-          toolchain: stable
+      - uses: ./.github/actions/rust-toolchain
       - name: Install the native toolchain
         run: |
           set -euo pipefail
