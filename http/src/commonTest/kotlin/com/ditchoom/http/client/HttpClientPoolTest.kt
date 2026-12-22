@@ -17,6 +17,7 @@ import com.ditchoom.http.h2.client.Http2Peer
 import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.Busy
 import com.ditchoom.outcome.Unavailable
+import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
 import kotlinx.coroutines.CompletableDeferred
@@ -301,5 +302,43 @@ class HttpClientPoolTest {
             assertIs<HttpResult.NoResponse>(sent1.await())
             assertIs<HttpResult.NotSent>(waits.await())
             assertIs<HttpResult.NotSent>(rig.http.get(url, Bodies.Text), "a client that ended sends nothing")
+        }
+
+    @Test
+    fun aCallFilledBeforeItsOriginWasForgottenGoesOnTheOriginsOneConnectionOfNow() =
+        runTest {
+            val rig = ClientRig()
+            val url = "https://a.test/x"
+            val warm = async { rig.http.get(url, Bodies.Discard) }
+            runCurrent()
+            peer(rig, A).head(1, 200, end = true)
+            runCurrent()
+            warm.await().success()
+            // Its request is being filled when the origin's last connection ends.
+            val early =
+                rig.http
+                    .at(A)
+                    .begin(Route(Method.Get, ReplaySafety.Safe))
+                    .also { it.path("/early") }
+            rig.net(A).link.lose()
+            runCurrent()
+            assertEquals(
+                0,
+                rig.http.core.sites
+                    .count(),
+            )
+            val calls = listOf(async { rig.http.get(url, Bodies.Discard) }, async { early.readResult(Bodies.Discard) })
+            runCurrent()
+            val peer = peer(rig, A)
+            for (stream in listOf(1, 3)) peer.head(stream, 200, end = true)
+            runCurrent()
+            for (call in calls) call.await().success()
+            assertEquals(2, rig.net(A).dials, "one connection before, and one now for both")
+            assertEquals(
+                1,
+                rig.http.core.sites
+                    .count(),
+            )
+            rig.cut()
         }
 }

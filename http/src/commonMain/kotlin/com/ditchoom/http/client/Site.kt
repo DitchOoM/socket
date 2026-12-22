@@ -24,13 +24,8 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkNames
 import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
-import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
-import kotlin.concurrent.atomics.decrementAndFetch
 import kotlin.time.Duration
 
 /** What a client's connections are made with, the same for every origin. */
@@ -83,7 +78,7 @@ internal class Site(
     val origin: Origin,
     private val makings: Makings,
     private val sites: Sites,
-) {
+) : Held() {
     private sealed interface Learned {
         object Nothing : Learned
 
@@ -97,7 +92,7 @@ internal class Site(
     private val learns = makings.dials.learns(origin)
 
     /** The HTTP/1.1 connections. */
-    val own = Pool(makings.dials.known(origin, Http1Alpn), makings, { sites.keep(this) }, ::emptied)
+    val own = Pool(makings.dials.known(origin, Http1Alpn), makings, ::holdMore, ::release)
 
     private val picked = SharedSeat(this, makings) { dialPicked(BOTH) }
     private val http2 =
@@ -113,7 +108,7 @@ internal class Site(
         // HTTP/3 has no cleartext form.
         if (found !is Connectors.Found.One || origin !is Origin.Https) return Http3Seat.None
         val seat = SharedSeat(this, makings) { dialThrough(found.connector) }
-        return Http3Seat.Is(seat, Http3Race(origin, seat, ::overTcp, picked::giveUp, sites.http3, makings))
+        return Http3Seat.Is(seat, Http3Race(origin, seat, ::overTcp, picked::giveUp, this, sites.http3, makings))
     }
 
     /** A TCP connection to the origin, dialled when there is none. */
@@ -144,6 +139,17 @@ internal class Site(
         fresh: Boolean,
     ): Acquired {
         if (state.isClosed) return Acquired.Closed
+        if (!hold()) return Acquired.Forgotten
+        val got = tryHeld(into, fresh)
+        // A call that must wait does so on this one: the first call of an origin is its only holder.
+        if (got === Acquired.MustWait) letGo() else release()
+        return got
+    }
+
+    private fun tryHeld(
+        into: Exchange,
+        fresh: Boolean,
+    ): Acquired {
         when (into.versions) {
             Versions.Auto -> return tryOverTcp(into, fresh)
             Versions.Http3First -> {
@@ -167,6 +173,18 @@ internal class Site(
 
     /** As [tryAcquire], waiting for a dial, or for an HTTP/1.1 connection to come free, as long as [PoolLimits.wait] allows. */
     suspend fun acquire(
+        into: Exchange,
+        fresh: Boolean,
+    ): Acquired {
+        if (!hold()) return Acquired.Forgotten
+        try {
+            return acquireHeld(into, fresh)
+        } finally {
+            release()
+        }
+    }
+
+    private suspend fun acquireHeld(
         into: Exchange,
         fresh: Boolean,
     ): Acquired {
@@ -308,19 +326,7 @@ internal class Site(
 
     // ── ending ───────────────────────────────────────────────────────────────────────────────────────────────────
 
-    /** Listed with the client from its first dial, so that the client's end finds what it opens. */
-    fun keep() = sites.keep(this)
-
-    /** A connection of this origin ended: with none left the client forgets the origin. */
-    fun emptied() {
-        // A client that is ending still has to say what its end cut here.
-        if (state.isClosed || !isEmpty()) return
-        sites.forget(this)
-        // One dialled meanwhile: listed again, whichever of the two looked last.
-        if (!isEmpty()) sites.keep(this)
-    }
-
-    private fun isEmpty(): Boolean = !own.hasConnections() && seats.all { it.isEmpty }
+    override fun over() = sites.forget(this)
 
     fun stopLending(
         within: Duration,
@@ -347,314 +353,5 @@ internal class Site(
 
         /** A connection that ended before its first call could go on it is dialled once more, and no more. */
         const val DIALS = 2
-    }
-}
-
-/** What a dial for a [SharedSeat] made. */
-internal sealed interface Seated {
-    class On(
-        val connection: SharedConnection,
-    ) : Seated
-
-    /** The server picked HTTP/1.1. */
-    object Http11 : Seated
-
-    class Failed(
-        val why: Failure,
-    ) : Seated
-}
-
-/** What a caller who waited for a dial is told. */
-internal sealed interface Came {
-    object Up : Came
-
-    object Http11 : Came
-
-    /** Still dialling when a race stopped waiting for it alone. */
-    object NotYet : Came
-
-    object Closed : Came
-
-    class Failed(
-        val why: Failure,
-    ) : Came
-}
-
-/**
- * The place of an origin's one shared connection: vacant, being dialled (every caller waits for the one dial, which goes on when a caller
- * leaves), or taken. Connections that left the place finish the calls they carry; the client's end waits for them too.
- */
-internal class SharedSeat(
-    private val site: Site,
-    private val makings: Makings,
-    private val dial: suspend () -> Seated,
-) {
-    private sealed interface Now {
-        object Vacant : Now
-
-        class Dialling : Now {
-            val came = CompletableDeferred<Came>()
-
-            val job = CompletableDeferred<Job>()
-
-            /** How many wait for it, or [GIVEN_UP] and below: one word, so that nobody joins a dial that is being given up. */
-            private val waiting = AtomicInt(0)
-
-            /** Waits for it with the others; false when it was given up. */
-            fun join(): Boolean {
-                while (true) {
-                    val n = waiting.load()
-                    if (n < 0) return false
-                    if (waiting.compareAndSet(n, n + 1)) return true
-                }
-            }
-
-            fun left() = waiting.decrementAndFetch().let { }
-
-            /** Ends it when at most one waits for it, the race that gives it up; one that others wait for too is theirs. */
-            fun giveUp() {
-                while (true) {
-                    val n = waiting.load()
-                    if (n !in 0..1) return
-                    if (waiting.compareAndSet(n, GIVEN_UP)) break
-                }
-                if (job.isCompleted) job.getCompleted().cancel()
-            }
-
-            private companion object {
-                const val GIVEN_UP = -2
-            }
-        }
-
-        class On(
-            val connection: SharedConnection,
-        ) : Now
-    }
-
-    private val now = AtomicReference<Now>(Now.Vacant)
-
-    /** Every connection made here and not over yet: the one in the place, and those that left it. */
-    private val alive = AtomicReference<List<SharedConnection>>(emptyList())
-
-    val isEmpty: Boolean get() = now.load() === Now.Vacant && alive.load().isEmpty()
-
-    /** A place on the connection there is. */
-    fun tryTake(into: Exchange): Boolean {
-        val on = now.load()
-        if (on !is Now.On) return false
-        if (!on.connection.take()) {
-            now.compareAndSet(on, Now.Vacant).let { }
-            return false
-        }
-        into.lease.given(on.connection, 0, on.connection.idleNanos())
-        return true
-    }
-
-    /** Waits for the connection: the dial under way, or one begun here; one that was given up is waited out, and dialled again. */
-    suspend fun dialled(): Came {
-        while (true) {
-            when (val at = now.load()) {
-                is Now.On -> return Came.Up
-                is Now.Dialling -> if (at.join()) return awaited(at) else at.job.await().join()
-                Now.Vacant -> {
-                    val next = Now.Dialling()
-                    if (now.compareAndSet(at, next)) {
-                        begin(next)
-                        if (next.join()) return awaited(next)
-                    }
-                }
-            }
-        }
-    }
-
-    private suspend fun awaited(dialling: Now.Dialling): Came {
-        try {
-            return dialling.came.await()
-        } finally {
-            dialling.left()
-        }
-    }
-
-    /** A race was won elsewhere: a dial only the race waited for ends, and a connection that never carried a call is closed. */
-    fun giveUp() {
-        when (val at = now.load()) {
-            Now.Vacant -> Unit
-            is Now.Dialling -> at.giveUp()
-            is Now.On -> at.connection.retireUnused()
-        }
-    }
-
-    private fun begin(dialling: Now.Dialling) {
-        site.keep()
-        dialling.job.complete(
-            makings.scope.launch {
-                var seated: Seated = Seated.Failed(NotProcessed(EndCode.None))
-                try {
-                    seated = dial()
-                } finally {
-                    took(dialling, seated)
-                }
-            },
-        )
-        // The client closed between its caller's check and here: it may not have seen this dial.
-        if (makings.state.isClosed) close(dialling)
-    }
-
-    private fun took(
-        dialling: Now.Dialling,
-        seated: Seated,
-    ) {
-        when (seated) {
-            is Seated.On -> {
-                val connection = seated.connection
-                add(connection)
-                makings.scope.launch {
-                    connection.connection.awaitEnd().let { }
-                    over(connection)
-                }
-                now.compareAndSet(dialling, Now.On(connection)).let { }
-                connection.startReaper()
-                if (makings.state.isClosed) connection.retire()
-                dialling.came.complete(if (makings.state.isClosed) Came.Closed else Came.Up)
-            }
-            Seated.Http11 -> {
-                now.compareAndSet(dialling, Now.Vacant).let { }
-                dialling.came.complete(Came.Http11)
-            }
-            is Seated.Failed -> {
-                now.compareAndSet(dialling, Now.Vacant).let { }
-                dialling.came.complete(if (makings.state.isClosed) Came.Closed else Came.Failed(seated.why))
-                site.emptied()
-            }
-        }
-    }
-
-    private fun add(connection: SharedConnection) {
-        while (true) {
-            val before = alive.load()
-            if (alive.compareAndSet(before, before + connection)) return
-        }
-    }
-
-    private fun over(connection: SharedConnection) {
-        val at = now.load()
-        if (at is Now.On && at.connection === connection) now.compareAndSet(at, Now.Vacant).let { }
-        while (true) {
-            val before = alive.load()
-            if (alive.compareAndSet(before, before - connection)) break
-        }
-        site.emptied()
-    }
-
-    // A dial under way when the client ends has no call to carry: its callers are told, and it ends with its coroutine.
-    private fun close(dialling: Now.Dialling) {
-        dialling.came.complete(Came.Closed)
-        if (dialling.job.isCompleted) dialling.job.getCompleted().cancel()
-    }
-
-    fun stopLending() {
-        val at = now.load()
-        if (at is Now.Dialling) close(at)
-        for (connection in alive.load()) connection.retire()
-    }
-
-    fun cut() {
-        val at = now.load()
-        if (at is Now.Dialling) close(at)
-        for (connection in alive.load()) connection.connection.abort()
-    }
-
-    suspend fun awaitEnd() {
-        val at = now.load()
-        if (at is Now.Dialling && at.job.isCompleted) at.job.getCompleted().join()
-        for (connection in alive.load()) connection.connection.awaitEnd().let { }
-    }
-}
-
-/** The origins of a client: found by origin, made on first use, forgotten once their last connection ended. */
-internal class Sites(
-    private val makings: Makings,
-) {
-    private val byOrigin = AtomicReference<Map<Origin, Site>>(emptyMap())
-
-    /** What was learned of HTTP/3 to each origin: it outlives the origin's site. */
-    val http3 = Http3Memory()
-
-    /** Every site that has, or is making, a connection: what the client's end ends. A site found twice at once may be here twice. */
-    private val alive = AtomicReference<List<Site>>(emptyList())
-
-    fun at(origin: Origin): Site {
-        var made: Made = Made.Not
-        while (true) {
-            val before = byOrigin.load()
-            val found = before[origin]
-            if (found != null) return found
-            val site =
-                when (val m = made) {
-                    is Made.Is -> m.site
-                    Made.Not -> Site(origin, makings, this).also { made = Made.Is(it) }
-                }
-            if (byOrigin.compareAndSet(before, before + (origin to site))) return site
-        }
-    }
-
-    private sealed interface Made {
-        object Not : Made
-
-        class Is(
-            val site: Site,
-        ) : Made
-    }
-
-    /** [site] is about to open a connection. */
-    fun keep(site: Site) {
-        while (true) {
-            val before = alive.load()
-            if (site in before || alive.compareAndSet(before, before + site)) break
-        }
-        while (true) {
-            val before = byOrigin.load()
-            if (site.origin in before || byOrigin.compareAndSet(before, before + (site.origin to site))) return
-        }
-    }
-
-    fun forget(site: Site) {
-        while (true) {
-            val before = byOrigin.load()
-            if (before[site.origin] !== site || byOrigin.compareAndSet(before, before - site.origin)) break
-        }
-        while (true) {
-            val before = alive.load()
-            if (alive.compareAndSet(before, before - site)) return
-        }
-    }
-
-    fun all(): List<Site> = alive.load()
-
-    /** How many origins the client remembers (tests). */
-    fun count(): Int = byOrigin.load().size
-}
-
-/** The connectors a client was given, by the version each makes. */
-internal class Connectors(
-    private val all: List<ClientConnector>,
-) {
-    sealed interface Found {
-        object None : Found
-
-        class One(
-            val connector: ClientConnector,
-        ) : Found
-    }
-
-    fun with(connector: ClientConnector): Connectors = Connectors(all.filter { it.version != connector.version } + connector)
-
-    fun of(version: HttpVersion): Found {
-        for (c in all) if (c.version == version) return Found.One(c)
-        return Found.None
-    }
-
-    companion object {
-        val None = Connectors(emptyList())
     }
 }

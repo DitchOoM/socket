@@ -61,6 +61,9 @@ internal class RedirectJourney(
         goTo(to)
     }
 
+    /** The client forgot [site] since: the origin's of now. */
+    fun lookUpAgain() = goTo(origin)
+
     private fun goTo(to: Origin) {
         origin = to
         site = sites.at(to)
@@ -88,7 +91,9 @@ internal class RedirectJourney(
         request: RedirectRequest,
         draft: RequestDraft,
     ) {
+        val before = site
         goTo(request.url.origin)
+        if (site !== before) before.unused()
         val next = FieldList(buffers)
         next.add(FieldNames.Host, site.authority)
         for (i in 0 until request.fields.size) {
@@ -120,6 +125,7 @@ internal class RedirectJourney(
         val went = trail
         trail = Trail.None
         if (went is Trail.Of) went.reply.close()
+        site.unused()
     }
 
     private fun releaseFields() {

@@ -63,6 +63,9 @@ internal sealed interface Acquired {
     /** The client is over. */
     object Closed : Acquired
 
+    /** The client forgot the origin since the call looked it up: look again. */
+    object Forgotten : Acquired
+
     /** None could be made, for [why]. */
     class Refused(
         val why: Failure,
