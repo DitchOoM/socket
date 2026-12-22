@@ -11,10 +11,10 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.testshared.AllocationWindows
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertTrue
-import com.ditchoom.testshared.AllocationWindows
 
 /**
  * `ReadScope.read(at, length) { }` lends from a chunk it reuses: after the first call, one 48 B continuation a call on the calling thread, and no chunk. The

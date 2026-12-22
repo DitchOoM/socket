@@ -25,6 +25,7 @@ import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.sansio.testkit.MachineHarness
 import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
+import com.ditchoom.testshared.AllocationWindows
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.runBlocking
@@ -37,7 +38,6 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
-import com.ditchoom.testshared.AllocationWindows
 
 /**
  * What one piece of a streamed body allocates once warm, on one thread, from the connection's read to the handler's

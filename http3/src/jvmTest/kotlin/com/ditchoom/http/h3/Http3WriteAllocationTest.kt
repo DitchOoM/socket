@@ -4,9 +4,9 @@ import com.ditchoom.http.Status
 import com.ditchoom.testkit.evidence.PerfEvidence
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testkit.jit.settledRounds
+import com.ditchoom.testshared.AllocationWindows
 import kotlin.test.Test
 import kotlin.test.assertTrue
-import com.ditchoom.testshared.AllocationWindows
 
 /**
  * What HTTP/3 allocates to send one body chunk: the stream encodes every value into the same memory, as the core's open

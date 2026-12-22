@@ -9,13 +9,13 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.io.chunk.Leases
 import com.ditchoom.io.chunk.WriteRoute
+import com.ditchoom.testshared.AllocationWindows
 import kotlinx.coroutines.runBlocking
 import kotlin.contracts.InvocationKind
 import kotlin.contracts.contract
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration
-import com.ditchoom.testshared.AllocationWindows
 
 /**
  * The receiver-scope verbs cost what the parameter form cost: nothing. A read whose block is a `Lent.() -> R` receiver

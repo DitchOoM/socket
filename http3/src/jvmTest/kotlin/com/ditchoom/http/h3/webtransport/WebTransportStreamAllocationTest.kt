@@ -41,6 +41,7 @@ import com.ditchoom.quic.readEach
 import com.ditchoom.quic.readKeeping
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testkit.jit.settledRounds
+import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope
 import kotlinx.coroutines.CompletableDeferred
@@ -53,7 +54,6 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.testshared.AllocationWindows
 
 /**
  * What a WebTransport session's stream allocates on the caller's thread, on a real connection, beside the core's own

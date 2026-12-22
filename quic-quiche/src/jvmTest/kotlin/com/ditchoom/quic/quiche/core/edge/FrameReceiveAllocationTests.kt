@@ -180,7 +180,7 @@ class FrameReceiveAllocationTests {
                 .open()
                 .getOrElse { error("no stream was opened: $it") }
         for (round in 0 until WARM_UP / batch) echo(send, receive, batch)
-        val codecBytes = codecOnly(threads)
+        val codecBytes = codecOnly()
         val loopId = threadId(client.loop.name)
         val callerId = Thread.currentThread().id
         val recording = jdk.jfr.Recording()
@@ -211,7 +211,7 @@ class FrameReceiveAllocationTests {
     }
 
     /** What encoding, sizing and decoding one message allocates when nothing carries it anywhere. */
-    private fun codecOnly(threads: com.sun.management.ThreadMXBean): Double {
+    private fun codecOnly(): Double {
         val carrier = BufferPool.io.allocate(HEADER_PLUS_FIELD.bytes)
 
         fun once(n: Long) {

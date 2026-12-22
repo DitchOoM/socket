@@ -9,9 +9,9 @@ import com.ditchoom.http.HeadLimits
 import com.ditchoom.http.Method
 import com.ditchoom.http.first
 import com.ditchoom.http.h1.testkit.wire
+import com.ditchoom.testshared.AllocationWindows
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import com.ditchoom.testshared.AllocationWindows
 
 /**
  * Reading a head, deciding its framing, looking fields up by name and removing the chunked coding allocate nothing per

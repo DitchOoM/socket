@@ -4,9 +4,9 @@ import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
+import com.ditchoom.testshared.AllocationWindows
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import com.ditchoom.testshared.AllocationWindows
 
 /**
  * A session's steady state allocates nothing: a caller reserves a place, submits a pooled op, the lane's turn runs it,

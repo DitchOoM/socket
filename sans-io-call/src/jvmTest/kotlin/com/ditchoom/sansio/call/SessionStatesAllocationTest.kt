@@ -1,9 +1,9 @@
 package com.ditchoom.sansio.call
 
 import com.ditchoom.sansio.SessionState
+import com.ditchoom.testshared.AllocationWindows
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import com.ditchoom.testshared.AllocationWindows
 
 /**
  * Setting the state a session enters allocates nothing beyond the state value the session already builds (here made

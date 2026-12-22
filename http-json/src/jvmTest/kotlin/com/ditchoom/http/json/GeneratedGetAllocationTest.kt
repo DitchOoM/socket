@@ -16,6 +16,7 @@ import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.sansio.testkit.MachineHarness
 import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
+import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.Shutdown
 import kotlinx.coroutines.CoroutineScope
@@ -32,7 +33,6 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
-import com.ditchoom.testshared.AllocationWindows
 
 /**
  * What one generated call allocates once warm, on one thread: the caller's coroutine started on a reused completion,

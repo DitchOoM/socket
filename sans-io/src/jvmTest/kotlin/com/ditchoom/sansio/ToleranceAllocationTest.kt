@@ -2,9 +2,9 @@
 
 package com.ditchoom.sansio
 
+import com.ditchoom.testshared.AllocationWindows
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import com.ditchoom.testshared.AllocationWindows
 
 /**
  * The strict check, the tolerated check without an observer, and the tolerated check with an observer for a rule that

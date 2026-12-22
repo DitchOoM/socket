@@ -1,13 +1,13 @@
 package com.ditchoom.io.loop
 
 import com.ditchoom.io.loop.edge.ReadinessSeat
+import com.ditchoom.testshared.AllocationWindows
 import kotlinx.coroutines.runBlocking
 import java.net.InetSocketAddress
 import java.nio.ByteBuffer
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import java.nio.channels.DatagramChannel as NioChannel
-import com.ditchoom.testshared.AllocationWindows
 
 /**
  * A readiness wait costs the loop nothing: arming interest, the select that finds the datagram, dropping interest and

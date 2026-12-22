@@ -9,9 +9,9 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.byteSegmentsOf
 import com.ditchoom.buffer.pool.handleOf
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.testshared.AllocationWindows
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import com.ditchoom.testshared.AllocationWindows
 
 /**
  * The transport's per-message paths allocate nothing in steady state: a receive chunk lent, sliced into kept pieces

@@ -1,9 +1,9 @@
 package com.ditchoom.io.loop
 
+import com.ditchoom.testshared.AllocationWindows
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
-import com.ditchoom.testshared.AllocationWindows
 
 /**
  * Recording lateness costs the loop nothing: the fire path's record, the pass's begin and end,

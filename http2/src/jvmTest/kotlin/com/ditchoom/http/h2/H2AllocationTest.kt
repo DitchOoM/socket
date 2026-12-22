@@ -24,9 +24,9 @@ import com.ditchoom.sansio.Put
 import com.ditchoom.sansio.testkit.ConstantBody
 import com.ditchoom.sansio.testkit.MachineHarness
 import com.ditchoom.sansio.testkit.VirtualClock
+import com.ditchoom.testshared.AllocationWindows
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import com.ditchoom.testshared.AllocationWindows
 
 /**
  * One connection carrying stream after stream allocates nothing per exchange once warm: a GET's head HPACK-encoded from

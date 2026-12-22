@@ -3,9 +3,9 @@ package com.ditchoom.sansio.testkit
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Mark
+import com.ditchoom.testshared.AllocationWindows
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import com.ditchoom.testshared.AllocationWindows
 
 /**
  * The inlet and outlet paths allocate nothing in steady state: bytes offered and read forward, pieces kept and

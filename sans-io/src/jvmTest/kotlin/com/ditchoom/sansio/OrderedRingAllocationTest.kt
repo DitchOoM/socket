@@ -1,8 +1,8 @@
 package com.ditchoom.sansio
 
+import com.ditchoom.testshared.AllocationWindows
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import com.ditchoom.testshared.AllocationWindows
 
 /**
  * Reserve, settle (in order, reversed, and through [settleAfter]) and retire allocate nothing. Each round is measured

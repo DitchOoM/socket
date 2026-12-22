@@ -18,9 +18,9 @@ import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Put
 import com.ditchoom.sansio.testkit.ConstantBody
 import com.ditchoom.sansio.testkit.MachineHarness
+import com.ditchoom.testshared.AllocationWindows
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import com.ditchoom.testshared.AllocationWindows
 
 /**
  * One server connection carrying a keep-alive GET and a chunked POST, over and over, allocates nothing per exchange once

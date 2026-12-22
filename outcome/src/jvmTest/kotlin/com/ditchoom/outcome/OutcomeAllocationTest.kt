@@ -1,8 +1,8 @@
 package com.ditchoom.outcome
 
+import com.ditchoom.testshared.AllocationWindows
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import com.ditchoom.testshared.AllocationWindows
 
 /**
  * An outcome whose value was made without waiting allocates nothing: made, folded, `getOrElse` and `orReturn`, and a
