@@ -13,14 +13,17 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
 
-/** What closes idle connections keeps a timer only while one is idle: a client with none, or with only busy ones, wakes nobody. */
+/**
+ * What closes idle connections keeps a timer only while one is idle: a client with none, or with only busy ones, wakes nobody. Counted
+ * with the silence limit off: the call's own watch keeps its timer while a call waits.
+ */
 class ReaperTest {
     private val idle = PoolLimits.Default.idleFor
 
     @Test
     fun aBusyHttp11ConnectionKeepsNoTimerAndAnIdleOneIsClosedInTime() =
         runTest {
-            val o = Origin()
+            val o = Origin(settings = { it.withSilence(Silence.Off) })
             val first = async { o.get("/a") }
             runCurrent()
             val link = o.open()
@@ -44,7 +47,7 @@ class ReaperTest {
     fun anHttp11ConnectionThatBecomesIdleAsTheTimerEndsIsClosedInTimeToo() =
         runTest {
             var atRest: () -> Unit = {}
-            val o = Origin(pause = { if (it == Pool.BEFORE_REAPER_RESTS) atRest() })
+            val o = Origin(pause = { if (it == Pool.BEFORE_REAPER_RESTS) atRest() }, settings = { it.withSilence(Silence.Off) })
             val first = async { o.get("/a") }
             runCurrent()
             val link = o.open()
@@ -69,7 +72,7 @@ class ReaperTest {
     @Test
     fun aBusySharedConnectionKeepsNoTimerAndAnIdleOneSaysGoodbyeInTime() =
         runTest {
-            val rig = ClientRig()
+            val rig = ClientRig(settings = { it.withSilence(Silence.Off) })
             val first = async { rig.http.get("$A/x", Bodies.Discard) }
             runCurrent()
             val peer = peer(rig, A)
@@ -93,7 +96,7 @@ class ReaperTest {
     fun aSharedConnectionThatBecomesIdleAsTheTimerEndsSaysGoodbyeInTimeToo() =
         runTest {
             var atRest: () -> Unit = {}
-            val rig = ClientRig(pause = { if (it == Pool.BEFORE_REAPER_RESTS) atRest() })
+            val rig = ClientRig(pause = { if (it == Pool.BEFORE_REAPER_RESTS) atRest() }, settings = { it.withSilence(Silence.Off) })
             val first = async { rig.http.get("$A/x", Bodies.Discard) }
             runCurrent()
             val peer = peer(rig, A)

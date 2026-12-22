@@ -1,0 +1,157 @@
+@file:OptIn(ExperimentalSansIoApi::class)
+
+package com.ditchoom.http.client
+
+import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Nanos
+import com.ditchoom.sansio.OneShot
+import kotlinx.coroutines.CoroutineScope
+import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.AtomicLong
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * How long a call may see no progress before the client gives up on it. Silence, not total time: a call waits for the response head, for the
+ * next piece of the response content, and for the server to take more of the request content, and every byte of THIS call that moves
+ * restarts the wait (on HTTP/2 and HTTP/3 other calls' traffic and pings do not). Time in which the application itself does not read, or does
+ * not give the next piece of its request, does not count. The end is `HttpResult.NoResponse` of [com.ditchoom.http.Silent] (or, for content
+ * already begun, an incomplete one ending in `End.Lost(LossKind.CallSilent)`); HTTP/1.1 ends the connection, HTTP/2 and HTTP/3 reset only the
+ * stream. After an upgrade or a CONNECT the protocol that took over sets its own. Connecting has its own budget.
+ */
+@ExperimentalHttpApi
+public sealed interface Silence {
+    /** No limit: a call waits for as long as the peer and the application do. */
+    public object Off : Silence {
+        override fun toString(): String = "Silence.Off"
+    }
+
+    /** A call ends after [limit] without progress. */
+    public class After private constructor(
+        public val limit: Duration,
+    ) : Silence {
+        override fun equals(other: Any?): Boolean = other is After && other.limit == limit
+
+        override fun hashCode(): Int = limit.hashCode()
+
+        override fun toString(): String = "Silence.After($limit)"
+
+        public companion object {
+            /**
+             * A silence limit of [limit].
+             *
+             * @throws HttpSettingOutOfRange when it is zero or below; [Off] switches the limit off.
+             */
+            public fun of(limit: Duration): After {
+                if (!limit.isPositive() || limit == Duration.INFINITE) {
+                    throw HttpSettingOutOfRange("Silence.After", "$limit", "more than 0s and finite; Silence.Off for none")
+                }
+                return After(limit)
+            }
+        }
+    }
+
+    public companion object {
+        /** 10 seconds without progress, as OkHttp's read and write timeouts. */
+        public val Default: Silence = After.of(10.seconds)
+    }
+}
+
+/** The limit of [this] in nanoseconds; 0 for none. */
+internal fun Silence.nanos(): Long =
+    when (this) {
+        Silence.Off -> 0L
+        is Silence.After -> limit.inWholeNanoseconds.coerceAtLeast(1L)
+    }
+
+/**
+ * The silence of every call of a client, watched by one timer: calls that are in a wait register in a slot, a progress is a store into the
+ * call (never a timer), and the timer is armed for the earliest deadline and, when it fires, looks at each call once and arms again for the
+ * next. A second call on a warm connection allocates nothing here: its slot is taken and the armed timer is already earlier.
+ */
+internal class SilenceWatch(
+    private val clock: Clock,
+    private val scope: CoroutineScope,
+) {
+    private val slots = AtomicReference(Array(INITIAL) { AtomicReference<Any>(Free) })
+    private val armedFor = AtomicLong(NEVER)
+    private val shot = AtomicReference(OneShot.None)
+    private val busy = AtomicInt(0)
+
+    fun now(): Long = clock.now().raw
+
+    /** Puts [r] among the calls watched; the index it is found at. */
+    fun add(r: Reception): Int {
+        while (true) {
+            val all = slots.load()
+            for (i in all.indices) if (all[i].compareAndSet(Free, r)) return i
+            grow(all)
+        }
+    }
+
+    private fun grow(all: Array<AtomicReference<Any>>) {
+        val bigger = Array(all.size * 2) { if (it < all.size) all[it] else AtomicReference<Any>(Free) }
+        slots.compareAndSet(all, bigger)
+    }
+
+    fun remove(
+        r: Reception,
+        at: Int,
+    ) {
+        val all = slots.load()
+        if (at in all.indices) all[at].compareAndSet(r, Free)
+    }
+
+    /** Arms the timer for [at] (a reading of [now]) unless it is armed for earlier. */
+    fun arm(at: Long) {
+        if (at >= armedFor.load()) return
+        lock()
+        try {
+            if (at >= armedFor.load()) return
+            shot.load().cancel()
+            armedFor.store(at)
+            val time = Nanos(at)
+            shot.store(clock.wakeAt(time, scope.coroutineContext) { fired(at) })
+        } finally {
+            busy.store(0)
+        }
+    }
+
+    private fun lock() {
+        while (!busy.compareAndSet(0, 1)) Unit
+    }
+
+    private fun fired(at: Long) {
+        lock()
+        try {
+            if (armedFor.load() != at) return
+            armedFor.store(NEVER)
+            shot.store(OneShot.None)
+        } finally {
+            busy.store(0)
+        }
+        val now = now()
+        var next = NEVER
+        val all = slots.load()
+        for (i in all.indices) {
+            val r = all[i].load()
+            if (r !is Reception) continue
+            val due = r.silenceDue(now)
+            if (due < next) next = due
+        }
+        if (next != NEVER) arm(next)
+    }
+
+    companion object {
+        /** An empty slot. */
+        private val Free = Any()
+
+        const val NEVER = Long.MAX_VALUE
+        private const val INITIAL = 32
+    }
+}
+
+internal fun Long.afterNanos(wait: Long): Long = if (this > Long.MAX_VALUE - wait) Long.MAX_VALUE - 1 else this + wait

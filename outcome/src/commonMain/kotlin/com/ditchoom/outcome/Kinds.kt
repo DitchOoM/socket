@@ -52,6 +52,7 @@ public value class LossKind(
             HandshakeUnanswered -> "HandshakeUnanswered"
             PeerUnanswered -> "PeerUnanswered"
             DestroyedByOs -> "DestroyedByOs"
+            CallSilent -> "CallSilent"
             else -> "LossKind($id)"
         }
 
@@ -91,6 +92,12 @@ public value class LossKind(
          * said nothing.
          */
         public val DestroyedByOs: LossKind = LossKind(10)
+
+        /**
+         * Our side ended a request or a stream because the peer moved no byte of it for as long as the call's silence limit allows
+         * (the HTTP client's `Silence`). Neither a reset by the peer nor a cut link: the peer stayed connected and said nothing.
+         */
+        public val CallSilent: LossKind = LossKind(11)
     }
 }
 

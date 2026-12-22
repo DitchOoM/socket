@@ -1479,6 +1479,31 @@ public final class com/ditchoom/http/SecretFields$Companion {
 	public final fun getDefault ()Lcom/ditchoom/http/SecretFields;
 }
 
+public final class com/ditchoom/http/Silent : com/ditchoom/http/HttpUnavailable {
+	public synthetic fun <init> (Lcom/ditchoom/http/SilentWait;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getLimit-UwyO8pc ()J
+	public final fun getWait ()Lcom/ditchoom/http/SilentWait;
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/SilentWait {
+}
+
+public final class com/ditchoom/http/SilentWait$Content : com/ditchoom/http/SilentWait {
+	public static final field INSTANCE Lcom/ditchoom/http/SilentWait$Content;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/SilentWait$Head : com/ditchoom/http/SilentWait {
+	public static final field INSTANCE Lcom/ditchoom/http/SilentWait$Head;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/SilentWait$Upload : com/ditchoom/http/SilentWait {
+	public static final field INSTANCE Lcom/ditchoom/http/SilentWait$Upload;
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/http/Status : com/ditchoom/outcome/WireCode {
 	public static final field Companion Lcom/ditchoom/http/Status$Companion;
 	public static final synthetic fun box-impl (I)Lcom/ditchoom/http/Status;

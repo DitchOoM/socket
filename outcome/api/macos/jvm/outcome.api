@@ -487,6 +487,7 @@ public final class com/ditchoom/outcome/LossKind {
 }
 
 public final class com/ditchoom/outcome/LossKind$Companion {
+	public final fun getCallSilent-0OPBoro ()I
 	public final fun getDestroyedByOs-0OPBoro ()I
 	public final fun getEndUnconfirmed-0OPBoro ()I
 	public final fun getHandshakeUnanswered-0OPBoro ()I

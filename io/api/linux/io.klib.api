@@ -2726,9 +2726,14 @@ final class com.ditchoom.io.pipe/PieceInbox { // com.ditchoom.io.pipe/PieceInbox
     final val arrived // com.ditchoom.io.pipe/PieceInbox.arrived|{}arrived[0]
         final fun <get-arrived>(): com.ditchoom.io.pipe/Signal // com.ditchoom.io.pipe/PieceInbox.arrived.<get-arrived>|<get-arrived>(){}[0]
 
+    final var emptied // com.ditchoom.io.pipe/PieceInbox.emptied|{}emptied[0]
+        final fun <get-emptied>(): kotlin/Function0<kotlin/Unit> // com.ditchoom.io.pipe/PieceInbox.emptied.<get-emptied>|<get-emptied>(){}[0]
+        final fun <set-emptied>(kotlin/Function0<kotlin/Unit>) // com.ditchoom.io.pipe/PieceInbox.emptied.<set-emptied>|<set-emptied>(kotlin.Function0<kotlin.Unit>){}[0]
+
     final fun deliver(com.ditchoom.buffer.pool/ByteSegments) // com.ditchoom.io.pipe/PieceInbox.deliver|deliver(com.ditchoom.buffer.pool.ByteSegments){}[0]
     final fun ended(com.ditchoom.outcome/End) // com.ditchoom.io.pipe/PieceInbox.ended|ended(com.ditchoom.outcome.End){}[0]
     final fun gone(): kotlin/Boolean // com.ditchoom.io.pipe/PieceInbox.gone|gone(){}[0]
+    final fun holdsPieces(): kotlin/Boolean // com.ditchoom.io.pipe/PieceInbox.holdsPieces|holdsPieces(){}[0]
     final fun leave() // com.ditchoom.io.pipe/PieceInbox.leave|leave(){}[0]
     final fun peer(): com.ditchoom.io.pipe/PieceInbox.Peer // com.ditchoom.io.pipe/PieceInbox.peer|peer(){}[0]
     final fun pop(): kotlin/Long // com.ditchoom.io.pipe/PieceInbox.pop|pop(){}[0]
@@ -2796,6 +2801,7 @@ final class com.ditchoom.io.pipe/TunnelPipe { // com.ditchoom.io.pipe/TunnelPipe
     final fun endRead(): com.ditchoom.io.pipe/PieceInbox.Peer // com.ditchoom.io.pipe/TunnelPipe.endRead|endRead(){}[0]
     final fun endWith(com.ditchoom.io.pipe/StreamEnder) // com.ditchoom.io.pipe/TunnelPipe.endWith|endWith(com.ditchoom.io.pipe.StreamEnder){}[0]
     final fun endWrites(com.ditchoom.outcome/End) // com.ditchoom.io.pipe/TunnelPipe.endWrites|endWrites(com.ditchoom.outcome.End){}[0]
+    final fun isLentOut(): kotlin/Boolean // com.ditchoom.io.pipe/TunnelPipe.isLentOut|isLentOut(){}[0]
     final fun leave() // com.ditchoom.io.pipe/TunnelPipe.leave|leave(){}[0]
     final fun readsEnded(com.ditchoom.outcome/End) // com.ditchoom.io.pipe/TunnelPipe.readsEnded|readsEnded(com.ditchoom.outcome.End){}[0]
     final fun release() // com.ditchoom.io.pipe/TunnelPipe.release|release(){}[0]

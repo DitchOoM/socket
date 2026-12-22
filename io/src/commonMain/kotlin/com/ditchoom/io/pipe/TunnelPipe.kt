@@ -29,6 +29,7 @@ import com.ditchoom.sansio.LaneWake
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.coroutines.cancellation.CancellationException
@@ -71,6 +72,12 @@ class TunnelPipe(
     /** The lent segments were let go of: the connection wrote them, or dropped them. */
     private val letGo = Signal()
     private val lent = RunRelease { letGo.raise() }
+
+    /** 1 while a piece is lent to the lane and not yet let go of: the writer waits for the connection, not the connection for the writer. */
+    private val lentOut = AtomicInt(0)
+
+    /** Whether the writer has lent a piece that the lane has not let go of yet. */
+    fun isLentOut(): Boolean = lentOut.load() != 0
 
     private val writeEnd = AtomicReference<WriteEnd>(WriteEnd.Open)
     private val laneWake = AtomicReference<LaneWake>(NoWake)
@@ -247,6 +254,7 @@ class TunnelPipe(
         pieceLength = minOf(pieceLast - pieceFirst, piece)
         bytes.setLimit(pieceFirst + pieceLength)
         // Lent as they are: the lane frames these very bytes, and lets go of them when the windows took them and the link wrote them.
+        lentOut.store(1)
         slot.store(handleOf(byteSegmentsOfRun(bytes, lent)))
         wake()
         val ended = writeEnd.load()
@@ -266,6 +274,7 @@ class TunnelPipe(
     }
 
     private fun pieceDone(bytes: ReadBuffer) {
+        lentOut.store(0)
         bytes.setLimit(pieceLast)
         bytes.position(pieceFirst + pieceLength)
     }
