@@ -3,6 +3,7 @@ package com.ditchoom.tcp
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import java.io.File
 import java.io.FileInputStream
 import kotlin.system.exitProcess
 
@@ -23,6 +24,7 @@ object FullDescriptorTableChild {
             args.first().toLong(),
         )
         val input = System.`in`.bufferedReader()
+        loadEveryClass()
         runBlocking {
             val server = PlatformTcpListener.allocate()
             val flow = server.bindLoopback()
@@ -42,5 +44,43 @@ object FullDescriptorTableChild {
             server.close()
         }
         exitProcess(0)
+    }
+
+    /**
+     * Loading a class from a directory opens a file, which a full table refuses (a NoClassDefFoundError in the accept path); a process
+     * under a low limit has what it will run already loaded. Every class of the class path is loaded, not initialized.
+     */
+    private fun loadEveryClass() {
+        for (entry in System.getProperty("java.class.path").split(File.pathSeparator)) {
+            val root = File(entry)
+            val names =
+                if (root.isDirectory) {
+                    root
+                        .walkTopDown()
+                        .filter { it.extension == "class" }
+                        .map { it.relativeTo(root).path }
+                        .toList()
+                } else if (root.isFile) {
+                    java.util.zip.ZipFile(root).use { zip ->
+                        zip
+                            .entries()
+                            .asSequence()
+                            .map { it.name }
+                            .filter { it.endsWith(".class") }
+                            .toList()
+                    }
+                } else {
+                    emptyList()
+                }
+            for (name in names) {
+                if (name.startsWith("META-INF") || name.endsWith("module-info.class")) continue
+                val className = name.removeSuffix(".class").replace(File.separatorChar, '.').replace('/', '.')
+                try {
+                    Class.forName(className, false, FullDescriptorTableChild::class.java.classLoader)
+                } catch (_: Throwable) {
+                    // a class whose own dependency is not on this class path: the accept does not run it
+                }
+            }
+        }
     }
 }
