@@ -26,6 +26,7 @@ import com.ditchoom.http.client.HttpBusy
 import com.ditchoom.http.h2.H2Code
 import com.ditchoom.http.h2.H2Settings
 import com.ditchoom.http.h2.H2StreamCode
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.readEach
 import com.ditchoom.io.retainAll
 import com.ditchoom.io.write
@@ -76,7 +77,7 @@ import kotlin.time.Duration.Companion.seconds
  * The HTTP/2 client connection of `:http`, against a scripted server on a virtual link: one test per rule, each in a forced order and
  * on virtual time, so a wait that took time would show as time spent.
  */
-@OptIn(ExperimentalCoroutinesApi::class, ExperimentalAtomicApi::class)
+@OptIn(ExperimentalCoroutinesApi::class, ExperimentalAtomicApi::class, InternalIoApi::class)
 class Http2ConnectionTest {
     private class Rig(
         val net: VirtualTransport,

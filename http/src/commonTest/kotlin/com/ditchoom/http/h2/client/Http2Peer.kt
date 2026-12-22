@@ -5,6 +5,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.sansio.testkit.MachineHarness
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CoroutineScope
@@ -21,6 +22,7 @@ internal const val END_STREAM = 0x1
  * An owner whose ending work runs on the test's scheduler. The default config ends an owner on a real dispatcher thread, and that
  * thread would wake the connection's machine on the virtual link while the test drives it (the link refuses a second thread).
  */
+@OptIn(InternalIoApi::class)
 internal fun TestScope.ownerOnTheTest(): ConnectionScope =
     ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(StandardTestDispatcher(testScheduler)))
 
