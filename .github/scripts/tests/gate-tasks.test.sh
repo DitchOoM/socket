@@ -23,6 +23,8 @@ dir :top top
 dir :lonely lonely
 dir :kit-testkit kit-testkit
 dir :user user
+dir :udp-natives udp-natives
+dir :quic-quiche quic-quiche
 dir :benchmark-jvm benchmarks/jvm
 edge :mid :base main
 edge :top :mid main
@@ -50,6 +52,8 @@ task :top jvmAllocationTest
 task :lonely jvmTest
 task :kit-testkit jvmTest
 task :user jvmTest
+task :udp-natives jvmTest
+task :quic-quiche jvmTest
 task :benchmark-jvm test
 G
 run() { # <files...> -- <options...>
@@ -109,6 +113,22 @@ run base/src/commonMain/A.kt -- --linux
 check "--linux prints only the linuxX64 tests of the affected modules" "$(has :base:linuxX64Test && lacks :base:jvmTest && lacks :base:ktlintCheck && echo 0 || echo 1)"
 run base/src/commonMain/A.kt --
 check "the default list leaves linuxX64 tasks out" "$(lacks :base:linuxX64Test && echo 0 || echo 1)"
+
+# A C or header change, or an edit to the Android native build, must compile for bionic: the fast gate adds the qnet build for arm64.
+run udp-natives/src/qnet/qnet.c --
+check "a C file under udp-natives adds the Android qnet build" "$(has :udp-natives:buildAndroidQnetArm64v8a && has :udp-natives:jvmTest && echo 0 || echo 1)"
+run udp-natives/src/qnet/qnet.h --
+check "a header under udp-natives adds it too" "$(has :udp-natives:buildAndroidQnetArm64v8a && echo 0 || echo 1)"
+run udp-natives/build.gradle.kts --
+check "the udp-natives build script (where the Android build lives) adds it" "$(has :udp-natives:buildAndroidQnetArm64v8a && echo 0 || echo 1)"
+run udp-natives/src/commonMain/A.kt --
+check "a Kotlin-only change in udp-natives does not add the native build" "$(lacks :udp-natives:buildAndroidQnetArm64v8a && has :udp-natives:jvmTest && echo 0 || echo 1)"
+run base/src/commonMain/A.kt --
+check "a change elsewhere does not add it" "$(lacks :udp-natives:buildAndroidQnetArm64v8a && echo 0 || echo 1)"
+run udp-natives/src/qnet/qnet.c -- --no-lint
+check "--no-lint keeps it: it is a compile, not a lint" "$(has :udp-natives:buildAndroidQnetArm64v8a && echo 0 || echo 1)"
+run udp-natives/src/qnet/qnet.c -- --linux
+check "--linux (the second gate) does not get it" "$(lacks :udp-natives:buildAndroidQnetArm64v8a && echo 0 || echo 1)"
 
 # The real diff path: two commits in a throwaway repo.
 unset GIT_DIR
