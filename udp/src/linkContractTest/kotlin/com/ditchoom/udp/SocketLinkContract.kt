@@ -214,6 +214,43 @@ internal abstract class SocketLinkContract {
             assertEquals(listOf<Byte>(2), b.receive(1)[0].second)
         }
 
+    /** Port 0 is an address no system sends to, and the sender of a datagram chooses what a server answers: it must cost that answer only. */
+    @Test
+    fun aTargetTheSystemRefusesCostsItsOwnRecordAndEveryOtherPeerIsServed() =
+        tidy {
+            val a = rig(PeerKey.v4(0, 0L))
+            val b = rig()
+            val nowhere = loopback4(port = 0)
+            for (target in listOf(nowhere, b.local, nowhere, nowhere, b.local)) a.queue(target, bytesOf(a.outbox.count))
+            val outcomes = a.flush()
+            for (refused in listOf(0, 2, 3)) {
+                val outcome = assertIs<RecordOutcome.Refused>(outcomes[refused], "record $refused of $outcomes")
+                assertIs<DatagramRefusal.PeerRefusal.Unreachable>(outcome.reason)
+            }
+            assertEquals(listOf<Any>(RecordOutcome.Sent, RecordOutcome.Sent), listOf(outcomes[1], outcomes[4]))
+            assertEquals(listOf(listOf<Byte>(1), listOf<Byte>(4)), b.receive(2).map { it.second })
+        }
+
+    @Test
+    fun aMachineIsToldWhichPeerTheSystemRefusedAndKeepsItsLink() {
+        val b = rig()
+        val opened = openOn(engine, spec(PeerKey.Unknown))
+        val nowhere = loopback4(port = 0)
+        val machine = SendsOnceTo(listOf(nowhere, b.local))
+        val host = DatagramHost(machine, linkTestFactory)
+        try {
+            assertSame(LinkAdded.Added, host.add(opened.local, opened.link))
+            host.turn(Nanos(0))
+            assertEquals(listOf<PeerKey>(nowhere), machine.refused)
+            assertEquals(0, machine.linksLost, "the link was closed for one peer")
+            assertEquals(1, b.receive(1).size)
+            assertEquals(1, host.linkCount)
+        } finally {
+            host.close(Nanos(1))
+            closeAll()
+        }
+    }
+
     @Test
     fun aDatagramOverTheUdpLimitIsRefusedAsTooLargeAndTheNextOneStillGoes() =
         tidy {
