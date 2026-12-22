@@ -160,34 +160,33 @@ class FileMetadata(
  * val size = fs.read(path) { reader().read(atLeast = 4) { readInt() } }.orReturn { why -> return why }
  * ```
  *
- * [block] is inlined at the call but runs inside the scope's own coroutine step, so it may suspend and may `return@read`, and
- * a plain `return` out of the calling function from inside it is not allowed (return the block's answer instead): the Kotlin
- * compiler (2.5) mis-spills the open scope when an inline body suspends on a real thread switch, which every engine but the
- * in-memory one does.
+ * [block] is a suspending lambda, not an inline one: a plain `return` out of the calling function from inside it is not
+ * allowed (return the block's answer, or `return@read`). The inline form it replaces lost its open scope in the Kotlin
+ * compiler's (2.5) state machine whenever the block suspended on a real thread switch, which every engine but the in-memory
+ * one does (a `ClassCastException` reading the scope back, 8 of 21 contract tests on the JVM).
  */
 @ExperimentalIoApi
-suspend inline fun <R> FileSystem.read(
+suspend fun <R> FileSystem.read(
     path: FilePath,
-    crossinline block: ReadScope.() -> Outcome<R>,
-): Outcome<R> = readScoped(path) { block() }
+    block: suspend ReadScope.() -> Outcome<R>,
+): Outcome<R> = readScoped(path, block)
 
 /** Opens [path] to read and write, runs [block] with the open file as its receiver and closes it, however [block] ends. */
 @ExperimentalIoApi
-suspend inline fun <R> FileSystem.write(
+suspend fun <R> FileSystem.write(
     path: FilePath,
     create: Create = Create.IfMissing,
-    crossinline block: WriteScope.() -> Outcome<R>,
-): Outcome<R> = writeScoped(path, create) { block() }
+    block: suspend WriteScope.() -> Outcome<R>,
+): Outcome<R> = writeScoped(path, create, block)
 
 /** Opens [path] to append, runs [block] with the open file as its receiver and closes it, however [block] ends. */
 @ExperimentalIoApi
-suspend inline fun <R> FileSystem.append(
+suspend fun <R> FileSystem.append(
     path: FilePath,
     create: Create = Create.IfMissing,
-    crossinline block: AppendScope.() -> Outcome<R>,
-): Outcome<R> = appendScoped(path, create) { block() }
+    block: suspend AppendScope.() -> Outcome<R>,
+): Outcome<R> = appendScoped(path, create, block)
 
-@PublishedApi
 internal suspend fun <R> FileSystem.readScoped(
     path: FilePath,
     block: suspend ReadScope.() -> Outcome<R>,
@@ -200,7 +199,6 @@ internal suspend fun <R> FileSystem.readScoped(
     }
 }
 
-@PublishedApi
 internal suspend fun <R> FileSystem.writeScoped(
     path: FilePath,
     create: Create,
@@ -214,7 +212,6 @@ internal suspend fun <R> FileSystem.writeScoped(
     }
 }
 
-@PublishedApi
 internal suspend fun <R> FileSystem.appendScoped(
     path: FilePath,
     create: Create,
@@ -233,16 +230,15 @@ internal suspend fun <R> FileSystem.appendScoped(
  * only when it answers ok is that file made [durability] durable and renamed over [path], so a reader sees the old file or the
  * new one, never half of either. When [block] fails or throws, [path] is untouched and the new file is removed. One replace
  * of a path at a time: a second meets [FileFailure.AlreadyExists] on the new file's name. An engine that can also makes the
- * directory entry durable; this one does not. [block] runs as [write]'s does.
+ * directory entry durable; this one does not. [block] is a suspending lambda, as [write]'s is.
  */
 @ExperimentalIoApi
-suspend inline fun <R> FileSystem.replace(
+suspend fun <R> FileSystem.replace(
     path: FilePath,
     durability: Durability,
-    crossinline block: WriteScope.() -> Outcome<R>,
-): Outcome<R> = replaceScoped(path, durability) { block() }
+    block: suspend WriteScope.() -> Outcome<R>,
+): Outcome<R> = replaceScoped(path, durability, block)
 
-@PublishedApi
 internal suspend fun <R> FileSystem.replaceScoped(
     path: FilePath,
     durability: Durability,
