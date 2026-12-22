@@ -90,6 +90,25 @@ abstract interface com.ditchoom.http.h2.server/Http2ServerExchange : com.ditchoo
     abstract suspend fun answerStreaming(com.ditchoom.http/ResponseHead): com.ditchoom.http.h2.server/StreamedAnswer // com.ditchoom.http.h2.server/Http2ServerExchange.answerStreaming|answerStreaming(com.ditchoom.http.ResponseHead){}[0]
 }
 
+sealed interface com.ditchoom.http.client/ConnectLimit { // com.ditchoom.http.client/ConnectLimit|null[0]
+    final class After : com.ditchoom.http.client/ConnectLimit { // com.ditchoom.http.client/ConnectLimit.After|null[0]
+        final val limit // com.ditchoom.http.client/ConnectLimit.After.limit|{}limit[0]
+            final fun <get-limit>(): kotlin.time/Duration // com.ditchoom.http.client/ConnectLimit.After.limit.<get-limit>|<get-limit>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.client/ConnectLimit.After.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.client/ConnectLimit.After.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.client/ConnectLimit.After.toString|toString(){}[0]
+
+        final object Companion { // com.ditchoom.http.client/ConnectLimit.After.Companion|null[0]
+            final fun of(kotlin.time/Duration): com.ditchoom.http.client/ConnectLimit.After // com.ditchoom.http.client/ConnectLimit.After.Companion.of|of(kotlin.time.Duration){}[0]
+        }
+    }
+
+    final object Default : com.ditchoom.http.client/ConnectLimit { // com.ditchoom.http.client/ConnectLimit.Default|null[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.client/ConnectLimit.Default.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.http.client/HttpContent { // com.ditchoom.http.client/HttpContent|null[0]
     final class Streamed : com.ditchoom.http.client/HttpContent { // com.ditchoom.http.client/HttpContent.Streamed|null[0]
         final fun toString(): kotlin/String // com.ditchoom.http.client/HttpContent.Streamed.toString|toString(){}[0]
@@ -284,9 +303,10 @@ final class com.ditchoom.http.client/Caller { // com.ditchoom.http.client/Caller
 
 final class com.ditchoom.http.client/ConnectorOf { // com.ditchoom.http.client/ConnectorOf|null[0]
     constructor <init>(com.ditchoom.http/HttpVersion, kotlin/Function1<com.ditchoom.transport/ConnectionScope, com.ditchoom.http/ClientConnector>) // com.ditchoom.http.client/ConnectorOf.<init>|<init>(com.ditchoom.http.HttpVersion;kotlin.Function1<com.ditchoom.transport.ConnectionScope,com.ditchoom.http.ClientConnector>){}[0]
+    constructor <init>(com.ditchoom.http/HttpVersion, kotlin/Function2<com.ditchoom.transport/ConnectionScope, com.ditchoom.transport/TransportConfig, com.ditchoom.http/ClientConnector>) // com.ditchoom.http.client/ConnectorOf.<init>|<init>(com.ditchoom.http.HttpVersion;kotlin.Function2<com.ditchoom.transport.ConnectionScope,com.ditchoom.transport.TransportConfig,com.ditchoom.http.ClientConnector>){}[0]
 
     final val make // com.ditchoom.http.client/ConnectorOf.make|{}make[0]
-        final fun <get-make>(): kotlin/Function1<com.ditchoom.transport/ConnectionScope, com.ditchoom.http/ClientConnector> // com.ditchoom.http.client/ConnectorOf.make.<get-make>|<get-make>(){}[0]
+        final fun <get-make>(): kotlin/Function2<com.ditchoom.transport/ConnectionScope, com.ditchoom.transport/TransportConfig, com.ditchoom.http/ClientConnector> // com.ditchoom.http.client/ConnectorOf.make.<get-make>|<get-make>(){}[0]
     final val version // com.ditchoom.http.client/ConnectorOf.version|{}version[0]
         final fun <get-version>(): com.ditchoom.http/HttpVersion // com.ditchoom.http.client/ConnectorOf.version.<get-version>|<get-version>(){}[0]
 }
@@ -408,6 +428,8 @@ final class com.ditchoom.http.client/HttpSettingOutOfRange : kotlin/IllegalArgum
 }
 
 final class com.ditchoom.http.client/HttpSettings { // com.ditchoom.http.client/HttpSettings|null[0]
+    final val connect // com.ditchoom.http.client/HttpSettings.connect|{}connect[0]
+        final fun <get-connect>(): com.ditchoom.http.client/ConnectLimit // com.ditchoom.http.client/HttpSettings.connect.<get-connect>|<get-connect>(){}[0]
     final val dispatcher // com.ditchoom.http.client/HttpSettings.dispatcher|{}dispatcher[0]
         final fun <get-dispatcher>(): kotlinx.coroutines/CoroutineDispatcher // com.ditchoom.http.client/HttpSettings.dispatcher.<get-dispatcher>|<get-dispatcher>(){}[0]
     final val evidence // com.ditchoom.http.client/HttpSettings.evidence|{}evidence[0]
@@ -434,6 +456,7 @@ final class com.ditchoom.http.client/HttpSettings { // com.ditchoom.http.client/
         final fun <get-versions>(): com.ditchoom.http/Versions // com.ditchoom.http.client/HttpSettings.versions.<get-versions>|<get-versions>(){}[0]
 
     final fun toString(): kotlin/String // com.ditchoom.http.client/HttpSettings.toString|toString(){}[0]
+    final fun withConnect(com.ditchoom.http.client/ConnectLimit): com.ditchoom.http.client/HttpSettings // com.ditchoom.http.client/HttpSettings.withConnect|withConnect(com.ditchoom.http.client.ConnectLimit){}[0]
     final fun withConnector(com.ditchoom.http.client/ConnectorOf): com.ditchoom.http.client/HttpSettings // com.ditchoom.http.client/HttpSettings.withConnector|withConnector(com.ditchoom.http.client.ConnectorOf){}[0]
     final fun withConnector(com.ditchoom.http/ClientConnector): com.ditchoom.http.client/HttpSettings // com.ditchoom.http.client/HttpSettings.withConnector|withConnector(com.ditchoom.http.ClientConnector){}[0]
     final fun withDispatcher(kotlinx.coroutines/CoroutineDispatcher): com.ditchoom.http.client/HttpSettings // com.ditchoom.http.client/HttpSettings.withDispatcher|withDispatcher(kotlinx.coroutines.CoroutineDispatcher){}[0]

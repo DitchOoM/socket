@@ -109,7 +109,12 @@ internal class Site(
     private val http3: Http3Seat = http3Seat()
 
     private fun http3Seat(): Http3Seat {
-        val found = makings.settings.connectors.of(HttpVersion.Http3, makings.state.owner)
+        val found =
+            makings.settings.connectors.of(
+                HttpVersion.Http3,
+                makings.state.owner,
+                makings.settings.connect.applyTo(makings.state.owner.config),
+            )
         // HTTP/3 has no cleartext form.
         if (found !is Connectors.Found.One || origin !is Origin.Https) return Http3Seat.None
         val seat = SharedSeat(this, makings) { dialThrough(found.connector) }
