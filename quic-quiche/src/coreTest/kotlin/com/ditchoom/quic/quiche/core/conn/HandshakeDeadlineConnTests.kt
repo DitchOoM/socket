@@ -4,6 +4,7 @@ import com.ditchoom.quic.LinkClass
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.PtoCeiling
 import com.ditchoom.quic.quiche.QuicPathStats
+import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.StubQuicheApi
 import com.ditchoom.quic.quiche.core.edge.CloseWork
 import com.ditchoom.quic.quiche.core.life.ConnEnd
@@ -13,6 +14,7 @@ import com.ditchoom.quic.quiche.core.testing.ConnRig
 import com.ditchoom.quic.quiche.core.time.WaitResolution
 import com.ditchoom.quic.quiche.core.udp.SocketFault
 import com.ditchoom.quic.quiche.core.udp.Thrown
+import com.ditchoom.quic.quiche.tape.TapeBook
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -26,17 +28,19 @@ class HandshakeDeadlineConnTests {
     private val ms = 1_000_000L
     private val api = StubQuicheApi().apply { established = false }
 
-    private fun rig(bound: HandshakeBound) =
-        ConnRig(
-            api,
-            rules =
-                SlotRules.forWaits(
-                    WaitResolution(ms),
-                    HandshakeRule.adaptive(80 * ms, 25 * ms, bound, LinkClass.Wifi),
-                    SlotRules.Default.close,
-                    mismatch = MismatchResponse.Fail,
-                ),
-        )
+    private fun rig(
+        bound: HandshakeBound,
+        quiche: QuicheApi = api,
+    ) = ConnRig(
+        quiche,
+        rules =
+            SlotRules.forWaits(
+                WaitResolution(ms),
+                HandshakeRule.adaptive(80 * ms, 25 * ms, bound, LinkClass.Wifi),
+                SlotRules.Default.close,
+                mismatch = MismatchResponse.Fail,
+            ),
+    )
 
     /**
      * A peer that acknowledges every Initial probe and never completes the handshake keeps quiche's idle timer alive
@@ -97,7 +101,8 @@ class HandshakeDeadlineConnTests {
      */
     @Test
     fun aHandshakesBoundThatPassesWhileAnEndedConnectionStillHoldsItsCloseWakesNobody() {
-        val rig = rig(HandshakeBound.Bounded(10_000 * ms))
+        // The connection's calls on quiche go through the tape, so a red run keeps what quiche answered.
+        val rig = rig(HandshakeBound.Bounded(10_000 * ms), TapeBook.api(api))
         api.connTimeout = 60.seconds
         rig.pass(0)
         rig.conn.submit(CloseWork(QuicError.NoError))
