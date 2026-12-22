@@ -55,9 +55,9 @@ import com.ditchoom.transport.TlsSetupStep
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.TrustStoreUsed
+import com.ditchoom.transport.admitWithin
 import com.ditchoom.transport.askedClose
 import com.ditchoom.transport.closeGracefully
-import com.ditchoom.transport.admitWithin
 import com.ditchoom.transport.connectRace
 import com.ditchoom.transport.endpointsOf
 import com.ditchoom.transport.tls.ApplicationProtocol
