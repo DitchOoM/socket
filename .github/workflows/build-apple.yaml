@@ -1419,7 +1419,7 @@ jobs:
   # NON-GATING: the two measurement tests (DecodeRateMeasureTests, LoopTurnBudgetMeasureTests) print tables and assert
   # nothing, and every test lane leaves them out (quic-quiche/build.gradle.kts, measureTestClasses). Here they run on
   # the optimized macosArm64 test binary (a debug K/N binary is about 100 times slower, so its numbers are not the
-  # policy's source) and what they print is uploaded. continue-on-error: it never blocks the run.
+  # policy's source) and what they print is uploaded. The tables never block the run; the allocation gates do.
   measure-macos-arm64:
     name: "Allocation gates and measurement tables (macOS ARM64)"
     if: ${{ !inputs.natives-only }}
