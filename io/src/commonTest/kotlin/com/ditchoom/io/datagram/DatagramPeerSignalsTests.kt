@@ -113,7 +113,7 @@ class DatagramPeerSignalsTests {
         val echo = Echo(server)
         val hostA = DatagramHost(talker, memory).also { it.add(client, net.link(client)) }
         val hostB = DatagramHost(echo, memory).also { it.add(server, net.link(server)) }
-        net.rebind(client, appearsAs = rebound)
+        assertEquals(VirtualDatagramNet.Rebound.Done, net.rebind(client, appearsAs = rebound))
         net.run(listOf(hostA, hostB)) { false }
         assertEquals(listOf(rebound), echo.heardFrom, "the server sees the client from its new address")
         assertEquals(listOf(server), talker.heardFrom, "and the answer to that address reaches the client's link")

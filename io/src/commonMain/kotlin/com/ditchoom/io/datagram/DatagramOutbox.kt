@@ -173,7 +173,7 @@ class DatagramOutbox(
         }, unknown = { PayloadLimit.of(slotBytes) })
     }
 
-    private var routeMoves = 0
+    private var routeMoves = 0u
 
     override fun pathEpoch(from: PeerKey): PathEpoch = link.pathEpoch.advancedBy(routeMoves)
 

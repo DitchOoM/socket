@@ -93,7 +93,7 @@ class DatagramHost(
         var truncatedSeen = 0L
 
         // Route changes the machine reported itself ([DatagramOutlet.routeChanged]), added to the link's own epoch.
-        var routeMoves = 0
+        var routeMoves = 0u
     }
 
     private val hosted = ArrayList<Hosted>()

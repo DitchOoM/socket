@@ -197,7 +197,8 @@ internal class JdkDatagramLink(
                     // An earlier send to the connected peer drew an ICMP error: a hint about that one peer. Datagrams already read in
                     // this call are delivered first; the error is raised again to nobody (it is consumed), so the next call reads on.
                     if (got + cut > 0 || !connected) break
-                    val peer = (channel.remoteAddress as? InetSocketAddress) ?: break
+                    val peer = channel.remoteAddress
+                    if (peer !is InetSocketAddress) break
                     return ReceiveResult.PeerRefused(keyOf(peer), DatagramRefusal.PortUnreachable)
                 } catch (e: IOException) {
                     if (got + cut > 0) break

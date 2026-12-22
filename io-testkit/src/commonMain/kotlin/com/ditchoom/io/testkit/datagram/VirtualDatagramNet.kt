@@ -88,11 +88,23 @@ class VirtualDatagramNet(
     fun rebind(
         real: PeerKey,
         appearsAs: PeerKey,
-    ) {
-        require(real in links) { "no link holds $real" }
-        require(appearsAs !in links) { "a link holds $appearsAs: it cannot be the new address of another end" }
+    ): Rebound {
+        if (real !in links) return Rebound.NoSuchEnd
+        if (appearsAs in links) return Rebound.AddressTaken
         seenAs[real] = appearsAs
         answeredBy[appearsAs] = real
+        return Rebound.Done
+    }
+
+    /** What [rebind] did. */
+    sealed interface Rebound {
+        data object Done : Rebound
+
+        /** No link holds the end that was to change address. */
+        data object NoSuchEnd : Rebound
+
+        /** The new address is another link's own end. */
+        data object AddressTaken : Rebound
     }
 
     /** Moves the clock to [time], which is not before now. */

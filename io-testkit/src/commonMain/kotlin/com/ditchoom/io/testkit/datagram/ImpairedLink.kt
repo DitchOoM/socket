@@ -21,6 +21,7 @@ import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.io.datagram.RecordOutcome
 import com.ditchoom.io.datagram.SendRecords
 import com.ditchoom.io.datagram.SendResult
+import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Nanos
 
@@ -30,11 +31,13 @@ sealed interface Fate {
     data object Lost : Fate
 
     /** It arrives [nanos] after it was sent. Two datagrams with different delays may arrive in either order. */
+    @Value
     class After(
         val nanos: Long,
     ) : Fate
 
     /** It arrives twice, [first] and [second] nanoseconds after it was sent. */
+    @Value
     class Twice(
         val first: Long,
         val second: Long,
@@ -142,7 +145,11 @@ class ImpairedLink(
         for (h in due) {
             val view = factory.wrap(h.bytes)
             outbox.put(h.to, h.from, view)
-            val took = (inner.send(outbox) as? SendResult.Took)?.count ?: 0
+            val took =
+            when (val sent = inner.send(outbox)) {
+                is SendResult.Took -> sent.count
+                is SendResult.Refused -> 0
+            }
             outbox.consume(took)
         }
     }
