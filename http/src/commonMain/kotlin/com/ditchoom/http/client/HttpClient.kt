@@ -124,8 +124,9 @@ internal fun ConnectionScope.httpClientOver(
     dials: Dials,
     settings: HttpSettings,
     buffers: BufferFactory = dials.memory,
+    pause: (Int) -> Unit = Pool.NoPause,
 ): HttpClient {
-    val core = HttpCore(dials, buffers, settings, this, Pool.NoPause, Resending.As(settings.resend))
+    val core = HttpCore(dials, buffers, settings, this, pause, Resending.As(settings.resend))
     core.owned.takenOnto(this)
     return HttpClient(core)
 }

@@ -536,7 +536,10 @@ internal class Pool(
         }
     }
 
-    /** Closes idle connections once they reach their retire time, on the transport's clock. */
+    /**
+     * Closes idle connections once they reach their retire time, on the transport's clock. It ends when none is idle, so a client with none
+     * keeps no timer; the next connection that is given back starts it again.
+     */
     private fun startReaper() {
         if (!reaping.compareAndSet(0, 1)) return
         scope.launch {
@@ -544,6 +547,7 @@ internal class Pool(
             while (!isClosed) {
                 val now = clock.now().raw
                 var next = Nanos(now).after(floor.nanoseconds).raw
+                var anyIdle = false
                 for (slot in slots) {
                     val c = slot.load()
                     if (c !is Conn) continue
@@ -554,14 +558,25 @@ internal class Pool(
                             retired(c, H1RetiredWhy.IdleTooLong)
                             c.abort()
                         }
-                    } else if (c.retireAt < next) {
-                        next = c.retireAt
+                    } else {
+                        anyIdle = true
+                        if (c.retireAt < next) next = c.retireAt
                     }
                 }
+                if (!anyIdle) return@launch rest()
                 clock.sleepUntil(Nanos(next))
             }
         }
     }
+
+    /** The reaper ends, unless a connection became idle since it looked: whoever gave that one back found a reaper running. */
+    private fun rest() {
+        pause(BEFORE_REAPER_RESTS)
+        reaping.store(0)
+        if (slots.any { isIdle(it.load()) }) startReaper()
+    }
+
+    private fun isIdle(at: Any): Boolean = at is Conn && Conn.isIdle(at.lease.load())
 
     fun refusal(): Failure = state.refusal()
 
@@ -656,6 +671,9 @@ internal class Pool(
         const val BEFORE_SETTLE = 4
         const val BEFORE_HOLD = 5
         const val BEFORE_SUBMIT = 6
+
+        /** A reaper found nothing idle, and has not said yet that it ends. */
+        const val BEFORE_REAPER_RESTS = 7
 
         val NoPause: (Int) -> Unit = {}
     }
