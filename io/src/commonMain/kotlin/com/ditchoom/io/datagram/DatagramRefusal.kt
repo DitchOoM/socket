@@ -169,6 +169,15 @@ sealed interface DatagramRefusal {
         ) : Pin
     }
 
+    /**
+     * The JNI binding of a JDK before 21 reads a direct buffer's address through `java.nio`, which the JVM keeps closed until it
+     * is told otherwise: add [flag] to the JVM arguments. QUIC refuses with the same flag text.
+     */
+    @Value
+    class NativeAccessClosed(
+        val flag: String,
+    ) : OpenRefusal
+
     /** No descriptor was left to open the socket. */
     sealed interface Descriptors : OpenRefusal {
         /** This process is at its open-file limit. */

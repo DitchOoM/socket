@@ -15,6 +15,12 @@ import kotlin.time.Duration
 sealed interface QuicRefusal {
     /** An option's value can never work. */
     sealed interface Option : QuicRefusal {
+        /**
+         * A connect's [QuicOptions.applicationProtocols] is empty: a handshake that offers no protocol cannot complete. [connectQuic]
+         * sets it from its [Alpn]; an engine connect with options that never went through one is refused here.
+         */
+        data object NoApplicationProtocol : Option
+
         /** [QuicOptions.maxUdpPayloadSize] out of range. */
         sealed interface MaxUdpPayload : Option {
             /**
@@ -113,6 +119,15 @@ sealed interface QuicRefusal {
 
             final override fun toString(): String = "NativesMissing(add com.ditchoom:$artifact to the runtime classpath)"
         }
+
+        /**
+         * The JNI binding of a JDK before 21 reads a direct buffer's address through `java.nio`, which the JVM keeps closed until
+         * it is told otherwise: add [flag] to the JVM arguments. A JDK 21 or later binds through FFM and never needs it.
+         */
+        @Value
+        class NativeAccessClosed(
+            val flag: String,
+        ) : Platform
 
         /** A [MigrationPolicy.Pinned] connection cannot be pinned to [radio], for [reason]. */
         @Value
