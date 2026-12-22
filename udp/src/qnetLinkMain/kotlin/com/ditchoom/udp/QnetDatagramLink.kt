@@ -447,12 +447,16 @@ internal class QnetDatagramLink(
 
     // ------------------------------------------------------------------------------------------------------- the socket
 
-    override fun close(): LinkClosed {
-        val held = handoff
-        if (held.close() === LastOutHandoff.Closing.AlreadyClosed) return LinkClosed.Closed
-        seat.linkClosed()
-        return leaving(held)
-    }
+    /** Where a loop watches the socket, the loop releases it when it lets go: a machine that hears that its link is gone finds the port free. */
+    override fun close(): LinkClosed =
+        when (handoff.closeAndExit()) {
+            LastOutHandoff.Shut.AlreadyClosed -> LinkClosed.Closed
+            LastOutHandoff.Shut.LastOut -> release()
+            LastOutHandoff.Shut.OthersInside -> {
+                seat.linkClosed()
+                LinkClosed.Closed
+            }
+        }
 
     override fun seated(seat: LinkSeat): Seating {
         if (handoff.enter() === LastOutHandoff.Admission.Refused) return Seating.LinkClosed
@@ -468,13 +472,10 @@ internal class QnetDatagramLink(
         leave()
     }
 
-    /** One party out: the last one out releases the socket, and that is the only call that says how closing went. */
+    /** One party out: the last one out releases the socket. */
     private fun leave() {
-        leaving(handoff)
+        if (handoff.exit() === LastOutHandoff.Departure.LastOut) release()
     }
-
-    private fun leaving(held: LastOutHandoff): LinkClosed =
-        if (held.exit() === LastOutHandoff.Departure.LastOut) release() else LinkClosed.Closed
 
     /** Closes the descriptor if it is still open and frees the scratch, once: by whichever party is last out. */
     private fun release(): LinkClosed {

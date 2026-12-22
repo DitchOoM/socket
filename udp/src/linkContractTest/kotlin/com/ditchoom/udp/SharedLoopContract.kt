@@ -116,7 +116,7 @@ internal abstract class SharedLoopContract {
     private suspend fun DatagramLoop.add(engine: DatagramEngine): PeerKey {
         val added = CompletableDeferred<PeerKey>()
         post { host, _ ->
-            val opened = openOn(engine, specOf(loopback4(), batching = UdpBatching.Newest))
+            val opened = openToBindAgain(engine)
             assertSame(LinkAdded.Added, host.add(opened.local, opened.link))
             added.complete(opened.local)
         }
@@ -250,6 +250,47 @@ internal abstract class SharedLoopContract {
         }
     }
 
+    /** Binds the address of a link again inside the call that says the link is gone, on the loop's own thread: nothing can come in between. */
+    private class BindsAgainAtOnce(
+        private val engine: DatagramEngine,
+    ) : DatagramMachine by NumberedEcho(16) {
+        val again = CompletableDeferred<Opened>()
+
+        override fun onLinkLost(
+            on: PeerKey,
+            why: DatagramRefusal.LinkRefusal,
+            now: Nanos,
+        ) {
+            again.complete(engine.open(specOf(on)))
+        }
+    }
+
+    private fun thePortIsFreeWhenTheMachineHearsIt(close: (DatagramLoop, Opened.Link) -> Unit): TestResult {
+        val loops = loops()
+        return looped(loops) { _ ->
+            val machine = BindsAgainAtOnce(engine)
+            val loop = loops.host(machine)
+            val opened = openToBindAgain(engine)
+            val added = CompletableDeferred<LinkAdded>()
+            loop.post { host, _ -> added.complete(host.add(opened.local, opened.link)) }
+            assertSame(LinkAdded.Added, added.await())
+            close(loop, opened)
+            assertIs<Opened.Link>(machine.again.await(), "the port was still held").link.close()
+        }
+    }
+
+    @Test
+    fun aPortIsFreeByTheTimeTheMachineHearsThatItsLoopWasClosed(): TestResult =
+        thePortIsFreeWhenTheMachineHearsIt { loop, _ ->
+            loop.close()
+        }
+
+    @Test
+    fun aPortIsFreeByTheTimeTheMachineHearsThatItsLinkWasClosed(): TestResult =
+        thePortIsFreeWhenTheMachineHearsIt { _, opened ->
+            opened.link.close()
+        }
+
     /** A machine may end itself: it closes the host it was given, and that is its end like any other. */
     @Test
     fun aMachineThatClosesItsOwnHostIsOverAndItsPortIsFree(): TestResult {
@@ -335,7 +376,7 @@ internal abstract class SharedLoopContract {
         return looped(loops) { _ ->
             val machine = SaysWhatItLost(12)
             val loop = loops.host(machine)
-            val opened = openOn(engine, specOf(loopback4()))
+            val opened = openToBindAgain(engine)
             val added = CompletableDeferred<LinkAdded>()
             loop.post { host, _ -> added.complete(host.add(opened.local, opened.link)) }
             assertSame(LinkAdded.Added, added.await())
