@@ -164,6 +164,14 @@ class LinuxExceptionMappingTests {
     }
 
     @Test
+    fun enotconn_onAShutdown_isTheConnectionTheKernelAlreadyEnded() {
+        // L24c (af_inet.c:916-918 @ v6.18): inet_shutdown answers ENOTCONN in TCP_CLOSE, which is where a received RST leaves a connection that was
+        // up (tcp.c tcp_reset -> tcp_done). closeWrite only shuts down a connection this side opened or accepted, so the peer reset it first.
+        val ex = mapErrnoToException(ENOTCONN, "shutdown")
+        assertIs<TransportFailure.Closed.ConnectionReset>(assertIs<TransportException>(ex).failure)
+    }
+
+    @Test
     fun eshutdown_producesBrokenPipe() {
         val ex = mapErrnoToException(ESHUTDOWN, "send")
         assertIs<TransportFailure.Closed.BrokenPipe>(assertIs<TransportException>(ex).failure)
@@ -280,8 +288,8 @@ class LinuxExceptionMappingTests {
                 assertEquals(PlatformCode.Errno(it), assertIs<IoFault.CallRejected>(failure).code)
             }
         }
-        // L24, L24b, L24c: never connected.
-        val calls = listOf("recv" to SocketOperation.Read, "send" to SocketOperation.Write, "shutdown" to SocketOperation.Shutdown)
+        // L24, L24b: never connected. (A shutdown's ENOTCONN is the peer's reset: enotconn_onAShutdown_isTheConnectionTheKernelAlreadyEnded.)
+        val calls = listOf("recv" to SocketOperation.Read, "send" to SocketOperation.Write)
         calls.forEach { (op, site) ->
             row("L24 $op", ENOTCONN, op, WhileDialing.Not(site)) { assertEquals(site, assertIs<IoFault.CallRejected>(it).operation) }
         }

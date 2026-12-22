@@ -203,6 +203,8 @@ class HttpCoreTest {
             ExtendedConnectNotEnabled -> "extended CONNECT not enabled"
             UnreadableContentLength -> "unreadable content-length"
             is StatusNotAllowedHere -> "status ${why.status}"
+            is TooManyRedirects -> "redirects > ${why.limit}"
+            is RedirectLoop -> "redirect loop ${why.chain.size}"
         }
 
     @Test

@@ -47,7 +47,7 @@ class NodeWriteBackpressureTests {
     private suspend fun startPausedPeer(): Pair<Server, Int> {
         val portReady = CompletableDeferred<Int>()
         val server =
-            Net.createServer { socket ->
+            nodeNet().createServer { socket ->
                 // Hold the connection but attach no 'data' listener, so it stays paused and never drains.
                 // Swallow errors so a reset during teardown doesn't crash the process.
                 socket.on("error") { _ -> }

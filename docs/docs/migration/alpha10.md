@@ -102,9 +102,9 @@ Each field of `DatagramSendOptions` is a type that says what it asks, so `-1` an
 
 | alpha09 | alpha10 |
 |---|---|
-| `dscp = 46`, `dscp = -1` | `dscp = Dscp.Code(46)`, `Dscp.OsDefault` |
+| `dscp = 46`, `dscp = -1` | `dscp = dscp` from `Dscp.Code.of(46)`, `Dscp.OsDefault` |
 | `dontFragment = true` | `fragmentation = Fragmentation.DontFragment` (`Fragmentation.Allowed` is the default) |
-| `hopLimit = 64`, `hopLimit = -1` | `hopLimit = HopLimitPreference.Hops(64)`, `HopLimitPreference.OsDefault` |
+| `hopLimit = 64`, `hopLimit = -1` | `hopLimit = hops` from `HopLimitPreference.Hops.of(64)`, `HopLimitPreference.OsDefault` |
 | `fromLocal = address`, `fromLocal = null` | `source = SourceAddress.From(address)`, `SourceAddress.Os` |
 | `ecn = EcnPreference.Ect0` | unchanged |
 
@@ -116,13 +116,13 @@ DatagramSendOptions(dscp = 46, dontFragment = true, hopLimit = 64, fromLocal = r
 ```kotlin skip="needs :udp, which the docs samples do not build against"
 // alpha10
 DatagramSendOptions.Default
-    .withDscp(Dscp.Code(46))
+    .withDscp((Dscp.Code.of(46) as Dscp.Code.Made.Ok).dscp)
     .withFragmentation(Fragmentation.DontFragment)
-    .withHopLimit(HopLimitPreference.Hops(64))
+    .withHopLimit((HopLimitPreference.Hops.of(64) as HopLimitPreference.Hops.Made.Ok).hops)
     .withSource(SourceAddress.From(reply))
 ```
 
-The multicast setters take the same kind of value: `setTimeToLive(HopLimitPreference.Hops(ttl))` replaces `setTimeToLive(ttl)`, and
+The multicast setters take the same kind of value: `setTimeToLive(hops)`, with the `hops` that `HopLimitPreference.Hops.of(ttl)` made, replaces `setTimeToLive(ttl)`, and
 `setLoopback(MulticastLoopback.Delivered)` or `setLoopback(MulticastLoopback.Suppressed)` replaces `setLoopbackEnabled(Boolean)`.
 The matching `MulticastOperation` entry is `SetLoopback`, not `SetLoopbackEnabled`.
 
@@ -480,6 +480,7 @@ connection.fold({ open ->
 - A UDP send from the Android main thread now answers what the socket answered (`Dropped.Full`, `TooBig`, `Closed`, or the typed `DatagramSendException`) instead of `Sent` for a datagram queued for later. It costs the platform's 24-byte `StrictMode` policy snapshot per send.
 - Cancelling the scope of a QUIC connection block (a `serve { }` handler or a `connectQuic { }` block) no longer tells the peer the handler failed. Before, the connection closed at once with application error `handlerFailed` (0x2 by default). Now the plain-form streams still open are reset with the write-cut code, and the connection closes gracefully with NO_ERROR within the options' close linger. A block that throws still closes with `handlerFailed`. Code that caught `CancellationException` in a handler only to close with NO_ERROR can delete that.
 - HTTP/3 streams now follow RFC 9218 priority by default: urgency 3, delivered whole before the next stream starts (`Interleaving.WholeFirst`). Before, quiche's own default applied (urgency 127, incremental, so streams of equal priority shared the link). Code that never set a priority keeps compiling, but which of several concurrent responses finishes first can change. To get the old sharing back, open with `StreamPriority.Default.withInterleaving(Interleaving.Incremental)`.
+- HTTP clients follow redirects by default. Before, a 3xx answer was the answer (and, in the `:http` client, a `Refused` with the status). Now a 301, 302, 303, 307 or 308 with a usable `Location` is followed up to 10 times, and what you get is the final response, with `reply.chain` naming every hop. Credentials (`Authorization`, `Cookie`, `Cookie2`, `Proxy-Authorization`) are not sent to another origin, a redirect from https to http is not followed, and a redirect that needs request content sent again is not followed when the content cannot be sent twice: you get the 3xx. To get the old behaviour, turn it off for the client or for one request with `Redirects.Off`. Details: [Redirects](../http/redirects.md).
 
 ## Stream priority (new)
 
