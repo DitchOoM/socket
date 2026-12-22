@@ -138,7 +138,7 @@ internal class LiveStream(
     }
 
     /** The sending direction, when it is still open, is reset with `H3_INTERNAL_ERROR`: what was written on it did not all leave. */
-    fun cutSend() {
+    internal fun cutSend() {
         if (!isOpen(SEND)) return
         val quic = QuicAppErrorCode(Http3ErrorCode.INTERNAL_ERROR)
         when (raw) {
