@@ -1,11 +1,9 @@
 package com.ditchoom.quic.quiche.tape
 
-import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.PeerVerification
-import com.ditchoom.quic.PmtuDiscovery
-import com.ditchoom.quic.QuicOptions
-import com.ditchoom.quic.quiche.core.edge.VirtualPair
-import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.quic.QuicStreamId
+import com.ditchoom.quic.quiche.QuicheApi
+import com.ditchoom.quic.quiche.QuicheConn
+import com.ditchoom.quic.quiche.StubQuicheApi
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -14,74 +12,109 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.seconds
 
 /**
- * A pair run records a tape, and the same run played from that tape asks for what the tape holds; a run that asks for something else is
- * told at the first call that differs, in words. The tape's file and its text dump read back as written, and a tape cut at its cap says so.
+ * Calls on the api are recorded, and the same calls played from that tape ask for what the tape holds; a core that asks for something
+ * else, for more, or for less is told at the first call that differs, in words. The tape's file and its text dump read back as written,
+ * and a tape cut at its cap says so. The calls here are made by hand on a stub: a core's own run (a pair, a connection) is the kept
+ * replay's ([TapeKeptReplayTests]), and a run that is abandoned half way leaves its buffers out of the pool.
  */
 class TapeRoundTripTests {
     private val before = TapeBook.mode
+    private val conn = QuicheConn(7L)
 
     @AfterTest
     fun back() {
         TapeBook.mode = before
     }
 
-    private val options =
-        QuicOptions.Default
-            .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-            .withPeerVerification(PeerVerification.Skipped)
-            .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
-            .withPmtuDiscovery(PmtuDiscovery.Off)
+    private fun calls(
+        api: QuicheApi,
+        stream: Long = 4L,
+    ) {
+        api.connIsEstablished(conn)
+        api.connStreamCapacity(conn, QuicStreamId(stream))
+        api.connIsClosed(conn)
+    }
 
-    private fun run(quiet: Long) =
-        VirtualPair.with(options) { pair ->
-            pair.runFor(quiet.milliseconds)
-        }
-
-    private fun recorded(quiet: Long): TapeData {
+    private fun recorded(): TapeData {
         TapeBook.mode = TapeMode.Record
         TapeBook.begin()
-        run(quiet)
+        calls(TapeBook.api(StubQuicheApi()))
         val tape = TapeBook.take().single()
-        assertTrue(tape.calls > 100, "a pair that handshook made ${tape.calls} calls")
-        assertTrue(!tape.cut && !tape.overlapped)
+        assertEquals(3, tape.calls)
         return TapeData(linkedMapOf("calls" to tape.calls.toString()), tape.snapshot())
     }
 
     @Test
-    fun aRunPlayedFromItsOwnTapeAsksForEveryCallOnTheTapeAndNothingElse() {
-        val data = recorded(quiet = 200)
-        val player = TapePlayer(data)
+    fun theSameCallsPlayedFromTheirTapeAreAskedForAndNothingElse() {
+        val player = TapePlayer(recorded())
         TapeBook.mode = TapeMode.Replay(player)
-        run(quiet = 200)
-        assertNull(player.divergence?.text, "the replay left the tape")
+        calls(TapeBook.api(StubQuicheApi()))
+        assertNull(player.divergence)
         assertEquals("", player.unplayed())
         assertTrue(player.finished)
     }
 
     @Test
-    fun aRunThatAsksForMoreThanTheTapeHoldsIsToldAtTheFirstCallPastIt() {
-        val data = recorded(quiet = 200)
-        val player = TapePlayer(data)
+    fun aCallWithAnotherArgumentIsToldAtThatCallWithBothValues() {
+        val player = TapePlayer(recorded())
         TapeBook.mode = TapeMode.Replay(player)
-        assertFailsWith<Throwable> { run(quiet = 5_000) }
+        assertFailsWith<TapeDiverged> { calls(TapeBook.api(StubQuicheApi()), stream = 8L) }
         val difference = assertNotNull(player.divergence)
-        assertTrue(difference.call > 0)
-        assertContains(difference.text, "the tape")
+        assertEquals(2, difference.call)
+        assertContains(difference.text, "streamId = 8")
+        assertContains(difference.text, "the tape holds 4")
     }
 
     @Test
-    fun aRunThatEndsEarlierThanTheTapeIsToldAtTheFirstCallItAskedForDifferently() {
-        val data = recorded(quiet = 2_000)
-        val player = TapePlayer(data)
-        TapeMode.Replay(player).also { TapeBook.mode = it }
-        assertFailsWith<Throwable> { run(quiet = 20) }
+    fun aCallThatIsNotTheTapesNextIsToldWithBothNames() {
+        val player = TapePlayer(recorded())
+        TapeBook.mode = TapeMode.Replay(player)
+        val api = TapeBook.api(StubQuicheApi())
+        assertFailsWith<TapeDiverged> { api.connIsClosed(conn) }
         val difference = assertNotNull(player.divergence)
-        assertTrue(difference.call > 0)
-        assertContains(difference.text, "the tape holds")
+        assertEquals(1, difference.call)
+        assertContains(difference.text, "connIsClosed")
+        assertContains(difference.text, "connIsEstablished")
+    }
+
+    @Test
+    fun aCoreThatAsksForMoreThanTheTapeHoldsIsToldAtTheFirstCallPastIt() {
+        val player = TapePlayer(recorded())
+        TapeBook.mode = TapeMode.Replay(player)
+        val api = TapeBook.api(StubQuicheApi())
+        calls(api)
+        assertFailsWith<TapeDiverged> { api.connIsClosed(conn) }
+        val difference = assertNotNull(player.divergence)
+        assertEquals(3, difference.call)
+        assertContains(difference.text, "the tape has no more calls")
+    }
+
+    @Test
+    fun aCoreThatStopsEarlyIsToldWhichCallItNeverMade() {
+        val player = TapePlayer(recorded())
+        TapeBook.mode = TapeMode.Replay(player)
+        val api = TapeBook.api(StubQuicheApi())
+        api.connIsEstablished(conn)
+        assertNull(player.divergence)
+        assertContains(player.unplayed(), "the tape holds connStreamCapacity next (call 2 of 3)")
+    }
+
+    @Test
+    fun theAnswersComeFromTheTapeNotFromTheStubThatMadeThem() {
+        val stub = StubQuicheApi().also { it.streamCapacity = 777L }
+        TapeBook.mode = TapeMode.Record
+        TapeBook.begin()
+        val recording = TapeBook.api(stub)
+        val capacity = recording.connStreamCapacity(conn, QuicStreamId(4L))
+        val data =
+            TapeBook.take().single().let { TapeData(linkedMapOf("calls" to it.calls.toString()), it.snapshot()) }
+        val player = TapePlayer(data)
+        TapeBook.mode = TapeMode.Replay(player)
+        val played = TapeBook.api(StubQuicheApi().also { it.streamCapacity = 1L })
+        assertEquals(777L, capacity)
+        assertEquals(777L, played.connStreamCapacity(conn, QuicStreamId(4L)))
     }
 
     @Test
