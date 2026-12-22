@@ -1098,7 +1098,7 @@ static void reply_source(int mode) {
     qn_close(server);
 }
 
-/* Every errno the senders see that means "this datagram could not leave" has its own code, not QN_OTHER. */
+/* Every errno the senders see that means "this datagram could not leave" has its own code; one with none carries its number. */
 static void errno_codes(void) {
     static const struct {
         int err;
@@ -1116,7 +1116,8 @@ static void errno_codes(void) {
         {EPIPE, QN_EPIPE, "EPIPE"},
         {EMFILE, QN_EMFILE, "EMFILE"},
         {ENFILE, QN_ENFILE, "ENFILE"},
-        {EDOM, QN_OTHER, "EDOM (unmapped)"},
+        {EDOM, QN_OS + EDOM, "EDOM (unmapped, so its own number)"},
+        {QN_OS_LIMIT, QN_OTHER, "a number past what a code carries"},
     };
     for (size_t i = 0; i < sizeof table / sizeof table[0]; i++)
         CHECK(qn_code(table[i].err) == table[i].code, "%s maps to %d, want %d", table[i].name, qn_code(table[i].err),
@@ -1413,6 +1414,30 @@ static void asks_arrive(int family, int mode) {
     qn_close(server);
 }
 
+#ifdef __linux__
+/* The hop limit one IPv4 datagram of a dual-stack socket asks for arrives with it, and the next one has the system's again. */
+static void asks_of_a_dual_stack_socket(int mode) {
+    int server = open_wild(spec_b, 4, 0, QN_SHARE_NONE, QN_STACK_ONLY, TELL_ALL);
+    int client = open_wild(spec_a, 6, 0, QN_SHARE_NONE, QN_STACK_DUAL, 0);
+    CHECK(server >= 0 && client >= 0, "asks dual: open %d %d", server, client);
+    uint8_t to[QN_ADDRESS_BYTES];
+    put_record(to, 4, rec_int(spec_b + QN_SPEC_LOCAL, 4), 0, 0x7f000001);
+    ask_plain('b', to);
+    CHECK(send_asked(client, 6, mode) == 0 && receive_one(server, mode) == 1, "asks dual mode %d: the first plain one did not arrive", mode);
+    int32_t system = rec_int(recv_records, QN_RECV_HOPS);
+    ask_plain('q', to);
+    ask_int(QN_SEND_ASKS, 7);
+    CHECK(send_asked(client, 6, mode) == 0 && receive_one(server, mode) == 1, "asks dual mode %d: did not arrive", mode);
+    CHECK(rec_int(recv_records, QN_RECV_HOPS) == 7, "asks dual mode %d: hop limit %d, want 7", mode, rec_int(recv_records, QN_RECV_HOPS));
+    ask_plain('p', to);
+    CHECK(send_asked(client, 6, mode) == 0 && receive_one(server, mode) == 1, "asks dual mode %d: the plain one did not arrive", mode);
+    CHECK(rec_int(recv_records, QN_RECV_HOPS) == system, "asks dual mode %d: hop limit %d after one that asked, want the system's %d", mode,
+          rec_int(recv_records, QN_RECV_HOPS), system);
+    qn_close(client);
+    qn_close(server);
+}
+#endif
+
 /* A datagram above the loopback's MTU over IPv6, on one socket whose own setting is the system's: refused when it may not be cut, sent
  * when it may. */
 static void ask_fragmentation(void) {
@@ -1541,6 +1566,24 @@ static void groups(int family) {
     if (carried == 0) printf("SKIPPED group family %d: none of this host's %d interfaces carries a datagram to a group\n", family, n);
     else printf("group family %d: %d of %d interfaces\n", family, carried, n);
 }
+
+#if defined(__APPLE__)
+/* The interface one datagram to a group names is not the next one's: the socket has none of its own again. */
+static void a_group_interface_is_one_datagrams(void) {
+    int32_t at[16];
+    if (group_interfaces(4, at, 16) == 0) return;
+    int sender = open_wild(spec_a, 4, 0, QN_SHARE_NONE, QN_STACK_ONLY, 0);
+    uint8_t group[QN_ADDRESS_BYTES];
+    put_record(group, 4, 9, 0, 0xefff0d49);
+    CHECK(send_group(sender, 4, 'g', group, at[0]) == 0, "group interface: refused on %d", at[0]);
+    struct ip_mreqn left;
+    memset(&left, 0xff, sizeof left);
+    socklen_t len = sizeof left;
+    CHECK(getsockopt(sender, IPPROTO_IP, IP_MULTICAST_IF, &left, &len) == 0 && len == sizeof left && left.imr_ifindex == 0,
+          "group interface: the socket kept %d", left.imr_ifindex);
+    qn_close(sender);
+}
+#endif
 
 /* A link-local address is one address per interface: a socket on it hears what is sent to it with that interface's scope, names the
  * sender with the scope, and the same bits with another interface's scope are another address, which this host does not have. */
@@ -1671,6 +1714,13 @@ int main(void) {
 #endif
     address_round_trip();
     one_stack();
+#ifdef __linux__
+    asks_of_a_dual_stack_socket(QN_IO_ONE);
+    if (caps & QN_CAP_MULTI) asks_of_a_dual_stack_socket(QN_IO_MULTI);
+#endif
+#ifdef __APPLE__
+    a_group_interface_is_one_datagrams();
+#endif
     ask_fragmentation();
     link_local();
     for (int family = 4; family <= 6; family += 2) {
