@@ -10,6 +10,7 @@ import com.ditchoom.address.Stack
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -138,6 +139,22 @@ class ListenAddressContractTests {
                     }
                 dialed.getOrNull()?.close()
                 assertTrue(dialed.exceptionOrNull() is TransportException, "a connection to $lan reached a listener that asked for 127.0.0.1")
+            } finally {
+                server.close()
+            }
+        }
+
+    @Test
+    fun anAddressThatIsNotThisMachinesIsRefusedAtTheBindAndNeverListenedOnWider() =
+        runTestNoTimeSkipping {
+            if (!tcp()) return@runTestNoTimeSkipping
+            val server = PlatformTcpListener.allocate(TcpConfig.server(TransportConfig.Default.leaked()))
+            try {
+                // 192.0.2.1 is a documentation address (RFC 5737): no interface of this machine holds it.
+                val refused = runCatching { server.bind(BindTo.at(IpAddress("192.0.2.1"), LocalPort.Ephemeral)) }
+                val thrown = refused.exceptionOrNull()
+                assertTrue(thrown is TransportException, "a bind to an address no interface holds gave $refused")
+                assertTrue(thrown.failure is TransportFailure.Listen.AddressNotLocal, "refused as ${thrown.failure}")
             } finally {
                 server.close()
             }
