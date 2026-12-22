@@ -88,6 +88,24 @@ internal fun openOn(
     }
 
 /**
+ * A loopback link on a port that a test may bind again after it closed the link. No system hands out a port of [PORTS_NO_SYSTEM_HANDS_OUT] by itself
+ * (Linux starts at 32,768, macOS and Windows at 49,152), so no other process is given it in between; one that is held is passed over.
+ */
+internal fun openToBindAgain(engine: DatagramEngine): Opened.Link {
+    var port = PORTS_NO_SYSTEM_HANDS_OUT.random()
+    repeat(TRIES) {
+        when (val opened = engine.open(specOf(loopback4(port), batching = UdpBatching.Newest))) {
+            is Opened.Link -> return opened
+            is Opened.Refused -> port = PORTS_NO_SYSTEM_HANDS_OUT.random()
+        }
+    }
+    fail("no port of $PORTS_NO_SYSTEM_HANDS_OUT was free in $TRIES tries")
+}
+
+private val PORTS_NO_SYSTEM_HANDS_OUT = 12_000..32_000
+private const val TRIES = 100
+
+/**
  * How a test waits for a link's socket to have something to read: the loop's own wait, as the platform has it (a selector over
  * the JDK channel, `poll` over the descriptor, the virtual net's clock). A wait ends on the event, never on a sleep; the bound
  * only turns a wait that would never end into a failed test.

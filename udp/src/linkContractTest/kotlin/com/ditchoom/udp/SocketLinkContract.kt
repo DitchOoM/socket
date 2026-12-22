@@ -106,6 +106,27 @@ internal abstract class SocketLinkContract {
 
     protected fun closeAll() = rigs.forEach { it.close() }
 
+    /**
+     * The loop is told of a close from another thread while that close is still under way. Here it lets go inside that very call, the earliest it can:
+     * the port is free as soon as it has, and not only once the closer is done too.
+     */
+    @Test
+    fun aLinkClosedOutsideItsLoopGivesItsPortBackWhenTheLoopLetsGo() {
+        val opened = openToBindAgain(engine)
+        val link = opened.link as? SeatedLink ?: error("${opened.link} is watched by no poller")
+        val again = ArrayList<Opened>()
+        val loop =
+            object : LinkSeat by LinkSeat.Nobody {
+                override fun linkClosed() {
+                    link.unseated()
+                    again += engine.open(specOf(opened.local))
+                }
+            }
+        assertSame(Seating.Taken, link.seated(loop))
+        opened.link.close()
+        assertIs<Opened.Link>(again.single(), "the port was still held").link.close()
+    }
+
     @Test
     fun aDatagramSentOnOneLinkArrivesOnAnotherWithItsSenderAndBytes() =
         tidy {
