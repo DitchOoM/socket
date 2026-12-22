@@ -1,0 +1,27 @@
+// Init script of scripts/gate-snapshot.sh: lints the Linux and Windows (mingw) source sets on a machine that cannot.
+// The ktlint Gradle plugin registers no lint task for a source set whose target the host cannot build, so on a Mac a
+// `ktlintCheck` never reads linuxMain, linuxTest, linuxX64Test, mingwMain ... and a long line there only failed in CI
+// (build-linux, 40 minutes in). `ktlintLinuxMingwCheck` runs the build's own ktlint (the `ktlint` configuration the
+// plugin resolves, so the version is the one the build pins, with the same android style and the repository's
+// .editorconfig) over those sources. Registered on the root project; run it as `./gradlew ktlintLinuxMingwCheck`.
+gradle.rootProject { root ->
+    root.pluginManager.withPlugin('org.jlleitschuh.gradle.ktlint') {
+        root.tasks.register('ktlintLinuxMingwCheck', JavaExec) {
+            group = 'verification'
+            description = 'ktlint over src/linux* and src/mingw* sources, which the plugin does not register on this host'
+            def files = root.fileTree(root.rootDir) {
+                include '**/src/linux*/**/*.kt', '**/src/mingw*/**/*.kt'
+                exclude '**/build/**', '**/generated/**', 'ios-probe/**', 'scripts/footprint/**', 'benchmarks/**', 'tools/**'
+            }
+            inputs.files(files).withPropertyName('linuxMingwSources')
+            classpath = root.configurations.getByName('ktlint')
+            mainClass = 'com.pinterest.ktlint.Main'
+            doFirst {
+                def list = files.files.collect { it.absolutePath }.sort()
+                if (list.isEmpty()) throw new GradleException('ktlintLinuxMingwCheck: no linux or mingw sources found; the pattern is wrong')
+                logger.lifecycle("ktlintLinuxMingwCheck: ${list.size()} files")
+                args(['--android'] + list)
+            }
+        }
+    }
+}
