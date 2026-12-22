@@ -994,7 +994,9 @@ jobs:
   # network-monitor .kexe CANNOT be moved out — see the harness note at the top of this file.
   checks-tests:
     name: "Linux / JVM / JS / Android"
-    needs: natives
+    # No `needs: natives`: the job starts with the run, restores its toolchain and compiles what reads none of the natives,
+    # and waits for them (linux-quiche-natives) only where the build reaches a task that does. Measured on run 51030633430: the
+    # natives took 8.6 min after the version job, and every job below that needed them started 10.7 minutes into the run.
     if: ${{ !inputs.natives-only }}
     runs-on: ubuntu-24.04
     # The compile step's lid (45) + the test step's lid (55) + 15 for the setup before them + 10 for the evidence and uploads
@@ -1013,6 +1015,8 @@ jobs:
       # JDK 25 runs Gradle and the jvmTest suites (the build's default launcher). jvm-jdk21 keeps the 21
       # launcher covered and quiche-jvm's JDK 17 leg the JNI base.
       - uses: ./.github/actions/linux-quiche-env
+        with:
+          natives: later
 
       # This job is the single Linux writer of the PR-scoped build cache (.github/actions/pr-build-cache,
       # pull_request runs only). Main's gradle-linux entry has build-cache-1 pruned out
@@ -1025,6 +1029,18 @@ jobs:
           mode: restore
           os: linux
           lane: linux-checks
+
+      # Everything the build can do without the prebuilt quiche libraries, while the `natives` job builds them: the checks below and the
+      # compile of every module that reads none. scripts/ci-before-natives.init.gradle switches off, for this call only, each task
+      # that depends on a cargo build, a quiche cinterop or a JNI shim; the calls after the wait run those and find the rest up
+      # to date. continue-on-error: a head start, not a verdict.
+      - name: Compile what needs no quiche natives, while they build
+        continue-on-error: true
+        run: >-
+          .github/scripts/gradle-retry.sh checkSplitPackages checkJarModules checkResourceClashes testClasses
+          :benchmark-android:compileReleaseAndroidTestKotlin :benchmark-android-app:compileReleaseKotlin
+          --init-script scripts/ci-before-natives.init.gradle
+          --no-configuration-cache ${{ inputs.gradle-args }}
 
       # The seven defaults on the run-to-completion core's production sources. The self-test plants one
       # violation of each kind first, so a checker that stopped catching one fails here.
@@ -1208,6 +1224,14 @@ jobs:
           echo "io_uring_disabled: $(cat /proc/sys/kernel/io_uring_disabled 2>/dev/null || echo 'absent (kernel < 6.6)')"
           grep -E '^(MemTotal|MemAvailable|Mlocked|Committed_AS)' /proc/meminfo || true
           echo "nproc: $(nproc)"
+
+      # The first step that reads the natives. Everything above it (toolchains, Chrome, the Android SDK, the harness certificates, the
+      # interop containers) ran while the `natives` job was still building them.
+      - name: Wait for the quiche natives of this run
+        uses: ./.github/actions/linux-quiche-natives
+        with:
+          await-natives-producer: "quiche natives (Linux/Android/Windows)"
+          github-token: ${{ github.token }}
 
       # The benchmark modules sit outside `check` and every test task: only the nightly and the emulator lanes built them, so
       # an API change could leave them uncompilable for days. Compiled here, with the sources the checks run on.

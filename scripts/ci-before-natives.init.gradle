@@ -7,7 +7,7 @@
 //   run   <task path>   reads no prebuilt library: runs now
 //   needs <task path>   reads one, directly or through a task it depends on: switched off (pre-compile) or left alone (list only)
 // -Dci.natives.list=true only writes the file and leaves every task enabled.
-def needsRoot = ~/^:(quic-quiche:(buildQuicheStatic|buildQuicheShared|cinteropQuiche|generateQuicheEmbedDef|buildJvmJni|buildPublished)|udp-natives:build|tcp-natives:build).*/
+def needsRoot = ~/^:(quic-quiche:(buildQuicheStatic|buildQuicheShared|buildAndroid|cinteropQuiche|generateQuicheEmbedDef|buildJvmJni|buildPublished)|udp-natives:build|tcp-natives:build).*/
 gradle.taskGraph.whenReady { graph ->
     def memo = [:]
     def needs
