@@ -48,7 +48,9 @@ class ReadsGiveTheirBuffersBackTests {
 
     @Test
     fun readingARecordingFileFromAPooledBufferLeavesItsRunFree() {
-        val head = "socket-recording v6 REAL-BYTES do not share\nbegan unknown\nconnections 1\nconnection x/1 unknown\nfacts 0 bytes 0\ncut none\n---\n"
+        val head =
+            "socket-recording v6 REAL-BYTES do not share\nbegan unknown\nconnections 1\nconnection x/1 unknown\n" +
+                "facts 0 bytes 0\ncut none\n---\n"
         val plain = BufferFactory.managed().allocate((head.length + 16).bytes)
         plain.writeText(head)
         var hash = RecordingWriter.FNV_BASIS
