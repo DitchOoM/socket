@@ -10,8 +10,8 @@ private fun outputOf(command: String): List<String> =
     try {
         val options = js("({encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore']})")
         nodeModule("child_process").execSync(command, options).unsafeCast<String>().lines()
-    } catch (_: Throwable) {
-        // swallowed-cause-ok: a missing tool means the platform cannot say; the caller then skips
+    } catch (e: Throwable) {
+        println("no answer from $command: $e")
         emptyList()
     }
 

@@ -10,8 +10,8 @@ private fun outputOf(vararg command: String): List<String> =
             .bufferedReader()
             .readLines()
             .also { process.waitFor() }
-    } catch (_: Exception) {
-        // swallowed-cause-ok: a missing tool or socket means the platform cannot say; the caller then skips
+    } catch (e: Exception) {
+        println("no answer from ${command.first()}: $e") // a missing tool means the platform cannot say; the caller then skips
         emptyList()
     }
 
@@ -38,7 +38,7 @@ internal actual fun lanAddress(): String? =
             socket.connect(InetAddress.getByName("192.0.2.1"), 9)
             socket.localAddress.hostAddress.takeIf { it != "0.0.0.0" && !it.startsWith("127.") }
         }
-    } catch (_: Exception) {
-        // swallowed-cause-ok: a missing tool or socket means the platform cannot say; the caller then skips
+    } catch (e: Exception) {
+        println("no LAN address: $e")
         null
     }

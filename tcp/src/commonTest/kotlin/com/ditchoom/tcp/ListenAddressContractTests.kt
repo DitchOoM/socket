@@ -13,6 +13,7 @@ import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
@@ -102,8 +103,8 @@ class ListenAddressContractTests {
         return try {
             server.bind(BindTo.loopback(LocalPort.Ephemeral, IpFamily.V6))
             true
-        } catch (_: Throwable) {
-            // swallowed-cause-ok: a bind that fails means this machine has no IPv6 loopback; the case is skipped
+        } catch (e: Throwable) {
+            println("no IPv6 loopback listener: $e")
             false
         } finally {
             server.close()
@@ -132,18 +133,14 @@ class ListenAddressContractTests {
             val server = PlatformTcpListener.allocate(TcpConfig.server(TransportConfig.Default.leaked()))
             try {
                 server.bind(loopbackAt(0))
-                val dialed =
-                    runCatching {
-                        // swallowed-cause-ok: the refusal is the assertion, read below
-                        TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(10.seconds)).also {
-                            it.open(Dial(lan, server.port().number))
-                        }
+                val connection = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(10.seconds))
+                try {
+                    assertFailsWith<TransportException>("a connection to $lan reached a listener that asked for 127.0.0.1") {
+                        connection.open(Dial(lan, server.port().number))
                     }
-                dialed.getOrNull()?.close()
-                assertTrue(
-                    dialed.exceptionOrNull() is TransportException,
-                    "a connection to $lan reached a listener that asked for 127.0.0.1",
-                )
+                } finally {
+                    connection.close()
+                }
             } finally {
                 server.close()
             }
