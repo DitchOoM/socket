@@ -37,14 +37,14 @@ internal object TapeDump {
         val args = shown.joinToString(", ") { "${names.getOrElse(it) { "arg$it" }}=${r.arg(it)}" }
         val answer = if (r.threw) "THREW" else describeAnswer(answerType(r.op), (0 until r.answerCount).map { r.answer(it) })
         val segments =
-            r.segments().joinToString("") {
+            r.segments().joinToString("") { seg ->
                 val kind =
-                    when (it.kind) {
+                    when (seg.kind) {
                         SegmentKind.OUT -> "quiche wrote"
                         SegmentKind.HEAD -> "head of"
                         else -> "core drew"
                     }
-                "\n      $kind ${it.bytes.size} bytes at ${names.getOrElse(it.param) { "arg${it.param}" }}: ${hex(it.bytes)}"
+                "\n      $kind ${seg.bytes.size} bytes at ${names.getOrElse(seg.param) { "arg${seg.param}" }}: ${hex(seg.bytes)}"
             }
         return "${nameOf(r.op)}($args) -> $answer$segments"
     }

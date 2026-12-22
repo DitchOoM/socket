@@ -286,12 +286,37 @@ def gen_playing(funs):
     return "".join(o)
 
 
+def gen_overlap(funs):
+    o = [
+        HEADER,
+        "package com.ditchoom.quic.quiche.tape\n\n",
+        "import com.ditchoom.quic.QuicError\nimport com.ditchoom.quic.QuicStreamId\nimport com.ditchoom.quic.quiche.*\nimport kotlin.time.Duration\n\n",
+        "/** A [QuicheApi] that asks [guard] about the connection (or config) each call is on, so that a second thread inside the same one is named. */\n",
+        "internal class OverlapCheckQuicheApi(\n    private val inner: QuicheApi,\n    private val guard: OverlapGuard,\n) : QuicheApi {\n",
+        "    init {\n        (QuicheClockPins.of(inner) as? PinLookup.Bound)?.let { QuicheClockPins.bind(this, it.pin) }\n    }\n\n",
+    ]
+    for name, ps, ret in funs:
+        sig = ", ".join(f"{n}: {t}" for n, t in ps)
+        args = ", ".join(n for n, _ in ps)
+        key = next((f"{n}.handle" for n, t in ps if t in ("QuicheConn", "QuicheConfig")), None)
+        o.append(f"    override fun {name}({sig}): {ret} {{\n")
+        if key is None:
+            o.append(f"        return inner.{name}({args})\n    }}\n\n" if ret != "Unit" else f"        inner.{name}({args})\n    }}\n\n")
+            continue
+        o.append(f"        val key = {key}\n        val owned = guard.enter(key, \"{name}\")\n        try {{\n")
+        o.append(f"            return inner.{name}({args})\n" if ret != "Unit" else f"            inner.{name}({args})\n")
+        o.append("        } finally {\n            guard.leave(key, owned)\n        }\n    }\n\n")
+    o.append("}\n")
+    return "".join(o)
+
+
 def main():
     funs = parse()
     files = {
         "TapeOps.generated.kt": gen_ops(funs),
         "RecordingQuicheApi.generated.kt": gen_recording(funs),
         "PlayingQuicheApi.generated.kt": gen_playing(funs),
+        "OverlapCheckQuicheApi.generated.kt": gen_overlap(funs),
     }
     stale = False
     for name, text in files.items():
