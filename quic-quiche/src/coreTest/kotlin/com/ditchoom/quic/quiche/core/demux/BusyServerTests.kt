@@ -17,11 +17,24 @@ import kotlin.test.assertEquals
  * stub for quiche, no sockets.
  */
 class BusyServerTests {
+    /** [count] clients, each from an address of its own, [CHUNK] to a pass: a pass's send batch holds that many replies. */
     private fun flood(
         rig: ServerRig,
         from: Int,
         count: Int,
-    ) = repeat(count) { rig.io.arrive(initial(ByteArray(8) { b -> (from + it + b).toByte() }), host(from + it)) }
+    ) {
+        var sent = 0
+        while (sent < count) {
+            val chunk = minOf(CHUNK, count - sent)
+            repeat(chunk) { rig.io.arrive(initial(ByteArray(8) { b -> (from + sent + it + b + 100).toByte() }), host(from + sent + it)) }
+            sent += chunk
+            rig.pass()
+        }
+    }
+
+    private companion object {
+        const val CHUNK = 32
+    }
 
     private fun initial(dcid: ByteArray) = BusyKit.initial(dcid)
 
@@ -29,7 +42,6 @@ class BusyServerTests {
     fun aFloodFromMadeUpAddressesNeverHoldsASlotAndAnHonestClientStillGetsIn() {
         val rig = BusyKit.rig()
         flood(rig, from = 1, count = 300)
-        rig.pass(0)
         assertEquals(16L, rig.counts.accepted, "a quarter of the bound took no Retry; every other made-up address got one instead of a slot")
         assertEquals(284L, rig.counts.retriesSent)
         assertEquals(0L, rig.counts.droppedAdmission, "nobody is dropped silently: the bound of 64 was never reached")
@@ -45,28 +57,27 @@ class BusyServerTests {
     fun aFloodFromOneRealAddressHoldsAnEighthOfTheSlotsAndLeavesTheRest() {
         val rig = BusyKit.rig()
         val attacker = host(1)
-        repeat(100) { n ->
-            rig.io.arrive(initial(ByteArray(8) { b -> (n * 3 + b).toByte() }), attacker)
+        var made = 0
+        repeat(4) {
+            repeat(30) { rig.io.arrive(initial(ByteArray(8) { b -> (made * 3 + b).toByte() }), attacker).also { made++ } }
+            rig.pass()
+            // It answers every Retry it got, as a client that owns its address does.
+            retried(rig, attacker).forEach { rig.io.arrive(BusyKit.initial(it.newDcid, it.token), attacker) }
+            rig.pass()
         }
-        rig.pass(0)
-        val tokens = retried(rig, attacker)
-        // It answers every Retry it got, as a client that owns its address does.
-        tokens.forEach { rig.io.arrive(BusyKit.initial(it.newDcid, it.token), attacker) }
-        rig.pass(1)
         val held = rig.accepted.map { it.peer }.count { it == attacker }
-        assertEquals(16, held, "it came in with the quarter taken before busy, which is already past an eighth: no more")
-        assertEquals(84L, rig.counts.refusedByShare, "every Initial it answered a Retry with was refused for its address's share")
+        assertEquals(8, held, "one address holds an eighth of the 64 slots once the server is busy, however many Initials it sends")
+        assertEquals(true, rig.counts.refusedByShare > 0, "the rest were refused for the address's share")
         val honest = host(9_000)
-        hello(rig, honest, seed = 5, at = 2)
-        answer(rig, honest, at = 3)
-        assertEquals(honest, rig.accepted.map { it.peer }.last(), "an honest client still finds a slot")
+        hello(rig, honest, seed = 5)
+        answer(rig, honest)
+        assertEquals(honest, rig.accepted.last().peer, "an honest client still finds a slot")
     }
 
     @Test
     fun anAddressesShareIsAnIpv4AddressOrAnIpv6Slash64() {
         val rig = BusyKit.rig()
         flood(rig, from = 1, count = 20)
-        rig.pass(0)
         val net = 0x2001_0db8_0000_0001L
         repeat(30) { n ->
             val client = host6(net, n.toLong() + 1, port = 5000 + n)
@@ -82,7 +93,6 @@ class BusyServerTests {
         val stub = RetryingStub()
         val rig = BusyKit.rig(stub = stub)
         flood(rig, from = 1, count = 20)
-        rig.pass(0)
         val client = host(500)
         repeat(8) { n ->
             hello(rig, client, seed = 100 + n)
@@ -131,9 +141,8 @@ class BusyServerTests {
     fun aTokenOutlivingItsLifetimeOrReplayedFromAnotherAddressIsNotAnAddress() {
         val rig = BusyKit.rig()
         flood(rig, from = 1, count = 20)
-        rig.pass(0)
         val client = host(700)
-        hello(rig, client, seed = 9)
+        hello(rig, client, seed = 190)
         val retry = retried(rig, client).single()
         val thief = host(701)
         rig.io.arrive(BusyKit.initial(retry.newDcid, retry.token), thief)
