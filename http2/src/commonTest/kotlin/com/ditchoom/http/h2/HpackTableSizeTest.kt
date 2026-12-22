@@ -74,6 +74,7 @@ class HpackTableSizeTest {
         val bytes: ByteArray,
         val fields: List<Pair<String, String>>,
         val broken: Boolean,
+        val trace: String = "",
     )
 
     private fun word(
@@ -89,6 +90,7 @@ class HpackTableSizeTest {
         var out = ByteArray(0)
         val fields = ArrayList<Pair<String, String>>()
         var first = true
+        val trace = StringBuilder("limit=${model.limit} max=${model.max} count=${model.table.size} size=${model.size}:")
         val ops = random.nextInt(1, 7)
         for (k in 0 until ops) {
             val value =
@@ -101,6 +103,7 @@ class HpackTableSizeTest {
             val dynamic = model.table.size
             var kind = random.nextInt(8)
             if (dynamic == 0 && (kind == 3 || kind >= 6) && random.nextInt(10) != 0) kind = 1
+            trace.append(" op$kind/v${value.length}")
             when (kind) {
                 0 -> {
                     val to =
@@ -113,7 +116,7 @@ class HpackTableSizeTest {
                             else -> random.nextInt(0, model.limit + 1)
                         }
                     out += int(5, 0x20, to)
-                    if (!first || to > model.limit) return Block(out, fields, true)
+                    if (!first || to > model.limit) return Block(out, fields, true, trace.toString())
                     model.resize(to)
                     continue // a size update is not a field, and leaves the block "at its start"
                 }
@@ -125,7 +128,7 @@ class HpackTableSizeTest {
                 3 -> {
                     val d = if (random.nextInt(10) == 0) dynamic + 1 + random.nextInt(3) else 1 + random.nextInt(maxOf(dynamic, 1))
                     out += int(6, 0x40, 61 + d) + string(value)
-                    if (d > dynamic) return Block(out, fields, true)
+                    if (d > dynamic) return Block(out, fields, true, trace.toString())
                     val named = model.table[d - 1].first
                     fields.add(named to value)
                     model.insert(named, value)
@@ -141,14 +144,14 @@ class HpackTableSizeTest {
                 else -> {
                     val d = if (random.nextInt(10) == 0) dynamic + 1 + random.nextInt(3) else 1 + random.nextInt(maxOf(dynamic, 1))
                     out += int(7, 0x80, 61 + d)
-                    if (d > dynamic) return Block(out, fields, true)
+                    if (d > dynamic) return Block(out, fields, true, trace.toString())
                     fields.add(model.table[d - 1])
                 }
             }
             first = false
             if (out.size > 12_000) break
         }
-        return Block(out, fields, false)
+        return Block(out, fields, false, trace.toString())
     }
 
     private fun run(
@@ -175,10 +178,14 @@ class HpackTableSizeTest {
             val frames = rig.frames()
             val say = "setting=$setting seed=$seed block=$n/$blocks ack@$ackAt"
             if (block.broken) {
-                assertEquals(H2Code.CompressionError.wire, rig.goAwayCode(frames), "$say: an index or size the rules refuse ends the connection")
+                assertEquals(
+                    H2Code.CompressionError.wire,
+                    rig.goAwayCode(frames),
+                    "$say: an index or size the rules refuse ends the connection",
+                )
                 return
             }
-            assertEquals(-1L, rig.goAwayCode(frames), "$say: the connection stands")
+            assertEquals(-1L, rig.goAwayCode(frames), "$say: the connection stands; ${block.trace}; bytes=${block.bytes.size}")
             val shown = block.fields.joinToString(", ") { it.first + "=" + it.second }
             assertTrue(rig.log.isNotEmpty(), say)
             assertEquals("s head 200 [$shown]", rig.log.first(), say)

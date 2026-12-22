@@ -157,7 +157,7 @@ class ServerAbuseTest {
         val frames = rig.frames()
         assertEquals(-1L, rig.goAwayCode(frames), "refusing for want of room is not the peer's abuse")
         assertEquals(100, rig.log.started())
-        assertEquals(0, rig.server.active)
+        assertEquals(rig.server.slots.size, rig.server.active, "the places a reset does not free")
         assertTrue(floods().all { it.row == H2Flood.ResetsOwed }, "the one fact told is the hold: ${floods()}")
         assertTrue(rig.server.owedCount <= H2Server.OWED_RESETS)
     }
@@ -357,16 +357,23 @@ class ServerAbuseTest {
     @Test
     fun aClientThatNeverReadsCannotMakeTheServerQueueResponses() {
         val rig = ServerRig(room = 0, respond = Respond.Empty, watch = watched())
-        for (turn in 0 until 40) {
-            rig.feed(repeated(8) { k -> get(2 * (turn * 8 + k) + 1) })
-            assertTrue(rig.server.active <= 100)
-            assertTrue(rig.server.owedCount <= H2Server.OWED_RESETS)
-            assertTrue(rig.server.link.pongCount <= H2AbuseLimits.Default.owedControl)
+        // Nothing can be written, so the places fill and the refusals owed reach their bound: reading is held there (as for PING), the
+        // places and the refusals owed stay bounded, and no more is queued.
+        holdsUntilTheHostGivesUp {
+            for (turn in 0 until 40) {
+                rig.feed(repeated(8) { k -> get(2 * (turn * 8 + k) + 1) })
+                assertTrue(rig.server.active <= 100)
+                assertTrue(rig.server.owedCount <= H2Server.OWED_RESETS)
+                assertTrue(rig.server.link.pongCount <= H2AbuseLimits.Default.owedControl)
+            }
         }
-        // Nothing could be written, so the places filled and the refusals owed reached their bound: the connection is over.
-        assertEquals(H2Code.EnhanceYourCalm, rig.server.link.failCode)
+        assertTrue(rig.server.active <= 100)
+        assertTrue(rig.server.owedCount <= H2Server.OWED_RESETS)
+        assertEquals(Want.Hold, rig.h.lastWant)
+        assertTrue(rig.h.held > 0, "the rest stays unread: the sender is pushed back")
+        // The outlet opens: what was owed is written, and the connection was never at fault.
         rig.h.room(1 shl 20)
-        assertGoAway(rig, rig.frames(), H2Code.EnhanceYourCalm)
+        assertEquals(-1L, rig.goAwayCode(rig.frames()))
     }
 
     // ── RST_STREAM flood, CVE-2019-9514 ──────────────────────────────────────────────────────────────────────────

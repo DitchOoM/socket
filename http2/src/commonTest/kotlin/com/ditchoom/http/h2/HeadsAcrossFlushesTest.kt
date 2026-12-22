@@ -108,13 +108,31 @@ class HeadsAcrossFlushesTest {
         rig.client.cancel(a)
         frames.addAll(rig.flushes(16 * 1024, 10))
         val (first, next) = block(frames, 0)
-        assertEquals(value, rig.blocks.fields(first).first { it.first == "x-big" }.second)
+        assertEquals(
+            value,
+            rig.blocks
+                .fields(first)
+                .first { it.first == "x-big" }
+                .second,
+        )
         // The reset follows the block's end; the next head decodes against the table the first one left.
         val rest = frames.drop(next)
         assertEquals(RST_STREAM, rest.first { it.stream == 1 }.type, "$rest")
         val second = rest.first { it.type == HEADERS && it.stream == 3 }
-        assertTrue(rest.indexOf(second) > rest.indexOfFirst { it.type == RST_STREAM }, "no frame of the reset stream or any other came inside the block")
-        assertEquals("same-value", rig.blocks.fields(second.payload).first { it.first == "x-other" }.second)
+        assertTrue(
+            rest.indexOf(second) >
+                rest.indexOfFirst {
+                    it.type == RST_STREAM
+                },
+            "no frame of the reset stream or any other came inside the block",
+        )
+        assertEquals(
+            "same-value",
+            rig.blocks
+                .fields(second.payload)
+                .first { it.first == "x-other" }
+                .second,
+        )
     }
 
     @Test
@@ -158,7 +176,14 @@ class HeadsAcrossFlushesTest {
         val (trailers, end) = block(frames, 2)
         assertEquals(frames.size, end, "$frames")
         assertEquals(END_STREAM, frames[2].flags and END_STREAM)
-        assertEquals(value, rig.blocks.fields(frames[0].payload).let { rig.blocks.fields(trailers) }.first().second)
+        assertEquals(
+            value,
+            rig.blocks
+                .fields(frames[0].payload)
+                .let { rig.blocks.fields(trailers) }
+                .first()
+                .second,
+        )
     }
 
     @Test

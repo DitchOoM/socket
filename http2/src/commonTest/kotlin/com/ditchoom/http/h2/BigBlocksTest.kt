@@ -38,13 +38,30 @@ class BigBlocksTest {
 
     private val value = "v".repeat(40_000)
 
+    // A literal field without indexing, new name, raw strings: the length is a 7-bit prefixed integer (RFC 7541 §5.1), as `literal` has no room for.
+    private fun long(
+        name: String,
+        value: String,
+    ): ByteArray = bytes(0x00, name.length) + ascii(name) + length(value.length) + ascii(value)
+
+    private fun length(n: Int): ByteArray {
+        if (n < 127) return bytes(n)
+        var out = bytes(127)
+        var rest = n - 127
+        while (rest >= 128) {
+            out += bytes((rest and 0x7F) or 0x80)
+            rest = rest ushr 7
+        }
+        return out + bytes(rest)
+    }
+
     @Test
     fun aResponseBlockOfFortyThousandOctetsIsReadWhereTheBufferHeldSixteenThousand() {
         val rig = Rig()
         rig.frames()
         val before = rig.client.link.block.capacity
         rig.open(request(Method.Get, "/", "host" to "h"))
-        rig.feed(split(1, END_STREAM, status200 + literal("x-big", value)))
+        rig.feed(split(1, END_STREAM, status200 + long("x-big", value)))
         assertEquals(-1L, rig.goAwayCode(rig.frames()), "the connection stands")
         assertEquals("s head 200 [x-big=$value]", rig.log.first())
         assertEquals(before, rig.client.link.block.capacity, "the idle buffer is the one it was")
@@ -54,10 +71,11 @@ class BigBlocksTest {
     fun aRequestBlockOfFortyThousandOctetsReachesTheHandler() {
         val rig = ServerRig()
         rig.frames()
-        rig.feed(split(1, END_STREAM, getBlock + literal("x-big", value)))
+        val before = rig.server.link.block.capacity
+        rig.feed(split(1, END_STREAM, getBlock + long("x-big", value)))
         assertEquals(-1L, rig.goAwayCode(rig.frames()))
         assertEquals(listOf("request 1 GET /", "contentEnded 1 PeerFinished bytes=0"), rig.log)
-        assertEquals(rig.server.link.blockBase, rig.server.link.block.capacity)
+        assertEquals(before, rig.server.link.block.capacity, "the idle buffer is the one it was")
     }
 
     @Test
@@ -65,12 +83,20 @@ class BigBlocksTest {
         val rig = ServerRig()
         rig.frames()
         // Three fields of 33 000 octets: 99 000 raw octets in seven frames, a list of about 99 100 over the 65 536 advertised.
-        val big = literal("x-a", "a".repeat(33_000)) + literal("x-b", "b".repeat(33_000)) + literal("x-c", "c".repeat(33_000))
+        val big = long("x-a", "a".repeat(33_000)) + long("x-b", "b".repeat(33_000)) + long("x-c", "c".repeat(33_000))
         rig.feed(split(1, END_STREAM, getBlock + big))
         rig.feed(get(3))
         val frames = rig.frames()
         assertEquals(-1L, rig.goAwayCode(frames), "$frames")
-        assertEquals("431", rig.heads(frames).first { it.first == 1 }.second.single { it.first == ":status" }.second)
+        assertEquals(
+            "431",
+            rig
+                .heads(frames)
+                .first { it.first == 1 }
+                .second
+                .single { it.first == ":status" }
+                .second,
+        )
         assertTrue(rig.log.contains("request 3 GET /"), "${rig.log}")
         assertTrue(rig.log.none { it.startsWith("request 1 ") }, "${rig.log}")
     }
