@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.core.demux
 
 import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.quiche.core.demux.BusyKit.answer
+import com.ditchoom.quic.quiche.core.demux.BusyKit.fill
 import com.ditchoom.quic.quiche.core.demux.BusyKit.hello
 import com.ditchoom.quic.quiche.core.demux.BusyKit.host
 import com.ditchoom.quic.quiche.core.demux.BusyKit.host6
@@ -13,8 +14,9 @@ import kotlin.test.assertEquals
 
 /**
  * What a server does about unfinished handshakes under the default address validation: nothing while few are begun, a Retry
- * instead of a slot for an Initial without a valid token once a quarter of the bound is, and at most an eighth of the slots
- * for one address. The bound is 64 here: busy begins at 16 and ends below 8, and an address holds at most 8. Virtual time, a
+ * instead of a slot for an Initial without a valid token once a quarter of the bound is, and, from three quarters on, at most an eighth of the slots
+ * for one address once three quarters of the bound are taken. The bound is 64 here: busy begins at 16 and ends below 8, an
+ * address's share (8) is kept from 48. Virtual time, a
  * stub for quiche, no sockets.
  */
 class BusyServerTests {
@@ -64,7 +66,7 @@ class BusyServerTests {
     }
 
     @Test
-    fun aFloodFromOneRealAddressHoldsAnEighthOfTheSlotsAndLeavesTheRest() {
+    fun aFloodFromOneRealAddressTakesWhatNobodyElseNeedsAndLeavesAQuarter() {
         val rig = BusyKit.rig()
         val attacker = host(1)
         var made = 0
@@ -76,18 +78,18 @@ class BusyServerTests {
             rig.pass()
         }
         val held = rig.accepted.map { it.peer }.count { it == attacker }
-        assertEquals(8, held, "one address holds an eighth of the 64 slots once the server is busy, however many Initials it sends")
+        assertEquals(48, held, "one address may use every slot up to three quarters of the 64: nobody else needs them, and no more after")
         assertEquals(true, rig.counts.refusedByShare > 0, "the rest were refused for the address's share")
         val honest = host(9_000)
         hello(rig, honest, seed = 5)
         answer(rig, honest)
-        assertEquals(honest, rig.accepted.last().peer, "an honest client still finds a slot")
+        assertEquals(honest, rig.accepted.last().peer, "an honest client still finds a slot: it holds none, so its share is not reached")
     }
 
     @Test
     fun anAddressesShareIsAnIpv4AddressOrAnIpv6Slash64() {
         val rig = BusyKit.rig()
-        flood(rig, from = 1, count = 20)
+        fill(rig, base = 1, count = 40)
         val net = 0x2001_0db8_0000_0001L
         repeat(30) { n ->
             val client = host6(net, n.toLong() + 1, port = 5000 + n)
@@ -95,14 +97,14 @@ class BusyServerTests {
             answer(rig, client)
         }
         val inNet = rig.accepted.map { it.peer }.count { it.family == 6 }
-        assertEquals(8, inNet, "thirty hosts of one /64 share an eighth of the slots")
+        assertEquals(8, inNet, "thirty hosts of one /64 share an eighth of the slots once 48 of 64 are taken")
     }
 
     @Test
     fun anEstablishedConnectionIsNotCountedAgainstItsAddress() {
         val stub = RetryingStub()
         val rig = BusyKit.rig(stub = stub)
-        flood(rig, from = 1, count = 20)
+        fill(rig, base = 1, count = 40)
         val client = host(500)
         repeat(8) { n ->
             hello(rig, client, seed = 100 + n)
@@ -110,6 +112,9 @@ class BusyServerTests {
         }
         val before = rig.accepted.map { it.peer }.count { it == client }
         assertEquals(8, before)
+        hello(rig, client, seed = 150)
+        answer(rig, client)
+        assertEquals(8, rig.accepted.map { it.peer }.count { it == client }, "at 48 of 64 the address holding 8 unfinished gets no ninth")
         // The eight finish their handshakes: the address holds none unfinished.
         stub.inner.established = true
         rig.accepted.filter { it.peer == client }.forEach { rig.io.arrive(ServerRig.short(it.scid0, it.scid1), client) }

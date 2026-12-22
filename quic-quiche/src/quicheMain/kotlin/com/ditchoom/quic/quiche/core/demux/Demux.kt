@@ -281,7 +281,7 @@ internal class Demux(
             DemuxMode.Receiving -> return admission.hold(header.cid, datagram, length, from, to, arrival)
             DemuxMode.Admitting -> Unit
         }
-        if (admission.busyLevel() is Busyness.Level.Busy && holds(from) >= admission.shareLimit) return counts.shareRefused(from)
+        if (admission.sharesApply() && holds(from) >= admission.shareLimit) return counts.shareRefused(from)
         val accepted =
             when (val accepted = admission.accept(how, id, datagram, header, from, to, arrival, scratch)) {
                 is Accepted.Peer -> accepted

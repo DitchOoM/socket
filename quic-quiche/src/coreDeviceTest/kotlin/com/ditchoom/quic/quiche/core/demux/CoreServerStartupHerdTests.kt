@@ -126,8 +126,6 @@ class CoreServerStartupHerdTests {
                 options = coreTestOptions,
                 factory = factory,
                 api = api,
-                // One address starts the whole herd: the share a busy server keeps per address is not what this measures.
-                config = ServerConfig(addressValidation = AddressValidation.Off),
                 readPolicy = Deadline.Within(10.seconds),
                 writePolicy = Deadline.Within(10.seconds),
                 wrapIo = { network },

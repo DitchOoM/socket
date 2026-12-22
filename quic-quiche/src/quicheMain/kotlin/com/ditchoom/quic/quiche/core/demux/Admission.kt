@@ -108,7 +108,10 @@ internal class Admission(
     /** Handshakes begun and not finished, and Initials held for a pass to begin them. */
     private fun load(): Long = inProgress.value() + backlog.size
 
-    /** The most unfinished handshakes one address may hold while the server is busy: an eighth of the bound. */
+    /** Whether an address that holds [shareLimit] unfinished handshakes is refused more: from three quarters of the bound on. */
+    fun sharesApply(): Boolean = busyness.sharing(load())
+
+    /** The most unfinished handshakes one address may hold once [sharesApply]: an eighth of the bound. */
     val shareLimit: Int = maxOf(1, bounds.inProgress / Busyness.END_DIVISOR)
 
     /** How busy the server is as of now: a Retry is owed from the busy level on. */

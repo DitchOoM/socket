@@ -110,7 +110,7 @@ enum class DropReason(
     /** 0-RTT that waited for an Initial that never started a connection, or the Initial was started without taking it. */
     EarlyDataUnclaimed(Level.Debug),
 
-    /** An Initial dropped because its address already held its share of the unfinished handshakes while the server was busy. */
+    /** An Initial dropped because its address already held its share of the unfinished handshakes while the server was nearly full (three quarters of its handshake bound). */
     AddressShareReached(Level.Warning),
 
     /** A reply (Retry, version negotiation, stateless reset) the server could not write. */

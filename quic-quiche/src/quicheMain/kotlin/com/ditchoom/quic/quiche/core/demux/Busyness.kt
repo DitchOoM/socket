@@ -6,7 +6,7 @@ import com.ditchoom.quic.quiche.core.observe.ServerCounts
 /**
  * How loaded the server is with handshakes, read from the load it is given: calm below a quarter of the handshake bound,
  * busy from a quarter of it, calm again only below an eighth (so the state does not flap around one number). The server
- * tells each change once. Loop thread only.
+ * tells each change once. Loop thread only. Beyond busy, [sharing] says from when one address's share is kept.
  */
 @LoopOnly
 internal class Busyness private constructor(
@@ -26,11 +26,25 @@ internal class Busyness private constructor(
 
         class At(
             val load: Long,
+            /** From this load on, an address that holds its share is refused more. */
+            val sharing: Long,
         ) : Begins
     }
 
     private val ends = maxOf(1, bound / END_DIVISOR).toLong()
     private var level: Level = Level.Calm
+
+    /**
+     * Whether the share of one address is kept at [load]: only from three quarters of the bound on, so a quarter of the slots
+     * always stays for others, and one address may use all the rest while nobody else needs it. Many honest clients can share
+     * one address (a carrier's NAT, a company, a layer-4 load balancer that hides its clients behind its own address), and the
+     * Retry above already keeps made-up addresses out: the share is only against one real address that wants every slot.
+     */
+    fun sharing(load: Long): Boolean =
+        when (begins) {
+            is Begins.Never -> false
+            is Begins.At -> load >= begins.sharing
+        }
 
     /** The level as of the last [read]. */
     fun level(): Level = level
@@ -59,12 +73,16 @@ internal class Busyness private constructor(
             counts: ServerCounts,
         ): Busyness =
             when (validation) {
-                is AddressValidation.WhenBusy -> Busyness(bound, Begins.At(maxOf(1, bound / BEGIN_DIVISOR).toLong()), counts)
+                is AddressValidation.WhenBusy -> Busyness(bound, Begins.At(maxOf(1, bound / BEGIN_DIVISOR).toLong(), maxOf(1, bound / SHARING_DENOMINATOR * SHARING_NUMERATOR).toLong()), counts)
                 is AddressValidation.Off, is AddressValidation.Retry -> Busyness(bound, Begins.Never, counts)
             }
 
         /** Busy begins at this fraction of the bound: 1/4. */
         const val BEGIN_DIVISOR = 4
+
+        /** The share of an address is kept from this part of the bound on: 3/4 (numerator over denominator). */
+        const val SHARING_NUMERATOR = 3
+        const val SHARING_DENOMINATOR = 4
 
         /** Busy ends below this fraction: 1/8. */
         const val END_DIVISOR = 8

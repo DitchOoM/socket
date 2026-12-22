@@ -156,6 +156,19 @@ internal object BusyKit {
         rig.pass(at)
     }
 
+    /** [count] clients, each from an address of its own (from [base] on), each in with a token when the server asked for one. */
+    fun fill(
+        rig: ServerRig,
+        base: Int,
+        count: Int,
+    ) {
+        repeat(count) { n ->
+            val client = host(base + n)
+            hello(rig, client, seed = base + n)
+            if (retried(rig, client).isNotEmpty()) answer(rig, client)
+        }
+    }
+
     /** Client [client] answers the latest Retry it got, with the token and the new id. */
     fun answer(
         rig: ServerRig,

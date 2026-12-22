@@ -47,13 +47,14 @@ class BusyFactsTests {
             val rig = BusyKit.rig(observe = watch)
             repeat(16) { n -> rig.io.arrive(BusyKit.initial(BusyKit.dcid(0x11, n)), host(n + 1)) }
             rig.pass()
+            BusyKit.fill(rig, base = 100, count = 24)
             val one = host(500)
             hello(rig, one, seed = 1)
             val began = seen.next<ServerBusy>()
             assertEquals(BusyChange.Began, began.change)
             assertEquals(16L, began.load, "the load that made it busy: sixteen of sixty-four")
             assertEquals(StatelessAnswer.Retry, seen.next<StatelessReplied>().answer, "the Retry it was answered with")
-            // The share is eight: the ninth Initial of one address is refused for it, and told.
+            // Forty are taken: the share is kept from 48. The first eight of one address fill it, the ninth is refused for it, and told.
             repeat(9) { n ->
                 hello(rig, one, seed = 10 + n)
                 answer(rig, one)
