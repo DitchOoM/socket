@@ -35,7 +35,10 @@ object KeptReplay {
         val memory = BufferFactory.managed()
         val player = protocol(memory)
         val names = protocolsIn(File(path))
-        Assume.assumeTrue("the recording is played by ${names.ifEmpty { listOf("(no protocol named)") }}, not ${player.name}", player.name in names)
+        Assume.assumeTrue(
+            "the recording is played by ${names.ifEmpty { listOf("(no protocol named)") }}, not ${player.name}",
+            player.name in names,
+        )
         replayTest(recordingFile(path), player, memory) { played ->
             println("REPLAY RESULT ${if (played.result == ReplayResult.Same) "same" else "DIFFERENT"} (${player.name}): $played")
             val marker = System.getProperty("core.replay.marker").orEmpty()
