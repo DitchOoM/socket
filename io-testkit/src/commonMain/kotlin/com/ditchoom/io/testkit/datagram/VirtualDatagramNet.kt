@@ -68,12 +68,31 @@ class VirtualDatagramNet(
         private set
 
     private val links = HashMap<PeerKey, VirtualDatagramLink>()
+
+    // A peer whose address changed on the way (a NAT rebinding): what its datagrams are seen as, and which end answers to the new one.
+    private val seenAs = HashMap<PeerKey, PeerKey>()
+    private val answeredBy = HashMap<PeerKey, PeerKey>()
     private val noRoute = RecordOutcome.Refused(DatagramRefusal.NoRoute.Host)
 
     /** A socket whose local end is [local]. */
     fun link(local: PeerKey): VirtualDatagramLink {
         check(local !in links) { "a link holds $local already" }
         return VirtualDatagramLink(this, local, factory, slots, slotBytes).also { links[local] = it }
+    }
+
+    /**
+     * From now on the datagrams the end [real] sends reach their receivers from [appearsAs] (a NAT that gave the peer another
+     * address and port), and what is sent to [appearsAs] reaches [real]'s link. [real]'s own datagrams to it are unaffected,
+     * so a machine sees the same peer arrive from a new source and must decide for itself whether it is the same peer.
+     */
+    fun rebind(
+        real: PeerKey,
+        appearsAs: PeerKey,
+    ) {
+        require(real in links) { "no link holds $real" }
+        require(appearsAs !in links) { "a link holds $appearsAs: it cannot be the new address of another end" }
+        seenAs[real] = appearsAs
+        answeredBy[appearsAs] = real
     }
 
     /** Moves the clock to [time], which is not before now. */
@@ -102,10 +121,11 @@ class VirtualDatagramNet(
         offset: Int,
         length: Int,
     ): RecordOutcome {
-        val destination = links[to] ?: return noRoute
+        val destination = links[to] ?: answeredBy[to]?.let { links[it] } ?: return noRoute
+        val seen = seenAs[source] ?: source
         if (length > from.mtu) return from.tooLarge
         val index = takenCount++
-        if (dropRule.drops(source, to, index) || !destination.accept(source, to, memory, offset, length, now.raw + latencyNanos)) {
+        if (dropRule.drops(source, to, index) || !destination.accept(seen, to, memory, offset, length, now.raw + latencyNanos)) {
             lostCount++
         }
         return RecordOutcome.Sent
@@ -142,6 +162,19 @@ class VirtualDatagramLink internal constructor(
 
     override var pathEpoch: PathEpoch = PathEpoch.First
         private set
+
+    private val refusals = ArrayDeque<ReceiveResult.PeerRefused>()
+
+    /**
+     * The network tells this link, on its next read, that [peer] refused (an ICMP unreachable that came back late, or one
+     * forged): [ReceiveResult.PeerRefused]. It is a hint about that peer only; the link goes on delivering the others.
+     */
+    fun refusePeer(
+        peer: PeerKey,
+        why: DatagramRefusal.PerPeer = DatagramRefusal.PortUnreachable,
+    ) {
+        refusals.addLast(ReceiveResult.PeerRefused(peer, why))
+    }
 
     /** Datagrams that did not fit the receiver's slot and were dropped. */
     var truncatedCount: Int = 0
@@ -202,6 +235,7 @@ class VirtualDatagramLink internal constructor(
 
     override fun receive(into: ReceiveRecords): ReceiveResult {
         if (isClosed) return ReceiveResult.Refused(DatagramRefusal.Closed)
+        if (refusals.isNotEmpty()) return refusals.removeFirst()
         var n = 0
         while (n < into.capacity && held > 0 && due[head] <= net.now.raw) {
             val length = lengths[head]
