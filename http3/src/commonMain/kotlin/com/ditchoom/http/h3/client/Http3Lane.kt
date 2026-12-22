@@ -530,7 +530,11 @@ internal class Http3Lane(
             is End.PeerClosed -> Refusal.Certain(NotProcessed(end.code))
             is End.WeClosed -> Refusal.Certain(NotProcessed(end.code))
             is End.Lost -> Refusal.Certain(NotProcessed(EndCode.None))
-            is End.Threw -> (end.cause as? Http3StreamException)?.let { Refusal.Certain(it.violation.asRejection()) } ?: Refusal.No
+            is End.Threw ->
+                when (val cause = end.cause) {
+                    is Http3StreamException -> Refusal.Certain(cause.violation.asRejection())
+                    else -> Refusal.No
+                }
             else -> Refusal.No
         }
     }
