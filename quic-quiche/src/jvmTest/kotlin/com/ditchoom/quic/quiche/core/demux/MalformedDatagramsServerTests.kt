@@ -2,20 +2,17 @@ package com.ditchoom.quic.quiche.core.demux
 
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.core.edge.connectCore
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
-import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
-import com.ditchoom.quic.quiche.core.udp.ReceiveBatchResult
 import com.ditchoom.testkit.flight.recordedBlocking
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import java.net.DatagramPacket
+import java.net.DatagramSocket
 import java.net.InetSocketAddress
 import java.nio.ByteBuffer
 import java.nio.channels.DatagramChannel
-import java.util.concurrent.atomic.AtomicInteger
 import kotlin.random.Random
 import kotlin.test.Test
 
@@ -24,18 +21,18 @@ class MalformedDatagramsServerTests {
     @Test
     fun aServerServesOnAfterDatagramsThatAreAlmostQuic() =
         recordedBlocking {
-            lateinit var counted: Counting
-            withCoreEchoServer(wrapIo = { Counting(it).also { io -> counted = io } }) { server ->
+            withCoreEchoServer { server ->
                 val to = InetSocketAddress("127.0.0.1", server.port)
                 val random = Random(SEED)
                 val seeds = List(4) { aFirstDatagram() }
                 DatagramChannel.open().use { sender ->
-                    sender.bind(InetSocketAddress("127.0.0.1", 0))
-                    repeat(BATCHES) {
-                        // A batch at a time, so that the socket's buffer drops none and every variant is read.
-                        val read = counted.after(BATCH)
-                        repeat(BATCH) { sender.send(ByteBuffer.wrap(variant(random, seeds.random(random))), to) }
-                        read.await()
+                    Asker(to).use { asker ->
+                        sender.bind(InetSocketAddress("127.0.0.1", 0))
+                        repeat(BATCHES) {
+                            // A batch at a time, so that the socket's buffer drops none and every variant is read.
+                            repeat(BATCH) { sender.send(ByteBuffer.wrap(variant(random, seeds.random(random))), to) }
+                            withContext(Dispatchers.IO) { asker.ask() }
+                        }
                     }
                 }
                 connectCore(server.port).connection.closeNow(QuicError.NoError)
@@ -56,27 +53,33 @@ class MalformedDatagramsServerTests {
             else -> seed.copyOf().also { bytes -> for (i in random.nextInt(64) until bytes.size) bytes[i] = random.nextInt().toByte() }
         }
 
-    /** The server's socket, and when it has read so many datagrams more. */
-    private class Counting(
-        private val real: DatagramBatchIo,
-    ) : DatagramBatchIo by real {
-        private val total = AtomicInteger(0)
+    /** Asks for a version nobody speaks, which a server always answers. Its socket is one queue: with the answer, all that was sent before is read. */
+    private class Asker(
+        to: InetSocketAddress,
+    ) : AutoCloseable {
+        private val socket = DatagramSocket(InetSocketAddress("127.0.0.1", 0)).apply { soTimeout = 30_000 }
+        private val question = DatagramPacket(unknownVersion(), UNKNOWN_VERSION_BYTES, to)
 
-        @Volatile
-        private var wanted = Wanted(Int.MAX_VALUE, CompletableDeferred())
+        fun ask() {
+            socket.send(question)
+            socket.receive(DatagramPacket(ByteArray(UNKNOWN_VERSION_BYTES), UNKNOWN_VERSION_BYTES))
+        }
 
-        private class Wanted(
-            val total: Int,
-            val reached: CompletableDeferred<Unit>,
-        )
+        override fun close() = socket.close()
 
-        fun after(more: Int): CompletableDeferred<Unit> = Wanted(total.get() + more, CompletableDeferred()).also { wanted = it }.reached
+        private fun unknownVersion(): ByteArray =
+            ByteBuffer
+                .allocate(UNKNOWN_VERSION_BYTES)
+                .put(0xC0.toByte())
+                .putInt(0x1A2A3A4A)
+                .put(8)
+                .putLong(1L)
+                .put(8)
+                .putLong(2L)
+                .array()
 
-        override fun receive(into: ReceiveBatch): ReceiveBatchResult {
-            val result = real.receive(into)
-            val now = wanted
-            if (total.addAndGet(into.count) >= now.total) now.reached.complete(Unit)
-            return result
+        private companion object {
+            const val UNKNOWN_VERSION_BYTES = 1_200
         }
     }
 
