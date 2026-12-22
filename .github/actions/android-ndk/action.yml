@@ -14,8 +14,12 @@ runs:
         [ -n "$want" ] || { echo "::error::native-toolchains.properties has no androidNdk="; exit 1; }
         sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
         [ -d "$sdk" ] || { echo "::error::no Android SDK (ANDROID_HOME) on this runner"; exit 1; }
-        { echo "version=$want"; echo "sdk=$sdk"; } >> "$GITHUB_OUTPUT"
-    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        # GitHub's Linux runner images carry NDK 27.3.13750724 already: then there is nothing to download or cache.
+        present=false
+        [ -f "$sdk/ndk/$want/source.properties" ] && present=true
+        { echo "version=$want"; echo "sdk=$sdk"; echo "present=$present"; } >> "$GITHUB_OUTPUT"
+    - if: steps.pin.outputs.present != 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: ${{ steps.pin.outputs.sdk }}/ndk/${{ steps.pin.outputs.version }}
         key: android-ndk-${{ steps.pin.outputs.version }}-${{ runner.os }}-${{ runner.arch }}
