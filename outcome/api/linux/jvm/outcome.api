@@ -198,7 +198,7 @@ public final class com/ditchoom/outcome/Evidence {
 	public final fun decodeToString ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun get (I)B
-	public final fun getOriginalSize ()J
+	public final fun getOriginalSize ()Lcom/ditchoom/outcome/OriginalSize;
 	public final fun getSize ()I
 	public final fun getTruncated ()Z
 	public fun hashCode ()I
@@ -212,7 +212,7 @@ public final class com/ditchoom/outcome/Evidence$Companion {
 }
 
 public final class com/ditchoom/outcome/Evidence$Fill {
-	public fun <init> (IJLcom/ditchoom/outcome/EvidenceBudget;)V
+	public fun <init> (ILcom/ditchoom/outcome/OriginalSize;Lcom/ditchoom/outcome/EvidenceBudget;)V
 	public final fun done ()Lcom/ditchoom/outcome/Evidence;
 	public final fun granted ()I
 	public final fun set (IB)V
@@ -225,6 +225,7 @@ public final class com/ditchoom/outcome/EvidenceBudget {
 	public fun <init> (Lcom/ditchoom/outcome/EvidenceLimits;)V
 	public synthetic fun <init> (Lcom/ditchoom/outcome/EvidenceLimits;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun capture (JILkotlin/jvm/functions/Function1;)Lcom/ditchoom/outcome/Evidence;
+	public final fun capture (Lcom/ditchoom/outcome/OriginalSize;ILkotlin/jvm/functions/Function1;)Lcom/ditchoom/outcome/Evidence;
 	public final fun close ()V
 	public final fun getLimits ()Lcom/ditchoom/outcome/EvidenceLimits;
 	public final fun remaining ()J
@@ -507,6 +508,26 @@ public final class com/ditchoom/outcome/NotEncoded : com/ditchoom/outcome/Reject
 public final class com/ditchoom/outcome/NotNegotiated : com/ditchoom/outcome/Rejected {
 	public synthetic fun <init> (ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getFeature-JXmetz8 ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/outcome/OriginalSize {
+	public abstract fun getBytes ()J
+}
+
+public final class com/ditchoom/outcome/OriginalSize$AtLeast : com/ditchoom/outcome/OriginalSize {
+	public fun <init> (J)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getBytes ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/outcome/OriginalSize$Exactly : com/ditchoom/outcome/OriginalSize {
+	public fun <init> (J)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getBytes ()J
+	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 

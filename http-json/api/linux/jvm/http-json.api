@@ -5,7 +5,7 @@ public final class com/ditchoom/http/json/JsonBody {
 	public final fun encoder (Lkotlinx/serialization/json/Json;Lkotlinx/serialization/SerializationStrategy;)Lcom/ditchoom/http/client/BodyEncoder;
 }
 
-public final class com/ditchoom/http/json/JsonCodec {
+public final class com/ditchoom/http/json/JsonCodec : com/ditchoom/http/client/HttpCodec {
 	public fun <init> (Lkotlinx/serialization/json/Json;)V
 	public final fun getJson ()Lkotlinx/serialization/json/Json;
 	public final fun of (Lkotlin/reflect/KType;)Lcom/ditchoom/http/json/JsonOf;

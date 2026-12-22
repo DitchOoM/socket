@@ -24,7 +24,7 @@ sealed interface com.ditchoom.http.json/JsonOf { // com.ditchoom.http.json/JsonO
     }
 }
 
-final class com.ditchoom.http.json/JsonCodec { // com.ditchoom.http.json/JsonCodec|null[0]
+final class com.ditchoom.http.json/JsonCodec : com.ditchoom.http.client/HttpCodec { // com.ditchoom.http.json/JsonCodec|null[0]
     constructor <init>(kotlinx.serialization.json/Json) // com.ditchoom.http.json/JsonCodec.<init>|<init>(kotlinx.serialization.json.Json){}[0]
 
     final val json // com.ditchoom.http.json/JsonCodec.json|{}json[0]

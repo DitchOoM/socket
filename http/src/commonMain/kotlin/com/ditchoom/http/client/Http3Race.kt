@@ -80,6 +80,9 @@ internal sealed interface RaceEnd {
 
     object Closed : RaceEnd
 
+    /** For one call: it waited as long as [PoolLimits.wait] allows. The race goes on. */
+    object TooSlow : RaceEnd
+
     /** Within the race: one of the two failed, the other goes on. */
     object OneFailed : RaceEnd
 

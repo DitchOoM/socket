@@ -91,7 +91,7 @@ class Http3FirstTest {
         val quic = Quic { rig }
 
         init {
-            rig = ClientRig { it.with(quic).withVersions(Versions.Http3First) }
+            rig = ClientRig { it.withConnector(quic).withVersions(Versions.Http3First) }
         }
     }
 

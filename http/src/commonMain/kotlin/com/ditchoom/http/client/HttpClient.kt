@@ -73,7 +73,7 @@ public class HttpClient internal constructor(
     public fun at(origin: Origin): Http = Http(caller, origin)
 
     /** This client with the codec chosen once: a codec's module adds the verbs that need none at the call ([CodecHttp]). */
-    public fun <C : Any> with(codec: C): CodecHttp<C> = CodecHttp(this, codec)
+    public fun <C : HttpCodec> withCodec(codec: C): CodecHttp<C> = CodecHttp(this, codec)
 
     /**
      * Sends [request] and, for a 2xx, runs [read] on the response as it arrives; what [read] returns is the success's value. Every other

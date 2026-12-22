@@ -46,6 +46,8 @@ internal class RedirectJourney(
     /** The fields of the hop under way when it is not the first: the journey's own, given back with the next hop's. */
     private var hopFields: Fields = Fields.Empty
 
+    /** Where the call's own request goes. */
+    private lateinit var first: Origin
     lateinit var origin: Origin
         private set
     lateinit var site: Site
@@ -58,6 +60,7 @@ internal class RedirectJourney(
 
     fun begin(to: Origin) {
         trail = Trail.None
+        first = to
         goTo(to)
     }
 
@@ -114,14 +117,23 @@ internal class RedirectJourney(
         if (trail === Trail.None) trail = Trail.Broken
     }
 
+    /** From the call's own origin again: another run of the call. */
+    fun restart() {
+        if (origin == first && !isUnderWay) return
+        close()
+        begin(first)
+    }
+
+    /** The fields of the hop under way are the caller's from here: an attempt that was left still has them, and releases them. */
+    fun giveUpFields(): Fields = hopFields.also { hopFields = Fields.Empty }
+
     /** The journey is over: what its last reply and its hop's fields held goes back. */
     fun close() {
         closeReply()
         releaseFields()
     }
 
-    /** As [close] for a call that left an attempt: its lane may still read the hop's fields. */
-    fun closeReply() {
+    private fun closeReply() {
         val went = trail
         trail = Trail.None
         if (went is Trail.Of) went.reply.close()

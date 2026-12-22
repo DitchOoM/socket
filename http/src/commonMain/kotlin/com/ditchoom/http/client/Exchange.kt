@@ -27,6 +27,7 @@ import com.ditchoom.http.valueBytes
 import com.ditchoom.io.keptMemory
 import com.ditchoom.outcome.Busy
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Rejected
@@ -126,6 +127,9 @@ public class Exchange internal constructor(
     /** How far a call that is read whole is without a frame of its own. */
     private var stage: Stage = Stage.Whole
     private var result: CallResult<Any> = NO_RESULT
+
+    /** What the last run through the interceptors came to. */
+    private var ran: CallResult<Any> = GAVE_UP
 
     /** The status an interceptor named when it answered without the network ([answered]); 0 when none did. */
     @PublishedApi internal var answeredStatus: Int = 0
@@ -488,11 +492,25 @@ public class Exchange internal constructor(
         if (!life.beginRun()) throw AttemptRunning()
         try {
             retried = false
-            giveUpBegun()
-            return attempts()
+            if (last !== HopEnd.NotMade) {
+                // What an earlier run let go of a written content cannot be said again: its answer stands.
+                val content = draft.content
+                if (content is RequestContent.Written && !content.outflow.isUntouched) return ran
+                giveUpBegun()
+                again()
+            }
+            ran = GAVE_UP
+            return attempts().also { ran = it }
         } finally {
             life.endRun()
         }
+    }
+
+    /** Another run is the call's own request again, wherever redirects had led the one before. */
+    private fun again() {
+        journey.restart()
+        draft.restart()
+        if (!reception.isReusable) carry(freshReception(), copied(draft.content)) else carry(reception, draft.content)
     }
 
     /** A run after one whose 2xx had begun for the caller's block: that response is given up, and the block reads the next. */
@@ -502,7 +520,6 @@ public class Exchange internal constructor(
         to.content.leave()
         leave()
         lendAnew()
-        carry(freshReception(), copied(draft.content))
     }
 
     /**
@@ -692,6 +709,7 @@ public class Exchange internal constructor(
     private fun leave() {
         last = HopEnd.Left
         val r = reception
+        r.owns(journey.giveUpFields())
         r.leave()
         if (delivery is Delivery.ToCaller) r.stream.close()
         // The handler on the lane may have had a piece.
@@ -800,7 +818,7 @@ public class Exchange internal constructor(
         } else {
             leave()
         }
-        journey.closeReply()
+        journey.close()
     }
 
     /**
@@ -828,6 +846,7 @@ public class Exchange internal constructor(
         draft.rest()
         decoder = Bodies.Discard
         answers.rest()
+        ran = GAVE_UP
         delivery = Delivery.Decoded
         toCaller.each = NoHandler
         onConnection.each = NoPieceHandler
@@ -846,6 +865,9 @@ public class Exchange internal constructor(
 
     private companion object {
         val NO_RESULT: CallResult<Any> = CallResult.ok(Unit)
+
+        /** A run its interceptor left. */
+        val GAVE_UP: CallResult<Any> = CallResult.failed(End.WeReset(EndCode.None))
         val STREAMING: CallResult<Any> = CallResult.ok(Unit)
 
         /** How long an HTTP/1.1 connection may take for the last few bytes of a content nobody reads. */

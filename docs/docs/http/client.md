@@ -58,7 +58,7 @@ import com.ditchoom.http.json.post
 import kotlinx.serialization.json.Json
 
 suspend fun users(http: HttpClient) {
-    val api = http.with(JsonCodec(Json))
+    val api = http.withCodec(JsonCodec(Json))
     val names: HttpResult<List<String>> = api.get("https://api.example.com/names")
     val made: HttpResult<String> = api.post<String, String>("https://api.example.com/names", "Ada")
     println("$names $made")

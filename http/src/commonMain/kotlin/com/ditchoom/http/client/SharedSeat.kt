@@ -39,6 +39,9 @@ internal sealed interface Came {
     /** Still dialling when a race stopped waiting for it alone. */
     object NotYet : Came
 
+    /** For one call: it waited as long as [PoolLimits.wait] allows. The dial goes on. */
+    object TooSlow : Came
+
     object Closed : Came
 
     class Failed(

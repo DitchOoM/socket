@@ -11,6 +11,7 @@ import com.ditchoom.http.NotProcessed
 import com.ditchoom.http.Origin
 import com.ditchoom.http.Unsupported
 import com.ditchoom.http.Versions
+import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
@@ -25,6 +26,7 @@ import com.ditchoom.transport.LinkNames
 import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.time.Duration
 
@@ -236,13 +238,14 @@ internal class Site(
             state.waiting.add(call)
             val came =
                 try {
-                    seat.dialled()
+                    withinWait { seat.dialled() }
                 } finally {
                     state.waiting.remove(call)
                 }
             when (came) {
                 Came.Up -> if (seat.tryTake(into)) return Acquired.Got
                 Came.Http11 -> return if (mayUse11(into.versions)) Acquired.Elsewhere else Acquired.Refused(Unsupported(HttpVersion.Http2))
+                Came.TooSlow -> return Acquired.Busy
                 Came.Closed, Came.NotYet -> {
                     state.refused.add(call)
                     return Acquired.Closed
@@ -266,13 +269,14 @@ internal class Site(
             state.waiting.add(call)
             val end =
                 try {
-                    http3.race.run()
+                    raceWithinWait(http3.race)
                 } finally {
                     state.waiting.remove(call)
                 }
             when (end) {
                 RaceEnd.Http3 -> if (http3.seat.tryTake(into)) return Acquired.Got
                 RaceEnd.Tcp -> return Acquired.Elsewhere
+                RaceEnd.TooSlow -> return Acquired.Busy
                 RaceEnd.Closed, RaceEnd.OneFailed -> {
                     if (!state.isClosed) return Acquired.Elsewhere
                     state.refused.add(call)
@@ -283,6 +287,19 @@ internal class Site(
         }
         return Acquired.Elsewhere
     }
+
+    // The dial goes on for the calls that still wait: only this one gives up.
+    private suspend fun withinWait(dial: suspend () -> Came): Came =
+        when (val wait = makings.settings.pool.wait) {
+            Deadline.UntilClosed -> dial()
+            is Deadline.Within -> withTimeoutOrNull(wait.duration) { dial() } ?: Came.TooSlow
+        }
+
+    private suspend fun raceWithinWait(race: Http3Race): RaceEnd =
+        when (val wait = makings.settings.pool.wait) {
+            Deadline.UntilClosed -> race.run()
+            is Deadline.Within -> withTimeoutOrNull(wait.duration) { race.run() } ?: RaceEnd.TooSlow
+        }
 
     private fun mayUse11(versions: Versions): Boolean = versions !is Versions.Only
 

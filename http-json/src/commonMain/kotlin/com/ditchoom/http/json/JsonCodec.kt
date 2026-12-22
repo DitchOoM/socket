@@ -8,6 +8,7 @@ import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.client.BodyDecoder
 import com.ditchoom.http.client.BodyEncoder
 import com.ditchoom.http.client.CodecHttp
+import com.ditchoom.http.client.HttpCodec
 import com.ditchoom.http.client.HttpContent
 import com.ditchoom.http.client.HttpRequest
 import com.ditchoom.http.client.send
@@ -35,10 +36,10 @@ internal sealed interface JsonOf {
 }
 
 /**
- * JSON, chosen once for a client: `net.httpClient().with(JsonCodec(Json))` gives the verbs that take only a type.
+ * JSON, chosen once for a client: `net.httpClient().withCodec(JsonCodec(Json))` gives the verbs that take only a type.
  *
  * ```
- * val api = net.httpClient().with(JsonCodec(Json { ignoreUnknownKeys = true }))
+ * val api = net.httpClient().withCodec(JsonCodec(Json { ignoreUnknownKeys = true }))
  * val user: HttpResult<User> = api.get("https://api.example.com/users/1")
  * val made: HttpResult<User> = api.post<NewUser, User>("https://api.example.com/users", NewUser("Ada"))
  * ```
@@ -49,7 +50,7 @@ internal sealed interface JsonOf {
 @OptIn(ExperimentalAtomicApi::class)
 public class JsonCodec(
     public val json: Json,
-) {
+) : HttpCodec {
     private val known = AtomicReference<Map<KType, JsonOf>>(emptyMap())
 
     /** The types looked up so far (tests). */

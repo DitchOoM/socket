@@ -75,6 +75,10 @@ internal class RequestDraft(
     var content: RequestContent = RequestContent.None
         private set
 
+    /** The call's own request, whatever redirects made of it since. */
+    private var ownHead: RequestHead = NoHead
+    private var ownContent: RequestContent = RequestContent.None
+
     fun begin(
         route: Route,
         authority: String,
@@ -182,6 +186,14 @@ internal class RequestDraft(
         if (last.fields !== fields || last.method != route.method || !last.target.text.contentEquals(text)) {
             head = RequestHead(route.method, RequestTarget(text.toString()), HttpVersion.Http11, fields)
         }
+        ownHead = head
+        ownContent = content
+    }
+
+    /** The call's own request again. */
+    fun restart() {
+        head = ownHead
+        content = ownContent
     }
 
     /** The next hop's request: [head], and the content still, or [dropped] by the redirect. */
@@ -198,6 +210,7 @@ internal class RequestDraft(
     /** Between calls: nothing of the last one's content is kept alive. */
     fun rest() {
         content = RequestContent.None
+        ownContent = RequestContent.None
         whole.forget()
     }
 

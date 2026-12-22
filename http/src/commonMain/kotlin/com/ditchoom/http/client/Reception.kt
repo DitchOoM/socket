@@ -28,6 +28,7 @@ import com.ditchoom.http.RequestUnfinished
 import com.ditchoom.http.RetryHint
 import com.ditchoom.http.Status
 import com.ditchoom.http.StatusClass
+import com.ditchoom.http.TooManyInterimHeads
 import com.ditchoom.http.h2.H2Code
 import com.ditchoom.http.nameIs
 import com.ditchoom.http.retryAfter
@@ -97,6 +98,9 @@ internal class Reception(
     /** The fields of the answer's head, in managed memory, when [wanted] says to keep them. */
     private var kept: HeadKept = HeadKept.None
 
+    /** The request's fields, when this attempt has them to release ([owns]). */
+    private var owned: Fields = Fields.Empty
+
     private val again = HeadKept.Octets(HeadOctets(buffers))
 
     /** What [head] kept of the last answer's fields; valid until the next [begin]. */
@@ -159,9 +163,10 @@ internal class Reception(
     var contentTaken = 0L
         private set
 
-    /** Why the request's content could not be sent as its head declares it; [ContentFault.None] while it can. */
-    var contentFault: ContentFault = ContentFault.None
+    /** Why this side ended the attempt: its content is not as its head declares it, or its response never came to a final head. */
+    var fault: Fault = Fault.None
         private set
+    private var interims = 0
     var tooLarge = 0
         private set
 
@@ -226,7 +231,8 @@ internal class Reception(
         received = 0
         contentTaken = 0
         heard = false
-        contentFault = ContentFault.None
+        fault = Fault.None
+        interims = 0
         tooLarge = 0
         begun = Delivery.Decoded
         laneHandled = LaneHandled.Clean
@@ -269,7 +275,21 @@ internal class Reception(
         val takes = handover.leave(turn)
         placement.left(seq, lease)
         // Released here only once the lane handed it over; before that, the lane releases it.
-        if (takes) releaseHeld()
+        if (takes) {
+            releaseHeld()
+            releaseOwned()
+        }
+    }
+
+    /** The attempt, which its caller is about to [leave], has [fields] of its own: released once the lane and the caller are both done with it. */
+    fun owns(fields: Fields) {
+        owned = fields
+    }
+
+    private fun releaseOwned() {
+        val fields = owned
+        owned = Fields.Empty
+        if (fields is FieldList) fields.release()
     }
 
     /** Ends the attempt's connection, or its stream, though its caller stayed to the end: what was left of its content is not wanted any more. */
@@ -319,7 +339,14 @@ internal class Reception(
         if (!admits(turn)) return
         heard = true
         val code = response.status.code
-        if (code < 200) return
+        if (code < 200) {
+            // A server that only ever says "wait" would hold the call for good.
+            if (++interims > MAX_INTERIMS) {
+                fault = Fault.Is(TooManyInterimHeads(MAX_INTERIMS))
+                placement.cut(lease)
+            }
+            return
+        }
         status = code
         version = response.version
         if (tracking !== CallTracking.Off && isAnswer(code)) declaredLength(response.fields) { tracking.downloads(it) }
@@ -466,7 +493,7 @@ internal class Reception(
         try {
             flow.writeTo(out, ::took)
         } catch (e: ContentLengthMismatch) {
-            contentFault = ContentFault.Is(lengthFailure(e))
+            fault = Fault.Is(lengthFailure(e))
             flow.over(End.WeReset(EndCode.None))
             placement.cut(lease)
         }
@@ -531,6 +558,7 @@ internal class Reception(
             Admission.Open -> return waiter.exchange(Answered)
             Admission.Left -> {
                 releaseContent()
+                releaseOwned()
                 // What the connection held of the writer's bytes goes back: a writer cancelled in a write waits for that.
                 val flow = content
                 if (flow is RequestContent.Written) flow.outflow.over(End.WeReset(EndCode.None))
@@ -594,6 +622,9 @@ internal class Reception(
         const val O_ENDED = 2
         const val O_ANSWERED = 3
 
+        /** How many interim heads (1xx) one response may have before its final one. */
+        const val MAX_INTERIMS = 100
+
         /** The most content of a followed redirect that is read, so that its connection can be used again. */
         private const val REDIRECT_BOUND = 16_384L
 
@@ -621,13 +652,13 @@ internal object Answered : Continuation<Unit> {
     override fun resumeWith(result: Result<Unit>) = Unit
 }
 
-/** Whether a request's content fit what its head declared. */
-internal sealed interface ContentFault {
-    object None : ContentFault
+/** Whether this side had a reason of its own to end an attempt. */
+internal sealed interface Fault {
+    object None : Fault
 
     class Is(
         val why: Failure,
-    ) : ContentFault
+    ) : Fault
 }
 
 /** Whether a client that follows redirects goes on from an answer of [code] (RFC 9110 section 15.4). */

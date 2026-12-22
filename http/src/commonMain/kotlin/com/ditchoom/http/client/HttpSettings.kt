@@ -76,7 +76,10 @@ public class PoolLimits private constructor(
     public val idleFor: Duration,
     /** How long a connection may live. */
     public val lifetime: Lifetime,
-    /** How long a call waits for a connection when all are busy. */
+    /**
+     * How long a call waits for a connection when all are busy, or while the one it would share is still being dialled; then it is
+     * [Busy][com.ditchoom.outcome.Busy], and the dial goes on for the others.
+     */
     public val wait: Deadline,
 ) {
     /** These limits with [connections] connections per origin at once. */
@@ -260,7 +263,7 @@ public class HttpSettings private constructor(
 
     /** These settings with [connector] dialling the version it makes: HTTP/3 is added to a client by its module's connector. */
     @InternalHttpApi
-    public fun with(connector: ClientConnector): HttpSettings =
+    public fun withConnector(connector: ClientConnector): HttpSettings =
         with(choices = choices.with(connectors = choices.connectors.with(connector)))
 
     /** These settings with [stage] innermost of the stages every hop goes through. */

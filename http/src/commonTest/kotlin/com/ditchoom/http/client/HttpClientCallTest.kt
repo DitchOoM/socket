@@ -24,6 +24,7 @@ import com.ditchoom.io.read
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.OriginalSize
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Unavailable
 import com.ditchoom.sansio.TransferState
@@ -437,6 +438,7 @@ class HttpClientCallTest {
             runCurrent()
             val answer = assertIs<HttpResult.ServerError.InternalServerError>(no.await())
             assertEquals("abcdef", answer.content.decodeToString())
+            assertEquals(OriginalSize.AtLeast(6), answer.content.originalSize)
             rig.cut()
         }
 

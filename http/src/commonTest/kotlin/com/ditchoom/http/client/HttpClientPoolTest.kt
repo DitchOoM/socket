@@ -23,12 +23,14 @@ import com.ditchoom.transport.ShutdownReport
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /** Which connection a call of the client goes on, for every version: shared or its own, moved or not, and how long it is kept. */
@@ -339,6 +341,31 @@ class HttpClientPoolTest {
                 rig.http.core.sites
                     .count(),
             )
+            rig.cut()
+        }
+
+    @Test
+    fun aCallWaitsForTheSharedDialAsLongAsThePoolAllowsAndTheDialGoesOn() =
+        runTest {
+            val rig = ClientRig { it.withPool(PoolLimits.Default.withWait(Deadline.Within(1.seconds))) }
+            rig.held = CompletableDeferred()
+            val calls = List(2) { async { rig.http.get("https://a.test/x", Bodies.Discard) } }
+            runCurrent()
+            advanceTimeBy(999.milliseconds)
+            runCurrent()
+            assertTrue(calls.all { it.isActive })
+            advanceTimeBy(1.milliseconds)
+            runCurrent()
+            for (call in calls) assertIs<Busy>(assertIs<HttpResult.NotSent>(call.await()).why)
+            // The handshake was late, not lost: the next call goes on its connection.
+            rig.held.complete(Unit)
+            runCurrent()
+            val next = async { rig.http.get("https://a.test/x", Bodies.Discard) }
+            runCurrent()
+            peer(rig, A).head(1, 200, end = true)
+            runCurrent()
+            next.await().success()
+            assertEquals(1, rig.offers.size)
             rig.cut()
         }
 }
