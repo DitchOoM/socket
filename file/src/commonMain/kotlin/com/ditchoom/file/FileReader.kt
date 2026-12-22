@@ -10,6 +10,7 @@ import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.buffer.pool.RawPoolApi
 import com.ditchoom.io.ByteIn
 import com.ditchoom.io.ChunkedReads
 import com.ditchoom.io.Deadline
@@ -175,9 +176,7 @@ suspend inline fun <R> ReadScope.read(
 ): Outcome<R> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
     val want = length.toIntOrThrow()
-    val chunk = memory.allocate(length)
-    // A pool answers at least its own size.
-    chunk.setLimit(want)
+    val chunk = LentChunks.take(want, memory)
     try {
         // The suspension is in a function of its own that answers `Any`: an inline body that folds a suspend call's value-class
         // answer with a non-local return is mis-compiled when it is inlined into another module and the call really switches
@@ -194,8 +193,32 @@ suspend inline fun <R> ReadScope.read(
             Leases.end(lease)
         }
     } finally {
-        chunk.freeIfNeeded()
+        LentChunks.giveBack(chunk, memory)
     }
+}
+
+/**
+ * The chunks positioned reads lend from: each read's own, from the factory it was given and back to it. A read owns its chunk from the take to
+ * the give-back, and nobody sees it but through the lease, so a pool gives it without the handle it makes for a buffer that travels.
+ */
+@PublishedApi
+@OptIn(RawPoolApi::class)
+internal object LentChunks {
+    /** A chunk with room for [length] bytes, empty and ready to be written. */
+    fun take(
+        length: Int,
+        memory: BufferFactory,
+    ): PlatformBuffer {
+        val chunk = if (memory is BufferPool) memory.acquireRaw(length.bytes) else memory.allocate(length.bytes)
+        // A pool answers at least its own size.
+        chunk.setLimit(length)
+        return chunk
+    }
+
+    fun giveBack(
+        chunk: PlatformBuffer,
+        memory: BufferFactory,
+    ) = if (memory is BufferPool) memory.releaseRaw(chunk) else chunk.freeIfNeeded()
 }
 
 /** Reads into [into] at [at]: [ReadDone] when it read (see its position) or reached the end (position unmoved), else the [Failure]. */

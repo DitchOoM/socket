@@ -17,8 +17,8 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 
 /**
- * `ReadScope.read(at, length) { }` lends from a chunk of its factory, the shared pool here: once that is warm, a 48 B continuation and the
- * pool's 32 B handle a call on the calling thread, and no chunk. The
+ * `ReadScope.read(at, length) { }` lends from a chunk of its factory, the shared pool here: once that is warm, one 48 B continuation a call
+ * on the calling thread, and no chunk. The
  * scope here is a bare engine that fills the buffer without suspending, so the number is the verb's own. `jvmAllocationC1Test`
  * runs it again with C2 off, where nothing is scalar-replaced.
  */
@@ -74,17 +74,13 @@ class ReadScopeAllocationTest {
             // 48 B a read is the continuation of the one suspend helper the lent read calls (see readOrFailure). 0 B was only
             // reachable by folding the suspend call's value-class answer in the inline body, the shape Kotlin 2.4.21 and 2.5.0
             // mis-compile across modules (rule X of CoreDefaultsCheck), so 48 B is accepted. The chunk itself
-            // (64 B and its wrapper here, 64 KiB in use) is never allocated per call, which is what this pins: the pool hands out the same memory
-            // behind a new handle, 32 B. C2 drops one of the two.
-            assertTrue(
-                rounds.min() <= OPS * (HELPER_CONTINUATION_BYTES + POOL_HANDLE_BYTES),
-                "bytes per round of $OPS positioned reads: $rounds",
-            )
+            // (64 B here, 64 KiB in use) is never allocated per call, nor the pool's handle for it (32 B), which is what this pins.
+            // C2 may also drop the continuation once it has inlined the helper: at most 48 B, never a chunk (64 B).
+            assertTrue(rounds.min() <= OPS * HELPER_CONTINUATION_BYTES, "bytes per round of $OPS positioned reads: $rounds")
         }
 
     private companion object {
         const val HELPER_CONTINUATION_BYTES = 48L
-        const val POOL_HANDLE_BYTES = 32L
         const val MESSAGE = 64
         const val OPS = 1_000
         const val WARM_UP = 5_000
