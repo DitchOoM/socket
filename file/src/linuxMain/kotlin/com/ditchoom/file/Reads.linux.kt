@@ -7,8 +7,8 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.file.native.ditchoom_file_read_cached
 import com.ditchoom.outcome.Outcome
 import kotlinx.cinterop.ByteVar
-import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.toCPointer
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.yield
@@ -22,11 +22,11 @@ internal actual fun readsOf(handle: PosixHandle): Reads = CacheFirst(handle, Rin
 
 /** Reads of a file that never wait for the drive. */
 internal fun interface CachedReads {
-    /** What is in memory of the [count] bytes at [at]: how many came [into], 0 at the end of the file, or the negative `errno`. */
+    /** What is in memory of the [count] bytes at [at]: how many came to the address [into], 0 at the end of the file, or the negative `errno`. */
     fun read(
         fd: Int,
         at: Long,
-        into: CPointer<ByteVar>?,
+        into: Long,
         count: Int,
     ): Long
 }
@@ -35,9 +35,9 @@ private object KernelCache : CachedReads {
     override fun read(
         fd: Int,
         at: Long,
-        into: CPointer<ByteVar>?,
+        into: Long,
         count: Int,
-    ): Long = ditchoom_file_read_cached(fd, into, count.toLong(), at)
+    ): Long = ditchoom_file_read_cached(fd, into.toCPointer<ByteVar>(), count.toLong(), at)
 }
 
 /**

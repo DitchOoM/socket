@@ -15,7 +15,6 @@ import com.ditchoom.io.descriptorExhaustion
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import kotlinx.cinterop.ByteVar
-import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.convert
@@ -376,7 +375,7 @@ internal class LaneReads(
             handle.use { fd ->
                 answerOf(
                     into,
-                ) { address, room -> pread(fd, address, room.convert(), at.fromStart).toLong().orErrno() }.toReadAt(handle.path)
+                ) { address, room -> pread(fd, address.toCPointer<ByteVar>(), room.convert(), at.fromStart).toLong().orErrno() }.toReadAt(handle.path)
             }
         }
 }
@@ -384,14 +383,14 @@ internal class LaneReads(
 /** What a call answered, or the negative `errno` it failed with. */
 internal fun Long.orErrno(): Long = if (this < 0) -errno.toLong() else this
 
-/** Runs [call] with the room [into] has left, again when a signal interrupts it, and moves the position past what it read; its answer. */
+/** Runs [call] with the address and the size of the room [into] has left, again when a signal interrupts it, and moves the position past what it read; its answer. */
 internal inline fun answerOf(
     into: WriteBuffer,
-    call: (address: CPointer<ByteVar>?, room: Int) -> Long,
+    call: (address: Long, room: Int) -> Long,
 ): Long {
     var got: Long
     do {
-        got = (into as ReadBuffer).withNativeAddress { address, room -> call(address.toCPointer(), room) }
+        got = (into as ReadBuffer).withNativeAddress { address, room -> call(address, room) }
     } while (got == -EINTR.toLong())
     if (got > 0) into.position(into.position() + got.toInt())
     return got

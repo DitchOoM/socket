@@ -9,9 +9,9 @@ import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.outcome.Outcome
 import kotlinx.cinterop.ByteVar
-import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.set
+import kotlinx.cinterop.toCPointer
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Runnable
@@ -56,12 +56,12 @@ class CacheFirstTests {
         override fun read(
             fd: Int,
             at: Long,
-            into: CPointer<ByteVar>?,
+            into: Long,
             count: Int,
         ): Long {
             places += at
             val answer = left.removeFirst()
-            for (i in 0 until answer) into!![i] = 'c'.code.toByte()
+            for (i in 0 until answer) into.toCPointer<ByteVar>()!![i] = 'c'.code.toByte()
             return answer.toLong()
         }
     }

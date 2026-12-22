@@ -10,8 +10,6 @@ import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_nop
 import com.ditchoom.outcome.Outcome
-import kotlinx.cinterop.ByteVar
-import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.IntVar
 import kotlinx.cinterop.allocArray
@@ -41,14 +39,15 @@ import kotlin.test.assertTrue
 class RingReadsTests {
     private class Answering(
         private val answer: Int,
-        override val isTurning: Boolean = true,
     ) : SocketRing {
         var asked = 0
+
+        override fun isTurning() = true
 
         override suspend fun read(
             fd: Int,
             at: Long,
-            into: CPointer<ByteVar>?,
+            into: Long,
             count: Int,
         ): Int {
             asked++

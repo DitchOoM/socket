@@ -8,8 +8,8 @@ import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_read
 import com.ditchoom.outcome.Outcome
 import kotlinx.cinterop.ByteVar
-import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.toCPointer
 import platform.posix.EBUSY
 import platform.posix.ECANCELED
 import platform.posix.EINVAL
@@ -21,13 +21,13 @@ import kotlin.concurrent.atomics.AtomicReference
 /** The ring the sockets of this process are on. */
 internal interface SocketRing {
     /** Whether a socket is open, and so the ring is there, and it lets files be read. */
-    val isTurning: Boolean
+    fun isTurning(): Boolean
 
-    /** Reads [count] bytes at [at] into the memory at [into]: how many came, or the negative `errno`; -[ENOSYS] when there is no ring. */
+    /** Reads [count] bytes at [at] to the address [into]: how many came, or the negative `errno`; -[ENOSYS] when there is no ring. */
     suspend fun read(
         fd: Int,
         at: Long,
-        into: CPointer<ByteVar>?,
+        into: Long,
         count: Int,
     ): Int
 }
@@ -45,12 +45,12 @@ internal object ProcessRing : SocketRing {
 
     private val reading = AtomicInt(0)
 
-    override val isTurning: Boolean get() = IoUringManager.activeSockets > 0 && given.load() == Given.Yes
+    override fun isTurning(): Boolean = IoUringManager.activeSockets > 0 && given.load() == Given.Yes
 
     override suspend fun read(
         fd: Int,
         at: Long,
-        into: CPointer<ByteVar>?,
+        into: Long,
         count: Int,
     ): Int {
         if (reading.addAndFetch(1) > MOST_READS) {
@@ -60,7 +60,7 @@ internal object ProcessRing : SocketRing {
         // Counted like a socket for as long as it takes: when the last socket closes meanwhile, the ring is still let go, by this.
         val seat = IoUringManager.onSocketOpened()
         try {
-            return IoUringManager.submitAndWait { sqe, _ -> io_uring_prep_read(sqe, fd, into, count.toUInt(), at.toULong()) }
+            return IoUringManager.submitAndWait { sqe, _ -> io_uring_prep_read(sqe, fd, into.toCPointer<ByteVar>(), count.toUInt(), at.toULong()) }
         } catch (_: IoUringFailure) {
             given.store(Given.No)
             return -ENOSYS
@@ -87,7 +87,7 @@ internal class RingReads(
         at: FilePosition,
         into: WriteBuffer,
     ): Outcome<ReadAt> {
-        if (!ring.isTurning) return lane.read(at, into)
+        if (!ring.isTurning()) return lane.read(at, into)
         var refused = 0
         val answer =
             handle.lane.beside {
