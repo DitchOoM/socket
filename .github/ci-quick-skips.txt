@@ -18,3 +18,7 @@ review.yaml|build-windows|JDK 21|Windows JDK 21 leg: full run only
 review.yaml|quic-interop|every peer but quic-go|the quick run judges nothing and runs quic-go (server and client roles): the full run judges every peer
 review.yaml|quic-interop-native|*|native interop lanes wait for the macOS test binary link: full run only
 review.yaml|perf-trend|*|perf gate trend: full run only
+build-linux.yaml|quiche-jvm|JDK 21 / JNI|quick keeps the FFM leg on the default JDK 25; JDK 21 and JNI legs: full run
+build-linux.yaml|quiche-jvm|JDK 21 / FFM|same: full run only
+build-linux.yaml|quiche-jvm|JDK 17 / JNI|JDK 17 leg (and its allocation gates for every module): full run only
+build-linux.yaml|jvm-jdk21|*|JVM tests on JDK 21: full run only

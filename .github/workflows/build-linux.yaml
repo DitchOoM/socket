@@ -2311,6 +2311,14 @@ jobs:
             audit: "true"
             ring: "0"
             jfr: "true"
+        # Quick run: the default FFM leg only (no JDK 17/21 and no JNI); the other three run in the full run (.github/ci-quick-skips.txt).
+        exclude:
+          - leg:
+              name: "${{ inputs.mode == 'quick' && 'JDK 21 / JNI' || 'none' }}"
+          - leg:
+              name: "${{ inputs.mode == 'quick' && 'JDK 21 / FFM' || 'none' }}"
+          - leg:
+              name: "${{ inputs.mode == 'quick' && 'JDK 17 / JNI' || 'none' }}"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -2980,7 +2988,7 @@ jobs:
   jvm-jdk21:
     name: "JVM tests (JDK 21)"
     needs: natives
-    if: ${{ !inputs.natives-only }}
+    if: ${{ !inputs.natives-only && inputs.mode != 'quick' }}
     runs-on: ubuntu-24.04
     # 20 for the setup and compile before the test step (no lids of their own), its lid 45, 10 for the evidence and uploads.
     timeout-minutes: 75
