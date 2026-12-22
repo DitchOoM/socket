@@ -346,6 +346,7 @@ class ServerAbuseTest {
         val rig = ServerRig(room = 0, watch = watched())
         holdsUntilTheHostGivesUp { rig.feed(repeated(100) { ping() }) }
         val wait = H2AbuseLimits.Default.windowStallWait
+        rig.h.flush() // a turn after the hold: the machine asks to be woken at the wait's end
         rig.h.advance((wait - 1.seconds).inWholeNanoseconds)
         assertTrue(!rig.h.hasRefused && !rig.h.isEnded, "still within the wait")
         rig.h.advance(2.seconds.inWholeNanoseconds)
