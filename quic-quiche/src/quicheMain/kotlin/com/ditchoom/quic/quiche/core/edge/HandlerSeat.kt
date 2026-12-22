@@ -185,8 +185,7 @@ internal class HandlerSeat(
         placed: WorkersLane.Made,
         start: StreamSide,
     ): StreamSeat {
-        val report = TrailReport(ops, stream)
-        return StreamSeat(dispatcher(), placed.lane, start, StreamSteer(loop.load, placed.crowd, start, report), report)
+        return TrailSeat(ops, stream, dispatcher(), placed.lane, start, StreamSteer(loop.load, placed.crowd, start))
     }
 
     /**

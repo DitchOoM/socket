@@ -47,13 +47,13 @@ internal value class SeatWord(
  * each on a line its writer keeps.
  */
 @Queue
-internal class StreamSeat(
+internal open class StreamSeat(
     private val loop: CoroutineDispatcher,
     private val workers: CoroutineDispatcher,
     start: StreamSide,
     private val steer: Steer,
-    private val report: SeatReport = SeatReport.None,
-) : CoroutineDispatcher() {
+) : CoroutineDispatcher(),
+    SeatReport {
     private val word = AtomicLong(SeatWord.at(start).packed)
 
     /** Steps ended: written by the end of each, one at a time, and read by the move. */
@@ -76,14 +76,14 @@ internal class StreamSeat(
         boundNanos: Long,
         at: Long,
     ) {
-        if (nanos >= boundNanos) report.held(side(), nanos)
+        if (nanos >= boundNanos) held(side(), nanos)
         val done = ended.load() + 1
         ended.store(done)
-        steered(done, steer.stepped(nanos, at))
+        steered(done, steer.stepped(nanos, at, this))
     }
 
     /** The end of the stream's first step, run where it was started, not dispatched here. */
-    fun firstStepped(nanos: Long) = steered(ended.load(), steer.steppedInPass(nanos))
+    fun firstStepped(nanos: Long) = steered(ended.load(), steer.steppedInPass(nanos, this))
 
     fun side(): StreamSide = SeatWord(word.load()).side
 
@@ -100,6 +100,17 @@ internal class StreamSeat(
         }
     }
 
+    /** Tells nobody: a seat that is told of its stream's moves and holds overrides this. */
+    override fun moved(
+        to: StreamSide,
+        why: MoveWhy,
+    ) = Unit
+
+    override fun held(
+        on: StreamSide,
+        nanos: Long,
+    ) = Unit
+
     override fun toString(): String = "StreamSeat(${side()})"
 }
 
@@ -115,19 +126,6 @@ internal interface SeatReport {
         on: StreamSide,
         nanos: Long,
     )
-
-    /** Tells nobody. */
-    object None : SeatReport {
-        override fun moved(
-            to: StreamSide,
-            why: MoveWhy,
-        ) = Unit
-
-        override fun held(
-            on: StreamSide,
-            nanos: Long,
-        ) = Unit
-    }
 }
 
 /** Where a stream's steps should run: told of each step as it returns, never of two at once. */
@@ -136,11 +134,15 @@ internal interface Steer {
     fun stepped(
         nanos: Long,
         at: Long,
+        report: SeatReport,
     ): StreamSide
 
     /**
      * As [stepped], for a step that ended inside the loop's own pass, where its last window is the loop's current one and no
      * gap has aged it.
      */
-    fun steppedInPass(nanos: Long): StreamSide
+    fun steppedInPass(
+        nanos: Long,
+        report: SeatReport,
+    ): StreamSide
 }
