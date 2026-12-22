@@ -1063,9 +1063,9 @@ val leakKitOn =
         leakKitExplicit != null -> true
         else -> providers.environmentVariable("CI").orNull == "true" && !leakKitUnmeasured
     }
-// webtransport has no JVM target (js, wasm, android), so no jvmTest to run the kit in; io does not depend on the transport module
+// webtransport has no JVM target (js, wasm, android), so no jvmTest to run the kit in; io and sans-io do not depend on the transport module
 // the kit's common stub needs, so it would not compile there on JS, wasm or native.
-val leakKitModules = setOf("tcp", "udp", "quic-quiche", "http", "http3", "http1", "http2", "sans-io", "http-tunnel")
+val leakKitModules = setOf("tcp", "udp", "quic-quiche", "http", "http3", "http1", "http2", "http-tunnel")
 val leakKitBufferVersion = providers.gradleProperty("bufferVersion").orElse(libs.versions.buffer)
 allprojects {
     if (this != rootProject && name !in leakKitModules) return@allprojects
