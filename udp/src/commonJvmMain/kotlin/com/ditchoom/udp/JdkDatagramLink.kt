@@ -88,7 +88,10 @@ internal class JdkDatagramLink(
     private val receiveViews = java.util.IdentityHashMap<PlatformBuffer, ByteBuffer>()
 
     // A slot's worth and a byte, for the last slot of a pass, which has no byte after it to tell a cut datagram by.
+    // Taken from the factory, so given back to it: when a larger one replaces it, and by whichever party is last out of a closed link.
+    private var tailMemory: PlatformBuffer? = null
     private var tail: ByteBuffer? = null
+    private val handoff = LastOutHandoff()
     private var gots = emptyArray<ReceiveResult>()
     private var backlogs = emptyArray<ReceiveResult>()
     private var tooks = emptyArray<SendResult>()
@@ -170,6 +173,16 @@ internal class JdkDatagramLink(
 
     override fun receive(into: ReceiveRecords): ReceiveResult {
         if (closed) return ReceiveResult.Refused(DatagramRefusal.Closed)
+        // A party inside the receive may be using the tail, so a close from another thread frees it only once this one is out.
+        if (handoff.enter() === LastOutHandoff.Admission.Refused) return ReceiveResult.Refused(DatagramRefusal.Closed)
+        try {
+            return receiveAdmitted(into)
+        } finally {
+            leave(handoff)
+        }
+    }
+
+    private fun receiveAdmitted(into: ReceiveRecords): ReceiveResult {
         val view = receiveViewOf(into.memory) ?: return ReceiveResult.Refused(DatagramRefusal.Invalid)
         val channel = channel
         val slot = into.slotBytes
@@ -240,11 +253,27 @@ internal class JdkDatagramLink(
 
     override fun close(): LinkClosed {
         closed = true
-        return try {
-            channel.close()
-            LinkClosed.Closed
-        } catch (e: IOException) {
-            LinkClosed.Failed(refusalOf(e, 0))
+        val result =
+            try {
+                channel.close()
+                LinkClosed.Closed
+            } catch (e: IOException) {
+                LinkClosed.Failed(refusalOf(e, 0))
+            }
+        closeHandoff()
+        return result
+    }
+
+    /** Marks the link closed for receivers; the party that is last out, which may be this one, gives the tail back. */
+    private fun closeHandoff() {
+        if (handoff.close() === LastOutHandoff.Closing.Admitted) leave(handoff)
+    }
+
+    private fun leave(held: LastOutHandoff) {
+        if (held.exit() === LastOutHandoff.Departure.LastOut) {
+            tailMemory?.freeNativeMemory()
+            tailMemory = null
+            tail = null
         }
     }
 
@@ -259,6 +288,7 @@ internal class JdkDatagramLink(
                 reopening(channel)
             } catch (e: IOException) {
                 closed = true
+                closeHandoff()
                 return refusalOf(e, 0)
             }
         channel = fresh
@@ -309,7 +339,15 @@ internal class JdkDatagramLink(
     private fun tailOf(slot: Int): ByteBuffer {
         val held = tail
         if (held != null && held.capacity() >= slot + 1) return held
-        val made = jdkViewOf(factory.allocate((slot + 1).bytes)) ?: error("the factory's memory is not a JDK buffer")
+        val memory = factory.allocate((slot + 1).bytes)
+        val made =
+            jdkViewOf(memory) ?: run {
+                memory.freeNativeMemory()
+                error("the factory's memory is not a JDK buffer")
+            }
+        // The smaller one is given back only once the larger one exists, so a refused allocation leaves the link its tail.
+        tailMemory?.freeNativeMemory()
+        tailMemory = memory
         tail = made
         return made
     }
