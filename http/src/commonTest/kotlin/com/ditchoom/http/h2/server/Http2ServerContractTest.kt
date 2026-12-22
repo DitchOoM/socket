@@ -6,6 +6,8 @@ import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.Utf8
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.FieldList
@@ -15,6 +17,8 @@ import com.ditchoom.http.Origin
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.Responded
+import com.ditchoom.http.ResponseHead
+import com.ditchoom.http.Status
 import com.ditchoom.http.Trailers
 import com.ditchoom.http.h2.H2Code
 import com.ditchoom.http.h2.client.Http2Connection
@@ -31,6 +35,7 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.WireCode
+import com.ditchoom.sansio.Fields
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.transport
 import com.ditchoom.transport.ConnectionScope
@@ -42,12 +47,16 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 
 /** The server contract every HTTP version answers ([HttpServerContract]), run against the HTTP/2 server over loopback TCP and this library's own client. */
 class Http2ServerContractTest {
     private object Rig : ServerRig {
+        /** The Content-Length of the last head a client of this rig heard, or null. */
+        var lastContentLength: String? = null
+
         override val version: HttpVersion = HttpVersion.Http2
         override val internalErrorCode: Long = H2Code.InternalError.wire
         override val memory: BufferFactory = BufferFactory.managed()
@@ -110,6 +119,11 @@ class Http2ServerContractTest {
                 (answered.trailers() as? Trailers.Received)?.fields?.let { f ->
                     (0 until f.size).map { f.name(it).text to f.value(it).let { v -> v.readText(v.remaining()) } }
                 }
+            val fields = answered.head.fields
+            Rig.lastContentLength =
+                (0 until fields.size).firstOrNull { fields.name(it).text.equals("content-length", ignoreCase = true) }?.let {
+                    fields.value(it).let { v -> v.readText(v.remaining()) }
+                }
             answered.close()
             return Heard.Answer(answered.head.status.code, text.toString(), trailers ?: emptyList())
         }
@@ -153,4 +167,16 @@ class Http2ServerContractTest {
     @Test fun contentGivenToAStatusWithoutContentIsRefused() = contract { contentGivenToAStatusWithoutContentIsRefused() }
 
     @Test fun contentWrittenToAStatusWithoutContentFailsItsWrite() = contract { contentWrittenToAStatusWithoutContentFailsItsWrite() }
+
+    @Test fun aHeadRequestsAnswerHasTheContentLengthItsContentWouldHave() =
+        contract {
+            Rig.lastContentLength = null
+            val content = Rig.memory.allocate(5.bytes)
+            content.writeText("hello", Utf8.Strict)
+            content.resetForRead()
+            Rig.serving({ respond(ResponseHead(Status.Ok, HttpVersion.Http2, Fields.Empty), content) }) {
+                call(Method.Head, "/length")
+            }
+            assertEquals("5", Rig.lastContentLength)
+        }
 }
