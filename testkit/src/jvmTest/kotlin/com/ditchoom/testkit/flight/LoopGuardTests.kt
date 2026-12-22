@@ -316,7 +316,9 @@ class LoopGuardTests {
     /** A `ReentrantLock` another thread holds: the lock of a JDK 21 `PrintStream`, the CI failure. */
     @Test
     fun aLoopWaitingOnAReentrantLockAnotherThreadHoldsFailsTheTest() {
-        val lock = java.util.concurrent.locks.ReentrantLock()
+        val lock =
+            java.util.concurrent.locks
+                .ReentrantLock()
         val release = CountDownLatch(1)
         val held = CountDownLatch(1)
         Thread({
@@ -331,11 +333,20 @@ class LoopGuardTests {
 
     /** A park made by the JDK's own code on the application's behalf (a future's `get`), nothing of ours above it but the loop. */
     @Test
-    fun aLoopWaitingOnAFutureFailsTheTest() = blockedBy("future", BlockingCall.Park) { java.util.concurrent.CompletableFuture<Unit>().get() }
+    fun aLoopWaitingOnAFutureFailsTheTest() =
+        blockedBy("future", BlockingCall.Park) {
+            java.util.concurrent
+                .CompletableFuture<Unit>()
+                .get()
+        }
 
     /** `LockSupport.park` called directly. */
     @Test
-    fun aLoopThatParksItselfFailsTheTest() = blockedBy("park", BlockingCall.Park) { java.util.concurrent.locks.LockSupport.park() }
+    fun aLoopThatParksItselfFailsTheTest() =
+        blockedBy("park", BlockingCall.Park) {
+            java.util.concurrent.locks.LockSupport
+                .park()
+        }
 
     /** A monitor taken in the JDK's own frames: a `PrintStream` (a monitor on JDK 25's `System.out`, a lock on 21) another thread is writing to. */
     @Test
@@ -366,7 +377,9 @@ class LoopGuardTests {
     /** A blocking read of a file that has nothing to give (a named pipe), which is blocking file I/O. */
     @Test
     fun aLoopReadingAPipeFailsTheTest() {
-        val dir = java.nio.file.Files.createTempDirectory("loop-guard-pipe")
+        val dir =
+            java.nio.file.Files
+                .createTempDirectory("loop-guard-pipe")
         val fifo = dir.resolve("pipe")
         val made = ProcessBuilder("mkfifo", fifo.toString()).start().waitFor()
         org.junit.Assume.assumeTrue("mkfifo is not here", made == 0)
@@ -405,10 +418,24 @@ class LoopGuardTests {
     fun aLoopStuckInOneCallIsOneFindingWhateverJdkFrameIsOnTop() {
         val watch = JvmLoopWatch {}
         val code = "app//x.Loop.run(Loop.kt:7)"
-        watch.sighted(BlockedOnLoop("l", BlockingCall.RunBlocking, listOf("java.base@21.0.13/jdk.internal.misc.Unsafe.park(Native Method)", code)))
-        watch.sighted(BlockedOnLoop("l", BlockingCall.RunBlocking, listOf("java.base@21.0.13/java.util.concurrent.locks.LockSupport.parkNanos(LockSupport.java:408)", code)))
+        watch.sighted(
+            BlockedOnLoop("l", BlockingCall.RunBlocking, listOf("java.base@21.0.13/jdk.internal.misc.Unsafe.park(Native Method)", code)),
+        )
+        watch.sighted(
+            BlockedOnLoop(
+                "l",
+                BlockingCall.RunBlocking,
+                listOf("java.base@21.0.13/java.util.concurrent.locks.LockSupport.parkNanos(LockSupport.java:408)", code),
+            ),
+        )
         assertEquals(1, watch.found().size, watch.found().toString())
-        watch.sighted(BlockedOnLoop("l", BlockingCall.RunBlocking, listOf("java.base@21.0.13/jdk.internal.misc.Unsafe.park(Native Method)", "app//x.Other.run(Other.kt:1)")))
+        watch.sighted(
+            BlockedOnLoop(
+                "l",
+                BlockingCall.RunBlocking,
+                listOf("java.base@21.0.13/jdk.internal.misc.Unsafe.park(Native Method)", "app//x.Other.run(Other.kt:1)"),
+            ),
+        )
         assertEquals(2, watch.found().size, "another place of the code is another finding")
     }
 
@@ -426,7 +453,16 @@ class LoopGuardTests {
         thread.start()
         try {
             val failure = assertFailsWith<LoopBlockingError> { runBlocking { withTimeout(BOUND) { guardLoops { awaitCancellation() } } } }
-            val seen = failure.found.filter { it.loop == name }.also { assertEquals(1, it.size, "one finding for the loop: ${failure.found}") }.single()
+            val seen =
+                failure.found
+                    .filter { it.loop == name }
+                    .also {
+                        assertEquals(
+                            1,
+                            it.size,
+                            "one finding for the loop: ${failure.found}",
+                        )
+                    }.single()
             if (expected != null) assertEquals(expected, seen.call, "what $what was seen as")
             assertTrue(failure.message!!.contains(name), "the failure names the loop")
             assertTrue(seen.stack.isNotEmpty(), "the failure carries the stack")
