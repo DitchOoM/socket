@@ -1,6 +1,7 @@
 package com.ditchoom.http.api
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.FieldNames
@@ -11,6 +12,7 @@ import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.RetryHint
 import com.ditchoom.http.Status
 import com.ditchoom.http.Undecodable
+import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Evidence
 import com.ditchoom.outcome.NotEncoded
 import com.ditchoom.sansio.FieldName
@@ -49,6 +51,7 @@ class HttpResultTest {
             is HttpResult.Unreadable -> "Unreadable"
             is HttpResult.NotSent -> "NotSent"
             is HttpResult.NoResponse -> "NoResponse"
+            is HttpResult.Incomplete -> "Incomplete"
         }
 
     @Test
@@ -386,5 +389,18 @@ class HttpResultTest {
                 is ChannelResult.NotOpened -> "not opened"
             }
         assertEquals("closed 7", text)
+    }
+
+    @Test
+    fun aTwoXxWhoseContentWasCutIsIncompleteAndKeepsItsHeadAndHowFarItGot() {
+        val cut = HttpResult.Incomplete(head(206), End.PeerReset(com.ditchoom.outcome.EndCode.None), 1024.bytes)
+        assertEquals(206, cut.status.code)
+        assertEquals(1024.bytes, cut.received)
+        val seen =
+            runCatching {
+                val r: HttpResult<String> = cut
+                r.orReturn { throw IllegalStateException(it::class.simpleName) }
+            }.exceptionOrNull()
+        assertEquals("Incomplete", seen?.message)
     }
 }
