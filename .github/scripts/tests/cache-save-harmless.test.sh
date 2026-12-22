@@ -15,8 +15,8 @@ import glob, os, re, sys
 root = sys.argv[1]; bad = []; saves = 0
 TEST = re.compile(r":?\b\w*(?:Test|Tests)\b")
 def is_test_run(text):
-    """A Gradle call that names a test task (compile, link and class tasks run nothing)."""
-    return any(not re.match(r"(link|compile|ksp|process)", t.strip(":").split(":")[-1]) for l in text.split("\n") if re.search(r"gradlew|gradle-retry\.sh", l)
+    """A Gradle call that names a test task (compile, link and class tasks run nothing; a *MeasureTest prints a table and gates nothing)."""
+    return any(not re.match(r"(link|compile|ksp|process|\w*MeasureTest$)", t.strip(":").split(":")[-1]) for l in text.split("\n") if re.search(r"gradlew|gradle-retry\.sh", l)
                for t in re.findall(r"(?<![\w/.*'-]):?[\w:-]*(?:Test)\b(?![\w./*])", l))
 for p in sorted(glob.glob(root + "/.github/workflows/*.yaml") + glob.glob(root + "/.github/actions/*/action.y*ml")):
     ls = open(p).read().split("\n")
