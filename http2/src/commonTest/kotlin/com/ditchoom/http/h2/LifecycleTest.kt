@@ -58,6 +58,17 @@ class LifecycleTest {
     }
 
     @Test
+    fun aRequestAfterTheAnnouncingGoAwayIsToldThePeerSaidGoodbyeNotThatWeFinished() {
+        // RFC 9113 6.8: a server's first GOAWAY names the largest id (it is only the warning), its final one the real last id. A request
+        // made between them opens no stream; it is reported as the peer's goodbye (not processed), never as our own finish.
+        val rig = Rig()
+        rig.frames()
+        rig.feed(frame(GOAWAY, 0, 0, int32(0x7FFF_FFFF) + int32(0)))
+        assertEquals(H2Open.Closed, rig.client.send(get, MessageContent.None, Recorded(rig.log, "late")))
+        assertEquals(H2Code.NoError, assertIs<End.PeerClosed>(rig.client.verdict(End.WeFinished)).code)
+    }
+
+    @Test
     fun goAwayBetweenSendAndFlushRefusesAStreamThatWasNeverWritten() {
         val rig = Rig()
         rig.frames()

@@ -346,3 +346,23 @@ private const val RESET_AT_CONNECT = "ditchoomResetAtConnect"
 
 /** Whether [connect] found this socket reset before its `connect` event (a connection made, then reset). */
 internal val Socket.resetAtConnect: Boolean get() = asDynamic()[RESET_AT_CONNECT] == true
+
+/**
+ * Whether a SO_REUSEADDR `listen` can sit over a live listener on an overlapping address. Darwin and the BSDs let it through, so the
+ * listener probes first; Linux and Windows refuse a true overlap in `listen` themselves, and a probe there also refuses a listener on an
+ * address the bind does not overlap. Read once at the edge, as [NodeHost.running] is.
+ */
+internal sealed interface OverlapGuard {
+    data object KernelRefuses : OverlapGuard
+
+    data object ProbeFirst : OverlapGuard
+
+    companion object {
+        val running: OverlapGuard =
+            if (js("typeof process !== 'undefined' && (process.platform === 'linux' || process.platform === 'win32')") as Boolean) {
+                KernelRefuses
+            } else {
+                ProbeFirst
+            }
+    }
+}
