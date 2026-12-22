@@ -8,6 +8,7 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.writeText
 import com.ditchoom.quic.Interleaving
 import com.ditchoom.quic.StreamPriority
+import com.ditchoom.quic.Urgency
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -67,7 +68,7 @@ class PriorityValueGivenBackTest {
     fun theReadValueIsTheSame() =
         measurable { made ->
             val priority = PriorityField.of(made.fields)
-            assertEquals(StreamPriority.Default.withUrgency(1).withInterleaving(Interleaving.Incremental), priority)
+            assertEquals(StreamPriority.Default.withUrgency((Urgency.of(1) as Urgency.Made.Ok).urgency).withInterleaving(Interleaving.Incremental), priority)
             made.fields.release()
         }
 }
