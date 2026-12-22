@@ -8,6 +8,7 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.nio.channels.SocketChannel
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -76,7 +77,7 @@ class HostErrnoTableTests {
         assertIs<JdkErrnoTable.Built>(table)
         // The words are the system's, in its language; the JDK's refused connect is its own English text ("Connection refused: connect"),
         // which the mapping reads as English whatever the table says. English Windows only: no other language has been tried.
-        if (java.util.Locale.getDefault().language == "en") {
+        if (Locale.getDefault().language == "en") {
             assertEquals(JdkErrnoTable.EMFILE, table.errnoOf("Too many open sockets: bind"))
             assertEquals(JdkErrnoTable.ECONNRESET, table.errnoOf("An existing connection was forcibly closed by the remote host: read"))
         }
