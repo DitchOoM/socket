@@ -295,6 +295,7 @@ internal open class NodeSocket(
      */
     private var packer: PackingWriter? = null
     private var packedSocket: Socket? = null
+    private val gatherSinks = ArrayList<NodeGatherSink>(1)
 
     /** The writer for runs of codec writes: the open socket's. */
     private fun packerNow(): PackingWriter? {
@@ -311,6 +312,7 @@ internal open class NodeSocket(
             }
         return PackingWriter(sink, WriteCounting.tally("node")) { cont, result -> cont.resumeWith(result) }.also {
             sink.writer = it
+            gatherSinks.add(sink)
             packer = it
             packedSocket = socket
         }
@@ -497,6 +499,7 @@ internal open class NodeSocket(
         val node = socket.asDynamic()
         val shutdownInFlight = node.writableEnded == true && node.writableFinished != true
         if (reset && !shutdownInFlight) socket.resetOrDestroy() else socket.destroy()
+        gatherSinks.removeAll { sink -> (sink.socket === socket).also { mine -> if (mine) sink.release() } }
         onReleased?.invoke()
         onReleased = null
     }

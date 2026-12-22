@@ -3,6 +3,7 @@ package com.ditchoom.tcp
 import com.ditchoom.buffer.KiB
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
+import com.ditchoom.buffer.writeText
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -12,7 +13,7 @@ class ToNSDataGivesBackTests {
     fun aPooledBufferWrittenToTheNetworkGoesBackToItsPoolWhenItsOwnerFreesIt() {
         val pool = BufferPool(threadingMode = ThreadingMode.MultiThreaded, defaultBufferSize = 4.KiB)
         val buffer = pool.allocate(4.KiB)
-        buffer.writeString("hello")
+        buffer.writeText("hello")
         buffer.resetForRead()
         val data = buffer.toNSData()
         assertEquals(5, data.length.toInt())
