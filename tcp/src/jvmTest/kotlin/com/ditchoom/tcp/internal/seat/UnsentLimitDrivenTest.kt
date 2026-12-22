@@ -10,7 +10,9 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.loop.LoopClock
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -128,6 +130,21 @@ class UnsentLimitDrivenTest {
         }
     }
 
+    /** Cancels [write] and turns the loop until the seat has settled it, so the test scope has nothing left to wait for. */
+    private fun TestScope.finish(
+        rig: Rig,
+        write: Job,
+    ) {
+        write.cancel()
+        var turns = 0
+        while (!write.isCompleted && turns++ < 400) {
+            runCurrent()
+            rig.turn(TURN_NANOS)
+        }
+        runCurrent()
+        assertTrue(write.isCompleted, "the cancelled write settled in $turns turns")
+    }
+
     private fun message(bytes: Int): ReadBuffer =
         BufferFactory.managed().allocate(bytes.bytes).also {
             it.position(0)
@@ -141,7 +158,7 @@ class UnsentLimitDrivenTest {
                 val rig = Rig(counted, late = true)
                 val write = launch(start = CoroutineStart.UNDISPATCHED) { rig.writer.write(message(32 * 1024 * 1024)) }
                 repeat(40) { rig.turn(TURN_NANOS) }
-                write.cancel()
+                finish(rig, write)
                 val label = if (counted) "counted (Darwin)" else "kernel kept (Linux)"
                 assertTrue(rig.limit.limit > UnsentRule.FLOOR, "$label: the limit rose above its floor: ${rig.limit.limit}")
                 assertEquals(
@@ -164,7 +181,7 @@ class UnsentLimitDrivenTest {
                 val rig = Rig(counted, late = false)
                 val write = launch(start = CoroutineStart.UNDISPATCHED) { rig.writer.write(message(8 * 1024 * 1024)) }
                 repeat(40) { rig.turn(TURN_NANOS) }
-                write.cancel()
+                finish(rig, write)
                 assertEquals(UnsentRule.FLOOR, rig.limit.limit, "counted=$counted: a loop that was never absent has nothing to make up")
                 assertTrue(rig.kernel.wireBytes > 0, "the transfer moved")
             }
