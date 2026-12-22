@@ -62,6 +62,17 @@ final enum class com.ditchoom.http.testkit.client/ContentEnd : kotlin/Enum<com.d
     final fun values(): kotlin/Array<com.ditchoom.http.testkit.client/ContentEnd> // com.ditchoom.http.testkit.client/ContentEnd.values|values#static(){}[0]
 }
 
+final enum class com.ditchoom.http.testkit.client/ResponseEnd : kotlin/Enum<com.ditchoom.http.testkit.client/ResponseEnd> { // com.ditchoom.http.testkit.client/ResponseEnd|null[0]
+    enum entry CutMidBody // com.ditchoom.http.testkit.client/ResponseEnd.CutMidBody|null[0]
+    enum entry Whole // com.ditchoom.http.testkit.client/ResponseEnd.Whole|null[0]
+
+    final val entries // com.ditchoom.http.testkit.client/ResponseEnd.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.http.testkit.client/ResponseEnd> // com.ditchoom.http.testkit.client/ResponseEnd.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.http.testkit.client/ResponseEnd // com.ditchoom.http.testkit.client/ResponseEnd.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.http.testkit.client/ResponseEnd> // com.ditchoom.http.testkit.client/ResponseEnd.values|values#static(){}[0]
+}
+
 final enum class com.ditchoom.http.testkit.rules/Judged : kotlin/Enum<com.ditchoom.http.testkit.rules/Judged> { // com.ditchoom.http.testkit.rules/Judged|null[0]
     enum entry Accepted // com.ditchoom.http.testkit.rules/Judged.Accepted|null[0]
     enum entry Malformed // com.ditchoom.http.testkit.rules/Judged.Malformed|null[0]
@@ -108,6 +119,10 @@ abstract interface com.ditchoom.http.testkit.client/EarlyAnswerRig { // com.ditc
     abstract suspend fun run(com.ditchoom.http.testkit.client/EarlyAnswerScript): com.ditchoom.http.testkit.client/EarlyAnswerRun // com.ditchoom.http.testkit.client/EarlyAnswerRig.run|run(com.ditchoom.http.testkit.client.EarlyAnswerScript){}[0]
 }
 
+abstract interface com.ditchoom.http.testkit.client/HttpClientRig : com.ditchoom.http.testkit.client/EarlyAnswerRig { // com.ditchoom.http.testkit.client/HttpClientRig|null[0]
+    abstract suspend fun call(com.ditchoom.http.testkit.client/CallScript): com.ditchoom.http.testkit.client/CallRun // com.ditchoom.http.testkit.client/HttpClientRig.call|call(com.ditchoom.http.testkit.client.CallScript){}[0]
+}
+
 abstract interface com.ditchoom.http.testkit.server/ServerClient { // com.ditchoom.http.testkit.server/ServerClient|null[0]
     abstract suspend fun call(com.ditchoom.http/Method, kotlin/String, kotlin/String = ...): com.ditchoom.http.testkit.server/Heard // com.ditchoom.http.testkit.server/ServerClient.call|call(com.ditchoom.http.Method;kotlin.String;kotlin.String){}[0]
 }
@@ -139,6 +154,44 @@ sealed interface com.ditchoom.http.testkit.client/AppHeard { // com.ditchoom.htt
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.testkit.client/AppHeard.Silent.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.http.testkit.client/AppHeard.Silent.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.http.testkit.client/AppHeard.Silent.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.http.testkit.client/CallEnd { // com.ditchoom.http.testkit.client/CallEnd|null[0]
+    final value class Ended : com.ditchoom.http.testkit.client/CallEnd { // com.ditchoom.http.testkit.client/CallEnd.Ended|null[0]
+        constructor <init>(com.ditchoom.outcome/End) // com.ditchoom.http.testkit.client/CallEnd.Ended.<init>|<init>(com.ditchoom.outcome.End){}[0]
+
+        final val end // com.ditchoom.http.testkit.client/CallEnd.Ended.end|{}end[0]
+            final fun <get-end>(): com.ditchoom.outcome/End // com.ditchoom.http.testkit.client/CallEnd.Ended.end.<get-end>|<get-end>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.testkit.client/CallEnd.Ended.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.testkit.client/CallEnd.Ended.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.testkit.client/CallEnd.Ended.toString|toString(){}[0]
+    }
+
+    final object NotEnded : com.ditchoom.http.testkit.client/CallEnd { // com.ditchoom.http.testkit.client/CallEnd.NotEnded|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.testkit.client/CallEnd.NotEnded.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.testkit.client/CallEnd.NotEnded.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.testkit.client/CallEnd.NotEnded.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.http.testkit.client/FinalHead { // com.ditchoom.http.testkit.client/FinalHead|null[0]
+    final value class Heard : com.ditchoom.http.testkit.client/FinalHead { // com.ditchoom.http.testkit.client/FinalHead.Heard|null[0]
+        constructor <init>(kotlin/Int) // com.ditchoom.http.testkit.client/FinalHead.Heard.<init>|<init>(kotlin.Int){}[0]
+
+        final val status // com.ditchoom.http.testkit.client/FinalHead.Heard.status|{}status[0]
+            final fun <get-status>(): kotlin/Int // com.ditchoom.http.testkit.client/FinalHead.Heard.status.<get-status>|<get-status>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.testkit.client/FinalHead.Heard.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.testkit.client/FinalHead.Heard.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.testkit.client/FinalHead.Heard.toString|toString(){}[0]
+    }
+
+    final object NotHeard : com.ditchoom.http.testkit.client/FinalHead { // com.ditchoom.http.testkit.client/FinalHead.NotHeard|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.testkit.client/FinalHead.NotHeard.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.testkit.client/FinalHead.NotHeard.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.testkit.client/FinalHead.NotHeard.toString|toString(){}[0]
     }
 }
 
@@ -304,6 +357,44 @@ sealed interface com.ditchoom.http.testkit/Repeats { // com.ditchoom.http.testki
     }
 }
 
+final class com.ditchoom.http.testkit.client/CallRun { // com.ditchoom.http.testkit.client/CallRun|null[0]
+    constructor <init>(kotlin.collections/List<kotlin/Int>, com.ditchoom.http.testkit.client/FinalHead, kotlin/String, kotlin.collections/List<kotlin/Pair<kotlin/String, kotlin/String>>, com.ditchoom.http.testkit.client/CallEnd, kotlin/String, kotlin/Int) // com.ditchoom.http.testkit.client/CallRun.<init>|<init>(kotlin.collections.List<kotlin.Int>;com.ditchoom.http.testkit.client.FinalHead;kotlin.String;kotlin.collections.List<kotlin.Pair<kotlin.String,kotlin.String>>;com.ditchoom.http.testkit.client.CallEnd;kotlin.String;kotlin.Int){}[0]
+
+    final val body // com.ditchoom.http.testkit.client/CallRun.body|{}body[0]
+        final fun <get-body>(): kotlin/String // com.ditchoom.http.testkit.client/CallRun.body.<get-body>|<get-body>(){}[0]
+    final val buffersOut // com.ditchoom.http.testkit.client/CallRun.buffersOut|{}buffersOut[0]
+        final fun <get-buffersOut>(): kotlin/Int // com.ditchoom.http.testkit.client/CallRun.buffersOut.<get-buffersOut>|<get-buffersOut>(){}[0]
+    final val end // com.ditchoom.http.testkit.client/CallRun.end|{}end[0]
+        final fun <get-end>(): com.ditchoom.http.testkit.client/CallEnd // com.ditchoom.http.testkit.client/CallRun.end.<get-end>|<get-end>(){}[0]
+    final val head // com.ditchoom.http.testkit.client/CallRun.head|{}head[0]
+        final fun <get-head>(): com.ditchoom.http.testkit.client/FinalHead // com.ditchoom.http.testkit.client/CallRun.head.<get-head>|<get-head>(){}[0]
+    final val interims // com.ditchoom.http.testkit.client/CallRun.interims|{}interims[0]
+        final fun <get-interims>(): kotlin.collections/List<kotlin/Int> // com.ditchoom.http.testkit.client/CallRun.interims.<get-interims>|<get-interims>(){}[0]
+    final val peerGot // com.ditchoom.http.testkit.client/CallRun.peerGot|{}peerGot[0]
+        final fun <get-peerGot>(): kotlin/String // com.ditchoom.http.testkit.client/CallRun.peerGot.<get-peerGot>|<get-peerGot>(){}[0]
+    final val trailers // com.ditchoom.http.testkit.client/CallRun.trailers|{}trailers[0]
+        final fun <get-trailers>(): kotlin.collections/List<kotlin/Pair<kotlin/String, kotlin/String>> // com.ditchoom.http.testkit.client/CallRun.trailers.<get-trailers>|<get-trailers>(){}[0]
+}
+
+final class com.ditchoom.http.testkit.client/CallScript { // com.ditchoom.http.testkit.client/CallScript|null[0]
+    constructor <init>(kotlin/String = ..., kotlin.collections/List<kotlin/Int> = ..., kotlin/Int = ..., kotlin.collections/List<kotlin/String> = ..., kotlin.collections/List<kotlin/Pair<kotlin/String, kotlin/String>> = ..., com.ditchoom.http.testkit.client/ResponseEnd = ...) // com.ditchoom.http.testkit.client/CallScript.<init>|<init>(kotlin.String;kotlin.collections.List<kotlin.Int>;kotlin.Int;kotlin.collections.List<kotlin.String>;kotlin.collections.List<kotlin.Pair<kotlin.String,kotlin.String>>;com.ditchoom.http.testkit.client.ResponseEnd){}[0]
+
+    final val body // com.ditchoom.http.testkit.client/CallScript.body|{}body[0]
+        final fun <get-body>(): kotlin.collections/List<kotlin/String> // com.ditchoom.http.testkit.client/CallScript.body.<get-body>|<get-body>(){}[0]
+    final val end // com.ditchoom.http.testkit.client/CallScript.end|{}end[0]
+        final fun <get-end>(): com.ditchoom.http.testkit.client/ResponseEnd // com.ditchoom.http.testkit.client/CallScript.end.<get-end>|<get-end>(){}[0]
+    final val interim // com.ditchoom.http.testkit.client/CallScript.interim|{}interim[0]
+        final fun <get-interim>(): kotlin.collections/List<kotlin/Int> // com.ditchoom.http.testkit.client/CallScript.interim.<get-interim>|<get-interim>(){}[0]
+    final val status // com.ditchoom.http.testkit.client/CallScript.status|{}status[0]
+        final fun <get-status>(): kotlin/Int // com.ditchoom.http.testkit.client/CallScript.status.<get-status>|<get-status>(){}[0]
+    final val trailers // com.ditchoom.http.testkit.client/CallScript.trailers|{}trailers[0]
+        final fun <get-trailers>(): kotlin.collections/List<kotlin/Pair<kotlin/String, kotlin/String>> // com.ditchoom.http.testkit.client/CallScript.trailers.<get-trailers>|<get-trailers>(){}[0]
+    final val upload // com.ditchoom.http.testkit.client/CallScript.upload|{}upload[0]
+        final fun <get-upload>(): kotlin/String // com.ditchoom.http.testkit.client/CallScript.upload.<get-upload>|<get-upload>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.http.testkit.client/CallScript.toString|toString(){}[0]
+}
+
 final class com.ditchoom.http.testkit.client/EarlyAnswerContract { // com.ditchoom.http.testkit.client/EarlyAnswerContract|null[0]
     constructor <init>(com.ditchoom.http.testkit.client/EarlyAnswerRig) // com.ditchoom.http.testkit.client/EarlyAnswerContract.<init>|<init>(com.ditchoom.http.testkit.client.EarlyAnswerRig){}[0]
 
@@ -367,6 +458,32 @@ final class com.ditchoom.http.testkit.client/GatedContent : com.ditchoom.http/Me
 
     final fun releaseAll() // com.ditchoom.http.testkit.client/GatedContent.releaseAll|releaseAll(){}[0]
     final fun writeTo(com.ditchoom.http/ContentOutlet) // com.ditchoom.http.testkit.client/GatedContent.writeTo|writeTo(com.ditchoom.http.ContentOutlet){}[0]
+}
+
+final class com.ditchoom.http.testkit.client/HeardCall : com.ditchoom.http/ResponseEvents<com.ditchoom.http/ReceivedHead> { // com.ditchoom.http.testkit.client/HeardCall|null[0]
+    constructor <init>() // com.ditchoom.http.testkit.client/HeardCall.<init>|<init>(){}[0]
+
+    final fun ended(com.ditchoom.outcome/End, com.ditchoom.sansio/Fields) // com.ditchoom.http.testkit.client/HeardCall.ended|ended(com.ditchoom.outcome.End;com.ditchoom.sansio.Fields){}[0]
+    final fun head(com.ditchoom.http/ReceivedHead) // com.ditchoom.http.testkit.client/HeardCall.head|head(com.ditchoom.http.ReceivedHead){}[0]
+    final fun piece(com.ditchoom.buffer.pool/ByteSegments) // com.ditchoom.http.testkit.client/HeardCall.piece|piece(com.ditchoom.buffer.pool.ByteSegments){}[0]
+    final fun toRun(kotlin/String, kotlin/Int): com.ditchoom.http.testkit.client/CallRun // com.ditchoom.http.testkit.client/HeardCall.toRun|toRun(kotlin.String;kotlin.Int){}[0]
+}
+
+final class com.ditchoom.http.testkit.client/HttpClientContract { // com.ditchoom.http.testkit.client/HttpClientContract|null[0]
+    constructor <init>(com.ditchoom.http.testkit.client/HttpClientRig) // com.ditchoom.http.testkit.client/HttpClientContract.<init>|<init>(com.ditchoom.http.testkit.client.HttpClientRig){}[0]
+
+    final val earlyAnswer // com.ditchoom.http.testkit.client/HttpClientContract.earlyAnswer|{}earlyAnswer[0]
+        final fun <get-earlyAnswer>(): com.ditchoom.http.testkit.client/EarlyAnswerContract // com.ditchoom.http.testkit.client/HttpClientContract.earlyAnswer.<get-earlyAnswer>|<get-earlyAnswer>(){}[0]
+    final val version // com.ditchoom.http.testkit.client/HttpClientContract.version|{}version[0]
+        final fun <get-version>(): com.ditchoom.http/HttpVersion // com.ditchoom.http.testkit.client/HttpClientContract.version.<get-version>|<get-version>(){}[0]
+
+    final suspend fun aCallHearsTheFinalHeadAndTheWholeBody() // com.ditchoom.http.testkit.client/HttpClientContract.aCallHearsTheFinalHeadAndTheWholeBody|aCallHearsTheFinalHeadAndTheWholeBody(){}[0]
+    final suspend fun aRequestBodyReachesThePeerWhole() // com.ditchoom.http.testkit.client/HttpClientContract.aRequestBodyReachesThePeerWhole|aRequestBodyReachesThePeerWhole(){}[0]
+    final suspend fun aResponseCutPartWayKeepsItsHeadAndIsNotWhole() // com.ditchoom.http.testkit.client/HttpClientContract.aResponseCutPartWayKeepsItsHeadAndIsNotWhole|aResponseCutPartWayKeepsItsHeadAndIsNotWhole(){}[0]
+    final suspend fun aResponseWithNoTrailersEndsWithNone() // com.ditchoom.http.testkit.client/HttpClientContract.aResponseWithNoTrailersEndsWithNone|aResponseWithNoTrailersEndsWithNone(){}[0]
+    final suspend fun anErrorStatusIsAnAnswerLikeAnyOther() // com.ditchoom.http.testkit.client/HttpClientContract.anErrorStatusIsAnAnswerLikeAnyOther|anErrorStatusIsAnAnswerLikeAnyOther(){}[0]
+    final suspend fun interimHeadsComeBeforeTheFinalOneAndAreNotIt() // com.ditchoom.http.testkit.client/HttpClientContract.interimHeadsComeBeforeTheFinalOneAndAreNotIt|interimHeadsComeBeforeTheFinalOneAndAreNotIt(){}[0]
+    final suspend fun trailersComeAfterTheBodyWithTheEnd() // com.ditchoom.http.testkit.client/HttpClientContract.trailersComeAfterTheBodyWithTheEnd|trailersComeAfterTheBodyWithTheEnd(){}[0]
 }
 
 final class com.ditchoom.http.testkit.client/TrackedPieces { // com.ditchoom.http.testkit.client/TrackedPieces|null[0]

@@ -224,6 +224,54 @@ public final class com/ditchoom/http/testkit/client/AppHeard$Silent : com/ditcho
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface class com/ditchoom/http/testkit/client/CallEnd {
+}
+
+public final class com/ditchoom/http/testkit/client/CallEnd$Ended : com/ditchoom/http/testkit/client/CallEnd {
+	public static final synthetic fun box-impl (Lcom/ditchoom/outcome/End;)Lcom/ditchoom/http/testkit/client/CallEnd$Ended;
+	public static fun constructor-impl (Lcom/ditchoom/outcome/End;)Lcom/ditchoom/outcome/End;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (Lcom/ditchoom/outcome/End;Ljava/lang/Object;)Z
+	public static final fun equals-impl0 (Lcom/ditchoom/outcome/End;Lcom/ditchoom/outcome/End;)Z
+	public final fun getEnd ()Lcom/ditchoom/outcome/End;
+	public fun hashCode ()I
+	public static fun hashCode-impl (Lcom/ditchoom/outcome/End;)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (Lcom/ditchoom/outcome/End;)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()Lcom/ditchoom/outcome/End;
+}
+
+public final class com/ditchoom/http/testkit/client/CallEnd$NotEnded : com/ditchoom/http/testkit/client/CallEnd {
+	public static final field INSTANCE Lcom/ditchoom/http/testkit/client/CallEnd$NotEnded;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/testkit/client/CallRun {
+	public fun <init> (Ljava/util/List;Lcom/ditchoom/http/testkit/client/FinalHead;Ljava/lang/String;Ljava/util/List;Lcom/ditchoom/http/testkit/client/CallEnd;Ljava/lang/String;I)V
+	public final fun getBody ()Ljava/lang/String;
+	public final fun getBuffersOut ()I
+	public final fun getEnd ()Lcom/ditchoom/http/testkit/client/CallEnd;
+	public final fun getHead ()Lcom/ditchoom/http/testkit/client/FinalHead;
+	public final fun getInterims ()Ljava/util/List;
+	public final fun getPeerGot ()Ljava/lang/String;
+	public final fun getTrailers ()Ljava/util/List;
+}
+
+public final class com/ditchoom/http/testkit/client/CallScript {
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;Ljava/util/List;ILjava/util/List;Ljava/util/List;Lcom/ditchoom/http/testkit/client/ResponseEnd;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;ILjava/util/List;Ljava/util/List;Lcom/ditchoom/http/testkit/client/ResponseEnd;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getBody ()Ljava/util/List;
+	public final fun getEnd ()Lcom/ditchoom/http/testkit/client/ResponseEnd;
+	public final fun getInterim ()Ljava/util/List;
+	public final fun getStatus ()I
+	public final fun getTrailers ()Ljava/util/List;
+	public final fun getUpload ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/http/testkit/client/ConnectionAfter : java/lang/Enum {
 	public static final field CarriesNext Lcom/ditchoom/http/testkit/client/ConnectionAfter;
 	public static final field Ended Lcom/ditchoom/http/testkit/client/ConnectionAfter;
@@ -283,12 +331,61 @@ public final class com/ditchoom/http/testkit/client/EarlyAnswerScript {
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface class com/ditchoom/http/testkit/client/FinalHead {
+}
+
+public final class com/ditchoom/http/testkit/client/FinalHead$Heard : com/ditchoom/http/testkit/client/FinalHead {
+	public static final synthetic fun box-impl (I)Lcom/ditchoom/http/testkit/client/FinalHead$Heard;
+	public static fun constructor-impl (I)I
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (ILjava/lang/Object;)Z
+	public static final fun equals-impl0 (II)Z
+	public final fun getStatus ()I
+	public fun hashCode ()I
+	public static fun hashCode-impl (I)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (I)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()I
+}
+
+public final class com/ditchoom/http/testkit/client/FinalHead$NotHeard : com/ditchoom/http/testkit/client/FinalHead {
+	public static final field INSTANCE Lcom/ditchoom/http/testkit/client/FinalHead$NotHeard;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/http/testkit/client/GatedContent : com/ditchoom/http/MessageContent {
 	public fun <init> (Ljava/util/List;Lcom/ditchoom/http/testkit/client/TrackedPieces;I)V
 	public synthetic fun <init> (Ljava/util/List;Lcom/ditchoom/http/testkit/client/TrackedPieces;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getEnd ()Lcom/ditchoom/http/testkit/client/ContentEnd;
 	public final fun releaseAll ()V
 	public fun writeTo (Lcom/ditchoom/http/ContentOutlet;)V
+}
+
+public final class com/ditchoom/http/testkit/client/HeardCall : com/ditchoom/http/ResponseEvents {
+	public fun <init> ()V
+	public fun ended (Lcom/ditchoom/outcome/End;Lcom/ditchoom/sansio/Fields;)V
+	public fun head (Lcom/ditchoom/http/ReceivedHead;)V
+	public fun piece-XKxGLLw (J)V
+	public final fun toRun (Ljava/lang/String;I)Lcom/ditchoom/http/testkit/client/CallRun;
+}
+
+public final class com/ditchoom/http/testkit/client/HttpClientContract {
+	public fun <init> (Lcom/ditchoom/http/testkit/client/HttpClientRig;)V
+	public final fun aCallHearsTheFinalHeadAndTheWholeBody (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun aRequestBodyReachesThePeerWhole (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun aResponseCutPartWayKeepsItsHeadAndIsNotWhole (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun aResponseWithNoTrailersEndsWithNone (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun anErrorStatusIsAnAnswerLikeAnyOther (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun getEarlyAnswer ()Lcom/ditchoom/http/testkit/client/EarlyAnswerContract;
+	public final fun getVersion-oZG0mM8 ()I
+	public final fun interimHeadsComeBeforeTheFinalOneAndAreNotIt (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun trailersComeAfterTheBodyWithTheEnd (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public abstract interface class com/ditchoom/http/testkit/client/HttpClientRig : com/ditchoom/http/testkit/client/EarlyAnswerRig {
+	public abstract fun call (Lcom/ditchoom/http/testkit/client/CallScript;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public abstract interface class com/ditchoom/http/testkit/client/PeerSaw {
@@ -320,6 +417,14 @@ public final class com/ditchoom/http/testkit/client/PeerSaw$Whole : com/ditchoom
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/testkit/client/ResponseEnd : java/lang/Enum {
+	public static final field CutMidBody Lcom/ditchoom/http/testkit/client/ResponseEnd;
+	public static final field Whole Lcom/ditchoom/http/testkit/client/ResponseEnd;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/http/testkit/client/ResponseEnd;
+	public static fun values ()[Lcom/ditchoom/http/testkit/client/ResponseEnd;
 }
 
 public final class com/ditchoom/http/testkit/client/TrackedPieces {

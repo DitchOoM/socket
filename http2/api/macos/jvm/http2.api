@@ -106,13 +106,14 @@ public final class com/ditchoom/http/h2/H2Answer$WrongStatus : com/ditchoom/http
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/http/h2/H2Client : com/ditchoom/sansio/Machine, com/ditchoom/sansio/Probe {
+public final class com/ditchoom/http/h2/H2Client : com/ditchoom/http/ClientLane, com/ditchoom/sansio/Machine, com/ditchoom/sansio/Probe {
 	public synthetic fun <init> (Lcom/ditchoom/http/h2/H2Settings;Ljava/lang/String;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/http/HttpWatch;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Lcom/ditchoom/http/h2/H2Settings;Ljava/lang/String;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/http/HttpWatch;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun cancel-RS0E2_c (I)V
 	public final fun close (Lcom/ditchoom/sansio/CloseAsker;)V
 	public static synthetic fun close$default (Lcom/ditchoom/http/h2/H2Client;Lcom/ditchoom/sansio/CloseAsker;ILjava/lang/Object;)V
 	public final fun connectProtocol ()Lcom/ditchoom/http/h2/H2ConnectProtocol;
+	public fun getVersion-oZG0mM8 ()I
 	public fun onBytes-130YBSw (Lcom/ditchoom/sansio/Inlet;IJ)J
 	public fun onEnd-K7UplKY (Lcom/ditchoom/outcome/Failure;J)V
 	public fun onFlush-Qtm7MI8 (Lcom/ditchoom/sansio/Outlet;J)J
@@ -120,6 +121,7 @@ public final class com/ditchoom/http/h2/H2Client : com/ditchoom/sansio/Machine, 
 	public final fun reset-JnodIo8 (ILcom/ditchoom/http/h2/H2Code;)V
 	public final fun send-JWzSC_U (Lcom/ditchoom/http/RequestHead;Lcom/ditchoom/http/MessageContent;Lcom/ditchoom/http/ResponseEvents;Lcom/ditchoom/sansio/TransferMeter;)I
 	public final fun send-hfqGVj4 (Lcom/ditchoom/http/RequestHead;Lcom/ditchoom/http/MessageContent;Lcom/ditchoom/http/ResponseEvents;)I
+	public fun start (Lcom/ditchoom/http/RequestHead;Lcom/ditchoom/http/MessageContent;Lcom/ditchoom/http/ResponseEvents;)Lcom/ditchoom/http/LaneStart;
 	public fun toString ()Ljava/lang/String;
 	public final fun tunnel (Lcom/ditchoom/http/h2/ExtendedConnect;Lcom/ditchoom/http/MessageContent;Lcom/ditchoom/http/ResponseEvents;)Lcom/ditchoom/http/h2/H2TunnelOpen;
 	public final fun unfinished ()Ljava/util/List;

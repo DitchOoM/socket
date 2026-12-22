@@ -293,6 +293,13 @@ abstract interface com.ditchoom.http.server/ServerResponseBody : com.ditchoom.io
     abstract suspend fun closeWrite(com.ditchoom.sansio/Fields): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.http.server/ServerResponseBody.closeWrite|closeWrite(com.ditchoom.sansio.Fields){}[0]
 }
 
+abstract interface com.ditchoom.http/ClientLane { // com.ditchoom.http/ClientLane|null[0]
+    abstract val version // com.ditchoom.http/ClientLane.version|{}version[0]
+        abstract fun <get-version>(): com.ditchoom.http/HttpVersion // com.ditchoom.http/ClientLane.version.<get-version>|<get-version>(){}[0]
+
+    abstract fun start(com.ditchoom.http/RequestHead, com.ditchoom.http/MessageContent, com.ditchoom.http/ResponseEvents<com.ditchoom.http/ReceivedHead>): com.ditchoom.http/LaneStart // com.ditchoom.http/ClientLane.start|start(com.ditchoom.http.RequestHead;com.ditchoom.http.MessageContent;com.ditchoom.http.ResponseEvents<com.ditchoom.http.ReceivedHead>){}[0]
+}
+
 abstract interface com.ditchoom.http/CodingStep { // com.ditchoom.http/CodingStep|null[0]
     abstract fun step(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer/WriteBuffer, com.ditchoom.sansio/Mark): com.ditchoom.http/Owed // com.ditchoom.http/CodingStep.step|step(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.WriteBuffer;com.ditchoom.sansio.Mark){}[0]
 }
@@ -405,6 +412,14 @@ sealed interface com.ditchoom.http/FieldVerdict { // com.ditchoom.http/FieldVerd
 sealed interface com.ditchoom.http/HttpRejected : com.ditchoom.outcome/Rejected // com.ditchoom.http/HttpRejected|null[0]
 
 sealed interface com.ditchoom.http/HttpUnavailable : com.ditchoom.outcome/Unavailable // com.ditchoom.http/HttpUnavailable|null[0]
+
+sealed interface com.ditchoom.http/LaneStart { // com.ditchoom.http/LaneStart|null[0]
+    final object Busy : com.ditchoom.http/LaneStart // com.ditchoom.http/LaneStart.Busy|null[0]
+
+    final object Closed : com.ditchoom.http/LaneStart // com.ditchoom.http/LaneStart.Closed|null[0]
+
+    final object Started : com.ditchoom.http/LaneStart // com.ditchoom.http/LaneStart.Started|null[0]
+}
 
 sealed interface com.ditchoom.http/Origin { // com.ditchoom.http/Origin|null[0]
     abstract val host // com.ditchoom.http/Origin.host|{}host[0]
