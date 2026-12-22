@@ -271,8 +271,9 @@ internal class StreamLane(
     fun release() {
         if (!released.compareAndSet(Released.Live, Released.Done)) return
         pipe.leave()
-        core.pipes.streamClosed()
         if (!isOver()) askReset(H2Code.Cancel)
+        // After the reset: it lets go of the write in flight, whose run goes back to the connection's pool, and the pool is emptied last.
+        core.pipes.streamClosed()
         freeHead()
         freeTrailers()
     }
