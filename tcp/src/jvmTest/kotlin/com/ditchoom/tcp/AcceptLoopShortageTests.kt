@@ -107,15 +107,24 @@ class AcceptLoopShortageTests {
     fun aFailureWithNoNameIsToldWithItsTextAndWaitsTheGrowingPauseAndTheListenerGoesOn() =
         runBlocking {
             val delivered = mutableListOf<String>()
-            // A shortage worded in another language, and a refusal nobody named: neither ends the listener
-            loop().run(
-                isListening = { true },
-                accept = script(IOException("Zu viele offene Dateien"), IOException("Bad file descriptor"), "a"),
-                deliver = { delivered += it },
-            )
+            val flow =
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                    // A shortage worded in another language, and a refusal nobody named: neither ends the listener
+                    loop().run(
+                        isListening = { true },
+                        accept = script(IOException("Zu viele offene Dateien"), IOException("Bad file descriptor"), "a"),
+                        deliver = { delivered += it },
+                    )
+                }
+            sleepsUntil(10)
+            clock.advance(fewMs(10))
+            sleepsUntil(30)
+            clock.advance(fewMs(20))
+            withTimeout(HANG_GUARD) { flow.join() }
             assertEquals(listOf("a"), delivered)
             assertEquals(listOf("Zu viele offene Dateien", "Bad file descriptor"), told)
-            assertEquals(listOf(10L, 30L), clock.slept.map { it / 1_000_000 }, "the pause grows as a shortage's does: 10 ms, then 20 more")
+            assertEquals(listOf(10L, 30L), clock.slept.map { it / 1_000_000 }, "the pause grows as a shortage's does")
+            assertEquals(0, closedBound)
         }
 
     @Test
