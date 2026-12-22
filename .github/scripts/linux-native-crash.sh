@@ -56,7 +56,8 @@ do_run() { # <dir> <hang-seconds> <cmd...>
   local binary="$1" marker="$dir/run-$$.marker"
   touch "$marker"
   ulimit -c unlimited 2>/dev/null || echo "::warning::ulimit -c unlimited refused; no core for this run"
-  "$@" &
+  # Through the launcher: the runner starts steps with SIGPIPE ignored, which the binary would inherit.
+  "$(dirname "${BASH_SOURCE[0]}")/native-test-launcher.sh" --exec "$@" &
   local pid=$!
   (
     # The sleep must not hold the step's output pipe: a finished run would wait for it to expire.

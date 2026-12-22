@@ -9,6 +9,7 @@ import com.ditchoom.buffer.KiB
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.testkit.httpClient
+import com.ditchoom.io.Deadline
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
 import com.ditchoom.testkit.net.FakeNetwork
@@ -20,21 +21,23 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 
 /** What an HTTP/1.1 connection takes in for a block that does not read: up to its bound, and then the server waits. */
 class HeldBytesTest {
     private val size = 6.MiB
 
     /** How much of the content had arrived when the block, which read nothing, held the connection; then the block reads the rest. */
-    private fun TestScope.arrivedFor(
+    private suspend fun TestScope.arrivedFor(
         url: String,
         port: Int,
-        owners: TransportConfig = TransportConfig.Default,
+        // A read limit keeps a timer on the test's clock, which is what lets advanceUntilIdle run the fake network's work to its end.
+        owners: TransportConfig = TransportConfig.Default.withReadPolicy(Deadline.Within(15.seconds)),
         settings: HttpSettings = HttpSettings.Default,
         then: (ByteCount) -> Unit,
     ) {
@@ -60,12 +63,12 @@ class HeldBytesTest {
         }
         val http = net.httpClient(ConnectionScope(backgroundScope, net.config(owners)), settings)
         val gate = CompletableDeferred<Unit>()
-        lateinit var held: HttpResponse
+        val began = CompletableDeferred<HttpResponse>()
         var read = 0L
         val call =
             async {
                 http.get(url) {
-                    held = this
+                    began.complete(this)
                     gate.await()
                     body.readEach {
                         read += remaining
@@ -73,11 +76,14 @@ class HeldBytesTest {
                     }
                 }
             }
-        advanceUntilIdle()
+        // The block's own start, or the call's answer when it never came to one.
+        val ended = launch { call.await().let { began.completeExceptionally(AssertionError("the block never ran: $it")) } }
+        val held = began.await()
+        // The network's path has no delay, so all that arrives for a block that does not read has arrived when nothing is due now.
+        runCurrent()
         then(held.download.received)
         gate.complete(Unit)
-        advanceUntilIdle()
-        assertTrue(call.isCompleted, "released, the block reads the rest")
+        ended.join()
         assertEquals(size.inWholeBytes, read)
     }
 
