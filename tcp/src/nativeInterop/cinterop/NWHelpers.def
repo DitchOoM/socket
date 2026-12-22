@@ -767,6 +767,35 @@ static int32_t probe_one_address(int32_t port, const char * _Nonnull host, int32
     }
     int32_t candidate = ntohs(family == AF_INET ? ((struct sockaddr_in *)&bound)->sin_port : ((struct sockaddr_in6 *)&bound)->sin6_port);
     close(fd);
+    // A live listener on every address of this family holds this address's port too, and SO_REUSEADDR lets a specific address bind
+    // beside a wildcard one: the wildcard bind is what a live holder refuses (the iOS simulator let the specific bind through).
+    *step = 3;
+    int wild = socket(family, SOCK_STREAM, IPPROTO_TCP);
+    if (wild < 0) return -errno;
+    setsockopt(wild, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+    struct sockaddr_storage any;
+    memset(&any, 0, sizeof(any));
+    socklen_t anyLength;
+    if (family == AF_INET) {
+        struct sockaddr_in *a4 = (struct sockaddr_in *)&any;
+        a4->sin_len = sizeof(*a4);
+        a4->sin_family = AF_INET;
+        a4->sin_port = htons((uint16_t)candidate);
+        anyLength = sizeof(*a4);
+    } else {
+        struct sockaddr_in6 *a6 = (struct sockaddr_in6 *)&any;
+        a6->sin6_len = sizeof(*a6);
+        a6->sin6_family = AF_INET6;
+        a6->sin6_port = htons((uint16_t)candidate);
+        setsockopt(wild, IPPROTO_IPV6, IPV6_V6ONLY, &one, sizeof(one));
+        anyLength = sizeof(*a6);
+    }
+    if (bind(wild, (struct sockaddr *)&any, anyLength) != 0) {
+        int error = errno;
+        close(wild);
+        return -error;
+    }
+    close(wild);
     *drawn = candidate;
     *step = 0;
     return candidate;
