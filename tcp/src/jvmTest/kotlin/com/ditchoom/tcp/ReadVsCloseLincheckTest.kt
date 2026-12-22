@@ -130,6 +130,7 @@ internal object ReadVsCloseRig {
         val (client, peer) = open ?: return
         open = null
         runCatching { runBlocking { client.close() } }
+        // swallowed-cause-ok: best-effort close in cleanup; what the test asserts has already been read
         runCatching { peer.close() }
     }
 }

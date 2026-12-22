@@ -75,9 +75,9 @@ class CodecWriteAbMeasurement {
 
     @Test
     fun measure() {
-        // The environment, or a file in the home directory naming the output (a remote run cannot forward the environment).
-        val marker = java.io.File(System.getProperty("user.home"), ".socket-ab-codecwrite")
-        val out = System.getenv("SOCKET_AB_CODECWRITE") ?: marker.takeIf { it.isFile }?.readText()?.trim() ?: return
+        // Only the environment turns it on. A file in the home directory used to do it too, and a box that once held such a file ran this
+        // measurement (548 s) inside every jvmTest. Name the class to measure: `--tests '*CodecWriteAbMeasurement' ` with the variable set.
+        val out = System.getenv("SOCKET_AB_CODECWRITE") ?: return
         val rows = mutableListOf<Row>()
         runBlocking {
             WriteCounting.enable()

@@ -2207,6 +2207,47 @@ final class com.ditchoom.testkit.walk/WalkTargets { // com.ditchoom.testkit.walk
     }
 }
 
+final class com.ditchoom.testkit/DeadlineMeter { // com.ditchoom.testkit/DeadlineMeter|null[0]
+    constructor <init>(kotlin/Double = ..., kotlin.time/Duration = ...) // com.ditchoom.testkit/DeadlineMeter.<init>|<init>(kotlin.Double;kotlin.time.Duration){}[0]
+
+    final val maxShare // com.ditchoom.testkit/DeadlineMeter.maxShare|{}maxShare[0]
+        final fun <get-maxShare>(): kotlin/Double // com.ditchoom.testkit/DeadlineMeter.maxShare.<get-maxShare>|<get-maxShare>(){}[0]
+    final val shortest // com.ditchoom.testkit/DeadlineMeter.shortest|{}shortest[0]
+        final fun <get-shortest>(): kotlin.time/Duration // com.ditchoom.testkit/DeadlineMeter.shortest.<get-shortest>|<get-shortest>(){}[0]
+
+    final fun assertNoneRanOut(kotlin/String) // com.ditchoom.testkit/DeadlineMeter.assertNoneRanOut|assertNoneRanOut(kotlin.String){}[0]
+    final fun assertWithin(kotlin/String) // com.ditchoom.testkit/DeadlineMeter.assertWithin|assertWithin(kotlin.String){}[0]
+    final fun cancelled(): kotlin.collections/List<com.ditchoom.testkit/DeadlineMeter.Cancelled> // com.ditchoom.testkit/DeadlineMeter.cancelled|cancelled(){}[0]
+    final fun meter(com.ditchoom.sansio/Clock): com.ditchoom.sansio/Clock // com.ditchoom.testkit/DeadlineMeter.meter|meter(com.ditchoom.sansio.Clock){}[0]
+    final fun overShare(): kotlin.collections/List<com.ditchoom.testkit/DeadlineMeter.Cancelled> // com.ditchoom.testkit/DeadlineMeter.overShare|overShare(){}[0]
+    final fun ranOut(): kotlin.collections/List<com.ditchoom.testkit/DeadlineMeter.RanOut> // com.ditchoom.testkit/DeadlineMeter.ranOut|ranOut(){}[0]
+
+    final class Cancelled { // com.ditchoom.testkit/DeadlineMeter.Cancelled|null[0]
+        final val armedAt // com.ditchoom.testkit/DeadlineMeter.Cancelled.armedAt|{}armedAt[0]
+            final fun <get-armedAt>(): kotlin.time/Duration // com.ditchoom.testkit/DeadlineMeter.Cancelled.armedAt.<get-armedAt>|<get-armedAt>(){}[0]
+        final val length // com.ditchoom.testkit/DeadlineMeter.Cancelled.length|{}length[0]
+            final fun <get-length>(): kotlin.time/Duration // com.ditchoom.testkit/DeadlineMeter.Cancelled.length.<get-length>|<get-length>(){}[0]
+        final val share // com.ditchoom.testkit/DeadlineMeter.Cancelled.share|{}share[0]
+            final fun <get-share>(): kotlin/Double // com.ditchoom.testkit/DeadlineMeter.Cancelled.share.<get-share>|<get-share>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.testkit/DeadlineMeter.Cancelled.toString|toString(){}[0]
+    }
+
+    final class RanOut { // com.ditchoom.testkit/DeadlineMeter.RanOut|null[0]
+        final val armedAt // com.ditchoom.testkit/DeadlineMeter.RanOut.armedAt|{}armedAt[0]
+            final fun <get-armedAt>(): kotlin.time/Duration // com.ditchoom.testkit/DeadlineMeter.RanOut.armedAt.<get-armedAt>|<get-armedAt>(){}[0]
+        final val length // com.ditchoom.testkit/DeadlineMeter.RanOut.length|{}length[0]
+            final fun <get-length>(): kotlin.time/Duration // com.ditchoom.testkit/DeadlineMeter.RanOut.length.<get-length>|<get-length>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.testkit/DeadlineMeter.RanOut.toString|toString(){}[0]
+    }
+
+    final object Companion { // com.ditchoom.testkit/DeadlineMeter.Companion|null[0]
+        final const val DEFAULT_MAX_SHARE // com.ditchoom.testkit/DeadlineMeter.Companion.DEFAULT_MAX_SHARE|{}DEFAULT_MAX_SHARE[0]
+            final fun <get-DEFAULT_MAX_SHARE>(): kotlin/Double // com.ditchoom.testkit/DeadlineMeter.Companion.DEFAULT_MAX_SHARE.<get-DEFAULT_MAX_SHARE>|<get-DEFAULT_MAX_SHARE>(){}[0]
+    }
+}
+
 final class com.ditchoom.testkit/ManagedCopyException : kotlin/IllegalStateException { // com.ditchoom.testkit/ManagedCopyException|null[0]
     final val bytes // com.ditchoom.testkit/ManagedCopyException.bytes|{}bytes[0]
         final fun <get-bytes>(): kotlin/Int // com.ditchoom.testkit/ManagedCopyException.bytes.<get-bytes>|<get-bytes>(){}[0]
@@ -2331,6 +2372,7 @@ final val com.ditchoom.testkit/scaled // com.ditchoom.testkit/scaled|@kotlin.tim
 
 final fun (com.ditchoom.buffer/BufferFactory).com.ditchoom.testkit/strictNoManagedCopies(): com.ditchoom.buffer/BufferFactory // com.ditchoom.testkit/strictNoManagedCopies|strictNoManagedCopies@com.ditchoom.buffer.BufferFactory(){}[0]
 final fun (com.ditchoom.io.datagram/DatagramLender).com.ditchoom.testkit.udp/lendAndFree(com.ditchoom.testkit.udp/CopiedDatagram, com.ditchoom.io.datagram/DatagramHandler): com.ditchoom.io.datagram/ReceiveStep // com.ditchoom.testkit.udp/lendAndFree|lendAndFree@com.ditchoom.io.datagram.DatagramLender(com.ditchoom.testkit.udp.CopiedDatagram;com.ditchoom.io.datagram.DatagramHandler){}[0]
+final fun (com.ditchoom.io/Clocks).com.ditchoom.testkit/metered(com.ditchoom.testkit/DeadlineMeter): com.ditchoom.io/Clocks // com.ditchoom.testkit/metered|metered@com.ditchoom.io.Clocks(com.ditchoom.testkit.DeadlineMeter){}[0]
 final fun (com.ditchoom.testkit.app/AppReplay).com.ditchoom.testkit.app/loseAfterDelivery(com.ditchoom.tcp/TcpConnection, com.ditchoom.outcome/LossKind) // com.ditchoom.testkit.app/loseAfterDelivery|loseAfterDelivery@com.ditchoom.testkit.app.AppReplay(com.ditchoom.tcp.TcpConnection;com.ditchoom.outcome.LossKind){}[0]
 final fun (com.ditchoom.testkit.app/AppReplay).com.ditchoom.testkit.app/resetAfterDelivery(com.ditchoom.tcp/TcpConnection) // com.ditchoom.testkit.app/resetAfterDelivery|resetAfterDelivery@com.ditchoom.testkit.app.AppReplay(com.ditchoom.tcp.TcpConnection){}[0]
 final fun (com.ditchoom.testkit.migration/PoolRecoveryVerdict).com.ditchoom.testkit.migration/forConnection(com.ditchoom.io.testkit.echo/EchoLivenessVerdict): com.ditchoom.testkit.migration/ConnectionVerdict // com.ditchoom.testkit.migration/forConnection|forConnection@com.ditchoom.testkit.migration.PoolRecoveryVerdict(com.ditchoom.io.testkit.echo.EchoLivenessVerdict){}[0]
@@ -2338,6 +2380,7 @@ final fun (com.ditchoom.testkit.migration/PoolRecoveryVerdict).com.ditchoom.test
 final fun (com.ditchoom.testkit.net/FakeNetwork).com.ditchoom.testkit.net/answers(kotlin/String, com.ditchoom.address/Port, com.ditchoom.transport/TransportConfig, kotlin.collections/List<kotlin.collections/List<com.ditchoom.buffer/ReadBuffer>>) // com.ditchoom.testkit.net/answers|answers@com.ditchoom.testkit.net.FakeNetwork(kotlin.String;com.ditchoom.address.Port;com.ditchoom.transport.TransportConfig;kotlin.collections.List<kotlin.collections.List<com.ditchoom.buffer.ReadBuffer>>){}[0]
 final fun (com.ditchoom.testkit.net/FakeNetwork).com.ditchoom.testkit.net/transport(com.ditchoom.address/Dial, com.ditchoom.transport/TransportConfig, com.ditchoom.tcp/ClientTls = ..., com.ditchoom.tcp/TcpOptions = ...): com.ditchoom.sansio/Transport // com.ditchoom.testkit.net/transport|transport@com.ditchoom.testkit.net.FakeNetwork(com.ditchoom.address.Dial;com.ditchoom.transport.TransportConfig;com.ditchoom.tcp.ClientTls;com.ditchoom.tcp.TcpOptions){}[0]
 final fun (com.ditchoom.testkit.udp/CopiedReceive).com.ditchoom.testkit.udp/lendTo(com.ditchoom.io.datagram/DatagramLender, com.ditchoom.io.datagram/DatagramHandler): com.ditchoom.io.datagram/ReceiveStep // com.ditchoom.testkit.udp/lendTo|lendTo@com.ditchoom.testkit.udp.CopiedReceive(com.ditchoom.io.datagram.DatagramLender;com.ditchoom.io.datagram.DatagramHandler){}[0]
+final fun (com.ditchoom.transport/TransportConfig).com.ditchoom.testkit/metered(com.ditchoom.testkit/DeadlineMeter): com.ditchoom.transport/TransportConfig // com.ditchoom.testkit/metered|metered@com.ditchoom.transport.TransportConfig(com.ditchoom.testkit.DeadlineMeter){}[0]
 final fun (kotlinx.coroutines.test/TestCoroutineScheduler).com.ditchoom.testkit/virtualClocks(): com.ditchoom.io/Clocks // com.ditchoom.testkit/virtualClocks|virtualClocks@kotlinx.coroutines.test.TestCoroutineScheduler(){}[0]
 final fun (kotlinx.coroutines.test/TestScope).com.ditchoom.testkit/ownerOnTheTest(com.ditchoom.transport/TransportConfig = ...): com.ditchoom.transport/ConnectionScope // com.ditchoom.testkit/ownerOnTheTest|ownerOnTheTest@kotlinx.coroutines.test.TestScope(com.ditchoom.transport.TransportConfig){}[0]
 final fun (kotlinx.coroutines.test/TestScope).com.ditchoom.testkit/testConfig(com.ditchoom.transport/TransportConfig = ...): com.ditchoom.transport/TransportConfig // com.ditchoom.testkit/testConfig|testConfig@kotlinx.coroutines.test.TestScope(com.ditchoom.transport.TransportConfig){}[0]
@@ -2369,6 +2412,7 @@ final suspend fun <#A: kotlin/Any?> com.ditchoom.testkit.flight/failOnLoopAlloca
 final suspend fun <#A: kotlin/Any?> com.ditchoom.testkit.flight/guardLoops(kotlin.coroutines/SuspendFunction0<#A>): #A // com.ditchoom.testkit.flight/guardLoops|guardLoops(kotlin.coroutines.SuspendFunction0<0:0>){0§<kotlin.Any?>}[0]
 final suspend fun <#A: kotlin/Any?> com.ditchoom.testkit.flight/unguardedLoops(kotlin/String, kotlin.coroutines/SuspendFunction0<#A>): #A // com.ditchoom.testkit.flight/unguardedLoops|unguardedLoops(kotlin.String;kotlin.coroutines.SuspendFunction0<0:0>){0§<kotlin.Any?>}[0]
 final suspend fun <#A: kotlin/Any?> com.ditchoom.testkit/strictSegments(kotlin.coroutines/SuspendFunction0<#A>): #A // com.ditchoom.testkit/strictSegments|strictSegments(kotlin.coroutines.SuspendFunction0<0:0>){0§<kotlin.Any?>}[0]
+final suspend fun <#A: kotlin/Any?> com.ditchoom.testkit/withDeadlineMeter(kotlin/String, com.ditchoom.transport/TransportConfig = ..., com.ditchoom.testkit/DeadlineMeter = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.transport/TransportConfig, #A>): #A // com.ditchoom.testkit/withDeadlineMeter|withDeadlineMeter(kotlin.String;com.ditchoom.transport.TransportConfig;com.ditchoom.testkit.DeadlineMeter;kotlin.coroutines.SuspendFunction1<com.ditchoom.transport.TransportConfig,0:0>){0§<kotlin.Any?>}[0]
 final suspend fun com.ditchoom.testkit.app/recordApp(kotlin/String, kotlin/Array<out com.ditchoom.testkit.app/AppPeer>..., com.ditchoom.sansio/Secrets = ..., com.ditchoom.transport/TransportConfig = ..., com.ditchoom.testkit.app/AppFiles = ..., com.ditchoom.buffer/BufferFactory = ..., com.ditchoom.sansio/RunsWhere = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.testkit.app/AppRecording, kotlin/Unit>): com.ditchoom.testkit.app/AppRecorded // com.ditchoom.testkit.app/recordApp|recordApp(kotlin.String;kotlin.Array<out|com.ditchoom.testkit.app.AppPeer>...;com.ditchoom.sansio.Secrets;com.ditchoom.transport.TransportConfig;com.ditchoom.testkit.app.AppFiles;com.ditchoom.buffer.BufferFactory;com.ditchoom.sansio.RunsWhere;kotlin.coroutines.SuspendFunction1<com.ditchoom.testkit.app.AppRecording,kotlin.Unit>){}[0]
 
 // Targets: [js, wasmJs]

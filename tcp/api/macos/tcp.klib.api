@@ -739,7 +739,7 @@ final class com.ditchoom.tcp/LoopHandoff : com.ditchoom.sansio/Fact, com.ditchoo
 }
 
 final class com.ditchoom.tcp/MemoryLink { // com.ditchoom.tcp/MemoryLink|null[0]
-    constructor <init>(com.ditchoom.buffer/ByteCount = ..., kotlin/Function1<com.ditchoom.buffer/ReadBuffer, kotlin/Unit> = ..., com.ditchoom.sansio/Clock = ..., kotlinx.coroutines/CoroutineDispatcher = ..., com.ditchoom.buffer/BufferFactory = ...) // com.ditchoom.tcp/MemoryLink.<init>|<init>(com.ditchoom.buffer.ByteCount;kotlin.Function1<com.ditchoom.buffer.ReadBuffer,kotlin.Unit>;com.ditchoom.sansio.Clock;kotlinx.coroutines.CoroutineDispatcher;com.ditchoom.buffer.BufferFactory){}[0]
+    constructor <init>(com.ditchoom.buffer/ByteCount = ..., kotlin/Function1<com.ditchoom.buffer/ReadBuffer, kotlin/Unit> = ..., com.ditchoom.sansio/Clock = ..., kotlinx.coroutines/CoroutineDispatcher = ..., com.ditchoom.buffer/BufferFactory = ..., kotlin/Function0<kotlin/Unit> = ...) // com.ditchoom.tcp/MemoryLink.<init>|<init>(com.ditchoom.buffer.ByteCount;kotlin.Function1<com.ditchoom.buffer.ReadBuffer,kotlin.Unit>;com.ditchoom.sansio.Clock;kotlinx.coroutines.CoroutineDispatcher;com.ditchoom.buffer.BufferFactory;kotlin.Function0<kotlin.Unit>){}[0]
 
     final val linkReads // com.ditchoom.tcp/MemoryLink.linkReads|{}linkReads[0]
         final fun <get-linkReads>(): com.ditchoom.tcp/TcpReads // com.ditchoom.tcp/MemoryLink.linkReads.<get-linkReads>|<get-linkReads>(){}[0]

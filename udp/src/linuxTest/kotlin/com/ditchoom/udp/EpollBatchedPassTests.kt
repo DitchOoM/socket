@@ -148,12 +148,12 @@ internal class EpollBatchedPassTests {
     // classification is what is proved, here, for every code the send path can meet.
     @Test
     fun theKernelsAnswersAreMappedToTheRefusalsTheLinkActsOn() {
-        assertSame(DatagramRefusal.WouldBlock, refusalOfQnet(QN_EAGAIN, 0))
-        assertSame(DatagramRefusal.NoBuffers, refusalOfQnet(QN_ENOBUFS, 0))
-        assertSame(DatagramRefusal.PortUnreachable, refusalOfQnet(QN_ECONNREFUSED, 0))
-        assertIs<DatagramRefusal.TooLarge.Over>(refusalOfQnet(QN_EMSGSIZE, 1200))
-        assertSame(DatagramRefusal.TooLarge.LimitUnknown, refusalOfQnet(QN_EMSGSIZE, 0))
+        assertSame(DatagramRefusal.NotNow.WouldBlock, refusalOfQnet(QN_EAGAIN, 0))
+        assertSame(DatagramRefusal.NotNow.NoBuffers, refusalOfQnet(QN_ENOBUFS, 0))
+        assertSame(DatagramRefusal.PeerRefusal.Unreachable.Port, refusalOfQnet(QN_ECONNREFUSED, 0))
+        assertIs<DatagramRefusal.PeerRefusal.TooLarge.Over>(refusalOfQnet(QN_EMSGSIZE, 1200))
+        assertSame(DatagramRefusal.PeerRefusal.TooLarge.LimitUnknown, refusalOfQnet(QN_EMSGSIZE, 0))
         assertTrue(isPerPeer(refusalOfQnet(QN_EMSGSIZE, 0)) && isPerPeer(refusalOfQnet(QN_ECONNREFUSED, 0)))
-        assertTrue(!isPerPeer(DatagramRefusal.WouldBlock) && !isPerPeer(DatagramRefusal.NoBuffers))
+        assertTrue(!isPerPeer(DatagramRefusal.NotNow.WouldBlock) && !isPerPeer(DatagramRefusal.NotNow.NoBuffers))
     }
 }

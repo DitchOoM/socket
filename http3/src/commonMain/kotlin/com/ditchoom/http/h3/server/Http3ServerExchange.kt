@@ -84,6 +84,8 @@ internal class H3ServerExchange(
             val content = H3ResponseBody(response, writePolicy, memory, ContentClip.of(http3Request.head.method, head))
             try {
                 content.body()
+                // What a codec write still owes is written before the end of the response, never after it.
+                content.flushOwed()
             } finally {
                 content.sends.close()
             }
@@ -148,9 +150,16 @@ internal class H3ResponseBody(
     // A response to HEAD or with a status that forbids content never carries what the handler writes: its sends are clipped.
     override val scopedSends: ScopedSends = if (clip === ContentClip.Pass) sends else ClippedSends(sends, clip)
 
-    override suspend fun closeWrite(): Outcome<Unit> = response.finish().ended()
+    /** Waits until every write already made was written to the stream: the codec writes a link batches are owed when `write` returns. */
+    suspend fun flushOwed(): Outcome<Unit> {
+        val owed = sends.flushed(Deadline.UntilClosed)
+        return if (owed is Failure) Outcome.failed(owed) else Outcome.Ok
+    }
 
-    override suspend fun closeWrite(trailers: Fields): Outcome<Unit> = response.finish(trailers).ended()
+    override suspend fun closeWrite(): Outcome<Unit> = flushOwed().fold({ response.finish().ended() }, { Outcome.failed(it) })
+
+    override suspend fun closeWrite(trailers: Fields): Outcome<Unit> =
+        flushOwed().fold({ response.finish(trailers).ended() }, { Outcome.failed(it) })
 
     /** Each write is the DATA frames of its bytes; the stream's own flow control is the wait. */
     private class Frames(
