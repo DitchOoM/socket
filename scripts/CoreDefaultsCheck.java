@@ -127,7 +127,7 @@ public class CoreDefaultsCheck {
         Path src = Path.of(root, "quic-quiche", "src");
         List<Path> files = new ArrayList<>();
         try (Stream<Path> sets = Files.list(src)) {
-            for (Path set : sets.filter(p -> p.getFileName().toString().endsWith("Main")).toList()) {
+            for (Path set : sets.filter(p -> isProductionSet(p.getFileName().toString())).toList()) {
                 Path core = set.resolve("kotlin/com/ditchoom/quic/quiche/core");
                 if (!Files.isDirectory(core)) continue;
                 try (Stream<Path> walk = Files.walk(core)) {
@@ -140,7 +140,7 @@ public class CoreDefaultsCheck {
         Path loopSrc = Path.of(root, "io-loop", "src");
         List<Path> loopFiles = new ArrayList<>();
         try (Stream<Path> sets = Files.list(loopSrc)) {
-            for (Path set : sets.filter(p -> p.getFileName().toString().endsWith("Main")).toList()) {
+            for (Path set : sets.filter(p -> isProductionSet(p.getFileName().toString())).toList()) {
                 Path loop = set.resolve("kotlin/com/ditchoom/io/loop");
                 if (!Files.isDirectory(loop)) continue;
                 try (Stream<Path> walk = Files.walk(loop)) {
@@ -228,6 +228,7 @@ public class CoreDefaultsCheck {
             findings.addAll(surrogateFindings(Path.of(root)));
             findings.addAll(jdk17Findings(Path.of(root)));
             findings.addAll(causeFindings(Path.of(root), writeCauseBaseline));
+            findings.addAll(sourceSetFindings(Path.of(root), true));
         } else {
             for (Path file : files) {
                 String piece = pieceOf(file);
@@ -443,7 +444,7 @@ public class CoreDefaultsCheck {
         for (int i = 0; i < code.length; i++) {
             String line = code[i];
             boolean comment = raw[i].strip().startsWith("//") || raw[i].strip().startsWith("*") || raw[i].strip().startsWith("/*");
-            if (!comment && path.contains("Main/") && JS_REQUIRE.matcher(raw[i]).find()) {
+            if (!comment && isProductionSet(setOf(path)) && JS_REQUIRE.matcher(raw[i]).find()) {
                 out.add(new Finding(path, i + 1, "R", "a CommonJS require('...') in Kotlin/JS source (a ReferenceError in an ES module): read Node's module through nodeModule(\"...\"): " + raw[i].strip()));
             }
             if (!udpHome && UDP_CALL.matcher(line).find()) out.add(new Finding(path, i + 1, "U", "a platform UDP call outside the DatagramLink engines: " + raw[i].strip()));
@@ -519,7 +520,7 @@ public class CoreDefaultsCheck {
 
     static boolean inRealTimeScope(String path) {
         if (path.contains("/build/") || path.startsWith("benchmarks/")) return false;
-        return path.matches(".*(^|/)src/[^/]*[Tt]est[^/]*/.*\\.kt");
+        return path.endsWith(".kt") && kindOfSet(setOf(path)) == Kind.TEST;
     }
 
     static List<Finding> ruleRealTimeWait(String path, String source) {
@@ -653,6 +654,9 @@ public class CoreDefaultsCheck {
                     if (jsFile && (line.contains("external ") || line.contains("dynamic"))) continue;
                 }
                 if (rule.exemptPieces().stream().anyMatch(p -> path.contains("/" + p + "/"))) continue;
+                // :http-ksp is a KSP processor: its whole output is compiler diagnostics for a person (`error("...", node)` is KSP's report, not an
+                // exception), and the KSP symbol API hands back nullable types. Neither rule fits there; its stored Booleans and locks still count.
+                if (path.startsWith("http-ksp/") && (rule.name().equals("message-exception") || rule.name().equals("nullable"))) continue;
                 if (rule.pattern().matcher(seen).find()) out.add(new Finding(path, i + 1, "Z:" + rule.name(), raw[i].strip()));
             }
             // One line, one hit: a line the message-exception rule already took (`require(..) { msg }`, `error(..)`) is not counted twice.
@@ -2102,8 +2106,6 @@ public class CoreDefaultsCheck {
         "^((?:@[\\w.:]+(?:\\([^()\\n]*\\))?\\s+|[a-z]+\\s+)*)(?:class|interface|object|fun|val|var|typealias)\\b.*$", Pattern.MULTILINE);
 
     /** The production sources of every published module: *Main, and the sets some modules add by directory (*Impl, *Shared). */
-    static final Set<String> NOT_SHIPPED_SETS = Set.of("commonTestSupport", "loopbackShared", "seamFakes", "image");
-
     static boolean inPackageScope(String path) {
         String[] parts = path.split("/");
         if (UNPUBLISHED.contains(parts[0]) || !path.endsWith(".kt")) return false;
@@ -2111,7 +2113,7 @@ public class CoreDefaultsCheck {
         if (parts[0].equals("docs") || parts[0].equals("scripts") || parts[0].equals("tools") || parts[0].startsWith(".")) return false;
         // The same source sets as the layering plugin's checkSplitPackages: every set but a test one and its few non-shipping helpers.
         return parts.length >= src + 4 && parts[src].equals("src") && parts[src + 2].equals("kotlin")
-            && !parts[src + 1].contains("Test") && !NOT_SHIPPED_SETS.contains(parts[src + 1]);
+            && isProductionSet(parts[src + 1]);
     }
 
     static List<Source> packageScope(Path root) throws IOException {
@@ -2356,8 +2358,8 @@ public class CoreDefaultsCheck {
 
     static boolean isProductionPath(String path) {
         String[] parts = path.split("/");
-        return parts.length >= 4 && parts[1].equals("src") && parts[2].endsWith("Main") && path.endsWith(".kt")
-            || parts.length >= 3 && parts[0].equals("src") && parts[1].endsWith("Main") && path.endsWith(".kt");
+        return parts.length >= 4 && parts[1].equals("src") && isProductionSet(parts[2]) && path.endsWith(".kt")
+            || parts.length >= 3 && parts[0].equals("src") && isProductionSet(parts[1]) && path.endsWith(".kt");
     }
 
     static String keyOf(FactDecl d) {
@@ -2561,8 +2563,8 @@ public class CoreDefaultsCheck {
         if (RECORDED_EXEMPT.contains(path)) return false;
         if (parts.length < 4 || !QUIC_MODULES.contains(parts[0]) || !parts[1].equals("src") || !path.endsWith(".kt")) return false;
         String set = parts[2];
-        if (set.endsWith("Main")) return parts[0].equals("testsuite") && set.equals("commonMain");
-        return true;
+        if (isProductionSet(set)) return parts[0].equals("testsuite") && set.equals("commonMain");
+        return kindOfSet(set) == Kind.TEST;
     }
 
     static List<Path> recordedScope(Path root) throws IOException {
@@ -2595,7 +2597,7 @@ public class CoreDefaultsCheck {
     }
 
     /** Directories at the repository root that hold a `src` tree and publish nothing. */
-    static final Set<String> UNPUBLISHED = Set.of("quic-quiche-sim", "ios-probe", "js-slice", "js-check", "benchmarks", "buildSrc", "test-harness");
+    static final Set<String> UNPUBLISHED = Set.of("quic-quiche-sim", "ios-probe", "js-slice", "js-check", "benchmarks", "buildSrc", "test-harness", "api-prototype");
 
     /**
      * Published, but every public declaration is an opt-in internal API between the transports (`@InternalIoApi`),
@@ -2628,7 +2630,7 @@ public class CoreDefaultsCheck {
         int src = parts[0].equals("src") ? 0 : 1;
         if (parts.length < src + 3 || !parts[src].equals("src")) return false;
         String set = parts[src + 1];
-        if (!set.endsWith("Main") && !set.equals("main")) return false;
+        if (!isProductionSet(set)) return false;
         for (String allowed : SEEDED_BY_DESIGN) if (path.startsWith(allowed)) return false;
         return true;
     }
@@ -2735,7 +2737,7 @@ public class CoreDefaultsCheck {
             || !path.endsWith(".kt")) return false;
         int src = parts[0].equals("src") ? 0 : 1;
         if (parts.length < src + 3 || !parts[src].equals("src")) return false;
-        return parts[src + 1].endsWith("Main");
+        return isProductionSet(parts[src + 1]);
     }
 
     static List<Source> dataScope(Path root) throws IOException {
@@ -3270,7 +3272,7 @@ public class CoreDefaultsCheck {
         Path src = root.resolve(module).resolve("src");
         if (!Files.isDirectory(src)) return out;
         try (Stream<Path> sets = Files.list(src)) {
-            for (Path set : sets.filter(p -> p.getFileName().toString().endsWith("Main")).sorted().toList()) {
+            for (Path set : sets.filter(p -> isProductionSet(p.getFileName().toString())).sorted().toList()) {
                 try (Stream<Path> walk = Files.walk(set)) {
                     walk.filter(p -> p.toString().endsWith(".kt")).sorted().forEach(out::add);
                 }
@@ -3328,7 +3330,7 @@ public class CoreDefaultsCheck {
                 String name = module.getFileName().toString();
                 try (Stream<Path> sets = Files.list(src)) {
                     for (Path set : sets.filter(Files::isDirectory).sorted().toList()) {
-                        boolean production = set.getFileName().toString().endsWith("Main");
+                        boolean production = isProductionSet(set.getFileName().toString());
                         try (Stream<Path> walk = Files.walk(set)) {
                             for (Path file : walk.filter(p -> p.toString().endsWith(".kt")).sorted().toList()) {
                                 (production ? main : tests).merge(name, Files.readString(file) + "\n", String::concat);
@@ -3501,16 +3503,109 @@ public class CoreDefaultsCheck {
 
     static final Map<String, Kind> SET_REGISTRY = new TreeMap<>();
 
+    static {
+        // Production: a build file adds the folder to a main source set (or a *Main set depends on it).
+        for (String set : List.of(
+            "appleNativeImpl", "posixNativeImpl", "qnetNativeImpl", // per-target srcDir of the Apple, POSIX and qnet actuals (root, io, tcp, udp)
+            "appleRssiMacosImpl", "appleRssiDefaultImpl", // :network-monitor, one twin per Apple target
+            "appleLoopTimer", "appleDelayTimer", // :tcp, srcDir of the Apple targets' main sets
+            "seatShared", "loopShared")) { // :tcp and :io-loop, source sets the main sets depend on
+            SET_REGISTRY.put(set, Kind.PRODUCTION);
+        }
+        // Tests: a build file adds the folder to a test source set, or it holds only test code.
+        for (String set : List.of(
+            "acceptedSocketScope", "commonTestSupport", "scopedIoModel", "wholeResponse", // commonTest srcDirs
+            "browserInterop", "browserSmoke", // :webtransport jsTest and wasmJsTest
+            "handwrittenCodec", "loopbackShared", "seamFakes", "stackShared", "http3SendRig", // :http3 test srcDirs
+            "checkerPin")) { // :outcome, compiled by a test task against the compiler
+            SET_REGISTRY.put(set, Kind.TEST);
+        }
+        // Not Kotlin: C, Rust and cinterop inputs, built by their own tasks.
+        for (String set : List.of("nativeInterop", "jni", "qnet", "tcpnat")) SET_REGISTRY.put(set, Kind.NATIVE_SOURCE);
+        // Built or run but never published.
+        SET_REGISTRY.put("jvmBenchmark", Kind.NOT_SHIPPED); // :http2 JMH
+        SET_REGISTRY.put("image", Kind.NOT_SHIPPED); // the container image of :quic-quiche-diag and -sim
+    }
+
     static boolean isProductionSet(String set) {
         return kindOfSet(set) == Kind.PRODUCTION;
     }
 
     static Kind kindOfSet(String set) {
+        Kind listed = SET_REGISTRY.get(set);
+        if (listed != null) return listed;
+        if (set.endsWith("Main") || set.equals("main")) return Kind.PRODUCTION;
+        if (set.contains("Test") || set.equals("test")) return Kind.TEST;
         return Kind.UNKNOWN;
     }
 
+    /** Folders that hold a `src` tree but are not modules (documentation assets). */
+    static final Set<String> NOT_MODULES = Set.of("docs", "node_modules", "build", "kotlin-js-store");
+
+    static final Pattern BUILD_SRC_REFERENCE = Pattern.compile("(?<![\\w.])src/(\\w+)/(?:kotlin|java|resources|jniLibs|baselineProfiles)\\b|(?<![\\w.])\"src/(\\w+)\"");
+
+    /**
+     * Every folder under a module's `src/` is classified, every `src/<name>/` a build file names is too, and no registry entry is stale
+     * (no folder of that name, or no build file that names it).
+     */
     static List<Finding> sourceSetFindings(Path root) throws IOException {
-        return List.of();
+        return sourceSetFindings(root, false);
+    }
+
+    static List<Finding> sourceSetFindings(Path root, boolean checkRegistry) throws IOException {
+        List<Finding> out = new ArrayList<>();
+        Set<String> present = new java.util.TreeSet<>();
+        List<Path> modules = new ArrayList<>();
+        modules.add(root);
+        try (Stream<Path> dirs = Files.list(root)) {
+            for (Path dir : dirs.filter(Files::isDirectory).sorted().toList()) {
+                String name = dir.getFileName().toString();
+                if (!name.startsWith(".") && !NOT_MODULES.contains(name)) modules.add(dir);
+            }
+        }
+        StringBuilder buildText = new StringBuilder();
+        for (Path module : modules) {
+            Path src = module.resolve("src");
+            if (Files.isDirectory(src)) {
+                try (Stream<Path> sets = Files.list(src)) {
+                    for (Path set : sets.filter(Files::isDirectory).sorted().toList()) {
+                        String name = set.getFileName().toString();
+                        present.add(name);
+                        if (kindOfSet(name) == Kind.UNKNOWN) {
+                            out.add(new Finding(root.relativize(set).toString().replace('\\', '/'), 0, "scope",
+                                "the source folder " + name + " is one no rule can classify: name it *Main or *Test, or list it in CoreDefaultsCheck.SET_REGISTRY as production, test, native or not shipped"));
+                        }
+                    }
+                }
+            }
+            try (Stream<Path> files = Files.list(module)) {
+                for (Path build : files.filter(p -> p.getFileName().toString().endsWith(".gradle.kts")).sorted().toList()) {
+                    String text = Files.readString(build);
+                    buildText.append(text).append('\n');
+                    Matcher m = BUILD_SRC_REFERENCE.matcher(text);
+                    java.util.TreeSet<String> named = new java.util.TreeSet<>();
+                    while (m.find()) named.add(m.group(1) != null ? m.group(1) : m.group(2));
+                    for (String name : named) {
+                        if (kindOfSet(name) == Kind.UNKNOWN) {
+                            out.add(new Finding(root.relativize(build).toString().replace('\\', '/'), 0, "scope",
+                                "the build names src/" + name + "/ and no rule can classify it: list it in CoreDefaultsCheck.SET_REGISTRY"));
+                        }
+                    }
+                }
+            }
+        }
+        if (checkRegistry) {
+            for (String module : publishedModules(root)) {
+                if (UNPUBLISHED.contains(module)) out.add(new Finding(module + "/build.gradle.kts", 0, "scope", module + " is in UNPUBLISHED but its build applies the publish plugin: every production rule skips it"));
+            }
+        }
+        for (String name : checkRegistry ? SET_REGISTRY.keySet() : Set.<String>of()) {
+            if (!present.contains(name)) out.add(new Finding("scripts/CoreDefaultsCheck.java", 0, "scope", "stale SET_REGISTRY entry: no module has src/" + name + "/"));
+            else if (!buildText.toString().contains(name) && !name.equals("image")) {
+                out.add(new Finding("scripts/CoreDefaultsCheck.java", 0, "scope", "SET_REGISTRY entry " + name + " is named by no build file: guessed, or stale"));
+            }
+        }
+        return out;
     }
 
     /** The source folder a repository-relative path sits in (`m/src/<set>/...` or `src/<set>/...`), or the empty string. */
@@ -3531,7 +3626,7 @@ public class CoreDefaultsCheck {
         int failures = 0;
         // A violation of each rule's scope, in folders a build file adds to a production set under a name that does not end in Main.
         String[] production = {"udp/src/appleNativeImpl/kotlin/A.kt", "udp/src/qnetNativeImpl/kotlin/A.kt", "tcp/src/seatShared/kotlin/A.kt",
-            "io/src/posixNativeImpl/kotlin/A.kt", "tcp/src/appleLoopTimer/kotlin/A.kt", "io-loop/src/loopShared/kotlin/A.kt"};
+            "io/src/posixNativeImpl/kotlin/A.kt", "tcp/src/appleLoopTimer/kotlin/A.kt", "network-monitor/src/appleRssiMacosImpl/kotlin/A.kt"};
         for (String path : production) {
             String set = setOf(path);
             if (!isProductionSet(set)) {
@@ -3804,9 +3899,8 @@ public class CoreDefaultsCheck {
         if (UNPUBLISHED.contains(parts[0]) || TIME_TEST_SUPPORT.contains(parts[0]) || !path.endsWith(".kt")) return false;
         int src = parts[0].equals("src") ? 0 : 1;
         if (parts.length < src + 3 || !parts[src].equals("src")) return false;
-        // Every source set that is not a test's: the Main sets, and the shared ones the targets add by srcDir (appleNativeImpl, seatShared, ...).
-        String set = parts[src + 1].toLowerCase();
-        if (set.contains("test") || set.contains("benchmark") || set.contains("jmh")) return false;
+        // Every production source set: the Main sets, and the shared ones the targets add by srcDir (appleNativeImpl, seatShared, ...).
+        if (!isProductionSet(parts[src + 1])) return false;
         return !isTimeProvider(path);
     }
 
@@ -4113,9 +4207,7 @@ public class CoreDefaultsCheck {
         int src = parts[0].equals("src") ? 0 : 1;
         if (parts.length < src + 3 || !parts[src].equals("src")) return false;
         String set = parts[src + 1];
-        String lower = set.toLowerCase();
-        if (lower.contains("benchmark") || lower.contains("jmh")) return false;
-        return lower.contains("test") || (parts[0].equals("testsuite") && set.equals("commonMain"));
+        return kindOfSet(set) == Kind.TEST || (parts[0].equals("testsuite") && set.equals("commonMain"));
     }
 
     /**
