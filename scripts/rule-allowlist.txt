@@ -524,6 +524,7 @@ tcp/src/commonTest/kotlin/com/ditchoom/tcp/ErrorHandlingOnOsTests.kt|RT|1|real i
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/ExceptionIntegrationTests.kt|RT|13|real integration or CPU proof: real sockets / OS / foreign peer markers: 15
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/FileSocketZeroCopyTests.kt|RT|2|real integration or CPU proof: real sockets / OS / foreign peer markers: 5
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/ForeignReadBufferWriteTests.kt|RT|2|real integration or CPU proof: real sockets / OS / foreign peer markers: 3
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/PooledEchoGivesItsBuffersBackTests.kt|RT|2|real integration or CPU proof: an echo over the operating system's TCP, the point is the real send path
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/FrameFeedPlacementTests.kt|RT|4|burn-down: convert to virtual time, no real I/O marker; waits via runTestNoTimeSkipping
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/FrameFeedSuspendTests.kt|RT|11|burn-down: convert to virtual time, no real I/O marker; waits via runTestNoTimeSkipping,withTimeout,delay
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/GatherOsCallTests.kt|RT|2|real integration or CPU proof: real sockets / OS / foreign peer markers: 3
@@ -882,7 +883,7 @@ tcp/src/appleNativeImpl/kotlin/com/ditchoom/tcp/NWTcpListener.kt|Z:boolean-prope
 tcp/src/appleNativeImpl/kotlin/com/ditchoom/tcp/NWTcpListener.kt|Z:nullable|2|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
 tcp/src/appleNativeImpl/kotlin/com/ditchoom/tcp/NwConnectionRelease.kt|Z:boolean-property|1|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
 tcp/src/appleNativeImpl/kotlin/com/ditchoom/tcp/NwConnectionRelease.kt|Z:nullable|2|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
-tcp/src/appleNativeImpl/kotlin/com/ditchoom/tcp/NwGatherSink.kt|Z:nullable|2|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
+tcp/src/appleNativeImpl/kotlin/com/ditchoom/tcp/NwGatherSink.kt|Z:nullable|1|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
 tcp/src/appleNativeImpl/kotlin/com/ditchoom/tcp/NwStateTrace.kt|Z:nullable|5|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
 tcp/src/posixNativeImpl/kotlin/com/ditchoom/tcp/HandlerStart.posix.kt|Z:nullable|1|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
 tcp/src/seatShared/kotlin/com/ditchoom/tcp/internal/seat/LoopBuffers.kt|Z:nullable|1|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception

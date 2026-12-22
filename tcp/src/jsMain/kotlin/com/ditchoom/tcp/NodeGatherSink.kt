@@ -26,7 +26,7 @@ import com.ditchoom.transport.TransportException
  * own close ends that. A write still queued behind the gather in flight is taken back whole.
  */
 internal class NodeGatherSink(
-    private val socket: Socket,
+    val socket: Socket,
     override val copies: BufferFactory,
     private val closeLink: () -> Unit,
 ) : GatherSink {
@@ -39,15 +39,14 @@ internal class NodeGatherSink(
     private var staging: PlatformBuffer? = null
 
     /** The memory of a gather larger than [STAGING_KEPT], made for it alone: given back when its last chunk is flushed. */
-    private var oneOff: PlatformBuffer? = null
+    private val oneOffs = ArrayList<PlatformBuffer>(1)
 
     /** Bytes of the gather in flight; one is in flight at a time. */
     private var inFlight = 0L
 
     /** The last chunk's flush: Node flushes in order, so every chunk of the gather is out. */
     private val flushed: (Any?) -> Unit = { error ->
-        oneOff?.freeNativeMemory()
-        oneOff = null
+        giveBackOneOffs()
         if (error == null) {
             writer.gatherDone(inFlight)
         } else {
@@ -87,7 +86,7 @@ internal class NodeGatherSink(
     private fun stagingFor(total: Int): PlatformBuffer {
         val kept = staging
         if (kept != null && kept.capacity >= total) return kept
-        if (total > STAGING_KEPT) return copies.allocate(total.bytes).also { oneOff = it }
+        if (total > STAGING_KEPT) return copies.allocate(total.bytes).also { oneOffs.add(it) }
         var size = STAGING_FIRST
         while (size < total) size = size shl 1
         return copies.allocate(size.bytes).also { staging = it }
@@ -98,10 +97,14 @@ internal class NodeGatherSink(
      * gather's own, if its flush never came) goes back to the factory it came from.
      */
     fun release() {
-        oneOff?.freeNativeMemory()
-        oneOff = null
+        giveBackOneOffs()
         staging?.freeNativeMemory()
         staging = null
+    }
+
+    private fun giveBackOneOffs() {
+        oneOffs.forEach { it.freeNativeMemory() }
+        oneOffs.clear()
     }
 
     override fun takenCancelled() = closeLink()
