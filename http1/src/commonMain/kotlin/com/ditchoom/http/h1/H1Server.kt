@@ -192,7 +192,10 @@ public class H1Server(
         val framing =
             when {
                 code == 204 && (lengths > 0 || codings > 0) -> throw ContentFramingMismatch()
-                method == Method.Head.token || code == 204 || code == 304 -> {
+                // A response to HEAD has no content on the wire whatever the handler offers: it runs as it would for GET and its content is
+                // dropped, the head as it would be for GET (RFC 9110 section 9.3.2); a 204 or a 304 with content is the handler's mistake.
+                method == Method.Head.token -> OUT_NONE
+                code == 204 || code == 304 -> {
                     if (content !== MessageContent.None) throw ContentFramingMismatch()
                     OUT_NONE
                 }
@@ -209,7 +212,7 @@ public class H1Server(
                 else -> OUT_CHUNKED_ADDED
             }
         slotHead[slot] = head
-        slotContent[slot] = content
+        slotContent[slot] = if (framing == OUT_NONE) MessageContent.None else content
         slotFraming[slot] = framing
         slotDeclared[slot] = if (framing == OUT_LENGTH) length else 0
         slotFlags[slot] = flags or F_ANSWERED or connection or (if (closes == 1) F_RESP_CLOSES else 0)
