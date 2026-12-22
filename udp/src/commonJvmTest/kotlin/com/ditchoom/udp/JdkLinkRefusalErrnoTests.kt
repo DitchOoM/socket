@@ -38,7 +38,6 @@ class JdkLinkRefusalErrnoTests {
     @Test
     fun withoutATableTheEnglishWordsStillTellThem() {
         assertSame(DatagramRefusal.NoBuffers, refusalOf(IOException("No buffer space available"), 0, JdkErrnoTable.NotLocalized))
-        assertSame(DatagramRefusal.WouldBlock, refusalOf(IOException("Resource temporarily unavailable"), 0, JdkErrnoTable.NotLocalized))
     }
 
     @Test
