@@ -1,6 +1,7 @@
 package com.ditchoom.io.testkit.contract
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.writeText
 import com.ditchoom.io.BidiStream
 import com.ditchoom.io.readEach
 import com.ditchoom.io.testkit.JupiterTest
@@ -87,7 +88,11 @@ abstract class BufferKindsContract(
                 at += size
             }
         }
-        assertEquals(BUILT, got.drop(at).toByteArray().decodeToString(), "what was built in the transport's own memory on $memory, and nothing after it")
+        assertEquals(
+            BUILT,
+            got.drop(at).toByteArray().decodeToString(),
+            "what was built in the transport's own memory on $memory, and nothing after it",
+        )
     }
 
     /** Bytes that name their kind and their place, so one of another payload or out of order is seen. */

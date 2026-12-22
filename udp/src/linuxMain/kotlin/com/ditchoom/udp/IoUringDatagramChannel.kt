@@ -36,7 +36,6 @@ import com.ditchoom.io.loop.uring.linux.io_uring_prep_nop
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_recvmsg
 import com.ditchoom.io.loop.uring.linux.iovec
 import com.ditchoom.io.loop.uring.linux.msghdr
-import com.ditchoom.transport.stagedIfManaged
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.linux.IPV6_DONTFRAG
 import com.ditchoom.udp.linux.IPV6_HOPLIMIT
@@ -59,6 +58,7 @@ import com.ditchoom.udp.linux.cmsg_space
 import com.ditchoom.udp.linux.cmsghdr
 import com.ditchoom.udp.linux.socket_bind
 import com.ditchoom.udp.linux.socket_recvmsg_now
+import com.ditchoom.transport.stagedIfManaged
 import com.ditchoom.udp.linux.socket_sendmsg_now
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.CPointer

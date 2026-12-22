@@ -116,7 +116,8 @@ class UdpSendBufferKindsTests {
             withContext(Dispatchers.Default) {
                 for (kind in MemoryKind.entries) {
                     val memory = kind.memory()
-                    val ends = List(2) { UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), bufferFactory = memory.factory) }
+                    val ends =
+                        List(2) { UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), bufferFactory = memory.factory) }
                     try {
                         val (a, b) = ends
                         for (payload in PayloadKind.entries) {

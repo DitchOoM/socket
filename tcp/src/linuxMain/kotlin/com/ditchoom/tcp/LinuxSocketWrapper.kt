@@ -37,7 +37,6 @@ import kotlinx.cinterop.*
 import kotlinx.coroutines.yield
 import platform.posix.close
 import platform.posix.ioctl
-import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
 
 /**
