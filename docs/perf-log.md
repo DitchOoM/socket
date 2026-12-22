@@ -3312,3 +3312,35 @@ of http, http2, http-json and tcp pass at their pins on both.
 Rejected: raising the pin; a nullable answer for an elapsed budget (a block that returns null is a block that returned null).
 
 **Not measured:** a real timer firing under load, Linux and Android.
+
+## Files: `:file` against the system calls, java.nio, Node and tokio (b5/a12-files-on-loop)
+
+`./gradlew :benchmark-file:fileCompare`: one process for each platform's contenders, rows interleaved, the order turning with the round; the C loop makes the
+same system calls on the caller's thread and is the ceiling. **Provisional:** the Mac Studio was busy (25 to 30 cores used by others), the Linux desktop is WSL2
+(ext4 on a virtual disk; 3 of 7 rounds disturbed). One file, median p50 in us, caller a coroutine:
+
+| | C loop | `:file` | best candidate |
+|---|---|---|---|
+| Linux native, read 4 KiB / 64 KiB, cached | 0.5 / 6.6 | 26 / 35 | `preadv2(RWF_NOWAIT)` on the caller's thread 0.6 / 6.7 |
+| Linux native, the same through the process's ring | | | asked from the ring's thread 1.4 / 8.2, from another 22 / 30 |
+| Linux native, write 4 KiB / 64 KiB into the cache | 0.8 / 10.6 | 27 / 40 | a ring of its own 25 / 35, the process's ring 48 / 60 |
+| macOS native, read 4 KiB / 64 KiB, cached | 0.5 / 4.6 | 33 / 41 | `pread` on a dispatch queue 3.3 / 8.0 (caller on `Dispatchers.Default`), `dispatch_io` 10 / 17 |
+| JVM, read 4 KiB, Linux / macOS | 0.7 / 0.5 | 25 / 33 | `withContext(Dispatchers.IO)` 28 / 47 |
+| Node, read 4 KiB, Linux / macOS | 1.3 / 1.5 (`readSync`) | 25 / 37 | `fs.promises` 29 / 39 |
+
+Uncached reads of 4 KiB at random places, 32 files at once, Linux: C loop 32 MiB/s, `:file` 114, the process's ring 503 at a third of the CPU for each MiB.
+macOS: C loop 49, `:file` 153, queue 508.
+
+**A message store's records** (300 B). 64 in one operation, no sync: one append each 1.8 to 3 ms (64 hand-overs), one gather append 35 to 60 us (C: 5 to 10). One
+record alone with a sync, C loop, `None` / `Ordered` / `Flushed`: macOS native 1.6 us / 0.3 ms / 3.6 to 4.4 ms; Linux 0.2 us / 1.4 ms / 1.4 ms; three phones (f2fs, a
+plain C program) 2 to 3 us / 0.11 to 0.59 ms / 0.12 to 0.56 ms. The JVM and Node on a Mac pay for `Ordered` what `Flushed` costs. `Ordered` is cheaper than
+`Flushed` only on Apple native.
+
+**Reading:** the hand-over to another thread and back is the cost, not the disk and not the engine behind it, so a ring that is asked from another thread wins
+nothing on a cached read. Worth building: cached reads where they are asked for and misses on the ring (Linux), a dispatch queue as the lane (Apple).
+
+Rejected: io_uring for writes (ext4 hands a buffered write to a kernel thread: 25 us even with nothing around the ring) and for `fsync` or a linked write and
+`fsync` (the drive's 1.4 ms is nearly all of it: the lane is 0 to 11 % above C on synced groups, linked entries up to 6 %); `dispatch_io` (slower than `pread` on a
+queue in every cached row, and it brings memory of its own to copy out of); another engine on the JVM.
+
+**Not measured:** bare-metal Linux, XFS and Btrfs (which may take buffered writes without a kernel thread), iOS, a quiet machine.
