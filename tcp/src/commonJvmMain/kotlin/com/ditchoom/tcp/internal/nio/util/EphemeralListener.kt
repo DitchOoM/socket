@@ -1,6 +1,8 @@
 package com.ditchoom.tcp.internal.nio.util
 
 import com.ditchoom.address.Port
+import com.ditchoom.io.JdkErrnoTable
+import com.ditchoom.tcp.hostErrnoTable
 import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.TransportException
@@ -155,10 +157,16 @@ internal fun requirePortNotHeldElsewhere(
     probing: Boolean = hostLetsReuseAddrOverlapListeners(),
 ) {
     if (!probing) return
-    for (address in listOf(InetSocketAddress(port), InetSocketAddress(InetAddress.getByName("127.0.0.1"), port))) {
+    val everyAddress = InetSocketAddress(port)
+    val loopback = InetSocketAddress(InetAddress.getByName("127.0.0.1"), port)
+    for (address in listOf(everyAddress, loopback)) {
         val probe = ServerSocketChannel.open()
         try {
             probe.socket().bind(address)
+        } catch (e: java.net.BindException) {
+            // Darwin asks privilege for a bind of a specific address below 1024 and for none of every address, so a normal user's
+            // probe of 127.0.0.1 there is refused for what it is, not for a holder: the real bind decides what the caller may do.
+            if (address !== loopback || hostErrnoTable().errnoOf(e.message.orEmpty()) != JdkErrnoTable.EACCES) throw e
         } finally {
             probe.blockingClose()
         }

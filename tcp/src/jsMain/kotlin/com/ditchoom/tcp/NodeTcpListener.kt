@@ -370,6 +370,10 @@ private suspend fun requirePortNotHeldElsewhere(
         val probe = halfOpenServer()
         try {
             probe.listenSuspend(port, address, 0, binding)
+        } catch (e: TransportException) {
+            // Darwin asks privilege for a listen on a specific address below 1024 and for none on every address, so a normal user's
+            // probe of 127.0.0.1 there is refused for what it is, not for a holder: the real listen decides what the caller may do.
+            if (address == null || e.failure !is TransportFailure.Listen.PermissionDenied) throw e
         } finally {
             suspendCancellableCoroutine { cont ->
                 probe.removeAllListeners()
