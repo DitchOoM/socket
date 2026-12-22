@@ -10,7 +10,10 @@ plugins {
     id("com.ditchoom.conventions")
 }
 
-layer(LayerGroup.Engines)
+layer(LayerGroup.Engines) {
+    // Linux only: what the page cache does not hold is read on the ring the process's sockets are on.
+    mayUse(":io-loop")
+}
 
 // :file (com.ditchoom:file, package com.ditchoom.file): files as a sibling of transport, on the shared I/O layer. The contract only
 // (F4 of the files-on-the-loop design): FilePath, FilePosition, FileSystem and the typed handles ReadScope / WriteScope / AppendScope, the
@@ -112,6 +115,8 @@ kotlin {
         val commonJvmMain by creating {
             dependsOn(commonMain.get())
         }
+        // A read the page cache cannot answer goes through the ring the process's sockets are on.
+        if (linuxTargets) named("linuxMain") { dependencies { implementation(project(":io-loop")) } }
         jvmMain.get().dependsOn(commonJvmMain)
         androidMain.get().dependsOn(commonJvmMain)
     }

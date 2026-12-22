@@ -68,6 +68,16 @@ internal class FileLane private constructor(
         return true
     }
 
+    /** Runs [op], which waits on no thread of the lane, in one of the lane's places: [capacity] bounds the calls whoever does them. */
+    inline fun <T> beside(op: () -> Outcome<T>): Outcome<T> {
+        if (!admit()) return Outcome.failed(FileFailure.Busy)
+        try {
+            return op()
+        } finally {
+            inFlight.addAndFetch(-1)
+        }
+    }
+
     /** Runs [op] on the lane; an inline function, so a value-class answer (an [Outcome]) is never boxed through a generic. */
     suspend inline fun <T> run(crossinline op: () -> Outcome<T>): Outcome<T> {
         if (!admit()) return Outcome.failed(FileFailure.Busy)
