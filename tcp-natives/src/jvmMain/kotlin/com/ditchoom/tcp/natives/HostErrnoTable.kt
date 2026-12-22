@@ -15,11 +15,13 @@ object HostErrnoTable {
 
 /**
  * Linux: `strerror_r` for each errno of [JdkErrnoTable.LINUX_ERRNOS], through `tcp-natives` (FFM on JDK 21 and newer, JNI before),
- * decoded the way the JDK decodes the same call (`sun.jnu.encoding`, `JNU_NewStringPlatform`). Darwin's libc is not localized and
- * Windows words its errors its own way, so they are [JdkErrnoTable.NotLocalized].
+ * decoded the way the JDK decodes the same call (`sun.jnu.encoding`, `JNU_NewStringPlatform`). Windows: [WindowsErrnoTable]. Darwin's libc is
+ * not localized, so it is [JdkErrnoTable.NotLocalized].
  */
 private fun buildHostErrnoTable(): JdkErrnoTable {
-    if (System.getProperty("os.name") != "Linux") return JdkErrnoTable.NotLocalized
+    val os = System.getProperty("os.name").orEmpty()
+    if (os.startsWith("Windows")) return WindowsErrnoTable.build()
+    if (os != "Linux") return JdkErrnoTable.NotLocalized
     return try {
         val nat = TcpNatLibrary.open()
         val charset = System.getProperty("sun.jnu.encoding")?.let { Charset.forName(it) } ?: Charset.defaultCharset()
