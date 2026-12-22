@@ -1,3 +1,10 @@
+# --host alien takes the lane choice (gate-host, limited to that box); here the box's lanes cannot be probed (no flock), so it
+# waits for a lane: the output must show gate-host asking about alien, and no plain remote copy of this Mac's paths. Bounded: 8 s.
+env -u GATE_SNAPSHOT_HOST GATE_ALIEN_HOST=alien GATE_SNAPSHOT_SLOT_POLL=1 bash "$script" --repo "$repo" --host alien --log "$logs/alien-explicit" "$sha2" -- :sans-io:jvmTest >"$tmp/alien-explicit.out" 2>&1 &
+alien_pid=$!
+sleep 8; kill -TERM "$alien_pid" 2>/dev/null; wait "$alien_pid" 2>/dev/null
+OUT="$(cat "$tmp/alien-explicit.out")"
+check "--host alien asks gate-host for one of the box's lanes (no plain remote copy of this Mac's paths)" "$(has 'gate-host: alien' && ! has 'cannot copy the script' && ! has 'host=alien commit' && echo 0 || echo 1)"
 #!/usr/bin/env bash
 #
 # Tests for scripts/gate-snapshot.sh against a tiny fake repo with a stub ./gradlew: a green run, a red run whose
