@@ -42,6 +42,7 @@ else:
     if "--max-workers=1" not in steps[at] or "--continue" not in steps[at]: bad.append("the gates must run one at a time and not stop at the first red one")
     comp = [s for s in steps[:at] if "jvmTestClasses" in s]
     if not comp or "continue-on-error: true" not in comp[0]: bad.append("a module that does not compile would keep every gate from running")
+    if any("allocation.gates.out" in s and "continue-on-error: true" not in s for s in steps[:at]): bad.append("a listing that fails would keep the gates from running")
     if any(re.search(r"\w+Test\b(?!Classes)", s) for s in steps[:at] if "gradle-retry" in s): bad.append("a test runs in front of the gates")
 check = [s for s in steps if "allocation-gates.py" in s]
 if not check or "if: ${{ !cancelled() }}" not in check[0] or "PIPESTATUS" not in check[0]: bad.append("the job does not compare its results with the list whatever happened")

@@ -2206,11 +2206,13 @@ jobs:
 
       # Before any gate runs, so a gate that hangs or a job that is cut cannot take the list with it.
       - name: List every allocation gate the build declares
+        continue-on-error: true # the gates run all the same; without the list the comparison after them is red
         run: |
           .github/scripts/gradle-retry.sh help --init-script scripts/allocation-gates.init.gradle -Dallocation.gates.out="$RUNNER_TEMP/allocation-gates/declared.txt" \
             -PlinuxTargets=false --no-configuration-cache ${{ inputs.gradle-args }}
           cat "$RUNNER_TEMP/allocation-gates/declared.txt"
       - name: Upload the list for the run summary
+        continue-on-error: true # the run summary is red without it
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: allocation-gates-declared
