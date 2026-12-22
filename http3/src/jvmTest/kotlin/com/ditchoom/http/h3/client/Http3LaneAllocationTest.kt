@@ -90,7 +90,13 @@ class Http3LaneAllocationTest {
             val connection = connectionOver((WARM_UP + ROUNDS) * PER_ROUND)
             val head = head()
             val events = Counting()
-            repeat(WARM_UP * PER_ROUND) { one(connection, head, events) }
+            try {
+                repeat(WARM_UP * PER_ROUND) { one(connection, head, events) }
+            } catch (t: Throwable) {
+                println("FIRST FAILURE: $t")
+                t.printStackTrace(System.out)
+                throw t
+            }
             val perCall =
                 (0 until ROUNDS).minOf {
                     val before = threads.getThreadAllocatedBytes(Thread.currentThread().id)
