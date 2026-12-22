@@ -32,7 +32,8 @@ fun main(args: Array<String>) =
             NativeMachine,
             listOf(CLoop, Ours(NativeMachine), Ours(NativeMachine, Caller.Default)) +
                 platformContenders(NativeMachine) +
-                listOf(CSocket(InKernel.SendFile), CSocket(InKernel.ThroughMemory), CopySocket(Way.AsItIs), CopySocket(Way.HandedOver)),
+                listOf(CSocket(InKernel.SendFile), CSocket(InKernel.ThroughMemory), CopySocket(Way.AsItIs), CopySocket(Way.HandedOver)) +
+                listOf(64, 256, 1024).flatMap { size -> listOf(0, 1, 3).map { StoreSocket(size shl 10, inFlight = it) } },
             args[0],
         )
     }

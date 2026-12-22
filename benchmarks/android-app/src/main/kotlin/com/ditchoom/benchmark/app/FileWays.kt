@@ -113,8 +113,16 @@ internal class FileWays(
         say: (String) -> Unit,
     ) {
         val chosen = ways.filter { plan.only.isEmpty() || it.name in plan.only.split(',') }
-        // A round first that nobody counts.
-        for (way in chosen) repeat(plan.ops) { way.once(it) }
+        // A round first that nobody counts but for how it began: the code is as it was installed then.
+        for (way in chosen) {
+            val first =
+                List(plan.ops) {
+                    val start = java.lang.System.nanoTime()
+                    way.once(it)
+                    java.lang.System.nanoTime() - start
+                }
+            say("FIRST $kind ${way.name} first=${first[0]} medianOfTwenty=${first.take(20).sorted()[10]}")
+        }
         val times = LongArray(plan.ops)
         for (round in 0 until plan.rounds) {
             for (i in chosen.indices) {
@@ -191,6 +199,8 @@ internal class FileWays(
                 Way("urgent1") { op -> withContext(urgent1) { plain(op) } },
                 Way("limitedIo") { op -> withContext(limitedIo) { plain(op) } },
                 Way("awake50") { op -> withContext(awake50) { plain(op) } },
+                // Sixteen reads for one way there and back: the time is that of all sixteen.
+                Way("sixteen") { op -> withContext(fixed8) { for (i in 0 until 16) plain(op + i) } },
                 Way("awake200") { op -> withContext(awake200) { plain(op) } },
             )
         if (FileNow.isThere) {
