@@ -26,7 +26,6 @@ import kotlinx.coroutines.await
 import kotlinx.coroutines.withTimeout
 import org.khronos.webgl.Uint8Array
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
 
 /**
  * Classify a stream read/write rejection [e] (the JS reason itself: coroutines' js `await()` throws it
@@ -54,10 +53,10 @@ private fun isNetworkErrorDomException(reason: dynamic): Boolean =
  * The browser WebTransport streams, bridging WHATWG `ReadableStream`/`WritableStream` onto the WebTransport stream halves
  * ([WebTransportSendStream], [WebTransportReceiveStream], [WebTransportStream]): the one set of types the native streams answer too.
  *
- * Liveness is the QUIC idle-timeout (inside the browser), so reads default to [Deadline.UntilClosed]; writes carry a
- * [Deadline.Within] application deadline. JavaScript has one thread, so the plain state below is never shared.
+ * Liveness is the QUIC idle-timeout (inside the browser), so reads and writes default to [Deadline.UntilClosed]; a call
+ * that must end names its own [Deadline.Within]. JavaScript has one thread, so the plain state below is never shared.
  */
-private val DEFAULT_WRITE_POLICY = Deadline.Within(15.seconds)
+private val DEFAULT_WRITE_POLICY = Deadline.UntilClosed
 
 /** One half of a stream: open, or over as [end] says, which every later call answers. */
 private sealed interface HalfState {

@@ -227,19 +227,15 @@ class WebTransportServerRoutingTests {
         }
 
     @Test
-    fun aConfigsReadDeadlineIsTheHoldsBound() =
+    fun aHeldStreamWaitsForItsSessionForTheProtocolsWaitAndNoLonger() =
         recordedTest {
-            val rig =
-                serverRig(
-                    config =
-                        TransportConfig.Default.leaked().withReadPolicy(
-                            com.ditchoom.io.Deadline
-                                .Within(2.seconds),
-                        ),
-                )
+            // The transport's read policy is none by default; the hold's bound is HTTP/3's own, 15 s, and an app's read policy is not it.
+            val rig = serverRig(config = TransportConfig.Default.leaked())
             val held = StalledStream(uniHeader(4))
             rig.arrive(peerStream(2, held))
-            advanceTimeBy(3.seconds)
+            advanceTimeBy(14.seconds)
+            assertEquals(Disposition.Open, held.disposition, "inside the protocol's wait the stream is still held")
+            advanceTimeBy(2.seconds)
 
             assertIs<Disposition.Reset>(held.disposition)
             rig.end()
