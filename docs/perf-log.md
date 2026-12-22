@@ -37,6 +37,14 @@ Unless an entry says otherwise: Apple silicon desktop Mac, loopback, JDK 25, one
 processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000 streams; "bulk 64" is 64 streams sending at once.
 
 
+## 2026-12-22 a11/api-ksp: a receive loop with a value-class route costs 0 bytes a message
+
+`api-ksp` writes one inline loop for each pair of route value and message (`readEach { id, reading -> }`). The route text is read in
+place (a checked decimal parse, no String, no object) and a value class around a `Long` is built and used inside the inline block, so
+nothing is boxed. `ReceiveLoopsAllocationTest` generates the loop, runs it from a thread-bytes counter and subtracts an empty loop: 100000
+messages cost 0 bytes more, on C2 and on C1 only (`:api-ksp:testC1`, `-XX:TieredStopAtLevel=1`), so it is the compiler's doing and not
+escape analysis. The message object itself is the codec's (the test's stub returns one shared instance), so the number is the loop alone.
+
 ## 2026-12-22 a11/api-ksp: a plain success as a result costs one `Success` object over the `Outcome` call, nothing more (a11/assemble merge 121b05137 -> this branch)
 
 `GeneratedGetAllocationTest` (`:http-json:jvmAllocationTest`, and `jvmAllocationC1Test`, C2 off) measures the generated GET once warm, in bytes of garbage a call on one thread: the `Outcome<Item>` method, then the same call as an `HttpResult<Item>`, 8 rounds of 2000, the smallest round.
