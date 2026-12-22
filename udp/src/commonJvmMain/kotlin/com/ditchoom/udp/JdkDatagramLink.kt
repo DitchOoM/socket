@@ -97,7 +97,7 @@ internal class JdkDatagramLink(
     /** The groups this channel joined, and what its datagrams to them go out with: nothing on a link that joins none. */
     private val multicast: JdkMulticast =
         when (spec.bind) {
-            is LinkBind.Group -> JdkMulticast.Joins(initial, spec)
+            is LinkBind.Group -> JdkMulticast.Joins(initial, spec, limits)
             is LinkBind.At, is LinkBind.Wildcard -> JdkMulticast.None
         }
 
