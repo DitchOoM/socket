@@ -73,9 +73,14 @@ class AppleLinkLocalListenTests {
         try {
             server.bind(BindTo.at(asked, LocalPort.Ephemeral))
             val port = server.port().number
-            val reported = listeningLocalAddresses(port).orEmpty().toSet()
-            assertEquals(1, reported.size, "asked $asked, the system reports $reported")
-            assertTrue(reported.single().startsWith("[fe80:"), "asked $asked, the system reports $reported")
+            // A simulator has no tool to ask; the connections below say it there.
+            val reported = listeningLocalAddresses(port)
+            if (reported == null) {
+                println("NOT READ BACK: this platform cannot say which address port $port is bound to")
+            } else {
+                assertEquals(1, reported.toSet().size, "asked $asked, the system reports $reported")
+                assertTrue(reported.first().startsWith("[fe80:"), "asked $asked, the system reports $reported")
+            }
             val reached = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(10.seconds))
             try {
                 reached.open(Dial(dialled, port))
