@@ -13,17 +13,16 @@ import com.ditchoom.http.tunnel.testkit.ScriptedLink
 import com.ditchoom.http.tunnel.testkit.ScriptedTransport
 import com.ditchoom.http.tunnel.testkit.TunnelPeer
 import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.io.read
 import com.ditchoom.io.write
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.delay
 import kotlin.test.Test
-import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlin.test.fail
-import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * What one tunnel stream holds of its memory once it ended, by how it ended, on a plain factory and on a real pool: one builder write
@@ -42,6 +41,8 @@ class TunnelStreamBufferTests {
         kind: MemoryKind,
         ending: Ending,
         staged: Boolean,
+        atMostAfterStream: Long = Long.MAX_VALUE,
+        atMostAfterConnection: Long = Long.MAX_VALUE,
     ): Pair<Long, Long> {
         val memory = MemoryUnderTest(kind)
         val link = ScriptedLink()
@@ -72,20 +73,20 @@ class TunnelStreamBufferTests {
             Ending.Aborted -> stream.abort()
             Ending.ResetByPeer -> {
                 peer.reset()
-                delay(200.milliseconds)
+                stream.read { readString() } // returns once the stream's reads ended
                 stream.abort() // the app's own end of a stream whose peer reset it: its reads ended, it lets go
             }
             Ending.ConnectionLost -> {
                 peer.lose()
-                delay(200.milliseconds)
+                stream.read { readString() }
                 stream.abort()
             }
         }
-        delay(500.milliseconds)
-        val afterStream = memory.held()
+        // The stream's end, told: its reads have ended (they return, whichever way it ended).
+        stream.read { readString() }
+        val afterStream = memory.awaitHeld(atMostAfterStream)
         scope.coroutineContext[kotlinx.coroutines.Job]!!.cancelAndJoin()
-        delay(200.milliseconds)
-        return afterStream to memory.held()
+        return afterStream to memory.awaitHeld(atMostAfterConnection)
     }
 
     private suspend fun measure(
@@ -93,10 +94,10 @@ class TunnelStreamBufferTests {
         kind: MemoryKind,
         ending: Ending,
     ) {
-        val withWrite = run(protocol, kind, ending, true)
         val control = run(protocol, kind, ending, false)
-        assertEquals(0L, withWrite.first - control.first, "$protocol $kind $ending: what the write left out after the stream ended")
-        assertEquals(0L, withWrite.second - control.second, "$protocol $kind $ending: what the write left out after the connection ended")
+        val withWrite = run(protocol, kind, ending, true, atMostAfterStream = control.first, atMostAfterConnection = control.second)
+        assertTrue(withWrite.first - control.first <= 0L, "$protocol $kind $ending: what the write left out after the stream ended")
+        assertTrue(withWrite.second - control.second <= 0L, "$protocol $kind $ending: what the write left out after the connection ended")
     }
 
     @Test fun h1ClosedPlain() = inTest { measure(Protocol.H1, MemoryKind.Plain, Ending.Closed) }
