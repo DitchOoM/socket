@@ -191,6 +191,9 @@ internal class Conn(
         if (hold != LoopHold.Out) finishAsLoop() else freeWhenNobodyInside()
     }
 
+    /** Inside: the loop's clock reading, which the connection's deadlines are armed on. */
+    internal fun nowInside(): Long = clock.now().value
+
     internal fun touchedByLoop() = serveQueued.store(IDLE).also { touch() }
 
     internal fun timerFiredInside() = timerQueued.store(IDLE).also { turn.expire(clock.now()) }
