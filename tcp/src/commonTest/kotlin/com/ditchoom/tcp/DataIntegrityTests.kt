@@ -54,6 +54,7 @@ class DataIntegrityTests {
                     serverFlow.serveEach(accepts) { client ->
                         val buffer = client.readBuffer(5.seconds)
                         receivedData = buffer.readByteArray(buffer.remaining())
+                        buffer.freeNativeMemory()
                         dataReceived.unlock()
                     }
                 }
@@ -66,6 +67,7 @@ class DataIntegrityTests {
             sendBuffer.writeBytes(binaryData)
             sendBuffer.resetForRead()
             client.writeAvailable(sendBuffer, 5.seconds)
+            sendBuffer.freeNativeMemory()
             accepts.note("client wrote ${binaryData.size} bytes")
             client.close()
             accepts.note("client closed")
@@ -123,6 +125,7 @@ class DataIntegrityTests {
                         try {
                             val buffer = client.readBuffer(10.seconds)
                             val chunk = buffer.readByteArray(buffer.remaining())
+                    buffer.freeNativeMemory()
                             receivedBytes.addAll(chunk.toList())
                         } catch (e: TransportException) {
                             // Connection closed or other error
@@ -160,6 +163,7 @@ class DataIntegrityTests {
                 if (w <= 0) break
                 written += w
             }
+            chunk.freeNativeMemory()
             offset += remaining
         }
         accepts.note("client wrote $size bytes")
@@ -400,6 +404,7 @@ class DataIntegrityTests {
                     serverFlow.serveEach(accepts) { client ->
                         val buffer = client.readBuffer(5.seconds)
                         receivedData = buffer.readByteArray(buffer.remaining())
+                        buffer.freeNativeMemory()
                         dataReceived.unlock()
                     }
                 }
@@ -412,6 +417,7 @@ class DataIntegrityTests {
             sendBuffer.writeBytes(dataWithNulls)
             sendBuffer.resetForRead()
             client.writeAvailable(sendBuffer, 5.seconds)
+            sendBuffer.freeNativeMemory()
             accepts.note("client wrote ${dataWithNulls.size} bytes")
             client.close()
             accepts.note("client closed")
