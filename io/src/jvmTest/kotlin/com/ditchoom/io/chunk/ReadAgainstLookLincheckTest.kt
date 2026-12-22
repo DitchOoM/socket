@@ -1,17 +1,16 @@
-@file:OptIn(InternalIoApi::class)
+@file:OptIn(InternalIoApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
 
 package com.ditchoom.io.chunk
 
-import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.managed
 import com.ditchoom.io.ChunkedReads
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.LinkFailures
 import com.ditchoom.io.ReadInProgress
+import com.ditchoom.outcome.Failure
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
 import org.jetbrains.lincheck.datastructures.Operation
 import org.jetbrains.lincheck.datastructures.Validate
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.time.Duration
 
@@ -22,32 +21,27 @@ import kotlin.time.Duration
  * (The order of the bytes a look finds is [LookForLossTests]'.)
  */
 class ReadAgainstLookModel {
-    private val calls = AtomicInteger()
     private val failedByTheLook = AtomicBoolean()
 
+    private class Reset : RuntimeException()
+
+    // The link is reset from the start: every look and every read finds that, and a read that finds it gives its turn back.
     private val source =
         object : ChunkReads {
-            override fun now(): Any {
-                val n = calls.incrementAndGet()
-                if (n > 3) return NotNow
-                return BufferFactory.managed().allocate(4).also { buffer ->
-                    repeat(4) { buffer.writeByte((n * 10 + it).toByte()) }
-                    buffer.resetForRead()
-                }
-            }
+            override fun now(): Any = Reset()
 
             override suspend fun next(deadline: Duration): Any = NotNow
         }
 
-    private val reads = ChunkedReads(source)
+    private val reads =
+        object : ChunkedReads(source) {
+            override fun failureOf(thrown: Throwable): Failure? = if (thrown is Reset) LinkFailures.peerReset else null
+        }
 
     @Operation(nonParallelGroup = "reader")
     fun read() {
         try {
-            val got = reads.takeNow(1)
-            if (got === reads) {
-                reads.readDone()
-            }
+            reads.takeNow(1)
         } catch (_: ReadInProgress) {
             failedByTheLook.set(true)
         }

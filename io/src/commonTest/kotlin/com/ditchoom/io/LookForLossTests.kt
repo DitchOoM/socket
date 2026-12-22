@@ -1,9 +1,10 @@
-@file:OptIn(InternalIoApi::class)
+@file:OptIn(InternalIoApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
 
 package com.ditchoom.io
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.io.chunk.NotNow
@@ -37,7 +38,7 @@ class LookForLossTests {
     private class Reset : RuntimeException()
 
     private fun chunk(vararg bytes: Int): ReadBuffer =
-        BufferFactory.managed().allocate(bytes.size).also { buffer ->
+        BufferFactory.managed().allocate(bytes.size.bytes).also { buffer ->
             bytes.forEach { buffer.writeByte(it.toByte()) }
             buffer.resetForRead()
         }
