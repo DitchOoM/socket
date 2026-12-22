@@ -26,3 +26,5 @@
 :testkit:replayKeptRecording  # run by hand on a kept recording (see :http1:replayKeptRecording)
 :benchmark-android:testReleaseUnitTest  # the benchmark library is not gated by design (NOT_GATED in scripts/gate-tasks.py); it ships no library code
 *:iosX64Test  # the Intel iOS simulator: every CI macOS runner is arm64 (iosSimulatorArm64Test runs), so this one has no host to run on
+:tcp:retainedMemoryTest  # UNRUN: held since 2026-12-22, a5c3d7319b3a5e64d is changing the test (fewer connections, resets, machine-wide lock, new gate numbers); wire it from a11/idle-lane-memory once that is in assemble
+:quic-quiche:retainedMemoryTest  # UNRUN: held since 2026-12-22, same change as :tcp:retainedMemoryTest
