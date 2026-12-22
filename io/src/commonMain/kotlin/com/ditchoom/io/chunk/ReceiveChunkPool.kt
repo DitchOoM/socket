@@ -114,8 +114,10 @@ internal class ReceiveChunkPool(
 
     private fun segment(index: Int): Segment {
         val at = index / SEGMENT
-        segments.loadAt(at)?.let { return it }
-        segments.compareAndSetAt(at, null, Segment())
+        val seen = segments.loadAt(at)
+        if (seen != null) return seen
+        // Expects what was read, not a literal null: Kotlin/JS's fresh array slots are not `null` to a compare-and-set.
+        segments.compareAndSetAt(at, seen, Segment())
         return segments.loadAt(at)!!
     }
 
