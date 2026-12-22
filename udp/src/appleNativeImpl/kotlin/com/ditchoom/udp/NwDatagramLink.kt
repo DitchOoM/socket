@@ -128,7 +128,10 @@ internal class NwDatagramLink(
 
     // Network.framework follows the route itself (Wi-Fi to cellular) and the connection stays ready, so its path handler is the only
     // place a route change shows: each one is a new epoch, written on its queue and read by the loop. The limit is read again for it.
-    private val epoch = AtomicReference(PathEpoch.First)
+    // Counted on that queue, turned into an epoch by the reader: a compare-and-set over a boxed value class would compare identities.
+    private val pathChanges = AtomicInt(0)
+    private var epochSeen = 0
+    private var epochNow = PathEpoch.First
     private var limitEpoch = PathEpoch.First
 
     override val capability: LinkCapability =
@@ -136,7 +139,15 @@ internal class NwDatagramLink(
 
     override val waits: LinkWaits = LinkWaits.Callbacks(wake)
 
-    override val pathEpoch: PathEpoch get() = epoch.load()
+    override val pathEpoch: PathEpoch
+        get() {
+            val changes = pathChanges.load()
+            while (epochSeen < changes) {
+                epochNow = epochNow.next()
+                epochSeen++
+            }
+            return epochNow
+        }
 
     override val roomWake: RoomWake = RoomWake.Signalled
 
@@ -204,7 +215,7 @@ internal class NwDatagramLink(
     // ---------------------------------------------------------------------------------------------------------------- send
 
     override fun maxPayload(peer: PeerKey): PayloadLimit {
-        val now = epoch.load()
+        val now = pathEpoch
         if (now != limitEpoch) {
             // A new path may carry more or less: read its interface again, and say nothing where the platform tells nothing.
             limit = payloadLimitOf(localAddress())
@@ -218,10 +229,7 @@ internal class NwDatagramLink(
      * ready. Every such change is a new [PathEpoch], whatever the new path's status: a layer that sees the epoch move asks the path again.
      */
     internal fun pathChanged() {
-        while (true) {
-            val seen = epoch.load()
-            if (epoch.compareAndSet(seen, seen.next())) break
-        }
+        pathChanges.incrementAndFetch()
         wake.fire()
     }
 
