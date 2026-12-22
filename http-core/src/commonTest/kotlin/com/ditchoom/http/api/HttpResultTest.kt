@@ -201,7 +201,12 @@ class HttpResultTest {
         val secret = "hunter2-secret-token"
         val content = secret.encodeToByteArray()
         val unreadable =
-            HttpResult.Unreadable.of(Status.Ok, IllegalArgumentException("bad value $secret"), content.size.toLong(), content.size) { content[it] }
+            HttpResult.Unreadable.of(
+                Status.Ok,
+                IllegalArgumentException("bad value $secret"),
+                content.size.toLong(),
+                content.size,
+            ) { content[it] }
         val text = unreadable.toString()
         assertFalse(text.contains("hunter2"), text)
         assertTrue(text.contains("200"), text)
@@ -221,7 +226,10 @@ class HttpResultTest {
         assertEquals(of(200).hashCode(), of(200).hashCode())
         assertEquals(of(302), of(302))
         val wait = RetryHint.After(5.seconds)
-        assertEquals(HttpResult.of(Status.TooManyRequests, retryAfter = wait) { 1 }, HttpResult.of(Status.TooManyRequests, retryAfter = wait) { 2 })
+        assertEquals(
+            HttpResult.of(Status.TooManyRequests, retryAfter = wait) { 1 },
+            HttpResult.of(Status.TooManyRequests, retryAfter = wait) { 2 },
+        )
         assertNotEquals(
             HttpResult.of(Status.TooManyRequests, retryAfter = wait) { 1 },
             HttpResult.of(Status.TooManyRequests, retryAfter = RetryHint.After(6.seconds)) { 1 },

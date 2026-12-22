@@ -41,13 +41,19 @@ internal class StatusCodeChecker(
             // Source order, so the second of two equal codes is the one reported.
             for (case in parent.getSealedSubclasses().sortedBy { (it.location as? FileLocation)?.lineNumber ?: 0 }) {
                 if (case.annotations.none { it.qualified() == STATUS_CODE }) {
-                    error("${case.simpleName.asString()} has no @StatusCode: every case of ${parent.simpleName.asString()} stands for one status", case)
+                    error(
+                        "${case.simpleName.asString()} has no @StatusCode: every case of ${parent.simpleName.asString()} stands for one status",
+                        case,
+                    )
                     continue
                 }
                 val code = case.statusCode()?.takeIf { it in errorCodes } ?: continue
                 val first = seen.putIfAbsent(code, case)
                 if (first != null) {
-                    error("$code is used twice in ${parent.simpleName.asString()}: ${first.simpleName.asString()} and ${case.simpleName.asString()}", case)
+                    error(
+                        "$code is used twice in ${parent.simpleName.asString()}: ${first.simpleName.asString()} and ${case.simpleName.asString()}",
+                        case,
+                    )
                 }
             }
         }

@@ -4,8 +4,8 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.http.api.Body
 import com.ditchoom.http.api.Get
 import com.ditchoom.http.api.Header
-import com.ditchoom.http.api.Post
 import com.ditchoom.http.api.Path
+import com.ditchoom.http.api.Post
 import com.ditchoom.http.api.Query
 import com.ditchoom.http.api.StaticHeader
 import com.ditchoom.outcome.Outcome

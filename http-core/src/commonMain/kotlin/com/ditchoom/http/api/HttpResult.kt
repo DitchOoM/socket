@@ -2,8 +2,8 @@ package com.ditchoom.http.api
 
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.Method
-import com.ditchoom.http.RetryHint
 import com.ditchoom.http.Refused
+import com.ditchoom.http.RetryHint
 import com.ditchoom.http.Status
 import com.ditchoom.outcome.Evidence
 import com.ditchoom.outcome.EvidenceBudget
@@ -30,11 +30,13 @@ public sealed interface HttpAnswered {
 public sealed interface HttpResult<out T> : HttpResultOr<T, Nothing> {
     /** A 2xx status, and its content. */
     @Value
-    public class Success<out T> @PublishedApi internal constructor(
-        public val value: T,
-        override val status: Status,
-    ) : HttpResult<T>,
-        HttpAnswered
+    public class Success<out T>
+        @PublishedApi
+        internal constructor(
+            public val value: T,
+            override val status: Status,
+        ) : HttpResult<T>,
+            HttpAnswered
 
     /** A 3xx status the client did not follow (following is the default; this appears when that is off, or the limit was reached). */
     @Value
@@ -48,28 +50,38 @@ public sealed interface HttpResult<out T> : HttpResultOr<T, Nothing> {
         HttpResult<Nothing>,
         HttpAnswered {
         /** 400. */
-        public data object BadRequest : ClientError {
+        public object BadRequest : ClientError {
             override val status: Status get() = Status.BadRequest
+
+            override fun toString(): String = "HttpResult.ClientError.BadRequest"
         }
 
         /** 401. */
-        public data object Unauthorized : ClientError {
+        public object Unauthorized : ClientError {
             override val status: Status get() = Status.Unauthorized
+
+            override fun toString(): String = "HttpResult.ClientError.Unauthorized"
         }
 
         /** 402. */
-        public data object PaymentRequired : ClientError {
+        public object PaymentRequired : ClientError {
             override val status: Status get() = Status.PaymentRequired
+
+            override fun toString(): String = "HttpResult.ClientError.PaymentRequired"
         }
 
         /** 403. */
-        public data object Forbidden : ClientError {
+        public object Forbidden : ClientError {
             override val status: Status get() = Status.Forbidden
+
+            override fun toString(): String = "HttpResult.ClientError.Forbidden"
         }
 
         /** 404. */
-        public data object NotFound : ClientError {
+        public object NotFound : ClientError {
             override val status: Status get() = Status.NotFound
+
+            override fun toString(): String = "HttpResult.ClientError.NotFound"
         }
 
         /** 405: the methods the resource allows (its `Allow` field); empty when it did not say. */
@@ -81,88 +93,122 @@ public sealed interface HttpResult<out T> : HttpResultOr<T, Nothing> {
         }
 
         /** 406. */
-        public data object NotAcceptable : ClientError {
+        public object NotAcceptable : ClientError {
             override val status: Status get() = Status.NotAcceptable
+
+            override fun toString(): String = "HttpResult.ClientError.NotAcceptable"
         }
 
         /** 407. */
-        public data object ProxyAuthenticationRequired : ClientError {
+        public object ProxyAuthenticationRequired : ClientError {
             override val status: Status get() = Status.ProxyAuthenticationRequired
+
+            override fun toString(): String = "HttpResult.ClientError.ProxyAuthenticationRequired"
         }
 
         /** 408. */
-        public data object RequestTimeout : ClientError {
+        public object RequestTimeout : ClientError {
             override val status: Status get() = Status.RequestTimeout
+
+            override fun toString(): String = "HttpResult.ClientError.RequestTimeout"
         }
 
         /** 409. */
-        public data object Conflict : ClientError {
+        public object Conflict : ClientError {
             override val status: Status get() = Status.Conflict
+
+            override fun toString(): String = "HttpResult.ClientError.Conflict"
         }
 
         /** 410. */
-        public data object Gone : ClientError {
+        public object Gone : ClientError {
             override val status: Status get() = Status.Gone
+
+            override fun toString(): String = "HttpResult.ClientError.Gone"
         }
 
         /** 411. */
-        public data object LengthRequired : ClientError {
+        public object LengthRequired : ClientError {
             override val status: Status get() = Status.LengthRequired
+
+            override fun toString(): String = "HttpResult.ClientError.LengthRequired"
         }
 
         /** 412. */
-        public data object PreconditionFailed : ClientError {
+        public object PreconditionFailed : ClientError {
             override val status: Status get() = Status.PreconditionFailed
+
+            override fun toString(): String = "HttpResult.ClientError.PreconditionFailed"
         }
 
         /** 413. */
-        public data object ContentTooLarge : ClientError {
+        public object ContentTooLarge : ClientError {
             override val status: Status get() = Status.ContentTooLarge
+
+            override fun toString(): String = "HttpResult.ClientError.ContentTooLarge"
         }
 
         /** 414. */
-        public data object UriTooLong : ClientError {
+        public object UriTooLong : ClientError {
             override val status: Status get() = Status.UriTooLong
+
+            override fun toString(): String = "HttpResult.ClientError.UriTooLong"
         }
 
         /** 415. */
-        public data object UnsupportedMediaType : ClientError {
+        public object UnsupportedMediaType : ClientError {
             override val status: Status get() = Status.UnsupportedMediaType
+
+            override fun toString(): String = "HttpResult.ClientError.UnsupportedMediaType"
         }
 
         /** 416. */
-        public data object RangeNotSatisfiable : ClientError {
+        public object RangeNotSatisfiable : ClientError {
             override val status: Status get() = Status.RangeNotSatisfiable
+
+            override fun toString(): String = "HttpResult.ClientError.RangeNotSatisfiable"
         }
 
         /** 417. */
-        public data object ExpectationFailed : ClientError {
+        public object ExpectationFailed : ClientError {
             override val status: Status get() = Status.ExpectationFailed
+
+            override fun toString(): String = "HttpResult.ClientError.ExpectationFailed"
         }
 
         /** 421. */
-        public data object MisdirectedRequest : ClientError {
+        public object MisdirectedRequest : ClientError {
             override val status: Status get() = Status.MisdirectedRequest
+
+            override fun toString(): String = "HttpResult.ClientError.MisdirectedRequest"
         }
 
         /** 422. */
-        public data object UnprocessableContent : ClientError {
+        public object UnprocessableContent : ClientError {
             override val status: Status get() = Status.UnprocessableContent
+
+            override fun toString(): String = "HttpResult.ClientError.UnprocessableContent"
         }
 
         /** 425. */
-        public data object TooEarly : ClientError {
+        public object TooEarly : ClientError {
             override val status: Status get() = Status.TooEarly
+
+            override fun toString(): String = "HttpResult.ClientError.TooEarly"
         }
 
         /** 426. */
-        public data object UpgradeRequired : ClientError {
+        public object UpgradeRequired : ClientError {
             override val status: Status get() = Status.UpgradeRequired
+
+            override fun toString(): String = "HttpResult.ClientError.UpgradeRequired"
         }
 
         /** 428. */
-        public data object PreconditionRequired : ClientError {
+        public object PreconditionRequired : ClientError {
             override val status: Status get() = Status.PreconditionRequired
+
+            override fun toString(): String = "HttpResult.ClientError.PreconditionRequired"
         }
 
         /** 429: when to ask again (`Retry-After`). */
@@ -174,13 +220,17 @@ public sealed interface HttpResult<out T> : HttpResultOr<T, Nothing> {
         }
 
         /** 431. */
-        public data object RequestHeaderFieldsTooLarge : ClientError {
+        public object RequestHeaderFieldsTooLarge : ClientError {
             override val status: Status get() = Status.RequestHeaderFieldsTooLarge
+
+            override fun toString(): String = "HttpResult.ClientError.RequestHeaderFieldsTooLarge"
         }
 
         /** 451. */
-        public data object UnavailableForLegalReasons : ClientError {
+        public object UnavailableForLegalReasons : ClientError {
             override val status: Status get() = Status.UnavailableForLegalReasons
+
+            override fun toString(): String = "HttpResult.ClientError.UnavailableForLegalReasons"
         }
 
         /** A 4xx status that has no case of its own (`499`, or a code registered later). */
@@ -195,18 +245,24 @@ public sealed interface HttpResult<out T> : HttpResultOr<T, Nothing> {
         HttpResult<Nothing>,
         HttpAnswered {
         /** 500. */
-        public data object InternalServerError : ServerError {
+        public object InternalServerError : ServerError {
             override val status: Status get() = Status.InternalServerError
+
+            override fun toString(): String = "HttpResult.ServerError.InternalServerError"
         }
 
         /** 501. */
-        public data object NotImplemented : ServerError {
+        public object NotImplemented : ServerError {
             override val status: Status get() = Status.NotImplemented
+
+            override fun toString(): String = "HttpResult.ServerError.NotImplemented"
         }
 
         /** 502. */
-        public data object BadGateway : ServerError {
+        public object BadGateway : ServerError {
             override val status: Status get() = Status.BadGateway
+
+            override fun toString(): String = "HttpResult.ServerError.BadGateway"
         }
 
         /** 503: when to ask again (`Retry-After`). */
@@ -218,18 +274,24 @@ public sealed interface HttpResult<out T> : HttpResultOr<T, Nothing> {
         }
 
         /** 504. */
-        public data object GatewayTimeout : ServerError {
+        public object GatewayTimeout : ServerError {
             override val status: Status get() = Status.GatewayTimeout
+
+            override fun toString(): String = "HttpResult.ServerError.GatewayTimeout"
         }
 
         /** 505. */
-        public data object HttpVersionNotSupported : ServerError {
+        public object HttpVersionNotSupported : ServerError {
             override val status: Status get() = Status.HttpVersionNotSupported
+
+            override fun toString(): String = "HttpResult.ServerError.HttpVersionNotSupported"
         }
 
         /** 511. */
-        public data object NetworkAuthenticationRequired : ServerError {
+        public object NetworkAuthenticationRequired : ServerError {
             override val status: Status get() = Status.NetworkAuthenticationRequired
+
+            override fun toString(): String = "HttpResult.ServerError.NetworkAuthenticationRequired"
         }
 
         /** A 5xx status that has no case of its own. */
