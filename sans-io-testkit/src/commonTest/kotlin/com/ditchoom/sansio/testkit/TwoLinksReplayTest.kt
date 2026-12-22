@@ -146,8 +146,16 @@ class TwoLinksReplayTest {
         val file = recording.encode(BufferFactory.managed(), "echo/1", RealBytesOnCi.Allow)
         val back = assertIs<ReadBack.Replayable>(RecordingFile.read(file, BufferFactory.managed()), name)
         assertEquals(
-            recording.all.map { it.fact }.filterIsInstance<LinkFact>().map { "${it::class.simpleName} ${it.link}" },
-            back.recorder.recording().all.map { it.fact }.filterIsInstance<LinkFact>().map { "${it::class.simpleName} ${it.link}" },
+            recording.all
+                .map { it.fact }
+                .filterIsInstance<LinkFact>()
+                .map { "${it::class.simpleName} ${it.link}" },
+            back.recorder
+                .recording()
+                .all
+                .map { it.fact }
+                .filterIsInstance<LinkFact>()
+                .map { "${it::class.simpleName} ${it.link}" },
             name,
         )
         val again = play(back, echoes())
@@ -249,7 +257,12 @@ class TwoLinksReplayTest {
             link.answer(End.PeerFinished)
         }
         assertTrue(run.isOver)
-        val opened = recorder.recording().all.map { it.fact }.filterIsInstance<LinkOpened>()
+        val opened =
+            recorder
+                .recording()
+                .all
+                .map { it.fact }
+                .filterIsInstance<LinkOpened>()
         assertEquals(listOf(1, 2), opened.map { it.link.raw })
         val fresh = Echoes(runsOn = ::TwoLinksADial)
         val played = play(recorder.recording(), fresh)

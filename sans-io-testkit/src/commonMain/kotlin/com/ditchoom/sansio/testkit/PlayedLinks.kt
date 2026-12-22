@@ -15,11 +15,12 @@ import com.ditchoom.sansio.Submitted
 import com.ditchoom.sansio.UploadEnded
 import com.ditchoom.sansio.UploadRefused
 import com.ditchoom.sansio.UploadSent
+import kotlin.jvm.JvmInline
 
 /** The link a session is on in a replay. */
 internal sealed interface Held {
     /** None: it dials, waits, is over, or has left the last one. */
-    data object Nothing : Held
+    object Nothing : Held
 
     class By(
         val number: LinkNumber,
@@ -29,14 +30,16 @@ internal sealed interface Held {
 
 /** Which machine gave an answer: the session's own (an offline pass), or that of the link numbered so in the replay. */
 internal sealed interface Source {
-    data object Session : Source
+    object Session : Source
 
-    data class Link(
+    @JvmInline
+    value class Link(
         val number: Int,
     ) : Source
 
     /** A link of the recording that the replay never opened. */
-    data class NeverOpened(
+    @JvmInline
+    value class NeverOpened(
         val recorded: Int,
     ) : Source
 }
@@ -68,13 +71,17 @@ internal class PlayedLinks {
         held = Held.Nothing
     }
 
-    fun isHeld(number: LinkNumber): Boolean = (held as? Held.By)?.number == number
+    fun isHeld(number: LinkNumber): Boolean =
+        when (val on = held) {
+            Held.Nothing -> false
+            is Held.By -> on.number == number
+        }
 
     /** The link numbered [number] while its transport still runs it. */
-    fun up(number: LinkNumber): ReplayLink? = any(number)?.takeIf { it.isRun }
+    fun up(number: LinkNumber) = any(number)?.takeIf { it.isRun }
 
     /** The link numbered [number], over or not: what a holder lets go of comes back to it even after its end. */
-    fun any(number: LinkNumber): ReplayLink? = opened[number.raw]
+    fun any(number: LinkNumber) = opened[number.raw]
 
     /** What gave the recorded [answer], as the replay numbers it: links in the order they opened. */
     fun asPlayed(answer: ReplayFact): Source {
@@ -89,7 +96,8 @@ internal class PlayedLinks {
 }
 
 /** Whether this fact is about the same link of the same session as [other]. */
-internal fun <T> ReplayFact.isOf(other: T): Boolean where T : ReplayFact, T : LinkFact = this is LinkFact && at == other.at && link == other.link
+internal fun <T> ReplayFact.isOf(other: T): Boolean where T : ReplayFact, T : LinkFact =
+    this is LinkFact && at == other.at && link == other.link
 
 /** Whether this is something the app did to its session, on whatever thread: no call of the lane, and no answer. */
 internal fun ReplayFact.isTheApps(): Boolean =

@@ -19,6 +19,6 @@ public value class LinkNumber internal constructor(
 
 /** A fact of a replay recording about one link of its session: [link] says which. */
 @ExperimentalSansIoApi
-public sealed interface LinkFact : ReplayTraced {
+public sealed interface LinkFact {
     public val link: LinkNumber
 }

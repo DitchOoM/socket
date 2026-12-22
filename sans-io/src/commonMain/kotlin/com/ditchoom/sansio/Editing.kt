@@ -341,7 +341,11 @@ internal class Cloner(
 
     /** A copy of the arrival, and the buffer that holds its new bytes (none listed for an arrival of no bytes). */
     fun arrived(f: Arrived): Pair<Arrived, List<PlatformBuffer>> {
-        if (f.size == 0) return Arrived(place(f.at), f.link, time(f.now), f.mark, f.kept, byteSegmentsOf(0L), 0).also { made += it } to emptyList()
+        if (f.size ==
+            0
+        ) {
+            return Arrived(place(f.at), f.link, time(f.now), f.mark, f.kept, byteSegmentsOf(0L), 0).also { made += it } to emptyList()
+        }
         val buffer = memory.allocate(f.size.bytes)
         f.writeTo(buffer)
         buffer.resetForRead()

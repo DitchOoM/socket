@@ -180,6 +180,7 @@ private class Playing(
         val at: Where.Session,
     ) {
         val session: Session = player.session(at, Draws(at))
+
         /** The dials of the new code that were over and that no fact of the recording has answered yet, in order. */
         val over = ArrayDeque<Failure>()
         val transport =
@@ -733,7 +734,13 @@ private class Playing(
      * at once answer in no order of their own, and those of the session.
      */
     private fun compareAnswers() {
-        val played = replayed.recording().all.map { it.fact }.filterIsInstance<ReplayAnswer>().groupBy { it.at.name }
+        val played =
+            replayed
+                .recording()
+                .all
+                .map { it.fact }
+                .filterIsInstance<ReplayAnswer>()
+                .groupBy { it.at.name }
         for (lane in lanes.values) {
             val now = played[lane.played].orEmpty().groupBy { source(it) }
             val was = lane.answers.groupBy { (_, answer) -> lane.links.asPlayed(answer) }

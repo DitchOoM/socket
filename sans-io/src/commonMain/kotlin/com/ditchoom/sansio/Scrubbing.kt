@@ -24,12 +24,6 @@ internal class Scrubbing(
         val secret: Int,
     )
 
-    /** One link of one session: what a stream of bytes belongs to. */
-    private data class OnLink(
-        val session: Where.Session,
-        val link: LinkNumber,
-    )
-
     private val patterns = ArrayList<Pattern>(secrets.size * 4)
     private val matched = BooleanArray(secrets.size)
     private val failureTexts = ArrayList<Nanos>()
@@ -42,10 +36,10 @@ internal class Scrubbing(
     ): Edited {
         val cloner = Cloner(memory, { it }, { _, q -> q })
         val out = ArrayList<Pair<Nanos, ReplayFact>>(facts.size)
-        val runs = LinkedHashMap<OnLink, ArrayList<PlatformBuffer>>()
+        val runs = LinkedHashMap<String, ArrayList<PlatformBuffer>>()
         val uploads = HashMap<String, ArrayList<PlatformBuffer>>()
         val draws = HashMap<String, ArrayList<PlatformBuffer>>()
-        val sent = LinkedHashMap<OnLink, ArrayList<PlatformBuffer>>()
+        val sent = LinkedHashMap<Where.Session, LinkedHashMap<LinkNumber, ArrayList<PlatformBuffer>>>()
         try {
             buildPatterns()
             for (r in facts) {
@@ -53,7 +47,7 @@ internal class Scrubbing(
                 when (f) {
                     is Arrived -> {
                         val (copy, buffers) = cloner.arrived(f)
-                        runs.getOrPut(OnLink(f.at, f.link)) { ArrayList() }.addAll(buffers)
+                        runs.getOrPut("${f.at.name}#${f.link}") { ArrayList() }.addAll(buffers)
                         out += r.at to copy
                     }
                     is Submitted -> {
@@ -79,7 +73,7 @@ internal class Scrubbing(
                     }
                     is BytesSent -> {
                         val (copy, buffers) = cloner.bytesSent(f)
-                        sent.getOrPut(OnLink(f.at, f.link)) { ArrayList() }.addAll(buffers)
+                        sent.getOrPut(f.at) { LinkedHashMap() }.getOrPut(f.link) { ArrayList() }.addAll(buffers)
                         out += r.at to copy
                     }
                     is LinkEnded -> out += r.at to LinkEnded(f.at, f.link, f.now, failure(f.end, f.now))
@@ -96,11 +90,11 @@ internal class Scrubbing(
             for (run in draws.values) overwritten += scan(run)
             // The bytes the machine wrote are searched and never changed: a secret in them is the machine's own (its settings),
             // and a file that says otherwise than the machine writes follows nothing.
-            val sentFound = LinkedHashSet<Where.Session>()
-            for ((on, run) in sent) if (find(run)) sentFound += on.session
+            val sentFound = ArrayList<Where.Session>()
+            for ((at, links) in sent) if (links.values.count { find(it) } > 0) sentFound += at
             val forms = if (secrets.size == 0) emptyList() else SecretForm.All
             val unmatched = Secrets.ofTexts(secrets.texts.filterIndexed { i, _ -> !matched[i] })
-            val findings = ScrubFindings(forms, unmatched, failureTexts, sentFound.toList())
+            val findings = ScrubFindings(forms, unmatched, failureTexts, sentFound)
             return editing.built(editing.build(out, handed, cloner.made), overwritten, findings)
         } catch (e: Throwable) {
             cloner.releaseAll()

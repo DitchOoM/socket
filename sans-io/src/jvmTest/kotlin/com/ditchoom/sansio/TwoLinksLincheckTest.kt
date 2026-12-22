@@ -190,7 +190,12 @@ open class TwoLinksModel {
 
     @Validate
     fun eachLinksFactsAreItsOwnAndInOrder() {
-        val facts = recorder.recording().all.map { it.fact }.filterIsInstance<LinkFact>()
+        val facts =
+            recorder
+                .recording()
+                .all
+                .map { it.fact }
+                .filterIsInstance<LinkFact>()
         val opened = facts.filterIsInstance<LinkOpened>().map { it.link.raw }
         check(opened == (1..opened.size).toList()) { "links opened as $opened" }
         for ((link, its) in facts.groupBy { it.link.raw }) {
