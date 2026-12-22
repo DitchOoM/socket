@@ -706,7 +706,9 @@ val automaticModuleNameOverrides =
         "network-monitor" to "com.ditchoom.network",
     )
 allprojects {
-    val artifact = (if (this == rootProject || file("gradle.properties").exists()) findProperty("artifactName")?.toString() else null) ?: name
+    // A project with no gradle.properties of its own would read the root's artifactName, so it only counts where it is its own.
+    val ownsArtifact = this == rootProject || file("gradle.properties").exists()
+    val artifact = (if (ownsArtifact) findProperty("artifactName")?.toString() else null) ?: name
     val automaticModuleName = automaticModuleNameOverrides[artifact] ?: ("com.ditchoom." + artifact.replace("-", "."))
     plugins.withId("maven-publish") {
         tasks.withType(Jar::class).configureEach {
@@ -3287,7 +3289,7 @@ gradle.projectsEvaluated {
 val checkJarModules =
     tasks.register<Exec>("checkJarModules") {
         group = "verification"
-        description = "Fails when a published jvm jar has no Automatic-Module-Name, shares one, shares a package, or a versioned tier adds a package"
+        description = "Fails when a published jvm jar has no module name, shares one or a package, or a versioned tier adds a package"
         outputs.upToDateWhen { false }
         workingDir = layout.projectDirectory.asFile
     }
@@ -3298,7 +3300,12 @@ gradle.projectsEvaluated {
             .mapNotNull { p -> (p.tasks.findByName("jvmJar") ?: p.tasks.findByName("jar")) as? Jar }
     checkJarModules.configure {
         dependsOn(jarTasks.map { "${it.project.path}:${it.name}" })
-        val jars = jarTasks.map { it.archiveFile.get().asFile.path }
+        val jars =
+            jarTasks.map {
+                it.archiveFile
+                    .get()
+                    .asFile.path
+            }
         commandLine(listOf("java", "scripts/JarModulesCheck.java") + jars)
     }
 }
