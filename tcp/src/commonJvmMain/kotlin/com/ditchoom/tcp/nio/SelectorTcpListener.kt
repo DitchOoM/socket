@@ -40,9 +40,11 @@ import com.ditchoom.tcp.wrapJvmException
 import com.ditchoom.transport.AcceptFailed
 import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.HandshakeRefused
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.acceptEnd
 import com.ditchoom.transport.heldUntilReturned
 import com.ditchoom.transport.toInetSocketAddress
@@ -288,7 +290,13 @@ class SelectorTcpListener(
     ): ServerSocketChannel {
         // The JDK sets SO_REUSEADDR on a listener, so that a restarted server is not kept off its port by TIME_WAIT. On
         // Darwin that also lets a wildcard and a specific address share a port; see requirePortNotHeldElsewhere.
-        val local = at.toInetSocketAddress()
+        val local =
+            try {
+                at.toInetSocketAddress()
+            } catch (e: java.net.UnknownHostException) {
+                // A literal's zone names an interface of this machine (the JDK says "no such interface"): none is an address that is not here.
+                throw TransportException(TransportFailure.Listen.AddressNotLocal(PlatformDetail.of(e.message)), e)
+            }
         if (local.port > 0) requirePortNotHeldElsewhere(local.port)
         val channel = ServerSocketChannel.open()
         try {
