@@ -2,9 +2,11 @@ package com.ditchoom.file
 
 import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.withContext
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.coroutines.EmptyCoroutineContext
 
 /**
  * Where a blocking file call runs: a bounded set of threads, never the caller's and never an event loop's. At most [capacity]
@@ -28,6 +30,30 @@ internal class FileLane(
     @PublishedApi
     internal fun admit(): Boolean {
         if (inFlight.addAndFetch(1) > capacity) {
+            inFlight.addAndFetch(-1)
+            return false
+        }
+        return true
+    }
+
+    /**
+     * Starts [op] on the lane without waiting for it, if there is a place: false when the lane is full (the caller goes without).
+     * Nothing waits for it but whoever [op] answers to; it must not throw.
+     */
+    fun launch(op: () -> Unit): Boolean {
+        if (!admit()) return false
+        try {
+            dispatcher.dispatch(
+                EmptyCoroutineContext,
+                Runnable {
+                    try {
+                        op()
+                    } finally {
+                        inFlight.addAndFetch(-1)
+                    }
+                },
+            )
+        } catch (e: Exception) {
             inFlight.addAndFetch(-1)
             return false
         }
