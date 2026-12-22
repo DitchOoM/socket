@@ -9,6 +9,9 @@ import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.writeText
+import com.ditchoom.io.write
+import com.ditchoom.transport.orThrow
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.Reconnect
@@ -22,6 +25,7 @@ import com.ditchoom.transport.sansio.Frames
 import com.ditchoom.transport.sansio.body
 import com.ditchoom.transport.sansio.finish
 import com.ditchoom.transport.sansio.send
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
@@ -76,6 +80,33 @@ class PumpMemoryTests {
             withTimeout(10.seconds) { closed.await() }
             server.close()
             assertTrue(factory.chunks.load() > 0, "the pump's receive chunks came from the shared pool, not the injected factory")
+        }
+
+    @Test
+    fun anAcceptedLinkPumpTakesItsReceiveChunksFromTheInjectedFactory() =
+        runTest {
+            val net = FakeNetwork(this)
+            val factory = CountingFactory(BufferFactory.managed())
+            val frames = Frames()
+            val served = CompletableDeferred<Unit>()
+            val server = net.server()
+            val accepted = net.bindLoopback(server)
+            launch {
+                accepted.collect { connection ->
+                    val session = Session(frames, Limits.Default, Reconnect.Never)
+                    session.runOn(connection.transport(TransportConfig.Default.withBufferFactory(factory)))
+                    served.complete(Unit)
+                }
+            }
+            val client = net.client(TransportConfig.Default)
+            client.open(Dial(FAKE_SERVER, server.port()))
+            client.write { writeInt(5) }.orThrow()
+            client.write { writeText("hello") }.orThrow()
+            withTimeout(10.seconds) { while (!frames.events.receive().startsWith("got hello")) Unit }
+            client.close()
+            withTimeout(10.seconds) { served.await() }
+            server.close()
+            assertTrue(factory.chunks.load() > 0, "the accepted pump's receive chunks came from the shared pool, not the injected factory")
         }
 
     private suspend fun CoroutineScope.serveSilently(net: FakeNetwork): PlatformTcpListener {
