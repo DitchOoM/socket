@@ -8,6 +8,7 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Method
+import com.ditchoom.http.NotProcessed
 import com.ditchoom.http.Origin
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
@@ -271,5 +272,16 @@ class Http2HangTest {
                 end(rig, exchange)
                 theWriteAnswers(rig, writing, name)
             }
+        }
+
+    @Test
+    fun aRequestMadeAfterAGoAwayEndedTheLinkIsNotProcessed() =
+        runTest {
+            val rig = connected()
+            rig.peer.goAway(0, 0)
+            rig.peer.finish()
+            runCurrent()
+            val why = rig.connection.send(post()).failure()
+            assertIs<NotProcessed>(why, "the server never saw it: safe to send again ($why)")
         }
 }
