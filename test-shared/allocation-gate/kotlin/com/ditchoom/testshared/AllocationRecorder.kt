@@ -3,91 +3,112 @@ package com.ditchoom.testshared
 import jdk.jfr.Recording
 import jdk.jfr.consumer.RecordedEvent
 import jdk.jfr.consumer.RecordingFile
-import java.lang.management.ManagementFactory
 import java.nio.file.Files
+import java.time.Instant
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentLinkedQueue
 
 /**
- * What an allocation gate does after it failed: [AllocationWindows] remembers the body it last measured on this thread, and the test
- * runner's failure listener (testkit, by reflection, so no module needs to know this file) calls [explainLast] when the test failed.
- * The body then runs again, as often as sampling needs, in the same process under a Flight Recorder allocation recording, and the
- * answer names the classes it allocated with their sizes and the call site. The verdict is the first measurement's and is never
- * touched: this only explains it. Nothing here runs unless a gate failed.
+ * What an allocation gate does after it failed. The verdict is the first measurement's and is never touched. The test runner's failure
+ * listener (testkit, by reflection, so no module needs to know this file) calls [explain] with a repeat of the failed test; the repeat runs
+ * as often as sampling needs, in the same process, under a Flight Recorder allocation recording, and [AllocationWindows] tells this object
+ * when each measured window opens and closes (only while [recording]; one static read otherwise). The answer keeps only the samples that fell
+ * inside a measured window on its thread: class, estimated bytes per window, call site. Nothing here runs unless a gate failed.
  */
 object AllocationRecorder {
-    private val last = ThreadLocal<() -> Unit>()
+    /** True only while [explain] repeats a failed gate. */
+    @JvmField
+    @Volatile
+    var recording: Boolean = false
 
-    /** A window is about to be measured: [body] is what it runs. */
+    private class Window(
+        val thread: Long,
+        val from: Instant,
+        val to: Instant,
+    )
+
+    private val opened = ConcurrentHashMap<Long, Instant>()
+    private val windows = ConcurrentLinkedQueue<Window>()
+
     @JvmStatic
-    fun remember(body: () -> Unit) = last.set(body)
+    fun windowOpens(thread: Long) {
+        opened[thread] = Instant.now()
+    }
 
-    /** A test begins or passed: nothing is kept for it. */
     @JvmStatic
-    fun forget() = last.remove()
+    fun windowCloses(thread: Long) {
+        val from = opened.remove(thread) ?: return
+        windows += Window(thread, from, Instant.now())
+    }
 
-    private const val TARGET_BYTES = 128L * 1024 * 1024
-    private const val MAX_RUNS = 2_000_000
-    private const val BUDGET_NANOS = 4_000_000_000L
+    private const val BUDGET_NANOS = 3_000_000_000L
+    private const val MAX_REPEATS = 400
+    private const val ENOUGH_WINDOWS = 4_000
     private const val TOP = 8
 
-    /** The text for the failed gate of the calling thread, or null when it measured no body. Called by the listener, by reflection. */
+    /** Repeats [again] (the failed test, its own failure swallowed) as often as sampling needs; answers the explanation text. */
     @JvmStatic
-    fun explainLast(): String? {
-        val body = last.get() ?: return null
-        last.remove()
-        val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
-        val me = Thread.currentThread()
+    fun explain(again: Runnable): String {
         val file = Files.createTempFile("alloc-explain", ".jfr")
         try {
-            var runs = 0
-            var bytes = 0L
+            windows.clear()
+            opened.clear()
+            var repeats = 0
             Recording().use { recording ->
-                // Per-allocation events are not available in a JVM: the sample event with no throttle is the finest, weighted by bytes.
-                recording.enable("jdk.ObjectAllocationSample").withThrottle("off").withStackTrace()
+                recording.enable("jdk.ObjectAllocationSample").with("throttle", "off").withStackTrace()
                 recording.enable("jdk.ObjectAllocationInNewTLAB").withStackTrace()
                 recording.enable("jdk.ObjectAllocationOutsideTLAB").withStackTrace()
                 recording.start()
-                val before = threads.getThreadAllocatedBytes(me.id)
-                val start = System.nanoTime()
-                while (runs < MAX_RUNS && bytes < TARGET_BYTES && System.nanoTime() - start < BUDGET_NANOS) {
-                    body()
-                    runs++
-                    if (runs % 64 == 0) bytes = threads.getThreadAllocatedBytes(me.id) - before
+                this.recording = true
+                try {
+                    val start = System.nanoTime()
+                    while (repeats < MAX_REPEATS && windows.size < ENOUGH_WINDOWS && System.nanoTime() - start < BUDGET_NANOS) {
+                        again.run()
+                        repeats++
+                    }
+                } finally {
+                    this.recording = false
                 }
-                bytes = threads.getThreadAllocatedBytes(me.id) - before
                 recording.stop()
                 recording.dump(file)
             }
-            if (runs == 0) return null
-            val perRun = bytes / runs
-            val byClassAndSite = HashMap<String, Long>()
+            val inWindows = windows.toList()
+            if (inWindows.isEmpty()) return "ALLOCATION EXPLAINED: the repeat of the test measured no window; the verdict above stands"
+            val byThread = inWindows.groupBy { it.thread }
+            val sites = HashMap<String, Long>()
             RecordingFile(file).use { events ->
                 while (events.hasMoreEvents()) {
                     val event = events.readEvent()
-                    if (event.eventThread?.javaThreadId != me.id) continue
-                    val weight = weightOf(event)
+                    val thread = event.thread?.javaThreadId ?: continue
+                    val mine = byThread[thread] ?: continue
+                    val at = event.startTime
+                    if (mine.none { !at.isBefore(it.from) && !at.isAfter(it.to) }) continue
                     val cls = event.getClass("objectClass")?.name ?: continue
-                    val frame = event.stackTrace?.frames?.firstOrNull { !it.method.type.name.startsWith("java.") && !it.method.type.name.startsWith("jdk.") }
-                        ?: event.stackTrace?.frames?.firstOrNull()
+                    val frames = event.stackTrace?.frames.orEmpty()
+                    val frame =
+                        frames.firstOrNull { !it.method.type.name.startsWith("java.") && !it.method.type.name.startsWith("jdk.") }
+                            ?: frames.firstOrNull()
                     val site = frame?.let { "${it.method.type.name}.${it.method.name}:${it.lineNumber}" } ?: "(no stack)"
-                    byClassAndSite.merge("$cls  at $site", weight, Long::plus)
+                    sites.merge("$cls  at $site", weightOf(event), Long::plus)
                 }
             }
-            val total = byClassAndSite.values.sum().coerceAtLeast(1)
             return buildString {
                 appendLine(
-                    "ALLOCATION EXPLAINED (the verdict above is the first measurement's; this is a repeat of the same body under a JFR allocation " +
-                        "recording): $runs runs, $perRun B per run on this thread (JFR itself adds some).",
+                    "ALLOCATION EXPLAINED (the verdict above is the first measurement's; this repeats the test $repeats times under an " +
+                        "allocation recording and keeps ${inWindows.size} measured windows):",
                 )
-                appendLine("Where the bytes went, as an estimate from allocation samples (per run):")
-                byClassAndSite.entries
+                if (sites.isEmpty()) {
+                    appendLine("  no allocation sample fell inside a window: the body allocates too little to be sampled")
+                }
+                sites.entries
                     .sortedByDescending { it.value }
                     .take(TOP)
-                    .forEach { (what, weight) -> appendLine("  ~${perRun * weight / total} B  $what") }
-                if (byClassAndSite.isEmpty()) appendLine("  no sample landed on this thread: the body allocates too little to be sampled")
+                    .forEach { (what, weight) -> appendLine("  ~${weight / inWindows.size} B per window  $what") }
             }
         } catch (e: Throwable) {
             return "ALLOCATION EXPLAINED: the recorder failed (${e.javaClass.simpleName}: ${e.message}); the verdict above stands"
         } finally {
+            recording = false
             Files.deleteIfExists(file)
         }
     }
