@@ -1826,6 +1826,8 @@ jobs:
         run: |
           .github/scripts/gradle-retry.sh help --init-script scripts/gate-graph.init.gradle -Dgate.graph.out=/tmp/linux-test-tasks.txt --no-configuration-cache ${{ inputs.gradle-args }}
           python3 -I .github/scripts/test-coverage.py --tasks linuxX64Test,jvmTest,jvmAllocationTest,jvmAllocationC1Test,jsNodeTest,wasmJsNodeTest,testDebugUnitTest,coreAllocationTest,timingSensitiveTest,jvmSimTest,jvmDiagTest,mainThreadSafetyTest,retainedMemoryTest,pendingTest,replayKeptRecording,testReleaseUnitTest --listing /tmp/linux-test-tasks.txt --workflows .github/workflows --elsewhere .github/test-elsewhere.txt
+          .github/scripts/gradle-retry.sh linkDebugTestLinuxArm64 -m --no-configuration-cache --console=plain ${{ inputs.gradle-args }} | tee /tmp/linux-arm64-link-tasks.txt
+          python3 -I .github/scripts/test-coverage.py --tasks linuxArm64Test --alias linkDebugTestLinuxArm64=linuxArm64Test --listing /tmp/linux-arm64-link-tasks.txt --workflows .github/workflows --elsewhere .github/test-elsewhere.txt
 
       - name: Compile, link and run the Linux native tests
         id: checks
@@ -3051,6 +3053,20 @@ jobs:
             quic-quiche/testcerts/
           retention-days: 1
 
+      # Every other module's linuxArm64 test binary: the linkDebugTestLinuxArm64 above is unqualified, so they are all linked here already
+      # (no extra link time); only the upload is new (about 150 MB zipped, 29 binaries). `linux-arm64-tests` runs them on the arm64 runner.
+      - name: Upload the other modules' ARM64 test binaries
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: linux-arm64-test-binaries
+          path: |
+            */build/bin/linuxArm64/debugTest/test.kexe
+            !quic-quiche/build/bin/linuxArm64/debugTest/test.kexe
+            !udp/build/bin/linuxArm64/debugTest/test.kexe
+            !benchmarks/**
+          retention-days: 1
+          if-no-files-found: error
+
       # Hand the x64 quic test .kexe to integration-linux-x64, which runs
       # it against the Docker harness (the native cinterop run that used to live in the
       # monolithic build job). Only this one module's binary moves — root/http3/webtransport
@@ -3067,6 +3083,63 @@ jobs:
             quic-quiche/build/bin/linuxX64/debugTest/test.kexe
             quic-quiche/testcerts/
           retention-days: 1
+
+  # Every module's linuxArm64 tests, as the raw test.kexe linked in `link` (Kotlin/Native cross-compiles them on the x64 runner), run on
+  # real arm64 hardware. integration-linux-arm64 keeps the root, :udp and :quic-quiche binaries (they need the harness); this job runs the
+  # rest. No Gradle here. The list below is pinned by .github/scripts/test-coverage.py against what the build declares
+  # (`linkDebugTestLinuxArm64 -m` on an x64 host): a module added later must be in it or in .github/test-elsewhere.txt with a reason.
+  linux-arm64-tests:
+    name: "Linux ARM64 native tests (all modules)"
+    needs: link
+    if: ${{ !inputs.natives-only }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    env:
+      ARM64_TESTS: >-
+        :address:linuxArm64Test :file:linuxArm64Test :http:linuxArm64Test :http-core:linuxArm64Test :http-json:linuxArm64Test :http-testkit:linuxArm64Test :http-tunnel:linuxArm64Test :http1:linuxArm64Test :http2:linuxArm64Test :http2-testkit:linuxArm64Test :http3:linuxArm64Test :io:linuxArm64Test :io-loop:linuxArm64Test :io-loop-testkit:linuxArm64Test :io-testkit:linuxArm64Test :network-monitor:linuxArm64Test :outcome:linuxArm64Test :quic:linuxArm64Test :sans-io:linuxArm64Test :sans-io-call:linuxArm64Test :sans-io-testkit:linuxArm64Test :tcp:linuxArm64Test :tcp-testkit:linuxArm64Test :testkit:linuxArm64Test :testsuite:linuxArm64Test :trace:linuxArm64Test :transport-network:linuxArm64Test :webtransport:linuxArm64Test :webtransport-testkit:linuxArm64Test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Download the ARM64 test binaries
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: linux-arm64-test-binaries
+      - name: Generate harness TLS certs
+        run: bash test-harness/tls/gen-certs.sh
+      - name: Trust harness CA (Linux)
+        run: |
+          sudo cp test-harness/tls/certs/ca.crt /usr/local/share/ca-certificates/harness-root.crt
+          sudo update-ca-certificates
+      - uses: ./.github/actions/linux-native-crash
+        with:
+          mode: start
+      - name: Run every module's ARM64 tests
+        run: |
+          set -uo pipefail
+          failed=""
+          ran=0
+          for t in $ARM64_TESTS; do
+            mod="${t%:*}"; mod="${mod#:}"; mod="${mod//:/\/}"
+            bin="$mod/build/bin/linuxArm64/debugTest/test.kexe"
+            if [ ! -f "$bin" ]; then
+              echo "::error::$t: $bin is not in the artifact (the link job produced no binary for it)"
+              failed="$failed $t(missing)"; continue
+            fi
+            chmod +x "$bin"
+            echo "==================== $t ===================="
+            "$NATIVE_CRASH" run "$NATIVE_CRASH_DIR" 600 "./$bin" 2>&1 | tee -a /tmp/linux-arm64-tests.log
+            status=${PIPESTATUS[0]}
+            ran=$((ran + 1))
+            if [ "$status" -ne 0 ]; then echo "::error::$t exited $status"; failed="$failed $t($status)"; fi
+          done
+          echo "ran $ran binaries"
+          if [ -n "$failed" ]; then echo "::error::red:$failed"; exit 1; fi
+      - uses: ./.github/actions/linux-native-crash
+        if: ${{ always() }}
+        with:
+          mode: collect
+          artifact-name: native-crash-linux-arm64-modules
 
   # ── Stage 2d: publish ────────────────────────────────────────────────────────────────────────
   # OFF THE TEST CRITICAL PATH. This job depends only on the natives, never on the test results —

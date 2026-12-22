@@ -49,6 +49,12 @@ grep -v ':js-slice:jsNodeTest' "$else" >"$tmp/else4"
 runit --tasks jsNodeTest --listing "$here/fixtures/test-tasks-linux.txt" --workflows "$wfdir" --elsewhere "$tmp/else4"
 check "an entry removed from the list: a module nobody runs is named again" "$([ "$RC" -ne 0 ] && printf '%s' "$OUT" | grep -q ':js-slice:jsNodeTest exists but' && echo 0 || echo 1)"
 
+runit --tasks linuxArm64Test --alias linkDebugTestLinuxArm64=linuxArm64Test --listing "$here/fixtures/linux-arm64-link-tasks.txt" --workflows "$wfdir" --elsewhere "$else"
+check "linuxArm64: every module's arm64 test binary is run on the arm64 runner or listed with a reason" "$([ "$RC" -eq 0 ] && echo 0 || echo 1)"
+sed 's/ :sans-io:linuxArm64Test//' "$wfdir/build-linux.yaml" >"$tmp/wf/build-linux.yaml"
+runit --tasks linuxArm64Test --alias linkDebugTestLinuxArm64=linuxArm64Test --listing "$here/fixtures/linux-arm64-link-tasks.txt" --workflows "$tmp/wf" --elsewhere "$else"
+check "a module dropped from the arm64 list is named" "$([ "$RC" -ne 0 ] && printf '%s' "$OUT" | grep -q ':sans-io:linuxArm64Test exists but' && echo 0 || echo 1)"
+
 # Gradle semantics: bare = every module, -x removes within its own command only, jsTest runs jsNodeTest, comments and names do not run.
 cat >"$tmp/graph" <<'G'
 task :a jvmTest
