@@ -7,6 +7,7 @@ import com.ditchoom.quic.quiche.core.demux.BusyKit.host6
 import com.ditchoom.quic.quiche.core.demux.BusyKit.initial
 import com.ditchoom.quic.quiche.core.demux.BusyKit.retried
 import com.ditchoom.quic.quiche.core.life.ConnEnd
+import com.ditchoom.buffer.bytes
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -156,5 +157,43 @@ class BusyServerTests {
         rig.pass(late)
         assertEquals(16L, rig.counts.accepted, "a token past its ten seconds is dropped")
         assertEquals(2L, rig.counts.droppedToken)
+    }
+
+    @Test
+    fun zeroRttThatCameWithAnInitialAnsweredByARetryIsSentAgainWithTheInitialThatHasATokenAndTheyMeetInOneConnection() {
+        val rig = BusyKit.rig()
+        flood(rig, from = 1, count = 20)
+        val client = host(800)
+        val first = BusyKit.dcid(0x44, 1)
+        rig.io.arrive(BusyKit.initial(first), client)
+        rig.io.arrive(BusyKit.zeroRtt(first), client)
+        rig.pass()
+        assertEquals(1, retried(rig, client).size, "the Initial is answered with a Retry")
+        assertEquals(0L, rig.counts.routed, "the 0-RTT that came with it reached no connection: none was started for it")
+        val retry = retried(rig, client).single()
+        rig.io.arrive(BusyKit.initial(retry.newDcid, retry.token), client)
+        rig.io.arrive(BusyKit.zeroRtt(retry.newDcid), client)
+        rig.pass()
+        assertEquals(client, rig.accepted.last().peer, "with the token the connection starts")
+        assertEquals(1L, rig.counts.routed, "and the 0-RTT sent again with it reaches that connection")
+    }
+
+    @Test
+    fun aResumingClientThatHoldsANewTokenTokenNeedsNoRetryWhileBusyAndOneThatDoesNotIsAskedForOne() {
+        val rig = BusyKit.rig(future = FutureTokens.Issued())
+        flood(rig, from = 1, count = 20)
+        val client = host(900)
+        val tokens = (rig.tokens as Tokens.Of).tokens
+        val out = com.ditchoom.buffer.pool.BufferPool.io.allocate(64.bytes)
+        val length = tokens.mintFuture(out, rig.clock.at.value, client)
+        out.resetForRead()
+        val newToken = ByteArray(length) { out.readByte() }
+        rig.io.arrive(BusyKit.initial(BusyKit.dcid(0x55, 1), newToken), client)
+        rig.pass()
+        assertEquals(0, retried(rig, client).size, "a token from an earlier connection proves the address: no Retry")
+        assertEquals(client, rig.accepted.last().peer)
+        val stranger = host(901)
+        hello(rig, stranger, seed = 2)
+        assertEquals(1, retried(rig, stranger).size, "a client with none is asked to prove its address")
     }
 }

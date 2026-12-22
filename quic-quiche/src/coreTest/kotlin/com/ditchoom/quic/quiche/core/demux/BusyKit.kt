@@ -97,6 +97,9 @@ internal object BusyKit {
         return out
     }
 
+    /** A 0-RTT packet to [dcid]: what a resuming client sends beside its Initial. */
+    fun zeroRtt(dcid: ByteArray): ByteArray = initial(dcid, size = 600).also { it[0] = 0xD0.toByte() }
+
     /** A destination id no other of [tag] and [n] shares: eight bytes. */
     fun dcid(
         tag: Int,
