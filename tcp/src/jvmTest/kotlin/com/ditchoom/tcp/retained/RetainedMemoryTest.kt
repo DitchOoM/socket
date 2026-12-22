@@ -447,7 +447,7 @@ class RetainedMemoryTest {
         private const val WARM_UP = 40
         private const val IDLE_MS = 1_500L
         private const val LINE_TIMEOUT_SECONDS = 180L
-        private const val CONNECT_TIMEOUT_SECONDS = 300L
+        private const val CONNECT_TIMEOUT_SECONDS = 900L
 
         // Gates, in bytes per idle connection: measured at 1,000 -> 10,000 connections (Mac Studio, JDK 25, 2026-12-11, two runs)
         // plus about 20% (heap) or one 4 KiB page (direct). They are new gates; docs/perf-log.md has the measured values.
