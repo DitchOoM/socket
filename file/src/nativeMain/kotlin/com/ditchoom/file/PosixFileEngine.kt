@@ -27,7 +27,6 @@ import kotlinx.cinterop.toKString
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.limitedParallelism
 import platform.posix.DT_DIR
 import platform.posix.EACCES
 import platform.posix.EDQUOT
