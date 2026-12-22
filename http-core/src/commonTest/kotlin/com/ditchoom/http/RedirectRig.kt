@@ -1,8 +1,8 @@
 package com.ditchoom.http
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
@@ -132,7 +132,18 @@ internal class Rig(
             )
             val key = "${request.method} ${request.url}"
             val queue = scripts[key] ?: scripts["* ${request.url}"]
-            val script = if (queue == null) otherwise ?: fail("no server for $key (hop to $origin)") else if (queue.size > 1) queue.removeFirst() else queue.first()
+            val script =
+                if (queue ==
+                    null
+                ) {
+                    otherwise ?: fail("no server for $key (hop to $origin)")
+                } else if (queue.size >
+                    1
+                ) {
+                    queue.removeFirst()
+                } else {
+                    queue.first()
+                }
             when (script) {
                 is Script.Answer -> {
                     val list = FieldList(BufferFactory.Default)

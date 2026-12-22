@@ -4,21 +4,16 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
-import com.ditchoom.outcome.Outcome
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.CancellationException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
-import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
@@ -79,7 +74,8 @@ class RedirectFollowerTest {
         val rig = Rig()
         rig.on("http://a.test/old", redirect(status, "/new"))
         rig.on("http://a.test/new", ok())
-        val request = RedirectRequest(method, Url("http://a.test/old"), fields("Content-Type" to "text/plain", "Content-Length" to "7"), content)
+        val request =
+            RedirectRequest(method, Url("http://a.test/old"), fields("Content-Type" to "text/plain", "Content-Length" to "7"), content)
         val reply = follower(rig).reply(request)
         assertEquals(2, rig.sent.size)
         reply.close()
@@ -387,7 +383,12 @@ class RedirectFollowerTest {
             chain(ten, 10)
             val reply = follower(ten).reply(get("http://a.test/0"))
             assertEquals(10, (reply.chain as RedirectChain.Followed).hops.size)
-            assertEquals(Url("http://a.test/10"), reply.chain.hops.last().to)
+            assertEquals(
+                Url("http://a.test/10"),
+                reply.chain.hops
+                    .last()
+                    .to,
+            )
             reply.close()
             ten.assertAllClosedOnce()
 
@@ -575,9 +576,18 @@ class RedirectFollowerTest {
                 )
             assertEquals(HttpVersion.Http3, reply.head.version)
             assertEquals(listOf(h1, h2, h3, h3), rig.dialed)
-            assertEquals(listOf(HttpVersion.Http11, HttpVersion.Http2, HttpVersion.Http3, HttpVersion.Http3), rig.sent.map { it.hopVersion })
+            assertEquals(
+                listOf(HttpVersion.Http11, HttpVersion.Http2, HttpVersion.Http3, HttpVersion.Http3),
+                rig.sent.map { it.hopVersion },
+            )
             assertEquals(listOf(Method.Post, Method.Get, Method.Get, Method.Get), rig.sent.map { it.method })
-            assertEquals(listOf("accept"), rig.sent.last().fieldsSeen.map { it.first.lowercase() })
+            assertEquals(
+                listOf("accept"),
+                rig.sent
+                    .last()
+                    .fieldsSeen
+                    .map { it.first.lowercase() },
+            )
             assertEquals(
                 listOf(301, 303, 307),
                 (reply.chain as RedirectChain.Followed).hops.map { it.status.code },
@@ -599,6 +609,12 @@ class RedirectFollowerTest {
             kept.on("http://a.test/a", redirect(307, "/b"))
             kept.on("http://a.test/b", ok())
             follower(kept).reply(post("http://a.test/a", repeatable(), "Expect" to "100-continue")).close()
-            assertEquals("100-continue", kept.sent[1].fieldsSeen.single { it.first.equals("expect", true) }.second)
+            assertEquals(
+                "100-continue",
+                kept.sent[1]
+                    .fieldsSeen
+                    .single { it.first.equals("expect", true) }
+                    .second,
+            )
         }
 }

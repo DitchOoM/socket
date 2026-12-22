@@ -164,7 +164,14 @@ public class RedirectFollower(
                     when (policy) {
                         Redirects.Off -> Next.Stop(NotFollowed.TurnedOff)
                         is Redirects.Follow ->
-                            decide(status, current.method, current.url, inherited, locationOf(held.head.fields), repeatable(current.content))
+                            decide(
+                                status,
+                                current.method,
+                                current.url,
+                                inherited,
+                                locationOf(held.head.fields),
+                                repeatable(current.content),
+                            )
                     }
                 if (next is Next.Stop) {
                     reply = null

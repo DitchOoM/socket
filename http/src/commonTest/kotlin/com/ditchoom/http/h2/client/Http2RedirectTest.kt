@@ -81,7 +81,12 @@ class Http2RedirectTest {
     fun aRedirectAnswerIsReadToItsEndThenTheNextRequestOpensTheNextStream() =
         runTest {
             val rig = connected()
-            val call = async { rig.follower.send(RedirectRequest(Method.Get, Url("https://example.test/a"), fieldsOf("accept" to "*/*"), RedirectContent.None)) }
+            val call =
+                async {
+                    rig.follower.send(
+                        RedirectRequest(Method.Get, Url("https://example.test/a"), fieldsOf("accept" to "*/*"), RedirectContent.None),
+                    )
+                }
             runCurrent()
             rig.peer.head(1, 301, "location" to "/b")
             rig.peer.data(1, "moved", end = true)
@@ -102,7 +107,19 @@ class Http2RedirectTest {
     fun aTemporaryRedirectSendsTheContentAgainOnTheNextStream() =
         runTest {
             val rig = connected()
-            val call = async { rig.follower.send(RedirectRequest(Method.Post, Url("https://example.test/a"), fieldsOf("content-length" to "7"), content("payload"))) }
+            val call =
+                async {
+                    rig.follower.send(
+                        RedirectRequest(
+                            Method.Post,
+                            Url("https://example.test/a"),
+                            fieldsOf(
+                                "content-length" to "7",
+                            ),
+                            content("payload"),
+                        ),
+                    )
+                }
             runCurrent()
             rig.peer.head(1, 307, "location" to "/b", end = true)
             runCurrent()
@@ -120,7 +137,8 @@ class Http2RedirectTest {
     fun aRedirectBodyOverTheBoundResetsItsStreamAndTheChainGoesOn() =
         runTest {
             val rig = connected()
-            val call = async { rig.follower.send(RedirectRequest(Method.Get, Url("https://example.test/a"), fieldsOf(), RedirectContent.None)) }
+            val call =
+                async { rig.follower.send(RedirectRequest(Method.Get, Url("https://example.test/a"), fieldsOf(), RedirectContent.None)) }
             runCurrent()
             rig.peer.head(1, 302, "location" to "/b")
             rig.peer.data(1, 16_000)

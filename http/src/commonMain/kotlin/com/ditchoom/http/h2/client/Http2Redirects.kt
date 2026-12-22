@@ -2,6 +2,7 @@ package com.ditchoom.http.h2.client
 
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.http.HttpVersion
+import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.RedirectContent
 import com.ditchoom.http.RedirectHop
 import com.ditchoom.http.RedirectReply
@@ -10,14 +11,13 @@ import com.ditchoom.http.RedirectRequest
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.ResponseHead
-import com.ditchoom.http.InternalHttpApi
+import com.ditchoom.http.h2.H2Code
+import com.ditchoom.http.h2.H2StreamCode
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.http.h2.H2Code
-import com.ditchoom.http.h2.H2StreamCode
 
 /**
  * The HTTP/2 connection as a hop of the redirect follower: a request with no content is one [Http2Connection.send], one with content

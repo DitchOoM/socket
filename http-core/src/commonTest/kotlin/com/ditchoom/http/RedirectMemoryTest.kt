@@ -62,7 +62,10 @@ class RedirectMemoryTest {
             val rig = Rig()
             chain(rig)
             val buffers = Counting()
-            val reply = RedirectFollower(rig.hops, buffers).send(post("http://a.test/a", repeatable(), "X" to "1")).fold(ok = { it }, no = { error("$it") })
+            val reply =
+                RedirectFollower(rig.hops, buffers).send(post("http://a.test/a", repeatable(), "X" to "1")).fold(ok = {
+                    it
+                }, no = { error("$it") })
             assertEquals(2, buffers.made.size)
             // The first hop's fields went back when the second was built; the last one's go with the reply.
             assertEquals(listOf(1, 0), buffers.made.map { it.frees.load() })
