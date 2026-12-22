@@ -2792,20 +2792,26 @@ jobs:
         continue-on-error: true
         shell: bash
         run: bash .github/scripts/runner-facts.sh start build/jvm-logs/runner-facts.txt
-      # A shard still going at 35 of its 38 minutes is hung: print every test worker's threads into this log
-      # before the step lid kills them without a trace.
+      # A shard whose output has been silent for 15 minutes is hung: print every test worker's threads into this log
+      # before the step lid kills them without a trace. A shard that is slow and alive is left to the step's lid.
       - name: Run the Lincheck model checks
-        # 45: the hang evidence starts at 35 minutes and takes at most 262 s (test-hang-evidence.sh), then the step ends by itself.
+        # 45: the hang evidence is taken after 15 minutes without output (test-hang-evidence.sh, at most 262 s), a run that is alive ends at this limit.
         timeout-minutes: 45
         env:
           SOCKET_REQUIRE_ALL_TESTS: "1"
         run: |
-          .github/scripts/test-hang-evidence.sh "$(.github/scripts/runner-health.sh hang-wait 2100 75)" &
+          # The evidence is taken when Gradle's output has been silent for 15 minutes, not at a clock from the step's start: a slow run
+          # that is alive is ended by the step's own limit only. 900 s is 1.8 times the slowest single model check seen (504 s on a 4-core
+          # runner, run 51046758225), so a check cannot go quiet that long and be healthy.
+          set -o pipefail
+          LOG="$RUNNER_TEMP/gradle-step.log"
+          : > "$LOG"
+          EVIDENCE_QUIET_FILE="$LOG" EVIDENCE_QUIET=900 .github/scripts/test-hang-evidence.sh 0 &
           HANG_DUMP=$!
           trap 'kill "$HANG_DUMP" 2>/dev/null || true' EXIT
           .github/scripts/gradle-retry.sh :quic-quiche:lincheckTest ${{ matrix.shard.args }} \
             -PlinuxTargets=false \
-            --no-configuration-cache ${{ inputs.gradle-args }}
+            --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 | tee -a "$LOG"
       - name: Runner facts (end)
         if: always()
         continue-on-error: true
@@ -2883,20 +2889,26 @@ jobs:
         continue-on-error: true
         shell: bash
         run: bash .github/scripts/runner-facts.sh start build/jvm-logs/runner-facts.txt
-      # A shard still going at 35 of its 38 minutes is hung: print every test worker's threads into this log
-      # before the step lid kills them without a trace.
+      # A shard whose output has been silent for 15 minutes is hung: print every test worker's threads into this log
+      # before the step lid kills them without a trace. A shard that is slow and alive is left to the step's lid.
       - name: Run the Lincheck model checks
-        # 45: the hang evidence starts at 35 minutes and takes at most 262 s (test-hang-evidence.sh), then the step ends by itself.
+        # 45: the hang evidence is taken after 15 minutes without output (test-hang-evidence.sh, at most 262 s), a run that is alive ends at this limit.
         timeout-minutes: 45
         env:
           SOCKET_REQUIRE_ALL_TESTS: "1"
         run: |
-          .github/scripts/test-hang-evidence.sh "$(.github/scripts/runner-health.sh hang-wait 2100 75)" &
+          # The evidence is taken when Gradle's output has been silent for 15 minutes, not at a clock from the step's start: a slow run
+          # that is alive is ended by the step's own limit only. 900 s is 1.8 times the slowest single model check seen (504 s on a 4-core
+          # runner, run 51046758225), so a check cannot go quiet that long and be healthy.
+          set -o pipefail
+          LOG="$RUNNER_TEMP/gradle-step.log"
+          : > "$LOG"
+          EVIDENCE_QUIET_FILE="$LOG" EVIDENCE_QUIET=900 .github/scripts/test-hang-evidence.sh 0 &
           HANG_DUMP=$!
           trap 'kill "$HANG_DUMP" 2>/dev/null || true' EXIT
           .github/scripts/gradle-retry.sh ${{ matrix.shard.tasks }} \
             -PlinuxTargets=false \
-            --no-configuration-cache ${{ inputs.gradle-args }}
+            --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 | tee -a "$LOG"
       - name: Runner facts (end)
         if: always()
         continue-on-error: true
@@ -3008,12 +3020,18 @@ jobs:
       # A run still going at 35 minutes (or 3 before the job's 45 run out) is hung; a healthy one takes about 10. Its
       # test workers' threads go into the log and build/jvm-logs, then the workers are stopped so the upload runs.
       - name: Run JVM tests on JDK 21
-        # 45: the hang evidence starts at 35 minutes and takes at most 262 s (test-hang-evidence.sh), then the step ends by itself.
+        # 45: the hang evidence is taken after 15 minutes without output (test-hang-evidence.sh, at most 262 s), a run that is alive ends at this limit.
         timeout-minutes: 45
         env:
           SOCKET_REQUIRE_ALL_TESTS: "1"
         run: |
-          .github/scripts/test-hang-evidence.sh "$(.github/scripts/runner-health.sh hang-wait 2100 75)" &
+          # The evidence is taken when Gradle's output has been silent for 15 minutes, not at a clock from the step's start: a slow run
+          # that is alive is ended by the step's own limit only. 900 s is 1.8 times the slowest single model check seen (504 s on a 4-core
+          # runner, run 51046758225), so a check cannot go quiet that long and be healthy.
+          set -o pipefail
+          LOG="$RUNNER_TEMP/gradle-step.log"
+          : > "$LOG"
+          EVIDENCE_QUIET_FILE="$LOG" EVIDENCE_QUIET=900 .github/scripts/test-hang-evidence.sh 0 &
           HANG_DUMP=$!
           trap 'kill "$HANG_DUMP" 2>/dev/null || true' EXIT
           .github/scripts/gradle-retry.sh \
@@ -3022,7 +3040,7 @@ jobs:
             :http3:jvmTest :webtransport:jvmTest :udp:jvmTest \
             -PjvmTestLauncher=21 -Porg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64 \
             -PquicEchoAllArches=true -PlinuxTargets=false \
-            --continue --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 | tee /tmp/gradle-jdk21.log
+            --continue --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 | tee /tmp/gradle-jdk21.log "$LOG"
           exit "${PIPESTATUS[0]}"
 
       - name: Runner facts (end)

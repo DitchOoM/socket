@@ -3,6 +3,15 @@
 #
 #   test-hang-evidence.sh <seconds to wait> [output dir]
 #
+# By default the wait is a clock from the step's start. That is a rule about the machine's speed: a run that is slow and alive
+# (a Lincheck model check of eight minutes on a 4-core runner) was stopped at the clock, workers that were making progress (run
+# 51046758225, Lincheck quiche (rest): 43 of 53 tests done at 35 minutes). Set EVIDENCE_QUIET_FILE to the file the step tees Gradle's
+# output into, and EVIDENCE_QUIET to a number of seconds, and the wait is instead for that file to be silent for that long: Gradle
+# prints a line when a test starts or ends and the lanes' listeners print while a test runs, so a file that has not grown is a run
+# in which no test finished and nothing was said. A run that is alive is then ended by the job's own limit only. EVIDENCE_QUIET must
+# be longer than the slowest single check of the lane (Lincheck's slowest was 504 s on a 4-core runner; 900 s leaves 1.8 times that).
+# The <seconds to wait> is then a floor: nothing is taken before it. EVIDENCE_POLL (default 15) is how often the file is read.
+#
 # Run in the background beside the Gradle call, with a wait shorter than the step's timeout-minutes by at least
 # EVIDENCE_TOTAL + EVIDENCE_GRACE + a minute. After the wait, for every Gradle test worker (a JVM `jcmd -l` lists, so it
 # works in Git Bash on Windows as on Linux), each command bounded so a JVM that cannot answer costs time and not the
@@ -20,6 +29,14 @@ pattern=${EVIDENCE_PATTERN:-GradleWorkerMain}
 bound=${EVIDENCE_BOUND:-90}
 total=${EVIDENCE_TOTAL:-240}
 sleep "$wait_for"
+if [ -n "${EVIDENCE_QUIET_FILE:-}" ] && [ -n "${EVIDENCE_QUIET:-}" ]; then
+  mtime() { stat -c %Y "$1" 2> /dev/null || stat -f %m "$1" 2> /dev/null || date +%s; }
+  while :; do
+    [ -e "$EVIDENCE_QUIET_FILE" ] || break
+    [ $(( $(date +%s) - $(mtime "$EVIDENCE_QUIET_FILE") )) -ge "$EVIDENCE_QUIET" ] && break
+    sleep "${EVIDENCE_POLL:-15}"
+  done
+fi
 mkdir -p "$out"
 out=$(cd "$out" && pwd)
 deadline=$(( $(date +%s) + total ))
