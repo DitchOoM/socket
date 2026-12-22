@@ -37,6 +37,55 @@ Unless an entry says otherwise: Apple silicon desktop Mac, loopback, JDK 25, one
 processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000 streams; "bulk 64" is 64 streams sending at once.
 
 
+
+## 2026-12-21 a11/tcp-bytelink: the copy between a TCP seat and the session pump: REJECTED as a step of its own; what costs is the accepted pump's thread hand-offs (a11/assemble 358d404f6)
+
+**Question.** `ByteStreamLink` (`SocketTransport.kt`) copies each scoped read into the pump's chunk. Is that copy worth a link that has the
+seat's channel read straight into the chunk (and TLS unwrap into it), on every engine?
+
+**Harness.** `LinkReadBench` (tcp, jvmTest): the server is a process of its own, so CPU, allocation and samples are its alone; one connection,
+a blocking client, an echo (the body kept and linked on) and a sink. Linux x86 desktop, loopback, JDK 25, client on 4 pinned CPUs and server on 4 others.
+Arms: `base` as shipped; `copyN` with N more copies of every read; on a bare seat `seatcopy` (read, copy) and `direct` (the channel
+reads into the pump's chunk): the same code but for the copy. `onepump` is `base` with the pump's coroutines on one thread at a time.
+
+**Expected before the A/B, from CPU-time samples of the server** (copy into the chunk, share of all its CPU): plain bulk 9.7% (4 KiB writes) and 10.0%
+(64 KiB); plain echo 0.6% (128 B), 1.9% (4 KiB), 4.5% (64 KiB); TLS bulk 0.1-0.3% plus 3.0-3.2% for the seat's bytes copied to the ciphertext
+buffer; TLS echo 0.2-1.7% plus 1.2-2.1%. So at most a tenth of a plain bulk receiver's CPU, and nothing at 128 B. The system call of the read is half of bulk. (The
+128 B bulk recording came out empty: its reads are the 64 KiB ones of the 4 KiB cell.)
+
+**A/B, plain, server CPU per byte (ns), median [min-max] of 12 interleaved rounds, 3 s a cell after 2 s of warm-up:**
+
+| cell | base | seatcopy | direct | onepump |
+|---|---|---|---|---|
+| bulk 4 KiB | 0.484 [0.399-0.639] | 0.481 [0.409-0.597] | 0.447 [0.390-0.641] | **0.353** [0.306-0.473] |
+| bulk 64 KiB | 0.442 [0.379-0.588] | 0.402 [0.364-0.527] | 0.381 [0.357-0.478] | **0.280** [0.261-0.379] |
+| echo 4 KiB | 23.6 [14.4-42.0] | 17.9 [12.0-32.4] | 17.1 [13.1-26.8] | **9.98** [8.15-17.1] |
+| echo 64 KiB | 2.12 [1.70-4.13] | 1.93 [1.46-3.18] | 2.11 [1.84-2.91] | **1.04** [0.87-1.67] |
+
+Paired by round, median change of CPU per byte:
+
+| change | bulk 4 KiB | bulk 64 KiB | echo 4 KiB | echo 64 KiB |
+|---|---|---|---|---|
+| no copy (seatcopy -> direct) | -1.0% (6 of 12 lower) | -3.8% (10 of 12) | +1.1% (6 of 12) | +8.0% (3 of 12) |
+| one thread (base -> onepump) | -23.4% (12 of 12) | -34.1% (12 of 12) | -53.5% (12 of 12) | -50.8% (12 of 12) |
+
+Throughput, base -> onepump: +2.7%, -2.5%, +13.3%, +3.3% (paired medians, all inside base's range); p50 of the 4 KiB echo 200.8 -> 173.6 us.
+128 B, and one or two more copies plain and TLS (5 rounds): every cell inside base's range except bulk 64 KiB with two more (0.470 -> 0.574 ns/B) and
+4 KiB with one or two more (0.499 -> 0.542 / 0.547, inside).
+
+**Verdict: the direct link is not built.** Without the copy nothing clears base's range; the one cell that leans is 64 KiB bulk. Less is won than the
+samples promise; a likely reason, not measured, is that the kernel then writes to the chunk's colder memory. `direct` was a prototype with a
+view made per read and no cancellation rules; a real one does more work. TLS was not prototyped: its two copies are 2-4% of the
+server's CPU, where the TLS engine is 18-49%.
+
+**What to do instead (not done here).** `SocketTransport` pumps a dialled connection on one thread (`onOnePumpThread`); `AcceptedTransport` does not, so
+each read of a served connection crosses threads several times. Measured on one connection only: many connections and a p99 under load are owed first.
+
+**Kept from this work: a kept body is written from its own memory** (`KeptSlice` is a `BufferWrapper`). `unwrapFully` stopped at the slice, so an echoed or
+proxied body was copied to a staging buffer and lost its gather with the header. Old -> new, 5 rounds: echo 64 KiB 3.282 [3.177-3.762] -> 2.850
+[2.599-3.916] ns/B and 148.2 [137.1-157.1] -> 162.8 [125.0-171.2] MiB/s; B/op, echo 4 KiB 6516 -> 2403 plain and 11996 -> 7883 TLS. Gate: `KeptBodyWriteTests`
+(0 bytes copied, 0 gathers split; 32768 bytes copied before).
+
 ## 2026-12-21 b5/quic-read-alloc: a plain read on a session stream makes one 56 B suspend frame, not 72 B plus the stream's own (a10/assemble 609c7bb70 -> this branch)
 
 A session stream's read (`CoreReadSeam.readNext` and `readNextKeeping`) made `CoreReadSeam$next$1`, 72 B: the seam's `next` was one function holding the first-read wait (`openedNow`, a suspend call), the closed-stream check, the place, the park and the answer's mapping, so its continuation carried the locals of all of them (L$0..L$6, I$0, I$1). `next` now looks at the stream without waiting (`openedWithoutWaiting`): an inbox goes by a tail call to `inboxRead`, which has only the park and the answer, so `next` makes no frame at all and `inboxRead`'s is L$0..L$2 and I$0 (56 B). Only an early stream's first read (a handshake to wait for) or a receiver's stream makes the old frame, in `waitedNext`. No local or operand-stack value is held across the park (the call is `val parked = inbox.next(..)` then the answer), which an inline form of the same line was not (it spilled 4 L$ and cost 8 B more). The park itself is unchanged: the same `ReadLend.parked`, watch, epoch and `took`.
