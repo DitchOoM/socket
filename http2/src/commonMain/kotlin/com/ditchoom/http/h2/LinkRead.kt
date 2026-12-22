@@ -30,6 +30,7 @@ import com.ditchoom.http.h2.H2Wire.SETTINGS_HEADER_TABLE_SIZE
 import com.ditchoom.http.h2.H2Wire.SETTINGS_INITIAL_WINDOW_SIZE
 import com.ditchoom.http.h2.H2Wire.SETTINGS_MAX_CONCURRENT_STREAMS
 import com.ditchoom.http.h2.H2Wire.SETTINGS_MAX_FRAME_SIZE
+import com.ditchoom.http.h2.H2Wire.SETTINGS_MAX_HEADER_LIST_SIZE
 import com.ditchoom.http.h2.H2Wire.WINDOW_UPDATE
 import com.ditchoom.http.tell
 import com.ditchoom.http.wants
@@ -94,6 +95,10 @@ internal fun H2Link.onBytes(
         }
         if (type == PING && flags and ACK == 0 && pongCount == pongs.size) return hold(H2Flood.Ping)
         if (type == SETTINGS && flags and ACK == 0 && acksOwed >= abuse.owedControl) return hold(H2Flood.Settings)
+        // A request refused or answered 431 owes a RST_STREAM: at the bound the frames behind wait until those are written.
+        if (type == HEADERS && streams.owedRefusals() >= H2Server.OWED_RESETS) {
+            return hold(H2Flood.ResetsOwed, streams.owedRefusals().toLong(), H2Server.OWED_RESETS.toLong())
+        }
         val start = at + FRAME_HEADER
         val end = start + length
         val step = onFrame(b, type, flags, stream, start, end)
@@ -193,8 +198,9 @@ internal fun H2Link.onHeaders(
         if (to == from && !emptyMeter.spend(nowRaw)) return trippedEmpty()
         return streams.block(b, from, to, stream, flags)
     }
-    if (to - from > block.capacity) return fail(H2Violation.Frame.HeaderBlockTooLarge)
     if (to == from && !emptyMeter.spend(nowRaw)) return trippedEmpty()
+    block.position(0)
+    if (!growBlock(to - from)) return fail(H2Violation.Frame.HeaderBlockTooLarge)
     continuations = 0
     blockDue = nowRaw + abuse.headWait.inWholeNanoseconds
     block.position(0)
@@ -219,8 +225,8 @@ internal fun H2Link.onContinuation(
         tripped(H2Flood.Continuation, continuations.toLong(), most.count.toLong())
         return fail(H2Violation.Abuse.ContinuationFlood)
     }
-    if (end - start > block.remaining()) {
-        tripped(H2Flood.Continuation, (block.position() + end - start).toLong(), block.capacity.toLong())
+    if (!growBlock(block.position() + (end - start))) {
+        tripped(H2Flood.Continuation, (block.position() + end - start).toLong(), blockMost.toLong())
         return fail(H2Violation.Abuse.ContinuationBytes)
     }
     if (end == start && !emptyMeter.spend(nowRaw)) return trippedEmpty()
@@ -228,7 +234,9 @@ internal fun H2Link.onContinuation(
     if (flags and END_HEADERS == 0) return STEP_ON
     inBlock = 0
     blockDue = Long.MAX_VALUE
-    return streams.block(block, 0, block.position(), stream, blockFlags)
+    val step = streams.block(block, 0, block.position(), stream, blockFlags)
+    settleBlock()
+    return step
 }
 
 internal fun H2Link.beginData(
@@ -337,7 +345,8 @@ internal fun H2Link.onSettings(
                     if (value == 0L && connectProtocol == H2ConnectProtocol.Enabled) return fail(H2Violation.Settings.SettingValue)
                     connectProtocol = if (value == 1L) H2ConnectProtocol.Enabled else H2ConnectProtocol.Disabled
                 }
-            else -> Unit // SETTINGS_MAX_HEADER_LIST_SIZE is advisory; unknown ids are ignored (§6.5.2).
+            SETTINGS_MAX_HEADER_LIST_SIZE -> peerMaxList = value // what a head of ours may be, by its list size (§6.5.2)
+            else -> Unit // unknown ids are ignored (§6.5.2).
         }
     }
     peerSettings = Owed.Yes

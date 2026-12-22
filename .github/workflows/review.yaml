@@ -77,7 +77,7 @@ jobs:
           failed=()
           for t in .github/scripts/tests/*.test.sh; do
             echo "== $t"
-            bash "$t" || { failed+=("$t"); echo "::error title=CI script test::$t failed"; }
+            bash "$t" || { failed+=("$t"); echo "::error title=CI script test::$t failed. Reproduce: bash $t"; echo "Reproduce locally: bash $t"; }
           done
           [ ${#failed[@]} -eq 0 ] || { printf 'failed: %s\n' "${failed[@]}"; exit 1; }
       # The source checks (real bytes, allocation-gate isolation, entry points, options growth, deleted 4.x names, HTTP3 codec isolation)

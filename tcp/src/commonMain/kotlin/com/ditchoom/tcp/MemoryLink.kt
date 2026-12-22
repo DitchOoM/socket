@@ -65,6 +65,11 @@ class MemoryLink(
     worker: CoroutineDispatcher = Dispatchers.Default,
     /** What the link's reads and sends take their memory from: the connection's config's factory, which is how a watched connection's memory is counted. */
     memory: BufferFactory = BufferPool.io,
+    /**
+     * Told once this side's graceful [close] has really ended the link, after every codec write it owed has been handed to [onSent]: a test
+     * network ends the stream for the peer then, so the peer reads those bytes before the end. A reset ([abort]) does not tell it.
+     */
+    private val onClosedGracefully: () -> Unit = {},
 ) {
     /** What the peer's side does, in the order the test scripted it. */
     private sealed interface Step {
@@ -206,9 +211,16 @@ class MemoryLink(
     /** This side closes the link: reads and sends answer it. The ask is told to the observer first, as every transport's close tells it. */
     fun close() {
         // Codec writes still owed leave first, in the background; then the link closes.
-        if (scopedSends.closeAfterFlush(Deadline.UntilClosed, owed = { linkReads.askedClose(CloseWaits.OwedWrites) }) { closeNow() }) return
+        if (scopedSends.closeAfterFlush(Deadline.UntilClosed, owed = { linkReads.askedClose(CloseWaits.OwedWrites) }) {
+                closeNow()
+                onClosedGracefully()
+            }
+        ) {
+            return
+        }
         linkReads.askedClose(CloseWaits.Nothing)
         closeNow()
+        onClosedGracefully()
     }
 
     /** This side resets the link, as a reset does: what is owed is dropped, and the ask is told to the observer as waiting for nothing. */

@@ -292,6 +292,7 @@ public final class com/ditchoom/io/testkit/contract/BidiPair {
 
 public abstract class com/ditchoom/io/testkit/contract/BidiStreamContract {
 	public fun <init> (Lcom/ditchoom/io/testkit/contract/ContractFactory;)V
+	public final fun aCodecWriteIsDeliveredBeforeTheFinThatFollowsIt ()V
 	public final fun afterTheEndEveryReadSaysSoAgain ()V
 	public final fun closeWriteLetsThePeerReadEverythingThenFinish ()V
 	public final fun closeWriteTwiceIsHarmless ()V
@@ -469,6 +470,7 @@ public final class com/ditchoom/io/testkit/contract/MessagePair {
 
 public abstract class com/ditchoom/io/testkit/contract/MessageStreamContract {
 	public fun <init> (Lcom/ditchoom/io/testkit/contract/ContractFactory;)V
+	public final fun aCodecWriteIsDeliveredBeforeTheFinishThatFollowsIt ()V
 	public final fun aWriteLargerThanThePeersMaximumGoesOutAsMessagesNoLargerThanIt ()V
 	public final fun closeWriteFinishesTheChannelAfterEveryByte ()V
 	public final fun resetOnTheStreamResetsTheChannelWithTheCode ()V
