@@ -21,12 +21,10 @@ import com.ditchoom.sansio.LinkInfo
 import com.ditchoom.sansio.testkit.MachineHarness
 import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
+import com.ditchoom.testkit.ownerOnTheTest
 import com.ditchoom.transport.ConnectionScope
-import com.ditchoom.transport.TransportConfig
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -51,7 +49,7 @@ class Http2RedirectTest {
     private suspend fun TestScope.connected(): Rig {
         val memory = BufferFactory.managed()
         val net = VirtualTransport(VirtualClock(), LinkInfo.ByteStream, 64 * 1024 * 1024, memory)
-        val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
+        val owner = ownerOnTheTest()
         val connecting = async { owner.connectHttp2(net, origin, Http2Options.Default.withDispatcher(Dispatchers.Unconfined)) }
         runCurrent()
         val link = net.open()
