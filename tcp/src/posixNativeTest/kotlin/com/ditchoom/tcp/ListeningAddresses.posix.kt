@@ -2,32 +2,13 @@
 
 package com.ditchoom.tcp
 
-import kotlinx.cinterop.addressOf
-import kotlinx.cinterop.alloc
 import kotlinx.cinterop.allocArray
-import kotlinx.cinterop.convert
 import kotlinx.cinterop.memScoped
-import kotlinx.cinterop.ptr
-import kotlinx.cinterop.reinterpret
-import kotlinx.cinterop.sizeOf
 import kotlinx.cinterop.toKString
-import platform.posix.AF_INET
-import platform.posix.INET_ADDRSTRLEN
-import platform.posix.SOCK_DGRAM
-import platform.posix.close
-import platform.posix.connect
 import platform.posix.fgets
 import platform.posix.getpid
-import platform.posix.getsockname
-import platform.posix.htons
-import platform.posix.inet_ntop
-import platform.posix.inet_pton
 import platform.posix.pclose
 import platform.posix.popen
-import platform.posix.sockaddr
-import platform.posix.sockaddr_in
-import platform.posix.socket
-import platform.posix.socklen_tVar
 
 private fun outputOf(command: String): List<String> {
     val pipe = popen(command, "r") ?: return emptyList()
@@ -48,25 +29,8 @@ internal actual fun listeningLocalAddresses(port: Int): List<String>? {
     return ss.map { it.trim().split(Regex("\\s+")).getOrElse(3) { "" }.substringBeforeLast(":") }.filter { it.isNotEmpty() }.ifEmpty { null }
 }
 
-/** The address a datagram socket would use to reach a documentation address: no packet is sent by a UDP connect. */
+/** This machine's address on its first network interface that is not loopback, as the system's own tools print it. */
 internal actual fun lanAddress(): String? =
-    memScoped {
-        val fd = socket(AF_INET, SOCK_DGRAM, 0)
-        if (fd < 0) return@memScoped null
-        try {
-            val target = alloc<sockaddr_in>()
-            target.sin_family = AF_INET.convert()
-            target.sin_port = htons(9u)
-            inet_pton(AF_INET, "192.0.2.1", target.sin_addr.ptr)
-            if (connect(fd, target.ptr.reinterpret<sockaddr>(), sizeOf<sockaddr_in>().convert()) != 0) return@memScoped null
-            val local = alloc<sockaddr_in>()
-            val length = alloc<socklen_tVar>()
-            length.value = sizeOf<sockaddr_in>().convert()
-            if (getsockname(fd, local.ptr.reinterpret<sockaddr>(), length.ptr) != 0) return@memScoped null
-            val text = allocArray<kotlinx.cinterop.ByteVar>(INET_ADDRSTRLEN)
-            inet_ntop(AF_INET, local.sin_addr.ptr, text, INET_ADDRSTRLEN.convert())
-            text.toKString().takeIf { it != "0.0.0.0" && !it.startsWith("127.") }
-        } finally {
-            close(fd)
-        }
-    }
+    outputOf(
+        "ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null || hostname -I 2>/dev/null | cut -d' ' -f1",
+    ).firstOrNull { it.matches(Regex("\\d+\\.\\d+\\.\\d+\\.\\d+")) && !it.startsWith("127.") }
