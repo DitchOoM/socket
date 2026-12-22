@@ -357,10 +357,7 @@ class Http2ServerTunnelTests {
             // moment before the server hears that its handler returned, and until then the place is the handler's (ResetAccounting): a
             // tunnel asked for in between is refused as not processed, which says ask again.
             var second = rig.open()
-            while (second.isNotProcessed()) {
-                delay(10.milliseconds)
-                second = rig.open()
-            }
+            while (second.isNotProcessed()) second = rig.open()
             assertIs<TunnelOpen.Opened>(second, "the first tunnel kept its place: $second")
             rig.finish()
         }
