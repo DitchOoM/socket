@@ -5,7 +5,7 @@ For:    Export a stream's send-side counts (bytes written, sent, acknowledged) a
         is acknowledged, and a shutdown can report what each stream left undelivered.
 Proof:  QuichePatchStreamTests (names this patch)
 Kind:   our need: adds a C export that quiche's C API lacks
-Order:  Applied after patchQuicheFinIsSentUntilAcknowledged, whose `reset()` edits it anchors
+Order:  Applied after 0031-fin-is-sent-until-acknowledged.patch, whose `reset()` edits it anchors
         beside.
 
 Details (the Kotlin function's KDoc, as it was):

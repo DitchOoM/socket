@@ -5,7 +5,7 @@ For:    A client probe of a 4-tuple quiche holds a path the client left at forge
         to.
 Proof:  CoreMoveBackVirtualTests
 Kind:   unknown
-Order:  Applied after patchQuicheProbePathWithFfi, whose function it edits.
+Order:  Applied after 0055-probe-path-with-ffi.patch, whose function it edits.
 
 Details (the Kotlin function's KDoc, as it was):
 

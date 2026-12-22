@@ -2,11 +2,11 @@ Patch:  malformed-transport-param-is-invalid (was the Kotlin function
         patchQuicheMalformedTransportParamIsInvalid in quic-quiche/build.gradle.kts)
 For:    RFC 9000 conformance the h3spec rows pin (§7.4 malformed or invalid transport parameters
         closed with TRANSPORT_PARAMETER_ERROR and told to the peer, §12.4 a cut-short frame is
-        FRAME_ENCODING_ERROR, §17.2/§17.3.1 reserved bits).rs and transport_params.rs text the
-        patches above leave alone. Each is idempotent and fails loudly on drift.
-Proof:  unknown (no test named in the old comments)
+        FRAME_ENCODING_ERROR, §17.2/§17.3.1 reserved bits).
+Proof:  the h3spec rows H3SPEC_TRANSPORT_ROWS in core/conformance/H3SpecTransportRows.kt (the old
+        build-script comment says they pin it)
 Kind:   unknown
-Order:  Applied last: they edit lib.
+Order:  Applied last: they edit lib.rs and transport_params.rs text the patches above leave alone.
 
 Details (the Kotlin function's KDoc, as it was):
 

@@ -4,7 +4,7 @@ For:    Export quiche_conn_requeue_path: a client that migrated away from a path
         gone resends what that path had in flight now, from the active path.
 Proof:  unknown (no test named in the old comments)
 Kind:   our need: adds a C export that quiche's C API lacks
-Order:  Applied after patchQuicheEvictedPathFramesRequeued, whose recovery methods it uses.
+Order:  Applied after 0015-evicted-path-frames-requeued.patch, whose recovery methods it uses.
 
 Details (the Kotlin function's KDoc, as it was):
 

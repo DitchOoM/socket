@@ -5,7 +5,8 @@ For:    A client confirms its handshake when the peer acknowledges a 1-RTT packe
         counts nothing.
 Proof:  OneRttAckConfirmsTests
 Kind:   unknown
-Order:  Applied after patchQuicheHandshakePtoCeiling, whose PTO edits share the recovery functions.
+Order:  Applied after 0049-handshake-pto-ceiling.patch, whose PTO edits share the recovery
+        functions.
 
 Details (the Kotlin function's KDoc, as it was):
 

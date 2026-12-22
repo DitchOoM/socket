@@ -4,7 +4,7 @@ For:    A client whose handshake is unanswered sends two probes from its first P
         datagrams a PTO at most.
 Proof:  CoreRecordingReplayTests (names this patch)
 Kind:   unknown
-Order:  Applied after patchQuichePtoProbes.
+Order:  Applied after 0069-pto-probes.patch.
 
 Details (the Kotlin function's KDoc, as it was):
 

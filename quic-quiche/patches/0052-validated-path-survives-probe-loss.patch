@@ -4,7 +4,7 @@ For:    A path already validated is never failed by PATH_CHALLENGEs counted lost
         left with no path closes with NO_VIABLE_PATH instead of no error.
 Proof:  ValidatedPathProbeLossTests
 Kind:   unknown
-Order:  Applied after patchQuicheRetireDcidNoRelink, whose edit of the same branch it guards.
+Order:  Applied after 0013-retire-dcid-no-relink.patch, whose edit of the same branch it guards.
 
 Details (the Kotlin function's KDoc, as it was):
 

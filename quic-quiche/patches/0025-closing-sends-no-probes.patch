@@ -5,7 +5,7 @@ For:    A closing connection picks a handshake packet number space only for the 
         keep its CONNECTION_CLOSE from leaving.
 Proof:  QuichePatchHandshakeTests.aClientThatClosesWhileAHandshakeProbeIsOwedSendsItsCloseAndStops
 Kind:   unknown
-Order:  Applied after patchQuicheCloseBeforeConfirmationAlsoInOneRtt, whose edits share
+Order:  Applied after 0024-close-before-confirmation-also-in-one-rtt.patch, whose edits share
         write_pkt_type.
 
 Details (the Kotlin function's KDoc, as it was):

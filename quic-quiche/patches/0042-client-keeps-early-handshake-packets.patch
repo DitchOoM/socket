@@ -5,7 +5,7 @@ For:    A client keeps the first few Handshake packets that arrive before it has
         its whole flight.
 Proof:  QuichePatchHandshakeTests.aClientReadsTheHandshakePacketsThatArrivedBeforeTheServerHello
 Kind:   unknown
-Order:  Applied after patchQuicheEarlyOneRttIsBuffered, whose edits it extends.
+Order:  Applied after 0041-early-one-rtt-is-buffered.patch, whose edits it extends.
 
 Details (the Kotlin function's KDoc, as it was):
 

@@ -4,7 +4,7 @@ For:    An Initial PTO probe's datagram carries the Handshake packets behind it 
         probe is due.
 Proof:  QuichePatchHandshakeTests.aServersSecondPtoCoalescesTheHandshakeFlightIntoItsFirstProbe
 Kind:   unknown
-Order:  Applied after patchQuicheLostFlightIsResentWhole.
+Order:  Applied after 0038-lost-flight-is-resent-whole.patch.
 
 Details (the Kotlin function's KDoc, as it was):
 

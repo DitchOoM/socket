@@ -3,7 +3,7 @@ Patch:  first-pto-from-handshake (was the Kotlin function patchQuicheFirstPtoFro
 For:    A path with no RTT sample takes its PTO from the time the handshake took.
 Proof:  FirstPtoFromHandshakeTests
 Kind:   unknown
-Order:  Applied after patchQuichePtoProbes.
+Order:  Applied after 0069-pto-probes.patch.
 
 Details (the Kotlin function's KDoc, as it was):
 

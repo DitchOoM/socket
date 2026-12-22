@@ -4,7 +4,7 @@ For:    Export quiche_conn_retire_path_dcid: a client retires the destination id
         uses now, which a peer's Retire Prior To may have changed since the path was made.
 Proof:  CoreMovesPeerRetiresVirtualTests
 Kind:   our need: adds a C export that quiche's C API lacks
-Order:  Applied after patchQuicheRetireDcidNoRelink, whose retire_dcid it calls.
+Order:  Applied after 0013-retire-dcid-no-relink.patch, whose retire_dcid it calls.
 
 Details (the Kotlin function's KDoc, as it was):
 

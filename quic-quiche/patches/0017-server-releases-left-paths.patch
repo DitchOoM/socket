@@ -4,7 +4,7 @@ For:    Let a server retire the connection id of a validated path its peer left 
         NAT rebinding), once the path it moved to validates.
 Proof:  NatRebindIdTests.aPeerRebindingAgainAndAgainLeavesNoConnectionIdOnThePathsItLeft
 Kind:   unknown
-Order:  Applied after patchQuicheServerReleasesAbandonedPaths, whose function it extends.
+Order:  Applied after 0016-server-releases-abandoned-paths.patch, whose function it extends.
 
 Details (the Kotlin function's KDoc, as it was):
 

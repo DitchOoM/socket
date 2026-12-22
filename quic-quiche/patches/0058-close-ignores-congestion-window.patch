@@ -4,7 +4,8 @@ For:    A connection that is closing writes its CONNECTION_CLOSE whatever the co
         holds (RFC 9002 section 7).
 Proof:  QuicheCloseIgnoresCongestionWindowTests (names this patch)
 Kind:   fix of quiche (the old build also failed when upstream fixed the same spot)
-Order:  Applied after patchQuicheCloseBeforeConfirmationAlsoInOneRtt, whose 1-RTT copy it lets out.
+Order:  Applied after 0024-close-before-confirmation-also-in-one-rtt.patch, whose 1-RTT copy it lets
+        out.
 
 Details (the Kotlin function's KDoc, as it was):
 

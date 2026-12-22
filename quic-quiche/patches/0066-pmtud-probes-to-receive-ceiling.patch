@@ -1,10 +1,10 @@
 Patch:  pmtud-probes-to-receive-ceiling (was the Kotlin function
         patchQuichePmtudProbesToReceiveCeiling in quic-quiche/build.gradle.kts)
 For:    A path's PMTU discovery probes up to what the endpoint advertises it receives, its
-        interface's ceiling, and never past what the peer advertises.rs edits it sits beside.
+        interface's ceiling, and never past what the peer advertises.
 Proof:  QuichePatchPmtudCeilingTests; QuichePatchPmtudCeilingTests (names this patch)
 Kind:   unknown
-Order:  Applied after patchQuichePmtudWaitsForBulk, whose pmtud.
+Order:  Applied after 0065-pmtud-waits-for-bulk.patch, whose pmtud.rs edits it sits beside.
 
 Details (the Kotlin function's KDoc, as it was):
 
