@@ -100,6 +100,29 @@ jobs:
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
+  # One lookup per run, in one job: which earlier run holds the natives and each lane's compile outputs (.github/scripts/build-store.py).
+  # Its summary names every run something is taken from. A failed lookup means cold builds, never a red run.
+  store:
+    name: "Build store lookup"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      store: ${{ steps.lookup.outputs.store }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Find the newest trusted run for each lane
+        id: lookup
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STORE_BRANCH: ${{ github.head_ref || github.ref_name }}
+        # No output (this step failed) switches the store off for the run: every lane then builds from source.
+        run: python3 -I .github/scripts/build-store.py lookup || echo "::warning title=Build store::the lookup failed; this run builds everything from source"
+
   ci-scripts:
     name: "CI script tests"
     runs-on: ubuntu-latest
@@ -131,7 +154,7 @@ jobs:
       # run in the source-checks job beside this one.
 
   build-linux:
-    needs: [version, mode]
+    needs: [version, mode, store]
     # actions: write only for the pr-build-cache action's delete of this PR's superseded cache entries
     # (a read-only token only warns); everything else in the called workflow needs read.
     permissions:
@@ -141,9 +164,10 @@ jobs:
     with:
       version: ${{ needs.version.outputs.version }}
       mode: ${{ needs.mode.outputs.mode }}
+      store: ${{ needs.store.outputs.store }}
 
   build-apple:
-    needs: [version, mode]
+    needs: [version, mode, store]
     # actions: write only for the pr-build-cache action's delete of this PR's superseded cache entries
     # (a read-only token only warns); everything else in the called workflow needs read.
     permissions:
@@ -153,6 +177,7 @@ jobs:
     with:
       version: ${{ needs.version.outputs.version }}
       mode: ${{ needs.mode.outputs.mode }}
+      store: ${{ needs.store.outputs.store }}
 
   # Starts beside the build workflows and takes the Maven Local artifacts as soon as the publish jobs
   # upload them, so validation and the consumer smokes run while the test jobs are still going.
@@ -788,9 +813,10 @@ jobs:
     # Starts beside build-linux and takes only the cross-compiled quiche_jni.dll artifact from it
     # (await-artifact below), instead of queueing behind the whole workflow (~27 min) for an artifact
     # that exists after ~6.
-    needs: [version, mode]
+    needs: [version, mode, store]
     env:
       ORG_GRADLE_PROJECT_version: ${{ needs.version.outputs.version }}
+      BUILD_STORE: ${{ needs.store.outputs.store }}
     # continue-on-error stays during Windows-peer bring-up, and #515 is the run on which that
     # bring-up finally has something to bring up: the DLL had never been built at all (the MinGW
     # cross-compile failed on every run), so "not yet proven to load on a bare windows-latest" was
@@ -828,6 +854,13 @@ jobs:
       - name: Name the JDK 21 for Gradle
         shell: bash
         run: echo "TEST_LAUNCHER_JDK_HOME=${{ steps.launcher_jdk.outputs.path }}" >> "$GITHUB_ENV"
+      - name: Take compile outputs of an earlier run
+        uses: ./.github/actions/build-store
+        with:
+          mode: restore
+          lane: windows-jvm
+          github-token: ${{ github.token }}
+
       # The Windows quiche JNI shim is cross-compiled on the Linux job and
       # handed over as the quiche-windows-test-natives artifact: the variant built with
       # -DQJ_ABORT_REPORTER, so an abort here prints its thread and native frames (the published
@@ -845,8 +878,16 @@ jobs:
       # Compile while build-linux is still producing the DLL (5.7 min of waiting in run 47814934511): the Kotlin
       # compile needs no native, and the test step below then starts with its classes up to date.
       - name: Compile the JVM tests while the DLL is built
+        id: store_compile
         timeout-minutes: 20
         run: ./gradlew :compileTestKotlinJvm :tcp:compileTestKotlinJvm :udp:compileTestKotlinJvm :quic-quiche:compileTestKotlinJvm --no-configuration-cache ${{ matrix.args }}
+
+      - name: Hand compile outputs on to later runs
+        if: ${{ !cancelled() && steps.store_compile.outcome == 'success' && matrix.launcher == '' && matrix.jfr == 'false' }}
+        uses: ./.github/actions/build-store
+        with:
+          mode: save
+          lane: windows-jvm
       - uses: ./.github/actions/await-artifact
         with:
           name: quiche-windows-test-natives
