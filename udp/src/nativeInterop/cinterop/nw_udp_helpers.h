@@ -77,6 +77,15 @@ void nw_udp_set_state_handler(
     nw_connection_t _Nonnull conn,
     nw_udp_state_handler_t _Nonnull handler);
 
+// The connection's path changed while it lives (Wi-Fi to cellular, an interface came or went): Network.framework follows the
+// route by itself and the connection stays ready, so this is the only place a route change shows. [path_status] is
+// nw_path_status_t of the new path. Not called for the first path.
+typedef void (^nw_udp_path_handler_t)(int32_t path_status);
+
+void nw_udp_set_path_handler(
+    nw_connection_t _Nonnull conn,
+    nw_udp_path_handler_t _Nonnull handler);
+
 void nw_udp_start(nw_connection_t _Nonnull conn);
 void nw_udp_cancel(nw_connection_t _Nonnull conn);
 
