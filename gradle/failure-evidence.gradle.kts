@@ -7,8 +7,9 @@
 //   2. A task with a red test (or one that crashed or was killed) leaves `core-flight/REPRODUCE.<task>.txt`: the commit, the exact
 //      command (one `--tests` per failed test), the properties the command line carried, the JDK and OS, any seed or schedule line
 //      the failure text printed, and the replay files the run kept. It names no host, user or absolute path.
-//   3. A no-progress watchdog on every test task: when no test starts, ends or prints for NO_PROGRESS seconds (default 600,
-//      `-PtestNoProgressSeconds=<n>`, 0 turns it off), every test process of this build (JVM worker, Kotlin/Native test binary,
+//   3. A no-progress watchdog on every test task: when no test starts, ends or prints for NO_PROGRESS seconds (default 420,
+//      `-PtestNoProgressSeconds=<n>`, 0 turns it off), and again after each further `-PtestNoProgressSpacing` seconds (default 300:
+//      7 and 12 minutes, a third time at 17), every test process of this build (JVM worker, Kotlin/Native test binary,
 //      Node) has its stacks written to `core-flight/hang/` BEFORE anything kills it. It only writes: it never stops a process.
 //
 // Passing runs pay one directory listing per test task and one idle thread that wakes every 5 s. Nothing here is on a test's path
@@ -37,7 +38,10 @@ import org.gradle.api.tasks.testing.TestResult
 val runsKept = 5
 val runsBytes = 200L * 1024 * 1024
 val reproduceNamesCap = 30
-val noProgressSeconds = providers.gradleProperty("testNoProgressSeconds").map { it.toLong() }.orElse(600L)
+// 7 minutes: the longest a legitimate test goes without starting, ending or printing is under a minute (the slowest classes measured
+// are 25 to 35 s of real waiting); the second dump follows 5 minutes later, and gate-snapshot.sh ends a hung gate after it.
+val noProgressSeconds = providers.gradleProperty("testNoProgressSeconds").map { it.toLong() }.orElse(420L)
+val noProgressSpacing = providers.gradleProperty("testNoProgressSpacing").map { it.toLong() }.orElse(300L)
 val onCi = providers.environmentVariable("GITHUB_ACTIONS").isPresent
 val rootCheckout: File = rootDir
 
@@ -281,13 +285,14 @@ allprojects {
             facts.running.clear()
             facts.lastProgress.set(System.nanoTime())
             val limit = noProgressSeconds.get()
+            val spacing = noProgressSpacing.get()
             if (limit > 0) {
                 Thread {
                     var rounds = 0
                     while (!self.state.executed && rounds < 3) {
                         Thread.sleep(5_000)
                         val quiet = TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - facts.lastProgress.get())
-                        if (quiet >= limit * (rounds + 1)) dumpTestProcesses(self, facts, flight, quiet, ++rounds)
+                        if (quiet >= limit + spacing * rounds) dumpTestProcesses(self, facts, flight, quiet, ++rounds)
                     }
                 }.also {
                     it.isDaemon = true

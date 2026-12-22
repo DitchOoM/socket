@@ -15,6 +15,7 @@ import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.TestScope
 import kotlin.concurrent.atomics.AtomicReference
@@ -46,8 +47,12 @@ class AppReplay internal constructor(
     /** The test's scheduler: `testScheduler.advanceTimeBy(...)` moves the virtual time the app runs on. */
     val testScheduler: TestCoroutineScheduler get() = test.testScheduler
 
-    /** The scope of what outlives the body: peers and the network run in it. */
-    override val backgroundScope: CoroutineScope get() = test.backgroundScope
+    /**
+     * The scope of what outlives the body: peers and the network run in it, and so does what the app opens. [replayApp] cancels it
+     * when the body is over and lets the app's connections end before it returns ([letTheAppEnd]).
+     */
+    override val backgroundScope: CoroutineScope =
+        CoroutineScope(test.backgroundScope.coroutineContext + SupervisorJob(test.backgroundScope.coroutineContext[Job]))
 
     /** Moves virtual time on by [time], running what falls due. */
     fun advanceTimeBy(time: Duration) = test.testScheduler.advanceTimeBy(time)
@@ -64,7 +69,9 @@ class AppReplay internal constructor(
     val calls: AppCalls get() = ledger.calls()
 
     /** The configuration the app's connections take: the network's clocks and dispatcher, so its deadlines and pumps follow the test's virtual time. */
-    override val config: TransportConfig get() = net.config()
+    internal val ending = OwnersEnding()
+
+    override val config: TransportConfig get() = net.config().endingTold(ending)
 
     override val capture: Capture get() = Capture.Off
 

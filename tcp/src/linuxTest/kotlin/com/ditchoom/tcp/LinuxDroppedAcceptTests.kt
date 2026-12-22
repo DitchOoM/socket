@@ -13,8 +13,13 @@ import platform.posix.EAGAIN
 import platform.posix.ECONNABORTED
 import platform.posix.EHOSTDOWN
 import platform.posix.EINTR
+import platform.posix.EMFILE
 import platform.posix.ENETDOWN
+import platform.posix.ENFILE
+import platform.posix.ENOBUFS
+import platform.posix.ENOMEM
 import platform.posix.ENONET
+import platform.posix.EPERM
 import platform.posix.EPROTO
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -29,7 +34,8 @@ import kotlin.test.assertTrue
 class LinuxDroppedAcceptTests {
     @Test
     fun theDroppedConnectionErrnosAreTheFiveAcceptListsAsPendingNetworkErrors() {
-        assertEquals(setOf(ECONNABORTED, EPROTO, ENETDOWN, EHOSTDOWN, ENONET), DROPPED_ACCEPTS)
+        assertEquals(setOf(ECONNABORTED, EPROTO, ENETDOWN, EHOSTDOWN, ENONET, EPERM), DROPPED_ACCEPTS)
+        assertEquals(setOf(EMFILE, ENFILE, ENOBUFS, ENOMEM), ACCEPT_SHORTAGES)
         // "None ready" and an interrupted call are not drops.
         assertFalse(EAGAIN in DROPPED_ACCEPTS)
         assertFalse(EINTR in DROPPED_ACCEPTS)
@@ -48,7 +54,7 @@ class LinuxDroppedAcceptTests {
     @Test
     fun aConnectionTheNetworkAbortedIsTheResetLeafAndTheOthersArePlatformFailuresWithTheirCode() {
         assertIs<TransportFailure.Closed.ConnectionReset>(assertIs<NotAccepted>(droppedAcceptFact(ECONNABORTED, 1).failure).why)
-        for (code in listOf(EPROTO, ENETDOWN, EHOSTDOWN, ENONET)) {
+        for (code in listOf(EPROTO, ENETDOWN, EHOSTDOWN, ENONET, EPERM)) {
             assertIs<TransportFailure.Io>(assertIs<NotAccepted>(droppedAcceptFact(code, 1).failure).why, "errno $code")
         }
     }

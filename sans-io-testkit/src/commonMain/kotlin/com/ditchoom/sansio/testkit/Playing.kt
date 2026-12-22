@@ -20,22 +20,28 @@ import com.ditchoom.sansio.CallBuilder
 import com.ditchoom.sansio.CallParts
 import com.ditchoom.sansio.CloseAsked
 import com.ditchoom.sansio.DialAnswered
+import com.ditchoom.sansio.Due
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.FlushBegan
 import com.ditchoom.sansio.FlushEnded
 import com.ditchoom.sansio.FromStart
 import com.ditchoom.sansio.Handed
 import com.ditchoom.sansio.HoldsBytes
+import com.ditchoom.sansio.InternalSansIoApi
 import com.ditchoom.sansio.LayerEvent
 import com.ditchoom.sansio.LinkAnswered
 import com.ditchoom.sansio.LinkEnded
 import com.ditchoom.sansio.LinkOpened
 import com.ditchoom.sansio.MessageHandled
 import com.ditchoom.sansio.Nanos
+import com.ditchoom.sansio.OfflinePassBegan
+import com.ditchoom.sansio.OfflinePassEnded
 import com.ditchoom.sansio.Op
 import com.ditchoom.sansio.OpResult
 import com.ditchoom.sansio.Protocol
 import com.ditchoom.sansio.Put
+import com.ditchoom.sansio.QueuedCancel
+import com.ditchoom.sansio.QueuedCancelled
 import com.ditchoom.sansio.RandomSource
 import com.ditchoom.sansio.RandomUsed
 import com.ditchoom.sansio.ReadBack
@@ -56,6 +62,9 @@ import com.ditchoom.sansio.SentBytes
 import com.ditchoom.sansio.Seq
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Settle
+import com.ditchoom.sansio.Settlement
+import com.ditchoom.sansio.StoreAnswered
+import com.ditchoom.sansio.StorePlace
 import com.ditchoom.sansio.Submitted
 import com.ditchoom.sansio.UploadEnded
 import com.ditchoom.sansio.UploadRefused
@@ -332,7 +341,16 @@ private class Playing(
         var j = from
         while (j < facts.size) {
             val f = facts[j].fact
-            if (f is ReplayAnswer || f is Arrived || f is FlushBegan || f is LinkEnded || f is DialAnswered || f is LinkOpened) break
+            if (f is ReplayAnswer ||
+                f is Arrived ||
+                f is FlushBegan ||
+                f is LinkEnded ||
+                f is DialAnswered ||
+                f is LinkOpened ||
+                f is OfflinePassBegan
+            ) {
+                break
+            }
             j++
         }
         return j
@@ -375,6 +393,7 @@ private class Playing(
         return Lane(at).also { lanes[at.name] = it }
     }
 
+    @OptIn(InternalSansIoApi::class)
     private fun execute(index: Int) {
         val r = facts[index]
         val f = r.fact as ReplayFact
@@ -446,6 +465,23 @@ private class Playing(
                 clock.advanceTo(r.at)
                 val settle = lane.session.abandon(Seq(f.seq))
                 if (settle != f.settle) differ(index, "place ${f.seq} abandoned: ${f.settle}", "place ${f.seq} abandoned: $settle")
+            }
+            is QueuedCancelled -> {
+                clock.advanceTo(r.at)
+                // One that came too late changed nothing, so there is nothing to do again.
+                if (f.cancel == QueuedCancel.Cancelled) {
+                    val cancel = lane.session.cancelQueued(Seq(f.seq))
+                    if (cancel != f.cancel) differ(index, "place ${f.seq} cancelled: ${f.cancel}", "place ${f.seq} cancelled: $cancel")
+                }
+            }
+            is StoreAnswered -> {
+                clock.advanceTo(r.at)
+                // Superseded is a fair answer: the recorded one may have been too. What the operation makes of it shows in the pass's answer.
+                val _ = lane.session.stored(StorePlace(f.place), f.how)
+            }
+            is OfflinePassBegan -> {
+                clock.advanceTo(f.now)
+                if (!lane.session.replayOfflinePass(f.now, f.taking)) refuse(index, "an offline pass", "the session has a link, or is over")
             }
             is CloseAsked -> {
                 clock.advanceTo(r.at)
@@ -686,7 +722,7 @@ private class Playing(
         var j = minOf(index, facts.size - 1)
         while (j > 0) {
             val f = facts[j].fact
-            if ((f is Arrived || f is FlushBegan) && f.at == lane.at) return j
+            if ((f is Arrived || f is FlushBegan || f is OfflinePassBegan) && f.at == lane.at) return j
             j--
         }
         return j
@@ -737,6 +773,7 @@ private class Playing(
         when (a) {
             is BytesSent -> if (other is BytesSent) sentText(a, other, recorded) else "sent ${a.size} B"
             is Wanted -> "wanted ${a.want}"
+            is OfflinePassEnded -> "an offline pass settled ${a.settled}"
             is FlushEnded -> "wrote ${a.wrote} B (hash ${a.hash.toULong().toString(16)}), ${a.cuts} cuts, ${a.links} links, then ${a.next}"
         }
 
@@ -789,6 +826,17 @@ private class Forwarding : Op() {
     override fun ended(end: Failure) = to.ended(end)
 
     override fun reached(milestone: OpResult) = to.reached(milestone)
+
+    override fun offline(now: Nanos): Due = to.offline(now)
+
+    override fun stored(
+        how: Settlement,
+        now: Nanos,
+    ) = to.stored(how, now)
+
+    override fun cancelled(now: Nanos) = to.cancelled(now)
+
+    override fun released() = to.released()
 
     override fun save(into: CallBuilder) = to.save(into)
 

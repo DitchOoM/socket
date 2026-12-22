@@ -57,9 +57,11 @@ class AbortTests {
                 try {
                     block(client, accepted)
                 } finally {
+                    // swallowed-cause-ok: best-effort close in cleanup; what the test asserts has already been read
                     runCatching { accepted.close() }
                 }
             } finally {
+                // swallowed-cause-ok: best-effort close in cleanup; what the test asserts has already been read
                 runCatching { client.close() }
                 server.close()
                 accepting.cancel()
@@ -162,6 +164,7 @@ class AbortTests {
                 }
                 assertTrue(delivered < issued, "everything issued ($issued) was delivered ($delivered) despite the reset")
             } finally {
+                // swallowed-cause-ok: best-effort close in cleanup; what the test asserts has already been read
                 runCatching { client.close() }
                 peer.close()
             }

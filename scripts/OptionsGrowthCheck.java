@@ -61,17 +61,46 @@ public final class OptionsGrowthCheck {
             "com/ditchoom/http/client/Lifetime$Bounded", "com/ditchoom/http/client/PoolConnections", "com/ditchoom/http/client/PoolIdle"},
         new String[] {"address/api/macos/jvm/address.api", "com/ditchoom/address/Backlog$AtMost"});
 
-    /** Dumps scanned for any further public class named like an options type: it must be covered, or be given the shape. */
-    static final List<String> SCANNED = List.of("io/api/macos/jvm/io.api", "tcp/api/macos/jvm/tcp.api", "udp/api/macos/jvm/udp.api",
-        "api/macos/jvm/socket.api", "http1/api/macos/jvm/http1.api", "http-core/api/macos/jvm/http-core.api", "quic/api/macos/jvm/quic.api",
-        "http3/api/macos/jvm/http3.api", "webtransport/api/macos/jvm/webtransport.api", "http2/api/macos/jvm/http2.api", "http/api/macos/jvm/http.api", "address/api/macos/jvm/address.api");
+    /**
+     * The dumps scanned for any further public class named like an options type: every module's JVM dump and every module's macOS klib
+     * dump (the Apple, JS and native-only classes the JVM dump does not hold), found by walking the tree, so a new module is scanned
+     * without an edit here.
+     */
+    static List<Path> scanned(Path root) throws IOException {
+        List<Path> out = new ArrayList<>();
+        List<Path> tops = new ArrayList<>(List.of(root));
+        try (var dirs = Files.list(root)) {
+            dirs.filter(Files::isDirectory).filter(d -> !d.getFileName().toString().startsWith(".")).sorted().forEach(tops::add);
+        }
+        for (Path top : tops) {
+            Path jvm = top.resolve("api/macos/jvm");
+            if (Files.isDirectory(jvm)) {
+                try (var files = Files.list(jvm)) {
+                    files.filter(p -> p.toString().endsWith(".api")).sorted().forEach(out::add);
+                }
+            }
+            Path klib = top.resolve("api/macos");
+            if (Files.isDirectory(klib)) {
+                try (var files = Files.list(klib)) {
+                    files.filter(p -> p.toString().endsWith(".klib.api")).sorted().forEach(out::add);
+                }
+            }
+        }
+        return out;
+    }
 
     /** Named like an options type, left alone on purpose (see the class comment): the scan skips it. */
-    static final Set<String> EXEMPT = Set.of();
+    static final Set<String> EXEMPT = Set.of(
+        // One datagram's send options packed in a Long value class (the per-record hot path, 0 B): grows by a new builder + reader over unused bits, and has no copy/componentN.
+        "com/ditchoom/io/datagram/SendOptions");
 
     static final Pattern OPTIONS_NAME = Pattern.compile("(Options|Config|Configuration)$|/(H1|H2|Http)(Server)?Settings$|/(WebTransport|Pool|Share|Head)Limits$");
     static final Pattern CLASS = Pattern.compile("^public (?:final |abstract )?(?:synthetic )?(class|interface|annotation|enum class)? ?(?:class )?(\\S+)(?: .*)?\\{$");
     static final Pattern BAD_MEMBER = Pattern.compile("^\\s+public (?:static )?(?:final |synthetic |fun )*(?:fun )?(<init>|copy|copy\\$default|component\\d+) .*$");
+
+    static final Pattern JVM_CLASS = Pattern.compile("^public (?:(?:final|abstract|synthetic) )*class (\\S+)");
+    /** A klib dump's top-level class: `final class com.ditchoom.tcp/TcpConfig {` (a nested class has a dotted name after the slash). */
+    static final Pattern KLIB_CLASS = Pattern.compile("^(?:final |abstract |open |sealed )*class ([\\w.]+/\\w+)\\b");
 
     record Hit(String file, String type, String member) {}
 
@@ -113,17 +142,16 @@ public final class OptionsGrowthCheck {
         Set<String> covered = new TreeSet<>();
         for (String[] c : COVERED) for (int i = 1; i < c.length; i++) covered.add(c[i]);
         int scanned = 0;
-        for (String rel : SCANNED) {
-            Path dump = root.resolve(rel);
-            if (!Files.exists(dump)) {
-                problems.add(rel + ": the ABI dump is missing");
-                continue;
-            }
+        for (Path dump : scanned(root)) {
+            String rel = root.relativize(dump).toString().replace('\\', '/');
+            boolean klib = rel.endsWith(".klib.api");
             for (String line : Files.readAllLines(dump)) {
-                Matcher m = Pattern.compile("^public (?:(?:final|abstract|synthetic) )*class (\\S+)").matcher(line);
-                if (m.find() && OPTIONS_NAME.matcher(m.group(1)).find() && !m.group(1).contains("$")) {
+                Matcher m = (klib ? KLIB_CLASS : JVM_CLASS).matcher(line);
+                if (!m.find()) continue;
+                String name = klib ? m.group(1).replace('.', '/') : m.group(1);
+                if (OPTIONS_NAME.matcher(name).find() && !name.contains("$")) {
                     scanned++;
-                    if (!covered.contains(m.group(1)) && !EXEMPT.contains(m.group(1))) problems.add(rel + ": " + m.group(1) + " is named like an options type and is not covered: give it the options shape and add it to COVERED");
+                    if (!covered.contains(name) && !EXEMPT.contains(name)) problems.add(rel + ": " + name + " is named like an options type and is not covered: give it the options shape and add it to COVERED");
                 }
             }
         }

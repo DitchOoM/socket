@@ -10,6 +10,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import platform.posix.ECANCELED
+import platform.posix.EINTR
 import kotlin.concurrent.AtomicReference
 import kotlin.time.Duration
 import kotlin.time.TimeMark
@@ -49,7 +50,8 @@ sealed interface RingCompletion {
 
 /**
  * The completion of an operation the kernel ended with [result], given whether the poller had cancelled it for its deadline. A
- * cancelled operation the kernel ended with `-ECANCELED` is the deadline's; one that ended any other way (data that arrived first,
+ * cancelled operation the kernel ended with `-ECANCELED` is the deadline's, and so is `-EINTR` (an operation punted to an io-wq worker,
+ * which the cancel signalled: net.c answers -ERESTARTSYS as -EINTR); one that ended any other way (data that arrived first,
  * or a failure of its own) keeps what the kernel said, whatever errno that is.
  */
 internal fun completionOf(
@@ -57,7 +59,7 @@ internal fun completionOf(
     result: Int,
 ): RingCompletion =
     when {
-        cancel is CancelState.Requested && result == -ECANCELED -> RingCompletion.DeadlineExpired
+        cancel is CancelState.Requested && (result == -ECANCELED || result == -EINTR) -> RingCompletion.DeadlineExpired
         else -> RingCompletion.Kernel(result)
     }
 

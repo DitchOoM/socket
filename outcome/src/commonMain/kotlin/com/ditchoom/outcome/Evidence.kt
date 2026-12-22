@@ -101,6 +101,19 @@ public class Evidence private constructor(
         if (!live) throw EvidenceReleased(bytes.size)
     }
 
+    /**
+     * Two evidences are equal when they kept the same bytes of the same original size: what a test of an application compares
+     * with. One that is released holds nothing to compare and is equal only to itself. Never reads a released copy.
+     */
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is Evidence || !live || !other.live) return false
+        return originalSize == other.originalSize && bytes.contentEquals(other.bytes)
+    }
+
+    // Stable for the life of the copy, released or not: the size and the original size only.
+    override fun hashCode(): Int = size * 31 + originalSize.hashCode()
+
     override fun toString(): String =
         when {
             !live -> "<$size bytes, released>"

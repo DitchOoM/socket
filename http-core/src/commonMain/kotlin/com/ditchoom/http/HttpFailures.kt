@@ -107,6 +107,11 @@ public class Undecodable(
     override val evidence: Evidence,
 ) : HttpRejected,
     Evidenced {
+    // The same cause (the exception object) and the same kept bytes: for a test of an application.
+    override fun equals(other: Any?): Boolean = other is Undecodable && other.cause == cause && other.evidence == evidence
+
+    override fun hashCode(): Int = cause.hashCode() * 31 + evidence.hashCode()
+
     override fun toString(): String = "Failure/Rejected/Http/Undecodable(cause=${cause::class.simpleName}, content=$evidence)"
 }
 

@@ -24,7 +24,16 @@ internal actual fun platformNetworkInterfaces(): List<NetworkInterfaceInfo> {
         if (!name.isNullOrEmpty()) {
             val acc =
                 byName.getOrPut(name) {
-                    InterfaceAccumulator(name, InterfaceIndex(index.toLong()), isUp != 0, isLoopback != 0)
+                    InterfaceAccumulator(
+                        NetworkInterfaceInfo(
+                            name = name,
+                            index = InterfaceIndex(index.toLong()),
+                            kind = NetworkKind.Other(name),
+                            addresses = emptyList(),
+                            isUp = isUp != 0,
+                            isLoopback = isLoopback != 0,
+                        ),
+                    )
                 }
             if (!address.isNullOrEmpty()) acc.addresses.add(address)
         }
@@ -35,20 +44,9 @@ internal actual fun platformNetworkInterfaces(): List<NetworkInterfaceInfo> {
 
 /** Mutable per-interface record built up across the C `getifaddrs` callback (see [platformNetworkInterfaces]). */
 private class InterfaceAccumulator(
-    private val name: String,
-    private val index: InterfaceIndex,
-    private val isUp: Boolean,
-    private val isLoopback: Boolean,
+    private val base: NetworkInterfaceInfo,
 ) {
     val addresses = mutableListOf<String>()
 
-    fun toInfo() =
-        NetworkInterfaceInfo(
-            name = name,
-            index = index,
-            kind = NetworkKind.Other(name),
-            addresses = addresses.toList(),
-            isUp = isUp,
-            isLoopback = isLoopback,
-        )
+    fun toInfo() = base.copy(addresses = addresses.toList())
 }

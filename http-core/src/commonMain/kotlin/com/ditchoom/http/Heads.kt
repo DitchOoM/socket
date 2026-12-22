@@ -229,5 +229,30 @@ public class ResponseHead(
 
     public fun withFields(fields: Fields): ResponseHead = ResponseHead(status, version, fields)
 
+    /**
+     * Two heads are equal when they have the same status and version and the same fields in the same order: names without regard
+     * to case, values byte for byte. For a test that compares what a client returned with what it expects; not for a hot path
+     * (it reads every value as text).
+     */
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is ResponseHead || status != other.status || version != other.version) return false
+        if (fields.size != other.fields.size) return false
+        for (i in 0 until fields.size) {
+            if (!fields.name(i).text.equals(other.fields.name(i).text, ignoreCase = true)) return false
+            if (fields.valueText(i) != other.fields.valueText(i)) return false
+        }
+        return true
+    }
+
+    override fun hashCode(): Int {
+        var h = status.hashCode() * 31 + version.hashCode()
+        for (i in 0 until fields.size) {
+            val name = fields.name(i).text.lowercase()
+            h = h * 31 + name.hashCode()
+        }
+        return h
+    }
+
     override fun toString(): String = "ResponseHead($version $status, fields=${fields.size})"
 }

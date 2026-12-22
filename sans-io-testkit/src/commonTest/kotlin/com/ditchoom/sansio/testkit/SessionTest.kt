@@ -29,6 +29,7 @@ import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.Credit
 import com.ditchoom.sansio.DrainStart
 import com.ditchoom.sansio.Driven
+import com.ditchoom.sansio.DueMissed
 import com.ditchoom.sansio.Fallback
 import com.ditchoom.sansio.Inlet
 import com.ditchoom.sansio.LaneWake
@@ -287,10 +288,12 @@ class SessionTest {
     /** The session's states as its observer sees them; delivered inline, on the lane, as only a test may. */
     class States : Observer {
         val seen = ArrayList<String>()
+        var missed = 0
         val drains = DrainStart { it.drain() }
 
         override fun seen(event: Observed) {
             if (event is SessionChanged) seen += event.state.toString()
+            if (event is DueMissed) missed++
         }
     }
 

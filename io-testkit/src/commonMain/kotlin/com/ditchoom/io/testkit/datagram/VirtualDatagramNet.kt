@@ -9,10 +9,13 @@ import com.ditchoom.io.datagram.DatagramLink
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.DatagramWake
 import com.ditchoom.io.datagram.Ecn
-import com.ditchoom.io.datagram.HopLimit
-import com.ditchoom.io.datagram.KernelArrival
+import com.ditchoom.io.datagram.EntrySet
 import com.ditchoom.io.datagram.LinkCapability
 import com.ditchoom.io.datagram.LinkClosed
+import com.ditchoom.io.datagram.LinkFacts
+import com.ditchoom.io.datagram.LinkHonours
+import com.ditchoom.io.datagram.LinkInfo
+import com.ditchoom.io.datagram.LinkTells
 import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.io.datagram.LoopWake
 import com.ditchoom.io.datagram.PathEpoch
@@ -26,6 +29,8 @@ import com.ditchoom.io.datagram.RecordOutcome
 import com.ditchoom.io.datagram.SendBatching
 import com.ditchoom.io.datagram.SendRecords
 import com.ditchoom.io.datagram.SendResult
+import com.ditchoom.io.datagram.arrivedOn
+import com.ditchoom.io.datagram.from
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Nanos
 
@@ -36,7 +41,13 @@ import com.ditchoom.sansio.Nanos
  * a host does not either).
  *
  * What it does to a datagram, and nothing more: [dropRule] loses it, a datagram over the link's [VirtualDatagramLink.mtu] is refused
- * as too large, one to an end no link holds is refused as [DatagramRefusal.NoRoute.Host]. Time moves only by [advanceTo].
+ * as too large when it is sent, one to an end no link holds is refused as [DatagramRefusal.PeerRefusal.Unreachable.Host]. Time moves only by [advanceTo].
+ *
+ * What it models of a route that gets smaller: the limit is checked when the sender's link takes the datagram (the local send
+ * refusal, as `EMSGSIZE`) and when a datagram that [ImpairedLink] was holding is let go (a router on the way: [tooLargeOnTheWay]
+ * says whether that is a black hole or an ICMP "too big" message). A datagram already handed on to a receiver's ring is NOT
+ * touched by a later [VirtualDatagramLink.lowerMtu] or [VirtualDatagramLink.changeRoute]: it has crossed the router. A route change
+ * affects what is sent after it only.
  */
 class VirtualDatagramNet(
     private val factory: BufferFactory,
@@ -59,6 +70,9 @@ class VirtualDatagramNet(
 
     var dropRule: DropRule = DropRule { _, _, _ -> false }
 
+    /** What a datagram held on the way meets when the route got smaller than it is: [TooLargeOnTheWay.BlackHole] (default) or a refusal. */
+    var tooLargeOnTheWay: TooLargeOnTheWay = TooLargeOnTheWay.BlackHole
+
     /** Datagrams the network took from a sender, lost ones included. */
     var takenCount: Int = 0
         private set
@@ -72,7 +86,7 @@ class VirtualDatagramNet(
     // A peer whose address changed on the way (a NAT rebinding): what its datagrams are seen as, and which end answers to the new one.
     private val seenAs = HashMap<PeerKey, PeerKey>()
     private val answeredBy = HashMap<PeerKey, PeerKey>()
-    private val noRoute = RecordOutcome.Refused(DatagramRefusal.NoRoute.Host)
+    private val noRoute = RecordOutcome.Refused(DatagramRefusal.PeerRefusal.Unreachable.Host)
 
     /** A socket whose local end is [local]. */
     fun link(local: PeerKey): VirtualDatagramLink {
@@ -144,6 +158,15 @@ class VirtualDatagramNet(
     }
 }
 
+/** What the network does with a datagram that is larger than the route's limit by the time it gets to the router. */
+enum class TooLargeOnTheWay {
+    /** It vanishes and nobody is told (a router that sends no ICMP, or a filtered one). The sender finds out by its own timer. */
+    BlackHole,
+
+    /** It vanishes and the sender's link reads a refusal for that peer ([DatagramRefusal.PeerRefusal.TooLarge.Over] with the route's limit): an ICMP "too big". */
+    Refuse,
+}
+
 /** One socket of a [VirtualDatagramNet]. */
 class VirtualDatagramLink internal constructor(
     private val net: VirtualDatagramNet,
@@ -163,13 +186,20 @@ class VirtualDatagramLink internal constructor(
     private val gots = Array(slots + 1) { ReceiveResult.Got(it) }
     private val tooks = Array(MAX_SEND + 1) { SendResult.Took(it) }
 
+    override val info: LinkInfo =
+        LinkInfo
+            .Builder()
+            .put(LinkFacts.Tells, EntrySet.of(LinkTells.ArrivalAddress, LinkTells.Mark))
+            .put(LinkFacts.Honours, EntrySet.of(LinkHonours.Source))
+            .build()
+
     override val capability = LinkCapability(SendBatching.Multi(16), ReceiveBatching.Multi(16))
     override val waits: LinkWaits = LinkWaits.Callbacks(LoopWake())
 
     /** The payload the route carries now. Lowering it is free; raising it takes a new route ([changeRoute]), which is a new epoch. */
     var mtu: Int = 1200
         private set
-    internal var tooLarge: RecordOutcome = RecordOutcome.Refused(DatagramRefusal.TooLarge.Over(mtu.bytes))
+    internal var tooLarge: RecordOutcome = RecordOutcome.Refused(DatagramRefusal.PeerRefusal.TooLarge.Over(mtu.bytes))
         private set
 
     override var pathEpoch: PathEpoch = PathEpoch.First
@@ -183,7 +213,7 @@ class VirtualDatagramLink internal constructor(
      */
     fun refusePeer(
         peer: PeerKey,
-        why: DatagramRefusal.PerPeer = DatagramRefusal.PortUnreachable,
+        why: DatagramRefusal.PeerRefusal = DatagramRefusal.PeerRefusal.Unreachable.Port,
     ) {
         refusals.addLast(ReceiveResult.PeerRefused(peer, why))
     }
@@ -210,7 +240,7 @@ class VirtualDatagramLink internal constructor(
 
     private fun setMtu(bytes: Int) {
         mtu = bytes
-        tooLarge = RecordOutcome.Refused(DatagramRefusal.TooLarge.Over(bytes.bytes))
+        tooLarge = RecordOutcome.Refused(DatagramRefusal.PeerRefusal.TooLarge.Over(bytes.bytes))
     }
 
     override fun maxPayload(peer: PeerKey): PayloadLimit = PayloadLimit.of(mtu)
@@ -236,7 +266,7 @@ class VirtualDatagramLink internal constructor(
     }
 
     override fun send(records: SendRecords): SendResult {
-        if (isClosed) return SendResult.Refused(DatagramRefusal.Closed)
+        if (isClosed) return SendResult.Refused(DatagramRefusal.LinkRefusal.Closed)
         check(records.count <= MAX_SEND) { "${records.count} records is more than a pass carries ($MAX_SEND)" }
         for (i in 0 until records.count) {
             val source = records.source(i).let { if (it.family == PeerFamily.Unknown) local else it }
@@ -246,7 +276,7 @@ class VirtualDatagramLink internal constructor(
     }
 
     override fun receive(into: ReceiveRecords): ReceiveResult {
-        if (isClosed) return ReceiveResult.Refused(DatagramRefusal.Closed)
+        if (isClosed) return ReceiveResult.Refused(DatagramRefusal.LinkRefusal.Closed)
         if (refusals.isNotEmpty()) return refusals.removeFirst()
         var n = 0
         while (n < into.capacity && held > 0 && due[head] <= net.now.raw) {
@@ -257,7 +287,10 @@ class VirtualDatagramLink internal constructor(
             } else {
                 val offset = n * into.slotBytes
                 copy(block, head * slotBytes, length, into.memory, offset)
-                into.fill(n, offset, length, from[head], local, Ecn.NotEct, KernelArrival.Absent, HopLimit.Unknown)
+                into.fill(n, offset, length)
+                into.from(n, from[head])
+                into.arrivedOn(n, local)
+                into.mark(n, Ecn.NotEct)
                 n++
             }
             from[head] = PeerKey.Unknown

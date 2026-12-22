@@ -76,7 +76,7 @@ internal class VirtualStunIceTests : StunIceContract() {
         assertTrue(net.run(hosts) { clientMachine.results.size == 2 })
         val refused = clientMachine.results.filterIsInstance<StunResult.Refused>().single()
         assertEquals(dead, refused.server)
-        assertTrue(refused.why is DatagramRefusal.NoRoute)
+        assertTrue(refused.why is DatagramRefusal.PeerRefusal.Unreachable)
         assertEquals(
             server,
             clientMachine.results

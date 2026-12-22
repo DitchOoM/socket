@@ -1110,6 +1110,7 @@ private fun connectFailure(connect: QuicConnect.NotConnected): ConnectFailure =
             }
         QuicConnect.NameNotFound -> ConnectFailure.UnresolvedRoute
         is QuicConnect.Refused -> ConnectFailure.Threw("Refused(${connect.refusal})")
+        is QuicConnect.NotAllowed -> ConnectFailure.Threw("NotAllowed(${connect.refusal.why})")
     }
 
 /** The connection ended under a stream call: the exchange cannot go on, and the connection is gone. */

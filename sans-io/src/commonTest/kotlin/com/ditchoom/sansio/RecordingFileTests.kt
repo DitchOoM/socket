@@ -142,7 +142,7 @@ class RecordingFileTests {
                 .lineSequence()
                 .take(5)
                 .toList()
-        assertEquals("socket-recording v5 REAL-BYTES do not share", first[0])
+        assertEquals("socket-recording v6 REAL-BYTES do not share", first[0])
         assertEquals("began unknown", first[1])
         assertEquals("connections 1", first[2])
         assertEquals("connection echo/1 unknown", first[3])
@@ -156,7 +156,7 @@ class RecordingFileTests {
         scenario()
         val facts = recorder.recording().encodeFacts(memory)
         val whole = facts.readText(facts.remaining())
-        assertTrue(whole.startsWith("socket-recording v5 FACTS\n"))
+        assertTrue(whole.startsWith("socket-recording v6 FACTS\n"))
         for (secret in listOf("abcdefg", "hello", "never settled", "KEEP")) assertFalse(secret in whole, "a file of facts held '$secret'")
         val copy = copyOf(facts, memory) { _, b -> b }
         val read = readBack(copy)
@@ -219,10 +219,10 @@ class RecordingFileTests {
     fun anotherVersionIsNamedNotGuessed() {
         scenario()
         val file = saved()
-        val future = copyOf(file, memory) { i, b -> if (i == "socket-recording v".length) '6'.code.toByte() else b }
+        val future = copyOf(file, memory) { i, b -> if (i == "socket-recording v".length) '7'.code.toByte() else b }
         val answer = assertIs<ReadBack.Unreadable>(readBack(future))
         val failure = assertIs<ReadFailure.UnknownVersion>(answer.failure)
-        assertEquals("6", failure.found)
+        assertEquals("7", failure.found)
         // A file of the version before this one is named too, never read as this version's (v4 had no provenance lines).
         val v4 = copyOf(file, memory) { i, b -> if (i == "socket-recording v".length) '4'.code.toByte() else b }
         assertEquals("4", assertIs<ReadFailure.UnknownVersion>(assertIs<ReadBack.Unreadable>(readBack(v4)).failure).found)

@@ -80,6 +80,20 @@ if [ "${GW_MODE:-ok}" = hang ]; then
   read -r _ < "${GW_RELEASE:?}"
   echo "end $(git rev-parse --short=12 HEAD)" >> "$GW_OUT/events"
 fi
+if [ "${GW_MODE:-ok}" = watchdog ]; then
+  # What a hung build prints: two stack dumps and then nothing. A child names this checkout in its command line (a test worker).
+  bash -c 'sleep 300' "$PWD/worker" &
+  echo $! > "$GW_OUT/worker.pid"
+  echo "NO-PROGRESS WATCHDOG: :t:jvmTest quiet for 600 s"
+  echo "NO-PROGRESS WATCHDOG: :t:jvmTest quiet for 1200 s"
+  sleep 300
+fi
+if [ "${GW_MODE:-ok}" = chatty ]; then
+  # Two stack dumps, then output keeps coming: not a hang.
+  echo "NO-PROGRESS WATCHDOG: :t:jvmTest quiet for 600 s"
+  echo "NO-PROGRESS WATCHDOG: :t:jvmTest quiet for 1200 s"
+  for i in 1 2 3 4 5 6; do echo "line $i"; sleep 1; done
+fi
 [ -z "${GW_TASK_LINE:-}" ] || echo "$GW_TASK_LINE"
 echo "BUILD SUCCESSFUL"
 STUB
@@ -150,6 +164,19 @@ check "TERM: exit 143, summary, evidence, checkout gone" "$([ "$rc" -eq 143 ] &&
 OUT="$(cat "$logs/term/gradle.log")"
 check "TERM: the summary says FAIL(143)" "$(await 5 "result=FAIL(143)" && echo 0 || echo 1)"
 exec 3>&- 5>&- 7>&-
+
+# --- hang cut-off: two stack dumps and then silence ends the run as FAIL(hang), keeps the evidence, stops its own processes
+rm -f "$out"/started-* "$out/events" "$out/worker.pid"
+t0=$(date +%s)
+OUT="$(GW_MODE=watchdog GATE_HANG_GRACE_S=3 GATE_HANG_POLL_S=1 bash "$script" --repo "$repo" --log "$logs/hang" "$sha2" -- :t 2>&1)"; rc=$?
+took=$(( $(date +%s) - t0 ))
+check "hang: exit 124 and the summary says FAIL(hang)" "$([ "$rc" -eq 124 ] && has "result=FAIL(hang)" && has "HANG: the build took stacks" && echo 0 || echo 1)"
+check "hang: ended within 60 s, evidence kept, checkout gone" "$([ "$took" -lt 60 ] && [ -f "$logs/hang/evidence/build/test-results/jvmTest/r.xml" ] && [ -z "$(ls "$root" | grep -v '^\.')" ] && echo 0 || echo 1)"
+wp="$(cat "$out/worker.pid" 2>/dev/null)"
+check "hang: its own worker process was stopped" "$([ -n "$wp" ] && ! kill -0 "$wp" 2>/dev/null && echo 0 || echo 1)"
+# --- two stack dumps but the build keeps printing: not a hang
+OUT="$(GW_MODE=chatty GATE_HANG_GRACE_S=3 GATE_HANG_POLL_S=1 bash "$script" --repo "$repo" --log "$logs/chatty" "$sha2" -- :t 2>&1)"; rc=$?
+check "chatty: a build that keeps printing after the stack dumps passes" "$([ "$rc" -eq 0 ] && has "result=PASS" && echo 0 || echo 1)"
 
 # --- same-sha lock, different sha in parallel. Waiting is observed from the script's own "waiting" line; exclusion
 # from the order of the stub's start/end events (a second start of one commit never comes before the first end).

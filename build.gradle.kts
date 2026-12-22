@@ -46,6 +46,7 @@ publishedLayers {
     place("com.ditchoom:buffer-android", LayerGroup.Vocabulary)
     place("com.ditchoom:buffer-codec", LayerGroup.Vocabulary)
     place("com.ditchoom:buffer-codec-processor", LayerGroup.Vocabulary)
+    place("com.ditchoom:buffer-codec-schema", LayerGroup.Vocabulary)
     place("com.ditchoom:buffer-compression", LayerGroup.Vocabulary)
     place("com.ditchoom:buffer-crypto", LayerGroup.Vocabulary)
     place("com.ditchoom:buffer-crypto-android", LayerGroup.Vocabulary)
@@ -1589,9 +1590,6 @@ project(":quic-quiche") {
             "com.ditchoom.quic.quiche.core.testing.ProcessCpuTests",
             "*Deadline*Tests",
             "*Wakeup*Tests",
-            // 32 concurrent connects whose setup queue waits a real 100 ms probe each against a 1.5 s connect bound: two of four
-            // 4-fork runs on a loaded Mac lost 10 of 32 to that bound (NeverSent, SetupQueued 1.5 s). Its pace is the assertion.
-            "com.ditchoom.quic.quiche.core.edge.CoreRouteAnswerTests",
             // The opt-in measurements (MEASURE_*): their CPU and allocation per MiB are the production path's, without the probes.
             "*Measurement",
         )
@@ -2357,6 +2355,9 @@ subprojects {
                 doFirst { environment(jvmTestTask.environment) }
                 // Assertions turn on coroutine debug mode, which names each coroutine's thread per step: not the production path.
                 systemProperty("kotlinx.coroutines.debug", "off")
+                // Each method is compiled on the thread whose calls crossed its threshold, which waits for the code: what a gate
+                // measures after a warm-up is then set by the calls made, never by how busy the host's compiler threads are.
+                jvmArgs("-Xbatch")
                 filter {
                     allocationGatePatterns.forEach(::includeTestsMatching)
                     isFailOnNoMatchingTests = false
@@ -3357,6 +3358,37 @@ gradle.projectsEvaluated {
                     .asFile.path
             }
         commandLine(listOf("java", "scripts/JarModulesCheck.java") + jars)
+    }
+}
+
+// ─── checkResourceClashes ───────────────────────────────────────────────────────────────────────
+//
+// No resource path (a notice, a service-less file, a native library) is shipped by two published jars: Android refuses an app that
+// uses two such libraries ("2 files found with path ...", run 50996946971) and a jvm app silently takes one of the two. Reads the
+// jvm jars (what the aars carry as Java resources comes from the same source sets); the aars themselves are read from the merged
+// maven-local by `java scripts/ResourceClashCheck.java --repo <dir>` in the Android consumer job. Rules and the paths that may
+// repeat: scripts/ResourceClashCheck.java (self-test: .github/scripts/tests/resource-clash.test.sh).
+val checkResourceClashes =
+    tasks.register<Exec>("checkResourceClashes") {
+        group = "verification"
+        description = "Fails when two published jvm jars ship the same resource path"
+        outputs.upToDateWhen { false }
+        workingDir = layout.projectDirectory.asFile
+    }
+gradle.projectsEvaluated {
+    val jarTasks =
+        allprojects
+            .filter { it.plugins.hasPlugin("maven-publish") }
+            .mapNotNull { p -> (p.tasks.findByName("jvmJar") ?: p.tasks.findByName("jar")) as? Jar }
+    checkResourceClashes.configure {
+        dependsOn(jarTasks.map { "${it.project.path}:${it.name}" })
+        val jars =
+            jarTasks.map {
+                it.archiveFile
+                    .get()
+                    .asFile.path
+            }
+        commandLine(listOf("java", "scripts/ResourceClashCheck.java") + jars)
     }
 }
 

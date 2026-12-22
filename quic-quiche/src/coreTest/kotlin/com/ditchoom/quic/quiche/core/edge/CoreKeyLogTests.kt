@@ -84,6 +84,35 @@ class CoreKeyLogTests {
             assertTrue(sink.events.none { it is TraceEvent.TrafficSecretsRefused }, "an opened key log is not refused")
         }
 
+    /**
+     * A process that ends while a connection is open (the interop runner stops the server so) must leave the secrets the
+     * captures need: quiche writes the key log through a buffer it empties when full or when the connection is freed, which
+     * left the file empty. Every secret is on disk as it is derived.
+     */
+    @Test
+    fun aLiveConnectionsKeyLogHoldsItsSecretsBeforeItIsFreed() =
+        recordedBlocking {
+            val dir = scratchDirectory("core-keylog")
+            val options =
+                coreTestOptions.withTrace(
+                    Tracing.Captured(
+                        QuicTraceCapture.minting(
+                            { QuicConnectionCapture(Recording(), trafficSecrets = TrafficSecretsLog.File("$dir/conn-0001.keys")) },
+                            QlogDeclaration.NotBudgeted,
+                        ),
+                    ),
+                )
+            withCoreEchoServer { server ->
+                val client = connectCore(server.port, options = options)
+                assertEquals(PAYLOAD, echoOver(client.connection.openStream(), PAYLOAD.encodeToByteArray()).decodeToString())
+                val keyLog = filesByName(dir)["conn-0001.keys"] ?: fail("no key log; the directory holds ${filesByName(dir).keys}")
+                val labels = NssKeyLog.parse(keyLog).map { it.label }
+                assertTrue(labels.containsAll(required), "the open connection's key log carries $labels:\n$keyLog")
+                client.connection.close(QuicError.NoError)
+                freed(client.connection)
+            }
+        }
+
     @Test
     fun noTrafficSecretsAreWrittenUnlessAFileIsNamed() =
         recordedBlocking {
