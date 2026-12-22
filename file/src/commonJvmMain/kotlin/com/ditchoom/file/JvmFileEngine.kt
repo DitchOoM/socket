@@ -10,6 +10,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.io.DescriptorTable
 import com.ditchoom.io.ExperimentalIoApi
@@ -67,6 +68,7 @@ import kotlin.time.Instant
 @ExperimentalIoApi
 internal class JvmFileEngine(
     private val lane: FileLane,
+    private val memory: BufferFactory = BufferPool.io,
 ) : FileEngine {
     private fun path(p: FilePath): Path = Paths.get(p.text)
 
@@ -75,7 +77,7 @@ internal class JvmFileEngine(
             guard(path) {
                 val p = path(path)
                 if (Files.isDirectory(p)) return@guard Outcome.failed(FileFailure.WrongKind(path, FileKind.Directory))
-                Outcome.ok(JvmReadScope(path, FileChannel.open(p, StandardOpenOption.READ), lane) as ReadScope)
+                Outcome.ok(JvmReadScope(path, FileChannel.open(p, StandardOpenOption.READ), lane, memory) as ReadScope)
             }
         }
 
@@ -92,6 +94,7 @@ internal class JvmFileEngine(
                         path,
                         FileChannel.open(p, StandardOpenOption.READ, StandardOpenOption.WRITE, *create.options()),
                         lane,
+                        memory,
                     ) as WriteScope,
                 )
             }
@@ -112,7 +115,7 @@ internal class JvmFileEngine(
                     val stream = FileOutputStream(p.toFile(), true)
                     try {
                         if (keyOf(p) == made) {
-                            return@guard Outcome.ok(JvmAppendScope(path, stream.channel, lane, StreamCursor(stream)) as AppendScope)
+                            return@guard Outcome.ok(JvmAppendScope(path, stream.channel, lane, StreamCursor(stream), memory) as AppendScope)
                         }
                     } catch (e: IOException) {
                         stream.close()
@@ -341,15 +344,16 @@ internal open class JvmHandle(
     /** Called once, as the handle closes, before the descriptor is released. */
     protected open fun closing() {}
 
-    suspend fun close() {
-        if (closed.compareAndSet(false, true)) {
-            closing()
-            // Closing never waits for the lane: it is one non-blocking call, and a read in flight answers Closed.
-            try {
-                channel.close()
-            } catch (_: IOException) {
-                // The descriptor is released either way.
-            }
+    suspend fun close(): Outcome<Unit> {
+        if (!closed.compareAndSet(false, true)) return Outcome.Ok
+        closing()
+        // Closing never waits for the lane: it is one non-blocking call, and a read in flight answers Closed.
+        return try {
+            channel.close()
+            Outcome.Ok
+        } catch (e: IOException) {
+            // The descriptor is released either way.
+            Outcome.failed(e.toFailure(path))
         }
     }
 
@@ -382,6 +386,7 @@ internal open class JvmReadScope(
     path: FilePath,
     channel: FileChannel,
     lane: FileLane,
+    protected val memory: BufferFactory,
 ) : JvmHandle(path, channel, lane),
     ReadScope {
     override suspend fun size(): Outcome<ByteCount> = lane.run { openOr { Outcome.ok(channel.size().bytes) } }
@@ -392,7 +397,7 @@ internal open class JvmReadScope(
     ): Outcome<ReadAt> =
         lane.run {
             openOr {
-                val got = intoMemory(into) { channel.read(it.jvmBytes(), at.fromStart) }
+                val got = intoMemory(into, memory) { channel.read(it.jvmBytes(), at.fromStart) }
                 Outcome.ok(if (got <= 0) ReadAt.End else ReadAt.got(got))
             }
         }
@@ -494,7 +499,7 @@ internal open class JvmReadScope(
                     return Outcome.failed(fault)
                 }
             }
-            val got = intoMemory(chunk) { channel.read(it.jvmBytes(), at) }
+            val got = intoMemory(chunk, this.memory) { channel.read(it.jvmBytes(), at) }
             if (got <= 0) {
                 chunk.freeIfNeeded()
                 return Outcome.failed(End.PeerFinished)
@@ -536,7 +541,8 @@ internal class JvmWriteScope(
     path: FilePath,
     channel: FileChannel,
     lane: FileLane,
-) : JvmReadScope(path, channel, lane),
+    memory: BufferFactory,
+) : JvmReadScope(path, channel, lane, memory),
     WriteScope {
     override suspend fun write(
         at: FilePosition,
@@ -547,7 +553,7 @@ internal class JvmWriteScope(
             try {
                 if (openOrClosed()) return@run Outcome.failed(FileFailure.Closed)
                 syncs.soFar().fold({ }, { return@run Outcome.failed(it) })
-                fromMemory(from) {
+                fromMemory(from, memory) {
                     val bytes = it.jvmBytes()
                     while (bytes.hasRemaining()) done += channel.write(bytes, at.fromStart + done)
                 }
@@ -607,6 +613,7 @@ internal class JvmAppendScope(
     channel: FileChannel,
     lane: FileLane,
     private val cursor: WriteCursor,
+    private val memory: BufferFactory,
 ) : JvmHandle(path, channel, lane),
     AppendScope {
     // What the last gather held, reused by the next: only the ordered lane touches it, and it names no buffer between calls.
@@ -620,7 +627,7 @@ internal class JvmAppendScope(
         durability: Durability,
     ): Outcome<FilePosition> =
         inOrder.run {
-            fromMemory(from) {
+            fromMemory(from, memory) {
                 val bytes = it.jvmBytes()
                 stored(durability, bytes.remaining().toLong()) { channel.write(bytes).toLong() }
             }
@@ -643,7 +650,7 @@ internal class JvmAppendScope(
         from: List<ReadBuffer>,
         durability: Durability,
     ): Outcome<FilePosition> {
-        val lent = from.map { if (it.showsMemory()) it else copyOf(it) }
+        val lent = from.map { if (it.showsMemory()) it else copyOf(it, memory) }
         try {
             return gathered(lent, durability)
         } finally {
@@ -683,20 +690,26 @@ internal class JvmAppendScope(
         write: () -> Long,
     ): Outcome<FilePosition> {
         var done = 0L
+        var landed = end
         try {
             if (!channel.isOpen) return Outcome.failed(FileFailure.Closed)
             syncs.soFar().fold({ }, { return Outcome.failed(it) })
-            var landed = if (total == 0L) channel.size() else end
+            if (total == 0L) landed = channel.size()
             while (done < total) {
                 val stored = write()
-                if (done == 0L) landed = began(stored)
+                val isFirst = done == 0L
                 done += stored
+                if (isFirst) landed = began(stored)
             }
             end = landed + done
-            return syncNow(durability).atLeast(durability).fold({ Outcome.ok(FilePosition.endOf(landed.bytes)) }, { Outcome.failed(it) })
+            val at = FilePosition.endOf(landed.bytes)
+            return syncNow(durability)
+                .atLeast(durability)
+                .fold({ Outcome.ok(at) }, { Outcome.failed(appendFailure(at, done.bytes, it)) })
         } catch (e: Exception) {
             val f = e.toFailure(path)
-            return Outcome.failed(if (f is FileFailure.NoSpace) FileFailure.NoSpace(done.bytes) else f)
+            val why = if (f is FileFailure.NoSpace) FileFailure.NoSpace(done.bytes) else f
+            return Outcome.failed(appendFailure(FilePosition.endOf(landed.bytes), done.bytes, why))
         }
     }
 

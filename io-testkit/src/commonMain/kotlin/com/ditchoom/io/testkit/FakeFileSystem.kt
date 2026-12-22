@@ -63,6 +63,9 @@ enum class FileCall {
     Truncate,
     Sync,
 
+    /** The close that ends a block: the file is let go all the same. */
+    Close,
+
     /** [FileSystem.syncDirectory]. */
     SyncDirectory,
 
@@ -561,14 +564,14 @@ class FakeFileSystem(
             }
         }
 
-        override suspend fun close() {
+        override suspend fun close(): Outcome<Unit> =
             lock.withLock {
-                if (!closed) {
-                    closed = true
-                    opened--
-                }
+                if (closed) return@withLock Outcome.Ok
+                closed = true
+                opened--
+                val why = scriptedFailure(FileCall.Close)
+                if (why == null) Outcome.Ok else Outcome.failed(why)
             }
-        }
     }
 
     private inner class WriteHandle(
@@ -616,6 +619,12 @@ class FakeFileSystem(
     ) : AppendScope {
         private var closed = false
 
+        private fun failed(
+            at: FilePosition,
+            stored: ByteCount,
+            why: Failure,
+        ): Failure = if (stored == ByteCount.ZERO) why else FileFailure.AppendFailed(at, stored, why)
+
         private val syncs = Syncs(path)
 
         override suspend fun append(
@@ -639,18 +648,17 @@ class FakeFileSystem(
                             done +=
                                 store(file, file.size.toLong(), buffer).fold({ it.inWholeBytes }, { why ->
                                     val fitted = if (why is FileFailure.NoSpace) why.written.inWholeBytes else 0L
-                                    return@step Outcome.failed(FileFailure.NoSpace((done + fitted).bytes))
+                                    val stored = (done + fitted).bytes
+                                    return@step Outcome.failed(failed(landed, stored, FileFailure.NoSpace(stored)))
                                 })
                         }
                         syncs.sync(durability).fold({ reached ->
-                            if (reached >=
-                                durability
-                            ) {
+                            if (reached >= durability) {
                                 Outcome.ok(landed)
                             } else {
-                                Outcome.failed(FileFailure.Unsupported(FileFeature.DurableSync))
+                                Outcome.failed(failed(landed, done.bytes, FileFailure.Unsupported(FileFeature.DurableSync)))
                             }
-                        }, { Outcome.failed(it) })
+                        }, { Outcome.failed(failed(landed, done.bytes, it)) })
                     }
                 }
             }
@@ -658,14 +666,14 @@ class FakeFileSystem(
         override suspend fun sync(durability: Durability): Outcome<Durability> =
             stepOfHandle { if (closed) Outcome.failed(FileFailure.Closed) else syncs.sync(durability) }
 
-        override suspend fun close() {
+        override suspend fun close(): Outcome<Unit> =
             lock.withLock {
-                if (!closed) {
-                    closed = true
-                    opened--
-                }
+                if (closed) return@withLock Outcome.Ok
+                closed = true
+                opened--
+                val why = scriptedFailure(FileCall.Close)
+                if (why == null) Outcome.Ok else Outcome.failed(why)
             }
-        }
     }
 
     private companion object {

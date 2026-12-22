@@ -1,14 +1,8 @@
 package com.ditchoom.file
 
-import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.BufferWrapper
 import com.ditchoom.buffer.ByteCount
-import com.ditchoom.buffer.ByteOrder
-import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.buffer.managed
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.readEach
 import com.ditchoom.outcome.Outcome
@@ -59,31 +53,6 @@ class CancelledCallerTests {
             taking.join()
         }
 
-    private class Counted(
-        private val inner: PlatformBuffer,
-        private val onFree: () -> Unit,
-    ) : PlatformBuffer by inner,
-        BufferWrapper {
-        override fun wrapped(): PlatformBuffer = inner
-
-        override fun freeNativeMemory() {
-            onFree()
-            inner.freeIfNeeded()
-        }
-    }
-
-    private class Counting : BufferFactory by BufferFactory.managed() {
-        var out = 0
-
-        override fun allocate(
-            size: ByteCount,
-            byteOrder: ByteOrder,
-        ): PlatformBuffer {
-            out++
-            return Counted(BufferFactory.managed().allocate(size, byteOrder)) { out-- }
-        }
-    }
-
     private class NeverAnswers : ReadScope {
         override val path: FilePath = FilePath.of("/x").fold({ it }, { error("$it") })
 
@@ -94,13 +63,13 @@ class CancelledCallerTests {
             into: WriteBuffer,
         ): Outcome<ReadAt> = awaitCancellation()
 
-        override suspend fun close() = Unit
+        override suspend fun close(): Outcome<Unit> = Outcome.Ok
     }
 
     @Test
     fun aReaderCancelledInAReadGivesItsChunkBack() =
         runTest {
-            val memory = Counting()
+            val memory = CountingMemory()
             val reading = launch(start = CoroutineStart.UNDISPATCHED) { NeverAnswers().reader(memory = memory).readEach { } }
             assertEquals(1, memory.out)
             reading.cancelAndJoin()

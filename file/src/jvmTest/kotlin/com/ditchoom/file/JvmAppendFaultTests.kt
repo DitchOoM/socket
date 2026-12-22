@@ -1,6 +1,7 @@
 package com.ditchoom.file
 
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.toReadBuffer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -17,6 +18,7 @@ import java.nio.file.Files
 import java.nio.file.StandardOpenOption
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 
 /** What a disk does rarely, done on purpose by a channel over a real file: short gathers, a volume that fills up, a sync that fails once. */
@@ -29,6 +31,7 @@ class JvmAppendFaultTests {
         private var failingSyncs: Int = 0,
         /** What somebody else does right after each write. */
         private val afterWrite: () -> Unit = {},
+        private val onClose: () -> Unit = {},
     ) : FileChannel() {
         var calls = 0
         var syncs = 0
@@ -65,7 +68,10 @@ class JvmAppendFaultTests {
 
         override fun position(): Long = real.position()
 
-        override fun implCloseChannel() = real.close()
+        override fun implCloseChannel() {
+            real.close()
+            onClose()
+        }
 
         override fun size(): Long = real.size()
 
@@ -128,7 +134,7 @@ class JvmAppendFaultTests {
     private fun scope(make: (FileChannel) -> Unkind): Pair<Unkind, AppendScope> {
         val stream = FileOutputStream(file.toFile(), true)
         val channel = make(stream.channel)
-        return channel to JvmAppendScope(path, channel, FileLane(Dispatchers.IO, capacity = 4), StreamCursor(stream))
+        return channel to JvmAppendScope(path, channel, FileLane(Dispatchers.IO, capacity = 4), StreamCursor(stream), BufferPool.io)
     }
 
     private val record get() = listOf("ab".toReadBuffer(), "cdefg".toReadBuffer(), "hi".toReadBuffer())
@@ -142,7 +148,7 @@ class JvmAppendFaultTests {
                 assertEquals(0L, scope.append(record).fold({ it.fromStart }, { error("$it") }))
                 assertEquals((9 + step - 1) / step, channel.calls)
                 assertEquals("abcdefghi", Files.readString(file))
-                scope.close()
+                scope.close().fold({ }, { error("$it") })
             }
         }
 
@@ -154,10 +160,10 @@ class JvmAppendFaultTests {
                 val (_, scope) = scope { Unkind(it, room = room) }
                 val buffers = record
                 val why = scope.append(buffers, Durability.Ordered).fold({ error("appended") }, { it })
-                assertEquals(room.bytes, assertIs<FileFailure.NoSpace>(why).written)
+                assertEquals(room.bytes, assertIs<FileFailure.NoSpace>(why.ofAppend(at = 0L, stored = room)).written)
                 assertEquals(9 - room, buffers.sumOf { it.remaining() }, "the positions stand at the first byte not stored")
                 assertEquals("abcdefghi".substring(0, room), Files.readString(file))
-                scope.close()
+                scope.close().fold({ }, { error("$it") })
             }
         }
 
@@ -165,13 +171,25 @@ class JvmAppendFaultTests {
     fun afterAFailedSyncNoCallSucceedsThoughTheNextSyncWould() =
         runBlocking {
             val (channel, scope) = scope { Unkind(it, failingSyncs = 1) }
-            assertIs<FileFailure.SyncFailed>(scope.append(record, Durability.Ordered).fold({ error("synced") }, { it }))
+            Files.writeString(file, "head")
+            assertIs<FileFailure.SyncFailed>(
+                scope.append(record, Durability.Ordered).fold({ error("synced") }, { it }).ofAppend(at = 4L, stored = 9),
+            )
             assertIs<FileFailure.SyncFailed>(scope.sync(Durability.Ordered).fold({ error("synced") }, { it }))
             assertIs<FileFailure.SyncFailed>(scope.append(record).fold({ error("appended") }, { it }))
             assertIs<FileFailure.SyncFailed>(scope.append("x".toReadBuffer()).fold({ error("appended") }, { it }))
             assertEquals(1, channel.syncs, "the system is not asked again")
-            assertEquals("abcdefghi", Files.readString(file))
-            scope.close()
+            assertEquals("headabcdefghi", Files.readString(file))
+            scope.close().fold({ }, { error("$it") })
+        }
+
+    @Test
+    fun aCloseThatFailsIsToldOnceAndTheFileIsLetGo() =
+        runBlocking {
+            val (channel, scope) = scope { Unkind(it, onClose = { throw IOException("Input/output error") }) }
+            assertEquals("Input/output error", assertIs<FileFailure.PlatformSaid>(scope.close().fold({ error("closed") }, { it })).detail)
+            scope.close().fold({ }, { error("told twice: $it") })
+            assertFalse(channel.isOpen)
         }
 
     @Test
@@ -195,7 +213,7 @@ class JvmAppendFaultTests {
                     }
                 val first = scope.append(record).fold({ it.fromStart.toInt() }, { error("$it") })
                 val second = scope.append("XY".toReadBuffer()).fold({ it.fromStart.toInt() }, { error("$it") })
-                scope.close()
+                scope.close().fold({ }, { error("$it") })
                 val content = Files.readString(file)
                 assertEquals(4, first, content)
                 assertEquals(content.indexOf("XY"), second, content)
@@ -206,7 +224,7 @@ class JvmAppendFaultTests {
     fun afterAFailedSyncAFileOpenToWriteIsNeverDurableAgain() =
         runBlocking {
             val channel = Unkind(FileChannel.open(file, StandardOpenOption.WRITE), failingSyncs = 1)
-            val scope = JvmWriteScope(path, channel, FileLane(Dispatchers.IO, capacity = 4))
+            val scope = JvmWriteScope(path, channel, FileLane(Dispatchers.IO, capacity = 4), BufferPool.io)
             assertIs<FileFailure.SyncFailed>(scope.sync(Durability.Flushed).fold({ error("synced") }, { it }))
             for (durability in Durability.entries) {
                 assertIs<FileFailure.SyncFailed>(scope.sync(durability).fold({ error("synced") }, { it }))
@@ -214,6 +232,6 @@ class JvmAppendFaultTests {
             assertIs<FileFailure.SyncFailed>(scope.write(FilePosition.Start, "b".toReadBuffer()).fold({ error("written") }, { it }))
             assertIs<FileFailure.SyncFailed>(scope.truncate(0.bytes).fold({ error("cut") }, { it }))
             assertEquals(1, channel.syncs, "the system is not asked again")
-            scope.close()
+            scope.close().fold({ }, { error("$it") })
         }
 }

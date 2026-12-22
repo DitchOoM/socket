@@ -19,7 +19,7 @@ class VolumeWithoutFullSyncTests {
                     .append(path, Create.Existing) {
                         repeat(2) { assertEquals(Durability.None, sync(durability).fold({ it }, { error("$it") })) }
                         val why = append("a".toReadBuffer(), durability).fold({ error("claimed $durability") }, { it })
-                        assertEquals(FileFeature.DurableSync, assertIs<FileFailure.Unsupported>(why).what)
+                        assertEquals(FileFeature.DurableSync, assertIs<FileFailure.Unsupported>(why.ofAppend(at = 0L, stored = 1)).what)
                         append("b".toReadBuffer()).fold({ }, { error("no sync failed, so the file still takes bytes: $it") })
                         Outcome.Ok
                     }.fold({ }, { error("$it") })

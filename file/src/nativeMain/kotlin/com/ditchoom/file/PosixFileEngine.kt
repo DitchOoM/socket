@@ -2,10 +2,12 @@
 
 package com.ditchoom.file
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.withNativeAddress
 import com.ditchoom.io.DescriptorTable
 import com.ditchoom.io.ExperimentalIoApi
@@ -86,10 +88,11 @@ import kotlin.time.Instant
 @ExperimentalIoApi
 internal class PosixFileEngine(
     private val lane: FileLane,
+    private val memory: BufferFactory = BufferPool.io,
 ) : FileEngine {
     override suspend fun openRead(path: FilePath): Outcome<ReadScope> =
         lane.make({ it.close() }) {
-            openFd(path, O_RDONLY).fold({ Outcome.ok(PosixReadScope(path, it, lane) as ReadScope) }, { Outcome.failed(it) })
+            openFd(path, O_RDONLY).fold({ Outcome.ok(PosixReadScope(path, it, lane, memory) as ReadScope) }, { Outcome.failed(it) })
         }
 
     override suspend fun openWrite(
@@ -100,7 +103,7 @@ internal class PosixFileEngine(
             openFd(
                 path,
                 O_RDWR or create.flags(),
-            ).fold({ Outcome.ok(PosixWriteScope(path, it, lane) as WriteScope) }, { Outcome.failed(it) })
+            ).fold({ Outcome.ok(PosixWriteScope(path, it, lane, memory) as WriteScope) }, { Outcome.failed(it) })
         }
 
     override suspend fun openAppend(
@@ -327,15 +330,20 @@ internal open class PosixHandle(
         }
     }
 
-    suspend fun closeHandle() {
+    /** What the system said to the close, when no call was under way: with one, the descriptor goes when the last of them returns. */
+    fun closeHandle(): Outcome<Unit> {
         while (true) {
             val s = state.load()
-            if (s < 0) return
-            if (state.compareAndSet(s, s or CLOSING)) {
-                if (s == 0) close(fd)
-                return
-            }
+            if (s < 0) return Outcome.Ok
+            if (state.compareAndSet(s, s or CLOSING)) return if (s == 0) closeNow() else Outcome.Ok
         }
+    }
+
+    /** Never a second time: a close that failed has let the number go, and a signal does not keep it from that (`close(2)`). */
+    private fun closeNow(): Outcome<Unit> {
+        if (close(fd) == 0) return Outcome.Ok
+        val e = errno
+        return if (e == EINTR) Outcome.Ok else Outcome.failed(failureOf(e, path))
     }
 
     protected val syncs = SyncRecord()
@@ -417,6 +425,7 @@ private open class PosixReadScope(
     path: FilePath,
     fd: Int,
     lane: FileLane,
+    private val memory: BufferFactory,
 ) : PosixHandle(path, fd, lane),
     ReadScope {
     override suspend fun size(): Outcome<ByteCount> =
@@ -434,16 +443,17 @@ private open class PosixReadScope(
     override suspend fun read(
         at: FilePosition,
         into: WriteBuffer,
-    ): Outcome<ReadAt> = intoMemory(into) { reads.read(at, it) }
+    ): Outcome<ReadAt> = intoMemory(into, memory) { reads.read(at, it) }
 
-    override suspend fun close() = closeHandle()
+    override suspend fun close(): Outcome<Unit> = closeHandle()
 }
 
 private class PosixWriteScope(
     path: FilePath,
     fd: Int,
     lane: FileLane,
-) : PosixReadScope(path, fd, lane),
+    memory: BufferFactory,
+) : PosixReadScope(path, fd, lane, memory),
     WriteScope {
     override suspend fun write(
         at: FilePosition,
@@ -515,9 +525,9 @@ private class PosixAppendScope(
                     }
                 }
                 from.position(from.position() + done)
-                if (failed != 0) return@use Outcome.failed(failureOf(failed, path, done.bytes))
+                if (failed != 0) return@use Outcome.failed(appendFailure(landed, done.bytes, failureOf(failed, path, done.bytes)))
                 if (total == 0) landed = FilePosition.endOf(lseek(fd, 0, SEEK_END).coerceAtLeast(0L).bytes)
-                synced(landed, durability)
+                synced(landed, done.bytes, durability)
             }
         }
 
@@ -529,20 +539,24 @@ private class PosixAppendScope(
             use { fd ->
                 syncs.soFar().fold({ }, { return@use Outcome.failed(it) })
                 val written = gatherAll(fd, from)
-                if (written.failed != 0) return@use Outcome.failed(failureOf(written.failed, path, written.bytes))
-                synced(written.landed, durability)
+                if (written.failed != 0) {
+                    return@use Outcome.failed(appendFailure(written.landed, written.bytes, failureOf(written.failed, path, written.bytes)))
+                }
+                synced(written.landed, written.bytes, durability)
             }
         }
 
-    /** Syncs what was written and answers [landed], where it began. */
+    /** Syncs the [stored] bytes that were written and answers [landed], where they began. */
     private fun synced(
         landed: FilePosition,
+        stored: ByteCount,
         durability: Durability,
-    ): Outcome<FilePosition> = syncNow(durability).atLeast(durability).fold({ Outcome.ok(landed) }, { Outcome.failed(it) })
+    ): Outcome<FilePosition> =
+        syncNow(durability).atLeast(durability).fold({ Outcome.ok(landed) }, { Outcome.failed(appendFailure(landed, stored, it)) })
 
     override suspend fun sync(durability: Durability): Outcome<Durability> = inOrder.run { syncNow(durability) }
 
-    override suspend fun close() = closeHandle()
+    override suspend fun close(): Outcome<Unit> = closeHandle()
 }
 
 /**

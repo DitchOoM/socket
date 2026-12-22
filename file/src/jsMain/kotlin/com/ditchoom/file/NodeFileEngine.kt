@@ -4,12 +4,12 @@ package com.ditchoom.file
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.asUint8Array
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.DescriptorTable
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
@@ -84,7 +84,9 @@ internal fun kindOf(stats: dynamic): FileKind =
 
 /** The Node engine: `fs` callbacks, which libuv runs on its thread pool, so no call runs on the event loop's thread. */
 @ExperimentalIoApi
-internal class NodeFileEngine : FileEngine {
+internal class NodeFileEngine(
+    private val memory: BufferFactory = BufferPool.io,
+) : FileEngine {
     private fun flags(create: Create): Int {
         val c = fs.constants
         return when (create) {
@@ -112,14 +114,14 @@ internal class NodeFileEngine : FileEngine {
     }
 
     override suspend fun openRead(path: FilePath): Outcome<ReadScope> =
-        openFd(path, fs.constants.O_RDONLY as Int).fold({ Outcome.ok(NodeReadScope(path, it) as ReadScope) }, { Outcome.failed(it) })
+        openFd(path, fs.constants.O_RDONLY as Int).fold({ Outcome.ok(NodeReadScope(path, it, memory) as ReadScope) }, { Outcome.failed(it) })
 
     override suspend fun openWrite(
         path: FilePath,
         create: Create,
     ): Outcome<WriteScope> =
         openFd(path, (fs.constants.O_RDWR as Int) or flags(create)).fold({
-            Outcome.ok(NodeWriteScope(path, it) as WriteScope)
+            Outcome.ok(NodeWriteScope(path, it, memory) as WriteScope)
         }, { Outcome.failed(it) })
 
     override suspend fun openAppend(
@@ -142,7 +144,7 @@ internal class NodeFileEngine : FileEngine {
                 fs.closeSync(fd)
                 return Outcome.failed(why)
             })
-        return Outcome.ok(NodeAppendScope(path, fd, size))
+        return Outcome.ok(NodeAppendScope(path, fd, size, memory))
     }
 
     override suspend fun metadata(path: FilePath): Outcome<FileMetadata> =
@@ -263,18 +265,23 @@ private open class NodeHandle(
             return op()
         } finally {
             inFlight--
-            if (closing && inFlight == 0) release()
+            if (closing && inFlight == 0) release().fold({ }, { })
         }
     }
 
-    fun release() {
-        fs.closeSync(fd)
-    }
+    private fun release(): Outcome<Unit> =
+        try {
+            fs.closeSync(fd)
+            Outcome.Ok
+        } catch (e: Throwable) {
+            Outcome.failed(nodeFailure(e.asDynamic(), path, ByteCount.ZERO))
+        }
 
-    fun closeHandle() {
-        if (closing) return
+    /** What the system said to the close, when no call was under way: with one, the descriptor goes when the last of them returns. */
+    fun closeHandle(): Outcome<Unit> {
+        if (closing) return Outcome.Ok
         closing = true
-        if (inFlight == 0) release()
+        return if (inFlight == 0) release() else Outcome.Ok
     }
 
     private var last: Job = Job().apply { complete() }
@@ -315,6 +322,7 @@ private open class NodeHandle(
 private open class NodeReadScope(
     path: FilePath,
     fd: Int,
+    private val memory: BufferFactory,
 ) : NodeHandle(path, fd),
     ReadScope {
     override suspend fun size(): Outcome<ByteCount> =
@@ -323,7 +331,7 @@ private open class NodeReadScope(
     override suspend fun read(
         at: FilePosition,
         into: WriteBuffer,
-    ): Outcome<ReadAt> = intoMemory(into) { readInto(it, at) }
+    ): Outcome<ReadAt> = intoMemory(into, memory) { readInto(it, at) }
 
     private suspend fun readInto(
         into: WriteBuffer,
@@ -344,13 +352,14 @@ private open class NodeReadScope(
             }, { Outcome.failed(it) })
         }
 
-    override suspend fun close() = closeHandle()
+    override suspend fun close(): Outcome<Unit> = closeHandle()
 }
 
 private class NodeWriteScope(
     path: FilePath,
     fd: Int,
-) : NodeReadScope(path, fd),
+    memory: BufferFactory,
+) : NodeReadScope(path, fd, memory),
     WriteScope {
     override suspend fun write(
         at: FilePosition,
@@ -394,6 +403,7 @@ private class NodeAppendScope(
     fd: Int,
     /** The end of the file after this scope's last append, if nobody else has added to it. */
     private var end: Long,
+    private val memory: BufferFactory,
 ) : NodeHandle(path, fd),
     AppendScope {
     override suspend fun append(
@@ -417,9 +427,17 @@ private class NodeAppendScope(
                     // O_APPEND: no position, each write lands at the end. libuv hands the system IOV_MAX of them at a time.
                     var left =
                         call(path, done.bytes) { cb -> fs.writev(fd, views, cb) }
-                            .fold({ r -> r as Int }, { why -> return@use Outcome.failed(why) })
-                    if (done == 0L) landed = began(left).fold({ it }, { return@use Outcome.failed(it) })
+                            .fold({ r -> r as Int }, { why ->
+                                return@use Outcome.failed(appendFailure(FilePosition.endOf(landed.bytes), done.bytes, why))
+                            })
+                    val isFirst = done == 0L
                     done += left
+                    if (isFirst) {
+                        landed =
+                            began(left).fold({ it }, { why ->
+                                return@use Outcome.failed(appendFailure(FilePosition.endOf(landed.bytes), done.bytes, why))
+                            })
+                    }
                     for (buffer in from) {
                         val step = minOf(left, buffer.remaining())
                         buffer.position(buffer.position() + step)
@@ -428,7 +446,10 @@ private class NodeAppendScope(
                 }
                 if (done == 0L) landed = sizeOf(path, fd).fold({ it }, { return@use Outcome.failed(it) })
                 end = landed + done
-                syncNow(durability).atLeast(durability).fold({ Outcome.ok(FilePosition.endOf(landed.bytes)) }, { Outcome.failed(it) })
+                val at = FilePosition.endOf(landed.bytes)
+                syncNow(durability)
+                    .atLeast(durability)
+                    .fold({ Outcome.ok(at) }, { Outcome.failed(appendFailure(at, done.bytes, it)) })
             }
         }
 
@@ -441,7 +462,7 @@ private class NodeAppendScope(
         var size = sizeNow()
         if (size is Failure) return Outcome.failed(size)
         if (size == end + stored) return Outcome.ok(end)
-        val scrap = BufferFactory.Default.allocate(SCRAP.bytes)
+        val scrap = memory.allocate(SCRAP.bytes)
         try {
             val view = scrap.asUint8Array(0, SCRAP)
             var behind = 0L
@@ -468,7 +489,7 @@ private class NodeAppendScope(
 
     override suspend fun sync(durability: Durability): Outcome<Durability> = inOrder { syncNow(durability) }
 
-    override suspend fun close() = closeHandle()
+    override suspend fun close(): Outcome<Unit> = closeHandle()
 
     private companion object {
         const val SCRAP = 64 * 1024

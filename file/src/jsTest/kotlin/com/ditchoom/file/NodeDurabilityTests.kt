@@ -4,6 +4,7 @@ package com.ditchoom.file
 
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.toReadBuffer
+import com.ditchoom.io.OsCode
 import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
@@ -204,7 +205,8 @@ class NodeDurabilityTests {
             try {
                 FileSystem.System
                     .append(file) {
-                        assertIs<FileFailure.SyncFailed>(append("a".toReadBuffer(), Durability.Ordered).fold({ error("synced") }, { it }))
+                        val first = append("a".toReadBuffer(), Durability.Ordered).fold({ error("synced") }, { it })
+                        assertIs<FileFailure.SyncFailed>(first.ofAppend(at = 0L, stored = 1))
                         assertIs<FileFailure.SyncFailed>(sync(Durability.Ordered).fold({ error("synced") }, { it }))
                         assertIs<FileFailure.SyncFailed>(append(listOf("b".toReadBuffer())).fold({ error("appended") }, { it }))
                         Outcome.Ok
@@ -213,6 +215,52 @@ class NodeDurabilityTests {
                 fs.fdatasync = real
             }
             assertEquals(1, calls, "the system is not asked again")
+        }
+
+    @Test
+    fun aCloseThatFailsIsTheAnswerOfABlockThatHadNone() =
+        runTest {
+            val file = path("${freshDir()}/f")
+            val real = fs.closeSync
+            var fails = false
+            fs.closeSync = { fd: dynamic ->
+                real.call(fs, fd)
+                if (fails) js("(function () { throw Object.assign(new Error('EIO'), {code: 'EIO', errno: -5}) })()")
+            }
+            try {
+                val why =
+                    FileSystem.System
+                        .write(file) {
+                            fails = true
+                            Outcome.Ok
+                        }.fold({ error("closed") }, { it })
+                assertEquals(OsCode(5), assertIs<FileFailure.Os>(why).code)
+            } finally {
+                fs.closeSync = real
+            }
+        }
+
+    /** A call after which the file is longer and nobody knows where: what was stored is told all the same. */
+    @Test
+    fun anAppendTheSystemEndsInTheMiddleSaysWhatItStored() =
+        runTest {
+            val file = path("${freshDir()}/log")
+            val real = fs.writev
+            var calls = 0
+            fs.writev = { fd: dynamic, views: dynamic, cb: dynamic ->
+                val some: dynamic = js("[]")
+                some.push(views[0])
+                if (calls++ == 0) real.call(fs, fd, some, cb) else cb(js("Object.assign(new Error('ENOSPC'), {code: 'ENOSPC', errno: -28})"))
+            }
+            try {
+                val why =
+                    FileSystem.System
+                        .append(file) { append(listOf("ab".toReadBuffer(), "cd".toReadBuffer())) }
+                        .fold({ error("appended") }, { it })
+                assertEquals(2.bytes, assertIs<FileFailure.NoSpace>(why.ofAppend(at = 0L, stored = 2)).written)
+            } finally {
+                fs.writev = real
+            }
         }
 
     @Test

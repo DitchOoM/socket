@@ -47,9 +47,12 @@ interface ReadScope {
         memory: BufferFactory,
     ): Outcome<PlatformBuffer> = plainChunk(this, at, want, memory)
 
-    /** Releases the file once the block is over. Idempotent; the scope answers [FileFailure.Closed] after. */
+    /**
+     * Releases the file once the block is over; the scope answers [FileFailure.Closed] after. The file is let go either way: a failure is
+     * what the system said about it. Only the first call can fail.
+     */
     @InternalIoApi
-    suspend fun close()
+    suspend fun close(): Outcome<Unit>
 }
 
 /**
@@ -103,7 +106,8 @@ interface AppendScope {
 
     /**
      * Adds every remaining byte of [from] at the end, moving its position past them, made [durability] durable before it
-     * answers. Answers where it landed.
+     * answers. Answers where it landed. When its bytes landed, all or some, and what was asked for was not reached, the failure is
+     * [FileFailure.AppendFailed], which says where they are.
      */
     suspend fun append(
         from: ReadBuffer,
@@ -113,8 +117,8 @@ interface AppendScope {
     /**
      * Adds every remaining byte of each of [from], in order, at the end, as one gather write (`writev`): the buffers are not copied
      * together, their positions move past what was stored, and one sync makes all of them [durability] durable before it answers.
-     * Answers where the first byte landed. A write the system cut short is finished here; a full volume is
-     * [FileFailure.NoSpace] with the bytes of the whole call that were stored. A crash in between can leave any beginning of the
+     * Answers where the first byte landed. A write the system cut short is finished here; when it cannot be, the failure is
+     * [FileFailure.AppendFailed] with the bytes of the whole call that were stored. A crash in between can leave any beginning of the
      * bytes in the file, so a reader must be able to tell a whole record from a cut one.
      */
     suspend fun append(
@@ -129,9 +133,12 @@ interface AppendScope {
      */
     suspend fun sync(durability: Durability): Outcome<Durability>
 
-    /** Releases the file once the block is over. Idempotent; the scope answers [FileFailure.Closed] after. */
+    /**
+     * Releases the file once the block is over; the scope answers [FileFailure.Closed] after. The file is let go either way: a failure is
+     * what the system said about it. Only the first call can fail.
+     */
     @InternalIoApi
-    suspend fun close()
+    suspend fun close(): Outcome<Unit>
 }
 
 /**

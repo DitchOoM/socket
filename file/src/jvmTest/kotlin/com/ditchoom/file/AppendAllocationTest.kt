@@ -6,6 +6,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
@@ -51,7 +52,7 @@ class AppendAllocationTest {
             try {
                 val path = FilePath.of(file.toString()).fold({ it }, { error("$it") })
                 val stream = FileOutputStream(file.toFile(), true)
-                val scope = JvmAppendScope(path, stream.channel, FileLane(HereAndNow, capacity = 4), StreamCursor(stream))
+                val scope = JvmAppendScope(path, stream.channel, FileLane(HereAndNow, capacity = 4), StreamCursor(stream), BufferPool.io)
                 val id = Thread.currentThread().id
 
                 suspend fun perAppend(parts: List<PlatformBuffer>): Long {
@@ -78,7 +79,7 @@ class AppendAllocationTest {
                 assertTrue(costs[1] <= HOP_BYTES + 16 * JDK_BYTES_A_BUFFER, "16 x 150 B: $costs")
                 assertTrue(costs[2] <= HOP_BYTES + 2 * JDK_BYTES_A_BUFFER, "2 x 32 KiB: $costs")
                 (two + many + large).forEach { it.freeIfNeeded() }
-                scope.close()
+                scope.close().fold({ }, { error("$it") })
             } finally {
                 Files.delete(file)
             }

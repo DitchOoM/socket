@@ -393,7 +393,14 @@ abstract class FileContract {
                 rig.fs.replace(path, Durability.Ordered) {
                     write(FilePosition.Start, text("new!")).fold({ Outcome.ok(it) }, { Outcome.failed(it) })
                 }
-            assertEquals(4.bytes, made.fold({ it }, { error("$it") }))
+            when (directorySync) {
+                DirectorySyncSupport.Supported -> assertEquals(4.bytes, made.fold({ it }, { error("$it") }))
+                DirectorySyncSupport.Refused -> {
+                    val why = made.failure<FileFailure.NameNotDurable>()
+                    assertEquals(path.text, why.path.text)
+                    assertIs<FileFailure.Unsupported>(why.why)
+                }
+            }
             assertEquals("new!", rig.contentOf("entry"))
             val failed: Outcome<Unit> =
                 rig.fs.replace(path, Durability.Ordered) {

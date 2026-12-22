@@ -31,6 +31,7 @@ import kotlinx.cinterop.toCPointer
 import kotlinx.cinterop.toKString
 import kotlinx.cinterop.value
 import kotlinx.coroutines.runBlocking
+import platform.posix.EBADF
 import platform.posix.EFBIG
 import platform.posix.FD_CLOEXEC
 import platform.posix.F_SETFD
@@ -256,13 +257,29 @@ class PosixDurabilityTests {
                         signal(SIGXFSZ, oldHandler)
                     }
                 // The first call stored 5 bytes and no more; the second, for the rest, was refused.
-                assertEquals(OsCode(EFBIG), assertIs<FileFailure.Os>(why).code)
+                assertEquals(OsCode(EFBIG), assertIs<FileFailure.Os>(why.ofAppend(at = 0L, stored = 5)).code)
                 assertEquals(listOf(0, 3, 2), buffers.map { it.remaining() })
                 assertEquals(5.bytes, fs.metadata(path(file)).fold({ it.size }, { error("$it") }))
                 val rest = fs.append(path(file)) { append(buffers) }.fold({ it.fromStart }, { error("$it") })
                 assertEquals(5L, rest)
                 assertEquals(10.bytes, fs.metadata(path(file)).fold({ it.size }, { error("$it") }))
             }
+        }
+
+    @Test
+    fun aCloseThatFailsIsTheAnswerOfABlockThatHadNone() =
+        runBlocking {
+            val file = path("${newTempDir()}/f")
+            // The number the file gets is let go behind the engine's back, so its own close is told that there is no such file open.
+            val fd = nextDescriptor()
+            val written = fs.write(file) { Outcome.ok(close(fd)) }.fold({ error("closed") }, { it })
+            assertEquals(OsCode(EBADF), assertIs<FileFailure.Os>(written).code)
+            val appended = fs.append(file) { Outcome.ok(close(fd)) }.fold({ error("closed") }, { it })
+            assertEquals(OsCode(EBADF), assertIs<FileFailure.Os>(appended).code)
+            val replaced = fs.replace(path("${file.text}2"), Durability.None) { Outcome.ok(close(fd)) }.fold({ error("closed") }, { it })
+            assertEquals(OsCode(EBADF), assertIs<FileFailure.Os>(replaced).code)
+            assertIs<FileFailure.NotFound>(fs.metadata(path("${file.text}2")).fold({ error("put in place") }, { it }))
+            Unit
         }
 
     @Test
