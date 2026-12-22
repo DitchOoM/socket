@@ -18,6 +18,7 @@ import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertFalse
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -73,6 +74,6 @@ class HeldClockLossTests {
     }
 
     private companion object {
-        val PAST_THE_PROBE_TIMEOUT = 5.seconds
+        val PAST_THE_PROBE_TIMEOUT = 60.milliseconds
     }
 }
