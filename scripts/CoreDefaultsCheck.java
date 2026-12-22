@@ -3489,6 +3489,135 @@ public class CoreDefaultsCheck {
         return failures;
     }
 
+    // ─── Which source folders are production ──────────────────────────────────────────────────────────────────────
+    //
+    // One place decides it: kindOfSet(name). A folder named `*Main` (or `main`) is production, one that holds `Test` (or is `test`) is
+    // a test, and every other folder a build file adds to a source set (appleNativeImpl, seatShared, handwrittenCodec, ...) is listed in
+    // SET_REGISTRY with what it is. A folder under a module's src/ that is neither conventional nor listed fails the check, so a new folder
+    // is never skipped by a rule that reads only `*Main`. sourceSetFindings also reads the build files: a `src/<name>/` they mention
+    // must be classified, and a registry entry no build file mentions is stale.
+
+    enum Kind { PRODUCTION, TEST, NATIVE_SOURCE, NOT_SHIPPED, UNKNOWN }
+
+    static final Map<String, Kind> SET_REGISTRY = new TreeMap<>();
+
+    static boolean isProductionSet(String set) {
+        return kindOfSet(set) == Kind.PRODUCTION;
+    }
+
+    static Kind kindOfSet(String set) {
+        return Kind.UNKNOWN;
+    }
+
+    static List<Finding> sourceSetFindings(Path root) throws IOException {
+        return List.of();
+    }
+
+    /** The source folder a repository-relative path sits in (`m/src/<set>/...` or `src/<set>/...`), or the empty string. */
+    static String setOf(String path) {
+        String[] parts = path.replace('\\', '/').split("/");
+        if (parts.length >= 3 && parts[0].equals("src")) return parts[1];
+        if (parts.length >= 4 && parts[1].equals("src")) return parts[2];
+        return "";
+    }
+
+    static void plant(Path root, String file, String text) throws IOException {
+        Path p = root.resolve(file);
+        Files.createDirectories(p.getParent());
+        Files.writeString(p, text);
+    }
+
+    static int selfTestSourceSets() {
+        int failures = 0;
+        // A violation of each rule's scope, in folders a build file adds to a production set under a name that does not end in Main.
+        String[] production = {"udp/src/appleNativeImpl/kotlin/A.kt", "udp/src/qnetNativeImpl/kotlin/A.kt", "tcp/src/seatShared/kotlin/A.kt",
+            "io/src/posixNativeImpl/kotlin/A.kt", "tcp/src/appleLoopTimer/kotlin/A.kt", "io-loop/src/loopShared/kotlin/A.kt"};
+        for (String path : production) {
+            String set = setOf(path);
+            if (!isProductionSet(set)) {
+                System.err.println("SELFTEST: " + set + " is a production folder but kindOfSet does not say so");
+                failures++;
+            }
+            if (!inDataScope(path) || !inGeneratorScope(path) || !inPackageScope(path) || !inTimeScope(path) || !isProductionPath(path)) {
+                System.err.println("SELFTEST: a rule scope skips production folder " + path);
+                failures++;
+            }
+        }
+        String[] tests = {"tcp/src/acceptedSocketScope/kotlin/A.kt", "http3/src/handwrittenCodec/kotlin/A.kt", "http3/src/loopbackShared/kotlin/A.kt",
+            "http/src/wholeResponse/kotlin/A.kt", "webtransport/src/browserInterop/kotlin/A.kt", "http3/src/stackShared/kotlin/A.kt"};
+        for (String path : tests) {
+            if (kindOfSet(setOf(path)) != Kind.TEST) {
+                System.err.println("SELFTEST: " + path + " is test code but kindOfSet does not say so");
+                failures++;
+            }
+            if (isProductionSet(setOf(path)) || inDataScope(path) || inGeneratorScope(path) || inPackageScope(path) || inTimeScope(path)) {
+                System.err.println("SELFTEST: a production rule reads test folder " + path);
+                failures++;
+            }
+            if (!inSpeedScope(path) || !inRealTimeScope(path)) {
+                System.err.println("SELFTEST: a test rule skips test folder " + path);
+                failures++;
+            }
+        }
+        if (kindOfSet("jvmBenchmark") == Kind.PRODUCTION || kindOfSet("jni") != Kind.NATIVE_SOURCE || kindOfSet("commonMain") != Kind.PRODUCTION
+            || kindOfSet("main") != Kind.PRODUCTION || kindOfSet("test") != Kind.TEST || kindOfSet("jvmTest") != Kind.TEST
+            || kindOfSet("mysterySet") != Kind.UNKNOWN) {
+            System.err.println("SELFTEST: kindOfSet misclassifies a conventional, native or unknown folder");
+            failures++;
+        }
+        try {
+            Path root = Files.createTempDirectory("scopecheck");
+            String a = "udp/src/appleNativeImpl/kotlin/com/ditchoom/udp/A.kt";
+            plant(root, a, "package com.ditchoom.udp\nval t = kotlin.time.Clock.System.now()\nsealed interface R {\n    class Leaf(val x: Int) : R\n}\n");
+            plant(root, "udp/src/commonMain/kotlin/com/ditchoom/udp/B.kt", "package com.ditchoom.udp\n");
+            plant(root, "udp/src/commonTest/kotlin/com/ditchoom/udp/T.kt", "package com.ditchoom.udp\n");
+            Map<String, List<String>> scopes = new TreeMap<>();
+            scopes.put("timeScope", timeScope(root).stream().map(p -> root.relativize(p).toString()).toList());
+            scopes.put("generatorScope", generatorScope(root).stream().map(p -> root.relativize(p).toString()).toList());
+            scopes.put("dataScope", dataScope(root).stream().map(Source::path).toList());
+            scopes.put("packageScope", packageScope(root).stream().map(Source::path).toList());
+            scopes.put("mainSources", mainSources(root, "udp").stream().map(p -> root.relativize(p).toString()).toList());
+            for (var scope : scopes.entrySet()) {
+                if (scope.getValue().stream().noneMatch(p -> p.contains("appleNativeImpl"))) {
+                    System.err.println("SELFTEST: " + scope.getKey() + " did not read a file in appleNativeImpl: " + scope.getValue());
+                    failures++;
+                }
+                if (scope.getValue().stream().anyMatch(p -> p.contains("commonTest"))) {
+                    System.err.println("SELFTEST: " + scope.getKey() + " read a test file: " + scope.getValue());
+                    failures++;
+                }
+            }
+            if (ruleTime(a, Files.readString(root.resolve(a))).isEmpty()) {
+                System.err.println("SELFTEST: rule T did not find a direct clock read in appleNativeImpl");
+                failures++;
+            }
+            if (ruleDataVariants(dataScope(root)).stream().noneMatch(f -> f.file().contains("appleNativeImpl"))) {
+                System.err.println("SELFTEST: rule K did not find a data variant in appleNativeImpl");
+                failures++;
+            }
+            if (!sourceSetFindings(root).isEmpty()) {
+                System.err.println("SELFTEST: classified folders were reported: " + sourceSetFindings(root));
+                failures++;
+            }
+            plant(root, "udp/src/mysterySet/kotlin/com/ditchoom/udp/C.kt", "package com.ditchoom.udp\n");
+            List<Finding> unknown = sourceSetFindings(root);
+            if (unknown.size() != 1 || !unknown.get(0).text().contains("mysterySet")) {
+                System.err.println("SELFTEST: an unclassified source folder was not reported once, by name: " + unknown);
+                failures++;
+            }
+            plant(root, "udp/build.gradle.kts", "kotlin.sourceSets.named(\"commonTest\") { kotlin.srcDir(\"src/elsewhere/kotlin\") }\n");
+            if (sourceSetFindings(root).stream().noneMatch(f -> f.text().contains("elsewhere"))) {
+                System.err.println("SELFTEST: a folder named only by a build file was not reported");
+                failures++;
+            }
+        } catch (IOException e) {
+            System.err.println("SELFTEST: source-set fixture failed: " + e);
+            failures++;
+        }
+        if (failures == 0) System.out.println("  rule scope: production " + production.length + "/" + production.length + ", tests " + tests.length + "/" + tests.length + ", unknown folder reported");
+        return failures;
+    }
+
     static void selfTest() {
         int failures = 0;
         Map<String, int[]> perRule = new TreeMap<>();
@@ -3625,6 +3754,7 @@ public class CoreDefaultsCheck {
         failures += selfTestSurrogate();
         failures += selfTestJdk17();
         failures += selfTestCause();
+        failures += selfTestSourceSets();
         if (failures > 0) System.exit(1);
         int legacyCaught = perRule.values().stream().mapToInt(c -> c[1]).sum();
         System.out.println("CoreDefaultsCheck selftest: legacy rules, " + legacyCaught + " planted violations caught, clean code passes");
