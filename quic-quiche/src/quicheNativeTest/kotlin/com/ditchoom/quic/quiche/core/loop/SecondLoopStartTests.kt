@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.loop
 
+import com.ditchoom.quic.quiche.core.edge.LoopSet
 import com.ditchoom.quic.quiche.core.edge.TrackedFactory
 import com.ditchoom.quic.quiche.core.testing.openDescriptors
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi

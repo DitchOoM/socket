@@ -6,6 +6,8 @@ import com.ditchoom.io.Clocks
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.Ipv4Half
+import com.ditchoom.quic.quiche.core.edge.IdleReadBank
+import com.ditchoom.quic.quiche.core.edge.LoopSet
 import com.ditchoom.quic.quiche.core.edge.connectCore
 import com.ditchoom.quic.quiche.core.edge.echoOver
 import com.ditchoom.quic.quiche.core.edge.openStream
@@ -84,7 +86,7 @@ class CoreServerEchoTests {
  */
 internal fun echoHerd(
     connections: Int,
-    loops: LoopSet,
+    loops: LoopSet<IdleReadBank>,
     setup: SetupWork = SetupWork.Free,
 ) = recordedBlocking {
     withCoreEchoServer(ServerConfig(admission = AdmissionBounds(perPass = 256, inProgress = 2_048))) { server ->

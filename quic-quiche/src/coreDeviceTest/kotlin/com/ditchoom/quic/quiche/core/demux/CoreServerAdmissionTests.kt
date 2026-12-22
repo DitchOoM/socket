@@ -4,6 +4,7 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.QuicheRecvInfo
+import com.ditchoom.quic.quiche.core.edge.LoopSet
 import com.ditchoom.quic.quiche.core.edge.connectCore
 import com.ditchoom.quic.quiche.core.edge.echoOver
 import com.ditchoom.quic.quiche.core.edge.openStream

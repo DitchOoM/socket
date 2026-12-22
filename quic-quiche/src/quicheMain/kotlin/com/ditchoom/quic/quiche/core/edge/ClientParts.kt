@@ -109,6 +109,7 @@ internal class ClientParts(
             w.sight,
             ticketWait = ticketWaitOf(chainSource),
             watch = EdgeWatch(w.clocks.marks),
+            idle = w.running.idle,
         )
 
     /** What the connection's silence watch says of its path, and which socket carries it: both wake its network feed. */

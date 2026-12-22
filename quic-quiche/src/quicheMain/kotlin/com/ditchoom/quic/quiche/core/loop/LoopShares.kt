@@ -44,7 +44,7 @@ internal fun spareOf(
  * A loop on its thread, with what its sockets receive through and the memory its connections share: the batch the loop
  * collects their output into and the lanes threads that are not the loop send from.
  */
-internal class RunningLoop(
+internal class RunningLoop<out I : LoopIdle>(
     val loop: Loop,
     val io: LoopIo,
     val shared: LoopMemory,
@@ -60,4 +60,6 @@ internal class RunningLoop(
     val handlers: PoolSlot,
     /** The receive slab the link-lane sockets of this loop share; made by the first, freed with the loop. */
     val slabs: SlabSource,
+    /** The idle read buffers of this loop, made with it and stopped with it: the type its maker gave, so a connection placed here gets this loop's and no other. */
+    val idle: I,
 )

@@ -5,6 +5,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.PathKey
+import com.ditchoom.quic.quiche.core.edge.LoopSet
 import com.ditchoom.quic.quiche.core.edge.connectCore
 import com.ditchoom.quic.quiche.core.edge.echoOver
 import com.ditchoom.quic.quiche.core.edge.openStream

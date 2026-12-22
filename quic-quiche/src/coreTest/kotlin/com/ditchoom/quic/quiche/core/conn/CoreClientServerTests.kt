@@ -12,6 +12,7 @@ import com.ditchoom.quic.quiche.OwnedHalfCloseable
 import com.ditchoom.quic.quiche.ScopedReadResult
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.edge.EdgeEnd
+import com.ditchoom.quic.quiche.core.edge.LoopSet
 import com.ditchoom.quic.quiche.core.edge.ReceivedBytes
 import com.ditchoom.quic.quiche.core.edge.connectCore
 import com.ditchoom.quic.quiche.core.edge.coreTestOptions

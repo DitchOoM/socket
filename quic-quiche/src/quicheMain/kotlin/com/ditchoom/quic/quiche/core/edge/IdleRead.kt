@@ -6,6 +6,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.loop.Pool
 import com.ditchoom.io.loop.Published
+import com.ditchoom.quic.quiche.core.loop.LoopIdle
 import com.ditchoom.quic.quiche.isProcessNetworkFactory
 import com.ditchoom.transport.BufferSeat
 import com.ditchoom.transport.InternalSocketApi
@@ -47,8 +48,13 @@ internal sealed interface IdleHome {
 internal class IdleReadBank(
     slotBits: Int = SLOT_BITS,
     private val cells: IdleCells = AtomicIdleCells(slotsOf(slotBits)),
-    private val timer: BankTimer = BankTimer.Off,
-) {
+    timer: BankTimer = BankTimer.Off,
+) : LoopIdle {
+    /** The loop's timer, handed once by the loop at construction ([armedBy]); [BankTimer.Off] until then. */
+    private val timerCell = AtomicReference<BankTimer>(timer)
+
+    override fun armedBy(arm: (Long) -> Unit) = timerCell.store(BankTimer.On(arm))
+
     /** The slot count is a power of two by construction: two to the [slotBits], within the bits an index has. */
     private val slotCount = slotsOf(slotBits)
 
@@ -60,6 +66,7 @@ internal class IdleReadBank(
 
     /** The first kept answer this thread takes out of a slot, scanning on from the latest park; [Idle.Empty] when none holds [capacity]. */
     fun claim(capacity: Int): Idle {
+        if (slotCount == 0) return Idle.Empty
         val first = latest.load()
         for (i in 0 until slotCount) {
             val at = (first + i) and (slotCount - 1)
@@ -77,6 +84,7 @@ internal class IdleReadBank(
      * first park after a sweep arms the next one ([BankTimer]).
      */
     fun park(unused: ReadAnswer.Data): Boolean {
+        if (slotCount == 0) return false
         val first = turn.fetchAndAdd(1)
         for (i in 0 until slotCount) {
             val at = (first + i) and (slotCount - 1)
@@ -96,7 +104,7 @@ internal class IdleReadBank(
     private var seen: Array<Idle> = NOTHING_SEEN
 
     private fun armSweep() {
-        val on = timer
+        val on = timerCell.load()
         if (sweeping == Sweep.Armed || on !is BankTimer.On) return
         if (seen === NOTHING_SEEN) seen = Array(slotCount) { Idle.Empty }
         sweeping = Sweep.Armed
@@ -108,7 +116,7 @@ internal class IdleReadBank(
      * one (the rule of the TCP pool's idle trim, [IDLE_PERIOD_NANOS], applied in two steps so a buffer used just before a sweep is not
      * freed by it). A bank still holding buffers arms the next sweep; an empty one rests until the next park.
      */
-    fun sweep() {
+    override fun sweep() {
         sweeping = Sweep.Rest
         var holding = false
         for (at in 0 until slotCount) {
@@ -127,10 +135,11 @@ internal class IdleReadBank(
         if (holding) armSweep()
     }
 
-    /** The loop is closing: every buffer kept is freed and no further sweep is armed. */
-    fun close() {
+    /** The loop is closing: every buffer kept is freed, no further sweep is armed, and the slots go back to the process's budget. */
+    override fun close() {
         drain()
         sweeping = Sweep.Armed
+        Budget.giveBack(slotCount)
     }
 
     /** How many buffers the bank keeps now: at most the slot count. Read by a test that accounts for them by name. */
@@ -162,10 +171,43 @@ internal class IdleReadBank(
         const val SLOTS = 1 shl SLOT_BITS
         private const val MAX_SLOT_BITS = 30
 
-        private fun slotsOf(slotBits: Int) = 1 shl slotBits.coerceIn(0, MAX_SLOT_BITS)
+        private fun slotsOf(slotBits: Int) = if (slotBits < 0) 0 else 1 shl slotBits.coerceAtMost(MAX_SLOT_BITS)
 
-        /** The one bank of the process. */
+        /** The bank of a connection no loop owns (a test's): it keeps buffers, and nothing sweeps it. */
         val process = IdleReadBank()
+
+        /** The most slots one loop's bank has: 2 to the [PER_LOOP_BITS]. */
+        const val PER_LOOP_BITS = 5
+
+        /**
+         * A loop's own bank: [PER_LOOP_BITS] slots at most, fewer once the loops already made hold [SLOTS] between them, none past
+         * that, so the process never keeps more than [SLOTS] buffers (16 MiB) however many loops it runs. The loop that is given it sweeps it.
+         */
+        fun forLoop(): IdleReadBank {
+            val granted = Budget.take(1 shl PER_LOOP_BITS)
+            return IdleReadBank(if (granted == 0) -1 else 31 - granted.countLeadingZeroBits())
+        }
+    }
+
+    /** The slots the loops' banks hold between them, at most [SLOTS]. */
+    @Published
+    private object Budget {
+        private val used = AtomicInt(0)
+
+        /** Up to [wanted] slots, the largest power of two within what is left; 0 when none is. */
+        fun take(wanted: Int): Int {
+            while (true) {
+                val now = used.load()
+                val left = SLOTS - now
+                if (left <= 0) return 0
+                val grant = minOf(wanted, left).takeHighestOneBit()
+                if (used.compareAndSet(now, now + grant)) return grant
+            }
+        }
+
+        fun giveBack(slots: Int) {
+            used.fetchAndAdd(-slots)
+        }
     }
 }
 
@@ -228,7 +270,9 @@ internal class AtomicIdleCells(
  * allocates nothing for it.
  */
 @Published
-internal class IdleRead {
+internal class IdleRead(
+    private val bank: IdleReadBank = IdleReadBank.process,
+) {
     private val own = AtomicReference<Idle>(Idle.Empty)
 
     /** Any thread: a kept answer when one holds [capacity] bytes, else a new one from [factory]; limited to [capacity]. */
@@ -238,7 +282,7 @@ internal class IdleRead {
     ): ReadAnswer.Data {
         val claimed =
             when (homeOf(factory)) {
-                is IdleHome.Process -> IdleReadBank.process.claim(capacity)
+                is IdleHome.Process -> bank.claim(capacity)
                 is IdleHome.Own -> claimOwn(capacity)
             }
         val into =
@@ -268,7 +312,7 @@ internal class IdleRead {
                         run {
                             // A buffer an observing connection's seat counted moves to the bank uncounted: the seat tells it given back now.
                             held = unseated(unused)
-                            IdleReadBank.process.park(held)
+                            bank.park(held)
                         }
                 is IdleHome.Own -> own.compareAndSet(Idle.Empty, unused)
             }

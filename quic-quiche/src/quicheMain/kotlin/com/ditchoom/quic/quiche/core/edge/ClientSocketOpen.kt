@@ -41,7 +41,7 @@ internal suspend fun openClientSocket(
     ride: ClientRide,
     ask: FirstSocketAsk,
     pin: FirstPin,
-    running: RunningLoop,
+    running: RunningLoop<IdleReadBank>,
     memory: EdgeMemory,
     buffers: SocketBuffers,
     batching: UdpBatching,

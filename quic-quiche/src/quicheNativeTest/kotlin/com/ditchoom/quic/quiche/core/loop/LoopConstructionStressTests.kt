@@ -6,6 +6,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.quic.quiche.core.edge.IdleReadBank
+import com.ditchoom.quic.quiche.core.edge.LoopSet
 import com.ditchoom.quic.quiche.core.edge.TrackedFactory
 import com.ditchoom.quic.quiche.core.observe.LoopEnd
 import com.ditchoom.quic.quiche.core.testing.openDescriptors
@@ -146,7 +148,7 @@ class LoopConstructionStressTests {
     fun aSetStoppedWhileAPlaceMakesItsLoopFreesTheLoopThePlaceMade() =
         leavesNothing {
             val factory = TrackedFactory()
-            lateinit var set: LoopSet
+            lateinit var set: LoopSet<IdleReadBank>
             val stopping = StopOnFirstAllocation(factory) { awaitStopped(set.stop(), "the set, stopped mid-place") }
             set = LoopSet(1, stack = testNetStack, starter = recording)
             assertIs<Placement.SetClosed>(set.place(stopping, api), "the place's claim lost to the stop")

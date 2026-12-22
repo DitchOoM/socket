@@ -23,7 +23,7 @@ internal class LoopAllocation(
 
     fun all(): List<NativeBytes> = made
 
-    fun freed(answer: Placement): Placement {
+    fun freed(answer: Placement<Nothing>): Placement<Nothing> {
         made.forEach { it.free() }
         made.clear()
         return answer

@@ -30,7 +30,9 @@ import com.ditchoom.quic.quiche.core.edge.CoreConnection
 import com.ditchoom.quic.quiche.core.edge.CoreLoopsClosed
 import com.ditchoom.quic.quiche.core.edge.EdgeEnd
 import com.ditchoom.quic.quiche.core.edge.FlightDump
+import com.ditchoom.quic.quiche.core.edge.IdleReadBank
 import com.ditchoom.quic.quiche.core.edge.InsideAnswer
+import com.ditchoom.quic.quiche.core.edge.LoopSet
 import com.ditchoom.quic.quiche.core.edge.ReceivedBytes
 import com.ditchoom.quic.quiche.core.edge.coreConnect
 import com.ditchoom.quic.quiche.core.edge.coreTestOptions
@@ -577,7 +579,7 @@ class SharedClientLoopTests {
 
     private suspend fun connect(
         port: Int,
-        loops: LoopSet,
+        loops: LoopSet<IdleReadBank>,
         wrapIo: (DatagramBatchIo) -> DatagramBatchIo = { it },
     ): CoreClient =
         coreConnect(

@@ -38,7 +38,7 @@ internal val LENT_WAIT = 10.seconds
 internal suspend fun lentClient(
     channel: AnyPeerDatagramChannel,
     port: Int,
-    loops: Loops = Loops.Shared,
+    loops: Loops<IdleReadBank> = Loops.Shared,
     host: String = LENT_LOOPBACK,
 ): CoreClient =
     coreConnect(

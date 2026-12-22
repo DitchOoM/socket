@@ -188,8 +188,10 @@ internal class ServerSetup(
             )
         moved(SetupOwner.Held(poller, socketIo.io, hold))
         val io = wrapIo(socketIo.io)
+        val idle = IdleReadBank.forLoop()
         val loop =
             Loop(
+                idle = idle,
                 id = LoopIds.next(),
                 name = SERVER_THREAD,
                 poller = poller,
@@ -207,7 +209,8 @@ internal class ServerSetup(
         // given back: what an ended one holds for its readers is freed, and a live one is closed.
         val accepted = Channel<CoreConnection>(Channel.UNLIMITED, onUndeliveredElement = ::givenBack)
         val handlers = ServerHandlers(config.handlers, driver, loop, config.handlerStallBound, clock)
-        val edge = ServerEdge(options, factory, readPolicy, writePolicy, accepted, handlers.seats, config.clocks, observe, ledgers)
+        val edge =
+            ServerEdge(options, factory, readPolicy, writePolicy, accepted, handlers.seats, config.clocks, observe, ledgers, idle)
         val parts =
             ServerParts(
                 SlotRules.forWaits(

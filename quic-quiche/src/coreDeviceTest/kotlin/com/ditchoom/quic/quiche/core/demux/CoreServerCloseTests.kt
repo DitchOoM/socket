@@ -8,6 +8,7 @@ import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.QuicheRecvInfo
 import com.ditchoom.quic.quiche.core.edge.ConnectionPhase
 import com.ditchoom.quic.quiche.core.edge.CoreConnection
+import com.ditchoom.quic.quiche.core.edge.LoopSet
 import com.ditchoom.quic.quiche.core.edge.connectCore
 import com.ditchoom.quic.quiche.core.edge.echoOver
 import com.ditchoom.quic.quiche.core.edge.openStream

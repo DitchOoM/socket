@@ -85,9 +85,37 @@ class LoopStopTests {
         assertEquals(1, poller.closes)
     }
 
+    @Test
+    fun aStoppedLoopClosesItsIdleBufferBankOnceAndNoSecondTimeAfterARerun() {
+        val idle = CountingIdle()
+        val loop = loop(CountingPoller(), { }, idle)
+        assertEquals(1, idle.armed, "the loop hands the bank its timer once, when it is made")
+        loop.close(Runnable { })
+        loop.run()
+        loop.close(Runnable { })
+        loop.run()
+        assertEquals(1, idle.closes, "the bank is closed once, with the loop's stop")
+    }
+
+    private class CountingIdle : LoopIdle {
+        var armed = 0
+        var closes = 0
+
+        override fun armedBy(arm: (Long) -> Unit) {
+            armed++
+        }
+
+        override fun sweep() = Unit
+
+        override fun close() {
+            closes++
+        }
+    }
+
     private fun loop(
         poller: Poller,
         freeOnStop: (LoopEnd) -> Unit,
+        idle: LoopIdle = NoIdle,
     ): Loop =
         Loop(
             id = 1,
@@ -96,6 +124,7 @@ class LoopStopTests {
             clock = VirtualClock(),
             receive = ReceiveBatch(FixedPool(1) { ReceiveBuffer(it, nativeBytes(1500)) }, BatchLimits(1, 1500)),
             freeOnStop = freeOnStop,
+            idle = idle,
         )
 }
 

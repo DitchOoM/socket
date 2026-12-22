@@ -44,6 +44,7 @@ import com.ditchoom.quic.quiche.core.edge.CoreServer
 import com.ditchoom.quic.quiche.core.edge.DatagramSize
 import com.ditchoom.quic.quiche.core.edge.EdgeMemory
 import com.ditchoom.quic.quiche.core.edge.FirstPin
+import com.ditchoom.quic.quiche.core.edge.IdleReadBank
 import com.ditchoom.quic.quiche.core.edge.LoopDriver
 import com.ditchoom.quic.quiche.core.edge.NetworkSight
 import com.ditchoom.quic.quiche.core.edge.PathCeiling
@@ -319,6 +320,7 @@ internal fun replayClient(
                 FixedPool(1) { SessionScratch(it, memory.native(ClientSession.TICKET_BYTES)) },
                 PoolSlot(HandlerThreads.ByLoopCaller, "condition-replay-handler", HandlerPool.DEFAULT_STALL_BOUND),
                 slabs,
+                IdleReadBank(2),
             ),
             socket,
             { opened -> io.closingAlso(opened) },

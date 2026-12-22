@@ -56,7 +56,7 @@ class CorePinnedRadioTests {
         port: Int,
         options: QuicOptions,
         radios: RadioSource,
-        loops: LoopSet = jdkLoops,
+        loops: LoopSet<IdleReadBank> = jdkLoops,
     ): CoreClient = pinnedConnect(port, options, radios, loops)
 
     /** The JDK stack's loops, whose sockets a network-handle pin asks for the handle's network, as Android's engine pins it. */

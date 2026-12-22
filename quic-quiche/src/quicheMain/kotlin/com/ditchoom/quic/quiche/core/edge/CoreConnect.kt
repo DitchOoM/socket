@@ -55,7 +55,7 @@ internal suspend fun coreConnect(
     readPolicy: Deadline,
     writePolicy: Deadline,
     wrapIo: (DatagramBatchIo) -> DatagramBatchIo = { it },
-    loops: Loops = Loops.Shared,
+    loops: Loops<IdleReadBank> = Loops.Shared,
     buffers: SocketBuffers = SocketBuffers.Default,
     flight: FlightSize = CLIENT_FLIGHT,
     routeSource: suspend (UdpSocketChannelFactory) -> RouteSource = probeTheRoute,

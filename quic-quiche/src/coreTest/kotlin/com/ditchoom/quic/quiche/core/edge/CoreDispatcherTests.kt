@@ -97,7 +97,7 @@ class CoreDispatcherTests {
 
     private suspend fun connect(
         port: Int,
-        on: LoopSet = loops,
+        on: LoopSet<IdleReadBank> = loops,
     ): QuicConnection = connectCore(port, loops = on, factory = leakedMemory()).connection.public()
 
     private suspend fun QuicConnection.openOrFail(): QuicStream = open().getOrElse { fail("$it") }

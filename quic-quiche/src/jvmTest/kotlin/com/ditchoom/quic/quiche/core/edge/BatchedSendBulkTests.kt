@@ -33,7 +33,7 @@ import kotlin.test.assertTrue
  * the calls the socket makes, so a batched call still goes out batched around a lost or reordered datagram.
  */
 class BatchedSendBulkTests {
-    private val opened = ArrayList<LoopSet>()
+    private val opened = ArrayList<LoopSet<IdleReadBank>>()
 
     @AfterTest
     fun closeLoops() = opened.forEach { it.close() }

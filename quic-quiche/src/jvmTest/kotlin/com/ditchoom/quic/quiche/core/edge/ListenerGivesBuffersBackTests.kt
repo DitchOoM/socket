@@ -347,7 +347,7 @@ class ListenerGivesBuffersBackTests {
         }
     }
 
-    private fun cancelledWhileBusy(loops: LoopSet) =
+    private fun cancelledWhileBusy(loops: LoopSet<IdleReadBank>) =
         scenario("lent-cancelled-socket-closed-loop-busy") { step ->
             val tallies = coroutineContext[Ledgers] ?: fail("the scenario runs under its tallies")
             val silent = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))

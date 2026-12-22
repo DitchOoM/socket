@@ -143,16 +143,16 @@ internal class OnSetupLane private constructor() : SetupLaneProof() {
      * The shared sets are one per class, so loops that never carry a jumbo datagram hold none of its memory.
      */
     fun loopsFor(
-        loops: Loops,
+        loops: Loops<IdleReadBank>,
         datagrams: DatagramClass,
-    ): LoopSet =
+    ): LoopSet<IdleReadBank> =
         when (loops) {
             is Loops.Shared -> runtime().shared(datagrams)
-            is LoopSet -> loops
+            is LoopSet<IdleReadBank> -> loops
         }
 
     /** The process's shared sets made so far, one per class asked for. */
-    fun sharedSets(): List<LoopSet> =
+    fun sharedSets(): List<LoopSet<IdleReadBank>> =
         when (val now = loaded) {
             is Loaded.Runtime -> now.made()
             is Loaded.NotYet -> emptyList()
@@ -179,12 +179,12 @@ internal class OnSetupLane private constructor() : SetupLaneProof() {
         class Runtime(
             val stack: NetStack,
         ) : Loaded {
-            private val sets = HashMap<DatagramClass, LoopSet>()
+            private val sets = HashMap<DatagramClass, LoopSet<IdleReadBank>>()
 
-            fun shared(datagrams: DatagramClass): LoopSet =
+            fun shared(datagrams: DatagramClass): LoopSet<IdleReadBank> =
                 sets.getOrPut(datagrams) { LoopSet(DEFAULT_CLIENT_LOOPS, stack = stack, datagrams = datagrams) }
 
-            fun made(): List<LoopSet> = sets.values.toList()
+            fun made(): List<LoopSet<IdleReadBank>> = sets.values.toList()
         }
     }
 

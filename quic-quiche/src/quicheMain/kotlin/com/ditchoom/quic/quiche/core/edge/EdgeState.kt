@@ -87,6 +87,8 @@ internal class EdgeState(
     ticketWait: TicketWait = TicketWait.None,
     /** What the connection's observer is told of it. */
     val watch: EdgeWatch,
+    /** The idle read buffers of the connection's loop. */
+    idle: IdleReadBank = IdleReadBank.process,
 ) : ConnSink {
     /** Where the connection stands: open, open with its caller gone ([giveUp]), or over. One cell, so the end and the give-up meet in it. */
     private val standing = AtomicReference<Standing>(Standing.Open)
@@ -148,7 +150,7 @@ internal class EdgeState(
     val handed = HandedReads()
 
     /** The way to the process's idle read buffers; a connection that ended frees what it hands back. */
-    val reads = IdleRead()
+    val reads = IdleRead(idle)
 
     /** The read buffers that kept bytes when the connection ended. */
     val kept = KeptAtEnd()

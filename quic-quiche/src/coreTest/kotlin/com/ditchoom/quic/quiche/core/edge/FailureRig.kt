@@ -55,7 +55,7 @@ internal class FailureRig(
     val conn: Conn,
     val loop: Loop,
     val io: RefusingIo,
-    private val loops: LoopSet,
+    private val loops: LoopSet<IdleReadBank>,
 ) {
     /** How the connection ended, waiting up to ten seconds for it. */
     suspend fun ended(): ConnEnd {

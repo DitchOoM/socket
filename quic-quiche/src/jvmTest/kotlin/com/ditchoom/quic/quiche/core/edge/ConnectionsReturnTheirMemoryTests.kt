@@ -274,7 +274,7 @@ internal object PoolRuns {
     fun changesOfEverything(): List<Any> = loopChanges(sharedSets()) + OwnedFactory.moves()
 
     /** Every shared loop's identity and its copy slots' changes, in one list: equal at both ends of a read when nothing moved. */
-    private fun loopChanges(sets: List<LoopSet>): List<Any> =
+    private fun loopChanges(sets: List<LoopSet<IdleReadBank>>): List<Any> =
         sets.flatMap { set -> runningLoopsOf(set).flatMap { listOf(it, it.shared.slots.changes()) } }
 
     /**
@@ -283,7 +283,7 @@ internal object PoolRuns {
      * (at most [LoopMemory.COPY_CAP] less its own slots a loop): they are not a connection's and no connection ends them.
      * Read alone it can be a slot behind a loop that is making one; [snapshot] reads it with the pool's count.
      */
-    fun sharedLoopCopyRuns(sets: List<LoopSet> = sharedSets()): Map<String, Int> {
+    fun sharedLoopCopyRuns(sets: List<LoopSet<IdleReadBank>> = sharedSets()): Map<String, Int> {
         val made = HashMap<String, Int>()
         for (set in sets) {
             val slots = runningLoopsOf(set).sumOf { it.shared.slots.madeOnUse() }
@@ -293,9 +293,9 @@ internal object PoolRuns {
     }
 
     /** The process's shared sets, one a datagram class, asked of the setup lane until every class has one: a set, once made, is kept. */
-    @Volatile private var known: List<LoopSet> = emptyList()
+    @Volatile private var known: List<LoopSet<IdleReadBank>> = emptyList()
 
-    private fun sharedSets(): List<LoopSet> {
+    private fun sharedSets(): List<LoopSet<IdleReadBank>> {
         val now = known
         if (now.size >= DatagramClass.entries.size) return now
         return try {
@@ -305,7 +305,7 @@ internal object PoolRuns {
         }
     }
 
-    private fun runningLoopsOf(set: LoopSet): List<RunningLoop> {
+    private fun runningLoopsOf(set: LoopSet<IdleReadBank>): List<RunningLoop<*>> {
         val table =
             LoopSet::class.java
                 .getDeclaredField("slots")
@@ -319,7 +319,7 @@ internal object PoolRuns {
             slot.javaClass
                 .getDeclaredField("running")
                 .also { it.isAccessible = true }
-                .get(slot) as RunningLoop
+                .get(slot) as RunningLoop<*>
         }
     }
 

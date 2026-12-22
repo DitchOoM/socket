@@ -119,7 +119,7 @@ class CoreConnectSetupFailureTests {
                 setOf(FreeCountingFactory.Site.EdgeMemory, FreeCountingFactory.Site.SockAddr, FreeCountingFactory.Site.ConnectArgs),
             )
         private val links = CountingLinks()
-        val loops: LoopSet
+        val loops: LoopSet<IdleReadBank>
 
         init {
             assumeNativeStack()

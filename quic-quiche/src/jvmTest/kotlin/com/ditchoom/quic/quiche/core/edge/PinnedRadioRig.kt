@@ -73,7 +73,7 @@ internal suspend fun pinnedConnect(
     port: Int,
     options: QuicOptions,
     radios: RadioSource,
-    loops: LoopSet,
+    loops: LoopSet<IdleReadBank>,
     wrapIo: (DatagramBatchIo) -> DatagramBatchIo = { it },
 ): CoreClient =
     onIo {

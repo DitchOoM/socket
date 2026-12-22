@@ -46,7 +46,7 @@ import kotlin.time.Duration.Companion.seconds
  * `MEASURE_ROUNDS`, `MEASURE_WARMUP`, `MEASURE_MIB`, `MEASURE_PROFILED_ROUNDS`, `MEASURE_V6`).
  */
 class BatchedSendMeasurement {
-    private val loops = ArrayList<LoopSet>()
+    private val loops = ArrayList<LoopSet<IdleReadBank>>()
 
     @AfterTest
     fun closeLoops() = loops.forEach { it.close() }

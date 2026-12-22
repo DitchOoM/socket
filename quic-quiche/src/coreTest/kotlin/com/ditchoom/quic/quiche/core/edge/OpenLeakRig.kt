@@ -350,8 +350,7 @@ internal suspend fun openPair(
         )
     val runs = CompletableDeferred<OpenRun>()
     val loops =
-        com.ditchoom.quic.quiche.core.loop
-            .LoopSet(1, stack = com.ditchoom.quic.quiche.core.testing.testNetStack)
+        LoopSet(1, stack = com.ditchoom.quic.quiche.core.testing.testNetStack)
     try {
         withCoreServer(options = options, factory = serverBuffers, onConnection = { core ->
             serverCore.complete(core)

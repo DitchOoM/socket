@@ -102,7 +102,7 @@ internal suspend fun connectCore(
     port: Int,
     host: String = "127.0.0.1",
     identity: Host = Host("localhost"),
-    loops: Loops = Loops.Shared,
+    loops: Loops<IdleReadBank> = Loops.Shared,
     factory: BufferFactory = leakedMemory(),
     api: com.ditchoom.quic.quiche.QuicheApi = platformQuicheApi(),
     options: QuicOptions = coreTestOptions,

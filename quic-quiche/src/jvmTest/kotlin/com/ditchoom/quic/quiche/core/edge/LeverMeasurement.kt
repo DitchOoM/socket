@@ -84,7 +84,7 @@ import kotlin.time.Duration.Companion.seconds
  * top frames. `MEASURE_DIRECTION` (upload or download) keeps the payload lever to one direction. Reports go to build/measure/.
  */
 class LeverMeasurement {
-    private val loops = ArrayList<LoopSet>()
+    private val loops = ArrayList<LoopSet<IdleReadBank>>()
 
     @AfterTest
     fun closeLoops() {
@@ -534,7 +534,7 @@ class LeverMeasurement {
         at: Int,
         port: Int,
         host: String,
-        clientLoops: LoopSet,
+        clientLoops: LoopSet<IdleReadBank>,
         serverUse: suspend () -> ServerUse,
     ): Cell =
         object : Cell("setup ${mode.name.lowercase()}, $at at once") {

@@ -49,7 +49,7 @@ internal suspend fun connectOnTheCore(
     deadline: ConnectDeadline,
     factory: BufferFactory,
     radios: RadioSource = radioSourceOfThisRuntime,
-    loops: Loops = Loops.Shared,
+    loops: Loops<IdleReadBank> = Loops.Shared,
 ): QuicConnect<CoreQuicConnection> {
     when (val verdict = clientVerdictOn(options, radios = radios)) {
         is OptionVerdict.Refused -> return QuicConnect.Refused(verdict.refusal)
@@ -111,7 +111,7 @@ private suspend fun connectOne(
     deadline: ConnectDeadline,
     factory: BufferFactory,
     radios: RadioSource,
-    loops: Loops,
+    loops: Loops<IdleReadBank>,
     maxFrameBytes: ByteCount,
 ): CoreQuicConnection {
     val client =
@@ -153,7 +153,7 @@ internal suspend fun connectOverLent(
     options: QuicOptions,
     deadline: ConnectDeadline,
     factory: BufferFactory,
-    loops: Loops = Loops.Shared,
+    loops: Loops<IdleReadBank> = Loops.Shared,
 ): QuicConnect<CoreQuicConnection> {
     // Before the claim and the lane: a connect whose options cannot be honoured touches neither.
     when (val verdict = clientVerdictOn(options, radios = radioSourceOfThisRuntime)) {

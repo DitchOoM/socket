@@ -105,4 +105,45 @@ class IdleReadBankSweepTests {
         assertTrue(bank.park(data()))
         assertTrue(bank.claim(1) is ReadAnswer.Data)
     }
+
+    @Test
+    fun aLoopThatGetsNoGrantWorksWithoutABank() {
+        // The process hands out 256 slots between all loops' banks: ask until one gets none.
+        val banks = ArrayList<IdleReadBank>()
+        try {
+            var none: IdleReadBank? = null
+            while (none == null) {
+                val bank = IdleReadBank.forLoop()
+                banks.add(bank)
+                if (!bank.park(data())) none = bank
+            }
+            // Nothing is kept, nothing is claimed, and a sweep and a close of it do nothing.
+            assertTrue(none.claim(1) !is ReadAnswer.Data, "a bank without slots has nothing to give")
+            none.sweep()
+            none.close()
+        } finally {
+            banks.forEach { it.close() }
+        }
+    }
+
+    @Test
+    fun aBufferParkedInOneLoopsBankIsNotFoundInAnothers() {
+        val a = IdleReadBank(3)
+        val b = IdleReadBank(3)
+        assertTrue(a.park(data()))
+        assertTrue(b.claim(1) !is ReadAnswer.Data, "another loop's bank does not hold it")
+        assertTrue(a.claim(1) is ReadAnswer.Data)
+    }
+
+    @Test
+    fun theBanksOfAllLoopsNeverHoldMoreThanTheProcessBudget() {
+        val banks = List(IdleReadBank.SLOTS) { IdleReadBank.forLoop() }
+        try {
+            var held = 0
+            for (bank in banks) while (bank.park(data())) held++
+            assertTrue(held <= IdleReadBank.SLOTS, "kept $held buffers, at most ${IdleReadBank.SLOTS} may rest")
+        } finally {
+            banks.forEach { it.close() }
+        }
+    }
 }

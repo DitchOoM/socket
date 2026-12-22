@@ -1410,6 +1410,8 @@ public class CoreDefaultsCheck {
         // Where a placed stream's steps should run, which a model checker drives with a steer that wants a move every step.
         // The slots of the process's idle read buffers, which a test drives with a pause between a thread's load and its swap.
         SEAMS.put("IdleCells", "edge");
+        // What a loop knows of the idle read buffers its connections keep (a timer, a sweep, a close): the bank lives in edge, the loop never names it.
+        SEAMS.put("LoopIdle", "loop");
         // A factory that counts what its buffers are for, which only a test's counting factory is: the connection takes its send chunks from it.
         SEAMS.put("PurposeFactory", "edge");
         SEAMS.put("Steer", "sched");

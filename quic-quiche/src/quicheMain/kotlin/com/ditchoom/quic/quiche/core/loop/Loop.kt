@@ -12,6 +12,7 @@ import com.ditchoom.io.loop.Poller
 import com.ditchoom.io.loop.PollingDriver
 import com.ditchoom.io.loop.PortGauge
 import com.ditchoom.io.loop.ReadyTokens
+import com.ditchoom.io.loop.Rearmable
 import com.ditchoom.io.loop.SkippedSleep
 import com.ditchoom.io.loop.Slept
 import com.ditchoom.io.loop.reportOnThisThread
@@ -77,6 +78,8 @@ internal class Loop(
     drivers: PassDrivers = PollingDriver,
     /** The count of this loop's passes that the facts its connections tell carry. */
     passes: PassCounter = PassCounter(),
+    /** The idle read buffers of the connections placed here: swept by this loop's own timer, freed when it stops. */
+    private val idle: LoopIdle = NoIdle,
 ) : LoopPass {
     val counts = LoopCounts(passes)
 
@@ -84,6 +87,14 @@ internal class Loop(
     val flight = LoopFlight(made)
     val callerCounts = CallerCounts()
     val port = loopPort(poller, callerCounts, name)
+
+    /** Armed by the idle read bank of this loop's connections, which is swept when it fires. */
+    private val idleSweep: Rearmable = port.rearmable { idle.sweep() }
+
+    init {
+        idle.armedBy { period -> port.arm(idleSweep, Nanos(clock.now().value + period)) }
+    }
+
     val life = LoopLifeCell(listForFailures(this))
 
     /** The lanes of handler pools whose steps a pass resumed, made ready together at its end, and the lanes run here. */
@@ -332,6 +343,7 @@ internal class Loop(
             }
         }
         outcome = outcome.then { poller.close() }
+        outcome = outcome.then { idle.close() }
         outcome = outcome.then { port.stop(end) }
         return outcome.then { freeOnStop(loopEnd) }
     }

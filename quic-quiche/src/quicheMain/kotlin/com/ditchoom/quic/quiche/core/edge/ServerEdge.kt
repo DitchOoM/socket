@@ -60,6 +60,8 @@ internal class ServerEdge(
     private val watch: Watch,
     /** The listener's tallies, which every connection it accepts is counted in. */
     private val ledgers: Ledgers,
+    /** The idle read buffers of the server's loop, which every connection it accepts runs on. */
+    private val idle: IdleReadBank,
 ) {
     private val marks: TimeSource get() = clocks.marks
 
@@ -81,7 +83,7 @@ internal class ServerEdge(
         val capture = acceptedTraceCapture(options, marks)
         val id = hex(peer.scid0) + hex(peer.scid1)
         build.nameTrafficSecretsLog(capture, keyLogDirectory, QuicSessionId(id))
-        val edge = EdgeState(build.alpn, capture, TicketHome.NotKept, ChainHome.NotKept, watch = EdgeWatch(marks))
+        val edge = EdgeState(build.alpn, capture, TicketHome.NotKept, ChainHome.NotKept, watch = EdgeWatch(marks), idle = idle)
         val conn = build.build(edge, capture, QuicSessionId(id))
         val scope = CoroutineScope(SupervisorJob())
         val seat = seats.seat(QuicSessionId(id))

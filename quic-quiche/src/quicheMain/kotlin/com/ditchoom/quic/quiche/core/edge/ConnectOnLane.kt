@@ -75,7 +75,7 @@ internal suspend fun OnSetupLane.connectOnLane(
     readPolicy: Deadline,
     writePolicy: Deadline,
     wrapIo: (DatagramBatchIo) -> DatagramBatchIo,
-    loops: Loops,
+    loops: Loops<IdleReadBank>,
     buffers: SocketBuffers,
     flight: FlightSize,
     batching: UdpBatching,

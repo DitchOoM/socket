@@ -49,7 +49,7 @@ class CloseFirstOrderTests {
     @Test
     fun aCallerLaneHandsTheCloseToTheSocketBeforeTheEnd() = closeGoesFirst(lanes)
 
-    private fun closeGoesFirst(loops: Loops) =
+    private fun closeGoesFirst(loops: Loops<IdleReadBank>) =
         recordedBlocking {
             skipOnMissingNativeLib(CloseFirstOrderTests::class) {
                 withEchoServer { port ->

@@ -42,7 +42,7 @@ internal class ClientWiring(
     val session: QuicSessionId,
     val options: QuicOptions,
     val memory: EdgeMemory,
-    val running: RunningLoop,
+    val running: RunningLoop<IdleReadBank>,
     val socket: StackSocket,
     val wrapIo: (DatagramBatchIo) -> DatagramBatchIo,
     val peer: PathKey,

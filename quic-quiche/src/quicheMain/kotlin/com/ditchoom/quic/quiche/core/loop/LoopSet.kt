@@ -42,14 +42,14 @@ import kotlin.concurrent.atomics.AtomicArray
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Duration
 
-private sealed interface Slot {
-    data object Unstarted : Slot
+private sealed interface Slot<out I : LoopIdle> {
+    data object Unstarted : Slot<Nothing>
 
-    class Running(
-        val running: RunningLoop,
-    ) : Slot
+    class Running<out I : LoopIdle>(
+        val running: RunningLoop<I>,
+    ) : Slot<I>
 
-    data object Closed : Slot
+    data object Closed : Slot<Nothing>
 }
 
 /**
@@ -58,8 +58,10 @@ private sealed interface Slot {
  * [size] of them.
  */
 @Published
-internal class LoopSet(
+internal class LoopSet<I : LoopIdle>(
     val size: Int,
+    /** Makes the idle read buffers of each loop the set starts: they travel with the loop, typed, to whoever places a connection on it. */
+    private val makeIdle: () -> I,
     private val clock: LoopClock = MonotonicClock,
     /** The flight payload arena each loop's connections share. */
     private val flightArenaBytes: Int = LoopMemory.ARENA_BYTES,
@@ -77,8 +79,8 @@ internal class LoopSet(
     private val placing: LoopPlacing = placingOfThisRuntime,
     /** The links a socket on a loop of this set can be opened as: the platform's, which a test wraps to count what its sockets do. */
     private val links: (NetStack) -> NativeLinks = NetStack::platformLinks,
-) : Loops {
-    private val slots = AtomicArray(Array<Slot>(size) { Slot.Unstarted })
+) : Loops<I> {
+    private val slots = AtomicArray(Array<Slot<I>>(size) { Slot.Unstarted })
 
     /** The threads that run handlers of this set's connections, started by the first; stopped with the set. */
     val handlers = PoolSlot(HandlerThreads.Own(HandlerPool.CLIENT_THREADS), HANDLER_THREAD_PREFIX, handlerStallBound)
@@ -87,7 +89,7 @@ internal class LoopSet(
     fun place(
         factory: BufferFactory,
         api: QuicheApi,
-    ): Placement {
+    ): Placement<I> {
         val choice = LoopChoice(placing)
         for (i in 0 until size) {
             when (val slot = slots.loadAt(i)) {
@@ -154,10 +156,10 @@ internal class LoopSet(
 
     private fun start(
         index: Int,
-        seen: Slot,
+        seen: Slot<I>,
         factory: BufferFactory,
         api: QuicheApi,
-    ): Placement {
+    ): Placement<I> {
         val memory = LoopAllocation(factory)
         val limits = BatchLimits(maxDatagrams = RECEIVE_BATCH, maxDatagramSize = datagrams.bytes)
         val buffers =
@@ -200,6 +202,7 @@ internal class LoopSet(
             )
         val id = LoopIds.next()
         val name = "$THREAD_PREFIX-$id"
+        val idle = makeIdle()
         val loop =
             Loop(
                 id = id,
@@ -215,10 +218,12 @@ internal class LoopSet(
                 time = QuicheTime.of(api, clock),
                 handlerStallBound = handlerStallBound,
                 passes = passes,
+                idle = idle,
             )
         val running =
             RunningLoop(
                 loop = loop,
+                idle = idle,
                 io = io,
                 shared = shared,
                 hold = hold,
