@@ -85,7 +85,7 @@ class EphemeralListenerTests {
     @Test
     fun everyCandidateInterceptedEndsWithAFaultThatNamesTheLastRefusal() =
         runBlocking {
-            ServerSocket(0, 1, loopback).use { stranger ->
+            ServerSocket(0, 64, loopback).use { stranger ->
                 val candidates = mutableListOf<ServerSocketChannel>()
                 val thrown =
                     assertFailsWith<TransportException> {
