@@ -134,7 +134,7 @@ run_remote() { # <sha> <gradle args...>
     rm -f "$pack"
     host_complete || { remote_cleanup; die "could not get a complete $sha12 onto $host"; }
   fi
-  { scp -q "$self" "$host:$xfer/gate-snapshot.sh" && scp -q "$here/native-cache.sh" "$host:$xfer/native-cache.sh" && scp -q "$here/gate-build-cache.init.gradle" "$host:$xfer/gate-build-cache.init.gradle"; } || { remote_cleanup; die "cannot copy the script to $host"; }
+  { scp -q "$self" "$host:$xfer/gate-snapshot.sh" && scp -q "$here/native-cache.sh" "$host:$xfer/native-cache.sh" && scp -q "$here/gate-build-cache.init.gradle" "$host:$xfer/gate-build-cache.init.gradle" && { [ ! -f "$here/gate-lint-linux.init.gradle" ] || scp -q "$here/gate-lint-linux.init.gradle" "$host:$xfer/gate-lint-linux.init.gradle"; }; } || { remote_cleanup; die "cannot copy the script to $host"; }
 
   # A non-login ssh shell has a bare PATH, so cargo (rustup's, which has the Apple and Android targets) and node are
   # not found there. Add the usual install folders that exist on the host, before what PATH already holds.
