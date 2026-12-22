@@ -291,7 +291,12 @@ private fun Caller.exchangeOf(
 ): Exchange {
     val exchange = begin(Routes.of(method), to)
     exchange.path(target.text)
-    exchange.asks(asked.versions.or(core.settings.versions), asked.redirects.or(core.settings.redirects), track)
+    exchange.asks(
+        asked.versions.or(core.settings.versions),
+        asked.redirects.or(core.settings.redirects),
+        track,
+        asked.silence.or(core.settings.silence),
+    )
     for (i in asked.names.indices) exchange.header(asked.names[i], asked.values[i])
     return exchange
 }

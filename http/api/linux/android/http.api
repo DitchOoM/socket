@@ -214,6 +214,7 @@ public final class com/ditchoom/http/client/HttpRequest {
 	public final fun withContent (Lcom/ditchoom/http/client/HttpContent;)Lcom/ditchoom/http/client/HttpRequest;
 	public final fun withField-kN7b4hw (Ljava/lang/String;Ljava/lang/String;)Lcom/ditchoom/http/client/HttpRequest;
 	public final fun withRedirects (Lcom/ditchoom/http/Redirects;)Lcom/ditchoom/http/client/HttpRequest;
+	public final fun withSilence (Lcom/ditchoom/http/client/Silence;)Lcom/ditchoom/http/client/HttpRequest;
 	public final fun withVersions (Lcom/ditchoom/http/Versions;)Lcom/ditchoom/http/client/HttpRequest;
 }
 
@@ -255,6 +256,7 @@ public final class com/ditchoom/http/client/HttpSettings {
 	public final fun getPool ()Lcom/ditchoom/http/client/PoolLimits;
 	public final fun getRedirects ()Lcom/ditchoom/http/Redirects;
 	public final fun getResend ()Lcom/ditchoom/http/client/Resend;
+	public final fun getSilence ()Lcom/ditchoom/http/client/Silence;
 	public final fun getUserAgent ()Lcom/ditchoom/http/client/UserAgent;
 	public final fun getVersions ()Lcom/ditchoom/http/Versions;
 	public fun toString ()Ljava/lang/String;
@@ -271,6 +273,7 @@ public final class com/ditchoom/http/client/HttpSettings {
 	public final fun withReplay (Lcom/ditchoom/sansio/Recorder;Lcom/ditchoom/sansio/SentBytes;Lcom/ditchoom/http/SecretFields;)Lcom/ditchoom/http/client/HttpSettings;
 	public static synthetic fun withReplay$default (Lcom/ditchoom/http/client/HttpSettings;Lcom/ditchoom/sansio/Recorder;Lcom/ditchoom/sansio/SentBytes;Lcom/ditchoom/http/SecretFields;ILjava/lang/Object;)Lcom/ditchoom/http/client/HttpSettings;
 	public final fun withResend (Lcom/ditchoom/http/client/Resend;)Lcom/ditchoom/http/client/HttpSettings;
+	public final fun withSilence (Lcom/ditchoom/http/client/Silence;)Lcom/ditchoom/http/client/HttpSettings;
 	public final fun withTls (Lcom/ditchoom/http/Origin$Https;Lcom/ditchoom/tcp/TlsConfig;)Lcom/ditchoom/http/client/HttpSettings;
 	public final fun withTls (Lcom/ditchoom/tcp/TlsConfig;)Lcom/ditchoom/http/client/HttpSettings;
 	public final fun withUserAgent (Lcom/ditchoom/http/client/UserAgent;)Lcom/ditchoom/http/client/HttpSettings;
@@ -402,6 +405,31 @@ public final class com/ditchoom/http/client/Route {
 	public final fun getReplay-WpOZcYg ()I
 	public fun toString ()Ljava/lang/String;
 	public final fun withField-kN7b4hw (Ljava/lang/String;Ljava/lang/String;)Lcom/ditchoom/http/client/Route;
+}
+
+public abstract interface class com/ditchoom/http/client/Silence {
+	public static final field Companion Lcom/ditchoom/http/client/Silence$Companion;
+}
+
+public final class com/ditchoom/http/client/Silence$After : com/ditchoom/http/client/Silence {
+	public static final field Companion Lcom/ditchoom/http/client/Silence$After$Companion;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getLimit-UwyO8pc ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/client/Silence$After$Companion {
+	public final fun of-LRDsOJo (J)Lcom/ditchoom/http/client/Silence$After;
+}
+
+public final class com/ditchoom/http/client/Silence$Companion {
+	public final fun getDefault ()Lcom/ditchoom/http/client/Silence;
+}
+
+public final class com/ditchoom/http/client/Silence$Off : com/ditchoom/http/client/Silence {
+	public static final field INSTANCE Lcom/ditchoom/http/client/Silence$Off;
+	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface class com/ditchoom/http/client/UserAgent {

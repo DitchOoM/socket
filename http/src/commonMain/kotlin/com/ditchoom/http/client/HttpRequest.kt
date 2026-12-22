@@ -33,6 +33,7 @@ internal class Asked(
     val content: HttpContent,
     val redirects: Said<Redirects>,
     val versions: Said<Versions>,
+    val silence: Said<Silence> = Said.Nothing,
 ) {
     fun with(
         names: Array<FieldName> = this.names,
@@ -40,7 +41,8 @@ internal class Asked(
         content: HttpContent = this.content,
         redirects: Said<Redirects> = this.redirects,
         versions: Said<Versions> = this.versions,
-    ): Asked = Asked(names, values, content, redirects, versions)
+        silence: Said<Silence> = this.silence,
+    ): Asked = Asked(names, values, content, redirects, versions, silence)
 
     companion object {
         val Nothing = Asked(emptyArray(), emptyArray(), HttpContent.None, Said.Nothing, Said.Nothing)
@@ -101,6 +103,9 @@ public class HttpRequest private constructor(
 
     /** This request on [versions], whatever its client's settings. */
     public fun withVersions(versions: Versions): HttpRequest = HttpRequest(method, url, asked.with(versions = Said.Own(versions)))
+
+    /** This request ending after [silence] without progress, whatever its client's settings; [Silence.Off] for none. */
+    public fun withSilence(silence: Silence): HttpRequest = HttpRequest(method, url, asked.with(silence = Said.Own(silence)))
 
     // The method alone: a URL may hold a token.
     override fun toString(): String = "HttpRequest($method, fields=${asked.names.size}, ${asked.content})"

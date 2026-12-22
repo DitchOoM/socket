@@ -145,6 +145,30 @@ sealed interface com.ditchoom.http.client/Resend { // com.ditchoom.http.client/R
     }
 }
 
+sealed interface com.ditchoom.http.client/Silence { // com.ditchoom.http.client/Silence|null[0]
+    final class After : com.ditchoom.http.client/Silence { // com.ditchoom.http.client/Silence.After|null[0]
+        final val limit // com.ditchoom.http.client/Silence.After.limit|{}limit[0]
+            final fun <get-limit>(): kotlin.time/Duration // com.ditchoom.http.client/Silence.After.limit.<get-limit>|<get-limit>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.client/Silence.After.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.client/Silence.After.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.client/Silence.After.toString|toString(){}[0]
+
+        final object Companion { // com.ditchoom.http.client/Silence.After.Companion|null[0]
+            final fun of(kotlin.time/Duration): com.ditchoom.http.client/Silence.After // com.ditchoom.http.client/Silence.After.Companion.of|of(kotlin.time.Duration){}[0]
+        }
+    }
+
+    final object Companion { // com.ditchoom.http.client/Silence.Companion|null[0]
+        final val Default // com.ditchoom.http.client/Silence.Companion.Default|{}Default[0]
+            final fun <get-Default>(): com.ditchoom.http.client/Silence // com.ditchoom.http.client/Silence.Companion.Default.<get-Default>|<get-Default>(){}[0]
+    }
+
+    final object Off : com.ditchoom.http.client/Silence { // com.ditchoom.http.client/Silence.Off|null[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.client/Silence.Off.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.http.client/UserAgent { // com.ditchoom.http.client/UserAgent|null[0]
     final class Text : com.ditchoom.http.client/UserAgent { // com.ditchoom.http.client/UserAgent.Text|null[0]
         constructor <init>(kotlin/String) // com.ditchoom.http.client/UserAgent.Text.<init>|<init>(kotlin.String){}[0]
@@ -363,6 +387,7 @@ final class com.ditchoom.http.client/HttpRequest { // com.ditchoom.http.client/H
     final fun withContent(com.ditchoom.http.client/HttpContent): com.ditchoom.http.client/HttpRequest // com.ditchoom.http.client/HttpRequest.withContent|withContent(com.ditchoom.http.client.HttpContent){}[0]
     final fun withField(com.ditchoom.sansio/FieldName, kotlin/String): com.ditchoom.http.client/HttpRequest // com.ditchoom.http.client/HttpRequest.withField|withField(com.ditchoom.sansio.FieldName;kotlin.String){}[0]
     final fun withRedirects(com.ditchoom.http/Redirects): com.ditchoom.http.client/HttpRequest // com.ditchoom.http.client/HttpRequest.withRedirects|withRedirects(com.ditchoom.http.Redirects){}[0]
+    final fun withSilence(com.ditchoom.http.client/Silence): com.ditchoom.http.client/HttpRequest // com.ditchoom.http.client/HttpRequest.withSilence|withSilence(com.ditchoom.http.client.Silence){}[0]
     final fun withVersions(com.ditchoom.http/Versions): com.ditchoom.http.client/HttpRequest // com.ditchoom.http.client/HttpRequest.withVersions|withVersions(com.ditchoom.http.Versions){}[0]
 
     final object Companion { // com.ditchoom.http.client/HttpRequest.Companion|null[0]
@@ -401,6 +426,8 @@ final class com.ditchoom.http.client/HttpSettings { // com.ditchoom.http.client/
         final fun <get-redirects>(): com.ditchoom.http/Redirects // com.ditchoom.http.client/HttpSettings.redirects.<get-redirects>|<get-redirects>(){}[0]
     final val resend // com.ditchoom.http.client/HttpSettings.resend|{}resend[0]
         final fun <get-resend>(): com.ditchoom.http.client/Resend // com.ditchoom.http.client/HttpSettings.resend.<get-resend>|<get-resend>(){}[0]
+    final val silence // com.ditchoom.http.client/HttpSettings.silence|{}silence[0]
+        final fun <get-silence>(): com.ditchoom.http.client/Silence // com.ditchoom.http.client/HttpSettings.silence.<get-silence>|<get-silence>(){}[0]
     final val userAgent // com.ditchoom.http.client/HttpSettings.userAgent|{}userAgent[0]
         final fun <get-userAgent>(): com.ditchoom.http.client/UserAgent // com.ditchoom.http.client/HttpSettings.userAgent.<get-userAgent>|<get-userAgent>(){}[0]
     final val versions // com.ditchoom.http.client/HttpSettings.versions|{}versions[0]
@@ -419,6 +446,7 @@ final class com.ditchoom.http.client/HttpSettings { // com.ditchoom.http.client/
     final fun withRedirects(com.ditchoom.http/Redirects): com.ditchoom.http.client/HttpSettings // com.ditchoom.http.client/HttpSettings.withRedirects|withRedirects(com.ditchoom.http.Redirects){}[0]
     final fun withReplay(com.ditchoom.sansio/Recorder<out com.ditchoom.sansio/Replayable>, com.ditchoom.sansio/SentBytes = ..., com.ditchoom.http/SecretFields = ...): com.ditchoom.http.client/HttpSettings // com.ditchoom.http.client/HttpSettings.withReplay|withReplay(com.ditchoom.sansio.Recorder<out|com.ditchoom.sansio.Replayable>;com.ditchoom.sansio.SentBytes;com.ditchoom.http.SecretFields){}[0]
     final fun withResend(com.ditchoom.http.client/Resend): com.ditchoom.http.client/HttpSettings // com.ditchoom.http.client/HttpSettings.withResend|withResend(com.ditchoom.http.client.Resend){}[0]
+    final fun withSilence(com.ditchoom.http.client/Silence): com.ditchoom.http.client/HttpSettings // com.ditchoom.http.client/HttpSettings.withSilence|withSilence(com.ditchoom.http.client.Silence){}[0]
     final fun withTls(com.ditchoom.http/Origin.Https, com.ditchoom.tcp/TlsConfig): com.ditchoom.http.client/HttpSettings // com.ditchoom.http.client/HttpSettings.withTls|withTls(com.ditchoom.http.Origin.Https;com.ditchoom.tcp.TlsConfig){}[0]
     final fun withTls(com.ditchoom.tcp/TlsConfig): com.ditchoom.http.client/HttpSettings // com.ditchoom.http.client/HttpSettings.withTls|withTls(com.ditchoom.tcp.TlsConfig){}[0]
     final fun withUserAgent(com.ditchoom.http.client/UserAgent): com.ditchoom.http.client/HttpSettings // com.ditchoom.http.client/HttpSettings.withUserAgent|withUserAgent(com.ditchoom.http.client.UserAgent){}[0]

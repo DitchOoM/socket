@@ -27,6 +27,8 @@ internal class PoolState(
     val owner: ConnectionScope,
     /** Test hook: runs at the named points of an acquire and a give-back, on the caller's stack. */
     val pause: (Int) -> Unit = Pool.NoPause,
+    /** The watch of every call's silence. */
+    val silence: SilenceWatch,
 ) {
     private sealed interface Life {
         object Open : Life
