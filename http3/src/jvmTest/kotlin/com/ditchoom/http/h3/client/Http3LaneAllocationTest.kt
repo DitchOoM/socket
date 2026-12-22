@@ -84,16 +84,15 @@ class Http3LaneAllocationTest {
         return RequestHead(Method.Get, RequestTarget("/a"), HttpVersion.Http3, list)
     }
 
-    /** The least bytes per call of [ROUNDS] rounds of [PER_ROUND] calls, on this thread. */
-    private suspend fun roundsOf(
+    /** Bytes per call of one round of [PER_ROUND] calls, on this thread. */
+    private suspend fun roundOf(
         threads: com.sun.management.ThreadMXBean,
         call: suspend () -> Unit,
-    ): Long =
-        (0 until ROUNDS).minOf {
-            val before = threads.getThreadAllocatedBytes(Thread.currentThread().id)
-            repeat(PER_ROUND) { call() }
-            (threads.getThreadAllocatedBytes(Thread.currentThread().id) - before) / PER_ROUND
-        }
+    ): Long {
+        val before = threads.getThreadAllocatedBytes(Thread.currentThread().id)
+        repeat(PER_ROUND) { call() }
+        return (threads.getThreadAllocatedBytes(Thread.currentThread().id) - before) / PER_ROUND
+    }
 
     @Test
     fun aSmallWarmGetThroughTheLaneAllocatesExactlyItsShareMoreThanTheSameExchangeStraightOnTheConnection() {
@@ -132,8 +131,8 @@ class Http3LaneAllocationTest {
                     // Alternating rounds, one connection: both variants see the same JIT state and the same fake.
                     var least = Long.MAX_VALUE to Long.MAX_VALUE
                     repeat(ROUNDS) {
-                        val s = roundsOf(threads, straight).let { b -> b }
-                        val l = roundsOf(threads, throughLane)
+                        val s = roundOf(threads, straight)
+                        val l = roundOf(threads, throughLane)
                         least = minOf(least.first, s) to minOf(least.second, l)
                     }
                     coroutineContext.job.cancelChildren()
