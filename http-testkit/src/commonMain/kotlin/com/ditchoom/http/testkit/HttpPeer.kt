@@ -231,12 +231,7 @@ class HttpPeer private constructor(
                 return super.describe(file, memory)
             }
         return exchanges.map { e ->
-            val size =
-                when (val body = e.response.body) {
-                    HttpBody.Empty -> 0
-                    is HttpBody.Held -> body.size
-                }
-            "  ${e.request.method.padEnd(6)} ${e.request.target}  ${e.response.status}  ${sizeText(size)}  ${e.took.inWholeMilliseconds} ms"
+            "  ${e.request.method.padEnd(6)} ${e.request.target}  ${told(e.response)}  ${e.took.inWholeMilliseconds} ms"
         }
     }
 
@@ -248,14 +243,30 @@ class HttpPeer private constructor(
     }
 }
 
+/** The answer in a report's line: `200  2 B`, and how it was cut when it was. */
+private fun told(answer: RecordedAnswer): String =
+    when (answer) {
+        is NoHttpAnswer -> "no answer (${answer.end})"
+        is RecordedHttpResponse -> {
+            val body = answer.body
+            val size = if (body is HttpBody.Held) body.size else 0
+            val cut = if (answer.end is AnswerEnd.Cut) " (cut: ${answer.end})" else ""
+            "${answer.status}  ${sizeText(size)}$cut"
+        }
+    }
+
 private fun sizeText(bytes: Int): String = if (bytes < 1024) "$bytes B" else "${bytes / 1024}.${bytes % 1024 * 10 / 1024} KB"
 
 /** The recorded end of an answer happens to [connection], once what was written on it has arrived. */
 private fun AppReplay.cut(
     connection: TcpConnection,
-    how: AnswerEnd,
-) = when (how) {
-    is AnswerEnd.Lost -> loseAfterDelivery(connection, how.why)
-    AnswerEnd.Reset -> resetAfterDelivery(connection)
-    AnswerEnd.Whole -> Unit
+    how: AnswerEnd.Cut,
+) {
+    when (how) {
+        is AnswerEnd.Lost -> loseAfterDelivery(connection, how.why)
+        AnswerEnd.Reset -> resetAfterDelivery(connection)
+        AnswerEnd.Closed -> backgroundScope.launch { connection.close() }
+        // The server says nothing more: the app gives up again by itself.
+        AnswerEnd.GivenUp -> Unit
+    }
 }

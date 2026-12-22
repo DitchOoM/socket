@@ -46,8 +46,9 @@ val AppRun.httpSettings: HttpSettings
 /**
  * As [httpSettings], for an app with secret fields of its own: the recording has a placeholder for the values of [secretFields].
  *
- * ```
- * val http = httpClient(owner, httpSettings(SecretFields.Default.with(FieldName("x-api-key"))))
+ * ```kotlin given="run: AppRun, owner: ConnectionScope"
+ * val http = run.httpClient(owner, run.httpSettings(SecretFields.Default.with(FieldName("x-api-key"))))
+ * println(http)
  * ```
  */
 @ExperimentalHttpApi

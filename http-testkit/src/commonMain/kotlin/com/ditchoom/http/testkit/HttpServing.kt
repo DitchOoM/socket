@@ -55,7 +55,7 @@ import kotlin.time.Duration
 internal class Answer(
     /** The recorded call it is, or [NO_CALL]. */
     val number: Int,
-    val response: RecordedHttpResponse,
+    val response: RecordedAnswer,
     val took: Duration,
     val ends: AnswerEnds,
 ) {
@@ -92,7 +92,7 @@ internal sealed interface Reply {
 internal class ServingOn(
     val config: TransportConfig,
     val scope: CoroutineScope,
-    val cut: (TcpConnection, AnswerEnd) -> Unit,
+    val cut: (TcpConnection, AnswerEnd.Cut) -> Unit,
 )
 
 /** A recording's answers: matched in [pool], each after the time it took, and a request it does not hold is reported. */
@@ -206,10 +206,14 @@ internal class HttpServing(
                             val answer = reply.answer
                             val mine = Answering(answer.number)
                             if (answer.number == Answer.NO_CALL) mine.state.store(AnswerState.Spent) else addTaken(mine)
-                            answer(answer.response, answer.took, session, server(), exchange, mine, answer.ends)
+                            when (val response = answer.response) {
+                                is RecordedHttpResponse ->
+                                    answer(response, answer.took, session, server(), exchange, mine, answer.ends)
+                                is NoHttpAnswer -> noAnswer(response.end, answer.took, session, mine)
+                            }
                         }
                         Reply.Silence -> Unit
-                        Reply.HangsUp -> cut(session, AnswerEnd.Whole)
+                        Reply.HangsUp -> cut(session, AnswerEnd.Closed)
                     }
                 }
 
@@ -272,9 +276,23 @@ internal class HttpServing(
     /** The answer was cut at its recorded or chosen place: the stream is lost (or reset) after what was written has arrived. */
     private fun cut(
         session: Session,
-        how: AnswerEnd,
+        how: AnswerEnd.Cut,
     ) {
         on.scope.launch { lane(session) { on.cut(connection, how) } }
+    }
+
+    /** The call never had an answer: what ended it happens again, [took] after the request. */
+    private fun noAnswer(
+        how: AnswerEnd.Cut,
+        took: Duration,
+        session: Session,
+        mine: Answering,
+    ) {
+        mine.state.store(AnswerState.Spent)
+        on.scope.launch {
+            delay(took)
+            cut(session, how)
+        }
     }
 
     /** Runs [action] on the session's lane, in its next pass. */
@@ -359,7 +377,7 @@ internal class HttpServing(
         /** Cut after [after] body pieces. */
         class Cut(
             val after: Int,
-            val how: AnswerEnd,
+            val how: AnswerEnd.Cut,
         ) : Ending
     }
 
@@ -416,7 +434,7 @@ internal class HttpServing(
                         AnswerEnds.AsRecorded ->
                             when (val end = response.end) {
                                 AnswerEnd.Whole -> Ending.Finish
-                                else -> Ending.Cut(pieces.size, end)
+                                is AnswerEnd.Cut -> Ending.Cut(pieces.size, end)
                             }
                         is AnswerEnds.CutAfter ->
                             if (ends.pieces >= pieces.size && pieces.isNotEmpty()) {
@@ -465,7 +483,7 @@ internal class HttpServing(
         private val plan: Plan,
         private val ready: AtomicInt,
         private val mine: Answering,
-        private val cutHere: (AnswerEnd) -> Unit,
+        private val cutHere: (AnswerEnd.Cut) -> Unit,
     ) : MessageContent {
         private var next = 0
         private var ended = false

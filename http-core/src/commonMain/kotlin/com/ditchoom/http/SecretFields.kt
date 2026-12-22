@@ -12,8 +12,10 @@ import com.ditchoom.sansio.Fields
  * The fields whose values a recording never holds. [Default] is `Authorization`, `Proxy-Authorization`, `Cookie` and `Set-Cookie`; an app
  * adds its own with [with]:
  *
- * ```
- * HttpSettings.Default.withReplay(recorder, secretFields = SecretFields.Default.with(FieldName("x-api-key")))
+ * ```kotlin
+ * @OptIn(RecordsRealBytes::class)
+ * fun recorded(recorder: Recorder<FromStart>): HttpSettings =
+ *     HttpSettings.Default.withReplay(recorder, secretFields = SecretFields.Default.with(FieldName("x-api-key")))
  * ```
  *
  * A placeholder of the same length stands for the value, in the calls, in what was sent and in what arrived. Its length can be seen, and
