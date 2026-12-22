@@ -92,7 +92,9 @@ internal suspend fun assertNativeMemoryRequirementMatchesSendPath() {
 
         payload.freeNativeMemory()
     } finally {
+        // swallowed-cause-ok: best-effort close in cleanup; what the test asserts has already been read
         runCatching { sender.close() }
+        // swallowed-cause-ok: best-effort close in cleanup; what the test asserts has already been read
         runCatching { receiver.close() }
     }
 }

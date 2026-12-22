@@ -68,7 +68,9 @@ internal suspend fun assertSendReturnsPooledChunkToPool() {
         subject.freeNativeMemory()
         assertEquals(1, pool.stats().currentPoolSize, "a sent buffer must return to the pool too (#277)")
     } finally {
+        // swallowed-cause-ok: best-effort close in cleanup; what the test asserts has already been read
         runCatching { sender.close() }
+        // swallowed-cause-ok: best-effort close in cleanup; what the test asserts has already been read
         runCatching { receiver.close() }
     }
 }

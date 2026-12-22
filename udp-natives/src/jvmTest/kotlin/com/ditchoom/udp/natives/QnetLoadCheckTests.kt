@@ -19,6 +19,7 @@ class QnetLoadCheckTests {
     private val faultLibrary: String = checkNotNull(System.getProperty("qnet.faultLibrary")) { "qnet.faultLibrary is not set" }
 
     /** A Windows (or other) JVM has no `libditchoom_qnet`: the engine falls back to the JDK stack, and the load says so in a typed refusal. */
+    // swallowed-cause-ok: the failure is the answer: no native library is built for this host
     private val hostHasQnet: Boolean = runCatching { QnetHost.ofThisJvm() }.isSuccess
 
     private fun loadInChildJvm(
