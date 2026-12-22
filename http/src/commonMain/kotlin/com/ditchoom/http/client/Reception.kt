@@ -6,7 +6,6 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOf
 import com.ditchoom.buffer.pool.handleOf
@@ -23,6 +22,7 @@ import com.ditchoom.http.RetryHint
 import com.ditchoom.http.Status
 import com.ditchoom.http.StatusClass
 import com.ditchoom.http.h1.ReceivedResponse
+import com.ditchoom.http.retryAfter
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Fields
@@ -277,7 +277,7 @@ internal class Reception(
         status = code
         if (wanted === HeadWanted.Always || Status(code).statusClass != StatusClass.Successful) kept = HeadKept.Of(copied(response.fields))
         keepAlive = keepAliveTimeout(response.fields)
-        if (response.status.asksLater) hint = retryAfter(response.fields)
+        if (response.status.asksLater) hint = response.fields.retryAfter()
         if (handler === NoHandler || Status(code).statusClass != StatusClass.Successful) return
         // A caller that left before its head streams nothing: its pieces are released as they come.
         if (!handover.stream(turn)) return
@@ -526,12 +526,9 @@ internal sealed interface HeadKept {
     ) : HeadKept
 }
 
+@OptIn(com.ditchoom.io.InternalIoApi::class)
 private fun copied(from: com.ditchoom.sansio.Fields): FieldList {
-    val list =
-        FieldList(
-            com.ditchoom.buffer.BufferFactory
-                .managed(),
-        )
+    val list = FieldList(com.ditchoom.io.keptMemory())
     for (i in 0 until from.size) list.addBinary(from.name(i), from.value(i))
     return list
 }

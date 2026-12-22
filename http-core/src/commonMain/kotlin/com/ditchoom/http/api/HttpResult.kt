@@ -1,15 +1,23 @@
 package com.ditchoom.http.api
 
 import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Method
 import com.ditchoom.http.Refused
+import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.RetryHint
 import com.ditchoom.http.Status
+import com.ditchoom.http.Undecodable
+import com.ditchoom.http.allowed
+import com.ditchoom.http.challenges
+import com.ditchoom.http.location
+import com.ditchoom.http.retryAfter
 import com.ditchoom.outcome.Evidence
 import com.ditchoom.outcome.EvidenceBudget
 import com.ditchoom.outcome.EvidenceLimits
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Value
+import com.ditchoom.sansio.Fields
 
 /** A case of a result that came from a response: the server answered, with [status]. */
 @ExperimentalHttpApi
@@ -19,318 +27,372 @@ public sealed interface HttpAnswered {
 }
 
 /**
+ * Every case of a result that is not the success the call asked for: a status that is no success, content that does not
+ * decode, a request that never left, a request with no usable response. `orReturn` hands one of these to its block, and a `when`
+ * over it is exhaustive.
+ */
+@ExperimentalHttpApi
+public sealed interface Unsuccessful
+
+/**
+ * An [Unsuccessful] case that came from a response. It keeps the response's [head] (a copy in managed memory, valid for as long
+ * as you hold the result) and [content], a capped copy of the start of the response's content (64 KiB by default, settable on the
+ * generated factory, the same cap as [HttpResult.Unreadable]). Both are in garbage-collected memory: nothing frees them and
+ * nothing of the client's buffers is held. Made only for a failed call: a success keeps neither. Cases are equal when their head
+ * (status, version, fields) and content bytes are equal.
+ */
+@ExperimentalHttpApi
+public sealed interface HttpFailed :
+    HttpAnswered,
+    Unsuccessful {
+    public val head: ResponseHead
+
+    /** The start of the response's content, as far as the cap keeps it; [Evidence.originalSize] says how much there was. */
+    public val content: Evidence
+
+    override val status: Status get() = head.status
+
+    /** When the response said to ask again (`Retry-After`); [RetryHint.Unstated] when it did not say. Read from [head]. */
+    public val retryAfter: RetryHint get() = head.retryAfter()
+}
+
+/**
  * What one HTTP call came to, from the coarse group down to the exact status. Branch on the group, or on the case when
  * it matters; every case that came from a response is an [HttpAnswered] and has its `status`. A call that has its own error
  * type returns [HttpResultOr], which is this plus [HttpResultOr.Refused].
  *
- * Never thrown. A success is one small object holding its value; a case without fields is a single shared object, so a
- * failed call allocates only what the case carries.
+ * Never thrown. A success is one small object holding its value and its status. The named statuses of [ClientError] and
+ * [ServerError] are a fixed list: a status registered later stays [ClientError.Other] or [ServerError.Other], so that no
+ * `when` of yours changes meaning. Build one with the factories of the companion (a fake in a test, an interceptor's answer).
  */
 @ExperimentalHttpApi
 public sealed interface HttpResult<out T> : HttpResultOr<T, Nothing> {
     /** A 2xx status, and its content. */
     @Value
-    public class Success<out T>
-        @PublishedApi
-        internal constructor(
-            public val value: T,
-            override val status: Status,
-        ) : HttpResult<T>,
-            HttpAnswered
-
-    /** A 3xx status the client did not follow (following is the default; this appears when that is off, or the limit was reached). */
-    @Value
-    public class Redirect internal constructor(
+    public class Success<out T>(
+        public val value: T,
         override val status: Status,
-    ) : HttpResult<Nothing>,
+    ) : HttpResult<T>,
         HttpAnswered
 
-    /** A 4xx status: one case for each registered code, and [Other] for the rest. */
+    /** A 3xx status: the client did not move on. */
+    public sealed interface Redirection :
+        HttpResult<Nothing>,
+        HttpFailed {
+        /** 304: the copy you hold is current. No move. */
+        @Value
+        public class NotModified(
+            override val head: ResponseHead,
+            override val content: Evidence,
+        ) : Redirection
+
+        /** A move the client did not follow (following is the default; this appears when that is off, or the limit was reached). */
+        @Value
+        public class NotFollowed(
+            override val head: ResponseHead,
+            override val content: Evidence,
+            /** Where the server sent the call. */
+            public val location: String,
+        ) : Redirection
+
+        /** Any other 3xx: 300, or a move with no `Location`. */
+        @Value
+        public class Other(
+            override val head: ResponseHead,
+            override val content: Evidence,
+        ) : Redirection
+    }
+
+    /** A 4xx status: one case for each registered code, and [Other] for the rest. The list is fixed. */
     public sealed interface ClientError :
         HttpResult<Nothing>,
-        HttpAnswered {
+        HttpFailed {
         /** 400. */
-        public object BadRequest : ClientError {
-            override val status: Status get() = Status.BadRequest
-
-            override fun toString(): String = "HttpResult.ClientError.BadRequest"
-        }
+        @Value
+        public class BadRequest(
+            override val head: ResponseHead,
+            override val content: Evidence,
+        ) : ClientError
 
         /** 401. */
-        public object Unauthorized : ClientError {
-            override val status: Status get() = Status.Unauthorized
-
-            override fun toString(): String = "HttpResult.ClientError.Unauthorized"
+        @Value
+        public class Unauthorized(
+            override val head: ResponseHead,
+            override val content: Evidence,
+        ) : ClientError {
+            /** The `WWW-Authenticate` challenges, one text per field. Read from [head]. */
+            public val challenges: List<String> get() = head.challenges()
         }
 
         /** 402. */
-        public object PaymentRequired : ClientError {
-            override val status: Status get() = Status.PaymentRequired
-
-            override fun toString(): String = "HttpResult.ClientError.PaymentRequired"
-        }
+        @Value
+        public class PaymentRequired(
+            override val head: ResponseHead,
+            override val content: Evidence,
+        ) : ClientError
 
         /** 403. */
-        public object Forbidden : ClientError {
-            override val status: Status get() = Status.Forbidden
-
-            override fun toString(): String = "HttpResult.ClientError.Forbidden"
-        }
+        @Value
+        public class Forbidden(
+            override val head: ResponseHead,
+            override val content: Evidence,
+        ) : ClientError
 
         /** 404. */
-        public object NotFound : ClientError {
-            override val status: Status get() = Status.NotFound
+        @Value
+        public class NotFound(
+            override val head: ResponseHead,
+            override val content: Evidence,
+        ) : ClientError
 
-            override fun toString(): String = "HttpResult.ClientError.NotFound"
-        }
-
-        /** 405: the methods the resource allows (its `Allow` field); empty when it did not say. */
+        /** 405. */
         @Value
         public class MethodNotAllowed(
-            public val allowed: List<Method>,
+            override val head: ResponseHead,
+            override val content: Evidence,
         ) : ClientError {
-            override val status: Status get() = Status.MethodNotAllowed
+            /** The methods the resource allows (its `Allow` field); empty when it did not say. Read from [head]. */
+            public val allowed: List<Method> get() = head.allowed()
         }
 
         /** 406. */
-        public object NotAcceptable : ClientError {
-            override val status: Status get() = Status.NotAcceptable
-
-            override fun toString(): String = "HttpResult.ClientError.NotAcceptable"
-        }
+        @Value
+        public class NotAcceptable(
+            override val head: ResponseHead,
+            override val content: Evidence,
+        ) : ClientError
 
         /** 407. */
-        public object ProxyAuthenticationRequired : ClientError {
-            override val status: Status get() = Status.ProxyAuthenticationRequired
-
-            override fun toString(): String = "HttpResult.ClientError.ProxyAuthenticationRequired"
-        }
+        @Value
+        public class ProxyAuthenticationRequired(
+            override val head: ResponseHead,
+            override val content: Evidence,
+        ) : ClientError
 
         /** 408. */
-        public object RequestTimeout : ClientError {
-            override val status: Status get() = Status.RequestTimeout
-
-            override fun toString(): String = "HttpResult.ClientError.RequestTimeout"
-        }
+        @Value
+        public class RequestTimeout(
+            override val head: ResponseHead,
+            override val content: Evidence,
+        ) : ClientError
 
         /** 409. */
-        public object Conflict : ClientError {
-            override val status: Status get() = Status.Conflict
-
-            override fun toString(): String = "HttpResult.ClientError.Conflict"
-        }
+        @Value
+        public class Conflict(
+            override val head: ResponseHead,
+            override val content: Evidence,
+        ) : ClientError
 
         /** 410. */
-        public object Gone : ClientError {
-            override val status: Status get() = Status.Gone
-
-            override fun toString(): String = "HttpResult.ClientError.Gone"
-        }
+        @Value
+        public class Gone(
+            override val head: ResponseHead,
+            override val content: Evidence,
+        ) : ClientError
 
         /** 411. */
-        public object LengthRequired : ClientError {
-            override val status: Status get() = Status.LengthRequired
-
-            override fun toString(): String = "HttpResult.ClientError.LengthRequired"
-        }
+        @Value
+        public class LengthRequired(
+            override val head: ResponseHead,
+            override val content: Evidence,
+        ) : ClientError
 
         /** 412. */
-        public object PreconditionFailed : ClientError {
-            override val status: Status get() = Status.PreconditionFailed
-
-            override fun toString(): String = "HttpResult.ClientError.PreconditionFailed"
-        }
+        @Value
+        public class PreconditionFailed(
+            override val head: ResponseHead,
+            override val content: Evidence,
+        ) : ClientError
 
         /** 413. */
-        public object ContentTooLarge : ClientError {
-            override val status: Status get() = Status.ContentTooLarge
-
-            override fun toString(): String = "HttpResult.ClientError.ContentTooLarge"
-        }
+        @Value
+        public class ContentTooLarge(
+            override val head: ResponseHead,
+            override val content: Evidence,
+        ) : ClientError
 
         /** 414. */
-        public object UriTooLong : ClientError {
-            override val status: Status get() = Status.UriTooLong
-
-            override fun toString(): String = "HttpResult.ClientError.UriTooLong"
-        }
+        @Value
+        public class UriTooLong(
+            override val head: ResponseHead,
+            override val content: Evidence,
+        ) : ClientError
 
         /** 415. */
-        public object UnsupportedMediaType : ClientError {
-            override val status: Status get() = Status.UnsupportedMediaType
-
-            override fun toString(): String = "HttpResult.ClientError.UnsupportedMediaType"
-        }
+        @Value
+        public class UnsupportedMediaType(
+            override val head: ResponseHead,
+            override val content: Evidence,
+        ) : ClientError
 
         /** 416. */
-        public object RangeNotSatisfiable : ClientError {
-            override val status: Status get() = Status.RangeNotSatisfiable
-
-            override fun toString(): String = "HttpResult.ClientError.RangeNotSatisfiable"
-        }
+        @Value
+        public class RangeNotSatisfiable(
+            override val head: ResponseHead,
+            override val content: Evidence,
+        ) : ClientError
 
         /** 417. */
-        public object ExpectationFailed : ClientError {
-            override val status: Status get() = Status.ExpectationFailed
-
-            override fun toString(): String = "HttpResult.ClientError.ExpectationFailed"
-        }
+        @Value
+        public class ExpectationFailed(
+            override val head: ResponseHead,
+            override val content: Evidence,
+        ) : ClientError
 
         /** 421. */
-        public object MisdirectedRequest : ClientError {
-            override val status: Status get() = Status.MisdirectedRequest
-
-            override fun toString(): String = "HttpResult.ClientError.MisdirectedRequest"
-        }
+        @Value
+        public class MisdirectedRequest(
+            override val head: ResponseHead,
+            override val content: Evidence,
+        ) : ClientError
 
         /** 422. */
-        public object UnprocessableContent : ClientError {
-            override val status: Status get() = Status.UnprocessableContent
-
-            override fun toString(): String = "HttpResult.ClientError.UnprocessableContent"
-        }
+        @Value
+        public class UnprocessableContent(
+            override val head: ResponseHead,
+            override val content: Evidence,
+        ) : ClientError
 
         /** 425. */
-        public object TooEarly : ClientError {
-            override val status: Status get() = Status.TooEarly
-
-            override fun toString(): String = "HttpResult.ClientError.TooEarly"
-        }
+        @Value
+        public class TooEarly(
+            override val head: ResponseHead,
+            override val content: Evidence,
+        ) : ClientError
 
         /** 426. */
-        public object UpgradeRequired : ClientError {
-            override val status: Status get() = Status.UpgradeRequired
-
-            override fun toString(): String = "HttpResult.ClientError.UpgradeRequired"
-        }
+        @Value
+        public class UpgradeRequired(
+            override val head: ResponseHead,
+            override val content: Evidence,
+        ) : ClientError
 
         /** 428. */
-        public object PreconditionRequired : ClientError {
-            override val status: Status get() = Status.PreconditionRequired
+        @Value
+        public class PreconditionRequired(
+            override val head: ResponseHead,
+            override val content: Evidence,
+        ) : ClientError
 
-            override fun toString(): String = "HttpResult.ClientError.PreconditionRequired"
-        }
-
-        /** 429: when to ask again (`Retry-After`). */
+        /** 429. */
         @Value
         public class TooManyRequests(
-            public val retryAfter: RetryHint,
-        ) : ClientError {
-            override val status: Status get() = Status.TooManyRequests
-        }
+            override val head: ResponseHead,
+            override val content: Evidence,
+        ) : ClientError
 
         /** 431. */
-        public object RequestHeaderFieldsTooLarge : ClientError {
-            override val status: Status get() = Status.RequestHeaderFieldsTooLarge
-
-            override fun toString(): String = "HttpResult.ClientError.RequestHeaderFieldsTooLarge"
-        }
+        @Value
+        public class RequestHeaderFieldsTooLarge(
+            override val head: ResponseHead,
+            override val content: Evidence,
+        ) : ClientError
 
         /** 451. */
-        public object UnavailableForLegalReasons : ClientError {
-            override val status: Status get() = Status.UnavailableForLegalReasons
-
-            override fun toString(): String = "HttpResult.ClientError.UnavailableForLegalReasons"
-        }
+        @Value
+        public class UnavailableForLegalReasons(
+            override val head: ResponseHead,
+            override val content: Evidence,
+        ) : ClientError
 
         /** A 4xx status that has no case of its own (`499`, or a code registered later). */
         @Value
-        public class Other internal constructor(
-            override val status: Status,
+        public class Other(
+            override val head: ResponseHead,
+            override val content: Evidence,
         ) : ClientError
     }
 
-    /** A 5xx status: one case for each registered code, and [Other] for the rest. */
+    /** A 5xx status: one case for each registered code, and [Other] for the rest. The list is fixed. */
     public sealed interface ServerError :
         HttpResult<Nothing>,
-        HttpAnswered {
+        HttpFailed {
         /** 500. */
-        public object InternalServerError : ServerError {
-            override val status: Status get() = Status.InternalServerError
-
-            override fun toString(): String = "HttpResult.ServerError.InternalServerError"
-        }
+        @Value
+        public class InternalServerError(
+            override val head: ResponseHead,
+            override val content: Evidence,
+        ) : ServerError
 
         /** 501. */
-        public object NotImplemented : ServerError {
-            override val status: Status get() = Status.NotImplemented
-
-            override fun toString(): String = "HttpResult.ServerError.NotImplemented"
-        }
+        @Value
+        public class NotImplemented(
+            override val head: ResponseHead,
+            override val content: Evidence,
+        ) : ServerError
 
         /** 502. */
-        public object BadGateway : ServerError {
-            override val status: Status get() = Status.BadGateway
+        @Value
+        public class BadGateway(
+            override val head: ResponseHead,
+            override val content: Evidence,
+        ) : ServerError
 
-            override fun toString(): String = "HttpResult.ServerError.BadGateway"
-        }
-
-        /** 503: when to ask again (`Retry-After`). */
+        /** 503. */
         @Value
         public class ServiceUnavailable(
-            public val retryAfter: RetryHint,
-        ) : ServerError {
-            override val status: Status get() = Status.ServiceUnavailable
-        }
+            override val head: ResponseHead,
+            override val content: Evidence,
+        ) : ServerError
 
         /** 504. */
-        public object GatewayTimeout : ServerError {
-            override val status: Status get() = Status.GatewayTimeout
-
-            override fun toString(): String = "HttpResult.ServerError.GatewayTimeout"
-        }
+        @Value
+        public class GatewayTimeout(
+            override val head: ResponseHead,
+            override val content: Evidence,
+        ) : ServerError
 
         /** 505. */
-        public object HttpVersionNotSupported : ServerError {
-            override val status: Status get() = Status.HttpVersionNotSupported
-
-            override fun toString(): String = "HttpResult.ServerError.HttpVersionNotSupported"
-        }
+        @Value
+        public class HttpVersionNotSupported(
+            override val head: ResponseHead,
+            override val content: Evidence,
+        ) : ServerError
 
         /** 511. */
-        public object NetworkAuthenticationRequired : ServerError {
-            override val status: Status get() = Status.NetworkAuthenticationRequired
-
-            override fun toString(): String = "HttpResult.ServerError.NetworkAuthenticationRequired"
-        }
+        @Value
+        public class NetworkAuthenticationRequired(
+            override val head: ResponseHead,
+            override val content: Evidence,
+        ) : ServerError
 
         /** A 5xx status that has no case of its own. */
         @Value
-        public class Other internal constructor(
-            override val status: Status,
+        public class Other(
+            override val head: ResponseHead,
+            override val content: Evidence,
         ) : ServerError
     }
 
     /**
-     * The server answered [status] and its content does not decode: a 2xx, or a status its own error type declares. [why] is
-     * what the decoder threw, [bytes] a copy of the start of the content (see [Unreadable.of]). `toString` names the status,
-     * the type of [why] and the size of [bytes], never content.
+     * The server answered, and its content does not decode. [why] is the decoder's failure with a copy of the start of the
+     * content (64 KiB by default, see [of]); `toString` names the status, the cause's type and the size, never content.
      */
     public class Unreadable(
-        override val status: Status,
-        public val why: Throwable,
-        public val bytes: Evidence,
+        override val head: ResponseHead,
+        public val why: Undecodable,
     ) : HttpResult<Nothing>,
-        HttpAnswered {
-        override fun equals(other: Any?): Boolean =
-            other is Unreadable && other.status == status && other.why == why && other.bytes == bytes
+        HttpFailed {
+        override val content: Evidence get() = why.evidence
 
-        override fun hashCode(): Int = (status.hashCode() * 31 + why.hashCode()) * 31 + bytes.hashCode()
+        override fun equals(other: Any?): Boolean = other is Unreadable && other.head == head && other.why == why
 
-        override fun toString(): String = "HttpResult.Unreadable(status=$status, why=${why::class.simpleName}, bytes=$bytes)"
+        override fun hashCode(): Int = head.hashCode() * 31 + why.hashCode()
+
+        override fun toString(): String = "HttpResult.Unreadable(status=$status, why=${why.cause::class.simpleName}, content=$content)"
 
         public companion object {
             /** What [of] keeps by default: 64 KiB. */
             public const val DEFAULT_CAP_BYTES: Int = 64 * 1_024
 
             /**
-             * An [Unreadable] with a copy in managed memory of the first `min(available, capBytes)` bytes the content had ([byteAt] reads
-             * byte `i`). The copy is owned: it stays valid after the buffer it came from is reused. [Evidence.originalSize] says how big the
-             * content was, [Evidence.truncated] whether the copy is shorter. Made only for a failed call. A negative [capBytes] keeps nothing.
+             * An [Unreadable] with an owned copy, in managed memory, of the first `min(available, capBytes)` bytes the content had
+             * ([byteAt] reads byte `i`). [Evidence.originalSize] says how big the content was. Made only for a failed call; the
+             * bytes are copied once. A negative [capBytes] keeps nothing.
              */
             public inline fun of(
-                status: Status,
-                why: Throwable,
+                head: ResponseHead,
+                cause: Throwable,
                 originalSize: Long,
                 available: Int,
                 capBytes: Int = DEFAULT_CAP_BYTES,
@@ -340,7 +402,7 @@ public sealed interface HttpResult<out T> : HttpResultOr<T, Nothing> {
                 val budget = EvidenceBudget(EvidenceLimits.Default.withPerFailureBytes(cap).withTotalBytes(cap.toLong()))
                 val kept = budget.capture(originalSize, available, byteAt).copy()
                 budget.close()
-                return Unreadable(status, why, kept)
+                return Unreadable(head, Undecodable(cause, kept))
             }
         }
     }
@@ -349,92 +411,140 @@ public sealed interface HttpResult<out T> : HttpResultOr<T, Nothing> {
     @Value
     public class NotSent(
         public val why: Failure,
-    ) : HttpResult<Nothing>
+    ) : HttpResult<Nothing>,
+        Unsuccessful
 
     /** The request left and no usable response came; the server may have acted on it. */
     @Value
     public class NoResponse(
         public val why: Failure,
-    ) : HttpResult<Nothing>
+    ) : HttpResult<Nothing>,
+        Unsuccessful
 
     public companion object {
+        /** A success with [value], answered with [status] (a 2xx). For a fake in a test, or an answer an interceptor makes. */
+        public fun <T> success(
+            value: T,
+            status: Status = Status.Ok,
+        ): HttpResult<T> =
+            if (status.code in
+                200..299
+            ) {
+                Success(value, status)
+            } else {
+                of(ResponseHead(status, HttpVersion.Http11, Fields.Empty), Evidence.None) { value }
+            }
+
+        /** The failed answer for [head] and [content]; a 2xx head is no failure and gives [NoResponse]. */
+        public fun answered(
+            head: ResponseHead,
+            content: Evidence = Evidence.None,
+        ): HttpResult<Nothing> = unsuccessful(head, content)
+
+        /** [Unreadable] for [head], with [why] holding the content that did not decode. */
+        public fun unreadable(
+            head: ResponseHead,
+            why: Undecodable,
+        ): HttpResult<Nothing> = Unreadable(head, why)
+
+        /** [NotSent] for [why]. */
+        public fun notSent(why: Failure): HttpResult<Nothing> = NotSent(why)
+
+        /** [NoResponse] for [why]. */
+        public fun noResponse(why: Failure): HttpResult<Nothing> = NoResponse(why)
+
         /**
-         * The result for a response with [status]: [value] is called only for a 2xx, to make the content. [retryAfter] and [allowed] are
-         * what the response's `Retry-After` and `Allow` fields said, used by the cases that carry them. A 1xx is never a final
-         * answer: it is a [NoResponse] whose [why] is [Refused].
+         * The result for a response with [head]: [value] is called only for a 2xx, to make the content; any other status is the case
+         * that names it, holding [head] and [content]. A 1xx is never a final answer: it is a [NoResponse] whose [why] is [Refused].
          */
         public inline fun <T> of(
-            status: Status,
-            retryAfter: RetryHint = RetryHint.Unstated,
-            allowed: List<Method> = emptyList(),
+            head: ResponseHead,
+            content: Evidence,
             value: () -> T,
-        ): HttpResult<T> = if (status.code in 200..299) Success(value(), status) else unsuccessful(status, retryAfter, allowed)
+        ): HttpResult<T> = if (head.status.code in 200..299) Success(value(), head.status) else unsuccessful(head, content)
 
-        /** The result for a response with [status] that is not a 2xx. */
+        /** The result for a response with a status that is not a 2xx. */
         @PublishedApi
         internal fun unsuccessful(
-            status: Status,
-            retryAfter: RetryHint,
-            allowed: List<Method>,
+            head: ResponseHead,
+            content: Evidence,
         ): HttpResult<Nothing> =
-            when (status.code) {
-                in 300..399 -> Redirect(status)
-                in 400..499 -> clientError(status, retryAfter, allowed)
-                in 500..599 -> serverError(status, retryAfter)
-                else -> NoResponse(Refused(status, Evidence.None))
+            when (head.status.code) {
+                304 -> Redirection.NotModified(head, content)
+                in 300..399 -> {
+                    val location = head.location()
+                    if (location.isEmpty() ||
+                        head.status.code == 300
+                    ) {
+                        Redirection.Other(head, content)
+                    } else {
+                        Redirection.NotFollowed(head, content, location)
+                    }
+                }
+                in 400..499 -> clientError(head, content)
+                in 500..599 -> serverError(head, content)
+                else -> NoResponse(Refused(head.status, content))
             }
 
         private fun clientError(
-            status: Status,
-            retryAfter: RetryHint,
-            allowed: List<Method>,
+            head: ResponseHead,
+            content: Evidence,
         ): ClientError =
-            when (status.code) {
-                Status.BadRequest.code -> ClientError.BadRequest
-                Status.Unauthorized.code -> ClientError.Unauthorized
-                Status.PaymentRequired.code -> ClientError.PaymentRequired
-                Status.Forbidden.code -> ClientError.Forbidden
-                Status.NotFound.code -> ClientError.NotFound
-                Status.MethodNotAllowed.code -> ClientError.MethodNotAllowed(allowed)
-                Status.NotAcceptable.code -> ClientError.NotAcceptable
-                Status.ProxyAuthenticationRequired.code -> ClientError.ProxyAuthenticationRequired
-                Status.RequestTimeout.code -> ClientError.RequestTimeout
-                Status.Conflict.code -> ClientError.Conflict
-                Status.Gone.code -> ClientError.Gone
-                Status.LengthRequired.code -> ClientError.LengthRequired
-                Status.PreconditionFailed.code -> ClientError.PreconditionFailed
-                Status.ContentTooLarge.code -> ClientError.ContentTooLarge
-                Status.UriTooLong.code -> ClientError.UriTooLong
-                Status.UnsupportedMediaType.code -> ClientError.UnsupportedMediaType
-                Status.RangeNotSatisfiable.code -> ClientError.RangeNotSatisfiable
-                Status.ExpectationFailed.code -> ClientError.ExpectationFailed
-                Status.MisdirectedRequest.code -> ClientError.MisdirectedRequest
-                Status.UnprocessableContent.code -> ClientError.UnprocessableContent
-                Status.TooEarly.code -> ClientError.TooEarly
-                Status.UpgradeRequired.code -> ClientError.UpgradeRequired
-                Status.PreconditionRequired.code -> ClientError.PreconditionRequired
-                Status.TooManyRequests.code -> ClientError.TooManyRequests(retryAfter)
-                Status.RequestHeaderFieldsTooLarge.code -> ClientError.RequestHeaderFieldsTooLarge
-                Status.UnavailableForLegalReasons.code -> ClientError.UnavailableForLegalReasons
-                else -> ClientError.Other(status)
+            when (head.status.code) {
+                400 -> ClientError.BadRequest(head, content)
+                401 -> ClientError.Unauthorized(head, content)
+                402 -> ClientError.PaymentRequired(head, content)
+                403 -> ClientError.Forbidden(head, content)
+                404 -> ClientError.NotFound(head, content)
+                405 -> ClientError.MethodNotAllowed(head, content)
+                406 -> ClientError.NotAcceptable(head, content)
+                407 -> ClientError.ProxyAuthenticationRequired(head, content)
+                408 -> ClientError.RequestTimeout(head, content)
+                409 -> ClientError.Conflict(head, content)
+                410 -> ClientError.Gone(head, content)
+                411 -> ClientError.LengthRequired(head, content)
+                412 -> ClientError.PreconditionFailed(head, content)
+                413 -> ClientError.ContentTooLarge(head, content)
+                414 -> ClientError.UriTooLong(head, content)
+                415 -> ClientError.UnsupportedMediaType(head, content)
+                416 -> ClientError.RangeNotSatisfiable(head, content)
+                417 -> ClientError.ExpectationFailed(head, content)
+                421 -> ClientError.MisdirectedRequest(head, content)
+                422 -> ClientError.UnprocessableContent(head, content)
+                425 -> ClientError.TooEarly(head, content)
+                426 -> ClientError.UpgradeRequired(head, content)
+                428 -> ClientError.PreconditionRequired(head, content)
+                429 -> ClientError.TooManyRequests(head, content)
+                431 -> ClientError.RequestHeaderFieldsTooLarge(head, content)
+                451 -> ClientError.UnavailableForLegalReasons(head, content)
+                else -> ClientError.Other(head, content)
             }
 
         private fun serverError(
-            status: Status,
-            retryAfter: RetryHint,
+            head: ResponseHead,
+            content: Evidence,
         ): ServerError =
-            when (status.code) {
-                Status.InternalServerError.code -> ServerError.InternalServerError
-                Status.NotImplemented.code -> ServerError.NotImplemented
-                Status.BadGateway.code -> ServerError.BadGateway
-                Status.ServiceUnavailable.code -> ServerError.ServiceUnavailable(retryAfter)
-                Status.GatewayTimeout.code -> ServerError.GatewayTimeout
-                Status.HttpVersionNotSupported.code -> ServerError.HttpVersionNotSupported
-                Status.NetworkAuthenticationRequired.code -> ServerError.NetworkAuthenticationRequired
-                else -> ServerError.Other(status)
+            when (head.status.code) {
+                500 -> ServerError.InternalServerError(head, content)
+                501 -> ServerError.NotImplemented(head, content)
+                502 -> ServerError.BadGateway(head, content)
+                503 -> ServerError.ServiceUnavailable(head, content)
+                504 -> ServerError.GatewayTimeout(head, content)
+                505 -> ServerError.HttpVersionNotSupported(head, content)
+                511 -> ServerError.NetworkAuthenticationRequired(head, content)
+                else -> ServerError.Other(head, content)
             }
     }
 }
+
+/** A success together with the head of the response that carried it: ask for it in the return type, `HttpResult<WithHead<Room>>`. */
+@ExperimentalHttpApi
+@Value
+public class WithHead<out T>(
+    /** The response's head, a copy in managed memory. */
+    public val head: ResponseHead,
+    public val value: T,
+)
 
 /**
  * [HttpResult] for a call with its own error type [E]: the cases of [HttpResult] plus [Refused], for a status [E] declares
@@ -442,16 +552,22 @@ public sealed interface HttpResult<out T> : HttpResultOr<T, Nothing> {
  */
 @ExperimentalHttpApi
 public sealed interface HttpResultOr<out T, out E> {
-    /** The server answered a status the call's error type declares; [error] is its case. */
+    /** The server answered a status the call's error type declares; [error] is its case, [head] the response's head. */
     @Value
     public class Refused<out E>(
-        override val status: Status,
+        public val head: ResponseHead,
         public val error: E,
     ) : HttpResultOr<Nothing, E>,
-        HttpAnswered
+        HttpAnswered,
+        Unsuccessful {
+        override val status: Status get() = head.status
+    }
 }
 
-/** What one live channel (server-sent events, a bidirectional stream) came to. Never thrown. */
+/**
+ * What one live channel (server-sent events, a bidirectional stream) came to. Never thrown. A status the call's error type does
+ * not declare is always [NotOpened]; a call with no error type is a `ChannelResult<R, Nothing>`.
+ */
 @ExperimentalHttpApi
 public sealed interface ChannelResult<out R, out E> {
     /** The channel opened and ended; [value] is what the caller's block returned. */
@@ -463,6 +579,7 @@ public sealed interface ChannelResult<out R, out E> {
     /** The server refused to open it with a status the call's error type declares. */
     @Value
     public class Rejected<out E>(
+        public val head: ResponseHead,
         public val error: E,
     ) : ChannelResult<Nothing, E>
 
@@ -472,3 +589,20 @@ public sealed interface ChannelResult<out R, out E> {
         public val why: Failure,
     ) : ChannelResult<Nothing, Nothing>
 }
+
+/**
+ * The value of a success, or [onFail] with the [Unsuccessful] case, which must end the caller (return, throw). A `when` over
+ * the argument of [onFail] is exhaustive.
+ */
+@ExperimentalHttpApi
+public inline fun <T, E> HttpResultOr<T, E>.orReturn(onFail: (Unsuccessful) -> Nothing): T =
+    when (this) {
+        is HttpResult.Success -> value
+        is HttpResultOr.Refused -> onFail(this)
+        is HttpResult.Redirection -> onFail(this)
+        is HttpResult.ClientError -> onFail(this)
+        is HttpResult.ServerError -> onFail(this)
+        is HttpResult.Unreadable -> onFail(this)
+        is HttpResult.NotSent -> onFail(this)
+        is HttpResult.NoResponse -> onFail(this)
+    }

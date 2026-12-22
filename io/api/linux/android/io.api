@@ -540,6 +540,10 @@ public final class com/ditchoom/io/KeptBytesClosed : java/lang/IllegalStateExcep
 	public fun getMessage ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/io/KeptMemoryKt {
+	public static final fun keptMemory ()Lcom/ditchoom/buffer/BufferFactory;
+}
+
 public final class com/ditchoom/io/LateLoop {
 	public synthetic fun <init> (Ljava/lang/String;JJLcom/ditchoom/io/LoopWaitedOn;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getBound-UwyO8pc ()J
