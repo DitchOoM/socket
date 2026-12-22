@@ -59,7 +59,7 @@ class Http2RedirectTest {
         peer.hello()
         val connection = connecting.await().fold({ it }, { fail("connect: $it") })
         val hop: RedirectHop = Http2RedirectHop(connection)
-        val follower = RedirectFollower({ Outcome.ok(hop) }, memory)
+        val follower = RedirectFollower({ Outcome.ok(hop) }, memory, NoClock)
         return Rig(owner, link, peer, follower)
     }
 
@@ -151,4 +151,10 @@ class Http2RedirectTest {
             call.await().fold({ it }, { fail("$it") }).close()
             endAsTheServerDoes(rig.owner, rig.peer)
         }
+}
+
+private object NoClock : com.ditchoom.sansio.Clock {
+    override fun now() = com.ditchoom.sansio.Nanos(0)
+
+    override suspend fun sleepUntil(time: com.ditchoom.sansio.Nanos) {}
 }

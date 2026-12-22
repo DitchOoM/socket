@@ -1,5 +1,8 @@
 package com.ditchoom.http
 
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+
 /**
  * Whether a client follows the redirects (RFC 9110 section 15.4) the server answers, and how far. Followed by default, up to
  * [Follow.DEFAULT_MAX_HOPS] hops; [Off] hands every 3xx answer to the caller. A client holds one, and a single request may carry another.
@@ -14,12 +17,17 @@ public sealed interface Redirects {
     /** Follows up to [maxHops] redirects, then fails [TooManyRedirects]. Make one with [of]; [Default] is 10. */
     public class Follow private constructor(
         public val maxHops: Int,
+        /** The longest `Retry-After` (RFC 9110 section 10.2.3) of a redirect that is waited out; a longer one hands back the redirect. */
+        public val retryAfterUpTo: Duration,
     ) : Redirects {
-        override fun equals(other: Any?): Boolean = other is Follow && other.maxHops == maxHops
+        /** This policy waiting out a `Retry-After` of at most [bound] (negative counts as zero); zero never waits and hands the redirect back instead. */
+        public fun withRetryAfterUpTo(bound: Duration): Follow = Follow(maxHops, bound.coerceAtLeast(Duration.ZERO))
 
-        override fun hashCode(): Int = maxHops
+        override fun equals(other: Any?): Boolean = other is Follow && other.maxHops == maxHops && other.retryAfterUpTo == retryAfterUpTo
 
-        override fun toString(): String = "Redirects.Follow($maxHops)"
+        override fun hashCode(): Int = 31 * maxHops + retryAfterUpTo.hashCode()
+
+        override fun toString(): String = "Redirects.Follow($maxHops, retryAfterUpTo=$retryAfterUpTo)"
 
         /** What [of] made: the policy, or the refusal of a limit outside 1..[MAX_HOPS_BOUND]. */
         public sealed interface Made {
@@ -42,9 +50,12 @@ public sealed interface Redirects {
             public const val MAX_HOPS_BOUND: Int = 50
 
             /** The policy following up to [maxHops] redirects, or [Made.OutOfRange]. */
-            public fun of(maxHops: Int): Made = if (maxHops in 1..MAX_HOPS_BOUND) Made.Ok(Follow(maxHops)) else Made.OutOfRange(maxHops)
+            public fun of(maxHops: Int): Made = if (maxHops in 1..MAX_HOPS_BOUND) Made.Ok(Follow(maxHops, DEFAULT_RETRY_AFTER_UP_TO)) else Made.OutOfRange(maxHops)
 
-            internal val Default: Follow = Follow(DEFAULT_MAX_HOPS)
+            /** A `Retry-After` of up to five seconds is waited out. */
+            public val DEFAULT_RETRY_AFTER_UP_TO: Duration = 5.seconds
+
+            internal val Default: Follow = Follow(DEFAULT_MAX_HOPS, DEFAULT_RETRY_AFTER_UP_TO)
         }
     }
 
@@ -111,6 +122,11 @@ public sealed interface NotFollowed {
     /** The redirect leaves https for http: credentials and content would cross in the clear. */
     public object ToCleartext : NotFollowed {
         override fun toString(): String = "NotFollowed.ToCleartext"
+    }
+
+    /** The redirect asks the caller to wait (`Retry-After`) longer than the policy's [Redirects.Follow.retryAfterUpTo]. */
+    public object RetryAfterTooLong : NotFollowed {
+        override fun toString(): String = "NotFollowed.RetryAfterTooLong"
     }
 
     /** The request has content that cannot be sent again, and this redirect needs it sent again (307, 308, or a method that stays). */
