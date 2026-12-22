@@ -1,4 +1,4 @@
-@file:OptIn(InternalSocketApi::class, ExperimentalSansIoApi::class, InternalHttpApi::class)
+@file:OptIn(com.ditchoom.io.InternalIoApi::class, InternalSocketApi::class, ExperimentalSansIoApi::class, InternalHttpApi::class)
 
 package com.ditchoom.http.client
 
@@ -9,6 +9,7 @@ import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.ScopeEnd
 import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.sansio.Where
+import com.ditchoom.sansio.after
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.OnThrow
@@ -25,7 +26,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
@@ -164,7 +164,11 @@ internal class OwnedHttp(
         coroutineScope {
             val limit =
                 launch {
-                    delay(how.within)
+                    core.dials.clock.sleepUntil(
+                        core.dials.clock
+                            .now()
+                            .after(how.within),
+                    )
                     ending.cutoff.complete(UnfinishedWhy.LimitReached)
                 }
             val attempt = async(start = CoroutineStart.UNDISPATCHED) { graceful(CloseAsker.App, how.within) }

@@ -1,4 +1,8 @@
-@file:OptIn(com.ditchoom.transport.InternalSocketApi::class)
+@file:OptIn(
+    com.ditchoom.io.InternalIoApi::class,
+    com.ditchoom.sansio.ExperimentalSansIoApi::class,
+    com.ditchoom.transport.InternalSocketApi::class,
+)
 
 package com.ditchoom.http.client
 
@@ -14,6 +18,7 @@ import com.ditchoom.http.h1.Http1
 import com.ditchoom.http.h1.Http1Session
 import com.ditchoom.http.tell
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.within
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
@@ -32,7 +37,6 @@ import com.ditchoom.sansio.after
 import com.ditchoom.transport.InternalSocketApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
@@ -350,7 +354,7 @@ internal class Pool(
                 try {
                     when (val w = limits.wait) {
                         Deadline.UntilClosed -> permits.acquire()
-                        is Deadline.Within -> withTimeoutOrNull(w.duration) { permits.acquire() } ?: return BUSY
+                        is Deadline.Within -> clock.within(w.duration, { return BUSY }) { permits.acquire() }
                     }
                     // Woken by a permit: if the pool closed meanwhile this call was never sent, and the report must name it.
                     if (isClosed) {

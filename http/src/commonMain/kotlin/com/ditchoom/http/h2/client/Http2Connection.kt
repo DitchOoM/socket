@@ -1,4 +1,5 @@
 @file:OptIn(
+    com.ditchoom.io.InternalIoApi::class,
     com.ditchoom.sansio.ExperimentalSansIoApi::class,
     com.ditchoom.transport.InternalSocketApi::class,
 )
@@ -18,6 +19,7 @@ import com.ditchoom.http.nameIs
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.IoDsl
+import com.ditchoom.io.within
 import com.ditchoom.outcome.Busy
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
@@ -31,7 +33,6 @@ import com.ditchoom.transport.connectionScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Runs the HTTP/2 client role (RFC 9113) on [transport], which is dialled here (TLS with ALPN `h2`, or cleartext with prior knowledge,
@@ -220,7 +221,7 @@ public class Http2Connection internal constructor(
     private suspend fun awaited(lane: StreamLane): OpenResult {
         val wait = core.options.slotWait
         if (wait !is Deadline.Within) return lane.opened.await()
-        return withTimeoutOrNull(wait.duration) { lane.opened.await() } ?: run {
+        return core.clock.within(wait.duration, {
             if (lane.abandon()) {
                 val busy = Busy(HttpBusy.Streams)
                 lane.refuse(busy)
@@ -228,7 +229,7 @@ public class Http2Connection internal constructor(
             } else {
                 lane.opened.await()
             }
-        }
+        }) { lane.opened.await() }
     }
 
     // :authority is the request's Host (RFC 9113 section 8.3.1): a request with none is sent with the origin's.
