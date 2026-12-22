@@ -113,7 +113,8 @@ class CoreDialCheckTests {
                 checking { throw IllegalStateException("broken list") }
                     .withNameResolution(NameResolution.Via { Resolution.Resolved(listOf(refused, loopback)) })
             val answer = connectQuicOnCore(Dial("dial-check.invalid", 443), options, config, 30.seconds)
-            assertIs<DialRefusal.CheckThrew>(assertIs<QuicConnect.NotAllowed>(answer).refusal.why)
+            val why = assertIs<DialRefusal.CheckThrew>(assertIs<QuicConnect.NotAllowed>(answer).refusal.why)
+            assertEquals("broken list", why.thrown.message)
         }
 
     /** A worker that never gets to its work, as one whose check blocks. */
