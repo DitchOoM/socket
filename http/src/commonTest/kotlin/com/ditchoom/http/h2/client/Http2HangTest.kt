@@ -289,14 +289,14 @@ class Http2HangTest {
         }
 
     @Test
-    fun aRequestWaitingForAStreamPlaceWhenTheLinkEndsIsNotProcessed() =
+    fun aRequestWaitingForAStreamPlaceWhenTheLinkIsLostIsNotProcessed() =
         runTest {
             val rig = connected(Http2Peer.SETTINGS_MAX_CONCURRENT_STREAMS to 1L)
             rig.connection.send(post()).fold({ it }, { fail("send failed: $it") })
             val waiting = async { rig.connection.send(post("/second")) }
             runCurrent()
             assertFalse(waiting.isCompleted, "the one place is taken: the second request waits for it")
-            rig.peer.finish()
+            rig.link.lose()
             runCurrent()
             assertTrue(waiting.isCompleted, "the end of the link answers the waiting request")
             assertIs<NotProcessed>(waiting.await().failure())
