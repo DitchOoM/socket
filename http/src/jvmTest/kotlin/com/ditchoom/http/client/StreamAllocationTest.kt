@@ -6,7 +6,6 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.toReadBuffer
-import com.ditchoom.http.Authority
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.MessageContent
@@ -25,6 +24,7 @@ import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.sansio.testkit.MachineHarness
 import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
+import com.ditchoom.testshared.AllocationWindows
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.runBlocking
@@ -47,7 +47,6 @@ import kotlin.test.assertTrue
  * again with -XX:TieredStopAtLevel=1, so the gate cannot pass only through C2's escape analysis.
  */
 class StreamAllocationTest {
-    private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
     private var sink = 0L
     private var ended = 0
     private val completion =
@@ -68,7 +67,13 @@ class StreamAllocationTest {
 
     private val net = VirtualTransport(VirtualClock())
     private val http =
-        httpForTest(net, Authority("example.test"), BufferFactory.managed(), HttpSettings.Default.withDispatcher(Dispatchers.Unconfined))
+        httpForTest(
+            net,
+            com.ditchoom.http.Origin
+                .Http("example.test"),
+            BufferFactory.managed(),
+            HttpSettings.Default.withDispatcher(Dispatchers.Unconfined),
+        )
 
     @AfterTest
     fun close() = runBlocking { http.endNow() }
@@ -77,9 +82,9 @@ class StreamAllocationTest {
         repeat(WARM_UP * PER_ROUND) { feedOne() }
         val id = Thread.currentThread().id
         return LongArray(ROUNDS) {
-            val start = threads.getThreadAllocatedBytes(id)
+            val start = AllocationWindows.allocatedBytes(id)
             repeat(PER_ROUND) { feedOne() }
-            (threads.getThreadAllocatedBytes(id) - start) / PER_ROUND
+            (AllocationWindows.allocatedBytes(id) - start) / PER_ROUND
         }
     }
 

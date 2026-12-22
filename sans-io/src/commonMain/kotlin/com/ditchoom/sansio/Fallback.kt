@@ -33,7 +33,7 @@ public class Fallback private constructor(
                 return end
             }
             tried++
-            if (tried == rungs.size) return end
+            if (tried == rungs.size || session.isAbandoned()) return end
         }
     }
 

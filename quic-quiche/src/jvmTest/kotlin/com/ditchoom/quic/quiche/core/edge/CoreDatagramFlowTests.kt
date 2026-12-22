@@ -16,8 +16,8 @@ import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.testing.withDescriptorsAbove127
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
-import java.lang.management.ManagementFactory
 import java.time.Instant
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -38,7 +38,6 @@ class CoreDatagramFlowTests {
     @Test
     fun aBackedUpDatagramFlowAllocatesNothingOnTheLoop() =
         flow(platformQuicheApi()) { client, channel, payload ->
-            val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
             val loop =
                 Thread
                     .getAllStackTraces()
@@ -49,9 +48,9 @@ class CoreDatagramFlowTests {
             recording.enable("jdk.ObjectAllocationSample").with("throttle", "off").withStackTrace()
             recording.start()
             val from = Instant.now()
-            val before = threads.getThreadAllocatedBytes(loop)
+            val before = AllocationWindows.allocatedBytes(loop)
             val accepted = send(channel, payload, MEASURED)
-            val perDatagram = (threads.getThreadAllocatedBytes(loop) - before).toDouble() / accepted
+            val perDatagram = (AllocationWindows.allocatedBytes(loop) - before).toDouble() / accepted
             recording.stop()
             println("[core datagram flow] loop %.2f B/datagram over %d datagrams".format(perDatagram, accepted))
             val gate =

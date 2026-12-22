@@ -2,7 +2,6 @@
 
 package com.ditchoom.io.datagram
 
-import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.testkit.datagram.VirtualDatagramLink
@@ -352,10 +351,7 @@ class DatagramHostTests {
         var sawNoRoom = false
 
         override fun onDatagram(
-            from: PeerKey,
-            on: PeerKey,
-            payload: ReadBuffer,
-            mark: Ecn,
+            d: Arrived,
             now: Nanos,
         ) = Unit
 
@@ -384,10 +380,7 @@ class DatagramHostTests {
         var next = 0
 
         override fun onDatagram(
-            from: PeerKey,
-            on: PeerKey,
-            payload: ReadBuffer,
-            mark: Ecn,
+            d: Arrived,
             now: Nanos,
         ) = Unit
 
@@ -412,16 +405,13 @@ class DatagramHostTests {
         val ons = ArrayList<PeerKey>()
 
         override fun onDatagram(
-            from: PeerKey,
-            on: PeerKey,
-            payload: ReadBuffer,
-            mark: Ecn,
+            d: Arrived,
             now: Nanos,
         ) {
-            lengths += payload.remaining()
-            firstLongs += payload.readLong()
-            froms += from
-            ons += on
+            lengths += d.payload.remaining()
+            firstLongs += d.payload.readLong()
+            froms += d.from
+            ons += d.on
         }
 
         override fun onFlush(

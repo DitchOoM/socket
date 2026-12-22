@@ -59,7 +59,7 @@ internal object NextCase {
 /**
  * The facts of a recording as a file's body: each is the time since the fact before it (the first counts from [base], so the
  * clock the recorder read is not in the file), its kind, its session (a number: the first time a session is named its name
- * follows) and the fields of its kind, as [RecordingReader] reads them back. A clock reading a fact holds (`now`) is the
+ * follows), its link when it is about one ([LinkFact]), and the fields of its kind, as [RecordingReader] reads them back. A clock reading a fact holds (`now`) is the
  * difference to the fact's own time.
  */
 internal class Body(
@@ -90,6 +90,7 @@ internal class Body(
         previous = stamp
         sink.byte(kindOf(f))
         session(f.at)
+        if (f is LinkFact) sink.varint(f.link.raw.toLong())
         when (f) {
             is LinkOpened -> {
                 moment(f.now)

@@ -1,5 +1,6 @@
 package com.ditchoom.http.api
 
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Method
@@ -13,6 +14,7 @@ import com.ditchoom.http.allowed
 import com.ditchoom.http.challenges
 import com.ditchoom.http.location
 import com.ditchoom.http.retryAfter
+import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Evidence
 import com.ditchoom.outcome.EvidenceBudget
 import com.ditchoom.outcome.EvidenceLimits
@@ -104,6 +106,9 @@ public sealed interface HttpResult<out T> : HttpResultOr<T, Nothing> {
                         is RedirectChain.Stopped -> chain.why
                         RedirectChain.None, is RedirectChain.Followed -> com.ditchoom.http.NotFollowed.TurnedOff
                     }
+
+            // Not the location: it may hold a token, and a result is logged.
+            override fun toString(): String = "NotFollowed(status=$status, why=$why, content=$content)"
         }
 
         /** Any other 3xx: 300, or a move with no `Location`. */
@@ -418,6 +423,22 @@ public sealed interface HttpResult<out T> : HttpResultOr<T, Nothing> {
         }
     }
 
+    /**
+     * A 2xx whose content ended early: the answer's [head] came, and [received] bytes of its content, then the exchange ended for
+     * [why] (the peer reset it, the link broke). The caller knows the status and how far it got (resume with a Range request). A status
+     * that is no success whose content is cut is its own case ([HttpFailed], with truncated evidence), not this.
+     */
+    @Value
+    public class Incomplete(
+        public val head: ResponseHead,
+        public val why: End,
+        public val received: ByteCount,
+    ) : HttpResult<Nothing>,
+        HttpAnswered,
+        Unsuccessful {
+        override val status: Status get() = head.status
+    }
+
     /** The request never left (nothing was written, or the peer said it did not act on it): sending it again is safe. */
     @Value
     public class NotSent(
@@ -451,6 +472,17 @@ public sealed interface HttpResult<out T> : HttpResultOr<T, Nothing> {
             head: ResponseHead,
             content: Evidence = Evidence.None,
         ): HttpResult<Nothing> = unsuccessful(head, content)
+
+        /** As [answered], for a call that went through [chain]: what a [Redirection.NotFollowed] says of the way and of why it stopped. */
+        public fun answered(
+            head: ResponseHead,
+            content: Evidence,
+            chain: RedirectChain,
+        ): HttpResult<Nothing> =
+            when (val result = unsuccessful(head, content)) {
+                is Redirection.NotFollowed -> Redirection.NotFollowed(result.head, result.content, result.location, chain)
+                else -> result
+            }
 
         /** [Unreadable] for [head], with [why] holding the content that did not decode. */
         public fun unreadable(
@@ -614,6 +646,7 @@ public inline fun <T, E> HttpResultOr<T, E>.orReturn(onFail: (Unsuccessful) -> N
         is HttpResult.ClientError -> onFail(this)
         is HttpResult.ServerError -> onFail(this)
         is HttpResult.Unreadable -> onFail(this)
+        is HttpResult.Incomplete -> onFail(this)
         is HttpResult.NotSent -> onFail(this)
         is HttpResult.NoResponse -> onFail(this)
     }

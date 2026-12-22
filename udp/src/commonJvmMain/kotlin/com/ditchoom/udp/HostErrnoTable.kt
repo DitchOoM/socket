@@ -42,6 +42,9 @@ internal object HostErrnoTable {
             JdkErrnoTable.Unavailable(refused.message)
         } catch (refused: LinkageError) {
             JdkErrnoTable.Unavailable("qnet did not link: ${refused.message}")
+        } catch (closed: UnsupportedOperationException) {
+            // A runtime that keeps a direct buffer's address to itself (no --add-opens java.base/java.nio): the English words are left, not a throw out of a send.
+            JdkErrnoTable.Unavailable("native memory has no address here: ${closed.message}")
         }
     }
 

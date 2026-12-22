@@ -2,7 +2,6 @@
 
 package com.ditchoom.io.datagram
 
-import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.testkit.datagram.VirtualDatagramNet
 import com.ditchoom.io.testkit.datagram.run
@@ -34,13 +33,10 @@ class DatagramPeerSignalsTests {
         val heardFrom = ArrayList<PeerKey>()
 
         override fun onDatagram(
-            from: PeerKey,
-            on: PeerKey,
-            payload: ReadBuffer,
-            mark: Ecn,
+            d: Arrived,
             now: Nanos,
         ) {
-            heardFrom += from
+            heardFrom += d.from
         }
 
         override fun onFlush(
@@ -66,14 +62,11 @@ class DatagramPeerSignalsTests {
         val heardFrom = ArrayList<PeerKey>()
 
         override fun onDatagram(
-            from: PeerKey,
-            on: PeerKey,
-            payload: ReadBuffer,
-            mark: Ecn,
+            d: Arrived,
             now: Nanos,
         ) {
-            heardFrom += from
-            pending.addLast(from)
+            heardFrom += d.from
+            pending.addLast(d.from)
         }
 
         override fun onFlush(

@@ -10,6 +10,7 @@ import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.sched.SendRule
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import java.lang.management.ManagementFactory
 import java.util.concurrent.CompletableFuture
@@ -42,9 +43,9 @@ class CallerInPlaceAllocationTests {
                             val work = CountingWork()
                             val bytes = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
                             repeat(WARM_UP) { submitAndWait(client.conn, work) }
-                            val before = bytes.getThreadAllocatedBytes(Thread.currentThread().id)
+                            val before = AllocationWindows.allocatedBytes(Thread.currentThread().id)
                             repeat(MEASURED) { submitAndWait(client.conn, work) }
-                            measured.complete((bytes.getThreadAllocatedBytes(Thread.currentThread().id) - before).toDouble() / MEASURED)
+                            measured.complete((AllocationWindows.allocatedBytes(Thread.currentThread().id) - before).toDouble() / MEASURED)
                         }
                     caller.name = "test-caller"
                     caller.start()

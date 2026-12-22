@@ -26,7 +26,7 @@ import com.ditchoom.sansio.Outlet
 import com.ditchoom.sansio.Reconnect
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Want
-import java.lang.management.ManagementFactory
+import com.ditchoom.testshared.AllocationWindows
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -38,8 +38,6 @@ import kotlin.test.assertEquals
  * it again with C2 off.
  */
 class DriverLaneAllocationTest {
-    private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
-
     /** Echoes every 8-byte frame. */
     private class Echo : Machine {
         var owed = 0
@@ -179,9 +177,9 @@ class DriverLaneAllocationTest {
         repeat(WARM_UP) { round() }
         val id = Thread.currentThread().id
         return List(ROUNDS) {
-            val before = threads.getThreadAllocatedBytes(id)
+            val before = AllocationWindows.allocatedBytes(id)
             round()
-            threads.getThreadAllocatedBytes(id) - before
+            AllocationWindows.allocatedBytes(id) - before
         }
     }
 

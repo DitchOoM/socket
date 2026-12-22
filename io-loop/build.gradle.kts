@@ -122,6 +122,11 @@ kotlin {
         macosArm64()
         iosArm64()
         iosSimulatorArm64()
+        // :udp's shared datagram loop runs on every target its links do.
+        tvosArm64()
+        tvosSimulatorArm64()
+        watchosDeviceArm64()
+        watchosSimulatorArm64()
     }
 
     if (linuxTargets) {

@@ -1063,7 +1063,9 @@ val leakKitOn =
         leakKitExplicit != null -> true
         else -> providers.environmentVariable("CI").orNull == "true" && !leakKitUnmeasured
     }
-val leakKitModules = setOf("tcp", "udp", "quic-quiche", "http", "http3")
+// webtransport has no JVM target (js, wasm, android), so no jvmTest to run the kit in; io and sans-io do not depend on the transport module
+// the kit's common stub needs, so it would not compile there on JS, wasm or native.
+val leakKitModules = setOf("tcp", "udp", "quic-quiche", "http", "http3", "http1", "http2", "http-tunnel")
 val leakKitBufferVersion = providers.gradleProperty("bufferVersion").orElse(libs.versions.buffer)
 allprojects {
     if (this != rootProject && name !in leakKitModules) return@allprojects
@@ -1325,8 +1327,8 @@ project(":io") {
     }
 }
 
-// :file's positioned-read lend and :http-tunnel's pipe (a piece read in place, a write lent as it is), again with C2 off.
-listOf("file" to "com.ditchoom.file", "http-tunnel" to "com.ditchoom.http.tunnel").forEach { (module, pkg) ->
+// :file's positioned-read lend, :http-tunnel's pipe (a piece read in place, a write lent as it is) and :udp's links, again with C2 off.
+listOf("file" to "com.ditchoom.file", "http-tunnel" to "com.ditchoom.http.tunnel", "udp" to "com.ditchoom.udp").forEach { (module, pkg) ->
     project(":$module") {
         tasks.register<Test>("jvmAllocationC1Test") {
             description = "Runs the module allocation gates with -XX:TieredStopAtLevel=1 (no C2)"
@@ -1340,6 +1342,8 @@ listOf("file" to "com.ditchoom.file", "http-tunnel" to "com.ditchoom.http.tunnel
                 testClassesDirs = jvmTestTask.testClassesDirs
                 classpath = jvmTestTask.classpath
                 filter { includeTestsMatching("$pkg.*AllocationTest") }
+                // :udp's classpath carries this host's qnet library, which a copied classpath does not say it needs built.
+                if (module == "udp") dependsOn(":udp-natives:stageQnetNativeResources")
             }
             tasks.named("check") { dependsOn("jvmAllocationC1Test") }
         }
@@ -1632,9 +1636,6 @@ project(":quic-quiche") {
             "com.ditchoom.quic.quiche.core.testing.ProcessCpuTests",
             "*Deadline*Tests",
             "*Wakeup*Tests",
-            // 32 concurrent connects whose setup queue waits a real 100 ms probe each against a 1.5 s connect bound: two of four
-            // 4-fork runs on a loaded Mac lost 10 of 32 to that bound (NeverSent, SetupQueued 1.5 s). Its pace is the assertion.
-            "com.ditchoom.quic.quiche.core.edge.CoreRouteAnswerTests",
             // The opt-in measurements (MEASURE_*): their CPU and allocation per MiB are the production path's, without the probes.
             "*Measurement",
         )

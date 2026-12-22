@@ -58,13 +58,13 @@ TLS or server fake: for those, use a real loopback `TcpListener`.
 
 ## Testing an app that makes HTTP calls: `appReplayTest`
 
-`http-testkit` replays a recorded file to your app. Your code runs unchanged: it builds its `Http` client on the transport the
-replay gives it (`transport(origin.dial)`), and the kit answers every call from the file, after the time it took when it was
+`http-testkit` replays a recorded file to your app. Your code runs unchanged: it is given the HTTP client the replay
+makes (`httpClient(owner)`), and the kit answers every call from the file, after the time it took when it was
 recorded, on `runTest`'s virtual time (a 120 ms answer advances the clock by 120 ms and no real time passes).
 
 ```kotlin top
-import com.ditchoom.http.client.http
 import com.ditchoom.http.testkit.HttpPeer
+import com.ditchoom.http.testkit.httpClient
 import com.ditchoom.testkit.app.RealBytes
 import com.ditchoom.testkit.app.appReplayTest
 
@@ -76,9 +76,7 @@ fun ordersAreShown(file: com.ditchoom.sansio.testkit.RecordingSource) =
         HttpPeer.Default.withIgnoredJson("requestId").withIgnoredQuery("ts"),
         realBytes = RealBytes.Allow, // this file was recorded unscrubbed, and the test says so by name
     ) {
-        val origin = Origin.Https("api.shop.test")
-        val owner = ConnectionScope(backgroundScope, config)
-        val http = owner.http(transport(origin.dial), origin)
+        val http = httpClient(ConnectionScope(backgroundScope, config))
         // ... the app's own code, called with `http` ...
         assertAllCallsMade() // calls in the file the app never made are only listed, unless the test asks for this
     }
@@ -169,13 +167,12 @@ fun theAppMovesToCellular(file: com.ditchoom.sansio.testkit.RecordingSource) =
 
 ## Recording an app's real session: `recordApp`
 
-`recordApp` runs the app's own code once, on the real network, and saves what it did as the file `appReplayTest` replays. Two
-things come in from outside the app, as in a replay: where its sockets come from (`transport`, `config`) and the settings its
-HTTP client takes (`httpSettings`). Write the app's story as one function of `AppRun` and use it twice:
+`recordApp` runs the app's own code once, on the real network, and saves what it did as the file `appReplayTest` replays. One
+thing comes in from outside the app, as in a replay: its HTTP client (`httpClient`). Write the app's story as one function of `AppRun` and use it twice:
 
 ```kotlin top
 import com.ditchoom.http.testkit.HttpPeer
-import com.ditchoom.http.testkit.httpSettings
+import com.ditchoom.http.testkit.httpClient
 import com.ditchoom.sansio.Secrets
 import com.ditchoom.testkit.app.AppRecorded
 import com.ditchoom.testkit.app.AppRun
@@ -184,9 +181,7 @@ import com.ditchoom.testkit.app.recordApp
 /** The app's own code: the same when it records and when a test replays. */
 @OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
 suspend fun AppRun.buyTea() {
-    val origin = Origin.Https("api.shop.test")
-    val owner = ConnectionScope(backgroundScope, config)
-    val http = owner.http(transport(origin.dial), origin, settings = httpSettings)
+    val http = httpClient(ConnectionScope(backgroundScope, config))
     // ... the app's own code, called with `http` ...
 }
 

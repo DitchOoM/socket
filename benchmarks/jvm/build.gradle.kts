@@ -98,6 +98,26 @@ dependencies {
     }
     implementation("tech.kwik:kwik:${providers.gradleProperty("kwikVersion").get()}")
     implementation("io.ktor:ktor-network:${providers.gradleProperty("ktorVersion").get()}")
+    // HttpClientCompare: the public HTTP client against OkHttp's newest release.
+    implementation("com.squareup.okhttp3:okhttp-jvm:${providers.gradleProperty("okhttpCompareVersion").get()}")
+}
+
+// This library's HttpClient against OkHttp on the same calls (HttpClientCompare). The server is a process of its own: start
+// server/compare-server.mjs first and name its port. -PcompareArgs="<port> [rounds] [filter]".
+tasks.register<JavaExec>("httpClientCompare") {
+    description = "Wall time, CPU and allocation per call: this library's HTTP client and OkHttp, interleaved."
+    group = "benchmark"
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("com.ditchoom.benchmark.HttpClientCompareKt")
+    javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(25)) })
+    args(
+        providers
+            .gradleProperty("compareArgs")
+            .getOrElse("")
+            .split(' ')
+            .filter { it.isNotBlank() },
+    )
+    jvmArgs("--enable-native-access=ALL-UNNAMED")
 }
 
 // The comparison benchmarks (other stacks, plus this library's own matching shapes as the reference) run in

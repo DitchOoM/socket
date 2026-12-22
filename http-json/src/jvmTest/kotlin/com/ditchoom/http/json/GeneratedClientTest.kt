@@ -5,9 +5,11 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.Origin
 import com.ditchoom.http.Refused
+import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.client.Bodies
 import com.ditchoom.http.client.body
 import com.ditchoom.http.client.http
+import com.ditchoom.io.readEach
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.tcp.TcpConnection
@@ -19,7 +21,6 @@ import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import java.net.InetAddress
@@ -35,6 +36,7 @@ import kotlin.test.assertTrue
  * The generated client against a real HTTP/1.1 server (the JDK's) over a real TCP socket: what the processor writes,
  * the pool and the codecs, end to end. Every request the server saw is recorded with the connection it came on.
  */
+@OptIn(com.ditchoom.io.ExperimentalIoApi::class)
 class GeneratedClientTest {
     private class Seen(
         val method: String,
@@ -114,21 +116,23 @@ class GeneratedClientTest {
     }
 
     @Test
-    fun aGeneratedStreamHandsEveryPieceToASlowHandlerInOrderAndReusesTheConnection() =
+    fun aGeneratedMethodLendsTheContentToABlockPieceByPieceInOrderAndReusesTheConnection() =
         runBlocking {
             val size = 4 * 1024 * 1024
             var at = 0
             var pieces = 0
             val result =
-                api.export(size) { chunk ->
-                    while (chunk.hasRemaining()) {
-                        assertEquals((at % 251).toByte(), chunk.readByte(), "byte $at")
-                        at++
+                api.export(size) {
+                    body.readEach {
+                        while (remaining > 0) {
+                            assertEquals((at % 251).toByte(), readByte(), "byte $at")
+                            at++
+                        }
+                        pieces++
                     }
-                    // A slow consumer for the first pieces: the server is held back, nothing is lost or reordered.
-                    if (pieces++ < 32) delay(2)
+                    at
                 }
-            result.value()
+            assertEquals(size, (result as HttpResult.Success).value)
             assertEquals(size, at)
             assertTrue(pieces > 1, "the content arrived in pieces, each handed over as it came")
             assertEquals("seven", api.item(7).value().name)

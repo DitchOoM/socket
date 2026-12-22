@@ -6,6 +6,7 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fields
+import com.ditchoom.testshared.AllocationWindows
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,8 +27,6 @@ import kotlin.test.assertTrue
  * smallest of [ROUNDS] rounds. Run also with `-XX:TieredStopAtLevel=1`.
  */
 class ChatShapeAllocationTest {
-    private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
-
     private class Slot<T> {
         var waiting: CancellableContinuation<T>? = null
 
@@ -118,12 +117,12 @@ class ChatShapeAllocationTest {
     ): Long {
         var best = Long.MAX_VALUE
         repeat(WARMUPS + ROUNDS) {
-            val before = threads.getThreadAllocatedBytes(Thread.currentThread().id)
+            val before = AllocationWindows.allocatedBytes(Thread.currentThread().id)
             for (i in 0 until MESSAGES) {
                 if (sends) completeSend()
                 if (receives) completeReceive()
             }
-            best = minOf(best, (threads.getThreadAllocatedBytes(Thread.currentThread().id) - before) / MESSAGES)
+            best = minOf(best, (AllocationWindows.allocatedBytes(Thread.currentThread().id) - before) / MESSAGES)
         }
         return best
     }

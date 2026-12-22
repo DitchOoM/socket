@@ -1,0 +1,343 @@
+@file:OptIn(ExperimentalCoroutinesApi::class)
+
+package com.ditchoom.http.client
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.managed
+import com.ditchoom.http.ClientConnection
+import com.ditchoom.http.ClientConnector
+import com.ditchoom.http.HttpVersion
+import com.ditchoom.http.HttpWatch
+import com.ditchoom.http.Origin
+import com.ditchoom.http.Scheme
+import com.ditchoom.http.Versions
+import com.ditchoom.http.api.HttpAnswered
+import com.ditchoom.http.api.HttpResult
+import com.ditchoom.http.client.ClientRig.Companion.A
+import com.ditchoom.http.h2.H2Settings
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.Unavailable
+import com.ditchoom.sansio.Replaying
+import com.ditchoom.transport.Shutdown
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * `Versions.Http3First`: QUIC alone for its head start, then TCP beside it, and the first that is up carries the calls. HTTP/3 is a scripted
+ * connector here whose connections speak through a link the test plays, so each order is forced on the test's clock.
+ */
+class Http3FirstTest {
+    private object NoAnswer : Unavailable
+
+    private object TcpRefused : Unavailable
+
+    /** A connector that dials when the test says so; its connections are links to [QUIC]. */
+    private class Quic(
+        private val rig: () -> ClientRig,
+    ) : ClientConnector {
+        /** The dials under way or over, oldest first: complete one to answer it. */
+        val dials = ArrayList<CompletableDeferred<Outcome<Unit>>>()
+        var givenUp = 0
+
+        /** A dial that was given up is over when this is. */
+        var dying: CompletableDeferred<Unit> = CompletableDeferred(Unit)
+        private val scope = CoroutineScope(SupervisorJob())
+
+        override val version: HttpVersion get() = HttpVersion.Http3
+
+        override suspend fun connect(origin: Origin): Outcome<ClientConnection> {
+            val dial = CompletableDeferred<Outcome<Unit>>()
+            dials.add(dial)
+            val answer =
+                try {
+                    dial.await()
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    givenUp++
+                    withContext(NonCancellable) { dying.await() }
+                    throw e
+                }
+            answer.fold({}, { return Outcome.failed(it) })
+            val made = Http2Shared(rig().net(QUIC), H2Settings.Default, Scheme.Https, Replaying.Off, HttpWatch.Off)
+            made.open(scope, Dispatchers.Unconfined).let { }
+            return Outcome.ok(made)
+        }
+
+        fun up() = dials.last().complete(Outcome.Ok).let { }
+
+        fun fails(why: Failure) = dials.last().complete(Outcome.failed(why)).let { }
+    }
+
+    private class Rig {
+        lateinit var rig: ClientRig
+        val quic = Quic { rig }
+
+        init {
+            rig = ClientRig { it.withConnector(quic).withVersions(Versions.Http3First) }
+        }
+    }
+
+    private val url = "https://a.test/x"
+
+    private fun once(): ReadBuffer =
+        BufferFactory
+            .managed()
+            .allocate(4.bytes)
+            .also { it.writeInt(1) }
+            .also { it.resetForRead() }
+
+    private fun TestScope.answers(
+        rig: ClientRig,
+        origin: Origin,
+        status: Int,
+    ) = peer(rig, origin).also {
+        it.head(1, status, end = true)
+        runCurrent()
+    }
+
+    private fun HttpResult<*>.status(): Int = assertIs<HttpResult.Success<*>>(this, "$this").status.code
+
+    @Test
+    fun quicThatIsUpWithinItsHeadStartIsUsedAndTcpNeverDials() =
+        runTest {
+            val r = Rig()
+            val calls = List(3) { async { r.rig.http.get(url, Bodies.Discard) } }
+            runCurrent()
+            assertEquals(1, r.quic.dials.size, "the calls share one race")
+            pass(r.rig, 249.milliseconds)
+            r.quic.up()
+            runCurrent()
+            val peer = peer(r.rig, QUIC)
+            for (stream in listOf(1, 3, 5)) peer.head(stream, 201, end = true)
+            runCurrent()
+            for (call in calls) assertEquals(201, call.await().status())
+            assertTrue(r.rig.offers.isEmpty())
+            r.rig.cut()
+        }
+
+    @Test
+    fun aNetworkThatDropsUdpCostsTheHeadStartOnceAndThenNothing() =
+        runTest {
+            val r = Rig()
+            val first = async { r.rig.http.get(url, Bodies.Discard) }
+            runCurrent()
+            assertTrue(r.rig.offers.isEmpty())
+            pass(r.rig, 250.milliseconds)
+            assertEquals(1, r.rig.offers.size, "TCP dials beside it")
+            val tcp = answers(r.rig, A, 200)
+            assertEquals(200, first.await().status())
+            assertEquals(1, r.quic.givenUp, "the other dial is given up")
+            val second = async { r.rig.http.get(url, Bodies.Discard) }
+            runCurrent()
+            tcp.head(3, 204, end = true)
+            runCurrent()
+            assertEquals(204, second.await().status())
+            assertEquals(1, r.quic.dials.size, "and is not asked again now")
+            r.rig.cut()
+        }
+
+    @Test
+    fun whatWasLearnedOutlivesTheOriginsConnectionsAndIsAskedAgainLaterAndLater() =
+        runTest {
+            val r = Rig()
+            // Each round: the call that finds HTTP/3 worth a try loses the head start, the calls before that do not.
+            for ((round, pause) in listOf(1.minutes, 2.minutes, 4.minutes).withIndex()) {
+                val asks = async { r.rig.http.get(url, Bodies.Discard) }
+                runCurrent()
+                assertEquals(round + 1, r.quic.dials.size)
+                pass(r.rig, 250.milliseconds)
+                answers(r.rig, A, 200)
+                asks.await().status()
+                r.rig
+                    .net(A)
+                    .link
+                    .lose()
+                runCurrent()
+                assertEquals(
+                    0,
+                    r.rig.http.core.sites
+                        .count(),
+                    "no connection is left",
+                )
+                pass(r.rig, pause - 1.seconds)
+                val tooEarly = async { r.rig.http.get(url, Bodies.Discard) }
+                runCurrent()
+                assertEquals(round + 1, r.quic.dials.size)
+                answers(r.rig, A, 200)
+                tooEarly.await().status()
+                r.rig
+                    .net(A)
+                    .link
+                    .lose()
+                pass(r.rig, 1.seconds)
+            }
+            // It works at last: the origin is asked over HTTP/3 again, and at once.
+            val works = async { r.rig.http.get(url, Bodies.Discard) }
+            runCurrent()
+            r.quic.up()
+            runCurrent()
+            answers(r.rig, QUIC, 201)
+            assertEquals(201, works.await().status())
+            r.rig.cut()
+        }
+
+    @Test
+    fun quicThatFailsAtOnceDoesNotHoldTcpBack() =
+        runTest {
+            val r = Rig()
+            val call = async { r.rig.http.get(url, Bodies.Discard) }
+            runCurrent()
+            r.quic.fails(NoAnswer)
+            runCurrent()
+            assertEquals(1, r.rig.offers.size, "no time has passed")
+            answers(r.rig, A, 200)
+            assertEquals(200, call.await().status())
+            r.rig.cut()
+        }
+
+    @Test
+    fun aPostAnsweredOverTcpAfterQuicFailedHasItsAnswerAndIsNeverCalledNotSent() =
+        runTest {
+            for (status in listOf(200, 500)) {
+                val r = Rig()
+                val call = async { r.rig.http.post(url, HttpContent.of(Bodies.OctetStream, once()), Bodies.Discard) }
+                runCurrent()
+                r.quic.fails(NoAnswer)
+                runCurrent()
+                answers(r.rig, A, status)
+                val answer = call.await()
+                assertEquals(status, (answer as? HttpAnswered)?.status?.code, "$answer")
+                r.rig.cut()
+            }
+        }
+
+    @Test
+    fun quicThatIsSlowButFirstWinsAndTheTcpDialIsGivenUp() =
+        runTest {
+            val r = Rig()
+            r.rig.held = CompletableDeferred()
+            val call = async { r.rig.http.get(url, Bodies.Discard) }
+            runCurrent()
+            pass(r.rig, 300.milliseconds)
+            assertEquals(1, r.rig.offers.size)
+            r.quic.up()
+            runCurrent()
+            answers(r.rig, QUIC, 201)
+            assertEquals(201, call.await().status())
+            r.rig.held.complete(Unit)
+            runCurrent()
+            assertEquals(0, r.rig.net(A).dials, "the handshake that was given up opened nothing")
+            r.rig.cut()
+        }
+
+    @Test
+    fun aCallThatWaitsForTheSameTcpDialKeepsItWhenQuicWins() =
+        runTest {
+            val r = Rig()
+            r.rig.held = CompletableDeferred()
+            val auto = HttpRequest.of(com.ditchoom.http.Method.Get, url).withVersions(Versions.Auto)
+            val overTcp = async { r.rig.http.send(auto, Bodies.Discard) }
+            val first = async { r.rig.http.get(url, Bodies.Discard) }
+            runCurrent()
+            pass(r.rig, 300.milliseconds)
+            r.quic.up()
+            runCurrent()
+            answers(r.rig, QUIC, 201)
+            assertEquals(201, first.await().status())
+            r.rig.held.complete(Unit)
+            runCurrent()
+            answers(r.rig, A, 200)
+            assertEquals(200, overTcp.await().status())
+            r.rig.cut()
+        }
+
+    @Test
+    fun aCallThatComesWhileALostDialIsStillEndingGetsADialOfItsOwn() =
+        runTest {
+            val r = Rig()
+            r.quic.dying = CompletableDeferred()
+            val first = async { r.rig.http.get(url, Bodies.Discard) }
+            runCurrent()
+            pass(r.rig, 250.milliseconds)
+            answers(r.rig, A, 200)
+            assertEquals(1, r.quic.givenUp)
+            val only = HttpRequest.of(com.ditchoom.http.Method.Get, url).withVersions(Versions.Only(HttpVersion.Http3))
+            val insists = async { r.rig.http.send(only, Bodies.Discard) }
+            runCurrent()
+            assertTrue(insists.isActive, "the end of another call's dial is not this call's")
+            r.quic.dying.complete(Unit)
+            runCurrent()
+            assertEquals(200, first.await().status())
+            assertEquals(2, r.quic.dials.size)
+            r.quic.up()
+            runCurrent()
+            answers(r.rig, QUIC, 201)
+            assertEquals(201, insists.await().status())
+            r.rig.cut()
+        }
+
+    @Test
+    fun tcpThatFailsLeavesTheCallToQuicAndWhenBothFailTheCallIsNotSent() =
+        runTest {
+            val r = Rig()
+            r.rig.servers[A] = Server.Refuses(TcpRefused)
+            val saved = async { r.rig.http.get(url, Bodies.Discard) }
+            runCurrent()
+            pass(r.rig, 250.milliseconds)
+            assertTrue(saved.isActive, "QUIC still dials")
+            r.quic.up()
+            runCurrent()
+            answers(r.rig, QUIC, 201)
+            assertEquals(201, saved.await().status())
+            r.rig
+                .net(QUIC)
+                .link
+                .lose()
+            runCurrent()
+
+            val lost = async { r.rig.http.get(url, Bodies.Discard) }
+            runCurrent()
+            r.quic.fails(NoAnswer)
+            runCurrent()
+            assertEquals(TcpRefused, assertIs<HttpResult.NotSent>(lost.await()).why)
+            r.rig.cut()
+        }
+
+    @Test
+    fun aClientThatEndsDuringTheRaceSendsNothingAndLeavesNoDial() =
+        runTest {
+            val r = Rig()
+            r.rig.held = CompletableDeferred()
+            val call = async { r.rig.http.get(url, Bodies.Discard) }
+            runCurrent()
+            pass(r.rig, 300.milliseconds)
+            val ending = async { r.rig.http.shutdown(Shutdown.Immediate) }
+            runCurrent()
+            assertIs<HttpResult.NotSent>(call.await())
+            ending.await().let { }
+            assertEquals(1, r.quic.givenUp)
+        }
+
+    private companion object {
+        /** Where the scripted HTTP/3 connections are played. */
+        val QUIC = Origin.Https("quic.test")
+    }
+}

@@ -24,12 +24,14 @@ import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.conn.accessGuardOfThisPlatform
 import com.ditchoom.quic.quiche.core.loop.Loops
 import com.ditchoom.quic.quiche.core.sched.HandlerChoice
+import com.ditchoom.quic.quiche.core.sched.Hurry
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.resolveNetworkMonitor
 import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
+import com.ditchoom.transport.AttemptHint
 import com.ditchoom.transport.ConnectRecorder
 import kotlinx.coroutines.currentCoroutineContext
 
@@ -68,7 +70,7 @@ internal suspend fun coreConnect(
     maxFrameBytes: ByteCount = DEFAULT_MAX_FRAME_BYTES,
 ): CoreClient {
     // Before the setup lane, a socket or a file: a connect whose option values cannot be honoured opens nothing.
-    verdictOn(options, radios = radios).orRefuse()
+    clientVerdictOn(options, radios = radios).orRefuse()
     ride.pinVerdict(options.migration).orRefuse()
     // An observed connect names its connection and says who watches it: its recorder rides this coroutine's context, which the
     // setup lane's thread does not see.
@@ -77,6 +79,8 @@ internal suspend fun coreConnect(
     val linkName = recorder?.at ?: Where.Link("quic")
     // The endpoint's own tallies: the caller's when it made them, else new ones with this connect.
     val ledgers = endpointLedgers()
+    // The address race this connect is an attempt of, if any: it hears that the network said port unreachable.
+    val hurry = currentCoroutineContext()[AttemptHint]?.let { Hurry.Next(it) } ?: Hurry.Nobody
     val peerHost = peerHostFor(host)
     // What the certificate is matched on, and what the session is kept under: the address without brackets or zone.
     val certificateHost = identity.certificateHost
@@ -89,7 +93,7 @@ internal suspend fun coreConnect(
     // The wait for the lane is the connect's too: a deadline that passes while the lane is busy ends the connect, and the
     // lane releases a setup that finishes after it. The lane never starts the connection, so such a connect sent nothing.
     val radioWait = RadioWait(deadline.clocks.marks)
-    val ask = RouteAsk(resolveNetworkMonitor(sized.networkMonitor), routeSource, deadline.clocks.marks)
+    val ask = RouteAsk(resolveNetworkMonitor(sized.networkMonitor), routeSource)
     val ready =
         when (
             val answer =
@@ -124,6 +128,7 @@ internal suspend fun coreConnect(
                         observe,
                         linkName,
                         ledgers,
+                        hurry,
                     )
                 }
         ) {

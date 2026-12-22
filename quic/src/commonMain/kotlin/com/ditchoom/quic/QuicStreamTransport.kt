@@ -12,22 +12,28 @@ import com.ditchoom.io.LinkReads
 import com.ditchoom.io.LinkWrites
 import com.ditchoom.io.MonotonicClock
 import com.ditchoom.io.StreamOpen
+import com.ditchoom.io.dialUnlessAbandoned
 import com.ditchoom.io.drive
 import com.ditchoom.io.read
+import com.ditchoom.io.sleepUntilOrRung
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Rejected
 import com.ditchoom.outcome.Unavailable
 import com.ditchoom.outcome.WireCode
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.Driven
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.LinkInfo
+import com.ditchoom.sansio.Nanos
+import com.ditchoom.sansio.Redial
 import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.asEnd
 import com.ditchoom.transport.InternalSocketApi
@@ -63,11 +69,22 @@ private class QuicStreamTransport(
     /** The connection's: its streams' bytes are made where its packets are. */
     override val memory: BufferFactory get() = connection.bufferFactory
 
-    override suspend fun run(session: Driven): Failure =
-        when (val opened = connection.open()) {
-            is StreamOpen.Opened -> drive(QuicStreamLink(opened.stream), session, clock, Limits.Default, CHUNK_BYTES.bytes)
-            is StreamOpen.NotOpened -> opened.asFailure(connection.handshake.applicationProtocol)
-        }
+    override suspend fun run(session: Driven): Failure {
+        val dialed =
+            session.dialUnlessAbandoned<Outcome<QuicStream>>(Outcome.failed(End.WeFinished)) {
+                when (val opened = connection.open()) {
+                    is StreamOpen.Opened -> Outcome.ok(opened.stream)
+                    is StreamOpen.NotOpened -> Outcome.failed(opened.asFailure(connection.handshake.applicationProtocol))
+                }
+            }
+        val stream = dialed.getOrElse { return it }
+        return drive(QuicStreamLink(stream), session, clock, Limits.Default, CHUNK_BYTES.bytes)
+    }
+
+    override suspend fun idle(
+        until: Nanos,
+        redial: Redial,
+    ) = clock.sleepUntilOrRung(until, redial)
 
     override fun toString(): String = "QuicStreamTransport(${connection.identity})"
 

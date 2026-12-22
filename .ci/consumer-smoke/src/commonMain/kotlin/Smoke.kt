@@ -6,6 +6,10 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.http.Authority
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.Method
+import com.ditchoom.http.api.HttpResult
+import com.ditchoom.http.client.Bodies
+import com.ditchoom.http.client.get
+import com.ditchoom.http.client.httpClient
 import com.ditchoom.http.Origin
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.h3.client.Http3Request
@@ -25,6 +29,7 @@ import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.connectionScope
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -56,6 +61,20 @@ object Smoke {
                 r.close()
             }
         }.getOrElse { -1 }
+
+    /**
+     * What an app does first with the HTTP client: one owner, one client, one call that decodes the answer as text. Compiled on every
+     * declared target (it is reached from the K/N link gate too); [HttpResult] is its own case for each status, so nothing here throws
+     * because of the network.
+     */
+    @OptIn(ExperimentalHttpApi::class)
+    suspend fun httpGet(url: String): String =
+        connectionScope {
+            when (val answer = httpClient().get(url, Bodies.Text)) {
+                is HttpResult.Success -> answer.value
+                else -> answer.toString()
+            }
+        }
 
     /**
      * Network awareness, reached through `com.ditchoom:quic` **alone** (the core `socket` no longer brings it) — note that no

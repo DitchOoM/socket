@@ -153,7 +153,6 @@ internal class EpollBatchedPassTests {
         assertSame(DatagramRefusal.PeerRefusal.Unreachable.Port, refusalOfQnet(QN_ECONNREFUSED, 0))
         assertIs<DatagramRefusal.PeerRefusal.TooLarge.Over>(refusalOfQnet(QN_EMSGSIZE, 1200))
         assertSame(DatagramRefusal.PeerRefusal.TooLarge.LimitUnknown, refusalOfQnet(QN_EMSGSIZE, 0))
-        assertTrue(isPerPeer(refusalOfQnet(QN_EMSGSIZE, 0)) && isPerPeer(refusalOfQnet(QN_ECONNREFUSED, 0)))
-        assertTrue(!isPerPeer(DatagramRefusal.NotNow.WouldBlock) && !isPerPeer(DatagramRefusal.NotNow.NoBuffers))
+        assertSame(DatagramRefusal.PeerRefusal.Unreachable.Interface, refusalOfQnet(Qn.ENODEV, 0))
     }
 }

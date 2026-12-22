@@ -7,6 +7,7 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.io.write
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.testkit.evidence.PerfEvidence
+import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readString
@@ -38,7 +39,7 @@ import kotlin.time.Duration.Companion.seconds
 class ConnectShapeAllocationTest {
     private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
 
-    private fun allThreadsAllocated(): Long = threads.getThreadAllocatedBytes(threads.allThreadIds).sumOf { maxOf(it, 0L) }
+    private fun allThreadsAllocated(): Long = AllocationWindows.allocatedBytes(threads.allThreadIds).sumOf { maxOf(it, 0L) }
 
     @Test
     fun theBlockFormCostsNextToNothingOverTheLongLivedForm() =
