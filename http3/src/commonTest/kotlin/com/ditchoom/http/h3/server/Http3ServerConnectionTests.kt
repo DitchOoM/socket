@@ -1084,8 +1084,8 @@ class Http3ServerConnectionTests {
             try {
                 testScheduler.advanceTimeBy(29.seconds)
                 testScheduler.runCurrent()
-                assertEquals(Disposition.Open, stalled.disposition, "inside the server's 30 s head wait the stream is still waited on")
-                testScheduler.advanceTimeBy(2.seconds) // past the 30 s head wait (Http3ServerOptions.Default), not the transport's read policy
+                assertEquals(Disposition.Open, stalled.disposition, "inside the 30 s head wait")
+                testScheduler.advanceTimeBy(2.seconds) // past the 30 s head wait
                 testScheduler.runCurrent()
 
                 assertEquals(
