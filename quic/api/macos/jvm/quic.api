@@ -2920,7 +2920,22 @@ public final class com/ditchoom/quic/QuicRefusal$Option$MaxUdpPayload$TooSmall :
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/quic/QuicRefusal$Option$NoApplicationProtocol : com/ditchoom/quic/QuicRefusal$Option {
+	public static final field INSTANCE Lcom/ditchoom/quic/QuicRefusal$Option$NoApplicationProtocol;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class com/ditchoom/quic/QuicRefusal$Platform : com/ditchoom/quic/QuicRefusal {
+}
+
+public final class com/ditchoom/quic/QuicRefusal$Platform$NativeAccessClosed : com/ditchoom/quic/QuicRefusal$Platform {
+	public fun <init> (Ljava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFlag ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public abstract class com/ditchoom/quic/QuicRefusal$Platform$NativesMissing : com/ditchoom/quic/QuicRefusal$Platform {

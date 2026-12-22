@@ -2,7 +2,6 @@
 
 package com.ditchoom.io.datagram
 
-import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Nanos
@@ -53,16 +52,13 @@ internal class StunLikeServer : Recording() {
         private set
 
     override fun onDatagram(
-        from: PeerKey,
-        on: PeerKey,
-        payload: ReadBuffer,
-        mark: Ecn,
+        d: Arrived,
         now: Nanos,
     ) {
-        if (payload.remaining() != REQUEST || queued == CAPACITY || from.family != PeerFamily.V4) return
-        ids[queued] = payload.readLong()
-        peers[queued] = from
-        ons[queued] = on
+        if (d.payload.remaining() != REQUEST || queued == CAPACITY || d.from.family != PeerFamily.V4) return
+        ids[queued] = d.payload.readLong()
+        peers[queued] = d.from
+        ons[queued] = d.on
         queued++
     }
 
@@ -119,19 +115,16 @@ internal class StunLikeClient(
     val repliesOn = ArrayList<PeerKey>()
 
     override fun onDatagram(
-        from: PeerKey,
-        on: PeerKey,
-        payload: ReadBuffer,
-        mark: Ecn,
+        d: Arrived,
         now: Nanos,
     ) {
-        if (from != server || payload.remaining() != StunLikeServer.REPLY) return
-        val id = payload.readLong()
+        if (d.from != server || d.payload.remaining() != StunLikeServer.REPLY) return
+        val id = d.payload.readLong()
         val i = (id - ID_BASE).toInt()
-        if (i !in locals.indices || locals[i] != on || mapped[i] != PeerKey.Unknown) return
-        mapped[i] = PeerKey.v4(payload.readShort().toInt() and 0xFFFF, payload.readInt().toUInt())
+        if (i !in locals.indices || locals[i] != d.on || mapped[i] != PeerKey.Unknown) return
+        mapped[i] = PeerKey.v4(d.payload.readShort().toInt() and 0xFFFF, d.payload.readInt().toUInt())
         answeredAt[i] = now.raw
-        repliesOn += on
+        repliesOn += d.on
     }
 
     override fun onFlush(

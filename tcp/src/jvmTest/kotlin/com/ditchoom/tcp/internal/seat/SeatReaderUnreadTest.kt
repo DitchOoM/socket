@@ -8,12 +8,12 @@ import com.ditchoom.buffer.pool.RawReleaseException
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.tcp.ReadBufferSource
 import com.ditchoom.tcp.TcpConfig
+import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
-import java.lang.management.ManagementFactory
 import java.net.InetSocketAddress
 import java.nio.ByteBuffer
 import java.nio.channels.ServerSocketChannel
@@ -207,7 +207,6 @@ class SeatReaderUnreadTest {
         val peer = listener.accept()
         val seatReader = SeatReader({ client.read(it.nioBytes()) }, chunks, { error("a blocking channel never leaves the reader waiting") })
         val payload = ByteBuffer.allocateDirect(2)
-        val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
         val id = Thread.currentThread().id
         try {
             return runBlocking {
@@ -225,9 +224,9 @@ class SeatReaderUnreadTest {
                     }
                 repeat(WARM_UP) { round() }
                 List(ROUNDS) {
-                    val before = threads.getThreadAllocatedBytes(id)
+                    val before = AllocationWindows.allocatedBytes(id)
                     round()
-                    threads.getThreadAllocatedBytes(id) - before
+                    AllocationWindows.allocatedBytes(id) - before
                 }.min()
             }
         } finally {

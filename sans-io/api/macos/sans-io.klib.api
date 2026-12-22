@@ -1130,6 +1130,7 @@ abstract class com.ditchoom.sansio/Driven : com.ditchoom.sansio/Machine { // com
     abstract fun attempt(): com.ditchoom.sansio/Driven // com.ditchoom.sansio/Driven.attempt|attempt(){}[0]
     abstract fun opened(com.ditchoom.sansio/LinkInfo, com.ditchoom.sansio/LaneWake, com.ditchoom.sansio/Nanos) // com.ditchoom.sansio/Driven.opened|opened(com.ditchoom.sansio.LinkInfo;com.ditchoom.sansio.LaneWake;com.ditchoom.sansio.Nanos){}[0]
     abstract fun under(com.ditchoom.sansio/Carrier): com.ditchoom.sansio/Driven // com.ditchoom.sansio/Driven.under|under(com.ditchoom.sansio.Carrier){}[0]
+    abstract fun whenAbandoned(com.ditchoom.sansio/LaneWake) // com.ditchoom.sansio/Driven.whenAbandoned|whenAbandoned(com.ditchoom.sansio.LaneWake){}[0]
     abstract suspend fun awaitOpen() // com.ditchoom.sansio/Driven.awaitOpen|awaitOpen(){}[0]
     open fun passBegan() // com.ditchoom.sansio/Driven.passBegan|passBegan(){}[0]
 }
@@ -2333,6 +2334,8 @@ final class com.ditchoom.sansio/Target { // com.ditchoom.sansio/Target|null[0]
 }
 
 final class com.ditchoom.sansio/TransferBoard { // com.ditchoom.sansio/TransferBoard|null[0]
+    constructor <init>() // com.ditchoom.sansio/TransferBoard.<init>|<init>(){}[0]
+
     final fun endPass() // com.ditchoom.sansio/TransferBoard.endPass|endPass(){}[0]
     final fun meter(): com.ditchoom.sansio/TransferMeter // com.ditchoom.sansio/TransferBoard.meter|meter(){}[0]
 }

@@ -4,7 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeText
-import java.lang.management.ManagementFactory
+import com.ditchoom.testshared.AllocationWindows
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -48,15 +48,14 @@ class TextWriteAllocationTests {
         label: String,
         one: () -> Int,
     ): Int {
-        val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
         val self = Thread.currentThread().id // the JDK 17 lane has no threadId()
         var last = 0
         repeat(WARM_UP) { last = one() }
         val rounds =
             LongArray(ROUNDS) {
-                val before = threads.getThreadAllocatedBytes(self)
+                val before = AllocationWindows.allocatedBytes(self)
                 repeat(PER_ROUND) { last = one() }
-                threads.getThreadAllocatedBytes(self) - before
+                AllocationWindows.allocatedBytes(self) - before
             }
         println("[$label] $PER_ROUND texts of ${TEXT.length} B: ${rounds.joinToString()} B")
         assertEquals(0L, rounds.min(), "rounds ${rounds.joinToString()} B")

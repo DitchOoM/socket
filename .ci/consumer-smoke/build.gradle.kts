@@ -74,6 +74,8 @@ kotlin {
             implementation("com.ditchoom:transport:$socketVersion")
             implementation("com.ditchoom:quic-quiche:$socketVersion")
             implementation("com.ditchoom:http3:$socketVersion")
+            // The HTTP client every app makes first: one call through `connectionScope { httpClient() }` (Smoke.httpGet).
+            implementation("com.ditchoom:http:$socketVersion")
             // Standalone build (not part of the main Gradle build), so this literal cannot come from
             // the version catalog — keep it in step with `buffer` in gradle/libs.versions.toml so the
             // smoke consumer declares what a current consumer would rather than a stale floor.

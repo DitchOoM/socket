@@ -1,5 +1,6 @@
 package com.ditchoom.http
 
+import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
 
@@ -14,6 +15,20 @@ public interface NamedFields : Fields {
         index: Int,
         name: FieldName,
     ): Boolean
+
+    /** How many octets the name and the value at [index] are together. */
+    @InternalHttpApi
+    public fun octets(index: Int): Int = name(index).text.length + value(index).remaining()
+
+    /** Writes the octets of the name (lower case) and then of the value at [index] into [to], which has room for them. A parser's view allocates nothing for it. */
+    @InternalHttpApi
+    public fun copyTo(
+        index: Int,
+        to: WriteBuffer,
+    ): FieldLengths {
+        val value = value(index)
+        return copyField(name(index).text.lowercase(), value, value.position(), value.limit(), to)
+    }
 }
 
 /** Whether the name at [index] is [name], compared without case. */

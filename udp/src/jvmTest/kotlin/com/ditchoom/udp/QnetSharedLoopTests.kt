@@ -1,0 +1,14 @@
+@file:OptIn(InternalDatagramLoopApi::class, InternalQnetApi::class, ExperimentalSansIoApi::class, InternalSocketApi::class)
+
+package com.ditchoom.udp
+
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.TransportConfig
+import com.ditchoom.udp.natives.InternalQnetApi
+import com.ditchoom.udp.natives.qnetCallsOfThisRuntime
+
+internal class QnetSharedLoopTests : SharedLoopContract() {
+    override val engine = QnetDatagramEngine(qnetCallsOfThisRuntime(), linkTestFactory)
+    override val clock = TransportConfig.Default.clocks.monotonic
+}

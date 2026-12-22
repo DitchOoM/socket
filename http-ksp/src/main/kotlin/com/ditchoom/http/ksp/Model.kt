@@ -21,7 +21,7 @@ internal class MethodModel(
     val template: List<TemplatePart>,
     val parameters: List<ParameterModel>,
     val body: BodyModel?,
-    /** The `FlowCollector<ReadBuffer>` parameter the response's content streams to, or null for a decoded answer. */
+    /** The `suspend HttpResponse.() -> T` parameter a 2xx answer is lent to (the method returns `HttpResult<T>`), or null for a decoded answer. */
     val stream: KSValueParameter?,
     val returns: ReturnModel,
     val safe: Boolean,

@@ -5,7 +5,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
-import java.lang.management.ManagementFactory
+import com.ditchoom.testshared.AllocationWindows
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -19,14 +19,13 @@ class ChainWriterRangeAllocationTests {
         val open = BufferFactory.Default.allocate(ROOM.bytes)
         val writer = ChainWriter(ROOM, { BufferFactory.Default.allocate(it.bytes) }, {})
         val source = sourceOf(BufferFactory.Default)
-        val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
         val self = Thread.currentThread().id // the JDK 17 lane has no threadId()
         repeat(WARM_UP) { copied(writer, open, source) }
         val rounds =
             LongArray(ROUNDS) {
-                val before = threads.getThreadAllocatedBytes(self)
+                val before = AllocationWindows.allocatedBytes(self)
                 repeat(PER_ROUND) { copied(writer, open, source) }
-                threads.getThreadAllocatedBytes(self) - before
+                AllocationWindows.allocatedBytes(self) - before
             }
         println("[chain writer range allocation] $PER_ROUND ranges of $LENGTH B: ${rounds.joinToString()} B")
         assertEquals(0L, rounds.min(), "rounds ${rounds.joinToString()} B")

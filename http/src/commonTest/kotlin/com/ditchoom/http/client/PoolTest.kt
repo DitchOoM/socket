@@ -13,6 +13,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.Busy
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EvidenceReleased
+import com.ditchoom.outcome.OriginalSize
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Rejected
 import com.ditchoom.outcome.Unavailable
@@ -581,7 +582,7 @@ class PoolTest {
             why.fold({ error("ok") }, {
                 val body = (it as Refused).evidence
                 assertEquals(64 * 1024, body.size)
-                assertEquals(long.length.toLong(), body.originalSize)
+                assertEquals(OriginalSize.Exactly(long.length.toLong()), body.originalSize)
                 assertFailsWith<EvidenceReleased> { body.decodeToString() }
             })
         }
