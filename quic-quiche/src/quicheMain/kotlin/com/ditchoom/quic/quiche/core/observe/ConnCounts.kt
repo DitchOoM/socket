@@ -19,6 +19,7 @@ internal class ConnCounts(
     private val refilledDry = Counter()
     private val busy = Counter()
     private val handed = Counter()
+    private val servesQueued = Counter()
     private val endsLeft = Counter()
     private val copied = Counter()
     private val dropped = Counter()
@@ -52,6 +53,9 @@ internal class ConnCounts(
 
     /** Times a caller left work for the thread already inside. */
     val leftForHolder: Long get() = busy.value()
+
+    /** Times the loop was asked to serve this connection (a serve not already queued): by work handed to it, a datagram, a timer, or an end that left a linger. */
+    val servesQueuedOnLoop: Long get() = servesQueued.value()
 
     /** Times work reached a free connection and the loop was asked to serve it. */
     val handedToLoop: Long get() = handed.value()
@@ -166,6 +170,8 @@ internal class ConnCounts(
     fun leftForHolder() = busy.increment()
 
     fun handedToLoop() = handed.increment()
+
+    fun serveQueued() = servesQueued.increment()
 
     fun endLeftToLoop() = endsLeft.increment()
 
