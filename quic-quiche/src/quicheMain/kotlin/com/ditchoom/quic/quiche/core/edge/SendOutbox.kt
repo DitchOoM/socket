@@ -176,6 +176,9 @@ internal interface OutboxHost {
     /** Any thread: [work] runs inside the connection, on the loop. */
     fun handToLoop(work: ConnWork)
 
+    /** Inside: the loop's clock reading the wait deadlines are armed on; a host that keeps none says 0, and a wait it holds is then never restarted by progress. */
+    fun nowRaw(): Long = 0L
+
     /** Inside: lends [wait] a deadline [bound] from now, or [Lease.None] when the bound is infinite or the host keeps none. */
     fun armWait(
         wait: Bounded,

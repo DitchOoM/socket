@@ -20,6 +20,7 @@ import com.ditchoom.quic.quiche.core.stream.code
 import com.ditchoom.quic.quiche.core.stream.peer
 import com.ditchoom.quic.quiche.core.stream.sender
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.nanoseconds
 
 /**
  * Inside: hands quiche what waits in [outbox], in order, then our FIN when it was asked for; parks as the stream's
@@ -37,6 +38,15 @@ internal class OutboxFeed(
     /** Inside only: the deadline of the sender's wait [leaseFor], while one is armed. */
     private var lease: Lease = Lease.None
     private var leaseFor: OutboxSender = OutboxSender.Free
+
+    /**
+     * Inside only: when quiche last took bytes of this queue while a bounded wait was parked, in [OutboxHost.nowRaw] units, and
+     * what is left to arm when that wait's bound passes after bytes moved. One field written per drain; no timer is touched.
+     */
+    private var tookAt = 0L
+    private var progressed = false
+    private var leftToArm = 0L
+    private var leftFor: OutboxSender = OutboxSender.Free
 
     override fun run(inside: Inside) {
         outbox.fed()
@@ -94,7 +104,9 @@ internal class OutboxFeed(
         if (now === leaseFor) return
         letLeaseGo()
         if (now is OutboxSender.Waiting && now.bound.isFinite()) {
-            lease = arm(now.bound)
+            lease = arm(if (leftFor === now && leftToArm > 0) leftToArm.nanoseconds else now.bound)
+            leftToArm = 0
+            leftFor = OutboxSender.Free
             leaseFor = now
         }
     }
@@ -110,7 +122,17 @@ internal class OutboxFeed(
         val armedFor = leaseFor
         val now = outbox.gate.now()
         letLeaseGo()
-        if (now === armedFor && now is OutboxSender.Waiting) outbox.gate.expired(now)
+        if (now !== armedFor || now !is OutboxSender.Waiting) return
+        // The peer let bytes through since this wait parked: it has what is left of its bound from the last of them, which the next run arms.
+        val left = if (progressed) now.bound.inWholeNanoseconds - (host.nowRaw() - tookAt) else 0L
+        progressed = false
+        if (left > 0) {
+            leftToArm = left
+            leftFor = now
+            outbox.waitMoved()
+        } else {
+            outbox.gate.expired(now)
+        }
     }
 
     override fun connectionEnded(end: ConnEnd) {
@@ -168,6 +190,10 @@ internal class OutboxFeed(
             when {
                 code > 0 -> {
                     outbox.handed(code)
+                    if (outbox.gate.now().let { it is OutboxSender.Waiting && it.bound.isFinite() }) {
+                        tookAt = host.nowRaw()
+                        progressed = true
+                    }
                     if (last == WriteEnd.Finish && code == waiting) return finTaken(table)
                     if (code < waiting) return blocked(table)
                 }
