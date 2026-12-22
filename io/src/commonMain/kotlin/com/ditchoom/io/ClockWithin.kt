@@ -34,9 +34,15 @@ import kotlin.time.Duration
 suspend inline fun <T> Clock.within(
     budget: Duration,
     elapsed: () -> T,
-    noinline block: suspend () -> T,
+    crossinline block: suspend () -> T,
 ): T {
-    val answer = withinOrElapsed(budget, block)
+    // The process clock's path is written out here, so the block is the one lambda withTimeoutOrNull takes: nothing wraps it.
+    val answer: Any =
+        if (this is TimerClock && budget.isFinite()) {
+            withTimeoutOrNull(budget) { block() ?: NullAnswer } ?: BudgetElapsed
+        } else {
+            withinOrElapsed(budget) { block() }
+        }
     @Suppress("UNCHECKED_CAST")
     return when {
         answer === BudgetElapsed -> elapsed()
@@ -84,32 +90,37 @@ class BudgetElapsedCancellation : CancellationException("the budget elapsed")
 @InternalIoApi
 fun Throwable?.isElapsedBudget(): Boolean = this is TimeoutCancellationException || this is BudgetElapsedCancellation
 
+/** The one claim on a call and the wake that makes it: the budget's ring or the answer, whichever takes it first. */
+private class Claim : LaneWake {
+    val state = AtomicInt(OPEN)
+    var scope: CoroutineScope? = null
+
+    override fun wake() {
+        if (state.compareAndSet(OPEN, ELAPSED)) scope?.cancel(BudgetElapsedCancellation())
+    }
+}
+
 private suspend fun <T> Clock.withinOnThisClock(
     budget: Duration,
     block: suspend () -> T,
 ): Any {
-    val claim = AtomicInt(OPEN)
+    val claim = Claim()
     val outcome =
         try {
             coroutineScope {
-                val scope: CoroutineScope = this
-                val timer =
-                    wakeAt(
-                        now().after(budget),
-                        coroutineContext,
-                        LaneWake { if (claim.compareAndSet(OPEN, ELAPSED)) scope.cancel(BudgetElapsedCancellation()) },
-                    )
+                claim.scope = this
+                val timer = wakeAt(now().after(budget), coroutineContext, claim)
                 try {
                     val answer = block()
                     // The answer takes the claim here: a timer that fires after this finds it taken and does nothing.
-                    if (claim.compareAndSet(OPEN, ANSWERED)) (answer ?: NullAnswer) else BudgetElapsed
+                    if (claim.state.compareAndSet(OPEN, ANSWERED)) (answer ?: NullAnswer) else BudgetElapsed
                 } finally {
                     timer.cancel()
                 }
             }
         } catch (e: CancellationException) {
             // Only the budget's own cancel, with the caller still going, is "elapsed"; the caller's is passed on.
-            if (claim.load() == ELAPSED && currentCoroutineContext().isActive) BudgetElapsed else throw e
+            if (claim.state.load() == ELAPSED && currentCoroutineContext().isActive) BudgetElapsed else throw e
         }
     return outcome
 }

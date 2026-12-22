@@ -55,6 +55,7 @@ import kotlin.time.Duration.Companion.seconds
 @OptIn(ExperimentalCoroutinesApi::class)
 class Http2TunnelTest {
     private class Rig(
+        val net: VirtualTransport,
         val owner: ConnectionScope,
         val peer: Http2Peer,
         val connection: Http2Connection,
@@ -80,7 +81,7 @@ class Http2TunnelTest {
         val link: MachineHarness = net.open()
         val peer = Http2Peer(link)
         if (helloAtOnce) peer.hello(*hello)
-        return Rig(owner, peer, connecting.await().value())
+        return Rig(net, owner, peer, connecting.await().value())
     }
 
     private fun get(path: String): RequestHead =
@@ -178,10 +179,10 @@ class Http2TunnelTest {
             val first = rig.connection.send(get("/a")).value()
             val second = async { rig.connection.tunnel(chat) }
             runCurrent()
-            advanceTimeBy(4.seconds)
+            rig.net.clock.advance(4.seconds.inWholeNanoseconds)
             runCurrent()
             assertFalse(second.isCompleted, "the peer allows one stream: the tunnel waits")
-            advanceTimeBy(1.seconds)
+            rig.net.clock.advance(1.seconds.inWholeNanoseconds)
             runCurrent()
             assertEquals(HttpBusy.Streams, assertIs<Busy>(second.await().failure()).what)
             first.reset(

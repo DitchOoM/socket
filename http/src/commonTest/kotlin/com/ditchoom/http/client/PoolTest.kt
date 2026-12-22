@@ -23,7 +23,6 @@ import com.ditchoom.sansio.call.CallResult
 import com.ditchoom.sansio.call.Interceptor
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
-import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -373,7 +372,8 @@ class PoolTest {
             val a = async { o.get("/a") }
             val b = async { o.get("/b") }
             runCurrent()
-            advanceTimeBy(1.seconds + 1.seconds / 1000)
+            o.clock.advance((1.seconds + 1.seconds / 1000).inWholeNanoseconds)
+            runCurrent()
             assertEquals(HttpBusy.Connections, assertIs<Busy>(b.await().failure()).what)
             o.open().feed(Origin.ok("a"))
             assertEquals("a", a.await().value())
