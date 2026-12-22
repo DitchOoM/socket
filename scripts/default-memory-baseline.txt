@@ -1,0 +1,193 @@
+# Hits of rule default-memory (scripts/CoreDefaultsCheck.java) that existed when it was added: a test of a leak-kit module that
+# names TransportConfig.Default and does not pass it through .leaked(). New hits fail; an entry nothing matches fails too, so
+# this list only shrinks. Format: file|line. Use `.leaked()` (or leakedMemory()), or say why the default pool is the point with
+# `// default-memory-ok: <reason>` on that line or the one above, then delete its line here.
+http/src/commonTest/kotlin/com/ditchoom/http/client/Origin.kt|config: TransportConfig = TransportConfig.Default,
+http/src/commonTest/kotlin/com/ditchoom/http/client/ReplayThroughHttpTest.kt|val config = TransportConfig.Default.observe(AllLayers.Info, recorder)
+http/src/commonTest/kotlin/com/ditchoom/http/h2/server/Http2ServerContractTest.kt|val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
+http/src/commonTest/kotlin/com/ditchoom/http/h2/server/Http2ServerContractTest.kt|val transport = TcpConnection.transport(Dial("127.0.0.1", server.port), TransportConfig.Default)
+http/src/commonTest/kotlin/com/ditchoom/http/h2/server/Http2ServerHandlerTest.kt|val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(Dispatchers.Unconfined))
+http/src/commonTest/kotlin/com/ditchoom/http/h2/server/Http2ServerHandlerTest.kt|val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(Dispatchers.Unconfined))
+http/src/commonTest/kotlin/com/ditchoom/http/h2/server/Http2ServerHandlerTest.kt|val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(Dispatchers.Unconfined))
+http/src/commonTest/kotlin/com/ditchoom/http/h2/server/Http2ServerHandlerTest.kt|val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(Dispatchers.Unconfined))
+http/src/commonTest/kotlin/com/ditchoom/http/h2/server/Http2ServerHandlerTest.kt|val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(Dispatchers.Unconfined))
+http/src/commonTest/kotlin/com/ditchoom/http/h2/server/Http2ServerHandlerTest.kt|val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(Dispatchers.Unconfined))
+http/src/commonTest/kotlin/com/ditchoom/http/h2/server/Http2ServerHandlerTest.kt|val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(Dispatchers.Unconfined))
+http/src/commonTest/kotlin/com/ditchoom/http/h2/server/Http2ServerHandlerTest.kt|val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(Dispatchers.Unconfined))
+http/src/commonTest/kotlin/com/ditchoom/http/h2/server/Http2ServerHandlerTest.kt|val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(Dispatchers.Unconfined))
+http/src/commonTest/kotlin/com/ditchoom/http/h2/server/Http2ServerHandlerTest.kt|val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(Dispatchers.Unconfined))
+http/src/commonTest/kotlin/com/ditchoom/http/h2/server/Http2ServerHandlerTest.kt|val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(Dispatchers.Unconfined))
+http/src/commonTest/kotlin/com/ditchoom/http/h2/server/Http2ServerHandlerTest.kt|val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(Dispatchers.Unconfined))
+http/src/commonTest/kotlin/com/ditchoom/http/h2/server/Http2ServerHangTest.kt|val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(Dispatchers.Unconfined))
+http/src/commonTest/kotlin/com/ditchoom/http/h2/server/Http2ServerHangTest.kt|val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(Dispatchers.Unconfined))
+http/src/commonTest/kotlin/com/ditchoom/http/h2/server/Http2ServerHangTest.kt|val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(Dispatchers.Unconfined))
+http/src/commonTest/kotlin/com/ditchoom/http/h2/server/Http2ServerHangTest.kt|val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(Dispatchers.Unconfined))
+http/src/commonTest/kotlin/com/ditchoom/http/h2/server/Http2ServerLoopbackTest.kt|val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
+http/src/commonTest/kotlin/com/ditchoom/http/h2/server/Http2ServerLoopbackTest.kt|val transport = TcpConnection.transport(Dial("127.0.0.1", server.port), TransportConfig.Default)
+http/src/commonTest/kotlin/com/ditchoom/http/pipebuf/Http2ServerStreamBufferTest.kt|val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(Dispatchers.Unconfined))
+http/src/jvmTest/kotlin/com/ditchoom/http/h2/client/Http2AllocationTest.kt|val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(Dispatchers.Unconfined))
+http/src/jvmTest/kotlin/com/ditchoom/http/h2/client/Http2AllocationTest.kt|val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(Dispatchers.Unconfined))
+http/src/jvmTest/kotlin/com/ditchoom/http/h2/client/Http2OtherThreadTest.kt|val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(realThread))
+http/src/jvmTest/kotlin/com/ditchoom/http/h2/client/Http2OwnerThreadTest.kt|val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(realThread))
+http/src/jvmTest/kotlin/com/ditchoom/http/h2/server/Http2PipeMemoryTest.kt|val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(Dispatchers.Unconfined))
+http/src/jvmTest/kotlin/com/ditchoom/http/h2/server/Http2ServerAllocationTest.kt|val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(Dispatchers.Unconfined))
+http/src/jvmTest/kotlin/com/ditchoom/http/h2/server/Http2ServerJoinAllocationTest.kt|val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(Dispatchers.Unconfined))
+http2/src/jvmTest/kotlin/com/ditchoom/http/h2/H2TestServer.kt|session.runOn(transport(TransportConfig.Default))
+http3/src/commonTest/kotlin/com/ditchoom/http/h3/Http3BlockedSectionTests.kt|config: TransportConfig = TransportConfig.Default,
+http3/src/commonTest/kotlin/com/ditchoom/http/h3/Http3ObservedTests.kt|) = H3Stream.both(FakeStream(id, peer), FixtureBuffers, TransportConfig.Default, watch)
+http3/src/commonTest/kotlin/com/ditchoom/http/h3/Http3ObservedTests.kt|assertSame(HttpWatch.Off, QuicLink(FakeQuicConnection(), TransportConfig.Default).watch)
+http3/src/commonTest/kotlin/com/ditchoom/http/h3/Http3ObservedTests.kt|assertSame(HttpWatch.Off, h3Watch(TransportConfig.Default))
+http3/src/commonTest/kotlin/com/ditchoom/http/h3/Http3ObservedTests.kt|val stream = H3Stream.both(quic, FixtureBuffers, TransportConfig.Default, watched(told))
+http3/src/commonTest/kotlin/com/ditchoom/http/h3/ToldFacts.kt|TransportConfig.Default.observe(AllLayers.Info, Observer { channel.trySend(it) }).let {
+http3/src/commonTest/kotlin/com/ditchoom/http/h3/webtransport/WebTransportObservedTests.kt|val rig = serverRig(config = TransportConfig.Default)
+http3/src/http3SendRig/kotlin/com/ditchoom/http/h3/Http3SendRig.kt|return Http3ServerResponse(H3Stream.sendOnly(send, pool, TransportConfig.Default)) { _, _ ->
+http3/src/jvmTest/kotlin/com/ditchoom/http/h3/Http3ObservedOffAllocationTest.kt|val watch = h3Watch(TransportConfig.Default)
+http3/src/jvmTest/kotlin/com/ditchoom/http/h3/Http3ReadAllocationTest.kt|val reader = readerOf(h3StreamOf(LendingStream(lent), pool, TransportConfig.Default))
+http3/src/jvmTest/kotlin/com/ditchoom/http/h3/Http3ReadAllocationTest.kt|val reader = readerOf(h3StreamOf(stream, pool, TransportConfig.Default))
+http3/src/jvmTest/kotlin/com/ditchoom/http/h3/ManualClock.kt|fun config(): TransportConfig = TransportConfig.Default.withClocks(Clocks(this, Clocks.System.wall))
+http3/src/jvmTest/kotlin/com/ditchoom/http/h3/client/OverHttp3.kt|config: TransportConfig = TransportConfig.Default,
+http3/src/jvmTest/kotlin/com/ditchoom/http/h3/webtransport/NeutralWebTransportReadAllocationTest.kt|val link = QuicLink(connection, TransportConfig.Default)
+http3/src/jvmTest/kotlin/com/ditchoom/http/h3/webtransport/WebTransportDatagramAllocationTest.kt|val link = QuicLink(FakeQuicConnection(datagrams = feed), TransportConfig.Default)
+http3/src/jvmTest/kotlin/com/ditchoom/http/h3/webtransport/WebTransportDatagramAllocationTest.kt|val link = QuicLink(FakeQuicConnection(datagrams = feed), TransportConfig.Default)
+http3/src/jvmTest/kotlin/com/ditchoom/http/h3/webtransport/WebTransportDatagramAllocationTest.kt|val link = QuicLink(FakeQuicConnection(datagrams = feed), TransportConfig.Default)
+http3/src/jvmTest/kotlin/com/ditchoom/http/h3/webtransport/WebTransportDatagramAllocationTest.kt|val link = QuicLink(connection, TransportConfig.Default)
+http3/src/jvmTest/kotlin/com/ditchoom/http/h3/webtransport/WebTransportStreamAllocationTest.kt|val link = QuicLink(connection, TransportConfig.Default)
+http3/src/loopbackShared/kotlin/com/ditchoom/http/h3/Http3LoopbackHarness.kt|internal val connectionOptions = TransportConfig.Default.withBufferFactory(BufferFactory.deterministic())
+http3/src/loopbackShared/kotlin/com/ditchoom/http/h3/Http3LoopbackServer.kt|private val config: TransportConfig = TransportConfig.Default,
+http3/src/loopbackShared/kotlin/com/ditchoom/http/h3/Http3LoopbackTestSuite.kt|TransportConfig.Default.withConnectTimeout(15.seconds.scaled),
+http3/src/loopbackShared/kotlin/com/ditchoom/http/h3/Http3WebTransportLoopbackTestSuite.kt|TransportConfig.Default.withConnectTimeout(15.seconds.scaled),
+http3/src/stackShared/kotlin/com/ditchoom/http/h3/AllLayersStackedSuite.kt|TcpListener.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), TransportConfig.Default).orReturn {
+http3/src/stackShared/kotlin/com/ditchoom/http/h3/AllLayersStackedSuite.kt|TransportConfig.Default,
+http3/src/stackShared/kotlin/com/ditchoom/http/h3/AllLayersStackedSuite.kt|val plain = tcpRoundTrip(TransportConfig.Default, config) ?: fail("TCP could not run")
+http3/src/stackShared/kotlin/com/ditchoom/http/h3/InterceptorsStackedSuite.kt|TcpConnection.transport(Dial("127.0.0.1", 1), TransportConfig.Default.withInterceptor(Breaks("Dial"))),
+http3/src/stackShared/kotlin/com/ditchoom/http/h3/InterceptorsStackedSuite.kt|TcpConnection.transport(Dial("127.0.0.1", port), TransportConfig.Default.withInterceptor(dial)),
+http3/src/stackShared/kotlin/com/ditchoom/http/h3/InterceptorsStackedSuite.kt|TcpListener.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), TransportConfig.Default).orReturn {
+quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/demux/ServerFactsTests.kt|val watch = TransportConfig.Default.observe(AllLayers.Debug, Observer { seen.trySend(it) }).watch
+quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/demux/ServerReceivePauseTests.kt|val watch = TransportConfig.Default.observe(AllLayers.Warning, Observer { seen.trySend(it) }).watch
+quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/QuicFactsTests.kt|TransportConfig.Default.observe(AllLayers.Debug, clientTap.observer),
+quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/QuicFactsTests.kt|config = TransportConfig.Default.observe(AllLayers.Debug, serverTap.observer),
+quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/QuicFactsVirtualTests.kt|private fun watch(): Watch = TransportConfig.Default.observe(AllLayers.Debug, Observer { seen.trySend(it) }).watch
+quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/RollingDeployQuicheVirtualTests.kt|TransportConfig.Default
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/ConnectToClosedPortTests.kt|connectionScope(TransportConfig.Default.withConnectTimeout(3.seconds)) {
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/EngineConnectWithoutProtocolTests.kt|val answer = Quiche.connect(Dial("127.0.0.1", 9), QuicOptions.Default, TransportConfig.Default, 2.seconds)
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/QuicBenchmark.kt|if (System.getenv("QUIC_BENCH_OBSERVE") != null) TransportConfig.Default.observe(AllLayers.Info, Observer { }).watch else Watch.Off
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/QuicBufferFactoryGuardTest.kt|assertSame(native, TransportConfig.Default.withBufferFactory(native).quicBufferFactory())
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/QuicBufferFactoryGuardTest.kt|val resolved = TransportConfig.Default.quicBufferFactory()
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/QuicBufferFactoryGuardTest.kt|val resolved = TransportConfig.Default.withBufferFactory(managed).quicBufferFactory()
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/ClosedPortHintReachesTheRaceTests.kt|launch { Quiche.connect(Dial("127.0.0.1", closed), coreTestOptions, TransportConfig.Default, 60.seconds) }
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/PoolOwners.kt|return TransportConfig.Default.withBufferFactory(factory).observe(
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/PublicPathAllocationTests.kt|private val watch = TransportConfig.Default.observe(AllLayers.Info, Observer { }).watch as Watch.On
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/QuicFactsOffAllocationTests.kt|val watch = TransportConfig.Default.observe(AllLayers.Problem, Observer { }).watch
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/ReadAfterEndVirtualTests.kt|private fun watch(spin: Spin): Watch = TransportConfig.Default.observe(AllLayers.Debug, spin).watch
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/SeatOverProcessFactoryTests.kt|return BufferSeat.of(TransportConfig.Default.bufferFactory, config.watch, link) to recorder
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/SeatOverProcessFactoryTests.kt|val config = TransportConfig.Default.observe(Buffers.at(Level.Info), recorder)
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/SeatOverProcessFactoryTests.kt|val config = TransportConfig.Default.withBufferFactory(owned).observe(Buffers.at(Level.Info), recorder)
+tcp/src/appleTest/kotlin/com/ditchoom/tcp/AppleServerHandshakeGates.kt|TransportConfig.Default,
+tcp/src/appleTest/kotlin/com/ditchoom/tcp/AppleServerHandshakeGates.kt|TransportConfig.Default,
+tcp/src/appleTest/kotlin/com/ditchoom/tcp/bench/ApplePackingBench.kt|val config = TcpConfig.server(TransportConfig.Default, options = options)
+tcp/src/commonJvmTest/kotlin/com/ditchoom/tcp/ReadBufferSizeBenchmark.kt|TransportConfig.Default
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/AcceptedConnectionFailureTests.kt|return TcpConfig.client(TransportConfig.Default.observe(Tcp.Info, Observer { events.trySend(it) })) to events
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/CancelledAsTheDialReturnsTests.kt|val config = observe(TransportConfig.Default)
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/CloseDuringDialTests.kt|TransportConfig.Default,
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/DialInterceptorTests.kt|assertEquals(TransportConfig.Default.withInterceptor(a), TransportConfig.Default.withInterceptor(a))
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/DialInterceptorTests.kt|assertNotEquals(TransportConfig.Default, TransportConfig.Default.withInterceptor(a))
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/DialInterceptorTests.kt|assertTrue(TransportConfig.Default.interceptors.isEmpty(), "no interceptor by default")
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/DialInterceptorTests.kt|val config = TransportConfig.Default.withInterceptor(a).withInterceptor(b)
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/FakeLoopback.kt|internal fun FakeNetwork.client(config: TransportConfig = TransportConfig.Default): TcpClientConnection =
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/FakeLoopback.kt|internal fun FakeNetwork.server(config: TransportConfig = TransportConfig.Default): PlatformTcpListener =
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/HandClock.kt|fun config(): TransportConfig = TransportConfig.Default.withClocks(Clocks(this, Clocks.System.wall))
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/PumpMemoryTests.kt|if (size == TransportConfig.Default.io.readBufferSize) chunks.fetchAndIncrement().let { }
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/PumpMemoryTests.kt|session.runOn(connection.transport(TransportConfig.Default.withBufferFactory(factory)))
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/PumpMemoryTests.kt|val client = net.client(TransportConfig.Default)
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/PumpMemoryTests.kt|val config = TransportConfig.Default.withBufferFactory(factory)
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/SessionLinkFactsTests.kt|val config = TransportConfig.Default.observe(AllLayers.Info, Observer { events.trySend(it) })
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/TcpObserveTests.kt|.connect(Dial(FAKE_SERVER, server.port), TransportConfig.Default.observe(Tcp.Info, recorder))
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/TcpObserveTests.kt|TransportConfig.Default
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/TcpObserveTests.kt|TransportConfig.Default.observe(Tcp.Debug, recorder).withClocks(clocks)
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/TcpObserveTests.kt|TransportConfig.Default.withClocks(clocks).observe(Tcp.Debug, recorder)
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/TcpObserveTests.kt|roundTrip(net, TransportConfig.Default.observe(Sessions.Debug + Tcp.Debug, recorder))
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/TcpObserveTests.kt|roundTrip(net, TransportConfig.Default.observe(Tcp.Debug + Sessions.Debug, recorder))
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/TcpObserveTests.kt|roundTrip(net, TransportConfig.Default.observe(Tcp.Debug, recorder))
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/TcpObserveTests.kt|roundTrip(net, TransportConfig.Default.observe(Tcp.Debug, recorder).observe(Tcp.Info, Observer { events.trySend(it) }))
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/TcpObserveTests.kt|roundTrip(net, TransportConfig.Default.observe(Tcp.Info + Buffers.Info, recorder))
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/TcpObserveTests.kt|roundTrip(net, TransportConfig.Default.observe(Tcp.Info, info).observe(Tcp.Warning, warning))
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/TcpObserveTests.kt|roundTrip(net, TransportConfig.Default.observe(Tcp.Info, recorder))
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/TcpObserveTests.kt|val closed = async { session.runOn(net.transport(Dial(FAKE_SERVER, server.port), TransportConfig.Default)) }
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/TcpObserveTests.kt|val config = TransportConfig.Default
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/TcpObserveTests.kt|val config = TransportConfig.Default.observe(Tcp.Info + Buffers.Info, Observer { events.trySend(it) })
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/TcpObserveTests.kt|val production = TransportConfig.Default.observe(Tcp.Debug, recorder)
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/TcpStatsTests.kt|val (during, connection) = roundTrip(net, TransportConfig.Default)
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/sansio/AcceptedPumpTests.kt|Session(Echo, Limits.Default, Reconnect.Never).runOn(connection.transport(TransportConfig.Default)).last
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/sansio/AcceptedPumpTests.kt|val client = TcpConnection.allocate(TransportConfig.Default)
+tcp/src/commonTest/kotlin/com/ditchoom/transport/BufferFactsTests.kt|assertSame(plain, BufferSeat.of(plain, TransportConfig.Default.watch, link))
+tcp/src/commonTest/kotlin/com/ditchoom/transport/BufferFactsTests.kt|assertSame(plain, BufferSeat.unnamed(plain, TransportConfig.Default.watch))
+tcp/src/commonTest/kotlin/com/ditchoom/transport/BufferFactsTests.kt|val config = TransportConfig.Default.observe(Buffers.at(level), Recorder(1.MiB, WhenFull.DropOldest))
+tcp/src/commonTest/kotlin/com/ditchoom/transport/BufferFactsTests.kt|val config = TransportConfig.Default.observe(Buffers.at(level), recorder)
+tcp/src/commonTest/kotlin/com/ditchoom/transport/BufferFactsTests.kt|val otherLayer = TransportConfig.Default.observe(Tcp.Debug, Recorder(1.MiB, WhenFull.DropOldest))
+tcp/src/commonTest/kotlin/com/ditchoom/transport/CloseAskedBeforeEndTests.kt|link.linkReads.observe(TransportConfig.Default.observe(Tcp.Info, recorder).watch, Where.Link("tcp#1"), Tcp)
+tcp/src/commonTest/kotlin/com/ditchoom/transport/CloseAskedBeforeEndTests.kt|link.linkReads.observe(TransportConfig.Default.observe(Tcp.Info, recorder).watch, Where.Link("tcp#2"), Tcp)
+tcp/src/commonTest/kotlin/com/ditchoom/transport/LoopLateTests.kt|val config = TransportConfig.Default.observe(Tcp.Warning, recorder)
+tcp/src/commonTest/kotlin/com/ditchoom/transport/OurCloseIsTheEndTests.kt|link.linkReads.observe(TransportConfig.Default.observe(Tcp.Info, recorder).watch, Where.Link("tcp#1"), Tcp)
+tcp/src/commonTest/kotlin/com/ditchoom/transport/UnreadBoundTests.kt|assertEquals((4 * mib).bytes, TransportConfig.Default.maxFrameBytes)
+tcp/src/commonTest/kotlin/com/ditchoom/transport/UnreadBoundTests.kt|assertEquals((8 * mib).bytes, TransportConfig.Default.withMaxFrameBytes((8 * mib).bytes).maxFrameBytes)
+tcp/src/commonTest/kotlin/com/ditchoom/transport/UnreadBoundTests.kt|assertEquals(DEFAULT_MAX_FRAME_BYTES, TransportConfig.Default.maxFrameBytes)
+tcp/src/commonTest/kotlin/com/ditchoom/transport/UnreadBoundTests.kt|assertEquals(TransportConfig.Default.heldBytes, TransportConfig.Default.withMaxFrameBytes((8 * mib).bytes).heldBytes)
+tcp/src/commonTest/kotlin/com/ditchoom/transport/UnreadBoundTests.kt|assertFailsWith<LimitOutOfRange> { TransportConfig.Default.withMaxFrameBytes(0.bytes) }
+tcp/src/commonTest/kotlin/com/ditchoom/transport/scope/OwnerTestKit.kt|fun config(): TransportConfig = TransportConfig.Default.withClocks(Clocks(this, Clocks.System.wall))
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/CloseDrainsOnTheLoopTests.kt|val config = TransportConfig.Default.withClocks(Clocks(clock, Clocks.System.wall))
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/CloseLosesNothingTests.kt|.connect(Dial("127.0.0.1", listener.localPort), TransportConfig.Default)
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/CloseLosesNothingTests.kt|.connect(Dial("127.0.0.1", listener.localPort), TransportConfig.Default)
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/CloseLosesNothingTests.kt|TcpConfig.client(TransportConfig.Default.withConnectTimeout(HANG_GUARD), tls = TlsConfig.Insecure),
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/CloseLosesNothingTests.kt|TcpConfig.client(TransportConfig.Default.withConnectTimeout(HANG_GUARD), tls = TlsConfig.Insecure),
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/CloseLosesNothingTests.kt|val server = SeatAcceptedTcpConnection(accepted, TcpConfig.client(TransportConfig.Default))
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/CloseLosesNothingTests.kt|val server = SeatAcceptedTcpConnection(accepted, TcpConfig.client(TransportConfig.Default))
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/DialInterceptorAllocationTest.kt|TransportConfig.Default
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/DialInterceptorAllocationTest.kt|assertEquals(emptyList(), TransportConfig.Default.interceptors)
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/DialInterceptorAllocationTest.kt|assertSame(Interceptors.None, TransportConfig.Default.interceptorChain)
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/DialInterceptorAllocationTest.kt|val chain = TransportConfig.Default.withInterceptor(Tail).interceptorChain
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/KeptBodyWriteTests.kt|val config = TransportConfig.Default
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/PlainCloseKeepsOwedDataTests.kt|TransportConfig.Default.withSendBudget(SendBudget(highBytes = 64 shl 20, lowBytes = 16 shl 20)),
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/ServerTlsPerfTest.kt|TransportConfig.Default,
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/ServerTlsPerfTest.kt|TransportConfig.Default,
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/ServerTlsPerfTest.kt|TransportConfig.Default,
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/TlsBuffersReturnedTests.kt|TransportConfig.Default
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/TlsGoodbyeTests.kt|TcpConfig.client(TransportConfig.Default.withConnectTimeout(HANG_GUARD), tls = TlsConfig.Insecure),
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/TlsGoodbyeTests.kt|config: TransportConfig = TransportConfig.Default,
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/TlsGoodbyeTests.kt|val config = TransportConfig.Default.observe(Tcp.Info + Buffers.Info, Observer { told.trySend(it) })
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/TlsGoodbyeTests.kt|withSession(TransportConfig.Default.withClocks(clocks)) { s ->
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/TlsGoodbyeTests.kt|withSession(TransportConfig.Default.withSendBudget(owedBudget).withClocks(clocks)) { s ->
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/TlsGoodbyeTests.kt|withSession(TransportConfig.Default.withWritePolicy(Deadline.Within(LIMIT))) { s ->
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/UnsentLimitObservedTest.kt|stalledConnection(TransportConfig.Default.observe(Tcp.Debug, recorder))
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/UnsentLimitObservedTest.kt|stalledConnection(TransportConfig.Default.observe(Tcp.Info, recorder))
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/bench/LinkReadBench.kt|PlainChunks(sharedSeatReads, AdaptiveReadSize(TransportConfig.Default.io.readBufferSize)).also { it.readFor(Whose.Librarys) }
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/bench/LinkReadBench.kt|val config = TransportConfig.Default
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/bench/PumpLoadBench.kt|val config = TransportConfig.Default
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/bench/TcpPackingBench.kt|val config = TransportConfig.Default
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/bench/TcpReadBench.kt|observed(TransportConfig.Default),
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/bench/TcpReadBench.kt|val config = TransportConfig.Default
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/bench/TcpReadBench.kt|val server = PlatformTcpListener.allocate(TransportConfig.Default)
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/bench/TlsBulkBench.kt|val config = TransportConfig.Default.withIo(io)
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/bench/TlsRoundTripBench.kt|TransportConfig.Default,
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/bench/TlsServerBench.kt|TransportConfig.Default,
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/bench/TlsServerBench.kt|TransportConfig.Default,
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/internal/seat/CodecWriteAbMeasurement.kt|val link = SeatAcceptedTcpConnection(channel, TcpConfig.client(TransportConfig.Default))
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/internal/seat/CodecWriteAllocationTest.kt|TransportConfig.Default
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/internal/seat/RecordedIoAllocationTest.kt|TransportConfig.Default
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/internal/seat/ScopedIoAllocationTest.kt|TransportConfig.Default
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/internal/seat/ScopedIoAllocationTest.kt|withLink(adaptive = true, factory = TransportConfig.Default.bufferFactory, readRoom = 64.KiB) { link, peer ->
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/internal/seat/SeatDeadlineAllocationTest.kt|val client = SeatTcpClientConnection(TcpConfig.client(TransportConfig.Default))
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/internal/seat/SharedSeatReadsAllocationTest.kt|TransportConfig.Default.io.readBufferSize
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/internal/seat/SharedSeatReadsAllocationTest.kt|val own = ReadBufferSource(TcpConfig.client(TransportConfig.Default))
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/sansio/BlockedPumpTest.kt|session.runOn(accepted.transport(TransportConfig.Default)).let { }
+tcp/src/linuxTest/kotlin/com/ditchoom/tcp/CloseDrainsOnTheRingTests.kt|.connect(Dial("127.0.0.1", listener.port), TransportConfig.Default)
+tcp/src/linuxTest/kotlin/com/ditchoom/tcp/CloseDrainsOnTheRingTests.kt|private fun steppedConfig(clock: SteppedClock) = TransportConfig.Default.withClocks(Clocks(clock, Clocks.System.wall))
+tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxAcceptDescriptorExhaustionTests.kt|val config = TcpConfig.client(TransportConfig.Default.observe(Tcp.Info, Observer { events.trySend(it) }))
+tcp/src/posixNativeTest/kotlin/com/ditchoom/tcp/CloseLosesNothingNativeTests.kt|.connect(Dial("127.0.0.1", listener.port), TransportConfig.Default)
+udp/src/appleTest/kotlin/com/ditchoom/udp/GroupLinkTests.apple.kt|com.ditchoom.transport.TransportConfig.Default.clocks.monotonic
+udp/src/commonJvmTest/kotlin/com/ditchoom/udp/JdkSharedLoopTests.kt|override val clock = TransportConfig.Default.clocks.monotonic
+udp/src/commonTest/kotlin/com/ditchoom/udp/DialCheckUdpTests.kt|private val config = TransportConfig.Default.withBufferFactory(BufferFactory.deterministic())
+udp/src/commonTest/kotlin/com/ditchoom/udp/LinkOwnerKit.kt|fun config(): TransportConfig = TransportConfig.Default.withClocks(Clocks(this, Clocks.System.wall))
+udp/src/commonTest/kotlin/com/ditchoom/udp/UdpOwnerTests.kt|private val config = TransportConfig.Default.withBufferFactory(BufferFactory.deterministic())
+udp/src/jvmTest/kotlin/com/ditchoom/udp/QnetSharedLoopTests.kt|override val clock = TransportConfig.Default.clocks.monotonic
+udp/src/jvmTest/kotlin/com/ditchoom/udp/bench/SharedLoopBench.kt|val loops = DatagramLoops(engine, TransportConfig.Default.clocks.monotonic, BufferFactory.deterministic(), args[2].toInt())
+udp/src/linuxTest/kotlin/com/ditchoom/udp/GroupLinkTests.linux.kt|com.ditchoom.transport.TransportConfig.Default.clocks.monotonic

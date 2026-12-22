@@ -108,6 +108,7 @@ public class CoreDefaultsCheck {
             if (arg.equals("--selftest")) selftest = true;
             else if (arg.equals("--write-speed-baseline")) speedBaseline = true;
             else if (arg.equals("--write-cause-baseline")) writeCauseBaseline = true;
+            else if (arg.equals("--write-default-memory-baseline")) writeDefaultMemoryBaseline = true;
             else if (arg.equals("--write-allowlist")) writeAllowlist = true;
             else if (arg.equals("--allow-growth")) allowGrowth = true;
             else if (arg.equals("--rules=all")) all = true;
@@ -228,6 +229,7 @@ public class CoreDefaultsCheck {
             findings.addAll(surrogateFindings(Path.of(root)));
             findings.addAll(jdk17Findings(Path.of(root)));
             findings.addAll(causeFindings(Path.of(root), writeCauseBaseline));
+            findings.addAll(defaultMemoryFindings(Path.of(root), writeDefaultMemoryBaseline));
             findings.addAll(sourceSetFindings(Path.of(root), true));
             findings.addAll(virtualOwnerFindings(Path.of(root)));
         } else {
@@ -4053,6 +4055,7 @@ public class CoreDefaultsCheck {
         failures += selfTestSurrogate();
         failures += selfTestJdk17();
         failures += selfTestCause();
+        failures += selfTestDefaultMemory();
         failures += selfTestSourceSets();
         failures += selfTestVirtualOwner();
         if (failures > 0) System.exit(1);
@@ -4550,6 +4553,7 @@ public class CoreDefaultsCheck {
     /** `--write-speed-baseline`: rewrite the baseline from today's hits (to be reviewed; it is meant only to shrink). */
     static boolean writeSpeedBaseline = false;
     static boolean writeCauseBaseline = false;
+    static boolean writeDefaultMemoryBaseline = false;
 
     static final String SPEED_BASELINE = "scripts/test-speed-baseline.txt";
 
@@ -5332,6 +5336,137 @@ public class CoreDefaultsCheck {
             }
         }
         if (failures == 0) System.out.println("  rule Y: planted " + planted.size() + "/" + planted.size() + ", clean " + clean.size() + "/" + clean.size());
+        return failures;
+    }
+
+    // ─── Rule default-memory: a test of a leak-kit module takes its memory from the kit ─────────────────────────────────
+    //
+    // The leak kit (`-PleakKit`, test-shared/leak-kit) can only say who holds a buffer when the test's config carries a tracked factory:
+    // `config.leaked()` or `leakedMemory()`. A test that builds `TransportConfig.Default` and does not pass it through `.leaked()` takes its
+    // runs from the shared pool, which the kit then reports only as UNSEEN, a count without a name, and costs the full guard in waiting.
+    // Flagged in the test sources of the modules that run the kit: a line naming `TransportConfig.Default` with no `.leaked()` /
+    // `leakedMemory(` on it or in the next eight lines. Fine where the test is about the default pool itself or its lane runs without the
+    // kit: say why, `// default-memory-ok: <reason>` on that line or the one above. Hits that existed when the rule was added are in
+    // scripts/default-memory-baseline.txt: new hits fail, a baseline entry nothing matches fails too, so the list only shrinks.
+
+    static final String DEFAULT_MEMORY_BASELINE = "scripts/default-memory-baseline.txt";
+    static final Set<String> LEAK_KIT_MODULES = Set.of("tcp", "udp", "quic-quiche", "http", "http3", "http1", "http2", "http-tunnel");
+    static final Pattern DEFAULT_MEMORY_USE = Pattern.compile("\\bTransportConfig\\.Default\\b");
+
+    static boolean defaultMemoryScope(String path) {
+        String[] parts = path.split("/");
+        return parts.length > 3 && LEAK_KIT_MODULES.contains(parts[0]) && inSpeedScope(path);
+    }
+
+    static List<Finding> ruleDefaultMemory(String path, String source) {
+        List<Finding> out = new ArrayList<>();
+        if (!defaultMemoryScope(path)) return out;
+        String[] raw = source.split("\n", -1);
+        for (int i = 0; i < raw.length; i++) {
+            String text = raw[i];
+            String code = text.contains("//") ? text.substring(0, text.indexOf("//")) : text;
+            if (code.stripLeading().startsWith("import ") || code.stripLeading().startsWith("*") || !DEFAULT_MEMORY_USE.matcher(code).find()) continue;
+            boolean explained = text.contains("default-memory-ok:") || (i > 0 && raw[i - 1].contains("default-memory-ok:"));
+            boolean kit = false;
+            for (int j = i; j <= Math.min(raw.length - 1, i + 8) && !kit; j++) {
+                kit = raw[j].contains(".leaked()") || raw[j].contains("leakedMemory(");
+            }
+            if (!explained && !kit) out.add(new Finding(path, i + 1, "default-memory", text.strip()));
+        }
+        return out;
+    }
+
+    static List<Finding> defaultMemoryFindings(Path root, boolean writeBaseline) throws IOException {
+        List<Finding> hits = new ArrayList<>();
+        int scanned = 0;
+        for (String module : LEAK_KIT_MODULES) {
+            Path top = root.resolve(module).resolve("src");
+            if (!Files.isDirectory(top)) continue;
+            try (Stream<Path> walk = Files.walk(top)) {
+                for (Path file : walk.filter(Files::isRegularFile).sorted().toList()) {
+                    String path = root.relativize(file).toString().replace('\\', '/');
+                    if (path.contains("/build/") || !defaultMemoryScope(path)) continue;
+                    scanned++;
+                    hits.addAll(ruleDefaultMemory(path, Files.readString(file)));
+                }
+            }
+        }
+        if (scanned == 0) {
+            System.err.println("CoreDefaultsCheck: rule default-memory found no test source under " + root + "; refusing to pass an empty scan");
+            System.exit(1);
+        }
+        Path baseline = root.resolve(DEFAULT_MEMORY_BASELINE);
+        if (writeBaseline) {
+            List<String> lines = new ArrayList<>();
+            lines.add("# Hits of rule default-memory (scripts/CoreDefaultsCheck.java) that existed when it was added: a test of a leak-kit module that");
+            lines.add("# names TransportConfig.Default and does not pass it through .leaked(). New hits fail; an entry nothing matches fails too, so");
+            lines.add("# this list only shrinks. Format: file|line. Use `.leaked()` (or leakedMemory()), or say why the default pool is the point with");
+            lines.add("# `// default-memory-ok: <reason>` on that line or the one above, then delete its line here.");
+            hits.stream().map(CoreDefaultsCheck::baselineKey).sorted().forEach(lines::add);
+            Files.write(baseline, lines);
+            System.out.println("CoreDefaultsCheck: wrote " + hits.size() + " default-memory entries to " + DEFAULT_MEMORY_BASELINE);
+            System.exit(0);
+        }
+        Map<String, Integer> allowed = new LinkedHashMap<>();
+        if (Files.isRegularFile(baseline)) {
+            for (String entry : Files.readAllLines(baseline)) {
+                if (entry.isBlank() || entry.startsWith("#")) continue;
+                allowed.merge(entry.strip(), 1, Integer::sum);
+            }
+        }
+        int baselined = 0;
+        List<Finding> out = new ArrayList<>();
+        for (Finding f : hits) {
+            Integer left = allowed.get(baselineKey(f));
+            if (left != null && left > 0) {
+                allowed.put(baselineKey(f), left - 1);
+                baselined++;
+            } else {
+                out.add(new Finding(f.file(), f.line(), "default-memory", "new: " + f.text().strip()
+                    + "  (a test of a leak-kit module passes its config through `.leaked()`, or says why with `// default-memory-ok: <reason>`)"));
+            }
+        }
+        for (var entry : allowed.entrySet()) {
+            if (entry.getValue() > 0) {
+                out.add(new Finding(DEFAULT_MEMORY_BASELINE, 0, "default-memory", "stale baseline entry, remove it: " + entry.getKey()));
+            }
+        }
+        System.out.println("  rule default-memory: " + scanned + " test sources, " + baselined + " baselined hits (the list only shrinks), "
+            + out.size() + " new or stale");
+        return out;
+    }
+
+    static int selfTestDefaultMemory() {
+        int failures = 0;
+        String t = "tcp/src/commonTest/kotlin/A.kt";
+        Map<String, String> planted = new LinkedHashMap<>();
+        planted.put("val config = TransportConfig.Default", t);
+        planted.put("val config = TransportConfig.Default.withX(1)\nval other = 2", "quic-quiche/src/jvmTest/kotlin/A.kt");
+        planted.put("val a = TransportConfig.Default // not a reason", t);
+        for (var e : planted.entrySet()) {
+            String text = e.getKey().replace("\\n", "\n");
+            if (ruleDefaultMemory(e.getValue(), text + "\n").isEmpty()) {
+                System.err.println("SELFTEST: a planted rule default-memory case was not caught: " + e.getValue() + "\n" + text);
+                failures++;
+            }
+        }
+        Map<String, String> clean = new LinkedHashMap<>();
+        clean.put("val config = TransportConfig.Default.leaked()", t);
+        clean.put("val config =\n    TransportConfig.Default\n        .withX(1)\n        .leaked()", t);
+        clean.put("// default-memory-ok: the test is about the default pool\nval config = TransportConfig.Default", t);
+        clean.put("val config = TransportConfig.Default // default-memory-ok: the default pool is the subject", t);
+        clean.put("import com.ditchoom.transport.TransportConfig.Default", t);
+        clean.put("val config = TransportConfig.Default", "tcp/src/jvmMain/kotlin/A.kt");
+        clean.put("val config = TransportConfig.Default", "webtransport/src/commonTest/kotlin/A.kt");
+        for (var e : clean.entrySet()) {
+            String text = e.getKey().replace("\\n", "\n");
+            List<Finding> found = ruleDefaultMemory(e.getValue(), text + "\n");
+            if (!found.isEmpty()) {
+                System.err.println("SELFTEST: a clean rule default-memory case was flagged: " + found);
+                failures++;
+            }
+        }
+        if (failures == 0) System.out.println("  rule default-memory: planted " + planted.size() + "/" + planted.size() + ", clean " + clean.size() + "/" + clean.size());
         return failures;
     }
 }
