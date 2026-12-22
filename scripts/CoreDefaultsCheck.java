@@ -3599,6 +3599,27 @@ public class CoreDefaultsCheck {
                 if (UNPUBLISHED.contains(module)) out.add(new Finding(module + "/build.gradle.kts", 0, "scope", module + " is in UNPUBLISHED but its build applies the publish plugin: every production rule skips it"));
             }
         }
+        if (checkRegistry) {
+            // checkSplitPackages (build-logic) decides "shipped" by its own list; it must hold every folder this registry says is not production.
+            Path plugin = root.resolve("build-logic/conventions/src/main/kotlin/com/ditchoom/conventions/SplitPackages.kt");
+            if (Files.isRegularFile(plugin)) {
+                Matcher listed = Pattern.compile("NOT_MAIN\\s*=\\s*setOf\\(([^)]*)\\)").matcher(Files.readString(plugin));
+                Set<String> notMain = new java.util.TreeSet<>();
+                if (listed.find()) {
+                    Matcher names = Pattern.compile("\"(\\w+)\"").matcher(listed.group(1));
+                    while (names.find()) notMain.add(names.group(1));
+                }
+                for (var entry : SET_REGISTRY.entrySet()) {
+                    String name = entry.getKey();
+                    boolean shipped = entry.getValue() == Kind.PRODUCTION;
+                    boolean skipped = name.toLowerCase().contains("test") || notMain.contains(name);
+                    if (entry.getValue() != Kind.NATIVE_SOURCE && shipped == skipped) {
+                        out.add(new Finding(root.relativize(plugin).toString().replace('\\', '/'), 0, "scope", "checkSplitPackages and SET_REGISTRY disagree on " + name
+                            + ": the plugin " + (skipped ? "skips" : "reads") + " it, the registry says " + entry.getValue() + " (edit NOT_MAIN)"));
+                    }
+                }
+            }
+        }
         for (String name : checkRegistry ? SET_REGISTRY.keySet() : Set.<String>of()) {
             if (!present.contains(name)) out.add(new Finding("scripts/CoreDefaultsCheck.java", 0, "scope", "stale SET_REGISTRY entry: no module has src/" + name + "/"));
             else if (!buildText.toString().contains(name) && !name.equals("image")) {
@@ -3703,6 +3724,14 @@ public class CoreDefaultsCheck {
             plant(root, "udp/build.gradle.kts", "kotlin.sourceSets.named(\"commonTest\") { kotlin.srcDir(\"src/elsewhere/kotlin\") }\n");
             if (sourceSetFindings(root).stream().noneMatch(f -> f.text().contains("elsewhere"))) {
                 System.err.println("SELFTEST: a folder named only by a build file was not reported");
+                failures++;
+            }
+            plant(root, "build-logic/conventions/src/main/kotlin/com/ditchoom/conventions/SplitPackages.kt", "private val NOT_MAIN = setOf(\"image\")\n");
+            List<Finding> registry = sourceSetFindings(root, true);
+            if (registry.stream().noneMatch(f -> f.text().contains("disagree on handwrittenCodec"))
+                || registry.stream().anyMatch(f -> f.text().contains("disagree on image") || f.text().contains("disagree on commonTestSupport"))
+                || registry.stream().noneMatch(f -> f.text().contains("no module has src/seatShared/"))) {
+                System.err.println("SELFTEST: the registry check missed a test folder checkSplitPackages reads, or a stale entry, or flagged a skipped one: " + registry);
                 failures++;
             }
         } catch (IOException e) {
