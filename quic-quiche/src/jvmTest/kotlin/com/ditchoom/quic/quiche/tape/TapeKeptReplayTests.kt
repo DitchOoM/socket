@@ -76,7 +76,11 @@ class TapeKeptReplayTests {
     ): String {
         player.divergence?.let { return "DIFFERENT at call ${it.call}: ${it.text}" }
         val rest = player.unplayed()
-        if (rest.isNotEmpty()) return "DIFFERENT at call ${player.asked + 1}: $rest"
+        if (rest.isNotEmpty()) {
+            val ended = if (failure == null) "the test ended without a failure" else "the test ended with `${TapeListener.failureSignature(failure)}`"
+            failure?.printStackTrace(System.out)
+            return "DIFFERENT at call ${player.asked + 1}: $rest; $ended"
+        }
         val recorded = data.header["failure"].orEmpty()
         val now = TapeListener.failureSignature(failure)
         return when {
