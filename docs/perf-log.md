@@ -37,6 +37,20 @@ Unless an entry says otherwise: Apple silicon desktop Mac, loopback, JDK 25, one
 processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000 streams; "bulk 64" is 64 streams sending at once.
 
 
+## 2026-12-22 a11/api-ksp: a plain success as a result costs one `Success` object over the `Outcome` call, nothing more (a11/assemble merge 121b05137 -> this branch)
+
+`GeneratedGetAllocationTest` (`:http-json:jvmAllocationTest`, and `jvmAllocationC1Test`, C2 off) measures the generated GET once warm, in bytes of garbage a call on one thread: the `Outcome<Item>` method, then the same call as an `HttpResult<Item>`, 8 rounds of 2000, the smallest round.
+
+| call | `Outcome` (before results existed) | `HttpResult`, results with heads (365c120d3 .. 0c548c9a0) | `HttpResult`, this branch |
+|---|---|---|---|
+| JSON `Item`, C2 | 800 B | 840 B (+40) | 816 B (+16) |
+| JSON `Item`, C1 | 800 B | 840 B (+40) | 816 B (+16) |
+| `Unit` (204), C2 | 200 B | 240 B (+40) | 216 B (+16) |
+| `Unit` (204), C1 | 200 B | 240 B (+40) | 216 B (+16) |
+
+The +40 was a `ResponseHead` (24 B) made for every answered call whether or not it failed, and the `Success` (16 B). A success now builds only its `Success` (value and status); the head is made for a failure, for a call that asks for `WithHead`, and for an interceptor's own answer. C1 and C2 agree, so no byte hides behind escape analysis. The test pins `HttpResult` at most 24 B over the `Outcome` call. A failure costs more by design (head, content copy up to the cap) and is not measured here.
+Rig: Apple silicon laptop, JDK 25 (Temurin), one thread, a scripted origin on the virtual transport (no real socket). Not measured: Android, Apple native, Kotlin/Native Linux, JS; failure results; a JSON body encoder path.
+
 ## 2026-12-21 b5/alloc-load-flakes: the JDK selector's 16 B box per ready event above descriptor 127 is a known cost; the allocation gates no longer measure how many descriptors their JVM holds (6b99a7c09 -> this branch)
 
 `TcpSuspendHandlerAllocationTest` failed once under load with 31,648 B over 2,000 echoes on the loop thread, 0 expected: 16 B an echo in every window, `Integer.valueOf` from `KQueueSelectorImpl.processEvents` (JFR allocation samples, 1,567 on the io-loop threads). The JDK's selector (epoll, kqueue, wepoll alike) keys its channels by `Map<Integer, SelectionKeyImpl>` and boxes the descriptor on each ready event; `Integer` caches only up to 127. A test JVM holding more descriptors than that (more of them while earlier tests' sockets are still closing, as under load) paid it on every echo. The allocation tasks now run with `-XX:AutoBoxCacheMax=65536` so a gate measures our code; `jvmAllocationTest` also no longer inherits jvmTest's `core.loop.guard` sampler thread.

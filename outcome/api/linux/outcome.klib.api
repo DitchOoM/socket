@@ -381,7 +381,9 @@ final class com.ditchoom.outcome/Evidence { // com.ditchoom.outcome/Evidence|nul
 
     final fun copy(): com.ditchoom.outcome/Evidence // com.ditchoom.outcome/Evidence.copy|copy(){}[0]
     final fun decodeToString(): kotlin/String // com.ditchoom.outcome/Evidence.decodeToString|decodeToString(){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.outcome/Evidence.equals|equals(kotlin.Any?){}[0]
     final fun get(kotlin/Int): kotlin/Byte // com.ditchoom.outcome/Evidence.get|get(kotlin.Int){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.outcome/Evidence.hashCode|hashCode(){}[0]
     final fun release() // com.ditchoom.outcome/Evidence.release|release(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.outcome/Evidence.toString|toString(){}[0]
     final fun writeTo(com.ditchoom.outcome/EvidenceSink) // com.ditchoom.outcome/Evidence.writeTo|writeTo(com.ditchoom.outcome.EvidenceSink){}[0]

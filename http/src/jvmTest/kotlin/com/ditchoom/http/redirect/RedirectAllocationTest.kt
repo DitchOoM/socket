@@ -43,7 +43,7 @@ class RedirectAllocationTest {
             val reply: RedirectReply = Plain()
             val answer = Outcome.ok(reply)
             val hop = RedirectHop { answer }
-            val follower = RedirectFollower({ Outcome.ok(hop) }, BufferFactory.Default)
+            val follower = RedirectFollower({ Outcome.ok(hop) }, BufferFactory.Default, NoClock)
             val request = RedirectRequest(Method.Get, Url("https://example.test/x"), FieldList(BufferFactory.Default), RedirectContent.None)
             var seen = 0
 
@@ -58,10 +58,22 @@ class RedirectAllocationTest {
                 direct()
                 followed()
             }
-            val base = best { direct() }
-            val through = best { followed() }
-            println("[redirect] direct $base B and through the follower $through B over $CALLS calls")
-            assertEquals(extraBytesPerCall * CALLS, through - base, "the follower adds its continuation and nothing else")
+            // A checked warm-up: the code under test is compiled when other tasks share the machine only after more calls than a fixed
+            // count gives it, and a window measured before that counts the interpreter's and the first compile's allocations. Measure
+            // the smallest of several windows round after round until two rounds in a row show exactly what the follower adds.
+            val expected = extraBytesPerCall * CALLS
+            var base = 0L
+            var through = 0L
+            var settled = 0
+            var rounds = 0
+            while (settled < SETTLED_ROUNDS && rounds < MAX_ROUNDS) {
+                base = best { direct() }
+                through = best { followed() }
+                settled = if (through - base == expected) settled + 1 else 0
+                rounds++
+            }
+            println("[redirect] direct $base B and through the follower $through B over $CALLS calls, $rounds rounds")
+            assertEquals(expected, through - base, "the follower adds its continuation and nothing else (after $rounds rounds)")
         }
 
     private suspend inline fun best(call: suspend () -> Unit): Long {
@@ -85,9 +97,17 @@ class RedirectAllocationTest {
     private companion object {
         const val WARM_UP = 20_000
         const val CALLS = 1_000
+        const val SETTLED_ROUNDS = 2
+        const val MAX_ROUNDS = 60
 
         /** The follower's own suspend frame (JVM, 48 B); an answer that is no redirect allocates nothing else. */
         const val FOLLOWER_FRAME_BYTES = 48L
         const val BOXED_OUTCOME_BYTES = 16L
     }
+}
+
+private object NoClock : com.ditchoom.sansio.Clock {
+    override fun now() = com.ditchoom.sansio.Nanos(0)
+
+    override suspend fun sleepUntil(time: com.ditchoom.sansio.Nanos) {}
 }

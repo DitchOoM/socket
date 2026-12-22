@@ -6,8 +6,10 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
+import com.ditchoom.sansio.Nanos
 import kotlin.test.assertEquals
 import kotlin.test.fail
 
@@ -180,4 +182,17 @@ internal fun repeatable(text: String = "payload"): RedirectContent.Again {
     for (c in text) b.writeByte(c.code.toByte())
     b.resetForRead()
     return RedirectContent.Again(b)
+}
+
+/** A clock that never waits: a sleep only moves its reading and is recorded in [slept] (nanoseconds). */
+internal class RecordingClock : Clock {
+    private var at = 0L
+    val slept = ArrayList<Long>()
+
+    override fun now(): Nanos = Nanos(at)
+
+    override suspend fun sleepUntil(time: Nanos) {
+        slept.add(time.raw - at)
+        at = time.raw
+    }
 }

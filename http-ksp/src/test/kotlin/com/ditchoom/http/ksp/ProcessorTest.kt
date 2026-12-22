@@ -116,6 +116,8 @@ class ProcessorTest {
             )
         assertEquals(KotlinCompilation.ExitCode.OK, c.result.exitCode, c.result.messages)
         golden("UserApiClient.kt.txt", c.generated.getValue("UserApiClient.kt"))
+        // A raw path value is written once, where its hole is.
+        assertEquals(1, Regex("call\\.rawPath\\(path\\)").findAll(c.generated.getValue("UserApiClient.kt")).count())
     }
 
     @Test
@@ -513,5 +515,126 @@ class ProcessorTest {
             """.trimIndent(),
             "Busy has no @StatusCode",
             "Api.kt:6",
+        )
+
+    @Test
+    fun resultReturnsGenerateAClientThatCompiles() {
+        val c =
+            compile(
+                "Rooms.kt" to
+                    """
+                    @file:OptIn(com.ditchoom.http.ExperimentalHttpApi::class)
+                    package sample
+                    import com.ditchoom.http.api.*
+                    sealed interface RoomRefused {
+                        @StatusCode(NotFound) object NoSuchRoom : RoomRefused
+                        @StatusCode(499) object Gone : RoomRefused
+                    }
+                    interface RoomApi {
+                        @Get("rooms") suspend fun first(): HttpResult<String>
+                        @Get("rooms/{id}") suspend fun room(@Path id: Long): HttpResultOr<String, RoomRefused>
+                        @Head("rooms") suspend fun probe(): HttpResult<Unit>
+                    }
+                    """.trimIndent(),
+            )
+        assertEquals(KotlinCompilation.ExitCode.OK, c.result.exitCode, c.result.messages)
+        val code = c.generated.getValue("RoomApiClient.kt")
+        assertTrue(code.contains("call.readResult("), code)
+        assertTrue(code.contains("call.readResultOr("), code)
+        assertTrue(
+            code.contains("404 to DeclaredStatus.Fixed(RoomRefused.NoSuchRoom)") &&
+                code.contains("499 to DeclaredStatus.Fixed(RoomRefused.Gone)"),
+            code,
+        )
+    }
+
+    @Test
+    fun anErrorTypeCaseWithoutACodeIsRefusedAtTheMethod() =
+        assertRejected(
+            """
+            @file:OptIn(com.ditchoom.http.ExperimentalHttpApi::class)
+            package sample
+            import com.ditchoom.http.api.*
+            sealed interface E {
+                @StatusCode(NotFound) object A : E
+                object B : E
+            }
+            interface Api { @Get("a") suspend fun a(): HttpResultOr<String, E> }
+            """.trimIndent(),
+            "B has no @StatusCode",
+        )
+
+    @Test
+    fun anErrorTypeThatIsNotSealedIsRefused() =
+        assertRejected(
+            """
+            @file:OptIn(com.ditchoom.http.ExperimentalHttpApi::class)
+            package sample
+            import com.ditchoom.http.api.*
+            class E
+            interface Api { @Get("a") suspend fun a(): HttpResultOr<String, E> }
+            """.trimIndent(),
+            "E is the error type of a: it must be a sealed type",
+        )
+
+    @Test
+    fun aStatusCaseThatIsAClassIsReadFromTheContentLikeAnyOtherType() {
+        val c =
+            compile(
+                "Names.kt" to
+                    """
+                    @file:OptIn(com.ditchoom.http.ExperimentalHttpApi::class)
+                    package sample
+                    import com.ditchoom.http.api.*
+                    import kotlinx.serialization.Serializable
+                    sealed interface NameRefused {
+                        @StatusCode(Conflict) @Serializable class NameTaken(val name: String) : NameRefused
+                        @StatusCode(NotFound) object NoName : NameRefused
+                        @StatusCode(UnprocessableContent) @Serializable sealed interface Invalid : NameRefused {
+                            @Serializable class TooLong(val max: Int) : Invalid
+                            @Serializable object Empty : Invalid
+                        }
+                    }
+                    interface NameApi {
+                        @Get("names/{id}") suspend fun name(@Path id: Long): HttpResultOr<String, NameRefused>
+                    }
+                    """.trimIndent(),
+            )
+        assertEquals(KotlinCompilation.ExitCode.OK, c.result.exitCode, c.result.messages)
+        val code = c.generated.getValue("NameApiClient.kt")
+        assertTrue(code.contains("409 to DeclaredStatus.Decoded(decoder"), code)
+        assertTrue(code.contains("422 to DeclaredStatus.Decoded(decoder"), code)
+        assertTrue(code.contains("404 to DeclaredStatus.Fixed(NameRefused.NoName)"), code)
+        assertTrue(code.contains("serializer<NameRefused.NameTaken>()") && code.contains("serializer<NameRefused.Invalid>()"), code)
+    }
+
+    @Test
+    fun aStatusCaseWithoutACodecIsRefusedAtTheCase() =
+        assertRejected(
+            """
+            @file:OptIn(com.ditchoom.http.ExperimentalHttpApi::class)
+            package sample
+            import com.ditchoom.http.api.*
+            sealed interface E {
+                @StatusCode(NotFound) class A(val why: String) : E
+            }
+            interface Api { @Get("a") suspend fun a(): HttpResultOr<String, E> }
+            """.trimIndent(),
+            "no codec for sample.E.A",
+            "Api.kt:5",
+        )
+
+    @Test
+    fun aStreamedMethodCannotReturnAResult() =
+        assertRejected(
+            """
+            @file:OptIn(com.ditchoom.http.ExperimentalHttpApi::class)
+            package sample
+            import com.ditchoom.buffer.ReadBuffer
+            import com.ditchoom.http.api.*
+            import kotlinx.coroutines.flow.FlowCollector
+            interface Api { @Get("a") suspend fun a(each: FlowCollector<ReadBuffer>): HttpResult<Unit> }
+            """.trimIndent(),
+            "it returns Outcome<Unit>",
         )
 }

@@ -48,6 +48,7 @@ class GeneratedGetAllocationTest {
             CoroutineScope(SupervisorJob()),
         ).http(net, Origin.Http("api.example.test"), BufferFactory.managed(), HttpSettings.Default.withDispatcher(Dispatchers.Unconfined))
     private val api = ItemApi(http, Json)
+    private val results = ResultApi(http, Json)
     private lateinit var link: MachineHarness
 
     private var answered = 0L
@@ -66,6 +67,8 @@ class GeneratedGetAllocationTest {
 
     private val itemCall: suspend () -> Any? = { api.item(7).getOrElse { error("$it") } }
     private val pingCall: suspend () -> Any? = { api.ping().getOrElse { error("$it") } }
+    private val resultItemCall: suspend () -> Any? = { results.item(7) }
+    private val resultPingCall: suspend () -> Any? = { results.ping() }
     private val nothing: suspend () -> Any? = { 1 }
     private val route = Route(Method.Get, ReplaySafety.Safe)
     private val handCall: suspend () -> Any? = { handPing().getOrElse { error("$it") } }
@@ -143,9 +146,28 @@ class GeneratedGetAllocationTest {
         assertTrue(discard <= hand, "the generated method costs ${discard - hand} B over the hand-driven Exchange")
     }
 
+    @Test
+    fun aSuccessAsAResultCostsTheOneSuccessObjectOverTheOutcome() {
+        once(resultItemCall, json)
+        val outcomeItem = perCall(itemCall, json).min()
+        val resultItem = perCall(resultItemCall, json).min()
+        val outcomePing = perCall(pingCall, empty).min()
+        val resultPing = perCall(resultPingCall, empty).min()
+        val c1 = "-XX:TieredStopAtLevel=1" in ManagementFactory.getRuntimeMXBean().inputArguments
+        println(
+            "ALLOC per call (${if (c1) "C1" else "C2"}): Outcome JSON Item=$outcomeItem B, HttpResult JSON Item=$resultItem B, " +
+                "Outcome Unit=$outcomePing B, HttpResult Unit=$resultPing B",
+        )
+        // The result of a plain success is its Success object (header 12, value 4, status 4: 24 B) and nothing more: no head, no
+        // content copy, no map lookup.
+        assertTrue(resultItem <= outcomeItem + SUCCESS_BYTES, "HttpResult JSON: $resultItem B > $outcomeItem B + $SUCCESS_BYTES B")
+        assertTrue(resultPing <= outcomePing + SUCCESS_BYTES, "HttpResult Unit: $resultPing B > $outcomePing B + $SUCCESS_BYTES B")
+    }
+
     private companion object {
         const val WARM_UP = 20
         const val ROUNDS = 8
         const val PER_ROUND = 2_000
+        const val SUCCESS_BYTES = 24L
     }
 }

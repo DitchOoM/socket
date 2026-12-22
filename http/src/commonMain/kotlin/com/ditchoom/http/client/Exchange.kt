@@ -12,15 +12,23 @@ import com.ditchoom.http.NotProcessed
 import com.ditchoom.http.Refused
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.RetryHint
 import com.ditchoom.http.Status
 import com.ditchoom.http.StatusClass
 import com.ditchoom.http.Undecodable
+import com.ditchoom.http.api.HttpResult
+import com.ditchoom.http.api.HttpResultOr
+import com.ditchoom.http.api.WithHead
 import com.ditchoom.http.valueBytes
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.keptMemory
 import com.ditchoom.outcome.Busy
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Evidence
+import com.ditchoom.outcome.EvidenceBudget
+import com.ditchoom.outcome.EvidenceLimits
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
@@ -85,6 +93,9 @@ public class Exchange internal constructor(
     private var hasContent = 0
     private var decoder: BodyDecoder<Any> = Bodies.Discard
 
+    /** Whether a success keeps its head's fields too: [readHeaded] asks. */
+    private var headWanted: HeadWanted = HeadWanted.OnFailure
+
     /** The handler of a streamed call ([receiveEach]), or [NoHandler] for a decoded one; [OnLane] for one on the lane. */
     private var handler: FlowCollector<ReadBuffer> = NoHandler
 
@@ -117,6 +128,21 @@ public class Exchange internal constructor(
     /** 1 once the caller left an attempt (a throw, a cancel): its lane may still read the request, so this is not pooled again. */
     private var abandoned = 0
 
+    /** Whether the current call put an attempt on a connection: before that, [reception] still holds an earlier call's end. */
+    private var placedAttempt = false
+
+    /** The statuses the call's own error type declares, with how each is read; empty for a call with none. */
+    @PublishedApi internal var declaredStatuses: Map<Int, DeclaredStatus<Any>> = emptyMap()
+
+    /** What the last answered attempt's declared status read from its content, or [NoDeclared]. */
+    @PublishedApi internal var declaredValue: Any = NoDeclared
+
+    /** The status an interceptor named when it answered without the network ([answered]); 0 when none did. */
+    @PublishedApi internal var answeredStatus: Int = 0
+
+    /** The cap of the copy an `Unreadable` and the content of a failure keep, or [NO_CAP] when the call is not read as a result. */
+    @PublishedApi internal var resultCap: Int = NO_CAP
+
     /** 1 while an interceptor runs the attempt. */
     private val running = AtomicInt(0)
 
@@ -129,6 +155,11 @@ public class Exchange internal constructor(
         this.route = route
         this.id = CallId(id)
         replay = route.replay
+        placedAttempt = false
+        resultCap = NO_CAP
+        answeredStatus = 0
+        declaredStatuses = emptyMap()
+        declaredValue = NoDeclared
         target.setLength(0)
         queries = 0
         fields.clear()
@@ -237,6 +268,132 @@ public class Exchange internal constructor(
         return take() as Outcome<T>
     }
 
+    /**
+     * As [read], and the answer's head: its fields in managed memory for every answer (a failure's always are kept; a success's are
+     * kept because this asks). The redirect hop's call.
+     */
+    internal suspend fun readHeaded(decoder: BodyDecoder<*>): Headed {
+        headWanted = HeadWanted.Always
+        if (start(decoder)) suspendCancellableCoroutine { submit(it) }
+        if (!settle(currentCoroutineContext())) finish()
+        val kept = reception.keptHead()
+        val status = reception.status
+        return Headed(take(), status, kept)
+    }
+
+    /**
+     * [read], answered as an [HttpResult]: the exact status of a success, every other status as its case with the response's head
+     * and the start of its content, content that does not decode as `Unreadable` (a copy of up to [unreadableCapBytes] bytes), a
+     * request that never left as `NotSent` and one that left without a usable response as `NoResponse`. Never throws for the
+     * network; a cancelled caller still gets its `CancellationException`.
+     */
+    public suspend inline fun <T : Any> readResult(
+        decoder: BodyDecoder<T>,
+        unreadableCapBytes: Int = HttpResult.Unreadable.DEFAULT_CAP_BYTES,
+    ): HttpResult<T> {
+        resultCap = unreadableCapBytes
+        if (start(decoder)) suspendCancellableCoroutine { submit(it) }
+        if (!settle(currentCoroutineContext())) finish()
+        return resulted(false, emptyMap()) as HttpResult<T>
+    }
+
+    /**
+     * [readResult] for a call with its own error type: a status [declared] names (code to [DeclaredStatus]) comes back as
+     * [HttpResultOr.Refused], its content read when the case has a decoder; content that does not decode is `Unreadable`.
+     */
+    public suspend inline fun <T : Any, E : Any> readResultOr(
+        decoder: BodyDecoder<T>,
+        declared: Map<Int, DeclaredStatus<E>>,
+        unreadableCapBytes: Int = HttpResult.Unreadable.DEFAULT_CAP_BYTES,
+    ): HttpResultOr<T, E> {
+        resultCap = unreadableCapBytes
+        declaredStatuses = declared
+        if (start(decoder)) suspendCancellableCoroutine { submit(it) }
+        if (!settle(currentCoroutineContext())) finish()
+        return resulted(false, declared) as HttpResultOr<T, E>
+    }
+
+    /** [readResult] whose success also holds the response's head. */
+    public suspend inline fun <T : Any> readResultWithHead(
+        decoder: BodyDecoder<T>,
+        unreadableCapBytes: Int = HttpResult.Unreadable.DEFAULT_CAP_BYTES,
+    ): HttpResult<WithHead<T>> {
+        asksHead()
+        resultCap = unreadableCapBytes
+        if (start(decoder)) suspendCancellableCoroutine { submit(it) }
+        if (!settle(currentCoroutineContext())) finish()
+        return resulted(true, emptyMap()) as HttpResult<WithHead<T>>
+    }
+
+    /** [readResultOr] whose success also holds the response's head. */
+    public suspend inline fun <T : Any, E : Any> readResultOrWithHead(
+        decoder: BodyDecoder<T>,
+        declared: Map<Int, DeclaredStatus<E>>,
+        unreadableCapBytes: Int = HttpResult.Unreadable.DEFAULT_CAP_BYTES,
+    ): HttpResultOr<WithHead<T>, E> {
+        asksHead()
+        resultCap = unreadableCapBytes
+        declaredStatuses = declared
+        if (start(decoder)) suspendCancellableCoroutine { submit(it) }
+        if (!settle(currentCoroutineContext())) finish()
+        return resulted(true, declared) as HttpResultOr<WithHead<T>, E>
+    }
+
+    /** What the finished call came to, as the result; takes the call's outcome. */
+    @PublishedApi
+    internal fun resulted(
+        withHead: Boolean,
+        declared: Map<Int, DeclaredStatus<Any>>,
+    ): Any {
+        val received = placedAttempt && reception.outcome == Reception.O_ANSWERED
+        // What an interceptor named for its own answer wins over the status of an attempt it did not use.
+        val status =
+            when {
+                answeredStatus != 0 -> answeredStatus
+                received -> reception.status
+                else -> 0
+            }
+        val sent = placedAttempt && (reception.outcome == Reception.O_ENDED || reception.outcome == Reception.O_ANSWERED)
+        resultCap = NO_CAP
+        // A plain success is its Success object and nothing more: no head is made for it.
+        if (status in 200..299 && !withHead && result is CallResult.Ok<*>) return plainSuccessOf(take(), status)
+        if (status == 0) return unansweredResultOf(take(), sent)
+        // The head is read from the attempt, which take() gives back to its pool.
+        val head = answeredHead(status, answeredStatus == 0)
+        val read = declaredValue
+        return httpResultOf(take(), head, withHead, declared, read)
+    }
+
+    /**
+     * The response head of the attempt that was answered with [status]: the one place the result mapping takes a head from the
+     * client. The lane kept the response's fields for a failure and for a call that asked ([asksHead]), in garbage-collected memory
+     * ([keptMemory]) because the application may keep the result for as long as it likes and nobody frees it; that head is the result's.
+     * Where the answer is an interceptor's own, or the lane kept none, the head holds the status and the retry hint only.
+     */
+    @OptIn(InternalIoApi::class)
+    private fun answeredHead(
+        status: Int,
+        received: Boolean,
+    ): ResponseHead {
+        val kept = if (received) reception.keptHead() else HeadKept.None
+        if (kept is HeadKept.Of) return ResponseHead(Status(status), HttpVersion.Http11, kept.fields)
+        val fields: Fields =
+            when (val hint = if (received) reception.hint else RetryHint.Unstated) {
+                is RetryHint.After ->
+                    FieldList(
+                        keptMemory(),
+                    ).also { it.add(FieldNames.RetryAfter, hint.delay.inWholeSeconds.toString()) }
+                RetryHint.Unstated -> Fields.Empty
+            }
+        return ResponseHead(Status(status), HttpVersion.Http11, fields)
+    }
+
+    /** The next answer keeps its head's fields even when it succeeds: the call's result holds its head. */
+    @PublishedApi
+    internal fun asksHead() {
+        headWanted = HeadWanted.Always
+    }
+
     /** The first attempt sent without waiting: false when there is nothing to wait for yet. */
     @PublishedApi
     internal fun start(decoder: BodyDecoder<*>): Boolean {
@@ -343,7 +500,7 @@ public class Exchange internal constructor(
         if (last.fields !== fields || last.method != route.method || !last.target.text.contentEquals(text)) {
             head = RequestHead(route.method, RequestTarget(text.toString()), HttpVersion.Http11, fields)
         }
-        reception.carry(head, content, hasContent)
+        reception.carry(head, content, hasContent, headWanted)
     }
 
     // ── Attempt ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -428,6 +585,7 @@ public class Exchange internal constructor(
         val c = conn
         if (c !is Conn) return false
         if (!reception.isReusable) reception = freshReception()
+        placedAttempt = true
         val turn = reception.begin(id.raw, c, lease, handler, onLane)
         if (c.line.place(reception, turn, lease)) return true
         reception.notPlaced()
@@ -439,7 +597,7 @@ public class Exchange internal constructor(
     private fun freshReception(): Reception {
         val fresh = Reception(pool, buffers, maxContent)
         if (hasContent == 0) {
-            fresh.carry(head, ReadBuffer.EMPTY_BUFFER, 0)
+            fresh.carry(head, ReadBuffer.EMPTY_BUFFER, 0, headWanted)
         } else {
             val copy = buffers.allocate((contentTo - contentFrom).bytes)
             copy.write(content, contentFrom, contentTo - contentFrom)
@@ -493,6 +651,19 @@ public class Exchange internal constructor(
         return http.core.evidence.capture(n.toLong(), n) { content[from + it] }
     }
 
+    /** The content from [from] as an owned copy of at most [cap] bytes: what an `Unreadable` keeps. */
+    private fun ownedContent(
+        content: ReadBuffer,
+        from: Int,
+        cap: Int,
+    ): Evidence {
+        val n = content.limit() - from
+        val budget = EvidenceBudget(EvidenceLimits.Default.withPerFailureBytes(maxOf(cap, 0)).withTotalBytes(maxOf(cap, 0).toLong()))
+        val kept = budget.capture(n.toLong(), n) { content[from + it] }.copy()
+        budget.close()
+        return kept
+    }
+
     private fun answer(): CallResult<Any> {
         val r = reception
         try {
@@ -506,7 +677,28 @@ public class Exchange internal constructor(
             val view = r.contentView()
             val from = view.position()
             if (s.statusClass != StatusClass.Successful) {
-                val body = evidence(view, from)
+                // A call read as a result keeps the content of a failure up to its cap (an error body is often longer than the
+                // 1 KiB the client lends to a failure handler); any other call keeps the client's evidence limit.
+                declaredValue = NoDeclared
+                val own = if (resultCap == NO_CAP) null else declaredStatuses[s.code]
+                if (own is DeclaredStatus.Decoded) {
+                    // The call's error type reads this status's content: the whole content, not the kept copy.
+                    try {
+                        declaredValue = own.decoder.decode(view, buffers)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        return CallResult.failed(
+                            if (refusedContent(e)) Undecodable(e, ownedContent(view, from, resultCap)) else End.Threw(e),
+                        )
+                    }
+                }
+                val body =
+                    when {
+                        resultCap == NO_CAP -> evidence(view, from)
+                        declaredValue !== NoDeclared -> Evidence.None
+                        else -> ownedContent(view, from, resultCap)
+                    }
                 return CallResult.failed(if (s.asksLater) Later(s, r.hint, body) else Refused(s, body))
             }
             return try {
@@ -514,7 +706,22 @@ public class Exchange internal constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                CallResult.failed(if (refusedContent(e)) Undecodable(e, evidence(view, from)) else End.Threw(e))
+                CallResult.failed(
+                    if (refusedContent(e)) {
+                        Undecodable(
+                            e,
+                            if (resultCap ==
+                                NO_CAP
+                            ) {
+                                evidence(view, from)
+                            } else {
+                                ownedContent(view, from, resultCap)
+                            },
+                        )
+                    } else {
+                        End.Threw(e)
+                    },
+                )
             }
         } finally {
             r.releaseContent()
@@ -575,6 +782,7 @@ public class Exchange internal constructor(
         reception.rest()
         content = ReadBuffer.EMPTY_BUFFER
         decoder = Bodies.Discard
+        headWanted = HeadWanted.OnFailure
         handler = NoHandler
         onLane = NoPieceHandler
         claimed.store(0)
@@ -593,6 +801,9 @@ public class Exchange internal constructor(
     private companion object {
         /** Nothing was tried yet. */
         const val S_WHOLE = 0
+
+        /** [resultCap] of a call that is not read as a result. */
+        const val NO_CAP = -1
 
         /** The first attempt ended. */
         const val S_TRIED = 1
@@ -624,23 +835,6 @@ internal fun keepAliveTimeout(fields: Fields): Long {
 }
 
 /** The server's `Retry-After` in seconds; [RetryHint.Unstated] when absent or a date. */
-internal fun retryAfter(fields: Fields): RetryHint {
-    for (i in 0 until fields.size) {
-        if (!fields.name(i).text.equals("retry-after", ignoreCase = true)) continue
-        return fields.valueBytes(i) { b, from, to ->
-            var delay = 0L
-            var at = from
-            while (at < to && at - from < MAX_DELAY_DIGITS && b[at].toInt() in '0'.code..'9'.code) {
-                delay = delay * 10 + (b[at] - '0'.code)
-                at++
-            }
-            if (at == from || at != to) RetryHint.Unstated else RetryHint.After(delay.seconds)
-        }
-    }
-    return RetryHint.Unstated
-}
-
-private const val MAX_DELAY_DIGITS = 9
 
 private fun timeoutParam(
     b: ReadBuffer,
@@ -673,3 +867,10 @@ private fun timeoutParam(
     }
     return Pool.NO_KEEP_ALIVE
 }
+
+/** What [Exchange.readHeaded] answers: the call's outcome, the code of the final response (0 when none came) and the fields of its head. */
+internal class Headed(
+    val outcome: Outcome<Any>,
+    val code: Int,
+    val head: HeadKept,
+)
