@@ -1,3 +1,8 @@
+public final class com/ditchoom/io/AbandonedDialsKt {
+	public static final fun dialUnlessAbandoned (Lcom/ditchoom/sansio/Driven;Ljava/lang/Object;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun sleepUntilOrRung-1lqvQ-I (Lcom/ditchoom/sansio/Clock;JLcom/ditchoom/sansio/Redial;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
 public abstract interface class com/ditchoom/io/Arrival {
 }
 

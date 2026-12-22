@@ -187,6 +187,8 @@ private class Playing(
             VirtualTransport(clock, memory).also {
                 it.replaying = replaying
                 it.dialOver = over::addLast
+                // A dial that a close gives up is over where the recording says so: what the app did in between came before.
+                it.givesUp = { }
             }
         val run = session.startOn(transport)
         val played: String = session.driven.at.name

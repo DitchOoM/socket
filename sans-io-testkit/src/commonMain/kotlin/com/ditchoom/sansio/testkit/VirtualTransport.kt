@@ -2,6 +2,7 @@ package com.ditchoom.sansio.testkit
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
+import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Credit
 import com.ditchoom.sansio.Disclosure
@@ -67,6 +68,9 @@ public class VirtualTransport(
 
     /** Told how each dial of a session run here was over, when it was: a replay hears that its session left a link. */
     internal var dialOver: (Failure) -> Unit = {}
+
+    /** What runs the giving up of a dial whose session closed: at once, unless a replay says when. */
+    internal var givesUp: (() -> Unit) -> Unit = { it() }
 
     private val turn =
         object : LinkTurn {
@@ -137,7 +141,10 @@ public class VirtualTransport(
     override suspend fun run(session: Driven): Failure =
         suspendCoroutine { continuation ->
             dials++
-            dialling.addLast(Dial(session, continuation))
+            val dial = Dial(session, continuation)
+            dialling.addLast(dial)
+            // A session closed while this dial waits gives it up, as a real transport's.
+            session.whenAbandoned { givesUp { if (dialling.remove(dial)) continuation.resume(End.WeFinished) } }
         }
 
     /**
