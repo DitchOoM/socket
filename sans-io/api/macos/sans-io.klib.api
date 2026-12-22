@@ -1133,6 +1133,7 @@ abstract class com.ditchoom.sansio/Driven : com.ditchoom.sansio/Machine { // com
         abstract fun <get-turn>(): com.ditchoom.sansio/LinkTurn // com.ditchoom.sansio/Driven.turn.<get-turn>|<get-turn>(){}[0]
 
     abstract fun attempt(): com.ditchoom.sansio/Driven // com.ditchoom.sansio/Driven.attempt|attempt(){}[0]
+    abstract fun isAbandoned(): kotlin/Boolean // com.ditchoom.sansio/Driven.isAbandoned|isAbandoned(){}[0]
     abstract fun opened(com.ditchoom.sansio/LinkInfo, com.ditchoom.sansio/LaneWake, com.ditchoom.sansio/Nanos) // com.ditchoom.sansio/Driven.opened|opened(com.ditchoom.sansio.LinkInfo;com.ditchoom.sansio.LaneWake;com.ditchoom.sansio.Nanos){}[0]
     abstract fun under(com.ditchoom.sansio/Carrier): com.ditchoom.sansio/Driven // com.ditchoom.sansio/Driven.under|under(com.ditchoom.sansio.Carrier){}[0]
     abstract fun whenAbandoned(com.ditchoom.sansio/LaneWake) // com.ditchoom.sansio/Driven.whenAbandoned|whenAbandoned(com.ditchoom.sansio.LaneWake){}[0]
@@ -1387,6 +1388,15 @@ final class com.ditchoom.sansio/CallParts { // com.ditchoom.sansio/CallParts|nul
         final val None // com.ditchoom.sansio/CallParts.Companion.None|{}None[0]
             final fun <get-None>(): com.ditchoom.sansio/CallParts // com.ditchoom.sansio/CallParts.Companion.None.<get-None>|<get-None>(){}[0]
     }
+}
+
+final class com.ditchoom.sansio/CallsTaken : com.ditchoom.sansio/LinkFact, com.ditchoom.sansio/ReplayInput { // com.ditchoom.sansio/CallsTaken|null[0]
+    final val count // com.ditchoom.sansio/CallsTaken.count|{}count[0]
+        final fun <get-count>(): kotlin/Int // com.ditchoom.sansio/CallsTaken.count.<get-count>|<get-count>(){}[0]
+    final val link // com.ditchoom.sansio/CallsTaken.link|{}link[0]
+        final fun <get-link>(): com.ditchoom.sansio/LinkNumber // com.ditchoom.sansio/CallsTaken.link.<get-link>|<get-link>(){}[0]
+
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.sansio/CallsTaken.write|write(com.ditchoom.sansio.FactWriter){}[0]
 }
 
 final class com.ditchoom.sansio/CancelledOpReused : kotlin/IllegalStateException { // com.ditchoom.sansio/CancelledOpReused|null[0]

@@ -135,6 +135,12 @@ public final class com/ditchoom/sansio/CallParts$Companion {
 	public final fun getNone ()Lcom/ditchoom/sansio/CallParts;
 }
 
+public final class com/ditchoom/sansio/CallsTaken : com/ditchoom/sansio/ReplayInput, com/ditchoom/sansio/LinkFact {
+	public final fun getCount ()I
+	public fun getLink-Lq6dweY ()I
+	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
+}
+
 public final class com/ditchoom/sansio/CancelledOpReused : java/lang/IllegalStateException {
 	public fun <init> ()V
 }
@@ -402,6 +408,7 @@ public abstract class com/ditchoom/sansio/Driven : com/ditchoom/sansio/Machine {
 	public abstract fun awaitOpen (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getAt ()Lcom/ditchoom/sansio/Where$Session;
 	public abstract fun getTurn ()Lcom/ditchoom/sansio/LinkTurn;
+	public abstract fun isAbandoned ()Z
 	public abstract fun opened-Lu0fVzo (Lcom/ditchoom/sansio/LinkInfo;Lcom/ditchoom/sansio/LaneWake;J)V
 	public fun passBegan ()V
 	public abstract fun under (Lcom/ditchoom/sansio/Carrier;)Lcom/ditchoom/sansio/Driven;
