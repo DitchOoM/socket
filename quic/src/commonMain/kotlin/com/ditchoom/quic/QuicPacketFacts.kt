@@ -77,7 +77,7 @@ enum class DropReason(
     /** The connection wrote it for a path no socket of ours holds: a client's own address that is gone, or a server's unknown peer. */
     NoSocketForPath(Level.Warning),
 
-    /** It came from a peer address beyond the most a server connection follows. */
+    /** It came from an address a server connection does not follow, while it followed as many as it can. */
     TooManyPeerAddresses(Level.Warning),
 
     /** It arrived after its connection was over and was answered by the close the connection keeps, or not at all. */

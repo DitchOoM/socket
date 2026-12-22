@@ -25,7 +25,7 @@ internal class LocalAddr(
     val socket: SocketTicket,
     target: SendTarget,
 ) {
-    val info = RecvFrom.Info(recvInfo)
+    val info = RecvFrom(recvInfo)
     val out = Outgoing.To(target, socket)
 
     /** How the connection's datagrams are sent while this is its one endpoint. */

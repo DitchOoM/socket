@@ -1390,6 +1390,13 @@ ssize_t quiche_conn_requeue_path(quiche_conn *conn,
                                  const struct sockaddr *local, socklen_t local_len,
                                  const struct sockaddr *peer, socklen_t peer_len);
 
+// socket-path-state: what quiche holds of the path at local/peer: 0 none, 1 none and no room for another, 2 its validation
+// failed, 3 not validated yet, 4 validated. Added by the marker-guarded source patch in quic-quiche/build.gradle.kts
+// (patchQuichePathStateFfi).
+int quiche_conn_path_state(const quiche_conn *conn,
+                           const struct sockaddr *local, socklen_t local_len,
+                           const struct sockaddr *peer, socklen_t peer_len);
+
 // socket-retire-path-dcid: retires the destination id quiche links to the path at local/peer now; a peer's Retire
 // Prior To may have moved the path onto another id since it was made. Returns 0, QUICHE_ERR_DONE when the path holds
 // none, or a negative quiche error (QUICHE_ERR_INVALID_STATE for no path at the 4-tuple). Added by the marker-guarded

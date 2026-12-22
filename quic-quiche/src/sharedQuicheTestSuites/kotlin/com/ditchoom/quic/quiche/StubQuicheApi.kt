@@ -12,6 +12,7 @@ import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicTransportError
 import com.ditchoom.quic.fold
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.quiche.core.path.PathStanding
 import com.ditchoom.quic.quiche.core.stream.QUICHE_ERR_STREAM_RESET
 import com.ditchoom.quic.quiche.core.stream.QUICHE_ERR_STREAM_STOPPED
 import com.ditchoom.quic.quiche.core.time.LoopClock
@@ -667,6 +668,17 @@ internal class StubQuicheApi(
         requeuePathCount++
         return 0
     }
+
+    /** What [connPathState] answers. */
+    var pathStanding: PathStanding = PathStanding.Validated
+
+    override fun connPathState(
+        conn: QuicheConn,
+        localAddr: Long,
+        localLen: Int,
+        peerAddr: Long,
+        peerLen: Int,
+    ): Int = pathStanding.number
 
     /** The local sockaddr of every [connRetirePathDcid] call, in order: which path's id the driver retired. */
     val retiredPaths: MutableList<Long> = mutableListOf()
