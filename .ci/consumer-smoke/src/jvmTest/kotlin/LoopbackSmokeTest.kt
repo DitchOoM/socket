@@ -78,7 +78,7 @@ class LoopbackSmokeTest {
                             try {
                                 r.body.retainAll(64.MiB).orReturn { throw AssertionError("body: $it") }.use { it.contiguous() }.freeIfNeeded()
                                 phase("response body read")
-                                r.status
+                                r.status.code
                             } finally {
                                 r.close()
                             }
