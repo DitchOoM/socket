@@ -404,7 +404,12 @@ static int qn_darwin_before(int fd, int family, const uint8_t *r, int32_t option
         struct ip_mreqn at; /* index 0: the system's choice again */
         memset(&at, 0, sizeof at);
         at.imr_ifindex = via;
-        if (setsockopt(fd, IPPROTO_IP, IP_MULTICAST_IF, &at, sizeof at) < 0) return -1;
+        if (setsockopt(fd, IPPROTO_IP, IP_MULTICAST_IF, &at, sizeof at) < 0) {
+            /* An interface that is not there is EINVAL here, which is no fault of the socket: say what it is. */
+            char name[IF_NAMESIZE];
+            if (via != 0 && if_indextoname((unsigned)via, name) == NULL) errno = ENXIO;
+            return -1;
+        }
     }
     int hops = asks & QN_ASK_HOPS_MASK;
     if (hops == 0) return 0;

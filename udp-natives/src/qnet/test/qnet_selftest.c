@@ -1342,6 +1342,26 @@ static int open_wild(uint8_t *spec, int family, int32_t port, int32_t share, int
 
 #define TELL_ALL (QN_TELL_ARRIVAL | QN_TELL_MARK | QN_TELL_HOPS)
 
+/* The whole TOS or traffic class of the next datagram, read past the library, which reports its ECN bits alone; -1 = none. */
+static int32_t traffic_byte(int fd) {
+    char data[8];
+    union {
+        char buf[QN_RECV_CONTROL_SPACE];
+        struct cmsghdr align;
+    } control;
+    struct iovec iov = {data, sizeof data};
+    struct msghdr h;
+    memset(&h, 0, sizeof h);
+    h.msg_iov = &iov;
+    h.msg_iovlen = 1;
+    h.msg_control = control.buf;
+    h.msg_controllen = sizeof control.buf;
+    if (!wait_fd(fd, POLLIN) || recvmsg(fd, &h, 0) < 0) return -1;
+    for (struct cmsghdr *c = CMSG_FIRSTHDR(&h); c != NULL; c = CMSG_NXTHDR(&h, c))
+        if ((c->cmsg_level == IPPROTO_IP && c->cmsg_type == QN_CMSG_TOS) || (c->cmsg_level == IPPROTO_IPV6 && c->cmsg_type == IPV6_TCLASS)) return qn_cmsg_int(c);
+    return -1;
+}
+
 /* An address record through a sockaddr and back is itself, its scope included; an IPv4-mapped one comes back as IPv4 with none. */
 static void address_round_trip(void) {
     uint8_t in[QN_ADDRESS_BYTES], out[QN_ADDRESS_BYTES];
@@ -1378,6 +1398,7 @@ static void asks_arrive(int family, int mode) {
           mode, rec_int(recv_records, QN_RECV_OUTCOME));
     CHECK(rec_int(recv_records + QN_RECV_DEST, 0) == family, "asks family %d mode %d: no destination", family, mode);
     CHECK(rec_int(recv_records, QN_RECV_VIA) > 0, "asks family %d mode %d: no interface", family, mode);
+    CHECK(send_asked(client, family, mode) == 0 && traffic_byte(server) == (46 << 2 | 2), "asks family %d mode %d: the DSCP did not arrive", family, mode);
     ask_plain('p', to);
     CHECK(send_asked(client, family, mode) == 0 && receive_one(server, mode) == 1, "asks family %d mode %d: the plain one did not arrive", family, mode);
     CHECK(rec_int(recv_records, QN_RECV_HOPS) == 200, "asks family %d mode %d: hop limit %d after one that asked, want the socket's 200", family, mode,
@@ -1480,6 +1501,8 @@ static int group_on(int family, int32_t via) {
         CHECK(group_call(first, QN_GROUP_JOIN, group, via) == -QN_EADDRINUSE, "group family %d: a second join was not told apart", family);
         CHECK(group_call(first, QN_GROUP_LEAVE, other, via) == -QN_EADDRNOTAVAIL, "group family %d: left a group not joined", family);
         CHECK(group_call(first, QN_GROUP_JOIN, other, 0x7ffffff0) == -QN_ENODEV, "group family %d: joined on no interface", family);
+        int32_t nowhere = send_group(sender, family, 'n', group, 0x7ffffff0);
+        CHECK(nowhere == QN_ENODEV, "group family %d: sent out of no interface: %d", family, nowhere);
         CHECK(group_call(second, QN_GROUP_JOIN, other, via) == 0 && group_call(second, QN_GROUP_JOIN, group, via) == 0,
               "group family %d: the second socket's joins refused", family);
         /* To the second one's group, then to both: the first hears only the second datagram, the second hears both in order. */

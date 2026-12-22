@@ -67,6 +67,9 @@ internal class JdkDatagramLink(
     private val maxCachedPeers: Int,
     private val spec: LinkSpec,
 ) : DatagramLink {
+    // The JDK opens IPv6 with IPv4 or not at all, so what comes from IPv4 to a group link of IPv6 is dropped here.
+    private val ipv6Alone: Boolean = spec.bind is LinkBind.Group && spec.bind.stack == GroupStack.V6
+
     // Windows reports a connected socket's ICMP port-unreachable only on a read; Linux, macOS and Android raise it on the next send.
     override val info: LinkInfo =
         LinkInfo
@@ -77,7 +80,7 @@ internal class JdkDatagramLink(
                     HostErrnos.Windows -> EarlyRefusal.OnARead
                     HostErrnos.Linux, HostErrnos.Darwin, HostErrnos.Unknown -> EarlyRefusal.OnALaterSend
                 },
-            ).put(LinkFacts.Families, familiesOf(initial))
+            ).put(LinkFacts.Families, if (ipv6Alone) LinkFamilies.V6 else familiesOf(initial))
             .put(
                 LinkFacts.Honours,
                 if (spec.bind is LinkBind.Group) EntrySet.of(LinkHonours.GroupVia, LinkHonours.GroupHopLimit) else EntrySet.none(),
@@ -97,9 +100,6 @@ internal class JdkDatagramLink(
                 is JdkMulticast.Joins -> multicast.groups
                 JdkMulticast.None -> LinkGroups.None
             }
-
-    // The JDK opens IPv6 with IPv4 or not at all, so what comes from IPv4 to a group link of IPv6 is dropped here.
-    private val ipv6Alone: Boolean = spec.bind is LinkBind.Group && spec.bind.stack == GroupStack.V6
 
     @Volatile private var channel: DatagramChannel = initial
 
