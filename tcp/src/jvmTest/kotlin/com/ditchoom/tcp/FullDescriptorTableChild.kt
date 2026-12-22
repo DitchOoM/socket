@@ -77,8 +77,8 @@ object FullDescriptorTableChild {
                 val className = name.removeSuffix(".class").replace(File.separatorChar, '.').replace('/', '.')
                 try {
                     Class.forName(className, false, FullDescriptorTableChild::class.java.classLoader)
+                // swallowed-cause-ok: a class whose own dependency is not on this class path: the accept does not run it
                 } catch (_: Throwable) {
-                    // a class whose own dependency is not on this class path: the accept does not run it
                 }
             }
         }
