@@ -122,7 +122,7 @@ class LeakKitListener : TestExecutionListener {
             }
             if (grew - tracked - namedRuns > 0) {
                 report?.add(
-                    "UNSEEN $name: the shared pool grew by $grew run(s), tracked factories hold $tracked and the libraries' named reserves " +
+                    "UNSEEN $name: the shared pool grew by $grew run(s), tracked factories hold $tracked and named reserves " +
                         "$namedRuns: ${grew - tracked - namedRuns} taken outside an injected factory (or held by a shared loop); " +
                         "by size class: ${grownText(id)}; threads alive: ${Thread.getAllStackTraces().keys.count { it.isAlive }}",
                 )
