@@ -261,14 +261,19 @@ val rustToolchain: RustToolchain by lazy {
             .map<RustToolchain, String> { RustToolchain.Rustup(File(it).parentFile) }
             .recoverCatching { RustToolchain.Unmanaged(File(commandOutput("which", "cargo").getOrThrow()).parentFile) }
             .getOrElse {
-                throw GradleException("cargo not found. Install Rust $pinnedRust: curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- --default-toolchain $pinnedRust")
+                throw GradleException(
+                    "cargo not found. Install Rust $pinnedRust: " +
+                        "curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- --default-toolchain $pinnedRust",
+                )
             }
     // rustup honours rust-toolchain.toml, but a cargo that rustup does not manage (Homebrew's, a distro's) ignores it, and so does a
-    // rustup whose override was changed by hand: whatever cargo this is, its rustc must be the pinned version, or the published bytes would depend on the machine.
+    // rustup whose override was changed by hand: whatever cargo this is, its rustc must be the pinned version, or the published bytes
+    // would depend on the machine.
     val rustc = commandOutput(toolchain.binDir.resolve("rustc").absolutePath, "--version").getOrElse { "unknown (${it.message})" }
     if (rustc.split(" ").getOrNull(1) != pinnedRust) {
         throw GradleException(
-            "The Rust toolchain at ${toolchain.binDir} is `$rustc`, but rust-toolchain.toml pins $pinnedRust, and published native binaries are built with exactly that version. " +
+            "The Rust toolchain at ${toolchain.binDir} is `$rustc`, but rust-toolchain.toml pins $pinnedRust, " +
+                "and published native binaries are built with exactly that version. " +
                 when (toolchain) {
                     is RustToolchain.Rustup -> "Run: rustup toolchain install $pinnedRust (run in this repository, rustup then selects it)."
                     is RustToolchain.Unmanaged ->
@@ -11051,8 +11056,13 @@ val warnIfXcodeDiffers: Unit by lazy {
     val pinned = extra["xcodePin"] as String
     val actual =
         commandOutput("xcodebuild", "-version")
-            .map { it.lineSequence().first().removePrefix("Xcode ").trim() }
-            .getOrNull()
+            .map {
+                it
+                    .lineSequence()
+                    .first()
+                    .removePrefix("Xcode ")
+                    .trim()
+            }.getOrNull()
     if (actual != pinned) {
         logger.warn(
             "Xcode ${actual ?: "(none found)"} builds these Apple natives; CI and the published binaries use Xcode $pinned " +
