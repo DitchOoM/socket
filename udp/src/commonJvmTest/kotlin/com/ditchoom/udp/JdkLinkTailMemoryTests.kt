@@ -1,4 +1,9 @@
-@file:OptIn(InternalIoApi::class, InternalDatagramLoopApi::class, InternalSocketApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
+@file:OptIn(
+    InternalIoApi::class,
+    InternalDatagramLoopApi::class,
+    InternalSocketApi::class,
+    com.ditchoom.sansio.ExperimentalSansIoApi::class,
+)
 
 package com.ditchoom.udp
 
