@@ -339,7 +339,11 @@ internal class Http3Lane(
                         val answering = this
                         val goAwayWatch = connection.watchGoAway(stream.streamId.id) { answering.cancel(GoAwayRefused()) }
                         try {
-                            exchange(stream, launch(start = CoroutineStart.UNDISPATCHED) { upload(stream, answering) }, goAwayWatch)
+                            exchange(
+                                stream,
+                                Upload.Running(launch(start = CoroutineStart.UNDISPATCHED) { upload(stream, answering) }),
+                                goAwayWatch,
+                            )
                         } finally {
                             goAwayWatch.dispose()
                         }
@@ -348,7 +352,7 @@ internal class Http3Lane(
                     val self = currentCoroutineContext().job
                     val goAwayWatch = connection.watchGoAway(stream.streamId.id) { self.cancel(GoAwayRefused()) }
                     try {
-                        exchange(stream, null, goAwayWatch)
+                        exchange(stream, Upload.None, goAwayWatch)
                     } finally {
                         goAwayWatch.dispose()
                     }
@@ -373,7 +377,7 @@ internal class Http3Lane(
 
         private suspend fun exchange(
             stream: H3Stream,
-            uploading: Job?,
+            uploading: Upload,
             goAwayWatch: DisposableHandle,
         ) {
             val view = HeadView(connection.bufferFactory)
@@ -384,14 +388,13 @@ internal class Http3Lane(
                         request.method.token,
                     ) { status, fields -> view.over(status, fields).also { events.head(it) } }
                 } catch (t: Throwable) {
-                    uploading?.cancelAndJoin()
+                    uploading.cancelAndJoin()
                     throw t
                 }
             try {
                 events.head(view.over(response.status.code, response.namedHeaders))
-                if (uploading != null && uploading.isActive && stopsRequestContent(response.status.code)) {
-                    uploading.cancelAndJoin()
-                    stream.resetSending(Http3ErrorCode.NO_ERROR, ResetWhy.AnsweredEarly)
+                if (stopsRequestContent(response.status.code)) {
+                    uploading.stopIfRunning { stream.resetSending(Http3ErrorCode.NO_ERROR, ResetWhy.AnsweredEarly) }
                 }
                 val end =
                     response.body.readEach {
@@ -412,7 +415,7 @@ internal class Http3Lane(
             }
             // The exchange's response is over: a GOAWAY from here on refuses nothing of it.
             goAwayWatch.dispose()
-            uploading?.join()
+            uploading.join()
         }
 
         // The request's content: pulled as it is offered, written in place, one piece at a time.
@@ -585,6 +588,38 @@ internal class Http3Lane(
     private class NoAuthority : IllegalArgumentException("an HTTP/3 request needs a Host field or an absolute-form target")
 
     private class UploadFailed : CancellationException("the request's content failed")
+
+    /** The request's content going out beside the exchange, or none. */
+    private sealed interface Upload {
+        /** Cancels the upload if it is still going, then runs [then]; nothing if it is over or there was none. */
+        suspend fun stopIfRunning(then: suspend () -> Unit)
+
+        suspend fun cancelAndJoin()
+
+        suspend fun join()
+
+        data object None : Upload {
+            override suspend fun stopIfRunning(then: suspend () -> Unit) = Unit
+
+            override suspend fun cancelAndJoin() = Unit
+
+            override suspend fun join() = Unit
+        }
+
+        class Running(
+            private val job: Job,
+        ) : Upload {
+            override suspend fun stopIfRunning(then: suspend () -> Unit) {
+                if (!job.isActive) return
+                job.cancelAndJoin()
+                then()
+            }
+
+            override suspend fun cancelAndJoin() = job.cancelAndJoin()
+
+            override suspend fun join() = job.join()
+        }
+    }
 
     private class GoAwayRefused : CancellationException("the server's GOAWAY refused the request")
 
