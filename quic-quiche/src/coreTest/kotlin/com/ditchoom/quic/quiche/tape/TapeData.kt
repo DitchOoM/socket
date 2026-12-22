@@ -71,15 +71,24 @@ internal class TapeData(
     /** Why this tape cannot be replayed, or an empty string when it can. */
     fun refusal(): String =
         when {
-            header["cut"] == "true" -> "the tape was cut at ${header["capBytes"]} bytes: it holds the start of the connections and nothing after, so a replay would run out of tape"
-            header["overlapped"] == "true" -> "two threads were inside the tape's interfaces at once: the order of its calls is not one connection's order"
+            header["cut"] == "true" ->
+                "the tape was cut at ${header["capBytes"]} bytes: it holds the start of the connections and nothing after, " +
+                    "so a replay would run out of tape"
+            header["overlapped"] == "true" ->
+                "two threads were inside the tape's interfaces at once: the order of its calls is not one connection's order"
             else -> ""
         }
 
     /** The file: the header as `key=value` lines after the magic line, a blank line, then the words, little endian. */
     fun encode(): ByteArray {
         val text = StringBuilder(MAGIC).append('\n')
-        for ((k, v) in header) text.append(k).append('=').append(v.replace('\n', ' ')).append('\n')
+        for ((k, v) in header) {
+            text
+                .append(k)
+                .append('=')
+                .append(v.replace('\n', ' '))
+                .append('\n')
+        }
         text.append('\n')
         val head = text.toString().encodeToByteArray()
         val out = ByteArray(head.size + words.size * 8)

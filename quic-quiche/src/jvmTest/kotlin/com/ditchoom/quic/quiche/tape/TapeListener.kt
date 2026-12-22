@@ -38,13 +38,19 @@ class TapeListener : TestExecutionListener {
         val name = if (source == null) testIdentifier.displayName else "${source.className}.${source.methodName}"
         if (stats != null) {
             val lines =
-                tapes.joinToString("") { "$name calls=${it.calls} bytes=${it.size * 8} cut=${it.cut} overlapped=${it.overlapped} passed=${testExecutionResult.status != TestExecutionResult.Status.FAILED}\n" }
+                tapes.joinToString("") {
+                    "$name calls=${it.calls} bytes=${it.size * 8} cut=${it.cut} overlapped=${it.overlapped} passed=${testExecutionResult.status != TestExecutionResult.Status.FAILED}\n"
+                }
             synchronized(this) { stats.appendText(lines) }
             lines.lineSequence().filter { it.isNotEmpty() }.forEach { System.err.println("TAPESTATS " + it) }
         }
         if (testExecutionResult.status != TestExecutionResult.Status.FAILED || source == null) return
         val failure = testExecutionResult.throwable.orElse(null)
-        val directory = File(System.getProperty("core.flight.dir") ?: (System.getProperty("java.io.tmpdir") + "/core-flight"), source.className.substringAfterLast('.'))
+        val directory =
+            File(
+                System.getProperty("core.flight.dir") ?: (System.getProperty("java.io.tmpdir") + "/core-flight"),
+                source.className.substringAfterLast('.'),
+            )
         directory.mkdirs()
         for ((i, tape) in tapes.withIndex()) {
             if (tape.calls == 0) continue
@@ -60,7 +66,12 @@ class TapeListener : TestExecutionListener {
             val base = "${source.methodName}.tape-${i + 1}.qtape"
             File(directory, base).writeBytes(data.encode())
             File(directory, "$base.txt").writeText(TapeDump.render(data))
-            System.err.println("tape: ${File(directory, base).path} (${tape.calls} calls${if (tape.cut) ", cut" else ""}${if (tape.overlapped) ", two threads overlapped" else ""})")
+            System.err.println(
+                "tape: ${File(
+                    directory,
+                    base,
+                ).path} (${tape.calls} calls${if (tape.cut) ", cut" else ""}${if (tape.overlapped) ", two threads overlapped" else ""})",
+            )
         }
     }
 

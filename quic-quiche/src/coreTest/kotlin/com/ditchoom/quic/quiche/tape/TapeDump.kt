@@ -9,13 +9,23 @@ internal object TapeDump {
     fun render(data: TapeData): String =
         buildString {
             append("tape of the core's calls on QuicheApi, DatagramBatchIo and LoopClock (one line per call)\n")
-            for ((k, v) in data.header) append("# ").append(k).append(": ").append(v).append('\n')
+            for ((k, v) in data.header) {
+                append("# ")
+                    .append(k)
+                    .append(": ")
+                    .append(v)
+                    .append('\n')
+            }
             val threads = ArrayList<Long>()
             val records = data.records()
             append("# calls: ").append(records.size).append('\n')
             for ((i, r) in records.withIndex()) {
                 if (r.thread !in threads) threads += r.thread
-                append('#').append(i + 1).append(" t").append(threads.indexOf(r.thread) + 1).append(' ')
+                append('#')
+                    .append(i + 1)
+                    .append(" t")
+                    .append(threads.indexOf(r.thread) + 1)
+                    .append(' ')
                 append(line(r))
                 append('\n')
             }
@@ -115,11 +125,26 @@ internal object TapeDump {
             "QuicConnStats?", "QuicPathStats?", "PeerTransportParams" -> "${w.size - 1} fields"
             "SendBatchResult" -> if (at(0) == 0L) "every datagram taken" else "${at(0) - 1} taken, the rest refused"
             "ReceiveBatchResult+count" -> {
-                val kind = listOf("got", "got, more waiting", "got, socket empty", "nothing", "failed").getOrElse(at(0).toInt()) { "kind ${at(0)}" }
+                val kind =
+                    listOf(
+                        "got",
+                        "got, more waiting",
+                        "got, socket empty",
+                        "nothing",
+                        "failed",
+                    ).getOrElse(at(0).toInt()) { "kind ${at(0)}" }
                 "$kind, ${at(1)} datagrams"
             }
             "SocketProbe" -> if (at(0) == 0L) "open" else "closed"
-            "Beside" -> listOf("", "opened", "refused", "arriving", "unsupported", "unpinnable").getOrElse(at(0).toInt()) { "kind ${at(0)}" }
+            "Beside" ->
+                listOf(
+                    "",
+                    "opened",
+                    "refused",
+                    "arriving",
+                    "unsupported",
+                    "unpinnable",
+                ).getOrElse(at(0).toInt()) { "kind ${at(0)}" }
             "Nanos" -> "${at(0)} ns"
             else -> w.joinToString(" ")
         }

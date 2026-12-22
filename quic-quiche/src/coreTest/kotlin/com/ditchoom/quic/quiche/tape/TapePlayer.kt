@@ -61,7 +61,9 @@ internal class TapePlayer(
         if (finished) {
             ""
         } else {
-            "the core made $asked calls and stopped; the tape holds ${nameOf(records[asked].op)} next (call ${asked + 1} of ${records.size})"
+            "the core made $asked calls and stopped; the tape holds ${nameOf(
+                records[asked].op,
+            )} next (call ${asked + 1} of ${records.size})"
         }
 
     internal fun diverge(
@@ -157,7 +159,10 @@ internal class TapeCall(
     fun arg(v: Long) {
         val expected = if (slot < record.argCount) record.arg(slot) else null
         if (expected == null) {
-            player.diverge("${player.describe(record)}: the core passed more arguments (${slot + 1}) than the tape holds (${record.argCount})", no)
+            player.diverge(
+                "${player.describe(record)}: the core passed more arguments (${slot + 1}) than the tape holds (${record.argCount})",
+                no,
+            )
         }
         if (player.comparedSlot(record.op, slot) && expected != v) {
             val name = player.slotsOf(record.op).getOrElse(slot) { "argument ${slot + 1}" }

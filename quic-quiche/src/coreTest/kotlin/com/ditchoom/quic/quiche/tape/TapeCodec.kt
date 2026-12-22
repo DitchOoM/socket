@@ -9,7 +9,6 @@ import com.ditchoom.quic.quiche.NextStream
 import com.ditchoom.quic.quiche.OwnIdFacts
 import com.ditchoom.quic.quiche.PeerTransportParams
 import com.ditchoom.quic.quiche.ProbeOutcome
-import com.ditchoom.quic.quiche.PtoCeiling
 import com.ditchoom.quic.quiche.QuicConnStats
 import com.ditchoom.quic.quiche.QuicPathStats
 import com.ditchoom.quic.quiche.QuicheAccept
