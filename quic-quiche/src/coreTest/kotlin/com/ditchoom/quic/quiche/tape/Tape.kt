@@ -72,7 +72,7 @@ internal class Tape(
     val size: Int get() = pos
 
     /** A copy of the words written, for writing a file or reading the tape in this process. */
-    fun snapshot(): LongArray = words.copyOf(pos)
+    fun snapshot(): LongArray = words.copyOf(minOf(pos, words.size))
 
     /** Begins the record of call [op]. */
     override fun open(op: Int) {
@@ -85,7 +85,7 @@ internal class Tape(
             overlapped = true
         }
         inside = tid
-        if (cut) {
+        if (cut || overlapped) {
             recording = false
             return
         }
@@ -94,19 +94,23 @@ internal class Tape(
         argc = 0
         ansc = 0
         segWords = 0
-        room(HEADER_WORDS)
-        if (!recording) return
-        words[pos] = op.toLong()
-        words[pos + 1] = tid and THREAD_MASK
-        pos += HEADER_WORDS
+        guarded {
+            room(HEADER_WORDS)
+            if (!recording) return
+            words[pos] = op.toLong()
+            words[pos + 1] = tid and THREAD_MASK
+            pos += HEADER_WORDS
+        }
     }
 
     override fun arg(v: Long) {
         if (nested > 0 || !recording) return
-        room(1)
-        if (!recording) return
-        words[pos++] = v
-        argc++
+        guarded {
+            room(1)
+            if (!recording) return
+            words[pos++] = v
+            argc++
+        }
     }
 
     /** Keeps the [len] bytes at [addr] as a segment of [kind] for argument [param], read now, at most [limit] of them. */
@@ -120,28 +124,30 @@ internal class Tape(
         if (nested > 0 || !recording || addr == 0L || len <= 0) return
         val n = minOf(len, limit)
         val w = (n + 7) ushr 3
-        room(1 + w)
-        if (!recording) return
-        words[pos++] = kind.toLong() or (param.toLong() shl 4) or (n.toLong() shl 12)
-        var i = 0
-        var at = addr
-        while (i + 8 <= n) {
-            words[pos++] = UnsafeMemory.getLong(at)
-            at += 8
-            i += 8
-        }
-        if (i < n) {
-            var last = 0L
-            var shift = 0
-            while (i < n) {
-                last = last or ((UnsafeMemory.getByte(at).toLong() and 0xFF) shl shift)
-                shift += 8
-                at++
-                i++
+        guarded {
+            room(1 + w)
+            if (!recording) return
+            words[pos++] = kind.toLong() or (param.toLong() shl 4) or (n.toLong() shl 12)
+            var i = 0
+            var at = addr
+            while (i + 8 <= n) {
+                words[pos++] = UnsafeMemory.getLong(at)
+                at += 8
+                i += 8
             }
-            words[pos++] = last
+            if (i < n) {
+                var last = 0L
+                var shift = 0
+                while (i < n) {
+                    last = last or ((UnsafeMemory.getByte(at).toLong() and 0xFF) shl shift)
+                    shift += 8
+                    at++
+                    i++
+                }
+                words[pos++] = last
+            }
+            segWords += 1 + w
         }
-        segWords += 1 + w
     }
 
     /** Keeps [n] bytes read from memory as a segment, for a length the call itself wrote at [lengthAddr] as a 64-bit value. */
@@ -172,10 +178,12 @@ internal class Tape(
 
     override fun answer(v: Long) {
         if (nested > 0 || !recording) return
-        room(1)
-        if (!recording) return
-        words[pos++] = v
-        ansc++
+        guarded {
+            room(1)
+            if (!recording) return
+            words[pos++] = v
+            ansc++
+        }
     }
 
     fun answer(v: Int) = answer(v.toLong())
@@ -191,10 +199,25 @@ internal class Tape(
         inside = 0L
         if (!recording) return
         recording = false
-        words[startAt] =
-            words[startAt] or (argc.toLong() shl 12) or (ansc.toLong() shl 20) or (if (threw) 1L shl 28 else 0L)
-        words[startAt + 1] = words[startAt + 1] or (segWords.toLong() shl 32)
-        calls++
+        guarded {
+            words[startAt] =
+                words[startAt] or (argc.toLong() shl 12) or (ansc.toLong() shl 20) or (if (threw) 1L shl 28 else 0L)
+            words[startAt + 1] = words[startAt + 1] or (segWords.toLong() shl 32)
+            calls++
+        }
+    }
+
+    /**
+     * Runs a write of the tape. Two threads inside at once can leave the array and its position out of step: a write that then fails
+     * must never reach the core that was being recorded, so the tape marks itself overlapped (it is refused when replayed) and stops.
+     */
+    private inline fun guarded(write: () -> Unit) {
+        try {
+            write()
+        } catch (e: RuntimeException) {
+            overlapped = true
+            recording = false
+        }
     }
 
     private fun room(n: Int) {

@@ -149,6 +149,34 @@ class TapeRoundTripTests {
     }
 
     @Test
+    fun aSecondThreadInsideAtOnceMarksTheTapeAndNeverThrowsIntoTheCore() {
+        val tape = Tape(capBytes = 1024)
+        tape.open(TapeOp.connIsClosed)
+        tape.arg(7L)
+        var thrown: Throwable? = null
+        val other =
+            Thread {
+                try {
+                    repeat(500) {
+                        tape.open(TapeOp.connIsClosed)
+                        tape.arg(8L)
+                        tape.answer(true)
+                        tape.close(false)
+                    }
+                } catch (e: Throwable) {
+                    thrown = e
+                }
+            }
+        other.start()
+        other.join()
+        tape.answer(false)
+        tape.close(false)
+        assertNull(thrown)
+        assertTrue(tape.overlapped)
+        assertContains(TapeData(linkedMapOf("overlapped" to "true"), tape.snapshot()).refusal(), "two threads were inside")
+    }
+
+    @Test
     fun whatTheCoreDrewIsSwappedForWhatTheTapeDrewWhereverItAppears() {
         val swap = IdSwap()
         val was = byteArrayOf(1, 2, 3, 4)
