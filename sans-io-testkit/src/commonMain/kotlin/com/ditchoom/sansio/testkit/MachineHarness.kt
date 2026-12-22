@@ -599,6 +599,7 @@ public class MachineHarness(
         const val MARKS = 1024
         const val MAX_ROUNDS = 10_000
         const val NO_REOFFER = -1L
+        const val NO_THREAD = Long.MIN_VALUE
         const val NOT_REFUSED = 0
         const val REFUSED = 1
         val HEX = "0123456789abcdef".toCharArray()
