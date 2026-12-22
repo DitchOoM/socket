@@ -53,8 +53,9 @@ jobs:
       flow: ${{ steps.check.outputs.flow }}
       gradle-args: ${{ steps.check.outputs.gradle-args }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          persist-credentials: false
           fetch-depth: 0
       - name: Determine release flow
         id: check
@@ -172,7 +173,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Download all QUIC audit artifacts
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: quic-audit-*
           path: /tmp/quic-audit
@@ -322,10 +323,12 @@ jobs:
     env:
       ORG_GRADLE_PROJECT_version: ${{ needs.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Download quic-echo Docker context
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: quic-echo-docker-context
           path: test-harness/quic-echo/
@@ -336,7 +339,7 @@ jobs:
       # the 10GB Actions cache cap. This job builds two pure-JVM jars; it does not need to be a
       # cache writer at all.
       - name: Set up JDK 21
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: 'zulu'
           java-version: '21'
@@ -364,7 +367,7 @@ jobs:
       # nightly `cache-warm` and build-linux.yaml's `natives` (main only) write it on main. Keyed on
       # gradle-wrapper.properties, so a Gradle version bump misses and downloads, as before.
       - name: Restore Gradle wrapper distribution
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.gradle/wrapper
           key: gradle-wrapper-linux-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties') }}
@@ -378,13 +381,13 @@ jobs:
 
       # qemu gives buildx the arm64 emulation it needs for the linux/arm64 halves.
       - name: Set up QEMU
-        uses: docker/setup-qemu-action@v4
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
 
       - name: Log in to GHCR
-        uses: docker/login-action@v4
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -442,7 +445,7 @@ jobs:
     # is introduced. No PAT is needed, by anyone, ever again — which also retires the
     # silent-degradation mode where an unconfigured RELEASE_PAT looked fine until release day.
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         if: needs.publish.result == 'success'
         with:
           ref: ${{ github.sha }}

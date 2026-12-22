@@ -126,7 +126,7 @@ runs:
     # green step (#351). A restore-only caller has nothing to be denied.
     - name: Restore apt cache (.debs + package index)
       id: restore
-      uses: actions/cache/restore@v6
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: ${{ steps.key.outputs.staging }}
         key: ${{ steps.key.outputs.value }}
@@ -426,7 +426,7 @@ runs:
 
     - name: Save apt cache (.debs + package index) (writer only)
       if: inputs.save == 'true' && steps.restore.outputs.cache-hit != 'true'
-      uses: actions/cache/save@v6
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: ${{ steps.key.outputs.staging }}
         key: ${{ steps.key.outputs.value }}

@@ -63,7 +63,9 @@ jobs:
       ISSUE_TITLE: "Native dep freshness: upstream updates available"
       ISSUE_LABEL: "dependencies"
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Check upstream vs pinned and raise/update tracking issue
         run: |
@@ -165,7 +167,9 @@ jobs:
     env:
       ORG_GRADLE_PROJECT_version: ${{ needs.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       # No `cache: gradle` — see build-linux.yaml. setup-java's gradle cache points at the same
       # ~/.gradle/caches directory the explicit `gradle-linux-*` entry holds, so enabling it stored
@@ -202,13 +206,13 @@ jobs:
       # even narrower token than merged.yaml's). Keys stay byte-identical to build-linux.yaml's, or
       # the warmed entry stops hitting on PR runs.
       - name: Set up JDK 21
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: 'zulu'
           java-version: '21'
 
       - name: Cache Gradle build outputs
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.gradle/caches
           key: gradle-linux-${{ hashFiles('gradle/libs.versions.toml', '**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
@@ -222,7 +226,7 @@ jobs:
       # every job on every PR, and the ~150MB distribution download that broke PR #350 stops being
       # something 14 concurrent jobs each do for themselves.
       - name: Cache Gradle wrapper distribution
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.gradle/wrapper
           key: gradle-wrapper-linux-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties') }}
@@ -236,7 +240,7 @@ jobs:
       # key until gradle/libs.versions.toml next changes. An exact hit skips both.
       - name: Restore Konan (K/N toolchain)
         id: restore_konan
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.konan
           key: konan-linux-${{ hashFiles('gradle/libs.versions.toml') }}
@@ -244,37 +248,37 @@ jobs:
 
       # ---- Cache entries mirrored EXACTLY from build-linux.yaml ----
       - name: Cache BoringSSL x64
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: libs/boringssl/linux-x64
           key: boringssl-linux-x64-v4-${{ hashFiles('gradle/libs.versions.toml') }}
 
       - name: Cache BoringSSL ARM64
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: libs/boringssl/linux-arm64
           key: boringssl-linux-arm64-v4-${{ hashFiles('gradle/libs.versions.toml') }}
 
       - name: Cache liburing x64
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: libs/liburing/linux-x64
           key: liburing-linux-x64-v1-${{ hashFiles('gradle/libs.versions.toml') }}
 
       - name: Cache liburing ARM64
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: libs/liburing/linux-arm64
           key: liburing-linux-arm64-v1-${{ hashFiles('gradle/libs.versions.toml') }}
 
       - name: Cache quiche Linux x64
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: socket-quic-quiche/libs/quiche/linux-x64
           key: quiche-linux-x64-v8-${{ hashFiles('gradle/libs.versions.toml', 'socket-quic-quiche/build.gradle.kts', 'socket-quic-quiche/src/jni/quiche_jni.c') }}
 
       - name: Cache quiche Linux ARM64
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: socket-quic-quiche/libs/quiche/linux-arm64
           key: quiche-linux-arm64-v8-${{ hashFiles('gradle/libs.versions.toml', 'socket-quic-quiche/build.gradle.kts', 'socket-quic-quiche/src/jni/quiche_jni.c') }}
@@ -282,14 +286,14 @@ jobs:
       # Intermediate cargo target/ tree + cloned quiche source — the same entry
       # build-linux.yaml keeps so a quiche rebuild is incremental, not from zero.
       - name: Cache quiche cargo target/ (all triples)
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: socket-quic-quiche/build/quiche
           key: quiche-cargo-target-v3-${{ hashFiles('gradle/libs.versions.toml', 'socket-quic-quiche/build.gradle.kts', 'socket-quic-quiche/src/jni/quiche_jni.c') }}
           restore-keys: quiche-cargo-target-v3-
 
       - name: Cache Cargo registry
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             ~/.cargo/registry
@@ -331,7 +335,7 @@ jobs:
             gcc-aarch64-linux-gnu g++-aarch64-linux-gnu libc6-dev-arm64-cross
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
 
       - name: Add Rust cross-compile targets
         run: rustup target add aarch64-unknown-linux-gnu x86_64-unknown-linux-gnu
@@ -366,7 +370,7 @@ jobs:
 
       - name: Save Konan (K/N toolchain)
         if: steps.kn_compile.outcome == 'success'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.konan
           key: konan-linux-${{ hashFiles('gradle/libs.versions.toml') }}
@@ -472,13 +476,15 @@ jobs:
     env:
       ORG_GRADLE_PROJECT_version: ${{ needs.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       # No `cache: gradle` — see build-apple.yaml. setup-java's gradle cache points at the same
       # ~/.gradle/caches the explicit step below saves, so enabling both stores it twice, and this
       # repo is at the 10GB Actions cache cap.
       - name: Set up JDK 21
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: 'zulu'
           java-version: '21'
@@ -493,7 +499,7 @@ jobs:
       # could pin an empty or partial tree under an immutable key. Exact hits on both skip it all.
       - name: Restore Konan (K/N toolchain)
         id: restore_konan
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.konan
           key: konan-macos-${{ hashFiles('gradle/libs.versions.toml') }}
@@ -503,7 +509,7 @@ jobs:
       # same order every consumer uses (apple-quiche-env).
       - name: Restore Gradle build outputs (K/N klibs)
         id: restore_gradle_kn
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.gradle/caches
           key: gradle-macos-kn-${{ hashFiles('gradle/libs.versions.toml', '**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
@@ -512,18 +518,18 @@ jobs:
             gradle-macos-
 
       - name: Cache Gradle wrapper distribution
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.gradle/wrapper
           key: gradle-wrapper-macos-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties') }}
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           targets: aarch64-apple-darwin,x86_64-apple-darwin,aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios
 
       - name: Cache Cargo registry
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             ~/.cargo/registry
@@ -532,7 +538,7 @@ jobs:
           restore-keys: cargo-${{ runner.os }}-
 
       - name: Cache quiche Apple native libs
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             socket-quic-quiche/libs/quiche/macos-arm64/lib
@@ -573,14 +579,14 @@ jobs:
 
       - name: Save Konan (K/N toolchain)
         if: steps.kn_compile.outcome == 'success' && steps.restore_konan.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.konan
           key: konan-macos-${{ hashFiles('gradle/libs.versions.toml') }}
 
       - name: Save Gradle build outputs (K/N klibs)
         if: steps.kn_compile.outcome == 'success' && steps.restore_gradle_kn.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.gradle/caches
           key: gradle-macos-kn-${{ hashFiles('gradle/libs.versions.toml', '**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}

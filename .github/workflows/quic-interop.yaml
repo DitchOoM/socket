@@ -50,7 +50,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       # Same borrowing as flake-hunt.yaml: this workflow has no natives job of its own, and the
       # newest main build's libquiche is the one under test.
@@ -77,7 +79,7 @@ jobs:
       # Engine rejects before v28.1 ("interface_name requires Docker Engine v28.1 or later"). The
       # ubuntu-24.04 image ships an older engine, so every compliance check failed, every pair was
       # skipped and the result files held only nulls. Upstream's own CI installs the same engine.
-      - uses: docker/setup-docker-action@v5
+      - uses: docker/setup-docker-action@73d4724fbf5a35e09681793722cf06186c27f833 # v5
         with:
           version: version=v28.3.0
 
@@ -180,7 +182,7 @@ jobs:
 
       - name: Upload logs
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: quic-interop-${{ github.run_id }}
           path: /tmp/interop

@@ -29,7 +29,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - name: Run .github/scripts tests
         run: |
           for t in .github/scripts/tests/*.test.sh; do
@@ -79,11 +81,13 @@ jobs:
     env:
       ORG_GRADLE_PROJECT_version: ${{ needs.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - name: Download merged maven-local
         id: maven-local-download
         continue-on-error: true
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: maven-local-merged
           path: /tmp/maven-local-merged
@@ -108,7 +112,7 @@ jobs:
           echo "RESOLVED_VERSION=${version}" >> "$GITHUB_ENV"
           echo "Smoke-testing version: ${version}"
       - name: Set up JDK 21
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: 'zulu'
           java-version: '21'
@@ -120,11 +124,11 @@ jobs:
       # for no added warmth. Disabling it also makes the dependency one-directional: this job's
       # warm tree comes from exactly one place, the entry build-linux's `natives` job wrote.
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v6
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
         with:
           cache-disabled: true
       - name: Restore Gradle build outputs (read-only)
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.gradle/caches
           key: gradle-linux-${{ hashFiles('gradle/libs.versions.toml', '**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
@@ -136,7 +140,7 @@ jobs:
       # and .github/actions/linux-quiche-env restores it the same way. Keyed on
       # gradle-wrapper.properties, so a Gradle version bump misses and downloads, as before.
       - name: Restore Gradle wrapper distribution
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.gradle/wrapper
           key: gradle-wrapper-linux-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties') }}
@@ -252,11 +256,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - name: Download merged maven-local
         id: maven-local-download
         continue-on-error: true
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: maven-local-merged
           path: /tmp/maven-local-merged
@@ -280,14 +286,14 @@ jobs:
           echo "RESOLVED_VERSION=${version}" >> "$GITHUB_ENV"
           echo "Assembling the minSdk 24 consumer against version: ${version}"
       - name: Set up JDK 21
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: 'zulu'
           java-version: '21'
       # Licenses deferred and accepted with retry, for the reason build-linux.yaml's
       # "Setup Android SDK" step documents (a truncated emulator-package download fails the action).
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v4
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
         with:
           accept-android-sdk-licenses: false
       - name: Accept Android SDK licenses (retry transient package prep)
@@ -307,18 +313,18 @@ jobs:
           exit 1
       # cache-disabled for the same reason as consumer-smoke: the warm tree comes from one place.
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v6
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
         with:
           cache-disabled: true
       - name: Restore Gradle build outputs (read-only)
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.gradle/caches
           key: gradle-linux-${{ hashFiles('gradle/libs.versions.toml', '**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: |
             gradle-linux-
       - name: Restore Gradle wrapper distribution
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.gradle/wrapper
           key: gradle-wrapper-linux-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties') }}
@@ -343,11 +349,13 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - name: Download merged maven-local
         id: maven-local-download
         continue-on-error: true
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: maven-local-merged
           path: /tmp/maven-local-merged
@@ -366,14 +374,14 @@ jobs:
           [ -n "$version" ] || { echo "::error::No socket version in merged maven-local"; exit 1; }
           echo "RESOLVED_VERSION=${version}" >> "$GITHUB_ENV"
       - name: Set up JDK 21
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: 'zulu'
           java-version: '21'
       # RESTORE-ONLY, and `konan-macos-` — see the identical note on the `docs` job below. The entry
       # is written on main by native-deps-freshness.yaml's `cache-warm-apple`.
       - name: Restore Konan cache
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.konan
           key: konan-macos-${{ hashFiles('gradle/libs.versions.toml') }}
@@ -383,11 +391,11 @@ jobs:
       # same directory the explicit `gradle-macos-kn-*` restore below unpacks; running both unpacks
       # that tree twice, the second over the first, and buys nothing.
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v6
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
         with:
           cache-disabled: true
       - name: Restore Gradle build outputs (read-only)
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.gradle/caches
           key: gradle-macos-kn-${{ hashFiles('gradle/libs.versions.toml', '**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
@@ -420,7 +428,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Download all QUIC audit artifacts
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: quic-audit-*
           path: /tmp/quic-audit
@@ -564,7 +572,9 @@ jobs:
     # :socket-quic-quiche:jvmTest is green here ≥2 runs (#541).
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       # No `cache: gradle`, and deliberately NO replacement restore either. setup-java's gradle
       # cache stores the whole ~/.gradle/caches tree under `setup-java-Windows-x64-gradle-*`, a
       # ~1GB-class write per PR ref against a repo at the 10GB Actions cache cap. The explicit
@@ -574,7 +584,7 @@ jobs:
       # the OS. This lane is continue-on-error and far off the critical path; a cold dependency
       # download here is cheaper than the eviction it was causing everywhere else.
       - name: Set up JDK 21
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: 'zulu'
           java-version: '21'
@@ -591,7 +601,7 @@ jobs:
       # by the time these steps run the artifact exists unless the artifact round-trip itself broke.
       # That is a defect worth a red step, not a silent skip.
       - name: Download Windows quiche native lib
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: quiche-windows-natives
           path: socket-quic-quiche/libs/quiche/windows-x64/lib
@@ -629,7 +639,7 @@ jobs:
       # diagnostics live in the XML's system-out, which is otherwise lost with the runner.
       - name: Upload Windows test results
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: windows-jvm-test-results${{ matrix.jfr == 'true' && '-jfr' || '' }}
           path: |
@@ -651,7 +661,9 @@ jobs:
     env:
       ORG_GRADLE_PROJECT_version: ${{ needs.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       # No `cache: gradle` — setup-java's gradle cache stored the whole ~/.gradle/caches tree under
       # `setup-java-macOS-arm64-gradle-*` (measured 1375MB + a 133MB wrapper entry, per PR ref) that
       # is byte-for-byte the same directory build-apple.yaml already caches. The read-only restore
@@ -659,12 +671,12 @@ jobs:
       # a K/N compile of every module (native-deps-freshness.yaml's `cache-warm-apple`) and actually
       # contains build-cache-1 klib output.
       - name: Set up JDK 21
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: 'zulu'
           java-version: '21'
       - name: Restore Gradle build outputs (read-only)
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.gradle/caches
           key: gradle-macos-kn-${{ hashFiles('gradle/libs.versions.toml', '**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
@@ -678,7 +690,7 @@ jobs:
       # 434MB duplicate of a Konan distribution under the other name, once per ref. Read-only
       # because that shard is the single writer for this key.
       - name: Restore Konan cache
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.konan
           key: konan-macos-${{ hashFiles('gradle/libs.versions.toml') }}
@@ -689,12 +701,12 @@ jobs:
       # `natives` (main only) write it, and .github/actions/apple-quiche-env restores it the same
       # way. Keyed on gradle-wrapper.properties, so a Gradle version bump misses and downloads.
       - name: Restore Gradle wrapper distribution
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.gradle/wrapper
           key: gradle-wrapper-macos-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties') }}
       - name: Setup Node
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '20'
           cache: 'npm'

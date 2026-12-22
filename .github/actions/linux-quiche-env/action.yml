@@ -69,7 +69,7 @@ runs:
     # saves, so enabling both stored that tree TWICE per run under two different keys.
     - name: Set up JDK 21
       if: inputs.jdk17 != 'true'
-      uses: actions/setup-java@v5
+      uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
       with:
         distribution: 'zulu'
         java-version: '21'
@@ -82,7 +82,7 @@ runs:
     # JAVA_HOME, so two separate steps (21 then 17) would silently hand Gradle a 17 launcher.
     - name: Set up JDKs (17 + 21)
       if: inputs.jdk17 == 'true'
-      uses: actions/setup-java@v5
+      uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
       with:
         distribution: 'zulu'
         java-version: |
@@ -104,7 +104,7 @@ runs:
     # `cache-warm`, the one job that compiles Kotlin/Native for Linux in a scope that can write.
     - name: Restore Konan cache
       if: inputs.konan == 'true'
-      uses: actions/cache/restore@v6
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: ~/.konan
         key: konan-linux-${{ hashFiles('gradle/libs.versions.toml') }}
@@ -112,7 +112,7 @@ runs:
 
     - name: Restore Gradle build outputs
       id: restore_gradle_caches
-      uses: actions/cache/restore@v6
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: ~/.gradle/caches
         key: gradle-linux-${{ hashFiles('gradle/libs.versions.toml', '**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
@@ -124,7 +124,7 @@ runs:
     - name: Retry the Gradle build outputs restore
       id: restore_gradle_caches_retry
       if: steps.restore_gradle_caches.outputs.cache-matched-key == ''
-      uses: actions/cache/restore@v6
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: ~/.gradle/caches
         key: gradle-linux-${{ hashFiles('gradle/libs.versions.toml', '**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
@@ -137,7 +137,7 @@ runs:
       run: echo "::warning::~/.gradle/caches restored nothing (twice); this job resolves its whole dependency graph from the repositories."
 
     - name: Restore Gradle wrapper distribution
-      uses: actions/cache/restore@v6
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: ~/.gradle/wrapper
         key: gradle-wrapper-linux-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties') }}
@@ -152,7 +152,7 @@ runs:
     # Restore-only: build-linux.yaml's `natives` is the single writer of this key. Key copied
     # byte-for-byte from there, so the prefix lineage is shared rather than private.
     - name: Restore Cargo registry
-      uses: actions/cache/restore@v6
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: |
           ~/.cargo/registry
@@ -167,37 +167,37 @@ runs:
     # io_uring cinterop read libs/liburing/linux-<arch>, so :linuxX64Test and linkDebugTestLinuxArm64
     # need it warm or they rebuild it.
     - name: Restore BoringSSL x64
-      uses: actions/cache/restore@v6
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: libs/boringssl/linux-x64
         key: boringssl-linux-x64-v4-${{ hashFiles('gradle/libs.versions.toml') }}
 
     - name: Restore BoringSSL ARM64
-      uses: actions/cache/restore@v6
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: libs/boringssl/linux-arm64
         key: boringssl-linux-arm64-v4-${{ hashFiles('gradle/libs.versions.toml') }}
 
     - name: Restore OpenSSL x64 (legacy fallback)
-      uses: actions/cache/restore@v6
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: libs/openssl/linux-x64
         key: openssl-linux-x64-v5-${{ hashFiles('gradle/libs.versions.toml') }}
 
     - name: Restore OpenSSL ARM64 (legacy fallback)
-      uses: actions/cache/restore@v6
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: libs/openssl/linux-arm64
         key: openssl-linux-arm64-v5-${{ hashFiles('gradle/libs.versions.toml') }}
 
     - name: Restore liburing x64
-      uses: actions/cache/restore@v6
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: libs/liburing/linux-x64
         key: liburing-linux-x64-v1-${{ hashFiles('gradle/libs.versions.toml') }}
 
     - name: Restore liburing ARM64
-      uses: actions/cache/restore@v6
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: libs/liburing/linux-arm64
         key: liburing-linux-arm64-v1-${{ hashFiles('gradle/libs.versions.toml') }}
@@ -237,7 +237,7 @@ runs:
           libclang-dev
 
     - name: Install Rust toolchain
-      uses: dtolnay/rust-toolchain@stable
+      uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
 
     # arm64 Rust target so a marker-missing arm64 quiche build can still cross-compile rather than
     # failing on a bare `error: target may not be installed`.
@@ -251,7 +251,7 @@ runs:
     - name: Download prebuilt Linux quiche natives
       id: natives-download
       continue-on-error: true
-      uses: actions/download-artifact@v8
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
       with:
         name: quiche-linux-natives-full
         path: socket-quic-quiche/libs/quiche
