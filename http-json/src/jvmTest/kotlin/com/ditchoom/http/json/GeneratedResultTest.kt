@@ -10,11 +10,11 @@ import com.ditchoom.http.api.HttpAnswered
 import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.api.HttpResultOr
 import com.ditchoom.http.api.WithHead
+import com.ditchoom.http.client.answered
 import com.ditchoom.sansio.call.Attempt
 import com.ditchoom.sansio.call.CallInfo
 import com.ditchoom.sansio.call.CallResult
 import com.ditchoom.sansio.call.Interceptor
-import com.ditchoom.http.client.answered
 import com.ditchoom.http.client.http
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.transport

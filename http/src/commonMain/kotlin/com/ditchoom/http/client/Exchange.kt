@@ -329,7 +329,12 @@ public class Exchange internal constructor(
     ): Any {
         val received = placedAttempt && reception.outcome == Reception.O_ANSWERED
         // What an interceptor named for its own answer wins over the status of an attempt it did not use.
-        val status = if (answeredStatus != 0) answeredStatus else if (received) reception.status else 0
+        val status =
+            when {
+                answeredStatus != 0 -> answeredStatus
+                received -> reception.status
+                else -> 0
+            }
         val sent = placedAttempt && (reception.outcome == Reception.O_ENDED || reception.outcome == Reception.O_ANSWERED)
         resultCap = NO_CAP
         // A plain success is its Success object and nothing more: no head is made for it.

@@ -49,7 +49,8 @@ internal object Generator {
         val needsCap = api.methods.any { it.returns.shape !is ReturnShape.Plain }
         val needsJson =
             api.methods.any { m ->
-                m.returns.codec is Codec.Json || m.body?.codec is Codec.Json ||
+                m.returns.codec is Codec.Json ||
+                    m.body?.codec is Codec.Json ||
                     (m.returns.shape as? ReturnShape.ResultOr)?.cases?.any { it.codec is Codec.Json } == true
             }
         val visibility = if (decl.isInternal()) KModifier.INTERNAL else KModifier.PUBLIC

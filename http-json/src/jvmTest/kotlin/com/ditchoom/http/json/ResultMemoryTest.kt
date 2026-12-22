@@ -109,7 +109,7 @@ class ResultMemoryTest {
             factory.takeBackAll()
             assertEquals(RetryHint.After(5.seconds).delay, (kept.retryAfter as RetryHint.After).delay)
             assertEquals("slow down", kept.content.decodeToString())
-            assertEquals(Status429, kept.head.status.code)
+            assertEquals(STATUS_429, kept.head.status.code)
         }
 
     @Test
@@ -127,6 +127,6 @@ class ResultMemoryTest {
         }
 
     private companion object {
-        const val Status429 = 429
+        const val STATUS_429 = 429
     }
 }

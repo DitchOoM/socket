@@ -542,7 +542,8 @@ class ProcessorTest {
         assertTrue(code.contains("call.readResult("), code)
         assertTrue(code.contains("call.readResultOr("), code)
         assertTrue(
-            code.contains("404 to DeclaredStatus.Fixed(RoomRefused.NoSuchRoom)") && code.contains("499 to DeclaredStatus.Fixed(RoomRefused.Gone)"),
+            code.contains("404 to DeclaredStatus.Fixed(RoomRefused.NoSuchRoom)") &&
+                code.contains("499 to DeclaredStatus.Fixed(RoomRefused.Gone)"),
             code,
         )
     }
