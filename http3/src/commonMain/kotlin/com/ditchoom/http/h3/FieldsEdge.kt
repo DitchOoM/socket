@@ -14,6 +14,7 @@ import com.ditchoom.buffer.utf8Size
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.InvalidSyntax
 import com.ditchoom.http.NamedFields
+import com.ditchoom.http.viewOf
 import com.ditchoom.sansio.FieldIndexOutOfRange
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
@@ -126,7 +127,8 @@ internal sealed interface H3Fields : NamedFields {
 
         override fun value(index: Int): ReadBuffer {
             if (index !in 0 until count) throw FieldIndexOutOfRange(index, count)
-            return arena.slice(spans[index * 2], spans[index * 2 + 1] - spans[index * 2])
+            // A view of the raw bytes, as FieldList's: it holds no share of the pooled arena.
+            return viewOf(arena, spans[index * 2], spans[index * 2 + 1])
         }
 
         override fun nameIs(
