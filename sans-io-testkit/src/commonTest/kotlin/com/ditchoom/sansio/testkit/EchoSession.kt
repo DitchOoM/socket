@@ -29,6 +29,7 @@ import com.ditchoom.sansio.Reply
 import com.ditchoom.sansio.Seq
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Settle
+import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.Want
 import com.ditchoom.sansio.Where
 
@@ -103,6 +104,8 @@ class EchoMachine(
 /** The sessions of [EchoMachine], as a protocol: the machine's own log is what the new code did. */
 class Echoes(
     private val reconnect: Reconnect = Reconnect.Never,
+    /** What its sessions run on, over the transport they are given. */
+    private val runsOn: (Transport) -> Transport = { it },
 ) : Protocol("echo/1") {
     val log = StringBuilder()
     private val machines = HashMap<Session, EchoMachine>()
@@ -132,6 +135,8 @@ class Echoes(
             }
 
         override fun verdict(end: Failure): Failure = end
+
+        override fun transport(to: Transport): Transport = runsOn(to)
 
         override fun replay(
             call: CallParts,

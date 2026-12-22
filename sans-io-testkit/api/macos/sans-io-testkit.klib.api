@@ -1100,6 +1100,7 @@ final class com.ditchoom.sansio.testkit/VirtualTransport : com.ditchoom.sansio/T
 
     final fun advance(kotlin/Long) // com.ditchoom.sansio.testkit/VirtualTransport.advance|advance(kotlin.Long){}[0]
     final fun disclosure(com.ditchoom.sansio/Disclosure): com.ditchoom.sansio/Disclosure // com.ditchoom.sansio.testkit/VirtualTransport.disclosure|disclosure(com.ditchoom.sansio.Disclosure){}[0]
+    final fun link(com.ditchoom.sansio/Driven): com.ditchoom.sansio/LinkTurn // com.ditchoom.sansio.testkit/VirtualTransport.link|link(com.ditchoom.sansio.Driven){}[0]
     final fun misused(com.ditchoom.sansio/DueNotAhead) // com.ditchoom.sansio.testkit/VirtualTransport.misused|misused(com.ditchoom.sansio.DueNotAhead){}[0]
     final fun open(): com.ditchoom.sansio.testkit/MachineHarness // com.ditchoom.sansio.testkit/VirtualTransport.open|open(){}[0]
     final fun open(kotlin/Int): com.ditchoom.sansio.testkit/MachineHarness // com.ditchoom.sansio.testkit/VirtualTransport.open|open(kotlin.Int){}[0]
