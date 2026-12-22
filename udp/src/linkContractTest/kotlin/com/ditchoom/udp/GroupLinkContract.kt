@@ -292,16 +292,19 @@ internal abstract class GroupLinkContract {
 
     /**
      * On every interface that gives a group's datagrams back at all, what a silent link says is not heard, except where the loopback device
-     * itself does the looping ([loopbackOf]). The marker sent after both says when to stop looking.
+     * itself does the looping ([loopbackOf]). The loud datagram goes the same way after the silent one, so what is heard before it is decided.
+     * The marker says when to stop looking, and comes by the loopback: it may overtake what another interface gives back (seen on macOS, whose
+     * interfaces each have a thread of their own). Such an interface tells nothing this time, and each one has a hearer of its own, so what
+     * comes late is never taken for the next one's.
      */
     @Test
     fun aLinkThatIsSilentIsNotHeardByThisHost() {
-        val hearer = group()
-        val port = hearer.local.port
         val silent = group(loop = GroupLoop.Silent)
         val loud = group()
         val marker = open(LinkBind.At(loopback4()))
         for (via in groupInterfaces(GroupStack.V4)) {
+            val hearer = group()
+            val port = hearer.local.port
             if (hearer.opened.groups.join(v4(1), via) != GroupChange.Done) continue
             silent.say(13, v4(1, port), on(via))
             loud.say(14, v4(1, port), on(via))
