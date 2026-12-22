@@ -743,6 +743,17 @@ sealed interface <#A: out kotlin/Any?> com.ditchoom.quic/QuicConnect { // com.di
         final fun toString(): kotlin/String // com.ditchoom.quic/QuicConnect.Failed.toString|toString(){}[0]
     }
 
+    final class NotAllowed : com.ditchoom.quic/QuicConnect.NotConnected { // com.ditchoom.quic/QuicConnect.NotAllowed|null[0]
+        constructor <init>(com.ditchoom.transport/TransportFailure.Connect.NotAllowed) // com.ditchoom.quic/QuicConnect.NotAllowed.<init>|<init>(com.ditchoom.transport.TransportFailure.Connect.NotAllowed){}[0]
+
+        final val refusal // com.ditchoom.quic/QuicConnect.NotAllowed.refusal|{}refusal[0]
+            final fun <get-refusal>(): com.ditchoom.transport/TransportFailure.Connect.NotAllowed // com.ditchoom.quic/QuicConnect.NotAllowed.refusal.<get-refusal>|<get-refusal>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicConnect.NotAllowed.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicConnect.NotAllowed.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.quic/QuicConnect.NotAllowed.toString|toString(){}[0]
+    }
+
     final class Refused : com.ditchoom.quic/QuicConnect.NotConnected { // com.ditchoom.quic/QuicConnect.Refused|null[0]
         constructor <init>(com.ditchoom.quic/QuicRefusal) // com.ditchoom.quic/QuicConnect.Refused.<init>|<init>(com.ditchoom.quic.QuicRefusal){}[0]
 
@@ -3183,6 +3194,12 @@ sealed interface com.ditchoom.quic/QuicPreSendHold { // com.ditchoom.quic/QuicPr
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicPreSendHold.SetupQueued.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicPreSendHold.SetupQueued.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.quic/QuicPreSendHold.SetupQueued.toString|toString(){}[0]
+    }
+
+    final object CheckingAddress : com.ditchoom.quic/QuicPreSendHold { // com.ditchoom.quic/QuicPreSendHold.CheckingAddress|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicPreSendHold.CheckingAddress.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicPreSendHold.CheckingAddress.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.quic/QuicPreSendHold.CheckingAddress.toString|toString(){}[0]
     }
 
     final object OpeningSocket : com.ditchoom.quic/QuicPreSendHold { // com.ditchoom.quic/QuicPreSendHold.OpeningSocket|null[0]

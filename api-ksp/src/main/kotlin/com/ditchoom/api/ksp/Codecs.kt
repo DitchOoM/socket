@@ -7,6 +7,7 @@ import com.ditchoom.buffer.codec.processor.generatedCodecName
 import com.ditchoom.buffer.codec.processor.isPacked
 import com.ditchoom.buffer.codec.processor.isProtocolMessage
 import com.ditchoom.buffer.codec.processor.lookupUseCodec
+import com.ditchoom.outcome.Value
 import com.google.devtools.ksp.symbol.KSAnnotated
 import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSNode
@@ -20,6 +21,7 @@ public sealed interface CodecRef {
     public val type: KSType
 
     /** Where the codec was named: on the parameter, on the interface, or on the type. [codec] is the `object`. */
+    @Value
     public class Named(
         override val type: KSType,
         public val codec: KSClassDeclaration,
@@ -30,6 +32,7 @@ public sealed interface CodecRef {
     }
 
     /** buffer-codec writes it next to the type: `@ProtocolMessage` or `@Packed`; the name is buffer-codec's own rule ([generatedCodecName]). */
+    @Value
     public class Generated(
         override val type: KSType,
         public val declaration: KSClassDeclaration,
@@ -41,6 +44,7 @@ public sealed interface CodecRef {
     }
 
     /** A codec the front end supplies for a type of its own (text, raw bytes, JSON): [what] is the front end's own description. */
+    @Value
     public class BuiltIn(
         override val type: KSType,
         public val what: Any,
@@ -52,12 +56,13 @@ public enum class CodecSite { Parameter, Interface, Type }
 
 /** What [CodecLookup.find] found. */
 public sealed interface CodecLookupResult {
+    @Value
     public class Found(
         public val codec: CodecRef,
     ) : CodecLookupResult
 
     /** The error was reported at the source line. */
-    public object Missing : CodecLookupResult
+    public data object Missing : CodecLookupResult
 }
 
 /**
@@ -73,12 +78,13 @@ public class RequestCodecs internal constructor(
 
 /** What [CodecLookup.findRequest] found: both codecs, or the errors (one for each side that has none) reported at the source. */
 public sealed interface RequestCodecsLookup {
+    @Value
     public class Found(
         public val codecs: RequestCodecs,
     ) : RequestCodecsLookup
 
     /** At least one side has no codec; each missing side was reported at its own line. */
-    public object Missing : RequestCodecsLookup
+    public data object Missing : RequestCodecsLookup
 }
 
 /** The types a protocol reads and writes without a codec of buffer-codec (text, raw bytes, a JSON type). */

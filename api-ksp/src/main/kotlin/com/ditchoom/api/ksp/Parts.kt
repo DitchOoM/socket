@@ -2,6 +2,7 @@ package com.ditchoom.api.ksp
 
 import com.ditchoom.buffer.codec.processor.ProcessorSupportApi
 import com.ditchoom.buffer.codec.processor.isPacked
+import com.ditchoom.outcome.Value
 import com.google.devtools.ksp.symbol.ClassKind
 import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSType
@@ -40,6 +41,7 @@ public sealed interface PartRule {
     public sealed interface Readable : PartRule
 
     /** A whole number of [bits] (8, 16, 32 or 64). */
+    @Value
     public class Decimal(
         override val type: KSType,
         override val wrappers: List<ValueClass>,
@@ -47,12 +49,14 @@ public sealed interface PartRule {
     ) : Readable
 
     /** Text. */
+    @Value
     public class Text(
         override val type: KSType,
         override val wrappers: List<ValueClass>,
     ) : Readable
 
     /** An enum, by the `name` of its [entries]. */
+    @Value
     public class EnumName(
         override val type: KSType,
         override val wrappers: List<ValueClass>,
@@ -65,6 +69,7 @@ public sealed interface PartRule {
      * around one): `Floor(building, level)` is two levels, in the order the properties are declared. Only where [PartPolicy.composite]
      * allows. The front end hands each level to the reader as its own text, so nothing is split here and no level holds a separator.
      */
+    @Value
     public class Levels(
         override val type: KSType,
         public val declaration: KSClassDeclaration,
@@ -74,6 +79,7 @@ public sealed interface PartRule {
     }
 
     /** A `Boolean`, `Double`, `Float` or `Char`, written as `toString()` writes it, where [PartPolicy.displayScalars] allows; never read back. */
+    @Value
     public class Display(
         override val type: KSType,
         override val wrappers: List<ValueClass>,
@@ -106,11 +112,13 @@ public class PartPolicy(
 
 /** What [partRuleOf] found. */
 public sealed interface PartLookup {
+    @Value
     public class Found(
         public val rule: PartRule,
     ) : PartLookup
 
     /** [why] names the type and what to write instead. */
+    @Value
     public class Refused(
         public val why: String,
     ) : PartLookup

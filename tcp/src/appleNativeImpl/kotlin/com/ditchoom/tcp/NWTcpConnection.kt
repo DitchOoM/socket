@@ -18,11 +18,14 @@ import com.ditchoom.tcp.nwhelpers.nw_helper_tls_negotiated_version
 import com.ditchoom.tcp.nwhelpers.nw_helper_unsatisfied_reason
 import com.ditchoom.transport.AttemptVerdict
 import com.ditchoom.transport.ClosedFault
+import com.ditchoom.transport.DialTransport
+import com.ditchoom.transport.Dialling
 import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
+import com.ditchoom.transport.admitWithin
 import com.ditchoom.transport.connectRace
 import com.ditchoom.transport.endpointsOf
 import com.ditchoom.transport.tls.CertificateCheck
@@ -95,10 +98,15 @@ internal class NWTcpConnection internal constructor(
     ): ReadyConnection =
         when (val resolution = config.nameResolution) {
             // Network.framework resolves the name and races the families itself (RFC 8305): endpoints given are dialed as they are.
+            // It does not say which address it is about to dial, so with a check to ask the name is resolved here.
             NameResolution.Platform ->
-                when (to) {
-                    is Dial.HostPort -> connectTo(to.host.nwText(), to.port.number, to.identity, Dialed.Target(to), identity)
-                    is Dial.Endpoints -> raceEndpoints(to.all, to, identity)
+                when (config.transport.dialling) {
+                    is Dialling.Checked -> raceEndpoints(resolution.endpointsOf(to), to, identity)
+                    Dialling.Unchecked ->
+                        when (to) {
+                            is Dial.HostPort -> connectTo(to.host.nwText(), to.port.number, to.identity, Dialed.Target(to), identity)
+                            is Dial.Endpoints -> raceEndpoints(to.all, to, identity)
+                        }
                 }
             // TLS sends the name, not the literal, and checks the certificate against it.
             is NameResolution.Via -> raceEndpoints(resolution.endpointsOf(to), to, identity)
@@ -115,7 +123,10 @@ internal class NWTcpConnection internal constructor(
             pacing = config.connectPacing,
             verdict = AttemptVerdict::of,
             close = { it.release.abort() },
-        ) { candidate -> connectTo(candidate.ip.toString(), candidate.port.number, to.identity, Dialed.Endpoint(candidate, to), identity) }
+        ) { candidate ->
+            config.transport.admitWithin(candidate, to, DialTransport.Stream)
+            connectTo(candidate.ip.toString(), candidate.port.number, to.identity, Dialed.Endpoint(candidate, to), identity)
+        }
 
     /**
      * The server's `no_application_protocol` alert (RFC 7301 §3.2), or null for another failure. Security reports

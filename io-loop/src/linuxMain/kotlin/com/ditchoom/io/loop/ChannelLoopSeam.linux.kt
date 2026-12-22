@@ -31,7 +31,7 @@ actual class LoopThread actual constructor(
         }
     }
 
-    actual val isCurrent: Boolean get() = Worker.current == worker
+    actual fun isCurrent(): Boolean = Worker.current == worker
 }
 
 @InternalIoApi

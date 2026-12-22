@@ -75,11 +75,17 @@ public abstract interface class com/ditchoom/api/ksp/CodecLookupResult {
 
 public final class com/ditchoom/api/ksp/CodecLookupResult$Found : com/ditchoom/api/ksp/CodecLookupResult {
 	public fun <init> (Lcom/ditchoom/api/ksp/CodecRef;)V
+	public fun equals (Ljava/lang/Object;)Z
 	public final fun getCodec ()Lcom/ditchoom/api/ksp/CodecRef;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/api/ksp/CodecLookupResult$Missing : com/ditchoom/api/ksp/CodecLookupResult {
 	public static final field INSTANCE Lcom/ditchoom/api/ksp/CodecLookupResult$Missing;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface class com/ditchoom/api/ksp/CodecRef {
@@ -88,23 +94,32 @@ public abstract interface class com/ditchoom/api/ksp/CodecRef {
 
 public final class com/ditchoom/api/ksp/CodecRef$BuiltIn : com/ditchoom/api/ksp/CodecRef {
 	public fun <init> (Lcom/google/devtools/ksp/symbol/KSType;Ljava/lang/Object;)V
+	public fun equals (Ljava/lang/Object;)Z
 	public fun getType ()Lcom/google/devtools/ksp/symbol/KSType;
 	public final fun getWhat ()Ljava/lang/Object;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/api/ksp/CodecRef$Generated : com/ditchoom/api/ksp/CodecRef {
 	public fun <init> (Lcom/google/devtools/ksp/symbol/KSType;Lcom/google/devtools/ksp/symbol/KSClassDeclaration;)V
+	public fun equals (Ljava/lang/Object;)Z
 	public final fun getClassName ()Lcom/squareup/kotlinpoet/ClassName;
 	public final fun getDeclaration ()Lcom/google/devtools/ksp/symbol/KSClassDeclaration;
 	public fun getType ()Lcom/google/devtools/ksp/symbol/KSType;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/api/ksp/CodecRef$Named : com/ditchoom/api/ksp/CodecRef {
 	public fun <init> (Lcom/google/devtools/ksp/symbol/KSType;Lcom/google/devtools/ksp/symbol/KSClassDeclaration;Lcom/ditchoom/api/ksp/CodecSite;)V
+	public fun equals (Ljava/lang/Object;)Z
 	public final fun getClassName ()Lcom/squareup/kotlinpoet/ClassName;
 	public final fun getCodec ()Lcom/google/devtools/ksp/symbol/KSClassDeclaration;
 	public final fun getSource ()Lcom/ditchoom/api/ksp/CodecSite;
 	public fun getType ()Lcom/google/devtools/ksp/symbol/KSType;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/api/ksp/CodecSite : java/lang/Enum {
@@ -166,14 +181,20 @@ public abstract interface class com/ditchoom/api/ksp/LoopRef {
 
 public final class com/ditchoom/api/ksp/LoopRef$Own : com/ditchoom/api/ksp/LoopRef {
 	public fun <init> (Ljava/lang/String;Lcom/squareup/kotlinpoet/FunSpec;Ljava/util/List;)V
+	public fun equals (Ljava/lang/Object;)Z
 	public final fun getFunction ()Lcom/squareup/kotlinpoet/FunSpec;
 	public final fun getHelpers ()Ljava/util/List;
 	public fun getName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/api/ksp/LoopRef$Shared : com/ditchoom/api/ksp/LoopRef {
 	public fun <init> (Ljava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
 	public fun getName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface class com/ditchoom/api/ksp/LoopTemplate {
@@ -210,12 +231,18 @@ public abstract interface class com/ditchoom/api/ksp/PartLookup {
 
 public final class com/ditchoom/api/ksp/PartLookup$Found : com/ditchoom/api/ksp/PartLookup {
 	public fun <init> (Lcom/ditchoom/api/ksp/PartRule;)V
+	public fun equals (Ljava/lang/Object;)Z
 	public final fun getRule ()Lcom/ditchoom/api/ksp/PartRule;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/api/ksp/PartLookup$Refused : com/ditchoom/api/ksp/PartLookup {
 	public fun <init> (Ljava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
 	public final fun getWhy ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/api/ksp/PartPolicy {
@@ -239,31 +266,43 @@ public abstract interface class com/ditchoom/api/ksp/PartRule {
 
 public final class com/ditchoom/api/ksp/PartRule$Decimal : com/ditchoom/api/ksp/PartRule$Readable {
 	public fun <init> (Lcom/google/devtools/ksp/symbol/KSType;Ljava/util/List;I)V
+	public fun equals (Ljava/lang/Object;)Z
 	public final fun getBits ()I
 	public fun getType ()Lcom/google/devtools/ksp/symbol/KSType;
 	public fun getWrappers ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/api/ksp/PartRule$Display : com/ditchoom/api/ksp/PartRule {
 	public fun <init> (Lcom/google/devtools/ksp/symbol/KSType;Ljava/util/List;)V
+	public fun equals (Ljava/lang/Object;)Z
 	public fun getType ()Lcom/google/devtools/ksp/symbol/KSType;
 	public fun getWrappers ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/api/ksp/PartRule$EnumName : com/ditchoom/api/ksp/PartRule$Readable {
 	public fun <init> (Lcom/google/devtools/ksp/symbol/KSType;Ljava/util/List;Lcom/google/devtools/ksp/symbol/KSClassDeclaration;Ljava/util/List;)V
+	public fun equals (Ljava/lang/Object;)Z
 	public final fun getDeclaration ()Lcom/google/devtools/ksp/symbol/KSClassDeclaration;
 	public final fun getEntries ()Ljava/util/List;
 	public fun getType ()Lcom/google/devtools/ksp/symbol/KSType;
 	public fun getWrappers ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/api/ksp/PartRule$Levels : com/ditchoom/api/ksp/PartRule {
 	public fun <init> (Lcom/google/devtools/ksp/symbol/KSType;Lcom/google/devtools/ksp/symbol/KSClassDeclaration;Ljava/util/List;)V
+	public fun equals (Ljava/lang/Object;)Z
 	public final fun getDeclaration ()Lcom/google/devtools/ksp/symbol/KSClassDeclaration;
 	public final fun getFields ()Ljava/util/List;
 	public fun getType ()Lcom/google/devtools/ksp/symbol/KSType;
 	public fun getWrappers ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface class com/ditchoom/api/ksp/PartRule$Readable : com/ditchoom/api/ksp/PartRule {
@@ -271,8 +310,11 @@ public abstract interface class com/ditchoom/api/ksp/PartRule$Readable : com/dit
 
 public final class com/ditchoom/api/ksp/PartRule$Text : com/ditchoom/api/ksp/PartRule$Readable {
 	public fun <init> (Lcom/google/devtools/ksp/symbol/KSType;Ljava/util/List;)V
+	public fun equals (Ljava/lang/Object;)Z
 	public fun getType ()Lcom/google/devtools/ksp/symbol/KSType;
 	public fun getWrappers ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/api/ksp/PartRuntime {
@@ -302,11 +344,17 @@ public abstract interface class com/ditchoom/api/ksp/RequestCodecsLookup {
 
 public final class com/ditchoom/api/ksp/RequestCodecsLookup$Found : com/ditchoom/api/ksp/RequestCodecsLookup {
 	public fun <init> (Lcom/ditchoom/api/ksp/RequestCodecs;)V
+	public fun equals (Ljava/lang/Object;)Z
 	public final fun getCodecs ()Lcom/ditchoom/api/ksp/RequestCodecs;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/api/ksp/RequestCodecsLookup$Missing : com/ditchoom/api/ksp/RequestCodecsLookup {
 	public static final field INSTANCE Lcom/ditchoom/api/ksp/RequestCodecsLookup$Missing;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/api/ksp/ShapesKt {

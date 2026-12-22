@@ -39,6 +39,7 @@ const sidebars: SidebarsConfig = {
       type: 'category',
       label: 'Guides',
       items: [
+        'guides/connecting-to-untrusted-addresses',
         'guides/building-a-protocol',
         'guides/testing-with-a-fake-socket',
         'guides/shrinking-and-multi-release-jars',

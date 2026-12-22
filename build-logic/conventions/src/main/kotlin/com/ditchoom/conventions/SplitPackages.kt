@@ -55,8 +55,27 @@ abstract class CheckSplitPackages : DefaultTask() {
     }
 }
 
-/** Source sets that are not shipped: tests and the support sets named by the module layout. */
-private val NOT_MAIN = setOf("commonTestSupport", "loopbackShared", "seamFakes", "image")
+/**
+ * Source sets that are not shipped, and have no "test" in the name: the folders a build file adds to a test source set, a benchmark, an
+ * image. scripts/CoreDefaultsCheck.java (SET_REGISTRY) holds the same classification and fails when the two disagree.
+ */
+private val NOT_MAIN =
+    setOf(
+        "acceptedSocketScope",
+        "browserInterop",
+        "browserSmoke",
+        "checkerPin",
+        "commonTestSupport",
+        "handwrittenCodec",
+        "http3SendRig",
+        "image",
+        "jvmBenchmark",
+        "loopbackShared",
+        "scopedIoModel",
+        "seamFakes",
+        "stackShared",
+        "wholeResponse",
+    )
 
 private fun mainSourceRoots(project: Project): List<File> {
     val src = project.projectDir.resolve("src")

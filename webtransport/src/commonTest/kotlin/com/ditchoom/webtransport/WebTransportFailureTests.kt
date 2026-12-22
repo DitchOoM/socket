@@ -18,6 +18,7 @@ class WebTransportFailureTests {
     private fun WebTransportFailure.tag(): String =
         when (this) {
             WebTransportFailure.NotEnabledLocally -> "not-enabled-locally"
+            WebTransportFailure.DialCheckNotPossible -> "dial-check-not-possible"
             WebTransportFailure.PeerDoesNotSupport -> "peer-no-support"
             is WebTransportFailure.ConnectRejected -> "connect-rejected"
             is WebTransportFailure.PeerSessionLimit -> "peer-session-limit"
@@ -44,6 +45,7 @@ class WebTransportFailureTests {
     private val allVariants: List<WebTransportFailure> =
         listOf(
             WebTransportFailure.NotEnabledLocally,
+            WebTransportFailure.DialCheckNotPossible,
             WebTransportFailure.PeerDoesNotSupport,
             WebTransportFailure.ConnectRejected(status = 401),
             WebTransportFailure.PeerSessionLimit(attempts = 4),

@@ -23,6 +23,7 @@ public value class ContractRule private constructor(
             FailureNotInOneGroup -> "FailureNotInOneGroup"
             FailureKindUnowned -> "FailureKindUnowned"
             Stalled -> "Stalled"
+            LentAfterCall -> "LentAfterCall"
             else -> "ContractRule($id)"
         }
 
@@ -77,6 +78,12 @@ public value class ContractRule private constructor(
          * answered `Want.More` (or `Next.Idle`) where it could already read them, as `Next.Reoffer` says.
          */
         public val Stalled: ContractRule = ContractRule(15)
+
+        /**
+         * A slice of the lent bytes ([com.ditchoom.sansio.Inlet.bytes]) was used after the call that took it: the machine held
+         * a view of bytes that are the layer below's again, instead of keeping them with `Inlet.keep`.
+         */
+        public val LentAfterCall: ContractRule = ContractRule(16)
     }
 }
 
