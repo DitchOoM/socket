@@ -10,6 +10,7 @@ package com.ditchoom.http.h3.race
 
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
+import com.ditchoom.address.IpAddress
 import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
@@ -28,11 +29,12 @@ import com.ditchoom.http.client.httpClientOn
 import com.ditchoom.http.h3.FakeQuicConnection
 import com.ditchoom.http.h3.FakeStream
 import com.ditchoom.http.h3.H3Wire
-import com.ditchoom.http.h3.PushedStream
 import com.ditchoom.http.h3.clientUniIds
 import com.ditchoom.http.h3.client.Http3Connector
+import com.ditchoom.http.h3.client.PushedStream
 import com.ditchoom.http.h3.uniSinks
 import com.ditchoom.io.readEach
+import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.QuicCandidateRace
@@ -118,7 +120,7 @@ class Http3RaceOnFakeNetworkTest {
                     socketsOpen.fetchAndAdd(-1)
                 }
             }
-            return QuicConnect.Connected(connection(), QuicCandidateRace.Unopposed(SocketAddress(net.addressOf(HOST), Port(QUIC_PORT))))
+            return QuicConnect.Connected(connection(), QuicCandidateRace.Unopposed(SocketAddress(IpAddress(net.addressOf(HOST)), Port(QUIC_PORT))))
         }
 
         override suspend fun serve(
@@ -185,7 +187,7 @@ class Http3RaceOnFakeNetworkTest {
                 val owner = this
                 val http =
                     owner.httpClientOn(
-                        HttpSettings.Default.withConnector(Http3Connector(owner, dials)).withVersions(versions),
+                        HttpSettings.Default.withConnector(owner.Http3Connector(dials)).withVersions(versions),
                         Reach.Through(net),
                     )
                 try {
