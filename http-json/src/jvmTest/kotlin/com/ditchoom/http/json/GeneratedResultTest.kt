@@ -10,6 +10,10 @@ import com.ditchoom.http.api.HttpAnswered
 import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.api.HttpResultOr
 import com.ditchoom.http.api.WithHead
+import com.ditchoom.sansio.call.Attempt
+import com.ditchoom.sansio.call.CallInfo
+import com.ditchoom.sansio.call.CallResult
+import com.ditchoom.sansio.call.Interceptor
 import com.ditchoom.http.client.http
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.transport
@@ -189,5 +193,23 @@ class GeneratedResultTest {
             val closed = api.item(7)
             assertIs<HttpResult.NotSent>(closed)
             assertFalse(closed is HttpAnswered)
+        }
+
+    /** An interceptor that answers from a cache with a plain `CallResult.ok`, which says no status. */
+    private val cachedWithoutStatus =
+        object : Interceptor {
+            @Suppress("UNCHECKED_CAST")
+            override suspend fun <R> intercept(
+                call: CallInfo,
+                attempt: Attempt<R>,
+            ): CallResult<R> = CallResult.ok(Item(1, "cached") as R)
+        }
+
+    @Test
+    fun anAnswerWithoutTheNetworkAndWithoutAStatusIsNotAGuessedSuccess() =
+        runBlocking {
+            val got = ResultApi(http.intercept(cachedWithoutStatus), Json).item(7)
+            assertFalse(got is HttpResult.Success<*>, "a 200 was guessed for an answer that named no status: $got")
+            assertIs<HttpResult.NoResponse>(got)
         }
 }
