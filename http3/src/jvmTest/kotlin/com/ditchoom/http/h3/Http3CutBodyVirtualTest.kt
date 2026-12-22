@@ -166,6 +166,9 @@ class Http3CutBodyVirtualTest {
             } finally {
                 requesting.cancel()
                 serving.cancel()
+                // The cancelled coroutines run their own cleanup only when the virtual clock lets them: until then a request being
+                // opened still holds its section buffer, which the kit reads as a held buffer of a connection nobody closed.
+                pair.runUntil(within = 30.seconds) { requesting.isCompleted && serving.isCompleted }
             }
         }
 
