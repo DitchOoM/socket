@@ -203,6 +203,8 @@ class HttpCoreTest {
             ExtendedConnectNotEnabled -> "extended CONNECT not enabled"
             UnreadableContentLength -> "unreadable content-length"
             is StatusNotAllowedHere -> "status ${why.status}"
+            is BadUrl -> "url ${why.problem}"
+            is NoCodecFor -> "codec ${why.type}"
         }
 
     @Test
