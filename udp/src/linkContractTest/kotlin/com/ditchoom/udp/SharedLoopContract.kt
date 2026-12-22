@@ -14,6 +14,7 @@ import com.ditchoom.io.datagram.DatagramWake
 import com.ditchoom.io.datagram.HostOptions
 import com.ditchoom.io.datagram.LinkAdded
 import com.ditchoom.io.datagram.PeerKey
+import com.ditchoom.io.datagram.RecordOutcome
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Nanos
@@ -158,25 +159,22 @@ internal abstract class SharedLoopContract {
         return bytes
     }
 
-    /** One machine asks for slots of its own: it hears what they hold, and the others what the loop's do. */
+    /** One machine asks for smaller slots of its own: it hears what they hold, and the others what the loop's do. */
     @Test
     fun aMachineWithSlotsOfItsOwnHearsWhatTheyHold(): TestResult {
         val loops = loops()
         return looped(loops) { client ->
-            val large = loops.host(NumberedEcho(21), HostOptions.Default.withSlots(DatagramSlots.of(1, 4_000.bytes)))
-            val at = large.add(engine)
+            val small = loops.host(NumberedEcho(21), HostOptions.Default.withSlots(DatagramSlots.of(1, 100.bytes)))
+            val at = small.add(engine)
             val usual = loops.echo(22)
-            val datagram = ByteArray(3_000) { 4 }
-            val sender = LinkRig(openOn(engine, specOf(loopback4())), slotBytes = 4_000)
-            try {
-                for (to in listOf(at, usual.at)) sender.queue(to, datagram)
-                sender.flush()
-                assertEquals(listOf<Byte>(4, 21), sender.receive(1).single().second)
-                assertEquals(1L, usual.loop.ask { it.datagramsTruncated })
-            } finally {
-                sender.close()
-            }
-            assertEquals(listOf<Byte>(5, 22), client.exchange(usual, 5))
+            for (to in listOf(at, usual.at)) client.queue(to, ByteArray(1_000) { 4 })
+            assertEquals(List<RecordOutcome>(2) { RecordOutcome.Sent }, client.flush())
+            assertEquals(listOf<Byte>(4, 22), client.receive(1).single().second)
+            client.queue(at, ByteArray(100) { 5 })
+            client.flush()
+            assertEquals(listOf<Byte>(5, 21), client.receive(1).single().second)
+            assertEquals(1L, small.ask { it.datagramsTruncated })
+            assertEquals(0L, usual.loop.ask { it.datagramsTruncated })
         }
     }
 
