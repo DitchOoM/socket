@@ -60,7 +60,8 @@ class Http2OtherThreadTest {
             val realThread = RealThreadUntilQuiet()
             val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(realThread))
             val net = VirtualTransport(VirtualClock(), LinkInfo.ByteStream, 8 * 1024 * 1024, BufferFactory.managed())
-            val connecting = async { owner.connectHttp2(net, Origin.Https("example.test"), Http2Options.Default.withDispatcher(Dispatchers.Unconfined)) }
+            val options = Http2Options.Default.withDispatcher(Dispatchers.Unconfined)
+            val connecting = async { owner.connectHttp2(net, Origin.Https("example.test"), options) }
             runCurrent()
             val peer = Http2Peer(net.open())
             peer.hello()
