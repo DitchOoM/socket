@@ -9,6 +9,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
+import com.ditchoom.http.LengthMismatch
 import com.ditchoom.http.Method
 import com.ditchoom.http.Responded
 import com.ditchoom.http.ResponseHead
@@ -221,5 +222,80 @@ public class HttpServerContract(
         }
         val failure = refused.await()
         assertTrue(failure is StatusNotAllowedHere, "a final status as an interim head is refused: $failure")
+    }
+
+    /**
+     * HEAD (RFC 9110 section 9.3.2): the handler runs as it would for GET and its content is dropped; the client hears the head and no
+     * content. One-shot content is dropped and the answer is [Responded.Sent] with no content bytes.
+     */
+    public suspend fun aHeadRequestRunsItsHandlerAndItsContentIsDropped() {
+        val responded = CompletableDeferred<Responded>()
+        rig.serving({ respond(head(), text("hello")).also { responded.complete(it) } }) {
+            val heard = call(Method.Head, "/head").answer()
+            assertEquals(200, heard.status)
+            assertEquals("", heard.body)
+        }
+        assertEquals(0L, assertIs<Responded.Sent>(responded.await()).bytes.inWholeBytes)
+    }
+
+    /** HEAD, streamed: every write of the handler is taken and dropped (none fails), and the block's return ends the response. */
+    public suspend fun aHeadRequestsStreamedWritesAreTakenAndDropped() {
+        val writes = CompletableDeferred<List<Outcome<Unit>>>()
+        val responded = CompletableDeferred<Responded>()
+        rig.serving({
+            respond(head()) {
+                val seen = listOf(write { writeText("ab") }, write { writeText("cd") })
+                writes.complete(seen)
+            }.also { responded.complete(it) }
+        }) {
+            val heard = call(Method.Head, "/head-streamed").answer()
+            assertEquals(200, heard.status)
+            assertEquals("", heard.body)
+        }
+        writes.await().forEach { it.value() }
+        assertIs<Responded.Sent>(responded.await())
+    }
+
+    /**
+     * 204 and 304 carry no content (RFC 9110 sections 15.3.5, 15.4.5): content given to one is the handler's mistake, refused as
+     * `NotSent(LengthMismatch(0, n))` with nothing written, and the handler may answer again.
+     */
+    public suspend fun contentGivenToAStatusWithoutContentIsRefused() {
+        for (code in listOf(204, 304)) {
+            val refused = CompletableDeferred<Responded>()
+            rig.serving({
+                refused.complete(respond(head(code), text("x")))
+                respond(head(code))
+            }) {
+                val heard = call(Method.Get, "/none-$code").answer()
+                assertEquals(code, heard.status)
+                assertEquals("", heard.body)
+            }
+            val why = assertIs<Responded.NotSent>(refused.await()).why
+            assertTrue(why is LengthMismatch && why.declared == 0L && why.sent == 1L, "$code with content is refused as LengthMismatch(0, 1): $why")
+        }
+    }
+
+    /** The same for a streamed answer: its write fails with `LengthMismatch(0, n)`, the response ends with its head and the connection goes on. */
+    public suspend fun contentWrittenToAStatusWithoutContentFailsItsWrite() {
+        for (code in listOf(204, 304)) {
+            val refusedWrite = CompletableDeferred<Failure>()
+            val responded = CompletableDeferred<Responded>()
+            rig.serving({
+                if (request.head.target.toString() == "/after") {
+                    respond(head(), text("fine"))
+                } else {
+                    respond(head(code)) { refusedWrite.complete(write { writeText("xy") }.failure()) }.also { responded.complete(it) }
+                }
+            }) {
+                val heard = call(Method.Get, "/none-$code").answer()
+                assertEquals(code, heard.status)
+                assertEquals("", heard.body)
+                assertEquals("fine", call(Method.Get, "/after").answer().body)
+            }
+            val why = refusedWrite.await()
+            assertTrue(why is LengthMismatch && why.declared == 0L && why.sent == 2L, "$code write is refused as LengthMismatch(0, 2): $why")
+            assertEquals(0L, assertIs<Responded.Sent>(responded.await()).bytes.inWholeBytes)
+        }
     }
 }

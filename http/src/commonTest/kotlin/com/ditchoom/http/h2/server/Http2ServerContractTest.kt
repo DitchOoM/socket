@@ -145,4 +145,12 @@ class Http2ServerContractTest {
     @Test fun anInterimHeadIsWrittenBeforeTheFinalAnswer() = contract { anInterimHeadIsWrittenBeforeTheFinalAnswer() }
 
     @Test fun aFinalStatusIsNotAnInterimHead() = contract { aFinalStatusIsNotAnInterimHead() }
+
+    @Test fun aHeadRequestRunsItsHandlerAndItsContentIsDropped() = contract { aHeadRequestRunsItsHandlerAndItsContentIsDropped() }
+
+    @Test fun aHeadRequestsStreamedWritesAreTakenAndDropped() = contract { aHeadRequestsStreamedWritesAreTakenAndDropped() }
+
+    @Test fun contentGivenToAStatusWithoutContentIsRefused() = contract { contentGivenToAStatusWithoutContentIsRefused() }
+
+    @Test fun contentWrittenToAStatusWithoutContentFailsItsWrite() = contract { contentWrittenToAStatusWithoutContentFailsItsWrite() }
 }
