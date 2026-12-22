@@ -17,7 +17,7 @@ on:
         default: ""
         type: string
       promote-alpha:
-        description: "Two-digit alpha number, with promote-run-id: names the staged bundle and manifest."
+        description: "Alpha number (07, or 10.1 for a fix release), with promote-run-id: names the staged bundle and manifest."
         required: false
         default: ""
         type: string

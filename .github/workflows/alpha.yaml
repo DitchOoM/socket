@@ -1,6 +1,6 @@
 name: "Publish 5.0 alpha"
 
-# Publishes com.ditchoom:socket 5.0.0-alphaNN by hand. Manual dispatch only: there is no push, pull_request or
+# Publishes com.ditchoom:socket 5.0.0-alphaNN, or a fix release 5.0.0-alphaNN.N, by hand. Manual dispatch only: there is no push, pull_request or
 # schedule trigger, and merged.yaml's label-driven version bump is untouched.
 #
 # The build, validation and signing/upload are the release path's own reusable workflows (build-linux, build-apple,
@@ -21,7 +21,7 @@ on:
   workflow_dispatch:
     inputs:
       alpha:
-        description: "Alpha number, two digits (07 publishes 5.0.0-alpha07)"
+        description: "Alpha number: two digits (07 publishes 5.0.0-alpha07), or two digits, a dot and a digit for a fix release (10.1 publishes 5.0.0-alpha10.1)"
         required: true
         type: string
       dry_run:
@@ -64,8 +64,8 @@ jobs:
           REF: ${{ github.ref }}
         run: |
           set -euo pipefail
-          if ! [[ "$ALPHA" =~ ^[0-9]{2}$ ]]; then
-            echo "::error::alpha must be two digits (for example 07); got '${ALPHA}'"
+          if ! [[ "$ALPHA" =~ ^[0-9]{2}(\.[1-9])?$ ]]; then
+            echo "::error::alpha must be two digits (for example 07) or a fix release of one (for example 10.1); got '${ALPHA}'"
             exit 1
           fi
           branch="refs/heads/integrate/5.0-alpha${ALPHA}"
