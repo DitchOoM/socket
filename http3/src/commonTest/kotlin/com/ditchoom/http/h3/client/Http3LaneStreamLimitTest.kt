@@ -102,7 +102,7 @@ class Http3LaneStreamLimitTest {
                 connection.limitBidiStreamsTo(1)
                 val http3 = bootstrapClient(this, connection, TransportConfig.Default.leaked())
                 val calls = CoroutineScope(currentCoroutineContext().minusKey(kotlinx.coroutines.Job) + SupervisorJob())
-                val lane = Http3Lane(http3, calls, Scheme.Https).watching()
+                val lane = Http3Lane(http3, calls, Scheme.Https)
                 try {
                     val first = Heard()
                     val second = Heard()
