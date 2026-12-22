@@ -11,6 +11,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.http.BodyFit
 import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.http.FieldList
 import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.InvalidSyntax
 import com.ditchoom.http.Method
@@ -160,7 +161,16 @@ internal fun H2Server.admit(
     slot.retired = Owed.No
     active++
     lastHandled = stream
-    watch.tell(Http2, Level.Info) { link -> H2StreamOpened(Where.Stream(link, stream.toLong()), targetOf(view.toHead(factory))) }
+    watch.tell(Http2, Level.Info) { link ->
+        // The head is made only to name the target, and goes back as soon as it is named.
+        val head = view.toHead(factory)
+        try {
+            H2StreamOpened(Where.Stream(link, stream.toLong()), targetOf(head))
+        } finally {
+            val kept = head.fields
+            if (kept is FieldList) kept.release()
+        }
+    }
     slot.events = requests.request(view, H2Stream(stream))
     // The handler may have answered with a reset (a refusal, say) inside the call: the stream ended there.
     if (slot.id != stream || slot.reset == Owed.Yes) return STEP_ON
