@@ -675,6 +675,6 @@ class ReplayFactsTest {
         older.resetForRead()
         val failure = assertIs<ReadBack.Unreadable>(RecordingFile.read(older, memory)).failure
         assertEquals("2", assertIs<com.ditchoom.sansio.ReadFailure.UnknownVersion>(failure).found)
-        assertTrue(failure.toString().contains("reads v${RecordingFile.VERSION}"))
+        assertTrue(failure.toString().contains("reads v${RecordingFile.OLDEST} to v${RecordingFile.VERSION}"))
     }
 }

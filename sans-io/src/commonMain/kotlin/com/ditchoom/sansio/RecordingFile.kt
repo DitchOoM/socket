@@ -252,7 +252,7 @@ public class RecordingMiscounted(
 }
 
 /**
- * The `v5` recording file: written from a recording the app saves, read back into a recording a test replays.
+ * The `v6` recording file: written from a recording the app saves, read back into a recording a test replays.
  *
  * ```
  * @OptIn(RecordsRealBytes::class)
@@ -270,8 +270,11 @@ public class RecordingMiscounted(
  */
 @ExperimentalSansIoApi
 public object RecordingFile {
-    /** The format this build writes and reads. */
-    public const val VERSION: Int = 5
+    /** The format this build writes: v6, which is v5 with the facts of a session's offline passes added. It also reads [OLDEST] and later. */
+    public const val VERSION: Int = 6
+
+    /** The oldest format this build reads. */
+    public const val OLDEST: Int = 5
 
     /** The longest line of the text header. */
     public const val MAX_LINE: Int = 256
@@ -356,11 +359,11 @@ public sealed interface ReadFailure {
         override fun toString(): String = "NotARecording"
     }
 
-    /** The file is of format [found], and this build reads only [RecordingFile.VERSION]. */
+    /** The file is of format [found], and this build reads [RecordingFile.OLDEST] to [RecordingFile.VERSION]. */
     public class UnknownVersion internal constructor(
         public val found: String,
     ) : ReadFailure {
-        override fun toString(): String = "UnknownVersion($found, reads v${RecordingFile.VERSION})"
+        override fun toString(): String = "UnknownVersion($found, reads v${RecordingFile.OLDEST} to v${RecordingFile.VERSION})"
     }
 
     /** The file ends before its end mark: it was cut, and is never read as whole. */
