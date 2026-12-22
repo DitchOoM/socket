@@ -226,7 +226,7 @@ class PosixDurabilityTests {
                     dup2(real, fd)
                     close(real)
                     assertIs<FileFailure.SyncFailed>(why)
-                    assertEquals(0, syncDescriptor(fd, Durability.Ordered), "the system would sync it now")
+                    syncDescriptor(fd, Durability.Ordered, path(file)).fold({ }, { error("the system would sync it now, not $it") })
                     assertSame(why, sync(Durability.Ordered).fold({ error("synced") }, { it }))
                     assertSame(why, append("b".toReadBuffer()).fold({ error("appended") }, { it }))
                     assertSame(why, append(listOf("c".toReadBuffer())).fold({ error("appended") }, { it }))

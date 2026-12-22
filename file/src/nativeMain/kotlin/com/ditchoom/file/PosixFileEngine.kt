@@ -219,14 +219,14 @@ internal class PosixFileEngine(
     override suspend fun syncDirectory(
         dir: FilePath,
         durability: Durability,
-    ): Outcome<Unit> {
-        if (durability == Durability.None) return Outcome.Ok
+    ): Outcome<Durability> {
+        if (durability == Durability.None) return Outcome.ok(durability)
         return lane.run {
             val fd = open(dir.text, O_RDONLY or O_DIRECTORY or O_CLOEXEC)
             if (fd < 0) return@run Outcome.failed(failureOf(errno, dir))
-            val failed = untilUninterrupted { syncDirectoryDescriptor(fd, durability) }
+            val synced = syncDirectoryDescriptor(fd, durability, dir)
             close(fd)
-            if (failed != 0) Outcome.failed(FileFailure.SyncFailed(failureOf(failed, dir))) else Outcome.Ok
+            synced.fold({ Outcome.ok(it) }, { Outcome.failed(FileFailure.SyncFailed(it)) })
         }
     }
 
@@ -341,12 +341,10 @@ private open class PosixHandle(
     /** This file's calls that must come one after another: its appends and its syncs. */
     protected val inOrder: FileLane = lane.oneAtATime()
 
-    protected fun syncNow(durability: Durability): Outcome<Unit> =
+    protected fun syncNow(durability: Durability): Outcome<Durability> =
         use { fd ->
             syncs.soFar().fold({ }, { return@use Outcome.failed(it) })
-            if (durability == Durability.None) return@use Outcome.Ok
-            val failed = untilUninterrupted { syncDescriptor(fd, durability) }
-            syncs.settle(if (failed != 0) Outcome.failed(failureOf(failed, path)) else Outcome.Ok)
+            if (durability == Durability.None) Outcome.ok(durability) else syncs.settle(syncDescriptor(fd, durability, path))
         }
 
     private companion object {
@@ -441,7 +439,7 @@ private class PosixWriteScope(
             }
         }
 
-    override suspend fun sync(durability: Durability): Outcome<Unit> = inOrder.run { syncNow(durability) }
+    override suspend fun sync(durability: Durability): Outcome<Durability> = inOrder.run { syncNow(durability) }
 }
 
 private class PosixAppendScope(
@@ -499,9 +497,9 @@ private class PosixAppendScope(
     private fun synced(
         landed: FilePosition,
         durability: Durability,
-    ): Outcome<FilePosition> = syncNow(durability).fold({ Outcome.ok(landed) }, { Outcome.failed(it) })
+    ): Outcome<FilePosition> = syncNow(durability).atLeast(durability).fold({ Outcome.ok(landed) }, { Outcome.failed(it) })
 
-    override suspend fun sync(durability: Durability): Outcome<Unit> = inOrder.run { syncNow(durability) }
+    override suspend fun sync(durability: Durability): Outcome<Durability> = inOrder.run { syncNow(durability) }
 
     override suspend fun close() = closeHandle()
 }

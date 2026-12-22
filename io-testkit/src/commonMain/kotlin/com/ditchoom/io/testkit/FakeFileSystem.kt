@@ -16,6 +16,7 @@ import com.ditchoom.file.Create
 import com.ditchoom.file.Durability
 import com.ditchoom.file.FileEngine
 import com.ditchoom.file.FileFailure
+import com.ditchoom.file.FileFeature
 import com.ditchoom.file.FileKind
 import com.ditchoom.file.FileLock
 import com.ditchoom.file.FileMetadata
@@ -90,6 +91,7 @@ class FakeSync(
  * - [slow]: every call waits that long first, on the scheduler the test runs on (virtual under `runTest`).
  * - [failNext]: the next calls of one kind fail with any failure. A failed [FileCall.Sync], asked for by itself or by an append, is
  *   [FileFailure.SyncFailed] and stays with the handle, as on a real disk.
+ * - [keeps]: the volume keeps no more than that durability, and its syncs say so.
  * - [readOnly]: every change is [FileFailure.ReadOnlyVolume].
  *
  * Every path is absolute whether or not it starts with `/`, and `.` and `..` segments are resolved in the path itself. The
@@ -149,6 +151,9 @@ class FakeFileSystem(
 
     /** Whether the volume refuses every change. */
     var readOnly: Boolean = false
+
+    /** The strongest durability the volume keeps: a sync that asks for more answers this one, as on a network volume. */
+    var keeps: Durability = Durability.Flushed
 
     /** How many handles are open now. */
     val openHandles: Int get() = opened
@@ -340,15 +345,15 @@ class FakeFileSystem(
     override suspend fun syncDirectory(
         dir: FilePath,
         durability: Durability,
-    ): Outcome<Unit> {
-        if (durability == Durability.None) return Outcome.Ok
+    ): Outcome<Durability> {
+        if (durability == Durability.None) return Outcome.ok(durability)
         return step(FileCall.SyncDirectory) {
             when (find(dir.segments)) {
                 null -> Outcome.failed(FileFailure.NotFound(dir))
                 is Node.Data -> Outcome.failed(FileFailure.WrongKind(dir, FileKind.File))
                 is Node.Dir -> {
                     syncLog.add(FakeSync(dir, durability))
-                    Outcome.Ok
+                    Outcome.ok(minOf(durability, keeps))
                 }
             }
         }
@@ -512,16 +517,16 @@ class FakeFileSystem(
 
         fun check(): Outcome<Unit> = broken
 
-        fun sync(durability: Durability): Outcome<Unit> {
-            broken.fold({ }, { return broken })
-            if (durability == Durability.None) return Outcome.Ok
+        fun sync(durability: Durability): Outcome<Durability> {
+            broken.fold({ }, { return Outcome.failed(it) })
+            if (durability == Durability.None) return Outcome.ok(durability)
             val why = scriptedFailure(FileCall.Sync)
             if (why != null) {
                 broken = Outcome.failed(FileFailure.SyncFailed(why))
             } else {
                 syncLog.add(FakeSync(path, durability))
             }
-            return broken
+            return broken.fold({ Outcome.ok(minOf(durability, keeps)) }, { Outcome.failed(it) })
         }
     }
 
@@ -601,7 +606,7 @@ class FakeFileSystem(
                 }
             }
 
-        override suspend fun sync(durability: Durability): Outcome<Unit> =
+        override suspend fun sync(durability: Durability): Outcome<Durability> =
             stepOfHandle { if (closed) Outcome.failed(FileFailure.Closed) else syncs.sync(durability) }
     }
 
@@ -637,12 +642,20 @@ class FakeFileSystem(
                                     return@step Outcome.failed(FileFailure.NoSpace((done + fitted).bytes))
                                 })
                         }
-                        syncs.sync(durability).fold({ Outcome.ok(landed) }, { Outcome.failed(it) })
+                        syncs.sync(durability).fold({ reached ->
+                            if (reached >=
+                                durability
+                            ) {
+                                Outcome.ok(landed)
+                            } else {
+                                Outcome.failed(FileFailure.Unsupported(FileFeature.DurableSync))
+                            }
+                        }, { Outcome.failed(it) })
                     }
                 }
             }
 
-        override suspend fun sync(durability: Durability): Outcome<Unit> =
+        override suspend fun sync(durability: Durability): Outcome<Durability> =
             stepOfHandle { if (closed) Outcome.failed(FileFailure.Closed) else syncs.sync(durability) }
 
         override suspend fun close() {

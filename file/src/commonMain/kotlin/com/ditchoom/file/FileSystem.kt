@@ -62,11 +62,11 @@ interface FileEngine {
         block: (FilePath, FileKind) -> Unit,
     ): Outcome<Unit>
 
-    /** Makes the entries of the directory [dir] [durability] durable. */
+    /** Makes the entries of the directory [dir] [durability] durable, and answers the level it reached. */
     suspend fun syncDirectory(
         dir: FilePath,
         durability: Durability,
-    ): Outcome<Unit>
+    ): Outcome<Durability>
 
     /** Takes the lock of [path] if nobody has it, without waiting. */
     suspend fun lock(path: FilePath): Outcome<LockAnswer>
@@ -122,13 +122,13 @@ class FileSystem
          * Makes the entries of the directory [dir] [durability] durable: which names are in it, after a [Create], a [move] or a
          * [delete]. A file's own sync does not promise its name, so a file made and synced can be missing after a power loss until the
          * directory that holds it is synced too; a new directory needs the one above it synced. It says nothing about the
-         * content of the files. A failed sync is [FileFailure.SyncFailed]. Windows has no such call:
+         * content of the files. It answers the level it reached, as a file's sync does. A failed sync is [FileFailure.SyncFailed]. Windows has no such call:
          * [FileFailure.Unsupported] with [FileFeature.DirectorySync].
          */
         suspend fun syncDirectory(
             dir: FilePath,
             durability: Durability,
-        ): Outcome<Unit> = engine.syncDirectory(dir, durability)
+        ): Outcome<Durability> = engine.syncDirectory(dir, durability)
 
         /**
          * Takes the lock of the file or directory at [path], which one owner at a time can have, whether the others are in other
@@ -329,7 +329,7 @@ internal suspend fun FileSystem.openedAppend(
 internal suspend fun syncedScope(
     scope: WriteScope,
     durability: Durability,
-): Any = scope.sync(durability).fold({ Unit }, { it })
+): Any = scope.sync(durability).atLeast(durability).fold({ Unit }, { it })
 
 @PublishedApi
 internal suspend fun FileSystem.movedFile(

@@ -27,11 +27,19 @@ internal class SyncRecord {
             is State.Broken -> Outcome.failed(now.why)
         }
 
-    /** What a sync that answered [answer] answers its caller; a failure is kept. A closed file is not a failed sync. */
-    fun settle(answer: Outcome<Unit>): Outcome<Unit> =
-        answer.fold({ Outcome.Ok }, { why ->
+    /** What a sync that answered [answer], the level it reached, answers its caller; a failure is kept. A closed file is not a failed sync. */
+    fun settle(answer: Outcome<Durability>): Outcome<Durability> =
+        answer.fold({ Outcome.ok(it) }, { why ->
             if (why === FileFailure.Closed) return@fold Outcome.failed(why)
             state.compareAndSet(State.Sound, State.Broken(FileFailure.SyncFailed(why)))
-            soFar()
+            soFar().fold({ answer }, { Outcome.failed(it) })
         })
 }
+
+/**
+ * Ok when the sync reached at least [asked], and otherwise the failure that says the volume does not keep it: for a call whose own
+ * answer has no room for the level reached, so a weaker one is never taken for the one asked for.
+ */
+@PublishedApi
+internal fun Outcome<Durability>.atLeast(asked: Durability): Outcome<Unit> =
+    fold({ if (it >= asked) Outcome.Ok else Outcome.failed(FileFailure.Unsupported(FileFeature.DurableSync)) }, { Outcome.failed(it) })

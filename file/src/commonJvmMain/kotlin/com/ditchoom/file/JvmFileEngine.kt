@@ -214,8 +214,8 @@ internal class JvmFileEngine(
     override suspend fun syncDirectory(
         dir: FilePath,
         durability: Durability,
-    ): Outcome<Unit> {
-        if (durability == Durability.None) return Outcome.Ok
+    ): Outcome<Durability> {
+        if (durability == Durability.None) return Outcome.ok(durability)
         return lane.run {
             guard(dir) {
                 val p = path(dir)
@@ -226,7 +226,7 @@ internal class JvmFileEngine(
                     try {
                         // Always with the metadata: a directory is nothing else, and fdatasync may leave it out.
                         channel.force(true)
-                        Outcome.Ok
+                        Outcome.ok(volumeKeeps(p))
                     } catch (e: IOException) {
                         Outcome.failed(FileFailure.SyncFailed(e.toFailure(dir)))
                     }
@@ -292,6 +292,25 @@ private fun reasonFailure(
         else -> FileFailure.PlatformSaid(reason)
     }
 
+/**
+ * What `FileChannel.force` reaches at [path] when it does not throw. On a Mac the JDK falls back to a plain `fsync` where the volume
+ * refuses `F_FULLFSYNC`, and does not say so (`FileDispatcherImpl.c`): only a volume whose kind is known to take it counts.
+ */
+private fun volumeKeeps(path: Path): Durability {
+    if (!System.getProperty("os.name").orEmpty().startsWith("Mac")) return Durability.Flushed
+    val kind =
+        try {
+            Files.getFileStore(path).type()
+        } catch (_: IOException) {
+            // Nothing is at the path any more: the file is still open and its volume is not known.
+            return Durability.None
+        }
+    return if (kind in FLUSHING_VOLUMES) Durability.Flushed else Durability.None
+}
+
+/** The local file systems of a Mac. */
+private val FLUSHING_VOLUMES = setOf("apfs", "hfs", "exfat", "msdos")
+
 private fun WriteBuffer.jvmBytes(): ByteBuffer = ((this as ReadBuffer).unwrapFully() as BaseJvmBuffer).byteBuffer
 
 private fun ReadBuffer.jvmBytes(): ByteBuffer = (unwrapFully() as BaseJvmBuffer).byteBuffer
@@ -334,18 +353,21 @@ internal open class JvmHandle(
     /** This file's calls that must come one after another: its appends and its syncs. */
     protected val inOrder: FileLane = lane.oneAtATime()
 
-    protected fun syncNow(durability: Durability): Outcome<Unit> =
+    /** What a sync that did not fail reached on this file's volume; asked of it once. */
+    private val reached: Durability by lazy(LazyThreadSafetyMode.PUBLICATION) { volumeKeeps(Paths.get(path.text)) }
+
+    protected fun syncNow(durability: Durability): Outcome<Durability> =
         syncs.soFar().fold({
             val answer =
                 openOr {
                     when (durability) {
-                        Durability.None -> Unit
+                        Durability.None -> return@openOr Outcome.ok(durability)
                         // force(false) is fdatasync on Linux; on macOS both are F_FULLFSYNC, whatever the argument
                         // (OpenJDK FileDispatcherImpl.force0, read in the JDK 25 binary: fcntl 51).
                         Durability.Ordered -> channel.force(false)
                         Durability.Flushed -> channel.force(true)
                     }
-                    Outcome.Ok
+                    Outcome.ok(reached)
                 }
             syncs.settle(answer)
         }, { Outcome.failed(it) })
@@ -541,7 +563,7 @@ internal class JvmWriteScope(
             }
         }
 
-    override suspend fun sync(durability: Durability): Outcome<Unit> = inOrder.run { syncNow(durability) }
+    override suspend fun sync(durability: Durability): Outcome<Durability> = inOrder.run { syncNow(durability) }
 }
 
 /** Where an append channel's last write ended. The channel's own `position()` is the file's size, which may be somebody else's write. */
@@ -629,7 +651,7 @@ internal class JvmAppendScope(
                 done += stored
             }
             end = landed + done
-            return syncNow(durability).fold({ Outcome.ok(FilePosition.endOf(landed.bytes)) }, { Outcome.failed(it) })
+            return syncNow(durability).atLeast(durability).fold({ Outcome.ok(FilePosition.endOf(landed.bytes)) }, { Outcome.failed(it) })
         } catch (e: Exception) {
             val f = e.toFailure(path)
             return Outcome.failed(if (f is FileFailure.NoSpace) FileFailure.NoSpace(done.bytes) else f)
@@ -642,7 +664,7 @@ internal class JvmAppendScope(
      */
     private fun began(stored: Long): Long = if (channel.size() == end + stored) end else cursor.lastWriteEnd() - stored
 
-    override suspend fun sync(durability: Durability): Outcome<Unit> = inOrder.run { syncNow(durability) }
+    override suspend fun sync(durability: Durability): Outcome<Durability> = inOrder.run { syncNow(durability) }
 
     private companion object {
         val NOTHING: ByteBuffer = ByteBuffer.allocate(0)

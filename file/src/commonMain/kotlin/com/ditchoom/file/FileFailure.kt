@@ -184,6 +184,7 @@ value class FileFeature(
             FileSystem -> "FileSystem"
             Directories -> "Directories"
             DirectorySync -> "DirectorySync"
+            DurableSync -> "DurableSync"
             else -> "FileFeature($id)"
         }
 
@@ -196,5 +197,11 @@ value class FileFeature(
 
         /** Syncing a directory ([FileSystem.syncDirectory]): Windows gives a program no way to. */
         val DirectorySync: FileFeature = FileFeature(3)
+
+        /**
+         * The durability asked for, on the volume the file is on ([Durability] says which). The bytes were written and handed to the
+         * volume, no sync failed, and the open file goes on.
+         */
+        val DurableSync: FileFeature = FileFeature(4)
     }
 }

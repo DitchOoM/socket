@@ -42,7 +42,7 @@ internal object UnsupportedFileEngine : FileEngine {
     override suspend fun syncDirectory(
         dir: FilePath,
         durability: Durability,
-    ): Outcome<Unit> = no()
+    ): Outcome<Durability> = no()
 
     override suspend fun lock(path: FilePath): Outcome<LockAnswer> = no()
 }

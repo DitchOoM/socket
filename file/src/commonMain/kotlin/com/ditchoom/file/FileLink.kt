@@ -53,7 +53,7 @@ fun WriteScope.link(
                 }, { Outcome.failed(it) })
             }
 
-            override suspend fun settle(): Outcome<Unit> = file.sync(durability)
+            override suspend fun settle(): Outcome<Unit> = file.sync(durability).atLeast(durability)
         }
     return FileLink(this, from, extent, sink)
 }
@@ -67,7 +67,7 @@ fun AppendScope.link(durability: Durability = Durability.None): ByteLink {
         object : Sink {
             override suspend fun put(bytes: ReadBuffer): Outcome<Unit> = file.append(bytes).fold({ Outcome.Ok }, { Outcome.failed(it) })
 
-            override suspend fun settle(): Outcome<Unit> = file.sync(durability)
+            override suspend fun settle(): Outcome<Unit> = file.sync(durability).atLeast(durability)
         }
     return FileLink(null, FilePosition.Start, Extent.Bytes(ByteCount.ZERO), sink)
 }

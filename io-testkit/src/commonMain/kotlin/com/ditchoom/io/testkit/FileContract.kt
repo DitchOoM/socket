@@ -305,13 +305,13 @@ abstract class FileContract {
 
     @Test
     @JupiterTest
-    fun syncAnswersOkAtEveryDurability() =
+    fun aSyncReachesAtLeastTheDurabilityAskedFor() =
         runTest {
             val rig = rig()
             val path = rig.seed("s", "abc")
             rig.fs
                 .write(path) {
-                    for (durability in Durability.entries) sync(durability).fold({ }, { error("sync $durability: $it") })
+                    for (durability in Durability.entries) assertTrue(sync(durability).ok() >= durability, "$durability")
                     Outcome.Ok
                 }.fold({ }, { error("$it") })
             rig.fs
@@ -665,7 +665,7 @@ abstract class FileContract {
             for (durability in Durability.entries) {
                 val answer = rig.fs.syncDirectory(rig.dir, durability)
                 if (durability == Durability.None || directorySync == DirectorySyncSupport.Supported) {
-                    answer.ok()
+                    assertTrue(answer.ok() >= durability, "$durability")
                 } else {
                     assertEquals(FileFeature.DirectorySync, answer.failure<FileFailure.Unsupported>().what)
                 }

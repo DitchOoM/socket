@@ -267,4 +267,31 @@ class FakeFileSystemFaultTests {
             reading.cancelAndJoin()
             assertEquals(0, fake.openHandles)
         }
+
+    @Test
+    fun aVolumeThatDoesNotKeepTheLevelSaysWhatItReachedAndNoCallHidesIt() =
+        runTest {
+            val fake = FakeFileSystem()
+            val fs = fake.system
+            fake.keeps = Durability.None
+            fake.put("/f", "old")
+
+            fun Outcome<*>.refused() =
+                assertEquals(FileFeature.DurableSync, assertIs<FileFailure.Unsupported>(fold({ error("claimed: $it") }, { it })).what)
+            fs
+                .append(path("/f")) {
+                    assertEquals(Durability.None, sync(Durability.Flushed).fold({ it }, { error("$it") }))
+                    append("a".toReadBuffer(), Durability.Ordered).refused()
+                    assertEquals(4L, append("b".toReadBuffer()).fold({ it.fromStart }, { error("the file goes on: $it") }))
+                    Outcome.Ok
+                }.fold({ }, { error("$it") })
+            fs.replace(path("/f"), Durability.Flushed) { write(FilePosition.Start, "new".toReadBuffer()) }.refused()
+            assertEquals("oldab", fake.text("/f"))
+            fs
+                .replace(path("/f"), Durability.None) {
+                    write(FilePosition.Start, "new".toReadBuffer()).fold({ }, { error("$it") })
+                    sync(Durability.Flushed)
+                }.fold({ assertEquals(Durability.None, it) }, { error("$it") })
+            assertEquals("new", fake.text("/f"))
+        }
 }

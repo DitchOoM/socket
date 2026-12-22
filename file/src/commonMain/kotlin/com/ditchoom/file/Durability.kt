@@ -14,7 +14,10 @@ import com.ditchoom.io.ExperimentalIoApi
  * | Linux native, JVM and Node on Linux, Android | `fdatasync`: waits for the drive, so as strong as [Flushed] for the bytes | `fsync` |
  * | a directory ([FileSystem.syncDirectory]) on Linux and Android | `fsync` | `fsync` |
  *
- * The JVM and Node on a Mac fall back to a plain `fsync` on a volume without `F_FULLFSYNC` (a network volume) and do not say so.
+ * A sync answers the level it reached, which is the one asked for or a stronger one, or [None] on a volume that keeps neither (some
+ * network volumes on Apple): the bytes were then handed over with a plain `fsync`. On a Mac the JDK and Node make that fallback without
+ * telling, so there a sync claims a level only on a volume known to keep it. A call that takes a durability along and answers something
+ * else (`append`, `replace`) fails with [FileFeature.DurableSync] rather than answer as if the level was reached.
  * No level is better than a drive that says it has flushed when it has not.
  */
 @ExperimentalIoApi

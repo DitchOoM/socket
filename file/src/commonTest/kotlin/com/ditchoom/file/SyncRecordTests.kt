@@ -9,12 +9,12 @@ import kotlin.test.assertSame
 
 /** The one rule every engine takes its answer from: a failed sync is the last word on the open file. */
 class SyncRecordTests {
-    private fun Outcome<Unit>.why() = fold({ error("sound") }, { it })
+    private fun Outcome<*>.why() = fold({ error("sound") }, { it })
 
     @Test
     fun theFirstFailureIsKeptAndNoLaterSuccessCoversIt() {
         val record = SyncRecord()
-        record.settle(Outcome.Ok).fold({ }, { error("$it") })
+        record.settle(Outcome.ok(Durability.Flushed)).fold({ }, { error("$it") })
         record.soFar().fold({ }, { error("$it") })
         val first = assertIs<FileFailure.SyncFailed>(record.settle(Outcome.failed(FileFailure.Os(OsCode(5)))).why())
         assertEquals(OsCode(5), assertIs<FileFailure.Os>(first.why).code)

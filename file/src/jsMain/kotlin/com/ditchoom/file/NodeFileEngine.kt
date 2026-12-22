@@ -214,19 +214,38 @@ internal class NodeFileEngine : FileEngine {
     override suspend fun syncDirectory(
         dir: FilePath,
         durability: Durability,
-    ): Outcome<Unit> {
-        if (durability == Durability.None) return Outcome.Ok
+    ): Outcome<Durability> {
+        if (durability == Durability.None) return Outcome.ok(durability)
         val stats = call(dir) { cb -> fs.stat(dir.text, cb) }.fold({ it }, { return Outcome.failed(it) })
         if (kindOf(stats) != FileKind.Directory) return Outcome.failed(FileFailure.WrongKind(dir, FileKind.File))
         if (platformName() == "win32") return Outcome.failed(FileFailure.Unsupported(FileFeature.DirectorySync))
         val fd = call(dir) { cb -> fs.open(dir.text, fs.constants.O_RDONLY, cb) }.fold({ it as Int }, { return Outcome.failed(it) })
         // fsync for both levels: fdatasync may leave out metadata, and a directory is nothing else.
-        val synced = call(dir) { cb -> fs.fsync(fd, cb) }.fold({ Outcome.Ok }, { Outcome.failed(FileFailure.SyncFailed(it)) })
+        val synced =
+            call(
+                dir,
+            ) { cb -> fs.fsync(fd, cb) }.fold({ Outcome.ok(volumeKeeps(dir)) }, { Outcome.failed(FileFailure.SyncFailed(it)) })
         fs.closeSync(fd)
         return synced
     }
 
     override suspend fun lock(path: FilePath): Outcome<LockAnswer> = nodeLock(path)
+}
+
+/**
+ * What `fs.fsync` reaches at [path] when it does not fail. On a Mac libuv falls back to `F_BARRIERFSYNC` and a plain `fsync` whenever
+ * `F_FULLFSYNC` fails, and does not say so (`uv__fs_fsync`): only a volume of the kind the system itself is on counts.
+ */
+private fun volumeKeeps(path: FilePath): Durability {
+    if (platformName() != "darwin") return Durability.Flushed
+    val isLikeTheSystems =
+        try {
+            fs.statfsSync(path.text).type == fs.statfsSync("/").type
+        } catch (_: Throwable) {
+            // Nothing is at the path any more: the file is still open and its volume is not known.
+            false
+        }
+    return if (isLikeTheSystems) Durability.Flushed else Durability.None
 }
 
 /** An open descriptor, closed once no call is using it (a reused descriptor number would read another file). */
@@ -276,16 +295,19 @@ private open class NodeHandle(
 
     val syncs = SyncRecord()
 
-    suspend fun syncNow(durability: Durability): Outcome<Unit> =
+    suspend fun syncNow(durability: Durability): Outcome<Durability> =
         syncs.soFar().fold({ syncs.settle(syncDescriptor(durability)) }, { Outcome.failed(it) })
 
-    private suspend fun syncDescriptor(durability: Durability): Outcome<Unit> =
+    /** What a sync that did not fail reached on this file's volume; asked of it once. */
+    private val reached: Durability by lazy { volumeKeeps(path) }
+
+    private suspend fun syncDescriptor(durability: Durability): Outcome<Durability> =
         use {
             when (durability) {
-                Durability.None -> Outcome.Ok
+                Durability.None -> Outcome.ok(durability)
                 // libuv's fdatasync and fsync both flush the drive on Apple (F_FULLFSYNC), which is more than Ordered asks.
-                Durability.Ordered -> call(path) { cb -> fs.fdatasync(fd, cb) }.fold({ Outcome.Ok }, { Outcome.failed(it) })
-                Durability.Flushed -> call(path) { cb -> fs.fsync(fd, cb) }.fold({ Outcome.Ok }, { Outcome.failed(it) })
+                Durability.Ordered -> call(path) { cb -> fs.fdatasync(fd, cb) }.fold({ Outcome.ok(reached) }, { Outcome.failed(it) })
+                Durability.Flushed -> call(path) { cb -> fs.fsync(fd, cb) }.fold({ Outcome.ok(reached) }, { Outcome.failed(it) })
             }
         }
 }
@@ -354,7 +376,7 @@ private class NodeWriteScope(
             call(path) { cb -> fs.ftruncate(fd, to.inWholeBytes.toDouble(), cb) }.fold({ Outcome.Ok }, { Outcome.failed(it) })
         }
 
-    override suspend fun sync(durability: Durability): Outcome<Unit> = inOrder { syncNow(durability) }
+    override suspend fun sync(durability: Durability): Outcome<Durability> = inOrder { syncNow(durability) }
 }
 
 private suspend fun sizeOf(
@@ -401,7 +423,7 @@ private class NodeAppendScope(
                 }
                 if (done == 0L) landed = sizeOf(path, fd).fold({ it }, { return@use Outcome.failed(it) })
                 end = landed + done
-                syncNow(durability).fold({ Outcome.ok(FilePosition.endOf(landed.bytes)) }, { Outcome.failed(it) })
+                syncNow(durability).atLeast(durability).fold({ Outcome.ok(FilePosition.endOf(landed.bytes)) }, { Outcome.failed(it) })
             }
         }
 
@@ -430,7 +452,7 @@ private class NodeAppendScope(
         }
     }
 
-    override suspend fun sync(durability: Durability): Outcome<Unit> = inOrder { syncNow(durability) }
+    override suspend fun sync(durability: Durability): Outcome<Durability> = inOrder { syncNow(durability) }
 
     override suspend fun close() = closeHandle()
 

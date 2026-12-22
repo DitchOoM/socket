@@ -83,10 +83,11 @@ interface WriteScope : ReadScope {
     suspend fun truncate(to: ByteCount): Outcome<Unit>
 
     /**
-     * Makes what was written [durability] durable before it answers; [Durability.None] answers at once. A sync that fails is
+     * Makes what was written [durability] durable before it answers, and answers the level it reached: at least the one asked for, or
+     * [Durability.None] on a volume that keeps none ([Durability] says which). [Durability.None] answers at once. A sync that fails is
      * [FileFailure.SyncFailed], and final for this open file.
      */
-    suspend fun sync(durability: Durability): Outcome<Unit>
+    suspend fun sync(durability: Durability): Outcome<Durability>
 }
 
 /**
@@ -122,10 +123,11 @@ interface AppendScope {
     ): Outcome<FilePosition>
 
     /**
-     * Makes what was appended [durability] durable before it answers; [Durability.None] answers at once. A sync that fails is
+     * Makes what was appended [durability] durable before it answers, and answers the level it reached: at least the one asked for, or
+     * [Durability.None] on a volume that keeps none ([Durability] says which). [Durability.None] answers at once. A sync that fails is
      * [FileFailure.SyncFailed], and final for this open file.
      */
-    suspend fun sync(durability: Durability): Outcome<Unit>
+    suspend fun sync(durability: Durability): Outcome<Durability>
 
     /** Releases the file once the block is over. Idempotent; the scope answers [FileFailure.Closed] after. */
     @InternalIoApi
