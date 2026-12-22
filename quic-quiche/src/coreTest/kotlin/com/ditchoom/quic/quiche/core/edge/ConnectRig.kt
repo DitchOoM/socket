@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalSansIoApi::class)
+
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.io.Clocks
@@ -11,9 +13,13 @@ import com.ditchoom.quic.quiche.replay.conditions.ReplayClient
 import com.ditchoom.quic.trust.PeerCertificateChain
 import com.ditchoom.quic.trust.ServerCertVerdict
 import com.ditchoom.quic.trust.ServerCertVerifier
+import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Nanos
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
-import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.io.loop.Nanos as LoopNanos
 
 /** What a connect came to, as the virtual connect tests compare it. */
 internal const val RETURNED = "returned"
@@ -29,6 +35,17 @@ internal class Connect {
 
 /** The client's check, as `coreConnect` builds it from the connection's parts. */
 internal fun ReplayClient.check(): ServerCheck = ServerCheck(connection, parts.conn, parts.chain)
+
+/** The pair's time as the clocks a connect is given: its bounds pass when the test moves the pair on, and at no other time. */
+internal fun VirtualPair.clocks(): Clocks =
+    Clocks(
+        object : Clock {
+            override fun now(): Nanos = Nanos(clock.at.value)
+
+            override suspend fun sleepUntil(time: Nanos) = feedTimer.until(LoopNanos(time.raw))
+        },
+        Clocks.System.wall,
+    )
 
 /** Launches [client]'s connect with [options] (their resumption, against the client's offer), on the pair's scope. */
 internal fun CoroutineScope.connectOf(

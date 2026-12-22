@@ -11,6 +11,8 @@ import com.ditchoom.io.Clocks
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.copyRemainingTo
 import com.ditchoom.quic.QuicResumptionOutcome
+import com.ditchoom.quic.quiche.core.edge.OnClock
+import com.ditchoom.quic.quiche.core.edge.boundedOn
 import com.ditchoom.quic.trust.PeerCertificateChain
 import com.ditchoom.quic.trust.ServerCertVerdict
 import com.ditchoom.quic.trust.ServerCertVerifier
@@ -20,7 +22,6 @@ import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.WaitKind
 import com.ditchoom.transport.reportingStall
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
 import kotlin.time.Instant
 import kotlin.time.TimeMark
@@ -117,14 +118,11 @@ internal suspend fun verifyServerCertificateChain(
         }
         // The platform store and the verifiers are the caller-visible part of the handshake: past its
         // budget the connect fails with the same typed bound an unanswered handshake does, and the catch
-        // below closes the connection. A caller's own cancellation is not this bound and passes through.
-        val judged =
-            withTimeoutOrNull(budget.remaining()) {
-                judge(serverName, platformTrust, verifiers, chain, now)
-                true
-            }
-        if (judged == null) {
-            throw ServerCheckOutlastedHandshake(budget.total)
+        // below closes the connection. A caller's own cancellation is not this bound and passes through. It is counted on
+        // the clocks the budget reads, so a connect on a clock of its own has its whole deadline on that clock.
+        when (boundedOn(budget.clocks, budget.remaining()) { judge(serverName, platformTrust, verifiers, chain, now) }) {
+            is OnClock.Done -> Unit
+            is OnClock.Passed -> throw ServerCheckOutlastedHandshake(budget.total)
         }
     } catch (t: Throwable) {
         runCatching { closeConnection() }
