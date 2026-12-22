@@ -348,9 +348,12 @@ private const val RESET_AT_CONNECT = "ditchoomResetAtConnect"
 internal val Socket.resetAtConnect: Boolean get() = asDynamic()[RESET_AT_CONNECT] == true
 
 /**
- * Whether a SO_REUSEADDR `listen` can sit over a live listener on an overlapping address. Darwin and the BSDs let it through, so the
- * listener probes first; Linux and Windows refuse a true overlap in `listen` themselves, and a probe there also refuses a listener on an
- * address the bind does not overlap. Read once at the edge, as [NodeHost.running] is.
+ * Whether a `listen` can sit over a live listener on an overlapping address, so that the listener probes first. Darwin, the BSDs and
+ * Windows let it through: a wildcard and a specific address share a port, and the listener on the specific address takes the
+ * connections to it (measured on Windows 11 with Node 24: a wildcard listener, then 127.0.0.1 on the same port, both accepted, and the
+ * reverse; Microsoft's "Using SO_REUSEADDR and SO_EXCLUSIVEADDRUSE" says the same of two sockets with no options). Only Linux refuses a
+ * true overlap in `listen` itself, and a probe there also refuses a listener on an address the bind does not overlap. Read once at the
+ * edge, as [NodeHost.running] is.
  */
 internal sealed interface OverlapGuard {
     data object KernelRefuses : OverlapGuard
@@ -358,11 +361,9 @@ internal sealed interface OverlapGuard {
     data object ProbeFirst : OverlapGuard
 
     companion object {
-        val running: OverlapGuard =
-            if (js("typeof process !== 'undefined' && (process.platform === 'linux' || process.platform === 'win32')") as Boolean) {
-                KernelRefuses
-            } else {
-                ProbeFirst
-            }
+        /** The guard of a host whose `process.platform` is [platform]. */
+        fun of(platform: String): OverlapGuard = if (platform == "linux") KernelRefuses else ProbeFirst
+
+        val running: OverlapGuard = of(js("typeof process !== 'undefined' ? process.platform : ''") as String)
     }
 }

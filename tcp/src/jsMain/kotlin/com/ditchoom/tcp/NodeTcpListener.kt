@@ -354,11 +354,12 @@ internal suspend fun Server.listenSuspend(
 /**
  * Refuses a named [port] that another listener holds on any address this one could overlap.
  *
- * Node's `listen` sets SO_REUSEADDR, and on Darwin that lets a wildcard and a specific address share a port: the newcomer
+ * Node's `listen` sets SO_REUSEADDR (on Windows no option), and on Darwin and Windows the bind lets a wildcard and a specific address
+ * share a port: the newcomer
  * takes every connection to the overlapped address and the first listener is silently deaf. An exact duplicate is still
  * refused, so a listen on each of the two addresses a client of this host dials, every address and IPv4 loopback, finds a
- * holder of either. Each is closed unaccepted, which leaves no TIME_WAIT. Only where [OverlapGuard.ProbeFirst]: Linux and
- * Windows refuse a true overlap in `listen`, and a probe there also refuses a listener on an address the bind does not overlap.
+ * holder of either. Each is closed unaccepted, which leaves no TIME_WAIT. Only where [OverlapGuard.ProbeFirst]: Linux
+ * refuses a true overlap in `listen`, and a probe there also refuses a listener on an address the bind does not overlap.
  *
  * @throws SocketIOException when a probe is refused.
  */
