@@ -355,7 +355,7 @@ class ReceiveLoopsTest {
         // What A wrote is found, so B and C write no public loop; what is theirs alone is private to their file.
         assertEquals(emptyList<String>(), generatedB.keys.filter { it.endsWith("Loop.kt") }, generatedB.keys.toString())
         assertEquals(emptyList<String>(), generatedC.keys.filter { it.endsWith("Loop.kt") }, generatedC.keys.toString())
-        assertEquals("same=readEach,none=readEach,mine=readEachSensorsBLocalReading", resultB.call("otherB.BClientKt", "getLoopsOfSensorsB"))
+        assertEquals("same=readEach,none=readEach,mine=readEachSensorsBLocalReading", resultB.call("otherB.SensorsBClientKt", "getLoopsOfSensorsB"))
         assertEquals(listOf("42:1", "42:1", "-7:2"), resultB.call("otherB.BKt", "run"))
         assertEquals(listOf("42:1", "42:1", "-7:2"), resultC.call("otherC.CKt", "run"))
     }
