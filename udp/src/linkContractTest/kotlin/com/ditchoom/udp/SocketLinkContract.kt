@@ -214,7 +214,7 @@ internal abstract class SocketLinkContract {
             assertEquals(listOf<Byte>(2), b.receive(1)[0].second)
         }
 
-    /** Port 0 is an address no system sends to, and the sender of a datagram chooses what a server answers: it must cost that answer only. */
+    /** A refused record is that record's, and the link goes on. Port 0 is an address no system sends to. */
     @Test
     fun aTargetTheSystemRefusesCostsItsOwnRecordAndEveryOtherPeerIsServed() =
         tidy {
