@@ -19,6 +19,9 @@ internal actual fun openUnsentSocket(channel: SocketChannel): UnsentOpened {
             TcpNatLibrary.open()
         } catch (refused: TcpNatLoadRefusal) {
             return UnsentOpened.Refused(NoLimitReason.NativeCallUnavailable(artifactOf(refused), refused.message.orEmpty()))
+        } catch (passing: java.io.IOException) {
+            // The library's file could not be written just now (no descriptor left): this connection works without the call, the next one loads again.
+            return UnsentOpened.Refused(NoLimitReason.NativeCallUnavailable(hostArtifact(), passing.toString()))
         } catch (broken: LinkageError) {
             // A library that loads but a binding that cannot link: the connection works as it did.
             return UnsentOpened.Refused(NoLimitReason.NativeCallUnavailable(hostArtifact(), broken.toString()))

@@ -4,13 +4,23 @@ package com.ditchoom.tcp.natives
 
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.JdkErrnoTable
+import com.ditchoom.io.PreparedErrnoTable
 import java.nio.ByteBuffer
 import java.nio.charset.Charset
 
-/** This process's [JdkErrnoTable], built once on first use: not on a hot path. Shared by every module that reads a JDK exception. */
+/**
+ * This process's [JdkErrnoTable]. Building it loads `tcp-natives` (a temporary file), so it is built by [prepare], where a socket is
+ * about to be opened, and never by [current], which a failure's mapping reads: that failure may be a full descriptor table.
+ */
 @InternalTcpNatApi
 object HostErrnoTable {
-    val current: JdkErrnoTable by lazy { buildHostErrnoTable() }
+    private val table = PreparedErrnoTable(build = ::buildHostErrnoTable)
+
+    /** The table as it is now; [JdkErrnoTable.Unavailable] until [prepare] built it. Opens nothing. */
+    val current: JdkErrnoTable get() = table.current
+
+    /** Before a socket is opened: builds the table once per process; a build that failed for a passing reason is made again. */
+    fun prepare() = table.prepare()
 }
 
 /**

@@ -10,3 +10,6 @@ internal actual fun platformRefusesOpen(thrown: Throwable): Boolean = false
 
 /** qnet and udp carry their numbers; nothing else native names a descriptor. */
 internal actual fun platformDescriptorsOf(thrown: Throwable): DescriptorErrno = DescriptorErrno.Other
+
+/** Nothing is built for a native refusal: its number is in it. */
+internal actual fun prepareOpenRefusals() = Unit

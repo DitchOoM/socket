@@ -415,6 +415,11 @@ public final class com/ditchoom/io/DescriptorRaise$Refused : com/ditchoom/io/Des
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/io/DescriptorRoomKt {
+	public static final field LOAD_DESCRIPTORS I
+	public static final fun descriptorsAreFree (I)Z
+}
+
 public final class com/ditchoom/io/DescriptorTable : java/lang/Enum {
 	public static final field Process Lcom/ditchoom/io/DescriptorTable;
 	public static final field System Lcom/ditchoom/io/DescriptorTable;
@@ -447,6 +452,11 @@ public final class com/ditchoom/io/Extent$ToEnd : com/ditchoom/io/Extent {
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/FirstOpen {
+	public static final field INSTANCE Lcom/ditchoom/io/FirstOpen;
+	public final fun hasRoom ()Z
 }
 
 public final class com/ditchoom/io/FlowLinesKt {
@@ -782,6 +792,13 @@ public final class com/ditchoom/io/OurSide : java/lang/Enum {
 public final class com/ditchoom/io/OutcomeWritesKt {
 	public static final fun ScopedSends (Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function3;)Lcom/ditchoom/io/ChunkedSends;
 	public static final fun ScopedSends (Lkotlin/jvm/functions/Function3;)Lcom/ditchoom/io/ChunkedSends;
+}
+
+public final class com/ditchoom/io/PreparedErrnoTable {
+	public fun <init> (Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;)V
+	public synthetic fun <init> (Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getCurrent ()Lcom/ditchoom/io/JdkErrnoTable;
+	public final fun prepare ()V
 }
 
 public final class com/ditchoom/io/ReadInProgress : java/lang/IllegalStateException {

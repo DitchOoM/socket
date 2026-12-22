@@ -10,3 +10,6 @@ import com.ditchoom.io.JdkErrnoTable
  * libc's `strerror_r` through `java.lang.foreign` on JDK 21+ (Unavailable on 17), [JdkErrnoTable.NotLocalized] on Android.
  */
 internal expect fun hostErrnoTable(): JdkErrnoTable
+
+/** Builds the table [hostErrnoTable] reads, where there is one to build: before a socket is opened, never where a failure is mapped. */
+internal expect fun prepareHostErrnoTable()

@@ -107,7 +107,7 @@ io-testkit/src/commonMain/kotlin/com/ditchoom/io/testkit/echo/LaneGauge.kt|Z:nul
 io-testkit/src/commonMain/kotlin/com/ditchoom/io/testkit/echo/MotionDebounce.kt|Z:boolean-property|3|burn-down: predates the rule, not a measured performance exception
 io/src/androidMain/kotlin/com/ditchoom/io/decode/ThreadAllocation.android.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
 io/src/commonJvmMain/kotlin/com/ditchoom/io/DescriptorLimit.jvm.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
-io/src/commonJvmMain/kotlin/com/ditchoom/io/DescriptorLimit.jvm.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
+io/src/commonJvmMain/kotlin/com/ditchoom/io/DescriptorLimit.jvm.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 io/src/commonMain/kotlin/com/ditchoom/io/ByteOutVerbs.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 io/src/commonMain/kotlin/com/ditchoom/io/ByteStreams.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
 io/src/commonMain/kotlin/com/ditchoom/io/ChunkedReads.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception

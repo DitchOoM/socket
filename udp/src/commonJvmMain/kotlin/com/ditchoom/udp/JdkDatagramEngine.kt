@@ -58,6 +58,8 @@ class JdkDatagramEngine internal constructor(
     override fun open(spec: LinkSpec): Opened = openSocket(spec).told(spec)
 
     private fun openSocket(spec: LinkSpec): Opened {
+        // Before the socket: a later send's failure is mapped with this table, and mapping must load nothing.
+        HostErrnoTable.prepare()
         if (spec.binding != NetworkBinding.DefaultRoute) return Opened.Refused(DatagramRefusal.Pin.Unpinnable)
         val check = checked(spec)
         if (check is SpecCheck.Refused) return Opened.Refused(check.refusal)

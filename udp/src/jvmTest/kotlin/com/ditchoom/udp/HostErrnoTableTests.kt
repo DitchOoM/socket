@@ -12,6 +12,7 @@ import kotlin.test.assertIs
 class HostErrnoTableTests {
     @Test
     fun aLinuxHostReadsItsOwnLibcsTexts() {
+        HostErrnoTable.prepare()
         val table = HostErrnoTable.current
         if (System.getProperty("os.name") == "Linux") {
             assertIs<JdkErrnoTable.Built>(table, "qn_strerror gave no table: $table ${(table as? JdkErrnoTable.Unavailable)?.reason}")

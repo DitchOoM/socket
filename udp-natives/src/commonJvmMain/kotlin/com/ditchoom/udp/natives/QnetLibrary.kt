@@ -53,7 +53,21 @@ object QnetLibrary {
         )
 
     // Not the initialiser: a class that failed to initialise never answers the refusal again, only NoClassDefFoundError.
-    private val jniOutcome: Result<Unit> by lazy { runCatching { loadJni() } }
+    private val jniOutcome: Result<Unit> by lazy { refusalKept { loadJni() } }
+
+    /**
+     * A load, or the refusal that will be the same at every try: kept. Anything else thrown may pass (a temporary file that could
+     * not be written while the process had no descriptor left), so it leaves `lazy` unset and the next caller loads again. On
+     * Android the loader's own error for an APK without the library is as lasting as a refusal.
+     */
+    private inline fun refusalKept(load: () -> Unit): Result<Unit> =
+        try {
+            Result.success(load())
+        } catch (refused: QnetLoadRefusal) {
+            Result.failure(refused)
+        } catch (absent: UnsatisfiedLinkError) {
+            Result.failure(absent)
+        }
 
     /**
      * The JNI binding, once the library is loaded and checked.
@@ -132,11 +146,40 @@ object QnetLibrary {
     }
 
     private fun extract(resource: String): File {
+        // A load begins only with room for what it opens. Without it, a failure that passes: the next caller loads.
+        if (!descriptorsAreFree()) throw java.io.IOException("too few free descriptors to load $resource")
         val dest = File(extractionDir, resource.substringAfterLast('/')).apply { deleteOnExit() }
-        val stream =
-            QnetLibrary::class.java.classLoader?.getResourceAsStream(resource)
+        // The resource's own stream, not getResourceAsStream: that answers null for a stream it could not open (no descriptor left),
+        // which would read as an artifact that is absent.
+        val found =
+            QnetLibrary::class.java.classLoader?.getResource(resource)
                 ?: throw QnetLoadRefusal.LibraryAbsent(QnetHost.ofThisJvm(), resource)
-        stream.use { input -> dest.outputStream().use { output -> input.copyTo(output) } }
+        found.openStream().use { input -> dest.outputStream().use { output -> input.copyTo(output) } }
         return dest
     }
+
+    /**
+     * Whether this process can hold [LOAD_DESCRIPTORS] more descriptors right now: that many are opened at once on a file every
+     * host has, then closed. The extraction and the load hold a few at once.
+     */
+    private fun descriptorsAreFree(): Boolean {
+        val there = File("/dev/null").takeIf { it.exists() } ?: File(System.getProperty("java.home"), "release")
+        val held = ArrayList<java.io.RandomAccessFile>(LOAD_DESCRIPTORS)
+        return try {
+            repeat(LOAD_DESCRIPTORS) { held += java.io.RandomAccessFile(there, "r") }
+            true
+        } catch (_: java.io.IOException) {
+            false
+        } finally {
+            for (one in held) {
+                try {
+                    one.close()
+                } catch (_: java.io.IOException) {
+                    // closing a read-only descriptor: nothing to report
+                }
+            }
+        }
+    }
+
+    private const val LOAD_DESCRIPTORS = 8
 }
