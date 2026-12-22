@@ -16,6 +16,7 @@ import com.ditchoom.io.readEach
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.sansio.call.ReplaySafety
+import com.ditchoom.sansio.testkit.Lending
 import com.ditchoom.sansio.testkit.MachineHarness
 import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
@@ -118,7 +119,11 @@ class GeneratedGetAllocationTest {
     ) {
         call.startCoroutine(completion)
         if (response == null) return
-        if (!::link.isInitialized) link = net.open()
+        if (!::link.isInitialized) {
+            link = net.open()
+            // The harness's own check of lent slices costs 24 B for each slice: not the client's.
+            link.lending = Lending.Unchecked
+        }
         link.discardOutput()
         response.position(0)
         link.feed(response)
@@ -195,6 +200,8 @@ class GeneratedGetAllocationTest {
         val c1 = "-XX:TieredStopAtLevel=1" in ManagementFactory.getRuntimeMXBean().inputArguments
         println("ALLOC per call (${if (c1) "C1" else "C2"}): generated lent GET=$generated B, the same call by hand=$hand B")
         assertEquals(hand, generated, "the generated method costs ${generated - hand} B over the same call by hand")
+        // Pinned from JDK 25 on Apple silicon (456 B under C2, 512 B under C1): a regression of the lend itself fails here too.
+        assertTrue(generated <= LENT_CEILING, "a lent GET: $generated B per call > $LENT_CEILING B")
     }
 
     private companion object {
@@ -202,5 +209,6 @@ class GeneratedGetAllocationTest {
         const val ROUNDS = 8
         const val PER_ROUND = 2_000
         const val SUCCESS_BYTES = 24L
+        const val LENT_CEILING = 520L
     }
 }
