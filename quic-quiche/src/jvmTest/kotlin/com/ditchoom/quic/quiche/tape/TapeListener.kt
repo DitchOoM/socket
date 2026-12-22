@@ -13,10 +13,11 @@ import java.io.File
  * the same calls as text. A passing test writes nothing. A tape past its cap is written too: it says how many calls it lost.
  * Off where the task measures the production path (`core.flight.ring=off`: allocation, speed and Lincheck tasks) and with `-Dquic.tape=off`.
  * `-Dquic.tape.stats=<file>` appends one line per test with a tape (calls, bytes, cut) instead of keeping anything: what the sizes of real
- * tests are. Found by `ServiceLoader`; the replay of a tape ([TapeReplay]) sets its own mode and is not touched.
+ * tests are. `-Dquic.tape.keep=<folder>` writes every test's tape there, the passing ones too ([EveryTapeReplaysTests]). Found by `ServiceLoader`; the replay of a tape ([TapeReplay]) sets its own mode and is not touched.
  */
 class TapeListener : TestExecutionListener {
     private val stats: File? = System.getProperty("quic.tape.stats")?.let(::File)
+    private val keep: File? = System.getProperty("quic.tape.keep")?.let(::File)
 
     override fun testPlanExecutionStarted(testPlan: TestPlan) {
         if (System.getProperty("core.replay.file") != null) return
@@ -48,11 +49,12 @@ class TapeListener : TestExecutionListener {
             synchronized(this) { stats.appendText(lines) }
             lines.lineSequence().filter { it.isNotEmpty() }.forEach { System.err.println("TAPESTATS " + it) }
         }
-        if (testExecutionResult.status != TestExecutionResult.Status.FAILED || source == null) return
+        val failed = testExecutionResult.status == TestExecutionResult.Status.FAILED
+        if (source == null || (!failed && keep == null)) return
         val failure = testExecutionResult.throwable.orElse(null)
         val directory =
             File(
-                System.getProperty("core.flight.dir") ?: (System.getProperty("java.io.tmpdir") + "/core-flight"),
+                keep?.path ?: System.getProperty("core.flight.dir") ?: (System.getProperty("java.io.tmpdir") + "/core-flight"),
                 source.className.substringAfterLast('.'),
             )
         val kept = tapes.filter { it.calls > 0 }

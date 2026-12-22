@@ -10692,8 +10692,9 @@ afterEvaluate {
             systemProperty("quiche.poolOut.tap", "true")
         }
         // The tape of the core's calls (src/coreTest/.../tape): `-Pquic.tape=off` keeps none, `-Pquic.tape.stats=<file>` appends each test's size,
+        // `-Pquic.tape.keep=<folder>` writes every test's tape there, `-Pquic.tape.replay=<folder>` replays them all (EveryTapeReplaysTests),
         // `-Pquic.overlapCheck=<file>` names the threads the api loader's local patch (never committed) finds inside one connection together.
-        for (name in listOf("quic.tape", "quic.tape.stats", "quic.overlapCheck")) {
+        for (name in listOf("quic.tape", "quic.tape.stats", "quic.tape.keep", "quic.tape.replay", "quic.overlapCheck")) {
             providers.gradleProperty(name).orNull?.let { systemProperty(name, it) }
         }
         // The h3spec files H3SpecFilesTests holds the Kotlin case list, ledger and rows to: the pinned case list, the cases our server is known to fail, and the http3 tests the ledger names.
