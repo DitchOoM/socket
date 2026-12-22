@@ -55,7 +55,10 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withContext
+import java.io.IOException
+import java.net.Inet6Address
 import java.net.InetSocketAddress
+import java.net.NetworkInterface
 import java.nio.channels.ServerSocketChannel
 import java.nio.channels.SocketChannel
 import java.util.concurrent.atomic.AtomicReference
@@ -290,13 +293,7 @@ class SelectorTcpListener(
     ): ServerSocketChannel {
         // The JDK sets SO_REUSEADDR on a listener, so that a restarted server is not kept off its port by TIME_WAIT. On
         // Darwin that also lets a wildcard and a specific address share a port; see requirePortNotHeldElsewhere.
-        val local =
-            try {
-                at.toInetSocketAddress()
-            } catch (e: java.net.UnknownHostException) {
-                // A literal's zone names an interface of this machine (the JDK says "no such interface"): none is an address that is not here.
-                throw TransportException(TransportFailure.Listen.AddressNotLocal(PlatformDetail.of(e.message)), e)
-            }
+        val local = at.toInetSocketAddress()
         if (local.port > 0) requirePortNotHeldElsewhere(local.port)
         val channel = ServerSocketChannel.open()
         try {
@@ -304,7 +301,22 @@ class SelectorTcpListener(
             return channel
         } catch (e: Throwable) {
             channel.closeQuietly()
+            if (e is IOException) refuseMissingZone(local, e)
             throw e
+        }
+    }
+
+    /**
+     * A bind to a zone number no interface has: EINVAL on macOS, ENODEV on Linux, EADDRNOTAVAIL on Windows. EINVAL has other reasons too,
+     * so the system is asked for the interface instead of the errno being read.
+     */
+    private fun refuseMissingZone(
+        local: InetSocketAddress,
+        refused: IOException,
+    ) {
+        val address = local.address
+        if (address is Inet6Address && address.scopeId != 0 && NetworkInterface.getByIndex(address.scopeId) == null) {
+            throw TransportException(TransportFailure.Listen.AddressNotLocal(PlatformDetail.Text("no interface ${address.scopeId}")), refused)
         }
     }
 

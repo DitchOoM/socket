@@ -21,7 +21,7 @@ class LinkLocalListenTests {
     /** The link-local addresses of up to two different interfaces, whichever this machine has. */
     private fun addressesUnderTest(test: String): List<String> {
         val chosen = linkLocalAddressesWithZones().distinctBy { it.substringAfter('%') }.take(2)
-        if (chosen.isEmpty()) println("SKIPPED $test: this machine has no link-local IPv6 address")
+        if (chosen.isEmpty()) println("SKIPPED $test: this machine has no link-local IPv6 address that answers a connect of its own")
         return chosen
     }
 
@@ -78,12 +78,17 @@ class LinkLocalListenTests {
         }
 
     @Test
-    fun aZoneThatNamesNoInterfaceIsRefusedAtTheBind() =
+    fun aZoneThatNamesNoInterfaceIsRefusedAtTheBind() = assertNoSuchZone("nosuch0")
+
+    @Test
+    fun aZoneNumberThatNoInterfaceHasIsRefusedAtTheBind() = assertNoSuchZone("99999")
+
+    private fun assertNoSuchZone(zone: String) =
         runTestNoTimeSkipping {
             val server = PlatformTcpListener.allocate(TcpConfig.server(TransportConfig.Default.leaked()))
             try {
                 val refused =
-                    assertFailsWith<TransportException> { server.bind(BindTo.at(IpAddress("fe80::1%nosuch0"), LocalPort.Ephemeral)) }
+                    assertFailsWith<TransportException> { server.bind(BindTo.at(IpAddress("fe80::1%$zone"), LocalPort.Ephemeral)) }
                 assertIs<TransportFailure.Listen.AddressNotLocal>(refused.failure)
             } finally {
                 server.close()
