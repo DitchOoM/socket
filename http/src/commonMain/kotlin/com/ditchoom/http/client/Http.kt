@@ -15,6 +15,7 @@ import com.ditchoom.http.Redirects
 import com.ditchoom.http.RequestResent
 import com.ditchoom.http.RequestUnfinished
 import com.ditchoom.http.checkField
+import com.ditchoom.http.h2.pipe.PipeMemory
 import com.ditchoom.http.tell
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EvidenceBudget
@@ -205,6 +206,9 @@ internal class HttpCore(
     val stages: List<HopStage> = settings.stages
     val ids = AtomicLong(0)
     val exchanges = Exchanges(state)
+
+    /** Where contents join their pieces and written ones are built: one small pool for the client, not one for each call. */
+    val pipes = PipeMemory(buffers)
 
     /** What error bodies are kept in: the client's, not a connection's, so a body outlives the connection it closed. */
     val evidence = EvidenceBudget(settings.evidence)

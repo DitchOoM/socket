@@ -57,7 +57,10 @@ import javax.net.ssl.X509TrustManager
  * time, this process's CPU, bytes allocated on all threads. The server is a process of its own (`server/compare-server.mjs`), so its cost is
  * in the wall time of both and in nobody's CPU or bytes.
  *
- *   ./gradlew :benchmark-jvm:httpClientCompare -PcompareArgs="<port> [rounds=9] [scenario filter]"
+ *   ./gradlew :benchmark-jvm:httpClientCompare [-PcompareArgs="<minutes=8> [scenario filter]"]
+ *
+ * That is all of it: the program starts the server itself (`node` must be on the PATH) and stops it. It measures only on a quiet machine
+ * ([QuietMachine]): it refuses to start on a busy one, and says at the end which rounds others disturbed.
  *
  * Every round runs each scenario with both clients, and which goes first changes with the round. A row shows the median of the rounds and, in
  * brackets, the smallest and the largest. Each client is used the way its users do: OkHttp blocks the calling thread (`execute`, or `enqueue`
@@ -65,21 +68,44 @@ import javax.net.ssl.X509TrustManager
  * cold call resumes an earlier TLS session is left to each library's default.
  */
 fun main(args: Array<String>) {
-    val port = args[0].toInt()
-    val rounds = args.getOrElse(1) { "9" }.toInt()
-    val filter = args.getOrElse(2) { "" }
-    val contenders = listOf(Ours(port), OkHttp(port))
-    val scenarios = scenarios().filter { filter in it.name }
+    val minutes = args.getOrElse(0) { "8" }.toDouble()
+    val filter = args.getOrElse(1) { "" }
+    val machine = QuietMachine()
+    machine.requireQuiet()
+    CompareServer.start().use { server ->
+        machine.watch(server.process)
+        val contenders = listOf(Ours(server.port), OkHttp(server.port))
+        try {
+            compare(contenders, scenarios().filter { filter in it.name }, machine, (minutes * 60e9).toLong())
+        } finally {
+            for (c in contenders) c.close()
+        }
+    }
+}
+
+private fun compare(
+    contenders: List<Contender>,
+    scenarios: List<Scenario>,
+    machine: QuietMachine,
+    budgetNs: Long,
+) {
+    require(scenarios.isNotEmpty()) { "no scenario has that name" }
     // Warm-up: every scenario with both, twice, thrown away.
     repeat(2) { for (s in scenarios) for (c in contenders) measure(c, s) }
     val costs = scenarios.associateWith { contenders.associateWith { ArrayList<Cost>() } }
-    repeat(rounds) { round ->
-        for (s in scenarios) {
-            val order = if (round % 2 == 0) contenders else contenders.reversed()
-            for (c in order) costs.getValue(s).getValue(c).add(measure(c, s))
+    val others = ArrayList<Double>()
+    val start = System.nanoTime()
+    // Rounds go in pairs, one with each order, so neither is first more often.
+    while (others.isEmpty() || System.nanoTime() - start < budgetNs) {
+        for (order in listOf(contenders, contenders.reversed())) {
+            machine.mark()
+            for (s in scenarios) for (c in order) costs.getValue(s).getValue(c).add(measure(c, s))
+            others.add(machine.othersSinceMark())
         }
     }
-    println("java ${System.getProperty("java.version")}, OkHttp ${okhttp3.OkHttp.VERSION}, $rounds rounds, median [min..max] per call")
+    println(
+        "java ${System.getProperty("java.version")}, OkHttp ${okhttp3.OkHttp.VERSION}, ${others.size} rounds, median [min..max] per call",
+    )
     for ((s, both) in costs) {
         for ((c, all) in both) {
             val wall = spread(all.map { it.wallNs / 1_000.0 })
@@ -87,12 +113,15 @@ fun main(args: Array<String>) {
             println("%-28s %-9s wall %s us  cpu %s us  alloc %s B".format(s.name, c.name, wall, cpu, spread(all.map { it.bytes })))
         }
     }
-    for (c in contenders) c.close()
+    println("cores other programs used, by round: ${others.joinToString(" ") { "%.1f".format(it) }}")
+    val disturbed = others.count { it > machine.quietCores }
+    println(if (disturbed == 0) "VALID: quiet in every round" else "NOT VALID: $disturbed of ${others.size} rounds were disturbed")
 }
 
 private fun spread(values: List<Double>): String {
     val v = values.sorted()
-    return "%,.1f [%,.1f..%,.1f]".format(v[v.size / 2], v.first(), v.last())
+    val median = (v[(v.size - 1) / 2] + v[v.size / 2]) / 2
+    return "%,.1f [%,.1f..%,.1f]".format(median, v.first(), v.last())
 }
 
 private enum class What { GetSmall, GetBig, PostBig, ColdGet }

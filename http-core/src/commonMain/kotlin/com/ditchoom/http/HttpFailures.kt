@@ -4,6 +4,7 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Evidence
 import com.ditchoom.outcome.Evidenced
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Limit
 import com.ditchoom.outcome.Rejected
 import com.ditchoom.outcome.Unavailable
@@ -143,6 +144,15 @@ public class NoCodecFor(
     override fun hashCode(): Int = type.hashCode()
 
     override fun toString(): String = "Failure/Rejected/Http/NoCodecFor(type=$type)"
+}
+
+/** Neither HTTP/3 nor TCP reached the origin: [http3] and [tcp] say why each did not. Nothing of the request was sent. */
+@ExperimentalHttpApi
+public class NeitherConnected(
+    public val http3: Failure,
+    public val tcp: Failure,
+) : HttpUnavailable {
+    override fun toString(): String = "Failure/Unavailable/Http/NeitherConnected(http3=$http3, tcp=$tcp)"
 }
 
 /** The server sent more than [limit] interim heads (1xx) for one request and no final one: the client ended the wait. */
