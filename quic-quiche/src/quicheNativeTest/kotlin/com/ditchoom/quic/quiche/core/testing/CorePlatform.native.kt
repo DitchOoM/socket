@@ -4,6 +4,7 @@ package com.ditchoom.quic.quiche.core.testing
 
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.quiche.CinteropQuicheApi
+import com.ditchoom.quic.quiche.tape.TapeBook
 import com.ditchoom.quic.quiche.MigrationSimEnv
 import com.ditchoom.quic.quiche.NativeTestFiles
 import com.ditchoom.quic.quiche.QuicheApi
@@ -18,7 +19,7 @@ import kotlin.native.concurrent.Worker
 
 // The platform calls the shared core suites (src/coreTest) make, on Kotlin/Native.
 
-internal fun platformQuicheApi(): QuicheApi = CinteropQuicheApi
+internal fun platformQuicheApi(): QuicheApi = TapeBook.api(CinteropQuicheApi)
 
 internal fun platformTlsConfig(): QuicTlsConfig = nativeCoreTls()
 

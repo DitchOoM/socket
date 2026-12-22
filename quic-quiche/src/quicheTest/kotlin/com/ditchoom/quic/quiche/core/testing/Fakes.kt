@@ -63,6 +63,11 @@ internal class FakePoller : Poller {
     override fun close() = Unit
 }
 
+/** What a clock tells when it is read: the tape of the core's calls hangs one on the clock a replay drives. */
+internal fun interface ClockTap {
+    fun read(nanos: Long)
+}
+
 /** Time that moves only when a test says so; counts how often it was read. */
 internal class VirtualClock(
     var at: Nanos = Nanos(0L),
@@ -71,8 +76,12 @@ internal class VirtualClock(
 ) : LoopClock {
     var reads = 0L
 
+    /** Told each reading, when a test keeps or checks the tape of the core's calls. */
+    var tap: ClockTap? = null
+
     override fun now(): Nanos {
         reads++
+        tap?.read(at.value)
         return at
     }
 

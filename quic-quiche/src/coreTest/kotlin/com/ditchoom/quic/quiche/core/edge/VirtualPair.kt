@@ -46,6 +46,7 @@ import com.ditchoom.quic.quiche.replay.conditions.ReplayClient
 import com.ditchoom.quic.quiche.replay.conditions.replayClient
 import com.ditchoom.quic.quiche.replay.conditions.replayServer
 import com.ditchoom.quic.quiche.setThreadVirtualTimeNanos
+import com.ditchoom.quic.quiche.tape.TapeBook
 import com.ditchoom.quic.session.QuicSessionMemory
 import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -774,6 +775,7 @@ internal class VirtualPair private constructor(
             val api = platformQuicheApi()
             val pair = VirtualPair(oneWay, api, delivery, linkSeed)
             pair.link.network()
+            pair.clock.tap = TapeBook.clockTap()
             api.setThreadVirtualTimeNanos(ORIGIN)
             try {
                 pair.server =
@@ -782,7 +784,7 @@ internal class VirtualPair private constructor(
                         serverApi(api),
                         serverOptions(options).withStandbyLink(StandbyLink.OnDemand),
                         serverFactory,
-                        pair.Socket(End.Server),
+                        TapeBook.io(pair.Socket(End.Server)),
                         pair.clock,
                         tls,
                         serverConfig,
@@ -794,7 +796,7 @@ internal class VirtualPair private constructor(
                         clientApi(pair.CountingClientApi(api)),
                         pair.isolated(options),
                         BufferPool.io,
-                        pair.Socket(End.Client),
+                        TapeBook.io(pair.Socket(End.Client)),
                         pair.clock,
                         pair.server.port,
                         1L,
@@ -877,7 +879,7 @@ internal class VirtualPair private constructor(
                 wrapApi(CountingClientApi(api)),
                 isolated(options),
                 BufferPool.io,
-                Socket(End.Client),
+                TapeBook.io(Socket(End.Client)),
                 clock,
                 server.port,
                 ++seeds,
@@ -905,7 +907,7 @@ internal class VirtualPair private constructor(
         stopServer()
         loseInFlight(End.Server)
         loseInFlight(End.Client)
-        server = replayServer(api, options, BufferPool.io, Socket(End.Server), clock, platformTlsConfig())
+        server = replayServer(api, options, BufferPool.io, TapeBook.io(Socket(End.Server)), clock, platformTlsConfig())
         serverKey = pathKeyOf(LOCALHOST, server.port)
     }
 

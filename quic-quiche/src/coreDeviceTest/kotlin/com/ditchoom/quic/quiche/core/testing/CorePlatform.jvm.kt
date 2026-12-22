@@ -10,13 +10,14 @@ import com.ditchoom.quic.quiche.core.edge.TestCertificate
 import com.ditchoom.quic.quiche.core.edge.coreTlsConfig
 import com.ditchoom.quic.quiche.core.udp.PinHandle
 import com.ditchoom.quic.quiche.loadQuicheApi
+import com.ditchoom.quic.quiche.tape.TapeBook
 import com.ditchoom.quic.trust.PeerCertificateSupport
 import com.ditchoom.udp.SocketAddressCodec
 import com.ditchoom.udp.hostOsSockAddrLayout
 
 // The platform calls the shared core suites (src/coreTest) make, on the JVM and on Android.
 
-internal fun platformQuicheApi(): QuicheApi = loadQuicheApi()
+internal fun platformQuicheApi(): QuicheApi = TapeBook.api(loadQuicheApi())
 
 internal fun platformTlsConfig(): QuicTlsConfig = coreTlsConfig()
 
