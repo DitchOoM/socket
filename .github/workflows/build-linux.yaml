@@ -2654,7 +2654,8 @@ jobs:
             ring: "0"
             jfr: "true"
           # The same four legs' other test tasks, each leg in a job of its own: the allocation and timing gates, the seeded simulation, the
-          # diagnostic library and the main-thread check ran after jvmTest in one call (10 minutes of jvmTest, 12 of these on run 51093711410).
+          # diagnostic library and the main-thread check ran after jvmTest in one call, 28 minutes together on run 51134408944, and the last
+          # of them was stopped by the step's own clock.
           - name: "FFM / gates"
             part: "gates"
             slug: "ffm-gates"
@@ -2865,10 +2866,8 @@ jobs:
         with:
           artifact: test-reports-linux-quiche-jvm-${{ strategy.job-index }}
       - name: Run quic JVM tests (${{ matrix.leg.name }})
-        # 36: the hang evidence starts at 28 minutes and takes at most 262 s (test-hang-evidence.sh), then the step ends by itself.
-        # A healthy run takes 19 to 23 minutes since the leak kit counts every buffer of every jvmTest (319 s became 593 s, and
-        # the timing-sensitive tests run after them in the same Gradle call); at 20 minutes the evidence stopped a soak that was
-        # only sleeping, 72 s into it (run 49990921666, the JDK 21 / JNI leg).
+        # 36: the hang evidence is taken after 15 minutes without output (test-hang-evidence.sh, at most 262 s); a run that is alive ends at this
+        # limit. It was a clock of 28 minutes, which stopped a leg whose tests were getting on (JDK 21 / JNI, run 51134408944).
         timeout-minutes: 36
         env:
           # Every leg builds its own natives and inventoried zero skips.
@@ -2879,11 +2878,10 @@ jobs:
             && ':quic-quiche:jvmTest :quic-quiche:handshakeSweepTest -x :quic-quiche:coreAllocationTest -x :quic-quiche:jvmAllocationC1Test -x :quic-quiche:timingSensitiveTest -x :quic-quiche:jvmSimTest -x :quic-quiche:jvmDiagTest'
             || ':quic-quiche:coreAllocationTest :quic-quiche:jvmAllocationC1Test :quic-quiche:jvmSimTest :quic-quiche:jvmDiagTest :quic-quiche:mainThreadSafetyTest :quic-quiche:timingSensitiveTest' }}
         run: |
-          # A run still going at 28 of its 36 minutes is hung (a healthy one takes 19 to 23 with the leak kit on): print
-          # every test worker's threads into this log before the step lid kills them without a trace. The wait
-          # is shortened to what is left of the job's 95 minutes, so a slow setup cannot let the job
-          # timeout arrive first.
-          .github/scripts/test-hang-evidence.sh "$(.github/scripts/runner-health.sh hang-wait 1680 95)" &
+          set -o pipefail
+          LOG="$RUNNER_TEMP/gradle-step.log"
+          : > "$LOG"
+          EVIDENCE_QUIET_FILE="$LOG" EVIDENCE_QUIET=900 .github/scripts/test-hang-evidence.sh 0 &
           HANG_DUMP=$!
           trap 'kill "$HANG_DUMP" 2>/dev/null || true' EXIT
           if [ "${{ matrix.leg.core-dump }}" = "true" ]; then
@@ -2895,10 +2893,10 @@ jobs:
             sudo mkdir -p /tmp/cores && sudo chmod 1777 /tmp/cores
             echo '/tmp/cores/core.%e.%p' | sudo tee /proc/sys/kernel/core_pattern >/dev/null
             .github/scripts/gradle-retry.sh $TASKS ${{ matrix.leg.args }} -PlinuxTargets=false -PjfrEvidence \
-              --continue --no-daemon --no-configuration-cache ${{ inputs.gradle-args }}
+              --continue --no-daemon --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 | tee -a "$LOG"
           else
             .github/scripts/gradle-retry.sh $TASKS ${{ matrix.leg.args }} -PlinuxTargets=false -PjfrEvidence \
-              --continue --no-configuration-cache ${{ inputs.gradle-args }}
+              --continue --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 | tee -a "$LOG"
           fi
 
       # :quic-quiche's FFM strerror table under a translated locale (the :tcp-natives table's own step is in checks-tests). The FFM leg
