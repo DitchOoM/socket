@@ -462,8 +462,8 @@ internal class Http3Lane(
     private class Outlet : ContentOutlet {
         var staged: Staged = Staged.Nothing
 
-        // One holder of each kind for the stream's life: an offer fills it, nothing is allocated per piece.
-        private val pieceHolder = Staged.Piece()
+        // One holder for the end for the stream's life. A piece is one small object: ByteSegments is a value class with no empty value to
+        // hold between offers, so reusing a holder needs one in :buffer-pool.
         private val endHolder = Staged.End()
 
         fun clear() {
@@ -474,8 +474,7 @@ internal class Http3Lane(
 
         override fun piece(piece: ByteSegments): Put {
             if (staged !== Staged.Nothing) return Put.Full
-            pieceHolder.segments = piece
-            staged = pieceHolder
+            staged = Staged.Piece(piece)
             return Put.Taken
         }
 
@@ -490,9 +489,9 @@ internal class Http3Lane(
     private sealed interface Staged {
         object Nothing : Staged
 
-        class Piece : Staged {
-            lateinit var segments: ByteSegments
-        }
+        class Piece(
+            val segments: ByteSegments,
+        ) : Staged
 
         class End : Staged {
             var trailers: Fields = Fields.Empty
