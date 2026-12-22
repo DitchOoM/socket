@@ -39,6 +39,10 @@ class BlockSettleTest {
         ): PlatformBuffer = inner.wrap(array, byteOrder)
     }
 
+    // A GET whose block is in a HEADERS and a CONTINUATION: the block is held in the link's own buffer between the two (a single frame is decoded in place).
+    private fun split(stream: Int): ByteArray =
+        frame(HEADERS, END_STREAM, stream, getBlock.copyOfRange(0, 3)) + frame(CONTINUATION, END_HEADERS, stream, getBlock.copyOfRange(3, getBlock.size))
+
     @Test
     fun everyBlockOnAFactoryThatRoundsUpKeepsTheIdleBuffer() {
         val factory = Rounding(BufferFactory.managed())
@@ -59,10 +63,10 @@ class BlockSettleTest {
         val h = MachineHarness(server, VirtualClock(), 1 shl 20, 1 shl 20)
         h.room(1 shl 20)
         h.feed(buffer(clientHello))
-        h.feed(buffer(get(1)))
+        h.feed(buffer(split(1)))
         val base = server.link.blockBase.toLong()
         val before = factory.sizes.count { it == base }
-        for (k in 1 until 40) h.feed(buffer(get(2 * k + 1)))
+        for (k in 1 until 40) h.feed(buffer(split(2 * k + 1)))
         assertEquals(before, factory.sizes.count { it == base }, "an idle block buffer was allocated again for blocks that fit it")
     }
 }
