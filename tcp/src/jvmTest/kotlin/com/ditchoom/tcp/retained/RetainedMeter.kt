@@ -161,7 +161,7 @@ internal object RetainedMeter {
         before: Map<String, ClassRow>,
         after: Map<String, ClassRow>,
         connections: Int,
-        top: Int = 14,
+        top: Int = 40,
     ): String =
         after.values
             .map { row -> Triple(row, row.bytes - (before[row.name]?.bytes ?: 0), row.instances - (before[row.name]?.instances ?: 0)) }

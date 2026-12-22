@@ -723,6 +723,9 @@ tasks.register<Test>("retainedMemoryTest") {
     dependsOn("compileTestKotlinJvm")
     maxHeapSize = "2g"
     jvmArgs("-XX:NativeMemoryTracking=summary")
+    // Gradle runs tests with assertions on, which switches kotlinx.coroutines' debug mode on (a weak reference and a registry entry for every
+    // coroutine: about 0.4 KB a connection that no deployment pays). The measurement is of the library as it ships.
+    systemProperty("kotlinx.coroutines.debug", "off")
     listOf("retained.report", "retained.few", "retained.many", "retained.classpathFile").forEach { key ->
         providers.gradleProperty(key).orNull?.let { systemProperty(key, it) }
     }

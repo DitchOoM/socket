@@ -12,7 +12,16 @@ import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Inlet
 import com.ditchoom.sansio.Limits
+import com.ditchoom.sansio.LinkAttempt
+import com.ditchoom.sansio.Machine
+import com.ditchoom.sansio.MachineFactory
+import com.ditchoom.sansio.Mark
+import com.ditchoom.sansio.Nanos
+import com.ditchoom.sansio.Next
+import com.ditchoom.sansio.Outlet
+import com.ditchoom.sansio.Want
 import com.ditchoom.sansio.Reconnect
 import com.ditchoom.sansio.Session
 import com.ditchoom.tcp.ClientTls
@@ -30,7 +39,6 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readString
-import com.ditchoom.transport.sansio.Frames
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -222,7 +230,7 @@ class RetainedMemoryTest {
                 repeat(count) {
                     running +=
                         scope.launch {
-                            val session = Session(Frames(), Limits.Default, Reconnect.Never)
+                            val session = Session(IdleMachines, Limits.Default, Reconnect.Never)
                             session.runOn(TcpConnection.transport(Dial("127.0.0.1", port), config, clientTls))
                         }
                 }
@@ -364,6 +372,41 @@ class RetainedMemoryTest {
             direct <= case.gateDirectPerConnection,
             "${case.name}: ${"%.0f".format(direct)} direct bytes per idle connection, gate ${case.gateDirectPerConnection}",
         )
+    }
+
+    /**
+     * The machine of the session cases: it keeps nothing and says nothing, so what is measured is the connection and the pump under it. (The
+     * test kit's `Frames` machine holds three channels, about 2 KB of its own, which is a protocol's cost and not the library's.)
+     */
+    private object IdleMachines : MachineFactory {
+        private val machine =
+            object : Machine {
+                override fun onBytes(
+                    input: Inlet,
+                    mark: Mark,
+                    now: Nanos,
+                ): Want {
+                    input.bytes.let { it.position(it.limit()) }
+                    return Want.More
+                }
+
+                override fun onFlush(
+                    out: Outlet,
+                    now: Nanos,
+                ): Next = Next.Idle
+
+                override fun onEnd(
+                    end: com.ditchoom.outcome.Failure,
+                    now: Nanos,
+                ) = Unit
+            }
+
+        override fun machine(
+            session: Session,
+            link: LinkAttempt,
+        ): Machine = machine
+
+        override fun verdict(end: com.ditchoom.outcome.Failure): com.ditchoom.outcome.Failure = end
     }
 
     companion object {
