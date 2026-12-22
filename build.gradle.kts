@@ -1320,8 +1320,8 @@ project(":io") {
     }
 }
 
-// :file's positioned-read lend and :http-tunnel's pipe (a piece read in place, a write lent as it is), again with C2 off.
-listOf("file" to "com.ditchoom.file", "http-tunnel" to "com.ditchoom.http.tunnel").forEach { (module, pkg) ->
+// :file's positioned-read lend, :http-tunnel's pipe (a piece read in place, a write lent as it is) and :udp's links, again with C2 off.
+listOf("file" to "com.ditchoom.file", "http-tunnel" to "com.ditchoom.http.tunnel", "udp" to "com.ditchoom.udp").forEach { (module, pkg) ->
     project(":$module") {
         tasks.register<Test>("jvmAllocationC1Test") {
             description = "Runs the module allocation gates with -XX:TieredStopAtLevel=1 (no C2)"

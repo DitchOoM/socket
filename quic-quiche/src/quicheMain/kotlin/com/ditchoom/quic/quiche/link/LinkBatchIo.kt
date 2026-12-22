@@ -446,7 +446,7 @@ internal class LinkBatchIo(
                 is ReceiveResult.Empty -> BacklogHeld.None
                 // A closed port is a hint for whoever dials it (the address race of a connect); it ends nothing. No route is for the timers.
                 is ReceiveResult.PeerRefused ->
-                    if (refusal == ReadFailure.Reported && result.refusal == DatagramRefusal.PeerRefusal.Unreachable.Port) {
+                    if (refusal == ReadFailure.Reported && result.why == DatagramRefusal.PeerRefusal.Unreachable.Port) {
                         return ReceiveBatchResult.Failed(UdpError.PortUnreachable)
                     } else {
                         BacklogHeld.None
