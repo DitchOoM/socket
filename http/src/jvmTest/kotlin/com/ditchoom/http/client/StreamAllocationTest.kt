@@ -37,6 +37,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import com.ditchoom.testshared.AllocationWindows
 
 /**
  * What one piece of a streamed body allocates once warm, on one thread, from the connection's read to the handler's
@@ -47,7 +48,6 @@ import kotlin.test.assertTrue
  * again with -XX:TieredStopAtLevel=1, so the gate cannot pass only through C2's escape analysis.
  */
 class StreamAllocationTest {
-    private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
     private var sink = 0L
     private var ended = 0
     private val completion =
@@ -77,9 +77,9 @@ class StreamAllocationTest {
         repeat(WARM_UP * PER_ROUND) { feedOne() }
         val id = Thread.currentThread().id
         return LongArray(ROUNDS) {
-            val start = threads.getThreadAllocatedBytes(id)
+            val start = AllocationWindows.allocatedBytes(id)
             repeat(PER_ROUND) { feedOne() }
-            (threads.getThreadAllocatedBytes(id) - start) / PER_ROUND
+            (AllocationWindows.allocatedBytes(id) - start) / PER_ROUND
         }
     }
 

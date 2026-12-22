@@ -34,7 +34,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
-import java.lang.management.ManagementFactory
 import java.nio.file.Files
 import java.time.Instant
 import java.util.concurrent.CompletableFuture
@@ -44,6 +43,7 @@ import kotlin.coroutines.startCoroutine
 import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.testshared.AllocationWindows
 
 /**
  * What a core client on a lent channel allocates per 64-byte datagram echo against a core server, on its loop thread,
@@ -139,7 +139,6 @@ class CoreLentChannelAllocationTests {
         client: CoreClient,
         channel: CoreDatagramChannel,
     ): Pair<Double, Double> {
-        val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
         DatagramEchoes(channel, PAYLOAD).use { echoes ->
             repeat(WARM_UP) { echoes.echo() }
             val loopId = threadId(client.loop.name)
@@ -150,11 +149,11 @@ class CoreLentChannelAllocationTests {
                     recording.enable(ALLOCATION_SAMPLE).with("throttle", "off").withStackTrace()
                     recording.start()
                     val from = Instant.now()
-                    val loopBefore = threads.getThreadAllocatedBytes(loopId)
-                    val ioBefore = threads.getThreadAllocatedBytes(ioIds).sum()
+                    val loopBefore = AllocationWindows.allocatedBytes(loopId)
+                    val ioBefore = AllocationWindows.allocatedBytes(ioIds).sum()
                     repeat(MEASURED) { echoes.echo() }
-                    val loop = (threads.getThreadAllocatedBytes(loopId) - loopBefore).toDouble() / MEASURED
-                    val io = (threads.getThreadAllocatedBytes(ioIds).sum() - ioBefore).toDouble() / MEASURED
+                    val loop = (AllocationWindows.allocatedBytes(loopId) - loopBefore).toDouble() / MEASURED
+                    val io = (AllocationWindows.allocatedBytes(ioIds).sum() - ioBefore).toDouble() / MEASURED
                     recording.stop()
                     val dump = Files.createTempFile("core-lent-loop", ".jfr")
                     recording.dump(dump)

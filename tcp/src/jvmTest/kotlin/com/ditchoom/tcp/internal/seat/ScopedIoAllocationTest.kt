@@ -31,7 +31,6 @@ import com.ditchoom.transport.ObserverDrains
 import com.ditchoom.transport.TextCodec
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.runBlocking
-import java.lang.management.ManagementFactory
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.StandardSocketOptions
@@ -42,6 +41,7 @@ import kotlin.concurrent.thread
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import com.ditchoom.testshared.AllocationWindows
 
 /**
  * Bytes a scoped read of bytes that are there, and a send the kernel takes at once, allocate on the calling thread, on a
@@ -57,8 +57,6 @@ open class ScopedIoAllocationTest {
 
     /** The link's own end: what the peer sends is not "there" until the kernel has queued it here. */
     private lateinit var received: SocketChannel
-
-    private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
 
     private fun withLink(
         adaptive: Boolean = false,
@@ -104,9 +102,9 @@ open class ScopedIoAllocationTest {
         val id = Thread.currentThread().id
         return List(ROUNDS) {
             between()
-            val before = threads.getThreadAllocatedBytes(id)
+            val before = AllocationWindows.allocatedBytes(id)
             round()
-            threads.getThreadAllocatedBytes(id) - before
+            AllocationWindows.allocatedBytes(id) - before
         }
     }
 

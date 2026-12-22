@@ -2,12 +2,12 @@ package com.ditchoom.io.loop
 
 import com.ditchoom.io.loop.edge.ReadinessSeat
 import kotlinx.coroutines.runBlocking
-import java.lang.management.ManagementFactory
 import java.net.InetSocketAddress
 import java.nio.ByteBuffer
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import java.nio.channels.DatagramChannel as NioChannel
+import com.ditchoom.testshared.AllocationWindows
 
 /**
  * A readiness wait costs the loop nothing: arming interest, the select that finds the datagram, dropping interest and
@@ -16,8 +16,6 @@ import java.nio.channels.DatagramChannel as NioChannel
  * only escape analysis earns shows as bytes there.
  */
 class ReadinessSeatAllocationTest {
-    private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
-
     @Test
     fun aReadinessWaitAllocatesNothingOnTheLoop() {
         val loop = ChannelLoop(LOOP_NAME).also { it.start() }
@@ -47,11 +45,11 @@ class ReadinessSeatAllocationTest {
                 }
                 repeat(WARM_UP) { round() }
                 for (i in 0 until ROUNDS) {
-                    val loopBefore = threads.getThreadAllocatedBytes(loopThread)
-                    val callerBefore = threads.getThreadAllocatedBytes(callerThread)
+                    val loopBefore = AllocationWindows.allocatedBytes(loopThread)
+                    val callerBefore = AllocationWindows.allocatedBytes(callerThread)
                     round()
-                    loopBytes[i] = threads.getThreadAllocatedBytes(loopThread) - loopBefore
-                    callerBytes[i] = threads.getThreadAllocatedBytes(callerThread) - callerBefore
+                    loopBytes[i] = AllocationWindows.allocatedBytes(loopThread) - loopBefore
+                    callerBytes[i] = AllocationWindows.allocatedBytes(callerThread) - callerBefore
                 }
             }
         } finally {

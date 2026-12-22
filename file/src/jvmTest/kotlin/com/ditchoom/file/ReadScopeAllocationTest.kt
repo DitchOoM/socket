@@ -12,9 +12,9 @@ import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.runBlocking
-import java.lang.management.ManagementFactory
 import kotlin.test.Test
 import kotlin.test.assertTrue
+import com.ditchoom.testshared.AllocationWindows
 
 /**
  * `ReadScope.read(at, length) { }` lends from a chunk it reuses: after the first call, one 48 B continuation a call on the calling thread, and no chunk. The
@@ -22,8 +22,6 @@ import kotlin.test.assertTrue
  * runs it again with C2 off, where nothing is scalar-replaced.
  */
 class ReadScopeAllocationTest {
-    private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
-
     private class Filled : ReadScope {
         override val path: FilePath = FilePath.of("/x").fold({ it }, { error("$it") })
 
@@ -52,14 +50,14 @@ class ReadScopeAllocationTest {
             val id = Thread.currentThread().id
             val rounds =
                 List(ROUNDS) {
-                    val before = threads.getThreadAllocatedBytes(id)
+                    val before = AllocationWindows.allocatedBytes(id)
                     repeat(OPS) { scope.read(FilePosition.Start, MESSAGE.bytes) { sum += remaining + readByte() } }
-                    threads.getThreadAllocatedBytes(id) - before
+                    AllocationWindows.allocatedBytes(id) - before
                 }
             // The shape this replaced, for the report: a chunk allocated and freed on every call.
             val allocating =
                 List(ROUNDS) {
-                    val before = threads.getThreadAllocatedBytes(id)
+                    val before = AllocationWindows.allocatedBytes(id)
                     repeat(OPS) {
                         val chunk = BufferFactory.Default.allocate(MESSAGE.bytes)
                         scope.read(FilePosition.Start, chunk)
@@ -67,7 +65,7 @@ class ReadScopeAllocationTest {
                         sum += chunk.remaining()
                         chunk.freeIfNeeded()
                     }
-                    threads.getThreadAllocatedBytes(id) - before
+                    AllocationWindows.allocatedBytes(id) - before
                 }
             println(
                 "file ReadScope.read: ${rounds.min() / OPS} B/op; the per-call chunk it replaced: ${allocating.min() / OPS} B/op (sum $sum)",

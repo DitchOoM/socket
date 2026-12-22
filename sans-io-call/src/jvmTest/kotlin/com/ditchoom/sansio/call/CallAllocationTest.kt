@@ -13,6 +13,7 @@ import kotlin.coroutines.startCoroutine
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import com.ditchoom.testshared.AllocationWindows
 
 /**
  * The call path's allocation gates (design D18, D19): bytes allocated per call, measured inside one coroutine over
@@ -21,8 +22,6 @@ import kotlin.test.assertTrue
  * `-XX:TieredStopAtLevel=1`: a gate that passes only through C2's escape analysis is not a gate.
  */
 class CallAllocationTest {
-    private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
-
     /** An interceptor whose last act is the rest of the chain. */
     private object Tail : Interceptor {
         override suspend fun <R> intercept(
@@ -88,13 +87,13 @@ class CallAllocationTest {
         var sink = 0L
         suspend {
             repeat(ROUNDS) {
-                val before = threads.getThreadAllocatedBytes(Thread.currentThread().id)
+                val before = AllocationWindows.allocatedBytes(Thread.currentThread().id)
                 for (i in 0 until CALLS) {
                     exchange.id = CallId(i.toLong())
                     for (s in steps) s.apply(exchange.head, exchange)
                     sink += bound.run().fold({ it.length }, { -1 })
                 }
-                val after = threads.getThreadAllocatedBytes(Thread.currentThread().id)
+                val after = AllocationWindows.allocatedBytes(Thread.currentThread().id)
                 best = minOf(best, (after - before) / CALLS)
             }
         }.startCoroutine(Continuation(EmptyCoroutineContext) { it.getOrThrow() })
@@ -131,12 +130,12 @@ class CallAllocationTest {
         var sink = 0L
         suspend {
             repeat(WARMUPS + ROUNDS) {
-                val before = threads.getThreadAllocatedBytes(Thread.currentThread().id)
+                val before = AllocationWindows.allocatedBytes(Thread.currentThread().id)
                 for (i in 0 until CALLS) {
                     exchange.id = CallId(i.toLong())
                     sink += exchange.run().fold({ 1 }, { -1 })
                 }
-                best = minOf(best, (threads.getThreadAllocatedBytes(Thread.currentThread().id) - before) / CALLS)
+                best = minOf(best, (AllocationWindows.allocatedBytes(Thread.currentThread().id) - before) / CALLS)
             }
         }.startCoroutine(Continuation(EmptyCoroutineContext) { it.getOrThrow() })
         check(sink != 0L)
@@ -165,18 +164,18 @@ class CallAllocationTest {
         var best = Long.MAX_VALUE
         var sink = 0
         repeat(WARMUPS + ROUNDS) {
-            val before = threads.getThreadAllocatedBytes(Thread.currentThread().id)
+            val before = AllocationWindows.allocatedBytes(Thread.currentThread().id)
             for (i in 0 until CALLS) {
                 sink += sent().fold({ 1 }, { 0 })
             }
-            best = minOf(best, threads.getThreadAllocatedBytes(Thread.currentThread().id) - before)
+            best = minOf(best, AllocationWindows.allocatedBytes(Thread.currentThread().id) - before)
         }
         assertEquals(0, best / CALLS, "a send taken allocates nothing")
         var received = Long.MAX_VALUE
         repeat(WARMUPS + ROUNDS) {
-            val before = threads.getThreadAllocatedBytes(Thread.currentThread().id)
+            val before = AllocationWindows.allocatedBytes(Thread.currentThread().id)
             for (i in 0 until CALLS) sink += received(i).fold({ it }, { 0 })
-            received = minOf(received, (threads.getThreadAllocatedBytes(Thread.currentThread().id) - before) / CALLS)
+            received = minOf(received, (AllocationWindows.allocatedBytes(Thread.currentThread().id) - before) / CALLS)
         }
         println("D19: B/receive: $received")
         assertTrue(received <= VALUE_BOUND, "no holder per receive: $received B")
@@ -210,9 +209,9 @@ class CallAllocationTest {
         var sink = 0L
         suspend {
             repeat(WARMUPS + ROUNDS) {
-                val before = threads.getThreadAllocatedBytes(Thread.currentThread().id)
+                val before = AllocationWindows.allocatedBytes(Thread.currentThread().id)
                 stream.readEach { sink += it.length }
-                best = minOf(best, (threads.getThreadAllocatedBytes(Thread.currentThread().id) - before) / CALLS)
+                best = minOf(best, (AllocationWindows.allocatedBytes(Thread.currentThread().id) - before) / CALLS)
             }
         }.startCoroutine(Continuation(EmptyCoroutineContext) { it.getOrThrow() })
         check(sink != 0L)

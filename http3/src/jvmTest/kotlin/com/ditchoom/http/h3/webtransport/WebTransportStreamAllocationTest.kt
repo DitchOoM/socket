@@ -47,13 +47,13 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
-import java.lang.management.ManagementFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.testshared.AllocationWindows
 
 /**
  * What a WebTransport session's stream allocates on the caller's thread, on a real connection, beside the core's own
@@ -252,10 +252,8 @@ class WebTransportStreamAllocationTest {
         assertTrue(extra <= extraMaxBytes, "$what: ours adds $extra B a round of $perRound over the core's, more than $extraMaxBytes")
     }
 
-    private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
-
     // Of the test's one thread: reading it allocates nothing.
-    private fun allocated(): Long = threads.getThreadAllocatedBytes(Thread.currentThread().id)
+    private fun allocated(): Long = AllocationWindows.allocatedBytes(Thread.currentThread().id)
 
     private fun tlsConfig(): QuicTlsConfig {
         fun path(name: String) =

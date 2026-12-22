@@ -19,13 +19,13 @@ import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.InternalDatagramLoopApi
 import kotlinx.coroutines.Job
-import java.lang.management.ManagementFactory
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.startCoroutine
 import kotlin.test.Test
 import kotlin.test.assertTrue
+import com.ditchoom.testshared.AllocationWindows
 
 /**
  * What the core client allocates per 64-byte datagram echo against a core server, split into the loop thread and the
@@ -71,18 +71,17 @@ class CoreDatagramAllocationTests {
         client: CoreClient,
         channel: CoreDatagramChannel,
     ): Pair<Double, Double> {
-        val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
         DatagramEchoes(channel, PAYLOAD).use { echoes ->
             repeat(WARM_UP) { echoes.echo() }
             val loopId = threadId(client.loop.name)
             val callerId = Thread.currentThread().id
             val measured =
                 cleanWindow(listOf(echoes)) {
-                    val loopBefore = threads.getThreadAllocatedBytes(loopId)
-                    val callerBefore = threads.getThreadAllocatedBytes(callerId)
+                    val loopBefore = AllocationWindows.allocatedBytes(loopId)
+                    val callerBefore = AllocationWindows.allocatedBytes(callerId)
                     repeat(MEASURED) { echoes.echo() }
-                    val caller = (threads.getThreadAllocatedBytes(callerId) - callerBefore).toDouble() / MEASURED
-                    val loop = (threads.getThreadAllocatedBytes(loopId) - loopBefore).toDouble() / MEASURED
+                    val caller = (AllocationWindows.allocatedBytes(callerId) - callerBefore).toDouble() / MEASURED
+                    val loop = (AllocationWindows.allocatedBytes(loopId) - loopBefore).toDouble() / MEASURED
                     loop to caller
                 }
             println("[core datagram allocation] $echoes; ${measured.discarded} measured windows discarded")

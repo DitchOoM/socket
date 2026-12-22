@@ -21,7 +21,6 @@ import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import java.lang.management.ManagementFactory
 import java.time.Instant
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
@@ -36,6 +35,7 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.testshared.AllocationWindows
 
 /**
  * What the core client allocates per 64-byte echo against the 4.x server, split into the loop thread and the caller's
@@ -180,7 +180,6 @@ class CoreQuicAllocationTests {
         shape: Shape,
         payload: PlatformBuffer,
     ): Report {
-        val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
         val shared = client.connection.openStream()
         repeat(WARM_UP) { shape.echo(client.connection, shared, payload) }
         val loopId = threadId(client.loop.name)
@@ -188,12 +187,12 @@ class CoreQuicAllocationTests {
         val recording = jdk.jfr.Recording()
         recording.enable("jdk.ObjectAllocationSample").with("throttle", "off").withStackTrace()
         recording.start()
-        val loopBefore = threads.getThreadAllocatedBytes(loopId)
-        val callerBefore = threads.getThreadAllocatedBytes(callerId)
+        val loopBefore = AllocationWindows.allocatedBytes(loopId)
+        val callerBefore = AllocationWindows.allocatedBytes(callerId)
         val from = Instant.now()
         repeat(MEASURED) { shape.echo(client.connection, shared, payload) }
-        val callerBytes = (threads.getThreadAllocatedBytes(callerId) - callerBefore).toDouble() / MEASURED
-        val loopBytes = (threads.getThreadAllocatedBytes(loopId) - loopBefore).toDouble() / MEASURED
+        val callerBytes = (AllocationWindows.allocatedBytes(callerId) - callerBefore).toDouble() / MEASURED
+        val loopBytes = (AllocationWindows.allocatedBytes(loopId) - loopBefore).toDouble() / MEASURED
         recording.stop()
         return breakdown(recording, from, loopBytes, callerBytes)
     }

@@ -33,7 +33,6 @@ import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
-import java.lang.management.ManagementFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -42,6 +41,7 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.testshared.AllocationWindows
 
 /**
  * The core's datagram send and receive on a real client and server over a virtual link: every outcome is a result, a
@@ -163,18 +163,17 @@ class CoreDatagramSendTests {
             repeat(REFUSED) { channel.offer(payload) }
             pair.runFor(100.milliseconds)
         }
-        val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
         val self = Thread.currentThread().id
         val queued = LongArray(MEASURED_ROUNDS)
         val refused = LongArray(MEASURED_ROUNDS)
         var answeredOtherwise = 0
         repeat(MEASURED_ROUNDS) { round ->
             var sent = 0
-            val before = threads.getThreadAllocatedBytes(self)
+            val before = AllocationWindows.allocatedBytes(self)
             while (channel.offer(payload) === DatagramAnswer.Queued) sent++
-            val full = threads.getThreadAllocatedBytes(self)
+            val full = AllocationWindows.allocatedBytes(self)
             repeat(REFUSED) { if (channel.offer(payload) !is DatagramAnswer.QueueFull) answeredOtherwise++ }
-            val after = threads.getThreadAllocatedBytes(self)
+            val after = AllocationWindows.allocatedBytes(self)
             assertEquals(QUEUED, sent, "round $round: the queue was empty when the measured sends began")
             queued[round] = full - before
             refused[round] = after - full

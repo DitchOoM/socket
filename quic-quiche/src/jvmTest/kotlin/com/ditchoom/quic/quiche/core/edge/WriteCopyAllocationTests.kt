@@ -30,6 +30,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.testshared.AllocationWindows
 
 /**
  * What a write's copy costs, counted: 16 MiB one way in 1 KiB and 64 KiB writes through (a) the public write, which
@@ -149,8 +150,8 @@ class WriteCopyAllocationTests {
             val mx = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
             val me = Thread.currentThread().id
             val loop = threadId(client.loop.name)
-            val callerBytes = mx.getThreadAllocatedBytes(me)
-            val loopBytes = mx.getThreadAllocatedBytes(loop)
+            val callerBytes = AllocationWindows.allocatedBytes(me)
+            val loopBytes = AllocationWindows.allocatedBytes(loop)
             val callerCpu = mx.getThreadCpuTime(me)
             val loopCpu = mx.getThreadCpuTime(loop)
             val resumes = dispatcher.dispatches.get()
@@ -158,18 +159,18 @@ class WriteCopyAllocationTests {
             val callerRounds = DoubleArray(ROUNDS)
             val loopRounds = DoubleArray(ROUNDS)
             repeat(ROUNDS) { round ->
-                val callerFrom = mx.getThreadAllocatedBytes(me)
-                val loopFrom = mx.getThreadAllocatedBytes(loop)
+                val callerFrom = AllocationWindows.allocatedBytes(me)
+                val loopFrom = AllocationWindows.allocatedBytes(loop)
                 repeat(perRound) { write() }
-                callerRounds[round] = (mx.getThreadAllocatedBytes(me) - callerFrom).toDouble() / perRound
-                loopRounds[round] = (mx.getThreadAllocatedBytes(loop) - loopFrom).toDouble() / perRound
+                callerRounds[round] = (AllocationWindows.allocatedBytes(me) - callerFrom).toDouble() / perRound
+                loopRounds[round] = (AllocationWindows.allocatedBytes(loop) - loopFrom).toDouble() / perRound
             }
             val n = (perRound * ROUNDS).toDouble()
             val mib = (perRound.toLong() * ROUNDS * size).toDouble() / 1_048_576
             val counted =
                 Counted(
-                    (mx.getThreadAllocatedBytes(me) - callerBytes) / n,
-                    (mx.getThreadAllocatedBytes(loop) - loopBytes) / n,
+                    (AllocationWindows.allocatedBytes(me) - callerBytes) / n,
+                    (AllocationWindows.allocatedBytes(loop) - loopBytes) / n,
                     callerRounds.min(),
                     loopRounds.min(),
                     callerRounds.indices.joinToString { "%.1f/%.1f".format(callerRounds[it], loopRounds[it]) },

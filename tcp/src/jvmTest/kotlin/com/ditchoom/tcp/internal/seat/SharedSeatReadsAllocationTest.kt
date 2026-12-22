@@ -4,9 +4,9 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.tcp.ReadBufferSource
 import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.transport.TransportConfig
-import java.lang.management.ManagementFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import com.ditchoom.testshared.AllocationWindows
 
 /**
  * A seat's read takes its buffer from [sharedSeatReads] when the channel has bytes and the reader gives it back. Sharing
@@ -15,8 +15,6 @@ import kotlin.test.assertEquals
  * not this change's. The C1 lane runs it again with C2 off.
  */
 class SharedSeatReadsAllocationTest {
-    private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
-
     @Test
     fun aSharedReadBufferCostsWhatAConnectionsOwnPoolDid() {
         val own = ReadBufferSource(TcpConfig.client(TransportConfig.Default))
@@ -32,9 +30,9 @@ class SharedSeatReadsAllocationTest {
         val id = Thread.currentThread().id
         repeat(WARM_UP) { round(source, size) }
         return List(ROUNDS) {
-            val before = threads.getThreadAllocatedBytes(id)
+            val before = AllocationWindows.allocatedBytes(id)
             round(source, size)
-            threads.getThreadAllocatedBytes(id) - before
+            AllocationWindows.allocatedBytes(id) - before
         }.min()
     }
 

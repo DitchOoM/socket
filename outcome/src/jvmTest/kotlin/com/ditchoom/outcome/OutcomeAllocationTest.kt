@@ -1,8 +1,8 @@
 package com.ditchoom.outcome
 
-import java.lang.management.ManagementFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import com.ditchoom.testshared.AllocationWindows
 
 /**
  * An outcome whose value was made without waiting allocates nothing: made, folded, `getOrElse` and `orReturn`, and a
@@ -10,7 +10,6 @@ import kotlin.test.assertEquals
  * shows in every round, a JIT compile request's one-off string resolution in one. Holds with `-XX:TieredStopAtLevel=1` too.
  */
 class OutcomeAllocationTest {
-    private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
     private val value = Any()
     private val failure: Failure = End.PeerFinished
     private var sink = 0L
@@ -38,9 +37,9 @@ class OutcomeAllocationTest {
         val id = Thread.currentThread().id
         val perRound =
             LongArray(ROUNDS) {
-                val before = threads.getThreadAllocatedBytes(id)
+                val before = AllocationWindows.allocatedBytes(id)
                 round()
-                threads.getThreadAllocatedBytes(id) - before
+                AllocationWindows.allocatedBytes(id) - before
             }
         assertEquals(0L, perRound.min(), "bytes per round of $ROUND_CALLS calls: ${perRound.toList()}")
     }

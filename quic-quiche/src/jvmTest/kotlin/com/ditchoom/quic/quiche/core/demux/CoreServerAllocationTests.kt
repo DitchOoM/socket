@@ -13,12 +13,12 @@ import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.testing.withDescriptorsAbove127
 import com.ditchoom.testkit.flight.recordedBlocking
 import org.junit.Rule
-import java.lang.management.ManagementFactory
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.testshared.AllocationWindows
 
 /**
  * What the server's loop thread allocates per 64-byte echo from one connection, measured with the JVM's per-thread
@@ -53,7 +53,6 @@ class CoreServerAllocationTests {
                             resetForRead()
                         }
                     repeat(WARM_UP) { roundTrip(stream, payload) }
-                    val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
                     val loop =
                         Thread
                             .getAllStackTraces()
@@ -63,9 +62,9 @@ class CoreServerAllocationTests {
                     val recording = jdk.jfr.Recording()
                     recording.enable("jdk.ObjectAllocationSample").with("throttle", "1000000/s").withStackTrace()
                     recording.start()
-                    val before = threads.getThreadAllocatedBytes(loop)
+                    val before = AllocationWindows.allocatedBytes(loop)
                     repeat(MEASURED) { roundTrip(stream, payload) }
-                    val perEcho = (threads.getThreadAllocatedBytes(loop) - before).toDouble() / MEASURED
+                    val perEcho = (AllocationWindows.allocatedBytes(loop) - before).toDouble() / MEASURED
                     recording.stop()
                     println("[core server allocation] loop %.1f B/echo\n%s".format(perEcho, breakdown(recording)))
                     client.connection.close(QuicError.NoError)

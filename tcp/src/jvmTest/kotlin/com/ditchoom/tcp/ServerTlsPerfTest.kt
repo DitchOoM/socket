@@ -32,6 +32,7 @@ import javax.net.ssl.X509TrustManager
 import kotlin.concurrent.thread
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.testshared.AllocationWindows
 
 /**
  * The TLS server against the TLS client, measured as a 2x2: this library's server or a JSSE blocking server, with this
@@ -47,7 +48,7 @@ class ServerTlsPerfTest {
 
     private fun allocated(): Long {
         val ids = threads.allThreadIds
-        return threads.getThreadAllocatedBytes(ids).filter { it >= 0 }.sum()
+        return AllocationWindows.allocatedBytes(ids).filter { it >= 0 }.sum()
     }
 
     private val trustAll: SSLContext =

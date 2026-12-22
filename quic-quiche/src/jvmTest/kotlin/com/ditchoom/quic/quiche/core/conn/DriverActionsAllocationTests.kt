@@ -9,10 +9,10 @@ import com.ditchoom.quic.quiche.core.time.MonotonicClock
 import com.ditchoom.quic.quiche.trace.TraceCapture
 import com.ditchoom.trace.TraceEvent
 import com.ditchoom.trace.TraceSink
-import java.lang.management.ManagementFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import com.ditchoom.testshared.AllocationWindows
 
 /**
  * What a connection's driver hands quiche is recorded on every write, close, id and pass, so recording it allocates
@@ -34,11 +34,10 @@ class DriverActionsAllocationTests {
             flight.actions.closeAsked(close)
         }
         repeat(WARM_UP) { cycle() }
-        val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
         val self = Thread.currentThread().id
-        val before = threads.getThreadAllocatedBytes(self)
+        val before = AllocationWindows.allocatedBytes(self)
         repeat(CYCLES) { cycle() }
-        val perCycle = (threads.getThreadAllocatedBytes(self) - before).toDouble() / CYCLES
+        val perCycle = (AllocationWindows.allocatedBytes(self) - before).toDouble() / CYCLES
         println("[core driver-action recording allocation] %.2f B per cycle of five records".format(perCycle))
         assertTrue(perCycle < 1.0, "recording the driver's actions allocated %.2f B per cycle".format(perCycle))
     }

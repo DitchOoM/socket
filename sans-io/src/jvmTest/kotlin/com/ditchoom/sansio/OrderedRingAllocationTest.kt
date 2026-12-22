@@ -1,8 +1,8 @@
 package com.ditchoom.sansio
 
-import java.lang.management.ManagementFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import com.ditchoom.testshared.AllocationWindows
 
 /**
  * Reserve, settle (in order, reversed, and through [settleAfter]) and retire allocate nothing. Each round is measured
@@ -10,7 +10,6 @@ import kotlin.test.assertEquals
  * one-off string resolution in one. Holds with `-XX:TieredStopAtLevel=1` too (no C2 escape analysis to lean on).
  */
 class OrderedRingAllocationTest {
-    private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
     private val ring = OrderedRing(64, Wake)
     private val seqs = LongArray(64)
     private var sink = 0L
@@ -48,9 +47,9 @@ class OrderedRingAllocationTest {
         val id = Thread.currentThread().id
         val perRound =
             LongArray(ROUNDS) {
-                val before = threads.getThreadAllocatedBytes(id)
+                val before = AllocationWindows.allocatedBytes(id)
                 round()
-                threads.getThreadAllocatedBytes(id) - before
+                AllocationWindows.allocatedBytes(id) - before
             }
         assertEquals(0L, perRound.min(), "bytes per round of ${ROUND_BATCHES * 64} messages: ${perRound.toList()}")
     }

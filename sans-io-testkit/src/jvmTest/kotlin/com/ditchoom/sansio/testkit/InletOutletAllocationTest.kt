@@ -3,9 +3,9 @@ package com.ditchoom.sansio.testkit
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Mark
-import java.lang.management.ManagementFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import com.ditchoom.testshared.AllocationWindows
 
 /**
  * The inlet and outlet paths allocate nothing in steady state: bytes offered and read forward, pieces kept and
@@ -14,8 +14,6 @@ import kotlin.test.assertEquals
  * be 0 B: a per-turn allocation shows in every round, a JIT compile request's one-off string resolution in one.
  */
 class InletOutletAllocationTest {
-    private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
-
     private object Released : LengthPrefixedEvents {
         var bytes = 0L
 
@@ -56,9 +54,9 @@ class InletOutletAllocationTest {
         val id = Thread.currentThread().id
         val perRound =
             LongArray(ROUNDS) {
-                val before = threads.getThreadAllocatedBytes(id)
+                val before = AllocationWindows.allocatedBytes(id)
                 round()
-                threads.getThreadAllocatedBytes(id) - before
+                AllocationWindows.allocatedBytes(id) - before
             }
         assertEquals(0L, perRound.min(), "bytes per round of $ROUND_TURNS turns (${ROUND_TURNS * 6} frames): ${perRound.toList()}")
         h.assertNothingKept()

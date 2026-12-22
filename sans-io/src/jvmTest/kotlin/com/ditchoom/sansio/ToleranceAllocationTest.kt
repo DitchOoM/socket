@@ -2,9 +2,9 @@
 
 package com.ditchoom.sansio
 
-import java.lang.management.ManagementFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import com.ditchoom.testshared.AllocationWindows
 
 /**
  * The strict check, the tolerated check without an observer, and the tolerated check with an observer for a rule that
@@ -14,7 +14,6 @@ import kotlin.test.assertEquals
  * Inside a measured round only `check`: kotlin.test's assertTrue and assertFalse allocate 40 B a call unless C2 removes it.
  */
 class ToleranceAllocationTest {
-    private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
     private val at = Where.Link("toy#1")
     private val tolerance = Tolerance.none<ToyViolation>().tolerate(ToyViolation.Soft)
     private val strict = PeerRules<ToyViolation>(Tolerance.none(), Watch.Off, at)
@@ -81,9 +80,9 @@ class ToleranceAllocationTest {
         val id = Thread.currentThread().id
         val perRound =
             LongArray(ROUNDS) {
-                val before = threads.getThreadAllocatedBytes(id)
+                val before = AllocationWindows.allocatedBytes(id)
                 round(body)
-                threads.getThreadAllocatedBytes(id) - before
+                AllocationWindows.allocatedBytes(id) - before
             }
         assertEquals(expectedPerCheck * PER_ROUND, perRound.min(), "bytes per round of $PER_ROUND checks: ${perRound.toList()}")
     }

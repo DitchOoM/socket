@@ -32,6 +32,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import com.ditchoom.testshared.AllocationWindows
 
 /**
  * What one generated call allocates once warm, on one thread: the caller's coroutine started on a reused completion,
@@ -41,7 +42,6 @@ import kotlin.test.assertTrue
  * through C2's escape analysis.
  */
 class GeneratedGetAllocationTest {
-    private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
     private val net = VirtualTransport(VirtualClock())
     private val http =
         ConnectionScope(
@@ -105,9 +105,9 @@ class GeneratedGetAllocationTest {
         repeat(WARM_UP * PER_ROUND) { once(call, response) }
         val id = Thread.currentThread().id
         return LongArray(ROUNDS) {
-            val start = threads.getThreadAllocatedBytes(id)
+            val start = AllocationWindows.allocatedBytes(id)
             repeat(PER_ROUND) { once(call, response) }
-            (threads.getThreadAllocatedBytes(id) - start) / PER_ROUND
+            (AllocationWindows.allocatedBytes(id) - start) / PER_ROUND
         }
     }
 

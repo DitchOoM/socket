@@ -45,7 +45,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.ThreadContextElement
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import java.lang.management.ManagementFactory
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -60,6 +59,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.testshared.AllocationWindows
 
 /**
  * The tier-2 read shapes compared by counts, per operation: the bytes each thread allocates, coroutine resumes,
@@ -674,17 +674,16 @@ class HandlerShapeAllocationTests {
         private val dispatches: () -> Long,
         private val handBacks: () -> Long,
     ) {
-        private val mx = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
-        private val loopFrom = mx.getThreadAllocatedBytes(on.loop)
+        private val loopFrom = AllocationWindows.allocatedBytes(on.loop)
         private val callerFrom = callerBytes()
         private val lanesFrom = laneBytes()
         private val resumesFrom = resumes()
         private val dispatchesFrom = dispatches()
         private val handBacksFrom = handBacks()
 
-        private fun callerBytes() = if (on.caller == NO_THREAD) 0L else mx.getThreadAllocatedBytes(on.caller)
+        private fun callerBytes() = if (on.caller == NO_THREAD) 0L else AllocationWindows.allocatedBytes(on.caller)
 
-        private fun laneBytes() = on.lanes.sumOf { mx.getThreadAllocatedBytes(it) }
+        private fun laneBytes() = on.lanes.sumOf { AllocationWindows.allocatedBytes(it) }
 
         fun row(
             label: String,
@@ -699,7 +698,7 @@ class HandlerShapeAllocationTests {
                 label,
                 (callerBytes() - callerFrom) / n,
                 (laneBytes() - lanesFrom) / n,
-                (mx.getThreadAllocatedBytes(on.loop) - loopFrom) / n,
+                (AllocationWindows.allocatedBytes(on.loop) - loopFrom) / n,
                 (resumes() - resumesFrom) / n,
                 (dispatches() - dispatchesFrom) / n,
                 (handBacks() - handBacksFrom) / n,

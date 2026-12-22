@@ -21,12 +21,12 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import org.junit.Rule
-import java.lang.management.ManagementFactory
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.testshared.AllocationWindows
 
 /**
  * What the loops allocate per 64-byte echo when [CONNECTIONS] client connections echo at once against a core server in
@@ -65,12 +65,11 @@ class CoreManyConnectionsAllocationTests {
                     val streams = clients.map { it.connection.openStream() }
                     val payloads = List(CONNECTIONS) { payload() }
                     echoes(streams, payloads, WARM_UP)
-                    val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
                     val loopIds = loopThreads().map { it.id }
-                    val before = loopIds.sumOf { threads.getThreadAllocatedBytes(it) }
+                    val before = loopIds.sumOf { AllocationWindows.allocatedBytes(it) }
                     val measuredFrom = java.time.Instant.now()
                     echoes(streams, payloads, MEASURED)
-                    val perEcho = (loopIds.sumOf { threads.getThreadAllocatedBytes(it) } - before).toDouble() / (CONNECTIONS * MEASURED)
+                    val perEcho = (loopIds.sumOf { AllocationWindows.allocatedBytes(it) } - before).toDouble() / (CONNECTIONS * MEASURED)
                     // The connections end before the recording is read: reading it takes as long as the machine makes it.
                     clients.forEach { it.connection.close(QuicError.NoError) }
                     recording.stop()

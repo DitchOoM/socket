@@ -18,6 +18,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import com.ditchoom.testshared.AllocationWindows
 
 /**
  * What the caller's thread allocates to enter an idle connection, serve it and leave: one preallocated work item is
@@ -42,9 +43,9 @@ class CallerInPlaceAllocationTests {
                             val work = CountingWork()
                             val bytes = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
                             repeat(WARM_UP) { submitAndWait(client.conn, work) }
-                            val before = bytes.getThreadAllocatedBytes(Thread.currentThread().id)
+                            val before = AllocationWindows.allocatedBytes(Thread.currentThread().id)
                             repeat(MEASURED) { submitAndWait(client.conn, work) }
-                            measured.complete((bytes.getThreadAllocatedBytes(Thread.currentThread().id) - before).toDouble() / MEASURED)
+                            measured.complete((AllocationWindows.allocatedBytes(Thread.currentThread().id) - before).toDouble() / MEASURED)
                         }
                     caller.name = "test-caller"
                     caller.start()

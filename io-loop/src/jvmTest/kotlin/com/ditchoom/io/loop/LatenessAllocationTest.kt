@@ -1,9 +1,9 @@
 package com.ditchoom.io.loop
 
-import java.lang.management.ManagementFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import com.ditchoom.testshared.AllocationWindows
 
 /**
  * Recording lateness costs the loop nothing: the fire path's record, the pass's begin and end,
@@ -12,8 +12,6 @@ import kotlin.test.assertTrue
  * are armed before the window opens: arming a one-off node allocates the node, and is not the recording path.
  */
 class LatenessAllocationTest {
-    private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
-
     private val port =
         LoopPort<Item, Unit>(
             object : Poller {
@@ -79,9 +77,9 @@ class LatenessAllocationTest {
         }
         repeat(WARM_UP) { round() }
         for (i in 0 until ROUNDS) {
-            val before = threads.getThreadAllocatedBytes(me)
+            val before = AllocationWindows.allocatedBytes(me)
             round()
-            bytes[i] = threads.getThreadAllocatedBytes(me) - before
+            bytes[i] = AllocationWindows.allocatedBytes(me) - before
         }
         assertTrue(fired[0] > 0)
         val seen = port.lateness(Nanos(clock + 1))

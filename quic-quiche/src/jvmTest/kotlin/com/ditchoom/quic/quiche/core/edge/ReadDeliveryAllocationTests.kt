@@ -15,7 +15,6 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
-import java.lang.management.ManagementFactory
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.Continuation
@@ -24,6 +23,7 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.testshared.AllocationWindows
 
 /**
  * Where a read's answer is paid for: on the caller's thread, whether the read found its bytes in place or waited parked
@@ -108,10 +108,9 @@ class ReadDeliveryAllocationTests {
         loop: Long,
         echo: suspend () -> Unit,
     ): Double {
-        val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
-        val before = threads.getThreadAllocatedBytes(loop)
+        val before = AllocationWindows.allocatedBytes(loop)
         repeat(ECHOES) { echo() }
-        return (threads.getThreadAllocatedBytes(loop) - before).toDouble() / ECHOES
+        return (AllocationWindows.allocatedBytes(loop) - before).toDouble() / ECHOES
     }
 
     private fun perRound(bytes: List<Double>): String = bytes.joinToString { "%.1f".format(it) }

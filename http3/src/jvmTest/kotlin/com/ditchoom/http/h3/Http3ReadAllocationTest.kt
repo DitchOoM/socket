@@ -23,12 +23,12 @@ import com.ditchoom.testkit.evidence.PerfEvidence
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testkit.jit.settledRounds
 import com.ditchoom.transport.TransportConfig
-import java.lang.management.ManagementFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.testshared.AllocationWindows
 
 /**
  * What HTTP/3 allocates to read one DATA frame off a QUIC stream: the stream lends the same buffer each read, as the
@@ -40,15 +40,14 @@ class Http3ReadAllocationTest {
         val stream = LendingStream(dataFrame(PAYLOAD))
         val pool = BufferPool(threadingMode = ThreadingMode.MultiThreaded, factory = BufferFactory.Default)
         val reader = readerOf(h3StreamOf(stream, pool, TransportConfig.Default))
-        val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
         val perChunk =
             recordedBlocking {
                 repeat(WARM_UP) { checkChunk(reader.nextFrame()) }
                 // The least of rounds run on settled code: a one-off charge (a JIT compile request) lands in one round, not all.
                 settledRounds(ROUNDS) {
-                    val before = threads.getThreadAllocatedBytes(Thread.currentThread().id)
+                    val before = AllocationWindows.allocatedBytes(Thread.currentThread().id)
                     repeat(MEASURED) { checkChunk(reader.nextFrame()) }
-                    (threads.getThreadAllocatedBytes(Thread.currentThread().id) - before).toDouble() / MEASURED
+                    (AllocationWindows.allocatedBytes(Thread.currentThread().id) - before).toDouble() / MEASURED
                 }.min()
             }
         println("[http3 read allocation] %.1f bytes per %d-byte DATA chunk".format(perChunk, PAYLOAD))

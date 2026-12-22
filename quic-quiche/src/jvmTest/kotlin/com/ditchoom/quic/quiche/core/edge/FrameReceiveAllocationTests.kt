@@ -33,7 +33,6 @@ import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Job
-import java.lang.management.ManagementFactory
 import java.time.Instant
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.CompletableFuture
@@ -43,6 +42,7 @@ import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.startCoroutine
 import kotlin.test.Test
 import kotlin.test.assertTrue
+import com.ditchoom.testshared.AllocationWindows
 
 /** A message of one 8-byte field: the least a value can force on a codec. */
 private class Tick(
@@ -174,7 +174,6 @@ class FrameReceiveAllocationTests {
         client: CoreClient,
         batch: Int,
     ): Report {
-        val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
         val (send, receive) =
             client.connection
                 .public()
@@ -187,12 +186,12 @@ class FrameReceiveAllocationTests {
         val recording = jdk.jfr.Recording()
         recording.enable("jdk.ObjectAllocationSample").with("throttle", "off").withStackTrace()
         recording.start()
-        val loopBefore = threads.getThreadAllocatedBytes(loopId)
-        val callerBefore = threads.getThreadAllocatedBytes(callerId)
+        val loopBefore = AllocationWindows.allocatedBytes(loopId)
+        val callerBefore = AllocationWindows.allocatedBytes(callerId)
         val from = Instant.now()
         for (round in 0 until MEASURED / batch) echo(send, receive, batch)
-        val callerBytes = (threads.getThreadAllocatedBytes(callerId) - callerBefore).toDouble() / MEASURED
-        val loopBytes = (threads.getThreadAllocatedBytes(loopId) - loopBefore).toDouble() / MEASURED
+        val callerBytes = (AllocationWindows.allocatedBytes(callerId) - callerBefore).toDouble() / MEASURED
+        val loopBytes = (AllocationWindows.allocatedBytes(loopId) - loopBefore).toDouble() / MEASURED
         recording.stop()
         send.closeWrite()
         return Report(loopBytes, callerBytes, codecBytes, where(recording, from))
@@ -224,9 +223,9 @@ class FrameReceiveAllocationTests {
         }
         for (n in 0 until WARM_UP) once(n.toLong())
         val id = Thread.currentThread().id
-        val before = threads.getThreadAllocatedBytes(id)
+        val before = AllocationWindows.allocatedBytes(id)
         for (n in 0 until MEASURED) once(n.toLong())
-        val bytes = (threads.getThreadAllocatedBytes(id) - before).toDouble() / MEASURED
+        val bytes = (AllocationWindows.allocatedBytes(id) - before).toDouble() / MEASURED
         carrier.freeNativeMemory()
         return bytes
     }

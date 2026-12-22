@@ -16,7 +16,6 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
-import java.lang.management.ManagementFactory
 import java.net.InetSocketAddress
 import java.nio.ByteBuffer
 import java.nio.channels.Pipe
@@ -29,6 +28,7 @@ import kotlin.concurrent.thread
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration
+import com.ditchoom.testshared.AllocationWindows
 
 /**
  * The seat's steady state allocates nothing on the loop's thread (a read that waits, a write that parks) and nothing
@@ -38,8 +38,6 @@ import kotlin.time.Duration
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class SeatAllocationTest {
-    private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
-
     private class Reused(
         size: Int,
     ) : PendingWrite() {
@@ -72,9 +70,9 @@ class SeatAllocationTest {
             run {
                 repeat(WARM_UP) { round(seat, write) }
                 List(ROUNDS) {
-                    val before = threads.getThreadAllocatedBytes(id)
+                    val before = AllocationWindows.allocatedBytes(id)
                     round(seat, write)
-                    threads.getThreadAllocatedBytes(id) - before
+                    AllocationWindows.allocatedBytes(id) - before
                 }
             }
         seat.close()
@@ -123,9 +121,9 @@ class SeatAllocationTest {
             run {
                 repeat(WARM_UP) { round(seat, write) }
                 List(ROUNDS) {
-                    val before = threads.getThreadAllocatedBytes(id)
+                    val before = AllocationWindows.allocatedBytes(id)
                     round(seat, write)
-                    threads.getThreadAllocatedBytes(id) - before
+                    AllocationWindows.allocatedBytes(id) - before
                 }
             }
         seat.close()
@@ -187,9 +185,9 @@ class SeatAllocationTest {
             run {
                 repeat(WARM_UP) { groupRound() }
                 List(ROUNDS) {
-                    val before = threads.getThreadAllocatedBytes(id)
+                    val before = AllocationWindows.allocatedBytes(id)
                     groupRound()
-                    threads.getThreadAllocatedBytes(id) - before
+                    AllocationWindows.allocatedBytes(id) - before
                 }
             }
         seat.close()
@@ -245,9 +243,9 @@ class SeatAllocationTest {
         try {
             repeat(WARM_UP) { round() }
             return List(ROUNDS) {
-                val before = threads.getThreadAllocatedBytes(id)
+                val before = AllocationWindows.allocatedBytes(id)
                 round()
-                threads.getThreadAllocatedBytes(id) - before
+                AllocationWindows.allocatedBytes(id) - before
             }.min()
         } finally {
             client.close()
@@ -332,11 +330,11 @@ class SeatAllocationTest {
                 }
                 repeat(WARM_UP_WAITS) { round() }
                 for (i in 0 until ROUNDS) {
-                    val loopBefore = threads.getThreadAllocatedBytes(loopThread)
-                    val callerBefore = threads.getThreadAllocatedBytes(caller)
+                    val loopBefore = AllocationWindows.allocatedBytes(loopThread)
+                    val callerBefore = AllocationWindows.allocatedBytes(caller)
                     round()
-                    loopBytes[i] = threads.getThreadAllocatedBytes(loopThread) - loopBefore
-                    callerBytes[i] = threads.getThreadAllocatedBytes(caller) - callerBefore
+                    loopBytes[i] = AllocationWindows.allocatedBytes(loopThread) - loopBefore
+                    callerBytes[i] = AllocationWindows.allocatedBytes(caller) - callerBefore
                 }
             }
         } finally {
@@ -413,12 +411,12 @@ class SeatAllocationTest {
         val small = LongArray(ROUNDS)
         val large = LongArray(ROUNDS)
         for (i in 0 until ROUNDS) {
-            var before = threads.getThreadAllocatedBytes(id)
+            var before = AllocationWindows.allocatedBytes(id)
             waits(WAITS_PER_ROUND)
-            small[i] = threads.getThreadAllocatedBytes(id) - before
-            before = threads.getThreadAllocatedBytes(id)
+            small[i] = AllocationWindows.allocatedBytes(id) - before
+            before = AllocationWindows.allocatedBytes(id)
             waits(2 * WAITS_PER_ROUND)
-            large[i] = threads.getThreadAllocatedBytes(id) - before
+            large[i] = AllocationWindows.allocatedBytes(id) - before
         }
         return large.min() - small.min()
     }
@@ -479,9 +477,9 @@ class SeatAllocationTest {
                 }
                 repeat(WARM_UP_PARKS) { round() }
                 for (i in 0 until ROUNDS) {
-                    val before = threads.getThreadAllocatedBytes(loopThread)
+                    val before = AllocationWindows.allocatedBytes(loopThread)
                     round()
-                    loopBytes[i] = threads.getThreadAllocatedBytes(loopThread) - before
+                    loopBytes[i] = AllocationWindows.allocatedBytes(loopThread) - before
                 }
             }
         } finally {

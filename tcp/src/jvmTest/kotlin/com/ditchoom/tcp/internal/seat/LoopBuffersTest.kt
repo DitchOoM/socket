@@ -3,20 +3,18 @@ package com.ditchoom.tcp.internal.seat
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
-import java.lang.management.ManagementFactory
 import kotlin.concurrent.thread
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertSame
+import com.ditchoom.testshared.AllocationWindows
 
 /**
  * A loop's buffers: taken and given back on the owner thread for 0 B once warm (gated under C2 here and again with C2
  * off on the C1 lane), and every misuse refused before the pool sees the buffer, so no buffer is ever cached twice.
  */
 class LoopBuffersTest {
-    private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
-
     private fun buffers(max: Int = LoopBuffers.DEFAULT_MAX_OUT) = LoopBuffers(ThreadMark.ofCurrent(), BufferFactory.Default, CHUNK, max)
 
     @Test
@@ -34,9 +32,9 @@ class LoopBuffersTest {
         repeat(WARM_UP) { round() }
         val perRound =
             List(ROUNDS) {
-                val before = threads.getThreadAllocatedBytes(id)
+                val before = AllocationWindows.allocatedBytes(id)
                 round()
-                threads.getThreadAllocatedBytes(id) - before
+                AllocationWindows.allocatedBytes(id) - before
             }
         // The least of the rounds: a C2 compile request's string can land in one (jit-compile-request-charges-alloc-gates).
         assertEquals(0L, perRound.min(), "bytes per $TAKES take/give-back pairs of two: $perRound")

@@ -13,7 +13,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
-import java.lang.management.ManagementFactory
 import java.net.InetSocketAddress
 import java.nio.ByteBuffer
 import java.nio.channels.ServerSocketChannel
@@ -22,6 +21,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertSame
+import com.ditchoom.testshared.AllocationWindows
 
 /**
  * [SeatReader.unread], TLS's way to leave bytes for its next read: the next read gets them before the channel's, and a
@@ -207,7 +207,6 @@ class SeatReaderUnreadTest {
         val peer = listener.accept()
         val seatReader = SeatReader({ client.read(it.nioBytes()) }, chunks, { error("a blocking channel never leaves the reader waiting") })
         val payload = ByteBuffer.allocateDirect(2)
-        val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
         val id = Thread.currentThread().id
         try {
             return runBlocking {
@@ -225,9 +224,9 @@ class SeatReaderUnreadTest {
                     }
                 repeat(WARM_UP) { round() }
                 List(ROUNDS) {
-                    val before = threads.getThreadAllocatedBytes(id)
+                    val before = AllocationWindows.allocatedBytes(id)
                     round()
-                    threads.getThreadAllocatedBytes(id) - before
+                    AllocationWindows.allocatedBytes(id) - before
                 }.min()
             }
         } finally {

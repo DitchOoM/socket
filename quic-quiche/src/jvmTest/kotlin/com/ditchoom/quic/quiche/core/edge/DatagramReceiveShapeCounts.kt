@@ -47,6 +47,7 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.testshared.AllocationWindows
 
 /**
  * Design D5.8, measured as counts: what each shape of datagram receive costs per datagram delivered. Reported, not
@@ -285,8 +286,8 @@ class DatagramReceiveShapeCounts {
         constructor(loop: Long, caller: Long, dispatcher: CountingDispatcher) : this(loop, caller, { dispatcher.dispatches.get() })
 
         private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
-        private val loopFrom = threads.getThreadAllocatedBytes(loop)
-        private val callerFrom = threads.getThreadAllocatedBytes(caller)
+        private val loopFrom = AllocationWindows.allocatedBytes(loop)
+        private val callerFrom = AllocationWindows.allocatedBytes(caller)
         private val dispatchesFrom = dispatches()
         private val loopCpuFrom = threads.getThreadCpuTime(loop)
         private val callerCpuFrom = threads.getThreadCpuTime(caller)
@@ -294,8 +295,8 @@ class DatagramReceiveShapeCounts {
 
         fun since() =
             Row(
-                threads.getThreadAllocatedBytes(loop) - loopFrom,
-                threads.getThreadAllocatedBytes(caller) - callerFrom,
+                AllocationWindows.allocatedBytes(loop) - loopFrom,
+                AllocationWindows.allocatedBytes(caller) - callerFrom,
                 dispatches() - dispatchesFrom,
                 threads.getThreadCpuTime(loop) - loopCpuFrom,
                 threads.getThreadCpuTime(caller) - callerCpuFrom,

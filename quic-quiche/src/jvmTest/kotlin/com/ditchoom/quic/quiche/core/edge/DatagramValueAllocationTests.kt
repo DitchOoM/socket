@@ -11,11 +11,11 @@ import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.core.testing.PerfGates
 import com.ditchoom.transport.tls.ApplicationProtocol
-import java.lang.management.ManagementFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.testshared.AllocationWindows
 
 /**
  * A value sent as a datagram is encoded straight into its queue slot, so a send allocates nothing, as a send of bytes
@@ -39,14 +39,13 @@ class DatagramValueAllocationTests {
             while (channel.offer(Unit, encoder) === DatagramAnswer.Queued) Unit
             pair.runFor(100.milliseconds)
         }
-        val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
         val self = Thread.currentThread().id
         val rounds =
             LongArray(ROUNDS) {
                 var sent = 0
-                val before = threads.getThreadAllocatedBytes(self)
+                val before = AllocationWindows.allocatedBytes(self)
                 while (channel.offer(Unit, encoder) === DatagramAnswer.Queued) sent++
-                val after = threads.getThreadAllocatedBytes(self)
+                val after = AllocationWindows.allocatedBytes(self)
                 assertEquals(DEPTH, sent, "the queue was empty when the measured sends began")
                 pair.runFor(100.milliseconds)
                 after - before

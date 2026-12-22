@@ -27,7 +27,6 @@ import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeout
-import java.lang.management.ManagementFactory
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
@@ -37,6 +36,7 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.testshared.AllocationWindows
 
 /**
  * What the tier-2 shape costs: a [QuicStreamReceiver] registered once per stream, called on the connection's handler
@@ -281,18 +281,17 @@ class ReceiverAllocationTests {
     private class Counters(
         private val callerThread: Long,
     ) {
-        private val mx = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
         private val loop = threadsNamed(CLIENT_LOOP).filterNot { it in threadsNamed(CLIENT_LANE) }
         private val lanes = threadsNamed(CLIENT_LANE)
         private val loopFrom = bytes(loop)
         private val lanesFrom = bytes(lanes)
-        private val callerFrom = if (callerThread == NO_THREAD) 0L else mx.getThreadAllocatedBytes(callerThread)
+        private val callerFrom = if (callerThread == NO_THREAD) 0L else AllocationWindows.allocatedBytes(callerThread)
 
-        private fun bytes(ids: List<Long>) = ids.sumOf { mx.getThreadAllocatedBytes(it) }
+        private fun bytes(ids: List<Long>) = ids.sumOf { AllocationWindows.allocatedBytes(it) }
 
         fun per(ops: Long): Row {
             val n = ops.toDouble()
-            val caller = if (callerThread == NO_THREAD) 0.0 else (mx.getThreadAllocatedBytes(callerThread) - callerFrom) / n
+            val caller = if (callerThread == NO_THREAD) 0.0 else (AllocationWindows.allocatedBytes(callerThread) - callerFrom) / n
             return Row(caller, (bytes(lanes) - lanesFrom) / n, (bytes(loop) - loopFrom) / n)
         }
     }

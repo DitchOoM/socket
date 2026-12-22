@@ -17,6 +17,7 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.testshared.AllocationWindows
 
 /**
  * The connect shape costs next to nothing over the long-lived form: a connect, one round trip and the close through the
@@ -38,7 +39,7 @@ import kotlin.time.Duration.Companion.seconds
 class ConnectShapeAllocationTest {
     private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
 
-    private fun allThreadsAllocated(): Long = threads.getThreadAllocatedBytes(threads.allThreadIds).sumOf { maxOf(it, 0L) }
+    private fun allThreadsAllocated(): Long = AllocationWindows.allocatedBytes(threads.allThreadIds).sumOf { maxOf(it, 0L) }
 
     @Test
     fun theBlockFormCostsNextToNothingOverTheLongLivedForm() =

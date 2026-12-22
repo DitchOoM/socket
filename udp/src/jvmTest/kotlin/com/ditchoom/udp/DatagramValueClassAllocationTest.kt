@@ -19,6 +19,7 @@ import com.sun.management.ThreadMXBean
 import java.lang.management.ManagementFactory
 import kotlin.test.Test
 import kotlin.test.assertTrue
+import com.ditchoom.testshared.AllocationWindows
 
 /**
  * The runtime witness for the receive path's allocation promise: lending one datagram to a block ([DatagramLender.lend]) and
@@ -34,9 +35,9 @@ class DatagramValueClassAllocationTest {
 
     private inline fun allocatedBytes(block: () -> Unit): Long {
         val tid = Thread.currentThread().id
-        val before = bean.getThreadAllocatedBytes(tid)
+        val before = AllocationWindows.allocatedBytes(tid)
         block()
-        val after = bean.getThreadAllocatedBytes(tid)
+        val after = AllocationWindows.allocatedBytes(tid)
         return after - before
     }
 

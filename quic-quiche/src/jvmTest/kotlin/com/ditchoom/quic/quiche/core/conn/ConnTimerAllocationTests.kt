@@ -8,11 +8,11 @@ import com.ditchoom.quic.quiche.core.sched.loopPort
 import com.ditchoom.quic.quiche.core.testing.FakePoller
 import com.ditchoom.quic.quiche.core.time.WakeSink
 import kotlinx.coroutines.Runnable
-import java.lang.management.ManagementFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
+import com.ditchoom.testshared.AllocationWindows
 
 /**
  * A connection's timer re-armed the ways a busy connection re-arms it: moved earlier by an offered wake, fired and armed
@@ -51,11 +51,10 @@ class ConnTimerAllocationTests {
         }
         repeat(WARM_UP) { cycle() }
         val firedBefore = fired
-        val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
         val self = Thread.currentThread().id
-        val before = threads.getThreadAllocatedBytes(self)
+        val before = AllocationWindows.allocatedBytes(self)
         repeat(CYCLES) { cycle() }
-        val perCycle = (threads.getThreadAllocatedBytes(self) - before).toDouble() / CYCLES
+        val perCycle = (AllocationWindows.allocatedBytes(self) - before).toDouble() / CYCLES
         println("[core timer re-arm allocation] %.2f B per cycle of five re-arms".format(perCycle))
         assertEquals(CYCLES, fired - firedBefore, "every cycle's deadline fired once")
         assertTrue(perCycle < 1.0, "re-arming the connection's timer allocated %.2f B per cycle".format(perCycle))

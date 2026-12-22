@@ -8,6 +8,7 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import kotlin.test.Test
 import kotlin.test.assertTrue
+import com.ditchoom.testshared.AllocationWindows
 
 /**
  * The **make-or-break** (§4): sending to MANY distinct destinations must be zero-alloc.
@@ -34,9 +35,9 @@ class SocketAddressAllocationTest {
 
     private inline fun allocatedBytes(block: () -> Unit): Long {
         val tid = Thread.currentThread().id
-        val before = bean.getThreadAllocatedBytes(tid)
+        val before = AllocationWindows.allocatedBytes(tid)
         block()
-        val after = bean.getThreadAllocatedBytes(tid)
+        val after = AllocationWindows.allocatedBytes(tid)
         return after - before
     }
 

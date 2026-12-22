@@ -10,12 +10,12 @@ import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.readEach
 import com.ditchoom.testkit.flight.recordedBlocking
-import java.lang.management.ManagementFactory
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
 import kotlin.test.fail
+import com.ditchoom.testshared.AllocationWindows
 
 /**
  * What a value sent on a stream allocates on the sender's thread: a small value is encoded in place into the open chunk
@@ -46,9 +46,8 @@ class StreamValueAllocationTests {
                 val (send, _) = client.open().getOrElse { fail("no stream was opened: $it") }
                 assertSame(send.seam, send.seam, "the seam is made once, not per send, whatever the JIT removes")
                 val value = "v".repeat(SMALL)
-                val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
                 val self = Thread.currentThread().id
-                val counter = Allocated { threads.getThreadAllocatedBytes(self) }
+                val counter = Allocated { AllocationWindows.allocatedBytes(self) }
                 repeat(WARM_UP) { sent(send, value, encoder, counter) }
                 val rounds =
                     LongArray(ROUNDS) {
