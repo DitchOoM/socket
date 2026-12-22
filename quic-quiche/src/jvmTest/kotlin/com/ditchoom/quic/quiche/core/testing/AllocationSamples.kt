@@ -27,7 +27,7 @@ internal const val HELD_DESCRIPTORS = 160
 /**
  * Runs [body] with [HELD_DESCRIPTORS] descriptors open (POSIX hands out the lowest free number, so the body's sockets
  * get numbers above 127 whatever the worker had open). The JDK selector's `fdToKey.get(fd)` boxes each such descriptor,
- * one `Integer` per ready key; without this a gate passes or fails by how many descriptors the worker holds (design 9.3).
+ * one `Integer` per ready key, where the JVM's `Integer` cache is at its default; the allocation tasks widen it (root build.gradle.kts).
  */
 internal inline fun <T> withDescriptorsAbove127(body: () -> T): T {
     val held = List(HELD_DESCRIPTORS) { DatagramChannel.open() }

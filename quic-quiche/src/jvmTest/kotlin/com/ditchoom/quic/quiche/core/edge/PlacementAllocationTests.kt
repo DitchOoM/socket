@@ -13,7 +13,6 @@ import com.ditchoom.quic.quiche.core.demux.SERVER_LOOP_THREAD
 import com.ditchoom.quic.quiche.core.demux.ServerConfig
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.sched.HandlerChoice
-import com.ditchoom.quic.quiche.core.testing.loopGateOfThisStack
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.testing.withDescriptorsAbove127
 import com.ditchoom.quic.quiche.read
@@ -69,7 +68,9 @@ class PlacementAllocationTests {
         var perEcho = Double.NaN
         recordedBlocking {
             skipOnMissingNativeLib(PlacementAllocationTests::class) {
-                // Its sockets above descriptor 127, as a server's are: the JDK selector then boxes each ready one, on every machine.
+                // Its sockets above descriptor 127, as a server's are. The task's Integer cache covers them (root build.gradle.kts), so the JDK
+                // selector boxes none and nothing is taken off a reading: taking 16 B a wake off boxes that were not there made the result
+                // follow the number of wakes (run 51177129035: 778.91 against 777.74 B).
                 withDescriptorsAbove127 {
                     withCoreServer(config = ServerConfig(handlers = choice), onConnection = { connection ->
                         connection.handleStreams { stream ->
@@ -102,12 +103,8 @@ class PlacementAllocationTests {
                         perEcho =
                             List(ROUNDS) {
                                 val before = AllocationWindows.allocatedBytes(loop)
-                                val readableBefore = server.loop.counts.readableWakes
                                 repeat(ECHOES / ROUNDS) { echo() }
-                                val bytes = AllocationWindows.allocatedBytes(loop) - before
-                                // The JDK selector boxes one descriptor per ready socket, in its own call, whatever places the handler.
-                                val boxed = BOXED_DESCRIPTOR_BYTES * (server.loop.counts.readableWakes - readableBefore)
-                                (bytes - loopGateOfThisStack(0L, boxed)).toDouble() / (ECHOES / ROUNDS)
+                                (AllocationWindows.allocatedBytes(loop) - before).toDouble() / (ECHOES / ROUNDS)
                             }.min()
                         client.connection.close(QuicError.NoError)
                     }
@@ -159,13 +156,10 @@ class PlacementAllocationTests {
                                 val readableBefore = server.loop.counts.readableWakes
                                 repeat(STREAMS / ROUNDS) { oneStream() }
                                 val bytes = AllocationWindows.allocatedBytes(loop) - before
-                                val boxed = BOXED_DESCRIPTOR_BYTES * (server.loop.counts.readableWakes - readableBefore)
-                                val subtracted = loopGateOfThisStack(0L, boxed)
                                 StreamRound(
-                                    perStream = (bytes - subtracted).toDouble() / (STREAMS / ROUNDS),
+                                    perStream = bytes.toDouble() / (STREAMS / ROUNDS),
                                     raw = bytes,
                                     wakes = server.loop.counts.readableWakes - readableBefore,
-                                    subtracted = subtracted,
                                 )
                             }.minBy { it.perStream }
                         client.connection.close(QuicError.NoError)
@@ -176,24 +170,22 @@ class PlacementAllocationTests {
         return perStream
     }
 
-    /** One round of [STREAMS] / [ROUNDS] streams: the bytes the server loop allocated, the selector wakes, and what was taken off for the JDK stack's boxed handles. */
+    /** One round of [STREAMS] / [ROUNDS] streams: the bytes the server loop allocated and the selector wakes beside them. */
     private class StreamRound(
         val perStream: Double,
         val raw: Long,
         val wakes: Long,
-        val subtracted: Long,
     ) {
         override fun toString() =
-            "%.0f B/stream = (raw %d B - boxed handles %d B) over %d streams, %d readable wakes".format(
+            "%.0f B/stream = %d B over %d streams, %d readable wakes".format(
                 perStream,
                 raw,
-                subtracted,
                 STREAMS / ROUNDS,
                 wakes,
             )
 
         companion object {
-            val None = StreamRound(Double.NaN, 0L, 0L, 0L)
+            val None = StreamRound(Double.NaN, 0L, 0L)
         }
     }
 
@@ -213,9 +205,6 @@ class PlacementAllocationTests {
 
         /** A placed step allocates nothing: the bound is the counters' own jitter. */
         const val STEP_GATE = 1.0
-
-        /** An `Integer` the JDK selector boxes for a ready descriptor: Windows run 48415472304 sampled it as the server loop's only echo-time allocation. */
-        const val BOXED_DESCRIPTOR_BYTES = 16L
 
         /**
          * What placing a stream allocates beyond its loop's home, per stream: its `Placement.Seated` (16 B), its seat (56: its
