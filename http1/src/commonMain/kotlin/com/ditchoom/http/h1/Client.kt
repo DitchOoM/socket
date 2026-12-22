@@ -70,7 +70,9 @@ public object H1Frame {
  *
  * - [send] begins an exchange; its request content is pulled from [MessageContent] as room allows, framed by the
  *   head's Content-Length or chunked (`transfer-encoding: chunked` is added when the head declares neither). A head
- *   with `Expect: 100-continue` holds its content until the interim 100, a final response, or [H1Settings.continueWait].
+ *   with `Expect: 100-continue` holds its content until the interim 100 or [H1Settings.continueWait]. A
+ *   final response in place of the 100 ends the wait the other way: nothing asks for the content (RFC 9110 §10.1.1), so it is
+ *   not sent and the connection closes after the response, as for an error status while content goes out (RFC 9112 §9.5, §9.6).
  * - The response goes to [ResponseEvents]: interim heads, the final head, its content as kept pieces (no copy; holding
  *   them is the backpressure), then the end. HEAD, 1xx, 204 and 304 responses have no content (RFC 9112 §6.3).
  * - [upgrade] begins an exchange that may switch protocols (an Upgrade field, or CONNECT): on 101, or 2xx to CONNECT,
@@ -358,7 +360,8 @@ public class H1Client(
             )
         }
         events.head(head)
-        if (stopsRequestContent(code)) stopContent()
+        // An error status stops content that is going out; any final answer instead of the 100 ends the wait with no content sent.
+        if (stopsRequestContent(code) || (requestPhase == R_CONTINUE && code != 101)) stopContent()
         responseCloses = if (head.persistence == Persistence.Close) CLOSE else KEEP
         return head.framing.fold(
             none = {
