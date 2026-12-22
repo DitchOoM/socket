@@ -34,6 +34,7 @@ import com.ditchoom.quic.quiche.core.loop.LoopIds
 import com.ditchoom.quic.quiche.core.loop.LoopStart
 import com.ditchoom.quic.quiche.core.loop.OwnBatch
 import com.ditchoom.quic.quiche.core.loop.Readiness
+import com.ditchoom.quic.quiche.core.loop.ReceiveRest
 import com.ditchoom.quic.quiche.core.loop.Route
 import com.ditchoom.quic.quiche.core.loop.SlabSource
 import com.ditchoom.quic.quiche.core.loop.SocketDiedNotice
@@ -59,6 +60,8 @@ import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
 import com.ditchoom.quic.quiche.core.udp.ReceiveBuffer
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
+import com.ditchoom.quic.quiche.core.udp.SocketErrors
+import com.ditchoom.quic.quiche.core.udp.SocketPeers
 import com.ditchoom.quic.quiche.encodeToNative
 import com.ditchoom.quic.quiche.link.NativeLinks
 import com.ditchoom.quic.tuning.UdpBatching
@@ -198,7 +201,8 @@ internal class ServerSetup(
                 passes = passes,
             )
         moved(SetupOwner.Built(loop, socketIo.io))
-        val sendPort = SendPort(io, loop.port, lanes, SocketDiedNotice(), loop.counts, loop.callerCounts)
+        val sendPort =
+            SendPort(io, loop.port, lanes, SocketDiedNotice(), loop.counts, loop.callerCounts, SocketErrors(SocketPeers.Many))
         // A connection no application took (the offer reached a stopped server, or the server stopped with it queued) is
         // given back: what an ended one holds for its readers is freed, and a live one is closed.
         val accepted = Channel<CoreConnection>(Channel.UNLIMITED, onUndeliveredElement = ::givenBack)
@@ -265,7 +269,7 @@ internal class ServerSetup(
                 LoopDriver.Caller -> Readiness.EveryPass
             }
         val left = Runnable { loop.close(finished) }
-        val route = Route.Demux(demux, OwnBatch(send))
+        val route = Route.Demux(demux, OwnBatch(send), ReceiveRest(loop.port, counts::receiveRests))
         loop.place(Endpoint(socketIo.refs, io, sendPort, route, left, readiness, socket.ownership()))
         moved(SetupOwner.Placed(loop))
         when (driver) {

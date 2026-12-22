@@ -2,6 +2,14 @@
 
 package com.ditchoom.http.tunnel
 
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.codec.Codec
+import com.ditchoom.buffer.codec.DecodeContext
+import com.ditchoom.buffer.codec.EncodeContext
+import com.ditchoom.buffer.codec.WireSize
+import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.Authority
 import com.ditchoom.http.ExperimentalHttpApi
@@ -41,6 +49,7 @@ class TunnelStreamBufferTests {
         kind: MemoryKind,
         ending: Ending,
         staged: Boolean,
+        codec: Boolean = false,
         atMostAfterStream: Long = Long.MAX_VALUE,
         atMostAfterConnection: Long = Long.MAX_VALUE,
     ): Pair<Long, Long> {
@@ -64,7 +73,11 @@ class TunnelStreamBufferTests {
         val opening = scope.async { opener.open(request) }
         val server = peer.accept()
         val stream = (opening.await() as? TunnelOpen.Opened)?.stream ?: fail("not opened")
-        if (staged) stream.write { writeText("one") }.fold({ }, { fail("write: $it") })
+        if (staged && codec) {
+            stream.write("one ", FourLetters).fold({ }, { fail("write: $it") })
+        } else if (staged) {
+            stream.write { writeText("one") }.fold({ }, { fail("write: $it") })
+        }
         when (ending) {
             Ending.Closed -> {
                 stream.close()
@@ -93,12 +106,22 @@ class TunnelStreamBufferTests {
         protocol: Protocol,
         kind: MemoryKind,
         ending: Ending,
+        codec: Boolean = false,
     ) {
         val control = run(protocol, kind, ending, false)
-        val withWrite = run(protocol, kind, ending, true, atMostAfterStream = control.first, atMostAfterConnection = control.second)
+        val withWrite = run(protocol, kind, ending, true, codec, atMostAfterStream = control.first, atMostAfterConnection = control.second)
         assertTrue(withWrite.first - control.first <= 0L, "$protocol $kind $ending: what the write left out after the stream ended")
         assertTrue(withWrite.second - control.second <= 0L, "$protocol $kind $ending: what the write left out after the connection ended")
     }
+
+    // A codec write stages in the sends' own pending runs, which are not the builder's chain.
+    @Test fun h1CodecClosedPlain() = inTest { measure(Protocol.H1, MemoryKind.Plain, Ending.Closed, codec = true) }
+
+    @Test fun h1CodecAbortedPlain() = inTest { measure(Protocol.H1, MemoryKind.Plain, Ending.Aborted, codec = true) }
+
+    @Test fun h2CodecClosedPlain() = inTest { measure(Protocol.H2, MemoryKind.Plain, Ending.Closed, codec = true) }
+
+    @Test fun h2CodecAbortedPlain() = inTest { measure(Protocol.H2, MemoryKind.Plain, Ending.Aborted, codec = true) }
 
     @Test fun h1ClosedPlain() = inTest { measure(Protocol.H1, MemoryKind.Plain, Ending.Closed) }
 
@@ -131,4 +154,21 @@ class TunnelStreamBufferTests {
     @Test fun h2LostPlain() = inTest { measure(Protocol.H2, MemoryKind.Plain, Ending.ConnectionLost) }
 
     @Test fun h2LostPool() = inTest { measure(Protocol.H2, MemoryKind.Pool, Ending.ConnectionLost) }
+
+    private object FourLetters : Codec<String> {
+        override val wireSize: WireSize = WireSize.exact(4.bytes)
+
+        override fun encode(
+            buffer: WriteBuffer,
+            value: String,
+            context: EncodeContext,
+        ) {
+            buffer.writeText(value)
+        }
+
+        override fun decode(
+            buffer: ReadBuffer,
+            context: DecodeContext,
+        ): String = buffer.readText(4)
+    }
 }

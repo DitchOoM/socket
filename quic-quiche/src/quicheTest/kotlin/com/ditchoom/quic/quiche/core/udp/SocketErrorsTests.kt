@@ -7,7 +7,7 @@ import kotlin.test.assertSame
 
 /** The one classifier of send errors (design section 8.3): values in, values out. */
 class SocketErrorsTests {
-    private val errors = SocketErrors()
+    private val errors = SocketErrors(SocketPeers.One)
     private val unnamed = UdpError.Unnamed(Thrown(IllegalStateException()))
 
     @Test
@@ -68,6 +68,14 @@ class SocketErrorsTests {
         val repeated = assertIs<SocketFault.Repeated>(fault.fault)
         assertEquals(SocketErrors.REPEATED_LIMIT, repeated.count)
         assertSame(unnamed.thrown, repeated.thrown)
+    }
+
+    @Test
+    fun aSocketOfManyPeersEndsOnlyWhenItSaysThatItIsClosed() {
+        val many = SocketErrors(SocketPeers.Many)
+        repeat(10 * SocketErrors.REPEATED_LIMIT) { assertIs<SendFault.Datagram>(many.classify(unnamed, SocketProbe.Open)) }
+        assertIs<SendFault.Socket>(many.classify(UdpError.SocketClosed, SocketProbe.Open))
+        assertIs<SendFault.Socket>(many.classify(unnamed, SocketProbe.Closed))
     }
 
     @Test

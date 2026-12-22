@@ -5615,6 +5615,27 @@ final class com.ditchoom.quic/ServerBusy : com.ditchoom.quic/QuicObserved, com.d
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.quic/ServerBusy.write|write(com.ditchoom.sansio.FactWriter){}[0]
 }
 
+final class com.ditchoom.quic/ServerReceivePaused : com.ditchoom.quic/QuicObserved, com.ditchoom.sansio/Fact { // com.ditchoom.quic/ServerReceivePaused|null[0]
+    constructor <init>(com.ditchoom.sansio/Where.Server, kotlin.time/Duration, kotlin/Int) // com.ditchoom.quic/ServerReceivePaused.<init>|<init>(com.ditchoom.sansio.Where.Server;kotlin.time.Duration;kotlin.Int){}[0]
+
+    final val at // com.ditchoom.quic/ServerReceivePaused.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where.Server // com.ditchoom.quic/ServerReceivePaused.at.<get-at>|<get-at>(){}[0]
+    final val failures // com.ditchoom.quic/ServerReceivePaused.failures|{}failures[0]
+        final fun <get-failures>(): kotlin/Int // com.ditchoom.quic/ServerReceivePaused.failures.<get-failures>|<get-failures>(){}[0]
+    final val level // com.ditchoom.quic/ServerReceivePaused.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.quic/ServerReceivePaused.level.<get-level>|<get-level>(){}[0]
+    final val pause // com.ditchoom.quic/ServerReceivePaused.pause|{}pause[0]
+        final fun <get-pause>(): kotlin.time/Duration // com.ditchoom.quic/ServerReceivePaused.pause.<get-pause>|<get-pause>(){}[0]
+
+    final fun component1(): com.ditchoom.sansio/Where.Server // com.ditchoom.quic/ServerReceivePaused.component1|component1(){}[0]
+    final fun component2(): kotlin.time/Duration // com.ditchoom.quic/ServerReceivePaused.component2|component2(){}[0]
+    final fun component3(): kotlin/Int // com.ditchoom.quic/ServerReceivePaused.component3|component3(){}[0]
+    final fun copy(com.ditchoom.sansio/Where.Server = ..., kotlin.time/Duration = ..., kotlin/Int = ...): com.ditchoom.quic/ServerReceivePaused // com.ditchoom.quic/ServerReceivePaused.copy|copy(com.ditchoom.sansio.Where.Server;kotlin.time.Duration;kotlin.Int){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/ServerReceivePaused.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.quic/ServerReceivePaused.hashCode|hashCode(){}[0]
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.quic/ServerReceivePaused.write|write(com.ditchoom.sansio.FactWriter){}[0]
+}
+
 final class com.ditchoom.quic/StatelessReplied : com.ditchoom.quic/QuicObserved, com.ditchoom.sansio/Fact { // com.ditchoom.quic/StatelessReplied|null[0]
     constructor <init>(com.ditchoom.sansio/Where.Server, com.ditchoom.quic/StatelessAnswer, com.ditchoom.quic/PathLabel) // com.ditchoom.quic/StatelessReplied.<init>|<init>(com.ditchoom.sansio.Where.Server;com.ditchoom.quic.StatelessAnswer;com.ditchoom.quic.PathLabel){}[0]
 

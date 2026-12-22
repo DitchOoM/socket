@@ -220,7 +220,7 @@ final class com.ditchoom.http.tunnel.testkit/ScriptedTransport : com.ditchoom.sa
 }
 
 final class com.ditchoom.http.tunnel.testkit/ServedTunnelRigs : com.ditchoom.io.testkit.contract/ContractFactory<com.ditchoom.http.tunnel.testkit/TunnelRig> { // com.ditchoom.http.tunnel.testkit/ServedTunnelRigs|null[0]
-    constructor <init>(com.ditchoom.http.h2/H2ServerSettings = ..., com.ditchoom.io/Deadline = ...) // com.ditchoom.http.tunnel.testkit/ServedTunnelRigs.<init>|<init>(com.ditchoom.http.h2.H2ServerSettings;com.ditchoom.io.Deadline){}[0]
+    constructor <init>(com.ditchoom.http.h2/H2ServerSettings = ..., com.ditchoom.io/Deadline = ..., kotlin/Function0<com.ditchoom.transport/TransportConfig> = ...) // com.ditchoom.http.tunnel.testkit/ServedTunnelRigs.<init>|<init>(com.ditchoom.http.h2.H2ServerSettings;com.ditchoom.io.Deadline;kotlin.Function0<com.ditchoom.transport.TransportConfig>){}[0]
 
     final suspend fun create(): com.ditchoom.http.tunnel.testkit/TunnelRig // com.ditchoom.http.tunnel.testkit/ServedTunnelRigs.create|create(){}[0]
     final suspend fun dispose() // com.ditchoom.http.tunnel.testkit/ServedTunnelRigs.dispose|dispose(){}[0]
