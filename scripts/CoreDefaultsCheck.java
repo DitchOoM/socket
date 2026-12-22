@@ -655,9 +655,9 @@ public class CoreDefaultsCheck {
                     if (jsFile && (line.contains("external ") || line.contains("dynamic"))) continue;
                 }
                 if (rule.exemptPieces().stream().anyMatch(p -> path.contains("/" + p + "/"))) continue;
-                // :http-ksp is a KSP processor: its whole output is compiler diagnostics for a person (`error("...", node)` is KSP's report, not an
+                // :http-ksp and :api-ksp are KSP processors: its whole output is compiler diagnostics for a person (`error("...", node)` is KSP's report, not an
                 // exception), and the KSP symbol API hands back nullable types. Neither rule fits there; its stored Booleans and locks still count.
-                if (path.startsWith("http-ksp/") && (rule.name().equals("message-exception") || rule.name().equals("nullable"))) continue;
+                if ((path.startsWith("http-ksp/") || path.startsWith("api-ksp/")) && (rule.name().equals("message-exception") || rule.name().equals("nullable"))) continue;
                 if (rule.pattern().matcher(seen).find()) out.add(new Finding(path, i + 1, "Z:" + rule.name(), raw[i].strip()));
             }
             // One line, one hit: a line the message-exception rule already took (`require(..) { msg }`, `error(..)`) is not counted twice.
