@@ -89,8 +89,7 @@ internal class JdkDatagramLink(
 
     // A slot's worth and a byte, for the last slot of a pass, which has no byte after it to tell a cut datagram by.
     // Taken from the factory, so given back to it: when a larger one replaces it, and by whichever party is last out of a closed link.
-    private var tailMemory: PlatformBuffer? = null
-    private var tail: ByteBuffer? = null
+    private var tail: Tail = Tail.None
     private val handoff = LastOutHandoff()
     private var gots = emptyArray<ReceiveResult>()
     private var backlogs = emptyArray<ReceiveResult>()
@@ -271,9 +270,8 @@ internal class JdkDatagramLink(
 
     private fun leave(held: LastOutHandoff) {
         if (held.exit() === LastOutHandoff.Departure.LastOut) {
-            tailMemory?.freeNativeMemory()
-            tailMemory = null
-            tail = null
+            giveBack(tail)
+            tail = Tail.None
         }
     }
 
@@ -338,7 +336,7 @@ internal class JdkDatagramLink(
 
     private fun tailOf(slot: Int): ByteBuffer {
         val held = tail
-        if (held != null && held.capacity() >= slot + 1) return held
+        if (held is Tail.Held && held.view.capacity() >= slot + 1) return held.view
         val memory = factory.allocate((slot + 1).bytes)
         val made =
             jdkViewOf(memory) ?: run {
@@ -346,10 +344,26 @@ internal class JdkDatagramLink(
                 error("the factory's memory is not a JDK buffer")
             }
         // The smaller one is given back only once the larger one exists, so a refused allocation leaves the link its tail.
-        tailMemory?.freeNativeMemory()
-        tailMemory = memory
-        tail = made
+        giveBack(held)
+        tail = Tail.Held(memory, made)
         return made
+    }
+
+    private fun giveBack(held: Tail) {
+        when (held) {
+            is Tail.Held -> held.memory.freeNativeMemory()
+            Tail.None -> Unit
+        }
+    }
+
+    /** The receive tail: nothing until a pass needs one, then the factory's memory and the JDK's view of it. */
+    private sealed interface Tail {
+        data object None : Tail
+
+        class Held(
+            val memory: PlatformBuffer,
+            val view: ByteBuffer,
+        ) : Tail
     }
 
     private fun jdkViewOf(memory: PlatformBuffer): ByteBuffer? {
