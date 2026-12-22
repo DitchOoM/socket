@@ -146,7 +146,7 @@ internal class PosixFileEngine(
                 if (mkdir(here, 493u.convert()) != 0) {
                     val e = errno
                     if (e == EEXIST) {
-                        if (kindOfPath(here) != FileKind.Directory) return@run Outcome.failed(FileFailure.WrongKind(path, FileKind.File))
+                        if (kindOfPath(here, follow = true) != FileKind.Directory) return@run Outcome.failed(FileFailure.WrongKind(path, FileKind.File))
                     } else {
                         return@run Outcome.failed(failureOf(e, path))
                     }
@@ -212,10 +212,15 @@ private fun kindOfFd(fd: Int): FileKind =
         if (fstat(fd, st.ptr) != 0) FileKind.Other else kindOf(st.st_mode.toInt())
     }
 
-private fun kindOfPath(path: String): FileKind =
+/** What [path] is; a symbolic link is what it points at when [follow], and [FileKind.Other] when not. */
+private fun kindOfPath(
+    path: String,
+    follow: Boolean = false,
+): FileKind =
     memScoped {
         val st = alloc<stat>()
-        if (lstat(path, st.ptr) != 0) FileKind.Other else kindOf(st.st_mode.toInt())
+        val rc = if (follow) platform.posix.stat(path, st.ptr) else lstat(path, st.ptr)
+        if (rc != 0) FileKind.Other else kindOf(st.st_mode.toInt())
     }
 
 internal fun failureOf(
@@ -398,8 +403,8 @@ private class PosixAppendScope(
                 from.withNativeAddress { address, _ ->
                     val base = address.toCPointer<ByteVar>()!!
                     while (done < total) {
-                        // O_APPEND ignores the offset: the kernel lands each write at the end.
-                        val n = pwrite(fd, base + done, (total - done).convert(), 0).toInt()
+                        // write(2), not pwrite: Apple's pwrite on an O_APPEND descriptor writes at the offset it is given.
+                        val n = platform.posix.write(fd, base + done, (total - done).convert()).toInt()
                         if (n < 0) {
                             if (errno == EINTR) continue
                             failed = errno
