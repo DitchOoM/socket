@@ -115,7 +115,7 @@ class UnsentLimitDrivenTest {
         val rule = UnsentRule()
         val limit: UnsentLimit =
             if (counted) UnsentLimit.Counted(rule, kernel) else UnsentLimit.KernelKept(rule, kernel)
-        val gathers = SeatGathers(kernel, loop, SeatGathers.CALLER_GATHERS, WriteCoalescing.Turn, clock, limit = limit)
+        val gathers = SeatGathers(kernel, loop, SeatGathers.CALLER_GATHERS, WriteCoalescing.Adaptive, clock, limit = limit)
         val writer: PackingWriter = PackingWriter(gathers) { cont, result -> cont.resumeWith(result) }.also { gathers.writer = it }
 
         /** One turn: the loop's clock moves [turn] ns, the fast reader drains everything, and the loop resumes the parked write. */
@@ -142,10 +142,11 @@ class UnsentLimitDrivenTest {
                 repeat(40) { rig.turn(TURN_NANOS) }
                 val label = if (counted) "counted (Darwin)" else "kernel kept (Linux)"
                 assertTrue(rig.limit.limit > UnsentRule.FLOOR, "$label: the limit rose above its floor: ${rig.limit.limit}")
-                assertEquals(UnsentRule.CEILING, rig.limit.limit, "$label: a loop absent for each whole turn doubles the limit up to the ceiling")
+                assertEquals(UnsentRule.CEILING, rig.limit.limit, "$label: a loop absent each whole turn doubles the limit up to the ceiling")
                 val expectedMark = if (counted) UnsentRule.CEILING / 2 else UnsentRule.CEILING
                 assertEquals(expectedMark.toInt(), rig.kernel.lowats.last(), "$label: the kernel's mark follows the limit")
-                assertTrue(rig.kernel.lowats.zipWithNext().all { (a, b) -> b >= a }, "$label: a rising limit only raised the mark: ${rig.kernel.lowats}")
+                val raisedOnly = rig.kernel.lowats.zipWithNext().all { (a, b) -> b >= a }
+                assertTrue(raisedOnly, "$label: a rising limit only raised the mark: ${rig.kernel.lowats}")
             }
         }
 
