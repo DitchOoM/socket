@@ -528,6 +528,7 @@ internal class HttpServing(
     }
 }
 
+@OptIn(com.ditchoom.io.InternalIoApi::class)
 internal fun bodyOf(
     pieces: List<PlatformBuffer>,
     memory: BufferFactory,
