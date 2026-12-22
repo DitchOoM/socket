@@ -16,6 +16,7 @@ import com.ditchoom.outcome.BusyKind
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.PeerReason
@@ -286,6 +287,9 @@ private class NeutralSendStream(
         }
 
     override suspend fun closeWrite(): Outcome<Unit> {
+        // What a codec write still owes leaves before our direction ends, as every stream's closeWrite does.
+        val owed = scopedSends.flushed(Deadline.UntilClosed)
+        if (owed is Failure) return Outcome.failed(owed)
         when (val now = direction.load()) {
             is Direction.Over -> return if (now.end === End.WeFinished) Outcome.ok(Unit) else Outcome.failed(now.end)
             Direction.Open -> Unit
