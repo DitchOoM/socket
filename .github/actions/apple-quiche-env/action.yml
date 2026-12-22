@@ -55,6 +55,18 @@ inputs:
     required: false
     default: ""
 
+  natives:
+    description: >-
+      `now` (the default) waits for, downloads and verifies the natives here, as this action always did. `later`: the job calls
+      ./.github/actions/apple-quiche-natives itself, after work that needs none of them. `none`: the job reads no quiche or JNI
+      library at all (tvOS, watchOS and ktlint compile no quiche target), so nothing is waited for or downloaded.
+    required: false
+    default: "now"
+  libs:
+    description: "Passed to apple-quiche-natives: the quiche library directories this job reads (comma-separated)."
+    required: false
+    default: "macos-arm64,ios-arm64,ios-simulator-arm64"
+
 runs:
   using: composite
   steps:
@@ -165,264 +177,23 @@ runs:
         path: ~/.gradle/wrapper
         key: gradle-wrapper-macos-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties') }}
 
-    # Only a job that starts beside the producer sets this; everything above is independent of the artifact.
-    # Every build-apple consumer waits here (a dozen jobs) beside the interop lanes, on the repository's
-    # one token budget of 1,000 requests an hour, so the poll is 60 s, not the default 30.
-    - name: Wait for the natives of this run
-      if: inputs.await-natives-producer != ''
-      uses: ./.github/actions/await-artifact
-      with:
-        name: quiche-apple-natives
-        producer: ${{ inputs.await-natives-producer }}
-        github-token: ${{ inputs.github-token }}
-        poll-seconds: "60"
-
-    # build-apple.yaml uploads quiche-apple-natives BEFORE it builds the simulation and diagnostic natives (the jobs that only need the
-    # first start 4 minutes earlier), so a job that downloads those two waits for each by name.
-    - name: Wait for the simulation natives of this run
-      if: inputs.await-natives-producer != '' && inputs.simulation-natives == 'required' && inputs.natives-run-id == ''
-      uses: ./.github/actions/await-artifact
-      with:
-        name: quiche-sim-macos-natives
-        producer: ${{ inputs.await-natives-producer }}
-        github-token: ${{ inputs.github-token }}
-        poll-seconds: "30"
-
-    - name: Wait for the diagnostic natives of this run
-      if: inputs.await-natives-producer != '' && inputs.simulation-natives == 'required' && inputs.natives-run-id == ''
-      uses: ./.github/actions/await-artifact
-      with:
-        name: quiche-diag-macos-natives
-        producer: ${{ inputs.await-natives-producer }}
-        github-token: ${{ inputs.github-token }}
-        poll-seconds: "30"
-
-    # The five Apple libquiche.a / dylib / JNI shim sets built once by `natives`. Restored to the
-    # exact paths the Gradle build and the K/N `-force_load` link expect.
-    - name: Download prebuilt Apple quiche natives (this run)
-      id: natives-download
-      if: inputs.natives-run-id == ''
-      continue-on-error: true
-      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-      with:
-        name: quiche-apple-natives
-        path: quic-quiche/libs/quiche
-
-    - name: Download prebuilt Apple quiche natives (another run)
-      id: natives-download-run
-      if: inputs.natives-run-id != ''
-      continue-on-error: true
-      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-      with:
-        name: quiche-apple-natives
-        path: quic-quiche/libs/quiche
-        # The token is set by callers that wait for this run's natives (await-natives-producer), and the
-        # action reads an empty run-id beside a token as NaN: so the same-run default is named here.
-        run-id: ${{ inputs.natives-run-id || github.run_id }}
-        github-token: ${{ inputs.github-token }}
-
-    # The datagram engine's library of :udp-natives (udp-natives/libs/qnet/<platform>/lib/), uploaded on its own by `natives`.
-    - name: Download prebuilt Apple qnet natives (this run)
-      id: qnet-download
-      if: inputs.natives-run-id == ''
-      continue-on-error: true
-      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-      with:
-        name: qnet-apple-natives
-        path: udp-natives/libs/qnet
-
-    - name: Download prebuilt Apple qnet natives (another run)
-      id: qnet-download-run
-      if: inputs.natives-run-id != ''
-      continue-on-error: true
-      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-      with:
-        name: qnet-apple-natives
-        path: udp-natives/libs/qnet
-        run-id: ${{ inputs.natives-run-id || github.run_id }}
-        github-token: ${{ inputs.github-token }}
-
-    - name: Retry the qnet natives download
-      if: steps.qnet-download.outcome == 'failure' || steps.qnet-download-run.outcome == 'failure'
+    # Everything about the natives lives in apple-quiche-natives, so a job can run it later (natives: later) or not at all (none).
+    - name: Validate the natives input
       shell: bash
       env:
-        GH_TOKEN: ${{ inputs.github-token || github.token }}
-        ARTIFACT_RUN_ID: ${{ inputs.natives-run-id }}
+        NATIVES: ${{ inputs.natives }}
       run: |
-        "$GITHUB_WORKSPACE/.github/scripts/artifact-download-retry.sh" \
-          qnet-apple-natives udp-natives/libs/qnet
+        case "$NATIVES" in
+          now|later|none) echo "natives: $NATIVES" ;;
+          *) echo "::error::natives must be 'now', 'later' or 'none', got '$NATIVES'"; exit 1 ;;
+        esac
 
-    - name: Verify Apple qnet libs are present
-      shell: bash
-      run: |
-        set -euo pipefail
-        missing=0
-        for d in macos-arm64 macos-x64; do
-          p="udp-natives/libs/qnet/$d/lib/libditchoom_qnet.dylib"
-          if [ ! -f "$p" ]; then echo "::error::missing $p"; missing=1; else echo "ok: $p"; fi
-        done
-        [ "$missing" = 0 ] || { echo "::error::Apple qnet natives missing: check the qnet-apple-natives upload of the natives job."; exit 1; }
-
-    # The TCP connection's native library of :tcp-natives (tcp-natives/libs/tcpnat/<platform>/lib/), uploaded on its own by `natives`.
-    - name: Download prebuilt Apple tcpnat natives (this run)
-      id: tcpnat-download
-      if: inputs.natives-run-id == ''
-      continue-on-error: true
-      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+    - name: Apple quiche natives
+      if: inputs.natives == 'now'
+      uses: ./.github/actions/apple-quiche-natives
       with:
-        name: tcpnat-apple-natives
-        path: tcp-natives/libs/tcpnat
-
-    - name: Download prebuilt Apple tcpnat natives (another run)
-      id: tcpnat-download-run
-      if: inputs.natives-run-id != ''
-      continue-on-error: true
-      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-      with:
-        name: tcpnat-apple-natives
-        path: tcp-natives/libs/tcpnat
-        run-id: ${{ inputs.natives-run-id || github.run_id }}
+        natives-run-id: ${{ inputs.natives-run-id }}
         github-token: ${{ inputs.github-token }}
-
-    - name: Retry the tcpnat natives download
-      if: steps.tcpnat-download.outcome == 'failure' || steps.tcpnat-download-run.outcome == 'failure'
-      shell: bash
-      env:
-        GH_TOKEN: ${{ inputs.github-token || github.token }}
-        ARTIFACT_RUN_ID: ${{ inputs.natives-run-id }}
-      run: |
-        "$GITHUB_WORKSPACE/.github/scripts/artifact-download-retry.sh" \
-          tcpnat-apple-natives tcp-natives/libs/tcpnat
-
-    - name: Verify Apple tcpnat libs are present
-      shell: bash
-      run: |
-        set -euo pipefail
-        missing=0
-        for d in macos-arm64 macos-x64; do
-          p="tcp-natives/libs/tcpnat/$d/lib/libditchoom_tcpnat.dylib"
-          if [ ! -f "$p" ]; then echo "::error::missing $p"; missing=1; else echo "ok: $p"; fi
-        done
-        [ "$missing" = 0 ] || { echo "::error::Apple tcpnat natives missing: check the tcpnat-apple-natives upload of the natives job."; exit 1; }
-
-    # The action gives up at once on an edge 403, and on a Not Found the artifact service can answer for an
-    # artifact it listed seconds after the upload finalized (run 44967402750). Retried here.
-    - name: Retry the natives download
-      if: steps.natives-download.outcome == 'failure' || steps.natives-download-run.outcome == 'failure'
-      shell: bash
-      env:
-        GH_TOKEN: ${{ inputs.github-token || github.token }}
-        ARTIFACT_RUN_ID: ${{ inputs.natives-run-id }}
-      run: |
-        "$GITHUB_WORKSPACE/.github/scripts/artifact-download-retry.sh" \
-          quiche-apple-natives quic-quiche/libs/quiche
-
-    # ⚠️ Load-bearing, and the reason this whole fan-out works at all.
-    #
-    # buildQuicheAppleStaticLibs / buildJvmJniShim* skip their (10-20 minute) cargo builds via
-    #   onlyIf { !markerFile.exists() || !destStatic.exists() }
-    # where markerFile is a DOTFILE inside lib/ — `.built-<ver>-qlog-<digest>`,
-    # `.built-<ver>-qlog-jvm-<digest>`, `.jni-built-<ver>`. Two hazards:
-    #
-    #  1. actions/upload-artifact excludes hidden files unless `include-hidden-files: true`. Without
-    #     it the .a files arrive but the markers do NOT, so every shard re-runs cargo — a green run
-    #     that costs 15 extra minutes per shard and silently deletes the entire point of the split.
-    #     The upload in `natives` sets that input; this step fails loudly if it ever regresses.
-    #
-    #  2. buildJvmJniShim*'s guard is an MTIME COMPARISON:
-    #         jniSourceFile.lastModified() > markerFile.lastModified()
-    #     Checkout writes quiche_jni.c at job start; the artifact download may carry the marker's
-    #     original mtime from the `natives` job, which can be EARLIER. That reads as "the source was
-    #     edited after the shim was built" and rebuilds. `touch` makes the restored markers newer
-    #     than the checkout, which is the true state of affairs: these natives were built from this
-    #     very commit's source, by the `natives` job in this same run.
-    - name: Make restored quiche markers authoritative
-      shell: bash
-      run: |
-        set -euo pipefail
-        shopt -s nullglob
-        markers=(quic-quiche/libs/quiche/*/lib/.built-* quic-quiche/libs/quiche/*/lib/.jni-built-*)
-        if [ ${#markers[@]} -eq 0 ]; then
-          echo "::error::No quiche build markers restored from the quiche-apple-natives artifact."
-          echo "::error::Almost certainly 'include-hidden-files: true' was dropped from the upload"
-          echo "::error::in the natives job — without the markers every shard silently re-runs cargo."
-          echo "--- what did arrive: ---"
-          find quic-quiche/libs/quiche -maxdepth 3 | head -50
-          exit 1
-        fi
-        # Newer than the checked-out quiche_jni.c, so the mtime guard reads "shim is current".
-        touch "${markers[@]}"
-        printf 'restored + touched %d quiche marker(s)\n' "${#markers[@]}"
-        printf '  %s\n' "${markers[@]}"
-
-    # HARD check, mirroring the one the monolithic job ran after building: the K/N link gates
-    # -force_load on each libquiche.a existing at CONFIGURATION time, so a missing archive surfaces
-    # as a confusing unresolved-symbol link error many minutes later instead of a clear message here.
-    - name: Verify Apple quiche static libs are present
-      shell: bash
-      run: |
-        set -euo pipefail
-        missing=0
-        for d in macos-arm64 ios-arm64 ios-simulator-arm64; do
-          f="quic-quiche/libs/quiche/$d/lib/libquiche.a"
-          if [ ! -f "$f" ]; then echo "::error::missing $f"; missing=1; else echo "ok: $f"; fi
-        done
-        [ "$missing" = 0 ] || { echo "::error::Apple quiche static libs missing from the artifact."; exit 1; }
-
-    # The simulation natives of :quic-quiche-sim, which the jvmSimTest and handshakeSweepTest tasks of :quic-quiche load.
-    # Same-run only: a standalone workflow that borrows another run's natives builds these itself when it
-    # runs that task. The markers are touched for the reason the production ones are.
-    # A job that waits for this run's natives (await-natives-producer) waits for this artifact by name above.
-    - name: Download prebuilt quiche simulation natives
-      if: inputs.simulation-natives == 'required' && inputs.natives-run-id == ''
-      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-      with:
-        name: quiche-sim-macos-natives
-        path: quic-quiche-sim/libs/quiche-sim/macos-arm64/lib
-
-    - name: Verify the simulation natives and make their markers authoritative
-      if: inputs.simulation-natives == 'required' && inputs.natives-run-id == ''
-      shell: bash
-      run: |
-        set -euo pipefail
-        shopt -s nullglob
-        dir=quic-quiche-sim/libs/quiche-sim/macos-arm64/lib
-        for f in libquiche_sim.dylib libquiche_sim_jni.dylib libquiche_sim_pin.dylib; do
-          [ -f "$dir/$f" ] || { echo "::error::missing $dir/$f from the quiche-sim-macos-natives artifact"; exit 1; }
-        done
-        markers=("$dir"/.built-* "$dir"/.jni-built-*)
-        if [ ${#markers[@]} -lt 2 ]; then
-          echo "::error::The simulation natives arrived without their build markers: check 'include-hidden-files: true' on the natives job's upload."
-          exit 1
-        fi
-        touch "${markers[@]}"
-        printf 'restored + touched %d simulation marker(s)\n' "${#markers[@]}"
-
-    # The diagnostic natives of :quic-quiche-diag, which the jvmDiagTest task of :quic-quiche loads (the shipped library has no qlog).
-    # Same-run only: a standalone workflow that borrows another run's natives builds these itself when it
-    # runs that task. The markers are touched for the reason the production ones are.
-    # A job that waits for this run's natives (await-natives-producer) waits for this artifact by name above.
-    - name: Download prebuilt quiche diagnostic natives
-      if: inputs.simulation-natives == 'required' && inputs.natives-run-id == ''
-      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-      with:
-        name: quiche-diag-macos-natives
-        path: quic-quiche-diag/libs/quiche-diag/macos-arm64/lib
-
-    - name: Verify the diagnostic natives and make their markers authoritative
-      if: inputs.simulation-natives == 'required' && inputs.natives-run-id == ''
-      shell: bash
-      run: |
-        set -euo pipefail
-        shopt -s nullglob
-        dir=quic-quiche-diag/libs/quiche-diag/macos-arm64/lib
-        for f in libquiche_diag.dylib libquiche_diag_jni.dylib; do
-          [ -f "$dir/$f" ] || { echo "::error::missing $dir/$f from the quiche-diag-macos-natives artifact"; exit 1; }
-        done
-        markers=("$dir"/.built-* "$dir"/.jni-built-*)
-        if [ ${#markers[@]} -lt 2 ]; then
-          echo "::error::The diagnostic natives arrived without their build markers: check 'include-hidden-files: true' on the natives job's upload."
-          exit 1
-        fi
-        touch "${markers[@]}"
-        printf 'restored + touched %d diagnostic marker(s)\n' "${#markers[@]}"
+        simulation-natives: ${{ inputs.simulation-natives }}
+        await-natives-producer: ${{ inputs.await-natives-producer }}
+        libs: ${{ inputs.libs }}

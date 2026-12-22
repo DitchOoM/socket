@@ -21,8 +21,9 @@ private val NeverUp = End.Lost(LossKind.Other)
  * (Unicode §3.9), so a diagnostic never throws.
  */
 @ExperimentalSansIoApi
-public fun peerReasonOf(utf8: ReadBuffer): PeerReason {
-    val view = utf8.slice()
+public fun peerReasonOf(utf8: ReadBuffer): PeerReason = utf8.viewed { reasonOf(it) }
+
+private fun reasonOf(view: ReadBuffer): PeerReason {
     val n = view.remaining()
     val out = StringBuilder(n)
     var i = 0

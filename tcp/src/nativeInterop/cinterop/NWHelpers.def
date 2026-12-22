@@ -9,8 +9,10 @@ linkerOpts = -framework Network -framework Foundation -framework Security
 #include <Security/Security.h>
 #include <TargetConditionals.h>
 #include <sys/socket.h>
+#include <net/if.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
+#include <netdb.h>
 #include <errno.h>
 #include <string.h>
 #include <stdlib.h>
@@ -566,7 +568,31 @@ int32_t nw_helper_send_tcp_gather(
 // Server listener
 // ============================================================
 
-nw_listener_t _Nullable nw_helper_create_listener(int32_t port, int32_t backlog, bool no_delay, bool keep_alive)
+// A listener that names an address listens on that address alone: its local endpoint is the address and the port, so no
+// other interface gets in. [host] is an address literal, or NULL for every address (the dual-stack wildcard). [ip_version]
+// 4 or 6 limits a wildcard to one family (0 for the address's own).
+static nw_listener_t _Nullable create_listener_on(nw_parameters_t _Nonnull params, int32_t port, const char * _Nullable host, int32_t ip_version)
+{
+    if (host == NULL || host[0] == '\0') {
+        if (port < 0) return nw_listener_create(params);
+        char port_str[8];
+        snprintf(port_str, sizeof(port_str), "%d", port);
+        return nw_listener_create_with_port(port_str, params);
+    }
+    char port_str[8];
+    snprintf(port_str, sizeof(port_str), "%d", port < 0 ? 0 : port);
+    nw_endpoint_t endpoint = nw_endpoint_create_host(host, port_str);
+    if (endpoint == NULL) return NULL;
+    nw_parameters_set_local_endpoint(params, endpoint);
+    if (ip_version == 4 || ip_version == 6) {
+        nw_protocol_stack_t stack = nw_parameters_copy_default_protocol_stack(params);
+        nw_protocol_options_t ip = nw_protocol_stack_copy_internet_protocol(stack);
+        if (ip != NULL) nw_ip_options_set_version(ip, ip_version == 6 ? nw_ip_version_6 : nw_ip_version_4);
+    }
+    return nw_listener_create(params);
+}
+
+nw_listener_t _Nullable nw_helper_create_listener(int32_t port, int32_t backlog, bool no_delay, bool keep_alive, const char * _Nullable host, int32_t ip_version)
 {
     nw_parameters_t params = nw_parameters_create_secure_tcp(
         NW_PARAMETERS_DISABLE_PROTOCOL,
@@ -574,14 +600,7 @@ nw_listener_t _Nullable nw_helper_create_listener(int32_t port, int32_t backlog,
             apply_tcp_options(tcp_options, no_delay, keep_alive);
         });
 
-    nw_listener_t listener;
-    if (port < 0) {
-        listener = nw_listener_create(params);
-    } else {
-        char port_str[8];
-        snprintf(port_str, sizeof(port_str), "%d", port);
-        listener = nw_listener_create_with_port(port_str, params);
-    }
+    nw_listener_t listener = create_listener_on(params, port, host, ip_version);
     if (listener == NULL) return NULL;
 
     if (backlog < 1) {
@@ -629,7 +648,9 @@ nw_listener_t _Nullable nw_helper_create_tls_listener(
     int32_t client_auth,
     NSData * _Nullable client_anchors_pem,
     bool no_delay,
-    bool keep_alive)
+    bool keep_alive,
+    const char * _Nullable host,
+    int32_t ip_version)
 {
     if (identity_of_holder(identity) == nil) return NULL;
     NSArray<NSData *> *anchors = nil;
@@ -656,14 +677,7 @@ nw_listener_t _Nullable nw_helper_create_tls_listener(
             apply_tcp_options(tcp_options, no_delay, keep_alive);
         });
 
-    nw_listener_t listener;
-    if (port < 0) {
-        listener = nw_listener_create(params);
-    } else {
-        char port_str[8];
-        snprintf(port_str, sizeof(port_str), "%d", port);
-        listener = nw_listener_create_with_port(port_str, params);
-    }
+    nw_listener_t listener = create_listener_on(params, port, host, ip_version);
     if (listener == NULL) return NULL;
     nw_listener_set_new_connection_limit(listener, backlog < 1 ? NW_LISTENER_INFINITE_CONNECTION_LIMIT : (uint32_t)backlog);
     return listener;
@@ -715,11 +729,73 @@ int32_t nw_helper_listener_port(nw_listener_t _Nonnull listener)
     return (int32_t)nw_listener_get_port(listener);
 }
 
-int32_t nw_helper_listen_port_probe(int32_t port, int32_t * _Nonnull drawn, int32_t * _Nonnull step)
+// Binds a throwaway socket of [family] to [address] with SO_REUSEADDR, as a listener's own bind sets it, and closes it again: the port, or -errno.
+static int32_t probe_bind(int family, const struct sockaddr_storage * _Nonnull address, socklen_t length)
+{
+    int fd = socket(family, SOCK_STREAM, IPPROTO_TCP);
+    if (fd < 0) return -errno;
+    int one = 1;
+    setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+    if (family == AF_INET6) setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &one, sizeof(one));
+    struct sockaddr_storage bound;
+    socklen_t boundLength = sizeof(bound);
+    if (bind(fd, (const struct sockaddr *)address, length) != 0
+        || getsockname(fd, (struct sockaddr *)&bound, &boundLength) != 0) {
+        int error = errno;
+        close(fd);
+        return -error;
+    }
+    close(fd);
+    return ntohs(family == AF_INET ? ((struct sockaddr_in *)&bound)->sin_port : ((struct sockaddr_in6 *)&bound)->sin6_port);
+}
+
+// One family, one address: the port is drawn from, or proven free on, that address. With SO_REUSEADDR an address binds beside a listener on
+// every address of its family, which is then asked for by a second bind: the wildcard of the family is refused where such a listener is.
+// The literal may carry a zone (fe80::1%en0); one whose zone names no interface of this machine is no address of it.
+static int32_t probe_one_address(int32_t port, const char * _Nonnull host, int32_t * _Nonnull drawn, int32_t * _Nonnull step)
+{
+    struct addrinfo hints;
+    memset(&hints, 0, sizeof(hints));
+    hints.ai_family = AF_UNSPEC;
+    hints.ai_socktype = SOCK_STREAM;
+    hints.ai_flags = AI_NUMERICHOST;
+    struct addrinfo *found = NULL;
+    if (getaddrinfo(host, NULL, &hints, &found) != 0 || found == NULL) return -EADDRNOTAVAIL;
+    struct sockaddr_storage address;
+    memset(&address, 0, sizeof(address));
+    memcpy(&address, found->ai_addr, found->ai_addrlen);
+    int family = found->ai_family;
+    socklen_t length = found->ai_addrlen;
+    freeaddrinfo(found);
+    struct sockaddr_in *v4 = (struct sockaddr_in *)&address;
+    struct sockaddr_in6 *v6 = (struct sockaddr_in6 *)&address;
+    // A zone given as a number is not looked up by getaddrinfo, and the bind's EINVAL for one no interface has says no more than that.
+    char zone[IF_NAMESIZE];
+    if (family == AF_INET6 && v6->sin6_scope_id != 0 && if_indextoname(v6->sin6_scope_id, zone) == NULL) return -EADDRNOTAVAIL;
+    if (family == AF_INET6) v6->sin6_port = htons((uint16_t)port); else v4->sin_port = htons((uint16_t)port);
+    *step = 2;
+    int32_t candidate = probe_bind(family, &address, length);
+    if (candidate <= 0) return candidate;
+    *drawn = candidate;
+    if (family == AF_INET6) {
+        v6->sin6_port = htons((uint16_t)candidate);
+        v6->sin6_addr = in6addr_any;
+        v6->sin6_scope_id = 0;
+    } else {
+        v4->sin_port = htons((uint16_t)candidate);
+        v4->sin_addr.s_addr = htonl(INADDR_ANY);
+    }
+    candidate = probe_bind(family, &address, length);
+    if (candidate > 0) *step = 0;
+    return candidate;
+}
+
+int32_t nw_helper_listen_port_probe(int32_t port, const char * _Nullable host, int32_t * _Nonnull drawn, int32_t * _Nonnull step)
 {
     int32_t candidate = port;
     *drawn = port;
     *step = 0;
+    if (host != NULL && host[0] != '\0') return probe_one_address(port, host, drawn, step);
     if (candidate == 0) {
         // Draw from the IPv6 table, which a dual-stack listener lives in. The IPv4 allocator hands
         // out ports in sequence and does not see IPv6-only holders (a `::1` connection, a V6ONLY

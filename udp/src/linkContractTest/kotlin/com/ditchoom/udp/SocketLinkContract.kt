@@ -14,6 +14,7 @@ import com.ditchoom.io.datagram.DatagramHost
 import com.ditchoom.io.datagram.DatagramLayer
 import com.ditchoom.io.datagram.DatagramLink
 import com.ditchoom.io.datagram.DatagramRefusal
+import com.ditchoom.io.datagram.EarlyRefusal
 import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.GrantedSocketBuffers
 import com.ditchoom.io.datagram.HopLimit
@@ -29,6 +30,7 @@ import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.io.datagram.RecordOutcome
 import com.ditchoom.io.datagram.RoomWake
+import com.ditchoom.io.datagram.SendBatching
 import com.ditchoom.io.datagram.SendMark
 import com.ditchoom.io.datagram.SendOptions
 import com.ditchoom.io.datagram.SendResult
@@ -99,6 +101,27 @@ internal abstract class SocketLinkContract {
         }
 
     protected fun closeAll() = rigs.forEach { it.close() }
+
+    /**
+     * The loop is told of a close from another thread while that close is still under way. Here it lets go inside that very call, the earliest it can:
+     * the port is free as soon as it has, and not only once the closer is done too.
+     */
+    @Test
+    fun aLinkClosedOutsideItsLoopGivesItsPortBackWhenTheLoopLetsGo() {
+        val opened = openToBindAgain(engine)
+        val link = opened.link as? SeatedLink ?: error("${opened.link} is watched by no poller")
+        val again = ArrayList<Opened>()
+        val loop =
+            object : LinkSeat by LinkSeat.Nobody {
+                override fun linkClosed() {
+                    link.unseated()
+                    again += engine.open(specOf(opened.local))
+                }
+            }
+        assertSame(Seating.Taken, link.seated(loop))
+        opened.link.close()
+        assertIs<Opened.Link>(again.single(), "the port was still held").link.close()
+    }
 
     @Test
     fun aDatagramSentOnOneLinkArrivesOnAnotherWithItsSenderAndBytes() =
@@ -214,6 +237,43 @@ internal abstract class SocketLinkContract {
             assertEquals(listOf<Byte>(2), b.receive(1)[0].second)
         }
 
+    /** A refused record is that record's, and the link goes on. Port 0 is an address no system sends to. */
+    @Test
+    fun aTargetTheSystemRefusesCostsItsOwnRecordAndEveryOtherPeerIsServed() =
+        tidy {
+            val a = rig(PeerKey.v4(0, 0L))
+            val b = rig()
+            val nowhere = loopback4(port = 0)
+            for (target in listOf(nowhere, b.local, nowhere, nowhere, b.local)) a.queue(target, bytesOf(a.outbox.count))
+            val outcomes = a.flush()
+            for (refused in listOf(0, 2, 3)) {
+                val outcome = assertIs<RecordOutcome.Refused>(outcomes[refused], "record $refused of $outcomes")
+                assertIs<DatagramRefusal.PeerRefusal.Unreachable>(outcome.reason)
+            }
+            assertEquals(listOf<Any>(RecordOutcome.Sent, RecordOutcome.Sent), listOf(outcomes[1], outcomes[4]))
+            assertEquals(listOf(listOf<Byte>(1), listOf<Byte>(4)), b.receive(2).map { it.second })
+        }
+
+    @Test
+    fun aMachineIsToldWhichPeerTheSystemRefusedAndKeepsItsLink() {
+        val b = rig()
+        val opened = openOn(engine, spec(PeerKey.Unknown))
+        val nowhere = loopback4(port = 0)
+        val machine = SendsOnceTo(listOf(nowhere, b.local))
+        val host = DatagramHost(machine, linkTestFactory)
+        try {
+            assertSame(LinkAdded.Added, host.add(opened.local, opened.link))
+            host.turn(Nanos(0))
+            assertEquals(listOf<PeerKey>(nowhere), machine.refused)
+            assertEquals(0, machine.linksLost, "the link was closed for one peer")
+            assertEquals(1, b.receive(1).size)
+            assertEquals(1, host.linkCount)
+        } finally {
+            host.close(Nanos(1))
+            closeAll()
+        }
+    }
+
     @Test
     fun aDatagramOverTheUdpLimitIsRefusedAsTooLargeAndTheNextOneStillGoes() =
         tidy {
@@ -318,6 +378,15 @@ internal abstract class SocketLinkContract {
             }
             assertEquals(2L, b.inbox.truncatedCount)
             assertEquals(listOf(List(100) { 7.toByte() }, listOf<Byte>(5)), kept)
+        }
+
+    /** What a link says of itself before anything was sent: a hint no system gives to a socket of any peer, and segments where it has them. */
+    @Test
+    fun aLinkOfAnyPeerPromisesNoHintOfAClosedPortAndSegmentsOnlyWhereItSendsThem() =
+        tidy {
+            val a = rig()
+            assertSame(EarlyRefusal.NotGiven, a.link.info[LinkFacts.EarlyRefusal])
+            assertEquals(a.link.capability.send is SendBatching.Segmented, LinkHonours.Segments in a.link.info[LinkFacts.Honours])
         }
 
     private fun slotOf(

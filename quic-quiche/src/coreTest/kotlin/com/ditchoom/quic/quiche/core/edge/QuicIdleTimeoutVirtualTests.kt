@@ -23,6 +23,7 @@ import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.resolveStreamReadPolicy
+import com.ditchoom.quic.quiche.resolveStreamWritePolicy
 import com.ditchoom.quic.read
 import com.ditchoom.quic.session.QuicResumption
 import com.ditchoom.quic.session.QuicSessionStore
@@ -154,7 +155,7 @@ class QuicIdleTimeoutVirtualTests {
     // ---- stream silence ----------------------------------------------------------------------------
 
     @Test
-    fun aSilentPeersStreamStarvesTheDefaultReadAtItsDeadlineWhileTheConnectionStaysHealthy() =
+    fun aSilentPeersStreamStarvesAReadAtItsDeadlineWhileTheConnectionStaysHealthy() =
         VirtualPair.with(
             options(SILENCE_IDLE) {
                 withKeepAlive((KeepAlivePolicy.Every.of(500.milliseconds) as KeepAlivePolicy.Every.Made.Ok).policy)
@@ -175,9 +176,13 @@ class QuicIdleTimeoutVirtualTests {
             try {
                 val stream = client.open().getOrElse { throw AssertionError("no stream: $it") }
                 put(pair, stream, "hello")
-                val policy =
-                    assertIs<Deadline.Within>(resolveStreamReadPolicy(options(SILENCE_IDLE)), "the default policy is a bounded one")
-                assertEquals(15.seconds, policy.duration, "the default stream read deadline")
+                assertEquals(
+                    Deadline.UntilClosed,
+                    resolveStreamReadPolicy(options(SILENCE_IDLE)),
+                    "a stream read has no limit unless the app sets one",
+                )
+                assertEquals(Deadline.UntilClosed, resolveStreamWritePolicy(options(SILENCE_IDLE)), "nor does a write")
+                val policy = Deadline.Within(15.seconds) // the app's own: the limit a read asks for
                 assertEquals("hi", readText(pair, stream, policy.duration))
                 val asked = pair.now()
                 val starved = Got()
@@ -188,7 +193,7 @@ class QuicIdleTimeoutVirtualTests {
                     starved.value,
                     "the silent stream's read starves at the stream's deadline, not at the connection's end",
                 )
-                assertEquals(15.seconds.inWholeNanoseconds, pair.now() - asked, "at the default deadline, exactly")
+                assertEquals(15.seconds.inWholeNanoseconds, pair.now() - asked, "at the app's deadline, exactly")
                 assertIs<QuicConnectionLife.Open>(
                     client.life(),
                     "the connection under the starved stream is healthy: its pings flowed all along",

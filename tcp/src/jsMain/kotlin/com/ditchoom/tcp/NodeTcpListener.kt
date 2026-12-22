@@ -18,6 +18,7 @@ import com.ditchoom.tcp.forAccepted
 import com.ditchoom.transport.AcceptFailed
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TransportException
@@ -69,7 +70,11 @@ internal class NodeTcpListener(
                         Stack.V6Only -> "::"
                     }
                 is BindAddress.Loopback -> if (wanted.family == IpFamily.V4) "127.0.0.1" else "::1"
-                is BindAddress.At -> wanted.address.toString()
+                is BindAddress.At ->
+                    when (val address = nodeAddress(wanted.address, NodeHost.running, ::nodeInterfaces)) {
+                        is NodeAddress.Text -> address.text
+                        is NodeAddress.NoInterface -> throw noSuchZone(address.zone.toString())
+                    }
             }
         val queued =
             when (backlog) {
@@ -131,7 +136,7 @@ internal class NodeTcpListener(
             server.removeAllListeners()
             server.unref()
             server.close { }
-            throw e
+            throw refusedForItsZone(at.address, e)
         }
         this@NodeTcpListener.server = server
         // What Node tells of an accept that failed once the listener is up (libuv hands the errno of an accept that is not "none ready"
@@ -374,6 +379,23 @@ private suspend fun requirePortNotHeldElsewhere(
         }
     }
 }
+
+/**
+ * [refused], or that the address's zone is no interface of this machine. libuv drops a zone name it does not know and binds the bare
+ * link-local address, which Linux refuses with EINVAL: an errno with other reasons, so the interfaces are asked and the errno is not read.
+ */
+private fun refusedForItsZone(
+    asked: BindAddress,
+    refused: Throwable,
+): Throwable =
+    if (refused is TransportException && asked is BindAddress.At && zoneIsMissing(asked.address, nodeInterfaces())) {
+        noSuchZone(asked.address.toString().substringAfter('%'))
+    } else {
+        refused
+    }
+
+private fun noSuchZone(zone: String): TransportException =
+    TransportException(TransportFailure.Listen.AddressNotLocal(PlatformDetail.Text("Node lists no interface $zone")))
 
 /** A `net` server whose connections stay half-open: a client's end ends reads only, and ours is sent separately. */
 private fun halfOpenServer(): Server = nodeModule("net").createServer(js("({ allowHalfOpen: true })")).unsafeCast<Server>()

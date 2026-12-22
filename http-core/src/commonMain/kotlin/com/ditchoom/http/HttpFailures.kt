@@ -8,6 +8,7 @@ import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Limit
 import com.ditchoom.outcome.Rejected
 import com.ditchoom.outcome.Unavailable
+import com.ditchoom.outcome.Value
 import com.ditchoom.outcome.describe
 import com.ditchoom.sansio.FieldName
 import kotlin.time.Duration
@@ -30,6 +31,37 @@ public class NotProcessed(
     public val code: EndCode,
 ) : HttpUnavailable {
     override fun toString(): String = "Failure/Unavailable/Http/NotProcessed(code=${code.describe()})"
+}
+
+/** Which wait of a call went silent: for the response head, for the next piece of the response content, or for the server to take more of the request content. */
+@ExperimentalHttpApi
+public sealed interface SilentWait {
+    /** Nothing of the response, not even an interim head, after the whole request was out. */
+    public object Head : SilentWait {
+        override fun toString(): String = "Head"
+    }
+
+    /** No piece of the response content for the call's silence limit. */
+    public object Content : SilentWait {
+        override fun toString(): String = "Content"
+    }
+
+    /** The server took no more of the request content for the call's silence limit. */
+    public object Upload : SilentWait {
+        override fun toString(): String = "Upload"
+    }
+}
+
+/**
+ * The call moved no byte for [limit] while it waited ([wait]): the client gave up on it (`Silence`). The request has left, so the server may
+ * have acted on it, and a client never sends it again by itself.
+ */
+@ExperimentalHttpApi
+public class Silent(
+    public val wait: SilentWait,
+    public val limit: Duration,
+) : HttpUnavailable {
+    override fun toString(): String = "Failure/Unavailable/Http/Silent(wait=$wait, limit=$limit)"
 }
 
 /**
@@ -89,12 +121,23 @@ public class HeadTooLarge(
     override fun toString(): String = "Failure/Rejected/Http/HeadTooLarge(which=$which, asked=$asked, allowed=$allowed)"
 }
 
-/** The response's content passed [allowed] bytes, the most the call holds. */
+/** Why a response's content cannot be the call's value: no decoder can read it, or it is more than the client holds for one. [evidence] is its start. */
 @ExperimentalHttpApi
-public class ContentTooLarge(
+public sealed interface ContentUnreadable :
+    HttpRejected,
+    Evidenced
+
+/**
+ * The response's content passed [allowed] bytes, the most the client holds for a decoder (`HttpSettings.maxContentBytes`): it stopped reading
+ * there. A block (`http.get(url) { }`) reads content of any size. Not the server's 413.
+ */
+@ExperimentalHttpApi
+@Value
+public class ResponseTooLarge(
     public val allowed: ByteCount,
-) : HttpRejected {
-    override fun toString(): String = "Failure/Rejected/Http/ContentTooLarge(allowed=$allowed)"
+    override val evidence: Evidence,
+) : ContentUnreadable {
+    override fun toString(): String = "Failure/Rejected/Http/ResponseTooLarge(allowed=$allowed, content=$evidence)"
 }
 
 /**
@@ -106,8 +149,7 @@ public class ContentTooLarge(
 public class Undecodable(
     public val cause: Throwable,
     override val evidence: Evidence,
-) : HttpRejected,
-    Evidenced {
+) : ContentUnreadable {
     // The same cause (the exception object) and the same kept bytes: for a test of an application.
     override fun equals(other: Any?): Boolean = other is Undecodable && other.cause == cause && other.evidence == evidence
 

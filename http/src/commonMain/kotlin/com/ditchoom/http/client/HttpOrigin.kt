@@ -13,7 +13,6 @@ import com.ditchoom.http.Origin
 import com.ditchoom.http.RedirectFieldsWithheld
 import com.ditchoom.http.Redirects
 import com.ditchoom.http.RequestResent
-import com.ditchoom.http.RequestUnfinished
 import com.ditchoom.http.checkField
 import com.ditchoom.http.h2.pipe.PipeMemory
 import com.ditchoom.http.tell
@@ -30,8 +29,6 @@ import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.sansio.call.Step
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.LinkNames
-import com.ditchoom.transport.Shutdown
-import com.ditchoom.transport.ShutdownReport
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlin.concurrent.atomics.AtomicLong
@@ -50,11 +47,11 @@ public annotation class HttpBindingApi
 
 /**
  * One origin of an [HttpClient], with its own interceptors and steps (its credentials): the target a generated `XApi(http, …)` runs on.
- * Made with [HttpClient.at]; it owns nothing, its calls run on the client's connections and end with the client.
+ * Made with [HttpClient.at]; it owns nothing: its calls run on the client's connections, and [HttpClient.shutdown] ends them.
  *
- * ```
- * val users = client.at(Origin.Https("users.example.com")).step { head, _ -> head.add(FieldNames.Authorization, "Bearer $token") }
- * val api = UserApi(users.intercept(retry(RetryPolicy.Default, users.clock)), json = Json)
+ * ```kotlin given="client: HttpClient, token: String"
+ * val users = client.at(Origin.Https("users.example.com")).step { fields, _ -> fields.add(FieldNames.Authorization, "Bearer $token") }
+ * println(users.get(RequestTarget("/me"), Bodies.Text))
  * ```
  *
  * A field a [step] adds goes to this origin only: a redirect to another origin drops the credentials.
@@ -65,12 +62,12 @@ public annotation class HttpBindingApi
  * Linux it succeeds only when the server ended it with `close_notify`, and fails [End.Lost] (`EndUnconfirmed`) otherwise; on Apple and Node,
  * whose TLS does not tell, it looks whole there too. Check such content yourself.
  *
- * A value: [intercept] and [step] answer a new [Http] on the same connections. Main-thread safe: nothing blocks, and the
+ * A value: [intercept] and [step] answer a new [HttpOrigin] on the same connections. Main-thread safe: nothing blocks, and the
  * connections are pumped on [HttpSettings.dispatcher]. A call after the client's end fails [End.WeClosed] (the owner's [ScopeEnded] once the owner ended), and
  * an error body not yet read is released.
  */
 @ExperimentalHttpApi
-public class Http internal constructor(
+public class HttpOrigin internal constructor(
     @PublishedApi internal val caller: Caller,
     /** Where its calls go. */
     public val origin: Origin,
@@ -84,25 +81,25 @@ public class Http internal constructor(
     public val clock: com.ditchoom.sansio.Clock get() = core.dials.clock
 
     /** This client with [interceptor] outside every interceptor it has: `http.intercept(a).intercept(b)` runs `b` first. */
-    public fun intercept(interceptor: Interceptor): Http = Http(caller.within(interceptor), origin)
-
-    /** This client with [step] editing every request's fields after the method's own, with no coroutine and no allocation. */
-    public fun step(step: Step<FieldsWriter>): Http = Http(caller.after(step), origin)
+    public fun intercept(interceptor: Interceptor): HttpOrigin = HttpOrigin(caller.within(interceptor), origin)
 
     /**
-     * Ends the client's connections on their own, for every [Http] made from it, and leaves the owner that holds them. [Shutdown.Graceful]
-     * refuses new calls (they fail as a call on a closed client does), lets the calls under way finish, and closes each connection as it
-     * goes idle, within its limit; what is left at the limit ends as with [Shutdown.Immediate], which cuts every link now. The answer is
-     * [ShutdownReport.Clean], or an [HttpUnfinished] naming each request the end cut before its response came: [RequestUnfinished.NotSent]
-     * is safe to send again, [RequestUnfinished.SentNoAck] may have been acted on. An error body not yet read is released. Safe to call twice.
+     * This client with [step] adding to every request's fields after the method's own, with no coroutine and no allocation. It is asked once
+     * for each attempt: an interceptor that runs its attempt again ([intercept]) sends what [step] says then, a refreshed token for example.
+     *
+     * A field that cannot be sent (a value with a line end, a field the connection writes itself, such as `Content-Length`) is not thrown: the
+     * call is `NotSent` with [com.ditchoom.http.FieldNotAllowed].
      */
-    public suspend fun shutdown(how: Shutdown = Shutdown.Graceful()): ShutdownReport = core.owned.closeAlone(how)
+    public fun step(step: Step<FieldsWriter>): HttpOrigin = HttpOrigin(caller.after(step), origin)
+
+    /** This origin with the codec chosen once: a codec's module adds the verbs that need none at the call ([CodecHttpOrigin]). */
+    public fun <C : HttpCodec> withCodec(codec: C): CodecHttpOrigin<C> = CodecHttpOrigin(this, codec)
 
     /** Begins a call of [route]: a pooled exchange the generated method fills, then [Exchange.receive]s. */
     @HttpBindingApi
     public fun begin(route: Route): Exchange = caller.begin(route, origin)
 
-    override fun toString(): String = "Http($origin, ${caller.layers.size} interceptors)"
+    override fun toString(): String = "HttpOrigin($origin, ${caller.layers.size} interceptors)"
 }
 
 /** Who makes calls on a client: its interceptors and steps, and the exchanges its calls use again. */
@@ -201,9 +198,11 @@ internal class HttpCore(
     /** The settings of the client: the app's, and where its connections run unless it chose, the network's say (a test's steps its own). */
     val settings: HttpSettings = chosen.pumpedOn(dials)
     val scope = CoroutineScope(SupervisorJob() + settings.dispatcher)
-    val state = PoolState(owner, pause)
+    val state = PoolState(owner, pause, SilenceWatch(dials.clock, scope))
+
     val sites = Sites(Makings(dials, settings, state, scope))
     val stages: List<HopStage> = settings.stages
+    val userAgent = settings.userAgent.said()
     val ids = AtomicLong(0)
     val exchanges = Exchanges(state)
 
@@ -262,7 +261,7 @@ public fun ConnectionScope.http(
     origin: Origin,
     buffers: BufferFactory = transport.memory,
     settings: HttpSettings = HttpSettings.Default,
-): Http = httpOn(this, transport, origin, buffers, settings, Pool.NoPause)
+): HttpOrigin = httpOn(this, transport, origin, buffers, settings, Pool.NoPause)
 
 /** As [http], with a hook at the pool's race points (tests). */
 internal fun httpOn(
@@ -272,10 +271,10 @@ internal fun httpOn(
     buffers: BufferFactory,
     settings: HttpSettings,
     pause: (Int) -> Unit,
-): Http {
+): HttpOrigin {
     val core = HttpCore(TransportDials(transport), buffers, settings.withRedirects(Redirects.Off), owner, pause, Resending.ReplaySafe)
     core.owned.takenOnto(owner)
-    return Http(Caller(core, emptyList(), emptyArray()), origin)
+    return HttpOrigin(Caller(core, emptyList(), emptyArray()), origin)
 }
 
 /**
@@ -322,8 +321,10 @@ public class FieldReserved(
 private val reserved =
     arrayOf(FieldNames.Host, FieldNames.ContentLength, FieldNames.TransferEncoding, FieldNames.Connection, FieldNames.KeepAlive)
 
+internal fun isReserved(name: FieldName): Boolean = reserved.any { it.text.equals(name.text, ignoreCase = true) }
+
 internal fun checkNotReserved(name: FieldName) {
-    for (r in reserved) if (r.text.equals(name.text, ignoreCase = true)) throw FieldReserved(name)
+    if (isReserved(name)) throw FieldReserved(name)
 }
 
 /** Whether [name] is `Idempotency-Key`, which makes a call replay-safe. */

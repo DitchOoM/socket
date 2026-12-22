@@ -40,7 +40,7 @@ abstract class LentConnection {
             HttpSettings.Default
                 .withDispatcher(
                     Never,
-                ).withPool(PoolLimits.Default.withMaxConnections((PoolConnections.of(2) as PoolConnections.Made.Ok).connections)),
+                ).withPool(PoolLimits.Default.withMaxConnections(2)),
             Pool.NoPause,
         )
     internal val pool = http.pool

@@ -1,0 +1,39 @@
+package com.ditchoom.http.quic
+
+import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.http.HttpVersion
+import com.ditchoom.http.InternalHttpApi
+import com.ditchoom.http.Versions
+import com.ditchoom.http.client.ConnectorOf
+import com.ditchoom.http.client.HttpSettings
+import com.ditchoom.http.h3.client.Http3Connector
+import com.ditchoom.quic.QuicEngine
+import com.ditchoom.quic.QuicOptions
+
+/**
+ * These settings with HTTP/3 over [engine]: the client tries HTTP/3 first and falls back to HTTP/2 or HTTP/1.1 by itself. The engine travels with
+ * the choice, so there is no way to ask for HTTP/3 and not have it. A call can still say HTTP/1.1 or HTTP/2 only with
+ * `HttpRequest.withVersions(Versions.Auto)`. The connections belong to the client's owner and dial with its transport config, so a dial check set
+ * on it holds for HTTP/3 too. Only `https` origins can use it: there is no HTTP/3 without TLS.
+ *
+ * Where there is no QUIC engine to pass (the browser, Node), the compiler says so: there is nothing to give this.
+ */
+@ExperimentalHttpApi
+@OptIn(InternalHttpApi::class)
+public fun HttpSettings.withHttp3(
+    engine: QuicEngine,
+    options: QuicOptions = QuicOptions.Default,
+): HttpSettings =
+    withConnector(
+        ConnectorOf(HttpVersion.Http3) { owner, config -> Http3Connector(owner, engine, options, config) },
+    ).withVersions(Versions.Http3First)
+
+/** As [withHttp3], but every call goes over HTTP/3 and none falls back: a server that cannot be reached over QUIC is `NotSent`. */
+@ExperimentalHttpApi
+@OptIn(InternalHttpApi::class)
+public fun HttpSettings.withHttp3Only(
+    engine: QuicEngine,
+    options: QuicOptions = QuicOptions.Default,
+): HttpSettings =
+    withConnector(ConnectorOf(HttpVersion.Http3) { owner, config -> Http3Connector(owner, engine, options, config) })
+        .withVersions(Versions.Only(HttpVersion.Http3))

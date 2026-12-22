@@ -135,6 +135,12 @@ public final class com/ditchoom/sansio/CallParts$Companion {
 	public final fun getNone ()Lcom/ditchoom/sansio/CallParts;
 }
 
+public final class com/ditchoom/sansio/CallsTaken : com/ditchoom/sansio/ReplayInput, com/ditchoom/sansio/LinkFact {
+	public final fun getCount ()I
+	public fun getLink-Lq6dweY ()I
+	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
+}
+
 public final class com/ditchoom/sansio/CancelledOpReused : java/lang/IllegalStateException {
 	public fun <init> ()V
 }
@@ -402,6 +408,7 @@ public abstract class com/ditchoom/sansio/Driven : com/ditchoom/sansio/Machine {
 	public abstract fun awaitOpen (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getAt ()Lcom/ditchoom/sansio/Where$Session;
 	public abstract fun getTurn ()Lcom/ditchoom/sansio/LinkTurn;
+	public abstract fun isAbandoned ()Z
 	public abstract fun opened-Lu0fVzo (Lcom/ditchoom/sansio/LinkInfo;Lcom/ditchoom/sansio/LaneWake;J)V
 	public fun passBegan ()V
 	public abstract fun under (Lcom/ditchoom/sansio/Carrier;)Lcom/ditchoom/sansio/Driven;
@@ -671,6 +678,15 @@ public abstract interface class com/ditchoom/sansio/Inlet {
 	public abstract fun getBytes ()Lcom/ditchoom/buffer/ReadBuffer;
 	public abstract fun keep-8af2A1s (ILcom/ditchoom/sansio/Credit;)J
 	public abstract fun keep-wlGDZ5Q (I)J
+	public fun readSecret (II)V
+	public fun reveal (Lcom/ditchoom/buffer/ReadBuffer;I)V
+	public fun withhold (II)V
+}
+
+public final class com/ditchoom/sansio/Inlet$DefaultImpls {
+	public static fun readSecret (Lcom/ditchoom/sansio/Inlet;II)V
+	public static fun reveal (Lcom/ditchoom/sansio/Inlet;Lcom/ditchoom/buffer/ReadBuffer;I)V
+	public static fun withhold (Lcom/ditchoom/sansio/Inlet;II)V
 }
 
 public abstract interface annotation class com/ditchoom/sansio/InternalSansIoApi : java/lang/annotation/Annotation {
@@ -1143,6 +1159,13 @@ public abstract interface class com/ditchoom/sansio/Outlet {
 	public abstract fun buffer ()Lcom/ditchoom/buffer/WriteBuffer;
 	public abstract fun cut-YIfUaA0 (I)V
 	public abstract fun link-RdiYV7k (JI)I
+	public fun wroteAs (IILcom/ditchoom/buffer/ReadBuffer;I)V
+	public fun wroteSecret (II)V
+}
+
+public final class com/ditchoom/sansio/Outlet$DefaultImpls {
+	public static fun wroteAs (Lcom/ditchoom/sansio/Outlet;IILcom/ditchoom/buffer/ReadBuffer;I)V
+	public static fun wroteSecret (Lcom/ditchoom/sansio/Outlet;II)V
 }
 
 public final class com/ditchoom/sansio/Overflow {
@@ -1289,13 +1312,19 @@ public abstract class com/ditchoom/sansio/Protocol {
 public abstract interface class com/ditchoom/sansio/ProtocolSession : com/ditchoom/sansio/MachineFactory {
 	public fun getLimits ()Lcom/ditchoom/sansio/Limits;
 	public fun getReconnect ()Lcom/ditchoom/sansio/Reconnect;
+	public fun handled-nWT6wp8 (Lcom/ditchoom/sansio/Session;IJI)I
 	public abstract fun replay (Lcom/ditchoom/sansio/CallParts;Lcom/ditchoom/sansio/Reply;)Lcom/ditchoom/sansio/Op;
+	public fun replayedIn (Lcom/ditchoom/sansio/Session;)V
+	public fun told (Lcom/ditchoom/sansio/CallParts;)V
 }
 
 public final class com/ditchoom/sansio/ProtocolSession$DefaultImpls {
 	public static fun getLimits (Lcom/ditchoom/sansio/ProtocolSession;)Lcom/ditchoom/sansio/Limits;
 	public static fun getReconnect (Lcom/ditchoom/sansio/ProtocolSession;)Lcom/ditchoom/sansio/Reconnect;
 	public static fun getStore (Lcom/ditchoom/sansio/ProtocolSession;)Lcom/ditchoom/sansio/SessionStore;
+	public static fun handled-nWT6wp8 (Lcom/ditchoom/sansio/ProtocolSession;Lcom/ditchoom/sansio/Session;IJI)I
+	public static fun replayedIn (Lcom/ditchoom/sansio/ProtocolSession;Lcom/ditchoom/sansio/Session;)V
+	public static fun told (Lcom/ditchoom/sansio/ProtocolSession;Lcom/ditchoom/sansio/CallParts;)V
 	public static fun transport (Lcom/ditchoom/sansio/ProtocolSession;Lcom/ditchoom/sansio/Transport;)Lcom/ditchoom/sansio/Transport;
 }
 
@@ -2022,6 +2051,7 @@ public final class com/ditchoom/sansio/Session {
 	public fun <init> (Lcom/ditchoom/sansio/MachineFactory;Lcom/ditchoom/sansio/Limits;Lcom/ditchoom/sansio/Reconnect;)V
 	public fun <init> (Lcom/ditchoom/sansio/MachineFactory;Lcom/ditchoom/sansio/Limits;Lcom/ditchoom/sansio/Reconnect;Lcom/ditchoom/sansio/Observer;Lcom/ditchoom/sansio/DrainStart;)V
 	public fun <init> (Lcom/ditchoom/sansio/MachineFactory;Lcom/ditchoom/sansio/Limits;Lcom/ditchoom/sansio/Reconnect;Lcom/ditchoom/sansio/Observer;Lcom/ditchoom/sansio/DrainStart;Lcom/ditchoom/sansio/SessionStateSink;)V
+	public fun <init> (Lcom/ditchoom/sansio/MachineFactory;Lcom/ditchoom/sansio/Limits;Lcom/ditchoom/sansio/Reconnect;Lcom/ditchoom/sansio/Observer;Lcom/ditchoom/sansio/DrainStart;Lcom/ditchoom/sansio/SessionStateSink;Lcom/ditchoom/sansio/Replaying;)V
 	public fun <init> (Lcom/ditchoom/sansio/ProtocolSession;Lcom/ditchoom/sansio/Replaying;)V
 	public fun <init> (Lcom/ditchoom/sansio/ProtocolSession;Lcom/ditchoom/sansio/Replaying;Lcom/ditchoom/sansio/RandomSource;)V
 	public final fun abandon-ZAfn7t0 (J)I
@@ -2034,6 +2064,7 @@ public final class com/ditchoom/sansio/Session {
 	public final fun getRandom ()Lcom/ditchoom/sansio/RandomSource;
 	public final fun getRecordsUploads ()Z
 	public final fun getSlots ()I
+	public final fun hasPlaced-1fK7q1o (IJ)Z
 	public final fun isFull (J)Z
 	public final fun layer (I)Ljava/lang/Object;
 	public final fun layerCount ()I

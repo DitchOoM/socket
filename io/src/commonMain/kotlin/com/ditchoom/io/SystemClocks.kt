@@ -39,7 +39,7 @@ class Clocks(
 
 /** The process's monotonic clock: what every socket transport's pump reads. */
 @InternalIoApi
-object MonotonicClock : Clock {
+object MonotonicClock : TimerClock {
     private val origin = TimeSource.Monotonic.markNow()
 
     override fun now(): Nanos = Nanos(origin.elapsedNow().inWholeNanoseconds)

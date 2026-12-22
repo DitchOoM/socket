@@ -2,7 +2,10 @@ package com.ditchoom.http.client
 
 import com.ditchoom.http.ClientConnector
 import com.ditchoom.http.HttpVersion
+import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.Origin
+import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.TransportConfig
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.decrementAndFetch
@@ -113,9 +116,19 @@ internal class Sites(
     fun count(): Int = origins.list().size
 }
 
+/** A connector of one [version] that is made for the owner of the client that uses it: what a module's `withHttp3` installs. */
+@InternalHttpApi
+public class ConnectorOf(
+    public val version: HttpVersion,
+    /** Made for the owner of the client and the config its connections dial with ([HttpSettings.connect] applied). */
+    public val make: (ConnectionScope, TransportConfig) -> ClientConnector,
+) {
+    public constructor(version: HttpVersion, make: (ConnectionScope) -> ClientConnector) : this(version, { owner, _ -> make(owner) })
+}
+
 /** The connectors a client was given, by the version each makes. */
 internal class Connectors(
-    private val all: List<ClientConnector>,
+    private val all: List<ConnectorOf>,
 ) {
     sealed interface Found {
         object None : Found
@@ -125,10 +138,15 @@ internal class Connectors(
         ) : Found
     }
 
-    fun with(connector: ClientConnector): Connectors = Connectors(all.filter { it.version != connector.version } + connector)
+    fun with(connector: ConnectorOf): Connectors = Connectors(all.filter { it.version != connector.version } + connector)
 
-    fun of(version: HttpVersion): Found {
-        for (c in all) if (c.version == version) return Found.One(c)
+    /** The connector of [version] made for [owner], the client's own. */
+    fun of(
+        version: HttpVersion,
+        owner: ConnectionScope,
+        config: TransportConfig,
+    ): Found {
+        for (c in all) if (c.version == version) return Found.One(c.make(owner, config))
         return Found.None
     }
 

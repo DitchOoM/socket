@@ -1,4 +1,4 @@
-@file:OptIn(InternalSocketApi::class, com.ditchoom.io.InternalIoApi::class)
+@file:OptIn(InternalSocketApi::class, com.ditchoom.io.InternalIoApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
 
 package com.ditchoom.transport
 
@@ -10,11 +10,11 @@ import com.ditchoom.address.SocketAddress
 import com.ditchoom.address.kind
 import com.ditchoom.address.untranslated
 import com.ditchoom.io.LocalStall
+import com.ditchoom.io.within
 import com.ditchoom.outcome.Value
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
 
 /**
@@ -207,10 +207,11 @@ private suspend fun TransportConfig.askedWithin(
     check: DialCheck,
     dial: DialCandidate,
 ) {
-    withTimeoutOrNull(limit) { asked(check, dial, Translations.ofThisPlatform) }
-        ?: throw TransportException(
+    clocks.monotonic.within(limit, {
+        throw TransportException(
             TransportFailure.Timeout.CheckingAddress(limit, Dialed.Endpoint(dial.address, dial.target), LocalStall.Unsupported),
         )
+    }) { asked(check, dial, Translations.ofThisPlatform) }
 }
 
 internal suspend fun TransportConfig.asked(

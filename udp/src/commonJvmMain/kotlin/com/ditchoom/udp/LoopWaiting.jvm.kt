@@ -66,6 +66,7 @@ private class ChannelPoller(
     private val selector: SelectorPoller,
 ) : Poller {
     private val keys = HashMap<Int, SeatKey>()
+    private val passedOver = ReadyTokens(ONE)
 
     override fun add(
         socket: SocketRef,
@@ -77,6 +78,9 @@ private class ChannelPoller(
     override fun remove(token: Int) {
         val key = keys.remove(token) ?: return
         selector.unseat(key)
+        // The JDK closes a channel's descriptor only once its key is deregistered, in a select: done now, so its port is free at once and a
+        // socket re-opened on it can bind it. What is ready meanwhile is ready in the next wait too.
+        selector.await(NextDue.at(0L), passedOver, Nanos(0L))
     }
 
     override fun interest(
@@ -85,7 +89,13 @@ private class ChannelPoller(
     ) {
         val key = keys[token] ?: return
         // A channel closed under the loop has a key that takes no interest any more; its link says so when it is next used.
-        if (key.isValid()) key.interest = if (write == WriteInterest.Wanted) Ops.READ or Ops.WRITE else Ops.READ
+        if (!key.isValid()) return
+        key.interest =
+            when (write) {
+                WriteInterest.None -> Ops.READ
+                WriteInterest.Wanted -> Ops.READ or Ops.WRITE
+                WriteInterest.Alone -> Ops.WRITE
+            }
     }
 
     override fun await(
@@ -97,6 +107,10 @@ private class ChannelPoller(
     override fun wake() = selector.wake()
 
     override fun close() = selector.close()
+
+    private companion object {
+        const val ONE = 1
+    }
 }
 
 private class BoundPollerCalls(
@@ -114,8 +128,8 @@ private class BoundPollerCalls(
         poller: Long,
         fd: Int,
         token: Int,
-        writable: Int,
-    ): Int = calls.pollerModify(poller, fd, token, writable)
+        watch: Int,
+    ): Int = calls.pollerModify(poller, fd, token, watch)
 
     override fun remove(
         poller: Long,

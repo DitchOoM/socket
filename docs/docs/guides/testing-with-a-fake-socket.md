@@ -94,6 +94,8 @@ The file you recorded on a good day also tests the bad ones. `HttpPeer` serves a
 three chunks is served as three, with their recorded gaps), and ends it as it ended:
 
 - An answer a recorded loss cut is cut at the same piece, by the same loss: the app reads the head, that much of the body, then the loss.
+- A call that failed fails again, in the same way and at the same time: one the server hung up on or closed early, and one it never answered,
+  where your app's own time limit ends the wait again. Only a call whose connection never came up is not in the file.
 - `withAnswersCutAfter(n)` cuts every answer after its first `n` body pieces (`0` is after the head), so one test per `n` cuts the
   answer at every piece. A cut after the last piece is the whole answer.
 - `net` is the test's network: `net.path(oneWay = 300.milliseconds)` makes it slow, `net.offline()` and
@@ -195,6 +197,11 @@ suspend fun recordOnce(token: String) {
     }
 }
 ```
+
+**What a recording never holds.** The values of `Authorization`, `Proxy-Authorization`, `Cookie` and `Set-Cookie` are not in it, not even
+in the raw file: a placeholder stands in their place. **The length of a secret stays visible, so do not record with one whose length alone
+helps to guess it.** Give the fields of your own once: `httpClient(owner, httpSettings(SecretFields.Default.with(FieldName("x-api-key"))))`.
+URLs and bodies are recorded as they are, and so is everything a raw TCP connection read (`RecordingNetwork`), which knows no fields.
 
 The file is **scrubbed by recording again**: the calls are decoded, the secrets are replaced, a real client makes the scrubbed calls
 against a peer that serves the scrubbed answers, and what that client kept is the file. So a header, a query, a body, an HTTP/2

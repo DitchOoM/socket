@@ -76,7 +76,7 @@ internal class Cursor(
         val n = size()
         if (n > MAX_TEXT) throw TooBig("a text of $n bytes")
         if (n == 0) return ""
-        val s = buf.slice(at, n).readText(n)
+        val s = buf.viewed(at, n) { it.readText(n) }
         at += n
         return s
     }
@@ -166,7 +166,7 @@ internal class RecordingReader(
         var i = at
         while (i < limit && bytes[i] != NEWLINE) i++
         if (i >= limit) return Line.Absent
-        val text = if (i == at) "" else bytes.slice(at, i - at).readText(i - at)
+        val text = if (i == at) "" else bytes.viewed(at, i - at) { it.readText(i - at) }
         at = i + 1
         return Line.Found(text)
     }
@@ -426,6 +426,7 @@ internal class RecordingReader(
             FactKind.STORE_ANSWERED -> StoreAnswered(at, c.varint(), settlement(c.byte()))
             FactKind.OFFLINE_BEGAN -> OfflinePassBegan(at, moment(c, stamp), c.int())
             FactKind.OFFLINE_ENDED -> OfflinePassEnded(at, c.int())
+            FactKind.CALLS_TAKEN -> CallsTaken(at, links.of(c, at, kind), c.int())
             else -> throw Damage("a fact of kind $kind")
         }
 

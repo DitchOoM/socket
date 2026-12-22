@@ -1,7 +1,7 @@
 package com.ditchoom.http
 
 /** Whether a client connection started an exchange. */
-@InternalHttpApi
+@ExperimentalHttpApi
 public sealed interface LaneStart {
     /** The exchange is the connection's now: its request goes out as the connection can write it. */
     public object Started : LaneStart
@@ -18,7 +18,7 @@ public sealed interface LaneStart {
  * HTTP/1.1 and HTTP/2 implement it on their sans-io clients, HTTP/3 over its QUIC connection; the pool, redirects and deadlines above it
  * (`:http`) are written once against this. A version module implements it and runs `HttpClientContract`; the build fails for one that does not.
  */
-@InternalHttpApi
+@ExperimentalHttpApi
 public interface ClientLane {
     /** The version this connection speaks. */
     public val version: HttpVersion

@@ -7,8 +7,8 @@ package sample
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.Method
 import com.ditchoom.http.api.HttpResult
-import com.ditchoom.http.client.Http
 import com.ditchoom.http.client.HttpBindingApi
+import com.ditchoom.http.client.HttpOrigin
 import com.ditchoom.http.client.HttpResponse
 import com.ditchoom.http.client.Route
 import com.ditchoom.io.ExperimentalIoApi
@@ -21,10 +21,10 @@ import kotlin.Suppress
 /**
  * The generated client of [FeedApi] on [http]: no reflection; codecs chosen when the API was processed.
  */
-public fun FeedApi(http: Http): FeedApi = FeedApiImpl(http)
+public fun FeedApi(http: HttpOrigin): FeedApi = FeedApiImpl(http)
 
 private class FeedApiImpl(
-  private val http: Http,
+  private val http: HttpOrigin,
 ) : FeedApi {
   override suspend fun <T> export(since: Long, read: suspend HttpResponse.() -> T): HttpResult<T> {
     val call = http.begin(route0_export)

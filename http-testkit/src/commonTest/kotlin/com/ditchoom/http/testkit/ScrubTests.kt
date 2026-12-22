@@ -156,7 +156,8 @@ class ScrubTests {
             val file = files.written.getValue("src/test/recordings/orders.rec")
             // The raw bytes of the session held them (the file of the first run is not kept, so say what it was: the same app, recorded raw).
             val raw = recordRaw(canned())
-            for (s in (all - BASE_SECRET) + COOKIE_SECRET + BEARER + BasicLogin) assertTrue(contains(raw, s), "the raw recording holds $s")
+            for (s in (all - BASE_SECRET) + BasicLogin) assertTrue(contains(raw, s), "the raw recording holds $s")
+            for (s in listOf(COOKIE_SECRET, BEARER)) assertFalse(contains(raw, s), "a credential is not even in the raw one: $s")
             for (s in all + COOKIE_SECRET + BEARER + BasicLogin) assertFalse(contains(file, s), "$s is in the file the project got")
             assertTrue(contains(file, "GET /orders?token="), "what is not secret stays")
             assertTrue(contains(file, "x-trace"), "the fields stay, their secrets do not")
@@ -328,7 +329,8 @@ class ScrubTests {
             assertEquals(
                 "x".repeat(secret.length),
                 exchanges[0]
-                    .response.fields
+                    .answer()
+                    .fields
                     .single { it.name == "x-note" }
                     .value,
             )

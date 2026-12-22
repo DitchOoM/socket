@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalAtomicApi::class)
+@file:OptIn(com.ditchoom.io.InternalIoApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class, ExperimentalAtomicApi::class)
 
 package com.ditchoom.http.h3.webtransport
 
@@ -8,10 +8,12 @@ import com.ditchoom.http.h3.Http3StreamException
 import com.ditchoom.http.h3.Http3StreamReader
 import com.ditchoom.http.h3.Http3TransportException
 import com.ditchoom.http.h3.Http3Violation
+import com.ditchoom.http.h3.PROTOCOL_WAIT
 import com.ditchoom.http.h3.ResetWhy
 import com.ditchoom.http.h3.abandonIfStalled
 import com.ditchoom.http.h3.resetQuietly
 import com.ditchoom.http.tell
+import com.ditchoom.io.within
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.sansio.Where
@@ -20,7 +22,6 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.selects.select
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
@@ -124,7 +125,7 @@ internal class WebTransportStreamRouter(
         stream: H3Stream,
         frames: Http3StreamReader,
     ): StreamRouted {
-        val deadline = config.readPolicy.toDuration()
+        val deadline = PROTOCOL_WAIT
         val id =
             try {
                 frames.nextVarInt(deadline)
@@ -158,7 +159,7 @@ internal class WebTransportStreamRouter(
             StreamHeld(
                 Where.Stream(it, stream.streamId.id),
                 WebTransportSessionId(id),
-                config.readPolicy.toDuration(),
+                PROTOCOL_WAIT,
             )
         }
         val route =
@@ -166,7 +167,7 @@ internal class WebTransportStreamRouter(
                 coroutineScope {
                     val connectionEnd = async { table.link.awaitEnd() }
                     try {
-                        withTimeoutOrNull(config.readPolicy.toDuration()) { settled(id, connectionEnd) } ?: REJECTED_BUFFERED
+                        config.clock.within(PROTOCOL_WAIT, { REJECTED_BUFFERED }) { settled(id, connectionEnd) }
                     } finally {
                         connectionEnd.cancel()
                     }

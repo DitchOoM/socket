@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.replay.conditions
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.Clocks
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.writeFully
 import com.ditchoom.network.networkId
@@ -17,6 +18,8 @@ import com.ditchoom.quic.quiche.core.edge.ConnectionPhase
 import com.ditchoom.quic.quiche.core.edge.CoreServer
 import com.ditchoom.quic.quiche.core.edge.EdgeEnd
 import com.ditchoom.quic.quiche.core.edge.PassAllowance
+import com.ditchoom.quic.quiche.core.edge.SimTurns
+import com.ditchoom.quic.quiche.core.edge.TurnOrder
 import com.ditchoom.quic.quiche.core.edge.acceptStream
 import com.ditchoom.quic.quiche.core.edge.feedNetwork
 import com.ditchoom.quic.quiche.core.edge.linkClassOf
@@ -26,12 +29,17 @@ import com.ditchoom.quic.quiche.core.loop.Loop
 import com.ditchoom.quic.quiche.core.path.ActiveProbes
 import com.ditchoom.quic.quiche.core.path.PathNews
 import com.ditchoom.quic.quiche.core.testing.VirtualClock
+import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.udp.toPathKey
 import com.ditchoom.quic.quiche.jvmSimRandomPin
-import com.ditchoom.quic.quiche.loadQuicheApi
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.quiche.setThreadVirtualTimeNanos
+import com.ditchoom.quic.quiche.tape.OverlapCheckQuicheApi
+import com.ditchoom.quic.quiche.tape.TapeBook
+import com.ditchoom.quic.quiche.tape.TapeSeat
 import com.ditchoom.quic.read
+import com.ditchoom.quic.session.QuicSessionMemory
+import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.trace.TraceEvent
 import com.ditchoom.trace.TraceSink
@@ -42,7 +50,6 @@ import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
-import kotlinx.coroutines.yield
 import java.net.InetSocketAddress
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -74,6 +81,8 @@ internal class ConditionReplay(
     private val serverConfig: ServerConfig = ServerConfig(),
     /** Where every buffer of the replay's two ends and its workload comes from. */
     private val factory: BufferFactory = BufferFactory.Default,
+    /** What runs next where more than one thing could, both ends and their applications being on one thread. */
+    private val order: TurnOrder = TurnOrder.Stated,
 ) {
     private val clock = VirtualClock(Nanos(ORIGIN))
     private val echoes = ArrayList<Echo>()
@@ -96,22 +105,34 @@ internal class ConditionReplay(
 
     fun run(): Replayed =
         recordedBlocking {
-            val api = loadQuicheApi()
+            val taped = platformQuicheApi()
+            val seat = TapeBook.seat()
+            val turns = SimTurns(TapeBook.order(order), seat.sink())
+            val api = OverlapCheckQuicheApi(taped, turns)
+            clock.tap = seat.clockTap()
             val pin = jvmSimRandomPin()
             api.setThreadVirtualTimeNanos(ORIGIN)
             pin.setThreadRandomState(seed)
-            try {
-                drive(api)
-            } finally {
-                pin.clearThreadRandomState()
-                api.clearThreadVirtualTime()
-            }
+            val replayed =
+                try {
+                    turns.run { drive(api, seat, turns) }
+                } finally {
+                    pin.clearThreadRandomState()
+                    api.clearThreadVirtualTime()
+                }
+            check(turns.strays().isEmpty()) { "another thread stepped into this replay: ${turns.strays().joinToString()}" }
+            replayed
         }
 
-    private suspend fun CoroutineScope.drive(api: com.ditchoom.quic.quiche.QuicheApi): Replayed {
-        val options = replayOptions(conditions)
+    private suspend fun CoroutineScope.drive(
+        api: QuicheApi,
+        seat: TapeSeat,
+        turns: SimTurns,
+    ): Replayed {
+        // A store of this replay's own: the process's would hand it a ticket of an earlier replay whose server had the same port.
+        val options = replayOptions(conditions).withSessionStore(QuicSessionStore.InMemory(QuicSessionMemory(Clocks.System)))
         val link = ConditionLink(conditions, seed, clock, loseToMoved, fates).also { it.strandOnPromote = strandOnPromote }
-        val server = replayServer(api, options, factory, link.serverIo, clock, config = serverConfig)
+        val server = replayServer(api, options, factory, seat.io(link.serverIo), clock, config = serverConfig)
         link.server = InetSocketAddress(LOCALHOST, server.port).toPathKey()
         val monitor = ScriptMonitor(conditions.start)
         val client =
@@ -119,7 +140,7 @@ internal class ConditionReplay(
                 recording(api),
                 options,
                 factory,
-                link.clientIo,
+                seat.io(link.clientIo),
                 clock,
                 server.port,
                 seed,
@@ -182,7 +203,7 @@ internal class ConditionReplay(
                     }
                 }
             if (established.isEmpty() && client.connection.state.value is ConnectionPhase.Established) established += now
-            val loopsDue = settle(now, link, server.loop, client.loop, monitor)
+            val loopsDue = settle(turns, now, link, server.loop, client.loop, monitor)
             val heard = client.parts.news.read()
             if (heard != told) {
                 told = heard
@@ -211,10 +232,10 @@ internal class ConditionReplay(
         clientApp.cancel()
         serverApp.cancel()
         val dump = launch { dumpMarks(client) }
-        settle(now, link, server.loop, client.loop, monitor)
+        settle(turns, now, link, server.loop, client.loop, monitor)
         dump.cancel()
         client.connection.closeNow(QuicError.NoError)
-        settle(now, link, server.loop, client.loop, monitor)
+        settle(turns, now, link, server.loop, client.loop, monitor)
         stop(client.loop)
         stop(server.loop)
         client.scope.cancel()
@@ -280,6 +301,7 @@ internal class ConditionReplay(
 
     /** Passes both loops and lets the coroutines run until nothing moves: no datagram, no work, no echo, no OS news. */
     private suspend fun settle(
+        turns: SimTurns,
         now: Long,
         link: ConditionLink,
         server: Loop,
@@ -292,8 +314,12 @@ internal class ConditionReplay(
         while (quiet < QUIET_ROUNDS && rounds++ < MAX_ROUNDS) {
             val before = link.moved + steps + monitor.readings + server.counts.work + client.counts.work
             link.deliverDue(now)
-            due = minOf(server.pass(Nanos(now)).fold({ Long.MAX_VALUE }, { it }), client.pass(Nanos(now)).fold({ Long.MAX_VALUE }, { it }))
-            repeat(YIELDS) { yield() }
+            due = Long.MAX_VALUE
+            turns.round(
+                YIELDS,
+                server = { due = minOf(due, server.pass(Nanos(now)).fold({ Long.MAX_VALUE }, { it })) },
+                client = { due = minOf(due, client.pass(Nanos(now)).fold({ Long.MAX_VALUE }, { it })) },
+            )
             val after = link.moved + steps + monitor.readings + server.counts.work + client.counts.work
             quiet = if (after == before) quiet + 1 else 0
         }
@@ -451,8 +477,8 @@ internal class ConditionReplay(
         }
 
         /**
-         * The echo starts [WARM_UP] after the handshake, once the server's application holds the connection: the
-         * server offers it from a thread of its own, so the replay waits for that on the wall clock and not on its own.
+         * The echo starts [WARM_UP] after the handshake, once the server's application holds the connection, which it took in a
+         * turn of its own by then; the wall clock bounds the wait of a replay whose server never offered it.
          */
         suspend fun next(
             now: Long,

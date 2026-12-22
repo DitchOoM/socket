@@ -18,6 +18,7 @@ import com.ditchoom.quic.quiche.core.conn.Ledgers
 import com.ditchoom.quic.quiche.core.loop.Endpoint
 import com.ditchoom.quic.quiche.core.loop.OwnBatch
 import com.ditchoom.quic.quiche.core.loop.Readiness
+import com.ditchoom.quic.quiche.core.loop.ReceiveRest
 import com.ditchoom.quic.quiche.core.loop.Route
 import com.ditchoom.quic.quiche.core.observe.LoopEnd
 import com.ditchoom.quic.quiche.core.observe.ServerCounts
@@ -47,7 +48,10 @@ import com.ditchoom.quic.quiche.core.udp.ReceiveBuffer
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SendBatchResult
 import com.ditchoom.quic.quiche.core.udp.SocketClosed
+import com.ditchoom.quic.quiche.core.udp.SocketErrors
+import com.ditchoom.quic.quiche.core.udp.SocketPeers
 import com.ditchoom.quic.quiche.core.udp.SocketProbe
+import com.ditchoom.quic.quiche.core.udp.UdpError
 import com.ditchoom.sansio.PassCounter
 import com.ditchoom.sansio.SystemEntropy
 import com.ditchoom.sansio.Watch
@@ -90,8 +94,12 @@ internal class BoundedIo(
     @Volatile
     var onSend: () -> Unit = {}
 
+    /** While set, the socket's send buffer is full: a send takes nothing. */
+    var sendBufferFull = false
+
     override fun send(batch: SendBatch): SendBatchResult {
         onSend()
+        if (sendBufferFull) return SendBatchResult.Partial(0, UdpError.WouldBlock)
         for (n in 0 until batch.pending) {
             val storage = batch.storage.owner
             storage.setLimit(batch.offsetOf(n) + batch.lengthOf(n))
@@ -108,6 +116,12 @@ internal class BoundedIo(
     /** Datagrams the socket holds that the server has not read. */
     val unread: Int get() = waiting.size
 
+    /** While set, each read that takes something says that the io holds more, which no poller reports. */
+    var holdsBacklog = false
+
+    /** While set, a read fails with it, after what it took. */
+    var failsWith: ReceiveBatchResult.Failed? = null
+
     override fun receive(into: ReceiveBatch): ReceiveBatchResult {
         onRead()
         var got = 0
@@ -121,7 +135,11 @@ internal class BoundedIo(
             into.received(buffer, arrival.bytes.size, arrival.from, ArrivedOn.Unreported)
             got++
         }
-        return if (got > 0) ReceiveBatchResult.Got else ReceiveBatchResult.Nothing
+        return failsWith ?: when {
+            got == 0 -> ReceiveBatchResult.Nothing
+            holdsBacklog -> ReceiveBatchResult.GotWithBacklog
+            else -> ReceiveBatchResult.Got
+        }
     }
 
     override fun probe(): SocketProbe = SocketProbe.Open
@@ -182,6 +200,7 @@ internal class ServerRig(
             RecordingWork(),
             loop.counts,
             loop.callerCounts,
+            SocketErrors(SocketPeers.Many),
         )
     private val local = sockAddr()
     private val parts =
@@ -235,6 +254,7 @@ internal class ServerRig(
             SystemEntropy.shared,
             resets,
             counts,
+            (tokens as? Tokens.Of)?.validation ?: AddressValidation.Off,
         )
     val demux =
         Demux(
@@ -251,7 +271,11 @@ internal class ServerRig(
             SocketRefs(notPolledRef(), notPolledRef()),
             io,
             socket,
-            Route.Demux(demux, OwnBatch(SendBatch(nativeBytes(64 * 1500), BatchLimits(64, 1500)))),
+            Route.Demux(
+                demux,
+                OwnBatch(SendBatch(nativeBytes(64 * 1500), BatchLimits(64, 1500))),
+                ReceiveRest(loop.port, counts::receiveRests),
+            ),
             Runnable { },
             Readiness.EveryPass,
         )

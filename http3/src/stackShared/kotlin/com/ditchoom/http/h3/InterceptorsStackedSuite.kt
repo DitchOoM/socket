@@ -350,8 +350,9 @@ abstract class InterceptorsStackedSuite : Http3LoopbackHarness() {
                 val dial = Probe()
                 val call = Probe()
                 withHttp1Server { port ->
+                    val owner = ConnectionScope(CoroutineScope(SupervisorJob()))
                     val http =
-                        ConnectionScope(CoroutineScope(SupervisorJob()))
+                        owner
                             .http(
                                 TcpConnection.transport(Dial("127.0.0.1", port), TransportConfig.Default.withInterceptor(dial)),
                                 Origin.Http("127.0.0.1", port),
@@ -361,7 +362,7 @@ abstract class InterceptorsStackedSuite : Http3LoopbackHarness() {
                         exchange.path("/")
                         assertEquals("ok", exchange.read(Bodies.Text).orReturn { fail("no response: $it") })
                     } finally {
-                        http.shutdown(Shutdown.Immediate)
+                        owner.shutdown(Shutdown.Immediate)
                     }
                 }
                 assertEquals(1, dial.count("Dial"), "${dial.calls}")
@@ -375,8 +376,9 @@ abstract class InterceptorsStackedSuite : Http3LoopbackHarness() {
         runHttp3LoopbackTest {
             wrapTestBody {
                 val recorder: Recorder<FromStart> = Recorder(1.MiB, WhenFull.Stop)
+                val owner = ConnectionScope(CoroutineScope(SupervisorJob()))
                 val http =
-                    ConnectionScope(CoroutineScope(SupervisorJob())).http(
+                    owner.http(
                         TcpConnection.transport(Dial("127.0.0.1", 1), TransportConfig.Default.withInterceptor(Breaks("Dial"))),
                         Origin.Http("127.0.0.1"),
                         settings = HttpSettings.Default.withReplay(recorder),
@@ -387,7 +389,7 @@ abstract class InterceptorsStackedSuite : Http3LoopbackHarness() {
                     val answer = exchange.read(Bodies.Text)
                     assertTrue(answer.fold({ false }, { true }), "the call answered a failure")
                 } finally {
-                    http.shutdown(Shutdown.Immediate)
+                    owner.shutdown(Shutdown.Immediate)
                 }
                 val answers =
                     recorder

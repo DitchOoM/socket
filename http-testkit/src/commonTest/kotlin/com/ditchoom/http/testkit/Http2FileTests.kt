@@ -33,9 +33,9 @@ class Http2FileTests {
         val exchanges = HttpExchanges.of(read).all
         assertEquals(listOf("GET /items/7", "GET /items/8"), exchanges.map { it.request.line() })
         assertEquals(listOf(H2_ADDRESS, H2_ADDRESS), exchanges.map { it.request.authority })
-        assertEquals(listOf(200, 200), exchanges.map { it.response.status })
-        assertEquals(listOf("hello", "world"), exchanges.map { (it.response.body as HttpBody.Held).text() })
-        assertEquals(listOf(HttpField("x-note", "hi")), exchanges[0].response.fields.filter { it.name == "x-note" })
+        assertEquals(listOf(200, 200), exchanges.map { it.answer().status })
+        assertEquals(listOf("hello", "world"), exchanges.map { (it.answer().body as HttpBody.Held).text() })
+        assertEquals(listOf(HttpField("x-note", "hi")), exchanges[0].answer().fields.filter { it.name == "x-note" })
         read.release()
     }
 

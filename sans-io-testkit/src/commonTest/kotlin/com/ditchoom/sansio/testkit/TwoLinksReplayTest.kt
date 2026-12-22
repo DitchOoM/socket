@@ -218,6 +218,51 @@ class TwoLinksReplayTest {
     }
 
     @Test
+    fun aCallPlacedWhileTheMachineWritesIsTheNextTurns() {
+        val clock = TapeClock()
+        val recorder = Recorder(1.MiB, WhenFull.Stop)
+        val tape = Tape(clock, Replaying.of(recorder, clock, BufferFactory.managed(), SentBytes.Keep))
+        val old = Echoes()
+        val session = old.session()
+        session.startOn(tape)
+        val link = tape.dial()
+        link.open()
+        val _ = link.flush(ROOM)
+        val _ = link.offer("abcd".toReadBuffer(), Mark.None)
+        // The turn has taken the calls that waited; this one comes while it writes.
+        assertEquals("61626364", link.flush(ROOM, during = { old.say(session, "hello").let { } }).hex)
+        assertEquals("68656c6c6f", link.flush(ROOM).hex, "hello")
+        link.end(End.PeerFinished)
+        link.answer(End.PeerFinished)
+        val played = play(recorder.recording(), Echoes())
+        assertEquals(ReplayResult.Same, played.result, "$played")
+        assertEquals(played.inputs, played.delivered)
+        played.close()
+        recorder.release()
+    }
+
+    /** The second link of a dial was never made: the dial is over with why, and the protocol's transport hears each end where it belongs. */
+    @Test
+    fun aDialWhoseSecondLinkWasRefusedReplaysTheSame() {
+        val clock = TapeClock()
+        val recorder = Recorder(1.MiB, WhenFull.Stop)
+        val tape = Tape(clock, Replaying.of(recorder, clock, BufferFactory.managed()))
+        val old = Echoes(runsOn = ::TwoLinksADial)
+        val run = old.session().startOn(tape)
+        val link = tape.dial()
+        link.open()
+        val _ = link.flush(ROOM)
+        link.end(End.PeerFinished)
+        link.answer(End.PeerFinished)
+        tape.refuse(End.Lost(LossKind.NetworkGone))
+        assertTrue(run.isOver)
+        val played = play(recorder.recording(), Echoes(runsOn = ::TwoLinksADial))
+        assertEquals(ReplayResult.Same, played.result, "$played")
+        played.close()
+        recorder.release()
+    }
+
+    @Test
     fun aProtocolThatLeavesNoLinkIsToldSo_notWronglyPlayed() {
         val old = echoes()
         val live = Live(End.PeerFinished, old)

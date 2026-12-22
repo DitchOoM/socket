@@ -1,9 +1,12 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.address.Backlog
+import com.ditchoom.address.BindAddress
 import com.ditchoom.address.BindTo
+import com.ditchoom.address.IpFamily
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
+import com.ditchoom.address.Stack
 import com.ditchoom.tcp.forAccepted
 import com.ditchoom.tcp.nwhelpers.SocketErrorTypePosix
 import com.ditchoom.tcp.nwhelpers.nw_helper_create_listener
@@ -37,6 +40,8 @@ import platform.darwin.sysctlbyname
 import platform.posix.EACCES
 import platform.posix.EADDRINUSE
 import platform.posix.EADDRNOTAVAIL
+import platform.posix.EMFILE
+import platform.posix.ENFILE
 import platform.posix.strerror
 import kotlin.concurrent.AtomicInt
 import kotlin.concurrent.Volatile
@@ -73,7 +78,27 @@ internal class NWTcpListener(
     @Volatile
     private var listenerReady = false
 
-    // Network.framework listens on every address of both families whatever [at] names (as it always has here): only its port is used.
+    /** The one address (and family) a listener is limited to; an empty [host] is every address of both families. */
+    private class ListenOn(
+        val host: String,
+        val ipVersion: Int,
+    )
+
+    private fun listenOn(at: BindTo): ListenOn =
+        when (val wanted = at.address) {
+            is BindAddress.AnyAddress ->
+                when (wanted.stack) {
+                    Stack.Dual -> ListenOn("", 0)
+                    Stack.V4Only -> ListenOn("0.0.0.0", 4)
+                    Stack.V6Only -> ListenOn("::", 6)
+                }
+            is BindAddress.Loopback -> if (wanted.family == IpFamily.V6) ListenOn("::1", 0) else ListenOn("127.0.0.1", 0)
+            // With its zone: a link-local address is one interface's.
+            is BindAddress.At -> ListenOn(wanted.address.toString(), 0)
+        }
+
+    // The listener's local endpoint is the address [at] names and its port, so it takes connections to that address alone; with no
+    // address named (the wildcard, both families) it takes every one.
     override suspend fun bind(
         at: BindTo,
         backlog: Backlog,
@@ -95,6 +120,7 @@ internal class NWTcpListener(
         tls = config.serverTls?.let { AppleServerTls.of(it) }
         acceptChannel = channel
         val ephemeral = port <= 0
+        val on = listenOn(at)
         val binding = WhileDialing.Binding(at.port)
         try {
             // Why the last draw was refused, for the fault that reports all of them refused.
@@ -104,7 +130,7 @@ internal class NWTcpListener(
                     memScoped {
                         val drawnVar = alloc<IntVar>()
                         val stepVar = alloc<IntVar>()
-                        val result = nw_helper_listen_port_probe(if (ephemeral) 0 else port, drawnVar.ptr, stepVar.ptr)
+                        val result = nw_helper_listen_port_probe(if (ephemeral) 0 else port, on.host, drawnVar.ptr, stepVar.ptr)
                         Triple(result, drawnVar.value, stepVar.value)
                     }
                 trace.mark(
@@ -117,13 +143,13 @@ internal class NWTcpListener(
                     },
                 )
                 if (probed <= 0) {
-                    // The drawn port's IPv4 half is held: draw another. A named port is refused.
-                    if (!ephemeral || -probed != EADDRINUSE) throw portUnavailable(binding, port, -probed)
+                    // The drawn port's IPv4 half is held: draw another. A named port is refused, and so is a bind that drew none.
+                    if (!ephemeral || -probed != EADDRINUSE || drawn <= 0) throw probeRefused(binding, -probed)
                     last =
                         IoFault.PortUnavailable(Port(drawn), PlatformDetail.of("${probeStepOf(step)}: ${strerror(-probed)?.toKString()}"))
                     return@repeat
                 }
-                when (val start = listen(probed, queued, channel, binding)) {
+                when (val start = listen(probed, queued, channel, binding, on)) {
                     is ListenStart.Ready -> {
                         this.listener = start.listener
                         return channel.receiveAsFlow()
@@ -162,17 +188,6 @@ internal class NWTcpListener(
      * collided with them. A named port whose IPv4 half is held is refused, rather than becoming a
      * listener that is open and deaf over IPv4.
      */
-    private fun portUnavailable(
-        binding: WhileDialing.Binding,
-        requestedPort: Int,
-        errno: Int,
-    ) = if (errno == EADDRINUSE || errno == EADDRNOTAVAIL || errno == EACCES) {
-        // X9 (in_pcb.c:995-1001,1047,847 @ xnu-12377.121.6): the probe's own bind of the IPv4 half was refused for one of the bind errnos.
-        NWSocketWrapper.mapSocketException(SocketErrorTypePosix, "POSIX error $errno: ${strerror(errno)?.toKString()}", binding, errno)
-    } else {
-        TransportException(IoFault.PortUnavailable(Port(requestedPort), PlatformDetail.of(strerror(errno)?.toKString())))
-    }
-
     private fun probeStepOf(step: Int): String =
         when (step) {
             1 -> "IPv6 draw"
@@ -212,6 +227,7 @@ internal class NWTcpListener(
         backlog: Int,
         channel: Channel<NWSocketWrapper>,
         binding: WhileDialing.Binding,
+        on: ListenOn,
     ): ListenStart {
         val serverTls = tls
         val nwListener =
@@ -219,9 +235,9 @@ internal class NWTcpListener(
                 if (serverTls ==
                     null
                 ) {
-                    nw_helper_create_listener(port, backlog, config.options.noDelay, config.options.keepAlive)
+                    nw_helper_create_listener(port, backlog, config.options.noDelay, config.options.keepAlive, on.host, on.ipVersion)
                 } else {
-                    serverTls.createListener(port, backlog, config.options)
+                    serverTls.createListener(port, backlog, config.options, on.host, on.ipVersion)
                 }
             )
                 ?: throw TransportException(IoFault.ListenerNotConfigured)
@@ -375,4 +391,24 @@ internal class ListenerCancelSettle(
  */
 internal fun Channel<NWSocketWrapper>.handOut(socket: NWSocketWrapper) {
     if (trySend(socket).isFailure) socket.closeInternal()
+}
+
+/**
+ * Why the port probe's bind was refused with [errno]. A bind that named no port has none to call unavailable, so its errno is mapped as any
+ * bind's is; so are, with a named port, the errnos that say more than that the port cannot be had.
+ */
+@OptIn(ExperimentalForeignApi::class)
+internal fun probeRefused(
+    binding: WhileDialing.Binding,
+    errno: Int,
+): TransportException {
+    val text = strerror(errno)?.toKString()
+    val named = binding.port
+    // X9 (in_pcb.c:995-1001,1047,847 @ xnu-12377.121.6): the first three are a bind's own.
+    val saysMore = errno == EADDRINUSE || errno == EADDRNOTAVAIL || errno == EACCES || errno == EMFILE || errno == ENFILE
+    return if (named is LocalPort.At && !saysMore) {
+        TransportException(IoFault.PortUnavailable(named.port, PlatformDetail.of(text)))
+    } else {
+        NWSocketWrapper.mapSocketException(SocketErrorTypePosix, "POSIX error $errno: $text", binding, errno)
+    }
 }

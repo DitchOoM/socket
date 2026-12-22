@@ -1,4 +1,10 @@
-@file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class, InternalSocketApi::class, com.ditchoom.quic.InternalQuicApi::class)
+@file:OptIn(
+    com.ditchoom.io.InternalIoApi::class,
+    com.ditchoom.sansio.ExperimentalSansIoApi::class,
+    kotlin.concurrent.atomics.ExperimentalAtomicApi::class,
+    InternalSocketApi::class,
+    com.ditchoom.quic.InternalQuicApi::class,
+)
 
 package com.ditchoom.http.h3.client
 
@@ -44,6 +50,7 @@ import com.ditchoom.http.h3.Http3StreamWriter
 import com.ditchoom.http.h3.Http3TransportException
 import com.ditchoom.http.h3.Http3TransportFailure
 import com.ditchoom.http.h3.Http3Violation
+import com.ditchoom.http.h3.PROTOCOL_WAIT
 import com.ditchoom.http.h3.PriorityField
 import com.ditchoom.http.h3.QpackDecoder
 import com.ditchoom.http.h3.QpackDecoderDriver
@@ -96,6 +103,7 @@ import com.ditchoom.http.h3.wireType
 import com.ditchoom.http.stopsRequestContent
 import com.ditchoom.http.tell
 import com.ditchoom.io.IoDsl
+import com.ditchoom.io.within
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.RawCode
@@ -134,7 +142,6 @@ import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
@@ -380,7 +387,13 @@ class Http3Connection private constructor(
     ): Http3Response {
         val field = PriorityField.serialize(priority)
         if (field.isEmpty()) return request(request)
-        return request(request.withHeaders(withPriority(request.headers, field)))
+        val headers = withPriority(request.headers, field)
+        // The request's head is written before this answers: its list goes back to the factory then.
+        try {
+            return request(request.withHeaders(headers))
+        } finally {
+            headers.release()
+        }
     }
 
     /**
@@ -665,13 +678,16 @@ class Http3Connection private constructor(
 
     /** The server's SETTINGS within the read deadline, or why there are none. */
     internal suspend fun awaitPeerSettings(): PeerSettingsSeen {
-        if (!peerSettingsDeferred.isCompleted) link.watch.tell { Waiting(it, WaitingFor.PeerSettings, config.readPolicy.toDuration()) }
+        if (!peerSettingsDeferred.isCompleted) link.watch.tell { Waiting(it, WaitingFor.PeerSettings, PROTOCOL_WAIT) }
         return peerSettingsSeen()
     }
 
     private suspend fun peerSettingsSeen(): PeerSettingsSeen =
         try {
-            withTimeoutOrNull(config.readPolicy.toDuration()) { PeerSettingsSeen.Got(peerSettings()) } ?: PeerSettingsSeen.DeadlinePassed
+            config.clock.within(
+                PROTOCOL_WAIT,
+                { PeerSettingsSeen.DeadlinePassed },
+            ) { PeerSettingsSeen.Got(peerSettings()) }
         } catch (_: Http3StreamException) {
             PeerSettingsSeen.ConnectionEnded
         }
@@ -718,7 +734,7 @@ class Http3Connection private constructor(
         reader: Http3StreamReader,
     ): ConnectHead {
         while (true) {
-            when (val frame = reader.nextFrame(config.readPolicy.toDuration())) {
+            when (val frame = reader.nextFrame(PROTOCOL_WAIT)) {
                 null -> throw Http3StreamException(Http3Violation.StreamEndedBeforeHeaders(Http3FrameContext.BEFORE_RESPONSE_HEADERS))
                 is Http3Frame.Headers -> {
                     // A CONNECT's head is read as text (WebTransport's, rare): its arena is the heap's, and nothing holds it.
@@ -1041,7 +1057,7 @@ class Http3Connection private constructor(
     private fun withPriority(
         headers: Fields,
         field: String,
-    ): Fields {
+    ): FieldList {
         val out = FieldList(link.bufferFactory)
         for (i in 0 until headers.size) {
             if (headers.name(i).text == PriorityField.NAME) continue
@@ -1187,7 +1203,7 @@ class Http3Connection private constructor(
             // both roles: without a bound, a peer that opens a unidirectional stream and never says what
             // it is would park this handler for the life of the connection. Its expiry lands in the
             // transport-failure arm below, which names it and tells the peer.
-            when (frames.nextVarInt(config.readPolicy.toDuration())) {
+            when (frames.nextVarInt(PROTOCOL_WAIT)) {
                 Http3StreamType.CONTROL ->
                     claimCriticalStream(CriticalStreamType.CONTROL) {
                         handleControl(frames)
@@ -1220,7 +1236,7 @@ class Http3Connection private constructor(
             // stream and says nothing must not be waited on forever. The peer stopping this one stream, or the
             // connection ending under its reader, is the stream's or the connection's own end, not this
             // stream's fault: escaping would fail every sibling handler with it.
-            abandonIfStalled(stream, config.readPolicy.toDuration(), e)
+            abandonIfStalled(stream, PROTOCOL_WAIT, e)
         } finally {
             frames.release()
             stream.close()
@@ -1236,7 +1252,7 @@ class Http3Connection private constructor(
         frames: Http3StreamReader,
         router: WebTransportStreamRouter,
     ) {
-        when (val first = frames.nextVarInt(config.readPolicy.toDuration())) {
+        when (val first = frames.nextVarInt(PROTOCOL_WAIT)) {
             WebTransportWire.WT_BIDI_STREAM_SIGNAL -> routed(router.route(stream, frames))
             else -> abortConnection(Http3StreamException(Http3Violation.ServerBidiStreamNotWebTransport(first)))
         }

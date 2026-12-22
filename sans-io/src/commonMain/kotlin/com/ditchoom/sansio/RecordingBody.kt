@@ -29,9 +29,10 @@ internal object FactKind {
     const val STORE_ANSWERED = 23
     const val OFFLINE_BEGAN = 24
     const val OFFLINE_ENDED = 25
+    const val CALLS_TAKEN = 26
 
     /** The newest kind a file of format [version] can hold. */
-    fun newestIn(version: Int): Int = if (version < 6) LAYER_EVENT else OFFLINE_ENDED
+    fun newestIn(version: Int): Int = if (version < 6) LAYER_EVENT else CALLS_TAKEN
 }
 
 /** The cases of a [QueuedCancel]. */
@@ -105,6 +106,7 @@ internal class Body(
             }
             is FlushBegan -> moment(f.now)
             is RoomGiven -> sink.varint(f.room.toLong())
+            is CallsTaken -> sink.varint(f.count.toLong())
             is LinkAnswered -> {
                 sink.varint(f.size)
                 sink.byte(f.answer.raw)
@@ -253,6 +255,7 @@ internal class Body(
             is Arrived -> FactKind.ARRIVED
             is FlushBegan -> FactKind.FLUSH_BEGAN
             is RoomGiven -> FactKind.ROOM_GIVEN
+            is CallsTaken -> FactKind.CALLS_TAKEN
             is LinkAnswered -> FactKind.LINK_ANSWERED
             is LinkEnded -> FactKind.LINK_ENDED
             is DialAnswered -> FactKind.DIAL_ANSWERED

@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.copyRemainingTo
+import com.ditchoom.quic.LinkClass
 import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.quiche.LeafCert
 import com.ditchoom.quic.quiche.MAX_CERT_CAPACITY
@@ -11,9 +12,11 @@ import com.ditchoom.quic.quiche.MAX_CHAIN_LENGTH
 import com.ditchoom.quic.quiche.PeerCertPosition
 import com.ditchoom.quic.quiche.copiedLeaf
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
+import com.ditchoom.quic.quiche.core.life.RttSample
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.core.udp.ReadAddress
 import com.ditchoom.transport.tls.ApplicationProtocol
+import kotlin.time.Duration
 
 /** Whether a connection's handshake completed, and with it what it settled. Carried by the connection's end. */
 internal sealed interface HandshakeFate {
@@ -26,7 +29,8 @@ internal sealed interface HandshakeFate {
 
 /**
  * What a completed handshake settled, read out of quiche once, inside, when it completed: the negotiated ALPN, how it
- * used a session ticket, the peer's leaf certificate, and whether the peer agreed to carry datagrams. Immutable; any thread reads it, the connection ended or not.
+ * used a session ticket, the peer's leaf certificate, whether the peer agreed to carry datagrams, and how it went. Immutable; any thread
+ * reads it, the connection ended or not.
  */
 internal class HandshakeFacts(
     val alpn: ApplicationProtocol,
@@ -34,6 +38,16 @@ internal class HandshakeFacts(
     val leaf: LeafCert,
     /** Whether the peer agreed to carry datagrams, read from its transport parameters. */
     val datagrams: Negotiation,
+    /** How the handshake went, as of its completion: what a connect that fails after it reports of it. */
+    val went: HandshakeWent,
+)
+
+/** How a completed handshake went: the first round trip it measured, what it assumed before, on which link, and quiche's probes. */
+internal class HandshakeWent(
+    val firstSample: RttSample,
+    val prior: Duration,
+    val link: LinkClass,
+    val probes: Int,
 )
 
 /**

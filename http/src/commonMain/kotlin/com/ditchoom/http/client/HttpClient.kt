@@ -38,19 +38,28 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 /**
  * The HTTP client: one for every origin and every version, made with [httpClient] and owned by the [ConnectionScope] that made it.
  *
- * ```
+ * ```kotlin given="appScope: CoroutineScope"
  * val net = ConnectionScope(appScope)                       // one stored owner
  * val http = net.httpClient()
- * when (val user = http.get("https://api.example.com/users/1", JsonBody.decoder(Json, User.serializer()))) {
- *     is HttpResult.Success -> show(user.value)
- *     is HttpResult.ClientError.NotFound -> showMissing()
- *     is Unsuccessful -> showError(user)
+ * when (val greeting = http.get("https://api.example.com/greeting", Bodies.Text)) {
+ *     is HttpResult.Success -> println(greeting.value)
+ *     is HttpResult.ClientError.NotFound -> println("no greeting today")
+ *     is Unsuccessful -> println("failed: $greeting")
  * }
- * val size = http.get("https://files.example.com/videos/42") { body.copyTo(file) }   // a big answer: read as it arrives
+ * val size =
+ *     http.get("https://files.example.com/videos/42") {     // a big answer: read as it arrives
+ *         var bytes = 0L
+ *         body.readEach {
+ *             bytes += remaining
+ *             skip()
+ *         }
+ *         bytes
+ *     }
+ * println(size)
  * ```
  *
  * A call never throws for the network: it is an [HttpResult]. `NotSent` means that the server certainly did not act on it; `NoResponse`
- * that it may have. The client itself sends a request again in the first case, on another connection, once; and also, once, a GET, HEAD or
+ * that it may have; `retry` of both says whether asking again can help. The client itself sends a request again in the first case, on another connection, once; and also, once, a GET, HEAD or
  * OPTIONS without content whose connection had carried requests before and ended without one byte of a response: that is what a server that
  * closes an idle connection at that very moment looks like. The observer is told ([com.ditchoom.http.RequestResent]).
  *
@@ -72,7 +81,7 @@ public class HttpClient internal constructor(
     public val clock: Clock get() = core.dials.clock
 
     /** This client's calls to [origin] alone, to give them interceptors, steps and credentials, and what a generated API runs on. */
-    public fun at(origin: Origin): Http = Http(caller, origin)
+    public fun at(origin: Origin): HttpOrigin = HttpOrigin(caller, origin)
 
     /** This client with the codec chosen once: a codec's module adds the verbs that need none at the call ([CodecHttp]). */
     public fun <C : HttpCodec> withCodec(codec: C): CodecHttp<C> = CodecHttp(this, codec)
@@ -109,7 +118,7 @@ public fun ConnectionScope.httpClient(settings: HttpSettings = HttpSettings.Defa
 public fun ConnectionScope.httpClientOn(
     settings: HttpSettings,
     reach: Reach,
-): HttpClient = httpClientOver(SocketDials(config, settings.tls, reach), settings)
+): HttpClient = httpClientOver(SocketDials(settings.connect.applyTo(config), settings.tls, reach, settings.heldBytes), settings)
 
 /** As [httpClient], each connection on a transport [to] makes, given where and with what TLS: what a test kit's run of an app gives it. HTTP/1.1. */
 @ExperimentalHttpApi
@@ -118,14 +127,15 @@ public fun ConnectionScope.httpClientOn(
 public fun ConnectionScope.httpClientThrough(
     settings: HttpSettings,
     to: (Dial, ClientTls) -> Transport,
-): HttpClient = httpClientOver(GivenDials(config, settings.tls, to), settings)
+): HttpClient = httpClientOver(GivenDials(settings.connect.applyTo(config), settings.tls, to), settings)
 
 internal fun ConnectionScope.httpClientOver(
     dials: Dials,
     settings: HttpSettings,
     buffers: BufferFactory = dials.memory,
+    pause: (Int) -> Unit = Pool.NoPause,
 ): HttpClient {
-    val core = HttpCore(dials, buffers, settings, this, Pool.NoPause, Resending.As(settings.resend))
+    val core = HttpCore(dials, buffers, settings, this, pause, Resending.As(settings.resend))
     core.owned.takenOnto(this)
     return HttpClient(core)
 }
@@ -197,11 +207,16 @@ internal class LentResponse(
 
     override val head: ReceivedHead
         get() {
+            val exchange = lending()
             val now = shown
             if (now is LentHead) return now
-            return lending().lentHead().also { shown = it }
+            return exchange.lentHead().also { shown = it }
         }
-    override val body: ReceiveStream get() = this
+    override val body: ReceiveStream
+        get() {
+            lending().let { }
+            return this
+        }
     override val chain: RedirectChain get() = lending().chain()
     override val download: TransferProgress get() = lending().download()
 
@@ -276,7 +291,12 @@ private fun Caller.exchangeOf(
 ): Exchange {
     val exchange = begin(Routes.of(method), to)
     exchange.path(target.text)
-    exchange.asks(asked.versions.or(core.settings.versions), asked.redirects.or(core.settings.redirects), track)
+    exchange.asks(
+        asked.versions.or(core.settings.versions),
+        asked.redirects.or(core.settings.redirects),
+        track,
+        asked.silence.or(core.settings.silence),
+    )
     for (i in asked.names.indices) exchange.header(asked.names[i], asked.values[i])
     return exchange
 }
@@ -314,11 +334,11 @@ internal suspend fun <T : Any> Caller.whole(
     val progress = if (content is HttpContent.Streamed) track.counted() else track.follow()
     val exchange = exchangeOf(method, to, target, asked, progress)
     // The common call has nothing beside it: one frame, one wait.
-    if (content === HttpContent.None) return exchange.readResult(decoder, core.settings.evidence.perFailureBytes)
+    if (content === HttpContent.None) return exchange.readResult(decoder)
     val writing = filled(exchange, content, progress)
     val result =
         try {
-            exchange.readResult(decoder, core.settings.evidence.perFailureBytes)
+            exchange.readResult(decoder)
         } catch (e: Throwable) {
             writing.end()
             throw e
@@ -360,7 +380,7 @@ internal suspend fun Caller.open(
 ): OpenedCall =
     when (val url = request.url) {
         is UrlParse.Parsed -> open(request.method, url.url.origin, url.url.target, request.asked, track)
-        is UrlParse.Invalid -> OpenedCall.Over(HttpResult.NotSent(BadUrl(url.problem)))
+        is UrlParse.Invalid -> OpenedCall.Over(HttpResult.notSent(BadUrl(url.problem)))
     }
 
 internal suspend fun <T : Any> Caller.whole(
@@ -370,5 +390,5 @@ internal suspend fun <T : Any> Caller.whole(
 ): HttpResult<T> =
     when (val url = request.url) {
         is UrlParse.Parsed -> whole(request.method, url.url.origin, url.url.target, request.asked, decoder, track)
-        is UrlParse.Invalid -> HttpResult.NotSent(BadUrl(url.problem))
+        is UrlParse.Invalid -> HttpResult.notSent(BadUrl(url.problem))
     }

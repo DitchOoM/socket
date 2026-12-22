@@ -75,6 +75,20 @@ class LastOutHandoffTests {
     }
 
     @Test
+    fun aCloserThatLeavesAtOnceIsLastOutOnlyWhereNobodyIsInside() {
+        val empty = LastOutHandoff()
+        assertEquals(LastOutHandoff.Shut.LastOut, empty.closeAndExit())
+        assertEquals(LastOutHandoff.Shut.AlreadyClosed, empty.closeAndExit())
+        assertEquals(LastOutHandoff.Admission.Refused, empty.enter())
+
+        val used = LastOutHandoff()
+        assertEquals(LastOutHandoff.Admission.Admitted, used.enter())
+        assertEquals(LastOutHandoff.Shut.OthersInside, used.closeAndExit())
+        assertTrue(used.closed)
+        assertEquals(LastOutHandoff.Departure.LastOut, used.exit(), "the user inside does not wait for the closer")
+    }
+
+    @Test
     fun exitWithoutEnter_isAProgrammingError() {
         assertFailsWith<IllegalStateException> { LastOutHandoff().exit() }
     }

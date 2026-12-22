@@ -1,13 +1,19 @@
 package com.ditchoom.http.client
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.bytes
 import com.ditchoom.http.ClientConnector
 import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.http.FieldHiding
+import com.ditchoom.http.FieldNames
 import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.Origin
 import com.ditchoom.http.Redirects
+import com.ditchoom.http.SecretFields
 import com.ditchoom.http.Versions
+import com.ditchoom.http.checkField
 import com.ditchoom.http.h1.H1Settings
 import com.ditchoom.http.h2.H2Settings
 import com.ditchoom.io.Deadline
@@ -19,7 +25,6 @@ import com.ditchoom.sansio.Replayable
 import com.ditchoom.sansio.SentBytes
 import com.ditchoom.tcp.TlsConfig
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlin.jvm.JvmInline
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -36,26 +41,18 @@ public sealed interface Lifetime {
     public class Bounded private constructor(
         public val lifetime: Duration,
     ) : Lifetime {
-        /** What [of] made: the lifetime, or the refusal of one that is not positive. */
-        public sealed interface Made {
-            /** [bounded] is the lifetime asked for. */
-            public class Ok(
-                public val bounded: Bounded,
-            ) : Made
-
-            /** The lifetime was zero or below; [given] is what was asked for. [Unbounded] keeps a connection while it works. */
-            public class NotPositive(
-                public val given: Duration,
-            ) : Made
-        }
-
         override fun toString(): String = "Lifetime.Bounded($lifetime)"
 
         public companion object {
-            /** The lifetime of [lifetime], or [Made.NotPositive]. */
-            public fun of(lifetime: Duration): Made = if (lifetime.isPositive()) Made.Ok(Bounded(lifetime)) else Made.NotPositive(lifetime)
-
-            internal fun fixed(lifetime: Duration): Bounded = Bounded(lifetime)
+            /**
+             * A lifetime of [lifetime].
+             *
+             * @throws HttpSettingOutOfRange when it is zero or below; [Unbounded] keeps a connection while it works.
+             */
+            public fun of(lifetime: Duration): Bounded {
+                if (!lifetime.isPositive()) throw HttpSettingOutOfRange("Lifetime.Bounded", "$lifetime", "more than 0s")
+                return Bounded(lifetime)
+            }
         }
     }
 }
@@ -82,11 +79,25 @@ public class PoolLimits private constructor(
      */
     public val wait: Deadline,
 ) {
-    /** These limits with [connections] connections per origin at once. */
-    public fun withMaxConnections(connections: PoolConnections): PoolLimits = PoolLimits(connections.count, idleFor, lifetime, wait)
+    /**
+     * These limits with [connections] connections per origin at once.
+     *
+     * @throws HttpSettingOutOfRange when [connections] is below 1: a pool of none could carry no call.
+     */
+    public fun withMaxConnections(connections: Int): PoolLimits {
+        if (connections < 1) throw HttpSettingOutOfRange("PoolLimits.maxConnections", "$connections", "1 or more")
+        return PoolLimits(connections, idleFor, lifetime, wait)
+    }
 
-    /** These limits keeping an idle connection for [time]. */
-    public fun withIdleFor(time: PoolIdle): PoolLimits = PoolLimits(maxConnections, time.duration, lifetime, wait)
+    /**
+     * These limits keeping an idle connection for [time]: [Duration.INFINITE] for as long as it works, zero for none.
+     *
+     * @throws HttpSettingOutOfRange when [time] is below zero.
+     */
+    public fun withIdleFor(time: Duration): PoolLimits {
+        if (time.isNegative()) throw HttpSettingOutOfRange("PoolLimits.idleFor", "$time", "0s or more")
+        return PoolLimits(maxConnections, time, lifetime, wait)
+    }
 
     public fun withLifetime(lifetime: Lifetime): PoolLimits = PoolLimits(maxConnections, idleFor, lifetime, wait)
 
@@ -96,59 +107,7 @@ public class PoolLimits private constructor(
 
     public companion object {
         /** 6 connections (the browsers' figure), idle for 55 s (under common 60–75 s server timeouts), 10 min old at most, waiting until closed. */
-        public val Default: PoolLimits = PoolLimits(6, 55.seconds, Lifetime.Bounded.fixed(10.minutes), Deadline.UntilClosed)
-    }
-}
-
-/** A count of connections per origin: one or more. [of] answers [Made.BelowOne] for a count below that, as a pool of none could carry no call. */
-@ExperimentalHttpApi
-@JvmInline
-public value class PoolConnections private constructor(
-    /** The count, one or more. */
-    public val count: Int,
-) {
-    /** What [of] made: the count, or the refusal of one below 1. */
-    public sealed interface Made {
-        /** [connections] is the count asked for. */
-        public class Ok(
-            public val connections: PoolConnections,
-        ) : Made
-
-        /** The count was below 1; [given] is what was asked for. */
-        public class BelowOne(
-            public val given: Int,
-        ) : Made
-    }
-
-    public companion object {
-        /** The count of [count], or [Made.BelowOne]. */
-        public fun of(count: Int): Made = if (count >= 1) Made.Ok(PoolConnections(count)) else Made.BelowOne(count)
-    }
-}
-
-/** How long a pool keeps an idle connection: zero or more, [Duration.INFINITE] included. [of] answers [Made.Negative] below zero. */
-@ExperimentalHttpApi
-@JvmInline
-public value class PoolIdle private constructor(
-    /** The time, not below zero. */
-    public val duration: Duration,
-) {
-    /** What [of] made: the time, or the refusal of a negative one. */
-    public sealed interface Made {
-        /** [idle] is the time asked for. */
-        public class Ok(
-            public val idle: PoolIdle,
-        ) : Made
-
-        /** The time was below zero; [given] is what was asked for. */
-        public class Negative(
-            public val given: Duration,
-        ) : Made
-    }
-
-    public companion object {
-        /** The idle time of [duration], or [Made.Negative]. */
-        public fun of(duration: Duration): Made = if (duration.isNegative()) Made.Negative(duration) else Made.Ok(PoolIdle(duration))
+        public val Default: PoolLimits = PoolLimits(6, 55.seconds, Lifetime.Bounded.of(10.minutes), Deadline.UntilClosed)
     }
 }
 
@@ -178,7 +137,22 @@ internal sealed interface ReplayKept {
     class In(
         val recorder: Recorder<out Replayable>,
         val sent: SentBytes,
+        val secretFields: SecretFields,
     ) : ReplayKept
+
+    /** What a connection of HTTP/1.1 hides from its recording; made for each. */
+    fun hidingPlain(memory: BufferFactory): FieldHiding =
+        when (this) {
+            Off -> FieldHiding.Off
+            is In -> FieldHiding.Plain(secretFields, memory)
+        }
+
+    /** What a connection of HTTP/2 hides from its recording; made for each. */
+    fun hidingCompressed(memory: BufferFactory): FieldHiding =
+        when (this) {
+            Off -> FieldHiding.Off
+            is In -> FieldHiding.Compressed(secretFields, memory)
+        }
 }
 
 /** Whether the app chose where connections are pumped: nothing chosen lets a test's network give its own dispatcher; a chosen one is kept. */
@@ -222,6 +196,14 @@ public class HttpSettings private constructor(
     /** The most content one response may carry into a decoded value. */
     public val maxContentBytes: ByteCount,
     /**
+     * The most memory an HTTP/1.1 connection fills ahead of a block that does not read; then the server waits. The owner's
+     * `TransportConfig.heldBytes` counts too when it is smaller. An HTTP/2 connection carries many calls, so each has its own bound there:
+     * [H2Settings.streamWindow].
+     */
+    public val heldBytes: ByteCount,
+    /** What the client says it is in each request that does not say it itself. */
+    public val userAgent: UserAgent,
+    /**
      * Where connections are pumped and where a call made on a main thread decodes. Never a main dispatcher. The default,
      * on the JVM and Android, is the library's pump threads (up to 4, started with the first connection, ended when
      * idle): each connection pinned to one, so its pump's hand-offs stay on that thread, and connections pinned to one
@@ -239,6 +221,10 @@ public class HttpSettings private constructor(
     public val resend: Resend,
     /** Each HTTP/2 connection's own settings (windows, concurrent streams, what it advertises). */
     public val h2: H2Settings,
+    /** How long a call may see no progress before the client ends it ([Silence.Default]: 10 s); a single request may say otherwise. */
+    public val silence: Silence,
+    /** How long connecting may take ([ConnectLimit.Default]: 10 s unless the app's `TransportConfig` set its own); see [ConnectLimit]. */
+    public val connect: ConnectLimit,
     internal val choices: Choices,
 ) {
     internal val replay: ReplayKept get() = choices.replay
@@ -251,20 +237,46 @@ public class HttpSettings private constructor(
         pool: PoolLimits = this.pool,
         h1: H1Settings = this.h1,
         maxContentBytes: ByteCount = this.maxContentBytes,
+        heldBytes: ByteCount = this.heldBytes,
+        userAgent: UserAgent = this.userAgent,
         dispatcher: CoroutineDispatcher = this.dispatcher,
         evidence: EvidenceLimits = this.evidence,
         redirects: Redirects = this.redirects,
         versions: Versions = this.versions,
         resend: Resend = this.resend,
         h2: H2Settings = this.h2,
+        silence: Silence = this.silence,
+        connect: ConnectLimit = this.connect,
         choices: Choices = this.choices,
-    ): HttpSettings = HttpSettings(pool, h1, maxContentBytes, dispatcher, evidence, redirects, versions, resend, h2, choices)
+    ): HttpSettings =
+        HttpSettings(
+            pool,
+            h1,
+            maxContentBytes,
+            heldBytes,
+            userAgent,
+            dispatcher,
+            evidence,
+            redirects,
+            versions,
+            resend,
+            h2,
+            silence,
+            connect,
+            choices,
+        )
 
     public fun withPool(limits: PoolLimits): HttpSettings = with(pool = limits)
 
     public fun withH1(settings: H1Settings): HttpSettings = with(h1 = settings)
 
     public fun withH2(settings: H2Settings): HttpSettings = with(h2 = settings)
+
+    /** These settings ending a call that sees [silence] without progress ([Silence.Off]: never); a single request may say otherwise. */
+    public fun withSilence(silence: Silence): HttpSettings = with(silence = silence)
+
+    /** These settings connecting within [connect] ([ConnectLimit.Default]: 10 s unless the owner's `TransportConfig` set its connect timeout). */
+    public fun withConnect(connect: ConnectLimit): HttpSettings = with(connect = connect)
 
     public fun withEvidence(limits: EvidenceLimits): HttpSettings = with(evidence = limits)
 
@@ -288,8 +300,11 @@ public class HttpSettings private constructor(
 
     /** These settings with [connector] dialling the version it makes: HTTP/3 is added to a client by its module's connector. */
     @InternalHttpApi
-    public fun withConnector(connector: ClientConnector): HttpSettings =
-        with(choices = choices.with(connectors = choices.connectors.with(connector)))
+    public fun withConnector(connector: ClientConnector): HttpSettings = withConnector(ConnectorOf(connector.version) { connector })
+
+    /** These settings with the connector [of] makes for the owner of each client made from them. */
+    @InternalHttpApi
+    public fun withConnector(of: ConnectorOf): HttpSettings = with(choices = choices.with(connectors = choices.connectors.with(of)))
 
     /** These settings with [stage] innermost of the stages every hop goes through. */
     internal fun withStage(stage: HopStage): HttpSettings = with(choices = choices.with(stages = choices.stages + stage))
@@ -297,8 +312,9 @@ public class HttpSettings private constructor(
     /**
      * These settings keeping every input of every connection (HTTP/1.1 or HTTP/2, whichever the connection speaks) in
      * [recorder], to replay them with `Http1Protocol` or `Http2Protocol` on the test kit: the bytes each connection is offered, the
-     * requests sent on it, the room it is given, the time of every turn and how each link ends. The bytes are REAL
-     * (passwords, tokens, bodies), copied into the transport's memory and counted exactly in [recorder]'s budget; given back with
+     * requests sent on it, the room it is given, the time of every turn and how each link ends. The values of [secretFields]
+     * (`Authorization`, `Proxy-Authorization`, `Cookie`, `Set-Cookie`, and the ones you add) are never in it: a placeholder of the same
+     * length is. Everything else is REAL (targets, other fields, bodies), copied into the transport's memory and counted exactly in [recorder]'s budget; given back with
      * [Recorder.release]. Nothing is written or sent anywhere by itself; the recording is yours to save or drop. Only this
      * protocol's input is kept, not the other layers' facts: those are `observe`'s, and one recorder may serve both. A recorder
      * that does not keep the start cannot replay, so it does not compile here. The content of a request is kept as the connection
@@ -306,10 +322,9 @@ public class HttpSettings private constructor(
      * the bytes ([SentBytes.Keep], for a test recording: a replay then says the first byte that differs). With no replay set (the
      * default) a call does one check at each input and nothing else.
      *
-     * ```
-     * val recorder = Recorder(16.MiB, WhenFull.Stop)
+     * ```kotlin
      * @OptIn(RecordsRealBytes::class)
-     * val settings = HttpSettings.Default.withReplay(recorder, SentBytes.Keep)
+     * fun recorded(recorder: Recorder<FromStart>): HttpSettings = HttpSettings.Default.withReplay(recorder, SentBytes.Keep)
      * ```
      */
     @RecordsRealBytes
@@ -317,13 +332,30 @@ public class HttpSettings private constructor(
     public fun withReplay(
         recorder: Recorder<out Replayable>,
         sent: SentBytes = SentBytes.Checksum,
-    ): HttpSettings = with(choices = choices.with(replay = ReplayKept.In(recorder, sent)))
+        secretFields: SecretFields = SecretFields.Default,
+    ): HttpSettings = with(choices = choices.with(replay = ReplayKept.In(recorder, sent, secretFields)))
 
-    /** @throws ContentBoundOutOfRange when [bytes] is below 0 or above `Int.MAX_VALUE`. */
+    /** @throws HttpSettingOutOfRange when [bytes] is below 0 or above `Int.MAX_VALUE`. */
     public fun withMaxContentBytes(bytes: ByteCount): HttpSettings {
-        if (bytes < ByteCount.ZERO || bytes > Int.MAX_VALUE.bytes) throw ContentBoundOutOfRange(bytes.inWholeBytes)
+        if (bytes < ByteCount.ZERO || bytes > Int.MAX_VALUE.bytes) {
+            throw HttpSettingOutOfRange("HttpSettings.maxContentBytes", "$bytes", "0 to ${Int.MAX_VALUE} bytes")
+        }
         return with(maxContentBytes = bytes)
     }
+
+    /**
+     * These settings with an HTTP/1.1 connection holding at most [bytes] of memory for a slow block ([heldBytes]). It is held in whole reads
+     * (`IoTuning.readBufferSize`, 64 KiB), two at least: where little comes with each read, the content in it is less.
+     *
+     * @throws HttpSettingOutOfRange when [bytes] is below 1.
+     */
+    public fun withHeldBytes(bytes: ByteCount): HttpSettings {
+        if (bytes < 1.bytes) throw HttpSettingOutOfRange("HttpSettings.heldBytes", "$bytes", "1 byte or more")
+        return with(heldBytes = bytes)
+    }
+
+    /** These settings saying [userAgent] in each request that has no `User-Agent` of its own. */
+    public fun withUserAgent(userAgent: UserAgent): HttpSettings = with(userAgent = userAgent)
 
     /** These settings pumping connections on [dispatcher], whatever transport the client runs on. */
     public fun withDispatcher(dispatcher: CoroutineDispatcher): HttpSettings =
@@ -337,7 +369,8 @@ public class HttpSettings private constructor(
 
     public companion object {
         /**
-         * [PoolLimits.Default], [H1Settings.Default], 8 MiB of content, the library's pump threads (see [dispatcher]),
+         * [PoolLimits.Default], [H1Settings.Default], 8 MiB of content for a decoder and 1 MiB ahead of a
+         * slow block, [UserAgent.Library], the library's pump threads (see [dispatcher]),
          * 64 KiB of an error body and 1 MiB of them together, redirects followed, the version the server picks.
          */
         public val Default: HttpSettings =
@@ -345,21 +378,71 @@ public class HttpSettings private constructor(
                 PoolLimits.Default,
                 H1Settings.Default,
                 (8L * 1024 * 1024).bytes,
+                1.MiB,
+                UserAgent.Library,
                 defaultPump(),
                 EvidenceLimits.Default.withPerFailureBytes(64 * 1024).withTotalBytes(1024L * 1024),
                 Redirects.Default,
                 Versions.Auto,
                 Resend.SafeMethods,
                 H2Settings.Default,
+                Silence.Default,
+                ConnectLimit.Default,
                 Choices.Default,
             )
     }
 }
 
-/** [HttpSettings.withMaxContentBytes] was given [bytes]. */
+/** A setting of the client was given a value it cannot have: [setting] was given [given], and takes [allowed]. */
 @ExperimentalHttpApi
-public class ContentBoundOutOfRange(
-    public val bytes: Long,
+public class HttpSettingOutOfRange internal constructor(
+    public val setting: String,
+    public val given: String,
+    public val allowed: String,
 ) : IllegalArgumentException() {
-    override fun toString(): String = "ContentBoundOutOfRange($bytes)"
+    override fun toString(): String = "HttpSettingOutOfRange($setting was given $given: it takes $allowed)"
 }
+
+/**
+ * What a client says it is, in the `User-Agent` field of each request that has none of its own ([HttpRequest.withField], a step). Some servers
+ * refuse a request without one.
+ */
+@ExperimentalHttpApi
+public sealed interface UserAgent {
+    /** This library's name, `ditchoom-http`, with no version and nothing of the device. */
+    public object Library : UserAgent {
+        override fun toString(): String = "UserAgent.Library"
+    }
+
+    /**
+     * The app's own [text], such as `Shop/3.1`.
+     *
+     * @throws com.ditchoom.http.InvalidSyntax when [text] is not a field value (a line end, a space at either end).
+     */
+    public class Text(
+        public val text: String,
+    ) : UserAgent {
+        init {
+            checkField(FieldNames.UserAgent, text)
+        }
+
+        override fun equals(other: Any?): Boolean = other is Text && other.text == text
+
+        override fun hashCode(): Int = text.hashCode()
+
+        override fun toString(): String = "UserAgent.Text($text)"
+    }
+
+    /** No field: the server is not told. */
+    public object None : UserAgent {
+        override fun toString(): String = "UserAgent.None"
+    }
+}
+
+/** The text a client sends for this, or nothing (empty). */
+internal fun UserAgent.said(): String =
+    when (this) {
+        UserAgent.Library -> "ditchoom-http"
+        is UserAgent.Text -> text
+        UserAgent.None -> ""
+    }

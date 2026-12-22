@@ -84,6 +84,13 @@ internal class IdleReadBank(
         return false
     }
 
+    /** How many buffers the bank keeps now: at most the slot count. Read by a test that accounts for them by name. */
+    fun held(): Int {
+        var n = 0
+        for (at in 0 until slotCount) if (cells.load(at) is ReadAnswer.Data) n++
+        return n
+    }
+
     /** Frees every buffer kept, for a process or test that wants its direct memory back; later reads allocate again. */
     fun drain() {
         for (at in 0 until slotCount) {

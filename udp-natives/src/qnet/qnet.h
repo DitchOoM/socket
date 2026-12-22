@@ -46,6 +46,9 @@
 #define QN_ENODEV 23 /* no such interface (ENODEV, ENXIO) */
 /* QN_EPINREFUSED carries the platform's own reason, as its QN_E* code shifted left by this. */
 #define QN_CAUSE_SHIFT 8
+/* An error with no code of its own: the system's errno, below QN_OS_LIMIT, added to this. */
+#define QN_OS 1024
+#define QN_OS_LIMIT 1024
 #define QN_OTHER 99
 
 /* qn_poller_wait modes. */
@@ -138,7 +141,8 @@
 
 /* Send record, one per datagram (QN_SEND_RECORD bytes): int32 length; the traffic byte (int32 at QN_SEND_TOS: DSCP above, ECN in the
  * low two bits; 0 = the socket's own); the target's address record at QN_SEND_TARGET (family 0 = the connected peer); the interface it
- * leaves by (int32 at QN_SEND_VIA, 0 = the system chooses); the source's address record at QN_SEND_SOURCE: the local address it leaves
+ * leaves by (int32 at QN_SEND_VIA, 0 = the system chooses; a target whose scope is another interface is the caller's to refuse: Linux
+ * answers QN_EINVAL, Darwin sends it out of one of the two); the source's address record at QN_SEND_SOURCE: the local address it leaves
  * from (family 0 or the wildcard = the kernel chooses); and at QN_SEND_ASKS an int32: the hop limit in the low 16 bits (0 = the
  * socket's own), above QN_ASK_FRAGMENT_SHIFT whether a router may cut it (QN_FRAGMENT_*, 0 = the socket's own). */
 #define QN_SEND_RECORD 72
@@ -198,7 +202,11 @@
  * tags the top byte of its heap pointers). */
 QN_EXPORT int64_t qn_poller_open(int32_t capacity);
 QN_EXPORT int32_t qn_poller_add(int64_t poller, int32_t fd, int32_t token);
-QN_EXPORT int32_t qn_poller_modify(int64_t poller, int32_t fd, int32_t token, int32_t writable);
+/* What a socket the poller has is reported for from here on: one of QN_WATCH_*. qn_poller_add watches for reading. */
+#define QN_WATCH_READ 0
+#define QN_WATCH_BOTH 1
+#define QN_WATCH_WRITE 2 /* its owner reads nothing until there is room: what waits to be read must not end every wait */
+QN_EXPORT int32_t qn_poller_modify(int64_t poller, int32_t fd, int32_t token, int32_t watch);
 QN_EXPORT int32_t qn_poller_remove(int64_t poller, int32_t fd);
 QN_EXPORT int32_t qn_poller_wait(int64_t poller, int32_t mode, int64_t nanos);
 QN_EXPORT int32_t qn_poller_ready_at(int64_t poller, int32_t index);

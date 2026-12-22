@@ -211,6 +211,8 @@ internal abstract class NioDatagramChannelCore(
                     seat.awaitIncoming()
                     continue // re-check closed, then read what woke us
                 }
+                // Port 0 is no address a caller could answer: passed over, as on the other platforms.
+                if (sender.port == 0) continue
                 val length = byteBuffer.position()
                 // Expose exactly the received datagram as the readable window [0, length).
                 buffer.position(0)

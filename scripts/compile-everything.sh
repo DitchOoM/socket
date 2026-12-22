@@ -81,8 +81,11 @@ if [ "${SKIP_PUBLISHED:-0}" != "1" ]; then
       consumer=(-PsocketVersion="$version" -PmavenRepoPath="$repo" --no-build-cache --no-scan --no-watch-fs "--max-workers=${MAX_WORKERS:-4}")
       step ".ci/consumer-smoke ($version)"
       run ".ci/consumer-smoke" ./gradlew -p .ci/consumer-smoke compileKotlinJvm compileTestKotlinJvm "${consumer_native[@]}" "${consumer[@]}" --continue
+      step "every published AAR asks apps for the same compileSdk"
+      floor=$(sed -n 's/^val minCompileSdkOfApps = \([0-9][0-9]*\).*/\1/p' build.gradle.kts)
+      run "AarMetadataCheck" java scripts/AarMetadataCheck.java --repo "$repo" --expect "$floor"
       step ".ci/android-minsdk-consumer"
-      run ".ci/android-minsdk-consumer" ./gradlew -p .ci/android-minsdk-consumer compileDebugKotlin "${consumer[@]}"
+      run ".ci/android-minsdk-consumer" ./gradlew -p .ci/android-minsdk-consumer compileDebugKotlin compileReleaseKotlin "${consumer[@]}"
       for probe in tcp http quic h3; do
         step "scripts/footprint/app, probe $probe"
         run "footprint/app $probe" ./gradlew -p scripts/footprint/app compileReleaseKotlin -Pscenario="$probe" -PsockV="$version" -PmavenRepoPath="$repo" --no-build-cache --no-scan --no-watch-fs

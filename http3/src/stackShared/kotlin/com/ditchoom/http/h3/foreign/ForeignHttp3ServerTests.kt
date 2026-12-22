@@ -79,7 +79,7 @@ abstract class ForeignHttp3ServerTests(
         connectionScope(TransportConfig.Default.leaked().withConnectTimeout(10.seconds)) {
             val scope: ConnectionScope = this
             val options = QuicOptions.Default.withPeerVerification(PeerVerification.Skipped)
-            val http = scope.httpClient(settings(versions).withConnector(scope.Http3Connector(Quiche, options)))
+            val http = scope.httpClient(settings(versions).withConnector(Http3Connector(scope, Quiche, options)))
             try {
                 block(http)
             } finally {

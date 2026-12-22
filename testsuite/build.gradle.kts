@@ -239,6 +239,8 @@ afterEvaluate {
     mainThreadSafetyTest.configure {
         testClassesDirs = jvmTestTask.testClassesDirs
         classpath = jvmTestTask.classpath
+        // By file name too: with forkEvery = 1 a filter alone gives every class it does not match a JVM that runs nothing.
+        include("**/*MainThreadSafety*.class")
         filter { includeTestsMatching("*MainThreadSafety*") }
     }
     jvmTestTask.filter {

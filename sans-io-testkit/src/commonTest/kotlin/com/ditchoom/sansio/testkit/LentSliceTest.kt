@@ -4,6 +4,9 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.managedMemoryAccess
+import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Inlet
@@ -71,6 +74,65 @@ class LentSliceTest {
     @Test
     fun aSliceReadAfterTheCallThatTookItBreaksTheRule() {
         val h = MachineHarness(Slicing(readLater = true))
+        h.room(64)
+        val broke = assertFailsWith<ContractViolation> { h.feed(bytesOf(7, 8)) }
+        assertEquals(ContractRule.LentAfterCall, broke.rule)
+    }
+
+    /** What a machine hands the platform (zlib, a cipher) it must find in the kit as in the real lane, or the kit tests another machine. */
+    private class Unwrapping(
+        private val keeps: Boolean,
+    ) : Machine {
+        val opaque = ArrayList<String>()
+        private var kept: ReadBuffer? = null
+
+        override fun onBytes(
+            input: Inlet,
+            mark: Mark,
+            now: Nanos,
+        ): Want {
+            for (lent in listOf(input.bytes, input.bytes.slice())) {
+                if (lent.nativeMemoryAccess == null && lent.managedMemoryAccess == null) opaque += "${lent::class.simpleName}"
+            }
+            if (keeps) kept = input.bytes.slice()
+            val segments = input.keep(input.bytes.remaining())
+            segments.forEachRun {
+                if (it.nativeMemoryAccess == null &&
+                    it.managedMemoryAccess == null
+                ) {
+                    opaque += "kept ${it::class.simpleName}"
+                }
+            }
+            segments.close()
+            return Want.More
+        }
+
+        override fun onFlush(
+            out: Outlet,
+            now: Nanos,
+        ): Next {
+            kept?.unwrapFully()
+            return Next.Idle
+        }
+
+        override fun onEnd(
+            end: Failure,
+            now: Nanos,
+        ) = Unit
+    }
+
+    @Test
+    fun theLentBytesAndASliceOfThemLeadToTheirMemory() {
+        val machine = Unwrapping(keeps = false)
+        val h = MachineHarness(machine)
+        h.room(64)
+        h.feed(bytesOf(7, 8))
+        assertEquals(emptyList(), machine.opaque)
+    }
+
+    @Test
+    fun aSliceUnwrappedAfterItsCallBreaksTheRuleToo() {
+        val h = MachineHarness(Unwrapping(keeps = true))
         h.room(64)
         val broke = assertFailsWith<ContractViolation> { h.feed(bytesOf(7, 8)) }
         assertEquals(ContractRule.LentAfterCall, broke.rule)

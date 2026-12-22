@@ -3,6 +3,8 @@ package com.ditchoom.http.tunnel
 import com.ditchoom.http.tunnel.testkit.Http1TunnelRigs
 import com.ditchoom.http.tunnel.testkit.Http2TunnelRigs
 import com.ditchoom.http.tunnel.testkit.TunnelContract
+import com.ditchoom.leakkit.leaked
+import com.ditchoom.transport.TransportConfig
 
 /** The tunnel suite on HTTP/1.1: an Upgrade answered 101 (RFC 9110 section 7.8). */
 class Http1TunnelContractTests : TunnelContract(Http1TunnelRigs())
@@ -14,5 +16,5 @@ class Http2TunnelContractTests : TunnelContract(Http2TunnelRigs())
 class Http2ServedTunnelContractTests :
     TunnelContract(
         com.ditchoom.http.tunnel.testkit
-            .ServedTunnelRigs(),
+            .ServedTunnelRigs(config = { TransportConfig.Default.leaked() }),
     )

@@ -2447,6 +2447,7 @@ public final class com/ditchoom/transport/TlsSetupStep : java/lang/Enum {
 
 public final class com/ditchoom/transport/TransportConfig {
 	public static final field Companion Lcom/ditchoom/transport/TransportConfig$Companion;
+	public final fun connectTimeoutOr-wmV0flA (J)J
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getBufferFactory ()Lcom/ditchoom/buffer/BufferFactory;
 	public final fun getClock ()Lcom/ditchoom/sansio/Clock;
@@ -3144,11 +3145,14 @@ public final class com/ditchoom/transport/TrustStoreUsed$UnreadableKeyStoreFile 
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/transport/Unreachable : com/ditchoom/outcome/Unavailable, com/ditchoom/sansio/Described {
+public final class com/ditchoom/transport/Unreachable : com/ditchoom/outcome/FailureFacts, com/ditchoom/outcome/Unavailable, com/ditchoom/sansio/Described {
 	public fun <init> (Lcom/ditchoom/transport/TransportFailure;Lcom/ditchoom/address/Dialed;)V
 	public fun describe (Lcom/ditchoom/sansio/FactWriter;)V
 	public fun equals (Ljava/lang/Object;)Z
+	public fun getCause ()Lcom/ditchoom/outcome/FailureFacts$Cause;
 	public final fun getDialed ()Lcom/ditchoom/address/Dialed;
+	public fun getRetry ()Lcom/ditchoom/outcome/FailureFacts$Retry;
+	public fun getState ()Lcom/ditchoom/outcome/FailureFacts$State;
 	public final fun getWhy ()Lcom/ditchoom/transport/TransportFailure;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;

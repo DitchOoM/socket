@@ -33,6 +33,7 @@ internal class Asked(
     val content: HttpContent,
     val redirects: Said<Redirects>,
     val versions: Said<Versions>,
+    val silence: Said<Silence> = Said.Nothing,
 ) {
     fun with(
         names: Array<FieldName> = this.names,
@@ -40,7 +41,8 @@ internal class Asked(
         content: HttpContent = this.content,
         redirects: Said<Redirects> = this.redirects,
         versions: Said<Versions> = this.versions,
-    ): Asked = Asked(names, values, content, redirects, versions)
+        silence: Said<Silence> = this.silence,
+    ): Asked = Asked(names, values, content, redirects, versions, silence)
 
     companion object {
         val Nothing = Asked(emptyArray(), emptyArray(), HttpContent.None, Said.Nothing, Said.Nothing)
@@ -53,8 +55,13 @@ internal class Asked(
  * One request: a value, built once and sent as often as you like (one whose content is [HttpContent.Streamed] writes it again each time).
  * For what the verbs do not cover: other fields, streamed content, its own redirects or versions.
  *
- * ```
- * val put = HttpRequest.of(Method.Put, "https://files.example.com/videos/42").withContent(HttpContent.streamed("video/mp4", total) { … })
+ * ```kotlin given="http: HttpClient"
+ * val note =
+ *     HttpRequest
+ *         .of(Method.Put, "https://files.example.com/notes/42")
+ *         .withField(FieldNames.AcceptLanguage, "de")
+ *         .withContent(HttpContent.of(Bodies.PlainText, "remember the milk"))
+ * println(http.send(note, Bodies.Text))
  * ```
  */
 @ExperimentalHttpApi
@@ -96,6 +103,9 @@ public class HttpRequest private constructor(
 
     /** This request on [versions], whatever its client's settings. */
     public fun withVersions(versions: Versions): HttpRequest = HttpRequest(method, url, asked.with(versions = Said.Own(versions)))
+
+    /** This request ending after [silence] without progress, whatever its client's settings; [Silence.Off] for none. */
+    public fun withSilence(silence: Silence): HttpRequest = HttpRequest(method, url, asked.with(silence = Said.Own(silence)))
 
     // The method alone: a URL may hold a token.
     override fun toString(): String = "HttpRequest($method, fields=${asked.names.size}, ${asked.content})"

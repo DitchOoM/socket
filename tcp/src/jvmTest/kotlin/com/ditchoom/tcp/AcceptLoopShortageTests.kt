@@ -11,7 +11,6 @@ import java.io.IOException
 import java.nio.channels.ClosedChannelException
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -30,7 +29,6 @@ class AcceptLoopShortageTests {
         AcceptLoop(
             pause = AcceptPause(Clocks(clock, Clocks.System.wall)),
             told = { told += it.message.orEmpty() },
-            typed = { IllegalStateException("the listener failed: ${it.message}") },
             closeBound = { closedBound++ },
         )
 
@@ -106,15 +104,27 @@ class AcceptLoopShortageTests {
         }
 
     @Test
-    fun anyOtherFailureEndsTheFlowTypedWithoutWaiting() =
+    fun aFailureWithNoNameIsToldWithItsTextAndWaitsTheGrowingPauseAndTheListenerGoesOn() =
         runBlocking {
-            val failure =
-                assertFailsWith<IllegalStateException> {
-                    loop().run(isListening = { true }, accept = script(IOException("Bad file descriptor"), "never"), deliver = { })
+            val delivered = mutableListOf<String>()
+            val flow =
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                    // A shortage worded in another language, and a refusal nobody named: neither ends the listener
+                    loop().run(
+                        isListening = { true },
+                        accept = script(IOException("Zu viele offene Dateien"), IOException("Bad file descriptor"), "a"),
+                        deliver = { delivered += it },
+                    )
                 }
-            assertEquals("the listener failed: Bad file descriptor", failure.message)
-            assertTrue(clock.slept.isEmpty(), "a listener failure waited: ${clock.slept}")
-            assertEquals(emptyList(), told)
+            sleepsUntil(10)
+            clock.advance(fewMs(10))
+            sleepsUntil(30)
+            clock.advance(fewMs(20))
+            withTimeout(HANG_GUARD) { flow.join() }
+            assertEquals(listOf("a"), delivered)
+            assertEquals(listOf("Zu viele offene Dateien", "Bad file descriptor"), told)
+            assertEquals(listOf(10L, 30L), clock.slept.map { it / 1_000_000 }, "the pause grows as a shortage's does")
+            assertEquals(0, closedBound)
         }
 
     @Test

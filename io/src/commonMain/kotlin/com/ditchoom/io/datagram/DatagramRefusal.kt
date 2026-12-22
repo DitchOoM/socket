@@ -46,7 +46,10 @@ sealed interface DatagramRefusal {
             /** No route to the peer's host. */
             data object Host : Unreachable
 
-            /** The interface the datagram was to leave by is gone, or has no route or address for it. Other interfaces are not affected. */
+            /**
+             * The interface the datagram was to leave by, or the local address it was to leave from, is gone or has no route to the peer, or the
+             * datagram names two interfaces. Other datagrams of the link are not affected.
+             */
             data object Interface : Unreachable
         }
 
@@ -129,6 +132,9 @@ sealed interface DatagramRefusal {
         /** No interface of this host has the address. */
         data object Unavailable : Address
 
+        /** The system does not let this application bind it: a port below 1024 without the privilege, or a sandbox. */
+        data object NotPermitted : Address
+
         /** The platform has no socket of the address's family. */
         data object FamilyUnsupported : Address
 
@@ -141,7 +147,7 @@ sealed interface DatagramRefusal {
         /** The address is not a multicast address of the link's family, or the one source named is not an address of it. */
         data object NotAGroup : Group
 
-        /** The interface named is not there (any more), or none was named and the system has none to choose. */
+        /** The interface named is not there (any more) or has no address to join from, or none was named. */
         data object NoSuchInterface : Group
 
         /** The link is a member already, on that interface. */

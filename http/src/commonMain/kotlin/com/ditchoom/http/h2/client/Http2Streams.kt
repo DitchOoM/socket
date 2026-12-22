@@ -36,6 +36,7 @@ import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.pipe.PieceInbox
 import com.ditchoom.io.pipe.StreamEnder
 import com.ditchoom.io.pipe.TunnelPipe
+import com.ditchoom.io.within
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
@@ -44,7 +45,6 @@ import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Put
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.time.Duration
@@ -219,10 +219,10 @@ internal class StreamLane(
 
     suspend fun response(told: InterimHeads): Outcome<Http2Response> {
         interim.store(told)
-        val wait = core.options.readPolicy
+        // The option is read twice and held in no local: a local would be kept in this suspension's state (8 bytes a spilled duration).
         val got =
-            if (wait is Deadline.Within) {
-                withTimeoutOrNull(wait.duration) { head.await() } ?: HeadResult.Failed(DeadlinePassed(0))
+            if (core.options.readPolicy is Deadline.Within) {
+                core.clock.within(core.options.readPolicy as Deadline.Within, { HeadResult.Failed(DeadlinePassed(0)) }) { head.await() }
             } else {
                 head.await()
             }

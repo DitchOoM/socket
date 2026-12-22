@@ -41,8 +41,10 @@ import com.ditchoom.transport.AcceptFailed
 import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.acceptEnd
 import com.ditchoom.transport.heldUntilReturned
 import com.ditchoom.transport.toInetSocketAddress
@@ -53,7 +55,10 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withContext
+import java.io.IOException
+import java.net.Inet6Address
 import java.net.InetSocketAddress
+import java.net.NetworkInterface
 import java.nio.channels.ServerSocketChannel
 import java.nio.channels.SocketChannel
 import java.util.concurrent.atomic.AtomicReference
@@ -116,7 +121,10 @@ class SelectorTcpListener(
     ): Flow<TcpConnection> {
         val queued =
             when (backlog) {
-                Backlog.OsDefault -> 0
+                // The JDK's own default (0) is a queue of 50, and Windows refuses a client past the queue where Linux and macOS make it
+                // wait: a burst of clients met a refusal. The largest the system will give (it clamps: Windows 200, Linux somaxconn), as
+                // the Linux native listener's SOMAXCONN.
+                Backlog.OsDefault -> MAX_BACKLOG
                 is Backlog.AtMost -> backlog.connections
             }
         val tls = config.serverTls?.let { withContext(Dispatchers.IO) { TlsServerContexts.of(it) } }
@@ -163,6 +171,7 @@ class SelectorTcpListener(
         handshakenFlow<AcceptedChannel>(
             maxPending = MAX_PENDING_HANDSHAKES,
             timeout = config.connectTimeout,
+            clock = config.clocks.monotonic,
             acceptEach = { deliver -> acceptEach(bound) { channel -> deliver(AcceptedChannel(channel, remotePortOf(channel))) } },
             closeRaw = { it.channel.closeQuietly() },
             handshake = { accepted ->
@@ -209,7 +218,6 @@ class SelectorTcpListener(
             AcceptLoop(
                 pause = acceptPause,
                 told = { e -> config.watch.tell { acceptFailedFact(e) } },
-                typed = { e -> wrapJvmException(e, WhileDialing.Not(SocketOperation.Accept)) },
                 // A cancelled collector closes the listener; its key is dropped too, or the port stays open.
                 closeBound = { withContext(NonCancellable) { closeBound(bound) } },
             )
@@ -293,7 +301,25 @@ class SelectorTcpListener(
             return channel
         } catch (e: Throwable) {
             channel.closeQuietly()
+            if (e is IOException) refuseMissingZone(local, e)
             throw e
+        }
+    }
+
+    /**
+     * A bind to a zone number no interface has: EINVAL on macOS, ENODEV on Linux, EADDRNOTAVAIL on Windows. EINVAL has other reasons too,
+     * so the system is asked for the interface instead of the errno being read.
+     */
+    private fun refuseMissingZone(
+        local: InetSocketAddress,
+        refused: IOException,
+    ) {
+        val address = local.address
+        if (address is Inet6Address && address.scopeId != 0 && NetworkInterface.getByIndex(address.scopeId) == null) {
+            throw TransportException(
+                TransportFailure.Listen.AddressNotLocal(PlatformDetail.Text("no interface ${address.scopeId}")),
+                refused,
+            )
         }
     }
 
@@ -314,3 +340,6 @@ class SelectorTcpListener(
 
 /** The peer's port of a connection that was dropped before accept could read its address. */
 private const val NO_REMOTE_PORT = 0
+
+/** What `listen` is asked for when the caller has no number: the system clamps it to its own largest queue. */
+private const val MAX_BACKLOG = 65535

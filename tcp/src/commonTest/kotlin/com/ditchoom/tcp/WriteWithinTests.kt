@@ -1,12 +1,16 @@
+@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
+
 package com.ditchoom.tcp
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.io.MonotonicClock
 import com.ditchoom.io.chunk.GatherSink
 import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.PendingWrite
+import com.ditchoom.sansio.Nanos
 import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.isClosedFailure
@@ -35,8 +39,11 @@ private class Sink(
     enum class Mode { Takes, Fails, Holds }
 
     lateinit var writer: PackingWriter
-    private var held = 0L
+    private var heldBytes = 0L
     var gathers = 0
+
+    /** Completed when the link holds a gather: the write is then in the link, whatever the clock does next. */
+    val held = kotlinx.coroutines.CompletableDeferred<Unit>()
 
     override fun gather(
         first: PendingWrite,
@@ -52,11 +59,14 @@ private class Sink(
         when (mode) {
             Mode.Takes -> if (writer.advance(total)) gather(writer.stagedFirst, writer.stagedCount)
             Mode.Fails -> writer.gatherFailed(TransportException(ClosedFault.Closed))
-            Mode.Holds -> held = total
+            Mode.Holds -> {
+                heldBytes = total
+                held.complete(Unit)
+            }
         }
     }
 
-    fun finishHeld() = writer.gatherDone(held)
+    fun finishHeld() = writer.gatherDone(heldBytes)
 
     override fun takenCancelled() = Unit
 }
@@ -68,7 +78,7 @@ class WriteWithinTests {
     @Test
     fun aLinkThatTakesTheBytesAtOnceAnswersWithoutSuspendingUnderAFiniteDeadline() =
         runTestNoTimeSkipping {
-            val write = async(start = CoroutineStart.UNDISPATCHED) { writer.writeWithin(bytes("abcd"), 5.seconds) }
+            val write = async(start = CoroutineStart.UNDISPATCHED) { writer.writeWithin(bytes("abcd"), 5.seconds, MonotonicClock) }
             assertTrue(write.isCompleted, "a write the link took at once suspended")
             assertEquals(4, write.await())
         }
@@ -76,7 +86,7 @@ class WriteWithinTests {
     @Test
     fun anEmptyBufferWritesNothing() =
         runTestNoTimeSkipping {
-            assertEquals(0, writer.writeWithin(bytes(""), 5.seconds))
+            assertEquals(0, writer.writeWithin(bytes(""), 5.seconds, MonotonicClock))
             assertEquals(0, sink.gathers)
         }
 
@@ -84,7 +94,8 @@ class WriteWithinTests {
     fun aGatherThatFailsIsTheWritesFailure() =
         runTestNoTimeSkipping {
             sink.mode = Sink.Mode.Fails
-            val write = async(start = CoroutineStart.UNDISPATCHED) { runCatching { writer.writeWithin(bytes("abcd"), 5.seconds) } }
+            val write =
+                async(start = CoroutineStart.UNDISPATCHED) { runCatching { writer.writeWithin(bytes("abcd"), 5.seconds, MonotonicClock) } }
             assertTrue(write.await().exceptionOrNull().isClosedFailure())
         }
 
@@ -92,7 +103,7 @@ class WriteWithinTests {
     fun aWriteTheLinkHoldsWaitsAndEndsWhenTheLinkTakesIt() =
         runTestNoTimeSkipping {
             sink.mode = Sink.Mode.Holds
-            val write = async(start = CoroutineStart.UNDISPATCHED) { writer.writeWithin(bytes("abcd"), 5.seconds) }
+            val write = async(start = CoroutineStart.UNDISPATCHED) { writer.writeWithin(bytes("abcd"), 5.seconds, MonotonicClock) }
             assertFalse(write.isCompleted)
             sink.finishHeld()
             assertEquals(4, write.await())
@@ -102,7 +113,12 @@ class WriteWithinTests {
     fun aWriteTheLinkHoldsPastItsDeadlineAnswersExpired() =
         runTestNoTimeSkipping {
             sink.mode = Sink.Mode.Holds
-            val write = async { writer.writeWithin(bytes("abcd"), 50.milliseconds) }
+            val clock = HandClock()
+            val write = async { writer.writeWithin(bytes("abcd"), 50.milliseconds, clock) }
+            // Armed on the clock: the deadline passes when the test says, not when time has gone by.
+            assertEquals(Nanos(50_000_000), clock.sleeps.receive())
+            sink.held.await()
+            clock.advance(50.milliseconds)
             assertEquals(WRITE_EXPIRED, write.await())
         }
 
@@ -110,9 +126,14 @@ class WriteWithinTests {
     fun aWriteBehindOneInFlightWaitsOnTheQueueAndExpires() =
         runTestNoTimeSkipping {
             sink.mode = Sink.Mode.Holds
-            val first = async(start = CoroutineStart.UNDISPATCHED) { writer.writeWithin(bytes("ab"), Duration.INFINITE) }
+            val first = async(start = CoroutineStart.UNDISPATCHED) { writer.writeWithin(bytes("ab"), Duration.INFINITE, MonotonicClock) }
             yield()
-            val second = async { writer.writeWithin(bytes("cd"), 50.milliseconds) }
+            val clock = HandClock()
+            val second = async { writer.writeWithin(bytes("cd"), 50.milliseconds, clock) }
+            assertEquals(Nanos(50_000_000), clock.sleeps.receive())
+            // Passing turns lets the second write queue behind the first (the dispatcher runs them in order); no clock is involved.
+            repeat(4) { yield() }
+            clock.advance(50.milliseconds)
             // Never taken into a gather: none of it left, so the caller has no link to end.
             assertEquals(WRITE_EXPIRED_UNSENT, second.await())
             sink.mode = Sink.Mode.Takes

@@ -26,6 +26,7 @@ import com.ditchoom.transport.InternalSocketApi
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.assertSame
@@ -48,7 +49,11 @@ internal enum class LoopbackDevice {
     /** Linux: whatever is sent out of `lo` comes in on it. */
     LoopsByItself,
 
-    /** Windows: not the device but the hearing socket decides, on every interface: a silent link hears nothing of this host's. */
+    /**
+     * Windows: not the device but the hearing socket decides, on every interface: a silent link hears nothing of this host's. And its loopback has
+     * no route to a group until a socket of this host joins it there (`WSAENETUNREACH`); the route stays when the last member leaves, so a datagram
+     * to a group with no member is refused or goes out, by what ran on the host before.
+     */
     TheHearerDecides,
 }
 
@@ -144,7 +149,10 @@ internal abstract class GroupLinkContract {
         val speaker = group()
         hearer.join(v4(1), loopback)
         val unheard = speaker.say(1, v4(2, port), on(loopback))
-        assertSame(RecordOutcome.Sent, unheard, "a group nobody joined: ${(unheard as? RecordOutcome.Refused)?.reason}")
+        val refusal = (unheard as? RecordOutcome.Refused)?.reason
+        if (loopbackOf != LoopbackDevice.TheHearerDecides || refusal != DatagramRefusal.PeerRefusal.Unreachable.Interface) {
+            assertSame(RecordOutcome.Sent, unheard, "a group nobody joined: $refusal")
+        }
         assertSame(RecordOutcome.Sent, speaker.say(2, v4(1, port), on(loopback)))
         val heard = hearer.hear()
         assertEquals(2, heard.value, "the group it did not join was heard")
@@ -230,6 +238,7 @@ internal abstract class GroupLinkContract {
         )
         assertSame(DatagramRefusal.Group.NotAGroup, refusal(groups.join(v4(1), loopback, GroupSource.Only(v4(2)))), "a group as a sender")
         assertSame(DatagramRefusal.Group.NoSuchInterface, refusal(groups.join(v4(1), NO_INTERFACE)))
+        assertSame(DatagramRefusal.Group.NoSuchInterface, refusal(groups.join(v4(1), Via.Unknown)), "no interface was named")
         assertSame(DatagramRefusal.Group.NotJoined, refusal(groups.leave(v4(1), loopback)))
         hearer.join(v4(1), loopback)
         assertSame(DatagramRefusal.Group.AlreadyJoined, refusal(groups.join(v4(1), loopback)))
@@ -238,8 +247,33 @@ internal abstract class GroupLinkContract {
         val plain = open(LinkBind.At(loopback4()))
         assertSame(GroupChange.NotAGroupLink, plain.opened.groups.join(v4(1), loopback))
         assertSame(LinkGroupReach.NotAGroupLink, plain.link.info[LinkFacts.Groups])
-        assertNotEquals(LinkGroupReach.NotAGroupLink, hearer.link.info[LinkFacts.Groups])
+        val reach = hearer.link.info[LinkFacts.Groups]
+        assertNotEquals(LinkGroupReach.NotAGroupLink, reach)
+        val tellsGroup = LinkTells.Group in hearer.link.info[LinkFacts.Tells]
+        if (reach == LinkGroupReach.Ready) assertTrue(tellsGroup, "ready, and a datagram does not say that it was sent to a group")
+        if (reach == LinkGroupReach.ReadyUntold) assertFalse(tellsGroup)
     }
+
+    /**
+     * An address of one interface (its scope) sent out of another is refused as that datagram, on every engine and whether the other exists or
+     * not: Linux calls it an invalid argument, which must not pass for a broken socket. The next datagram goes.
+     */
+    @Test
+    fun aDatagramWhoseAddressAndOptionNameTwoInterfacesIsRefusedAndTheLinkGoesOn() =
+        onIpv6(engine) {
+            val speaker = group(GroupStack.V6)
+            val here = groupInterfaces(GroupStack.V6).first()
+            val scope = here.fold(known = { it.value.toInt() }, unknown = { 0 })
+            val others = groupInterfaces(GroupStack.V6).drop(1) + NO_INTERFACE
+            for (other in others) {
+                val outcome = speaker.say(20, PeerKey.v6(9, GROUP_V6_HI, 1L, scope), on(other))
+                val refused = assertIs<RecordOutcome.Refused>(outcome, "scope $scope out of $other")
+                assertSame(DatagramRefusal.PeerRefusal.Unreachable.Interface, refused.reason)
+            }
+            val hearer = open(LinkBind.At(loopback6()))
+            assertSame(RecordOutcome.Sent, speaker.say(21, hearer.local, SendOptions.Plain))
+            assertEquals(21, hearer.hear().value)
+        }
 
     @Test
     fun aGroupLinkOfOnePeerIsAContradictionAndIsRefused() {
@@ -271,16 +305,19 @@ internal abstract class GroupLinkContract {
 
     /**
      * On every interface that gives a group's datagrams back at all, what a silent link says is not heard, except where the loopback device
-     * itself does the looping ([loopbackOf]). The marker sent after both says when to stop looking.
+     * itself does the looping ([loopbackOf]). The loud datagram goes the same way after the silent one, so what is heard before it is decided.
+     * The marker says when to stop looking, and comes by the loopback: it may overtake what another interface gives back (seen on macOS, whose
+     * interfaces each have a thread of their own). Such an interface tells nothing this time, and each one has a hearer of its own, so what
+     * comes late is never taken for the next one's.
      */
     @Test
     fun aLinkThatIsSilentIsNotHeardByThisHost() {
-        val hearer = group()
-        val port = hearer.local.port
         val silent = group(loop = GroupLoop.Silent)
         val loud = group()
         val marker = open(LinkBind.At(loopback4()))
         for (via in groupInterfaces(GroupStack.V4)) {
+            val hearer = group()
+            val port = hearer.local.port
             if (hearer.opened.groups.join(v4(1), via) != GroupChange.Done) continue
             silent.say(13, v4(1, port), on(via))
             loud.say(14, v4(1, port), on(via))

@@ -126,6 +126,16 @@ class JvmErrorLeavesTests {
     }
 
     @Test
+    fun aZoneNameNoInterfaceHasAtABindIsAddressNotLocalOnEveryHost() {
+        // Inet6Address.checkedNetworkInterface, for the literal a bind parses: the same exception and words on Linux, macOS and Windows.
+        for (host in listOf(JvmHost.Other, JvmHost.Windows)) {
+            assertIs<TransportFailure.Listen.AddressNotLocal>(
+                viaEnglish(java.net.UnknownHostException("no such interface nosuch0"), binding, host),
+            )
+        }
+    }
+
+    @Test
     fun l19_aPermissionDeniedAtABindIsPermissionDeniedInAnyLanguage() {
         val failure = viaTable(JdkErrnoTable.EACCES, ::BindException, binding)
         assertEquals(port, assertIs<TransportFailure.Listen.PermissionDenied>(failure).port)

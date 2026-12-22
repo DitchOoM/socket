@@ -19,7 +19,10 @@ public interface ReceivedHead {
     /** The fields, in order, pseudo-fields excluded; values are views of the bytes read. */
     public val fields: NamedFields
 
-    /** A copy that outlives the call: values copied into one arena from [factory]. */
+    /**
+     * A copy that outlives the call: values copied into one arena from [factory]. Give `BufferFactory.managed()`, and nobody has to free it; an
+     * arena from a pool stays out of the pool for as long as the copy lives, and is the caller's to give back.
+     */
     public fun toHead(factory: BufferFactory): ResponseHead
 }
 

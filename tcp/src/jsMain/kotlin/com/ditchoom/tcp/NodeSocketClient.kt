@@ -265,7 +265,7 @@ internal open class NodeSocket(
         // Axis 3); a caller's enclosing timeout stays the caller's cancellation. Node reads are
         // non-destructive, so the connection stays usable either way.
         val waited =
-            withinDeadline(timeout) {
+            withinDeadline(config.clocks.monotonic, timeout) {
                 try {
                     incomingMessageChannel.receive()
                 } catch (e: ClosedReceiveChannelException) {
@@ -295,6 +295,7 @@ internal open class NodeSocket(
      */
     private var packer: PackingWriter? = null
     private var packedSocket: Socket? = null
+    private val gatherSinks = ArrayList<NodeGatherSink>(1)
 
     /** The writer for runs of codec writes: the open socket's. */
     private fun packerNow(): PackingWriter? {
@@ -311,6 +312,7 @@ internal open class NodeSocket(
             }
         return PackingWriter(sink, WriteCounting.tally("node")) { cont, result -> cont.resumeWith(result) }.also {
             sink.writer = it
+            gatherSinks.add(sink)
             packer = it
             packedSocket = socket
         }
@@ -327,7 +329,7 @@ internal open class NodeSocket(
             throw TransportException(nodeClosure(hadTransmissionError))
         }
         ourDirection.refuseWrite()
-        val written = packerFor(socket).writeGroupWithin(buffers, deadline)
+        val written = packerFor(socket).writeGroupWithin(buffers, deadline, config.clocks.monotonic)
         if (written < 0) {
             if (written == WRITE_EXPIRED) {
                 cleanSocket(socket)
@@ -356,7 +358,7 @@ internal open class NodeSocket(
             if (deadline.isInfinite()) {
                 packer.write(buffer)
             } else {
-                when (val waited = withinDeadline(deadline) { packer.write(buffer) }) {
+                when (val waited = withinDeadline(config.clocks.monotonic, deadline) { packer.write(buffer) }) {
                     is WithinDeadline.Completed -> waited.value
                     WithinDeadline.Expired -> {
                         cleanSocket(socket)
@@ -497,6 +499,7 @@ internal open class NodeSocket(
         val node = socket.asDynamic()
         val shutdownInFlight = node.writableEnded == true && node.writableFinished != true
         if (reset && !shutdownInFlight) socket.resetOrDestroy() else socket.destroy()
+        gatherSinks.removeAll { sink -> (sink.socket === socket).also { mine -> if (mine) sink.release() } }
         onReleased?.invoke()
         onReleased = null
     }
@@ -685,7 +688,14 @@ private class NodeEndpoint(
 ) : DialTarget {
     override val dialAddress: IpAddress get() = address.ip
     override val dialPort: Int get() = address.port.number
-    val host: String get() = address.ip.toString()
+
+    /** With a zone Node does not list, the address as it was given: the system answers for it. */
+    val host: String
+        get() =
+            when (val text = nodeAddress(address.ip, NodeHost.running, ::nodeInterfaces)) {
+                is NodeAddress.Text -> text.text
+                is NodeAddress.NoInterface -> address.ip.toString()
+            }
     val port: Int get() = address.port.number
 
     /** What an attempt at this endpoint tells a failure it was dialing. */

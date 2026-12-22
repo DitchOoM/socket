@@ -18,6 +18,7 @@ import com.ditchoom.udp.natives.InternalQnetApi
 import com.ditchoom.udp.natives.qnetCallsOfThisRuntime
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.SocketException
 import java.nio.ByteBuffer
 import java.nio.channels.DatagramChannel
 import kotlin.test.Test
@@ -48,11 +49,11 @@ class LinkPeerCountAllocationTest {
             for (round in 0 until rounds) {
                 var bytes = 0L
                 var heard = 0
+                val ports = FreePorts()
                 for (first in 0 until peers step batch) {
                     val count = minOf(batch, peers - first)
-                    for (i in 0 until count) {
-                        DatagramChannel.open().use { sender ->
-                            sender.bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), BASE_PORT + first + i))
+                    repeat(count) {
+                        ports.next().use { sender ->
                             payload.clear()
                             sender.send(payload, target)
                         }
@@ -134,8 +135,29 @@ class LinkPeerCountAllocationTest {
         return bytes
     }
 
+    /**
+     * Senders on ports of their own, none twice. No system hands these ports out by itself (Linux starts at 32,768, macOS and Windows at
+     * 49,152), and one that is held or reserved on this host is passed over.
+     */
+    private class FreePorts {
+        private var port = FIRST_PORT
+
+        fun next(): DatagramChannel {
+            while (port <= LAST_PORT) {
+                val sender = DatagramChannel.open()
+                try {
+                    return sender.bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), port++))
+                } catch (held: SocketException) {
+                    sender.close()
+                }
+            }
+            error("no port is free from $FIRST_PORT to $LAST_PORT")
+        }
+    }
+
     private companion object {
-        const val BASE_PORT = 30_000
+        const val FIRST_PORT = 12_000
+        const val LAST_PORT = 32_000
         const val ROUNDS = 20
         val PEER_COUNTS = intArrayOf(100, 1_000, 10_000).toList()
     }

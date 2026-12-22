@@ -71,16 +71,16 @@ class CoreReconnectTests {
         val cache = RecordingCache()
         val options = base.withSessionStore(QuicSessionStore.Supplied(cache))
         VirtualPair.with(options) { pair ->
-            val first = cache.kept()
+            val first = pair.outside { cache.kept() }
             val second = connected(pair, options)
             assertIs<QuicResumptionOutcome.Resumed>(second.connection.resumption)
-            val fromSecond = cache.kept()
+            val fromSecond = pair.outside { cache.kept() }
             val explicit = assertIs<QuicSessionTicketState.Issued>(second.connection.sessionTicket.value).ticket
             assertEquals(fromSecond, explicit, "the store kept the ticket the connection published")
 
             val third = connected(pair, options.withResumption(QuicResumption.Resume(explicit)))
             assertIs<QuicResumptionOutcome.Resumed>(third.connection.resumption)
-            val fromThird = cache.kept()
+            val fromThird = pair.outside { cache.kept() }
             val fourth = connected(pair, options)
             assertIs<QuicResumptionOutcome.Resumed>(fourth.connection.resumption)
 
@@ -113,7 +113,7 @@ class CoreReconnectTests {
         val cache = RecordingCache()
         val options = base.withSessionStore(QuicSessionStore.Supplied(cache))
         VirtualPair.with(options) { pair ->
-            val rejected = cache.kept()
+            val rejected = pair.outside { cache.kept() }
             // A server of another ticket key behind the same name: the cache hands it the first server's ticket.
             pair.restartServer(options)
             val full = connected(pair, options)
@@ -121,7 +121,7 @@ class CoreReconnectTests {
                 QuicResumptionOutcome.FullHandshake(QuicFullHandshakeReason.TicketNotResumed),
                 full.connection.resumption,
             )
-            val replacement = cache.kept()
+            val replacement = pair.outside { cache.kept() }
             assertIs<QuicResumptionOutcome.Resumed>(connected(pair, options).connection.resumption)
 
             val taken = cache.taken.filterIsInstance<QuicSessionTicketState.Issued>().map { it.ticket }
@@ -158,9 +158,9 @@ class CoreReconnectTests {
         val cache = RecordingCache()
         val options = base.withSessionStore(QuicSessionStore.Supplied(cache))
         VirtualPair.with(options) { pair ->
-            val kept = cache.kept()
+            val kept = pair.outside { cache.kept() }
             endedBeforeItsFirstFlight(pair, options)
-            assertEquals(kept, cache.restored())
+            assertEquals(kept, pair.outside { cache.restored() })
             assertIs<QuicResumptionOutcome.Resumed>(connected(pair, options).connection.resumption)
         }
     }

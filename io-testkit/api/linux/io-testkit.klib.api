@@ -1146,6 +1146,9 @@ abstract class <#A: kotlin/Any?, #B: com.ditchoom.io/StreamCode> com.ditchoom.io
     // Targets: [js, wasmJs]
     final fun theBytesOfSeveralMessagesReadAsOneStream(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/MessageStreamContract.theBytesOfSeveralMessagesReadAsOneStream|theBytesOfSeveralMessagesReadAsOneStream(){}[0]
 
+    // Targets: [js, wasmJs]
+    final fun theSendingDirectionSaysItIsOverOnceHoweverItEnds(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/MessageStreamContract.theSendingDirectionSaysItIsOverOnceHoweverItEnds|theSendingDirectionSaysItIsOverOnceHoweverItEnds(){}[0]
+
     // Targets: [linux]
     final fun aCodecWriteIsDeliveredBeforeTheFinishThatFollowsIt() // com.ditchoom.io.testkit.contract/MessageStreamContract.aCodecWriteIsDeliveredBeforeTheFinishThatFollowsIt|aCodecWriteIsDeliveredBeforeTheFinishThatFollowsIt(){}[0]
 
@@ -1160,6 +1163,9 @@ abstract class <#A: kotlin/Any?, #B: com.ditchoom.io/StreamCode> com.ditchoom.io
 
     // Targets: [linux]
     final fun theBytesOfSeveralMessagesReadAsOneStream() // com.ditchoom.io.testkit.contract/MessageStreamContract.theBytesOfSeveralMessagesReadAsOneStream|theBytesOfSeveralMessagesReadAsOneStream(){}[0]
+
+    // Targets: [linux]
+    final fun theSendingDirectionSaysItIsOverOnceHoweverItEnds() // com.ditchoom.io.testkit.contract/MessageStreamContract.theSendingDirectionSaysItIsOverOnceHoweverItEnds|theSendingDirectionSaysItIsOverOnceHoweverItEnds(){}[0]
 }
 
 abstract class com.ditchoom.io.testkit.contract/BidiStreamContract { // com.ditchoom.io.testkit.contract/BidiStreamContract|null[0]
@@ -2390,6 +2396,6 @@ final fun (com.ditchoom.outcome/Outcome<com.ditchoom.buffer/ReadBuffer>).com.dit
 final fun <#A: kotlin/Any?, #B: kotlin/Any?> (com.ditchoom.io.testkit.contract/ContractFactory<#A>).com.ditchoom.io.testkit.contract/map(kotlin.coroutines/SuspendFunction1<#A, #B>): com.ditchoom.io.testkit.contract/ContractFactory<#B> // com.ditchoom.io.testkit.contract/map|map@com.ditchoom.io.testkit.contract.ContractFactory<0:0>(kotlin.coroutines.SuspendFunction1<0:0,0:1>){0§<kotlin.Any?>;1§<kotlin.Any?>}[0]
 final fun com.ditchoom.io.testkit.echo/ago(kotlin.time/Duration): kotlin/String // com.ditchoom.io.testkit.echo/ago|ago(kotlin.time.Duration){}[0]
 final fun com.ditchoom.io.testkit.message/memoryLossyPair(kotlin/String = ..., kotlin/Int = ..., com.ditchoom.buffer/ByteCount = ...): kotlin/Pair<com.ditchoom.io.testkit.message/MemoryLossyChannel, com.ditchoom.io.testkit.message/MemoryLossyChannel> // com.ditchoom.io.testkit.message/memoryLossyPair|memoryLossyPair(kotlin.String;kotlin.Int;com.ditchoom.buffer.ByteCount){}[0]
-final fun com.ditchoom.io.testkit.message/memoryMessagePair(com.ditchoom.io.message/MessageLimit = ..., com.ditchoom.io.message/MessageLimit = ...): kotlin/Pair<com.ditchoom.io.testkit.message/MemoryMessageChannel, com.ditchoom.io.testkit.message/MemoryMessageChannel> // com.ditchoom.io.testkit.message/memoryMessagePair|memoryMessagePair(com.ditchoom.io.message.MessageLimit;com.ditchoom.io.message.MessageLimit){}[0]
+final fun com.ditchoom.io.testkit.message/memoryMessagePair(com.ditchoom.io.message/MessageLimit = ..., com.ditchoom.io.message/MessageLimit = ..., com.ditchoom.buffer/BufferFactory = ...): kotlin/Pair<com.ditchoom.io.testkit.message/MemoryMessageChannel, com.ditchoom.io.testkit.message/MemoryMessageChannel> // com.ditchoom.io.testkit.message/memoryMessagePair|memoryMessagePair(com.ditchoom.io.message.MessageLimit;com.ditchoom.io.message.MessageLimit;com.ditchoom.buffer.BufferFactory){}[0]
 final fun com.ditchoom.io.testkit/memoryStreamPair(): kotlin/Pair<com.ditchoom.io.testkit/MemoryStream, com.ditchoom.io.testkit/MemoryStream> // com.ditchoom.io.testkit/memoryStreamPair|memoryStreamPair(){}[0]
 final suspend fun com.ditchoom.io.testkit/awaitTeardown(kotlin.coroutines/SuspendFunction0<kotlin/Unit>) // com.ditchoom.io.testkit/awaitTeardown|awaitTeardown(kotlin.coroutines.SuspendFunction0<kotlin.Unit>){}[0]

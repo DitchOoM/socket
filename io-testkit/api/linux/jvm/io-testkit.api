@@ -498,6 +498,7 @@ public abstract class com/ditchoom/io/testkit/contract/MessageStreamContract {
 	public final fun closeWriteFinishesTheChannelAfterEveryByte ()V
 	public final fun resetOnTheStreamResetsTheChannelWithTheCode ()V
 	public final fun theBytesOfSeveralMessagesReadAsOneStream ()V
+	public final fun theSendingDirectionSaysItIsOverOnceHoweverItEnds ()V
 }
 
 public final class com/ditchoom/io/testkit/contract/ResettablePair {
@@ -1539,7 +1540,7 @@ public final class com/ditchoom/io/testkit/message/MemoryMessageChannel : com/di
 public final class com/ditchoom/io/testkit/message/MemoryMessagesKt {
 	public static final fun memoryLossyPair-7y6eFX0 (Ljava/lang/String;IJ)Lkotlin/Pair;
 	public static synthetic fun memoryLossyPair-7y6eFX0$default (Ljava/lang/String;IJILjava/lang/Object;)Lkotlin/Pair;
-	public static final fun memoryMessagePair (Lcom/ditchoom/io/message/MessageLimit;Lcom/ditchoom/io/message/MessageLimit;)Lkotlin/Pair;
-	public static synthetic fun memoryMessagePair$default (Lcom/ditchoom/io/message/MessageLimit;Lcom/ditchoom/io/message/MessageLimit;ILjava/lang/Object;)Lkotlin/Pair;
+	public static final fun memoryMessagePair (Lcom/ditchoom/io/message/MessageLimit;Lcom/ditchoom/io/message/MessageLimit;Lcom/ditchoom/buffer/BufferFactory;)Lkotlin/Pair;
+	public static synthetic fun memoryMessagePair$default (Lcom/ditchoom/io/message/MessageLimit;Lcom/ditchoom/io/message/MessageLimit;Lcom/ditchoom/buffer/BufferFactory;ILjava/lang/Object;)Lkotlin/Pair;
 }
 

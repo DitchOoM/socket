@@ -40,7 +40,7 @@ class StreamTest {
 
     private suspend fun Origin.stream(
         path: String,
-        through: Http = http,
+        through: HttpOrigin = http,
         each: suspend (com.ditchoom.io.Lent) -> Unit,
     ): Outcome<Unit> {
         val ex = through.begin(Origin.GET)

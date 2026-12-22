@@ -6,6 +6,8 @@
 
 package com.ditchoom.webtransport
 
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.asUint8Array
 import com.ditchoom.io.ChunkedReads
@@ -24,7 +26,6 @@ import kotlinx.coroutines.await
 import kotlinx.coroutines.withTimeout
 import org.khronos.webgl.Uint8Array
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
 
 /**
  * Classify a stream read/write rejection [e] (the JS reason itself: coroutines' js `await()` throws it
@@ -52,10 +53,10 @@ private fun isNetworkErrorDomException(reason: dynamic): Boolean =
  * The browser WebTransport streams, bridging WHATWG `ReadableStream`/`WritableStream` onto the WebTransport stream halves
  * ([WebTransportSendStream], [WebTransportReceiveStream], [WebTransportStream]): the one set of types the native streams answer too.
  *
- * Liveness is the QUIC idle-timeout (inside the browser), so reads default to [Deadline.UntilClosed]; writes carry a
- * [Deadline.Within] application deadline. JavaScript has one thread, so the plain state below is never shared.
+ * Liveness is the QUIC idle-timeout (inside the browser), so reads and writes default to [Deadline.UntilClosed]; a call
+ * that must end names its own [Deadline.Within]. JavaScript has one thread, so the plain state below is never shared.
  */
-private val DEFAULT_WRITE_POLICY = Deadline.Within(15.seconds)
+private val DEFAULT_WRITE_POLICY = Deadline.UntilClosed
 
 /** One half of a stream: open, or over as [end] says, which every later call answers. */
 private sealed interface HalfState {
@@ -131,8 +132,14 @@ private suspend fun WriteSide.write(
 private class WriteSide(
     val writer: WritableStreamDefaultWriterJs,
     val sessionEnd: CompletableDeferred<End>,
+    /** Called when the direction is over, however it ends. */
+    private val whenOver: () -> Unit,
 ) {
     var state: HalfState = HalfState.Open
+        set(value) {
+            field = value
+            if (value is HalfState.Over) whenOver()
+        }
 }
 
 /**
@@ -156,12 +163,15 @@ private fun UInt.toStreamErrorCode(): Double = toLong().toDouble()
 internal class BrowserSendStream(
     writer: WritableStreamDefaultWriterJs,
     sessionEnd: CompletableDeferred<End> = CompletableDeferred(),
+    memory: BufferFactory = BufferFactory.Default,
 ) : WebTransportSendStream {
-    private val side = WriteSide(writer, sessionEnd)
+    private val side = WriteSide(writer, sessionEnd) { kept.over() }
 
     override val writePolicy: Deadline get() = DEFAULT_WRITE_POLICY
 
-    override val scopedSends: ScopedSends = ScopedSends { buffer, deadline -> side.write(buffer, deadline) }
+    override val scopedSends: ScopedSends = ScopedSends({ memory }) { buffer, deadline -> side.write(buffer, deadline) }
+
+    private val kept = BrowserSendMemory(scopedSends, sessionEnd)
 
     override suspend fun closeWrite(): Outcome<Unit> {
         // What a codec write still owes leaves before our direction ends, as every stream's closeWrite does.

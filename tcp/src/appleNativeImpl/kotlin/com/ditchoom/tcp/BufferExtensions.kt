@@ -6,6 +6,7 @@ import com.ditchoom.buffer.MutableDataBuffer
 import com.ditchoom.buffer.NSDataBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.copyRemainingTo
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.UnsafeNumber
 import kotlinx.cinterop.convert
@@ -52,7 +53,7 @@ internal fun ReadBuffer.toNSData(): NSData =
                 NSData()
             } else {
                 val scratch = BufferFactory.Default.allocate(remaining.bytes)
-                scratch.write(slice()) // the buffer's bulk copy; the slice leaves this buffer's position alone
+                copyRemainingTo(scratch) // the buffer's bulk copy; this buffer's position stays, and no share of a pooled run is kept
                 scratch.resetForRead()
                 scratch.toNSData()
             }

@@ -21,14 +21,18 @@ import com.ditchoom.http.Origin
 import com.ditchoom.http.ReceivedHead
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.Silent
+import com.ditchoom.http.SilentWait
 import com.ditchoom.http.Unsupported
-import com.ditchoom.http.Versions
 import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.client.Bodies
 import com.ditchoom.http.client.HttpSettings
+import com.ditchoom.http.client.Silence
 import com.ditchoom.http.client.get
 import com.ditchoom.http.client.httpClient
 import com.ditchoom.http.h3.client.Http3Connector
+import com.ditchoom.http.quic.withHttp3
+import com.ditchoom.http.quic.withHttp3Only
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.getOrElse
@@ -40,12 +44,14 @@ import com.ditchoom.transport.DialCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.test.fail
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * The HTTP/3 connector and the pool's connection over real QUIC on loopback: [Http3Connector] dials a server, a call is begun through
@@ -124,13 +130,46 @@ abstract class Http3LaneLoopbackTestSuite : Http3LoopbackHarness() {
                     val serverJob = launch { connections { server.serve(this) } }
                     val owner = ConnectionScope(CoroutineScope(Job()), config = connectionOptions)
                     try {
-                        val settings =
-                            HttpSettings.Default
-                                .withConnector(with(owner) { Http3Connector(Quiche, clientQuicOptions) })
-                                .withVersions(Versions.Http3First)
-                        val http = owner.httpClient(settings)
+                        val http = owner.httpClient(HttpSettings.Default.withHttp3(Quiche, clientQuicOptions))
                         val result = http.get("https://localhost:$port/x", Bodies.Discard)
                         assertEquals(201, assertIs<HttpResult.Success<*>>(result, "$result").status.code)
+                    } finally {
+                        serverJob.cancel()
+                        owner.shutdown()
+                    }
+                }
+            }
+        }
+
+    /**
+     * A call that sees no head for its silence limit ends as `NoResponse(Silent(Head))` over real QUIC, and resets only its own stream:
+     * the next call on the same connection is answered. (Real time with a short limit; the virtual-clock rows are the contract of the
+     * `:http` tests.)
+     */
+    @Test
+    fun aCallThatSeesNoHeadEndsSilentAndTheConnectionAnswersTheNext() =
+        runHttp3LoopbackTest {
+            wrapTestBody {
+                val server =
+                    Http3LoopbackServer(connectionOptions, diagnostics = diagnostics) { request ->
+                        if (request.path == "/stalls") awaitCancellation()
+                        Http3LoopbackServer.Response(200, body = "fine")
+                    }
+                withLoopbackQuicServer(port = 0, tlsConfig = testTlsConfig(), quicOptions = serverQuicOptions) {
+                    val serverJob = launch { connections { server.serve(this) } }
+                    val owner = ConnectionScope(CoroutineScope(Job()), config = connectionOptions)
+                    try {
+                        val http =
+                            owner.httpClient(
+                                HttpSettings.Default
+                                    .withHttp3Only(Quiche, clientQuicOptions)
+                                    .withSilence(Silence.After.of(500.milliseconds)),
+                            )
+                        val silent = http.get("https://localhost:$port/stalls", Bodies.Discard)
+                        val why = assertIs<Silent>(assertIs<HttpResult.NoResponse>(silent, "$silent").why)
+                        assertEquals(SilentWait.Head, why.wait)
+                        val next = http.get("https://localhost:$port/ok", Bodies.Discard)
+                        assertEquals(200, assertIs<HttpResult.Success<*>>(next, "$next").status.code)
                     } finally {
                         serverJob.cancel()
                         owner.shutdown()
@@ -157,18 +196,17 @@ abstract class Http3LaneLoopbackTestSuite : Http3LoopbackHarness() {
                     val owner =
                         ConnectionScope(CoroutineScope(Job()), config = connectionOptions.withDialCheck(DialCheck.PublicAddressesOnly))
                     try {
-                        val connector = with(owner) { Http3Connector(Quiche, clientQuicOptions) }
                         val url = "https://127.0.0.1:$port/x"
                         val only =
                             owner
-                                .httpClient(HttpSettings.Default.withConnector(connector).withVersions(Versions.Only(HttpVersion.Http3)))
+                                .httpClient(HttpSettings.Default.withHttp3Only(Quiche, clientQuicOptions))
                                 .get(url, Bodies.Discard)
                         val refused = assertIs<HttpResult.NotSent>(only, "$only")
                         assertTrue("NotPublic" in refused.why.toString(), "the check's reason: ${refused.why}")
 
                         val first =
                             owner
-                                .httpClient(HttpSettings.Default.withConnector(connector).withVersions(Versions.Http3First))
+                                .httpClient(HttpSettings.Default.withHttp3(Quiche, clientQuicOptions))
                                 .get(url, Bodies.Discard)
                         val both = assertIs<NeitherConnected>(assertIs<HttpResult.NotSent>(first, "$first").why)
                         assertTrue("NotPublic" in both.http3.toString(), "HTTP/3 refused by the check: ${both.http3}")
@@ -193,7 +231,7 @@ abstract class Http3LaneLoopbackTestSuite : Http3LoopbackHarness() {
                     val serverJob = launch { connections { server.serve(this) } }
                     val owner = ConnectionScope(CoroutineScope(Job()), config = connectionOptions)
                     try {
-                        val connector = with(owner) { Http3Connector(Quiche, clientQuicOptions) }
+                        val connector = Http3Connector(owner, Quiche, clientQuicOptions)
                         assertEquals(HttpVersion.Http3, connector.version)
                         val connection =
                             connector
@@ -229,7 +267,7 @@ abstract class Http3LaneLoopbackTestSuite : Http3LoopbackHarness() {
             wrapTestBody {
                 val owner = ConnectionScope(CoroutineScope(Job()), config = connectionOptions)
                 try {
-                    val connector = with(owner) { Http3Connector(Quiche, clientQuicOptions) }
+                    val connector = Http3Connector(owner, Quiche, clientQuicOptions)
                     val failure =
                         connector.connect(Origin.Http("localhost", 80)).fold({ fail("a cleartext origin was dialled") }, { it })
                     assertEquals(HttpVersion.Http3, assertIs<Unsupported>(failure).version)

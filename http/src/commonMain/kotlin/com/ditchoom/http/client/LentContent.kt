@@ -115,6 +115,14 @@ internal class LentContent(
 
     // ── the block ────────────────────────────────────────────────────────────────────────────────────────────────
 
+    /** Whether pieces came that the block has not read: a server held back by them is not silent. */
+    fun holdsUnread(): Boolean = inbox.holdsPieces()
+
+    /** [then] runs each time the block has read everything that came. */
+    fun whenRead(then: () -> Unit) {
+        inbox.emptied = then
+    }
+
     /** Whether the content is over, read or not. */
     val isOver: Boolean get() = inbox.peer() is PieceInbox.Peer.Over
 
@@ -187,14 +195,25 @@ internal class LentContent(
 
 /** The head of a response as its block sees it: the fields are copied out of the connection's memory when they are first asked for. */
 internal class LentHead(
-    override val status: Status,
-    override val version: HttpVersion,
+    private val itsStatus: Status,
+    private val itsVersion: HttpVersion,
     private val kept: HeadKept,
     private val exchange: Exchange,
     private val number: Int,
 ) : Shown,
     ReceivedHead {
     private var copied: Copied = Copied.NotYet
+
+    override val status: Status
+        get() {
+            exchange.ensureLends(number)
+            return itsStatus
+        }
+    override val version: HttpVersion
+        get() {
+            exchange.ensureLends(number)
+            return itsVersion
+        }
 
     private sealed interface Copied {
         object NotYet : Copied
@@ -217,9 +236,9 @@ internal class LentHead(
     }
 
     private fun held(): Copied.Of {
+        exchange.ensureLends(number)
         val now = copied
         if (now is Copied.Of) return now
-        exchange.ensureLends(number)
         val list =
             when (kept) {
                 is HeadKept.Of -> kept.fields
@@ -233,5 +252,5 @@ internal class LentHead(
 
     override fun toHead(factory: BufferFactory): ResponseHead = ResponseHead(status, version, held().list).copy(factory)
 
-    override fun toString(): String = "ReceivedHead($version $status)"
+    override fun toString(): String = "ReceivedHead($itsVersion $itsStatus)"
 }

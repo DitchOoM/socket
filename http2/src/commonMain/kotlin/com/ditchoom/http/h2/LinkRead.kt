@@ -23,6 +23,7 @@ import com.ditchoom.http.h2.H2Wire.PADDED
 import com.ditchoom.http.h2.H2Wire.PING
 import com.ditchoom.http.h2.H2Wire.PREFACE
 import com.ditchoom.http.h2.H2Wire.PRIORITY_FLAG
+import com.ditchoom.http.h2.H2Wire.PUSH_PROMISE
 import com.ditchoom.http.h2.H2Wire.SETTINGS
 import com.ditchoom.http.h2.H2Wire.SETTINGS_ENABLE_CONNECT_PROTOCOL
 import com.ditchoom.http.h2.H2Wire.SETTINGS_ENABLE_PUSH
@@ -45,6 +46,19 @@ import kotlin.time.Duration.Companion.nanoseconds
 /** What the link reads: frames, whole or in pieces, and what each means for the connection (RFC 9113 §4, §6). */
 
 internal fun H2Link.onBytes(
+    input: Inlet,
+    mark: Mark,
+    now: Nanos,
+): Want {
+    val told = blocks
+    if (told !is BlocksRead.On) return readOffer(input, mark, now)
+    told.offered(input)
+    val want = readOffer(input, mark, now)
+    told.left(input.bytes)
+    return want
+}
+
+private fun H2Link.readOffer(
     input: Inlet,
     mark: Mark,
     now: Nanos,
@@ -101,7 +115,13 @@ internal fun H2Link.onBytes(
         }
         val start = at + FRAME_HEADER
         val end = start + length
+        val told = blocks
+        if (told is BlocksRead.On) told.frame()
         val step = onFrame(b, type, flags, stream, start, end)
+        if (told is BlocksRead.On && step == STEP_FAILED && (type == HEADERS || type == CONTINUATION || type == PUSH_PROMISE)) {
+            // Its pad length is part of why it may have failed.
+            told.failed(minOf(start + if (flags and PADDED != 0) 1 else 0, end), end)
+        }
         b.position(end)
         if (step == STEP_FAILED) return stopped()
     }
@@ -194,6 +214,8 @@ internal fun H2Link.onHeaders(
         if (to - from < 5) return fail(H2Violation.Frame.FrameSizeForType)
         from += 5
     }
+    val told = blocks
+    if (told is BlocksRead.On) told.fragment(from, to)
     if (flags and END_HEADERS != 0) {
         if (to == from && !emptyMeter.spend(nowRaw)) return trippedEmpty()
         return streams.block(b, from, to, stream, flags)
@@ -231,6 +253,8 @@ internal fun H2Link.onContinuation(
     }
     if (end == start && !emptyMeter.spend(nowRaw)) return trippedEmpty()
     block.write(b, start, end - start)
+    val told = blocks
+    if (told is BlocksRead.On) told.fragment(start, end)
     if (flags and END_HEADERS == 0) return STEP_ON
     inBlock = 0
     blockDue = Long.MAX_VALUE

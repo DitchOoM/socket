@@ -52,7 +52,8 @@ import kotlin.time.Duration.Companion.nanoseconds
 /**
  * The calls of a recorded app, decoded: every connection of the file is played by the client machine of its own protocol (HTTP/1.1 or
  * HTTP/2) on virtual time, and each exchange is read from what that client was sent and what it made of the bytes, so nobody writes a
- * second parser. An exchange whose response did not come whole (the recording was cut, or the peer reset it) is not served.
+ * second parser. A call that failed is one too: its answer was cut, or none came ([NoHttpAnswer]). Not among them: a call whose connection
+ * never came up, because the recording holds what connections did, and one that ended in a breach of the protocol.
  */
 @ExperimentalHttpApi
 class HttpExchanges internal constructor(
@@ -88,7 +89,7 @@ private class Sink {
         val start: Nanos,
         val took: Duration,
         val request: RecordedHttpRequest,
-        val response: RecordedHttpResponse,
+        val response: RecordedAnswer,
     )
 
     fun add(one: Found) {
@@ -197,7 +198,7 @@ private class Decoded<S : ProtocolSession>(
                 end: End,
                 trailers: Fields,
             ) {
-                val how = if (status == 0) AnswerKind.NotServed else answerEnd(end)
+                val how = answerEnd(end)
                 if (how is AnswerKind.Served) {
                     sink.add(
                         Sink.Found(
@@ -210,24 +211,32 @@ private class Decoded<S : ProtocolSession>(
                                 fieldsOf(head.fields),
                                 bodyOf(upload, memory),
                             ),
-                            RecordedHttpResponse(status, fields.toList(), bodyOf(pieces, memory), times.toList(), how.end),
+                            answered(how.end),
                         ),
                     )
                 }
                 val _ = reply.ok(end.toString())
             }
+
+            private fun answered(end: AnswerEnd): RecordedAnswer =
+                // A peer that finishes has said a status: without one the call was cut.
+                if (status == 0 && end is AnswerEnd.Cut) {
+                    NoHttpAnswer(end)
+                } else {
+                    RecordedHttpResponse(status, fields.toList(), bodyOf(pieces, memory), times.toList(), end)
+                }
         }
     }
 }
 
 /** Whether an answer that began can be served again, and how it ended. */
 private sealed interface AnswerKind {
-    /** The answer ended as [end] says: whole, or cut by a loss or a reset. */
+    /** The answer ended as [end] says: whole, or cut. */
     class Served(
         val end: AnswerEnd,
     ) : AnswerKind
 
-    /** An exchange nobody can serve: the answer ended some other way (a protocol failure, a close with a code). */
+    /** An exchange nobody can serve: the peer broke the protocol, or our own code failed. */
     data object NotServed : AnswerKind
 }
 
@@ -236,7 +245,9 @@ private fun answerEnd(end: End): AnswerKind =
         is End.PeerFinished -> AnswerKind.Served(AnswerEnd.Whole)
         is End.Lost -> AnswerKind.Served(AnswerEnd.Lost(end.why))
         is End.PeerReset -> AnswerKind.Served(AnswerEnd.Reset)
-        else -> AnswerKind.NotServed
+        is End.PeerClosed, is End.Truncated -> AnswerKind.Served(AnswerEnd.Closed)
+        is End.ByUs -> AnswerKind.Served(AnswerEnd.GivenUp)
+        is End.Violated, is End.Overrun, is End.Threw -> AnswerKind.NotServed
     }
 
 /** The latest reading of the clock any machine call was given: the time a response ended at. */

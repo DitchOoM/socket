@@ -588,6 +588,7 @@ public final class com/ditchoom/io/loop/WorkInbox {
 }
 
 public final class com/ditchoom/io/loop/WriteInterest : java/lang/Enum {
+	public static final field Alone Lcom/ditchoom/io/loop/WriteInterest;
 	public static final field None Lcom/ditchoom/io/loop/WriteInterest;
 	public static final field Wanted Lcom/ditchoom/io/loop/WriteInterest;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;

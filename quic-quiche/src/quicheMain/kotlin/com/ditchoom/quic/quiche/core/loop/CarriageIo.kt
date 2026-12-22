@@ -4,11 +4,13 @@ import com.ditchoom.io.loop.LoopOnly
 import com.ditchoom.io.loop.Poller
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.demux.Admitted
+import com.ditchoom.quic.quiche.core.observe.FlightRing
 import com.ditchoom.quic.quiche.core.observe.LoopCounts
 import com.ditchoom.quic.quiche.core.observe.TraceSection
 import com.ditchoom.quic.quiche.core.observe.traced
 import com.ditchoom.quic.quiche.core.ready.SocketRefs
 import com.ditchoom.quic.quiche.core.sched.SendPort
+import com.ditchoom.quic.quiche.core.sched.SocketHealth
 import com.ditchoom.quic.quiche.core.time.LoopClock
 import com.ditchoom.quic.quiche.core.udp.Beside
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
@@ -38,6 +40,10 @@ internal class CarriageIo(
     private var carryingInput = ReceiveInput.Maybe
     private var besideInput = ReceiveInput.Maybe
 
+    /** What the last [receiveCarrying] came to. */
+    var lastRead = CarryingRead.Nothing
+        private set
+
     /** Whether the last read of the second socket found nothing more. */
     fun besideDrained(): Boolean = besideInput == ReceiveInput.Drained
 
@@ -65,6 +71,7 @@ internal class CarriageIo(
      * Receives what waits on the carrying socket [carriage] names and hands it to [route]. A server then starts
      * held handshakes a chunk at a time while [budget] lasts, reading the socket again after each chunk so its buffer
      * never fills while they start; reading is never cut by the budget, so nothing waits in the kernel to be read stale.
+     * A socket that rests ([reading]) is not read; the held handshakes start all the same.
      */
     fun receiveCarrying(
         carriage: Carriage,
@@ -74,7 +81,10 @@ internal class CarriageIo(
         counts: LoopCounts,
         clock: LoopClock,
         budget: ReceiveBudget,
+        reading: Reading,
+        ring: FlightRing,
     ) {
+        lastRead = CarryingRead.Nothing
         val on =
             when (carriage) {
                 is Carriage.One -> carriage.carrying.ticket
@@ -85,13 +95,13 @@ internal class CarriageIo(
                 is Carriage.Unplaced, is Carriage.Dead, is Carriage.Left -> return
             }
         when (route) {
-            is Route.Fixed -> readCarrying(on, route, batch, counts, clock, socket)
+            is Route.Fixed -> readCarrying(on, route, batch, counts, clock, socket, reading, ring)
             is Route.Demux -> {
                 route.demux.passBegins()
-                readCarrying(on, route, batch, counts, clock, socket)
+                readCarrying(on, route, batch, counts, clock, socket, reading, ring)
                 while (budget.state() == Budget.Left && route.demux.admitSome(route.out.batch) == Admitted.More) {
                     carryingInput = ReceiveInput.Maybe
-                    readCarrying(on, route, batch, counts, clock, socket)
+                    readCarrying(on, route, batch, counts, clock, socket, reading, ring)
                 }
             }
         }
@@ -108,11 +118,15 @@ internal class CarriageIo(
         counts: LoopCounts,
         clock: LoopClock,
         socket: SendPort,
+        reading: Reading,
+        ring: FlightRing,
     ) {
+        if (reading == Reading.Resting || lastRead.failed()) return
         if (carryingInput == ReceiveInput.Drained && readiness == Readiness.Polled) return
         var taken = 0
         var cut = 0
         while (taken + cut + batch.limits.maxDatagrams <= MAX_PER_PASS) {
+            if (!repliesFit(route, batch, socket, ring, clock)) break
             val got = traced(TraceSection.ReceiveBatch) { io.receive(batch) }
             cut += batch.takeTruncated()
             when (got) {
@@ -134,13 +148,40 @@ internal class CarriageIo(
                 is ReceiveBatchResult.Failed -> {
                     route.deliver(batch, clock.now(), on)
                     carryingInput = ReceiveInput.Drained
-                    socket.receiveFailed(got.error)
+                    val health = socket.receiveFailed(got.error)
+                    if (got.error is UdpError.Unnamed && health is SocketHealth.Live) {
+                        lastRead = if (taken > 0 || lastRead == CarryingRead.Took) CarryingRead.FailedAfterSome else CarryingRead.Failed
+                    }
                     break
                 }
             }
         }
+        if (taken > 0 && !lastRead.failed()) lastRead = CarryingRead.Took
         counts.received(taken)
         counts.truncated(cut)
+    }
+
+    /**
+     * Whether the stateless answers to one more read fit a server's send batch. A read of up to a batch of Initials can each
+     * owe a Retry, and the batch only goes out at the end of the pass: when the next read could overfill it, it goes out here,
+     * in order, ahead of anything a connection writes later. A socket that does not take it stops the reading for this pass,
+     * leaving what it holds in the kernel's buffer: no reply is dropped for room, and the pass stays bounded.
+     */
+    private fun repliesFit(
+        route: Route,
+        batch: ReceiveBatch,
+        socket: SendPort,
+        ring: FlightRing,
+        clock: LoopClock,
+    ): Boolean {
+        val out =
+            when (route) {
+                is Route.Demux -> route.out.batch
+                is Route.Fixed -> return true
+            }
+        if (out.takesAnswersTo(batch.limits)) return true
+        traced(TraceSection.SendBatch) { socket.flush(out, ring, clock.now()) }
+        return out.takesAnswersTo(batch.limits)
     }
 
     /** Whether the carrying socket is still open. */

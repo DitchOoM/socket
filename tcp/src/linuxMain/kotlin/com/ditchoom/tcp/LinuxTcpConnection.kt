@@ -864,7 +864,7 @@ class LinuxTcpConnection internal constructor(
             return super.writeGathered(buffers, deadline)
         }
         if (!descriptor.isOpen) throw TransportException(ClosedFault.Closed)
-        val written = packer.value.writeGroupWithin(buffers, deadline)
+        val written = packer.value.writeGroupWithin(buffers, deadline, config.clocks.monotonic)
         if (written < 0) {
             // Nothing of the write left (WRITE_EXPIRED_UNSENT): the link goes on; else part may be out and it ends.
             if (written == WRITE_EXPIRED) closeInternal()
@@ -900,7 +900,7 @@ class LinuxTcpConnection internal constructor(
         if (!descriptor.isOpen) throw TransportException(ClosedFault.Closed)
         // An opt-in Bounded(d) write that blows its deadline is DESTRUCTIVE (RFC_WRITE_TIMEOUT_CONTRACT §4). A socket that
         // takes the bytes at once (the inline non-blocking send) answers with nothing armed.
-        val written = packer.value.writeWithin(buffer, deadline)
+        val written = packer.value.writeWithin(buffer, deadline, config.clocks.monotonic)
         if (written < 0) {
             // Nothing of the write left (WRITE_EXPIRED_UNSENT): the link goes on; else part may be out and it ends.
             if (written == WRITE_EXPIRED) closeInternal()

@@ -24,8 +24,8 @@ internal fun NetShim.checkedModify(
     poller: Long,
     fd: Int,
     token: Int,
-    writable: Int,
-) = checked(pollerModify(poller, fd, token, writable))
+    watch: Int,
+) = checked(pollerModify(poller, fd, token, watch))
 
 internal fun NetShim.checkedWake(poller: Long) = checked(pollerWake(poller))
 

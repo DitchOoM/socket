@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.loop
 
 import com.ditchoom.io.loop.LoopOnly
+import com.ditchoom.quic.quiche.core.udp.BatchLimits
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 
 /**
@@ -85,6 +86,9 @@ internal fun Outbox.batch(): SendBatch =
         is OwnBatch -> batch
         is SharedBatch -> collecting()
     }
+
+/** Whether a server reads on: its batch is empty, or holds the stateless answers that one more read of [read] datagrams can owe. */
+internal fun SendBatch.takesAnswersTo(read: BatchLimits): Boolean = pending == 0 || pending + read.maxDatagrams <= limits.maxDatagrams
 
 /** After a serve sent what its socket took: what is left in [batch] waits for the socket to be writable. */
 internal fun Outbox.served() =

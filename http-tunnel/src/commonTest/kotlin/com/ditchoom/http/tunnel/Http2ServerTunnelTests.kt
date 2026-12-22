@@ -14,6 +14,7 @@ import com.ditchoom.http.Authority
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Method
+import com.ditchoom.http.NotProcessed
 import com.ditchoom.http.Origin
 import com.ditchoom.http.ProtocolName
 import com.ditchoom.http.RequestHead
@@ -37,6 +38,7 @@ import com.ditchoom.io.BidiStream
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
@@ -49,9 +51,11 @@ import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
@@ -76,7 +80,10 @@ class Http2ServerTunnelTests {
         val scope: CoroutineScope,
         val request: TunnelRequest.Upgrade,
     ) {
-        suspend fun open(): TunnelOpen = opener.open(request)
+        // What the rig opened: its streams are let go of when it ends, as an app's are (a stream's head is the stream's until then).
+        private val opened = ArrayList<TunnelStream>()
+
+        suspend fun open(): TunnelOpen = opener.open(request).also { if (it is TunnelOpen.Opened) opened.add(it.stream) }
 
         suspend fun stream(): TunnelStream {
             val opened = open()
@@ -84,6 +91,7 @@ class Http2ServerTunnelTests {
         }
 
         fun end() {
+            opened.forEach { it.abort() }
             scope.cancel()
         }
     }
@@ -91,9 +99,10 @@ class Http2ServerTunnelTests {
     private suspend fun rig(
         settings: H2ServerSettings = H2ServerSettings.Default.withExtendedConnect(ExtendedConnectUse.On),
         policy: com.ditchoom.io.Deadline = com.ditchoom.io.Deadline.UntilClosed,
+        config: TransportConfig = TransportConfig.Default.leaked(),
         handler: suspend Http2ServerExchange.() -> Responded,
     ): Rig {
-        val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
+        val owner = ConnectionScope(CoroutineScope(SupervisorJob()), config)
         val server =
             owner
                 .bindHttp2(
@@ -103,7 +112,7 @@ class Http2ServerTunnelTests {
                     onRequest = handler,
                 ).fold({ it }, { fail("bind failed: $it") })
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val transport = TcpConnection.transport(Dial("127.0.0.1", server.port), TransportConfig.Default)
+        val transport = TcpConnection.transport(Dial("127.0.0.1", server.port), TransportConfig.Default.leaked())
         val request =
             TunnelRequest.Upgrade(Authority("127.0.0.1:${server.port}"), RequestTarget("/chat"), ProtocolName.WebSocket, Scheme.Http)
         return Rig(owner, server, Http2Tunnels(transport, scope), scope, request)
@@ -127,6 +136,11 @@ class Http2ServerTunnelTests {
             if (n < 0) break
         }
         return text.toString()
+    }
+
+    private fun TunnelOpen.isNotProcessed(): Boolean {
+        val why = (this as? TunnelOpen.Refused)?.why
+        return why is TunnelRefusal.Unavailable && why.failure is NotProcessed
     }
 
     private fun <T> Outcome<T>.ok(): T = fold({ it }, { fail("failed: $it") })
@@ -292,7 +306,7 @@ class Http2ServerTunnelTests {
                     acceptTunnel().fold({ fail("accepted a plain request") }, { why.complete(it) })
                     respond(ResponseHead(Status.NoContent, HttpVersion.Http2, Fields.Empty))
                 }
-            val transport = TcpConnection.transport(Dial("127.0.0.1", rig.server.port), TransportConfig.Default)
+            val transport = TcpConnection.transport(Dial("127.0.0.1", rig.server.port), TransportConfig.Default.leaked())
             val client = rig.owner.connectHttp2(transport, Origin.Http("127.0.0.1", rig.server.port)).fold({ it }, { fail("$it") })
             val head = RequestHead(Method.Get, RequestTarget("/"), HttpVersion.Http2, FieldList(BufferFactory.managed()))
             val response =
@@ -342,10 +356,65 @@ class Http2ServerTunnelTests {
                         .Within(300.milliseconds),
                 ) { serveTunnel { } }
             rig.stream()
-            // The client's open waits for a free place, at most its slot wait, and answers Busy if none frees.
-            val second = rig.open()
+            // The client's open waits for a free place, at most its slot wait, and answers Busy if none frees. The client hears the reset a
+            // moment before the server hears that its handler returned, and until then the place is the handler's (ResetAccounting): a
+            // tunnel asked for in between is refused as not processed, which says ask again.
+            var second = rig.open()
+            while (second.isNotProcessed()) second = rig.open()
             assertIs<TunnelOpen.Opened>(second, "the first tunnel kept its place: $second")
             rig.finish()
+        }
+
+    /** What ends a served tunnel that wrote, while its handler still has it. */
+    private enum class Cut { OwnerDuringGoodbye, ClientDuringGoodbye, OwnerInsideTheBlock, ClientInsideTheBlock }
+
+    /** However a served tunnel is cut, by this side or by a client that vanishes, what its write took is given back. */
+    private suspend fun cutGivesBack(
+        kind: MemoryKind,
+        cut: Cut,
+    ) {
+        val memory = MemoryUnderTest(kind)
+        val rig =
+            rig(
+                // The goodbye's bound, so that a client that vanished is given up soon.
+                policy =
+                    com.ditchoom.io.Deadline
+                        .Within(300.milliseconds),
+                config = TransportConfig.Default.withBufferFactory(memory.given),
+            ) {
+                serveTunnel {
+                    write { writeText("one") }.ok()
+                    // Inside the block the handler reads until the cut; else the block returns, and the goodbye waits for the client's end.
+                    if (cut == Cut.OwnerInsideTheBlock || cut == Cut.ClientInsideTheBlock) readText().let { }
+                }
+            }
+        // However the test ends, the server and its connections end with it: a red test must not keep a Node process alive.
+        try {
+            val stream = rig.stream()
+            assertEquals("one", stream.readExactly(3))
+            // Our end arrived: the server's handler is in its goodbye now, and the client does not answer it.
+            if (cut == Cut.OwnerDuringGoodbye || cut == Cut.ClientDuringGoodbye) assertEquals("", stream.readText())
+            when (cut) {
+                Cut.OwnerDuringGoodbye, Cut.OwnerInsideTheBlock -> rig.owner.shutdown(Shutdown.Immediate).let { }
+                // The server lives on: only the connection of this client is gone.
+                Cut.ClientDuringGoodbye, Cut.ClientInsideTheBlock -> rig.scope.coroutineContext[Job]!!.cancelAndJoin()
+            }
+            assertEquals(0L, memory.awaitOut(0L), "$kind $cut")
+        } finally {
+            rig.finish()
+        }
+    }
+
+    @Test
+    fun aServedTunnelCutByItsOwnerGivesItsMemoryBack() =
+        inServerTest {
+            for (kind in MemoryKind.entries) for (cut in listOf(Cut.OwnerDuringGoodbye, Cut.OwnerInsideTheBlock)) cutGivesBack(kind, cut)
+        }
+
+    @Test
+    fun aServedTunnelWhoseClientVanishesGivesItsMemoryBack() =
+        inServerTest {
+            for (kind in MemoryKind.entries) for (cut in listOf(Cut.ClientDuringGoodbye, Cut.ClientInsideTheBlock)) cutGivesBack(kind, cut)
         }
 
     @Test
@@ -400,7 +469,9 @@ class Http2ServerTunnelTests {
                     )
                 }
             val refused = assertIs<TunnelOpen.Refused>(rig.open())
-            assertEquals(403, assertIs<TunnelRefusal.Declined>(refused.why, "refusal: ${refused.why}").head.status.code)
+            val declined = assertIs<TunnelRefusal.Declined>(refused.why, "refusal: ${refused.why}")
+            assertEquals(403, declined.head.status.code)
+            (declined.head.fields as? FieldList)?.release() // the refusal's head is the caller's
             // The connection is still there for the next one.
             assertFalse(rig.owner.toString().isEmpty())
             rig.finish()

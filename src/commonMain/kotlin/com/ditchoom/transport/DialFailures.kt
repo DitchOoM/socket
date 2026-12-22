@@ -4,6 +4,7 @@ package com.ditchoom.transport
 
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dialed
+import com.ditchoom.outcome.FailureFacts
 import com.ditchoom.outcome.Rejected
 import com.ditchoom.outcome.Unavailable
 import com.ditchoom.sansio.Described
@@ -14,7 +15,7 @@ import com.ditchoom.transport.tls.ApplicationProtocol
 
 /**
  * No link was made, for [why]: refused, no route, no such host, no answer in time, a handshake that failed. [dialed] says where the
- * connect was going when it failed. TCP and QUIC both answer it.
+ * connect was going when it failed. TCP and QUIC both answer it. Its facts ([FailureFacts]) are [why]'s: whether to dial again is its [retry].
  */
 class Unreachable
     @InternalSocketApi
@@ -22,7 +23,12 @@ class Unreachable
         val why: TransportFailure,
         val dialed: Dialed,
     ) : Unavailable,
+        FailureFacts,
         Described {
+        override val state: FailureFacts.State get() = why.state
+        override val cause: FailureFacts.Cause get() = why.cause
+        override val retry: FailureFacts.Retry get() = why.retry
+
         override fun describe(out: FactWriter) {
             out.put("why", why)
             out.put("dialed", Shown(dialed.toString()))

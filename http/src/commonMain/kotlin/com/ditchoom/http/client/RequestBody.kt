@@ -18,6 +18,7 @@ import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.SendStream
 import com.ditchoom.io.pipe.StreamEnder
 import com.ditchoom.io.pipe.TunnelPipe
+import com.ditchoom.io.within
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Outcome
@@ -35,7 +36,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration.Companion.seconds
@@ -62,7 +63,7 @@ public interface RequestBody : SendStream {
 /** The way a streamed request's bytes take: what its writer lends, given to whichever connection carries the attempt. */
 internal class Outflow(
     memory: BufferFactory,
-    clock: Clock,
+    val clock: Clock,
     private val tracking: CallProgress,
     /** What the content's size was declared as. */
     val total: TransferTotal,
@@ -80,8 +81,26 @@ internal class Outflow(
     private var held = TunnelPipe.NONE
     private var finished = false
 
+    /** The clock's reading when the writer last lent a piece; meaningful while [isLentOut]. */
+    val pendingSince = AtomicLong(0)
+
+    /** Whether the writer waits for the connection to let go of what it lent: the server is not taking it. */
+    val isLentOut: Boolean get() = pipe.isLentOut()
+
+    /** Lane only: whether the whole content, its end too, was taken by the connection. */
+    val isFinished: Boolean get() = finished
+
+    /** Lane only: whether the connection had no room for a piece the writer lent: the peer is not taking it. */
+    val isHeld: Boolean get() = held != TunnelPipe.NONE
+
     init {
-        pipe.wakeWith(LaneWake { on.load().contentReady() })
+        pipe.wakeWith(
+            LaneWake {
+                // The writer gave a piece: from now it waits for the connection, not for the writer.
+                pendingSince.store(clock.now().raw.coerceAtLeast(1L))
+                on.load().contentReady()
+            },
+        )
         pipe.endWith(this)
     }
 
@@ -218,7 +237,7 @@ internal class Writer(
     /** The call is over: the writer is cancelled where it still writes, and gone when this returns, unless its code refuses to stop. */
     suspend fun end() {
         outflow.pipe.endWrites(CALL_OVER)
-        withContext(NonCancellable) { withTimeoutOrNull(STOPS_WITHIN) { job.cancelAndJoin() } }.let { }
+        withContext(NonCancellable) { outflow.clock.within(STOPS_WITHIN, { }) { job.cancelAndJoin() } }
         // What the writes were built in goes back now, or as the connection lets go of the last of it.
         outflow.pipe.sends.close()
     }

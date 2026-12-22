@@ -5,11 +5,15 @@ import com.ditchoom.quic.AcceptRefusal
 import com.ditchoom.quic.AcceptRefused
 import com.ditchoom.quic.AddressProof
 import com.ditchoom.quic.AddressProven
+import com.ditchoom.quic.BusyChange
 import com.ditchoom.quic.DropReason
 import com.ditchoom.quic.Dropped
+import com.ditchoom.quic.ServerBusy
+import com.ditchoom.quic.ServerReceivePaused
 import com.ditchoom.quic.StatelessAnswer
 import com.ditchoom.quic.StatelessReplied
 import com.ditchoom.quic.quiche.PathKey
+import kotlin.time.Duration
 
 /** What a server did with the datagrams that reached it: its loop counts, any thread reads. */
 internal class ServerCounts(
@@ -36,6 +40,9 @@ internal class ServerCounts(
     private val retired = Counter()
     private val refused = Counter()
     private val acceptRefused = Counter()
+    private val busyBegins = Counter()
+    private val busyEnds = Counter()
+    private val shareRefusals = Counter()
 
     /** Datagrams handed to a connection. */
     val routed: Long get() = routedCount.value()
@@ -70,6 +77,15 @@ internal class ServerCounts(
     val quicheRefusals: Long get() = acceptRefused.value()
 
     val retriesSent: Long get() = retries.value()
+
+    /** Times the server became busy with handshakes (a Retry is owed to a new Initial without a valid token from then on). */
+    val busyBegan: Long get() = busyBegins.value()
+
+    /** Times it stopped being busy. */
+    val busyEnded: Long get() = busyEnds.value()
+
+    /** Initials refused because their address already held its share of the unfinished handshakes while the server was busy. */
+    val refusedByShare: Long get() = shareRefusals.value()
 
     val versionNegotiationsSent: Long get() = negotiations.value()
 
@@ -124,6 +140,12 @@ internal class ServerCounts(
         facts.told { at -> AcceptRefused(at, AcceptRefusal.QuicheDeclined, from.label()) }
     }
 
+    /** Reading the socket failed [failures] times in a row with an error that has no name: it is read again after [pause]. */
+    fun receiveRests(
+        pause: Duration,
+        failures: Int,
+    ) = facts.warning { at -> ServerReceivePaused(at, pause, failures) }
+
     fun admissionDropped() {
         admission.increment()
         dropped(DropReason.AdmissionBoundReached)
@@ -158,9 +180,27 @@ internal class ServerCounts(
         dropped(DropReason.UnderMinimumInitial)
     }
 
+    /** Stateless answers (Retry, version negotiation, reset) not sent because the pass's send batch was full. */
+    val repliesDropped: Long get() = replies.value()
+
     fun replyDropped() {
         replies.increment()
         dropped(DropReason.ReplyUnsendable)
+    }
+
+    fun busyBegan(load: Long) {
+        busyBegins.increment()
+        facts.warning { at -> ServerBusy(at, BusyChange.Began, load) }
+    }
+
+    fun busyEnded(load: Long) {
+        busyEnds.increment()
+        facts.info { at -> ServerBusy(at, BusyChange.Ended, load) }
+    }
+
+    fun shareRefused(from: PathKey) {
+        shareRefusals.increment()
+        droppedFrom(DropReason.AddressShareReached, from)
     }
 
     fun retrySent(from: PathKey) {

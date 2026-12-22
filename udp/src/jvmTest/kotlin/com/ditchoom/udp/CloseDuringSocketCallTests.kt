@@ -5,14 +5,9 @@ import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
 import kotlinx.coroutines.runBlocking
 import java.net.InetSocketAddress
-import java.net.NetworkInterface
 import java.net.SocketAddress
-import java.net.SocketOption
 import java.nio.ByteBuffer
 import java.nio.channels.ClosedChannelException
-import java.nio.channels.DatagramChannel
-import java.nio.channels.MembershipKey
-import java.nio.channels.spi.SelectorProvider
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -89,7 +84,7 @@ class CloseDuringSocketCallTests {
     }
 
     /** A datagram socket whose `receive` holds the lock its close takes, as the JDK's does, until released. */
-    private class ReceiveHoldsCloseChannel : DatagramChannel(SelectorProvider.provider()) {
+    private class ReceiveHoldsCloseChannel : StubDatagramChannel() {
         private val readLock = ReentrantLock()
         val receiveEntered = CountDownLatch(1)
         val releaseReceive = CountDownLatch(1)
@@ -111,63 +106,6 @@ class CloseDuringSocketCallTests {
             readLock.unlock()
             closes.incrementAndGet()
         }
-
-        override fun implConfigureBlocking(block: Boolean) = Unit
-
-        override fun supportedOptions(): Set<SocketOption<*>> = emptySet()
-
-        override fun <T : Any?> getOption(name: SocketOption<T>): T = throw UnsupportedOperationException()
-
-        override fun <T : Any?> setOption(
-            name: SocketOption<T>,
-            value: T,
-        ): DatagramChannel = this
-
-        override fun bind(local: SocketAddress?): DatagramChannel = this
-
-        override fun socket() = throw UnsupportedOperationException()
-
-        override fun isConnected(): Boolean = false
-
-        override fun connect(remote: SocketAddress): DatagramChannel = this
-
-        override fun disconnect(): DatagramChannel = this
-
-        override fun getRemoteAddress(): SocketAddress = throw UnsupportedOperationException()
-
-        override fun getLocalAddress(): SocketAddress = InetSocketAddress("127.0.0.1", 1)
-
-        override fun send(
-            src: ByteBuffer,
-            target: SocketAddress,
-        ): Int = 0
-
-        override fun read(dst: ByteBuffer): Int = 0
-
-        override fun read(
-            dsts: Array<out ByteBuffer>,
-            offset: Int,
-            length: Int,
-        ): Long = 0
-
-        override fun write(src: ByteBuffer): Int = 0
-
-        override fun write(
-            srcs: Array<out ByteBuffer>,
-            offset: Int,
-            length: Int,
-        ): Long = 0
-
-        override fun join(
-            group: java.net.InetAddress,
-            interf: NetworkInterface,
-        ): MembershipKey = throw UnsupportedOperationException()
-
-        override fun join(
-            group: java.net.InetAddress,
-            interf: NetworkInterface,
-            source: java.net.InetAddress,
-        ): MembershipKey = throw UnsupportedOperationException()
     }
 
     private companion object {

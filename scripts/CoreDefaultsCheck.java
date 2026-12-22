@@ -108,6 +108,7 @@ public class CoreDefaultsCheck {
             if (arg.equals("--selftest")) selftest = true;
             else if (arg.equals("--write-speed-baseline")) speedBaseline = true;
             else if (arg.equals("--write-cause-baseline")) writeCauseBaseline = true;
+            else if (arg.equals("--write-deadline-baseline")) writeDeadlineBaseline = true;
             else if (arg.equals("--write-allowlist")) writeAllowlist = true;
             else if (arg.equals("--allow-growth")) allowGrowth = true;
             else if (arg.equals("--rules=all")) all = true;
@@ -225,9 +226,11 @@ public class CoreDefaultsCheck {
             findings.addAll(speedFindings(Path.of(root)));
             findings.addAll(allowListFindings(Path.of(root)));
             findings.addAll(portFindings(Path.of(root)));
+            findings.addAll(idleFindings(Path.of(root)));
             findings.addAll(surrogateFindings(Path.of(root)));
             findings.addAll(jdk17Findings(Path.of(root)));
             findings.addAll(causeFindings(Path.of(root), writeCauseBaseline));
+            findings.addAll(deadlineFindings(Path.of(root), writeDeadlineBaseline));
             findings.addAll(sourceSetFindings(Path.of(root), true));
             findings.addAll(virtualOwnerFindings(Path.of(root)));
         } else {
@@ -403,6 +406,7 @@ public class CoreDefaultsCheck {
         names.add("X");
         for (Rule rule : LINE_RULES) names.add("Z:" + rule.name());
         names.add("Z:bare-exception");
+        names.add("Z:buffer-hides-memory");
         ALLOWLISTED_RULES = names;
     }
 
@@ -670,6 +674,56 @@ public class CoreDefaultsCheck {
         return out;
     }
 
+    // ── Z:buffer-hides-memory ──
+    /**
+     * A class of ours that is a buffer names the memory it reads or writes: it is a BufferWrapper or a ViewWrapper (buffer's `unwrapFully`
+     * follows both), or offers the memory itself. Code that hands bytes to the platform (zlib, a cipher, a socket) refuses or copies one
+     * that does not, far from where it was made: a WebSocket's compressed messages were lost on Apple that way (954fd9718). A writer or a
+     * meter that must see every access is on the allow-list with that reason.
+     */
+    static final Pattern BUFFER_SUPER = Pattern.compile("(?:^|[:,])\\s*(?:com\\.ditchoom\\.buffer\\.)?(?:Read|Write|ReadWrite|Platform)Buffer\\b(?!\\s*[=.])");
+    static final Pattern NAMES_MEMORY = Pattern.compile("\\b(?:BufferWrapper|ViewWrapper|CheckedView|NativeMemoryAccess|ManagedMemoryAccess)\\b");
+    static final Pattern TYPE_HEAD = Pattern.compile("(?<![\\w.])(?:class\\s+\\w+\\s*(?:<[^>]*>)?|object(?:\\s+\\w+)?(?=\\s*:))");
+
+    static List<Finding> ruleBufferHidesMemory(String path, String source) {
+        List<Finding> out = new ArrayList<>();
+        String code = strip(source);
+        String[] raw = source.split("\n", -1);
+        Matcher m = TYPE_HEAD.matcher(code);
+        while (m.find()) {
+            String supers = supertypes(code, m.end());
+            if (!BUFFER_SUPER.matcher(supers).find() || NAMES_MEMORY.matcher(supers).find()) continue;
+            int line = (int) code.substring(0, m.start()).chars().filter(ch -> ch == '\n').count();
+            out.add(new Finding(path, line + 1, "Z:buffer-hides-memory", raw[line].strip()));
+        }
+        return out;
+    }
+
+    /** What stands between the constructor of the declaration whose name ends at [at] and its body, from its colon on; empty when it has no supertypes. Arguments are left out. */
+    static String supertypes(String code, int at) {
+        StringBuilder head = new StringBuilder();
+        for (int i = at; i < code.length(); i++) {
+            char c = code.charAt(i);
+            if (c == '{' || c == '=' || c == ';' || c == '}' || c == ')') break;
+            if (c == '(') {
+                int end = balancedEnd(code, i, '(', ')');
+                if (end < 0) break;
+                i = end;
+                continue;
+            }
+            if (c == '\n') {
+                String rest = code.substring(i, Math.min(code.length(), i + 400)).stripLeading();
+                String soFar = head.toString().stripTrailing();
+                boolean goesOn = soFar.endsWith(",") || soFar.endsWith(":") || soFar.endsWith(" by") || rest.startsWith(":") || rest.startsWith(",") || rest.startsWith("(")
+                    || rest.startsWith("{") || rest.startsWith("by ") || rest.matches("(?s)(private|internal|protected|public)?\\s*constructor\\b.*");
+                if (!goesOn) break;
+            }
+            head.append(c);
+        }
+        int colon = head.indexOf(":");
+        return colon < 0 ? "" : head.substring(colon);
+    }
+
     // ── Z:string-exception-ctor ──
     /**
      * A public exception class whose constructor takes a message-like String is stringly: the typed facts belong in fields and the
@@ -778,6 +832,8 @@ public class CoreDefaultsCheck {
                 hits.addAll(ruleOneImplementation(path, text));
                 hits.addAll(ruleNonCancellable(path, text));
                 hits.addAll(ruleFoldReturn(path, text));
+                // Everywhere, the engines and the test kits too: a kit that hides memory tests another machine than the real lane runs.
+                hits.addAll(ruleBufferHidesMemory(path, text));
                 if (!zCovered(path)) {
                     for (Finding hit : ruleStrict(path, text)) {
                         hits.add(hit);
@@ -879,6 +935,25 @@ public class CoreDefaultsCheck {
         if (allowListGrowth(held, Map.of("a/A.kt|Z:nullable", 3, "b/B.kt|Z:lock", 1)).size() != 1) {
             System.err.println("SELFTEST: the allow-list writer let an entry be added");
             failures++;
+        }
+        String[][] hidden = {
+            {"class A(\n    private val inner: ReadBuffer,\n) : ReadBuffer by inner {\n", "1"},
+            {"internal class A private constructor() : WriteBuffer {\n", "1"},
+            {"class A(val b: PlatformBuffer) :\n    PlatformBuffer by b,\n    CloseableBuffer {\n", "1"},
+            {"val a = object : ReadBuffer by inner {\n", "1"},
+            {"class A<T>(val f: () -> Unit) : Run, com.ditchoom.buffer.PlatformBuffer by view {\n", "1"},
+            {"class A(val b: ReadBuffer) : ReadBuffer by b,\n    ViewWrapper {\n", "0"},
+            {"class A(val b: PlatformBuffer) : PlatformBuffer by b, BufferWrapper {\n", "0"},
+            {"class A(val b: WriteBuffer) : WriteBuffer by b,\n    NativeMemoryAccess {\n", "0"},
+            {"class A(\n    val b: ReadBuffer,\n) : Codec<ReadBuffer> {\n", "0"},
+            {"class A(val b: ReadBuffer)\n\nval c: ReadBuffer = b\n", "0"},
+            {"// class A(b: ReadBuffer) : ReadBuffer by b {\nclass B\n", "0"},
+        };
+        for (String[] one : hidden) {
+            if (ruleBufferHidesMemory("io/src/commonMain/kotlin/A.kt", one[0]).size() != Integer.parseInt(one[1])) {
+                System.err.println("SELFTEST: Z:buffer-hides-memory must answer " + one[1] + " for " + one[0]);
+                failures++;
+            }
         }
         String prod = "tcp/src/commonMain/kotlin/A.kt";
         if (ruleOneImplementation("quic/src/commonMain/kotlin/A.kt", "import java.nio.channels.DatagramChannel\n").isEmpty()) {
@@ -1360,7 +1435,7 @@ public class CoreDefaultsCheck {
         // LowestOwnId, OwnIdRoom (OwnIdFacts.kt): quiche's own-id facts.
         "Carrying", "NotCarrying", "Open", "Full",
         // SleepPlan, WakeCause, WriteInterest, SelectedKeys (:io-loop): the shared loop's answers.
-        "Await", "Skip", "Readable", "Writable", "Woken", "Deadline", "None", "Wanted", "ByConsumer", "BySet");
+        "Await", "Skip", "Readable", "Writable", "Woken", "Deadline", "None", "Wanted", "Alone", "ByConsumer", "BySet");
 
     /** `when` over an open platform type (Throwable, IOException) may keep its `else`. */
     static final List<String> OPEN_WHEN_FILES = List.of("udp/*Errors.kt", "edge/Failures.kt", "life/Tiers.kt");
@@ -4050,9 +4125,11 @@ public class CoreDefaultsCheck {
         failures += selfTestSpeed();
         failures += selfTestAllowList();
         failures += selfTestPort();
+        failures += selfTestIdle();
         failures += selfTestSurrogate();
         failures += selfTestJdk17();
         failures += selfTestCause();
+        failures += selfTestDeadline();
         failures += selfTestSourceSets();
         failures += selfTestVirtualOwner();
         if (failures > 0) System.exit(1);
@@ -4550,6 +4627,7 @@ public class CoreDefaultsCheck {
     /** `--write-speed-baseline`: rewrite the baseline from today's hits (to be reviewed; it is meant only to shrink). */
     static boolean writeSpeedBaseline = false;
     static boolean writeCauseBaseline = false;
+    static boolean writeDeadlineBaseline = false;
 
     static final String SPEED_BASELINE = "scripts/test-speed-baseline.txt";
 
@@ -4766,6 +4844,88 @@ public class CoreDefaultsCheck {
             failures++;
         }
         if (failures == 0) System.out.println("  rule port: planted " + planted.size() + "/" + planted.size() + ", clean " + clean.size() + "/" + clean.size());
+        return failures;
+    }
+
+    // ------------------------------------------------------------------------------------------------------------------
+    // idle: a test on a FakeNetwork does not wait with advanceUntilIdle().
+    // ------------------------------------------------------------------------------------------------------------------
+
+    static final Pattern NAMES_FAKE_NETWORK = Pattern.compile("\\bFakeNetwork\\b");
+    static final Pattern WAITS_UNTIL_IDLE = Pattern.compile("\\badvanceUntilIdle\\s*\\(");
+
+    /**
+     * idle: a FakeNetwork's work runs in the test's backgroundScope, and advanceUntilIdle() returns while background work is still due. Such
+     * a test passes only while some unrelated foreground timer is pending, and breaks when that goes. What it cannot see: a network that a
+     * helper of another file made.
+     */
+    static List<Finding> ruleIdle(String path, String source) {
+        List<Finding> out = new ArrayList<>();
+        if (!inSpeedScope(path)) return out;
+        String stripped = strip(source);
+        if (!NAMES_FAKE_NETWORK.matcher(stripped).find()) return out;
+        String[] raw = source.split("\n", -1);
+        String[] code = stripped.split("\n", -1);
+        for (int i = 0; i < code.length; i++) {
+            if (WAITS_UNTIL_IDLE.matcher(code[i]).find()) {
+                out.add(new Finding(path, i + 1, "idle", raw[i].strip() + "  (it does not wait for a FakeNetwork: await the event itself, or runCurrent() for what is due now, advanceTimeBy() for a delay)"));
+            }
+        }
+        return out;
+    }
+
+    static List<Finding> idleFindings(Path root) throws IOException {
+        List<Finding> out = new ArrayList<>();
+        List<Path> tops = new ArrayList<>();
+        tops.add(root.resolve("src"));
+        try (Stream<Path> modules = Files.list(root)) {
+            for (Path module : modules.filter(Files::isDirectory).sorted().toList()) tops.add(module.resolve("src"));
+        }
+        int onFakeNetwork = 0;
+        for (Path top : tops) {
+            if (!Files.isDirectory(top)) continue;
+            try (Stream<Path> walk = Files.walk(top)) {
+                for (Path file : walk.filter(Files::isRegularFile).sorted().toList()) {
+                    String path = root.relativize(file).toString().replace('\\', '/');
+                    if (path.contains("/build/") || !inSpeedScope(path)) continue;
+                    String source = Files.readString(file);
+                    if (NAMES_FAKE_NETWORK.matcher(source).find()) onFakeNetwork++;
+                    out.addAll(ruleIdle(path, source));
+                }
+            }
+        }
+        if (onFakeNetwork == 0) {
+            System.err.println("CoreDefaultsCheck: rule idle found no test on a FakeNetwork under " + root + "; refusing to pass an empty scan");
+            System.exit(1);
+        }
+        System.out.println("  rule idle: " + onFakeNetwork + " test sources that name FakeNetwork, " + out.size() + " findings (no baseline: it is zero)");
+        return out;
+    }
+
+    static int selfTestIdle() {
+        int failures = 0;
+        String test = "tcp/src/commonTest/kotlin/com/ditchoom/tcp/A.kt";
+        List<String> planted = List.of(
+            "val net = FakeNetwork(this)\nadvanceUntilIdle()",
+            "val net = FakeNetwork(this)\ntestScheduler.advanceUntilIdle()");
+        for (String text : planted) {
+            if (ruleIdle(test, text + "\n").isEmpty()) {
+                System.err.println("SELFTEST: a planted idle case was not caught: " + text);
+                failures++;
+            }
+        }
+        List<String> clean = List.of(
+            "val net = FakeNetwork(this)\nrunCurrent()",
+            "val link = MemoryLink()\nadvanceUntilIdle()",
+            "val net = FakeNetwork(this)\n// advanceUntilIdle() does not wait for it\nbegan.await()",
+            "// as on a FakeNetwork\nadvanceUntilIdle()");
+        for (String text : clean) {
+            if (!ruleIdle(test, text + "\n").isEmpty()) {
+                System.err.println("SELFTEST: a clean idle case was flagged: " + text);
+                failures++;
+            }
+        }
+        if (failures == 0) System.out.println("  rule idle: planted " + planted.size() + "/" + planted.size() + ", clean " + clean.size() + "/" + clean.size());
         return failures;
     }
 
@@ -5293,6 +5453,146 @@ public class CoreDefaultsCheck {
         }
         System.out.println("  rule Y: " + scanned + " test sources, " + baselined + " baselined hits (the list only shrinks), " + out.size() + " new or stale");
         return out;
+    }
+
+    // Rule TO: a production source bounds a wait on the clock it was given (`Clock.within`, `sleepUntil`), never with kotlinx's own timer:
+    // `withTimeout`, `withTimeoutOrNull`, `delay` and `onTimeout` run on the dispatcher's time, so a simulation's virtual time, a recording's
+    // clock and an app's test dispatcher cannot decide them. The two places that ARE the real clock are allowed (below). Hits that existed
+    // when the rule was added are in scripts/clock-deadline-baseline.txt: new hits fail, a baseline entry nothing matches fails too.
+
+    static final String DEADLINE_BASELINE = "scripts/clock-deadline-baseline.txt";
+    static final Pattern DEADLINE_CALL = Pattern.compile("(?<![\\w.])(?:kotlinx\\.coroutines\\.)?(withTimeoutOrNull|withTimeout|delay)\\s*\\(|(?<![\\w])onTimeout\\s*\\(");
+    static final Set<String> DEADLINE_ALLOWED = Set.of(
+        // The process's clock: its sleep is the dispatcher's delay, and `within` on it is the dispatcher's timer.
+        "io/src/commonMain/kotlin/com/ditchoom/io/SystemClocks.kt",
+        "io/src/commonMain/kotlin/com/ditchoom/io/ClockWithin.kt");
+
+    static boolean inProductionScope(String path) {
+        String[] parts = path.split("/");
+        if (!path.endsWith(".kt") || UNPUBLISHED.contains(parts[0]) || parts[0].startsWith(".")) return false;
+        int src = parts[0].equals("src") ? 0 : 1;
+        if (parts.length < src + 3 || !parts[src].equals("src")) return false;
+        // The testkits and the testsuite are test infrastructure (they drive waits on purpose); rule X watches the tests that use them.
+        if (parts[0].equals("testsuite") || parts[0].endsWith("testkit")) return false;
+        return kindOfSet(parts[src + 1]) == Kind.PRODUCTION;
+    }
+
+    static List<Finding> ruleDeadline(String path, String source) {
+        List<Finding> out = new ArrayList<>();
+        if (!inProductionScope(path) || DEADLINE_ALLOWED.contains(path)) return out;
+        String s = strip(source);
+        String[] raw = source.split("\n", -1);
+        Matcher m = DEADLINE_CALL.matcher(s);
+        while (m.find()) {
+            int line = lineOf(s, m.start());
+            String before = s.substring(Math.max(0, s.lastIndexOf('\n', m.start()) + 1), m.start());
+            if (before.matches(".*\\bfun\\s+(?:[\\w<>.]+\\.)?$")) continue;
+            out.add(new Finding(path, line, "TO", statementAt(raw, line - 1, true)));
+        }
+        return out;
+    }
+
+    static List<Finding> deadlineFindings(Path root, boolean writeBaseline) throws IOException {
+        List<Finding> hits = new ArrayList<>();
+        List<Path> tops = new ArrayList<>();
+        tops.add(root.resolve("src"));
+        try (Stream<Path> modules = Files.list(root)) {
+            for (Path module : modules.filter(Files::isDirectory).sorted().toList()) tops.add(module.resolve("src"));
+        }
+        int scanned = 0;
+        for (Path top : tops) {
+            if (!Files.isDirectory(top)) continue;
+            try (Stream<Path> walk = Files.walk(top)) {
+                for (Path file : walk.filter(Files::isRegularFile).sorted().toList()) {
+                    String path = root.relativize(file).toString().replace('\\', '/');
+                    if (path.contains("/build/") || !inProductionScope(path)) continue;
+                    scanned++;
+                    hits.addAll(ruleDeadline(path, Files.readString(file)));
+                }
+            }
+        }
+        if (scanned == 0) {
+            System.err.println("CoreDefaultsCheck: rule TO found no production source under " + root + "; refusing to pass an empty scan");
+            System.exit(1);
+        }
+        Path baseline = root.resolve(DEADLINE_BASELINE);
+        if (writeBaseline) {
+            List<String> lines = new ArrayList<>();
+            lines.add("# Hits of rule TO (scripts/CoreDefaultsCheck.java) that existed when it was added: a production wait bounded by kotlinx's own timer");
+            lines.add("# (withTimeout, withTimeoutOrNull, delay, onTimeout) instead of the clock it was given (`Clock.within`). New hits fail; an entry nothing");
+            lines.add("# matches fails too, so this list only shrinks. Format: file|statement. Native loop threads that cannot hold a clock say why here, once.");
+            hits.stream().map(CoreDefaultsCheck::baselineKey).sorted().forEach(lines::add);
+            Files.write(baseline, lines);
+            System.out.println("CoreDefaultsCheck: wrote " + hits.size() + " rule TO entries to " + DEADLINE_BASELINE);
+            System.exit(0);
+        }
+        Map<String, Integer> allowed = new LinkedHashMap<>();
+        if (Files.isRegularFile(baseline)) {
+            for (String entry : Files.readAllLines(baseline)) {
+                if (entry.isBlank() || entry.startsWith("#")) continue;
+                allowed.merge(entry.strip(), 1, Integer::sum);
+            }
+        }
+        int baselined = 0;
+        List<Finding> out = new ArrayList<>();
+        for (Finding f : hits) {
+            Integer left = allowed.get(baselineKey(f));
+            if (left != null && left > 0) {
+                allowed.put(baselineKey(f), left - 1);
+                baselined++;
+            } else {
+                out.add(new Finding(f.file(), f.line(), "TO", "new: " + f.text().strip()
+                    + "  (bound the wait on the clock it was given: `clock.within(budget, { elapsed }) { ... }` or `clock.sleepUntil`; kotlinx's timer cannot be driven)"));
+            }
+        }
+        for (var entry : allowed.entrySet()) {
+            if (entry.getValue() > 0) {
+                out.add(new Finding(DEADLINE_BASELINE, 0, "TO", "stale baseline entry, remove it: " + entry.getKey()));
+            }
+        }
+        System.out.println("  rule TO: " + scanned + " production sources, " + baselined + " baselined hits (the list only shrinks), " + out.size() + " new or stale");
+        return out;
+    }
+
+    static int selfTestDeadline() {
+        int failures = 0;
+        String p = "tcp/src/commonMain/kotlin/A.kt";
+        List<String> planted = List.of(
+            "val r = withTimeout(5.seconds) { read() }",
+            "val r = withTimeoutOrNull(deadline) { read() }",
+            "delay(100.milliseconds)",
+            "select<Unit> { onTimeout(bound) { } }",
+            "kotlinx.coroutines.delay(10)");
+        for (String text : planted) {
+            if (ruleDeadline(p, text + "\n").isEmpty()) {
+                System.err.println("SELFTEST: a planted rule TO case was not caught: " + text);
+                failures++;
+            }
+        }
+        List<String> clean = List.of(
+            "val r = clock.within(5.seconds, { Late }) { read() }",
+            "clock.sleepUntil(until)",
+            "// withTimeout(5.seconds) is what this replaced",
+            "suspend fun delay(n: Int) = Unit",
+            "val s = \"delay(5)\"",
+            "val r = withDelay(5)");
+        for (String text : clean) {
+            List<Finding> found = ruleDeadline(p, text + "\n");
+            if (!found.isEmpty()) {
+                System.err.println("SELFTEST: a clean rule TO case was flagged: " + found);
+                failures++;
+            }
+        }
+        if (!ruleDeadline("tcp/src/commonTest/kotlin/A.kt", "delay(5)\n").isEmpty()) {
+            System.err.println("SELFTEST: rule TO flagged a test source");
+            failures++;
+        }
+        if (!ruleDeadline("io/src/commonMain/kotlin/com/ditchoom/io/SystemClocks.kt", "delay(5)\n").isEmpty()) {
+            System.err.println("SELFTEST: rule TO flagged the process clock");
+            failures++;
+        }
+        if (failures == 0) System.out.println("  rule TO: planted " + planted.size() + "/" + planted.size() + ", clean " + (clean.size() + 2) + "/" + (clean.size() + 2));
+        return failures;
     }
 
     static int selfTestCause() {

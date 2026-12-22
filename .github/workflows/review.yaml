@@ -419,13 +419,20 @@ jobs:
       # native library, an asset) in two aars (and none in two jars) of what is published.
       - name: No resource path shipped by two artifacts
         run: java scripts/ResourceClashCheck.java --repo /tmp/maven-local-merged
+      # Every published AAR carries the one compileSdk an app needs (minCompileSdkOfApps in the root build.gradle.kts): a module that
+      # forgot the shared setting would raise the floor for every app that uses it.
+      - name: Every AAR asks apps for the same compileSdk
+        run: |
+          floor=$(sed -n 's/^val minCompileSdkOfApps = \([0-9][0-9]*\).*/\1/p' build.gradle.kts)
+          java scripts/AarMetadataCheck.java --repo /tmp/maven-local-merged --expect "$floor"
       # The repo's wrapper with -p: the standalone build gets the same Gradle the library build uses,
-      # and its AGP version comes from gradle/libs.versions.toml (see its settings.gradle.kts).
+      # and its AGP version comes from gradle/libs.versions.toml (see its settings.gradle.kts). The app compiles with exactly that
+      # compileSdk, shrinks with R8 and lints.
       - name: Assemble the minSdk 28 consumer app
         run: |
           # Its own build resolves a plugin classpath the main build's warmed cache does not hold, so it fetches
           # from Central: a 429 there is retried (run 44965408142), anything else fails at once.
-          .github/scripts/gradle-retry.sh -p .ci/android-minsdk-consumer assembleDebug \
+          .github/scripts/gradle-retry.sh -p .ci/android-minsdk-consumer assembleDebug assembleRelease lintRelease \
             -PsocketVersion="${RESOLVED_VERSION}" \
             -PmavenRepoPath=/tmp/maven-local-merged \
             --no-daemon
@@ -795,7 +802,7 @@ jobs:
       # compile needs no native, and the test step below then starts with its classes up to date.
       - name: Compile the JVM tests while the DLL is built
         timeout-minutes: 20
-        run: ./gradlew :compileTestKotlinJvm :tcp:compileTestKotlinJvm :quic-quiche:compileTestKotlinJvm --no-configuration-cache ${{ matrix.args }}
+        run: ./gradlew :compileTestKotlinJvm :tcp:compileTestKotlinJvm :udp:compileTestKotlinJvm :quic-quiche:compileTestKotlinJvm --no-configuration-cache ${{ matrix.args }}
       - uses: ./.github/actions/await-artifact
         with:
           name: quiche-windows-test-natives
@@ -877,7 +884,7 @@ jobs:
       - name: Run JVM tests
         # 50: the evidence starts 40 minutes in and takes at most 262 s (test-hang-evidence.sh).
         timeout-minutes: 50
-        run: ./gradlew :jvmTest :tcp:jvmTest :quic-quiche:jvmTest --continue --no-configuration-cache ${{ matrix.args }} ${{ matrix.jfr == 'true' && '-PjfrEvidence' || '-PoomEvidence' }} "-PtestJvmAgent=$env:NATIVE_ABORT_AGENT"
+        run: ./gradlew :jvmTest :tcp:jvmTest :udp:jvmTest :quic-quiche:jvmTest --continue --no-configuration-cache ${{ matrix.args }} ${{ matrix.jfr == 'true' && '-PjfrEvidence' || '-PoomEvidence' }} "-PtestJvmAgent=$env:NATIVE_ABORT_AGENT"
       - name: Hang evidence (if any)
         if: always()
         continue-on-error: true
@@ -1073,10 +1080,19 @@ jobs:
         with:
           pattern: junit-summary-*
           path: run-summary
+      # `needs` reads "success" for a job with continue-on-error that failed (Windows JVM Tests), so this run's own job list names
+      # the ones that failed or timed out. A listing that fails leaves the summary as it was.
+      - name: List this run's jobs
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" --paginate \
+            --jq '[.jobs[]|{name,conclusion}]' | jq -s 'add' > run-jobs.json
       - name: Write the run summary
         env:
           NEEDS: ${{ toJSON(needs) }}
         run: |
           mkdir -p run-summary
-          python3 -I .github/scripts/run-summary.py --dir run-summary --needs "$NEEDS" \
+          python3 -I .github/scripts/run-summary.py --dir run-summary --needs "$NEEDS" --jobs run-jobs.json \
             --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"

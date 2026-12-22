@@ -663,6 +663,7 @@ jobs:
       # before this point saves nothing.
       - name: Save quiche Linux x64
         if: ${{ steps.restore_quiche_linux_x64.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/') }}
+        continue-on-error: true # a save never decides the job
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: quic-quiche/libs/quiche/linux-x64
@@ -670,6 +671,7 @@ jobs:
 
       - name: Save quiche Linux ARM64
         if: ${{ steps.restore_quiche_linux_arm64.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/') }}
+        continue-on-error: true # a save never decides the job
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: quic-quiche/libs/quiche/linux-arm64
@@ -677,6 +679,7 @@ jobs:
 
       - name: Save liburing x64
         if: ${{ steps.restore_liburing_x64.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/') }}
+        continue-on-error: true # a save never decides the job
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: libs/liburing/linux-x64
@@ -684,6 +687,7 @@ jobs:
 
       - name: Save liburing ARM64
         if: ${{ steps.restore_liburing_arm64.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/') }}
+        continue-on-error: true # a save never decides the job
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: libs/liburing/linux-arm64
@@ -691,6 +695,7 @@ jobs:
 
       - name: Save Cargo registry
         if: ${{ steps.restore_cargo_registry.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/') }}
+        continue-on-error: true # a save never decides the job
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
@@ -814,6 +819,7 @@ jobs:
 
       - name: Save quiche simulation natives (Linux x64)
         if: ${{ steps.restore_sim_linux_x64.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/') }}
+        continue-on-error: true # a save never decides the job
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: quic-quiche-sim/libs/quiche-sim/linux-x64
@@ -852,6 +858,7 @@ jobs:
 
       - name: Save quiche diagnostic natives (Linux x64)
         if: ${{ steps.restore_diag_linux_x64.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/') }}
+        continue-on-error: true # a save never decides the job
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: quic-quiche-diag/libs/quiche-diag/linux-x64
@@ -994,7 +1001,9 @@ jobs:
   # network-monitor .kexe CANNOT be moved out — see the harness note at the top of this file.
   checks-tests:
     name: "Linux / JVM / JS / Android"
-    needs: natives
+    # No `needs: natives`: the job starts with the run, restores its toolchain and compiles what reads none of the natives,
+    # and waits for them (linux-quiche-natives) only where the build reaches a task that does. Measured on run 51030633430: the
+    # natives took 8.6 min after the version job, and every job below that needed them started 10.7 minutes into the run.
     if: ${{ !inputs.natives-only }}
     runs-on: ubuntu-24.04
     # The compile step's lid (45) + the test step's lid (55) + 15 for the setup before them + 10 for the evidence and uploads
@@ -1015,6 +1024,8 @@ jobs:
       # JDK 25 runs Gradle and the jvmTest suites (the build's default launcher). jvm-jdk21 keeps the 21
       # launcher covered and quiche-jvm's JDK 17 leg the JNI base.
       - uses: ./.github/actions/linux-quiche-env
+        with:
+          natives: later
 
       # This job is the single Linux writer of the PR-scoped build cache (.github/actions/pr-build-cache,
       # pull_request runs only). Main's gradle-linux entry has build-cache-1 pruned out
@@ -1022,15 +1033,30 @@ jobs:
       # cold (968 tasks, 104 from cache).
       - name: Restore the PR's Gradle build cache
         id: pr_bc
+        continue-on-error: true # without it the job compiles cold
         uses: ./.github/actions/pr-build-cache
         with:
           mode: restore
           os: linux
           lane: linux-checks
 
+      # Everything the build can do without the prebuilt quiche libraries, while the `natives` job builds them: the checks below and the
+      # compile of every module that reads none. scripts/ci-before-natives.init.gradle switches off, for this call only, each task
+      # that depends on a cargo build, a quiche cinterop or a JNI shim; the calls after the wait run those and find the rest up
+      # to date. continue-on-error: a head start, not a verdict.
+      - name: Compile what needs no quiche natives, while they build
+        continue-on-error: true
+        run: >-
+          .github/scripts/gradle-retry.sh checkSplitPackages checkJarModules checkResourceClashes testClasses
+          :benchmark-android:compileReleaseAndroidTestKotlin :benchmark-android-app:compileReleaseKotlin
+          --init-script scripts/ci-before-natives.init.gradle
+          --no-configuration-cache ${{ inputs.gradle-args }}
+
       # The seven defaults on the run-to-completion core's production sources. The self-test plants one
       # violation of each kind first, so a checker that stopped catching one fails here.
       - name: Seven defaults in the QUIC core
+        id: pre_seven
+        continue-on-error: true # reported by the step that gathers these, after the tests: one stale line must not cost the test results
         run: |
           set -euo pipefail
           java scripts/CoreDefaultsCheck.java --selftest
@@ -1039,16 +1065,22 @@ jobs:
       # No Kotlin package is declared by the sources of two modules: one jar owns a package, so the module path can merge them.
       # The layering plugin's task (build-logic/conventions); it is also part of `check`.
       - name: No package split across modules
+        id: pre_split
+        continue-on-error: true # reported by the step that gathers these, after the tests: one stale line must not cost the test results
         run: ./gradlew checkSplitPackages --no-scan
 
       # The same rule on the built jars, plus what a JPMS consumer needs: every published jvm jar has a unique Automatic-Module-Name,
       # no package is in two jars, and a multi-release tier adds no package of its own (scripts/JarModulesCheck.java).
       - name: Every jar is a module-path citizen
+        id: pre_jars
+        continue-on-error: true # reported by the step that gathers these, after the tests: one stale line must not cost the test results
         run: ./gradlew checkJarModules --no-scan
 
       # No resource path (a notice, a native library) is in two published jars: Android refuses an app that uses two such
       # libraries, a jvm app silently takes one. The aars are read from the merged maven-local in the Android consumer job.
       - name: No resource path in two jars
+        id: pre_resources
+        continue-on-error: true # reported by the step that gathers these, after the tests: one stale line must not cost the test results
         run: ./gradlew checkResourceClashes --no-scan
 
       # Flight Recorder ring on every Gradle test worker of this job (JNI backend, JDK 25): dumped
@@ -1106,6 +1138,8 @@ jobs:
       # the JVM and throws NoSuchMethodError on an older Android, so every java.*/javax.* reference in its
       # compiled classes must exist in android-28's android.jar. The self-test plants a Path.of reference.
       - name: Core uses only APIs present on Android API 28
+        id: pre_android28
+        continue-on-error: true # reported by the step that gathers these, after the tests: one stale line must not cost the test results
         run: |
           set -euo pipefail
           printf 'y\n%.0s' $(seq 1 10) | sdkmanager "platforms;android-28"
@@ -1157,32 +1191,7 @@ jobs:
       # here keeps the published http3 artifact gatekept by CI — otherwise the module
       # would publish (root publishToMavenLocal includes it) but go entirely unvalidated,
       # the same gap #74/#76 fixed for quic's JS suite.
-      # Start the third-party HTTP/3 + WebTransport server (aioquic + lsqpack, built from
-      # http3/docker-interop) so the foreign-stack interop tests bundled in :http3:jvmTest
-      # below — Http3DockerInteropTests (QPACK eviction) — actually RUN instead of self-skipping on
-      # an unreachable 127.0.0.1:4433. These are our
-      # ONLY checks against a foreign stack: the in-process loopback round-trips our client through our
-      # OWN server, so a bug symmetric across both halves would hide. `start` is detached and blocks
-      # until the server logs it is serving, so the tests have a provably-up peer. A build/start failure
-      # fails the job on purpose — the alternative (silently skipping) is exactly the gap this closes.
-      - name: Start HTTP/3 + WebTransport interop server (aioquic)
-        run: http3/docker-interop/run-server.sh start
-
-      # The second foreign stack (quic-go) for the public client's interop tests (QuicGoHttp3Tests, next to AioquicHttp3Tests): UDP 4435 and 4436.
-      - name: Start HTTP/3 interop server (quic-go)
-        run: http3/docker-interop/run-quicgo.sh start
-
-      # Start the ls-qpack (pylsqpack) DIFFERENTIAL oracle on 127.0.0.1:4434 so
-      # QpackDifferentialInteropTests (bundled in :http3:jvmTest below) RUNS
-      # instead of self-skipping. It cross-checks our hand-rolled QPACK encoder
-      # against an independent implementation — our only differential QPACK check
-      # (the in-process round-trip would hide a bug symmetric across our own
-      # encode+decode). `start` is detached and blocks until the oracle logs ready,
-      # so the test has a provably-up peer; a build/start failure fails the job on
-      # purpose, same as the aioquic server above (a silent skip is the gap this
-      # closes). Validated live previously vs pylsqpack 0.3.24 (1200 round-trips).
-      - name: Start QPACK differential oracle (ls-qpack)
-        run: http3/qpack-diff/run-qpack-diff.sh start
+      # The foreign-stack interop containers (aioquic, ls-qpack) are started by `slow-jvm-modules`, which runs :http3:jvmTest.
 
       # HANG DIAGNOSTIC (temporary): a progress-watchdog wraps the gradle run. If gradle
       # emits no new output for 7 min the build is deadlocked (the failure mode seen on
@@ -1215,6 +1224,14 @@ jobs:
           grep -E '^(MemTotal|MemAvailable|Mlocked|Committed_AS)' /proc/meminfo || true
           echo "nproc: $(nproc)"
 
+      # The first step that reads the natives. Everything above it (toolchains, Chrome, the Android SDK, the harness certificates, the
+      # interop containers) ran while the `natives` job was still building them.
+      - name: Wait for the quiche natives of this run
+        uses: ./.github/actions/linux-quiche-natives
+        with:
+          await-natives-producer: "quiche natives (Linux/Android/Windows)"
+          github-token: ${{ github.token }}
+
       # The benchmark modules sit outside `check` and every test task: only the nightly and the emulator lanes built them, so
       # an API change could leave them uncompilable for days. Compiled here, with the sources the checks run on.
       # Compile and link everything the next step runs, then save the PR's build cache before the
@@ -1231,6 +1248,7 @@ jobs:
       # The single Linux writer of the PR-scoped build cache, and only when its exact key missed.
       - name: Save the PR's Gradle build cache
         if: ${{ steps.compile_checks.outcome == 'success' }}
+        continue-on-error: true # a save never decides the job
         uses: ./.github/actions/pr-build-cache
         with:
           mode: save
@@ -1252,6 +1270,10 @@ jobs:
         continue-on-error: true
         shell: bash
         run: bash .github/scripts/runner-facts.sh start build/jvm-logs/runner-facts.txt
+      # Ubuntu 24.04's AppArmor refuses unprivileged user namespaces, which :udp:jvmTest's small-MTU test (UDP_NETNS_EXPECTED=1)
+      # and the rootless netns lanes need. The netns script lifts it only after the tests, so lift it before them too.
+      - name: Allow unprivileged user namespaces (the small-MTU netns test)
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
       - name: Run checks and tests
         id: checks
         # 55: the watchdog below fires at 42 minutes into the step at the latest (15 minutes of silence before that) and
@@ -1363,7 +1385,7 @@ jobs:
           #
           # Through gradle-retry.sh: a transient repository answer (Central 429/5xx/403) re-runs the
           # build instead of failing it; anything else fails on the first attempt.
-          .github/scripts/gradle-retry.sh :jvmTest :tcp:jvmTest :tcp:jvmAllocationC1Test :tcp:jvmAllocationNarrowCacheTest :jsTest :tcp:jsTest :js-check-esm:runCheck :js-check-cjs:runCheck :wasmJsNodeTest :tcp:wasmJsNodeTest :testDebugUnitTest :tcp:testDebugUnitTest :ktlintCheck :tcp:ktlintCheck \
+          .github/scripts/gradle-retry.sh :jvmTest :tcp:jvmTest :tcp:jvmAllocationC1Test :tcp:jvmAllocationNarrowCacheTest :jsTest :tcp:jsTest :js-check-esm:runCheck :js-check-cjs:runCheck :java-probe:runProbe :wasmJsNodeTest :tcp:wasmJsNodeTest :testDebugUnitTest :tcp:testDebugUnitTest :ktlintCheck :tcp:ktlintCheck \
             :network-monitor:jvmTest :network-monitor:jsNodeTest :network-monitor:wasmJsNodeTest :network-monitor:testDebugUnitTest :network-monitor:ktlintCheck \
             :network-monitor:netnsJvmProbeClasspath \
             :quic-quiche:testDebugUnitTest :quic-quiche:jsNodeTest :quic-quiche:wasmJsNodeTest \
@@ -1371,11 +1393,11 @@ jobs:
             :trace:jvmTest :trace:testDebugUnitTest :trace:jsNodeTest :trace:wasmJsNodeTest :trace:ktlintCheck :transport-network:jvmTest :transport-network:testDebugUnitTest :transport-network:jsNodeTest :transport-network:wasmJsNodeTest :transport-network:ktlintCheck \
             :testkit:jvmTest :testkit:testDebugUnitTest :testkit:jsNodeTest :testkit:wasmJsNodeTest :testkit:ktlintCheck \
             :testsuite:jvmTest :testsuite:mainThreadSafetyTest :testsuite:testDebugUnitTest :testsuite:ktlintCheck \
-            :http3:jvmTest :http3:jsNodeTest :http3:wasmJsNodeTest \
+            :http3:jsNodeTest :http3:wasmJsNodeTest \
             :http3:testDebugUnitTest :http3:ktlintCheck \
             :webtransport:jvmTest :webtransport:testDebugUnitTest :webtransport:jsNodeTest :webtransport:wasmJsNodeTest :webtransport:ktlintCheck \
             :webtransport-testkit:jvmTest :webtransport-testkit:ktlintCheck \
-            :tcp-testkit:jvmTest :tcp-testkit:ktlintCheck :http1-testkit:jvmTest :http1-testkit:ktlintCheck :http-testkit:jvmTest :http-testkit:jsNodeTest :http-testkit:ktlintCheck :http-tunnel:jvmTest :http-tunnel:jsNodeTest :http-tunnel:ktlintCheck :http-tunnel-testkit:ktlintCheck \
+            :tcp-testkit:jvmTest :tcp-testkit:ktlintCheck :http1-testkit:jvmTest :http1-testkit:ktlintCheck :http-testkit:jvmTest :http-testkit:jsNodeTest :http-testkit:wasmJsNodeTest :http-testkit:ktlintCheck :http-tunnel:jsNodeTest :http-tunnel:wasmJsNodeTest :http-tunnel:ktlintCheck :http-tunnel-testkit:ktlintCheck \
             :io:jvmTest :io:jvmAllocationC1Test :io:testDebugUnitTest :io:jsNodeTest :io:wasmJsNodeTest :io:ktlintCheck \
             :io-loop:jvmTest :io-loop:testDebugUnitTest :io-loop:ktlintCheck \
             :udp:jvmTest :udp:testDebugUnitTest :udp:jsNodeTest :udp:wasmJsNodeTest :udp:ktlintCheck \
@@ -1390,7 +1412,7 @@ jobs:
             :http-json:jvmTest :http-json:jvmAllocationC1Test :http-json:testDebugUnitTest :http-json:jsNodeTest :http-json:wasmJsNodeTest :http-json:ktlintCheck \
             :http-ksp:test :http-ksp:ktlintCheck \
             :http2:jvmTest :http2:jvmAllocationC1Test :http2:testDebugUnitTest :http2:jsNodeTest :http2:wasmJsNodeTest :http2:ktlintCheck \
-            :http3:jvmTest :http3:testDebugUnitTest :http3:jsNodeTest :http3:wasmJsNodeTest :http3:ktlintCheck \
+            :http3:testDebugUnitTest :http3:jsNodeTest :http3:wasmJsNodeTest :http3:ktlintCheck \
             :address:wasmJsNodeTest :file:wasmJsNodeTest :io-testkit:wasmJsNodeTest :http2-testkit:wasmJsNodeTest :quic:wasmJsNodeTest \
             :tcp-testkit:wasmJsNodeTest \
             :address:jsNodeTest :file:jsNodeTest :http2-testkit:jsNodeTest :io-testkit:jsNodeTest :quic:jsNodeTest :tcp-testkit:jsNodeTest :address:testDebugUnitTest :file:testDebugUnitTest :http-testkit:testDebugUnitTest :http-tunnel:testDebugUnitTest :http2-testkit:testDebugUnitTest :io-testkit:testDebugUnitTest :quic:testDebugUnitTest :tcp-testkit:testDebugUnitTest \
@@ -1408,17 +1430,17 @@ jobs:
           exit "$RC"
 
       # The ES-module and CommonJS check programs the step above built, on the oldest Node the library's ES path supports (20.16: the first
-      # with process.getBuiltinModule in the 20 line) and on the newest. Each run takes seconds; the node package is a download of a few MB.
-      - name: JS check programs on Node 20.16 and the newest Node
+      # with process.getBuiltinModule in the 20 line) and on a recent one. Each run takes seconds; each Node is a download of about 30 MB from
+      # nodejs.org, pinned by version and SHA-256 (.github/scripts/fetch-node.sh; `npm install node@...` installs no binary under npm 11).
+      # The recent one is moved by hand: take the newest non-alpha version of https://nodejs.org/dist/index.json and its linux-x64 .tar.gz line of SHASUMS256.txt.
+      - name: JS check programs on Node 20.16 and a recent Node
         if: always() && hashFiles('js-check/esm/build/compileSync/js/main/productionExecutable/kotlin/socket-js-check-esm.mjs') != ''
         shell: bash
         run: |
           set -euo pipefail
-          for version in 20.16.0 latest; do
-            dir="$RUNNER_TEMP/node-$version"
-            mkdir -p "$dir"
-            npm install --prefix "$dir" --no-audit --no-fund "node@$version" >/dev/null
-            NODE_BIN="$(find "$dir/node_modules" -path '*node-bin-*/bin/node' -type f | head -1)"
+          for pin in 20.16.0:b3f874ea84e440d69ed02ca92429d0eccd17737fde86db69c1c153d16ec654f2 \
+                     26.15.1:1866b4e5a0116e006cdffd40c32980429760613406df18fa5e8900efd0a662cd; do
+            NODE_BIN="$(.github/scripts/fetch-node.sh "${pin%%:*}" "${pin##*:}" "$RUNNER_TEMP/node-${pin%%:*}")"
             echo "== Node $("$NODE_BIN" --version)"
             for m in esm cjs; do
               out="js-check/$m/build/compileSync/js/main/productionExecutable/kotlin"
@@ -1445,6 +1467,16 @@ jobs:
       - name: Evidence gap check (a failed test must leave a bundle)
         if: ${{ !cancelled() }}
         uses: ./.github/actions/evidence-gap
+
+      - name: Checks that run before the tests ended red
+        if: ${{ !cancelled() && (steps.pre_seven.outcome == 'failure' || steps.pre_split.outcome == 'failure' || steps.pre_jars.outcome == 'failure' || steps.pre_resources.outcome == 'failure' || steps.pre_android28.outcome == 'failure') }}
+        run: |
+          [ "${{ steps.pre_seven.outcome }}" != failure ] || echo "::error::the check 'pre_seven' failed (its own step has the log); the tests ran regardless"
+          [ "${{ steps.pre_split.outcome }}" != failure ] || echo "::error::the check 'pre_split' failed (its own step has the log); the tests ran regardless"
+          [ "${{ steps.pre_jars.outcome }}" != failure ] || echo "::error::the check 'pre_jars' failed (its own step has the log); the tests ran regardless"
+          [ "${{ steps.pre_resources.outcome }}" != failure ] || echo "::error::the check 'pre_resources' failed (its own step has the log); the tests ran regardless"
+          [ "${{ steps.pre_android28.outcome }}" != failure ] || echo "::error::the check 'pre_android28' failed (its own step has the log); the tests ran regardless"
+          exit 1
 
       - name: Flight recorder ring (on failure)
         if: ${{ failure() || cancelled() }}
@@ -1484,15 +1516,7 @@ jobs:
             :tcp-natives:jvmTest --tests '*TcpNatTests' \
             :io:jvmTest --tests '*DescriptorErrnoByTableTests' \
             -x :tcp:jvmAllocationTest -x :tcp-natives:jvmAllocationTest -x :io:jvmAllocationTest \
-            -PlinuxTargets=false --continue --no-configuration-cache ${{ inputs.gradle-args }}
-
-      - name: Stop HTTP/3 QPACK interop server
-        if: always()
-        run: http3/docker-interop/run-server.sh stop
-
-      - name: Stop QPACK differential oracle
-        if: always()
-        run: http3/qpack-diff/run-qpack-diff.sh stop
+            -PlinuxTargets=false -PtestResultsLabel=de_DE --continue --no-configuration-cache ${{ inputs.gradle-args }}
 
       # HTTP/3 error-path conformance: the external h3spec client (http3/h3spec) probes the PRODUCTION
       # withHttp3Server for the typed Http3Violation error codes the deterministic Http3ServerConnectionTests assert
@@ -1544,7 +1568,7 @@ jobs:
           tar -xzf "$dir/h2spec.tar.gz" -C "$dir" h2spec
           # H2SpecRealTest also holds http2-testkit's recorded fixtures to a fresh capture of the tool: a fixture the tool no longer
           # matches fails the step with "fixture stale", and the fresh capture is kept for the artifact below (no bot commits it).
-          H2SPEC_BIN="$dir/h2spec" H2SPEC_FRESH_DIR="$RUNNER_TEMP/h2spec-fresh" ./gradlew :http2:cleanJvmTest :http2:jvmTest --tests '*H2SpecRealTest' \
+          H2SPEC_BIN="$dir/h2spec" H2SPEC_FRESH_DIR="$RUNNER_TEMP/h2spec-fresh" ./gradlew :http2:jvmTest --rerun --tests '*H2SpecRealTest' -PtestResultsLabel=h2spec \
             --no-configuration-cache --no-scan
 
       - name: Upload the fresh h2spec capture (fixture stale)
@@ -1704,6 +1728,159 @@ jobs:
           status: ${{ job.status }}
           skip-inventory: "false"
 
+  # ── The two modules whose jvmTest suites spend minutes inside the leak kit ───────────────────────────────────────────
+  # Run 51030633430: :http3:jvmTest took 1671 s of suite time for 110 s of test cases and :http-tunnel:jvmTest 1325 s for 4.8 s (each
+  # test that leaves a connection or a shared-pool run unaccounted for waits the 60 s guard, outside its case time). Inside the one
+  # Gradle call of checks-tests they ran after everything else and held the job for 24 of its 43 test minutes; as their own jobs they
+  # run beside it. TEMPORARY: when the leak waits are fixed (list in leak-waits-run-51030633430.txt) and these take minutes, they go
+  # back into checks-tests: two jobs cost two runners.
+  slow-jvm-modules:
+    name: "Linux / JVM / slow modules (${{ matrix.leg.name }})"
+    if: ${{ !inputs.natives-only }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    env:
+      ORG_GRADLE_PROJECT_quicCrashDiag: "1"
+      RUST_BACKTRACE: "1"
+    strategy:
+      fail-fast: false
+      matrix:
+        leg:
+          - name: "http3"
+            slug: "http3"
+            tasks: ":http3:jvmTest"
+            interop: "true"
+          - name: "http-tunnel"
+            slug: "http-tunnel"
+            tasks: ":http-tunnel:jvmTest"
+            interop: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      # Starts beside `natives`: the toolchain and cache restores overlap its build, and the wait is inside the env.
+      - uses: ./.github/actions/linux-quiche-env
+        with:
+          await-natives-producer: "quiche natives (Linux/Android/Windows)"
+          github-token: ${{ github.token }}
+
+      - name: Generate harness TLS certs
+        run: bash test-harness/tls/gen-certs.sh
+
+      - name: Trust harness CA (Linux)
+        run: |
+          sudo cp test-harness/tls/certs/ca.crt /usr/local/share/ca-certificates/harness-root.crt
+          sudo update-ca-certificates
+
+      - name: Trust harness CA in JVM keystore (Linux)
+        run: |
+          sudo keytool -delete -alias harness-root \
+              -keystore "$JAVA_HOME/lib/security/cacerts" \
+              -storepass changeit >/dev/null 2>&1 || true  # absent on a fresh runner; keytool says so on stdout
+          sudo keytool -importcert -trustcacerts \
+              -file test-harness/tls/certs/ca.crt \
+              -alias harness-root \
+              -keystore "$JAVA_HOME/lib/security/cacerts" \
+              -storepass changeit -noprompt
+
+      # :http3:jvmTest's Http3DockerInteropTests and QpackDifferentialInteropTests talk to these two containers.
+      - name: Start HTTP/3 + WebTransport interop server (aioquic)
+        if: matrix.leg.interop == 'true'
+        run: http3/docker-interop/run-server.sh start
+
+      - name: Start QPACK differential oracle (ls-qpack)
+        if: matrix.leg.interop == 'true'
+        run: http3/qpack-diff/run-qpack-diff.sh start
+
+      # The second foreign stack (quic-go) for the public client's interop tests (QuicGoHttp3Tests, next to AioquicHttp3Tests): UDP 4435 and 4436.
+      - name: Start HTTP/3 interop server (quic-go)
+        if: matrix.leg.interop == 'true'
+        run: http3/docker-interop/run-quicgo.sh start
+
+      - uses: ./.github/actions/jvm-flight-recorder
+        with:
+          mode: start
+
+      - name: Run ${{ matrix.leg.tasks }}
+        id: checks
+        timeout-minutes: 55
+        env:
+          SOCKET_REQUIRE_ALL_TESTS: "1"
+          TASKS: ${{ matrix.leg.tasks }}
+        run: >-
+          .github/scripts/gradle-retry.sh ${TASKS}
+          -PquicEchoAllArches=true -PjfrEvidence
+          --continue --no-configuration-cache ${{ inputs.gradle-args }}
+
+      - name: Stop HTTP/3 QPACK interop server
+        if: always() && matrix.leg.interop == 'true'
+        run: http3/docker-interop/run-server.sh stop
+
+      - name: Stop QPACK differential oracle
+        if: always() && matrix.leg.interop == 'true'
+        run: http3/qpack-diff/run-qpack-diff.sh stop
+
+      - name: Evidence gap check (a failed test must leave a bundle)
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/evidence-gap
+
+      - name: Flight recorder ring (on failure)
+        if: ${{ failure() || cancelled() }}
+        continue-on-error: true
+        uses: ./.github/actions/jvm-flight-recorder
+        with:
+          mode: collect
+          artifact-name: jfr-ring-linux-slow-${{ matrix.leg.slug }}
+
+      - uses: ./.github/actions/skip-inventory
+        if: ${{ !cancelled() }}
+
+      - name: Upload test reports (on failure)
+        if: ${{ failure() || cancelled() }}
+        continue-on-error: true # an upload hiccup must not mask the failure it was capturing
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: test-reports-linux-slow-${{ matrix.leg.slug }}
+          path: |
+            **/build/reports/tests/
+            **/build/reports/pool-out/
+            **/build/test-results/
+            **/build/core-flight/
+            **/build/jvm-logs/
+            **/hs_err_pid*.log
+            **/replay_pid*.log
+          retention-days: 7
+          if-no-files-found: ignore
+
+      # The leak kit's merged report, whatever the verdict: what each test's connections still held when it ended.
+      - name: Upload leak kit report
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: leakkit-linux-slow-${{ matrix.leg.slug }}
+          path: |
+            **/build/jvm-logs/leakkit/
+          retention-days: 30
+          if-no-files-found: ignore
+
+      - name: Perf evidence
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        uses: ./.github/actions/perf-evidence
+        with:
+          lane: linux-slow-${{ matrix.leg.slug }}
+
+      - name: Test summary
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/test-summary
+        with:
+          title: "Linux / JVM / slow modules (${{ matrix.leg.name }})"
+          artifact: test-reports-linux-slow-${{ matrix.leg.slug }}
+          status: ${{ job.status }}
+          skip-inventory: "false"
+
   # ── Stage 2a': binary-compatibility gate for the Linux host's target set ─────────────────────
   # The Linux twin of build-apple.yaml's "ABI (binary compatibility)" lane. A klib ABI dump records
   # the exact target set it was taken from, and this host declares linuxX64 + linuxArm64 (arm64 is
@@ -1740,6 +1917,7 @@ jobs:
       # cold (968 tasks, 104 from cache).
       - name: Restore the PR's Gradle build cache
         id: pr_bc
+        continue-on-error: true # without it the job compiles cold
         uses: ./.github/actions/pr-build-cache
         with:
           mode: restore
@@ -1860,6 +2038,8 @@ jobs:
       # A new module with Linux tests must not be forgotten: every linuxX64Test the build declares is run by this job or named, with a
       # reason, in .github/test-elsewhere.txt (quic-quiche runs as a binary against the harness; two kits have no tests).
       - name: Every test task a Linux host declares is run by a workflow or listed with a reason
+        id: pre_coverage
+        continue-on-error: true # reported by the step that gathers these, after the tests: one stale line must not cost the test results
         run: |
           .github/scripts/gradle-retry.sh help --init-script scripts/gate-graph.init.gradle -Dgate.graph.out=/tmp/linux-test-tasks.txt --no-configuration-cache ${{ inputs.gradle-args }}
           python3 -I .github/scripts/test-coverage.py --tasks linuxX64Test,jvmTest,jvmAllocationTest,jvmAllocationC1Test,jsNodeTest,wasmJsNodeTest,testDebugUnitTest,coreAllocationTest,timingSensitiveTest,jvmSimTest,jvmDiagTest,mainThreadSafetyTest,retainedMemoryTest,pendingTest,replayKeptRecording,testReleaseUnitTest --listing /tmp/linux-test-tasks.txt --workflows .github/workflows --elsewhere .github/test-elsewhere.txt
@@ -1926,6 +2106,12 @@ jobs:
       - name: Evidence gap check (a failed test must leave a bundle)
         if: ${{ !cancelled() }}
         uses: ./.github/actions/evidence-gap
+
+      - name: A check that runs before the tests ended red
+        if: ${{ !cancelled() && (steps.pre_coverage.outcome == 'failure') }}
+        run: |
+          [ "${{ steps.pre_coverage.outcome }}" != failure ] || echo "::error::the check 'pre_coverage' failed (its own step has the log); the tests ran regardless"
+          exit 1
 
       - name: Native crash evidence (on failure)
         if: ${{ failure() || cancelled() }}
@@ -2302,7 +2488,7 @@ jobs:
           export LC_ALL=de_DE.UTF-8 LANG=de_DE.UTF-8 SOCKET_EXPECT_TRANSLATED_LOCALE=1 JAVA_TOOL_OPTIONS='-Duser.language=de -Duser.country=DE'
           .github/scripts/gradle-retry.sh :quic-quiche:jvmTest --tests '*HostErrnoTableTests' ${{ matrix.leg.args }} \
             -x :quic-quiche:coreAllocationTest -x :quic-quiche:jvmAllocationC1Test -x :quic-quiche:jvmSimTest -x :quic-quiche:jvmDiagTest -x :quic-quiche:timingSensitiveTest \
-            -PlinuxTargets=false --continue --no-configuration-cache ${{ inputs.gradle-args }}
+            -PlinuxTargets=false -PtestResultsLabel=de_DE --continue --no-configuration-cache ${{ inputs.gradle-args }}
 
       # The pre-release measurements (memory per idle connection and the like): the release workflows only, so a PR lane never
       # runs them. One leg is enough: they measure the library, not a backend pair. A red here fails this workflow, and the
@@ -2648,20 +2834,26 @@ jobs:
         continue-on-error: true
         shell: bash
         run: bash .github/scripts/runner-facts.sh start build/jvm-logs/runner-facts.txt
-      # A shard still going at 35 of its 38 minutes is hung: print every test worker's threads into this log
-      # before the step lid kills them without a trace.
+      # A shard whose output has been silent for 15 minutes is hung: print every test worker's threads into this log
+      # before the step lid kills them without a trace. A shard that is slow and alive is left to the step's lid.
       - name: Run the Lincheck model checks
-        # 45: the hang evidence starts at 35 minutes and takes at most 262 s (test-hang-evidence.sh), then the step ends by itself.
+        # 45: the hang evidence is taken after 15 minutes without output (test-hang-evidence.sh, at most 262 s), a run that is alive ends at this limit.
         timeout-minutes: 45
         env:
           SOCKET_REQUIRE_ALL_TESTS: "1"
         run: |
-          .github/scripts/test-hang-evidence.sh "$(.github/scripts/runner-health.sh hang-wait 2100 75)" &
+          # The evidence is taken when Gradle's output has been silent for 15 minutes, not at a clock from the step's start: a slow run
+          # that is alive is ended by the step's own limit only. 900 s is 1.8 times the slowest single model check seen (504 s on a 4-core
+          # runner, run 51046758225), so a check cannot go quiet that long and be healthy.
+          set -o pipefail
+          LOG="$RUNNER_TEMP/gradle-step.log"
+          : > "$LOG"
+          EVIDENCE_QUIET_FILE="$LOG" EVIDENCE_QUIET=900 .github/scripts/test-hang-evidence.sh 0 &
           HANG_DUMP=$!
           trap 'kill "$HANG_DUMP" 2>/dev/null || true' EXIT
           .github/scripts/gradle-retry.sh :quic-quiche:lincheckTest ${{ matrix.shard.args }} \
             -PlinuxTargets=false \
-            --no-configuration-cache ${{ inputs.gradle-args }}
+            --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 | tee -a "$LOG"
       - name: Runner facts (end)
         if: always()
         continue-on-error: true
@@ -2739,20 +2931,26 @@ jobs:
         continue-on-error: true
         shell: bash
         run: bash .github/scripts/runner-facts.sh start build/jvm-logs/runner-facts.txt
-      # A shard still going at 35 of its 38 minutes is hung: print every test worker's threads into this log
-      # before the step lid kills them without a trace.
+      # A shard whose output has been silent for 15 minutes is hung: print every test worker's threads into this log
+      # before the step lid kills them without a trace. A shard that is slow and alive is left to the step's lid.
       - name: Run the Lincheck model checks
-        # 45: the hang evidence starts at 35 minutes and takes at most 262 s (test-hang-evidence.sh), then the step ends by itself.
+        # 45: the hang evidence is taken after 15 minutes without output (test-hang-evidence.sh, at most 262 s), a run that is alive ends at this limit.
         timeout-minutes: 45
         env:
           SOCKET_REQUIRE_ALL_TESTS: "1"
         run: |
-          .github/scripts/test-hang-evidence.sh "$(.github/scripts/runner-health.sh hang-wait 2100 75)" &
+          # The evidence is taken when Gradle's output has been silent for 15 minutes, not at a clock from the step's start: a slow run
+          # that is alive is ended by the step's own limit only. 900 s is 1.8 times the slowest single model check seen (504 s on a 4-core
+          # runner, run 51046758225), so a check cannot go quiet that long and be healthy.
+          set -o pipefail
+          LOG="$RUNNER_TEMP/gradle-step.log"
+          : > "$LOG"
+          EVIDENCE_QUIET_FILE="$LOG" EVIDENCE_QUIET=900 .github/scripts/test-hang-evidence.sh 0 &
           HANG_DUMP=$!
           trap 'kill "$HANG_DUMP" 2>/dev/null || true' EXIT
           .github/scripts/gradle-retry.sh ${{ matrix.shard.tasks }} \
             -PlinuxTargets=false \
-            --no-configuration-cache ${{ inputs.gradle-args }}
+            --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 | tee -a "$LOG"
       - name: Runner facts (end)
         if: always()
         continue-on-error: true
@@ -2864,12 +3062,18 @@ jobs:
       # A run still going at 35 minutes (or 3 before the job's 45 run out) is hung; a healthy one takes about 10. Its
       # test workers' threads go into the log and build/jvm-logs, then the workers are stopped so the upload runs.
       - name: Run JVM tests on JDK 21
-        # 45: the hang evidence starts at 35 minutes and takes at most 262 s (test-hang-evidence.sh), then the step ends by itself.
+        # 45: the hang evidence is taken after 15 minutes without output (test-hang-evidence.sh, at most 262 s), a run that is alive ends at this limit.
         timeout-minutes: 45
         env:
           SOCKET_REQUIRE_ALL_TESTS: "1"
         run: |
-          .github/scripts/test-hang-evidence.sh "$(.github/scripts/runner-health.sh hang-wait 2100 75)" &
+          # The evidence is taken when Gradle's output has been silent for 15 minutes, not at a clock from the step's start: a slow run
+          # that is alive is ended by the step's own limit only. 900 s is 1.8 times the slowest single model check seen (504 s on a 4-core
+          # runner, run 51046758225), so a check cannot go quiet that long and be healthy.
+          set -o pipefail
+          LOG="$RUNNER_TEMP/gradle-step.log"
+          : > "$LOG"
+          EVIDENCE_QUIET_FILE="$LOG" EVIDENCE_QUIET=900 .github/scripts/test-hang-evidence.sh 0 &
           HANG_DUMP=$!
           trap 'kill "$HANG_DUMP" 2>/dev/null || true' EXIT
           .github/scripts/gradle-retry.sh \
@@ -2878,7 +3082,7 @@ jobs:
             :http3:jvmTest :webtransport:jvmTest :udp:jvmTest \
             -PjvmTestLauncher=21 -Porg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64 \
             -PquicEchoAllArches=true -PlinuxTargets=false \
-            --continue --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 | tee /tmp/gradle-jdk21.log
+            --continue --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 | tee /tmp/gradle-jdk21.log "$LOG"
           exit "${PIPESTATUS[0]}"
 
       - name: Runner facts (end)
@@ -4106,6 +4310,7 @@ jobs:
       # The run_id key never pre-exists, so a passing run always saves a fresh snapshot; a run on a ci/** branch saves none.
       - name: Save fuzz corpus (${{ matrix.lane }})
         if: ${{ !startsWith(github.ref, 'refs/heads/ci/') }}
+        continue-on-error: true # a save never decides the job
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ matrix.crash-dir }}/corpus
@@ -4239,6 +4444,7 @@ jobs:
       # The run_id key never pre-exists, so a passing run always saves a fresh snapshot; a run on a ci/** branch saves none.
       - name: Save fuzz corpus (${{ matrix.lane }})
         if: ${{ !startsWith(github.ref, 'refs/heads/ci/') }}
+        continue-on-error: true # a save never decides the job
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ matrix.corpus-dir }}

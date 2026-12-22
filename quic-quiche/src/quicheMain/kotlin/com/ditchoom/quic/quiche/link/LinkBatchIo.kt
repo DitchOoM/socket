@@ -142,6 +142,8 @@ internal class LinkBatchIo(
     /** The one address an unconnected socket speaks to: named on every send, and the only one whose datagrams are kept. Null for a connected socket. */
     private val unconnectedTo: PathKey? = null,
     private val maxCachedPeers: Int = MAX_CACHED_TARGETS,
+    /** How many different senders the socket hears: [ReceiveKeys.ONE] for a socket connected to its peer. */
+    senders: Int = ReceiveKeys.MANY,
     /** What a link that calls back wakes the loop with, from any thread; a link the poller watches never calls it. */
     private val wake: () -> Unit = {},
     /** The endpoint's tally of open sockets: every link of this io, the carrying one and the one beside it, is counted in it. */
@@ -180,6 +182,7 @@ internal class LinkBatchIo(
                 is ReceiveBatching.Multi -> receive.max
                 is ReceiveBatching.Coalesced -> receive.max
             }.coerceIn(1, slab.slots),
+            senders,
         )
     private val peers = HashMap<PathKey, PeerKey>()
     private val paths = HashMap<PeerKey, PathKey>()
@@ -661,9 +664,9 @@ private class OneRecord : SendRecords {
 internal fun udpErrorOf(refusal: DatagramRefusal): UdpError =
     when (refusal) {
         DatagramRefusal.PeerRefusal.Unreachable.Port -> UdpError.PortUnreachable
-        // QUIC names no interface on a send, so this is a scope or a route that went: the same to it as a host out of reach.
-        DatagramRefusal.PeerRefusal.Unreachable.Host, DatagramRefusal.PeerRefusal.Unreachable.Interface -> UdpError.HostUnreachable
-        DatagramRefusal.LinkRefusal.NetworkGone -> UdpError.NetworkUnreachable
+        DatagramRefusal.PeerRefusal.Unreachable.Host -> UdpError.HostUnreachable
+        // The address or interface the datagram was to leave by is gone or has no route: this path's network, not the peer's host.
+        DatagramRefusal.LinkRefusal.NetworkGone, DatagramRefusal.PeerRefusal.Unreachable.Interface -> UdpError.NetworkUnreachable
         is DatagramRefusal.PeerRefusal.TooLarge -> UdpError.MessageTooLarge
         DatagramRefusal.PeerRefusal.NotPermitted -> UdpError.PermissionDenied
         DatagramRefusal.NotNow.WouldBlock -> UdpError.WouldBlock

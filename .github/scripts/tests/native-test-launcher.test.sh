@@ -96,5 +96,46 @@ grep -q 'withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeH
     && ! grep -q 'withType<[^>]*KotlinNativeTest>' <<<"$block" \
     && ! grep -q 'withType<[^>]*KotlinNativeSimulatorTest>' <<<"$block"; check "the launcher wraps host tests only, never a simulator test" $?
 
+# 10. what a dying binary wrote is kept, and `collect` prints it with the signal; a pass keeps and prints nothing
+# A CI runner starts its steps with SIGPIPE ignored, every child inherits that, and a shell cannot undo it: python3 can.
+mk piped 'echo last-words; echo last-error >&2; exec python3 -c "import os, signal; signal.signal(signal.SIGPIPE, signal.SIG_DFL); os.kill(os.getpid(), signal.SIGPIPE)"'
+mk aborted 'echo before-abort; kill -ABRT $$'
+work="$tmp/work"
+mkdir -p "$work"
+bash "$script" "$work/build/native-exit/piped" piped "$tmp/piped" >/dev/null 2>&1; rc=$?
+bash "$script" "$work/build/native-exit/aborted" aborted "$tmp/aborted" >/dev/null 2>&1; rc2=$?
+bash "$script" "$work/build/native-exit/ok" ok "$tmp/ok" >/dev/null 2>&1
+out="$(cd "$work" && bash "$here/../linux-native-crash.sh" collect "$tmp/none" "$tmp/collected" 2>&1)"
+[ "$rc" -eq 141 ] && [ "$rc2" -eq 134 ] && grep -q last-words <<<"$out" && grep -q last-error <<<"$out" && grep -q '^signal_name=PIPE' <<<"$out" \
+  && grep -q before-abort <<<"$out" && grep -q '^signal_name=ABRT' <<<"$out" && ! grep -q out-line <<<"$out" \
+  && [ -s "$tmp/collected/build_native-exit_piped.tar.gz" ] && ! [ -e "$work/build/native-exit/ok/output.log" ]
+seen=$?
+check "deaths by SIGPIPE and SIGABRT: signal and last output are printed and collected" "$seen"
+[ "$seen" -eq 0 ] || printf 'SIGPIPE run exited %s (141 expected), SIGABRT run %s (134 expected); collect said:\n%s\n' "$rc" "$rc2" "$out"
+
+# 11. a process the binary leaves behind holds its output pipe: the launcher ends without it
+mk leaver 'sleep 30 & echo "$!" >"$LEFTFILE"; echo said-before; exit 4'
+d="$tmp/e11"
+began=$SECONDS
+LEFTFILE="$tmp/left" bash "$script" "$d" leaver "$tmp/leaver" >/dev/null 2>&1; rc=$?
+took=$((SECONDS - began))
+kill -0 "$(cat "$tmp/left")" 2>/dev/null; alive=$?
+kill "$(cat "$tmp/left")" 2>/dev/null
+[ "$rc" -eq 4 ] && [ "$alive" -eq 0 ] && grep -q said-before "$d/output.log"; check "a process left behind does not hold the launcher (exit $rc, ${took}s)" $?
+
+# 12. the runner starts steps with SIGPIPE ignored and every child inherits it: both forms of the launcher give the binary the default
+# back (a binary that asks for its own disposition), and without the launcher it stays ignored (the control)
+mk askpipe 'exec perl -MPOSIX -e "my \$old = POSIX::SigAction->new; sigaction(SIGPIPE, undef, \$old); print qq(SIGPIPE-), (\$old->handler eq q(IGNORE) ? q(ignored) : q(default)), qq(\\n)"'
+direct="$(trap '' PIPE; "$tmp/askpipe" 2>&1)"
+wrapped="$(trap '' PIPE; bash "$script" "$tmp/e12" askpipe "$tmp/askpipe" 2>&1)"
+execed="$(trap '' PIPE; bash "$script" --exec "$tmp/askpipe" 2>&1)"
+[ "$direct" = "SIGPIPE-ignored" ] && [ "$wrapped" = "SIGPIPE-default" ] && [ "$execed" = "SIGPIPE-default" ]; check "SIGPIPE ignored outside is the default for the binary through the launcher, both forms (direct: $direct, launcher: $wrapped, --exec: $execed)" $?
+
+# 13. a process the test leaves behind is named loudly, and the record says so
+mk leaver2 'sleep 30 & echo "$!" >"$LEFTFILE"; sleep 1; exit 0'
+LEFTFILE="$tmp/left2" bash "$script" "$tmp/e13" leaver2 "$tmp/leaver2" >"$tmp/e13.out" 2>&1
+kill "$(cat "$tmp/left2")" 2>/dev/null
+grep -q 'Test left a process behind.*sleep 30' "$tmp/e13.out" && grep -q '^left_behind=.*sleep 30' "$tmp/e13/exit.txt"; check "a process left behind is named in the log and in exit.txt" $?
+
 echo "passed $pass, failed $fail"
 [ "$fail" -eq 0 ]

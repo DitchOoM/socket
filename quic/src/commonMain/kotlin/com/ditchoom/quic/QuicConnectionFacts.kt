@@ -13,6 +13,7 @@ import com.ditchoom.sansio.Level
 import com.ditchoom.sansio.Shown
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.put
+import kotlin.time.Duration
 
 // What a QUIC connection and a QUIC server tell of the handshake, of closing, and of what a server refuses. A peer's close
 // reason is Foreign: its text prints where everything is shown and its size elsewhere. Connection ids, tokens and keys never
@@ -245,6 +246,27 @@ data class AcceptRefused
         }
     }
 
+/**
+ * Reading the socket of the server [at] failed [failures] times in a row with an error of the system that has no name here: it is read
+ * again after [pause]. Told once for each length the pause grows to. The server goes on: its connections, and what it sends, are not paused.
+ */
+@ConsistentCopyVisibility
+data class ServerReceivePaused
+    @InternalQuicApi
+    constructor(
+        override val at: Where.Server,
+        val pause: Duration,
+        val failures: Int,
+    ) : Fact(),
+        QuicObserved {
+        override val level: Level get() = Level.Warning
+
+        override fun write(out: FactWriter) {
+            out.put("pause", Shown(pause.toString()))
+            out.put("failures", Shown(failures.toString()))
+        }
+    }
+
 /** What a server answered without a connection. */
 enum class StatelessAnswer { Retry, VersionNegotiation, StatelessReset }
 
@@ -263,6 +285,30 @@ data class StatelessReplied
         override fun write(out: FactWriter) {
             out.put("answer", Shown(answer.name))
             out.put("from", Shown(from.toString()))
+        }
+    }
+
+/** Whether the server became busy with handshakes or stopped being so. */
+enum class BusyChange { Began, Ended }
+
+/**
+ * The server [at] became busy with handshakes ([change] [BusyChange.Began]: a new Initial without a valid token is answered
+ * with a Retry from now on) or stopped being busy ([BusyChange.Ended]); [load] is the handshakes begun and held at that moment.
+ */
+@ConsistentCopyVisibility
+data class ServerBusy
+    @InternalQuicApi
+    constructor(
+        override val at: Where.Server,
+        val change: BusyChange,
+        val load: Long,
+    ) : Fact(),
+        QuicObserved {
+        override val level: Level get() = if (change == BusyChange.Began) Level.Warning else Level.Info
+
+        override fun write(out: FactWriter) {
+            out.put("change", Shown(change.name))
+            out.put("load", Shown(load.toString()))
         }
     }
 
