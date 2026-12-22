@@ -65,9 +65,10 @@ kotlin {
             }
         }
     }
+    // No sockets on wasm (the TCP actuals throw "Sockets are not supported in WASM"): the recording suite dials real loopback pairs.
     wasmJs {
-        browser()
-        nodejs()
+        browser { testTask { filter.excludeTestsMatching("com.ditchoom.tcp.testkit.contract.LoopbackTcpRecordingContractTests") } }
+        nodejs { testTask { filter.excludeTestsMatching("com.ditchoom.tcp.testkit.contract.LoopbackTcpRecordingContractTests") } }
     }
 
     if (appleTargets) {
@@ -100,6 +101,12 @@ kotlin {
             api(libs.kotlinx.coroutines.test)
             // api: the contract kits are test classes their users subclass, so kotlin-test's annotations are their API.
             api(kotlin("test"))
+        }
+        // The module's own tests: kotlin-test brings the JUnit 4 variant on the Android unit-test classpath (testDebugUnitTest failed to start
+        // without it: "Failed to load JUnit 4"); :io-testkit declares the same.
+        commonTest.dependencies {
+            implementation(kotlin("test"))
+            implementation(libs.kotlinx.coroutines.test)
         }
         // kotlin-test's @Test is an expect annotation; on the JVM a main compilation is not given a JUnit variant the way a test
         // compilation is. Both frameworks' annotations are compiled in (kotlin-test-junit's @Test is JUnit 4's; JupiterTest is

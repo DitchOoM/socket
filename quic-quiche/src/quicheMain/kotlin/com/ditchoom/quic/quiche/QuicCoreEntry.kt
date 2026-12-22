@@ -242,8 +242,11 @@ private suspend fun answered(connect: suspend () -> QuicConnect<CoreQuicConnecti
     } catch (refused: QuicRefusedException) {
         QuicConnect.Refused(refused.refusal)
     } catch (unknown: TransportException) {
-        if (unknown.failure !is TransportFailure.UnknownHost) throw unknown
-        QuicConnect.NameNotFound
+        when (val failure = unknown.failure) {
+            is TransportFailure.UnknownHost -> QuicConnect.NameNotFound
+            is TransportFailure.Connect.NotAllowed -> QuicConnect.NotAllowed(failure)
+            else -> throw unknown
+        }
     } catch (unrouted: UnresolvedRouteSourceException) {
         QuicConnect.Failed(unroutedEnd(unrouted.reason))
     } catch (unpinned: PinnedRadioUnavailableException) {

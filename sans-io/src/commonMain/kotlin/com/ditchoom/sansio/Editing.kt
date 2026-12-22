@@ -108,6 +108,7 @@ internal class Editing(
             is Reserved -> f.seq
             is Submitted -> f.seq
             is Abandoned -> f.seq
+            is QueuedCancelled -> f.seq
             is UploadSent -> f.seq
             is UploadEnded -> f.seq
             is UploadRefused -> f.seq
@@ -267,6 +268,10 @@ internal class Cloner(
             is Reserved -> Reserved(at, seq(f.at, f.seq))
             is Submitted -> submitted(f).first
             is Abandoned -> Abandoned(at, seq(f.at, f.seq), f.settle)
+            is QueuedCancelled -> QueuedCancelled(at, seq(f.at, f.seq), f.cancel)
+            is StoreAnswered -> StoreAnswered(at, f.place, f.how)
+            is OfflinePassBegan -> OfflinePassBegan(at, time(f.now), f.taking)
+            is OfflinePassEnded -> OfflinePassEnded(at, f.settled)
             is FlushEnded ->
                 FlushEnded(
                     at,

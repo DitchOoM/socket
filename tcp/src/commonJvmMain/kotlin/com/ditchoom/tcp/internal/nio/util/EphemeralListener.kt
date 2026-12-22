@@ -1,6 +1,8 @@
 package com.ditchoom.tcp.internal.nio.util
 
+import com.ditchoom.address.Port
 import com.ditchoom.transport.IoFault
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.TransportException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -57,6 +59,8 @@ private suspend fun <C : NetworkChannel> drawReachable(
     bind: () -> C,
     prove: suspend (C) -> LoopbackReach,
 ): C {
+    // Why the last candidate was refused, for the fault that reports all of them refused.
+    var last: IoFault = IoFault.PortUnavailable(Port(Port.MIN), PlatformDetail.of("no port was drawn"))
     repeat(MAX_EPHEMERAL_ATTEMPTS) {
         val candidate = bind()
         val reach =
@@ -70,10 +74,17 @@ private suspend fun <C : NetworkChannel> drawReachable(
             }
         when (reach) {
             LoopbackReach.Reaches, LoopbackReach.Unverifiable -> return candidate
-            LoopbackReach.Intercepted -> candidate.blockingClose()
+            LoopbackReach.Intercepted -> {
+                last =
+                    IoFault.PortUnavailable(
+                        Port((candidate.localAddress as InetSocketAddress).port),
+                        PlatformDetail.of("IPv4 loopback reached another socket"),
+                    )
+                candidate.blockingClose()
+            }
         }
     }
-    throw TransportException(IoFault.NoEphemeralPort(MAX_EPHEMERAL_ATTEMPTS))
+    throw TransportException(IoFault.NoEphemeralPort(MAX_EPHEMERAL_ATTEMPTS, PlatformDetail.None, last))
 }
 
 /** [loopbackReach] for a blocking plain-NIO listener; an interrupt of the calling thread closes both channels and propagates. */

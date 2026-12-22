@@ -4,6 +4,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.outcome.Failure
+import kotlin.coroutines.CoroutineContext
 
 /**
  * A protocol over one ordered byte stream. Confined: its session calls it from one place at a time. No I/O, no clock,
@@ -17,7 +18,9 @@ import com.ditchoom.outcome.Failure
  *    [End.Truncated].
  * 3. Output has one path: [onFlush] writes what is owed; everything else only records it.
  * 4. [Want.Hold] is only for waits that library code ends, never for user code. A wait on user code answers
- *    [Want.More], and the flush that sees it end answers [Next.Reoffer] when bytes were left unread.
+ *    [Want.More], and the flush that sees it end answers [Next.Reoffer] when bytes were left unread. The held bytes are offered
+ *    again after the next flush; if that flush could not relieve the hold (nothing read, nothing written, the outlet full) the host waits
+ *    for an event or the machine's own deadline instead of offering them again at once, so a hold on a full outlet needs a deadline.
  * 5. Time is an argument: deadlines are [Next.wakeAt] and the `now` of the next call. Any inbound byte is proof of life.
  * 6. Nothing allocates per byte, per frame, per turn or per operation in steady state.
  */
@@ -117,4 +120,17 @@ public interface Clock {
 
     /** Returns once [now] has reached [time]. */
     public suspend fun sleepUntil(time: Nanos)
+
+    /**
+     * Wakes [wake] once, when [now] has reached [time], unless the answer is cancelled first. [on] is the context of the session that
+     * asks: a clock that sleeps on a dispatcher sleeps on that one. A wake that comes in spite of a cancel does no harm.
+     *
+     * This default sleeps in a coroutine that a cancel silences but does not end: it is there until [time]. A clock that can drop a
+     * timer overrides it.
+     */
+    public fun wakeAt(
+        time: Nanos,
+        on: CoroutineContext,
+        wake: LaneWake,
+    ): OneShot = SleepingShot(this, time, on, wake)
 }

@@ -1,4 +1,4 @@
-@file:OptIn(com.ditchoom.io.InternalIoApi::class)
+@file:OptIn(com.ditchoom.transport.InternalSocketApi::class, com.ditchoom.io.InternalIoApi::class)
 
 package com.ditchoom.http.h2.server
 
@@ -49,7 +49,7 @@ class Http2ServerAllocationTest {
 
     private suspend fun rig(window: Long = 1L shl 20): Rig {
         val net = VirtualTransport(VirtualClock())
-        val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
+        val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(Dispatchers.Unconfined))
         val exchanges = Channel<ServerExchangeHandle>(Channel.UNLIMITED)
         val options = Http2ServerOptions.Default.withDispatcher(Dispatchers.Unconfined).withWorkers(Dispatchers.Unconfined)
         CoroutineScope(Dispatchers.Unconfined).launch {
@@ -107,7 +107,7 @@ class Http2ServerAllocationTest {
             assertTrue(lane.answer(ok, lane))
             val payload = BufferFactory.managed().allocate(CHUNK_BYTES.bytes)
             for (i in 0 until CHUNK_BYTES) payload.writeByte(i.toByte())
-            val body = ResponseBodyHandle(lane)
+            val body = ResponseBodyHandle(lane, com.ditchoom.http.server.ContentClip.Pass)
             repeat(WARM_UP) {
                 repeat(CHUNKS) {
                     payload.position(0)

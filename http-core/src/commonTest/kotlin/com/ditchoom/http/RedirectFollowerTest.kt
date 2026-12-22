@@ -4,8 +4,12 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
+import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.Nanos
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -15,6 +19,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /** Every row of the redirect table (RFC 9110 section 15.4, the Fetch standard's HTTP-redirect fetch), on scripted servers, in order. */
@@ -22,7 +27,8 @@ class RedirectFollowerTest {
     private fun follower(
         rig: Rig,
         policy: Redirects = Redirects.Default,
-    ) = RedirectFollower(rig.hops, BufferFactory.Default, policy)
+        clock: Clock = RecordingClock(),
+    ) = RedirectFollower(rig.hops, BufferFactory.Default, clock, policy)
 
     private suspend fun RedirectFollower.reply(
         request: RedirectRequest,
@@ -395,12 +401,16 @@ class RedirectFollowerTest {
 
             val eleven = Rig()
             chain(eleven, 11)
-            val failure = assertIs<TooManyRedirects>(follower(eleven).failure(get("http://a.test/0")))
-            assertEquals(10, failure.limit)
-            assertEquals(10, failure.chain.size)
-            assertEquals(Url("http://a.test/10"), failure.chain.last().to)
-            assertEquals(Url("http://a.test/11"), failure.next.to)
+            val last = follower(eleven).reply(get("http://a.test/0"))
+            val stopped = assertIs<RedirectChain.Stopped>(last.chain)
+            assertEquals(10, assertIs<NotFollowed.LimitReached>(stopped.why).limit)
+            assertEquals(10, stopped.hops.size)
+            assertEquals(Url("http://a.test/10"), stopped.hops.last().to)
+            // The answer is the redirect the limit stopped: it points at the 11th.
+            assertEquals(Status(302), last.head.status)
+            assertEquals("/11", last.head.fields.valueOf("location"))
             assertEquals(11, eleven.sent.size)
+            last.close()
             eleven.assertAllClosedOnce()
         }
 
@@ -409,8 +419,9 @@ class RedirectFollowerTest {
         runTest {
             val rig = Rig()
             chain(rig, 3)
-            val failure = assertIs<TooManyRedirects>(follower(rig).failure(get("http://a.test/0"), following(2)))
-            assertEquals(2, failure.limit)
+            val limited = follower(rig).reply(get("http://a.test/0"), following(2))
+            assertEquals(2, assertIs<NotFollowed.LimitReached>(assertIs<RedirectChain.Stopped>(limited.chain).why).limit)
+            limited.close()
             assertEquals(0, assertIs<Redirects.Follow.Made.OutOfRange>(Redirects.Follow.of(0)).given)
             assertEquals(51, assertIs<Redirects.Follow.Made.OutOfRange>(Redirects.Follow.of(51)).given)
             assertEquals(Redirects.Default, following(Redirects.Follow.DEFAULT_MAX_HOPS))
@@ -441,15 +452,22 @@ class RedirectFollowerTest {
             rig.on("http://a.test/a", redirect(302, "/b"))
             rig.on("http://a.test/b", redirect(302, "/c"))
             rig.on("http://a.test/c", redirect(302, "/a"))
-            val loop = assertIs<RedirectLoop>(follower(rig).failure(get("http://a.test/a")))
-            assertEquals(3, loop.chain.size)
-            assertEquals(Url("http://a.test/a"), loop.chain.last().to)
+            val loop = follower(rig).reply(get("http://a.test/a"))
+            val chain = assertIs<RedirectChain.Stopped>(loop.chain)
+            assertSame(NotFollowed.Loop, chain.why)
+            assertEquals(2, chain.hops.size)
             assertEquals(3, rig.sent.size)
+            // The answer is the redirect that led back: /c points at /a.
+            assertEquals("/a", loop.head.fields.valueOf("location"))
+            loop.close()
             rig.assertAllClosedOnce()
 
             val self = Rig()
             self.on("http://a.test/a", redirect(302, "/a"))
-            assertEquals(1, assertIs<RedirectLoop>(follower(self).failure(get("http://a.test/a"))).chain.size)
+            val selfReply = follower(self).reply(get("http://a.test/a"))
+            assertSame(NotFollowed.Loop, assertIs<RedirectChain.Stopped>(selfReply.chain).why)
+            assertEquals(0, assertIs<RedirectChain.Stopped>(selfReply.chain).hops.size)
+            selfReply.close()
             self.assertAllClosedOnce()
         }
 
@@ -458,7 +476,9 @@ class RedirectFollowerTest {
         runTest {
             val rig = Rig()
             rig.on("http://a.test/a", redirect(302, ""))
-            assertIs<RedirectLoop>(follower(rig).failure(get("http://a.test/a")))
+            val reply = follower(rig).reply(get("http://a.test/a"))
+            assertSame(NotFollowed.Loop, assertIs<RedirectChain.Stopped>(reply.chain).why)
+            reply.close()
         }
 
     @Test
@@ -619,4 +639,148 @@ class RedirectFollowerTest {
                     .second,
             )
         }
+
+    // ── Retry-After on a followed 3xx (RFC 9110 section 10.2.3) ───────────────────────────────────────────────
+
+    private fun later(
+        status: Int,
+        location: String,
+        after: String,
+    ): Script.Answer = Script.Answer(status, HttpVersion.Http11, listOf("Location" to location, "Retry-After" to after), 0)
+
+    @Test
+    fun aRetryAfterWithinTheBoundIsWaitedOutOnTheClockBeforeTheNextRequest() =
+        runTest {
+            val rig = Rig()
+            rig.on("http://a.test/a", later(302, "/b", "2"))
+            rig.on("http://a.test/b", ok())
+            var reply: RedirectReply? = null
+            val job = launch { reply = follower(rig, clock = SchedulerClock(testScheduler)).reply(get("http://a.test/a")) }
+            runCurrent()
+            assertEquals(1, rig.sent.size)
+            advanceTimeBy(1_900)
+            runCurrent()
+            assertEquals(1, rig.sent.size)
+            advanceTimeBy(200)
+            runCurrent()
+            job.join()
+            assertEquals(2, rig.sent.size)
+            reply!!.close()
+            rig.assertAllClosedOnce()
+        }
+
+    @Test
+    fun aRetryAfterBeyondTheBoundHandsBackTheRedirect() =
+        runTest {
+            val rig = Rig()
+            rig.on("http://a.test/a", later(302, "/b", "6"))
+            rig.on("http://a.test/b", ok())
+            val clock = RecordingClock()
+            val reply = follower(rig, clock = clock).reply(get("http://a.test/a"))
+            assertEquals(1, rig.sent.size)
+            assertEquals(302, reply.head.status.code)
+            val chain = assertIs<RedirectChain.Stopped>(reply.chain)
+            assertSame(NotFollowed.RetryAfterTooLong, chain.why)
+            assertTrue(clock.slept.isEmpty())
+            reply.close()
+            rig.assertAllClosedOnce()
+        }
+
+    @Test
+    fun theBoundIsInclusiveAndTheDefaultIsFiveSeconds() =
+        runTest {
+            val at = Redirects.Default as Redirects.Follow
+            assertEquals(5.seconds, at.retryAfterUpTo)
+            val rig = Rig()
+            rig.on("http://a.test/a", later(301, "/b", "5"))
+            rig.on("http://a.test/b", ok())
+            val clock = RecordingClock()
+            follower(rig, clock = clock).reply(get("http://a.test/a")).close()
+            assertEquals(listOf(5_000_000_000L), clock.slept)
+        }
+
+    @Test
+    fun aBoundOfZeroNeverWaitsAndHandsBackWhenTheServerAsks() =
+        runTest {
+            val never = (Redirects.Default as Redirects.Follow).withRetryAfterUpTo(Duration.ZERO)
+            val rig = Rig()
+            rig.on("http://a.test/a", later(302, "/b", "1"))
+            rig.on("http://a.test/b", ok())
+            val clock = RecordingClock()
+            val reply = follower(rig, never, clock).reply(get("http://a.test/a"))
+            assertSame(NotFollowed.RetryAfterTooLong, assertIs<RedirectChain.Stopped>(reply.chain).why)
+            assertEquals(1, rig.sent.size)
+            reply.close()
+            // A server that asks for no wait is followed at once.
+            val rig2 = Rig()
+            rig2.on("http://a.test/a", later(302, "/b", "0"))
+            rig2.on("http://a.test/b", ok())
+            follower(rig2, never, clock).reply(get("http://a.test/a")).close()
+            assertEquals(2, rig2.sent.size)
+            assertTrue(clock.slept.isEmpty())
+        }
+
+    @Test
+    fun aRetryAfterThatIsADateOrNotANumberOrTwiceIsFollowedAtOnce() =
+        runTest {
+            for (after in listOf("Wed, 21 Oct 2026 07:28:00 GMT", "soon", "", "-3", "99999999999")) {
+                val rig = Rig()
+                rig.on("http://a.test/a", later(302, "/b", after))
+                rig.on("http://a.test/b", ok())
+                val clock = RecordingClock()
+                follower(rig, clock = clock).reply(get("http://a.test/a")).close()
+                assertEquals(2, rig.sent.size, after)
+                assertTrue(clock.slept.isEmpty(), after)
+            }
+        }
+
+    @Test
+    fun cancellingWhileWaitingOutARetryAfterClosesTheRepliesOnce() =
+        runTest {
+            val rig = Rig()
+            rig.on("http://a.test/a", later(302, "/b", "3"))
+            rig.on("http://a.test/b", ok())
+            val job = launch { follower(rig, clock = SchedulerClock(testScheduler)).send(get("http://a.test/a")) }
+            runCurrent()
+            advanceTimeBy(1_000)
+            job.cancel()
+            runCurrent()
+            assertEquals(1, rig.sent.size)
+            rig.assertAllClosedOnce()
+        }
+
+    @Test
+    fun aTimeoutAroundTheCallCutsAWaitShort() =
+        runTest {
+            val rig = Rig()
+            rig.on("http://a.test/a", later(302, "/b", "4"))
+            rig.on("http://a.test/b", ok())
+            var timedOut = false
+            val job =
+                launch {
+                    try {
+                        withTimeout(2.seconds) { follower(rig, clock = SchedulerClock(testScheduler)).send(get("http://a.test/a")) }
+                    } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+                        timedOut = true
+                    }
+                }
+            advanceTimeBy(2_100)
+            runCurrent()
+            job.join()
+            assertTrue(timedOut)
+            assertEquals(1, rig.sent.size)
+            rig.assertAllClosedOnce()
+        }
+}
+
+/** A clock on a test's virtual time: a sleep suspends until the scheduler has advanced that far. */
+private class SchedulerClock(
+    private val scheduler: TestCoroutineScheduler,
+) : Clock {
+    override fun now(): Nanos = Nanos(scheduler.currentTime * 1_000_000)
+
+    override suspend fun sleepUntil(time: Nanos) {
+        val left = time.raw - now().raw
+        if (left > 0) delay((left + 999_999) / 1_000_000)
+    }
 }

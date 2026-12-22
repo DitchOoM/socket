@@ -1,9 +1,12 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Port
 import com.ditchoom.tcp.internal.nio.util.LoopbackReach
 import com.ditchoom.tcp.internal.nio.util.bindEphemeralServerChannel
 import com.ditchoom.tcp.internal.nio.util.loopbackReach
 import com.ditchoom.tcp.nio.SelectorTcpListener
+import com.ditchoom.transport.IoFault
+import com.ditchoom.transport.TransportException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -15,6 +18,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
@@ -74,6 +78,27 @@ class EphemeralListenerTests {
                 } finally {
                     chosen.close()
                 }
+            }
+        }
+
+    /** Every draw intercepted: the fault says how many draws, from what, and which port the last one was and why it was refused. */
+    @Test
+    fun everyCandidateInterceptedEndsWithAFaultThatNamesTheLastRefusal() =
+        runBlocking {
+            ServerSocket(0, 64, loopback).use { stranger ->
+                val candidates = mutableListOf<ServerSocketChannel>()
+                val thrown =
+                    assertFailsWith<TransportException> {
+                        bindEphemeralServerChannel(
+                            backlog = 1,
+                            bind = { ServerSocketChannel.open().also { it.socket().bind(null, 1) }.also { candidates += it } },
+                            dial = { InetSocketAddress(loopback, stranger.localPort) },
+                        )
+                    }
+                val fault = assertIs<IoFault.NoEphemeralPort>(thrown.failure)
+                assertEquals(candidates.size, fault.attempts)
+                val last = assertIs<IoFault.PortUnavailable>(fault.last)
+                assertEquals(Port(candidates.last().socket().localPort), last.port)
             }
         }
 

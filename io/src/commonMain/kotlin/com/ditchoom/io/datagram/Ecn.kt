@@ -1,6 +1,7 @@
 package com.ditchoom.io.datagram
 
 import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.io.InternalIoApi
 // File-level so the [Ecn] entry constructors can reference them (an enum's entries are initialized
 // before its companion object, so companion consts are off-limits in entry arguments).
 
@@ -50,3 +51,23 @@ enum class Ecn(
         }
     }
 }
+
+/** The mark a sender may set that carries this codepoint: [Ecn.Ce] and [Ecn.Unknown] are not send values and send as [SendMark.NotEct]. */
+@ExperimentalIoApi
+@InternalIoApi
+fun Ecn.toSendMark(): SendMark =
+    when (this) {
+        Ecn.Ect0 -> SendMark.Ect0
+        Ecn.Ect1 -> SendMark.Ect1
+        Ecn.NotEct, Ecn.Ce, Ecn.Unknown -> SendMark.NotEct
+    }
+
+/** The codepoint this mark sends. */
+@ExperimentalIoApi
+@InternalIoApi
+fun SendMark.toEcn(): Ecn =
+    when (this) {
+        SendMark.NotEct -> Ecn.NotEct
+        SendMark.Ect0 -> Ecn.Ect0
+        SendMark.Ect1 -> Ecn.Ect1
+    }

@@ -43,7 +43,7 @@ sealed interface Opened {
 
     @Value
     class Refused(
-        val refusal: DatagramRefusal,
+        val refusal: DatagramRefusal.OpenRefusal,
     ) : Opened
 }
 
@@ -54,7 +54,7 @@ sealed interface Opened {
 @InternalDatagramLoopApi
 @OptIn(InternalIoApi::class, InternalSocketApi::class, ExperimentalSansIoApi::class)
 class LinkSpec(
-    val local: PeerKey,
+    val bind: LinkBind,
     val peering: Peering,
     val binding: NetworkBinding,
     val share: PortShare,
@@ -65,7 +65,10 @@ class LinkSpec(
     val watch: Watch = Watch.Off,
     /** The name this socket's facts carry: give the same one to `DatagramHost.add`, so one link's facts share a name. */
     val at: Where.Link = Where.Link("udp"),
-)
+) {
+    /** What the engines bind: [LinkBind.asKey] of [bind]. */
+    val local: PeerKey get() = bind.asKey()
+}
 
 /** Who a socket talks to. */
 @InternalDatagramLoopApi
@@ -144,7 +147,7 @@ sealed interface Beside {
     /** No socket could be opened: the carrying one is unchanged. */
     @Value
     class Refused(
-        val refusal: DatagramRefusal,
+        val refusal: DatagramRefusal.OpenRefusal,
     ) : Beside
 
     /** A socket is being made without waiting: [LinkPaths.settleBeside] says when it is ready. */
@@ -164,9 +167,12 @@ sealed interface Reopened {
     /** A new socket holds the same local address and port. */
     data object SameEndpoint : Reopened
 
+    /** The link was closed before: there is nothing to open again, and nothing was opened. */
+    data object LinkClosed : Reopened
+
     /** No socket could be opened there again: the old one is closed. */
     @Value
     class Refused(
-        val refusal: DatagramRefusal,
+        val refusal: DatagramRefusal.OpenRefusal,
     ) : Reopened
 }

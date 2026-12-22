@@ -148,7 +148,7 @@ class VirtualEngine(
 
         override fun promote() = Unit
 
-        override fun reopen(): Reopened = Reopened.Refused(DatagramRefusal.Unsupported)
+        override fun reopen(): Reopened = Reopened.Refused(DatagramRefusal.LinkRefusal.Broken.Unsupported)
 
         override fun closeSecond() = Unit
     }

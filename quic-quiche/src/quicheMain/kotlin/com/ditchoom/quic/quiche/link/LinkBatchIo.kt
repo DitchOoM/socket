@@ -4,7 +4,6 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramLink
 import com.ditchoom.io.datagram.DatagramRefusal
-import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.LinkCapability
 import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.io.datagram.PeerFamily
@@ -368,8 +367,6 @@ internal class LinkBatchIo(
 
         override fun source(index: Int): PeerKey = sourceOf(batch, from + index)
 
-        override fun mark(index: Int): Ecn = Ecn.NotEct
-
         override fun settle(
             index: Int,
             outcome: RecordOutcome,
@@ -591,7 +588,7 @@ private fun capabilityOf(link: LinkCapability): BatchCapability {
 /** `QN_GSO_MAX_BYTES`: the most bytes one segmented message carries. */
 private const val GSO_MAX_BYTES = 65_000
 
-private val NO_REFUSAL = RecordOutcome.Refused(DatagramRefusal.PortUnreachable)
+private val NO_REFUSAL = RecordOutcome.Refused(DatagramRefusal.PeerRefusal.Unreachable.Port)
 
 /** The last address a datagram was sent to, with the core's value for it. */
 private sealed interface Arrived {
@@ -646,8 +643,6 @@ private class OneRecord : SendRecords {
 
     override fun source(index: Int): PeerKey = leavingFrom
 
-    override fun mark(index: Int): Ecn = Ecn.NotEct
-
     override fun settle(
         index: Int,
         outcome: RecordOutcome,
@@ -660,25 +655,26 @@ private class OneRecord : SendRecords {
 @OptIn(InternalIoApi::class)
 internal fun udpErrorOf(refusal: DatagramRefusal): UdpError =
     when (refusal) {
-        DatagramRefusal.PortUnreachable -> UdpError.PortUnreachable
-        DatagramRefusal.NoRoute.Host -> UdpError.HostUnreachable
-        DatagramRefusal.NoRoute.Network -> UdpError.NetworkUnreachable
-        is DatagramRefusal.TooLarge -> UdpError.MessageTooLarge
-        DatagramRefusal.NotPermitted -> UdpError.PermissionDenied
-        DatagramRefusal.WouldBlock -> UdpError.WouldBlock
-        DatagramRefusal.NoBuffers -> UdpError.NoBufferSpace
-        DatagramRefusal.Closed -> UdpError.SocketClosed
+        DatagramRefusal.PeerRefusal.Unreachable.Port -> UdpError.PortUnreachable
+        DatagramRefusal.PeerRefusal.Unreachable.Host -> UdpError.HostUnreachable
+        DatagramRefusal.LinkRefusal.NetworkGone -> UdpError.NetworkUnreachable
+        is DatagramRefusal.PeerRefusal.TooLarge -> UdpError.MessageTooLarge
+        DatagramRefusal.PeerRefusal.NotPermitted -> UdpError.PermissionDenied
+        DatagramRefusal.NotNow.WouldBlock -> UdpError.WouldBlock
+        DatagramRefusal.NotNow.NoBuffers -> UdpError.NoBufferSpace
+        DatagramRefusal.LinkRefusal.Closed -> UdpError.SocketClosed
+        DatagramRefusal.PeerRefusal.NoSuchEnd,
         is DatagramRefusal.Address,
         is DatagramRefusal.Pin,
         is DatagramRefusal.Descriptors,
-        is DatagramRefusal.CallRefused,
-        DatagramRefusal.Unsupported,
-        DatagramRefusal.Invalid,
-        DatagramRefusal.OutOfMemory,
-        DatagramRefusal.Io,
+        is DatagramRefusal.LinkRefusal.Broken.CallRefused,
+        DatagramRefusal.LinkRefusal.Broken.Unsupported,
+        DatagramRefusal.LinkRefusal.Broken.Invalid,
+        DatagramRefusal.LinkRefusal.Broken.OutOfMemory,
+        DatagramRefusal.LinkRefusal.Broken.Io,
         DatagramRefusal.IoUringUnavailable,
-        is DatagramRefusal.Os,
-        is DatagramRefusal.Platform,
+        is DatagramRefusal.LinkRefusal.Broken.Os,
+        is DatagramRefusal.LinkRefusal.Broken.Platform,
         -> UdpError.Unnamed(Thrown(LinkRefused(refusal)))
     }
 

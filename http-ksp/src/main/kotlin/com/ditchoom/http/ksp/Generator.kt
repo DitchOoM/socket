@@ -1,5 +1,7 @@
 package com.ditchoom.http.ksp
 
+import com.ditchoom.api.ksp.PartCode
+import com.ditchoom.api.ksp.PartRule
 import com.google.devtools.ksp.isInternal
 import com.google.devtools.ksp.symbol.KSType
 import com.squareup.kotlinpoet.AnnotationSpec
@@ -9,6 +11,7 @@ import com.squareup.kotlinpoet.FileSpec
 import com.squareup.kotlinpoet.FunSpec
 import com.squareup.kotlinpoet.KModifier
 import com.squareup.kotlinpoet.MemberName
+import com.squareup.kotlinpoet.ParameterSpec
 import com.squareup.kotlinpoet.ParameterizedTypeName.Companion.parameterizedBy
 import com.squareup.kotlinpoet.PropertySpec
 import com.squareup.kotlinpoet.TypeSpec
@@ -27,6 +30,10 @@ private val Method = ClassName("com.ditchoom.http", "Method")
 private val FieldName = ClassName("com.ditchoom.sansio", "FieldName")
 private val ReplaySafety = ClassName("com.ditchoom.sansio.call", "ReplaySafety")
 private val Json = ClassName("kotlinx.serialization.json", "Json")
+private val Unreadable = ClassName("com.ditchoom.http.api", "HttpResult", "Unreadable")
+private val KMap = ClassName("kotlin.collections", "Map")
+private val DeclaredStatus = ClassName("com.ditchoom.http.client", "DeclaredStatus")
+private val KInt = ClassName("kotlin", "Int")
 private val JsonBody = ClassName("com.ditchoom.http.json", "JsonBody")
 private val serializer = MemberName("kotlinx.serialization", "serializer")
 
@@ -37,14 +44,22 @@ private val registered = setOf("GET", "HEAD", "POST", "PUT", "DELETE", "CONNECT"
  * and one codec per body type built when the proxy is. Plain common Kotlin: no reflection, no `expect`.
  */
 internal object Generator {
+    private val parts = PartCode()
+
     fun file(api: ApiModel): FileSpec {
         val decl = api.declaration
         val apiType = decl.toClassName()
         val implName = "${apiType.simpleName}Impl"
-        val needsJson = api.methods.any { m -> m.returns.codec is Codec.Json || m.body?.codec is Codec.Json }
+        val needsCap = api.methods.any { it.returns.shape !is ReturnShape.Plain }
+        val needsJson =
+            api.methods.any { m ->
+                m.returns.codec is Codec.Json ||
+                    m.body?.codec is Codec.Json ||
+                    (m.returns.shape as? ReturnShape.ResultOr)?.cases?.any { it.codec is Codec.Json } == true
+            }
         val visibility = if (decl.isInternal()) KModifier.INTERNAL else KModifier.PUBLIC
 
-        val codecs = LinkedHashMap<String, Pair<String, CodeBlock>>()
+        val codecs = LinkedHashMap<String, Triple<String, CodeBlock, KSType>>()
 
         fun codecRef(
             codec: Codec,
@@ -61,14 +76,17 @@ internal object Generator {
                         codecs
                             .getOrPut(key) {
                                 val n = (if (encoding) "encoder" else "decoder") + codecs.size
-                                n to
+                                Triple(
+                                    n,
                                     CodeBlock.of(
                                         "%T.%L(json, %M<%T>())",
                                         JsonBody,
                                         if (encoding) "encoder" else "decoder",
                                         serializer,
                                         type,
-                                    )
+                                    ),
+                                    codec.type,
+                                )
                             }.first
                     CodeBlock.of("%N", name)
                 }
@@ -84,22 +102,60 @@ internal object Generator {
                         .constructorBuilder()
                         .addParameter("http", Http)
                         .apply { if (needsJson) addParameter("json", Json) }
+                        .apply { if (needsCap) addParameter("unreadableCapBytes", KInt) }
                         .build(),
                 ).addProperty(PropertySpec.builder("http", Http, KModifier.PRIVATE).initializer("http").build())
+                .apply {
+                    if (needsCap) {
+                        addProperty(
+                            PropertySpec.builder("unreadableCapBytes", KInt, KModifier.PRIVATE).initializer("unreadableCapBytes").build(),
+                        )
+                    }
+                }
+
+        // One map of declared statuses per error type, built once per client: an object case is Fixed, a case read from the content
+        // is Decoded by a decoder the same way a return type's is.
+        val declared = LinkedHashMap<String, Triple<String, ReturnShape.ResultOr, CodeBlock>>()
+
+        fun declaredMap(shape: ReturnShape.ResultOr): String {
+            val key = shape.error.toTypeName().toString()
+            return declared
+                .getOrPut(key) {
+                    val init = CodeBlock.builder().add("mapOf(")
+                    shape.cases.forEachIndexed { i, case ->
+                        if (i > 0) init.add(", ")
+                        val read = case.codec
+                        if (read == null) {
+                            init.add("%L to %T.Fixed(%T)", case.code, DeclaredStatus, case.declaration.toClassName())
+                        } else {
+                            init.add("%L to %T.Decoded(%L)", case.code, DeclaredStatus, codecRef(read, false))
+                        }
+                    }
+                    Triple("declared${declared.size}", shape, init.add(")").build())
+                }.first
+        }
 
         val routes = TypeSpec.companionObjectBuilder().addModifiers(KModifier.PRIVATE)
         for ((index, m) in api.methods.withIndex()) {
             val routeName = "route${index}_${m.declaration.simpleName.asString()}"
             routes.addProperty(PropertySpec.builder(routeName, Route).initializer(route(m)).build())
-            impl.addFunction(function(m, routeName) { codec, encoding -> codecRef(codec, encoding) })
+            impl.addFunction(function(m, routeName, ::declaredMap) { codec, encoding -> codecRef(codec, encoding) })
         }
+        // The codecs are emitted after every method and declared map registered theirs.
         for ((key, value) in codecs) {
-            val (name, init) = value
+            val (name, init, type) = value
             val encoding = key.startsWith("e:")
-            val type = api.methods.firstNotNullOf { m -> jsonType(m, encoding, key) }
             impl.addProperty(
                 PropertySpec
                     .builder(name, (if (encoding) BodyEncoder else BodyDecoder).parameterizedBy(type.toTypeName()), KModifier.PRIVATE)
+                    .initializer(init)
+                    .build(),
+            )
+        }
+        for ((name, shape, init) in declared.values) {
+            impl.addProperty(
+                PropertySpec
+                    .builder(name, KMap.parameterizedBy(KInt, DeclaredStatus.parameterizedBy(shape.error.toTypeName())), KModifier.PRIVATE)
                     .initializer(init)
                     .build(),
             )
@@ -113,9 +169,19 @@ internal object Generator {
                 .addModifiers(visibility)
                 .addParameter("http", Http)
                 .apply { if (needsJson) addParameter("json", Json) }
-                .returns(apiType)
-                .addStatement(if (needsJson) "return %N(http, json)" else "return %N(http)", implName)
-                .build()
+                .apply {
+                    if (needsCap) {
+                        addParameter(
+                            ParameterSpec.builder("unreadableCapBytes", KInt).defaultValue("%T.DEFAULT_CAP_BYTES", Unreadable).build(),
+                        )
+                    }
+                }.returns(apiType)
+                .addStatement(
+                    "return %N(http%L%L)",
+                    implName,
+                    if (needsJson) ", json" else "",
+                    if (needsCap) ", unreadableCapBytes" else "",
+                ).build()
 
         return FileSpec
             .builder(apiType.packageName, "${apiType.simpleName}Client")
@@ -137,17 +203,6 @@ internal object Generator {
             .build()
     }
 
-    private fun jsonType(
-        m: MethodModel,
-        encoding: Boolean,
-        key: String,
-    ): KSType? {
-        val codec = if (encoding) m.body?.codec else m.returns.codec
-        if (codec !is Codec.Json) return null
-        val expect = (if (encoding) "e:" else "d:") + codec.type.toTypeName().toString()
-        return if (expect == key) codec.type else null
-    }
-
     private fun route(m: MethodModel): CodeBlock {
         val b = CodeBlock.builder()
         if (m.method in registered) {
@@ -163,6 +218,7 @@ internal object Generator {
     private fun function(
         m: MethodModel,
         routeName: String,
+        declaredMap: (ReturnShape.ResultOr) -> String,
         codec: (Codec, Boolean) -> CodeBlock,
     ): FunSpec {
         val fn = m.declaration
@@ -184,7 +240,7 @@ internal object Generator {
                     if (p.place == Place.Path && p.scalar == Scalar.Integer) {
                         f.addStatement("call.segment(%L)", long(v, p))
                     } else {
-                        f.addStatement("call.%L(%L)", fnName, text(v, p.scalar))
+                        f.addStatement("call.%L(%L)", fnName, text(v, p))
                     }
                 }
             }
@@ -198,13 +254,13 @@ internal object Generator {
                         if (p.scalar == Scalar.Integer) {
                             CodeBlock.of("call.query(%S, %L)", p.name, long(value, p))
                         } else {
-                            CodeBlock.of("call.query(%S, %L)", p.name, text(value, p.scalar))
+                            CodeBlock.of("call.query(%S, %L)", p.name, text(value, p))
                         }
                     else ->
                         if (p.scalar == Scalar.Integer) {
                             CodeBlock.of("call.header(%T(%S), %L)", FieldName, p.name.lowercase(), long(value, p))
                         } else {
-                            CodeBlock.of("call.header(%T(%S), %L)", FieldName, p.name.lowercase(), text(value, p.scalar))
+                            CodeBlock.of("call.header(%T(%S), %L)", FieldName, p.name.lowercase(), text(value, p))
                         }
                 }
             }
@@ -224,40 +280,26 @@ internal object Generator {
         if (stream != null) {
             f.addStatement("return call.readEach(%N)", stream.name!!.asString())
         } else {
-            f.addStatement("return call.read(%L)", codec(m.returns.codec, false))
+            val decoder = codec(m.returns.codec, false)
+            val suffix = if (m.returns.withHead) "WithHead" else ""
+            when (val shape = m.returns.shape) {
+                ReturnShape.Plain -> f.addStatement("return call.read(%L)", decoder)
+                ReturnShape.Result -> f.addStatement("return call.readResult%L(%L, unreadableCapBytes)", suffix, decoder)
+                is ReturnShape.ResultOr ->
+                    f.addStatement("return call.readResultOr%L(%L, %N, unreadableCapBytes)", suffix, decoder, declaredMap(shape))
+            }
         }
         return f.build()
     }
 
-    /** A whole number as the Long the exchange writes in decimal; a Long is passed as is. */
+    /** A whole number as the Long the exchange writes in decimal; a Long is passed as is, a value class is read through. */
     private fun long(
         v: String,
         p: ParameterModel,
-    ): CodeBlock {
-        val declared =
-            p.parameter.type
-                .resolve()
-                .makeNotNullable()
-        val element =
-            if (p.repeated) {
-                declared.arguments
-                    .firstOrNull()
-                    ?.type
-                    ?.resolve()
-            } else {
-                declared
-            }
-        val q = element?.declaration?.qualifiedName?.asString()
-        return if (q == "kotlin.Long") CodeBlock.of("%L", v) else CodeBlock.of("%L.toLong()", v)
-    }
+    ): CodeBlock = parts.asLong(p.rule as PartRule.Decimal, v)
 
     private fun text(
         v: String,
-        scalar: Scalar,
-    ): CodeBlock =
-        when (scalar) {
-            Scalar.Text -> CodeBlock.of("%L", v)
-            Scalar.Enum -> CodeBlock.of("%L.name", v)
-            else -> CodeBlock.of("%L.toString()", v)
-        }
+        p: ParameterModel,
+    ): CodeBlock = parts.asText(p.rule, v)
 }

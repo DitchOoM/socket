@@ -55,6 +55,14 @@ internal fun keyAt(address: Long): PeerKey =
         else -> PeerKey.Unknown
     }
 
+/** The family of the address record whose first word is [code]: 4 or 6, anything else (0) is no address. */
+internal fun familyOf(code: Int): PeerFamily =
+    when (code) {
+        4 -> PeerFamily.V4
+        6 -> PeerFamily.V6
+        else -> PeerFamily.Unknown
+    }
+
 /** The factory the engine was given makes memory C cannot address. */
 internal class UnsupportedMemory : RuntimeException()
 

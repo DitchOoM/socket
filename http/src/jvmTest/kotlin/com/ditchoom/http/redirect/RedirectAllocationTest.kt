@@ -43,7 +43,7 @@ class RedirectAllocationTest {
             val reply: RedirectReply = Plain()
             val answer = Outcome.ok(reply)
             val hop = RedirectHop { answer }
-            val follower = RedirectFollower({ Outcome.ok(hop) }, BufferFactory.Default)
+            val follower = RedirectFollower({ Outcome.ok(hop) }, BufferFactory.Default, NoClock)
             val request = RedirectRequest(Method.Get, Url("https://example.test/x"), FieldList(BufferFactory.Default), RedirectContent.None)
             var seen = 0
 
@@ -60,7 +60,7 @@ class RedirectAllocationTest {
             }
             val base = best { direct() }
             val through = best { followed() }
-            println("[redirect] direct $base B and through the follower $through B over $CALLS calls")
+            println("[redirect] direct $base B and through the follower $through B over $CALLS calls (warm-up $WARM_UP)")
             assertEquals(extraBytesPerCall * CALLS, through - base, "the follower adds its continuation and nothing else")
         }
 
@@ -90,4 +90,10 @@ class RedirectAllocationTest {
         const val FOLLOWER_FRAME_BYTES = 48L
         const val BOXED_OUTCOME_BYTES = 16L
     }
+}
+
+private object NoClock : com.ditchoom.sansio.Clock {
+    override fun now() = com.ditchoom.sansio.Nanos(0)
+
+    override suspend fun sleepUntil(time: com.ditchoom.sansio.Nanos) {}
 }

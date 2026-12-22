@@ -150,9 +150,9 @@ class EpollSeatPollerTests {
     fun anUnseatedTokenIsNotReportedAndItsKeyReadsInvalid() {
         val p = pair()
         val key = poller.seat(refOf(p[0]), Ops.READ, 6)
-        assertTrue(key.isValid)
+        assertTrue(key.isValid())
         assertEquals(6, poller.unseat(key))
-        assertFalse(key.isValid)
+        assertFalse(key.isValid())
         put(p[1])
         assertSame(WakeCause.Deadline, poller.await(NextDue.at(now().value), ready, now()))
         assertEquals(0, ready.count)
@@ -165,13 +165,13 @@ class EpollSeatPollerTests {
         close(p[0])
         p[0] = -1
         key.interest = Ops.READ or Ops.WRITE
-        assertFalse(key.isValid)
+        assertFalse(key.isValid())
     }
 
     @Test
     fun aSocketNoPollerWatchesIsSeatedAsAClosedOne() {
         val key = poller.seat(notPolledRef(), Ops.READ, 2)
-        assertFalse(key.isValid)
+        assertFalse(key.isValid())
     }
 
     @Test
@@ -221,7 +221,7 @@ class EpollSeatPollerTests {
         val b = closeAndReuse(a)
         poller.seat(refOf(b[0]), Ops.READ, 2)
         stale.interest = Ops.READ or Ops.WRITE
-        assertFalse(stale.isValid)
+        assertFalse(stale.isValid())
         put(b[1])
         assertSame(WakeCause.Readable, poller.await(NextDue.at(now().value), ready, now()))
         assertEquals(1, ready.count)
