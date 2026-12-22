@@ -27,7 +27,9 @@ class SelfConnectTests {
             if (port == null) {
                 recordSkip(
                     SelfConnectTests::class,
-                    SkipReason.TransportUnavailable("the ephemeral range holds more than one port, so the client's own port cannot be forced"),
+                    SkipReason.TransportUnavailable(
+                        "the ephemeral range holds more than one port, so the client's own port cannot be forced",
+                    ),
                     gate = SkipGate.HostCannotProvideIt("a host whose ephemeral port range is one port"),
                 )
                 return@runTestNoTimeSkipping
