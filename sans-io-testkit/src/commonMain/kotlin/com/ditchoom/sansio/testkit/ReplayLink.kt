@@ -35,13 +35,21 @@ internal class ReplayLink(
     private val driven: Driven,
     private val clock: Clock,
     private val memory: BufferFactory,
-    private val done: Continuation<Failure>,
+    done: Continuation<Failure>,
+    /** The credits known to the session's links so far: one numbered on an earlier link stays that link's. */
+    private val known: MutableList<Credit>,
 ) {
+    /** Who waits for the link to be over, until told. */
+    private val waiting = arrayListOf(done)
+
+    /** Whether the transport still runs this link. */
+    val isRun: Boolean get() = waiting.isNotEmpty()
+
     // At most one: what the machine left unread of the last offer.
     private val left = ArrayList<PlatformBuffer>(1)
     private val unread get() = left.firstOrNull()
 
-    /** Every credit a machine passed to `keep`, in the order it did: what a recording numbers them by. */
+    /** Every credit a machine first passed to `keep` on this link, in the order it did: what a recording numbers them by. */
     private val credits = ArrayList<Credit>()
 
     /** How many times the session woke the lane; a wake runs nothing (a turn is what the recording says it is). */
@@ -74,7 +82,10 @@ internal class ReplayLink(
                 length: Int,
                 credit: Credit,
             ): ByteSegments {
-                if (credits.none { it === credit }) credits.add(credit)
+                if (known.none { it === credit }) {
+                    known.add(credit)
+                    credits.add(credit)
+                }
                 return keep(length)
             }
         }
@@ -137,10 +148,10 @@ internal class ReplayLink(
         driven.onEnd(end, clock.now())
     }
 
-    /** `run` answers [end]: the dial is over. */
+    /** `run` answers [end], once: the transport is done with this link. */
     fun answer(end: Failure) {
         dispose()
-        done.resume(end)
+        waiting.removeFirstOrNull()?.resume(end)
     }
 
     /** A holder let go of [bytes] of what the machine kept with the [credit]th credit; false when it kept no such credit. */

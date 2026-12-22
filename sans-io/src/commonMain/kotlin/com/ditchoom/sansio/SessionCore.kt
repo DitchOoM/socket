@@ -40,6 +40,13 @@ public interface MachineFactory {
 
     /** Where the session's operations are kept beyond the process: told the end of every pass of the lane. Read once, when it runs. */
     public val store: SessionStore get() = SessionStore.None
+
+    /**
+     * What the session runs on: [to], or [to] with what the protocol does around a link (one that says a last word on a link the
+     * session has left). [Session.runOn] asks it, once, so a live session and the replay of its recording run the same: a protocol
+     * wraps its transport here and nowhere else.
+     */
+    public fun transport(to: Transport): Transport = to
 }
 
 /** The answer to [Session.submit]. An open set. */
@@ -198,9 +205,6 @@ public class Session internal constructor(
 
     internal val table: InFlightTable = InFlightTable(limits.maxInFlightOps, pause, ::ahead)
 
-    /** Where the replay recording of this session's link is kept; [ReplayLane.Off] when it keeps none. */
-    internal fun replayLane(): ReplayLane = replay.load()
-
     private val life = AtomicReference<Life>(Life.Running)
     private val runs = AtomicInt(0)
     private val wakeNow = AtomicReference<LaneWake>(Quiet)
@@ -303,6 +307,12 @@ public class Session internal constructor(
     private var closeSeen: Life = Life.Running
     private var liveSince = 0L
     private var turn: LinkTurn = LinkTurn.None
+
+    /** How many links this session has opened. */
+    private var links = 0
+
+    /** The link opened last: the one the session's machine is on. */
+    private val link: LinkNumber get() = if (links == 0) throw LinkNotOpen() else LinkNumber(links)
     private var store: SessionStore = SessionStore.None
     private var misuse: Misused = Misused { }
 
@@ -510,6 +520,14 @@ public class Session internal constructor(
     @Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
     public suspend fun runOn(transport: Transport): SessionClosed {
         if (!runs.compareAndSet(0, 1)) throw SessionAlreadyRunning()
+        try {
+            return run(machines.transport(transport))
+        } finally {
+            runs.store(0)
+        }
+    }
+
+    private suspend fun run(transport: Transport): SessionClosed {
         val held = watching.load()
         if (held is Watch.On) watching.store(held.disclosing(transport.disclosure(held.disclosure)))
         observing.store(transport.watch())
@@ -547,7 +565,6 @@ public class Session internal constructor(
             throw e
         } finally {
             offline.finish()
-            runs.store(0)
         }
     }
 
@@ -750,16 +767,21 @@ public class Session internal constructor(
 
     // ── the pump's side, on the lane ────────────────────────────────────────────────────────────────────────────────
 
+    /** The one place a link is opened and gets its number; answers what keeps its inputs. A session opens one link at a time. */
     internal fun linkOpened(
         link: LinkInfo,
         wake: LaneWake,
         layers: List<Machine>,
-    ) {
+        now: Nanos,
+    ): LinkLane {
+        links++
+        val lane = replay.load().opened(this.link, link.rung, now)
         offline.takeNow()
         wakeNow.store(wake)
         carriers = layers
         phase = Phase.Opened(link.rung)
         turn.up()
+        return lane
     }
 
     internal suspend fun awaitOffline() = offline.await()
@@ -790,7 +812,7 @@ public class Session internal constructor(
             Sessions,
             Level.Debug,
             passes,
-        ) { BytesIn(at, input.bytes.remaining().bytes, mark) }
+        ) { BytesIn(at, link, input.bytes.remaining().bytes, mark) }
         return machine(now).onBytes(input, mark, now)
     }
 
@@ -813,7 +835,7 @@ public class Session internal constructor(
         }
         val next = m.onFlush(out, now)
         transfers.endPass()
-        observing.load().tell(Sessions, Level.Debug, passes) { Flushed(at, next) }
+        observing.load().tell(Sessions, Level.Debug, passes) { Flushed(at, link, next) }
         val wakeBy = minOf(closeAt, commit(now).raw)
         if (wakeBy == Long.MAX_VALUE) return next
         // A re-offer is always followed by another flush, which comes back here for the deadline.
@@ -911,6 +933,9 @@ private class Stack(
 ) : Driven() {
     private var bottom: Machine = session.top
 
+    /** Keeps the inputs of the link this opened last. */
+    private var lane: LinkLane = LinkLane.Off
+
     override suspend fun awaitOpen() = session.awaitOffline()
 
     override fun opened(
@@ -926,8 +951,7 @@ private class Stack(
             layers.add(m)
         }
         bottom = m
-        session.replayLane().opened(link.rung, now)
-        session.linkOpened(link, wake, layers)
+        lane = session.linkOpened(link, wake, layers, now)
     }
 
     override val at: Where.Session get() = session.at
@@ -947,24 +971,23 @@ private class Stack(
         mark: Mark,
         now: Nanos,
     ): Want {
-        val lane = session.replayLane()
-        return if (lane === ReplayLane.Off) bottom.onBytes(input, mark, now) else lane.bytes(bottom, input, mark, now)
+        val lane = lane
+        return if (lane === LinkLane.Off) bottom.onBytes(input, mark, now) else lane.bytes(bottom, input, mark, now)
     }
 
     override fun onFlush(
         out: Outlet,
         now: Nanos,
     ): Next {
-        val lane = session.replayLane()
-        return if (lane === ReplayLane.Off) bottom.onFlush(out, now) else lane.flush(bottom, out, now)
+        val lane = lane
+        return if (lane === LinkLane.Off) bottom.onFlush(out, now) else lane.flush(bottom, out, now)
     }
 
     override fun onEnd(
         end: Failure,
         now: Nanos,
     ) {
-        val lane = session.replayLane()
-        if (lane !== ReplayLane.Off) lane.ended(end, now)
+        lane.ended(end, now)
         bottom.onEnd(end, now)
     }
 }

@@ -10,7 +10,7 @@ import com.ditchoom.outcome.Failure
 
 /**
  * Overwrites known secrets, wherever they are in what the recording holds, with `x`s of the same length, in every [SecretForm].
- * The bytes a session read are searched as one stream from the link's opening to its end, so a secret cut in two arrivals (or
+ * The bytes a session read are searched as one stream for each of its links, so a secret cut in two arrivals (or
  * anywhere) is found; the parts of a call are searched as one; the text of a failure is searched too. Everything is copied
  * first: the recording scrubbed is never changed.
  */
@@ -22,6 +22,12 @@ internal class Scrubbing(
     private class Pattern(
         val bytes: PlatformBuffer,
         val secret: Int,
+    )
+
+    /** One link of one session: what a stream of bytes belongs to. */
+    private data class OnLink(
+        val session: Where.Session,
+        val link: LinkNumber,
     )
 
     private val patterns = ArrayList<Pattern>(secrets.size * 4)
@@ -36,22 +42,18 @@ internal class Scrubbing(
     ): Edited {
         val cloner = Cloner(memory, { it }, { _, q -> q })
         val out = ArrayList<Pair<Nanos, ReplayFact>>(facts.size)
-        val runs = HashMap<String, ArrayList<PlatformBuffer>>()
+        val runs = LinkedHashMap<OnLink, ArrayList<PlatformBuffer>>()
         val uploads = HashMap<String, ArrayList<PlatformBuffer>>()
         val draws = HashMap<String, ArrayList<PlatformBuffer>>()
-        val sent = LinkedHashMap<Where.Session, ArrayList<PlatformBuffer>>()
+        val sent = LinkedHashMap<OnLink, ArrayList<PlatformBuffer>>()
         try {
             buildPatterns()
             for (r in facts) {
                 val f = r.fact as ReplayFact
                 when (f) {
-                    is LinkOpened -> {
-                        runs.remove(f.at.name)?.let { overwritten += scan(it) }
-                        out += r.at to cloner.clone(f)
-                    }
                     is Arrived -> {
                         val (copy, buffers) = cloner.arrived(f)
-                        runs.getOrPut(f.at.name) { ArrayList() }.addAll(buffers)
+                        runs.getOrPut(OnLink(f.at, f.link)) { ArrayList() }.addAll(buffers)
                         out += r.at to copy
                     }
                     is Submitted -> {
@@ -77,10 +79,10 @@ internal class Scrubbing(
                     }
                     is BytesSent -> {
                         val (copy, buffers) = cloner.bytesSent(f)
-                        sent.getOrPut(f.at) { ArrayList() }.addAll(buffers)
+                        sent.getOrPut(OnLink(f.at, f.link)) { ArrayList() }.addAll(buffers)
                         out += r.at to copy
                     }
-                    is LinkEnded -> out += r.at to LinkEnded(f.at, f.now, failure(f.end, f.now))
+                    is LinkEnded -> out += r.at to LinkEnded(f.at, f.link, f.now, failure(f.end, f.now))
                     is DialAnswered -> out += r.at to DialAnswered(f.at, f.now, failure(f.end, f.now))
                     else -> out += r.at to cloner.clone(f)
                 }
@@ -94,11 +96,11 @@ internal class Scrubbing(
             for (run in draws.values) overwritten += scan(run)
             // The bytes the machine wrote are searched and never changed: a secret in them is the machine's own (its settings),
             // and a file that says otherwise than the machine writes follows nothing.
-            val sentFound = ArrayList<Where.Session>()
-            for ((at, run) in sent) if (find(run)) sentFound += at
+            val sentFound = LinkedHashSet<Where.Session>()
+            for ((on, run) in sent) if (find(run)) sentFound += on.session
             val forms = if (secrets.size == 0) emptyList() else SecretForm.All
             val unmatched = Secrets.ofTexts(secrets.texts.filterIndexed { i, _ -> !matched[i] })
-            val findings = ScrubFindings(forms, unmatched, failureTexts, sentFound)
+            val findings = ScrubFindings(forms, unmatched, failureTexts, sentFound.toList())
             return editing.built(editing.build(out, handed, cloner.made), overwritten, findings)
         } catch (e: Throwable) {
             cloner.releaseAll()
