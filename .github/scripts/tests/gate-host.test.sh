@@ -18,6 +18,8 @@ check() { if [ "$2" -eq 0 ]; then echo "ok: $1"; pass=$((pass + 1)); else echo "
 
 fake="$tmp/fake" bin="$tmp/bin" root="$tmp/root"
 mkdir -p "$fake" "$bin" "$root/.locks"
+# The local probe reads CPU use the way this machine does (`top` on a Mac, /proc/stat on Linux); the tests fake `top`, so they say they are on a Mac.
+export GATE_HOST_OS=Darwin
 cat >"$bin/top" <<STUB
 #!/usr/bin/env bash
 echo "CPU usage: 1.0% user, 1.0% sys, \$(cat "$fake/local.idle")% idle"
@@ -56,7 +58,16 @@ run :tcp:jvmTest
 check "a JVM-only gate may use alien: idle alien wins" "$([ $rc -eq 0 ] && chose alien-B && echo 0 || echo 1)"
 probe alien "cpu=1 free=0 laneA=free laneB=busy"
 run :tcp:jvmTest
-check "alien lane B held: not chosen" "$([ $rc -eq 0 ] && chose laptop && printf '%s' "$ERR" | grep -q 'lane B is held' && echo 0 || echo 1)"
+check "alien lane B held, lane A free: a plain JVM gate takes lane A" "$([ $rc -eq 0 ] && chose alien-A && echo 0 || echo 1)"
+probe alien "cpu=1 free=0 laneA=free laneB=busy laneC=free"
+run :tcp:jvmTest
+check "B held, C and A free: the first free of B, C, A is C" "$([ $rc -eq 0 ] && chose alien-C && echo 0 || echo 1)"
+probe alien "cpu=1 free=0 laneA=free laneB=free laneC=free"
+run :tcp:jvmTest
+check "all three free: B first" "$([ $rc -eq 0 ] && chose alien-B && echo 0 || echo 1)"
+probe alien "cpu=1 free=0 laneA=busy laneB=busy laneC=busy"
+run :tcp:jvmTest
+check "alien both lanes held: not chosen" "$([ $rc -eq 0 ] && chose laptop && printf '%s' "$ERR" | grep -q 'every lane (B, C, A) is held' && echo 0 || echo 1)"
 probe alien "cpu=1 free=0 laneA=free laneB=free"
 
 run :tcp:macosArm64Test
@@ -80,6 +91,20 @@ check "every Mac full and the task needs a Mac: exit 3, not alien" "$([ $rc -eq 
 run :tcp:jvmTest
 check "a JVM task with the Macs full goes to alien" "$([ $rc -eq 0 ] && chose alien-B && echo 0 || echo 1)"
 for p in "${bg[@]}"; do kill "$p" 2>/dev/null; done; bg=()
+
+probe alien "cpu=3 free=0 laneA=free laneB=free laneC=free"
+run :tcp:linuxX64Test
+check "a Linux native task goes to alien only, even with the Macs idle" "$([ $rc -eq 0 ] && chose alien-B && printf '%s' "$ERR" | grep -q 'local: .*run only on alien' && echo 0 || echo 1)"
+run :tcp:compileKotlinLinuxX64 :tcp:linkDebugTestLinuxX64 :tcp:linuxX64Test
+check "Linux native compile, link and test together: alien" "$([ $rc -eq 0 ] && chose 'alien-.' && echo 0 || echo 1)"
+probe alien "cpu=3 free=0 laneA=busy laneB=busy laneC=busy"
+run :tcp:linuxX64Test
+check "Linux native with every alien lane held: wait (exit 3), never a Mac" "$([ $rc -eq 3 ] && echo 0 || echo 1)"
+probe alien "cpu=3 free=0 laneA=free laneB=free laneC=free"
+run :tcp:linuxX64Test :tcp:macosArm64Test
+check "Linux native plus a Mac task: split them (exit 2)" "$([ $rc -eq 2 ] && printf '%s' "$ERR" | grep -q 'split the list' && echo 0 || echo 1)"
+run :tcp:linuxX64Test :tcp:jvmTest
+check "Linux native plus a JVM task: alien" "$([ $rc -eq 0 ] && chose 'alien-.' && echo 0 || echo 1)"
 
 run :quic-quiche:lincheckTest
 check "Lincheck: this Mac only, even when the laptop is idler" "$([ $rc -eq 0 ] && chose local && printf '%s' "$ERR" | grep -q 'laptop: .*Lincheck runs on this Mac' && echo 0 || echo 1)"
@@ -117,6 +142,21 @@ check "a tie goes to the earlier machine in the list (this Mac)" "$([ $rc -eq 0 
 
 run -PfooBar=1 --tests '*X*' :tcp:macosArm64Test
 check "options and their values are not read as tasks" "$([ $rc -eq 0 ] && echo 0 || echo 1)"
+
+# Classification is by TASK names: a test filter or any option value is not a task.
+set_local 80; probe laptop "cpu=5 free=4"; probe alien "cpu=1 free=0 laneA=busy laneB=free"
+run :quic-quiche:jvmTest --tests '*QuicInteropEndpointPairTests*'
+check "with lane A held, a --tests filter naming interop still gets alien lane B (it is not a harness run)" "$([ $rc -eq 0 ] && chose alien-B && echo 0 || echo 1)"
+run :quic-quiche:jvmTest -x :quic-quiche:harnessCheck
+check "the value of -x is not a task either" "$([ $rc -eq 0 ] && chose alien-B && echo 0 || echo 1)"
+run :quic-quiche:quicInteropHarnessTest
+check "a task that IS a harness task still needs alien lane A (held: wait, exit 3)" "$([ $rc -eq 3 ] && echo 0 || echo 1)"
+# A Linux compile is Mac-capable (cross-compile): it mixes with Mac tasks; with Linux native tests it goes to alien.
+run :sans-io-testkit:compileKotlinLinuxX64 :sans-io:macosArm64Test
+check "a Linux compile with a Mac task is a Mac list" "$([ $rc -eq 0 ] && ! chose 'alien-.' && echo 0 || echo 1)"
+# A list that cannot go to one machine names which task needs which, on stdout's last line and stderr, and exits 2 at once.
+run :tcp:linuxX64Test :tcp:macosArm64Test
+check "Linux native tests + a Mac task: exit 2, the last stdout line names both sides" "$([ $rc -eq 2 ] && printf '%s' "$OUT" | tail -1 | grep -q 'split the list: \[:tcp:linuxX64Test\].*\[:tcp:macosArm64Test\] need a Mac' && echo 0 || echo 1)"
 
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

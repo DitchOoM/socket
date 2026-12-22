@@ -100,6 +100,8 @@ class HttpResultTest {
         val moved = of(301, FieldNames.Location to "/elsewhere")
         assertIs<HttpResult.Redirection.NotFollowed>(moved)
         assertEquals("/elsewhere", moved.location)
+        assertSame(com.ditchoom.http.NotFollowed.TurnedOff, moved.why)
+        assertSame(com.ditchoom.http.RedirectChain.None, moved.chain)
         assertIs<HttpResult.Redirection.Other>(of(301))
         assertIs<HttpResult.Redirection.Other>(of(300, FieldNames.Location to "/x"))
         assertIs<HttpResult.Redirection.NotFollowed>(of(307, FieldNames.Location to "/x"))

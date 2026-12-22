@@ -93,6 +93,9 @@ public class Exchange internal constructor(
     private var hasContent = 0
     private var decoder: BodyDecoder<Any> = Bodies.Discard
 
+    /** Whether a success keeps its head's fields too: [readHeaded] asks. */
+    private var headWanted: HeadWanted = HeadWanted.OnFailure
+
     /** The handler of a streamed call ([receiveEach]), or [NoHandler] for a decoded one; [OnLane] for one on the lane. */
     private var handler: FlowCollector<ReadBuffer> = NoHandler
 
@@ -266,6 +269,19 @@ public class Exchange internal constructor(
     }
 
     /**
+     * As [read], and the answer's head: its fields in managed memory for every answer (a failure's always are kept; a success's are
+     * kept because this asks). The redirect hop's call.
+     */
+    internal suspend fun readHeaded(decoder: BodyDecoder<*>): Headed {
+        headWanted = HeadWanted.Always
+        if (start(decoder)) suspendCancellableCoroutine { submit(it) }
+        if (!settle(currentCoroutineContext())) finish()
+        val kept = reception.keptHead()
+        val status = reception.status
+        return Headed(take(), status, kept)
+    }
+
+    /**
      * [read], answered as an [HttpResult]: the exact status of a success, every other status as its case with the response's head
      * and the start of its content, content that does not decode as `Unreadable` (a copy of up to [unreadableCapBytes] bytes), a
      * request that never left as `NotSent` and one that left without a usable response as `NoResponse`. Never throws for the
@@ -302,6 +318,7 @@ public class Exchange internal constructor(
         decoder: BodyDecoder<T>,
         unreadableCapBytes: Int = HttpResult.Unreadable.DEFAULT_CAP_BYTES,
     ): HttpResult<WithHead<T>> {
+        asksHead()
         resultCap = unreadableCapBytes
         if (start(decoder)) suspendCancellableCoroutine { submit(it) }
         if (!settle(currentCoroutineContext())) finish()
@@ -314,6 +331,7 @@ public class Exchange internal constructor(
         declared: Map<Int, DeclaredStatus<E>>,
         unreadableCapBytes: Int = HttpResult.Unreadable.DEFAULT_CAP_BYTES,
     ): HttpResultOr<WithHead<T>, E> {
+        asksHead()
         resultCap = unreadableCapBytes
         declaredStatuses = declared
         if (start(decoder)) suspendCancellableCoroutine { submit(it) }
@@ -348,16 +366,17 @@ public class Exchange internal constructor(
 
     /**
      * The response head of the attempt that was answered with [status]: the one place the result mapping takes a head from the
-     * client. HTTP/1.1 keeps no head today (see `Reception.head`): it holds the status and the retry hint, so the head is those
-     * two; once the lane keeps the response's fields, this copies them (`ResponseHead.copy`) instead. The application may keep
-     * the result for as long as it likes and nobody frees it, so the head is in garbage-collected memory ([keptMemory]),
-     * never in the client's own factory, which a pool takes back.
+     * client. The lane kept the response's fields for a failure and for a call that asked ([asksHead]), in garbage-collected memory
+     * ([keptMemory]) because the application may keep the result for as long as it likes and nobody frees it; that head is the result's.
+     * Where the answer is an interceptor's own, or the lane kept none, the head holds the status and the retry hint only.
      */
     @OptIn(InternalIoApi::class)
     private fun answeredHead(
         status: Int,
         received: Boolean,
     ): ResponseHead {
+        val kept = if (received) reception.keptHead() else HeadKept.None
+        if (kept is HeadKept.Of) return ResponseHead(Status(status), HttpVersion.Http11, kept.fields)
         val fields: Fields =
             when (val hint = if (received) reception.hint else RetryHint.Unstated) {
                 is RetryHint.After ->
@@ -367,6 +386,12 @@ public class Exchange internal constructor(
                 RetryHint.Unstated -> Fields.Empty
             }
         return ResponseHead(Status(status), HttpVersion.Http11, fields)
+    }
+
+    /** The next answer keeps its head's fields even when it succeeds: the call's result holds its head. */
+    @PublishedApi
+    internal fun asksHead() {
+        headWanted = HeadWanted.Always
     }
 
     /** The first attempt sent without waiting: false when there is nothing to wait for yet. */
@@ -475,7 +500,7 @@ public class Exchange internal constructor(
         if (last.fields !== fields || last.method != route.method || !last.target.text.contentEquals(text)) {
             head = RequestHead(route.method, RequestTarget(text.toString()), HttpVersion.Http11, fields)
         }
-        reception.carry(head, content, hasContent)
+        reception.carry(head, content, hasContent, headWanted)
     }
 
     // ── Attempt ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -572,7 +597,7 @@ public class Exchange internal constructor(
     private fun freshReception(): Reception {
         val fresh = Reception(pool, buffers, maxContent)
         if (hasContent == 0) {
-            fresh.carry(head, ReadBuffer.EMPTY_BUFFER, 0)
+            fresh.carry(head, ReadBuffer.EMPTY_BUFFER, 0, headWanted)
         } else {
             val copy = buffers.allocate((contentTo - contentFrom).bytes)
             copy.write(content, contentFrom, contentTo - contentFrom)
@@ -757,6 +782,7 @@ public class Exchange internal constructor(
         reception.rest()
         content = ReadBuffer.EMPTY_BUFFER
         decoder = Bodies.Discard
+        headWanted = HeadWanted.OnFailure
         handler = NoHandler
         onLane = NoPieceHandler
         claimed.store(0)
@@ -841,3 +867,10 @@ private fun timeoutParam(
     }
     return Pool.NO_KEEP_ALIVE
 }
+
+/** What [Exchange.readHeaded] answers: the call's outcome, the code of the final response (0 when none came) and the fields of its head. */
+internal class Headed(
+    val outcome: Outcome<Any>,
+    val code: Int,
+    val head: HeadKept,
+)
