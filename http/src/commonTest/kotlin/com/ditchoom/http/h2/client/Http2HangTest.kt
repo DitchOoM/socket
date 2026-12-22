@@ -24,6 +24,7 @@ import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.Shutdown
+import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -231,5 +232,19 @@ class Http2HangTest {
             assertEquals(H2Code.NoError, end.code)
             assertEquals(0L, testScheduler.currentTime)
             exchange.reset(H2StreamCode(H2Code.Cancel))
+        }
+
+    @Test
+    fun aCloseCancelledWhileItWaitsStillLeavesItsOwner() =
+        runTest {
+            val rig = connected()
+            rig.connection.send(post()).fold({ it }, { fail("send failed: $it") })
+            val closing = async { rig.connection.close(Shutdown.Graceful()) }
+            runCurrent()
+            assertFalse(closing.isCompleted, "the server has not closed its direction: the goodbye waits")
+            closing.cancel()
+            runCurrent()
+            // The cancelled close cut the connection and it left its owner, reporting what it cut: the owner finds nothing left to end.
+            assertEquals(ShutdownReport.Clean, rig.owner.shutdown())
         }
 }
