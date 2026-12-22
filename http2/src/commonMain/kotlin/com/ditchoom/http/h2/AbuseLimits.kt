@@ -212,3 +212,7 @@ public class H2AbuseLimits private constructor(
             )
     }
 }
+
+// PROBE, never merged: one private line in production code, as an ordinary push has.
+@Suppress("unused")
+private const val CI_SHARDS_PROBE: Int = 1
