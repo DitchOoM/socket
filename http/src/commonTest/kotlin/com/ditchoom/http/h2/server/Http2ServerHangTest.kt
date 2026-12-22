@@ -196,7 +196,7 @@ class Http2ServerHangTest {
             assertTrue(answer == null, "the window is zero: the write waits")
             rig.owner.shutdown(Shutdown.Immediate)
             // The immediate end cancels the handlers' scope: the waiting write is cancelled (it answers nothing), the handler returns, its place is free.
-            assertTrue(returned, "the shutdown ended the handler that waited for the window")
+            assertTrue(returned, "the shutdown ended the handler that waited for the window; the write answered $answer")
             assertTrue(answer == null, "the write was cancelled, not answered")
         }
 
