@@ -45,6 +45,9 @@ sealed interface DatagramRefusal {
 
             /** No route to the peer's host. */
             data object Host : Unreachable
+
+            /** The interface the datagram was to leave by is gone, or has no route or address for it. Other interfaces are not affected. */
+            data object Interface : Unreachable
         }
 
         /** A firewall, a sandbox or a privacy setting does not allow it. */
@@ -128,6 +131,30 @@ sealed interface DatagramRefusal {
 
         /** The platform has no socket of the address's family. */
         data object FamilyUnsupported : Address
+
+        /** The platform opens IPv6 sockets that take IPv4 too and no others (the JDK), and one of IPv6 alone was asked for. */
+        data object DualStackOnly : Address
+    }
+
+    /** A multicast group could not be joined or left. The link stays open and keeps the groups it has. */
+    sealed interface Group : OpenRefusal {
+        /** The address is not a multicast address of the link's family, or the one source named is not an address of it. */
+        data object NotAGroup : Group
+
+        /** The interface named is not there (any more), or none was named and the system has none to choose. */
+        data object NoSuchInterface : Group
+
+        /** The link is a member already, on that interface. */
+        data object AlreadyJoined : Group
+
+        /** The link is not a member, so there is nothing to leave. */
+        data object NotJoined : Group
+
+        /** The system lets this socket join no further group. */
+        data object TooMany : Group
+
+        /** The system does not let this application join: on iOS and tvOS without the multicast entitlement or the user's local network permission. */
+        data object NotPermitted : Group
     }
 
     /** The socket was asked to ride one network, and it could not. */
@@ -141,6 +168,15 @@ sealed interface DatagramRefusal {
             val cause: DatagramRefusal,
         ) : Pin
     }
+
+    /**
+     * The JNI binding of a JDK before 21 reads a direct buffer's address through `java.nio`, which the JVM keeps closed until it
+     * is told otherwise: add [flag] to the JVM arguments. QUIC refuses with the same flag text.
+     */
+    @Value
+    class NativeAccessClosed(
+        val flag: String,
+    ) : OpenRefusal
 
     /** No descriptor was left to open the socket. */
     sealed interface Descriptors : OpenRefusal {

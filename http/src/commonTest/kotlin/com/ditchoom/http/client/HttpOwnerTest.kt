@@ -100,11 +100,8 @@ class HttpOwnerTest {
             val o = Origin(config = testConfig())
             val call = async { o.get("/a") }
             runCurrent()
-            // The dial waits for the test: not one byte of the request can have left.
-            val ending = async { o.http.shutdown(Shutdown.Immediate) }
-            runCurrent()
-            o.net.refuse(End.WeClosed(com.ditchoom.outcome.EndCode.None))
-            val unfinished = unfinishedOf(ending.await())
+            // Nobody answers the dial, so not one byte of the request can have left: the end gives the dial up and waits for nothing.
+            val unfinished = unfinishedOf(o.http.shutdown(Shutdown.Immediate))
             val none = assertIs<RequestUnfinished.NotSent>(unfinished.requests.single())
             assertEquals(1L, none.id)
             assertTrue(call.await().fold({ false }, { true }))

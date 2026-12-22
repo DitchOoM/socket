@@ -1,0 +1,380 @@
+@file:OptIn(
+    InternalIoApi::class,
+    InternalDatagramLoopApi::class,
+    InternalSocketApi::class,
+    com.ditchoom.sansio.ExperimentalSansIoApi::class,
+)
+
+package com.ditchoom.udp
+
+import com.ditchoom.address.InterfaceIndex
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.datagram.DatagramRefusal
+import com.ditchoom.io.datagram.HopLimit
+import com.ditchoom.io.datagram.LinkFacts
+import com.ditchoom.io.datagram.LinkFamilies
+import com.ditchoom.io.datagram.LinkGroupReach
+import com.ditchoom.io.datagram.LinkHonours
+import com.ditchoom.io.datagram.LinkTells
+import com.ditchoom.io.datagram.PeerKey
+import com.ditchoom.io.datagram.ReceiveResult
+import com.ditchoom.io.datagram.RecordOutcome
+import com.ditchoom.io.datagram.SendOptions
+import com.ditchoom.io.datagram.Via
+import com.ditchoom.io.datagram.receive
+import com.ditchoom.transport.InternalSocketApi
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+
+/** What one datagram of a group said of itself. */
+internal class Heard(
+    val value: Int,
+    val from: PeerKey,
+    val on: PeerKey,
+    val group: PeerKey,
+    val via: Via,
+    val hops: HopLimit,
+)
+
+/** Whether a system's loopback device obeys [GroupLoop.Silent]. */
+internal enum class LoopbackDevice {
+    ObeysTheSender,
+
+    /** Linux: whatever is sent out of `lo` comes in on it. */
+    LoopsByItself,
+
+    /** Windows: not the device but the hearing socket decides, on every interface: a silent link hears nothing of this host's. */
+    TheHearerDecides,
+}
+
+/**
+ * Multicast on every engine that has it, over real sockets. IPv4 runs on the loopback, which every kernel gives a group's datagrams back on;
+ * IPv6 on the first interface that does, and says so when a host has none. The groups are this test's own (administratively or
+ * interface scoped, one hop), so nothing on a network hears or answers them.
+ *
+ * That something is not heard is never waited for: a second datagram is sent after it, and is the first one heard.
+ */
+internal abstract class GroupLinkContract {
+    protected abstract val engine: DatagramEngine
+
+    /** What this system's loopback does with a datagram to a group that asked not to be heard here. */
+    protected abstract val loopbackOf: LoopbackDevice
+
+    /** This host's interfaces a group of [stack] can be tried on: the loopback first. */
+    protected abstract fun groupInterfaces(stack: GroupStack): List<Via>
+
+    private val rigs = ArrayList<LinkRig>()
+
+    @AfterTest
+    fun closeAll() = rigs.forEach { it.close() }
+
+    private val loopback: Via get() = groupInterfaces(GroupStack.V4).first()
+
+    private fun open(
+        bind: LinkBind,
+        hops: HopLimit = HopLimit.Unknown,
+    ): LinkRig =
+        LinkRig(openOn(engine, LinkSpecBuilder(bind).batching(UdpBatching.OneDatagramPerCall).hopLimit(hops).build()), slots = 1).also {
+            rigs +=
+                it
+        }
+
+    private fun group(
+        stack: GroupStack = GroupStack.V4,
+        port: Int = 0,
+        sharing: GroupPort = GroupPort.Shared,
+        loop: GroupLoop = GroupLoop.HearOwn,
+        hops: HopLimit = HopLimit.Unknown,
+    ): LinkRig = open(LinkBind.Group(stack, port, sharing, loop), hops)
+
+    private fun LinkRig.say(
+        value: Int,
+        to: PeerKey,
+        with: SendOptions,
+    ): RecordOutcome {
+        outbox.buffer(PeerKey.Unknown).writeByte(value.toByte())
+        outbox.cut(to, with)
+        return flush().single()
+    }
+
+    private fun LinkRig.hear(): Heard {
+        while (true) {
+            when (val result = link.receive(inbox)) {
+                is ReceiveResult.Got, is ReceiveResult.Backlog -> {
+                    val heard =
+                        Heard(
+                            inbox.view(0).readByte().toInt(),
+                            inbox.peer(0),
+                            inbox.arrivedOn(0),
+                            inbox.group(0),
+                            inbox.via(0),
+                            inbox.hopLimit(0),
+                        )
+                    inbox.release()
+                    return heard
+                }
+                ReceiveResult.Empty -> awaitReadable()
+                is ReceiveResult.Refused -> error("refused: ${result.refusal}")
+                is ReceiveResult.PeerRefused -> Unit
+            }
+        }
+    }
+
+    private fun LinkRig.join(
+        group: PeerKey,
+        via: Via,
+    ) = assertSame(GroupChange.Done, opened.groups.join(group, via), "join of $group on $via")
+
+    private fun v4(
+        last: Int,
+        port: Int = 0,
+    ) = PeerKey.v4(port, GROUP_V4 + last)
+
+    private fun on(via: Via) = SendOptions.Plain.via(via).hopLimit(1)
+
+    @Test
+    fun aGroupIsHeardOnceJoinedAndEachDatagramSaysWhatTheLinkTells() {
+        val hearer = group()
+        val port = hearer.local.port
+        val speaker = group()
+        hearer.join(v4(1), loopback)
+        val unheard = speaker.say(1, v4(2, port), on(loopback))
+        assertSame(RecordOutcome.Sent, unheard, "a group nobody joined: ${(unheard as? RecordOutcome.Refused)?.reason}")
+        assertSame(RecordOutcome.Sent, speaker.say(2, v4(1, port), on(loopback)))
+        val heard = hearer.hear()
+        assertEquals(2, heard.value, "the group it did not join was heard")
+        assertEquals(speaker.local.port, heard.from.port)
+        val tells = hearer.link.info[LinkFacts.Tells]
+        assertEquals(if (LinkTells.Group in tells) v4(1, port) else PeerKey.Unknown, heard.group)
+        assertEquals(if (LinkTells.ArrivalInterface in tells) loopback else Via.Unknown, heard.via)
+        assertEquals(if (LinkTells.HopLimit in tells) HopLimit.of(1) else HopLimit.Unknown, heard.hops)
+        assertEquals(PeerKey.Unknown, heard.on, "a group is never the end it arrived on")
+    }
+
+    @Test
+    fun aDatagramToThisHostIsToldApartFromOneToAGroup() {
+        val hearer = group()
+        val speaker = group()
+        hearer.join(v4(1), loopback)
+        speaker.say(3, loopback4(hearer.local.port), SendOptions.Plain)
+        val heard = hearer.hear()
+        assertEquals(PeerKey.Unknown, heard.group)
+        val tells = hearer.link.info[LinkFacts.Tells]
+        assertEquals(if (LinkTells.ArrivalAddress in tells) loopback4(hearer.local.port) else PeerKey.Unknown, heard.on)
+    }
+
+    @Test
+    fun twoLinksThatShareAPortEachHearTheirGroupsAndOneThatDoesNotShareIsRefused() {
+        val first = group()
+        val port = first.local.port
+        val second = group(port = port)
+        val alone = engine.open(LinkSpecBuilder(LinkBind.Group(GroupStack.V4, port)).build())
+        assertSame(DatagramRefusal.Address.InUse, assertIs<Opened.Refused>(alone).refusal)
+        first.join(v4(1), loopback)
+        second.join(v4(1), loopback)
+        second.join(v4(2), loopback)
+        val speaker = group()
+        speaker.say(4, v4(2, port), on(loopback))
+        speaker.say(5, v4(1, port), on(loopback))
+        assertEquals(5, first.hear().value, "the first link did not join the second one's other group")
+        assertEquals(listOf(4, 5), listOf(second.hear().value, second.hear().value))
+    }
+
+    /** The port the system's own responder holds: the open that name hiding needs, beside whatever is there, twice, in both families. */
+    @Test
+    fun theMdnsPortIsSharedWithWhateverHoldsItInBothFamilies() {
+        sharesTheMdnsPort(GroupStack.V4)
+        onIpv6(engine) { sharesTheMdnsPort(GroupStack.V6) }
+    }
+
+    private fun sharesTheMdnsPort(stack: GroupStack) {
+        val first = group(stack, MDNS_PORT)
+        val second = group(stack, MDNS_PORT)
+        assertEquals(MDNS_PORT, first.local.port)
+        assertEquals(MDNS_PORT, second.local.port)
+        assertSame(if (stack == GroupStack.V4) LinkFamilies.V4 else LinkFamilies.V6, first.link.info[LinkFacts.Families])
+    }
+
+    @Test
+    fun aGroupThatWasLeftIsNotHeardAndCanBeJoinedAgain() {
+        val hearer = group()
+        val port = hearer.local.port
+        val speaker = group()
+        hearer.join(v4(1), loopback)
+        hearer.join(v4(2), loopback)
+        assertSame(GroupChange.Done, hearer.opened.groups.leave(v4(1), loopback))
+        speaker.say(6, v4(1, port), on(loopback))
+        speaker.say(7, v4(2, port), on(loopback))
+        assertEquals(7, hearer.hear().value, "a group that was left was heard")
+        hearer.join(v4(1), loopback)
+        speaker.say(8, v4(1, port), on(loopback))
+        assertEquals(8, hearer.hear().value)
+    }
+
+    @Test
+    fun everyChangeThatCannotBeMadeIsRefusedByNameAndTheLinkGoesOn() {
+        val hearer = group()
+        val groups = hearer.opened.groups
+
+        fun refusal(change: GroupChange) = assertIs<GroupChange.Refused>(change).refusal
+        assertSame(DatagramRefusal.Group.NotAGroup, refusal(groups.join(loopback4(), loopback)), "an address that is no group")
+        assertSame(
+            DatagramRefusal.Group.NotAGroup,
+            refusal(groups.join(PeerKey.v6(0, GROUP_V6_HI, 1L), loopback)),
+            "a group of the other family",
+        )
+        assertSame(DatagramRefusal.Group.NotAGroup, refusal(groups.join(v4(1), loopback, GroupSource.Only(v4(2)))), "a group as a sender")
+        assertSame(DatagramRefusal.Group.NoSuchInterface, refusal(groups.join(v4(1), NO_INTERFACE)))
+        assertSame(DatagramRefusal.Group.NotJoined, refusal(groups.leave(v4(1), loopback)))
+        hearer.join(v4(1), loopback)
+        assertSame(DatagramRefusal.Group.AlreadyJoined, refusal(groups.join(v4(1), loopback)))
+        group().say(9, v4(1, hearer.local.port), on(loopback))
+        assertEquals(9, hearer.hear().value)
+        val plain = open(LinkBind.At(loopback4()))
+        assertSame(GroupChange.NotAGroupLink, plain.opened.groups.join(v4(1), loopback))
+        assertSame(LinkGroupReach.NotAGroupLink, plain.link.info[LinkFacts.Groups])
+        assertNotEquals(LinkGroupReach.NotAGroupLink, hearer.link.info[LinkFacts.Groups])
+    }
+
+    @Test
+    fun aGroupLinkOfOnePeerIsAContradictionAndIsRefused() {
+        val spec = LinkSpecBuilder(LinkBind.Group(GroupStack.V4)).peering(Peering.OnePeer(loopback4(9))).build()
+        assertIs<Opened.Refused>(engine.open(spec))
+    }
+
+    @Test
+    fun aGroupJoinedFromOneSenderIsNotHeardFromAnother() {
+        val hearer = group()
+        val port = hearer.local.port
+        val speaker = group()
+        // The loopback's datagrams leave from its own address: joined from that one, and for another group from an address nobody has here.
+        assertSame(GroupChange.Done, hearer.opened.groups.join(v4(1), loopback, GroupSource.Only(PeerKey.v4(0, 0xC0000201L))))
+        assertSame(GroupChange.Done, hearer.opened.groups.join(v4(2), loopback, GroupSource.Only(senderOnLoopback(speaker))))
+        speaker.say(10, v4(1, port), on(loopback))
+        speaker.say(11, v4(2, port), on(loopback))
+        assertEquals(11, hearer.hear().value, "a sender the link did not ask for was heard")
+    }
+
+    /** The address a datagram sent out of the loopback says it comes from, as this host has it: heard once, not assumed. */
+    private fun senderOnLoopback(speaker: LinkRig): PeerKey {
+        val ear = group()
+        ear.join(v4(9), loopback)
+        speaker.say(12, v4(9, ear.local.port), on(loopback))
+        val from = ear.hear().from
+        return PeerKey.v4(0, from.ipv4)
+    }
+
+    /**
+     * On every interface that gives a group's datagrams back at all, what a silent link says is not heard, except where the loopback device
+     * itself does the looping ([loopbackOf]). The marker sent after both says when to stop looking.
+     */
+    @Test
+    fun aLinkThatIsSilentIsNotHeardByThisHost() {
+        val hearer = group()
+        val port = hearer.local.port
+        val silent = group(loop = GroupLoop.Silent)
+        val loud = group()
+        val marker = open(LinkBind.At(loopback4()))
+        for (via in groupInterfaces(GroupStack.V4)) {
+            if (hearer.opened.groups.join(v4(1), via) != GroupChange.Done) continue
+            silent.say(13, v4(1, port), on(via))
+            loud.say(14, v4(1, port), on(via))
+            marker.queue(loopback4(port), bytesOf(MARKER))
+            marker.flush()
+            val heard = generateSequence { hearer.hear().value.takeIf { it != MARKER } }.toList()
+            assertSame(GroupChange.Done, hearer.opened.groups.leave(v4(1), via))
+            val expected =
+                when (loopbackOf) {
+                    LoopbackDevice.ObeysTheSender -> listOf(14)
+                    LoopbackDevice.LoopsByItself -> if (via == loopback) listOf(13, 14) else listOf(14)
+                    LoopbackDevice.TheHearerDecides -> listOf(13, 14)
+                }
+            // An interface that gives nothing back says nothing of the option.
+            if (heard.isNotEmpty() || via == loopback) assertEquals(expected, heard, "on $via")
+        }
+    }
+
+    @Test
+    fun theLinksOwnHopLimitIsWhatADatagramThatAsksForNoneGoesOutWith() {
+        val hearer = group()
+        if (LinkTells.HopLimit !in hearer.link.info[LinkFacts.Tells]) return
+        hearer.join(v4(1), loopback)
+        val speaker = group(hops = HopLimit.of(255))
+        val to = v4(1, hearer.local.port)
+        speaker.say(15, to, SendOptions.Plain.via(loopback))
+        assertEquals(HopLimit.of(255), hearer.hear().hops)
+        speaker.say(16, to, SendOptions.Plain.via(loopback).hopLimit(3))
+        assertEquals(HopLimit.of(3), hearer.hear().hops)
+        speaker.say(17, to, SendOptions.Plain.via(loopback))
+        assertEquals(HopLimit.of(255), hearer.hear().hops, "one datagram's hop limit stayed with the link")
+    }
+
+    @Test
+    fun anInterfaceThatIsNotThereRefusesThatDatagramAloneAndTheNextOneGoes() {
+        val hearer = group()
+        hearer.join(v4(1), loopback)
+        val speaker = group()
+        assertTrue(LinkHonours.GroupVia in speaker.link.info[LinkFacts.Honours])
+        val to = v4(1, hearer.local.port)
+        val outcome = speaker.say(18, to, on(NO_INTERFACE))
+        assertSame(DatagramRefusal.PeerRefusal.Unreachable.Interface, assertIs<RecordOutcome.Refused>(outcome).reason)
+        assertSame(RecordOutcome.Sent, speaker.say(19, to, on(loopback)))
+        assertEquals(19, hearer.hear().value)
+    }
+
+    @Test
+    fun aLinkReopenedInPlaceIsStillAMemberOfItsGroups() {
+        val hearer = group()
+        hearer.join(v4(1), loopback)
+        assertSame(Reopened.SameEndpoint, hearer.reopen())
+        group().say(20, v4(1, hearer.local.port), on(loopback))
+        assertEquals(20, hearer.hear().value)
+        assertSame(DatagramRefusal.Group.AlreadyJoined, assertIs<GroupChange.Refused>(hearer.opened.groups.join(v4(1), loopback)).refusal)
+    }
+
+    @Test
+    fun aGroupOfIpv6IsHeardWithItsInterfaceAsItsScope() = onIpv6(engine) { hearAGroupOfIpv6() }
+
+    private fun hearAGroupOfIpv6() {
+        val hearer = group(GroupStack.V6)
+        val port = hearer.local.port
+        val speaker = group(GroupStack.V6)
+        val marker = open(LinkBind.At(loopback6()))
+        val group = PeerKey.v6(port, GROUP_V6_HI, 0xD4747L)
+        for ((n, via) in groupInterfaces(GroupStack.V6).withIndex()) {
+            if (hearer.opened.groups.join(group, via) != GroupChange.Done) continue
+            // An interface may take a datagram to a group and give nothing back (a tunnel): the marker sent after it says when to stop looking.
+            speaker.say(n, group, on(via))
+            marker.queue(loopback6(port), bytesOf(MARKER))
+            marker.flush()
+            val before = generateSequence { hearer.hear().takeIf { it.value != MARKER } }.toList()
+            val heard = before.firstOrNull { it.value == n }
+            if (heard != null) {
+                val tells = hearer.link.info[LinkFacts.Tells]
+                val index = via.fold(known = { it.value.toInt() }, unknown = { 0 })
+                val said = PeerKey.v6(port, GROUP_V6_HI, 0xD4747L, index)
+                assertEquals(if (LinkTells.Group in tells) said else PeerKey.Unknown, heard.group)
+                assertEquals(if (LinkTells.ArrivalInterface in tells) via else Via.Unknown, heard.via)
+                return
+            }
+            assertSame(GroupChange.Done, hearer.opened.groups.leave(group, via))
+        }
+        println("SKIPPED IPv6 groups: no interface of this host gives a group's datagrams back")
+    }
+
+    private companion object {
+        /** 239.255.13.0, less the last number: administratively scoped (RFC 2365). */
+        const val GROUP_V4 = 0xEFFF0D00L
+
+        /** ff12::/16: transient, link-local. */
+        const val GROUP_V6_HI = -0x00EE_0000_0000_0000L
+        const val MDNS_PORT = 5353
+        const val MARKER = 99
+        val NO_INTERFACE = Via.of(InterfaceIndex(0x7FFF_FFF0L))
+    }
+}

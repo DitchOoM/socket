@@ -35,16 +35,9 @@ import kotlin.jvm.JvmInline
 @InternalIoApi
 @MustUseReturnValues
 interface DatagramMachine {
-    /**
-     * One datagram of [payload] from [from] arrived on the local end [on] ([PeerKey.Unknown] where the host has one link and the
-     * link does not tell), marked [mark] by the network. [payload]'s `remaining()` is the datagram's length. Lent for
-     * this call only; see rule 6.
-     */
+    /** The datagram [d] arrived. Its payload's `remaining()` is its length. Lent for this call only; see rule 6. */
     fun onDatagram(
-        from: PeerKey,
-        on: PeerKey,
-        payload: ReadBuffer,
-        mark: Ecn,
+        d: Arrived,
         now: Nanos,
     )
 
@@ -96,11 +89,12 @@ interface DatagramOutlet {
     /**
      * Ends the datagram written into the last [buffer] and sends it to [to], from the end that call named. [Put.Full]
      * changes nothing: the bytes are dropped and [buffer] is still the next slot. A datagram of no bytes is refused as
-     * [Put.Full] too, and so is a cut with no [buffer] before it.
+     * [Put.Full] too, and so is a cut with no [buffer] before it. [with] is what it asks of the network besides its bytes; what the link does
+     * not obey ([LinkFacts.Honours]) it ignores.
      */
     fun cut(
         to: PeerKey,
-        mark: Ecn = Ecn.NotEct,
+        with: SendOptions = SendOptions.Plain,
     ): Put
 
     /**
@@ -112,8 +106,19 @@ interface DatagramOutlet {
         to: PeerKey,
         from: PeerKey,
         payload: ReadBuffer,
-        mark: Ecn = Ecn.NotEct,
-    ): Put
+        with: SendOptions = SendOptions.Plain,
+    ): Put {
+        val room = buffer(from)
+        if (payload.remaining() == 0 || room.remaining() < payload.remaining()) return Put.Full
+        room.write(payload)
+        return cut(to, with)
+    }
+
+    /**
+     * Whether a link carries the local end [end], so "no room now" can be told from "no such end": [buffer] shows no room for both. The host
+     * answers from its links; a layer that wraps an outlet passes the question on under its own names.
+     */
+    fun carries(end: PeerKey): EndCarried = EndCarried.Yes
 
     /**
      * The most payload a datagram to [to] from [from] carries now: the link's [DatagramLink.maxPayload], held to the slot size.
@@ -131,6 +136,10 @@ interface DatagramOutlet {
      */
     fun pathEpoch(from: PeerKey): PathEpoch
 }
+
+/** Whether a local end can be sent from. Closed. */
+@InternalIoApi
+enum class EndCarried { Yes, NoSuchEnd }
 
 /** When a [DatagramMachine] wants its next call after a flush: only on news, or at a time. */
 @InternalIoApi

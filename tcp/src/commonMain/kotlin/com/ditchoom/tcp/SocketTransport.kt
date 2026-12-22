@@ -13,6 +13,7 @@ import com.ditchoom.io.LinkReads
 import com.ditchoom.io.LinkWrites
 import com.ditchoom.io.ReadRoom
 import com.ditchoom.io.ReadRoomOf
+import com.ditchoom.io.dialUnlessAbandoned
 import com.ditchoom.io.drive
 import com.ditchoom.io.read
 import com.ditchoom.outcome.End
@@ -114,7 +115,7 @@ private class SocketTransport(
         // This dial's own place at the config's memory when somebody observes Buffers: told right after the link's end.
         val memory = if (turn is SocketLinkTurn) turn.seated(config.bufferFactory) else config.bufferFactory
         val dialConfig = if (memory === config.bufferFactory) tcp else tcp.withBufferFactory(memory)
-        val dialed = dialThrough(to, dialConfig, reach)
+        val dialed = session.dialUnlessAbandoned(Outcome.failed(End.WeFinished)) { dialThrough(to, dialConfig, reach) }
         val socket = dialed.getOrElse { return it }
         val counts =
             if (turn is SocketLinkTurn) {

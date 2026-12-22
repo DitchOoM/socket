@@ -80,7 +80,7 @@ class DatagramBuffersTests {
         val payload = memory.allocate(8.bytes)
         payload.writeLong(0x0102030405060708L)
         payload.resetForRead()
-        assertEquals(Put.Taken, out.put(b, a, payload, Ecn.Ect0))
+        assertEquals(Put.Taken, out.put(b, a, payload, SendOptions.Plain.mark(SendMark.Ect0)))
         assertEquals(0, payload.remaining())
         assertEquals(0x0102030405060708L, out.memory.getLong(out.offset(0)))
         assertEquals(SendMark.Ect0, out.options(0).mark())

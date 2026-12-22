@@ -1,0 +1,461 @@
+@file:OptIn(InternalIoApi::class, InternalDatagramLoopApi::class, ExperimentalSansIoApi::class)
+
+package com.ditchoom.udp
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.datagram.Arrived
+import com.ditchoom.io.datagram.DatagramHost
+import com.ditchoom.io.datagram.DatagramLink
+import com.ditchoom.io.datagram.DatagramMachine
+import com.ditchoom.io.datagram.DatagramOutlet
+import com.ditchoom.io.datagram.DatagramRefusal
+import com.ditchoom.io.datagram.DatagramSlots
+import com.ditchoom.io.datagram.DatagramWake
+import com.ditchoom.io.datagram.HostMemory
+import com.ditchoom.io.datagram.LinkSeats
+import com.ditchoom.io.datagram.LinkWaits
+import com.ditchoom.io.datagram.PeerKey
+import com.ditchoom.io.datagram.RoomWake
+import com.ditchoom.io.datagram.Seated
+import com.ditchoom.io.datagram.SendWait
+import com.ditchoom.io.loop.AfterPass
+import com.ditchoom.io.loop.LoopPass
+import com.ditchoom.io.loop.LoopPort
+import com.ditchoom.io.loop.LoopTime
+import com.ditchoom.io.loop.NextDue
+import com.ditchoom.io.loop.Poller
+import com.ditchoom.io.loop.PollingDriver
+import com.ditchoom.io.loop.PortWork
+import com.ditchoom.io.loop.ReadyTokens
+import com.ditchoom.io.loop.ReusableInboxItem
+import com.ditchoom.io.loop.SkippedSleep
+import com.ditchoom.io.loop.SocketRef
+import com.ditchoom.io.loop.WakeCounter
+import com.ditchoom.io.loop.WriteInterest
+import com.ditchoom.io.loop.reportOnThisThread
+import com.ditchoom.outcome.End
+import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Nanos
+import com.ditchoom.sansio.Watch
+import com.ditchoom.io.loop.Nanos as LoopNanos
+
+/** Work on a [LinkLoop]: runs once on its thread, or is told that the loop ended. */
+internal abstract class LinkTask : ReusableInboxItem<LinkTask>() {
+    abstract fun run(now: Nanos)
+
+    abstract fun gone(how: LoopEnd)
+
+    final override fun self(): LinkTask = this
+}
+
+/** How a loop's poller waits for a link. */
+internal sealed interface SeatRef {
+    /** By its descriptor or channel. */
+    class Polled(
+        val socket: SocketRef,
+    ) : SeatRef
+
+    /** The link calls back when it has news. */
+    class CallsBack(
+        val waits: LinkWaits.Callbacks,
+    ) : SeatRef
+
+    /** Not in a way this loop's poller has. */
+    data object NotHere : SeatRef
+}
+
+/** What a loop waits with: its poller, and how that poller takes a link. */
+internal interface LoopWaiting {
+    val poller: Poller
+
+    fun refOf(link: DatagramLink): SeatRef
+}
+
+/**
+ * One thread that turns the [DatagramHost]s of many machines, each only when it has a reason: a link of it is ready, a command was posted, or
+ * its machine's time has come. A pass costs what has news, however many machines wait. What a machine throws ends that machine and no other.
+ *
+ * The waiting is `:io-loop`'s: [PollingDriver] blocks, and [LoopPort] takes work and deadlines from any thread and wakes the poller only when
+ * the loop sleeps past them.
+ */
+internal class LinkLoop(
+    name: String,
+    private val waiting: LoopWaiting,
+    private val clock: Clock,
+    factory: BufferFactory,
+    slots: DatagramSlots,
+) : LoopPass {
+    private val poller = waiting.poller
+    private val ready = ReadyTokens(READY_TOKENS)
+    private val time = LoopTime { LoopNanos(clock.now().raw) }
+    private val port: LoopPort<LinkTask, LoopEnd> = LoopPort(poller, WakeCounter { }, Tasks(), name)
+    private val memory = HostMemory(factory, slots)
+    private val sessions = ArrayList<Session>()
+    private val toTurn = ArrayList<Session>()
+    private var seats = Array<Place>(INITIAL_SEATS) { Place.Vacant }
+    private var free = IntArray(INITIAL_SEATS) { INITIAL_SEATS - 1 - it }
+    private var freeCount = INITIAL_SEATS
+    private var after = AfterPass.Wait
+
+    /** Why the loop ends, for what is handed to it afterwards. */
+    private var how: LoopEnd = LoopEnd.Closed
+    private var passBegan = Nanos(0L)
+
+    /** Any thread: a machine to host here from the next pass on. */
+    fun host(
+        machine: DatagramMachine,
+        factory: BufferFactory,
+        watch: Watch,
+        ended: LoopEnded,
+    ): DatagramLoop {
+        val session = Session(machine, factory, watch, ended)
+        port.submit(session.opening)
+        return session
+    }
+
+    /** Any thread: every machine is closed, and the thread ends. */
+    fun close() =
+        port.submit(
+            object : LinkTask() {
+                override fun run(now: Nanos) {
+                    while (sessions.isNotEmpty()) sessions[sessions.size - 1].end(LoopEnd.Closed, now)
+                    after = AfterPass.End
+                }
+
+                override fun gone(how: LoopEnd) = Unit
+            },
+        )
+
+    /** For a loop whose thread is never started. */
+    fun discard() {
+        port.stop(LoopEnd.Closed)
+        memory.free()
+        poller.close()
+    }
+
+    /** The body of the loop's thread. */
+    fun run() {
+        try {
+            PollingDriver(poller, port, time, ready).drive(this)
+        } finally {
+            port.stop(how)
+            memory.free()
+            poller.close()
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------------------- a pass
+
+    override fun pass(now: LoopNanos): NextDue {
+        passBegan = Nanos(now.value)
+        port.fireDue(now)
+        for (i in 0 until ready.count) {
+            when (val place = seats[ready.tokenAt(i)]) {
+                is Place.Held -> place.seat.session.news()
+                // Given up since the wait found it ready.
+                Place.Vacant -> Unit
+            }
+        }
+        ready.clear()
+        port.runWork()
+        // A turn may give another machine of this loop news through the network only, which the next wait reports.
+        for (i in toTurn.indices) toTurn[i].turn(passBegan)
+        toTurn.clear()
+        return port.nextDue(time.now())
+    }
+
+    override fun passed(
+        began: LoopNanos,
+        ended: LoopNanos,
+    ): AfterPass {
+        port.endPass()
+        return after
+    }
+
+    override fun skipped(): SkippedSleep = SkippedSleep.Look
+
+    /** The wait itself failed: no machine can be served here any more. */
+    override fun failed(failure: Throwable) {
+        how = LoopEnd.LoopFailed(End.Threw(failure))
+        while (sessions.isNotEmpty()) sessions[sessions.size - 1].end(how, passBegan)
+    }
+
+    private inner class Tasks : PortWork<LinkTask, LoopEnd> {
+        override fun run(
+            work: LinkTask,
+            port: LoopPort<LinkTask, LoopEnd>,
+        ) = work.run(passBegan)
+
+        override fun gone(
+            work: LinkTask,
+            end: LoopEnd,
+        ) = work.gone(end)
+    }
+
+    // ---------------------------------------------------------------------------------------------------------- the seats
+
+    /** What a token of the poller stands for. */
+    private sealed interface Place {
+        data object Vacant : Place
+
+        class Held(
+            val seat: LinkLoop.Seat,
+        ) : Place
+    }
+
+    /** One link's place in the poller, by [token]. */
+    private inner class Seat(
+        val session: Session,
+        val link: DatagramLink,
+        val token: Int,
+    ) {
+        private var write = WriteInterest.None
+
+        /** What a link that calls back submits from its own thread: one object, queued at most once. */
+        val called: LinkTask =
+            object : LinkTask() {
+                override fun run(now: Nanos) = session.news()
+
+                override fun gone(how: LoopEnd) = Unit
+            }
+
+        /** After a turn: the poller watches for room exactly while the link's socket has none. */
+        fun look() {
+            val full = link.sendWait == SendWait.SocketFull && link.roomWake == RoomWake.Signalled
+            val wanted = if (full) WriteInterest.Wanted else WriteInterest.None
+            if (wanted == write) return
+            write = wanted
+            poller.interest(token, wanted)
+        }
+    }
+
+    private fun seat(
+        session: Session,
+        link: DatagramLink,
+    ): Seated {
+        if (freeCount == 0) growSeats()
+        val token = free[freeCount - 1]
+        val seat = Seat(session, link, token)
+        when (val ref = waiting.refOf(link)) {
+            is SeatRef.Polled ->
+                try {
+                    poller.add(ref.socket, token)
+                } catch (refused: PollerRefused) {
+                    return Seated.NotDriven
+                }
+            is SeatRef.CallsBack -> ref.waits.wake.install { port.submit(seat.called) }
+            SeatRef.NotHere -> return Seated.NotDriven
+        }
+        freeCount--
+        seats[token] = Place.Held(seat)
+        session.seats.add(seat)
+        return Seated.Yes
+    }
+
+    private fun unseat(
+        session: Session,
+        link: DatagramLink,
+    ) {
+        for (i in session.seats.indices) {
+            val seat = session.seats[i]
+            if (seat.link !== link) continue
+            poller.remove(seat.token)
+            seats[seat.token] = Place.Vacant
+            free[freeCount++] = seat.token
+            session.seats.removeAt(i)
+            return
+        }
+    }
+
+    private fun growSeats() {
+        val size = seats.size
+        seats = Array(size * 2) { if (it < size) seats[it] else Place.Vacant }
+        free = IntArray(size * 2).also { for (i in 0 until size) it[i] = size * 2 - 1 - i }
+        freeCount = size
+    }
+
+    // -------------------------------------------------------------------------------------------------------- one machine
+
+    /** Whether a machine is on its loop. */
+    private enum class Stage { Opening, Running, Ended }
+
+    /** One machine on this loop. Everything but [post] and [close] is the loop thread's. */
+    private inner class Session(
+        machine: DatagramMachine,
+        factory: BufferFactory,
+        watch: Watch,
+        private val ended: LoopEnded,
+    ) : DatagramLoop {
+        val seats = ArrayList<Seat>(1)
+        private val fused = Fused(machine)
+        private val host =
+            DatagramHost(
+                fused,
+                factory,
+                watch = watch,
+                seats =
+                    object : LinkSeats {
+                        override fun seat(link: DatagramLink): Seated = this@LinkLoop.seat(this@Session, link)
+
+                        override fun unseat(link: DatagramLink) = this@LinkLoop.unseat(this@Session, link)
+                    },
+                memory = DatagramHost.LinkMemory.Shared(memory),
+            )
+        private val deadline = port.rearmable { news() }
+        private var armed = DatagramWake.Idle
+        private var stage = Stage.Opening
+        private var turning = Turning.No
+
+        val opening: LinkTask =
+            object : LinkTask() {
+                override fun run(now: Nanos) {
+                    stage = Stage.Running
+                    sessions.add(this@Session)
+                    news()
+                }
+
+                override fun gone(how: LoopEnd) = tell(how)
+            }
+
+        override fun post(command: LoopCommand) =
+            port.submit(
+                object : LinkTask() {
+                    override fun run(now: Nanos) = this@Session.run(command, now)
+
+                    override fun gone(how: LoopEnd) = command.gone(how)
+                },
+            )
+
+        override fun close() =
+            port.submit(
+                object : LinkTask() {
+                    override fun run(now: Nanos) = end(LoopEnd.Closed, now)
+
+                    override fun gone(how: LoopEnd) = Unit
+                },
+            )
+
+        private var how: LoopEnd = LoopEnd.Closed
+
+        private fun run(
+            command: LoopCommand,
+            now: Nanos,
+        ) {
+            if (stage != Stage.Running) return command.gone(how)
+            try {
+                command.run(host, now)
+            } catch (thrown: Throwable) {
+                return end(LoopEnd.MachineThrew(End.Threw(thrown)), now)
+            }
+            news()
+        }
+
+        /** This machine has a reason to be turned in this pass: once, however many reasons there are. */
+        fun news() {
+            if (stage != Stage.Running || turning == Turning.Yes) return
+            turning = Turning.Yes
+            toTurn.add(this)
+        }
+
+        fun turn(now: Nanos) {
+            turning = Turning.No
+            if (stage != Stage.Running) return
+            val wake =
+                try {
+                    host.turn(now)
+                } catch (thrown: Throwable) {
+                    return end(LoopEnd.MachineThrew(End.Threw(thrown)), now)
+                }
+            for (i in seats.indices) seats[i].look()
+            if (wake == armed) return
+            armed = wake
+            wake.fold(idle = { deadline.disarm() }, at = { port.arm(deadline, LoopNanos(it.raw)) })
+        }
+
+        fun end(
+            how: LoopEnd,
+            now: Nanos,
+        ) {
+            if (stage != Stage.Running) return
+            stage = Stage.Ended
+            this.how = how
+            // A machine that threw is not called again, not even to hear that its links are gone.
+            if (how is LoopEnd.MachineThrew) fused.blow()
+            try {
+                host.close(now)
+            } catch (thrown: Throwable) {
+                // It threw at the news of its end: the links it had left are closed without telling it.
+                fused.blow()
+                while (seats.isNotEmpty()) {
+                    val link = seats[seats.size - 1].link
+                    unseat(this, link)
+                    link.close()
+                }
+            }
+            deadline.disarm()
+            sessions.remove(this)
+            tell(how)
+        }
+
+        private fun tell(how: LoopEnd) {
+            stage = Stage.Ended
+            this.how = how
+            try {
+                ended.ended(how)
+            } catch (thrown: Throwable) {
+                reportOnThisThread(thrown)
+            }
+        }
+    }
+
+    private enum class Turning { No, Yes }
+
+    private companion object {
+        const val READY_TOKENS = 1024
+        const val INITIAL_SEATS = 16
+    }
+}
+
+/** A machine that can be cut off: once blown, no call reaches it. */
+private class Fused(
+    private val machine: DatagramMachine,
+) : DatagramMachine {
+    private enum class Fuse { Whole, Blown }
+
+    private var fuse = Fuse.Whole
+
+    fun blow() {
+        fuse = Fuse.Blown
+    }
+
+    override fun onDatagram(
+        d: Arrived,
+        now: Nanos,
+    ) {
+        if (fuse == Fuse.Whole) machine.onDatagram(d, now)
+    }
+
+    override fun onPeerRefused(
+        peer: PeerKey,
+        on: PeerKey,
+        why: DatagramRefusal.PeerRefusal,
+        now: Nanos,
+    ) {
+        if (fuse == Fuse.Whole) machine.onPeerRefused(peer, on, why, now)
+    }
+
+    override fun onLinkLost(
+        on: PeerKey,
+        why: DatagramRefusal.LinkRefusal,
+        now: Nanos,
+    ) {
+        if (fuse == Fuse.Whole) machine.onLinkLost(on, why, now)
+    }
+
+    override fun onFlush(
+        out: DatagramOutlet,
+        now: Nanos,
+    ): DatagramWake = if (fuse == Fuse.Whole) machine.onFlush(out, now) else DatagramWake.Idle
+}

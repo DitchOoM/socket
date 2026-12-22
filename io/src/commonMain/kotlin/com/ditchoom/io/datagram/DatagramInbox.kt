@@ -134,13 +134,29 @@ class DatagramInbox(
     fun fromScope(index: Int): Int = senders.scope(index)
 
     /** Where slot [index]'s datagram came from, as a key: made on a miss of the cache, never per datagram of a peer already seen. */
-    fun peer(index: Int): PeerKey = senders.key(index, keys)
+    fun peer(index: Int): PeerKey = peer(index, keys)
+
+    /** As [peer], for a reader that keeps its own cache: an inbox several readers share remembers none of their peers. */
+    fun peer(
+        index: Int,
+        keys: PeerKeys,
+    ): PeerKey = senders.key(index, keys)
 
     /** The local end slot [index]'s datagram arrived on, or [PeerKey.Unknown] where the link did not tell. */
-    fun arrivedOn(index: Int): PeerKey = arrivals.key(index, keys)
+    fun arrivedOn(index: Int): PeerKey = arrivedOn(index, keys)
+
+    fun arrivedOn(
+        index: Int,
+        keys: PeerKeys,
+    ): PeerKey = arrivals.key(index, keys)
 
     /** The multicast group slot [index]'s datagram was sent to, or [PeerKey.Unknown] for a unicast datagram or a link that does not tell. */
-    fun group(index: Int): PeerKey = groups.key(index, keys)
+    fun group(index: Int): PeerKey = group(index, keys)
+
+    fun group(
+        index: Int,
+        keys: PeerKeys,
+    ): PeerKey = groups.key(index, keys)
 
     fun via(index: Int): Via = Via.fromRaw(vias[index])
 

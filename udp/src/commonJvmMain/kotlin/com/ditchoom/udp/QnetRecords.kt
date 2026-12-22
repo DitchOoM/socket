@@ -2,18 +2,14 @@
 
 package com.ditchoom.udp
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.UnsafeMemory
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.io.InternalIoApi
-import com.ditchoom.io.datagram.PeerFamily
-import com.ditchoom.io.datagram.PeerKey
+import com.ditchoom.io.datagram.DatagramRefusal
+import com.ditchoom.io.datagram.NativeAddressAccess
 
-// The integers qnet's records are made of, read and written at an address in native memory. A record keeps an address as its
-// family (4 or 6, 0 for none), its port, and the two halves of the address, as PeerKey does. The link's per-pass scratch and the
-// one-time reads at open both go through these.
+// The integers of qnet's records at an address in native memory (QnetRecord.kt lays them out).
 
 internal fun putInt(
     address: Long,
@@ -29,109 +25,16 @@ internal fun putLong(
 
 internal fun getLong(address: Long): Long = UnsafeMemory.getLong(address)
 
-/** Writes [key] as the address record at [address]; a key of no family is the record of no address. */
-internal fun putKey(
-    address: Long,
-    key: PeerKey,
-) {
-    putInt(
-        address,
-        when (key.family) {
-            PeerFamily.V4 -> 4
-            PeerFamily.V6 -> 6
-            PeerFamily.Unknown -> 0
-        },
-    )
-    putInt(address + 4, key.port)
-    putLong(address + 8, key.hi)
-    putLong(address + 16, key.lo)
-}
-
-/** The key of the address record at [address], as a new object: for the one-time reads at open. A datagram's sender goes through a [PeerKeyTable]. */
-internal fun keyAt(address: Long): PeerKey =
-    when (getInt(address)) {
-        4 -> PeerKey.v4(getInt(address + 4), getLong(address + 16))
-        6 -> PeerKey.v6(getInt(address + 4), getLong(address + 8), getLong(address + 16))
-        else -> PeerKey.Unknown
+/** Where [buffer]'s memory is. The JVM may keep `java.nio` closed to the read of it: then the refusal names the flag that opens it. */
+internal fun addressOf(buffer: PlatformBuffer): NativeAddress =
+    try {
+        val address = buffer.nativeMemoryAccess?.nativeAddress
+        if (address == null) NativeAddress.None(DatagramRefusal.LinkRefusal.Broken.Unsupported) else NativeAddress.At(address.toLong())
+    } catch (closed: UnsupportedOperationException) {
+        NativeAddress.None(
+            when (val access = NativeAddressAccess.probe()) {
+                is NativeAddressAccess.Closed -> DatagramRefusal.NativeAccessClosed(access.flag)
+                is NativeAddressAccess.Open -> DatagramRefusal.LinkRefusal.Broken.Unsupported
+            },
+        )
     }
-
-/** The family of the address record whose first word is [code]: 4 or 6, anything else (0) is no address. */
-internal fun familyOf(code: Int): PeerFamily =
-    when (code) {
-        4 -> PeerFamily.V4
-        6 -> PeerFamily.V6
-        else -> PeerFamily.Unknown
-    }
-
-/** The factory the engine was given makes memory C cannot address. */
-internal class UnsupportedMemory : RuntimeException()
-
-/**
- * Native memory a link keeps for its records, from the injected factory. Replaced by a larger block when a pass needs more, which
- * happens until the biggest pass has been seen and never after.
- */
-internal class Scratch private constructor(
-    private val buffer: PlatformBuffer,
-    val address: Long,
-    val bytes: Int,
-) {
-    /** A larger block, made before this one is given back: the one that holds at least [needed] bytes. */
-    fun grown(
-        factory: BufferFactory,
-        needed: Int,
-    ): Scratch {
-        val next = of(factory, maxOf(needed, bytes * 2))
-        free()
-        return next
-    }
-
-    fun free() = buffer.freeNativeMemory()
-
-    fun putInt(
-        at: Int,
-        value: Int,
-    ) = putInt(address + at, value)
-
-    fun getInt(at: Int): Int = getInt(address + at)
-
-    fun putLong(
-        at: Int,
-        value: Long,
-    ) = putLong(address + at, value)
-
-    fun getLong(at: Int): Long = getLong(address + at)
-
-    /** Writes [key] as the address record at [at]; a key of no family is the record of no address. */
-    fun putKey(
-        at: Int,
-        key: PeerKey,
-    ) = putKey(address + at, key)
-
-    /** Zeroes the block: a spec block is read by C as a whole. */
-    fun clear() {
-        var at = 0
-        while (at + 8 <= bytes) {
-            putLong(at, 0L)
-            at += 8
-        }
-        while (at < bytes) {
-            UnsafeMemory.putByte(address + at, 0)
-            at++
-        }
-    }
-
-    companion object {
-        fun of(
-            factory: BufferFactory,
-            bytes: Int,
-        ): Scratch {
-            val buffer = factory.allocate(bytes.bytes)
-            val address =
-                buffer.nativeMemoryAccess?.nativeAddress?.toLong() ?: run {
-                    buffer.freeNativeMemory()
-                    throw UnsupportedMemory()
-                }
-            return Scratch(buffer, address, bytes)
-        }
-    }
-}

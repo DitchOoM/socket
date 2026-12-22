@@ -62,6 +62,26 @@ object JniQnet {
         family: Int,
     ): Int
 
+    @JvmStatic external fun udpSetOption(
+        fd: Int,
+        family: Int,
+        option: Int,
+        value: Int,
+    ): Int
+
+    @JvmStatic external fun udpGroup(
+        fd: Int,
+        change: Int,
+        group: Long,
+        source: Long,
+        via: Int,
+    ): Int
+
+    @JvmStatic external fun interfaceMtus(
+        out: Long,
+        capacity: Int,
+    ): Int
+
     @JvmStatic external fun udpSend(
         fd: Int,
         family: Int,
