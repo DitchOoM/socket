@@ -5,7 +5,6 @@ import java.net.InetSocketAddress
 import java.net.Socket
 import java.util.concurrent.TimeUnit
 import kotlin.test.Test
-import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
@@ -25,14 +24,24 @@ class FullDescriptorTableTests {
         val child = builder.start()
         val lines = child.inputStream.bufferedReader()
         try {
-            val port = lines.readLine().removePrefix("PORT ").toInt()
-            assertEquals("FULL", lines.readLine())
+            val seen = StringBuilder()
+
+            fun next(word: String): String {
+                while (true) {
+                    val line = lines.readLine() ?: error("the child ended before $word: $seen")
+                    seen.appendLine(line)
+                    if (line.startsWith(word)) return line
+                    check(!line.startsWith("Exception")) { "the child failed: $seen" }
+                }
+            }
+            val port = next("PORT ").removePrefix("PORT ").toInt()
+            next("FULL")
             // The kernel completes this handshake; the child's accept finds no descriptor for it until some are freed.
             Socket().use { client ->
                 client.connect(InetSocketAddress("127.0.0.1", port), 10_000)
                 child.outputStream.write("FREE\n".toByteArray())
                 child.outputStream.flush()
-                assertEquals("SERVED", lines.readLine())
+                next("SERVED")
             }
         } finally {
             child.destroy()
