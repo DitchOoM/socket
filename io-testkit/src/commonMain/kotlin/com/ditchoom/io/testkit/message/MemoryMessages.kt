@@ -4,6 +4,7 @@ package com.ditchoom.io.testkit.message
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
@@ -23,6 +24,7 @@ import com.ditchoom.io.message.MessagePiece
 import com.ditchoom.io.message.MessagePieces
 import com.ditchoom.io.message.MessageSends
 import com.ditchoom.io.message.ReceivedMessage
+import com.ditchoom.io.message.SendsOver
 import com.ditchoom.io.testkit.MemoryStreamCode
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
@@ -65,6 +67,18 @@ internal class MessagePipe {
 
     /** Why the writer's sends fail now, once it did end. */
     var writerEnd: Over = Over.Open
+        private set
+
+    /** Told when the writer's sends fail from now on. */
+    @OptIn(InternalIoApi::class)
+    val over = SendsOver()
+
+    /** The writer's direction is over with [end]. */
+    @OptIn(InternalIoApi::class)
+    fun writerEnds(end: End) {
+        writerEnd = Over.Ended(end)
+        over.tell()
+    }
 
     /** The end the reader's reads come to the moment they run, pieces unread or not: a reset. */
     var cutRead: Over = Over.Open
@@ -83,6 +97,7 @@ class MemoryMessageChannel internal constructor(
     private val incoming: MessagePipe,
     override val maxMessage: MessageLimit,
     override val peerMax: MessageLimit,
+    private val memory: BufferFactory,
 ) : MessageChannel<MemoryKind, MemoryStreamCode> {
     override val readPolicy: Deadline = Deadline.UntilClosed
     override val writePolicy: Deadline = Deadline.UntilClosed
@@ -125,6 +140,9 @@ class MemoryMessageChannel internal constructor(
 
     private val sends =
         object : MessageSends<MemoryKind> {
+            override val memory: BufferFactory get() = this@MemoryMessageChannel.memory
+            override val over: SendsOver get() = outgoing.over
+
             override suspend fun pieceWaiting(
                 kind: MemoryKind,
                 bytes: ReadBuffer,
@@ -160,7 +178,7 @@ class MemoryMessageChannel internal constructor(
         when (val ended = outgoing.writerEnd) {
             is Over.Ended -> return if (ended.end === End.WeFinished) Outcome.Ok else Outcome.failed(ended.end)
             Over.Open -> {
-                outgoing.writerEnd = Over.Ended(End.WeFinished)
+                outgoing.writerEnds(End.WeFinished)
                 outgoing.steps.trySend(MessagePipe.Step.Ends(End.PeerFinished))
                 return Outcome.Ok
             }
@@ -176,7 +194,7 @@ class MemoryMessageChannel internal constructor(
         if (outgoing.writerEnd !is Over.Open && incoming.cutRead !is Over.Open) return
         val seen = End.PeerReset(end)
         if (outgoing.writerEnd is Over.Open) {
-            outgoing.writerEnd = Over.Ended(End.WeReset(end))
+            outgoing.writerEnds(End.WeReset(end))
             outgoing.cutRead = Over.Ended(seen)
             outgoing.steps.trySend(MessagePipe.Step.Ends(seen))
         }
@@ -184,7 +202,7 @@ class MemoryMessageChannel internal constructor(
             val ours = End.WeReset(end)
             incoming.cutRead = Over.Ended(ours)
             incoming.steps.trySend(MessagePipe.Step.Ends(ours))
-            if (incoming.writerEnd is Over.Open) incoming.writerEnd = Over.Ended(seen)
+            if (incoming.writerEnd is Over.Open) incoming.writerEnds(seen)
         }
     }
 
@@ -199,16 +217,18 @@ class MemoryMessageChannel internal constructor(
 
 /**
  * Two ends of one in-memory channel of reliable messages. What the left end receives is limited to [leftReceives] (and so is what the
- * right end may send, as its [MessageChannel.peerMax]), and the same for the right end and [rightReceives].
+ * right end may send, as its [MessageChannel.peerMax]), and the same for the right end and [rightReceives]. [memory] is both ends' memory:
+ * what a view of an end as bytes builds its writes in.
  */
 fun memoryMessagePair(
     leftReceives: MessageLimit = MessageLimit.Default,
     rightReceives: MessageLimit = MessageLimit.Default,
+    memory: BufferFactory = BufferFactory.Default,
 ): Pair<MemoryMessageChannel, MemoryMessageChannel> {
     val toRight = MessagePipe()
     val toLeft = MessagePipe()
-    return MemoryMessageChannel(toRight, toLeft, leftReceives, rightReceives) to
-        MemoryMessageChannel(toLeft, toRight, rightReceives, leftReceives)
+    return MemoryMessageChannel(toRight, toLeft, leftReceives, rightReceives, memory) to
+        MemoryMessageChannel(toLeft, toRight, rightReceives, leftReceives, memory)
 }
 
 /**

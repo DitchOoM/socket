@@ -389,6 +389,11 @@ abstract interface <#A: in kotlin/Any?> com.ditchoom.io.message/MessageOut { // 
 }
 
 abstract interface <#A: in kotlin/Any?> com.ditchoom.io.message/MessageSends { // com.ditchoom.io.message/MessageSends|null[0]
+    abstract val memory // com.ditchoom.io.message/MessageSends.memory|{}memory[0]
+        abstract fun <get-memory>(): com.ditchoom.buffer/BufferFactory // com.ditchoom.io.message/MessageSends.memory.<get-memory>|<get-memory>(){}[0]
+    abstract val over // com.ditchoom.io.message/MessageSends.over|{}over[0]
+        abstract fun <get-over>(): com.ditchoom.io.message/SendsOver // com.ditchoom.io.message/MessageSends.over.<get-over>|<get-over>(){}[0]
+
     abstract fun abandon() // com.ditchoom.io.message/MessageSends.abandon|abandon(){}[0]
     abstract suspend fun pieceWaiting(#A, com.ditchoom.buffer/ReadBuffer, com.ditchoom.io.message/Boundary, kotlin.time/Duration): kotlin/Any // com.ditchoom.io.message/MessageSends.pieceWaiting|pieceWaiting(1:0;com.ditchoom.buffer.ReadBuffer;com.ditchoom.io.message.Boundary;kotlin.time.Duration){}[0]
     open fun pieceNow(#A, com.ditchoom.buffer/ReadBuffer, com.ditchoom.io.message/Boundary): kotlin/Any // com.ditchoom.io.message/MessageSends.pieceNow|pieceNow(1:0;com.ditchoom.buffer.ReadBuffer;com.ditchoom.io.message.Boundary){}[0]
@@ -2692,6 +2697,13 @@ final class com.ditchoom.io.message/ReceivedLossy { // com.ditchoom.io.message/R
     final fun lend(kotlin/Long) // com.ditchoom.io.message/ReceivedLossy.lend|lend(kotlin.Long){}[0]
     final fun retain(): com.ditchoom.buffer.pool/ByteSegments // com.ditchoom.io.message/ReceivedLossy.retain|retain(){}[0]
     final fun unguarded(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.io.message/ReceivedLossy.unguarded|unguarded(){}[0]
+}
+
+final class com.ditchoom.io.message/SendsOver { // com.ditchoom.io.message/SendsOver|null[0]
+    constructor <init>() // com.ditchoom.io.message/SendsOver.<init>|<init>(){}[0]
+
+    final fun tell() // com.ditchoom.io.message/SendsOver.tell|tell(){}[0]
+    final fun whenOver(kotlin/Function0<kotlin/Unit>) // com.ditchoom.io.message/SendsOver.whenOver|whenOver(kotlin.Function0<kotlin.Unit>){}[0]
 }
 
 final class com.ditchoom.io.pipe/LookWait { // com.ditchoom.io.pipe/LookWait|null[0]

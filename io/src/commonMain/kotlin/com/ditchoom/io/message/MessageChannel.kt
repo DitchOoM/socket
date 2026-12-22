@@ -167,7 +167,9 @@ private class MessageChannelStream<K, C : StreamCode>(
         }
 
     @InternalIoApi
-    override val scopedSends: ScopedSends = ChunkedSends(route, route)
+    override val scopedSends: ScopedSends =
+        // Closed by the channel's end, not by this view's own verbs alone: the channel can also end by itself, or by its peer.
+        ChunkedSends(route, route, { channel.scopedMessageSends.memory }).also { channel.scopedMessageSends.over.whenOver(it::close) }
 
     // As every byte stream's closeWrite: what a codec write still owes leaves before our direction ends.
     @OptIn(InternalIoApi::class)
