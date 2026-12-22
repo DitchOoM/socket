@@ -26,6 +26,8 @@
 # QUIC_TEST_TIME_SCALE=3, SOCKET_REQUIRE_ALL_TESTS=1, quicCrashDiag on. The Docker harness stays off
 # (HARNESS_DISABLED=true) unless --harness: its ports are fixed, so one runs on the box at a time.
 # The JDKs and certs are set up by scripts/prepush.sh's first run.
+# ALIEN_RUN_WRAP (default empty) is put in front of the remote command, e.g. `flock ~/prepush/lock2 taskset -c 16-23`:
+# scripts/gate-snapshot.sh --host auto uses it to run inside the box's gate lanes (the lane's lock and CPU set).
 set -euo pipefail
 
 KEEP_COPIES="${ALIEN_RUN_KEEP_COPIES:-4}" # unpinned warm copies kept on the box (env override: tests)
@@ -218,7 +220,7 @@ git push -q --no-verify "$host:$rdir/repo.git" "+$sha:refs/alien-run/$short"
 rc=0
 rels="" a=""
 for a in ${artifacts[@]+"${artifacts[@]}"}; do rels="$rels ${a%%=*}"; done
-ssh "${ssh_opts[@]}" "$host" "ALIEN_ARTIFACTS=$(printf '%q' "${rels# }") bash $rdir/alien-run-$stamp.sh remote-run $rdir $sha $stamp $harness $keep $(printf '%q ' "$@")" < /dev/null || rc=$?
+ssh "${ssh_opts[@]}" "$host" "ALIEN_ARTIFACTS=$(printf '%q' "${rels# }") ${ALIEN_RUN_WRAP:+$ALIEN_RUN_WRAP }bash $rdir/alien-run-$stamp.sh remote-run $rdir $sha $stamp $harness $keep $(printf '%q ' "$@")" < /dev/null || rc=$?
 fetched=1
 if [ "$rc" -ne 0 ]; then
   evid="$HOME/git/socket-ci-evidence/alien-run-$short-$stamp"

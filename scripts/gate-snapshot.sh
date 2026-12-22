@@ -8,7 +8,9 @@
 #
 # --repo         the repository to snapshot (default: the one holding this script). Works for socket, buffer, mqtt,
 #                websocket: anything with a ./gradlew at its root.
-# --host         run the gate on that ssh host (the laptop) instead of here; see "Remote mode".
+# --host         auto (the default; GATE_SNAPSHOT_HOST sets another default): scripts/gate-host.sh picks the least busy machine
+#                with a free slot among this Mac, the laptop and (for JVM-only tasks) alien, and says which and why; local: run
+#                here; <ssh host>: run the gate on that host (the laptop) instead; see "Remote mode".
 # --remote-repo  the clone on the host (default ~/git/<repo name>).
 # --keep         leave the checkout in place when the run ends (its path is printed); drop it later with --remove.
 # --log          where evidence goes (default <repo>/../gate-snapshot-logs/<sha12>-<stamp>).
@@ -16,8 +18,11 @@
 # What happens:
 #   1. `git worktree add --detach` of <commit> under the snapshot root: /private/tmp/claude-501/gate-snapshots on
 #      macOS, else ${XDG_RUNTIME_DIR:-/tmp}/gate-snapshots (GATE_SNAPSHOT_ROOT overrides). Folder: <repo>-<sha12>-<stamp>.
-#   2. `nice ./gradlew <args>` there, adding --no-build-cache --no-scan --no-watch-fs --max-workers=4 unless the
-#      args already carry that option (or its positive form). ANDROID_HOME defaults to ~/Library/Android/sdk.
+#   2. `nice ./gradlew <args>` there, adding --build-cache with scripts/gate-build-cache.init.gradle (compile, cinterop, link
+#      and generation tasks may come from the cache; test, lint, ABI and check tasks never do; GATE_SNAPSHOT_BUILD_CACHE=off
+#      gives the old --no-build-cache), --no-scan --no-watch-fs --max-workers=4 unless the args already carry that option
+#      (or its positive form). Before Gradle starts, scripts/native-cache.sh restores the quiche natives an earlier checkout
+#      built with the same inputs and toolchain, and after a green run it saves this checkout's (GATE_NATIVE_CACHE=off skips). ANDROID_HOME defaults to ~/Library/Android/sdk.
 #   3. On ANY exit (success, failure, INT, TERM): test reports, test results, build/core-flight bundles, problem
 #      reports, hs_err / replay logs and the Gradle log are copied to the log dir; one summary line is printed
 #      (commit, tasks, result, duration, log path); the exit status is Gradle's (130 / 143 for INT / TERM).
@@ -129,12 +134,12 @@ run_remote() { # <sha> <gradle args...>
     rm -f "$pack"
     host_complete || { remote_cleanup; die "could not get a complete $sha12 onto $host"; }
   fi
-  scp -q "$self" "$host:$xfer/gate-snapshot.sh" || { remote_cleanup; die "cannot copy the script to $host"; }
+  { scp -q "$self" "$host:$xfer/gate-snapshot.sh" && scp -q "$here/native-cache.sh" "$host:$xfer/native-cache.sh" && scp -q "$here/gate-build-cache.init.gradle" "$host:$xfer/gate-build-cache.init.gradle"; } || { remote_cleanup; die "cannot copy the script to $host"; }
 
   # A non-login ssh shell has a bare PATH, so cargo (rustup's, which has the Apple and Android targets) and node are
   # not found there. Add the usual install folders that exist on the host, before what PATH already holds.
   local add_path='for d in /opt/homebrew/bin "$(ls -d "$HOME"/.nvm/versions/node/*/bin 2>/dev/null | sort -V | tail -1)" "$HOME/.cargo/bin" /opt/homebrew/opt/rustup/bin; do [ -n "$d" ] && [ -d "$d" ] && PATH="$d:$PATH"; done; export PATH; '
-  local cmd="${add_path}echo \$\$ >$(printf %q "$xfer")/pid; exec env GATE_SNAPSHOT_ROOT=$q GATE_SNAPSHOT_MIN_GB=40 GATE_SNAPSHOT_SLOTS=${GATE_SNAPSHOT_REMOTE_SLOTS:-4} bash $(printf %q "$xfer")/gate-snapshot.sh --repo $(printf %q "$rrepo") --log $(printf %q "$rlog")"
+  local cmd="${add_path}echo \$\$ >$(printf %q "$xfer")/pid; exec env GATE_SNAPSHOT_ROOT=$q GATE_SNAPSHOT_MIN_GB=40 GATE_SNAPSHOT_SLOTS=${GATE_SNAPSHOT_REMOTE_SLOTS:-4} bash $(printf %q "$xfer")/gate-snapshot.sh --host local --repo $(printf %q "$rrepo") --log $(printf %q "$rlog")"
   [ "$keep" -eq 0 ] || cmd="$cmd --keep"
   cmd="$cmd $sha --"
   for a in "$@"; do cmd="$cmd $(printf %q "$a")"; done
@@ -258,6 +263,58 @@ shift
 sha="$(git -C "$repo" rev-parse --verify "$commit_in^{commit}" 2>/dev/null)" || die "unknown commit: $commit_in"
 sha12="$(printf '%s' "$sha" | cut -c1-12)"
 
+# --host auto (the default): gate-host.sh chooses the machine; "local" means here, alien-A / alien-B the Linux box's lanes.
+[ -n "$host" ] || host="${GATE_SNAPSHOT_HOST:-auto}"
+alien_lane=""
+if [ "$host" = auto ]; then
+  if [ -x "$here/gate-host.sh" ]; then
+    while :; do
+      out="$("$here/gate-host.sh" "$@")"; rc=$?
+      case "$rc" in
+        0) break ;;
+        3) echo "gate-snapshot: every machine that can run these tasks is full; waiting"; sleep "${GATE_SNAPSHOT_SLOT_POLL:-10}" ;;
+        *) die "no machine can run these tasks: ${out#*why=}" ;;
+      esac
+    done
+    choice="${out#choice=}"; choice="${choice%% *}"
+    echo "gate-snapshot: auto chose ${choice}: ${out#*why=}"
+    case "$choice" in
+      alien-A|alien-B) alien_lane="${choice#alien-}"; host="${GATE_ALIEN_HOST:-alien}" ;;
+      local) host="" ;;
+      *) host="$choice" ;;
+    esac
+  else
+    host=""
+  fi
+elif [ "$host" = local ]; then
+  host=""
+fi
+
+run_alien() { # <lane A|B> <sha> <gradle args...>: alien-run.sh inside the box's gate lane (its lock and CPU set)
+  local lane="$1" sha="$2"; shift 2
+  local wrap start code=0 pid ainterrupted=""
+  case "$lane" in
+    A) wrap='flock ~/prepush/lock taskset -c 0-3,12-15' ;;
+    B) wrap='flock ~/prepush/lock2 taskset -c 16-23' ;;
+  esac
+  stamp="$(date +%Y%m%d-%H%M%S)-$$"
+  [ -n "$logdir" ] || logdir="$repo/../gate-snapshot-logs/$sha12-$stamp"
+  mkdir -p "$logdir" || die "cannot create $logdir"
+  logdir="$(cd "$logdir" && pwd -P)"
+  start="$(date +%s)"
+  (cd "$repo" && exec env PREPUSH_HOST="$host" ALIEN_RUN_WRAP="$wrap" "$here/alien-run.sh" "$sha" -- "$@") > >(tee "$logdir/gradle.log") 2>&1 &
+  pid=$!
+  trap 'ainterrupted=130; kill -TERM "$pid" 2>/dev/null' INT
+  trap 'ainterrupted=143; kill -TERM "$pid" 2>/dev/null' TERM
+  while :; do wait "$pid" 2>/dev/null; code=$?; kill -0 "$pid" 2>/dev/null || break; done
+  trap - INT TERM
+  [ -z "$ainterrupted" ] || code="$ainterrupted"
+  sleep 0.2
+  echo "gate-snapshot: host=$host lane=$lane commit=$sha12 tasks=\"$*\" result=$([ "$code" -eq 0 ] && echo PASS || echo "FAIL($code)") duration=$(($(date +%s) - ${start}))s log=$logdir"
+  exit "$code"
+}
+if [ -n "$alien_lane" ]; then run_alien "$alien_lane" "$sha" "$@"; fi
+
 if [ -n "$host" ]; then run_remote "$sha" "$@"; fi
 
 mkdir -p "$root" || die "cannot create $root"
@@ -363,7 +420,15 @@ has() { # <option>...: is it (or --opt=value) among the args
   return 1
 }
 extra=()
-has --build-cache --no-build-cache || extra+=(--no-build-cache)
+if [ "${GATE_SNAPSHOT_BUILD_CACHE:-on}" = off ] || [ ! -f "$here/gate-build-cache.init.gradle" ]; then
+  has --build-cache --no-build-cache || extra+=(--no-build-cache)
+else
+  has --no-build-cache || extra+=(--init-script "$here/gate-build-cache.init.gradle")
+  has --build-cache --no-build-cache || extra+=(--build-cache)
+fi
+if [ "${GATE_NATIVE_CACHE:-}" != off ] && [ -x "$here/native-cache.sh" ]; then
+  "$here/native-cache.sh" restore "$wt" "$logdir/native-cache.key" 2>&1 | tee -a "$logdir/native-cache.log"
+fi
 has --scan --no-scan || extra+=(--no-scan)
 has --watch-fs --no-watch-fs || extra+=(--no-watch-fs)
 has --max-workers || extra+=(--max-workers=4)
@@ -388,4 +453,13 @@ gradle_pid=""
 wait "$tee_pid" 2>/dev/null
 tee_pid=""
 rm -f "$fifo"
+# The cache must never hand a gate an old verdict: a test, lint, ABI or check task that says FROM-CACHE makes the gate red.
+guard="$(awk '/^> Task /{ n=$3; sub(/^.*:/,"",n); if ($NF=="FROM-CACHE" && n !~ /^(compile|cinterop|link|ksp|kspCommon|generate|transform|commonize)/) print $3 }' "$logdir/gradle.log" 2>/dev/null | head -5 | tr '\n' ' ')"
+if [ -n "$guard" ]; then
+  echo "gate-snapshot: GUARD FAILED: a non-compile task came from the build cache: $guard" | tee -a "$logdir/native-cache.log" >&2
+  [ "$status" -ne 0 ] || status=1
+fi
+if [ "$status" -eq 0 ] && [ "${GATE_NATIVE_CACHE:-}" != off ] && [ -x "$here/native-cache.sh" ]; then
+  "$here/native-cache.sh" save "$wt" "$logdir/native-cache.key" 2>&1 | tee -a "$logdir/native-cache.log"
+fi
 exit "$status"

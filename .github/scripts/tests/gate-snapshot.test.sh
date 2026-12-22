@@ -80,6 +80,7 @@ if [ "${GW_MODE:-ok}" = hang ]; then
   read -r _ < "${GW_RELEASE:?}"
   echo "end $(git rev-parse --short=12 HEAD)" >> "$GW_OUT/events"
 fi
+[ -z "${GW_TASK_LINE:-}" ] || echo "$GW_TASK_LINE"
 echo "BUILD SUCCESSFUL"
 STUB
 chmod +x "$repo/gradlew"
@@ -94,20 +95,33 @@ s1="${sha1:0:12}" s2="${sha2:0:12}"
 out="$tmp/out"
 mkdir -p "$out"
 
-export GATE_SNAPSHOT_ROOT="$root" GATE_SNAPSHOT_REMOTE_ROOT="$rroot" GW_OUT="$out" GATE_SNAPSHOT_MIN_GB=20
+export GATE_SNAPSHOT_HOST=local GATE_SNAPSHOT_ROOT="$root" GATE_SNAPSHOT_REMOTE_ROOT="$rroot" GW_OUT="$out" GATE_SNAPSHOT_MIN_GB=20
 gate() { bash "$script" --repo "$repo" "$@" 2>&1; }
 
 # --- success
 OUT="$(gate --log "$logs/ok" "$sha2" -- :sans-io:jvmTest)"; rc=$?
 check "success: exit 0 and a PASS summary line" "$([ "$rc" -eq 0 ] && has "result=PASS" && has "commit=$s2" && has "log=$logs/ok" && echo 0 || echo 1)"
 check "success: ran in a snapshot, not the live repo" "$([ "$(cat "$out/pwd")" != "$repo" ] && case "$(cat "$out/pwd")" in "$root"/fake-*) true ;; *) false ;; esac && echo 0 || echo 1)"
-check "success: default flags added, task passed" "$(grep -qx -- --no-build-cache "$out/args" && grep -qx -- --no-scan "$out/args" && grep -qx -- --no-watch-fs "$out/args" && grep -qx -- --max-workers=4 "$out/args" && grep -qx -- -Dorg.gradle.daemon.idletimeout=600000 "$out/args" && grep -qx :sans-io:jvmTest "$out/args" && echo 0 || echo 1)"
+check "success: default flags added, task passed" "$(grep -qx -- --build-cache "$out/args" && ! grep -qx -- --no-build-cache "$out/args" && grep -qx -- --init-script "$out/args" && grep -q 'gate-build-cache.init.gradle$' "$out/args" && grep -qx -- --no-scan "$out/args" && grep -qx -- --no-watch-fs "$out/args" && grep -qx -- --max-workers=4 "$out/args" && grep -qx -- -Dorg.gradle.daemon.idletimeout=600000 "$out/args" && grep -qx :sans-io:jvmTest "$out/args" && echo 0 || echo 1)"
 check "success: evidence copied even when green" "$([ -f "$logs/ok/evidence/build/test-results/jvmTest/r.xml" ] && [ -f "$logs/ok/gradle.log" ] && echo 0 || echo 1)"
 check "success: checkout removed, nothing left behind" "$([ -z "$(ls "$root" | grep -v '^\.')" ] && ! git -C "$repo" worktree list | grep -q gate-snapshots && has "left behind: 0 worktrees, 0 bundles" && echo 0 || echo 1)"
 
 # --- options already present are not doubled
 OUT="$(gate --log "$logs/opt" "$sha2" -- --build-cache --max-workers=2 :x:test)"
 check "caller's --build-cache and --max-workers kept" "$(! grep -qx -- --no-build-cache "$out/args" && grep -qx -- --max-workers=2 "$out/args" && ! grep -qx -- --max-workers=4 "$out/args" && echo 0 || echo 1)"
+
+OUT="$(GATE_SNAPSHOT_BUILD_CACHE=off gate --log "$logs/nocache" "$sha2" -- :x:test)"
+check "GATE_SNAPSHOT_BUILD_CACHE=off: --no-build-cache and no init script" "$(grep -qx -- --no-build-cache "$out/args" && ! grep -qx -- --init-script "$out/args" && echo 0 || echo 1)"
+OUT="$(gate --log "$logs/nocache2" "$sha2" -- --no-build-cache :x:test)"
+check "caller's --no-build-cache kept, no init script, no --build-cache" "$(grep -qx -- --no-build-cache "$out/args" && ! grep -qx -- --build-cache "$out/args" && ! grep -qx -- --init-script "$out/args" && echo 0 || echo 1)"
+
+# --- the build cache must never hand over a verdict
+OUT="$(GW_TASK_LINE='> Task :x:compileKotlinJvm FROM-CACHE' gate --log "$logs/c1" "$sha2" -- :x:test)"; rc=$?
+check "a compile task FROM-CACHE is fine" "$([ "$rc" -eq 0 ] && echo 0 || echo 1)"
+for t in :x:jvmTest :x:macosArm64Test :x:jvmAllocationC1Test :x:ktlintCheck :x:checkKotlinAbi :x:runKtlintCheckOverKotlinScripts; do
+  OUT="$(GW_TASK_LINE="> Task $t FROM-CACHE" gate --log "$logs/c2" "$sha2" -- :x:test)"; rc=$?
+  check "$t FROM-CACHE fails the gate" "$([ "$rc" -ne 0 ] && has 'GUARD FAILED' && echo 0 || echo 1)"
+done
 
 # --- failure
 OUT="$(GW_MODE=fail gate --log "$logs/red" "$sha2" -- :sans-io:jvmTest)"; rc=$?
@@ -245,6 +259,16 @@ echo "$c5" | git -C "$pk" pack-objects --stdout | git -C "$rhome/git/pk" index-p
 check "setup: half-imported commit is present but incomplete" "$(git -C "$rhome/git/pk" cat-file -e "$c5^{commit}" && ! hostcomplete "$c5" && echo 0 || echo 1)"
 OUT="$(bash "$script" --repo "$pk" --host fakehost --log "$logs/pk-half" "$c5" -- :t 2>&1)"; rc=$?
 check "remote objects: a half-imported commit is completed, not skipped" "$([ "$rc" -eq 0 ] && has "result=PASS" && hostcomplete "$c5" && echo 0 || echo 1)"
+
+# --- --host auto (the default): scripts/gate-host.sh chooses; the choice and its reason are printed
+OUT="$(env -u GATE_SNAPSHOT_HOST GATE_HOSTS=local:2 bash "$script" --repo "$repo" --log "$logs/auto-local" "$sha2" -- :sans-io:jvmTest 2>&1)"; rc=$?
+check "auto (default, no --host): chooses this Mac, says so, runs there" "$([ "$rc" -eq 0 ] && has 'auto chose local: least busy' && has 'result=PASS' && ! has 'host=' && echo 0 || echo 1)"
+OUT="$(env -u GATE_SNAPSHOT_HOST GATE_HOSTS=fakehost:2 bash "$script" --repo "$repo" --log "$logs/auto-remote" "$sha3" -- :sans-io:jvmTest 2>&1)"; rc=$?
+check "auto: chooses the other host when it is the one with a free slot, runs the remote gate" "$([ "$rc" -eq 0 ] && has 'auto chose fakehost:' && has 'host=fakehost' && has 'result=PASS' && echo 0 || echo 1)"
+OUT="$(env -u GATE_SNAPSHOT_HOST GATE_HOSTS=fakehost:2 bash "$script" --repo "$repo" --host local --log "$logs/auto-forced" "$sha2" -- :sans-io:jvmTest 2>&1)"; rc=$?
+check "--host local overrides the choice" "$([ "$rc" -eq 0 ] && ! has 'auto chose' && ! has 'host=fakehost' && echo 0 || echo 1)"
+OUT="$(env -u GATE_SNAPSHOT_HOST GATE_HOSTS=fakehost:2 GATE_SNAPSHOT_HOST=auto bash "$script" --repo "$repo" --log "$logs/auto-env" "$sha3" -- :sans-io:jvmTest 2>&1)"; rc=$?
+check "GATE_SNAPSHOT_HOST=auto is the same as the default" "$([ "$rc" -eq 0 ] && has 'auto chose fakehost:' && echo 0 || echo 1)"
 
 echo "passed=$pass failed=$fail"
 [ "$fail" -eq 0 ]
