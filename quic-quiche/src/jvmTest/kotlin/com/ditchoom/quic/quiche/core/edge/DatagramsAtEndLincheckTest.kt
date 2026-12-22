@@ -2,6 +2,8 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.BufferWrapper
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
@@ -11,6 +13,7 @@ import com.ditchoom.quic.quiche.LincheckBudget
 import com.ditchoom.quic.quiche.core.conn.HeldDatagram
 import com.ditchoom.quic.quiche.core.conn.HeldDatagrams
 import com.ditchoom.quic.quiche.core.conn.LentAtEnd
+import com.ditchoom.quic.quiche.core.conn.Rested
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
 import org.jetbrains.lincheck.datastructures.Operation
 import org.jetbrains.lincheck.datastructures.Validate
@@ -20,14 +23,15 @@ import kotlin.test.Test
 /**
  * The datagram memory of a connection's end, model checked as its parties use it. The datagrams held at the end
  * ([HeldDatagrams]) are taken by the one receiver, one at a time ([takeOne]) or a batch at a time ([takeBatch]), while
- * the caller's close frees what is left ([freeAll]). The slots a batch was lent ([LentBatch]) are read by the
+ * the caller's close lets go of what is left ([freeAll]). The slots a batch was lent ([LentBatch]) are read by the
  * receiver's block, which then returns ([blockReturns]), while the connection ends ([connectionEnds]): it frees the
  * ones the block took only if the block already returned, and hands on the ones it had not taken. The audit after each: every buffer is freed exactly once, and none is read after
  * it was freed.
  */
 class DatagramsAtEndLincheckTest {
-    private val held = Array(HELD) { Counted() }
-    private val heldDatagrams = HeldDatagrams(held.toList(), IntArray(HELD) { LENGTH })
+    /** The memory the receiver was handed held datagrams in; the receiver alone asks for it. */
+    private val handed = ArrayList<Counted>()
+    private val heldDatagrams = HeldDatagrams(List(HELD) { Rested.of(plain(), 0, LENGTH) }, Handing())
     private val slots = Array(LENT) { Counted() }
     private val batch = LentBatch().apply { slots.forEach { add(it, LENGTH) } }
     private val readAfterFree = AtomicInteger()
@@ -83,7 +87,7 @@ class DatagramsAtEndLincheckTest {
     fun validate() {
         freeAll()
         check(readAfterFree.get() == 0) { "a datagram was read after its memory was freed" }
-        check(held.all { it.frees.get() == 1 }) { "a held datagram was not freed exactly once: ${held.map { it.frees.get() }}" }
+        check(handed.all { it.frees.get() == 1 }) { "a held datagram was not freed exactly once: ${handed.map { it.frees.get() }}" }
     }
 
     private fun read(buffer: ReadBuffer) {
@@ -131,6 +135,15 @@ class DatagramsAtEndLincheckTest {
             .iterations(0)
             .invocationsPerIteration(LincheckBudget.scaled(5_000))
             .check(this::class)
+    }
+
+    private fun plain() = BufferFactory.managed().allocate(LENGTH.bytes)
+
+    private inner class Handing : BufferFactory by BufferFactory.managed() {
+        override fun allocate(
+            size: ByteCount,
+            byteOrder: ByteOrder,
+        ): PlatformBuffer = Counted().also { handed += it }
     }
 
     /** A heap buffer that counts its frees; the model checker follows only what goes through the buffer API. */

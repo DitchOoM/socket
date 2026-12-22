@@ -213,7 +213,9 @@ class ReadAfterEndVirtualTests {
 
     private companion object {
         const val ROOM = 65_536
-        const val LIMIT = 8
+
+        /** A reader that uses half of what it is shown is shown less at a time: 11 times here over 192 KiB. A spin has no end. */
+        const val LIMIT = 16
 
         /** A block that uses half of what it is shown runs about log2(size) times; a spin is far past this. */
         const val MAX_RUNS = 40
