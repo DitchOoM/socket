@@ -40,6 +40,7 @@ class TapeListener : TestExecutionListener {
             val lines =
                 tapes.joinToString("") { "$name calls=${it.calls} bytes=${it.size * 8} cut=${it.cut} overlapped=${it.overlapped} passed=${testExecutionResult.status != TestExecutionResult.Status.FAILED}\n" }
             synchronized(this) { stats.appendText(lines) }
+            lines.lineSequence().filter { it.isNotEmpty() }.forEach { System.err.println("TAPESTATS " + it) }
         }
         if (testExecutionResult.status != TestExecutionResult.Status.FAILED || source == null) return
         val failure = testExecutionResult.throwable.orElse(null)
