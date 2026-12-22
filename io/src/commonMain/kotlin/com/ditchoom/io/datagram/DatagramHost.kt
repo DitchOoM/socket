@@ -91,9 +91,6 @@ class DatagramHost(
     ) {
         var lost = false
         var truncatedSeen = 0L
-
-        // Route changes the machine reported itself ([DatagramOutlet.routeChanged]), added to the link's own epoch.
-        var routeMoves = 0u
     }
 
     private val hosted = ArrayList<Hosted>()
@@ -202,6 +199,7 @@ class DatagramHost(
      */
     fun turn(now: Nanos): DatagramWake {
         if (closed) return DatagramWake.Idle
+        reapLost()
         passes.began()
         turns++
         if (observing) tellTurn(now)
@@ -212,8 +210,10 @@ class DatagramHost(
             round++
             val moreToRead = receiveAll(now)
             wake = machine.onFlush(outlet, now)
+            val owed = outlet.takeFull()
+            val sentBefore = datagramsOut
             val told = sendAll(now) + tellUnrouted(now)
-            if (told > 0 && round < maxRounds) continue
+            if (round < maxRounds && (told > 0 || (owed && datagramsOut > sentBefore))) continue
             if (moreToRead) wake = wake.earlier(DatagramWake.at(now))
             break
         }
@@ -221,6 +221,20 @@ class DatagramHost(
         if (observing) look(now)
         wakeDue = wake.fold({ NO_WAKE }, { it.raw })
         return wake
+    }
+
+    /** A link lost in an earlier turn is no longer hosted: it gives its memory back, and its key can be added again. */
+    private fun reapLost() {
+        var i = hosted.size - 1
+        while (i >= 0) {
+            val entry = hosted[i]
+            if (entry.lost) {
+                hosted.removeAt(i)
+                entry.inbox.free()
+                entry.outbox.free()
+            }
+            i--
+        }
     }
 
     /** Tells why this turn ran, when a link is hosted to say it about: the timer, or something that woke the loop before it. */
@@ -285,6 +299,7 @@ class DatagramHost(
             if (entry.lost) continue
             var passes = 0
             var count = 0
+            var again = false
             while (passes < MAX_RECEIVE_PASSES) {
                 passes++
                 count =
@@ -308,7 +323,8 @@ class DatagramHost(
                             0
                         }
                     }
-                if (count == READ_AGAIN) {
+                again = count == READ_AGAIN
+                if (again) {
                     count = 0
                     continue
                 }
@@ -316,7 +332,7 @@ class DatagramHost(
                 if (count == 0) break
             }
             // The passes ran out with datagrams still arriving: the next turn reads on.
-            if (count > 0) left = true
+            if (count > 0 || again) left = true
         }
         return left
     }
@@ -386,7 +402,7 @@ class DatagramHost(
                             datagramsRefused++
                             told++
                             if (observing) entry.told.peerRefused(watch, passes, outbox.target(n), outcome.reason)
-                            machine.onPeerRefused(outbox.target(n), entry.local, outcome.reason, now)
+                            machine.onPeerRefused(outbox.target(n), endOf(entry, outbox.sourceOf(n)), outcome.reason, now)
                         }
                         RecordOutcome.Sent -> {
                             datagramsOut++
@@ -407,6 +423,12 @@ class DatagramHost(
         }
         return told
     }
+
+    /** The end the machine wrote from when it named one, else the key the link is hosted under. */
+    private fun endOf(
+        entry: Hosted,
+        named: PeerKey,
+    ): PeerKey = if (named.family == PeerFamily.Unknown) entry.local else named
 
     private fun tellUnrouted(now: Nanos): Int {
         val n = unrouted
@@ -445,6 +467,7 @@ class DatagramHost(
     ) {
         if (entry.lost) return
         entry.lost = true
+        if (byLocal[entry.local] === entry) byLocal.remove(entry.local)
         entry.outbox.clear()
         entry.link.close()
         if (observing) {
@@ -472,10 +495,16 @@ class DatagramHost(
         if (exact != null) return if (exact.lost) null else exact
         for (i in hosted.indices) {
             val entry = hosted[i]
-            if (!entry.lost && entry.wildcard && entry.local.family == from.family && entry.local.port == from.port) return entry
+            if (!entry.lost && entry.wildcard && entry.local.port == from.port && carries(entry.local.family, from.family)) return entry
         }
         return null
     }
+
+    /** A wildcard link of [link]'s family carries an end of that family, and an IPv4 end too when it is the dual-stack IPv6 one. */
+    private fun carries(
+        link: PeerFamily,
+        end: PeerFamily,
+    ): Boolean = link == end || (link == PeerFamily.V6 && end == PeerFamily.V4)
 
     private fun unroutable(
         to: PeerKey,
@@ -503,24 +532,38 @@ class DatagramHost(
         // A buffer with no room, lent when no link carries `from`: written to, it throws, and the machine sees remaining() == 0 first.
         private val none = factory.allocate(1.bytes).also { it.setLimit(0) }
 
+        private var full = false
+        private var unroutedFrom: PeerKey = PeerKey.Unknown
+
+        /** Whether a datagram was refused as [Put.Full] since the last call: the machine owes more than the outbox held. */
+        fun takeFull(): Boolean {
+            val was = full
+            full = false
+            return was
+        }
+
         override fun buffer(from: PeerKey): WriteBuffer {
             val entry = route(from)
             lent = entry
-            if (entry == null) {
-                // No link carries this end: the machine is told it was refused, and has no room to write into.
-                unroutable(PeerKey.Unknown, from)
-                return none
-            }
-            return entry.outbox.buffer(from)
+            // An end no link carries gives no room to write into; asking is not sending, so nothing is told until a datagram is cut.
+            unroutedFrom = if (entry == null) from else PeerKey.Unknown
+            return entry?.outbox?.buffer(from) ?: none
         }
 
         override fun cut(
             to: PeerKey,
             mark: Ecn,
         ): Put {
-            val entry = lent ?: return Put.Full
+            val entry = lent
             lent = null
-            return entry.outbox.cut(to, mark)
+            if (entry == null) {
+                val end = unroutedFrom
+                if (end.family == PeerFamily.Unknown) return Put.Full
+                unroutedFrom = PeerKey.Unknown
+                unroutable(to, end)
+                return Put.Taken
+            }
+            return note(entry.outbox.cut(to, mark))
         }
 
         override fun put(
@@ -534,7 +577,12 @@ class DatagramHost(
                 unroutable(to, from)
                 return Put.Taken
             }
-            return entry.outbox.put(to, from, payload, mark)
+            return note(entry.outbox.put(to, from, payload, mark))
+        }
+
+        private fun note(put: Put): Put {
+            if (put == Put.Full) full = true
+            return put
         }
 
         override fun maxPayload(
@@ -545,14 +593,7 @@ class DatagramHost(
             return entry.outbox.maxPayload(to, from)
         }
 
-        override fun pathEpoch(from: PeerKey): PathEpoch {
-            val entry = route(from) ?: return PathEpoch.First
-            return entry.link.pathEpoch.advancedBy(entry.routeMoves)
-        }
-
-        override fun routeChanged(from: PeerKey) {
-            route(from)?.let { it.routeMoves++ }
-        }
+        override fun pathEpoch(from: PeerKey): PathEpoch = route(from)?.link?.pathEpoch ?: PathEpoch.First
 
         fun free() = none.freeNativeMemory()
     }

@@ -127,18 +127,10 @@ interface DatagramOutlet {
     ): PayloadLimit
 
     /**
-     * The route epoch of the link behind [from]: when it changes, what [maxPayload] learned starts again. It moves when the link's
-     * own route does ([DatagramLink.pathEpoch]) and when the machine says so with [routeChanged].
+     * The route epoch of the link behind [from]: when it changes, what [maxPayload] learned starts again.
      */
     fun pathEpoch(from: PeerKey): PathEpoch
 
-    /**
-     * Says that the machine moved the route under the peers of the end [from] itself, as a layer that selects one does (an ICE
-     * nomination, a relay taking over): the next [pathEpoch] reading is a new epoch, so every layer above that learned a limit or
-     * a round trip over the old route starts again. The link cannot know this; a link whose own route changed needs no call.
-     * Nothing happens when [from] is not one of the host's local ends.
-     */
-    fun routeChanged(from: PeerKey)
 }
 
 /** When a [DatagramMachine] wants its next call after a flush: only on news, or at a time. */

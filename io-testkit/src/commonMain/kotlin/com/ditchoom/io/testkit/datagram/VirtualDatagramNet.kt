@@ -290,15 +290,20 @@ class VirtualDatagramLink internal constructor(
             target: PlatformBuffer,
             targetAt: Int,
         ) {
+            // Both blocks belong to someone else (a host's inbox, a machine's outbox): their position and limit are theirs, and a link
+            // leaves them as it found them, as the real engines do.
             val position = source.position()
             val limit = source.limit()
+            val targetPosition = target.position()
+            val targetLimit = target.limit()
             source.setLimit(source.capacity)
             source.position(sourceAt)
             source.setLimit(sourceAt + length)
             target.setLimit(target.capacity)
             target.position(targetAt)
             target.write(source)
-            target.position(0)
+            target.setLimit(targetLimit)
+            target.position(targetPosition)
             source.setLimit(limit)
             source.position(position)
         }

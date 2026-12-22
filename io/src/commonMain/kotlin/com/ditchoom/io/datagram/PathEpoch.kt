@@ -14,12 +14,6 @@ import kotlin.jvm.JvmInline
 value class PathEpoch private constructor(
     private val raw: Int,
 ) {
-    /** How many route changes this reading has counted since [First]; it wraps like [next]. Two readings differ exactly when this differs. */
-    val changes: Int get() = raw
-
-    /** This epoch after [count] further route changes. */
-    fun advancedBy(count: UInt): PathEpoch = PathEpoch(raw + count.toInt())
-
     /** The epoch after this one. It wraps after 2^32 changes, which no link lives to see. */
     fun next(): PathEpoch = PathEpoch(raw + 1)
 
