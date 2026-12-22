@@ -32,6 +32,17 @@ expect "failed job from needs" "$out" '- `build-windows`: failure'
 expect "job row" "$out" "| [Windows JVM Tests](https://x/job/1) | ❌ failed | 10 | 1 | 2 |"
 expect "passed row" "$out" "| JVM quiche (FFM) | ✅ passed | 5 | 0 | 0 |"
 expect "artifacts link" "$out" "[All artifacts](https://x#artifacts)"
+# A job with continue-on-error reads "success" in `needs` even when it failed; the API's conclusion names it, and only when it left no summary.
+cat >"$tmp/jobs.json" <<'JSON'
+[{"name": "Windows JVM Tests (JDK 21)", "conclusion": "failure"}, {"name": "Windows JVM Tests", "conclusion": "failure"},
+ {"name": "JVM quiche (FFM)", "conclusion": "success"}, {"name": "Windows JVM Tests (JFR ring)", "conclusion": "timed_out"}]
+JSON
+out="$(python3 "$script" --dir "$tmp/a" --needs '{"build-windows": {"result": "success"}}' --jobs "$tmp/jobs.json")"
+expect "a hidden dead job is named" "$out" "## Jobs that failed without a test summary"
+expect "dead job by name" "$out" "- Windows JVM Tests (JDK 21)"
+expect "timed out job by name" "$out" "- Windows JVM Tests (JFR ring)"
+if grep -qx -- "- Windows JVM Tests" <<<"$out"; then fail=$((fail + 1)); echo "FAIL: a job with a summary is listed as dead"; else pass=$((pass + 1)); fi
+expect "the run is red though needs says success" "$out" "# ❌ Run summary"
 mkdir -p "$tmp/none"
 out="$(python3 "$script" --dir "$tmp/none")"
 expect "no summaries is not a pass" "$out" "nothing here proves tests ran"

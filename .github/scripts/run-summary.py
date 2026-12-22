@@ -7,6 +7,9 @@ Usage: run-summary.py --dir DIR [--needs JSON] [--run-url U]
 
   dir    where the junit-summary-* artifacts were downloaded (each a junit-summary.json, at any depth)
   needs  the calling job's `toJSON(needs)`: {"<job id>": {"result": "success" | "failure" | "cancelled" | "skipped"}}
+  jobs   this run's jobs from the API, a file holding a list of {"name", "conclusion"} (gh api .../jobs --paginate --jq '[.jobs[]|{name,conclusion}]').
+         `needs` cannot see a job that has `continue-on-error: true` (its result there is "success" although the job failed: run
+         51030633430, build-windows), so a job that failed, timed out or was cancelled and left no test summary is named from here.
 """
 import argparse
 import json
@@ -36,9 +39,18 @@ def render(a):
         needs = json.loads(a.needs) if a.needs else {}
     except ValueError:
         needs = {}
+    api = []
+    if a.jobs:
+        try:
+            api = json.load(open(a.jobs, encoding="utf-8"))
+        except (OSError, ValueError):
+            api = []
+    summarised = {j.get("job") for j in jobs}
+    dead = sorted({x.get("name") for x in api if isinstance(x, dict) and x.get("conclusion") in ("failure", "timed_out", "cancelled")
+                   and x.get("name") and x.get("name") not in summarised})
     failures = [(j, f) for j in jobs for f in j.get("failures", [])]
     bad_jobs = sorted(k for k, v in needs.items() if isinstance(v, dict) and v.get("result") in ("failure", "cancelled"))
-    red = bool(failures) or any(j.get("verdict") not in ("passed",) for j in jobs) or bool(bad_jobs)
+    red = bool(failures) or any(j.get("verdict") not in ("passed",) for j in jobs) or bool(bad_jobs) or bool(dead)
     t = [sum(j.get("totals", {}).get(k, 0) for j in jobs) for k in ("passed", "failed", "skipped", "flaky")]
     out = [f"# {'❌' if red else '✅'} Run summary — {len(failures)} failed test(s) across {len(jobs)} test job(s)", ""]
     out += [f"✅ {t[0]} passed, ❌ {t[1]} failed, ⏭️ {t[2]} skipped" + (f", ⚠️ {t[3]} flaky" if t[3] else "") + ".", ""]
@@ -58,6 +70,8 @@ def render(a):
             out += [f"⚠️ {omitted} more failure(s) are only in their jobs' summaries.", ""]
     if bad_jobs:
         out += ["## Jobs that did not succeed", ""] + [f"- `{k}`: {needs[k]['result']}" for k in bad_jobs] + [""]
+    if dead:
+        out += ["## Jobs that failed without a test summary", ""] + [f"- {k}" for k in dead] + [""]
     if jobs:
         out += ["## Test jobs", "", "| Job | Verdict | ✅ | ❌ | ⏭️ |", "| --- | --- | ---: | ---: | ---: |"]
         for j in jobs:
@@ -76,6 +90,7 @@ def main(argv):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--dir", required=True)
     ap.add_argument("--needs", default="")
+    ap.add_argument("--jobs", default="")
     ap.add_argument("--run-url", default="")
     sys.stdout.buffer.write((render(ap.parse_args(argv)) + "\n").encode("utf-8"))
     return 0
