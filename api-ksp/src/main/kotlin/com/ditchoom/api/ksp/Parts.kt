@@ -205,7 +205,8 @@ public class PartCode(
             is PartRule.Decimal -> {
                 val (min, max) = bounds(rule.bits)
                 b.beginControlFlow("if (!%N(%L, %L, %L))", isDecimal, text, min, max).add(onInvalid).endControlFlow()
-                val raw = if (rule.bits == 64) CodeBlock.of("%N(%L)", parseDecimal, text) else CodeBlock.of("%N(%L).%L", parseDecimal, text, narrow(rule.bits))
+                val parsed = CodeBlock.of("%N(%L)", parseDecimal, text)
+                val raw = if (rule.bits == 64) parsed else CodeBlock.of("%L.%L", parsed, narrow(rule.bits))
                 b.addStatement("val %N = %L", bind, wrap(rule, raw))
             }
             is PartRule.Text -> {
@@ -217,13 +218,24 @@ public class PartCode(
                 val enum = rule.declaration.toClassName()
                 b.beginControlFlow("val %N = when (%L.toString())", bind, text)
                 for (entry in rule.entries) b.addStatement("%S -> %L", entry, wrap(rule, CodeBlock.of("%T.%N", enum, entry)))
-                b.beginControlFlow("else ->").add(onInvalid).endControlFlow().endControlFlow()
+                b
+                    .beginControlFlow("else ->")
+                    .add(onInvalid)
+                    .endControlFlow()
+                    .endControlFlow()
             }
         }
         return b.add(onValue).build()
     }
 
-    private fun narrow(bits: Int): String = if (bits == 32) "toInt()" else if (bits == 16) "toShort()" else "toByte()"
+    private fun narrow(bits: Int): String =
+        if (bits == 32) {
+            "toInt()"
+        } else if (bits == 16) {
+            "toShort()"
+        } else {
+            "toByte()"
+        }
 
     private fun bounds(bits: Int): Pair<String, String> =
         when (bits) {
@@ -318,5 +330,9 @@ public class PartCode(
     }
 
     /** The class a [PartRule]'s outermost value class is, or null when the type is not wrapped. */
-    public fun wrapper(rule: PartRule): ClassName? = rule.wrappers.firstOrNull()?.declaration?.toClassName()
+    public fun wrapper(rule: PartRule): ClassName? =
+        rule.wrappers
+            .firstOrNull()
+            ?.declaration
+            ?.toClassName()
 }

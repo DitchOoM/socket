@@ -499,7 +499,9 @@ internal class Analyzer(
                 when (val c = found.codec) {
                     is CodecRef.BuiltIn -> {
                         val codec = c.what as Codec
-                        if (codec is Codec.Json && resolver.getClassDeclarationByName(resolver.getKSNameFromString("com.ditchoom.http.json.JsonBody")) == null) {
+                        if (codec is Codec.Json &&
+                            resolver.getClassDeclarationByName(resolver.getKSNameFromString("com.ditchoom.http.json.JsonBody")) == null
+                        ) {
                             error("$q is a kotlinx-serialization type: add com.ditchoom:http-json to use JSON bodies", at)
                             null
                         } else {
@@ -507,7 +509,10 @@ internal class Analyzer(
                         }
                     }
                     else -> {
-                        error("$q has a buffer-codec codec, and a body is not read with one yet: use a String, a ReadBuffer or a @Serializable type", at)
+                        error(
+                            "$q has a buffer-codec codec, and a body is not read with one yet: use a String, a ReadBuffer or a @Serializable type",
+                            at,
+                        )
                         null
                     }
                 }

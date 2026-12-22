@@ -111,7 +111,8 @@ public class ApiProcessor<M : Any>(
             val model = frontEnd.analyze(api, kit) ?: continue
             if (diagnostics.hasErrors) continue
             val containing = api.containingFile
-            frontEnd.file(model, kit).writeTo(codeGenerator, if (containing == null) Dependencies(false) else Dependencies(false, containing))
+            val dependencies = Dependencies(false, *listOfNotNull(containing).toTypedArray())
+            frontEnd.file(model, kit).writeTo(codeGenerator, dependencies)
         }
         return deferred
     }

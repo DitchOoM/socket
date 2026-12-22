@@ -21,7 +21,15 @@ import com.squareup.kotlinpoet.ksp.toTypeName
 private const val CALL = "test.Call"
 
 private fun KSClassDeclaration.calls(): List<KSFunctionDeclaration> =
-    getDeclaredFunctions().filter { f -> f.annotations.any { it.annotationType.resolve().declaration.qualifiedName?.asString() == CALL } }.toList()
+    getDeclaredFunctions()
+        .filter { f ->
+            f.annotations.any {
+                it.annotationType
+                    .resolve()
+                    .declaration.qualifiedName
+                    ?.asString() == CALL
+            }
+        }.toList()
 
 private fun KSClassDeclaration.fileName(suffix: String) = simpleName.asString() + suffix
 
@@ -148,8 +156,10 @@ class CodecsFront : FrontEnd<CodecsFront.Model> {
             .builder(model.api.packageName.asString(), model.api.fileName("Kinds"))
             .addProperty(
                 com.squareup.kotlinpoet.PropertySpec
-                    .builder("kindsOf${model.api.simpleName.asString()}", List::class.asClassName().parameterizedBy(String::class.asClassName()))
-                    .initializer("listOf(%L)", model.kinds.joinToString { "\"$it\"" })
+                    .builder(
+                        "kindsOf${model.api.simpleName.asString()}",
+                        List::class.asClassName().parameterizedBy(String::class.asClassName()),
+                    ).initializer("listOf(%L)", model.kinds.joinToString { "\"$it\"" })
                     .build(),
             ).build()
 }
@@ -182,7 +192,17 @@ class LoopsFront : FrontEnd<LoopsFront.Model> {
                 key: LoopKey,
                 name: String,
                 modifiers: List<KModifier>,
-            ) = PartCode(scope = name + key.route?.declaration?.simpleName?.asString().orEmpty() + key.message.simpleName.asString(), published = KModifier.PRIVATE !in modifiers)
+            ) = PartCode(
+                scope =
+                    name +
+                        key.route
+                            ?.declaration
+                            ?.simpleName
+                            ?.asString()
+                            .orEmpty() + key.message.simpleName.asString(),
+                published =
+                    KModifier.PRIVATE !in modifiers,
+            )
 
             override fun helpers(
                 key: LoopKey,
@@ -200,7 +220,12 @@ class LoopsFront : FrontEnd<LoopsFront.Model> {
                 val incoming = com.squareup.kotlinpoet.ClassName("test", "IncomingFrom")
                 val routeType = key.route?.toTypeName() ?: com.squareup.kotlinpoet.ClassName("test", "NoRoute")
                 val receiver = incoming.parameterizedBy(routeType, message)
-                val block = com.squareup.kotlinpoet.LambdaTypeName.get(null, listOf(ParameterSpec.unnamed(routeType), ParameterSpec.unnamed(message)), Unit::class.asClassName())
+                val block =
+                    com.squareup.kotlinpoet.LambdaTypeName.get(
+                        null,
+                        listOf(ParameterSpec.unnamed(routeType), ParameterSpec.unnamed(message)),
+                        Unit::class.asClassName(),
+                    )
                 val body = CodeBlock.builder()
                 body.beginControlFlow("while (true)")
                 body.addStatement("val m = next() ?: break")
@@ -238,7 +263,15 @@ class LoopsFront : FrontEnd<LoopsFront.Model> {
         val refs =
             api.calls().map { fn ->
                 val message = fn.parameters.last()
-                val route = if (fn.parameters.size == 2) fn.parameters.first().type.resolve() else null
+                val route =
+                    if (fn.parameters.size == 2) {
+                        fn.parameters
+                            .first()
+                            .type
+                            .resolve()
+                    } else {
+                        null
+                    }
                 val declaration = message.type.resolve().declaration as KSClassDeclaration
                 val codec = CodecRef.Generated(declaration.asStarProjectedType(), declaration)
                 val key = LoopKey(route, declaration)
@@ -261,8 +294,16 @@ class LoopsFront : FrontEnd<LoopsFront.Model> {
                 // The generated client is the one place that calls its own private loop; the tests reach it through this.
                 val route = key.route!!.toTypeName()
                 val message = key.message.toClassName()
-                val incoming = com.squareup.kotlinpoet.ClassName("test", "IncomingFrom").parameterizedBy(route, message)
-                val block = com.squareup.kotlinpoet.LambdaTypeName.get(null, listOf(ParameterSpec.unnamed(route), ParameterSpec.unnamed(message)), Unit::class.asClassName())
+                val incoming =
+                    com.squareup.kotlinpoet
+                        .ClassName("test", "IncomingFrom")
+                        .parameterizedBy(route, message)
+                val block =
+                    com.squareup.kotlinpoet.LambdaTypeName.get(
+                        null,
+                        listOf(ParameterSpec.unnamed(route), ParameterSpec.unnamed(message)),
+                        Unit::class.asClassName(),
+                    )
                 file.addFunction(
                     FunSpec
                         .builder("own${fn.replaceFirstChar { it.uppercase() }}")

@@ -121,10 +121,12 @@ public class ReceiveLoops(
         if (codec !is CodecRef.Generated) return own(key, codec, api)
         if (key.route == null) {
             if (declaredHere != null || exists(key)) return LoopRef.Shared(template.functionName)
+            val type = key.message.simpleName.asString()
+            val qualified = key.message.qualifiedName?.asString()
+            val module = resolver.getModuleName().asString()
             diagnostics.error(
-                "${key.message.simpleName.asString()} (${key.message.qualifiedName?.asString()}) has no receive loop: its module was compiled " +
-                    "without ${template.tool}, and module '${resolver.getModuleName().asString()}' cannot write the loop for a type it does " +
-                    "not declare. Apply ${template.tool} to the module that declares it",
+                "$type ($qualified) has no receive loop: its module was compiled without ${template.tool}, and module '$module' " +
+                    "cannot write the loop for a type it does not declare. Apply ${template.tool} to the module that declares it",
                 at,
             )
             return LoopRef.Shared(template.functionName)
@@ -145,7 +147,7 @@ public class ReceiveLoops(
         if (!written.add(key.id)) return
         val message = key.message
         val codec = CodecRef.Generated(message.asStarProjectedType(), message)
-        val route = key.route?.declaration?.simpleName?.asString()
+        val route = key.route?.simpleName()
         val fileName = message.simpleName.asString() + (if (route == null) "" else "From$route") + "Loop"
         FileSpec
             .builder(message.packageName.asString(), fileName)
@@ -161,7 +163,7 @@ public class ReceiveLoops(
         codec: CodecRef,
         api: KSClassDeclaration,
     ): LoopRef.Own {
-        val route = key.route?.declaration?.simpleName?.asString().orEmpty()
+        val route = key.route?.simpleName().orEmpty()
         val name = template.functionName + api.simpleName.asString() + route + key.message.simpleName.asString()
         return LoopRef.Own(
             name,
@@ -172,14 +174,21 @@ public class ReceiveLoops(
 
     private fun exists(key: LoopKey): Boolean {
         val q = key.message.qualifiedName?.asString()
-        val route = key.route?.declaration?.qualifiedName?.asString()
-        return resolver.getDeclarationsFromPackage(key.message.packageName.asString()).filterIsInstance<KSFunctionDeclaration>().any { fn ->
-            fn.simpleName.asString() == template.functionName &&
-                run {
-                    val args = fn.extensionReceiver?.resolve()?.arguments?.mapNotNull { it.type?.resolve()?.declaration?.qualifiedName?.asString() }.orEmpty()
-                    args.lastOrNull() == q && (route == null || args.dropLast(1) == listOf(route))
-                }
+        val route = key.route?.qualifiedName()
+        val inPackage = resolver.getDeclarationsFromPackage(key.message.packageName.asString())
+        return inPackage.filterIsInstance<KSFunctionDeclaration>().any { fn ->
+            fn.simpleName.asString() == template.functionName && receiverMatches(fn, q, route)
         }
+    }
+
+    private fun receiverMatches(
+        fn: KSFunctionDeclaration,
+        message: String?,
+        route: String?,
+    ): Boolean {
+        val receiver = fn.extensionReceiver?.resolve() ?: return false
+        val args = receiver.arguments.mapNotNull { it.type?.resolve()?.qualifiedName() }
+        return args.lastOrNull() == message && (route == null || args.dropLast(1) == listOf(route))
     }
 
     private companion object {
@@ -190,3 +199,7 @@ public class ReceiveLoops(
             )
     }
 }
+
+private fun KSType.qualifiedName(): String? = declaration.qualifiedName?.asString()
+
+private fun KSType.simpleName(): String = declaration.simpleName.asString()

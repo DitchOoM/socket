@@ -48,7 +48,11 @@ private fun compile(
             configureKsp { symbolProcessorProviders += provider }
         }
     val result = compilation.compile()
-    val generated = compilation.kspSourcesDir.walkTopDown().filter { it.isFile && it.extension == "kt" }.associate { it.name to it.readText() }
+    val generated =
+        compilation.kspSourcesDir.walkTopDown().filter { it.isFile && it.extension == "kt" }.associate {
+            it.name to
+                it.readText()
+        }
     return result to generated
 }
 
@@ -207,7 +211,7 @@ class CodecLookupTest {
                 USE_CODEC_SHIM,
                 "Api.kt" to
                     withPrelude(
-                    """
+                        """
                     @ProtocolMessage data class Plain(val a: Int)
                     class Mine(val a: Int)
                     class Theirs(val a: Int)
@@ -230,7 +234,7 @@ class CodecLookupTest {
                     }
                     fun kinds(): List<String> = kindsOfApi + kindsOfApi2
                     """,
-                ),
+                    ),
             )
         assertEquals(KotlinCompilation.ExitCode.OK, result.exitCode, result.messages)
         assertEquals(
@@ -255,17 +259,22 @@ class CodecLookupTest {
                 USE_CODEC_SHIM,
                 "Api.kt" to
                     withPrelude(
-                    """
+                        """
                     class Nobody(val a: Int)
                     interface Api {
                         @Call fun ok(p: String)
                         @Call fun lost(p: Nobody)
                     }
                     """,
-                ),
+                    ),
             )
         assertEquals(KotlinCompilation.ExitCode.COMPILATION_ERROR, result.exitCode)
-        assertTrue(result.messages.contains("Nobody has no codec: add @ProtocolMessage or @Packed, or @UseCodec on the type, the interface or this parameter"), result.messages)
+        assertTrue(
+            result.messages.contains(
+                "Nobody has no codec: add @ProtocolMessage or @Packed, or @UseCodec on the type, the interface or this parameter",
+            ),
+            result.messages,
+        )
         assertTrue(result.messages.contains("Api.kt:"), result.messages)
         assertTrue(generated.isEmpty(), generated.keys.toString())
     }
@@ -324,6 +333,7 @@ class ReceiveLoopsTest {
         val (resultA, _) = a()
         assertEquals(KotlinCompilation.ExitCode.OK, resultA.exitCode, resultA.messages)
         val dirA = listOf(resultA.outputDirectory)
+
         fun other(name: String) =
             module(
                 LoopsProvider(),
@@ -355,7 +365,10 @@ class ReceiveLoopsTest {
         // What A wrote is found, so B and C write no public loop; what is theirs alone is private to their file.
         assertEquals(emptyList<String>(), generatedB.keys.filter { it.endsWith("Loop.kt") }, generatedB.keys.toString())
         assertEquals(emptyList<String>(), generatedC.keys.filter { it.endsWith("Loop.kt") }, generatedC.keys.toString())
-        assertEquals("same=readEach,none=readEach,mine=readEachSensorsBLocalReading", resultB.call("otherB.SensorsBClientKt", "getLoopsOfSensorsB"))
+        assertEquals(
+            "same=readEach,none=readEach,mine=readEachSensorsBLocalReading",
+            resultB.call("otherB.SensorsBClientKt", "getLoopsOfSensorsB"),
+        )
         assertEquals(listOf("42:1", "42:1", "-7:2"), resultB.call("otherB.BKt", "run"))
         assertEquals(listOf("42:1", "42:1", "-7:2"), resultC.call("otherC.CKt", "run"))
     }

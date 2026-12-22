@@ -1,7 +1,6 @@
 package com.ditchoom.http.ksp
 
 import com.ditchoom.api.ksp.PartRule
-
 import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSFunctionDeclaration
 import com.google.devtools.ksp.symbol.KSType
