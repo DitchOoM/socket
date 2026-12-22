@@ -71,7 +71,7 @@ jobs:
           failed=()
           for t in .github/scripts/tests/*.test.sh; do
             echo "== $t"
-            bash "$t" || { failed+=("$t"); echo "::error title=CI script test::$t failed"; }
+            bash "$t" || { failed+=("$t"); echo "::error title=CI script test::$t failed. Reproduce: bash $t"; echo "Reproduce locally: bash $t"; }
           done
           [ ${#failed[@]} -eq 0 ] || { printf 'failed: %s\n' "${failed[@]}"; exit 1; }
       # A recording of real bytes holds the recorder's passwords and messages: none is committed. Gradle's `check` runs it too.
