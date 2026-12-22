@@ -71,13 +71,13 @@ spec = importlib.util.spec_from_file_location("bs", py); bs = importlib.util.mod
 gone = "f" * 40
 def art(i, branch, sha, created): return dict(name="n", expired=False, digest="d", created_at=created, size_in_bytes=1, workflow_run=dict(id=i, head_branch=branch, head_sha=sha, head_repository_id=7))
 arts = []
-run = lambda i, b, s: dict(repository={"id": 7}, head_repository={"id": 7}, path=bs.WORKFLOW, event="push", head_branch=b, head_sha=s, actor={"login": "me"})
+run = lambda i, b, s: dict(repository={"id": 7}, head_repository={"id": 7}, path=bs.WORKFLOW, event="push", head_branch=b, head_sha=s, actor={"login": "me"}, conclusion="cancelled" if b == "mine" else "success")
 bs.api = lambda path: {"artifacts": arts}
 def pick(*a):
     arts[:] = a
     return bs.find("n", "o/r", 7, "mine", {x["workflow_run"]["id"]: run(x["workflow_run"]["id"], x["workflow_run"]["head_branch"], x["workflow_run"]["head_sha"]) for x in a})["run"]
 print(pick(art(1, "mine", old, "2026-02"), art(2, "parent", merged, "2026-01"), art(3, "other", gone, "2026-09")),
-      pick(art(1, "other", merged, "2026-02"), art(2, "mine", merged, "2026-01")), pick(art(3, "other", gone, "2026-09")), bs.distance(merged), bs.distance(old))
+      pick(art(1, "other", merged, "2026-02"), art(2, "mine", merged, "2026-01")), pick(art(3, "other", gone, "2026-09")), *(getattr(bs, "distance", lambda _: "-")(c) for c in (merged, old)))
 PY
 )"
 check "the run with the nearest sources wins over this branch's older one, then this branch, and an unknown commit still counts ($near)" "$([ "$near" = "2 2 3 1 3" ] && echo 0 || echo 1)"
