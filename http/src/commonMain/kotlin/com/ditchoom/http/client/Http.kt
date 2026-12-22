@@ -10,6 +10,7 @@ import com.ditchoom.http.HttpWatch
 import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.Method
 import com.ditchoom.http.Origin
+import com.ditchoom.http.RedirectFieldsWithheld
 import com.ditchoom.http.Redirects
 import com.ditchoom.http.RequestResent
 import com.ditchoom.http.RequestUnfinished
@@ -190,6 +191,12 @@ internal class HttpCore(
         method: Method,
         end: End,
     ) = watch.tell(HttpClients, Level.Info) { client -> RequestResent(client, method, end) }
+
+    /** A redirect to [to] left the request's fields [names] behind. */
+    fun withheld(
+        to: Origin,
+        names: List<FieldName>,
+    ) = watch.tell(HttpClients, Level.Info) { client -> RedirectFieldsWithheld(client, to, names) }
 
     fun stopLending(
         within: Duration = Duration.ZERO,

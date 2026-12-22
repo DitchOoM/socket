@@ -96,12 +96,27 @@ stranger can point a name of theirs at a private address after you looked.
 
 ## What goes along
 
-- The method, the URL, and every field you set, except: `Host` (the new origin's own), the content fields when the content is dropped
-  (`Content-Type`, `Content-Length`, `Content-Encoding`, `Content-Language`, `Content-Location`, `Transfer-Encoding`, `Digest`,
-  `Content-Digest`, `Last-Modified`, `Trailer`, `Expect`), and, when the next URL is another origin (scheme, host or port differs),
-  `Authorization`, `Cookie`, `Cookie2` and `Proxy-Authorization`.
-- A redirect never goes back to sending credentials: once dropped for an origin they are not in the request any more.
+- **To the same origin** (scheme, host and port): the method, the URL, and every field you set.
+- **To another origin**: the method, the URL, and of your fields only `Accept`, `Accept-Language`, `User-Agent`, and what describes content
+  that is sent again (`Content-Type`, `Content-Language`, `Content-Encoding`, `Content-Length`). Every other field stays behind,
+  `Authorization` and `Cookie` as well as your own `X-Api-Key`, because the client cannot know which one is a secret. It does not come back
+  if a later redirect returns to the first origin.
+- When the content is dropped, so is what described it (`Content-Type`, `Digest`, `Last-Modified`, `Expect` and the like).
 - Fields the client generates itself (`Host`, the connection's own) are the next connection's.
+
+If another origin needs one of your fields, name it. The server that answers the redirect chooses where the field goes, so name a credential
+only when every server you call may see it:
+
+```kotlin
+import com.ditchoom.http.Redirects
+import com.ditchoom.http.client.HttpSettings
+import com.ditchoom.sansio.FieldName
+
+fun traced(follow: Redirects.Follow): HttpSettings =
+    HttpSettings.Default.withRedirects(follow.withFieldsAcrossOrigins(listOf(FieldName("X-Trace-Id"))))
+```
+
+The observer is told which fields stayed behind, by name and never by value: `RedirectFieldsWithheld`, in the layer `HttpClients`.
 
 ## The way it went
 

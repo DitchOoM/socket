@@ -335,7 +335,7 @@ public class Exchange internal constructor(
         val succeeded = result is CallResult.Ok<*>
         if (status == 0) return unansweredResultOf(take(), sent)
         if (status in 200..299 && !withHead && succeeded) return plainSuccessOf(take(), status)
-        if (named == 0 && status in 200..299 && last === HopEnd.Cut && !succeeded) {
+        if (named == 0 && status in 200..299 && last === HopEnd.Cut && !succeeded && reception.tooLarge == 0) {
             return answers.incomplete(reception).also { take().let { } }
         }
         // The head is read from the attempt, which take() gives back to its pool.
@@ -516,6 +516,10 @@ public class Exchange internal constructor(
         while (true) {
             var got = journey.site.tryAcquire(this, retried)
             if (got === Acquired.MustWait) got = journey.site.acquire(this, retried)
+            if (got === Acquired.Forgotten) {
+                journey.lookUpAgain()
+                continue
+            }
             if (got !== Acquired.Got) {
                 last = HopEnd.NoConnection(whyNot(got))
                 return
@@ -583,7 +587,7 @@ public class Exchange internal constructor(
     /** The follower over this call's hops, each going through the client's stages. */
     private fun follower(): RedirectFollower {
         val hop = core.stages.foldRight(RedirectHop { send(it) }) { stage, next -> RedirectHop { stage.send(it, next) } }
-        return RedirectFollower({ Outcome.ok(hop) }, buffers, core.dials.clock, redirects)
+        return RedirectFollower({ Outcome.ok(hop) }, buffers, core.dials.clock, redirects, core::withheld)
     }
 
     private suspend fun arrived(outcome: Outcome<RedirectReply>): CallResult<Any> =

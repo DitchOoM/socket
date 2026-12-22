@@ -379,7 +379,9 @@ internal class Reception(
             tooLarge = 1
             // The start of an error body is still its evidence; a success too large is no answer at all.
             if (Status(status).statusClass == StatusClass.Successful) releaseHeld()
-            return content.close()
+            content.close()
+            // The rest may never end: the call has all it takes.
+            return placement.cut(lease)
         }
         received += n
         when (pieces) {

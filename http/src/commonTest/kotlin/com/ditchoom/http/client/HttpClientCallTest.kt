@@ -5,6 +5,7 @@ package com.ditchoom.http.client
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.BadUrl
+import com.ditchoom.http.ContentTooLarge
 import com.ditchoom.http.FieldNames
 import com.ditchoom.http.LengthMismatch
 import com.ditchoom.http.Method
@@ -404,6 +405,42 @@ class HttpClientCallTest {
         }
 
     @Test
+    fun anAnswerPastTheBoundEndsThereThoughTheServerNeverStops() =
+        runTest {
+            val rig = ClientRig { it.withMaxContentBytes(8.bytes) }
+            // Over HTTP/1.1 the connection goes with it, over HTTP/2 the one stream.
+            val one = async { rig.http.get(plain, Bodies.Text) }
+            runCurrent()
+            val link = rig.link(PLAIN)
+            link.feed("HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\n\r\n6\r\nabcdef\r\n6\r\nghijkl\r\n")
+            runCurrent()
+            assertIs<ContentTooLarge>(assertIs<HttpResult.NoResponse>(one.await()).why)
+            assertTrue(link.isEnded)
+            assertEquals(0, link.keptOutstanding)
+
+            val two = async { rig.http.get(url, Bodies.Text) }
+            runCurrent()
+            val peer = peer(rig, A)
+            peer.head(1, 200)
+            peer.data(1, 6)
+            peer.data(1, 6)
+            runCurrent()
+            assertIs<ContentTooLarge>(assertIs<HttpResult.NoResponse>(two.await()).why)
+            assertEquals(1, peer.wrote(Http2Peer.RST_STREAM).size)
+
+            // A "no" is still that answer, with the start of its content.
+            val no = async { rig.http.get(url, Bodies.Text) }
+            runCurrent()
+            peer.head(3, 500)
+            peer.data(3, "abcdef")
+            peer.data(3, "ghijkl")
+            runCurrent()
+            val answer = assertIs<HttpResult.ServerError.InternalServerError>(no.await())
+            assertEquals("abcdef", answer.content.decodeToString())
+            rig.cut()
+        }
+
+    @Test
     fun theLastFewBytesABlockLeavesComeInByThemselvesAndTheHttp11ConnectionIsUsedAgain() =
         runTest {
             val rig = ClientRig()
@@ -448,6 +485,39 @@ class HttpClientCallTest {
                 pass(rig, 1.seconds)
                 assertTrue(link.isEnded, head)
                 rig.cut()
+            }
+        }
+
+    @Test
+    fun aConnectionThatStillReceivesALeftoverIsBusyAndTheClientsEndEndsIt() =
+        runTest {
+            for (how in listOf(Shutdown.Immediate, Shutdown.Graceful(5.seconds))) {
+                val rig = ClientRig()
+                val early = async { rig.http.get(plain) { head.status.code } }
+                runCurrent()
+                val link = rig.link(PLAIN)
+                link.feed("HTTP/1.1 200 OK\r\ncontent-length: 20\r\n\r\n0123456789")
+                runCurrent()
+                early.await().success()
+                val pool =
+                    rig.http.core.sites
+                        .at(PLAIN)
+                        .own
+                assertEquals(1, pool.lentCount())
+                assertEquals(0, pool.idleCount())
+                val ending = async { rig.http.shutdown(how) }
+                runCurrent()
+                if (how is Shutdown.Graceful) {
+                    assertFalse(ending.isCompleted, "it is let finish")
+                    link.feed("0123456789")
+                    runCurrent()
+                    link.finish()
+                    runCurrent()
+                }
+                assertTrue(ending.isCompleted, "$how")
+                assertEquals(ShutdownReport.Clean, ending.await(), "the call had its answer")
+                assertTrue(link.isEnded)
+                assertEquals(0, link.keptOutstanding)
             }
         }
 

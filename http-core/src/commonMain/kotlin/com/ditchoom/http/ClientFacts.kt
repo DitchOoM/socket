@@ -6,6 +6,7 @@ import com.ditchoom.outcome.End
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fact
 import com.ditchoom.sansio.FactWriter
+import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Layer
 import com.ditchoom.sansio.Level
 import com.ditchoom.sansio.Observed
@@ -39,5 +40,27 @@ public class RequestResent
         override fun write(out: FactWriter) {
             out.put("method", Shown(method.token))
             out.put("end", Shown(end.toString()))
+        }
+    }
+
+/**
+ * A redirect left the origin for [to], and the request's fields [names] stayed behind: they may be secrets, and nobody said that they may go
+ * there ([Redirects.Follow.withFieldsAcrossOrigins]). Their values are not told.
+ */
+@ExperimentalHttpApi
+public class RedirectFieldsWithheld
+    @InternalHttpApi
+    constructor(
+        /** The client. */
+        override val at: Where.Link,
+        public val to: Origin,
+        public val names: List<FieldName>,
+    ) : Fact(),
+        HttpClientObserved {
+        override val level: Level get() = Level.Info
+
+        override fun write(out: FactWriter) {
+            out.put("to", Shown(to.toString()))
+            out.put("names", Shown(names.joinToString(" ") { it.text }))
         }
     }
