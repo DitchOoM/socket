@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import platform.posix.EINVAL
 import platform.posix.fputs
+import platform.posix.pthread_self
 import platform.posix.stderr
 import kotlin.concurrent.AtomicInt
 import kotlin.concurrent.AtomicLong
@@ -94,6 +95,15 @@ object IoUringManager {
 
     private val pollerWorker = AtomicReference<PollerWorker>(PollerWorker.None)
 
+    /** The worker thread's own id, from its first loop on; 0 before. There is one worker thread for the process. */
+    internal val pollerThread = AtomicLong(0L)
+
+    /**
+     * Whether this is the worker thread, where a completion resumes its caller inline when the caller has no thread of its own
+     * (`Dispatchers.Unconfined`). What waits for the loop's answer must not wait here: the loop is what would answer.
+     */
+    private fun isOnPollerThread(): Boolean = pthread_self().toLong() == pollerThread.value
+
     /** Sockets whose close began and whose descriptor is not yet closed: a goodbye still draining counts here. */
     private val closingSockets = MutableStateFlow(0)
 
@@ -135,6 +145,8 @@ object IoUringManager {
      * connect is not counted as a socket until it completes, and a socket can open after the count reached
      * zero — so an operation in flight or a socket open makes it refuse and keep running, and a later last
      * close asks again.
+     *
+     * On the loop's own thread the request is only left: the loop takes it on its next turn, once this returned.
      */
     internal fun releaseIfIdle(observed: PollerState) {
         if (observed !is PollerState.Running || activeSocketCount.value > 0) return
@@ -142,6 +154,7 @@ object IoUringManager {
         // A request already waiting is answered for both; an ended life has nothing to release.
         if (!observed.idleRelease.compareAndSet(IdleReleaseSlot.None, IdleReleaseSlot.Asked(answer))) return
         writeWakeup()
+        if (isOnPollerThread()) return
         if (runBlocking { answer.await() } == IdleRelease.Released) {
             runBlocking { observed.ended.await() }
         }
@@ -240,10 +253,10 @@ object IoUringManager {
      * What the loop holds on the ring, each operation with its kind, descriptor, buffer address, deadline and age, written by the
      * loop's own thread (only it may read its table). Failure path only: the normal path pays the loop's one load of
      * [holdingRequest] a turn. A loop that does not answer within [HOLDING_WAIT] is itself the finding: its thread is not turning.
-     * Never call this from the loop's thread.
      */
     private fun holdingReport(): String {
         if (!loopRunning) return "  holds: no loop is running"
+        if (isOnPollerThread()) return "  holds: asked on the loop's own thread, which cannot answer itself"
         val answer = CompletableDeferred<String>()
         val ask = HoldingRequest.Asked(answer)
         if (!holdingRequest.compareAndSet(HoldingRequest.None, ask)) return "  holds: another report is asking"
@@ -529,7 +542,7 @@ object IoUringManager {
      * queued and in-flight operations complete with `-ECANCELED`. A last-socket close uses
      * [releaseIfIdle] instead, which never fails an operation. The next operation starts a new loop. The
      * worker thread is kept: closing its dispatcher blocks until the worker's own park expires, and an
-     * idle worker does not keep the process alive.
+     * idle worker does not keep the process alive. On the loop's own thread it does not wait: the loop ends once this returned.
      */
     fun cleanup() {
         stop(state.value)
@@ -544,6 +557,7 @@ object IoUringManager {
         state.compareAndSet(observed, PollerState.Idle)
         // The loop checks the state before every sleep; this cuts a sleep already begun short.
         writeWakeup()
+        if (isOnPollerThread()) return
         runBlocking { observed.ended.await() }
     }
 }

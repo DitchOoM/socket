@@ -7,6 +7,7 @@ import kotlinx.cinterop.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import platform.posix.EBUSY
+import platform.posix.pthread_self
 import platform.posix.usleep
 import kotlin.concurrent.AtomicReference
 import kotlin.time.Duration
@@ -158,6 +159,7 @@ internal fun IoUringManager.handOnIdle(
  * [IoUringFailure].
  */
 internal fun IoUringManager.eventLoop(life: PollerState.Running) {
+    pollerThread.value = pthread_self().toLong()
     // Stopped before this life reached the thread: nothing to set up.
     if (state.value !== life) {
         endLife(life) { it.complete(RingCompletion.Kernel(-ECANCELED)) }
