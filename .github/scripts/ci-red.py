@@ -396,15 +396,16 @@ def windows_pick(entries, m):
     suffix = m.group("suffix") or ""
     jfr = "true" if "JFR" in suffix or "JDK 21" in suffix else "false"
     launcher = "21" if "JDK 21" in suffix else ""
+    part = "quic" if "quic" in suffix else ""
     for i, e in enumerate(entries):
-        if e.get("jfr") == jfr and e.get("launcher", "") == launcher:
+        if e.get("jfr") == jfr and e.get("launcher", "") == launcher and (e.get("part") == "quic") == bool(part):
             return e, i
     return {}, 0
 
 
 def windows_artifact(entry):
     return "windows-jvm-test-results" + ("-jfr" if entry.get("jfr") == "true" else "") + (
-        "-jdk21" if entry.get("launcher") == "21" else "")
+        "-jdk21" if entry.get("launcher") == "21" else "") + ("-quic" if entry.get("part") == "quic" else "")
 
 
 LANES = [

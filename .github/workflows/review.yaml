@@ -848,7 +848,9 @@ jobs:
     # alpha09: every JVM lane has one). The first leg stays the one untraced Windows run, the control. JNI on all three (`-PquicheJvmBackend=jni`, since a 21+ launcher defaults to FFM): there
     # is no Windows FFM lane. `args` is what a leg adds to the Gradle call, spelled out per leg so the
     # pair of properties a 21 launcher needs cannot be given half.
-    name: "Windows JVM Tests${{ matrix.jfr == 'true' && matrix.launcher == '' && ' (JFR ring)' || '' }}${{ matrix.launcher == '21' && ' (JDK 21)' || '' }}"
+    name: "Windows JVM Tests${{ matrix.jfr == 'true' && matrix.launcher == '' && ' (JFR ring)' || '' }}${{ matrix.launcher == '21' && ' (JDK 21)' || '' }}${{ matrix.part == 'quic' && ' (quic)' || '' }}"
+    # The plain leg is two jobs: jvmTest of :quic-quiche alone, and everything else (the other modules, and :quic-quiche's allocation and timing
+    # gates, which Gradle runs after jvmTest when nobody says otherwise: 9 of the 20 test minutes on run 51095266458).
     strategy:
       fail-fast: false
       matrix:
@@ -857,7 +859,7 @@ jobs:
         # had to download failed a leg in run 49932508934). The plain leg has no leak kit: it is the one QUIC lane of this OS that runs
         # the memory path an app gets. The last argument is quoted for PowerShell, this job's shell: unquoted, it splits a `-P`
         # argument at its first dot and Gradle is handed `.gradle.java...` as a task name.
-        include: ${{ fromJSON(needs.mode.outputs.mode == 'quick' && '[{"jfr":"false","launcher":"","args":"-PleakKit=false -PquicheJvmBackend=jni \"-Porg.gradle.java.installations.fromEnv=TEST_LAUNCHER_JDK_HOME\""}]' || '[{"jfr":"false","launcher":"","args":"-PleakKit=false -PquicheJvmBackend=jni \"-Porg.gradle.java.installations.fromEnv=TEST_LAUNCHER_JDK_HOME\""},{"jfr":"true","launcher":"","args":"-PquicheJvmBackend=jni \"-Porg.gradle.java.installations.fromEnv=TEST_LAUNCHER_JDK_HOME\""},{"jfr":"true","launcher":"21","args":"-PquicheJvmBackend=jni -PjvmTestLauncher=21 \"-Porg.gradle.java.installations.fromEnv=TEST_LAUNCHER_JDK_HOME\""}]') }}
+        include: ${{ fromJSON(needs.mode.outputs.mode == 'quick' && '[{"jfr":"false","launcher":"","args":"-PleakKit=false -PquicheJvmBackend=jni \"-Porg.gradle.java.installations.fromEnv=TEST_LAUNCHER_JDK_HOME\"","part":"rest","tasks":":jvmTest :tcp:jvmTest :udp:jvmTest :quic-quiche:coreAllocationTest :quic-quiche:jvmAllocationC1Test :quic-quiche:timingSensitiveTest"},{"jfr":"false","launcher":"","args":"-PleakKit=false -PquicheJvmBackend=jni \"-Porg.gradle.java.installations.fromEnv=TEST_LAUNCHER_JDK_HOME\"","part":"quic","tasks":":quic-quiche:jvmTest -x :quic-quiche:coreAllocationTest -x :quic-quiche:jvmAllocationC1Test -x :quic-quiche:timingSensitiveTest -x :quic-quiche:jvmSimTest -x :quic-quiche:jvmDiagTest"}]' || '[{"jfr":"false","launcher":"","args":"-PleakKit=false -PquicheJvmBackend=jni \"-Porg.gradle.java.installations.fromEnv=TEST_LAUNCHER_JDK_HOME\"","part":"rest","tasks":":jvmTest :tcp:jvmTest :udp:jvmTest :quic-quiche:coreAllocationTest :quic-quiche:jvmAllocationC1Test :quic-quiche:timingSensitiveTest"},{"jfr":"false","launcher":"","args":"-PleakKit=false -PquicheJvmBackend=jni \"-Porg.gradle.java.installations.fromEnv=TEST_LAUNCHER_JDK_HOME\"","part":"quic","tasks":":quic-quiche:jvmTest -x :quic-quiche:coreAllocationTest -x :quic-quiche:jvmAllocationC1Test -x :quic-quiche:timingSensitiveTest -x :quic-quiche:jvmSimTest -x :quic-quiche:jvmDiagTest"},{"jfr":"true","launcher":"","args":"-PquicheJvmBackend=jni \"-Porg.gradle.java.installations.fromEnv=TEST_LAUNCHER_JDK_HOME\"","part":"all","tasks":":jvmTest :tcp:jvmTest :udp:jvmTest :quic-quiche:jvmTest"},{"jfr":"true","launcher":"21","args":"-PquicheJvmBackend=jni -PjvmTestLauncher=21 \"-Porg.gradle.java.installations.fromEnv=TEST_LAUNCHER_JDK_HOME\"","part":"all","tasks":":jvmTest :tcp:jvmTest :udp:jvmTest :quic-quiche:jvmTest"}]') }}
     runs-on: windows-latest
     # Before the tests: 10 for the JDK installs, 20 for the compile step's lid, 15 for the wait on the DLL and the steps between;
     # the test step's lid is 50; 10 are left after it for the evidence and the uploads. A job timeout that arrives first keeps no
@@ -1000,7 +1002,7 @@ jobs:
       # A test this lane's last red left unexplained runs with the heavy capture (CORE_CAPTURE_HEAVY).
       - uses: ./.github/actions/capture-escalation
         with:
-          artifact: windows-jvm-test-results${{ matrix.jfr == 'true' && '-jfr' || '' }}${{ matrix.launcher == '21' && '-jdk21' || '' }}
+          artifact: windows-jvm-test-results${{ matrix.jfr == 'true' && '-jfr' || '' }}${{ matrix.launcher == '21' && '-jdk21' || '' }}${{ matrix.part == 'quic' && '-quic' || '' }}
       - uses: ./.github/actions/jvm-flight-recorder
         with:
           mode: start
@@ -1024,7 +1026,7 @@ jobs:
       - name: Run JVM tests
         # 50: the evidence starts 40 minutes in and takes at most 262 s (test-hang-evidence.sh).
         timeout-minutes: 50
-        run: ./gradlew :jvmTest :tcp:jvmTest :udp:jvmTest :quic-quiche:jvmTest --continue --no-configuration-cache ${{ matrix.args }} ${{ matrix.jfr == 'true' && '-PjfrEvidence' || '-PoomEvidence' }} "-PtestJvmAgent=$env:NATIVE_ABORT_AGENT"
+        run: ./gradlew ${{ matrix.tasks }} --continue --no-configuration-cache ${{ matrix.args }} ${{ matrix.jfr == 'true' && '-PjfrEvidence' || '-PoomEvidence' }} "-PtestJvmAgent=$env:NATIVE_ABORT_AGENT"
       - name: Hang evidence (if any)
         if: always()
         continue-on-error: true
@@ -1041,7 +1043,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: windows-jvm-test-results${{ matrix.jfr == 'true' && '-jfr' || '' }}${{ matrix.launcher == '21' && '-jdk21' || '' }}
+          name: windows-jvm-test-results${{ matrix.jfr == 'true' && '-jfr' || '' }}${{ matrix.launcher == '21' && '-jdk21' || '' }}${{ matrix.part == 'quic' && '-quic' || '' }}
           # Module-agnostic, as on Linux and macOS: the root module's own flight recordings and a JVM's crash file
           # (in its worker's directory) were left out when this named two modules' directories.
           path: |
@@ -1060,7 +1062,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: perf-gates-windows${{ matrix.jfr == 'true' && '-jfr' || '' }}${{ matrix.launcher == '21' && '-jdk21' || '' }}
+          name: perf-gates-windows${{ matrix.jfr == 'true' && '-jfr' || '' }}${{ matrix.launcher == '21' && '-jdk21' || '' }}${{ matrix.part == 'quic' && '-quic' || '' }}
           path: quic-quiche/build/perf-gates/
           retention-days: 30
           if-no-files-found: ignore
@@ -1081,8 +1083,8 @@ jobs:
         if: ${{ !cancelled() }}
         uses: ./.github/actions/test-summary
         with:
-          title: "Windows JVM Tests${{ matrix.jfr == 'true' && matrix.launcher == '' && ' (JFR ring)' || '' }}${{ matrix.launcher == '21' && ' (JDK 21)' || '' }}"
-          artifact: windows-jvm-test-results${{ matrix.jfr == 'true' && '-jfr' || '' }}${{ matrix.launcher == '21' && '-jdk21' || '' }}
+          title: "Windows JVM Tests${{ matrix.jfr == 'true' && matrix.launcher == '' && ' (JFR ring)' || '' }}${{ matrix.launcher == '21' && ' (JDK 21)' || '' }}${{ matrix.part == 'quic' && ' (quic)' || '' }}"
+          artifact: windows-jvm-test-results${{ matrix.jfr == 'true' && '-jfr' || '' }}${{ matrix.launcher == '21' && '-jdk21' || '' }}${{ matrix.part == 'quic' && '-quic' || '' }}
           status: ${{ job.status }}
           gradle-args: ${{ matrix.args }}
 

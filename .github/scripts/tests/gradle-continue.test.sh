@@ -17,7 +17,7 @@ need() {
 }
 
 need .github/workflows/build-linux.yaml '.github/scripts/gradle-retry.sh ${{ matrix.shard.tasks }}' 4
-need .github/workflows/review.yaml 'run: ./gradlew :jvmTest :tcp:jvmTest :udp:jvmTest :quic-quiche:jvmTest' 0
+need .github/workflows/review.yaml 'run: ./gradlew ${{ matrix.tasks }}' 0
 need .github/workflows/build-apple.yaml '${{ matrix.shard.testArgs }}' 2
 need scripts/android-emulator-tests.sh './gradlew $SHARD_TASKS $SHARD_ARGS' 0
 # The lanes that already had it keep it.
