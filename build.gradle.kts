@@ -1443,6 +1443,27 @@ project(":quic-quiche") {
     }
 }
 
+// Test JVM forks. A fork is a separate process, so everything a suite keeps process-wide (the owned loops and read pools,
+// the pool-out and leak-kit counters, system properties a test sets and restores, native library extraction) is its own in each fork,
+// and classes spread over forks without any change to them. `-P<name>=N` sets N (1 = the old single process); the default is the
+// CPUs less one, capped at 4 and by 3 GB of RAM per fork, so a 3-core CI runner stays at 2 and a Mac gets 4. The allocation,
+// timing, memory and Lincheck tasks keep a process of their own: they are other tasks and are not given forks here.
+fun testForks(property: String): Int {
+    providers.gradleProperty(property).orNull?.toIntOrNull()?.let { return it.coerceAtLeast(1) }
+    val cpus = Runtime.getRuntime().availableProcessors()
+    val ramGb =
+        (java.lang.management.ManagementFactory.getOperatingSystemMXBean() as? com.sun.management.OperatingSystemMXBean)
+            ?.totalMemorySize
+            ?.let { (it / (1L shl 30)).toInt() } ?: 8
+    return minOf(4, cpus - 1, ramGb / 3).coerceAtLeast(1)
+}
+
+project(":quic-quiche") {
+    afterEvaluate {
+        tasks.named<Test>("jvmTest") { maxParallelForks = testForks("quicheTestForks") }
+    }
+}
+
 // :quic-quiche gets the same isolated task, configured from here rather than in its own build
 // script: quic-quiche/build.gradle.kts is hashed into the quiche native cache keys
 // (quiche-*-v8, quiche-cargo-target-v3, quiche-apple-v3), so one test-dependency line there would make
