@@ -10,8 +10,6 @@ import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Nanos
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlin.test.assertEquals
 import kotlin.test.fail
 
@@ -196,17 +194,5 @@ internal class RecordingClock : Clock {
     override suspend fun sleepUntil(time: Nanos) {
         slept.add(time.raw - at)
         at = time.raw
-    }
-}
-
-/** A clock on a test's virtual time: a sleep suspends until the scheduler has advanced that far. */
-internal class SchedulerClock(
-    private val scheduler: TestCoroutineScheduler,
-) : Clock {
-    override fun now(): Nanos = Nanos(scheduler.currentTime * 1_000_000)
-
-    override suspend fun sleepUntil(time: Nanos) {
-        val left = time.raw - now().raw
-        if (left > 0) delay((left + 999_999) / 1_000_000)
     }
 }

@@ -5,8 +5,11 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.Nanos
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -754,4 +757,16 @@ class RedirectFollowerTest {
             assertEquals(1, rig.sent.size)
             rig.assertAllClosedOnce()
         }
+}
+
+/** A clock on a test's virtual time: a sleep suspends until the scheduler has advanced that far. */
+private class SchedulerClock(
+    private val scheduler: TestCoroutineScheduler,
+) : Clock {
+    override fun now(): Nanos = Nanos(scheduler.currentTime * 1_000_000)
+
+    override suspend fun sleepUntil(time: Nanos) {
+        val left = time.raw - now().raw
+        if (left > 0) delay((left + 999_999) / 1_000_000)
+    }
 }

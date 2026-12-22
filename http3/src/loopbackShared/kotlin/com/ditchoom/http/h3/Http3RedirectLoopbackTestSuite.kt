@@ -64,7 +64,7 @@ abstract class Http3RedirectLoopbackTestSuite : Http3LoopbackHarness() {
             response.body
                 .retainAll(64.MiB)
                 .orReturn { throw AssertionError("body: $it") }
-                .use { it.contiguous() } as PlatformBuffer
+                .use { it.contiguous() }
         val text = body.readText(body.remaining())
         body.freeIfNeeded()
         return text

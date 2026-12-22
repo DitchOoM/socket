@@ -275,7 +275,7 @@ internal class Reception(
         val code = response.status.code
         if (code < 200) return
         status = code
-        if (wanted == HeadWanted.Always || Status(code).statusClass != StatusClass.Successful) kept = HeadKept.Of(copied(response.fields))
+        if (wanted === HeadWanted.Always || Status(code).statusClass != StatusClass.Successful) kept = HeadKept.Of(copied(response.fields))
         keepAlive = keepAliveTimeout(response.fields)
         if (response.status.asksLater) hint = retryAfter(response.fields)
         if (handler === NoHandler || Status(code).statusClass != StatusClass.Successful) return
@@ -511,7 +511,11 @@ internal sealed interface LaneHandled {
 }
 
 /** Which answers keep the fields of their head: a failure's always; a success's only when the call asked. */
-internal enum class HeadWanted { OnFailure, Always }
+internal sealed interface HeadWanted {
+    object OnFailure : HeadWanted
+
+    object Always : HeadWanted
+}
 
 /** The fields of an answer's head, copied into managed memory so they outlive the connection's read buffer. */
 internal sealed interface HeadKept {
