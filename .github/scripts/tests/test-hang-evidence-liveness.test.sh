@@ -17,17 +17,17 @@ jvm=$!
 disown "$jvm"
 for _ in $(seq 1 300); do grep -q '^up$' "$dir/out.txt" && break; sleep 0.1; done
 log="$dir/gradle.log"; : > "$log"
-# Slow and alive: a line a second for 10 seconds, with EVIDENCE_QUIET=4: nothing is taken, the worker is left running.
-( for _ in $(seq 1 10); do echo "TEST RUNNING slow model check" >> "$log"; sleep 1; done ) &
+# Slow and alive: a line a second for 20 seconds, with EVIDENCE_QUIET=4: nothing is taken, the worker is left running.
+( for _ in $(seq 1 20); do echo "TEST RUNNING slow model check" >> "$log"; sleep 1; done ) &
 feeder=$!
 EVIDENCE_PATTERN="LivenessProbe $dir" EVIDENCE_GRACE=2 EVIDENCE_QUIET_FILE="$log" EVIDENCE_QUIET=4 EVIDENCE_POLL=1 \
   bash "$here/../test-hang-evidence.sh" 0 "$dir/o" > "$dir/ev.txt" 2>&1 &
 ev=$!
-sleep 7
-kill -0 "$ev" 2>/dev/null; check "slow and alive: still waiting after 7 s of output" $?
+sleep 14
+kill -0 "$ev" 2>/dev/null; check "slow and alive: still waiting after 14 s of output" $?
 [ ! -e "$dir/o/threads-$jvm.txt" ]; check "slow and alive: no evidence taken" $?
 kill -0 "$jvm" 2>/dev/null; check "slow and alive: the worker is still running" $?
-# Really stuck: the output stops after second 10; within QUIET + a poll + the evidence, the threads are kept and the worker is gone.
+# Really stuck: the output stops after second 20; within QUIET + a poll + the evidence, the threads are kept and the worker is gone.
 for _ in $(seq 1 150); do kill -0 "$ev" 2>/dev/null || break; sleep 1; done # the evidence script ends when the worker is stopped
 [ -s "$dir/o/threads-$jvm.txt" ]; check "really stuck: its threads are kept once the output has been silent for 4 s" $?
 for _ in $(seq 1 100); do case "$(ps -o stat= -p "$jvm" 2>/dev/null || true)" in "" | Z*) break ;; esac; sleep 0.1; done
