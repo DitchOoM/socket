@@ -27,6 +27,7 @@ import com.ditchoom.quic.quiche.core.edge.public
 import com.ditchoom.quic.quiche.core.edge.withCoreServer
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.CrossingCount
+import com.ditchoom.quic.quiche.core.testing.HandClock
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.testing.withDescriptorsAbove127
@@ -52,6 +53,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -215,8 +217,23 @@ class CoreNativeCrossingTests {
         withDescriptorsAbove127 {
             val count = CrossingCount(platformQuicheApi())
             withCoreEchoServer(api = count.api, factory = BufferPool.io) { server ->
+                val still = HandClock().clocks()
                 val clients =
-                    List(connections) { connectCore(server.port, loops = loops, api = count.api, factory = BufferPool.io) }
+                    List(connections) {
+                        // The claim is crossings per echo, not idle: the early clients sit idle while the later ones set up their
+                        // sockets, which takes as long as the machine takes, so neither the idle timeout nor the connect deadline counts it.
+                        connectCore(
+                            server.port,
+                            loops = loops,
+                            api = count.api,
+                            factory = BufferPool.io,
+                            options =
+                                coreTestOptions.withIdleTimeout(
+                                    (IdleTimeout.After.of(SETUP_IDLE) as IdleTimeout.After.Made.Ok).timeout,
+                                ),
+                            clocks = still,
+                        )
+                    }
                 val streams = clients.map { it.connection.openStream() }
                 val payloads = List(connections) { payload() }
                 echoes(streams, payloads, WARM_UP)
@@ -275,6 +292,7 @@ class CoreNativeCrossingTests {
     private companion object {
         const val PAYLOAD = 1_024
         val IDLE_TIMEOUT = 300.milliseconds
+        val SETUP_IDLE = 10.minutes
         const val WARM_UP = 300
 
         /** Counting starts and stops while work is in flight: a count is off by a few per connection and by 2 % of the echoes. */
