@@ -622,8 +622,11 @@ public final class com/ditchoom/http/h1/Http1Session : com/ditchoom/sansio/Proto
 	public fun getLimits ()Lcom/ditchoom/sansio/Limits;
 	public fun getReconnect ()Lcom/ditchoom/sansio/Reconnect;
 	public fun getStore ()Lcom/ditchoom/sansio/SessionStore;
+	public fun handled-nWT6wp8 (Lcom/ditchoom/sansio/Session;IJI)I
 	public fun machine (Lcom/ditchoom/sansio/Session;Lcom/ditchoom/sansio/LinkAttempt;)Lcom/ditchoom/sansio/Machine;
 	public fun replay (Lcom/ditchoom/sansio/CallParts;Lcom/ditchoom/sansio/Reply;)Lcom/ditchoom/sansio/Op;
+	public fun replayedIn (Lcom/ditchoom/sansio/Session;)V
+	public fun told (Lcom/ditchoom/sansio/CallParts;)V
 	public fun transport (Lcom/ditchoom/sansio/Transport;)Lcom/ditchoom/sansio/Transport;
 	public fun verdict (Lcom/ditchoom/outcome/Failure;)Lcom/ditchoom/outcome/Failure;
 }

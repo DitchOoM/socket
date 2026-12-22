@@ -132,6 +132,22 @@ public class Session internal constructor(
     ) : this(machines, limits, reconnect, Watch.of(observer, drains), states, Interleave.None)
 
     /**
+     * As the constructor with [states], keeping its inputs in [replaying] from this moment: the calls made before [runOn] are kept too, so
+     * none is lost. [Replaying.Off] keeps nothing.
+     */
+    public constructor(
+        machines: MachineFactory,
+        limits: Limits,
+        reconnect: Reconnect,
+        observer: Observer,
+        drains: DrainStart,
+        states: SessionStateSink,
+        replaying: Replaying,
+    ) : this(machines, limits, reconnect, Watch.of(observer, drains), states, Interleave.None) {
+        if (replaying is Replaying.On) replay.store(Keeping(replaying, named(replaying)))
+    }
+
+    /**
      * A session of [session] that keeps its inputs in [replaying] from this moment: the calls made before [runOn] are kept
      * too, so none is lost. [Replaying.Off] keeps nothing.
      */
@@ -290,6 +306,13 @@ public class Session internal constructor(
         seq: Seq,
         how: Settlement,
     ): Settle = rings.load().getOrNull(ring)?.settle(seq, how) ?: Settle.Superseded
+
+    /** Whether this session has a ring numbered [ring] that gave out place [seq], held or not: a settle that came late is no mistake. */
+    @InternalSansIoApi
+    public fun hasPlaced(
+        ring: Int,
+        seq: Seq,
+    ): Boolean = rings.load().let { ring in it.indices && it[ring].hasPlaced(seq) }
 
     internal val top: Machine = Top(this)
 
@@ -664,7 +687,7 @@ public class Session internal constructor(
             val lived = phase is Phase.Up || phase is Phase.Over
             val seen = closeLink(linkEnd, now)
             val end = machines.verdict(seen)
-            if (life.load() is Life.Closing) return finish(if (abandoned) End.WeFinished else end, clock)
+            if (life.load() is Life.Closing) return finish(if (abandoned && !lived) End.WeFinished else end, clock)
             inRow = if (lived && now.raw - liveSince >= reconnect.stableAfter.inWholeNanoseconds) 1 else inRow + 1
             val at = reconnect.decide(end, inRow, now).fold({ -1L }) { it.raw }
             if (at < 0) return finish(end, clock)
@@ -871,7 +894,9 @@ public class Session internal constructor(
         now: Nanos,
     ): Next {
         val m = machine(now)
+        val before = table.takenEver
         table.drain(now)
+        if (table.takenEver != before) replay.load().callsTaken(link, (table.takenEver - before).toInt())
         val l = life.load()
         if (l is Life.Closing) {
             if (closeSeen !== l) {
@@ -902,6 +927,9 @@ public class Session internal constructor(
                 p.machine.onEnd(end, now)
                 transfers.endPass()
                 val _ = commit(now)
+                // The transport may go on to another link in the same dial: a close gives that one up, whichever of the two comes first.
+                dialled.store(Dialled.Pending(Quiet))
+                if (life.load() is Life.Closing) abandonDial()
             }
             is Phase.Opened -> {
                 phase = Phase.Missed(end)

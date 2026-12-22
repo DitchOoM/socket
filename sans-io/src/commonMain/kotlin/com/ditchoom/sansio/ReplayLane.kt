@@ -51,6 +51,12 @@ internal abstract class ReplayLane {
         how: Settlement,
     )
 
+    /** The turn under way on [link] took [count] submitted operations, the oldest first. */
+    abstract fun callsTaken(
+        link: LinkNumber,
+        count: Int,
+    )
+
     /** An offline pass begins at [now], over [taking] new operations. */
     abstract fun offlineBegan(
         now: Nanos,
@@ -138,6 +144,11 @@ internal abstract class ReplayLane {
         override fun stored(
             place: Long,
             how: Settlement,
+        ) = Unit
+
+        override fun callsTaken(
+            link: LinkNumber,
+            count: Int,
         ) = Unit
 
         override fun offlineBegan(
@@ -239,6 +250,11 @@ internal class Keeping(
         place: Long,
         how: Settlement,
     ) = on.keep(StoreAnswered(at, place, how))
+
+    override fun callsTaken(
+        link: LinkNumber,
+        count: Int,
+    ) = on.keep(CallsTaken(at, link, count))
 
     override fun offlineBegan(
         now: Nanos,

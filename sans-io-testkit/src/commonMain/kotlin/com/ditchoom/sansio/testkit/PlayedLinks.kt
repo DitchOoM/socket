@@ -112,3 +112,16 @@ internal fun ReplayFact.isTheApps(): Boolean =
         this is UploadEnded ||
         this is UploadRefused ||
         this is MessageHandled
+
+/** The place of the call this is about; none has the number this answers for any other fact. */
+internal fun ReplayFact.place(): Long =
+    when (this) {
+        is Reserved -> seq
+        is Submitted -> seq
+        is Abandoned -> seq
+        is QueuedCancelled -> seq
+        is UploadSent -> seq
+        is UploadEnded -> seq
+        is UploadRefused -> seq
+        else -> -1L
+    }
