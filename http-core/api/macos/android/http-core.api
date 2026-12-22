@@ -565,11 +565,16 @@ public final class com/ditchoom/http/ListsKt {
 
 public abstract interface class com/ditchoom/http/MessageContent {
 	public static final field Companion Lcom/ditchoom/http/MessageContent$Companion;
+	public fun gone (Lcom/ditchoom/outcome/End;)V
 	public abstract fun writeTo (Lcom/ditchoom/http/ContentOutlet;)V
 }
 
 public final class com/ditchoom/http/MessageContent$Companion {
 	public final fun getNone ()Lcom/ditchoom/http/MessageContent;
+}
+
+public final class com/ditchoom/http/MessageContent$DefaultImpls {
+	public static fun gone (Lcom/ditchoom/http/MessageContent;Lcom/ditchoom/outcome/End;)V
 }
 
 public final class com/ditchoom/http/MessageShape : java/lang/Enum {
@@ -854,6 +859,7 @@ public abstract interface class com/ditchoom/http/ReceivedHead {
 
 public final class com/ditchoom/http/RecordedContent : com/ditchoom/http/MessageContent {
 	public fun <init> (Lcom/ditchoom/sansio/Session;Lcom/ditchoom/http/MessageContent;)V
+	public fun gone (Lcom/ditchoom/outcome/End;)V
 	public final fun placed-KmzA5Kg (J)V
 	public fun writeTo (Lcom/ditchoom/http/ContentOutlet;)V
 }
@@ -873,6 +879,7 @@ public final class com/ditchoom/http/Refused : com/ditchoom/http/HttpRejected, c
 
 public final class com/ditchoom/http/ReplayedContent : com/ditchoom/http/MessageContent {
 	public fun <init> (Lcom/ditchoom/sansio/UploadSource;)V
+	public fun gone (Lcom/ditchoom/outcome/End;)V
 	public fun writeTo (Lcom/ditchoom/http/ContentOutlet;)V
 }
 

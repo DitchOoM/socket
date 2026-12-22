@@ -44,11 +44,15 @@ import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.time.Duration.Companion.minutes
@@ -249,7 +253,7 @@ internal suspend fun runInteropClient(host: InteropHost): Int {
                 val rest = urls.drop(1)
                 if (test == "resumption") {
                     host.connection(peer, options.withResumption(QuicResumption.Resume(ticket))) {
-                        println("resumption=${it.handshake.resumption}")
+                        printLine("resumption=${it.handshake.resumption}")
                         it.downloadAll(rest, downloads, ReceivedBytes())
                     }
                 } else {
@@ -331,7 +335,7 @@ private suspend fun <T> InteropHost.connection(
                 } catch (failure: Exception) {
                     if (failure !is CancellationException) {
                         printConnectionState("FAILURE", connection)
-                        flushOutput()
+                        withContext(Dispatchers.IO) { flushOutput() }
                     }
                     throw failure
                 }
@@ -413,7 +417,7 @@ private suspend fun InteropHost.zeroRtt(
         }
     connection(peer, options.withResumption(offer)) { connection ->
         val opened = withTimeout(30.seconds) { early.await() }
-        println("resumption=${connection.handshake.resumption}")
+        printLine("resumption=${connection.handshake.resumption}")
         coroutineScope {
             opened.map { (url, stream) -> async { receive(stream, url, downloads, ReceivedBytes()) } }.awaitAll()
         }
@@ -461,28 +465,40 @@ internal sealed interface ReadPace {
     }
 }
 
-/** The connection's statistics and whether it is open, each line prefixed with [tag]. */
+/** The connection's statistics and whether it is open, each line prefixed with [tag] and given to [print]. */
 internal suspend fun printConnectionState(
     tag: String,
     connection: QuicConnection,
+    print: suspend (String) -> Unit = ::printLine,
 ) {
-    println("$tag life ${connection.life()}")
-    println("$tag stats ${connection.stats()}")
+    print("$tag life ${connection.life()}")
+    print("$tag stats ${connection.stats()}")
 }
 
-/** Reads [stream] into [out] to its end, taking [received]'s pace after each chunk; answers why the reads ended. */
+/**
+ * One line on standard output, written by a worker. A connection's handler runs on its loop's thread, and a write to
+ * standard output waits for the stream's lock when another thread is writing: a loop only waits in its poller.
+ */
+internal suspend fun printLine(line: String) = withContext(Dispatchers.IO) { println(line) }
+
+/**
+ * Reads [stream] to its end into [chunks], taking [received]'s pace after each chunk; answers why the reads ended. The
+ * file is written by a worker ([receive]): a read's block runs on the loop's thread, and a file write is blocking.
+ */
 private suspend fun readAll(
     stream: QuicReceiveStream,
-    out: InteropDownload,
+    chunks: Channel<ByteArray>,
     received: ReceivedBytes,
 ): ScopedRead.NoData {
     while (true) {
+        var chunk = ByteArray(0)
         stream.seam
             .read { bytes ->
                 val count = bytes.remaining()
-                out.write(bytes.readByteArray(count))
+                chunk = bytes.readByteArray(count)
                 received.add(count)
             }.fold({ }, { return it })
+        chunks.send(chunk)
         received.paced()
     }
 }
@@ -527,18 +543,33 @@ private suspend fun QuicConnection.download(
     }.getOrElse { throw IllegalStateException("no stream for ${url.path}: $it") }
 }
 
+/** Chunks of a response waiting for the file's writer. */
+private const val DOWNLOAD_QUEUE = 16
+
 private suspend fun receive(
     stream: QuicReceiveStream,
     url: InteropUrl,
     downloads: Downloads,
     received: ReceivedBytes,
 ) {
-    val out = downloads.create(url)
+    // One worker per file creates it, writes the chunks in the order they arrive and closes it: no thread hop per chunk
+    // on the reading side, and the queue's bound keeps a slow disk from buffering a whole response.
     val end =
-        try {
-            readAll(stream, out, received)
-        } finally {
-            out.close()
+        coroutineScope {
+            val chunks = Channel<ByteArray>(DOWNLOAD_QUEUE)
+            launch(Dispatchers.IO) {
+                val out = downloads.create(url)
+                try {
+                    for (chunk in chunks) out.write(chunk)
+                } finally {
+                    out.close()
+                }
+            }
+            try {
+                readAll(stream, chunks, received)
+            } finally {
+                chunks.close()
+            }
         }
     when (end) {
         ScopedRead.End.PeerFinished -> Unit

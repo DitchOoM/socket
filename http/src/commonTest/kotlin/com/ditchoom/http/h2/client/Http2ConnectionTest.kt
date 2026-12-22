@@ -42,11 +42,8 @@ import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.NoCommonProtocol
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
-import com.ditchoom.transport.TransportConfig
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.TestScope
@@ -88,7 +85,7 @@ class Http2ConnectionTest {
         memory: BufferFactory = BufferFactory.managed(),
     ): Rig {
         val net = VirtualTransport(VirtualClock(), LinkInfo.ByteStream, HOLD_BOUND, memory)
-        val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
+        val owner = ownerOnTheTest()
         val connecting = async { owner.connectHttp2(net, example, options.withDispatcher(Dispatchers.Unconfined)) }
         runCurrent()
         val link = net.open()
@@ -454,7 +451,7 @@ class Http2ConnectionTest {
     fun aServerThatPickedNoH2IsTheTransportsTypedFailure() =
         runTest {
             val net = VirtualTransport(VirtualClock())
-            val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
+            val owner = ownerOnTheTest()
             val connecting = async { owner.connectHttp2(net, example, Http2Options.Default.withDispatcher(Dispatchers.Unconfined)) }
             runCurrent()
             net.refuse(NoCommonProtocol(listOf(Http2Alpn)))

@@ -17,6 +17,7 @@ import com.ditchoom.http.h2.H2Link.Companion.CLOSED_STREAM
 import com.ditchoom.http.h2.H2Link.Companion.STEP_ON
 import com.ditchoom.http.tell
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.LossKind
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Level
 import com.ditchoom.sansio.Where
@@ -63,6 +64,7 @@ internal fun H2Client.resetStream(
 ) {
     watch.tell(Http2, Level.Warning) { link -> H2StreamReset(Where.Stream(link, slot.id.toLong()), H2Side.Us, code) }
     if (slot.receive != Receive.Done) endExchange(slot, end)
+    dropContent(slot, end)
     slot.send = Send.Done
     slot.receive = Receive.Done
     slot.reset = Owed.Yes
@@ -72,6 +74,18 @@ internal fun H2Client.resetStream(
         link.connConsumed += link.dataLeft
         dataSlot = NoSlot
     }
+}
+
+// The request's content leaves with its stream: what it lent and the connection did not take is its writer's again, and its writes fail
+// with [end]. Told once (the slot forgets the content), and never for content that finished in order (it was forgotten at its finish).
+internal fun H2Client.dropContent(
+    slot: Slot,
+    end: End,
+) {
+    val content = slot.content
+    if (content === MessageContent.None) return
+    slot.content = MessageContent.None
+    content.gone(end)
 }
 
 // The response did not complete: what the caller still holds of it is the connection's again now (Netty's rule on
@@ -127,6 +141,7 @@ internal fun H2Client.endAll(end: End) {
     for (slot in slots) {
         if (slot.id == 0) continue
         if (slot.receive != Receive.Done) endExchange(slot, end)
+        dropContent(slot, end)
         slot.send = Send.Done
         slot.reset = Owed.No
         release(slot)
@@ -135,6 +150,8 @@ internal fun H2Client.endAll(end: End) {
 
 internal fun H2Client.release(slot: Slot) {
     if (slot.id == 0) return
+    // Every way out tells the content first; one that did not is told it was lost, so a writer never waits on a stream that is gone.
+    if (slot.content !== MessageContent.None) dropContent(slot, End.Lost(LossKind.Other))
     if (slot.flow.held != 0L) {
         // Pieces of this stream are still out: their flow waits for them, and the place takes a free one.
         heldFlows.add(slot.flow)

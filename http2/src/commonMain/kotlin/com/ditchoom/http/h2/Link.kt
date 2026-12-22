@@ -277,6 +277,10 @@ internal class H2Link(
                 else -> end.asEnd()
             }
         streams.endAll(streamEnd)
+        // The link is over and nothing reads or writes again: what it took from the connection's factory goes back to it.
+        decoder.release()
+        encoder.release()
+        block.freeNativeMemory()
     }
 
     fun failFlush(
