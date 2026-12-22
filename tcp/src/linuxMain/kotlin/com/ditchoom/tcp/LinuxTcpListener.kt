@@ -372,37 +372,33 @@ class LinuxTcpListener internal constructor(
                 }
                 else -> {
                     val err = -result
-                    when (err) {
-                        EAGAIN, EWOULDBLOCK, EINTR -> {
-                            // No connection ready, return null
-                            null
-                        }
-                        ECANCELED -> {
-                            // Operation was cancelled via close()
-                            listening.value = 0
-                            null
-                        }
-                        EBADF, EINVAL -> {
-                            // Socket closed
+                    when (acceptAnswerOf(err)) {
+                        AcceptAnswer.NoneReady -> null
+                        // Operation was cancelled via close(), or the socket is closed
+                        AcceptAnswer.Closed -> {
                             listening.value = 0
                             null
                         }
                         // The system is short of a descriptor, memory or buffers for this connection: a shortage that passes. The observer is
                         // told, the listener waits (a pause that grows while it lasts) and goes on accepting.
-                        in ACCEPT_SHORTAGES -> {
+                        AcceptAnswer.Shortage -> {
                             config.watch.tell { droppedAcceptFact(err, boundPort) }
                             acceptPause.shortage()
                             null
                         }
                         // The connection that was queued is gone, or the network under it reported an error (accept(2): pending
                         // network errors on the new socket). Not the listener's failure: it keeps accepting, and says so.
-                        in DROPPED_ACCEPTS -> {
+                        AcceptAnswer.Dropped -> {
                             config.watch.tell { droppedAcceptFact(err, boundPort) }
                             null
                         }
-                        // An errno no row names is the listening socket's own failure (a socket that is no listener, a bad address): it
-                        // ends the flow, named. Asking again at once would spin on it.
-                        else -> throw mapErrnoToException(err, "accept")
+                        // An errno no row names: told, named, and the listener waits the same growing pause and goes on. Only a closed
+                        // listener ends the flow, so a listener that fails every accept is never silent and never spinning.
+                        AcceptAnswer.Unnamed -> {
+                            config.watch.tell { droppedAcceptFact(err, boundPort) }
+                            acceptPause.shortage()
+                            null
+                        }
                     }
                 }
             }
@@ -435,6 +431,19 @@ class LinuxTcpListener internal constructor(
  * on the new socket (ECONNABORTED is the one TCP produces; the others come from the man page's generic list; EPERM is a firewall rule that forbade the connection).
  */
 internal val DROPPED_ACCEPTS = setOf(ECONNABORTED, EPROTO, ENETDOWN, EHOSTDOWN, ENONET, EPERM)
+
+/** What the listener does with the errno of an accept that failed. */
+internal enum class AcceptAnswer { NoneReady, Closed, Shortage, Dropped, Unnamed }
+
+/** The listener's answer to an accept that failed with [errno]: only a closed listener ends; every other errno is told and waited out. */
+internal fun acceptAnswerOf(errno: Int): AcceptAnswer =
+    when (errno) {
+        EAGAIN, EWOULDBLOCK, EINTR -> AcceptAnswer.NoneReady
+        ECANCELED, EBADF, EINVAL -> AcceptAnswer.Closed
+        in ACCEPT_SHORTAGES -> AcceptAnswer.Shortage
+        in DROPPED_ACCEPTS -> AcceptAnswer.Dropped
+        else -> AcceptAnswer.Unnamed
+    }
 
 /** The accept errnos for a shortage that passes: no descriptor (process or system), no buffer space, no memory. */
 internal val ACCEPT_SHORTAGES = setOf(EMFILE, ENFILE, ENOBUFS, ENOMEM)

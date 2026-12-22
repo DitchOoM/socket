@@ -27,8 +27,10 @@ class AcceptRefusalTests {
     }
 
     @Test
-    fun anythingElseIsTheListeningSocketsOwnFailure() {
-        assertEquals(AcceptRefusal.ListenerFailed, acceptRefusal(IOException("Invalid argument")))
-        assertEquals(AcceptRefusal.ListenerFailed, acceptRefusal(IOException("Bad file descriptor")))
+    fun anythingElseIsUnnamedAndToldWithItsText() {
+        assertEquals(AcceptRefusal.Unnamed, acceptRefusal(IOException("Invalid argument")))
+        assertEquals(AcceptRefusal.Unnamed, acceptRefusal(IOException("Bad file descriptor")))
+        // the same shortage in another language is no word of ours: it is told with its text, not taken for the end of the listener
+        assertEquals(AcceptRefusal.Unnamed, acceptRefusal(IOException("Zu viele offene Dateien")))
     }
 }
