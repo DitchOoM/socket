@@ -143,7 +143,7 @@ class RecordedClientReadsTests {
             FailureReplays.begin()
             try {
                 val net = FakeNetwork(this)
-                net.host(host) {
+                net.host("echo.test") {
                     launch {
                         val _ =
                             net.bindTcp(BindTo.anyAddress(Port(9100)), net.config()) {
