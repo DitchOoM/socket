@@ -17,12 +17,16 @@ import com.ditchoom.http.h3.webtransport.SessionDatagrams
 import com.ditchoom.http.h3.webtransport.WebTransportConnect
 import com.ditchoom.http.h3.webtransport.WebTransportLimits
 import com.ditchoom.http.h3.webtransport.WebTransportRequest
+import com.ditchoom.http.h3.webtransport.WebTransportStream
+import com.ditchoom.http.h3.webtransport.WebTransportStreamOpen
 import com.ditchoom.http.h3.webtransport.WebTransportUse
+import com.ditchoom.http.h3.webtransport.read
 import com.ditchoom.io.datagram.DatagramReceipt
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.receive
 import com.ditchoom.io.retainAll
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.quic.SendEnd
 import com.ditchoom.testkit.scaled
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
@@ -94,7 +98,7 @@ abstract class Http3BufferFactoryMatrixSuite : Http3LoopbackHarness() {
         }
 
     @Test
-    fun aWebTransportStreamAndADatagramWorkOnEachBufferFactory() =
+    fun aWebTransportDatagramWorksOnEachBufferFactory() =
         each { options ->
             val streamEcho = CompletableDeferred<String>()
             bindHttp3(
@@ -152,5 +156,56 @@ abstract class Http3BufferFactoryMatrixSuite : Http3LoopbackHarness() {
                 assertIs<WebTransportConnect.Established<*>>(connected)
             }
             assertEquals("pong:ping", streamEcho.await())
+        }
+
+    @Test
+    fun aWebTransportStreamWorksOnEachBufferFactory() =
+        each { options ->
+            val echoed = CompletableDeferred<String>()
+            bindHttp3(
+                port = 0,
+                tlsConfig = testTlsConfig(),
+                quicOptions = serverQuicOptions,
+                connectionOptions = options,
+                webTransport = on,
+                onWebTransport = { offer ->
+                    offer.accept {
+                        handleStreams {
+                            val stream = this as WebTransportStream
+                            val read = stream.receive.read { readString() }.fold({ it }, { "" })
+                            val reply = textBuffer("echo:$read")
+                            try {
+                                stream.send.write(reply, SendEnd.Finish)
+                            } finally {
+                                reply.freeIfNeeded()
+                            }
+                        }
+                    }
+                },
+                onRequest = { respond(h3Head(Status(404))) },
+            ) {
+                val connected =
+                    connectHttp3(
+                        "localhost",
+                        port.number,
+                        clientQuicOptions,
+                        options,
+                        15.seconds.scaled,
+                        webTransport = on,
+                    ) {
+                        connectWebTransport(WebTransportRequest(authority = "localhost", path = "/wt")) {
+                            val stream = (openStream() as? WebTransportStreamOpen.Opened)?.stream ?: fail("no stream was opened")
+                            val out = textBuffer("ping")
+                            try {
+                                stream.send.write(out, SendEnd.Finish)
+                            } finally {
+                                out.freeIfNeeded()
+                            }
+                            echoed.complete(withTimeout(5.seconds.scaled) { stream.receive.read { readString() }.fold({ it }, { "" }) })
+                        }
+                    }
+                assertIs<WebTransportConnect.Established<*>>(connected)
+            }
+            assertEquals("echo:ping", echoed.await())
         }
 }
