@@ -32,3 +32,4 @@
 :http1-testkit:linkDebugTestLinuxArm64 SKIPPED
 :http-tunnel-testkit:linkDebugTestLinuxArm64 SKIPPED
 :linkDebugTestLinuxArm64 SKIPPED
+:http-quic:linkDebugTestLinuxArm64 SKIPPED
