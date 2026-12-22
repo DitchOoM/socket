@@ -12,6 +12,9 @@ Usage: run-summary.py --dir DIR [--needs JSON] [--run-url U]
   jobs   this run's jobs from the API, a file holding a list of {"name", "conclusion", "notes": [failure annotations]} (gh api .../jobs --paginate --jq '[.jobs[]|{name,conclusion}]').
          `needs` cannot see a job that has `continue-on-error: true` (its result there is "success" although the job failed: run
          51030633430, build-windows), so a job that failed, timed out or was cancelled and left no test summary is named from here.
+
+  not-blocking  LABEL=PREFIX (repeatable): the jobs whose names start with PREFIX have `continue-on-error`, so GitHub calls the run a success
+         although they failed (run 51166914391). When nothing else is red, the first line says "green, except LABEL: <the failed tests>".
 """
 import argparse
 import json
@@ -55,6 +58,37 @@ def ended_by_limit(api):
     return sorted(out)
 
 
+def excused(rules, name):
+    """The label of the not-blocking rule a job falls under, or None."""
+    return next((label for label, prefix in rules if (name or "").startswith(prefix)), None)
+
+
+def exceptions(rules, jobs, dead):
+    """{label: [what is red]} of the not-blocking jobs: their failed tests, or the job itself when no test is named."""
+    out = {}
+    for j in jobs:
+        label = excused(rules, j.get("job"))
+        if not label or j.get("verdict") == "passed":
+            continue
+        names = [f"`{f.get('id')}`" for f in j.get("failures", [])] or [f"{j.get('job')} ({j.get('verdict')}, no failed test named)"]
+        seen = out.setdefault(label, [])
+        seen += [n for n in names if n not in seen]
+    for name in dead:
+        label = excused(rules, name)
+        if label:
+            out.setdefault(label, []).append(f"{name} (failed without a test summary)")
+    return out
+
+
+def headline(rules, jobs, dead, failures, others_red, red):
+    """The first line, and the words after "green, except " when only not-blocking jobs are red."""
+    odd = exceptions(rules, jobs, dead)
+    if odd and not others_red:
+        words = "; ".join(f"{label}: {', '.join(v[:3])}" + (f" and {len(v) - 3} more" if len(v) > 3 else "") for label, v in sorted(odd.items()))
+        return f"# ⚠️ Run summary — green, except {words}", words
+    return f"# {'❌' if red else '✅'} Run summary — {len(failures)} failed test(s) across {len(jobs)} test job(s)", ""
+
+
 def render(a):
     jobs = summaries(a.dir)
     try:
@@ -75,7 +109,14 @@ def render(a):
     ended = ended_by_limit(api)
     red = bool(ended) or bool(failures) or any(j.get("verdict") not in ("passed",) for j in jobs) or bool(bad_jobs) or bool(dead)
     t = [sum(j.get("totals", {}).get(k, 0) for j in jobs) for k in ("passed", "failed", "skipped", "flaky")]
-    out = [f"# {'❌' if red else '✅'} Run summary — {len(failures)} failed test(s) across {len(jobs)} test job(s)", ""]
+    rules = [tuple(r.split("=", 1)) for r in a.not_blocking]
+    # An ended job is red whoever it is: the summary itself exits 1 for it.
+    others_red = bool(ended) or bool(bad_jobs) or any(j.get("verdict") != "passed" and not excused(rules, j.get("job")) for j in jobs) \
+        or any(not excused(rules, n) for n in dead)
+    line, words = headline(rules, jobs, dead, failures, others_red, red)
+    if words:  # on the run's page too, which shows a success
+        print(f"::warning title=Green, except::{words}", file=sys.stderr)
+    out = [line, ""]
     out += [f"✅ {t[0]} passed, ❌ {t[1]} failed, ⏭️ {t[2]} skipped" + (f", ⚠️ {t[3]} flaky" if t[3] else "") + ".", ""]
     if ended:
         out += [f"## ❌ Ended by a time limit or a watchdog ({len(ended)})", "",
@@ -119,6 +160,7 @@ def main(argv):
     ap.add_argument("--needs", default="")
     ap.add_argument("--jobs", default="")
     ap.add_argument("--run-url", default="")
+    ap.add_argument("--not-blocking", action="append", default=[], metavar="LABEL=PREFIX")
     text, ended = render(ap.parse_args(argv))
     sys.stdout.buffer.write((text + "\n").encode("utf-8"))
     return 1 if ended else 0

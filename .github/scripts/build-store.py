@@ -76,19 +76,34 @@ def trusted(run, repo_id):
             and (run.get("actor") or {}).get("login") != "dependabot[bot]")
 
 
+UNKNOWN = 10**9  # a commit this checkout does not hold (a deleted branch): after every one that can be compared
+DISTANCE = {}
+
+
+def distance(sha):
+    """How many files that are compiled or configure the build differ between that run's commit and this one. The branch says nothing about
+    it: run 51177129035 took its own branch's old entries from before a merge, not the parent branch's from after it, and recompiled the merge."""
+    if sha not in DISTANCE:
+        r = subprocess.run(["git", "-C", ROOT, "diff", "--name-only", "--no-renames", str(sha), "HEAD", "--", ".", ":!.github", ":!docs", ":!*.md"],
+                           capture_output=True, text=True, env={**os.environ, "GIT_NO_LAZY_FETCH": "1"}) if re.fullmatch(r"[0-9a-f]{40}", sha or "") else None
+        DISTANCE[sha] = len(r.stdout.splitlines()) if r and r.returncode == 0 else UNKNOWN
+    return DISTANCE[sha]
+
+
 def find(name, repo, repo_id, branch, runs):
-    """The newest artifact of this name a trusted run uploaded: this branch's first, then any branch's."""
+    """The artifact of this name from the trusted run whose sources are nearest to this commit; among equals this branch's, then the newest."""
     found = [a for a in api(f"repos/{repo}/actions/artifacts?name={name}&per_page=50")["artifacts"]
              if a["name"] == name and not a["expired"] and a.get("digest")
              and (a.get("workflow_run") or {}).get("head_repository_id") == repo_id]
     found.sort(key=lambda a: a["created_at"], reverse=True)
-    found.sort(key=lambda a: a["workflow_run"].get("head_branch") != branch)
+    found.sort(key=lambda a: (distance(a["workflow_run"].get("head_sha")), a["workflow_run"].get("head_branch") != branch))
     for a in found[:10]:
         rid = a["workflow_run"]["id"]
         if rid not in runs:
             runs[rid] = api(f"repos/{repo}/actions/runs/{rid}")
         if trusted(runs[rid], repo_id):
-            return {"run": rid, "mb": round(a["size_in_bytes"] / 1e6), "branch": runs[rid]["head_branch"], "sha": runs[rid]["head_sha"][:10]}
+            return {"run": rid, "mb": round(a["size_in_bytes"] / 1e6), "branch": runs[rid]["head_branch"], "sha": runs[rid]["head_sha"][:10],
+                    "files": distance(a["workflow_run"].get("head_sha"))}
     return None
 
 
@@ -112,12 +127,12 @@ def lookup():
                 print(f"::warning title=Build store::{lane}: the lookup failed, this lane builds cold: {e}", file=sys.stderr)
         if hit:
             out[lane] = hit["run"]
-            rows.append(f"| {lane} | [{hit['run']}](https://github.com/{repo}/actions/runs/{hit['run']}) | {hit['branch']} | {hit['sha']} | {hit['mb']} |")
+            rows.append(f"| {lane} | [{hit['run']}](https://github.com/{repo}/actions/runs/{hit['run']}) | {hit['branch']} | {hit['sha']} | {hit['files'] if hit['files'] != UNKNOWN else 'unknown'} | {hit['mb']} |")
         else:
-            rows.append(f"| {lane} | **COLD**: nothing stored | | | |")
+            rows.append(f"| {lane} | **COLD**: nothing stored | | | | |")
             print(f"::notice title=Build store::{lane} starts COLD, no trusted run holds {name}", file=sys.stderr)
     summary = ["## Build store", "", "Where each lane takes its compile outputs from (tests are never stored):", "",
-               "| Lane | From run | Branch | Commit | MB |", "|---|---|---|---|---|", *rows, ""]
+               "| Lane | From run | Branch | Commit | Files that differ | MB |", "|---|---|---|---|---:|---:|", *rows, ""]
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         open(os.environ["GITHUB_STEP_SUMMARY"], "a").write("\n".join(summary))
     print("\n".join(summary), file=sys.stderr)

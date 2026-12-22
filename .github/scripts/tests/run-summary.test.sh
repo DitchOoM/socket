@@ -64,6 +64,32 @@ expect "a watchdog" "$out" "- Hung job: Test task hung HANG"
 if grep -q -- "- Stopped by hand: \|- Plain red: \|- Only looked: " <<<"$out"; then fail=$((fail + 1)); echo "FAIL: a cancelled or plainly red job is not one that a limit ended"; else pass=$((pass + 1)); fi
 echo '[{"name": "Stopped by hand", "conclusion": "cancelled", "notes": []}]' >"$tmp/jobs.json"
 python3 "$script" --dir "$tmp/a" --jobs "$tmp/jobs.json" >/dev/null; [ $? = 0 ] && pass=$((pass + 1)) || { fail=$((fail + 1)); echo "FAIL: exit 1 without a limit"; }
+# Only a job with continue-on-error is red: GitHub shows a success, so the first line names what is not (run 51166914391).
+echo '[{"name": "Windows JVM Tests", "conclusion": "failure", "notes": [" Process completed with exit code 1."]}]' >"$tmp/jobs.json"
+win=(--not-blocking "Windows=Windows JVM Tests")
+out="$(python3 "$script" --dir "$tmp/a" --needs '{"build-windows": {"result": "success"}}' --jobs "$tmp/jobs.json" "${win[@]}" 2>"$tmp/err")"; rc=$?
+[ "$rc" = 0 ] && pass=$((pass + 1)) || { fail=$((fail + 1)); echo "FAIL: a not-blocking job must not turn the summary red (exit $rc)"; }
+expect "first line: green, except" "$(head -1 <<<"$out")" "# ⚠️ Run summary — green, except Windows: \`p.Canary.silent\`"
+expect "and on the run's page" "$(cat "$tmp/err")" "::warning title=Green, except::Windows: \`p.Canary.silent\`"
+expect "its details stay" "$out" "## ❌ Failed tests (1)"
+echo '[{"name": "Windows JVM Tests", "conclusion": "failure", "notes": []}, {"name": "Windows JVM Tests (quic)", "conclusion": "failure", "notes": []}]' >"$tmp/jobs.json"
+out="$(python3 "$script" --dir "$tmp/a" --jobs "$tmp/jobs.json" "${win[@]}" 2>/dev/null)"
+expect "a red leg without a summary is in the first line too" "$(head -1 <<<"$out")" "Windows JVM Tests (quic) (failed without a test summary)"
+echo '[{"name": "Windows JVM Tests", "conclusion": "failure", "notes": []}, {"name": "Lint", "conclusion": "failure", "notes": []}]' >"$tmp/jobs.json"
+out="$(python3 "$script" --dir "$tmp/a" --jobs "$tmp/jobs.json" "${win[@]}" 2>/dev/null)"
+expect "never green when another job is red" "$(head -1 <<<"$out")" "# ❌ Run summary"
+out="$(python3 "$script" --dir "$tmp/a" --needs '{"build-linux": {"result": "failure"}}' "${win[@]}" 2>/dev/null)"
+expect "nor when needs has another red one" "$(head -1 <<<"$out")" "# ❌ Run summary"
+mkdir -p "$tmp/g/m" && cp "$tmp/a/junit-summary-mac/junit-summary.json" "$tmp/g/m/"
+out="$(python3 "$script" --dir "$tmp/g" "${win[@]}" 2>&1)"
+expect "all green stays green" "$(head -1 <<<"$out")" "# ✅ Run summary"
+# The rule and the job's continue-on-error go together: before the beta both are taken out, and the job blocks.
+wf="$here/../../workflows/review.yaml"
+job="$(awk '/^  build-windows:$/{f=1;next} f&&/^  [a-z][a-z0-9-]*:$/{f=0} f' "$wf")"
+a=0; grep -q '^    continue-on-error: true' <<<"$job" && a=1
+b=0; grep -q -- '--not-blocking "Windows=Windows JVM Tests"' "$wf" && b=1
+[ "$a" = "$b" ] && pass=$((pass + 1)) || { fail=$((fail + 1)); echo "FAIL: build-windows continue-on-error ($a) and the summary's not-blocking rule ($b) must change together"; }
+grep -qF "(matrix.shard.testResults != 'none' || failure()) }}" "$here/../../workflows/build-apple.yaml" && pass=$((pass + 1)) || { fail=$((fail + 1)); echo "FAIL: a shard without tests must not leave a no-results summary when it is green"; }
 mkdir -p "$tmp/none"
 out="$(python3 "$script" --dir "$tmp/none")"
 expect "no summaries is not a pass" "$out" "nothing here proves tests ran"
