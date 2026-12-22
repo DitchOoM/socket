@@ -737,8 +737,9 @@ QN_EXPORT int32_t qn_strerror(int32_t err, int64_t out, int32_t capacity) {
     char *buf = (char *)qn_at(out);
     if (buf == NULL || capacity < 1) return -QN_EINVAL;
     buf[0] = '\0';
-#if defined(__GLIBC__) && defined(_GNU_SOURCE)
-    /* glibc under _GNU_SOURCE: char *strerror_r(int, char *, size_t); the text may be a static string, not [buf]. */
+#if defined(_GNU_SOURCE) && (defined(__GLIBC__) || defined(__BIONIC__))
+    /* glibc and bionic (API 23 and newer) under _GNU_SOURCE: char *strerror_r(int, char *, size_t); the text may be a static string,
+     * not [buf]. */
     const char *text = strerror_r(err, buf, (size_t)capacity);
     if (text == NULL) return -QN_OTHER;
     if (text != buf) {
@@ -746,7 +747,7 @@ QN_EXPORT int32_t qn_strerror(int32_t err, int64_t out, int32_t capacity) {
         buf[capacity - 1] = '\0';
     }
 #else
-    /* XSI variant (musl, Darwin, bionic): int strerror_r(int, char *, size_t). */
+    /* XSI variant (musl, Darwin): int strerror_r(int, char *, size_t). */
     int failed = strerror_r(err, buf, (size_t)capacity);
     if (failed == ERANGE) return -QN_EINVAL; /* no room for the whole text */
     if (failed != 0) return -QN_OTHER;
