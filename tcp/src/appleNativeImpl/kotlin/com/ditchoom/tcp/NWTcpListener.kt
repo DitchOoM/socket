@@ -98,7 +98,7 @@ internal class NWTcpListener(
         val binding = WhileDialing.Binding(at.port)
         try {
             // Why the last draw was refused, for the fault that reports all of them refused.
-            var last: IoFault = IoFault.PortUnavailable(Port(0), PlatformDetail.of("no port was drawn"))
+            var last: IoFault = IoFault.PortUnavailable(Port(Port.MIN), PlatformDetail.of("no port was drawn"))
             repeat(MAX_EPHEMERAL_LISTEN_ATTEMPTS) {
                 val (probed, drawn, step) =
                     memScoped {

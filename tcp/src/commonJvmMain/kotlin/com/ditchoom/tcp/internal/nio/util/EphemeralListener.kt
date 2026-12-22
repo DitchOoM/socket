@@ -60,7 +60,7 @@ private suspend fun <C : NetworkChannel> drawReachable(
     prove: suspend (C) -> LoopbackReach,
 ): C {
     // Why the last candidate was refused, for the fault that reports all of them refused.
-    var last: IoFault = IoFault.PortUnavailable(Port(0), PlatformDetail.of("no port was drawn"))
+    var last: IoFault = IoFault.PortUnavailable(Port(Port.MIN), PlatformDetail.of("no port was drawn"))
     repeat(MAX_EPHEMERAL_ATTEMPTS) {
         val candidate = bind()
         val reach =
