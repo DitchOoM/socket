@@ -21,9 +21,9 @@ import com.ditchoom.sansio.Mark
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Next
 import com.ditchoom.sansio.Outlet
-import com.ditchoom.sansio.Want
 import com.ditchoom.sansio.Reconnect
 import com.ditchoom.sansio.Session
+import com.ditchoom.sansio.Want
 import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.TcpConnection
@@ -261,7 +261,10 @@ class RetainedMemoryTest {
     }
 
     private fun openDescriptors(): Long =
-        (java.lang.management.ManagementFactory.getOperatingSystemMXBean() as com.sun.management.UnixOperatingSystemMXBean).openFileDescriptorCount
+        (
+            java.lang.management.ManagementFactory
+                .getOperatingSystemMXBean() as com.sun.management.UnixOperatingSystemMXBean
+        ).openFileDescriptorCount
 
     /**
      * Waits until [count] more connections are open (one descriptor each) than there were at [before]: the sessions dial on their own
