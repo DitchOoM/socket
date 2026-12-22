@@ -172,7 +172,8 @@ private const val PACKED = "com.ditchoom.buffer.codec.annotations.Packed"
 private fun KSClassDeclaration.notAPart(): String? {
     val name = qualifiedName?.asString() ?: simpleName.asString()
     if (hasAnnotation(PACKED)) return "$name is @Packed: it is a payload with its own codec, not a path part or topic level"
-    val hidden = primaryConstructor?.modifiers?.any { it == Modifier.PRIVATE || it == Modifier.INTERNAL || it == Modifier.PROTECTED } == true
+    val notPublic = setOf(Modifier.PRIVATE, Modifier.INTERNAL, Modifier.PROTECTED)
+    val hidden = primaryConstructor?.modifiers.orEmpty().any { it in notPublic }
     return if (hidden) "$name has a constructor that is not public, so the generated code cannot build it from text" else null
 }
 
