@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.transport.InternalSocketApi::class)
+
 package com.ditchoom.http.h2.server
 
 import com.ditchoom.buffer.BufferFactory
