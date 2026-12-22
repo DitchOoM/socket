@@ -114,6 +114,7 @@ public class MachineHarness(
 
     /** The thread that first ran this link's machine: the machine is not thread-safe, and a test drives it from one thread only. */
     private var driver = NO_THREAD
+    private var secondThread: IllegalStateException? = null
 
     /** Told the link's end once, after [Machine.onEnd]: how a [VirtualTransport] answers its dial. */
     internal var onEnded: (Failure) -> Unit = NoOne
@@ -381,12 +382,15 @@ public class MachineHarness(
     private fun oneThread() {
         val now = currentThreadKey()
         if (driver == NO_THREAD) driver = now
-        if (driver != now) {
-            throw IllegalStateException(
-                "the machine of this link is driven from a second thread (first $driver, now $now): " +
-                    "a test with a link runs it on one thread, so give what it opens the test's dispatcher and virtual clocks",
-            )
+        if (driver != now && secondThread == null) {
+            secondThread =
+                IllegalStateException(
+                    "the machine of this link was driven from a second thread (first $driver, then $now): " +
+                        "a test with a link runs it on one thread, so give what it opens the test's dispatcher and virtual clocks",
+                )
         }
+        // The second thread's own caller may swallow the throw (a shutdown reports it as unfinished): the driver's next call shows it.
+        secondThread?.let { throw it }
     }
 
     private fun turnOnce() {
