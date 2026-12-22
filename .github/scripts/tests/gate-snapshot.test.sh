@@ -95,7 +95,7 @@ s1="${sha1:0:12}" s2="${sha2:0:12}"
 out="$tmp/out"
 mkdir -p "$out"
 
-export GATE_SNAPSHOT_ROOT="$root" GATE_SNAPSHOT_REMOTE_ROOT="$rroot" GW_OUT="$out" GATE_SNAPSHOT_MIN_GB=20
+export GATE_SNAPSHOT_HOST=local GATE_SNAPSHOT_ROOT="$root" GATE_SNAPSHOT_REMOTE_ROOT="$rroot" GW_OUT="$out" GATE_SNAPSHOT_MIN_GB=20
 gate() { bash "$script" --repo "$repo" "$@" 2>&1; }
 
 # --- success
@@ -259,6 +259,16 @@ echo "$c5" | git -C "$pk" pack-objects --stdout | git -C "$rhome/git/pk" index-p
 check "setup: half-imported commit is present but incomplete" "$(git -C "$rhome/git/pk" cat-file -e "$c5^{commit}" && ! hostcomplete "$c5" && echo 0 || echo 1)"
 OUT="$(bash "$script" --repo "$pk" --host fakehost --log "$logs/pk-half" "$c5" -- :t 2>&1)"; rc=$?
 check "remote objects: a half-imported commit is completed, not skipped" "$([ "$rc" -eq 0 ] && has "result=PASS" && hostcomplete "$c5" && echo 0 || echo 1)"
+
+# --- --host auto (the default): scripts/gate-host.sh chooses; the choice and its reason are printed
+OUT="$(env -u GATE_SNAPSHOT_HOST GATE_HOSTS=local:2 bash "$script" --repo "$repo" --log "$logs/auto-local" "$sha2" -- :sans-io:jvmTest 2>&1)"; rc=$?
+check "auto (default, no --host): chooses this Mac, says so, runs there" "$([ "$rc" -eq 0 ] && has 'auto chose local: least busy' && has 'result=PASS' && ! has 'host=' && echo 0 || echo 1)"
+OUT="$(env -u GATE_SNAPSHOT_HOST GATE_HOSTS=fakehost:2 bash "$script" --repo "$repo" --log "$logs/auto-remote" "$sha3" -- :sans-io:jvmTest 2>&1)"; rc=$?
+check "auto: chooses the other host when it is the one with a free slot, runs the remote gate" "$([ "$rc" -eq 0 ] && has 'auto chose fakehost:' && has 'host=fakehost' && has 'result=PASS' && echo 0 || echo 1)"
+OUT="$(env -u GATE_SNAPSHOT_HOST GATE_HOSTS=fakehost:2 bash "$script" --repo "$repo" --host local --log "$logs/auto-forced" "$sha2" -- :sans-io:jvmTest 2>&1)"; rc=$?
+check "--host local overrides the choice" "$([ "$rc" -eq 0 ] && ! has 'auto chose' && ! has 'host=fakehost' && echo 0 || echo 1)"
+OUT="$(env -u GATE_SNAPSHOT_HOST GATE_HOSTS=fakehost:2 GATE_SNAPSHOT_HOST=auto bash "$script" --repo "$repo" --log "$logs/auto-env" "$sha3" -- :sans-io:jvmTest 2>&1)"; rc=$?
+check "GATE_SNAPSHOT_HOST=auto is the same as the default" "$([ "$rc" -eq 0 ] && has 'auto chose fakehost:' && echo 0 || echo 1)"
 
 echo "passed=$pass failed=$fail"
 [ "$fail" -eq 0 ]

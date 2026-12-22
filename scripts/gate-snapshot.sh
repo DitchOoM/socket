@@ -8,7 +8,9 @@
 #
 # --repo         the repository to snapshot (default: the one holding this script). Works for socket, buffer, mqtt,
 #                websocket: anything with a ./gradlew at its root.
-# --host         run the gate on that ssh host (the laptop) instead of here; see "Remote mode".
+# --host         auto (the default; GATE_SNAPSHOT_HOST sets another default): scripts/gate-host.sh picks the least busy machine
+#                with a free slot among this Mac, the laptop and (for JVM-only tasks) alien, and says which and why; local: run
+#                here; <ssh host>: run the gate on that host (the laptop) instead; see "Remote mode".
 # --remote-repo  the clone on the host (default ~/git/<repo name>).
 # --keep         leave the checkout in place when the run ends (its path is printed); drop it later with --remove.
 # --log          where evidence goes (default <repo>/../gate-snapshot-logs/<sha12>-<stamp>).
@@ -137,7 +139,7 @@ run_remote() { # <sha> <gradle args...>
   # A non-login ssh shell has a bare PATH, so cargo (rustup's, which has the Apple and Android targets) and node are
   # not found there. Add the usual install folders that exist on the host, before what PATH already holds.
   local add_path='for d in /opt/homebrew/bin "$(ls -d "$HOME"/.nvm/versions/node/*/bin 2>/dev/null | sort -V | tail -1)" "$HOME/.cargo/bin" /opt/homebrew/opt/rustup/bin; do [ -n "$d" ] && [ -d "$d" ] && PATH="$d:$PATH"; done; export PATH; '
-  local cmd="${add_path}echo \$\$ >$(printf %q "$xfer")/pid; exec env GATE_SNAPSHOT_ROOT=$q GATE_SNAPSHOT_MIN_GB=40 GATE_SNAPSHOT_SLOTS=${GATE_SNAPSHOT_REMOTE_SLOTS:-4} bash $(printf %q "$xfer")/gate-snapshot.sh --repo $(printf %q "$rrepo") --log $(printf %q "$rlog")"
+  local cmd="${add_path}echo \$\$ >$(printf %q "$xfer")/pid; exec env GATE_SNAPSHOT_ROOT=$q GATE_SNAPSHOT_MIN_GB=40 GATE_SNAPSHOT_SLOTS=${GATE_SNAPSHOT_REMOTE_SLOTS:-4} bash $(printf %q "$xfer")/gate-snapshot.sh --host local --repo $(printf %q "$rrepo") --log $(printf %q "$rlog")"
   [ "$keep" -eq 0 ] || cmd="$cmd --keep"
   cmd="$cmd $sha --"
   for a in "$@"; do cmd="$cmd $(printf %q "$a")"; done
@@ -260,6 +262,58 @@ shift
 
 sha="$(git -C "$repo" rev-parse --verify "$commit_in^{commit}" 2>/dev/null)" || die "unknown commit: $commit_in"
 sha12="$(printf '%s' "$sha" | cut -c1-12)"
+
+# --host auto (the default): gate-host.sh chooses the machine; "local" means here, alien-A / alien-B the Linux box's lanes.
+[ -n "$host" ] || host="${GATE_SNAPSHOT_HOST:-auto}"
+alien_lane=""
+if [ "$host" = auto ]; then
+  if [ -x "$here/gate-host.sh" ]; then
+    while :; do
+      out="$("$here/gate-host.sh" "$@")"; rc=$?
+      case "$rc" in
+        0) break ;;
+        3) echo "gate-snapshot: every machine that can run these tasks is full; waiting"; sleep "${GATE_SNAPSHOT_SLOT_POLL:-10}" ;;
+        *) die "no machine can run these tasks: ${out#*why=}" ;;
+      esac
+    done
+    choice="${out#choice=}"; choice="${choice%% *}"
+    echo "gate-snapshot: auto chose ${choice}: ${out#*why=}"
+    case "$choice" in
+      alien-A|alien-B) alien_lane="${choice#alien-}"; host="${GATE_ALIEN_HOST:-alien}" ;;
+      local) host="" ;;
+      *) host="$choice" ;;
+    esac
+  else
+    host=""
+  fi
+elif [ "$host" = local ]; then
+  host=""
+fi
+
+run_alien() { # <lane A|B> <sha> <gradle args...>: alien-run.sh inside the box's gate lane (its lock and CPU set)
+  local lane="$1" sha="$2"; shift 2
+  local wrap start code=0 pid ainterrupted=""
+  case "$lane" in
+    A) wrap='flock ~/prepush/lock taskset -c 0-3,12-15' ;;
+    B) wrap='flock ~/prepush/lock2 taskset -c 16-23' ;;
+  esac
+  stamp="$(date +%Y%m%d-%H%M%S)-$$"
+  [ -n "$logdir" ] || logdir="$repo/../gate-snapshot-logs/$sha12-$stamp"
+  mkdir -p "$logdir" || die "cannot create $logdir"
+  logdir="$(cd "$logdir" && pwd -P)"
+  start="$(date +%s)"
+  (cd "$repo" && exec env PREPUSH_HOST="$host" ALIEN_RUN_WRAP="$wrap" "$here/alien-run.sh" "$sha" -- "$@") > >(tee "$logdir/gradle.log") 2>&1 &
+  pid=$!
+  trap 'ainterrupted=130; kill -TERM "$pid" 2>/dev/null' INT
+  trap 'ainterrupted=143; kill -TERM "$pid" 2>/dev/null' TERM
+  while :; do wait "$pid" 2>/dev/null; code=$?; kill -0 "$pid" 2>/dev/null || break; done
+  trap - INT TERM
+  [ -z "$ainterrupted" ] || code="$ainterrupted"
+  sleep 0.2
+  echo "gate-snapshot: host=$host lane=$lane commit=$sha12 tasks=\"$*\" result=$([ "$code" -eq 0 ] && echo PASS || echo "FAIL($code)") duration=$(($(date +%s) - ${start}))s log=$logdir"
+  exit "$code"
+}
+if [ -n "$alien_lane" ]; then run_alien "$alien_lane" "$sha" "$@"; fi
 
 if [ -n "$host" ]; then run_remote "$sha" "$@"; fi
 
