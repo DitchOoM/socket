@@ -16,7 +16,7 @@ import com.google.devtools.ksp.symbol.Modifier
 /** The only annotation package the processor reads. */
 private const val API_PACKAGE = "com.ditchoom.http.api"
 
-private val methodAnnotations = listOf("GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS", "HTTP")
+private val methodAnnotations = listOf("Get", "Post", "Put", "Delete", "Patch", "Head", "Options")
 
 /** Every HTTP method annotation's qualified name, what the processor looks symbols up by. */
 internal val methodAnnotationNames: List<String> = methodAnnotations.map { "$API_PACKAGE.$it" }
@@ -79,7 +79,7 @@ internal class Analyzer(
         val found = fn.annotations.filter { it.isMethodAnnotation() }.toList()
         if (found.isEmpty()) {
             error(
-                "${fn.simpleName.asString()} has no HTTP method annotation (@GET, @POST, …): every abstract function of an API is a call",
+                "${fn.simpleName.asString()} has no HTTP method annotation (@Get, @Post, …): every abstract function of an API is a call",
                 fn,
             )
             return null
@@ -101,13 +101,8 @@ internal class Analyzer(
             )
         }
         val path = annotation.string("path")
-        val token: String
-        if (short == "HTTP") {
-            token = annotation.string("method")
-            if (!isToken(token)) error("\"$token\" is not a method token", fn)
-        } else {
-            token = short
-        }
+        // The wire token is the registered method's upper-case name: `Get` is GET.
+        val token = short.uppercase()
         val template = template(path, fn) ?: return null
         val parameters = mutableListOf<ParameterModel>()
         var body: BodyModel? = null

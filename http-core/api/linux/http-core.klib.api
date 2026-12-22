@@ -10,34 +10,25 @@ open annotation class com.ditchoom.http.api/Body : kotlin/Annotation { // com.di
     constructor <init>() // com.ditchoom.http.api/Body.<init>|<init>(){}[0]
 }
 
-open annotation class com.ditchoom.http.api/DELETE : kotlin/Annotation { // com.ditchoom.http.api/DELETE|null[0]
-    constructor <init>(kotlin/String) // com.ditchoom.http.api/DELETE.<init>|<init>(kotlin.String){}[0]
+open annotation class com.ditchoom.http.api/Delete : kotlin/Annotation { // com.ditchoom.http.api/Delete|null[0]
+    constructor <init>(kotlin/String) // com.ditchoom.http.api/Delete.<init>|<init>(kotlin.String){}[0]
 
-    final val path // com.ditchoom.http.api/DELETE.path|{}path[0]
-        final fun <get-path>(): kotlin/String // com.ditchoom.http.api/DELETE.path.<get-path>|<get-path>(){}[0]
+    final val path // com.ditchoom.http.api/Delete.path|{}path[0]
+        final fun <get-path>(): kotlin/String // com.ditchoom.http.api/Delete.path.<get-path>|<get-path>(){}[0]
 }
 
-open annotation class com.ditchoom.http.api/GET : kotlin/Annotation { // com.ditchoom.http.api/GET|null[0]
-    constructor <init>(kotlin/String) // com.ditchoom.http.api/GET.<init>|<init>(kotlin.String){}[0]
+open annotation class com.ditchoom.http.api/Get : kotlin/Annotation { // com.ditchoom.http.api/Get|null[0]
+    constructor <init>(kotlin/String) // com.ditchoom.http.api/Get.<init>|<init>(kotlin.String){}[0]
 
-    final val path // com.ditchoom.http.api/GET.path|{}path[0]
-        final fun <get-path>(): kotlin/String // com.ditchoom.http.api/GET.path.<get-path>|<get-path>(){}[0]
+    final val path // com.ditchoom.http.api/Get.path|{}path[0]
+        final fun <get-path>(): kotlin/String // com.ditchoom.http.api/Get.path.<get-path>|<get-path>(){}[0]
 }
 
-open annotation class com.ditchoom.http.api/HEAD : kotlin/Annotation { // com.ditchoom.http.api/HEAD|null[0]
-    constructor <init>(kotlin/String) // com.ditchoom.http.api/HEAD.<init>|<init>(kotlin.String){}[0]
+open annotation class com.ditchoom.http.api/Head : kotlin/Annotation { // com.ditchoom.http.api/Head|null[0]
+    constructor <init>(kotlin/String) // com.ditchoom.http.api/Head.<init>|<init>(kotlin.String){}[0]
 
-    final val path // com.ditchoom.http.api/HEAD.path|{}path[0]
-        final fun <get-path>(): kotlin/String // com.ditchoom.http.api/HEAD.path.<get-path>|<get-path>(){}[0]
-}
-
-open annotation class com.ditchoom.http.api/HTTP : kotlin/Annotation { // com.ditchoom.http.api/HTTP|null[0]
-    constructor <init>(kotlin/String, kotlin/String) // com.ditchoom.http.api/HTTP.<init>|<init>(kotlin.String;kotlin.String){}[0]
-
-    final val method // com.ditchoom.http.api/HTTP.method|{}method[0]
-        final fun <get-method>(): kotlin/String // com.ditchoom.http.api/HTTP.method.<get-method>|<get-method>(){}[0]
-    final val path // com.ditchoom.http.api/HTTP.path|{}path[0]
-        final fun <get-path>(): kotlin/String // com.ditchoom.http.api/HTTP.path.<get-path>|<get-path>(){}[0]
+    final val path // com.ditchoom.http.api/Head.path|{}path[0]
+        final fun <get-path>(): kotlin/String // com.ditchoom.http.api/Head.path.<get-path>|<get-path>(){}[0]
 }
 
 open annotation class com.ditchoom.http.api/Header : kotlin/Annotation { // com.ditchoom.http.api/Header|null[0]
@@ -47,32 +38,18 @@ open annotation class com.ditchoom.http.api/Header : kotlin/Annotation { // com.
         final fun <get-name>(): kotlin/String // com.ditchoom.http.api/Header.name.<get-name>|<get-name>(){}[0]
 }
 
-open annotation class com.ditchoom.http.api/OPTIONS : kotlin/Annotation { // com.ditchoom.http.api/OPTIONS|null[0]
-    constructor <init>(kotlin/String) // com.ditchoom.http.api/OPTIONS.<init>|<init>(kotlin.String){}[0]
+open annotation class com.ditchoom.http.api/Options : kotlin/Annotation { // com.ditchoom.http.api/Options|null[0]
+    constructor <init>(kotlin/String) // com.ditchoom.http.api/Options.<init>|<init>(kotlin.String){}[0]
 
-    final val path // com.ditchoom.http.api/OPTIONS.path|{}path[0]
-        final fun <get-path>(): kotlin/String // com.ditchoom.http.api/OPTIONS.path.<get-path>|<get-path>(){}[0]
+    final val path // com.ditchoom.http.api/Options.path|{}path[0]
+        final fun <get-path>(): kotlin/String // com.ditchoom.http.api/Options.path.<get-path>|<get-path>(){}[0]
 }
 
-open annotation class com.ditchoom.http.api/PATCH : kotlin/Annotation { // com.ditchoom.http.api/PATCH|null[0]
-    constructor <init>(kotlin/String) // com.ditchoom.http.api/PATCH.<init>|<init>(kotlin.String){}[0]
+open annotation class com.ditchoom.http.api/Patch : kotlin/Annotation { // com.ditchoom.http.api/Patch|null[0]
+    constructor <init>(kotlin/String) // com.ditchoom.http.api/Patch.<init>|<init>(kotlin.String){}[0]
 
-    final val path // com.ditchoom.http.api/PATCH.path|{}path[0]
-        final fun <get-path>(): kotlin/String // com.ditchoom.http.api/PATCH.path.<get-path>|<get-path>(){}[0]
-}
-
-open annotation class com.ditchoom.http.api/POST : kotlin/Annotation { // com.ditchoom.http.api/POST|null[0]
-    constructor <init>(kotlin/String) // com.ditchoom.http.api/POST.<init>|<init>(kotlin.String){}[0]
-
-    final val path // com.ditchoom.http.api/POST.path|{}path[0]
-        final fun <get-path>(): kotlin/String // com.ditchoom.http.api/POST.path.<get-path>|<get-path>(){}[0]
-}
-
-open annotation class com.ditchoom.http.api/PUT : kotlin/Annotation { // com.ditchoom.http.api/PUT|null[0]
-    constructor <init>(kotlin/String) // com.ditchoom.http.api/PUT.<init>|<init>(kotlin.String){}[0]
-
-    final val path // com.ditchoom.http.api/PUT.path|{}path[0]
-        final fun <get-path>(): kotlin/String // com.ditchoom.http.api/PUT.path.<get-path>|<get-path>(){}[0]
+    final val path // com.ditchoom.http.api/Patch.path|{}path[0]
+        final fun <get-path>(): kotlin/String // com.ditchoom.http.api/Patch.path.<get-path>|<get-path>(){}[0]
 }
 
 open annotation class com.ditchoom.http.api/Path : kotlin/Annotation { // com.ditchoom.http.api/Path|null[0]
@@ -82,6 +59,20 @@ open annotation class com.ditchoom.http.api/Path : kotlin/Annotation { // com.di
         final fun <get-encoding>(): com.ditchoom.http.api/Encoding // com.ditchoom.http.api/Path.encoding.<get-encoding>|<get-encoding>(){}[0]
     final val name // com.ditchoom.http.api/Path.name|{}name[0]
         final fun <get-name>(): kotlin/String // com.ditchoom.http.api/Path.name.<get-name>|<get-name>(){}[0]
+}
+
+open annotation class com.ditchoom.http.api/Post : kotlin/Annotation { // com.ditchoom.http.api/Post|null[0]
+    constructor <init>(kotlin/String) // com.ditchoom.http.api/Post.<init>|<init>(kotlin.String){}[0]
+
+    final val path // com.ditchoom.http.api/Post.path|{}path[0]
+        final fun <get-path>(): kotlin/String // com.ditchoom.http.api/Post.path.<get-path>|<get-path>(){}[0]
+}
+
+open annotation class com.ditchoom.http.api/Put : kotlin/Annotation { // com.ditchoom.http.api/Put|null[0]
+    constructor <init>(kotlin/String) // com.ditchoom.http.api/Put.<init>|<init>(kotlin.String){}[0]
+
+    final val path // com.ditchoom.http.api/Put.path|{}path[0]
+        final fun <get-path>(): kotlin/String // com.ditchoom.http.api/Put.path.<get-path>|<get-path>(){}[0]
 }
 
 open annotation class com.ditchoom.http.api/Query : kotlin/Annotation { // com.ditchoom.http.api/Query|null[0]
@@ -105,6 +96,13 @@ open annotation class com.ditchoom.http.api/StaticHeader : kotlin/Annotation { /
         final fun <get-name>(): kotlin/String // com.ditchoom.http.api/StaticHeader.name.<get-name>|<get-name>(){}[0]
     final val value // com.ditchoom.http.api/StaticHeader.value|{}value[0]
         final fun <get-value>(): kotlin/String // com.ditchoom.http.api/StaticHeader.value.<get-value>|<get-value>(){}[0]
+}
+
+open annotation class com.ditchoom.http.api/StatusCode : kotlin/Annotation { // com.ditchoom.http.api/StatusCode|null[0]
+    constructor <init>(kotlin/Int) // com.ditchoom.http.api/StatusCode.<init>|<init>(kotlin.Int){}[0]
+
+    final val code // com.ditchoom.http.api/StatusCode.code|{}code[0]
+        final fun <get-code>(): kotlin/Int // com.ditchoom.http.api/StatusCode.code.<get-code>|<get-code>(){}[0]
 }
 
 open annotation class com.ditchoom.http/ExperimentalHttpApi : kotlin/Annotation { // com.ditchoom.http/ExperimentalHttpApi|null[0]
@@ -263,6 +261,36 @@ abstract interface <#A: in com.ditchoom.http/ReceivedHead> com.ditchoom.http/Res
     abstract fun piece(com.ditchoom.buffer.pool/ByteSegments) // com.ditchoom.http/ResponseEvents.piece|piece(com.ditchoom.buffer.pool.ByteSegments){}[0]
 }
 
+abstract interface com.ditchoom.http.server/HttpServer { // com.ditchoom.http.server/HttpServer|null[0]
+    abstract val port // com.ditchoom.http.server/HttpServer.port|{}port[0]
+        abstract fun <get-port>(): com.ditchoom.address/Port // com.ditchoom.http.server/HttpServer.port.<get-port>|<get-port>(){}[0]
+
+    abstract suspend fun stopAccepting() // com.ditchoom.http.server/HttpServer.stopAccepting|stopAccepting(){}[0]
+}
+
+abstract interface com.ditchoom.http.server/ServerExchange { // com.ditchoom.http.server/ServerExchange|null[0]
+    abstract val request // com.ditchoom.http.server/ServerExchange.request|{}request[0]
+        abstract fun <get-request>(): com.ditchoom.http.server/ServerRequest // com.ditchoom.http.server/ServerExchange.request.<get-request>|<get-request>(){}[0]
+
+    abstract suspend fun interim(com.ditchoom.http/ResponseHead): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.http.server/ServerExchange.interim|interim(com.ditchoom.http.ResponseHead){}[0]
+    abstract suspend fun respond(com.ditchoom.http/ResponseHead): com.ditchoom.http/Responded // com.ditchoom.http.server/ServerExchange.respond|respond(com.ditchoom.http.ResponseHead){}[0]
+    abstract suspend fun respond(com.ditchoom.http/ResponseHead, com.ditchoom.buffer/ReadBuffer): com.ditchoom.http/Responded // com.ditchoom.http.server/ServerExchange.respond|respond(com.ditchoom.http.ResponseHead;com.ditchoom.buffer.ReadBuffer){}[0]
+    abstract suspend fun respond(com.ditchoom.http/ResponseHead, kotlin.coroutines/SuspendFunction1<com.ditchoom.http.server/ServerResponseBody, kotlin/Unit>): com.ditchoom.http/Responded // com.ditchoom.http.server/ServerExchange.respond|respond(com.ditchoom.http.ResponseHead;kotlin.coroutines.SuspendFunction1<com.ditchoom.http.server.ServerResponseBody,kotlin.Unit>){}[0]
+}
+
+abstract interface com.ditchoom.http.server/ServerRequest { // com.ditchoom.http.server/ServerRequest|null[0]
+    abstract val body // com.ditchoom.http.server/ServerRequest.body|{}body[0]
+        abstract fun <get-body>(): com.ditchoom.io/ReceiveStream // com.ditchoom.http.server/ServerRequest.body.<get-body>|<get-body>(){}[0]
+    abstract val head // com.ditchoom.http.server/ServerRequest.head|{}head[0]
+        abstract fun <get-head>(): com.ditchoom.http/RequestHead // com.ditchoom.http.server/ServerRequest.head.<get-head>|<get-head>(){}[0]
+
+    abstract fun trailers(): com.ditchoom.http/Trailers // com.ditchoom.http.server/ServerRequest.trailers|trailers(){}[0]
+}
+
+abstract interface com.ditchoom.http.server/ServerResponseBody : com.ditchoom.io/SendStream { // com.ditchoom.http.server/ServerResponseBody|null[0]
+    abstract suspend fun closeWrite(com.ditchoom.sansio/Fields): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.http.server/ServerResponseBody.closeWrite|closeWrite(com.ditchoom.sansio.Fields){}[0]
+}
+
 abstract interface com.ditchoom.http/CodingStep { // com.ditchoom.http/CodingStep|null[0]
     abstract fun step(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer/WriteBuffer, com.ditchoom.sansio/Mark): com.ditchoom.http/Owed // com.ditchoom.http/CodingStep.step|step(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.WriteBuffer;com.ditchoom.sansio.Mark){}[0]
 }
@@ -299,6 +327,405 @@ abstract interface com.ditchoom.http/RequestEvents { // com.ditchoom.http/Reques
     abstract fun contentEnded(com.ditchoom.outcome/End, com.ditchoom.sansio/Fields) // com.ditchoom.http/RequestEvents.contentEnded|contentEnded(com.ditchoom.outcome.End;com.ditchoom.sansio.Fields){}[0]
     abstract fun ended(com.ditchoom.outcome/End) // com.ditchoom.http/RequestEvents.ended|ended(com.ditchoom.outcome.End){}[0]
     abstract fun piece(com.ditchoom.buffer.pool/ByteSegments) // com.ditchoom.http/RequestEvents.piece|piece(com.ditchoom.buffer.pool.ByteSegments){}[0]
+}
+
+sealed interface <#A: out kotlin/Any?, #B: out kotlin/Any?> com.ditchoom.http.api/ChannelResult { // com.ditchoom.http.api/ChannelResult|null[0]
+    final class <#A1: out kotlin/Any?> Closed : com.ditchoom.http.api/ChannelResult<#A1, kotlin/Nothing> { // com.ditchoom.http.api/ChannelResult.Closed|null[0]
+        constructor <init>(#A1) // com.ditchoom.http.api/ChannelResult.Closed.<init>|<init>(1:0){}[0]
+
+        final val value // com.ditchoom.http.api/ChannelResult.Closed.value|{}value[0]
+            final fun <get-value>(): #A1 // com.ditchoom.http.api/ChannelResult.Closed.value.<get-value>|<get-value>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.api/ChannelResult.Closed.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.api/ChannelResult.Closed.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.api/ChannelResult.Closed.toString|toString(){}[0]
+    }
+
+    final class <#A1: out kotlin/Any?> Rejected : com.ditchoom.http.api/ChannelResult<kotlin/Nothing, #A1> { // com.ditchoom.http.api/ChannelResult.Rejected|null[0]
+        constructor <init>(#A1) // com.ditchoom.http.api/ChannelResult.Rejected.<init>|<init>(1:0){}[0]
+
+        final val error // com.ditchoom.http.api/ChannelResult.Rejected.error|{}error[0]
+            final fun <get-error>(): #A1 // com.ditchoom.http.api/ChannelResult.Rejected.error.<get-error>|<get-error>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.api/ChannelResult.Rejected.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.api/ChannelResult.Rejected.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.api/ChannelResult.Rejected.toString|toString(){}[0]
+    }
+
+    final class NotOpened : com.ditchoom.http.api/ChannelResult<kotlin/Nothing, kotlin/Nothing> { // com.ditchoom.http.api/ChannelResult.NotOpened|null[0]
+        constructor <init>(com.ditchoom.outcome/Failure) // com.ditchoom.http.api/ChannelResult.NotOpened.<init>|<init>(com.ditchoom.outcome.Failure){}[0]
+
+        final val why // com.ditchoom.http.api/ChannelResult.NotOpened.why|{}why[0]
+            final fun <get-why>(): com.ditchoom.outcome/Failure // com.ditchoom.http.api/ChannelResult.NotOpened.why.<get-why>|<get-why>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.api/ChannelResult.NotOpened.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.api/ChannelResult.NotOpened.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.api/ChannelResult.NotOpened.toString|toString(){}[0]
+    }
+}
+
+sealed interface <#A: out kotlin/Any?, #B: out kotlin/Any?> com.ditchoom.http.api/HttpResultOr { // com.ditchoom.http.api/HttpResultOr|null[0]
+    final class <#A1: out kotlin/Any?> Refused : com.ditchoom.http.api/HttpAnswered, com.ditchoom.http.api/HttpResultOr<kotlin/Nothing, #A1> { // com.ditchoom.http.api/HttpResultOr.Refused|null[0]
+        constructor <init>(com.ditchoom.http/Status, #A1) // com.ditchoom.http.api/HttpResultOr.Refused.<init>|<init>(com.ditchoom.http.Status;1:0){}[0]
+
+        final val error // com.ditchoom.http.api/HttpResultOr.Refused.error|{}error[0]
+            final fun <get-error>(): #A1 // com.ditchoom.http.api/HttpResultOr.Refused.error.<get-error>|<get-error>(){}[0]
+        final val status // com.ditchoom.http.api/HttpResultOr.Refused.status|{}status[0]
+            final fun <get-status>(): com.ditchoom.http/Status // com.ditchoom.http.api/HttpResultOr.Refused.status.<get-status>|<get-status>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.api/HttpResultOr.Refused.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.api/HttpResultOr.Refused.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.api/HttpResultOr.Refused.toString|toString(){}[0]
+    }
+}
+
+sealed interface <#A: out kotlin/Any?> com.ditchoom.http.api/HttpResult : com.ditchoom.http.api/HttpResultOr<#A, kotlin/Nothing> { // com.ditchoom.http.api/HttpResult|null[0]
+    sealed interface ClientError : com.ditchoom.http.api/HttpAnswered, com.ditchoom.http.api/HttpResult<kotlin/Nothing> { // com.ditchoom.http.api/HttpResult.ClientError|null[0]
+        final class MethodNotAllowed : com.ditchoom.http.api/HttpResult.ClientError { // com.ditchoom.http.api/HttpResult.ClientError.MethodNotAllowed|null[0]
+            constructor <init>(kotlin.collections/List<com.ditchoom.http/Method>) // com.ditchoom.http.api/HttpResult.ClientError.MethodNotAllowed.<init>|<init>(kotlin.collections.List<com.ditchoom.http.Method>){}[0]
+
+            final val allowed // com.ditchoom.http.api/HttpResult.ClientError.MethodNotAllowed.allowed|{}allowed[0]
+                final fun <get-allowed>(): kotlin.collections/List<com.ditchoom.http/Method> // com.ditchoom.http.api/HttpResult.ClientError.MethodNotAllowed.allowed.<get-allowed>|<get-allowed>(){}[0]
+            final val status // com.ditchoom.http.api/HttpResult.ClientError.MethodNotAllowed.status|{}status[0]
+                final fun <get-status>(): com.ditchoom.http/Status // com.ditchoom.http.api/HttpResult.ClientError.MethodNotAllowed.status.<get-status>|<get-status>(){}[0]
+
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.api/HttpResult.ClientError.MethodNotAllowed.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.http.api/HttpResult.ClientError.MethodNotAllowed.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.http.api/HttpResult.ClientError.MethodNotAllowed.toString|toString(){}[0]
+        }
+
+        final class Other : com.ditchoom.http.api/HttpResult.ClientError { // com.ditchoom.http.api/HttpResult.ClientError.Other|null[0]
+            final val status // com.ditchoom.http.api/HttpResult.ClientError.Other.status|{}status[0]
+                final fun <get-status>(): com.ditchoom.http/Status // com.ditchoom.http.api/HttpResult.ClientError.Other.status.<get-status>|<get-status>(){}[0]
+
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.api/HttpResult.ClientError.Other.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.http.api/HttpResult.ClientError.Other.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.http.api/HttpResult.ClientError.Other.toString|toString(){}[0]
+        }
+
+        final class TooManyRequests : com.ditchoom.http.api/HttpResult.ClientError { // com.ditchoom.http.api/HttpResult.ClientError.TooManyRequests|null[0]
+            constructor <init>(com.ditchoom.http/RetryHint) // com.ditchoom.http.api/HttpResult.ClientError.TooManyRequests.<init>|<init>(com.ditchoom.http.RetryHint){}[0]
+
+            final val retryAfter // com.ditchoom.http.api/HttpResult.ClientError.TooManyRequests.retryAfter|{}retryAfter[0]
+                final fun <get-retryAfter>(): com.ditchoom.http/RetryHint // com.ditchoom.http.api/HttpResult.ClientError.TooManyRequests.retryAfter.<get-retryAfter>|<get-retryAfter>(){}[0]
+            final val status // com.ditchoom.http.api/HttpResult.ClientError.TooManyRequests.status|{}status[0]
+                final fun <get-status>(): com.ditchoom.http/Status // com.ditchoom.http.api/HttpResult.ClientError.TooManyRequests.status.<get-status>|<get-status>(){}[0]
+
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.api/HttpResult.ClientError.TooManyRequests.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.http.api/HttpResult.ClientError.TooManyRequests.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.http.api/HttpResult.ClientError.TooManyRequests.toString|toString(){}[0]
+        }
+
+        final object BadRequest : com.ditchoom.http.api/HttpResult.ClientError { // com.ditchoom.http.api/HttpResult.ClientError.BadRequest|null[0]
+            final val status // com.ditchoom.http.api/HttpResult.ClientError.BadRequest.status|{}status[0]
+                final fun <get-status>(): com.ditchoom.http/Status // com.ditchoom.http.api/HttpResult.ClientError.BadRequest.status.<get-status>|<get-status>(){}[0]
+
+            final fun toString(): kotlin/String // com.ditchoom.http.api/HttpResult.ClientError.BadRequest.toString|toString(){}[0]
+        }
+
+        final object Conflict : com.ditchoom.http.api/HttpResult.ClientError { // com.ditchoom.http.api/HttpResult.ClientError.Conflict|null[0]
+            final val status // com.ditchoom.http.api/HttpResult.ClientError.Conflict.status|{}status[0]
+                final fun <get-status>(): com.ditchoom.http/Status // com.ditchoom.http.api/HttpResult.ClientError.Conflict.status.<get-status>|<get-status>(){}[0]
+
+            final fun toString(): kotlin/String // com.ditchoom.http.api/HttpResult.ClientError.Conflict.toString|toString(){}[0]
+        }
+
+        final object ContentTooLarge : com.ditchoom.http.api/HttpResult.ClientError { // com.ditchoom.http.api/HttpResult.ClientError.ContentTooLarge|null[0]
+            final val status // com.ditchoom.http.api/HttpResult.ClientError.ContentTooLarge.status|{}status[0]
+                final fun <get-status>(): com.ditchoom.http/Status // com.ditchoom.http.api/HttpResult.ClientError.ContentTooLarge.status.<get-status>|<get-status>(){}[0]
+
+            final fun toString(): kotlin/String // com.ditchoom.http.api/HttpResult.ClientError.ContentTooLarge.toString|toString(){}[0]
+        }
+
+        final object ExpectationFailed : com.ditchoom.http.api/HttpResult.ClientError { // com.ditchoom.http.api/HttpResult.ClientError.ExpectationFailed|null[0]
+            final val status // com.ditchoom.http.api/HttpResult.ClientError.ExpectationFailed.status|{}status[0]
+                final fun <get-status>(): com.ditchoom.http/Status // com.ditchoom.http.api/HttpResult.ClientError.ExpectationFailed.status.<get-status>|<get-status>(){}[0]
+
+            final fun toString(): kotlin/String // com.ditchoom.http.api/HttpResult.ClientError.ExpectationFailed.toString|toString(){}[0]
+        }
+
+        final object Forbidden : com.ditchoom.http.api/HttpResult.ClientError { // com.ditchoom.http.api/HttpResult.ClientError.Forbidden|null[0]
+            final val status // com.ditchoom.http.api/HttpResult.ClientError.Forbidden.status|{}status[0]
+                final fun <get-status>(): com.ditchoom.http/Status // com.ditchoom.http.api/HttpResult.ClientError.Forbidden.status.<get-status>|<get-status>(){}[0]
+
+            final fun toString(): kotlin/String // com.ditchoom.http.api/HttpResult.ClientError.Forbidden.toString|toString(){}[0]
+        }
+
+        final object Gone : com.ditchoom.http.api/HttpResult.ClientError { // com.ditchoom.http.api/HttpResult.ClientError.Gone|null[0]
+            final val status // com.ditchoom.http.api/HttpResult.ClientError.Gone.status|{}status[0]
+                final fun <get-status>(): com.ditchoom.http/Status // com.ditchoom.http.api/HttpResult.ClientError.Gone.status.<get-status>|<get-status>(){}[0]
+
+            final fun toString(): kotlin/String // com.ditchoom.http.api/HttpResult.ClientError.Gone.toString|toString(){}[0]
+        }
+
+        final object LengthRequired : com.ditchoom.http.api/HttpResult.ClientError { // com.ditchoom.http.api/HttpResult.ClientError.LengthRequired|null[0]
+            final val status // com.ditchoom.http.api/HttpResult.ClientError.LengthRequired.status|{}status[0]
+                final fun <get-status>(): com.ditchoom.http/Status // com.ditchoom.http.api/HttpResult.ClientError.LengthRequired.status.<get-status>|<get-status>(){}[0]
+
+            final fun toString(): kotlin/String // com.ditchoom.http.api/HttpResult.ClientError.LengthRequired.toString|toString(){}[0]
+        }
+
+        final object MisdirectedRequest : com.ditchoom.http.api/HttpResult.ClientError { // com.ditchoom.http.api/HttpResult.ClientError.MisdirectedRequest|null[0]
+            final val status // com.ditchoom.http.api/HttpResult.ClientError.MisdirectedRequest.status|{}status[0]
+                final fun <get-status>(): com.ditchoom.http/Status // com.ditchoom.http.api/HttpResult.ClientError.MisdirectedRequest.status.<get-status>|<get-status>(){}[0]
+
+            final fun toString(): kotlin/String // com.ditchoom.http.api/HttpResult.ClientError.MisdirectedRequest.toString|toString(){}[0]
+        }
+
+        final object NotAcceptable : com.ditchoom.http.api/HttpResult.ClientError { // com.ditchoom.http.api/HttpResult.ClientError.NotAcceptable|null[0]
+            final val status // com.ditchoom.http.api/HttpResult.ClientError.NotAcceptable.status|{}status[0]
+                final fun <get-status>(): com.ditchoom.http/Status // com.ditchoom.http.api/HttpResult.ClientError.NotAcceptable.status.<get-status>|<get-status>(){}[0]
+
+            final fun toString(): kotlin/String // com.ditchoom.http.api/HttpResult.ClientError.NotAcceptable.toString|toString(){}[0]
+        }
+
+        final object NotFound : com.ditchoom.http.api/HttpResult.ClientError { // com.ditchoom.http.api/HttpResult.ClientError.NotFound|null[0]
+            final val status // com.ditchoom.http.api/HttpResult.ClientError.NotFound.status|{}status[0]
+                final fun <get-status>(): com.ditchoom.http/Status // com.ditchoom.http.api/HttpResult.ClientError.NotFound.status.<get-status>|<get-status>(){}[0]
+
+            final fun toString(): kotlin/String // com.ditchoom.http.api/HttpResult.ClientError.NotFound.toString|toString(){}[0]
+        }
+
+        final object PaymentRequired : com.ditchoom.http.api/HttpResult.ClientError { // com.ditchoom.http.api/HttpResult.ClientError.PaymentRequired|null[0]
+            final val status // com.ditchoom.http.api/HttpResult.ClientError.PaymentRequired.status|{}status[0]
+                final fun <get-status>(): com.ditchoom.http/Status // com.ditchoom.http.api/HttpResult.ClientError.PaymentRequired.status.<get-status>|<get-status>(){}[0]
+
+            final fun toString(): kotlin/String // com.ditchoom.http.api/HttpResult.ClientError.PaymentRequired.toString|toString(){}[0]
+        }
+
+        final object PreconditionFailed : com.ditchoom.http.api/HttpResult.ClientError { // com.ditchoom.http.api/HttpResult.ClientError.PreconditionFailed|null[0]
+            final val status // com.ditchoom.http.api/HttpResult.ClientError.PreconditionFailed.status|{}status[0]
+                final fun <get-status>(): com.ditchoom.http/Status // com.ditchoom.http.api/HttpResult.ClientError.PreconditionFailed.status.<get-status>|<get-status>(){}[0]
+
+            final fun toString(): kotlin/String // com.ditchoom.http.api/HttpResult.ClientError.PreconditionFailed.toString|toString(){}[0]
+        }
+
+        final object PreconditionRequired : com.ditchoom.http.api/HttpResult.ClientError { // com.ditchoom.http.api/HttpResult.ClientError.PreconditionRequired|null[0]
+            final val status // com.ditchoom.http.api/HttpResult.ClientError.PreconditionRequired.status|{}status[0]
+                final fun <get-status>(): com.ditchoom.http/Status // com.ditchoom.http.api/HttpResult.ClientError.PreconditionRequired.status.<get-status>|<get-status>(){}[0]
+
+            final fun toString(): kotlin/String // com.ditchoom.http.api/HttpResult.ClientError.PreconditionRequired.toString|toString(){}[0]
+        }
+
+        final object ProxyAuthenticationRequired : com.ditchoom.http.api/HttpResult.ClientError { // com.ditchoom.http.api/HttpResult.ClientError.ProxyAuthenticationRequired|null[0]
+            final val status // com.ditchoom.http.api/HttpResult.ClientError.ProxyAuthenticationRequired.status|{}status[0]
+                final fun <get-status>(): com.ditchoom.http/Status // com.ditchoom.http.api/HttpResult.ClientError.ProxyAuthenticationRequired.status.<get-status>|<get-status>(){}[0]
+
+            final fun toString(): kotlin/String // com.ditchoom.http.api/HttpResult.ClientError.ProxyAuthenticationRequired.toString|toString(){}[0]
+        }
+
+        final object RangeNotSatisfiable : com.ditchoom.http.api/HttpResult.ClientError { // com.ditchoom.http.api/HttpResult.ClientError.RangeNotSatisfiable|null[0]
+            final val status // com.ditchoom.http.api/HttpResult.ClientError.RangeNotSatisfiable.status|{}status[0]
+                final fun <get-status>(): com.ditchoom.http/Status // com.ditchoom.http.api/HttpResult.ClientError.RangeNotSatisfiable.status.<get-status>|<get-status>(){}[0]
+
+            final fun toString(): kotlin/String // com.ditchoom.http.api/HttpResult.ClientError.RangeNotSatisfiable.toString|toString(){}[0]
+        }
+
+        final object RequestHeaderFieldsTooLarge : com.ditchoom.http.api/HttpResult.ClientError { // com.ditchoom.http.api/HttpResult.ClientError.RequestHeaderFieldsTooLarge|null[0]
+            final val status // com.ditchoom.http.api/HttpResult.ClientError.RequestHeaderFieldsTooLarge.status|{}status[0]
+                final fun <get-status>(): com.ditchoom.http/Status // com.ditchoom.http.api/HttpResult.ClientError.RequestHeaderFieldsTooLarge.status.<get-status>|<get-status>(){}[0]
+
+            final fun toString(): kotlin/String // com.ditchoom.http.api/HttpResult.ClientError.RequestHeaderFieldsTooLarge.toString|toString(){}[0]
+        }
+
+        final object RequestTimeout : com.ditchoom.http.api/HttpResult.ClientError { // com.ditchoom.http.api/HttpResult.ClientError.RequestTimeout|null[0]
+            final val status // com.ditchoom.http.api/HttpResult.ClientError.RequestTimeout.status|{}status[0]
+                final fun <get-status>(): com.ditchoom.http/Status // com.ditchoom.http.api/HttpResult.ClientError.RequestTimeout.status.<get-status>|<get-status>(){}[0]
+
+            final fun toString(): kotlin/String // com.ditchoom.http.api/HttpResult.ClientError.RequestTimeout.toString|toString(){}[0]
+        }
+
+        final object TooEarly : com.ditchoom.http.api/HttpResult.ClientError { // com.ditchoom.http.api/HttpResult.ClientError.TooEarly|null[0]
+            final val status // com.ditchoom.http.api/HttpResult.ClientError.TooEarly.status|{}status[0]
+                final fun <get-status>(): com.ditchoom.http/Status // com.ditchoom.http.api/HttpResult.ClientError.TooEarly.status.<get-status>|<get-status>(){}[0]
+
+            final fun toString(): kotlin/String // com.ditchoom.http.api/HttpResult.ClientError.TooEarly.toString|toString(){}[0]
+        }
+
+        final object Unauthorized : com.ditchoom.http.api/HttpResult.ClientError { // com.ditchoom.http.api/HttpResult.ClientError.Unauthorized|null[0]
+            final val status // com.ditchoom.http.api/HttpResult.ClientError.Unauthorized.status|{}status[0]
+                final fun <get-status>(): com.ditchoom.http/Status // com.ditchoom.http.api/HttpResult.ClientError.Unauthorized.status.<get-status>|<get-status>(){}[0]
+
+            final fun toString(): kotlin/String // com.ditchoom.http.api/HttpResult.ClientError.Unauthorized.toString|toString(){}[0]
+        }
+
+        final object UnavailableForLegalReasons : com.ditchoom.http.api/HttpResult.ClientError { // com.ditchoom.http.api/HttpResult.ClientError.UnavailableForLegalReasons|null[0]
+            final val status // com.ditchoom.http.api/HttpResult.ClientError.UnavailableForLegalReasons.status|{}status[0]
+                final fun <get-status>(): com.ditchoom.http/Status // com.ditchoom.http.api/HttpResult.ClientError.UnavailableForLegalReasons.status.<get-status>|<get-status>(){}[0]
+
+            final fun toString(): kotlin/String // com.ditchoom.http.api/HttpResult.ClientError.UnavailableForLegalReasons.toString|toString(){}[0]
+        }
+
+        final object UnprocessableContent : com.ditchoom.http.api/HttpResult.ClientError { // com.ditchoom.http.api/HttpResult.ClientError.UnprocessableContent|null[0]
+            final val status // com.ditchoom.http.api/HttpResult.ClientError.UnprocessableContent.status|{}status[0]
+                final fun <get-status>(): com.ditchoom.http/Status // com.ditchoom.http.api/HttpResult.ClientError.UnprocessableContent.status.<get-status>|<get-status>(){}[0]
+
+            final fun toString(): kotlin/String // com.ditchoom.http.api/HttpResult.ClientError.UnprocessableContent.toString|toString(){}[0]
+        }
+
+        final object UnsupportedMediaType : com.ditchoom.http.api/HttpResult.ClientError { // com.ditchoom.http.api/HttpResult.ClientError.UnsupportedMediaType|null[0]
+            final val status // com.ditchoom.http.api/HttpResult.ClientError.UnsupportedMediaType.status|{}status[0]
+                final fun <get-status>(): com.ditchoom.http/Status // com.ditchoom.http.api/HttpResult.ClientError.UnsupportedMediaType.status.<get-status>|<get-status>(){}[0]
+
+            final fun toString(): kotlin/String // com.ditchoom.http.api/HttpResult.ClientError.UnsupportedMediaType.toString|toString(){}[0]
+        }
+
+        final object UpgradeRequired : com.ditchoom.http.api/HttpResult.ClientError { // com.ditchoom.http.api/HttpResult.ClientError.UpgradeRequired|null[0]
+            final val status // com.ditchoom.http.api/HttpResult.ClientError.UpgradeRequired.status|{}status[0]
+                final fun <get-status>(): com.ditchoom.http/Status // com.ditchoom.http.api/HttpResult.ClientError.UpgradeRequired.status.<get-status>|<get-status>(){}[0]
+
+            final fun toString(): kotlin/String // com.ditchoom.http.api/HttpResult.ClientError.UpgradeRequired.toString|toString(){}[0]
+        }
+
+        final object UriTooLong : com.ditchoom.http.api/HttpResult.ClientError { // com.ditchoom.http.api/HttpResult.ClientError.UriTooLong|null[0]
+            final val status // com.ditchoom.http.api/HttpResult.ClientError.UriTooLong.status|{}status[0]
+                final fun <get-status>(): com.ditchoom.http/Status // com.ditchoom.http.api/HttpResult.ClientError.UriTooLong.status.<get-status>|<get-status>(){}[0]
+
+            final fun toString(): kotlin/String // com.ditchoom.http.api/HttpResult.ClientError.UriTooLong.toString|toString(){}[0]
+        }
+    }
+
+    sealed interface ServerError : com.ditchoom.http.api/HttpAnswered, com.ditchoom.http.api/HttpResult<kotlin/Nothing> { // com.ditchoom.http.api/HttpResult.ServerError|null[0]
+        final class Other : com.ditchoom.http.api/HttpResult.ServerError { // com.ditchoom.http.api/HttpResult.ServerError.Other|null[0]
+            final val status // com.ditchoom.http.api/HttpResult.ServerError.Other.status|{}status[0]
+                final fun <get-status>(): com.ditchoom.http/Status // com.ditchoom.http.api/HttpResult.ServerError.Other.status.<get-status>|<get-status>(){}[0]
+
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.api/HttpResult.ServerError.Other.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.http.api/HttpResult.ServerError.Other.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.http.api/HttpResult.ServerError.Other.toString|toString(){}[0]
+        }
+
+        final class ServiceUnavailable : com.ditchoom.http.api/HttpResult.ServerError { // com.ditchoom.http.api/HttpResult.ServerError.ServiceUnavailable|null[0]
+            constructor <init>(com.ditchoom.http/RetryHint) // com.ditchoom.http.api/HttpResult.ServerError.ServiceUnavailable.<init>|<init>(com.ditchoom.http.RetryHint){}[0]
+
+            final val retryAfter // com.ditchoom.http.api/HttpResult.ServerError.ServiceUnavailable.retryAfter|{}retryAfter[0]
+                final fun <get-retryAfter>(): com.ditchoom.http/RetryHint // com.ditchoom.http.api/HttpResult.ServerError.ServiceUnavailable.retryAfter.<get-retryAfter>|<get-retryAfter>(){}[0]
+            final val status // com.ditchoom.http.api/HttpResult.ServerError.ServiceUnavailable.status|{}status[0]
+                final fun <get-status>(): com.ditchoom.http/Status // com.ditchoom.http.api/HttpResult.ServerError.ServiceUnavailable.status.<get-status>|<get-status>(){}[0]
+
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.api/HttpResult.ServerError.ServiceUnavailable.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.http.api/HttpResult.ServerError.ServiceUnavailable.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.http.api/HttpResult.ServerError.ServiceUnavailable.toString|toString(){}[0]
+        }
+
+        final object BadGateway : com.ditchoom.http.api/HttpResult.ServerError { // com.ditchoom.http.api/HttpResult.ServerError.BadGateway|null[0]
+            final val status // com.ditchoom.http.api/HttpResult.ServerError.BadGateway.status|{}status[0]
+                final fun <get-status>(): com.ditchoom.http/Status // com.ditchoom.http.api/HttpResult.ServerError.BadGateway.status.<get-status>|<get-status>(){}[0]
+
+            final fun toString(): kotlin/String // com.ditchoom.http.api/HttpResult.ServerError.BadGateway.toString|toString(){}[0]
+        }
+
+        final object GatewayTimeout : com.ditchoom.http.api/HttpResult.ServerError { // com.ditchoom.http.api/HttpResult.ServerError.GatewayTimeout|null[0]
+            final val status // com.ditchoom.http.api/HttpResult.ServerError.GatewayTimeout.status|{}status[0]
+                final fun <get-status>(): com.ditchoom.http/Status // com.ditchoom.http.api/HttpResult.ServerError.GatewayTimeout.status.<get-status>|<get-status>(){}[0]
+
+            final fun toString(): kotlin/String // com.ditchoom.http.api/HttpResult.ServerError.GatewayTimeout.toString|toString(){}[0]
+        }
+
+        final object HttpVersionNotSupported : com.ditchoom.http.api/HttpResult.ServerError { // com.ditchoom.http.api/HttpResult.ServerError.HttpVersionNotSupported|null[0]
+            final val status // com.ditchoom.http.api/HttpResult.ServerError.HttpVersionNotSupported.status|{}status[0]
+                final fun <get-status>(): com.ditchoom.http/Status // com.ditchoom.http.api/HttpResult.ServerError.HttpVersionNotSupported.status.<get-status>|<get-status>(){}[0]
+
+            final fun toString(): kotlin/String // com.ditchoom.http.api/HttpResult.ServerError.HttpVersionNotSupported.toString|toString(){}[0]
+        }
+
+        final object InternalServerError : com.ditchoom.http.api/HttpResult.ServerError { // com.ditchoom.http.api/HttpResult.ServerError.InternalServerError|null[0]
+            final val status // com.ditchoom.http.api/HttpResult.ServerError.InternalServerError.status|{}status[0]
+                final fun <get-status>(): com.ditchoom.http/Status // com.ditchoom.http.api/HttpResult.ServerError.InternalServerError.status.<get-status>|<get-status>(){}[0]
+
+            final fun toString(): kotlin/String // com.ditchoom.http.api/HttpResult.ServerError.InternalServerError.toString|toString(){}[0]
+        }
+
+        final object NetworkAuthenticationRequired : com.ditchoom.http.api/HttpResult.ServerError { // com.ditchoom.http.api/HttpResult.ServerError.NetworkAuthenticationRequired|null[0]
+            final val status // com.ditchoom.http.api/HttpResult.ServerError.NetworkAuthenticationRequired.status|{}status[0]
+                final fun <get-status>(): com.ditchoom.http/Status // com.ditchoom.http.api/HttpResult.ServerError.NetworkAuthenticationRequired.status.<get-status>|<get-status>(){}[0]
+
+            final fun toString(): kotlin/String // com.ditchoom.http.api/HttpResult.ServerError.NetworkAuthenticationRequired.toString|toString(){}[0]
+        }
+
+        final object NotImplemented : com.ditchoom.http.api/HttpResult.ServerError { // com.ditchoom.http.api/HttpResult.ServerError.NotImplemented|null[0]
+            final val status // com.ditchoom.http.api/HttpResult.ServerError.NotImplemented.status|{}status[0]
+                final fun <get-status>(): com.ditchoom.http/Status // com.ditchoom.http.api/HttpResult.ServerError.NotImplemented.status.<get-status>|<get-status>(){}[0]
+
+            final fun toString(): kotlin/String // com.ditchoom.http.api/HttpResult.ServerError.NotImplemented.toString|toString(){}[0]
+        }
+    }
+
+    final class <#A1: out kotlin/Any?> Success : com.ditchoom.http.api/HttpAnswered, com.ditchoom.http.api/HttpResult<#A1> { // com.ditchoom.http.api/HttpResult.Success|null[0]
+        constructor <init>(#A1, com.ditchoom.http/Status) // com.ditchoom.http.api/HttpResult.Success.<init>|<init>(1:0;com.ditchoom.http.Status){}[0]
+
+        final val status // com.ditchoom.http.api/HttpResult.Success.status|{}status[0]
+            final fun <get-status>(): com.ditchoom.http/Status // com.ditchoom.http.api/HttpResult.Success.status.<get-status>|<get-status>(){}[0]
+        final val value // com.ditchoom.http.api/HttpResult.Success.value|{}value[0]
+            final fun <get-value>(): #A1 // com.ditchoom.http.api/HttpResult.Success.value.<get-value>|<get-value>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.api/HttpResult.Success.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.api/HttpResult.Success.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.api/HttpResult.Success.toString|toString(){}[0]
+    }
+
+    final class NoResponse : com.ditchoom.http.api/HttpResult<kotlin/Nothing> { // com.ditchoom.http.api/HttpResult.NoResponse|null[0]
+        constructor <init>(com.ditchoom.outcome/Failure) // com.ditchoom.http.api/HttpResult.NoResponse.<init>|<init>(com.ditchoom.outcome.Failure){}[0]
+
+        final val why // com.ditchoom.http.api/HttpResult.NoResponse.why|{}why[0]
+            final fun <get-why>(): com.ditchoom.outcome/Failure // com.ditchoom.http.api/HttpResult.NoResponse.why.<get-why>|<get-why>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.api/HttpResult.NoResponse.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.api/HttpResult.NoResponse.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.api/HttpResult.NoResponse.toString|toString(){}[0]
+    }
+
+    final class NotSent : com.ditchoom.http.api/HttpResult<kotlin/Nothing> { // com.ditchoom.http.api/HttpResult.NotSent|null[0]
+        constructor <init>(com.ditchoom.outcome/Failure) // com.ditchoom.http.api/HttpResult.NotSent.<init>|<init>(com.ditchoom.outcome.Failure){}[0]
+
+        final val why // com.ditchoom.http.api/HttpResult.NotSent.why|{}why[0]
+            final fun <get-why>(): com.ditchoom.outcome/Failure // com.ditchoom.http.api/HttpResult.NotSent.why.<get-why>|<get-why>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.api/HttpResult.NotSent.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.api/HttpResult.NotSent.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.api/HttpResult.NotSent.toString|toString(){}[0]
+    }
+
+    final class Redirect : com.ditchoom.http.api/HttpAnswered, com.ditchoom.http.api/HttpResult<kotlin/Nothing> { // com.ditchoom.http.api/HttpResult.Redirect|null[0]
+        final val status // com.ditchoom.http.api/HttpResult.Redirect.status|{}status[0]
+            final fun <get-status>(): com.ditchoom.http/Status // com.ditchoom.http.api/HttpResult.Redirect.status.<get-status>|<get-status>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.api/HttpResult.Redirect.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.api/HttpResult.Redirect.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.api/HttpResult.Redirect.toString|toString(){}[0]
+    }
+
+    final class Unreadable : com.ditchoom.http.api/HttpAnswered, com.ditchoom.http.api/HttpResult<kotlin/Nothing> { // com.ditchoom.http.api/HttpResult.Unreadable|null[0]
+        constructor <init>(com.ditchoom.http/Status, kotlin/Throwable, com.ditchoom.outcome/Evidence) // com.ditchoom.http.api/HttpResult.Unreadable.<init>|<init>(com.ditchoom.http.Status;kotlin.Throwable;com.ditchoom.outcome.Evidence){}[0]
+
+        final val bytes // com.ditchoom.http.api/HttpResult.Unreadable.bytes|{}bytes[0]
+            final fun <get-bytes>(): com.ditchoom.outcome/Evidence // com.ditchoom.http.api/HttpResult.Unreadable.bytes.<get-bytes>|<get-bytes>(){}[0]
+        final val status // com.ditchoom.http.api/HttpResult.Unreadable.status|{}status[0]
+            final fun <get-status>(): com.ditchoom.http/Status // com.ditchoom.http.api/HttpResult.Unreadable.status.<get-status>|<get-status>(){}[0]
+        final val why // com.ditchoom.http.api/HttpResult.Unreadable.why|{}why[0]
+            final fun <get-why>(): kotlin/Throwable // com.ditchoom.http.api/HttpResult.Unreadable.why.<get-why>|<get-why>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.api/HttpResult.Unreadable.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.api/HttpResult.Unreadable.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.api/HttpResult.Unreadable.toString|toString(){}[0]
+
+        final object Companion { // com.ditchoom.http.api/HttpResult.Unreadable.Companion|null[0]
+            final const val DEFAULT_CAP_BYTES // com.ditchoom.http.api/HttpResult.Unreadable.Companion.DEFAULT_CAP_BYTES|{}DEFAULT_CAP_BYTES[0]
+                final fun <get-DEFAULT_CAP_BYTES>(): kotlin/Int // com.ditchoom.http.api/HttpResult.Unreadable.Companion.DEFAULT_CAP_BYTES.<get-DEFAULT_CAP_BYTES>|<get-DEFAULT_CAP_BYTES>(){}[0]
+
+            final inline fun of(com.ditchoom.http/Status, kotlin/Throwable, kotlin/Long, kotlin/Int, kotlin/Int = ..., kotlin/Function1<kotlin/Int, kotlin/Byte>): com.ditchoom.http.api/HttpResult.Unreadable // com.ditchoom.http.api/HttpResult.Unreadable.Companion.of|of(com.ditchoom.http.Status;kotlin.Throwable;kotlin.Long;kotlin.Int;kotlin.Int;kotlin.Function1<kotlin.Int,kotlin.Byte>){}[0]
+        }
+    }
+
+    final object Companion { // com.ditchoom.http.api/HttpResult.Companion|null[0]
+        final fun unsuccessful(com.ditchoom.http/Status, com.ditchoom.http/RetryHint, kotlin.collections/List<com.ditchoom.http/Method>): com.ditchoom.http.api/HttpResult<kotlin/Nothing> // com.ditchoom.http.api/HttpResult.Companion.unsuccessful|unsuccessful(com.ditchoom.http.Status;com.ditchoom.http.RetryHint;kotlin.collections.List<com.ditchoom.http.Method>){}[0]
+        final inline fun <#A2: kotlin/Any?> of(com.ditchoom.http/Status, com.ditchoom.http/RetryHint = ..., kotlin.collections/List<com.ditchoom.http/Method> = ..., kotlin/Function0<#A2>): com.ditchoom.http.api/HttpResult<#A2> // com.ditchoom.http.api/HttpResult.Companion.of|of(com.ditchoom.http.Status;com.ditchoom.http.RetryHint;kotlin.collections.List<com.ditchoom.http.Method>;kotlin.Function0<0:0>){0§<kotlin.Any?>}[0]
+    }
+}
+
+sealed interface com.ditchoom.http.api/HttpAnswered { // com.ditchoom.http.api/HttpAnswered|null[0]
+    abstract val status // com.ditchoom.http.api/HttpAnswered.status|{}status[0]
+        abstract fun <get-status>(): com.ditchoom.http/Status // com.ditchoom.http.api/HttpAnswered.status.<get-status>|<get-status>(){}[0]
 }
 
 sealed interface com.ditchoom.http/BodySent { // com.ditchoom.http/BodySent|null[0]
@@ -776,6 +1203,17 @@ final class <#A: com.ditchoom.http/ReceivedHead> com.ditchoom.http/HttpCall : co
     final fun run(com.ditchoom.sansio/Nanos) // com.ditchoom.http/HttpCall.run|run(com.ditchoom.sansio.Nanos){}[0]
     final fun save(com.ditchoom.sansio/CallBuilder) // com.ditchoom.http/HttpCall.save|save(com.ditchoom.sansio.CallBuilder){}[0]
     final fun settled(com.ditchoom.sansio/OpResult) // com.ditchoom.http/HttpCall.settled|settled(com.ditchoom.sansio.OpResult){}[0]
+}
+
+final class com.ditchoom.http.server/ServedConnection { // com.ditchoom.http.server/ServedConnection|null[0]
+    constructor <init>(com.ditchoom.outcome/Failure, kotlin/Int) // com.ditchoom.http.server/ServedConnection.<init>|<init>(com.ditchoom.outcome.Failure;kotlin.Int){}[0]
+
+    final val cut // com.ditchoom.http.server/ServedConnection.cut|{}cut[0]
+        final fun <get-cut>(): kotlin/Int // com.ditchoom.http.server/ServedConnection.cut.<get-cut>|<get-cut>(){}[0]
+    final val end // com.ditchoom.http.server/ServedConnection.end|{}end[0]
+        final fun <get-end>(): com.ditchoom.outcome/Failure // com.ditchoom.http.server/ServedConnection.end.<get-end>|<get-end>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.http.server/ServedConnection.toString|toString(){}[0]
 }
 
 final class com.ditchoom.http/ContentTooLarge : com.ditchoom.http/HttpRejected { // com.ditchoom.http/ContentTooLarge|null[0]
@@ -1747,6 +2185,72 @@ final object com.ditchoom.http/UnreadableContentLength : com.ditchoom.http/HttpR
     final fun toString(): kotlin/String // com.ditchoom.http/UnreadableContentLength.toString|toString(){}[0]
 }
 
+final const val com.ditchoom.http.api/BadGateway // com.ditchoom.http.api/BadGateway|{}BadGateway[0]
+    final fun <get-BadGateway>(): kotlin/Int // com.ditchoom.http.api/BadGateway.<get-BadGateway>|<get-BadGateway>(){}[0]
+final const val com.ditchoom.http.api/BadRequest // com.ditchoom.http.api/BadRequest|{}BadRequest[0]
+    final fun <get-BadRequest>(): kotlin/Int // com.ditchoom.http.api/BadRequest.<get-BadRequest>|<get-BadRequest>(){}[0]
+final const val com.ditchoom.http.api/Conflict // com.ditchoom.http.api/Conflict|{}Conflict[0]
+    final fun <get-Conflict>(): kotlin/Int // com.ditchoom.http.api/Conflict.<get-Conflict>|<get-Conflict>(){}[0]
+final const val com.ditchoom.http.api/ContentTooLarge // com.ditchoom.http.api/ContentTooLarge|{}ContentTooLarge[0]
+    final fun <get-ContentTooLarge>(): kotlin/Int // com.ditchoom.http.api/ContentTooLarge.<get-ContentTooLarge>|<get-ContentTooLarge>(){}[0]
+final const val com.ditchoom.http.api/ExpectationFailed // com.ditchoom.http.api/ExpectationFailed|{}ExpectationFailed[0]
+    final fun <get-ExpectationFailed>(): kotlin/Int // com.ditchoom.http.api/ExpectationFailed.<get-ExpectationFailed>|<get-ExpectationFailed>(){}[0]
+final const val com.ditchoom.http.api/Forbidden // com.ditchoom.http.api/Forbidden|{}Forbidden[0]
+    final fun <get-Forbidden>(): kotlin/Int // com.ditchoom.http.api/Forbidden.<get-Forbidden>|<get-Forbidden>(){}[0]
+final const val com.ditchoom.http.api/GatewayTimeout // com.ditchoom.http.api/GatewayTimeout|{}GatewayTimeout[0]
+    final fun <get-GatewayTimeout>(): kotlin/Int // com.ditchoom.http.api/GatewayTimeout.<get-GatewayTimeout>|<get-GatewayTimeout>(){}[0]
+final const val com.ditchoom.http.api/Gone // com.ditchoom.http.api/Gone|{}Gone[0]
+    final fun <get-Gone>(): kotlin/Int // com.ditchoom.http.api/Gone.<get-Gone>|<get-Gone>(){}[0]
+final const val com.ditchoom.http.api/HttpVersionNotSupported // com.ditchoom.http.api/HttpVersionNotSupported|{}HttpVersionNotSupported[0]
+    final fun <get-HttpVersionNotSupported>(): kotlin/Int // com.ditchoom.http.api/HttpVersionNotSupported.<get-HttpVersionNotSupported>|<get-HttpVersionNotSupported>(){}[0]
+final const val com.ditchoom.http.api/InternalServerError // com.ditchoom.http.api/InternalServerError|{}InternalServerError[0]
+    final fun <get-InternalServerError>(): kotlin/Int // com.ditchoom.http.api/InternalServerError.<get-InternalServerError>|<get-InternalServerError>(){}[0]
+final const val com.ditchoom.http.api/LengthRequired // com.ditchoom.http.api/LengthRequired|{}LengthRequired[0]
+    final fun <get-LengthRequired>(): kotlin/Int // com.ditchoom.http.api/LengthRequired.<get-LengthRequired>|<get-LengthRequired>(){}[0]
+final const val com.ditchoom.http.api/MethodNotAllowed // com.ditchoom.http.api/MethodNotAllowed|{}MethodNotAllowed[0]
+    final fun <get-MethodNotAllowed>(): kotlin/Int // com.ditchoom.http.api/MethodNotAllowed.<get-MethodNotAllowed>|<get-MethodNotAllowed>(){}[0]
+final const val com.ditchoom.http.api/MisdirectedRequest // com.ditchoom.http.api/MisdirectedRequest|{}MisdirectedRequest[0]
+    final fun <get-MisdirectedRequest>(): kotlin/Int // com.ditchoom.http.api/MisdirectedRequest.<get-MisdirectedRequest>|<get-MisdirectedRequest>(){}[0]
+final const val com.ditchoom.http.api/NetworkAuthenticationRequired // com.ditchoom.http.api/NetworkAuthenticationRequired|{}NetworkAuthenticationRequired[0]
+    final fun <get-NetworkAuthenticationRequired>(): kotlin/Int // com.ditchoom.http.api/NetworkAuthenticationRequired.<get-NetworkAuthenticationRequired>|<get-NetworkAuthenticationRequired>(){}[0]
+final const val com.ditchoom.http.api/NotAcceptable // com.ditchoom.http.api/NotAcceptable|{}NotAcceptable[0]
+    final fun <get-NotAcceptable>(): kotlin/Int // com.ditchoom.http.api/NotAcceptable.<get-NotAcceptable>|<get-NotAcceptable>(){}[0]
+final const val com.ditchoom.http.api/NotFound // com.ditchoom.http.api/NotFound|{}NotFound[0]
+    final fun <get-NotFound>(): kotlin/Int // com.ditchoom.http.api/NotFound.<get-NotFound>|<get-NotFound>(){}[0]
+final const val com.ditchoom.http.api/NotImplemented // com.ditchoom.http.api/NotImplemented|{}NotImplemented[0]
+    final fun <get-NotImplemented>(): kotlin/Int // com.ditchoom.http.api/NotImplemented.<get-NotImplemented>|<get-NotImplemented>(){}[0]
+final const val com.ditchoom.http.api/PaymentRequired // com.ditchoom.http.api/PaymentRequired|{}PaymentRequired[0]
+    final fun <get-PaymentRequired>(): kotlin/Int // com.ditchoom.http.api/PaymentRequired.<get-PaymentRequired>|<get-PaymentRequired>(){}[0]
+final const val com.ditchoom.http.api/PreconditionFailed // com.ditchoom.http.api/PreconditionFailed|{}PreconditionFailed[0]
+    final fun <get-PreconditionFailed>(): kotlin/Int // com.ditchoom.http.api/PreconditionFailed.<get-PreconditionFailed>|<get-PreconditionFailed>(){}[0]
+final const val com.ditchoom.http.api/PreconditionRequired // com.ditchoom.http.api/PreconditionRequired|{}PreconditionRequired[0]
+    final fun <get-PreconditionRequired>(): kotlin/Int // com.ditchoom.http.api/PreconditionRequired.<get-PreconditionRequired>|<get-PreconditionRequired>(){}[0]
+final const val com.ditchoom.http.api/ProxyAuthenticationRequired // com.ditchoom.http.api/ProxyAuthenticationRequired|{}ProxyAuthenticationRequired[0]
+    final fun <get-ProxyAuthenticationRequired>(): kotlin/Int // com.ditchoom.http.api/ProxyAuthenticationRequired.<get-ProxyAuthenticationRequired>|<get-ProxyAuthenticationRequired>(){}[0]
+final const val com.ditchoom.http.api/RangeNotSatisfiable // com.ditchoom.http.api/RangeNotSatisfiable|{}RangeNotSatisfiable[0]
+    final fun <get-RangeNotSatisfiable>(): kotlin/Int // com.ditchoom.http.api/RangeNotSatisfiable.<get-RangeNotSatisfiable>|<get-RangeNotSatisfiable>(){}[0]
+final const val com.ditchoom.http.api/RequestHeaderFieldsTooLarge // com.ditchoom.http.api/RequestHeaderFieldsTooLarge|{}RequestHeaderFieldsTooLarge[0]
+    final fun <get-RequestHeaderFieldsTooLarge>(): kotlin/Int // com.ditchoom.http.api/RequestHeaderFieldsTooLarge.<get-RequestHeaderFieldsTooLarge>|<get-RequestHeaderFieldsTooLarge>(){}[0]
+final const val com.ditchoom.http.api/RequestTimeout // com.ditchoom.http.api/RequestTimeout|{}RequestTimeout[0]
+    final fun <get-RequestTimeout>(): kotlin/Int // com.ditchoom.http.api/RequestTimeout.<get-RequestTimeout>|<get-RequestTimeout>(){}[0]
+final const val com.ditchoom.http.api/ServiceUnavailable // com.ditchoom.http.api/ServiceUnavailable|{}ServiceUnavailable[0]
+    final fun <get-ServiceUnavailable>(): kotlin/Int // com.ditchoom.http.api/ServiceUnavailable.<get-ServiceUnavailable>|<get-ServiceUnavailable>(){}[0]
+final const val com.ditchoom.http.api/TooEarly // com.ditchoom.http.api/TooEarly|{}TooEarly[0]
+    final fun <get-TooEarly>(): kotlin/Int // com.ditchoom.http.api/TooEarly.<get-TooEarly>|<get-TooEarly>(){}[0]
+final const val com.ditchoom.http.api/TooManyRequests // com.ditchoom.http.api/TooManyRequests|{}TooManyRequests[0]
+    final fun <get-TooManyRequests>(): kotlin/Int // com.ditchoom.http.api/TooManyRequests.<get-TooManyRequests>|<get-TooManyRequests>(){}[0]
+final const val com.ditchoom.http.api/Unauthorized // com.ditchoom.http.api/Unauthorized|{}Unauthorized[0]
+    final fun <get-Unauthorized>(): kotlin/Int // com.ditchoom.http.api/Unauthorized.<get-Unauthorized>|<get-Unauthorized>(){}[0]
+final const val com.ditchoom.http.api/UnavailableForLegalReasons // com.ditchoom.http.api/UnavailableForLegalReasons|{}UnavailableForLegalReasons[0]
+    final fun <get-UnavailableForLegalReasons>(): kotlin/Int // com.ditchoom.http.api/UnavailableForLegalReasons.<get-UnavailableForLegalReasons>|<get-UnavailableForLegalReasons>(){}[0]
+final const val com.ditchoom.http.api/UnprocessableContent // com.ditchoom.http.api/UnprocessableContent|{}UnprocessableContent[0]
+    final fun <get-UnprocessableContent>(): kotlin/Int // com.ditchoom.http.api/UnprocessableContent.<get-UnprocessableContent>|<get-UnprocessableContent>(){}[0]
+final const val com.ditchoom.http.api/UnsupportedMediaType // com.ditchoom.http.api/UnsupportedMediaType|{}UnsupportedMediaType[0]
+    final fun <get-UnsupportedMediaType>(): kotlin/Int // com.ditchoom.http.api/UnsupportedMediaType.<get-UnsupportedMediaType>|<get-UnsupportedMediaType>(){}[0]
+final const val com.ditchoom.http.api/UpgradeRequired // com.ditchoom.http.api/UpgradeRequired|{}UpgradeRequired[0]
+    final fun <get-UpgradeRequired>(): kotlin/Int // com.ditchoom.http.api/UpgradeRequired.<get-UpgradeRequired>|<get-UpgradeRequired>(){}[0]
+final const val com.ditchoom.http.api/UriTooLong // com.ditchoom.http.api/UriTooLong|{}UriTooLong[0]
+    final fun <get-UriTooLong>(): kotlin/Int // com.ditchoom.http.api/UriTooLong.<get-UriTooLong>|<get-UriTooLong>(){}[0]
 final const val com.ditchoom.http/PORT_OPTIONAL // com.ditchoom.http/PORT_OPTIONAL|{}PORT_OPTIONAL[0]
     final fun <get-PORT_OPTIONAL>(): kotlin/Int // com.ditchoom.http/PORT_OPTIONAL.<get-PORT_OPTIONAL>|<get-PORT_OPTIONAL>(){}[0]
 final const val com.ditchoom.http/PORT_REQUIRED // com.ditchoom.http/PORT_REQUIRED|{}PORT_REQUIRED[0]
@@ -1767,6 +2271,7 @@ final fun com.ditchoom.http/isRegNameOctet(kotlin/Int): kotlin/Boolean // com.di
 final fun com.ditchoom.http/isTargetOctet(kotlin/Int): kotlin/Boolean // com.ditchoom.http/isTargetOctet|isTargetOctet(kotlin.Int){}[0]
 final fun com.ditchoom.http/latin1Of(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): kotlin/String // com.ditchoom.http/latin1Of|latin1Of(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
 final fun com.ditchoom.http/quotedStringEnd(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): kotlin/Int // com.ditchoom.http/quotedStringEnd|quotedStringEnd(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
+final fun com.ditchoom.http/stopsRequestContent(kotlin/Int): kotlin/Boolean // com.ditchoom.http/stopsRequestContent|stopsRequestContent(kotlin.Int){}[0]
 final fun com.ditchoom.http/unquote(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): kotlin/String // com.ditchoom.http/unquote|unquote(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
 final fun com.ditchoom.http/viewOf(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): com.ditchoom.buffer/ReadBuffer // com.ditchoom.http/viewOf|viewOf(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
 final inline fun (com.ditchoom.http/HttpWatch).com.ditchoom.http/tell(com.ditchoom.sansio/Layer<*>, com.ditchoom.sansio/Level, crossinline kotlin/Function2<com.ditchoom.sansio/Disclosure, com.ditchoom.sansio/Where.Link, com.ditchoom.sansio/Fact>) // com.ditchoom.http/tell|tell@com.ditchoom.http.HttpWatch(com.ditchoom.sansio.Layer<*>;com.ditchoom.sansio.Level;kotlin.Function2<com.ditchoom.sansio.Disclosure,com.ditchoom.sansio.Where.Link,com.ditchoom.sansio.Fact>){}[0]

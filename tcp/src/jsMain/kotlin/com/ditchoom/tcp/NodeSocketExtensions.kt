@@ -62,11 +62,11 @@ internal suspend fun connect(
                     // The TCP socket under the TLS layer is made here, so that an abort can reset it (Node cannot reset a TLSSocket).
                     // It connects as `tls.connect` would have connected it (same options, a literal address and no Node racing),
                     // and `tls.connect` then runs the handshake over it with the same options and this socket.
-                    val transport = Net.connect(tcpOptions) {}
+                    val transport = nodeNet().connect(tcpOptions) {}
                     val over = js("Object.assign({}, tcpOptions)")
                     over.socket = transport
                     val secure =
-                        NodeTlsModule.connect(over.unsafeCast<Options>()) {
+                        nodeTls().connect(over.unsafeCast<Options>()) {
                             if (timeoutHandle != null) jsClearTimeout(timeoutHandle)
                             if (!cont.isCompleted) {
                                 cont.resume(Unit)
@@ -75,7 +75,7 @@ internal suspend fun connect(
                     secure.asDynamic()[TRANSPORT] = transport
                     secure
                 } else {
-                    Net.connect(tcpOptions) {
+                    nodeNet().connect(tcpOptions) {
                         if (timeoutHandle != null) jsClearTimeout(timeoutHandle)
                         if (!cont.isCompleted) {
                             cont.resume(Unit)

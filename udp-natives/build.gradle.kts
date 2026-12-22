@@ -261,6 +261,16 @@ tasks.register<Copy>("stageQnetNativeResources") {
 }
 
 // --- libditchoom_qnet for Android: one library per ABI, into the jniLibs the AAR packages ---
+
+/**
+ * Linker flags that make a 64-bit Android library loadable on a device with 16 KB memory pages (required by Google Play for apps targeting
+ * Android 15+). NDK r27 links with a 4 KB max-page-size unless told otherwise, and such a library cannot be mapped on a 16 KB-page device:
+ * System.loadLibrary throws. 32-bit ABIs are exempt and keep the NDK default. Checked on every shipped AAR by
+ * .github/scripts/check-android-page-alignment.py.
+ */
+fun androidPageSizeLinkFlags(abi: String): List<String> =
+    if (abi == "arm64-v8a" || abi == "x86_64") listOf("-Wl,-z,max-page-size=16384", "-Wl,-z,common-page-size=16384") else emptyList()
+
 data class AndroidAbi(
     val abi: String,
     val ndkClangPrefix: String,
@@ -351,6 +361,7 @@ fun createBuildAndroidQnetTask(abi: AndroidAbi): TaskProvider<Task>? {
                     "-lm",
                     "-ldl",
                     "-Wl,--no-undefined",
+                    *androidPageSizeLinkFlags(abi.abi).toTypedArray(),
                 ).redirectErrorStream(true)
                     .start()
                     .also { it.inputStream.bufferedReader().forEachLine { line -> logger.lifecycle(line) } }
