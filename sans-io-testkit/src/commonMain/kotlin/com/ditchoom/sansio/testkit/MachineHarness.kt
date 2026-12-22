@@ -398,12 +398,13 @@ public class MachineHarness(
                 is Drivers.Refused -> state
             }
         // The second thread's own caller may swallow the throw (a shutdown reports it as unfinished): the driver's next call shows it.
-        (drivers as? Drivers.Refused)?.let { throw it.why }
+        val after = drivers
+        if (after is Drivers.Refused) throw after.why
     }
 
     /** Which threads drove the machine: none yet, one, or a second one too (the reason it was refused). */
     private sealed interface Drivers {
-        data object None : Drivers
+        object None : Drivers
 
         class One(
             val thread: Long,
