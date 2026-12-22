@@ -10,7 +10,12 @@
 //   3. A no-progress watchdog on every test task: when no test starts, ends or prints for NO_PROGRESS seconds (default 420,
 //      `-PtestNoProgressSeconds=<n>`, 0 turns it off), and again after each further `-PtestNoProgressSpacing` seconds (default 300:
 //      7 and 12 minutes, a third time at 17), every test process of this build (JVM worker, Kotlin/Native test binary,
-//      Node) has its stacks written to `core-flight/hang/` BEFORE anything kills it. It only writes: it never stops a process.
+//      Node) has its stacks written to `core-flight/hang/` BEFORE anything kills it. A Node process writes its own diagnostic report
+//      (JavaScript stack, open handles) on SIGUSR2: build.gradle.kts starts it with --report-on-signal.
+//   4. On CI (or with `-PtestHangEnds=true`) the hung task's OWN test processes are then ended, so that task is red and the others of the
+//      same Gradle call still run and report: at the first dump when no test is running (a process that will not exit), at the second
+//      when one is (at the third for Lincheck, whose single checks are that long). Before, the job's watchdog ended the whole call: run 51095266458 lost every task behind :http-tunnel:jsNodeTest.
+//      Off elsewhere: a test stopped in a debugger is quiet too.
 //
 // Passing runs pay one directory listing per test task and one idle thread that wakes every 5 s. Nothing here is on a test's path
 // and nothing reaches a published artifact: it is Gradle-side only.
@@ -43,6 +48,7 @@ val reproduceNamesCap = 30
 val noProgressSeconds = providers.gradleProperty("testNoProgressSeconds").map { it.toLong() }.orElse(420L)
 val noProgressSpacing = providers.gradleProperty("testNoProgressSpacing").map { it.toLong() }.orElse(300L)
 val onCi = providers.environmentVariable("GITHUB_ACTIONS").isPresent
+val hangEnds = providers.gradleProperty("testHangEnds").map { it.toBoolean() }.orElse(onCi)
 val rootCheckout: File = rootDir
 
 // ── 1. one folder per run ───────────────────────────────────────────────────────────────────────────────────────────────
@@ -73,6 +79,9 @@ fun rotatePreviousRun(flight: File) {
 class RunFacts(
     val failed: MutableList<String> = java.util.Collections.synchronizedList(ArrayList()),
     val running: MutableMap<String, Long> = ConcurrentHashMap(),
+    // Why the watchdog ended this task's processes; empty when it did not. The task fails with it: a Node test task whose process is
+    // ended after its last test reported is a success to Gradle.
+    val hung: MutableList<String> = java.util.Collections.synchronizedList(ArrayList()),
     // Tests Gradle reported as skipped after they had run for a while: when a test process dies under a test, Gradle marks the test in flight
     // skipped, and the failure names no test.
     val diedUnder: MutableList<String> = java.util.Collections.synchronizedList(ArrayList()),
@@ -187,13 +196,64 @@ fun isTestProcess(info: ProcessHandle.Info): Boolean {
     return line.contains("Gradle Test Executor") || line.contains(".kexe") || line.contains("/node ") || line.endsWith("/node")
 }
 
+fun isNode(info: ProcessHandle.Info): Boolean = File(info.command().orElse("")).name == "node"
+
+/**
+ * Whether [info]'s process runs [task]'s tests: a JVM worker's command line names the task's working directory (`<module>/build/tmp/<task>/work`),
+ * a Kotlin/Native one the test binary and a Node one the compiled test module, both inside the module's or the root's build directory.
+ */
+fun runsTestsOf(
+    task: AbstractTestTask,
+    info: ProcessHandle.Info,
+): Boolean {
+    val line = info.commandLine().orElse("").replace('\\', '/')
+    val module = task.project.layout.buildDirectory.get().asFile.path.replace('\\', '/')
+    return when {
+        line.contains("Gradle Test Executor") -> line.contains("$module/tmp/${task.name}/work")
+        line.contains(".kexe") -> line.contains("$module/bin/")
+        isNode(info) -> task.name.contains("Node") && nodeModuleOf(task).let { line.contains("/$it/") }
+        else -> false
+    }
+}
+
+/** The npm package Kotlin compiles this project's JS or Wasm tests into: `build/<js|wasm>/packages/<root>-<module>-test` (with `-wasm-js` for Wasm). */
+fun nodeModuleOf(task: AbstractTestTask): String {
+    val path = if (task.project == rootProject) "" else task.project.path.replace(':', '-')
+    return rootProject.name + path + (if (task.name.startsWith("wasm")) "-wasm-js" else "") + "-test"
+}
+
 fun writeStacks(
+    task: AbstractTestTask,
     pid: Long,
     info: ProcessHandle.Info,
     out: File,
     stem: String,
 ) {
     val line = info.commandLine().orElse(info.command().orElse(""))
+    if (isNode(info)) {
+        // The report lands in --report-directory (this directory), named by Node with the pid in it.
+        val note = File(out, "$stem.threads.txt")
+        // Only a test process of this task was started with --report-on-signal; SIGUSR2 would end any other Node (npm, another tool).
+        if (!runsTestsOf(task, info)) {
+            note.writeText("pid $pid: a Node process that does not run ${task.path}'s tests; no report was asked for\n")
+            return
+        }
+        commandOutput("kill", "-USR2", "$pid")
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15)
+        var report: File? = null
+        while (report == null && System.nanoTime() < deadline) {
+            Thread.sleep(250)
+            report = out.listFiles { f -> f.name.startsWith("report.") && f.name.contains(".$pid.") && f.name.endsWith(".json") }.orEmpty().maxByOrNull { it.lastModified() }
+        }
+        // build.gradle.kts asks for a report without the environment (tokens of a CI step). One that has it all the same is not kept.
+        if (report != null && report.readText().contains("\"environmentVariables\"")) {
+            report.delete()
+            note.writeText("pid $pid: the report held the process environment and was deleted (was --report-exclude-env lost?)\n")
+            return
+        }
+        note.writeText(if (report == null) "pid $pid: Node wrote no report within 15 s of SIGUSR2\n" else "the diagnostic report of pid $pid (javascriptStack, libuv: the open handles) is ${report.name}\n")
+        return
+    }
     val os = System.getProperty("os.name").lowercase()
     val command: List<String>? =
         when {
@@ -213,6 +273,29 @@ fun writeStacks(
     if (command[0] == "sample") file.writeText("native stacks of pid $pid are in $stem.sample.txt\n$output\n") else file.writeText(output + "\n")
 }
 
+/** Ends [task]'s own test processes, never another task's, and never one younger than the silence it is ended for. */
+fun endHungProcesses(
+    task: AbstractTestTask,
+    facts: RunFacts,
+    out: File,
+    quietSeconds: Long,
+) {
+    val bornBefore = Instant.now().minusSeconds(quietSeconds)
+    val own = ProcessHandle.current().descendants().filter { isTestProcess(it.info()) && runsTestsOf(task, it.info()) }.toList()
+    val hung = own.filter { it.info().startInstant().map { born -> !born.isAfter(bornBefore.plusSeconds(30)) }.orElse(false) }
+    val said =
+        if (hung.isEmpty()) {
+            "no test process of ${task.path} is as old as the silence (${own.size} found): nothing was ended"
+        } else {
+            "HANG: ${task.path} was quiet for $quietSeconds s; ended its own test process(es) ${hung.joinToString(", ") { "${it.pid()}" }} so the other tasks go on. The task is red; its stacks are in ${out.relativeTo(rootCheckout).path}"
+        }
+    File(out, "${task.name}.hang.txt").appendText(said + "\n")
+    task.logger.lifecycle(said)
+    if (hung.isNotEmpty() && onCi) task.logger.lifecycle("::error title=Test task hung::$said")
+    if (hung.isNotEmpty()) facts.hung += said // before the process goes: the task may end the moment it does
+    hung.forEach { it.destroyForcibly() }
+}
+
 fun dumpTestProcesses(
     task: AbstractTestTask,
     facts: RunFacts,
@@ -226,7 +309,7 @@ fun dumpTestProcesses(
         "round $round: no test started, ended or printed for $quietSeconds s in ${task.path}; running now: ${running.ifEmpty { listOf("(no test began)") }.joinToString(", ")}\n",
     )
     ProcessHandle.current().descendants().filter { isTestProcess(it.info()) }.forEach { process ->
-        writeStacks(process.pid(), process.info(), out, "${task.name}-$round-${process.pid()}")
+        writeStacks(task, process.pid(), process.info(), out, "${task.name}-$round-${process.pid()}")
     }
     File(flight, "REPRODUCE.${task.name}.txt").writeText(reproduceText(task, facts, flight))
     task.logger.lifecycle("NO-PROGRESS WATCHDOG: ${task.path} quiet for $quietSeconds s; stacks of its test processes are in ${out.relativeTo(rootCheckout).path}")
@@ -283,6 +366,7 @@ allprojects {
             facts.failed.clear()
             facts.diedUnder.clear()
             facts.running.clear()
+            facts.hung.clear()
             facts.lastProgress.set(System.nanoTime())
             val limit = noProgressSeconds.get()
             val spacing = noProgressSpacing.get()
@@ -292,13 +376,22 @@ allprojects {
                     while (!self.state.executed && rounds < 3) {
                         Thread.sleep(5_000)
                         val quiet = TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - facts.lastProgress.get())
-                        if (quiet >= limit + spacing * rounds) dumpTestProcesses(self, facts, flight, quiet, ++rounds)
+                        if (quiet >= limit + spacing * rounds) {
+                            dumpTestProcesses(self, facts, flight, quiet, ++rounds)
+                            // One model check runs for minutes and says nothing meanwhile (504 s on a 4-core runner, run 51046758225): a Lincheck task
+                            // gets a third dump's time, 17 minutes; its CI lanes have a watchdog of their own at 15.
+                            val patience = if (self.name.contains("lincheck", ignoreCase = true)) 3 else 2
+                            if (hangEnds.get() && (rounds >= patience || facts.running.isEmpty())) endHungProcesses(self, facts, File(flight, "hang"), quiet)
+                        }
                     }
                 }.also {
                     it.isDaemon = true
                     it.name = "no-progress-watchdog ${self.path}"
                 }.start()
             }
+        }
+        doLast {
+            if (facts.hung.isNotEmpty()) throw GradleException(facts.hung.joinToString("\n"))
         }
         // The project's one note task runs after this task whether it passed, failed or crashed (a finalizer always runs).
         finalizedBy("evidenceNote")
