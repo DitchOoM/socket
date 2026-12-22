@@ -36,7 +36,7 @@ class WebTransportServerStallTests {
                 )
             val stalled = StalledStream(emptyList()) // opened, then silent: the 0x41 look waits for its first varint
             rig.arrive(peerStream(0, stalled))
-            advanceTimeBy(16.seconds)
+            advanceTimeBy(31.seconds)
 
             assertEquals(cancelled, stalled.disposition)
             rig.arrive(peerStream(4, StalledStream(getRequest())))
@@ -53,7 +53,7 @@ class WebTransportServerStallTests {
             // Signal 0x41 (varint 0x40 0x41), then 0x40: the first byte of a two-byte session id, then silence.
             val stalled = StalledStream(listOf(0x40, 0x41, 0x40), chunks = chunks.pool)
             rig.arrive(peerStream(0, stalled))
-            advanceTimeBy(16.seconds)
+            advanceTimeBy(31.seconds)
 
             assertEquals(0, chunks.outstanding())
             assertEquals(cancelled, stalled.disposition)
@@ -69,7 +69,7 @@ class WebTransportServerStallTests {
             // Type 0x54 (varint 0x40 0x54), then 0x40: the first byte of a two-byte session id, then silence.
             val stalled = StalledStream(listOf(0x40, 0x54, 0x40), chunks = chunks.pool)
             rig.arrive(peerStream(2, stalled))
-            advanceTimeBy(16.seconds)
+            advanceTimeBy(31.seconds)
 
             assertEquals(0, chunks.outstanding())
             assertEquals(cancelled, stalled.disposition)

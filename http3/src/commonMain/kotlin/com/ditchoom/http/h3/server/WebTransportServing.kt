@@ -9,6 +9,7 @@ import com.ditchoom.http.Status
 import com.ditchoom.http.h3.H3Stream
 import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.Http3StreamReader
+import com.ditchoom.http.h3.PROTOCOL_WAIT
 import com.ditchoom.http.h3.QpackHeaderField
 import com.ditchoom.http.h3.ResetWhy
 import com.ditchoom.http.h3.Waiting
@@ -152,7 +153,7 @@ internal class WebTransportServing(
 
     // The client's SETTINGS, within the read deadline, unless the connection ends first.
     private suspend fun awaitClientSettings(): ClientSettingsSeen {
-        if (!clientSettings.isCompleted) endpoint.link.watch.tell { Waiting(it, WaitingFor.PeerSettings, config.readPolicy.toDuration()) }
+        if (!clientSettings.isCompleted) endpoint.link.watch.tell { Waiting(it, WaitingFor.PeerSettings, PROTOCOL_WAIT) }
         return clientSettingsSeen()
     }
 
@@ -160,7 +161,7 @@ internal class WebTransportServing(
         coroutineScope {
             val ended = async { endpoint.link.awaitEnd() }
             try {
-                config.clock.within(config.readPolicy.toDuration(), { ClientSettingsSeen.NotInTime }) {
+                config.clock.within(PROTOCOL_WAIT, { ClientSettingsSeen.NotInTime }) {
                     select<ClientSettingsSeen> {
                         clientSettings.onAwait { ClientSettingsSeen.Got(it) }
                         ended.onAwait { ClientSettingsSeen.NotInTime }

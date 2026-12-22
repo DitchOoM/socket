@@ -1082,14 +1082,17 @@ class Http3ServerConnectionTests {
                     }
                 }
             try {
-                testScheduler.advanceTimeBy(20.seconds) // past the 15s default read deadline
+                testScheduler.advanceTimeBy(29.seconds)
+                testScheduler.runCurrent()
+                assertEquals(Disposition.Open, stalled.disposition, "inside the 30 s head wait")
+                testScheduler.advanceTimeBy(2.seconds) // past the 30 s head wait
                 testScheduler.runCurrent()
 
                 assertEquals(
                     Disposition.Reset(Http3ErrorCode.REQUEST_CANCELLED),
                     stalled.disposition,
-                    "client uni stream 6 sent nothing — not even its type — for 20s, past the default 15s read " +
-                        "deadline. It must be abandoned by name with H3_REQUEST_CANCELLED (RFC 9114 §4.1.1); Open " +
+                    "client uni stream 6 sent nothing — not even its type — for 31s, past the default 30s head " +
+                        "wait. It must be abandoned by name with H3_REQUEST_CANCELLED (RFC 9114 §4.1.1); Open " +
                         "means the server is still waiting on it, or gave up on it silently (#495). " +
                         "aborted=${scope.closeErrorCode.isCompleted}",
                 )

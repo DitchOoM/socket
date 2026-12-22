@@ -9,6 +9,7 @@ import com.ditchoom.buffer.KiB
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.testkit.httpClient
+import com.ditchoom.io.Deadline
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
 import com.ditchoom.testkit.net.FakeNetwork
@@ -25,6 +26,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 
 /** What an HTTP/1.1 connection takes in for a block that does not read: up to its bound, and then the server waits. */
 class HeldBytesTest {
@@ -34,7 +36,8 @@ class HeldBytesTest {
     private fun TestScope.arrivedFor(
         url: String,
         port: Int,
-        owners: TransportConfig = TransportConfig.Default,
+        // A read limit keeps a timer on the test's clock, which is what lets advanceUntilIdle run the fake network's work to its end.
+        owners: TransportConfig = TransportConfig.Default.withReadPolicy(Deadline.Within(15.seconds)),
         settings: HttpSettings = HttpSettings.Default,
         then: (ByteCount) -> Unit,
     ) {
