@@ -78,10 +78,11 @@ class ClockWithinTests {
                     }
                 }
             started.await()
+            // The caller's cancel and the budget's ring in the same moment (no turn between): the caller's wins, it is never "elapsed".
             call.cancel()
+            clock.advance(10_000_000_000L)
             call.join()
             assertTrue(call.isCancelled)
-            clock.advance(10_000_000_000L)
         }
 
     /** A clock whose timer rings from where the test says: [ringsOnDrop] rings it as the call lets go of it. */
