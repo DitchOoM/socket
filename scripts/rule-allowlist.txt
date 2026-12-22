@@ -799,7 +799,7 @@ udp/src/commonJvmMain/kotlin/com/ditchoom/udp/InternedJvmSocketAddress.kt|Z:mess
 udp/src/commonJvmMain/kotlin/com/ditchoom/udp/JdkDatagramEngine.kt|Z:nullable|6|burn-down: predates the rule, not a measured performance exception
 udp/src/commonJvmMain/kotlin/com/ditchoom/udp/JdkDatagramLink.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
 udp/src/commonJvmMain/kotlin/com/ditchoom/udp/JdkDatagramLink.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
-udp/src/commonJvmMain/kotlin/com/ditchoom/udp/JdkDatagramLink.kt|Z:nullable|9|burn-down: predates the rule, not a measured performance exception
+udp/src/commonJvmMain/kotlin/com/ditchoom/udp/JdkDatagramLink.kt|Z:nullable|8|burn-down: predates the rule, not a measured performance exception
 udp/src/commonJvmMain/kotlin/com/ditchoom/udp/JdkPeerKeys.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 udp/src/commonJvmMain/kotlin/com/ditchoom/udp/JvmSocketAddressResolver.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
 udp/src/commonJvmMain/kotlin/com/ditchoom/udp/MulticastNioDatagramChannel.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
