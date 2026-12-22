@@ -252,7 +252,7 @@ internal class PathDelayRelay(
             }
             // Recorded before the send: a client may read the datagram before send() returns here.
             if (next.from === listen) {
-                towardClients.add(ToClient((next.packet.socketAddress as InetSocketAddress).port, System.nanoTime()))
+                towardClients.add(ToClient((next.packet.socketAddress as InetSocketAddress).port, sentAt()))
             }
             val entry =
                 Entry(

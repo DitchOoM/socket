@@ -216,7 +216,7 @@ quic-quiche/src/commonJvmTest/kotlin/com/ditchoom/quic/quiche/RouteProbeConcurre
 quic-quiche/src/coreDeviceTest/kotlin/com/ditchoom/quic/quiche/core/conn/CoreClientAgainstServerTests.kt|RT|1|real integration or CPU proof: few real markers (2) and 1.1 s: second look
 quic-quiche/src/coreDeviceTest/kotlin/com/ditchoom/quic/quiche/core/demux/CoreServerAdmissionTests.kt|RT|1|burn-down: convert to virtual time, converted: now 4.6 s; the remaining wait is a real stall of the server loop (verify)
 quic-quiche/src/coreDeviceTest/kotlin/com/ditchoom/quic/quiche/core/demux/CoreServerCloseTests.kt|RT|1|real integration or CPU proof: real server close; 2 s absence wait
-quic-quiche/src/coreDeviceTest/kotlin/com/ditchoom/quic/quiche/core/demux/CoreServerMemoryTests.kt|RT|2|burn-down: convert to virtual time, no real I/O marker; waits via delay
+quic-quiche/src/coreDeviceTest/kotlin/com/ditchoom/quic/quiche/core/demux/CoreServerMemoryTests.kt|RT|1|burn-down: convert to virtual time, no real I/O marker; waits via delay
 quic-quiche/src/coreDeviceTest/kotlin/com/ditchoom/quic/quiche/core/demux/RoutedEvidence.kt|RT|1|burn-down: convert to virtual time, no real I/O marker; waits via delay,realClock
 quic-quiche/src/coreDeviceTest/kotlin/com/ditchoom/quic/quiche/core/demux/ServerShutdownTests.kt|RT|1|burn-down: convert to virtual time, no real I/O marker; waits via latch.await
 quic-quiche/src/coreDeviceTest/kotlin/com/ditchoom/quic/quiche/core/edge/CallerInPlaceTests.kt|RT|8|burn-down: convert to virtual time, no real I/O marker; waits via withTimeout,delay,sleep,Dispatchers.IO/Default,latch.await
@@ -658,7 +658,7 @@ tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxCaEnvironmentTests.kt|RT|1|real i
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxCancelledReadKeepsBytesTests.kt|RT|2|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxCancelledWriteTests.kt|RT|3|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxCloseCancelTests.kt|RT|3|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
-tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxCloseDuringConnectTests.kt|RT|2|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
+tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxCloseDuringConnectTests.kt|RT|1|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxDirectTcpTests.kt|RT|12|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxExceptionSubtypeTests.kt|RT|4|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxHandshakeStallTests.kt|RT|3|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured

@@ -8,6 +8,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.writeFully
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.sansio.Nanos
 import com.ditchoom.tcp.harness.NonDrainingPeer
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
@@ -19,6 +20,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -26,17 +28,19 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-import kotlin.time.TimeSource
 
 /**
  * `close()` on Network.framework returns at once; the sends it had in flight drain in the background, and the connection is
  * cancelled when they are answered, when a bounded write policy's deadline passes, or when the connection fails. Each test
  * counts the connections not yet cancelled ([NwConnectionRelease.unreleased]) to see the drain from outside.
  */
+@OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
 class AppleBackgroundCloseTests {
-    private fun config(policy: Deadline) =
-        TcpConfig.client(
-            TransportConfig.Default
+    private fun config(
+        policy: Deadline,
+        clock: HandClock? = null,
+    ) = TcpConfig.client(
+            (clock?.config() ?: TransportConfig.Default)
                 .leaked()
                 .withWritePolicy(policy)
                 .withConnectTimeout(5.seconds),
@@ -51,27 +55,13 @@ class AppleBackgroundCloseTests {
     }
 
     /**
-     * Writes until a write parks on the peer that reads nothing, so sends are in flight in Network.framework and the sink has
-     * its early sends outstanding. The parked write is left for the close to fail.
+     * One send of far more than every buffer between the two ends holds, to a peer that reads nothing, so sends are in flight in
+     * Network.framework and the sink owes them. Undispatched: it runs here until it suspends, so when this returns the send is
+     * posted and parked on back-pressure (the peer reads nothing, so it cannot finish): no wait on a clock decides that it parked.
+     * The parked write is left for the close to fail.
      */
-    private suspend fun kotlinx.coroutines.CoroutineScope.fillUntilParked(client: TcpConnection) {
-        var writes = 0
-        val job =
-            launch(Dispatchers.Default) {
-                // Ends by the close failing the parked write, or the peer going: neither is this test's failure.
-                try {
-                    while (true) {
-                        client.writeAvailable(chunk(64 * 1024), Duration.INFINITE)
-                        writes++
-                    }
-                } catch (_: Throwable) {
-                }
-            }
-        var seen = -1
-        while (seen != writes) {
-            seen = writes
-            delay(700.milliseconds)
-        }
+    private fun kotlinx.coroutines.CoroutineScope.fillUntilParked(client: TcpConnection) {
+        val job = startUnsendable(client)
         assertTrue(job.isActive, "the writer ended before it parked")
     }
 
@@ -79,7 +69,7 @@ class AppleBackgroundCloseTests {
      * One send of far more than every buffer between the two ends holds, to a peer that reads nothing. Undispatched: it runs
      * here until it suspends, so when this returns the send is posted to Network.framework and parked on back-pressure.
      */
-    private fun kotlinx.coroutines.CoroutineScope.startUnsendable(client: TcpConnection) {
+    private fun kotlinx.coroutines.CoroutineScope.startUnsendable(client: TcpConnection): kotlinx.coroutines.Job =
         launch(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) {
             // Ends by the close failing the parked write: not this test's failure.
             try {
@@ -87,7 +77,6 @@ class AppleBackgroundCloseTests {
             } catch (_: Throwable) {
             }
         }
-    }
 
     private suspend fun awaitUnreleased(
         atMost: Int,
@@ -101,8 +90,9 @@ class AppleBackgroundCloseTests {
     private suspend fun connect(
         peer: NonDrainingPeer,
         policy: Deadline,
+        clock: HandClock? = null,
     ): TcpConnection {
-        val client = TcpConnection.allocate(config(policy))
+        val client = TcpConnection.allocate(config(policy, clock))
         client.open(Dial("127.0.0.1", peer.port))
         peer.awaitAccepted()
         return client
@@ -127,15 +117,18 @@ class AppleBackgroundCloseTests {
     @Test
     fun boundedDrainCancelsAtTheWritePolicyDeadline() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
+            val clock = HandClock()
             val peer = NonDrainingPeer.start()
-            val client = connect(peer, Deadline.Within(1.seconds))
+            val client = connect(peer, Deadline.Within(1.seconds), clock)
             val base = NwConnectionRelease.unreleased.value - 1 // the client's own, which the drain releases
             fillUntilParked(client)
-            val started = TimeSource.Monotonic.markNow()
             client.close()
-            assertTrue(!awaitUnreleased(base, 500.milliseconds), "cancelled before the deadline")
-            assertTrue(awaitUnreleased(base, 5.seconds), "the bounded drain outlived its deadline with the peer still silent")
-            assertTrue(started.elapsedNow() >= 900.milliseconds, "cancelled early: ${started.elapsedNow()}")
+            // The drain's deadline is the policy's one second on the connection's clock: it waits for exactly that instant.
+            while (withTimeout(10.seconds) { clock.sleeps.receive() } != Nanos(1_000_000_000L)) Unit
+            // The clock has not moved: the drain cannot have ended, whatever the machine's speed.
+            assertTrue(NwConnectionRelease.unreleased.value > base, "cancelled before the deadline")
+            clock.advance(1.seconds)
+            assertTrue(awaitUnreleased(base, 10.seconds), "the bounded drain outlived its deadline with the peer still silent")
             peer.close()
         }
 

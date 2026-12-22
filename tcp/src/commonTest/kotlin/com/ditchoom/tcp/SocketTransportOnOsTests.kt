@@ -45,7 +45,6 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-import kotlin.time.TimeSource
 
 /**
  * Sessions run over real loopback sockets through the pump: [TcpConnection.transport] (and the same pump with small
@@ -63,12 +62,20 @@ class SocketTransportOnOsTests {
                     if (++ends < 3) ReconnectDecision.retryAt(Nanos(now.raw + 150_000_000L)) else ReconnectDecision.GiveUp
                 }
             val session = Session(frames, Limits.Default, Reconnect.with(plan))
-            val started = TimeSource.Monotonic.markNow()
-            val closed = session.runOn(TcpConnection.transport(Dial("127.0.0.1", REFUSED_PORT), TransportConfig.Default.leaked()))
-            val took = started.elapsedNow()
+            // The pump waits on the config's clock, which this test holds: what it waited for is read off the clock, not off a real
+            // wait, so the plan's two waits are "slept in full" when the pump asked to sleep until each instant the plan named.
+            val clock = HandClock()
+            val closed =
+                async(Dispatchers.Default) {
+                    session.runOn(TcpConnection.transport(Dial("127.0.0.1", REFUSED_PORT), clock.config().leaked()))
+                }
+            assertEquals(Nanos(150_000_000L), withTimeout(10.seconds) { clock.sleeps.receive() }, "the first wait is the plan's 150 ms")
+            clock.advance(150.milliseconds)
+            assertEquals(Nanos(300_000_000L), withTimeout(10.seconds) { clock.sleeps.receive() }, "the second wait is 150 ms after the first")
+            clock.advance(150.milliseconds)
+            val last = withTimeout(10.seconds) { closed.await() }.last
             assertEquals(3, ends, "dialled again after each wait until the plan gave up")
-            assertIs<Unreachable>(closed.last, "was ${closed.last}")
-            assertTrue(took >= 290.milliseconds, "two waits of the plan's 150 ms were slept in full, not cut short: $took")
+            assertIs<Unreachable>(last, "was $last")
         }
 
     @Test
@@ -148,14 +155,16 @@ class SocketTransportOnOsTests {
             val server = serve { client -> echo(client, Long.MAX_VALUE) }
             val frames = Frames()
             val session = Session(frames, Limits.Default, Reconnect.Never)
+            val clock = HandClock()
             val closed =
                 async(
                     Dispatchers.Default,
-                ) { session.runOn(TcpConnection.transport(Dial("127.0.0.1", server.port()), TransportConfig.Default.leaked())) }
-            val start = TimeSource.Monotonic.markNow()
+                ) { session.runOn(TcpConnection.transport(Dial("127.0.0.1", server.port()), clock.config().leaked())) }
             session.send(frames, body("wake"))
+            // The flush is not run before the instant it asked for: the pump sleeps on the config's clock, which only the test moves.
+            assertEquals(Nanos(50_000_000L), withTimeout(10.seconds) { clock.sleeps.receive() }, "the machine asked to wake in 50 ms")
+            clock.advance(50.milliseconds)
             while (withTimeout(10.seconds) { frames.events.receive() } != "woke") Unit
-            assertTrue(start.elapsedNow() >= 50.milliseconds, "woke after ${start.elapsedNow()}, asked for 50 ms")
             session.close(Duration.ZERO, RawCode(1))
             withTimeout(10.seconds) { closed.await() }
             server.close()

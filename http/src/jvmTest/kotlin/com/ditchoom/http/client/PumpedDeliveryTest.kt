@@ -61,7 +61,7 @@ class PumpedDeliveryTest {
         accepted.forEach { it.close() }
     }
 
-    private fun http(pumps: Pumps): Http =
+    private fun http(pumps: kotlinx.coroutines.CoroutineDispatcher): Http =
         httpForTest(
             TcpConnection.transport(
                 Dial("127.0.0.1", origin.localPort),
@@ -119,12 +119,43 @@ class PumpedDeliveryTest {
         return ex.read(Bodies.Text)
     }
 
+    /**
+     * [pumps] that says when the second connection's first turn is handed to its lane: the moment, with nothing else running on
+     * a held lane, at which "B waits" is true or false, so the test needs no clock to give it the chance to go on.
+     */
+    private class WatchedPumps(
+        private val pumps: Pumps,
+    ) : kotlinx.coroutines.CoroutineDispatcher(),
+        PinnedPumps {
+        private val pins = java.util.concurrent.atomic.AtomicInteger()
+        val secondHandedOver = CountDownLatch(1)
+
+        override fun pin(): kotlinx.coroutines.CoroutineDispatcher {
+            val lane = pumps.pin()
+            if (pins.incrementAndGet() != 2) return lane
+            return object : kotlinx.coroutines.CoroutineDispatcher() {
+                override fun dispatch(
+                    context: kotlin.coroutines.CoroutineContext,
+                    block: Runnable,
+                ) {
+                    lane.dispatch(context, block)
+                    secondHandedOver.countDown()
+                }
+            }
+        }
+
+        override fun dispatch(
+            context: kotlin.coroutines.CoroutineContext,
+            block: Runnable,
+        ) = pumps.dispatch(context, block)
+    }
+
     /** A blocks in its handler on the first pump thread while B, pinned after it, goes through; then A finishes. */
     private fun blockedHandlerAgainst(
         lanes: Int,
         otherGoesOn: Boolean,
     ) = runBlocking(Dispatchers.Default) {
-        val pumps = Pumps(lanes, name = "pumped-delivery-$lanes")
+        val pumps = WatchedPumps(Pumps(lanes, name = "pumped-delivery-$lanes"))
         val a = http(pumps)
         val b = http(pumps)
         try {
@@ -148,7 +179,7 @@ class PumpedDeliveryTest {
                 assertEquals("two", withTimeout(5.seconds) { callB.await() }.value(), "B, on another pump thread, goes on")
             } else {
                 // Its dial is a turn on the blocked thread too: not even its connection is made until A's handler returns.
-                delay(300.milliseconds)
+                assertTrue(pumps.secondHandedOver.await(10, TimeUnit.SECONDS), "B's first turn was handed to the pump thread A's handler holds")
                 assertFalse(callB.isCompleted, "B, pinned to the same pump thread, waits for A's handler")
                 assertTrue(accepted.isEmpty(), "B's connection waits for its turn")
             }

@@ -3953,8 +3953,11 @@ public class CoreDefaultsCheck {
     /** A direct read of a thread's allocation counter: a test reads it through `AllocationWindows` (test-shared/allocation-gate), which holds the smallest of 8 windows. */
     static final Pattern DIRECT_ALLOCATION_READ = Pattern.compile("\\bgetThreadAllocatedBytes\\s*\\(|\\bthreadAllocatedBytes\\s*\\(");
 
-    /** Measurement and benchmark classes by name: they publish numbers and gate nothing. */
-    static final Pattern MEASURING_CLASS = Pattern.compile(".*(?:Bench|Measure|Comparison).*");
+    /** Measurement, benchmark and device-probe classes by name: they publish numbers or walk a device, and gate nothing. */
+    static final Pattern MEASURING_CLASS = Pattern.compile(".*(?:Bench|Measure|Comparison|Probe).*");
+
+    /** A reading placed between two readings of the same clock taken around it (`read in before..after`): a bracket holds on any machine, it is no duration. */
+    static final Pattern BRACKET = Pattern.compile("\\bin\\s+[A-Za-z_]\\w*\\s*\\.\\.\\s*[A-Za-z_]\\w*\\b");
 
     /** A test that defines or builds a clock it drives: its time readings are its own. */
     static final Pattern CONTROLLED_CLOCK = Pattern.compile("\\bVirtualClock\\w*|\\bvirtualClocks\\b|\\bTestTimeSource\\b|:\\s*Clock\\s*\\{|\\bTestCoroutineScheduler\\b");
@@ -4073,10 +4076,12 @@ public class CoreDefaultsCheck {
         if (!inSpeedScope(path)) return out;
         String cls = classNameOf(path);
         for (Pattern p : exempt) if (p.matcher(cls).matches()) return out;
+        boolean measuring = MEASURING_CLASS.matcher(cls.substring(cls.lastIndexOf('.') + 1)).matches();
+        if (measuring) return out;
         String[] raw = source.split("\n", -1);
         String[] code = strip(source).split("\n", -1);
         // A gate that reads a thread's allocation counter itself holds one window: a JIT compile request's one-time charge fails it.
-        if (!MEASURING_CLASS.matcher(cls.substring(cls.lastIndexOf('.') + 1)).matches()) {
+        {
             for (int i = 0; i < code.length; i++) {
                 if (!code[i].stripLeading().startsWith("import ") && DIRECT_ALLOCATION_READ.matcher(code[i]).find()) {
                     out.add(new Finding(path, i + 1, "X", "allocation read outside AllocationWindows: " + raw[i].strip()));
@@ -4093,6 +4098,7 @@ public class CoreDefaultsCheck {
             if (line.stripLeading().startsWith("import ")) continue;
             if (ASSERT_CALL.matcher(line).find()) {
                 String statement = statementAt(code, i);
+                if (BRACKET.matcher(statement).find()) continue;
                 boolean reads = REAL_TIME_READ.matcher(statement).find();
                 for (String name : timed) if (!reads && Pattern.compile("\\b" + Pattern.quote(name) + "\\b").matcher(statement).find()) reads = true;
                 if (reads) out.add(new Finding(path, i + 1, "X", statementAt(raw, i, true)));
@@ -4221,6 +4227,10 @@ public class CoreDefaultsCheck {
         clean.put("val took = measureTime { work() }\nassertEquals(3, count, \"took $took\")", test);
         clean.put("Thread.sleep(100)\nwork()\nwork()\nassertEquals(3, count)", test);
         clean.put("assertTrue(mark.elapsedNow() < 50.milliseconds) // unpublished", "benchmarks/src/jvmTest/kotlin/Bench.kt");
+        // A reading bracketed by two readings of one clock is a fact about origins, not a duration.
+        clean.put("val before = System.nanoTime()\nval read = clock.now()\nval after = System.nanoTime()\nassertTrue(read in before..after)", test);
+        // A device probe walks a device; it gates nothing.
+        clean.put("assertTrue(mark.elapsedNow() < 50.milliseconds)", "quic-quiche/src/androidInstrumentedTest/kotlin/DeviceHandoffProbe.kt");
         clean.put("assertTrue(mark.elapsedNow() < 50.milliseconds) // jmh", "tcp/src/jvmBenchmark/kotlin/Bench.kt");
         clean.put("assertTrue(mark.elapsedNow() < 50.milliseconds) // main", "tcp/src/commonMain/kotlin/NotATest.kt");
         for (var entry : clean.entrySet()) {
