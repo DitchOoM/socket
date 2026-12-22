@@ -170,14 +170,21 @@ class ServerTest {
         val rig = ServerRig()
         rig.h.feed("HEAD / HTTP/1.1\r\nHost: h\r\n\r\nGET / HTTP/1.1\r\nHost: h\r\n\r\nGET / HTTP/1.1\r\nHost: h\r\n\r\n")
         val (a, b, c) = rig.requests.exchanges
-        assertFailsWith<ContentFramingMismatch> { rig.server.respond(a, ok, ScriptedContent(listOf("hi"))) }
-        rig.server.respond(a, responseHead(Status.Ok, "Content-Length" to "50"), MessageContent.None)
+        // A response to HEAD: the handler's content is dropped, the head is what GET's would be (RFC 9110 section 9.3.2).
+        rig.server.respond(a, responseHead(Status.Ok, "Content-Length" to "50"), ScriptedContent(listOf("hi")))
+        // A 204 or a 304 with content is the handler's mistake: refused, nothing written, and the exchange can still be answered.
+        assertFailsWith<ContentFramingMismatch> { rig.server.respond(b, responseHead(Status.NoContent), ScriptedContent(listOf("hi"))) }
+        assertFailsWith<ContentFramingMismatch> { rig.server.respond(c, responseHead(Status.NotModified), ScriptedContent(listOf("hi"))) }
         assertFailsWith<ContentFramingMismatch> {
             rig.server.respond(b, responseHead(Status.NoContent, "Content-Length" to "0"), MessageContent.None)
         }
         rig.server.respond(b, responseHead(Status.NoContent), MessageContent.None)
         rig.server.respond(c, responseHead(Status.NotModified, "ETag" to "\"x\""), MessageContent.None)
         rig.h.flush()
+        assertEquals(
+            "HTTP/1.1 200 OK\r\ncontent-length: 50\r\n\r\nHTTP/1.1 204 No Content\r\n\r\nHTTP/1.1 304 Not Modified\r\netag: \"x\"\r\n\r\n",
+            rig.h.written(),
+        )
         assertEquals(
             "HTTP/1.1 200 OK\r\ncontent-length: 50\r\n\r\nHTTP/1.1 204 No Content\r\n\r\nHTTP/1.1 304 Not Modified\r\netag: \"x\"\r\n\r\n",
             rig.h.written(),
