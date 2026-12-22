@@ -189,11 +189,11 @@ static void qn_from_sockaddr(const struct sockaddr_storage *in, uint8_t *record)
 /* What a send's holds: the packet info, the TOS or traffic class, the hop limit, and whether it may be cut. */
 #define QN_SEND_CONTROL_SPACE (QN_PKTINFO_SPACE + 3 * CMSG_SPACE(sizeof(int)))
 
-#if defined(__APPLE__)
 #ifndef IPV6_DONTFRAG
-#define IPV6_DONTFRAG 62 /* <netinet6/in6.h> exposes these only under __APPLE_USE_RFC_3542, which a caller's earlier include may have skipped */
+#define IPV6_DONTFRAG 62 /* the same number on Linux, whose older headers (Kotlin/Native's sysroot) do not name it, and on Darwin */
 #endif
-#ifndef IPV6_HOPLIMIT
+#if defined(__APPLE__)
+#ifndef IPV6_HOPLIMIT /* <netinet6/in6.h> exposes these only under __APPLE_USE_RFC_3542, which a caller's earlier include may have skipped */
 #define IPV6_HOPLIMIT 47
 #endif
 #ifndef IPV6_RECVHOPLIMIT
