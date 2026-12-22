@@ -1560,6 +1560,9 @@ project(":quic-quiche") {
             "com.ditchoom.quic.quiche.core.testing.ProcessCpuTests",
             "*Deadline*Tests",
             "*Wakeup*Tests",
+            // 32 concurrent connects whose setup queue waits a real 100 ms probe each against a 1.5 s connect bound: two of four
+            // 4-fork runs on a loaded Mac lost 10 of 32 to that bound (NeverSent, SetupQueued 1.5 s). Its pace is the assertion.
+            "com.ditchoom.quic.quiche.core.edge.CoreRouteAnswerTests",
             // The opt-in measurements (MEASURE_*): their CPU and allocation per MiB are the production path's, without the probes.
             "*Measurement",
         )
