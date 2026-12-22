@@ -241,6 +241,27 @@ internal abstract class GroupLinkContract {
         assertNotEquals(LinkGroupReach.NotAGroupLink, hearer.link.info[LinkFacts.Groups])
     }
 
+    /**
+     * An address of one interface (its scope) sent out of another is refused as that datagram, on every engine and whether the other exists or
+     * not: Linux calls it an invalid argument, which must not pass for a broken socket. The next datagram goes.
+     */
+    @Test
+    fun aDatagramWhoseAddressAndOptionNameTwoInterfacesIsRefusedAndTheLinkGoesOn() =
+        onIpv6(engine) {
+            val speaker = group(GroupStack.V6)
+            val here = groupInterfaces(GroupStack.V6).first()
+            val scope = here.fold(known = { it.value.toInt() }, unknown = { 0 })
+            val others = groupInterfaces(GroupStack.V6).drop(1) + NO_INTERFACE
+            for (other in others) {
+                val outcome = speaker.say(20, PeerKey.v6(9, GROUP_V6_HI, 1L, scope), on(other))
+                val refused = assertIs<RecordOutcome.Refused>(outcome, "scope $scope out of $other")
+                assertSame(DatagramRefusal.PeerRefusal.Unreachable.Interface, refused.reason)
+            }
+            val hearer = open(LinkBind.At(loopback6()))
+            assertSame(RecordOutcome.Sent, speaker.say(21, hearer.local, SendOptions.Plain))
+            assertEquals(21, hearer.hear().value)
+        }
+
     @Test
     fun aGroupLinkOfOnePeerIsAContradictionAndIsRefused() {
         val spec = LinkSpecBuilder(LinkBind.Group(GroupStack.V4)).peering(Peering.OnePeer(loopback4(9))).build()
