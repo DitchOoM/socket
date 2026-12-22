@@ -93,6 +93,7 @@ class HpackTableSizeTest {
         var out = ByteArray(0)
         val fields = ArrayList<Pair<String, String>>()
         var first = true
+        var status = false
         val trace = StringBuilder("limit=${model.limit} max=${model.max} count=${model.table.size} size=${model.size}:")
         val ops = random.nextInt(1, 7)
         for (k in 0 until ops) {
@@ -107,6 +108,11 @@ class HpackTableSizeTest {
             var kind = random.nextInt(8)
             if (dynamic == 0 && (kind == 3 || kind >= 6) && random.nextInt(10) != 0) kind = 1
             trace.append(" op$kind/v${value.length}")
+            // `:status 200` (indexed) is the first field of the section, and a size update must come before every field.
+            if (kind != 0 && first && !status) {
+                out += bytes(0x88)
+                status = true
+            }
             when (kind) {
                 0 -> {
                     val to =
@@ -154,6 +160,7 @@ class HpackTableSizeTest {
             first = false
             if (out.size > 12_000) break
         }
+        if (!status) out += bytes(0x88)
         return Block(out, fields, false, trace.toString())
     }
 
@@ -187,7 +194,7 @@ class HpackTableSizeTest {
             rig.frames()
             val block = block(random, model)
             rig.log.clear()
-            rig.feed(headers(stream, END_STREAM, status200, block.bytes))
+            rig.feed(headers(stream, END_STREAM, block.bytes))
             val frames = rig.frames()
             sent.add(block.bytes)
             val say = "setting=$setting seed=$seed block=$n/$blocks ack@$ackAt"
