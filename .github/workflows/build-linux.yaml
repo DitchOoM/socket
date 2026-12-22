@@ -8,6 +8,7 @@ name: "Build & Test (Linux)"
 #             ├── link ──┬── integration-linux-x64
 #             │          └── integration-linux-arm64
 #             ├── abi-linux      (checkKotlinAbi against the api/linux/ dumps)
+#             ├── lint           (ktlint on every source set Linux sees; needs nothing, so it is red in minutes)
 #             ├── publish        (publishToMavenLocal + the JDK-25 MR-jar link-check)
 #             ├── malloc-check
 #             ├── fuzz-jvm (matrix) / fuzz-native (matrix) / fuzz-boringssl-asan
@@ -1236,6 +1237,7 @@ jobs:
         shell: bash
         run: bash .github/scripts/runner-facts.sh start build/jvm-logs/runner-facts.txt
       - name: Run checks and tests
+        id: checks
         # 55: the watchdog below fires at 42 minutes into the step at the latest (15 minutes of silence before that) and
         # its evidence takes at most 262 s (test-hang-evidence.sh), so the step ends by itself with room to spare.
         timeout-minutes: 55
@@ -1427,6 +1429,7 @@ jobs:
       # de_DE locale. Only these classes run, in the classes the step above compiled. SOCKET_EXPECT_TRANSLATED_LOCALE=1 makes
       # the tests fail when the JDK's words are still English, so a runner that lost the catalog is red, not a silent English pass.
       - name: OS error phrase tables under a translated locale (de_DE)
+        if: ${{ !cancelled() && steps.checks.outcome != 'skipped' }}
         run: |
           set -euo pipefail
           sudo apt-get install -y --no-install-recommends language-pack-de-base
@@ -1452,6 +1455,7 @@ jobs:
       # (Both netns steps therefore MUST stay in this job — they read a build output of the gradle
       # call above, and nothing uploads that .kexe.)
       - name: NetworkMonitor route resolution — netns integration (Linux)
+        if: ${{ !cancelled() && steps.checks.outcome != 'skipped' && hashFiles('network-monitor/build/bin/linuxX64/debugTest/test.kexe') != '' }}
         run: |
           chmod +x test-harness/netns/run-netns-tests.sh
           ./test-harness/netns/run-netns-tests.sh \
@@ -1462,6 +1466,7 @@ jobs:
       # wlan and assert it classifies as Wifi. Privileged (kernel module) + best-effort: skips (exit 0) if
       # the module isn't available on the runner — the Wi-Fi branch is also covered by unit tests.
       - name: Wi-Fi link-kind classification — mac80211_hwsim (Linux, best-effort)
+        if: ${{ !cancelled() && steps.checks.outcome != 'skipped' }}
         run: |
           chmod +x test-harness/netns/run-wifi-classify.sh
           ./test-harness/netns/run-wifi-classify.sh \
@@ -1483,7 +1488,7 @@ jobs:
       # to: master has since changed only a tls bound), pinned by sha256, so the lane no longer builds Haskell from
       # source (about 10 minutes cold). The Dockerfile stays the local-development and fallback path.
       - name: HTTP/3 conformance (h3spec vs withHttp3Server)
-        if: ${{ inputs.run-h3spec }}
+        if: ${{ !cancelled() && steps.checks.outcome != 'skipped' && inputs.run-h3spec }}
         env:
           H3SPEC_VERSION: v0.1.15
           H3SPEC_SHA256: c3c5f497153f4ba81f82023791ba7f9a4bc46d4141211e614196f141c5996830
@@ -1512,6 +1517,7 @@ jobs:
       # each passes, except the two RFC 7540 priority-tree cases the ledger records as Deviates (RFC 9113 section 5.3).
       # The earlier :http2:jvmTest skips it (no H2SPEC_BIN), and the env var is not a task input, so the test task is cleaned.
       - name: HTTP/2 conformance (h2spec vs H2Server)
+        if: ${{ !cancelled() && steps.checks.outcome != 'skipped' }}
         env:
           H2SPEC_VERSION: v2.6.0
           H2SPEC_SHA256: 157ee0de702e01ad40e752dbf074b366027e550c8e7504f9450da2809e279318
@@ -4002,3 +4008,40 @@ jobs:
           grep "META-INF/native" <<<"$listing"
           unzip -p "$jar" META-INF/native/linux-arm64/libquiche_diag.so > /tmp/libquiche_diag.so
           file /tmp/libquiche_diag.so | tee /dev/stderr | grep -q "ARM aarch64"
+
+  # ── Lint, on its own ───────────────────────────────────────────────────────────────────
+  # One ktlint line in a module's linuxMain used to fail "Run checks and tests" after its 12 minutes of compiling, and the steps
+  # behind it never ran (run 50941305898). Lint needs no native library and no earlier job, so it fails here, alone, in minutes.
+  # It runs every ktlint task the build registers on Linux, which includes the linux and mingw source sets a Mac cannot lint.
+  lint:
+    name: "Lint (ktlint, every source set Linux sees)"
+    if: ${{ !inputs.natives-only }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Set up JDK 25
+        uses: ./.github/actions/setup-jdk
+        with:
+          java-version: '25'
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          accept-android-sdk-licenses: false
+      - name: Accept Android SDK licenses (retry transient package prep)
+        run: |
+          attempts=3
+          for i in $(seq 1 "$attempts"); do
+            if printf 'y\n%.0s' $(seq 1 50) | sdkmanager --licenses; then
+              exit 0
+            fi
+            if [ "$i" -lt "$attempts" ]; then
+              sleep $((i * 15))
+            fi
+          done
+          echo "::error::Android SDK license acceptance failed after $attempts attempts"
+          exit 1
+      - name: ktlintCheck and ktlintKotlinScriptCheck
+        run: .github/scripts/gradle-retry.sh ktlintCheck ktlintKotlinScriptCheck --continue --no-configuration-cache --no-scan ${{ inputs.gradle-args }}
