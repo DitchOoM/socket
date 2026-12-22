@@ -164,9 +164,9 @@ open class LinuxSocketWrapper(
                 }
             }
         } catch (e: Throwable) {
-            // The peer's end, a failure or a cancellation: nobody gets the buffer. Safe to free: submitAndWait ensures the kernel is
-            // done with it. Unless the recv of a cancelled read completed with bytes anyway: those are out of the socket, so the next
-            // read returns them.
+            // However the read ends without bytes for the caller: cancelled, the peer's end (0 bytes), an error or a deadline. Safe to
+            // free: submitAndWait ensures the kernel is done with the buffer. Unless the recv completed with bytes anyway: those are
+            // out of the socket, so the next read returns them.
             if (!salvage.isHolding(buffer)) readBufferSource.giveBack(buffer)
             throw e
         }
