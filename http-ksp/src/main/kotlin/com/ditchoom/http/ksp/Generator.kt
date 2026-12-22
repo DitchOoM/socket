@@ -10,11 +10,13 @@ import com.squareup.kotlinpoet.CodeBlock
 import com.squareup.kotlinpoet.FileSpec
 import com.squareup.kotlinpoet.FunSpec
 import com.squareup.kotlinpoet.KModifier
+import com.squareup.kotlinpoet.LambdaTypeName
 import com.squareup.kotlinpoet.MemberName
 import com.squareup.kotlinpoet.ParameterSpec
 import com.squareup.kotlinpoet.ParameterizedTypeName.Companion.parameterizedBy
 import com.squareup.kotlinpoet.PropertySpec
 import com.squareup.kotlinpoet.TypeSpec
+import com.squareup.kotlinpoet.TypeVariableName
 import com.squareup.kotlinpoet.ksp.toClassName
 import com.squareup.kotlinpoet.ksp.toTypeName
 
@@ -23,6 +25,8 @@ private val Route = ClassName("com.ditchoom.http.client", "Route")
 private val Bodies = ClassName("com.ditchoom.http.client", "Bodies")
 private val BodyDecoder = ClassName("com.ditchoom.http.client", "BodyDecoder")
 private val BodyEncoder = ClassName("com.ditchoom.http.client", "BodyEncoder")
+private val HttpResponse = ClassName("com.ditchoom.http.client", "HttpResponse")
+private val ExperimentalIoApi = ClassName("com.ditchoom.io", "ExperimentalIoApi")
 private val HttpBindingApi = ClassName("com.ditchoom.http.client", "HttpBindingApi")
 private val ExperimentalHttpApi = ClassName("com.ditchoom.http", "ExperimentalHttpApi")
 private val ExperimentalSansIoApi = ClassName("com.ditchoom.sansio", "ExperimentalSansIoApi")
@@ -190,7 +194,13 @@ internal object Generator {
                 AnnotationSpec
                     .builder(ClassName("kotlin", "OptIn"))
                     .useSiteTarget(AnnotationSpec.UseSiteTarget.FILE)
-                    .addMember("%T::class, %T::class, %T::class", ExperimentalHttpApi, HttpBindingApi, ExperimentalSansIoApi)
+                    .apply {
+                        if (api.methods.any { it.stream != null }) {
+                            addMember("%T::class, %T::class, %T::class, %T::class", ExperimentalHttpApi, HttpBindingApi, ExperimentalSansIoApi, ExperimentalIoApi)
+                        } else {
+                            addMember("%T::class, %T::class, %T::class", ExperimentalHttpApi, HttpBindingApi, ExperimentalSansIoApi)
+                        }
+                    }
                     .build(),
             ).addAnnotation(
                 AnnotationSpec
@@ -226,7 +236,22 @@ internal object Generator {
             FunSpec
                 .builder(fn.simpleName.asString())
                 .addModifiers(KModifier.OVERRIDE, KModifier.SUSPEND)
-        for (p in fn.parameters) f.addParameter(p.name!!.asString(), p.type.toTypeName())
+        if (m.stream != null) f.addTypeVariables(fn.typeParameters.map { TypeVariableName(it.name.asString()) })
+        for (p in fn.parameters) {
+            if (p == m.stream) {
+                // KSP does not report the receiver of a function type: it is rebuilt here.
+                val answer =
+                    p.type
+                        .resolve()
+                        .arguments[1]
+                        .type!!
+                        .resolve()
+                        .toTypeName()
+                f.addParameter(p.name!!.asString(), LambdaTypeName.get(HttpResponse, emptyList(), answer).copy(suspending = true))
+            } else {
+                f.addParameter(p.name!!.asString(), p.type.toTypeName())
+            }
+        }
         f.returns(fn.returnType!!.toTypeName())
         f.addStatement("val call = http.begin(%N)", routeName)
         val byHole = m.parameters.filter { it.place == Place.Path || it.place == Place.RawPath }.associateBy { it.name }
@@ -278,7 +303,8 @@ internal object Generator {
         m.body?.let { body -> f.addStatement("call.body(%L, %N)", codec(body.codec, true), body.parameter.name!!.asString()) }
         val stream = m.stream
         if (stream != null) {
-            f.addStatement("return call.readEach(%N)", stream.name!!.asString())
+            // The block runs inside the inline call, on a 2xx only; however it is left, the connection goes back.
+            f.addStatement("return call.readLent { %N() }", stream.name!!.asString())
         } else {
             val decoder = codec(m.returns.codec, false)
             val suffix = if (m.returns.withHead) "WithHead" else ""

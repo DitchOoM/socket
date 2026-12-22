@@ -20,11 +20,14 @@ import com.google.devtools.ksp.symbol.KSFunctionDeclaration
 import com.google.devtools.ksp.symbol.KSNode
 import com.google.devtools.ksp.symbol.KSType
 import com.google.devtools.ksp.symbol.KSTypeAlias
+import com.google.devtools.ksp.symbol.KSTypeParameter
 import com.google.devtools.ksp.symbol.KSValueParameter
 import com.google.devtools.ksp.symbol.Modifier
 
 /** The only annotation package the processor reads. */
 private const val API_PACKAGE = "com.ditchoom.http.api"
+
+private const val HTTP_RESPONSE = "com.ditchoom.http.client.HttpResponse"
 
 private val methodAnnotations = listOf("Get", "Post", "Put", "Delete", "Patch", "Head", "Options")
 
@@ -110,9 +113,11 @@ internal class Analyzer(
             error("${fn.simpleName.asString()} must be a suspend function (a call suspends until its answer)", fn)
             return null
         }
-        if (fn.typeParameters.isNotEmpty()) {
+        val lentReader = fn.parameters.firstOrNull { isLentReader(it) }
+        if (fn.typeParameters.isNotEmpty() && (lentReader == null || fn.typeParameters.size > 1)) {
             error(
-                "${fn.simpleName.asString()} cannot have type parameters: its codec is chosen when the API is processed",
+                "${fn.simpleName.asString()} cannot have type parameters: its codec is chosen when the API is processed " +
+                    "(the one exception is the T of a `suspend HttpResponse.() -> T` reader)",
                 fn,
             )
         }
@@ -126,10 +131,16 @@ internal class Analyzer(
         for (p in fn.parameters) {
             val placed = parameter(p)
             when {
-                placed == null && isStreamHandler(p) -> {
-                    if (stream != null) error("only one FlowCollector<ReadBuffer> per method: the content streams to one handler", p)
+                placed == null && isLentReader(p) -> {
+                    if (stream != null) error("only one `suspend HttpResponse.() -> T` reader per method: the content is read by one block", p)
                     stream = p
                 }
+                placed == null && isFlowCollector(p) ->
+                    error(
+                        "a FlowCollector content handler is gone: take `read: suspend HttpResponse.() -> T` and return HttpResult<T>; " +
+                            "the block reads the content in place (body.readEach { })",
+                        p,
+                    )
                 placed == null && isBody(p) -> {
                     if (body != null) error("only one @Body per method", p)
                     val codec = codec(p.type.resolve(), p, encoding = true, param = p) ?: continue
@@ -138,26 +149,20 @@ internal class Analyzer(
                 placed != null -> parameters.add(placed)
                 else ->
                     error(
-                        "${p.name?.asString()} has no @Path, @Query, @Header or @Body (and is not a FlowCollector<ReadBuffer> content handler)",
+                        "${p.name?.asString()} has no @Path, @Query, @Header or @Body (and is not a `suspend HttpResponse.() -> T` reader)",
                         p,
                     )
             }
         }
         if (body != null && (token == "GET" || token == "HEAD")) error("a $token request has no body", fn)
         checkHoles(template, parameters, fn)
-        val returns = returnOf(fn) ?: return null
+        val returns = if (stream != null) lentReturn(fn, stream) ?: return null else returnOf(fn) ?: return null
         if (token == "HEAD" &&
             returns.codec !is Codec.Discard
         ) {
             error("a HEAD response has no content: return Outcome<Unit>, HttpResult<Unit> or HttpResultOr<Unit, E>", fn)
         }
-        if (stream != null && token == "HEAD") error("a HEAD response has no content to stream", stream)
-        if (stream != null && (returns.codec !is Codec.Discard || returns.shape !is ReturnShape.Plain)) {
-            error(
-                "${fn.simpleName.asString()} streams its content to ${stream.name?.asString()}: it returns Outcome<Unit>",
-                fn,
-            )
-        }
+        if (stream != null && token == "HEAD") error("a HEAD response has no content to read", stream)
         val safe =
             replayOf(fn) ?: (body == null && (token == "GET" || token == "HEAD" || token == "OPTIONS"))
         val fields = staticFields(fn)
@@ -236,20 +241,51 @@ internal class Analyzer(
         }
     }
 
-    /** `FlowCollector<ReadBuffer>`, unannotated: the handler the response's content streams to. */
-    private fun isStreamHandler(p: KSValueParameter): Boolean {
+    /** The old `FlowCollector<...>` content handler, unannotated: refused with the way to the new form. */
+    private fun isFlowCollector(p: KSValueParameter): Boolean {
+        if (p.annotations.any { a -> a.packageName() == API_PACKAGE }) return false
+        return p.type.resolve().declaration.qualifiedName?.asString() == "kotlinx.coroutines.flow.FlowCollector"
+    }
+
+    /**
+     * `suspend HttpResponse.() -> T`, unannotated: the block a 2xx is lent to. KSP gives it as `suspend (HttpResponse) -> T`: the receiver
+     * marker of a function type is not in what it reports, so a block with a plain `HttpResponse` parameter is read the same way.
+     */
+    private fun isLentReader(p: KSValueParameter): Boolean {
         if (p.annotations.any { a -> a.packageName() == API_PACKAGE }) return false
         val type = p.type.resolve()
-        if (type.declaration.qualifiedName?.asString() != "kotlinx.coroutines.flow.FlowCollector") return false
-        val element =
-            type.arguments
-                .firstOrNull()
+        if (!type.isSuspendFunctionType) return false
+        val arguments = type.arguments.map { it.type?.resolve() }
+        return arguments.size == 2 && arguments[0]?.declaration?.qualifiedName?.asString() == HTTP_RESPONSE
+    }
+
+    /** The return of a method that lends its answer to a block: `HttpResult<T>` where `T` is what the block answers. */
+    private fun lentReturn(
+        fn: KSFunctionDeclaration,
+        reader: KSValueParameter,
+    ): ReturnModel? {
+        val declared = fn.returnType?.resolve()
+        val answer =
+            reader.type
+                .resolve()
+                .arguments[1]
+                .type
+                ?.resolve()
+        val returned =
+            declared
+                ?.takeIf { it.declaration.qualifiedName?.asString() == "com.ditchoom.http.api.HttpResult" }
+                ?.arguments
+                ?.singleOrNull()
                 ?.type
                 ?.resolve()
-        if (element?.declaration?.qualifiedName?.asString() != "com.ditchoom.buffer.ReadBuffer" || type.isMarkedNullable) {
-            error("a content handler is a FlowCollector<ReadBuffer>: each piece is a borrowed ReadBuffer", p)
+        if (answer == null || returned == null || returned != answer || returned.declaration !is KSTypeParameter) {
+            error(
+                "${fn.simpleName.asString()} reads its answer in ${reader.name?.asString()}: it is `fun <T> ...(read: suspend HttpResponse.() -> T): HttpResult<T>`",
+                fn,
+            )
+            return null
         }
-        return true
+        return ReturnModel(answer, Codec.Discard, ReturnShape.Plain, false)
     }
 
     private fun isBody(p: KSValueParameter): Boolean =
