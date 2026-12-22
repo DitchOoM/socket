@@ -70,6 +70,10 @@ abstract class BufferKindsContract(
                 var read = 0
                 val tail = ByteArray(SMALL_WRITES * NUMBER_BYTES)
                 pair.right.readEach {
+                    // The large write is only there to be waited for: its bytes are counted.
+                    val waitedFor = minOf(remaining, maxOf(LARGE - read, 0))
+                    skip(waitedFor)
+                    read += waitedFor
                     while (remaining > 0) {
                         val byte = readByte()
                         val at = read++ - LARGE

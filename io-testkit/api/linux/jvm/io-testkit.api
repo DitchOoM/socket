@@ -318,6 +318,7 @@ public abstract class com/ditchoom/io/testkit/contract/BufferKindsContract {
 	public final fun everyPayloadOnAPoolOfNativeMemory ()V
 	public final fun everyPayloadOnHeapMemory ()V
 	public final fun everyPayloadOnNativeMemory ()V
+	public final fun thousandsOfWritesThatWaitedForThePeerAllArriveInOrder ()V
 }
 
 public abstract interface class com/ditchoom/io/testkit/contract/ContractFactory {

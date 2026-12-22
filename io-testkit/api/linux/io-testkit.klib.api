@@ -1291,6 +1291,9 @@ abstract class com.ditchoom.io.testkit.contract/BufferKindsContract { // com.dit
     // Targets: [js, wasmJs]
     final fun everyPayloadOnNativeMemory(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BufferKindsContract.everyPayloadOnNativeMemory|everyPayloadOnNativeMemory(){}[0]
 
+    // Targets: [js, wasmJs]
+    final fun thousandsOfWritesThatWaitedForThePeerAllArriveInOrder(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BufferKindsContract.thousandsOfWritesThatWaitedForThePeerAllArriveInOrder|thousandsOfWritesThatWaitedForThePeerAllArriveInOrder(){}[0]
+
     // Targets: [linux]
     final fun everyPayloadOnAPoolOfHeapMemory() // com.ditchoom.io.testkit.contract/BufferKindsContract.everyPayloadOnAPoolOfHeapMemory|everyPayloadOnAPoolOfHeapMemory(){}[0]
 
@@ -1302,6 +1305,9 @@ abstract class com.ditchoom.io.testkit.contract/BufferKindsContract { // com.dit
 
     // Targets: [linux]
     final fun everyPayloadOnNativeMemory() // com.ditchoom.io.testkit.contract/BufferKindsContract.everyPayloadOnNativeMemory|everyPayloadOnNativeMemory(){}[0]
+
+    // Targets: [linux]
+    final fun thousandsOfWritesThatWaitedForThePeerAllArriveInOrder() // com.ditchoom.io.testkit.contract/BufferKindsContract.thousandsOfWritesThatWaitedForThePeerAllArriveInOrder|thousandsOfWritesThatWaitedForThePeerAllArriveInOrder(){}[0]
 }
 
 abstract class com.ditchoom.io.testkit.contract/DatagramNegotiationContract { // com.ditchoom.io.testkit.contract/DatagramNegotiationContract|null[0]

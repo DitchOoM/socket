@@ -11,6 +11,7 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
+import com.ditchoom.buffer.writeBytes
 import kotlinx.coroutines.yield
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
@@ -124,7 +125,7 @@ enum class PayloadKind {
     ) {
         val buffer: PlatformBuffer = from.allocate(bytes.size.bytes)
         try {
-            for (byte in bytes) buffer.writeByte(byte)
+            buffer.writeBytes(bytes)
             buffer.resetForRead()
             use(buffer)
         } finally {
