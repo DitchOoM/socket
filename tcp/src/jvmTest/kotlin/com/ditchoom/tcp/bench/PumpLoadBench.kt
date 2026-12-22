@@ -52,6 +52,7 @@ import java.lang.management.ManagementFactory
 import java.net.Socket
 import java.nio.ByteBuffer
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 import kotlin.system.exitProcess
@@ -202,6 +203,9 @@ private class Samples {
     }
 }
 
+/** One thread a connection, kept between cells. */
+private val clients = Executors.newCachedThreadPool()
+
 private fun cell(
     server: Served,
     peers: List<Peer>,
@@ -214,7 +218,7 @@ private fun cell(
     val threw = AtomicReference<Throwable?>(null)
     var until = 0L
     for (peer in peers) {
-        Thread.startVirtualThread {
+        clients.execute {
             try {
                 go.await()
                 peer.run(shape, size, until)
