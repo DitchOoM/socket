@@ -189,8 +189,8 @@ public final class com/ditchoom/api/ksp/LoopTemplate$DefaultImpls {
 
 public final class com/ditchoom/api/ksp/PartCode {
 	public fun <init> ()V
-	public fun <init> (Ljava/lang/String;Z)V
-	public synthetic fun <init> (Ljava/lang/String;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;ZLcom/ditchoom/api/ksp/PartRuntime;)V
+	public synthetic fun <init> (Ljava/lang/String;ZLcom/ditchoom/api/ksp/PartRuntime;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun asLong (Lcom/ditchoom/api/ksp/PartRule$Decimal;Ljava/lang/String;)Lcom/squareup/kotlinpoet/CodeBlock;
 	public final fun asText (Lcom/ditchoom/api/ksp/PartRule;Ljava/lang/String;)Lcom/squareup/kotlinpoet/CodeBlock;
 	public final fun check (Lcom/ditchoom/api/ksp/PartRule$Text;Ljava/lang/String;)Lcom/squareup/kotlinpoet/CodeBlock;
@@ -273,6 +273,13 @@ public final class com/ditchoom/api/ksp/PartRule$Text : com/ditchoom/api/ksp/Par
 	public fun <init> (Lcom/google/devtools/ksp/symbol/KSType;Ljava/util/List;)V
 	public fun getType ()Lcom/google/devtools/ksp/symbol/KSType;
 	public fun getWrappers ()Ljava/util/List;
+}
+
+public final class com/ditchoom/api/ksp/PartRuntime {
+	public fun <init> (Lcom/squareup/kotlinpoet/MemberName;Lcom/squareup/kotlinpoet/MemberName;Lcom/squareup/kotlinpoet/MemberName;)V
+	public final fun getParseDecimal ()Lcom/squareup/kotlinpoet/MemberName;
+	public final fun isDecimal ()Lcom/squareup/kotlinpoet/MemberName;
+	public final fun isPartText ()Lcom/squareup/kotlinpoet/MemberName;
 }
 
 public final class com/ditchoom/api/ksp/PartsKt {
