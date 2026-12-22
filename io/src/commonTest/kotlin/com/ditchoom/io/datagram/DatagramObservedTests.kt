@@ -2,6 +2,7 @@
 
 package com.ditchoom.io.datagram
 
+import com.ditchoom.address.InterfaceIndex
 import com.ditchoom.buffer.MiB
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.testkit.datagram.VirtualDatagramLink
@@ -14,6 +15,7 @@ import com.ditchoom.sansio.Level
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Observation
 import com.ditchoom.sansio.Pass
+import com.ditchoom.sansio.Put
 import com.ditchoom.sansio.Recorder
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.WhenFull
@@ -183,6 +185,68 @@ class DatagramObservedTests {
             index: Int,
             outcome: RecordOutcome,
         ) = records.settle(index + skip, outcome)
+    }
+
+    /** Interfaces with no buffer, by number: a datagram that names one is dropped, and the others go. */
+    private class FullInterfaces(
+        private val inner: VirtualDatagramLink,
+    ) : DatagramLink by inner {
+        val full = HashSet<Via>()
+
+        override fun send(records: SendRecords): SendResult {
+            for (i in 0 until records.count) {
+                val outcome = if (records.options(i).via() in full) RecordOutcome.NoBuffers else RecordOutcome.Sent
+                records.settle(i, outcome)
+            }
+            return SendResult.Took(records.count)
+        }
+    }
+
+    /** Sends one datagram by each interface of [by], each turn. */
+    private class ByEach(
+        private val to: PeerKey,
+        private val by: List<Via>,
+    ) : DatagramMachine by Sink() {
+        override fun onFlush(
+            out: DatagramOutlet,
+            now: Nanos,
+        ): DatagramWake {
+            for (via in by) {
+                out.buffer(PeerKey.Unknown).writeByte(1)
+                assertEquals(Put.Taken, out.cut(to, SendOptions.Plain.via(via)))
+            }
+            return DatagramWake.Idle
+        }
+    }
+
+    @Test
+    fun aRunOfDroppedGroupDatagramsIsToldOnceForEachInterfaceWithItsNumber() {
+        val vias = List(4) { Via.of(InterfaceIndex(it + 1L)) }
+        val net = VirtualDatagramNet(memory, latencyNanos = 0L)
+        val link = FullInterfaces(net.link(a))
+        val host = DatagramHost(ByEach(b, vias), memory, HostOptions.Default.withWatch(watch(DatagramLayer.Info)))
+        host.add(a, link, Where.Link("udp#1"))
+
+        fun dropped() =
+            recorder
+                .recording()
+                .of(DatagramLayer)
+                .map { it.fact }
+                .filterIsInstance<GroupDatagramsDropped>()
+                .map { it.via to it.count }
+
+        link.full += vias.take(3)
+        repeat(5) { host.turn(Nanos(it * MS)) }
+        assertEquals(emptyList(), dropped(), "the runs are not over")
+        link.full -= vias[1]
+        repeat(2) { host.turn(Nanos((5 + it) * MS)) }
+        assertEquals(listOf(vias[1] to 5L), dropped(), "once, and only the interface that takes datagrams again")
+        link.full += vias[1]
+        host.turn(Nanos(7 * MS))
+        host.close(Nanos(8 * MS))
+        assertEquals(setOf(vias[0] to 8L, vias[1] to 1L, vias[2] to 8L), dropped().drop(1).toSet(), "the link ended")
+        assertEquals(4, dropped().size)
+        assertEquals(22L, host.datagramsDropped)
     }
 
     @Test

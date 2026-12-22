@@ -36,6 +36,11 @@ internal class HostedWatch(
     private var retries = 0L
     private var lastRefusal: DatagramRefusal.PeerRefusal? = null
 
+    /** The interfaces that dropped the last datagram they were given, and how many in a row: the first [runs] places. */
+    private var full = Array(FEW) { Via.Unknown }
+    private var dropped = LongArray(FEW)
+    private var runs = 0
+
     fun turned(now: Long) {
         if (firstTurn == UNSET) firstTurn = now
         lastTurn = now
@@ -78,6 +83,51 @@ internal class HostedWatch(
         lastRefusal = why
         val again = before != null && before::class == why::class
         watch.tell(DatagramLayer, Level.Warning, passes) { PeerRefused(peer, why, again, at) }
+    }
+
+    /** [via] had no buffer for a datagram to a group. */
+    fun groupDropped(via: Via) {
+        for (i in 0 until runs) {
+            if (full[i] != via) continue
+            dropped[i]++
+            return
+        }
+        if (runs == dropped.size) {
+            full = Array(runs * 2) { if (it < runs) full[it] else Via.Unknown }
+            dropped = dropped.copyOf(runs * 2)
+        }
+        full[runs] = via
+        dropped[runs++] = 1L
+    }
+
+    /** [via] took a datagram: a run of drops there is over. */
+    fun took(
+        watch: Watch,
+        passes: PassCounter,
+        via: Via,
+    ) {
+        for (i in 0 until runs) if (full[i] == via) return runOver(watch, passes, i)
+    }
+
+    /** The link ends, and with it every run. */
+    fun linkEnds(
+        watch: Watch,
+        passes: PassCounter,
+    ) {
+        while (runs > 0) runOver(watch, passes, 0)
+    }
+
+    private fun runOver(
+        watch: Watch,
+        passes: PassCounter,
+        place: Int,
+    ) {
+        val via = full[place]
+        val count = dropped[place]
+        runs--
+        full[place] = full[runs]
+        dropped[place] = dropped[runs]
+        watch.tell(DatagramLayer, Level.Info, passes) { GroupDatagramsDropped(via, count, at) }
     }
 
     /** Looks at what the link says of itself once per turn and tells what changed since the last look. */
@@ -132,5 +182,6 @@ internal class HostedWatch(
 
     private companion object {
         const val UNSET = Long.MIN_VALUE
+        const val FEW = 2
     }
 }

@@ -210,6 +210,26 @@ internal class SendUnblocked
     }
 
 /**
+ * [count] datagrams to groups in a row were dropped because the interface [via] had no buffer for them ([RecordOutcome.NoBuffers]). Told once for each
+ * run, when it is over: the interface took a datagram again, or the link ended. The machine is not told.
+ */
+internal class GroupDatagramsDropped
+    @InternalIoApi
+    constructor(
+        val via: Via,
+        val count: Long,
+        override val at: Where.Link,
+    ) : Fact(),
+        DatagramObserved {
+        override val level: Level get() = Level.Info
+
+        override fun write(out: FactWriter) {
+            out.put("via", Shown(via.toString()))
+            out.put("count", count)
+        }
+    }
+
+/**
  * A datagram for [peer] was refused for [why] and dropped; the machine was told. [again] says an earlier refusal of this kind was told on
  * this link: the first of a kind is a [Level.Warning] (data was lost), the ones after it [Level.Debug], so a dead peer is not a fact per datagram.
  */

@@ -495,10 +495,17 @@ class DatagramHost private constructor(
                         RecordOutcome.Sent -> {
                             datagramsOut++
                             sentCount++
-                            if (observing) sentBytes += outbox.length(n)
+                            if (observing) {
+                                sentBytes += outbox.length(n)
+                                entry.told.took(watch, passes, outbox.options(n).via())
+                            }
                         }
                         // A record inside the taken count that was not settled stays settled as nothing: it was consumed.
-                        RecordOutcome.WouldBlock, RecordOutcome.NoBuffers -> datagramsDropped++
+                        RecordOutcome.WouldBlock -> datagramsDropped++
+                        RecordOutcome.NoBuffers -> {
+                            datagramsDropped++
+                            if (observing) entry.told.groupDropped(outbox.options(n).via())
+                        }
                     }
                 }
                 if (observing && sentCount > 0) {
@@ -572,6 +579,7 @@ class DatagramHost private constructor(
         entry.link.close()
         if (observing) {
             entry.told.turned(now.raw)
+            entry.told.linkEnds(watch, passes)
             watch.tell(
                 DatagramLayer,
                 Level.Problem,
