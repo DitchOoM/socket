@@ -7,8 +7,6 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramLink
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.Ecn
-import com.ditchoom.io.datagram.HopLimit
-import com.ditchoom.io.datagram.KernelArrival
 import com.ditchoom.io.datagram.LinkCapability
 import com.ditchoom.io.datagram.LinkClosed
 import com.ditchoom.io.datagram.LinkWaits
@@ -24,6 +22,7 @@ import com.ditchoom.io.datagram.SendBatching
 import com.ditchoom.io.datagram.SendRecords
 import com.ditchoom.io.datagram.SendResult
 import com.ditchoom.io.datagram.SendWait
+import com.ditchoom.io.datagram.from
 import com.ditchoom.udp.nw.nw_udp_cancel
 import com.ditchoom.udp.nw.nw_udp_copy_local_sockaddr
 import com.ditchoom.udp.nw.nw_udp_receive
@@ -200,7 +199,12 @@ internal class NwDatagramLink(
         val ended = state.load()
         if (ended is NwLinkState.Ended) return refusedSend(ended.refusal, records)
         if (count == 0) return took(0)
-        val base = (records.memory.nativeMemoryAccess ?: return SendResult.Refused(DatagramRefusal.LinkRefusal.Broken.Invalid)).nativeAddress
+        val base =
+            (
+                records.memory.nativeMemoryAccess ?: return SendResult.Refused(
+                    DatagramRefusal.LinkRefusal.Broken.Invalid,
+                )
+            ).nativeAddress
         var handed = 0
         nw_connection_batch(connection) {
             while (handed < count && inFlight.incrementAndFetch() <= MAX_IN_FLIGHT) {
@@ -254,7 +258,12 @@ internal class NwDatagramLink(
     private var backlogs = emptyArray<ReceiveResult>()
 
     override fun receive(into: ReceiveRecords): ReceiveResult {
-        val memory = (into.memory.nativeMemoryAccess ?: return ReceiveResult.Refused(DatagramRefusal.LinkRefusal.Broken.Invalid)).nativeAddress
+        val memory =
+            (
+                into.memory.nativeMemoryAccess ?: return ReceiveResult.Refused(
+                    DatagramRefusal.LinkRefusal.Broken.Invalid,
+                )
+            ).nativeAddress
         val slot = into.slotBytes
         var got = 0
         var cut = 0
@@ -274,7 +283,8 @@ internal class NwDatagramLink(
                 continue
             }
             memcpy((memory + got.toLong() * slot).toCPointer<ByteVar>(), content.bytes, length.convert())
-            into.fill(got, got * slot, length, peer, PeerKey.Unknown, Ecn.Unknown, KernelArrival.Absent, HopLimit.Unknown)
+            into.fill(got, got * slot, length)
+            into.from(got, peer)
             arrivals.pop()
             got++
         }

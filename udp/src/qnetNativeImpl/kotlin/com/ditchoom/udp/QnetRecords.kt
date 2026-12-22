@@ -59,3 +59,11 @@ internal fun keyAt(address: Long): PeerKey =
         6 -> PeerKey.v6(getInt(address + 4), getLong(address + 8), getLong(address + 16))
         else -> PeerKey.Unknown
     }
+
+/** The family of the address record whose first word is [code]: 4 or 6, anything else (0) is no address. */
+internal fun familyOf(code: Int): PeerFamily =
+    when (code) {
+        4 -> PeerFamily.V4
+        6 -> PeerFamily.V6
+        else -> PeerFamily.Unknown
+    }

@@ -9,8 +9,6 @@ import com.ditchoom.io.datagram.DatagramLink
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.DatagramWake
 import com.ditchoom.io.datagram.Ecn
-import com.ditchoom.io.datagram.HopLimit
-import com.ditchoom.io.datagram.KernelArrival
 import com.ditchoom.io.datagram.LinkCapability
 import com.ditchoom.io.datagram.LinkClosed
 import com.ditchoom.io.datagram.LinkWaits
@@ -26,6 +24,8 @@ import com.ditchoom.io.datagram.RecordOutcome
 import com.ditchoom.io.datagram.SendBatching
 import com.ditchoom.io.datagram.SendRecords
 import com.ditchoom.io.datagram.SendResult
+import com.ditchoom.io.datagram.arrivedOn
+import com.ditchoom.io.datagram.from
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Nanos
 
@@ -275,7 +275,10 @@ class VirtualDatagramLink internal constructor(
             } else {
                 val offset = n * into.slotBytes
                 copy(block, head * slotBytes, length, into.memory, offset)
-                into.fill(n, offset, length, from[head], local, Ecn.NotEct, KernelArrival.Absent, HopLimit.Unknown)
+                into.fill(n, offset, length)
+                into.from(n, from[head])
+                into.arrivedOn(n, local)
+                into.mark(n, Ecn.NotEct)
                 n++
             }
             from[head] = PeerKey.Unknown

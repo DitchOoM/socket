@@ -184,7 +184,7 @@ class DatagramObservedTests {
 
         override fun source(index: Int) = records.source(index + skip)
 
-        override fun mark(index: Int) = records.mark(index + skip)
+        override fun options(index: Int) = records.options(index + skip)
 
         override fun settle(
             index: Int,

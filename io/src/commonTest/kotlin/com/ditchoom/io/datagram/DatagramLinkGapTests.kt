@@ -2,6 +2,7 @@
 
 package com.ditchoom.io.datagram
 
+import com.ditchoom.address.InterfaceIndex
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
@@ -31,8 +32,6 @@ private class Records(
     override fun target(index: Int) = targets[index]
 
     override fun source(index: Int) = PeerKey.Unknown
-
-    override fun mark(index: Int) = Ecn.NotEct
 
     override fun settle(
         index: Int,
@@ -80,35 +79,6 @@ private class UnconnectedLink(
     }
 
     override fun close(): LinkClosed = LinkClosed.Closed
-}
-
-private class Slots : ReceiveRecords {
-    override val capacity = 1
-    override val slotBytes = 8
-    override val memory: PlatformBuffer = BufferFactory.Default.allocate(8.bytes)
-    var mark: Ecn? = null
-    var arrival: KernelArrival? = null
-    var hop: HopLimit? = null
-    var cut = 0
-
-    override fun truncated() {
-        cut++
-    }
-
-    override fun fill(
-        index: Int,
-        offset: Int,
-        length: Int,
-        peer: PeerKey,
-        arrivedOn: PeerKey,
-        mark: Ecn,
-        arrival: KernelArrival,
-        hopLimit: HopLimit,
-    ) {
-        this.mark = mark
-        this.arrival = arrival
-        hop = hopLimit
-    }
 }
 
 class DatagramLinkGapTests {
@@ -171,22 +141,61 @@ class DatagramLinkGapTests {
     fun ecnUnknownIsNotNotEct() {
         assertNotEquals(Ecn.NotEct, Ecn.Unknown)
         assertEquals(5, Ecn.entries.size)
-        val slots = Slots()
-        slots.fill(0, 0, 1, a, PeerKey.Unknown, Ecn.Unknown, KernelArrival.Absent, HopLimit.Unknown)
-        assertEquals(Ecn.Unknown, slots.mark)
+        val inbox = DatagramInbox(BufferFactory.Default, capacity = 1, slotBytes = 8)
+        try {
+            inbox.fill(0, 0, 1)
+            assertEquals(Ecn.Unknown, inbox.mark(0))
+            inbox.mark(0, Ecn.NotEct)
+            assertEquals(Ecn.NotEct, inbox.mark(0))
+        } finally {
+            inbox.free()
+        }
     }
 
     @Test
-    fun aSlotCarriesTheKernelArrivalAndHopLimitOrTheirAbsence() {
-        val slots = Slots()
-        slots.fill(0, 0, 1, a, PeerKey.Unknown, Ecn.Ect0, KernelArrival.of(42L), HopLimit.of(255))
-        assertEquals(42L, slots.arrival!!.fold(stamped = { it }, absent = { -1L }))
-        assertEquals(255, slots.hop!!.fold(known = { it }, unknown = { -1 }))
-        slots.fill(0, 0, 1, a, PeerKey.Unknown, Ecn.Ect0, KernelArrival.Absent, HopLimit.Unknown)
-        assertEquals(-1L, slots.arrival!!.fold(stamped = { it }, absent = { -1L }))
-        assertEquals(-1, slots.hop!!.fold(known = { it }, unknown = { -1 }))
-        assertFailsWith<IllegalArgumentException> { HopLimit.of(256) }
-        assertFailsWith<IllegalArgumentException> { KernelArrival.of(-1L) }
-        assertEquals(0, HopLimit.of(0).fold(known = { it }, unknown = { -1 }))
+    fun aSlotCarriesTheFactsASetterToldAndFillResetsThemToUnknown() {
+        val inbox = DatagramInbox(BufferFactory.Default, capacity = 1, slotBytes = 8)
+        try {
+            inbox.fill(0, 0, 1)
+            inbox.from(0, a)
+            inbox.arrivedOn(0, b)
+            inbox.group(0, b)
+            inbox.mark(0, Ecn.Ect0)
+            inbox.hopLimit(0, HopLimit.of(255))
+            inbox.via(0, Via.of(InterfaceIndex(7)))
+            assertEquals(a, inbox.peer(0))
+            assertEquals(b, inbox.arrivedOn(0))
+            assertEquals(b, inbox.group(0))
+            assertEquals(255, inbox.hopLimit(0).fold(known = { it }, unknown = { -1 }))
+            assertEquals(7L, inbox.via(0).fold(known = { it.value }, unknown = { -1L }))
+            inbox.fill(0, 0, 1)
+            assertEquals(PeerKey.Unknown, inbox.peer(0))
+            assertEquals(PeerKey.Unknown, inbox.arrivedOn(0))
+            assertEquals(PeerKey.Unknown, inbox.group(0))
+            assertEquals(Ecn.Unknown, inbox.mark(0))
+            assertEquals(-1, inbox.hopLimit(0).fold(known = { it }, unknown = { -1 }))
+            assertEquals(-1L, inbox.via(0).fold(known = { it.value }, unknown = { -1L }))
+            assertFailsWith<IllegalArgumentException> { HopLimit.of(256) }
+            assertEquals(0, HopLimit.of(0).fold(known = { it }, unknown = { -1 }))
+        } finally {
+            inbox.free()
+        }
+    }
+
+    @Test
+    fun theSameBitsAreTheSameKeyOnEveryDatagramAndAnIpv4RecordWithJunkInItsHighWordIsStillV4() {
+        val inbox = DatagramInbox(BufferFactory.Default, capacity = 2, slotBytes = 8)
+        try {
+            inbox.fill(0, 0, 1)
+            inbox.from(0, PeerFamily.V4, a.port, 0L, a.lo, 0)
+            inbox.fill(1, 1, 1)
+            inbox.from(1, PeerFamily.V4, a.port, 0x1234L, a.lo, 9)
+            assertSame(inbox.peer(0), inbox.peer(1))
+            assertEquals(a, inbox.peer(0))
+            assertEquals(a.port, inbox.fromPort(0))
+            assertEquals(a.lo, inbox.fromLo(1))
+        } finally {
+            inbox.free()
+        }
     }
 }

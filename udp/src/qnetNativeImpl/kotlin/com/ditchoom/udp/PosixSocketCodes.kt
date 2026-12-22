@@ -41,7 +41,14 @@ internal fun refusalOfQnet(
 ): DatagramRefusal =
     when (code) {
         QN_EAGAIN -> DatagramRefusal.NotNow.WouldBlock
-        QN_EMSGSIZE -> if (limit > 0) DatagramRefusal.PeerRefusal.TooLarge.Over(limit.bytes) else DatagramRefusal.PeerRefusal.TooLarge.LimitUnknown
+        QN_EMSGSIZE ->
+            if (limit >
+                0
+            ) {
+                DatagramRefusal.PeerRefusal.TooLarge.Over(limit.bytes)
+            } else {
+                DatagramRefusal.PeerRefusal.TooLarge.LimitUnknown
+            }
         QN_ENETUNREACH -> DatagramRefusal.LinkRefusal.NetworkGone
         QN_EHOSTUNREACH -> DatagramRefusal.PeerRefusal.Unreachable.Host
         QN_ECONNREFUSED -> DatagramRefusal.PeerRefusal.Unreachable.Port

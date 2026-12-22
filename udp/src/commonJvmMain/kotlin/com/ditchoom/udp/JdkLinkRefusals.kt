@@ -46,7 +46,13 @@ private fun sendRefusalOf(
             }
         // ENOBUFS (an interface queue with no room) and EAGAIN (a socket with none) are one send error and two refusals: they wait differently.
         is DatagramSendError.WouldBlock ->
-            if (e.message?.contains("No buffer space available") == true) DatagramRefusal.NotNow.NoBuffers else DatagramRefusal.NotNow.WouldBlock
+            if (e.message?.contains("No buffer space available") ==
+                true
+            ) {
+                DatagramRefusal.NotNow.NoBuffers
+            } else {
+                DatagramRefusal.NotNow.WouldBlock
+            }
         is DatagramSendError.NotPermitted -> DatagramRefusal.PeerRefusal.NotPermitted
         is DatagramSendError.SourceAddressUnavailable -> DatagramRefusal.Address.Unavailable
         is DatagramSendError.OsError -> DatagramRefusal.LinkRefusal.Broken.Os(error.errno)

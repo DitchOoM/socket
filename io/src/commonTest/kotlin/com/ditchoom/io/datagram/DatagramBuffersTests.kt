@@ -83,7 +83,7 @@ class DatagramBuffersTests {
         assertEquals(Put.Taken, out.put(b, a, payload, Ecn.Ect0))
         assertEquals(0, payload.remaining())
         assertEquals(0x0102030405060708L, out.memory.getLong(out.offset(0)))
-        assertEquals(Ecn.Ect0, out.mark(0))
+        assertEquals(SendMark.Ect0, out.options(0).mark())
         assertSame(RecordOutcome.WouldBlock, out.outcome(0))
         assertFailsWith<IllegalArgumentException> { out.consume(2) }
     }
@@ -96,7 +96,11 @@ class DatagramBuffersTests {
         inbox.memory.position(32)
         inbox.memory.writeLong(0x1122334455667788L)
         inbox.memory.position(0)
-        inbox.fill(1, 32, 8, b, a, Ecn.Ce, KernelArrival.of(5L), HopLimit.of(64))
+        inbox.fill(1, 32, 8)
+        inbox.from(1, b)
+        inbox.arrivedOn(1, a)
+        inbox.mark(1, Ecn.Ce)
+        inbox.hopLimit(1, HopLimit.of(64))
         val view = inbox.view(1)
         assertEquals(8, view.remaining())
         assertEquals(0x1122334455667788L, view.readLong())
@@ -112,8 +116,8 @@ class DatagramBuffersTests {
     @Test
     fun theInboxRefusesAFillThatIsNotASlotOfIt() {
         val inbox = DatagramInbox(memory, 2, 16)
-        assertFailsWith<IllegalStateException> { inbox.fill(0, 0, 17, a, a, Ecn.NotEct, KernelArrival.Absent, HopLimit.Unknown) }
-        assertFailsWith<IllegalStateException> { inbox.fill(2, 0, 1, a, a, Ecn.NotEct, KernelArrival.Absent, HopLimit.Unknown) }
+        assertFailsWith<IllegalStateException> { inbox.fill(0, 0, 17) }
+        assertFailsWith<IllegalStateException> { inbox.fill(2, 0, 1) }
     }
 
     @Test

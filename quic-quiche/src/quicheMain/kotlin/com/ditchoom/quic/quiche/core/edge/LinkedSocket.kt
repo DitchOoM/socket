@@ -121,11 +121,13 @@ internal fun FirstPin.openRefusedAs(refusal: DatagramRefusal): Raised {
     if (refusal is DatagramRefusal.Address.InUse) return Raised.SocketRefused(NativeSocketRefusal(SocketRefusal.EAddrInUse))
     if (refusal is DatagramRefusal.Descriptors.Process) return Raised.SocketRefused(NativeSocketRefusal(SocketRefusal.EMFile))
     if (refusal is DatagramRefusal.Descriptors.System) return Raised.SocketRefused(NativeSocketRefusal(SocketRefusal.ENFile))
-    val offersNoPath = this is FirstPin.Radio && (
-            refusal is DatagramRefusal.Pin ||
-                refusal == DatagramRefusal.LinkRefusal.NetworkGone ||
-                refusal == DatagramRefusal.PeerRefusal.Unreachable.Host
-        )
+    val offersNoPath =
+        this is FirstPin.Radio &&
+            (
+                refusal is DatagramRefusal.Pin ||
+                    refusal == DatagramRefusal.LinkRefusal.NetworkGone ||
+                    refusal == DatagramRefusal.PeerRefusal.Unreachable.Host
+            )
     return if (offersNoPath) noPath(LinkSocketRefused(refusal)) else Raised.Thrown(LinkSocketRefused(refusal))
 }
 

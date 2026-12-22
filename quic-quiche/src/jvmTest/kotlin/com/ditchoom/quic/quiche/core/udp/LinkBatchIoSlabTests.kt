@@ -5,10 +5,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramLink
 import com.ditchoom.io.datagram.DatagramRefusal
-import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.GrantedSocketBuffers
-import com.ditchoom.io.datagram.HopLimit
-import com.ditchoom.io.datagram.KernelArrival
 import com.ditchoom.io.datagram.LinkCapability
 import com.ditchoom.io.datagram.LinkClosed
 import com.ditchoom.io.datagram.LinkWaits
@@ -21,6 +18,8 @@ import com.ditchoom.io.datagram.RecordOutcome
 import com.ditchoom.io.datagram.SendBatching
 import com.ditchoom.io.datagram.SendRecords
 import com.ditchoom.io.datagram.SendResult
+import com.ditchoom.io.datagram.arrivedOn
+import com.ditchoom.io.datagram.from
 import com.ditchoom.io.loop.pool.FixedPool
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.ReplySource
@@ -556,16 +555,8 @@ private class ScriptedLink(
             queued -= taken
             for (slot in 0 until taken) {
                 into.memory[slot * into.slotBytes] = slot.toByte()
-                into.fill(
-                    slot,
-                    slot * into.slotBytes,
-                    100,
-                    peer,
-                    PeerKey.Unknown,
-                    Ecn.Unknown,
-                    KernelArrival.Absent,
-                    HopLimit.Unknown,
-                )
+                into.fill(slot, slot * into.slotBytes, 100)
+                into.from(slot, peer)
             }
             return got[taken]
         }
@@ -582,16 +573,9 @@ private class ScriptedLink(
             val length = read.lengths[slot]
             if (length == 0) continue
             into.memory[slot * into.slotBytes] = (read.firstByte + slot).toByte()
-            into.fill(
-                filled,
-                slot * into.slotBytes,
-                length,
-                read.peers?.get(slot) ?: peer,
-                read.arrivals?.get(slot) ?: PeerKey.Unknown,
-                Ecn.Unknown,
-                KernelArrival.Absent,
-                HopLimit.Unknown,
-            )
+            into.fill(filled, slot * into.slotBytes, length)
+            into.from(filled, read.peers?.get(slot) ?: peer)
+            read.arrivals?.get(slot)?.let { into.arrivedOn(filled, it) }
             filled++
         }
         if (filled + cut == 0) return ReceiveResult.Empty

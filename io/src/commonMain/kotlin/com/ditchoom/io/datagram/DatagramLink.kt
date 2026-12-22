@@ -221,41 +221,6 @@ value class PayloadLimit private constructor(
     }
 }
 
-/**
- * When a datagram arrived by the kernel's own stamp (`SO_TIMESTAMPNS`, `SO_TIMESTAMP`), as nanoseconds on the clock the
- * link converts it to, or [Absent] where the platform stamps nothing and the loop's reading of its pass is all there is.
- * Holds a bare `Long`, so a slot costs no object.
- */
-@ExperimentalIoApi
-@InternalIoApi
-@JvmInline
-value class KernelArrival private constructor(
-    @PublishedApi internal val raw: Long,
-) {
-    /** [stamped] with the stamp in nanoseconds when the kernel stamped the datagram, [absent] otherwise. Inline: neither lambda is allocated. */
-    inline fun <R> fold(
-        stamped: (Long) -> R,
-        absent: () -> R,
-    ): R = if (raw == ABSENT_RAW) absent() else stamped(raw)
-
-    override fun toString(): String = fold({ "KernelArrival($it ns)" }, { "KernelArrival.Absent" })
-
-    @InternalIoApi
-    companion object {
-        @PublishedApi
-        internal const val ABSENT_RAW: Long = Long.MIN_VALUE
-
-        /** The platform stamped nothing. */
-        val Absent: KernelArrival = KernelArrival(ABSENT_RAW)
-
-        /** A stamp of [nanos], which is not negative. */
-        fun of(nanos: Long): KernelArrival {
-            require(nanos >= 0) { "an arrival stamp is not negative: $nanos" }
-            return KernelArrival(nanos)
-        }
-    }
-}
-
 /** What happened to one record of a send pass, written by the link into the caller's storage with [SendRecords.settle]. */
 @InternalIoApi
 sealed interface RecordOutcome {
@@ -305,7 +270,8 @@ interface SendRecords {
     /** The local end record [index] leaves from, or [PeerKey.Unknown] where the kernel chooses. */
     fun source(index: Int): PeerKey
 
-    fun mark(index: Int): Ecn
+    /** What record [index] asks of the network besides its bytes: mark, hop limit, DSCP, fragmentation, interface. A link applies the ones it honours. */
+    fun options(index: Int): SendOptions = SendOptions.Plain
 
     /**
      * The link says what became of record [index]. Records are settled in order, each at most once a pass, into storage the
@@ -338,18 +304,89 @@ interface ReceiveRecords {
      */
     fun truncated()
 
-    /** Slot [index] holds [length] bytes at [offset], from [peer], that arrived on [arrivedOn] ([PeerKey.Unknown] where the link does not tell). */
+    /**
+     * Slot [index] holds [length] bytes at [offset]. Resets the slot's facts below to unknown; the setters follow, [from] always.
+     * Each fact has one setter, so a link says only what its platform tells and a new fact is a new setter, which breaks nobody.
+     */
     fun fill(
         index: Int,
         offset: Int,
         length: Int,
-        peer: PeerKey,
-        arrivedOn: PeerKey,
-        mark: Ecn,
-        arrival: KernelArrival,
-        hopLimit: HopLimit,
     )
+
+    /**
+     * Who sent slot [index]'s datagram, as address bits (family, port, the two address words, scope): primitives, no object. A reader that
+     * keeps a peer (the machine layer's host, with its few peers) makes a [PeerKey] from them; a protocol with an unbounded number of
+     * peers reads the bits and makes none, so what a datagram costs does not depend on how many peers are live. Never [PeerFamily.Unknown].
+     */
+    fun from(
+        index: Int,
+        family: PeerFamily,
+        port: Int,
+        hi: Long,
+        lo: Long,
+        scope: Int,
+    )
+
+    /** The local end slot [index]'s datagram arrived on, where the link tells; bits as in [from]. */
+    fun arrivedOn(
+        index: Int,
+        family: PeerFamily,
+        port: Int,
+        hi: Long,
+        lo: Long,
+        scope: Int,
+    ) {}
+
+    /** The multicast group (address and port) slot [index]'s datagram was sent to, where the link tells; bits as in [from]. */
+    fun group(
+        index: Int,
+        family: PeerFamily,
+        port: Int,
+        hi: Long,
+        lo: Long,
+        scope: Int,
+    ) {}
+
+    /** The interface slot [index]'s datagram arrived on, where the link tells. */
+    fun via(
+        index: Int,
+        via: Via,
+    ) {}
+
+    /** The ECN codepoint slot [index]'s datagram arrived with, where the link tells. */
+    fun mark(
+        index: Int,
+        mark: Ecn,
+    ) {}
+
+    /** The TTL or hop limit slot [index]'s datagram arrived with, where the link tells. */
+    fun hopLimit(
+        index: Int,
+        hops: HopLimit,
+    ) {}
 }
+
+/** [ReceiveRecords.from] for a link that holds the sender as a key: the bits are the key's, no object is made. */
+@InternalIoApi
+fun ReceiveRecords.from(
+    index: Int,
+    peer: PeerKey,
+) = from(index, peer.family, peer.port, peer.hi, peer.lo, peer.scope)
+
+/** [ReceiveRecords.arrivedOn] for a link that holds the local end as a key. */
+@InternalIoApi
+fun ReceiveRecords.arrivedOn(
+    index: Int,
+    end: PeerKey,
+) = arrivedOn(index, end.family, end.port, end.hi, end.lo, end.scope)
+
+/** [ReceiveRecords.group] for a link that holds the group as a key. */
+@InternalIoApi
+fun ReceiveRecords.group(
+    index: Int,
+    group: PeerKey,
+) = group(index, group.family, group.port, group.hi, group.lo, group.scope)
 
 /** What a [DatagramLink.send] did. */
 @InternalIoApi

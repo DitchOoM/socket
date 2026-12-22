@@ -9,9 +9,6 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.ChannelWait
 import com.ditchoom.io.datagram.DatagramLink
 import com.ditchoom.io.datagram.DatagramRefusal
-import com.ditchoom.io.datagram.Ecn
-import com.ditchoom.io.datagram.HopLimit
-import com.ditchoom.io.datagram.KernelArrival
 import com.ditchoom.io.datagram.LinkCapability
 import com.ditchoom.io.datagram.LinkClosed
 import com.ditchoom.io.datagram.LinkWaits
@@ -27,6 +24,7 @@ import com.ditchoom.io.datagram.SendBatching
 import com.ditchoom.io.datagram.SendRecords
 import com.ditchoom.io.datagram.SendResult
 import com.ditchoom.io.datagram.SendWait
+import com.ditchoom.io.datagram.from
 import com.ditchoom.io.datagram.receive
 import java.io.IOException
 import java.net.InetSocketAddress
@@ -217,7 +215,8 @@ internal class JdkDatagramLink(
                 buffer.limit(offset + length).position(offset)
                 view.put(target)
             }
-            into.fill(got, offset, length, keyOf(from), PeerKey.Unknown, Ecn.Unknown, KernelArrival.Absent, HopLimit.Unknown)
+            into.fill(got, offset, length)
+            into.from(got, keyOf(from))
             got++
         }
         if (got + cut == 0) return ReceiveResult.Empty

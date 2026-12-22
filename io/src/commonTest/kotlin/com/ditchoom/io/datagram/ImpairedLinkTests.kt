@@ -120,7 +120,13 @@ class ImpairedLinkTests {
         val hostA = DatagramHost(sender, memory).also { it.add(a, impaired) }
         val hostB = DatagramHost(receiver, memory).also { it.add(b, net.link(b)) }
         // The route gets smaller than the held datagram while it is held.
-        net.run(listOf(hostA, hostB), impaired = listOf(impaired), beforeTurn = { if (impaired.sent == 1) senderLink.lowerMtu(50) }) { false }
+        net.run(listOf(hostA, hostB), impaired = listOf(impaired), beforeTurn = {
+            if (impaired.sent ==
+                1
+            ) {
+                senderLink.lowerMtu(50)
+            }
+        }) { false }
         return receiver.got to sender.refusals
     }
 

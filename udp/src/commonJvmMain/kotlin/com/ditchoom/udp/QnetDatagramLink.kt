@@ -8,8 +8,6 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramLink
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.Ecn
-import com.ditchoom.io.datagram.HopLimit
-import com.ditchoom.io.datagram.KernelArrival
 import com.ditchoom.io.datagram.LinkCapability
 import com.ditchoom.io.datagram.LinkClosed
 import com.ditchoom.io.datagram.LinkWaits
@@ -23,9 +21,11 @@ import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.io.datagram.RecordOutcome
 import com.ditchoom.io.datagram.RoomWake
 import com.ditchoom.io.datagram.SendBatching
+import com.ditchoom.io.datagram.SendMark
 import com.ditchoom.io.datagram.SendRecords
 import com.ditchoom.io.datagram.SendResult
 import com.ditchoom.io.datagram.SendWait
+import com.ditchoom.io.datagram.toEcn
 import com.ditchoom.udp.natives.InternalQnetApi
 import com.ditchoom.udp.natives.QnetCalls
 import com.ditchoom.udp.natives.QnetCodes.QN_ENOSYS
@@ -113,7 +113,6 @@ internal class QnetDatagramLink(
 
     private var mtu: PayloadLimit = limitOf(first.local)
 
-    private val senders = PeerKeyTable(maxCachedPeers)
     private var sendRecords = Scratch.of(factory, MIN_RECORDS * QN_SEND_RECORD)
     private var receiveRecords = Scratch.of(factory, MIN_RECORDS * QN_RECV_RECORD)
 
@@ -176,9 +175,14 @@ internal class QnetDatagramLink(
     private fun sendAdmitted(records: SendRecords): SendResult {
         val count = records.count
         if (count == 0) return took(0)
-        val memory = (records.memory.nativeMemoryAccess ?: return SendResult.Refused(DatagramRefusal.LinkRefusal.Broken.Invalid)).nativeAddress.toLong()
+        val memory =
+            (
+                records.memory.nativeMemoryAccess ?: return SendResult.Refused(
+                    DatagramRefusal.LinkRefusal.Broken.Invalid,
+                )
+            ).nativeAddress.toLong()
         var marked = false
-        for (i in 0 until count) if (records.mark(i) != Ecn.NotEct && records.mark(i) != Ecn.Unknown) marked = true
+        for (i in 0 until count) if (records.options(i).mark() != SendMark.NotEct) marked = true
         var at = 0
         while (at < count) {
             if (!addressable(records, at)) {
@@ -288,7 +292,7 @@ internal class QnetDatagramLink(
         marked: Boolean,
     ) {
         room.putInt(at, records.length(index))
-        room.putInt(at + 4, if (marked) ecnCodepoint(records.mark(index)) else 0)
+        room.putInt(at + 4, if (marked) ecnCodepoint(records.options(index).mark().toEcn()) else 0)
         if (connected) room.putKey(at + 8, PeerKey.Unknown) else room.putKey(at + 8, records.target(index))
         room.putKey(at + QN_SEND_SOURCE, records.source(index))
     }
@@ -321,7 +325,12 @@ internal class QnetDatagramLink(
     }
 
     private fun receiveAdmitted(into: ReceiveRecords): ReceiveResult {
-        val memory = (into.memory.nativeMemoryAccess ?: return ReceiveResult.Refused(DatagramRefusal.LinkRefusal.Broken.Invalid)).nativeAddress.toLong()
+        val memory =
+            (
+                into.memory.nativeMemoryAccess ?: return ReceiveResult.Refused(
+                    DatagramRefusal.LinkRefusal.Broken.Invalid,
+                )
+            ).nativeAddress.toLong()
         val asked = minOf(into.capacity, MAX_BATCH)
         val slot = into.slotBytes
         var retried = false
@@ -386,32 +395,27 @@ internal class QnetDatagramLink(
                 continue
             }
             val length = scratch.getInt(record + 8)
-            val from =
-                senders.keyOf(
-                    scratch.getInt(record + 16),
-                    scratch.getInt(record + 20),
-                    scratch.getLong(record + 24),
-                    scratch.getLong(
-                        record + 32,
-                    ),
-                )
+            into.fill(got, i * slot, length)
+            into.from(
+                got,
+                familyOf(scratch.getInt(record + 16)),
+                scratch.getInt(record + 20),
+                scratch.getLong(record + 24),
+                scratch.getLong(record + 32),
+                0,
+            )
             val destinationFamily = scratch.getInt(record + RECORD_DESTINATION)
-            val arrived =
-                if (destinationFamily == 0) {
-                    PeerKey.Unknown
-                } else {
-                    senders.keyOf(
-                        destinationFamily,
-                        port,
-                        scratch.getLong(record + RECORD_DESTINATION + 8),
-                        scratch.getLong(
-                            record + RECORD_DESTINATION + 16,
-                        ),
-                    )
-                }
-            val mark =
-                if (word and QN_RECV_ECN_REPORTED != 0) Ecn.entries[(word shr QN_RECV_ECN_SHIFT) and 3] else Ecn.Unknown
-            into.fill(got, i * slot, length, from, arrived, mark, KernelArrival.Absent, HopLimit.Unknown)
+            if (destinationFamily != 0) {
+                into.arrivedOn(
+                    got,
+                    familyOf(destinationFamily),
+                    port,
+                    scratch.getLong(record + RECORD_DESTINATION + 8),
+                    scratch.getLong(record + RECORD_DESTINATION + 16),
+                    0,
+                )
+            }
+            if (word and QN_RECV_ECN_REPORTED != 0) into.mark(got, Ecn.entries[(word shr QN_RECV_ECN_SHIFT) and 3])
             got++
         }
         if (got + cut == 0) return ReceiveResult.Empty
