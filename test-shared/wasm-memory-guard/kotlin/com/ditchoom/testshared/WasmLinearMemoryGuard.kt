@@ -27,6 +27,12 @@ import com.ditchoom.buffer.pool.BufferPool
  * slab with no run out is gone, so a run left idle ([idle]) belongs to a slab some run is still out of, and a class that ends with
  * more of them than it began with took a run and did not give it back, however few bytes that is.
  *
+ * OPEN: three http-testkit classes (`AnswerEndsTests`, `AppReplayTests`, `ScrubTests`) end with `runsOut=1` and 1.3 to 1.6 MB kept. Read on
+ * the JVM with the pool's own counters, the same scenario takes one run for the call and has none out after the client's `shutdown()` and
+ * an idle scheduler, and the leak kit reports no LEAK or HELD for those classes: no test and no kit code keeps a run. Ending the canned
+ * servers and the owners before the body ends changed no number, and pinning the first slab did not trip on a deliberate leak. Treat the
+ * idle-run count after [settle] as this allocator's accounting until a per-allocation record on wasm says otherwise.
+ *
  * What it counts, off [LinearMemoryAllocator]'s own counters:
  *  - kept: the bytes taken and not released (`totalAllocated - freeListBytes`) at the class's end less at its start;
  *  - grown: how far the pool had to grow, the high-water mark a class's peak need set. This one never comes back.

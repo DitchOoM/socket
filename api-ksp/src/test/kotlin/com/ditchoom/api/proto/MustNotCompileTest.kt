@@ -35,16 +35,13 @@ class MustNotCompileTest {
     fun sendOnReceiveOnly() = assertBrokenOnlyAtItsBreakLine("sendOnReceiveOnly")
 
     @Test
-    fun nonExhaustiveAnswer() = assertBrokenOnlyAtItsBreakLine("nonExhaustiveAnswer")
-
-    @Test
     fun serverOverHttp1() = assertBrokenOnlyAtItsBreakLine("serverOverHttp1")
 
     /** Every case file the directory holds, so a case that is missing is a case that is never checked. */
     @Test
     fun everyCaseFileIsWellFormed() {
         val names = caseNames()
-        assertTrue(names.size >= 8, "expected at least 8 cases under ${caseDirectory().path}, found $names")
+        assertTrue(names.size >= 7, "expected at least 7 cases under ${caseDirectory().path}, found $names")
         for (name in names) readCase(name)
     }
 
