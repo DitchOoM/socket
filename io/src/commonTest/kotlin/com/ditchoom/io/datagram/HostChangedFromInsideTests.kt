@@ -7,10 +7,12 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.io.testkit.datagram.VirtualDatagramNet
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Nanos
+import com.ditchoom.sansio.Put
 import com.ditchoom.sansio.testkit.LiveBuffers
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -49,6 +51,7 @@ class HostChangedFromInsideTests {
     ) : DatagramMachine {
         var heard = 0
         var refused = 0
+        val refusals = ArrayList<Pair<PeerKey, PeerKey>>()
         val lost = ArrayList<PeerKey>()
         val freedInside = ArrayList<Int>()
         var onHeard: () -> Unit = {}
@@ -76,6 +79,7 @@ class HostChangedFromInsideTests {
             now: Nanos,
         ) {
             refused++
+            refusals += peer to on
         }
 
         override fun onLinkLost(
@@ -219,6 +223,22 @@ class HostChangedFromInsideTests {
         }
         host.close(net.now)
         assertEquals(listOf(here, second), machine.lost)
+        nothingLeft()
+    }
+
+    /** The two ends swapped, say: every datagram that no link can carry is told in the turn that wrote it, by the names it was given. */
+    @Test
+    fun aDatagramFromAnEndTheHostHasNotIsToldInTheSameTurnHoweverManyThereAre() {
+        assertSame(LinkAdded.Added, host.add(here, net.link(here)))
+        val payload = memory.allocate(1.bytes)
+        payload.writeByte(1)
+        payload.resetForRead()
+        var owed = 40
+        machine.onAsked = { out -> while (owed > 0 && out.put(here, far, payload) == Put.Taken) owed-- }
+        host.turn(net.now)
+        assertEquals(0, owed)
+        assertEquals(List(40) { here to far }, machine.refusals)
+        payload.freeNativeMemory()
         nothingLeft()
     }
 

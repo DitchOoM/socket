@@ -129,6 +129,9 @@ sealed interface DatagramRefusal {
         /** No interface of this host has the address. */
         data object Unavailable : Address
 
+        /** The system does not let this application bind it: a port below 1024 without the privilege, or a sandbox. */
+        data object NotPermitted : Address
+
         /** The platform has no socket of the address's family. */
         data object FamilyUnsupported : Address
 
@@ -141,7 +144,7 @@ sealed interface DatagramRefusal {
         /** The address is not a multicast address of the link's family, or the one source named is not an address of it. */
         data object NotAGroup : Group
 
-        /** The interface named is not there (any more), or none was named and the system has none to choose. */
+        /** The interface named is not there (any more) or has no address to join from, or none was named. */
         data object NoSuchInterface : Group
 
         /** The link is a member already, on that interface. */

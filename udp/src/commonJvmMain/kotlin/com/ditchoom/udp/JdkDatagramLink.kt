@@ -80,15 +80,17 @@ internal class JdkDatagramLink(
             .Builder()
             .put(
                 LinkFacts.EarlyRefusal,
-                when (HostErrnos.current) {
-                    HostErrnos.Windows -> EarlyRefusal.OnARead
-                    HostErrnos.Linux, HostErrnos.Darwin, HostErrnos.Unknown -> EarlyRefusal.OnALaterSend
+                when {
+                    // No system says it to a socket of any peer.
+                    !connected -> EarlyRefusal.NotGiven
+                    HostErrnos.current == HostErrnos.Windows -> EarlyRefusal.OnARead
+                    else -> EarlyRefusal.OnALaterSend
                 },
             ).put(LinkFacts.Families, if (ipv4Senders == Ipv4Senders.Dropped) LinkFamilies.V6 else familiesOf(local))
             .put(
                 LinkFacts.Honours,
                 if (spec.bind is LinkBind.Group) EntrySet.of(LinkHonours.GroupVia, LinkHonours.GroupHopLimit) else EntrySet.none(),
-            ).put(LinkFacts.Groups, if (spec.bind is LinkBind.Group) platformGroupReach else LinkGroupReach.NotAGroupLink)
+            ).put(LinkFacts.Groups, if (spec.bind is LinkBind.Group) untold(platformGroupReach) else LinkGroupReach.NotAGroupLink)
             .build()
 
     /** The groups this channel joined, and what its datagrams to them go out with: nothing on a link that joins none. */
@@ -467,6 +469,9 @@ internal class JdkDatagramLink(
                 PeerFamily.V6 -> if (local.hi == 0L && local.lo == 0L) LinkFamilies.Both else LinkFamilies.V6
                 PeerFamily.Unknown -> LinkFamilies.Unsaid
             }
+
+        /** The JDK's receive says no more of a datagram than who sent it. */
+        fun untold(reach: LinkGroupReach): LinkGroupReach = if (reach == LinkGroupReach.Ready) LinkGroupReach.ReadyUntold else reach
 
         fun localOf(channel: DatagramChannel): PeerKey =
             try {

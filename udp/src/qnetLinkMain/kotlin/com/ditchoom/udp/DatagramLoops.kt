@@ -25,6 +25,9 @@ import kotlin.concurrent.atomics.incrementAndFetch
  * take seconds (Network.framework's waits for the connection), and every machine of the loop would wait with it. A thread's machines share the
  * memory datagrams are received into and written from ([slots], out of [factory]), so one that waits holds none.
  *
+ * A machine is for a limited number of peers. A host keeps the keys of 64, and with more than that at once a datagram of a peer it does not
+ * hold makes one, of 40 bytes. A server with any number of peers reads the address bits of its link itself ([com.ditchoom.io.datagram.DatagramInbox]).
+ *
  * ```
  * val loops = DatagramLoops(engine, clock = config.clocks.monotonic)
  * val session = loops.host(machine)

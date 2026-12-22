@@ -99,7 +99,9 @@ interface DatagramOutlet {
 
     /**
      * Copies the bytes from [payload]'s position to its limit as one datagram, for a core that holds its own buffer. [payload] is as it was
-     * afterwards, position and limit, so the same one can be put again: to another peer, or at the next try. [Put.Full] changes nothing. A payload larger than a slot is [Put.Full] too: it cannot be sent, whatever
+     * afterwards, position and limit, so the same one can be put again: to another peer, or at the next try. [from] is this side's end and [to]
+     * the peer; where no link carries [from] nothing is sent, and the machine hears it in the same turn
+     * ([DatagramMachine.onPeerRefused], [DatagramRefusal.PeerRefusal.NoSuchEnd], with both as they were named here). [Put.Full] changes nothing. A payload larger than a slot is [Put.Full] too: it cannot be sent, whatever
      * the room.
      */
     fun put(

@@ -1435,6 +1435,7 @@ public final class com/ditchoom/io/datagram/DatagramHost {
 	public final fun getDatagramsRefused ()J
 	public final fun getDatagramsTruncated ()J
 	public final fun getLinkCount ()I
+	public final fun isClosed ()Z
 	public final fun remove-K7UplKY (Lcom/ditchoom/io/datagram/PeerKey;J)V
 	public final fun turn-2cn4-Tk (J)J
 }
@@ -1644,6 +1645,13 @@ public final class com/ditchoom/io/datagram/DatagramRefusal$Address$FamilyUnsupp
 
 public final class com/ditchoom/io/datagram/DatagramRefusal$Address$InUse : com/ditchoom/io/datagram/DatagramRefusal$Address {
 	public static final field INSTANCE Lcom/ditchoom/io/datagram/DatagramRefusal$Address$InUse;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/datagram/DatagramRefusal$Address$NotPermitted : com/ditchoom/io/datagram/DatagramRefusal$Address {
+	public static final field INSTANCE Lcom/ditchoom/io/datagram/DatagramRefusal$Address$NotPermitted;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -2283,6 +2291,7 @@ public final class com/ditchoom/io/datagram/LinkGroupReach : java/lang/Enum {
 	public static final field NeedsMulticastLock Lcom/ditchoom/io/datagram/LinkGroupReach;
 	public static final field NotAGroupLink Lcom/ditchoom/io/datagram/LinkGroupReach;
 	public static final field Ready Lcom/ditchoom/io/datagram/LinkGroupReach;
+	public static final field ReadyUntold Lcom/ditchoom/io/datagram/LinkGroupReach;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/io/datagram/LinkGroupReach;
 	public static fun values ()[Lcom/ditchoom/io/datagram/LinkGroupReach;

@@ -19,8 +19,9 @@ import com.ditchoom.outcome.Value
 @OptIn(InternalIoApi::class)
 interface LinkGroups {
     /**
-     * Hears what is sent to [group] (its address; the port is the link's own) on the interface [via]; [Via.Unknown] leaves the interface to
-     * the system. With [GroupSource.Only] it hears one sender alone (RFC 4607); a group is heard from any sender or from named ones, not both.
+     * Hears what is sent to [group] (its address; the port is the link's own) on the interface [via]. A group is joined interface by
+     * interface: [Via.Unknown] is refused as [DatagramRefusal.Group.NoSuchInterface], on every system, since only some of them would choose
+     * one, and none says which. With [GroupSource.Only] it hears one sender alone (RFC 4607); a group is heard from any sender or from named ones, not both.
      */
     fun join(
         group: PeerKey,
@@ -138,6 +139,7 @@ internal class Memberships(
     ): GroupChange {
         val wanted = of(group, via, source)
         if (!makesSense(wanted)) return GroupChange.Refused(DatagramRefusal.Group.NotAGroup)
+        if (via == Via.Unknown) return GroupChange.Refused(DatagramRefusal.Group.NoSuchInterface)
         if (wanted in held) return GroupChange.Refused(DatagramRefusal.Group.AlreadyJoined)
         val done = socket.join(wanted)
         if (done == GroupChange.Done) held += wanted

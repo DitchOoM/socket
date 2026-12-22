@@ -645,13 +645,14 @@ class DatagramHost(
     private fun unroutable(
         to: PeerKey,
         from: PeerKey,
-    ) {
+    ): Put {
+        // The machine keeps what it cannot be told of yet: it is asked again once it heard of these.
+        if (unrouted == UNROUTED_CAPACITY) return Put.Full
         datagramsDropped++
-        if (unrouted < UNROUTED_CAPACITY) {
-            unroutedTo[unrouted] = to
-            unroutedFrom[unrouted] = from
-            unrouted++
-        }
+        unroutedTo[unrouted] = to
+        unroutedFrom[unrouted] = from
+        unrouted++
+        return Put.Taken
     }
 
     private fun isWildcard(key: PeerKey): Boolean =
@@ -709,10 +710,7 @@ class DatagramHost(
             with: SendOptions,
         ): Put {
             val entry = route(from)
-            if (entry == null) {
-                unroutable(to, from)
-                return Put.Taken
-            }
+            if (entry == null) return note(unroutable(to, from))
             return note(entry.outbox.put(to, from, payload, with))
         }
 

@@ -15,6 +15,7 @@ import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.io.datagram.LinkCapability
 import com.ditchoom.io.datagram.LinkClosed
 import com.ditchoom.io.datagram.LinkFacts
+import com.ditchoom.io.datagram.LinkFamilies
 import com.ditchoom.io.datagram.LinkGroupReach
 import com.ditchoom.io.datagram.LinkHonours
 import com.ditchoom.io.datagram.LinkInfo
@@ -116,11 +117,8 @@ internal class QnetDatagramLink(
     /** The newest batching the kernel offered when this socket opened and the spec allows, the first time and again after a re-open. */
     private fun chooseBatching() {
         val s = socket
-        val allowed = spec.batching
-        // A batched call outside the platform's public SDK (macOS's sendmsg_x and recvmsg_x) is not used when the spec allows public calls only.
-        val multi =
-            s.hasMulti && allowed != UdpBatching.OneDatagramPerCall && !(s.usesPrivateCalls && allowed == UdpBatching.PublicCallsOnly)
-        val segments = multi && s.hasSegments && allowed != UdpBatching.WithoutSegments
+        val multi = s.batches(spec)
+        val segments = s.cutsSegments(spec)
         sendMode =
             if (segments) {
                 Qn.IO_SEGMENT
@@ -561,7 +559,7 @@ internal class QnetDatagramLink(
                 }
             val index = membership.via.fold(known = { it.value.toInt() }, unknown = { 0 })
             val answer = calls.group(socket.fd, change, block.address, from, index)
-            return if (answer == 0) GroupChange.Done else GroupChange.Refused(refusalOfGroup(-answer))
+            return if (answer == 0) GroupChange.Done else GroupChange.Refused(refusalOfGroup(-answer, change))
         } finally {
             block.free()
             leave()
@@ -581,6 +579,14 @@ internal class QnetDatagramLink(
     }
 }
 
+/** A batched call outside the platform's public SDK (macOS's sendmsg_x and recvmsg_x) is not used when the spec allows public calls only. */
+private fun MadeSocket.Ready.batches(spec: LinkSpec): Boolean =
+    hasMulti && spec.batching != UdpBatching.OneDatagramPerCall && !(usesPrivateCalls && spec.batching == UdpBatching.PublicCallsOnly)
+
+/** Whether the kernel cuts a group of equal datagrams for this socket (`UDP_SEGMENT`). */
+private fun MadeSocket.Ready.cutsSegments(spec: LinkSpec): Boolean =
+    batches(spec) && hasSegments && spec.batching != UdpBatching.WithoutSegments
+
 /** What a socket opened as [spec] tells and obeys, from what its kernel agreed to report and from what no kernel takes per datagram. */
 private fun infoOf(
     socket: MadeSocket.Ready,
@@ -593,17 +599,19 @@ private fun infoOf(
     var honours =
         EntrySet.of(
             LinkHonours.Mark,
-            LinkHonours.HopLimit,
             LinkHonours.Dscp,
             LinkHonours.Via,
             LinkHonours.GroupVia,
-            LinkHonours.GroupHopLimit,
         )
+    // An IPv4 datagram of a dual-stack socket has no hop limit of its own on Darwin (qnet_udp.c, qn_darwin_before).
+    val hopsForEach = !(socket.isDarwin && socket.family == 6 && socket.families == LinkFamilies.Both)
+    if (hopsForEach) honours = honours + LinkHonours.HopLimit + LinkHonours.GroupHopLimit
     if (socket.source == SendSource.Named) honours += LinkHonours.Source
+    if (socket.cutsSegments(spec)) honours += LinkHonours.Segments
     if (socket.fragmentation == FragmentationSaid.PerDatagram) honours += LinkHonours.Fragmentation
     return LinkInfo
         .Builder()
-        .put(LinkFacts.EarlyRefusal, EarlyRefusal.OnALaterSend)
+        .put(LinkFacts.EarlyRefusal, if (spec.peering is Peering.OnePeer) EarlyRefusal.OnALaterSend else EarlyRefusal.NotGiven)
         .put(LinkFacts.Tells, tells)
         .put(LinkFacts.Honours, honours)
         .put(LinkFacts.Families, socket.families)

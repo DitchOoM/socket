@@ -130,6 +130,7 @@ final enum class com.ditchoom.io.datagram/LinkGroupReach : kotlin/Enum<com.ditch
     enum entry NeedsMulticastLock // com.ditchoom.io.datagram/LinkGroupReach.NeedsMulticastLock|null[0]
     enum entry NotAGroupLink // com.ditchoom.io.datagram/LinkGroupReach.NotAGroupLink|null[0]
     enum entry Ready // com.ditchoom.io.datagram/LinkGroupReach.Ready|null[0]
+    enum entry ReadyUntold // com.ditchoom.io.datagram/LinkGroupReach.ReadyUntold|null[0]
 
     final val entries // com.ditchoom.io.datagram/LinkGroupReach.entries|#static{}entries[0]
         final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.io.datagram/LinkGroupReach> // com.ditchoom.io.datagram/LinkGroupReach.entries.<get-entries>|<get-entries>#static(){}[0]
@@ -900,6 +901,12 @@ sealed interface com.ditchoom.io.datagram/DatagramRefusal { // com.ditchoom.io.d
             final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.datagram/DatagramRefusal.Address.InUse.equals|equals(kotlin.Any?){}[0]
             final fun hashCode(): kotlin/Int // com.ditchoom.io.datagram/DatagramRefusal.Address.InUse.hashCode|hashCode(){}[0]
             final fun toString(): kotlin/String // com.ditchoom.io.datagram/DatagramRefusal.Address.InUse.toString|toString(){}[0]
+        }
+
+        final object NotPermitted : com.ditchoom.io.datagram/DatagramRefusal.Address { // com.ditchoom.io.datagram/DatagramRefusal.Address.NotPermitted|null[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.datagram/DatagramRefusal.Address.NotPermitted.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.io.datagram/DatagramRefusal.Address.NotPermitted.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.io.datagram/DatagramRefusal.Address.NotPermitted.toString|toString(){}[0]
         }
 
         final object Unavailable : com.ditchoom.io.datagram/DatagramRefusal.Address { // com.ditchoom.io.datagram/DatagramRefusal.Address.Unavailable|null[0]
@@ -2125,6 +2132,8 @@ final class com.ditchoom.io.datagram/DatagramHost { // com.ditchoom.io.datagram/
 
     final val awaitingRoom // com.ditchoom.io.datagram/DatagramHost.awaitingRoom|{}awaitingRoom[0]
         final fun <get-awaitingRoom>(): kotlin/Boolean // com.ditchoom.io.datagram/DatagramHost.awaitingRoom.<get-awaitingRoom>|<get-awaitingRoom>(){}[0]
+    final val isClosed // com.ditchoom.io.datagram/DatagramHost.isClosed|{}isClosed[0]
+        final fun <get-isClosed>(): kotlin/Boolean // com.ditchoom.io.datagram/DatagramHost.isClosed.<get-isClosed>|<get-isClosed>(){}[0]
     final val linkCount // com.ditchoom.io.datagram/DatagramHost.linkCount|{}linkCount[0]
         final fun <get-linkCount>(): kotlin/Int // com.ditchoom.io.datagram/DatagramHost.linkCount.<get-linkCount>|<get-linkCount>(){}[0]
 
