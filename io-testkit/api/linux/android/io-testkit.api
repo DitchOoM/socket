@@ -115,6 +115,9 @@ public abstract class com/ditchoom/io/testkit/FileContract {
 	public final fun copyMovesAFileThroughByteVerbsAndStopsAtTheLimit ()V
 	public final fun createDirectoriesMakesEveryMissingOneAndRepeatsHarmlessly ()V
 	public final fun deleteRemovesAndSaysWhatItCannot ()V
+	public final fun everyKindOfBufferIsAPartOfOneGather ()V
+	public final fun everyKindOfBufferIsReadIntoAndAPoolHasThemAllBack ()V
+	public final fun everyKindOfBufferIsWrittenAndAppended ()V
 	protected fun getDirectorySync ()Lcom/ditchoom/io/testkit/DirectorySyncSupport;
 	public final fun listEachNamesEveryEntryOnceWithItsKind ()V
 	public final fun moveRenamesAndReplacesATargetFile ()V
@@ -1498,6 +1501,34 @@ public final class com/ditchoom/io/testkit/echo/StreamReply$StillOwed : com/ditc
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public abstract class com/ditchoom/io/testkit/edge/KindOfMemory {
+	public abstract fun assertHome (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun getFactory ()Lcom/ditchoom/buffer/BufferFactory;
+}
+
+public final class com/ditchoom/io/testkit/edge/MemoryKind : java/lang/Enum {
+	public static final field Heap Lcom/ditchoom/io/testkit/edge/MemoryKind;
+	public static final field Native Lcom/ditchoom/io/testkit/edge/MemoryKind;
+	public static final field PooledHeap Lcom/ditchoom/io/testkit/edge/MemoryKind;
+	public static final field PooledNative Lcom/ditchoom/io/testkit/edge/MemoryKind;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun memory ()Lcom/ditchoom/io/testkit/edge/KindOfMemory;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/io/testkit/edge/MemoryKind;
+	public static fun values ()[Lcom/ditchoom/io/testkit/edge/MemoryKind;
+}
+
+public final class com/ditchoom/io/testkit/edge/PayloadKind : java/lang/Enum {
+	public static final field Heap Lcom/ditchoom/io/testkit/edge/PayloadKind;
+	public static final field Native Lcom/ditchoom/io/testkit/edge/PayloadKind;
+	public static final field Opaque Lcom/ditchoom/io/testkit/edge/PayloadKind;
+	public static final field Pooled Lcom/ditchoom/io/testkit/edge/PayloadKind;
+	public static final field Slice Lcom/ditchoom/io/testkit/edge/PayloadKind;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun lend ([BLkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/io/testkit/edge/PayloadKind;
+	public static fun values ()[Lcom/ditchoom/io/testkit/edge/PayloadKind;
 }
 
 public abstract interface class com/ditchoom/io/testkit/message/MemoryKind {
