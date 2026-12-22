@@ -326,6 +326,39 @@ public class Exchange internal constructor(
         return resulted(true, declared) as HttpResultOr<WithHead<T>, E>
     }
 
+    /**
+     * Runs the call and lends a 2xx to [read], which reads its content in place as it comes ([HttpResponse.body]) and answers the call's value;
+     * any other answer is its own case, and [read] does not run. However [read] is left (a value, a throw, a cancel, a `return` from the
+     * function around the call) the connection goes back: used again when the content was read to its end, or nearly.
+     */
+    @com.ditchoom.io.ExperimentalIoApi
+    public suspend inline fun <T> readLent(read: HttpResponse.() -> T): HttpResult<T> = openLent().reading(read)
+
+    @PublishedApi
+    internal suspend fun openLent(): OpenedCall {
+        // The response says how far it is.
+        if (tracking === CallProgress.Off) tracking = CallTracking.Default.counted()
+        return opened(Writing.Not)
+    }
+
+    /** Runs the call to its answer's head; [writing] ends with it. */
+    internal suspend fun opened(writing: Writing): OpenedCall {
+        val lent =
+            try {
+                lend()
+            } catch (e: Throwable) {
+                writing.end()
+                throw e
+            }
+        return when (lent) {
+            is Lent.Open -> OpenedCall.Reading(LentResponse(this, lent.content, writing, tracking))
+            is Lent.Answered -> {
+                writing.end()
+                OpenedCall.Over(lent.result)
+            }
+        }
+    }
+
     /** The call is read as a result: what a failure keeps of its content, and that a success cut short has its head. */
     @PublishedApi
     internal fun asResult(cap: Int): Unit = answers.asResult(cap)

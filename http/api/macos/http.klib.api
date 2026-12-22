@@ -312,6 +312,7 @@ final class com.ditchoom.http.client/Exchange : com.ditchoom.sansio.call/Attempt
     final fun toString(): kotlin/String // com.ditchoom.http.client/Exchange.toString|toString(){}[0]
     final suspend fun <#A1: kotlin/Any?> body(com.ditchoom.http.client/BodyEncoder<#A1>, #A1) // com.ditchoom.http.client/Exchange.body|body(com.ditchoom.http.client.BodyEncoder<0:0>;0:0){0§<kotlin.Any?>}[0]
     final suspend fun finish() // com.ditchoom.http.client/Exchange.finish|finish(){}[0]
+    final suspend fun openLent(): com.ditchoom.http.client/OpenedCall // com.ditchoom.http.client/Exchange.openLent|openLent(){}[0]
     final suspend fun readEach(com.ditchoom.http.client/PieceDelivery): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.http.client/Exchange.readEach|readEach(com.ditchoom.http.client.PieceDelivery){}[0]
     final suspend fun readEach(kotlinx.coroutines.flow/FlowCollector<com.ditchoom.buffer/ReadBuffer>): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.http.client/Exchange.readEach|readEach(kotlinx.coroutines.flow.FlowCollector<com.ditchoom.buffer.ReadBuffer>){}[0]
     final suspend fun run(): com.ditchoom.sansio.call/CallResult<kotlin/Any> // com.ditchoom.http.client/Exchange.run|run(){}[0]
@@ -320,6 +321,7 @@ final class com.ditchoom.http.client/Exchange : com.ditchoom.sansio.call/Attempt
     final suspend inline fun <#A1: kotlin/Any> read(com.ditchoom.http.client/BodyDecoder<#A1>): com.ditchoom.outcome/Outcome<#A1> // com.ditchoom.http.client/Exchange.read|read(com.ditchoom.http.client.BodyDecoder<0:0>){0§<kotlin.Any>}[0]
     final suspend inline fun <#A1: kotlin/Any> readResult(com.ditchoom.http.client/BodyDecoder<#A1>, kotlin/Int = ...): com.ditchoom.http.api/HttpResult<#A1> // com.ditchoom.http.client/Exchange.readResult|readResult(com.ditchoom.http.client.BodyDecoder<0:0>;kotlin.Int){0§<kotlin.Any>}[0]
     final suspend inline fun <#A1: kotlin/Any> readResultWithHead(com.ditchoom.http.client/BodyDecoder<#A1>, kotlin/Int = ...): com.ditchoom.http.api/HttpResult<com.ditchoom.http.api/WithHead<#A1>> // com.ditchoom.http.client/Exchange.readResultWithHead|readResultWithHead(com.ditchoom.http.client.BodyDecoder<0:0>;kotlin.Int){0§<kotlin.Any>}[0]
+    final suspend inline fun <#A1: kotlin/Any?> readLent(kotlin/Function1<com.ditchoom.http.client/HttpResponse, #A1>): com.ditchoom.http.api/HttpResult<#A1> // com.ditchoom.http.client/Exchange.readLent|readLent(kotlin.Function1<com.ditchoom.http.client.HttpResponse,0:0>){0§<kotlin.Any?>}[0]
 }
 
 final class com.ditchoom.http.client/FieldReserved : kotlin/IllegalArgumentException { // com.ditchoom.http.client/FieldReserved|null[0]

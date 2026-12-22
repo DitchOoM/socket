@@ -30,6 +30,7 @@ import com.ditchoom.outcome.Unavailable
 import com.ditchoom.sansio.TransferProgress
 import com.ditchoom.sansio.TransferState
 import com.ditchoom.sansio.TransferTotal
+import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
 import kotlinx.coroutines.CompletableDeferred
@@ -466,6 +467,46 @@ class HttpClientCallTest {
                 assertEquals("abc", answer.content.decodeToString())
                 assertEquals(OriginalSize.Exactly(6), answer.content.originalSize)
             }
+            rig.cut()
+        }
+
+    /** What a generated method does: its interface cannot be inline, so its block is a value. */
+    private suspend fun <T> photo(
+        http: HttpClient,
+        read: suspend HttpResponse.() -> T,
+    ): HttpResult<T> {
+        val call = http.at(PLAIN).begin(Route(Method.Get, ReplaySafety.Safe))
+        call.path("/photo")
+        return call.readLent { read() }
+    }
+
+    @Test
+    fun aGeneratedMethodLendsItsAnswerToABlock() =
+        runTest {
+            val rig = ClientRig()
+            val whole =
+                async {
+                    photo(rig.http) {
+                        val text = StringBuilder()
+                        body.readEach { text.append(readString()) }
+                        "$text, ${download.received.inWholeBytes} bytes"
+                    }
+                }
+            runCurrent()
+            val link = rig.link(PLAIN)
+            link.feed("HTTP/1.1 200 OK\r\ncontent-length: 4\r\n\r\nab")
+            runCurrent()
+            link.feed("cd")
+            runCurrent()
+            assertEquals("abcd, 4 bytes", whole.await().success())
+            var ran = 0
+            val missing = async { photo(rig.http) { ran++ } }
+            runCurrent()
+            link.feed("HTTP/1.1 404 X\r\ncontent-length: 0\r\n\r\n")
+            runCurrent()
+            assertIs<HttpResult.ClientError.NotFound>(missing.await())
+            assertEquals(0, ran)
+            assertEquals(1, rig.net(PLAIN).dials)
             rig.cut()
         }
 
