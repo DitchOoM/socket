@@ -37,6 +37,7 @@ class LeakKitListener : TestExecutionListener {
     private val violations = dir?.let { BoundedLines(File(it, "violations-$pid.txt"), VIOLATIONS_LIMIT) }
     private val running = ArrayDeque<String>()
     private val poolBefore = HashMap<String, Int>()
+    private val poolShapeBefore = HashMap<String, com.ditchoom.buffer.testkit.SharedPoolRuns>()
     private val guard = (System.getProperty("leakkit.guard.seconds")?.toLongOrNull() ?: 60L).seconds
     private val checked = AtomicInteger()
     private val leaked = AtomicInteger()
@@ -54,6 +55,7 @@ class LeakKitListener : TestExecutionListener {
         if (!enabled) return
         running.addLast(testIdentifier.uniqueId)
         LeakRegistry.scope = testIdentifier.uniqueId
+        poolShapeBefore[testIdentifier.uniqueId] = sharedPoolOut()
         poolBefore[testIdentifier.uniqueId] = sharedPoolOut().classes.sumOf { it.out }
     }
 
@@ -61,6 +63,14 @@ class LeakKitListener : TestExecutionListener {
         testIdentifier: TestIdentifier,
         testExecutionResult: TestExecutionResult,
     ) {
+        if (enabled && testIdentifier.isTest) {
+            LeakKitHooks.fixturesGiveBack?.let { giveBack ->
+                try {
+                    giveBack()
+                } catch (_: Throwable) {
+                }
+            }
+        }
         if (!enabled) return
         val id = testIdentifier.uniqueId
         val settled = runBlocking { LeakRegistry.settle(id, guard) }
@@ -95,13 +105,21 @@ class LeakKitListener : TestExecutionListener {
             }
             if (grew - tracked > 0) {
                 report?.add(
-                    "UNSEEN $name: the shared pool grew by $grew run(s), tracked factories hold $tracked: ${grew - tracked} taken outside an injected factory (or held by a shared loop)",
+                    "UNSEEN $name: the shared pool grew by $grew run(s), tracked factories hold $tracked: " +
+                        "${grew - tracked} taken outside an injected factory (or held by a shared loop); " +
+                        "by size class: ${grownText(id)}; threads alive: ${Thread.getAllStackTraces().keys.count { it.isAlive }}",
                 )
             }
         }
         poolBefore.remove(id)
+        poolShapeBefore.remove(id)
         running.removeLastOrNull()
         LeakRegistry.scope = running.lastOrNull() ?: "(outside a test)"
+    }
+
+    private fun grownText(id: String): String {
+        val before = poolShapeBefore[id] ?: return "?"
+        return sharedPoolOut().grownSince(before).toString()
     }
 
     override fun testPlanExecutionFinished(testPlan: org.junit.platform.launcher.TestPlan) {

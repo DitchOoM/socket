@@ -4,6 +4,7 @@ import com.ditchoom.buffer.MalformedTextException
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.readText
+import com.ditchoom.http.latin1Of
 import com.ditchoom.outcome.Value
 import com.ditchoom.quic.Interleaving
 import com.ditchoom.quic.StreamPriority
@@ -58,8 +59,7 @@ internal object PriorityField {
         var found = false
         for (i in 0 until fields.size) {
             if (fields.name(i).text != NAME) continue
-            val view = fields.value(i)
-            val value = view.readText(view.remaining(), Utf8.Lenient)
+            val value = fields.valueOctets(i) { octets, from, to -> latin1Of(octets, from, to) }
             joined = if (found) "$joined, $value" else value
             found = true
         }

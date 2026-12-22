@@ -386,7 +386,13 @@ class Http3Connection private constructor(
     ): Http3Response {
         val field = PriorityField.serialize(priority)
         if (field.isEmpty()) return request(request)
-        return request(request.withHeaders(withPriority(request.headers, field)))
+        val headers = withPriority(request.headers, field)
+        // The request's head is written before this answers: its list goes back to the factory then.
+        try {
+            return request(request.withHeaders(headers))
+        } finally {
+            headers.release()
+        }
     }
 
     /**
@@ -1050,7 +1056,7 @@ class Http3Connection private constructor(
     private fun withPriority(
         headers: Fields,
         field: String,
-    ): Fields {
+    ): FieldList {
         val out = FieldList(link.bufferFactory)
         for (i in 0 until headers.size) {
             if (headers.name(i).text == PriorityField.NAME) continue

@@ -537,6 +537,8 @@ jobs:
             tasks: ":quic-quiche:iosSimulatorArm64Test"
             ring: "sample"
             linkFirst: ":quic-quiche:linkDebugTestIosSimulatorArm64"
+            natives: "later"
+            libs: "ios-simulator-arm64"
             testArgs: "--max-workers=1 --continue"
             bootSimulator: "1"
             prCache: "ios-sim-quiche"
@@ -548,6 +550,8 @@ jobs:
             tasks: "iosSimulatorArm64Test -x :quic-quiche:iosSimulatorArm64Test"
             ring: "sample"
             linkFirst: "linkDebugTestIosSimulatorArm64 -x :quic-quiche:linkDebugTestIosSimulatorArm64"
+            natives: "later"
+            libs: "ios-simulator-arm64"
             testArgs: "--max-workers=1 --continue"
             bootSimulator: "1"
             # The one Apple job that SAVES the PR-scoped build cache (the pr-build-cache action);
@@ -560,16 +564,19 @@ jobs:
           - name: "tvOS simulator"
             requireAllTests: ""
             tasks: "tvosSimulatorArm64Test"
+            natives: "none"
             prCache: "ios-sim"
           - name: "watchOS simulator"
             requireAllTests: ""
             tasks: "watchosSimulatorArm64Test"
+            natives: "none"
             prCache: "ios-sim"
           # ktlint lints the Apple source sets, which only a macOS build declares. It reads checked-in
           # sources only (see the root build's lint-source wiring), so it compiles nothing.
           - name: "ktlint"
             requireAllTests: ""
             tasks: "ktlintCheck"
+            natives: "none"
             testResults: "none"
           # Binary-compatibility gate: compares every published module's public ABI against the
           # committed api/macos/ dumps (JVM, Android, JS, Wasm and every Apple klib). Linux klibs are
@@ -577,12 +584,18 @@ jobs:
           - name: "ABI (binary compatibility)"
             requireAllTests: ""
             tasks: "checkKotlinAbi"
+            natives: "later"
+            libs: "macos-arm64,ios-arm64,ios-simulator-arm64"
+            beforeNatives: "checkKotlinAbi"
             testResults: "none"
           # Compile (can't run — no device) the test sources for the Apple *device* targets that
           # nothing else covers. Cheap: compile only, no link, no run.
           - name: "device-target compile (ILP32 guard)"
             requireAllTests: ""
             tasks: "compileTestKotlinWatchosDeviceArm64 compileTestKotlinTvosArm64 compileTestKotlinIosArm64"
+            natives: "later"
+            libs: "ios-arm64"
+            beforeNatives: "compileTestKotlinWatchosDeviceArm64 compileTestKotlinTvosArm64 compileTestKotlinIosArm64"
             testResults: "none"
             prCache: "ios-sim"
     steps:
@@ -591,18 +604,57 @@ jobs:
           persist-credentials: false
       - name: Select the pinned Xcode
         uses: ./.github/actions/xcode
+      # The toolchain and cache restores only (natives: later / none). What a shard needs from the `natives` job is waited for
+      # further down, after the compile that needs none of it; a shard that reads none (tvOS, watchOS, ktlint) never waits.
+      # Measured on run 50980862770: every shard sat 7.1 minutes at the wait before its first Gradle call.
       - uses: ./.github/actions/apple-quiche-env
         id: quiche_env
         with:
+          natives: ${{ matrix.shard.natives }}
+          github-token: ${{ github.token }}
+      # The PR's own build cache on top of the base restore above (pull_request runs only): this PR's
+      # klibs from its previous run, so a push recompiles what it changed instead of the whole
+      # Kotlin/Native graph (iOS shard: 351 of 354 tasks executed cold, 35 min). Read by every shard
+      # that compiles; written by the iOS shard alone (the save step below).
+      - name: Restore the PR's Gradle build cache
+        id: pr_bc
+        if: ${{ matrix.shard.prCache != '' }}
+        uses: ./.github/actions/pr-build-cache
+        with:
+          mode: restore
+          os: macos
+          lane: ${{ matrix.shard.prCache }}
+
+      # What this shard compiles that reads no prebuilt quiche library runs NOW, while the `natives` job builds them (7.1 minutes
+      # before the first Gradle call of every shard on run 50980862770, 8 to 14 on the runs around it). scripts/ci-before-natives.init.gradle
+      # switches off, for this invocation only, every task that depends on a cargo build, the quiche cinterop or a JNI shim; the
+      # real invocation below runs those and finds the rest up to date. Same flags as that invocation, or the tasks would not match.
+      # continue-on-error: this is a head start, not a verdict; the real invocation reports any failure.
+      - name: Compile what needs no quiche natives, while they build
+        if: ${{ matrix.shard.natives == 'later' }}
+        continue-on-error: true
+        run: >-
+          .github/scripts/gradle-retry.sh
+          ${{ matrix.shard.beforeNatives || matrix.shard.linkFirst }}
+          -Psocket.skipNativeMetadata=true
+          --init-script scripts/ci-before-natives.init.gradle
+          --no-configuration-cache ${{ inputs.gradle-args }}
+
+      - name: Wait for the quiche natives of this run
+        if: ${{ matrix.shard.natives == 'later' }}
+        uses: ./.github/actions/apple-quiche-natives
+        with:
           await-natives-producer: "Apple quiche natives"
           github-token: ${{ github.token }}
+          libs: ${{ matrix.shard.libs }}
+
       # The marker every failure-capture window starts from, and a hang watchdog: at 72 minutes (the
-      # job is cancelled at 110, at least 90 after the natives wait above, and a cancelled job may run no
+      # job is cancelled at 110, at least 85 after the natives wait below, and a cancelled job may run no
       # further step) it samples every live test.kexe, then ends the test processes so the capture step
       # below still gets its turn. 72 is the slowest link seen (49 min, run 47971926143, whose passing
       # tests a budget of 52 ended 3 min in) plus the longest test step (~10 min) plus margin; see the
       # action for why this is a watchdog and not a step-level timeout-minutes.
-      # Started after the wait, so the budget counts this job's own work only.
+      # Started after the wait (and after the compile that ran beside it), so the budget counts the link and the tests only.
       # A test this lane's last red left unexplained runs with the heavy capture (CORE_CAPTURE_HEAVY); set before the
       # capture's start, which samples faster when it is.
       - uses: ./.github/actions/capture-escalation
@@ -617,37 +669,6 @@ jobs:
           # test.kexe runs as a host process), none on the tvOS / watchOS / ktlint / ABI
           # shards, which stay uninstrumented.
           trace-ring: ${{ matrix.shard.ring }}
-
-      # The PR's own build cache on top of the base restore above (pull_request runs only): this PR's
-      # klibs from its previous run, so a push recompiles what it changed instead of the whole
-      # Kotlin/Native graph (iOS shard: 351 of 354 tasks executed cold, 35 min). Read by every shard
-      # that compiles; written by the iOS shard alone (the save step below).
-      - name: Restore the PR's Gradle build cache
-        id: pr_bc
-        if: ${{ matrix.shard.prCache != '' }}
-        uses: ./.github/actions/pr-build-cache
-        with:
-          mode: restore
-          os: macos
-          lane: ${{ matrix.shard.prCache }}
-
-      # Picks the newest available iPhone and starts booting it; the boot runs while the test binaries
-      # compile, and "Wait for the iOS simulator" below blocks until it has finished, right before the
-      # tests. The root build reads IOS_SIMULATOR_BOOTED_UDID and runs the iOS tests inside it
-      # (standalone = false).
-      - name: Start booting an iOS simulator
-        if: ${{ matrix.shard.bootSimulator == '1' }}
-        run: |
-          set -euo pipefail
-          UDID=$(xcrun simctl list devices available -j \
-            | jq -r '[.devices | to_entries[] | select(.key | test("iOS")) | .value[] | select(.name | startswith("iPhone"))] | last | .udid // empty')
-          if [ -z "$UDID" ]; then
-            echo "::error::no available iPhone simulator to boot"
-            xcrun simctl list devices available
-            exit 1
-          fi
-          xcrun simctl boot "$UDID" || true # already booted is fine
-          echo "IOS_SIMULATOR_BOOTED_UDID=$UDID" >> "$GITHUB_ENV"
 
       # Every test binary is linked BEFORE any simulator test starts, in its own Gradle invocation.
       # In one invocation Gradle starts a module's tests as soon as that module links, so the tests
@@ -670,6 +691,14 @@ jobs:
           .github/scripts/gradle-retry.sh help --init-script scripts/gate-graph.init.gradle -Dgate.graph.out=/tmp/apple-test-tasks.txt --no-configuration-cache ${{ inputs.gradle-args }}
           python3 -I .github/scripts/test-coverage.py --tasks macosArm64Test,iosSimulatorArm64Test,tvosSimulatorArm64Test,watchosSimulatorArm64Test,macosArm64AllocationGateTest,iosX64Test --listing /tmp/apple-test-tasks.txt --workflows .github/workflows --elsewhere .github/test-elsewhere.txt
 
+      # What each shard waits for is what its task graph reads. A dry run per shard (about a minute each once the daemon is warm), here
+      # because this shard waits for nothing: tvOS, watchOS and this one declare `natives: none`, the rest list the libraries they need.
+      - name: Every shard waits for the quiche natives it reads and no others
+        if: ${{ matrix.shard.name == 'ktlint' }}
+        run: |
+          scripts/apple-natives-graphs.sh /tmp/apple-natives-graphs ${{ inputs.gradle-args }}
+          python3 -I .github/scripts/apple-natives-check.py --graphs /tmp/apple-natives-graphs
+
       - name: Compile and link the ${{ matrix.shard.name }} test binaries
         id: link_first
         if: ${{ matrix.shard.linkFirst != '' }}
@@ -678,6 +707,26 @@ jobs:
           ${{ matrix.shard.linkFirst }}
           -Psocket.skipNativeMetadata=true
           --no-configuration-cache ${{ inputs.gradle-args }}
+
+      # Picks the newest available iPhone and starts booting it, once the test binaries are linked: "Wait for the iOS simulator"
+      # below blocks until it has finished, right before the tests. The root build reads IOS_SIMULATOR_BOOTED_UDID and runs the iOS
+      # tests inside it (standalone = false).
+      # It used to start BEFORE the compile, to hide the boot. Measured on three runs (50980862770, 50996946971, 50941305898), the
+      # booting simulator starved the runner: the Gradle call took 6.4 to 11.5 minutes to reach its first task on the two iOS shards
+      # (log lines of the step itself arrived 49 to 140 s late), against 2.5 to 2.7 on tvOS and watchOS, which boot nothing.
+      - name: Start booting an iOS simulator
+        if: ${{ matrix.shard.bootSimulator == '1' }}
+        run: |
+          set -euo pipefail
+          UDID=$(xcrun simctl list devices available -j \
+            | jq -r '[.devices | to_entries[] | select(.key | test("iOS")) | .value[] | select(.name | startswith("iPhone"))] | last | .udid // empty')
+          if [ -z "$UDID" ]; then
+            echo "::error::no available iPhone simulator to boot"
+            xcrun simctl list devices available
+            exit 1
+          fi
+          xcrun simctl boot "$UDID" || true # already booted is fine
+          echo "IOS_SIMULATOR_BOOTED_UDID=$UDID" >> "$GITHUB_ENV"
 
       # Uploaded as soon as it is linked, ahead of this shard's tests: quic-interop-native.yaml's
       # Kotlin/Native lane waits for it (kn-test-binaries: this-run). Two attempts, as for the natives.
@@ -1174,8 +1223,25 @@ jobs:
         uses: ./.github/actions/xcode
       - uses: ./.github/actions/apple-quiche-env
         with:
+          natives: later
+          github-token: ${{ github.token }}
+
+      # The macOS link reads one prebuilt library, libquiche of macos-arm64; the compile of every module that does not depend on
+      # quic-quiche runs while `natives` builds it (see the same step in kn-tests).
+      - name: Compile what needs no quiche natives, while they build
+        continue-on-error: true
+        run: >-
+          .github/scripts/gradle-retry.sh linkDebugTestMacosArm64
+          -Psocket.skipNativeMetadata=true
+          --init-script scripts/ci-before-natives.init.gradle
+          --no-configuration-cache ${{ inputs.gradle-args }}
+
+      - name: Wait for the quiche natives of this run
+        uses: ./.github/actions/apple-quiche-natives
+        with:
           await-natives-producer: "Apple quiche natives"
           github-token: ${{ github.token }}
+          libs: "macos-arm64"
 
       # UNQUALIFIED so every module with a macosArm64 test target is linked — quic /
       # http3 / webtransport carry the real Apple QUIC/H3/WebTransport loopback
@@ -1343,19 +1409,22 @@ jobs:
         with:
           await-natives-producer: "Apple quiche natives"
           github-token: ${{ github.token }}
+          libs: "macos-arm64"
       - name: Measurement tests on the optimized macosArm64 test binary
         run: |
           set -o pipefail
           mkdir -p build/measure
           .github/scripts/gradle-retry.sh :quic-quiche:macosArm64MeasureTest :quic-quiche:verifyGeneratedTestCerts \
             -Psocket.skipNativeMetadata=true --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 | tee build/measure/macosArm64.log
+      # One worker: with the default three, the release links of :tcp and :http3 ran side by side and the Kotlin/Native compiler died with
+      # 'Java heap space' (reported as an escape-analysis failure, run 51030633430, this runner's 7 GB).
       # The allocation gates of the optimized macosArm64 binary (a task of their own, never a native test lane: their pins are counted on
       # the release build with the collector's heap account). Same job as the measurements: both want this binary and a quiet machine.
       - name: Allocation gates on the optimized macosArm64 test binary
         run: |
           set -o pipefail
           .github/scripts/gradle-retry.sh :quic-quiche:macosArm64AllocationGateTest :tcp:macosArm64AllocationGateTest :http3:macosArm64AllocationGateTest \
-            -Psocket.skipNativeMetadata=true --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 | tee build/measure/macosArm64-allocation-gates.log
+            -Psocket.skipNativeMetadata=true --max-workers=1 --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 | tee build/measure/macosArm64-allocation-gates.log
       - name: Upload the printed tables
         if: ${{ always() }}
         continue-on-error: true
