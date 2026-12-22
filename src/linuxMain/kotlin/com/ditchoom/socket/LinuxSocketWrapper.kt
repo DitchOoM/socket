@@ -218,7 +218,7 @@ open class LinuxSocketWrapper : ClientSocket {
         timeout: Duration,
     ): Int =
         descriptor.submit(fd, SocketDescriptor.Lane.Write, timeout) { sqe, open ->
-            io_uring_prep_send(sqe, open, ptr, size.convert(), 0)
+            io_uring_prep_send(sqe, open, ptr, size.convert(), MSG_NOSIGNAL.convert())
         }
 
     private fun handleWriteError(errorCode: Int): Nothing {

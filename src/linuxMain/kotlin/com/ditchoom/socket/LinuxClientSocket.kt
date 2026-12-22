@@ -238,8 +238,8 @@ class LinuxClientSocket(
             }
         }
 
-        // Attach socket to SSL
-        SSL_set_fd(ssl, fd)
+        // Attach socket to SSL; a write to a peer that has gone fails the write
+        if (ssl_set_fd_nosignal(ssl, fd) != 1) throw SSLProtocolException("Failed to attach the socket to TLS")
 
         // Perform non-blocking handshake using io_uring for polling
         performTlsHandshake(fd, timeout)
@@ -585,7 +585,7 @@ class LinuxClientSocket(
         timeout: Duration,
     ): Int =
         descriptor.submit(fd, SocketDescriptor.Lane.Write, timeout) { sqe, open ->
-            io_uring_prep_send(sqe, open, ptr, size.convert(), 0)
+            io_uring_prep_send(sqe, open, ptr, size.convert(), MSG_NOSIGNAL.convert())
         }
 
     /**
