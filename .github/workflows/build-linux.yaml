@@ -498,7 +498,7 @@ jobs:
           #
           # ⚠️ The feature list is `ffi,boringssl-boring-crate` — the same set every other shipped target
           # builds (quic-quiche/build.gradle.kts `quicheFeatureList`): NO qlog, which only the diagnostic library carries.
-          # The shim's nSetQlogPath still links: the patched source (patchQuicheQlogStub) keeps
+          # The shim's nSetQlogPath still links: the patched source (0007-qlog-stub.patch) keeps
           # quiche_conn_set_qlog_path exported as a failing stub when the feature is off. (qlog was once missing here
           # and the link died on an undefined reference to it; the stub is why that cannot recur.)
           # The cargo profile is the one every quiche build takes (`quicheCargoProfile`): fat LTO, panic=abort.

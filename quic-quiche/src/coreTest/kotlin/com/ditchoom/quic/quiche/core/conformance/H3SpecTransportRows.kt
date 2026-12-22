@@ -110,7 +110,7 @@ internal sealed interface Tamper {
  * One of the 15 h3spec cases that probe QUIC transport behaviour (RFC 9000), which no HTTP/3 code of ours answers: [id]
  * is h3spec's own text, verbatim (the leaf under its "QUIC servers" group, as `cases.txt` lists it). [required] is what
  * [rfc] makes of the case. The row holds the stack to [pinned], which is [required] where the stack conforms (quiche as
- * patched in `quic-quiche/build.gradle.kts`) and what quiche does otherwise: that is a deviation, and the ledger says why the
+ * patched in `quic-quiche/patches/`) and what quiche does otherwise: that is a deviation, and the ledger says why the
  * stack keeps it. A deviating row whose behaviour starts to equal [required] fails as stale: the case now passes externally
  * and leaves expected-failures.txt.
  */

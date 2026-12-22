@@ -359,7 +359,7 @@ class QuichePatchCidRetirementTests {
      * peer whose loss recovery cannot declare a left path's packets lost (stock quiche, as in Netty's QUIC server)
      * never resends them, and the stream it was echoing stalls for good.
      *
-     * Red against a quiche built without `patchQuicheRetiredScidStillReceivedOnAHeldPath`.
+     * Red against a quiche built without `0023-retired-scid-still-received-on-a-held-path.patch`.
      */
     @Test
     fun packetsThePeerSentOnTheLeftPathBeforeItSawTheMoveAreStillReceived() = leftPathPacketsAreReceived(RetirementOvertakes.No)
@@ -369,7 +369,7 @@ class QuichePatchCidRetirementTests {
      * packets carry overtakes them on the faster new path, so they arrive bearing an id the client has dropped. They
      * are still the peer's packets on a path quiche holds, and are received.
      *
-     * Red against a quiche built without `patchQuicheRetiredScidStillReceivedOnAHeldPath`.
+     * Red against a quiche built without `0023-retired-scid-still-received-on-a-held-path.patch`.
      */
     @Test
     fun packetsOnASlowerLeftPathAreReceivedAfterThePeerRetiresTheirConnectionId() = leftPathPacketsAreReceived(RetirementOvertakes.Yes)

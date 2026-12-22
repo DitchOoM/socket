@@ -1467,7 +1467,7 @@ internal class FfmQuicheApi private constructor(
         // [88] and the ssize_t peer_max_datagram_frame_size [96] → 104 bytes, 8-aligned.
         //
         // ⚠️ This layout only holds because the module's build patches `#[repr(C)]` onto quiche's Rust
-        // `TransportParams` (patchQuicheTransportParamsRepr in build.gradle.kts). Upstream omits it, and
+        // `TransportParams` (quic-quiche/patches/0012-transport-params-repr.patch). Upstream omits it, and
         // repr(Rust) sinks the 1-byte bool to offset 96 while sizeof stays 104 — so a stale libquiche
         // makes this read peer_active_conn_id_limit as the bool and silently disables migration.
         // `CoreBackendBindingTests` asserts the neighbour fields against configured values, which

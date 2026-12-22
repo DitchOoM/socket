@@ -71,9 +71,10 @@ val isRunningOnGithub = System.getenv("GITHUB_REPOSITORY")?.isNotBlank() == true
 val isMainBranchGithub = System.getenv("GITHUB_REF") == "refs/heads/main"
 
 // ⚠️ NATIVE-INPUT REGIONS. Every line between a `region quiche-native-inputs` marker and its
-// `endregion` is an input of a quiche native binary: the source patches, the cargo / NDK / clang
-// invocations, the JNI shim build, the BoringSSL bundle pin. Two things hash exactly those lines, so a
-// change here rebuilds the natives and nothing else does:
+// `endregion` is an input of a quiche native binary: the patch wiring, the cargo / NDK / clang
+// invocations, the JNI shim build, the BoringSSL bundle pin. The patches themselves are files, patches/series
+// and the .patch files it lists, and are hashed beside the regions. Two things hash exactly those lines and files,
+// so a change here rebuilds the natives and nothing else does:
 //   * quichePatchDigest below, embedded in the `.built-…` markers of the cached natives, and
 //   * .github/scripts/quiche-native-inputs.sh, which keys every CI native cache (with the quiche
 //     version, the boring-crate pin, quiche_jni.c and quiche.h).
@@ -526,24 +527,12 @@ fun downloadQuicheSource(
         }
     }
 
-    // ⚠️ RESET THE CLONE BEFORE PATCHING. Every patch below anchors on PRISTINE upstream text, so it
-    // can only be applied to an unpatched tree — and this tree is very often NOT one. CI caches
-    // `quic-quiche/build/quiche` (the cargo target dir AND the clone inside it) with a
-    // `restore-keys:` prefix fallback, so a change to this file misses the exact key and then restores
-    // the PREVIOUS commit's already-patched source; a dev machine keeps the same clone across
-    // branches for the same reason. Both then present a tree carrying the old version of a patch.
-    //
-    // Every edit is marker-guarded, and that guard used to be the whole story: same marker, skip,
-    // "idempotent". But a marker only says "some version of this patch is present", which silently
-    // built the OLD predicate under a NEW quichePatchDigest when #459's patch changed — permanently
-    // wrong and self-certified fresh. Making the marker version-specific turned that into a loud
-    // failure instead (`missingAnchor`: the pristine anchor is gone, because the old patch replaced
-    // it), which is better and still a broken build.
-    //
-    // Resetting removes the whole class. The clone is a git checkout, so this is cheap and exact, and
-    // it leaves `target/` alone — that is untracked, so the cargo cache this directory exists to hold
-    // survives. After this, patching always starts from the same state whatever the cache held, and
-    // "idempotent" means what it says. See #392.
+    // ⚠️ RESET THE CLONE BEFORE PATCHING. Every patch applies to PRISTINE upstream text, and this tree is very often
+    // NOT pristine: CI caches `quic-quiche/build/quiche` (the cargo target dir AND the clone inside it) with a
+    // `restore-keys:` prefix fallback, so a change to a patch misses the exact key and then restores the PREVIOUS
+    // commit's already-patched source; a dev machine keeps the same clone across branches for the same reason. The
+    // reset is exact and cheap (a git checkout) and leaves ignored files alone: `target/`, the cargo cache this
+    // directory exists to hold, survives. After it, patching starts from the same state whatever the cache held. See #392.
     resetQuicheSourceToPristine(sourceDir)
 
     // The patch series of quic-quiche/patches/series, in order, for this flavour: strict `git apply`, no fuzz, so a hunk
@@ -622,13 +611,13 @@ fun applyQuichePatches(
 val quicheSourceDigestStamp = ".socket-patch-digest"
 
 /**
- * Discard any patches a previous build left in the quiche clone, so the marker-guarded edits below
- * always run against pristine upstream text.
+ * Discard any patches a previous build left in the quiche clone, so the patch series
+ * always applies to pristine upstream text.
  *
  * `git reset --hard` on the shallow clone: tracked files go back to the tag, untracked ones (notably
  * `target/`, the cargo build cache this directory is cached for) are left alone. A non-git tree, or a
- * git that fails for any reason, is left as-is — the patches' own `missingAnchor` guards still catch a
- * tree they cannot apply to, which is the behaviour this replaces rather than removes.
+ * git that fails for any reason, is left as-is — `git apply` still refuses a patch to a tree it does not
+ * fit, so the build fails instead of building a wrong tree.
  */
 fun resetQuicheSourceToPristine(sourceDir: File) {
     if (!sourceDir.resolve(".git").exists()) return

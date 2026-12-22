@@ -19,7 +19,7 @@ import kotlin.test.assertTrue
  * client's packets rewritten by the packet injector into the malformed ones h3spec sends (RFC 9000 §7.4, §12.4, §17.2,
  * §17.3.1, §18.2), and what the server did read back from quiche's own `local_error` and from the datagrams it sent.
  *
- * A row holds the stack to what the RFC requires where quiche, as `quic-quiche/build.gradle.kts` patches it, conforms; a row
+ * A row holds the stack to what the RFC requires where quiche, as `quic-quiche/patches/` patches it, conforms; a row
  * the stack still fails pins what quiche does, and the ledger records it as a
  * [com.ditchoom.sansio.testkit.conformance.Deviation] (those are exactly the cases `h3spec` fails on our server,
  * `expected-failures.txt`). A deviating row whose behaviour starts to match the RFC fails as stale. A row's script is the one thing the peer does that is data:

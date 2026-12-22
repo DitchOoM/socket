@@ -733,7 +733,7 @@ class CoreRecordingReplayTests {
     /**
      * A kept CI recording (macOS JDK 21 JNI, slow to write) whose client's Handshake PTO fell due in the pass that took its
      * write: that pass's first datagram is the Handshake probe alone, and its second carries the write beside it
-     * (`patchQuicheClientHandshakeProbes`).
+     * (`0071-client-handshake-probes.patch`).
      */
     @Test
     fun aWriteTakenInAHandshakeProbesPassIsCarriedByThatPass() =

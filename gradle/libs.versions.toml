@@ -13,7 +13,7 @@ quiche = "0.30.0"
 quicheSha256 = "5ef0e72c2c4047d2bfe9a6ba2b5b5f1ff11d22d77b6c0be3e931c755c7b329dd"
 # The `boring` / `boring-sys` crate every self-contained libquiche (Apple, Android, Windows, the Linux
 # fallback) builds its BoringSSL from. quiche accepts 4.19 through 5.x and ships no lockfile, so the build
-# pins it (patchQuicheBoringCratePin) to the boring-sys whose BoringSSL is the canonical Linux bundle
+# pins it (0001-boring-crate-pin.patch) to the boring-sys whose BoringSSL is the canonical Linux bundle
 # below. Moving to boring 5 moves that bundle too: it changes the default TLS groups (post-quantum).
 quicheBoringCrate = "4.22.0"
 # BoringSSL is no longer built here. The base :socket Linux K/N TLS (LinuxSockets.def) and the Linux

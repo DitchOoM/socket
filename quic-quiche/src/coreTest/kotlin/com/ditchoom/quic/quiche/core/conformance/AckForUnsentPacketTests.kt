@@ -15,7 +15,7 @@ import kotlin.test.assertTrue
  * The last order is the one quiche used to let through (`largest_tx_pkt_num` is `None` in a space that has sent nothing,
  * and `is_some_and` made that "no error"). It is the order of h3spec's "ACK for a packet never sent": its client puts the
  * forged ACK in every 1-RTT packet it builds, and the first one rides the datagram of its Finished, read before the server
- * has sent a 1-RTT packet. See `patchQuicheAckBeforeAnySendIsAnError`.
+ * has sent a 1-RTT packet. See `0077-ack-before-any-send-is-an-error.patch`.
  */
 internal class AckForUnsentPacketTests {
     private val closesWithProtocolViolation = Observed.WireClose(TransportCode.PROTOCOL_VIOLATION)

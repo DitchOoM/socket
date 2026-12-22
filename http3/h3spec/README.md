@@ -46,8 +46,8 @@ listed case that now passes, fails it.
 
 Result expected (h3spec 0.1.15, Linux): 86 examples, 85 pass, 1 pending (0-RTT, which the server's default does not
 take), none fail. Until quiche was patched, 14 failed: all QUIC transport behaviour (RFC 9000 §7.3, §7.4, §12.4, §17.2,
-§17.3.1, §18, §18.2). The patches are `patchQuicheMalformedTransportParamIsInvalid`, `patchQuicheTransportParamErrorIsClosed`,
-`patchQuicheFirstCloseIsInitial`, `patchQuicheTruncatedFrameIsFrameEncodingError`, `patchQuicheReservedBitsMustBeZero` and `patchQuicheAckBeforeAnySendIsAnError`
+§17.3.1, §18, §18.2). The patches are `0072-malformed-transport-param-is-invalid.patch`, `0073-transport-param-error-is-closed.patch`,
+`0074-first-close-is-initial.patch`, `0075-truncated-frame-is-frame-encoding-error.patch`, `0076-reserved-bits-must-be-zero.patch` and `0077-ack-before-any-send-is-an-error.patch`
 in `quic-quiche/build.gradle.kts`; the in-process rows (`H3SpecTransportRows`) hold each case to the RFC's code. `H3SPEC_HOST` picks the address h3spec connects to
 (default `127.0.0.1`; `::1` on a host whose loopback is IPv6 only).
 

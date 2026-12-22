@@ -13,8 +13,8 @@ import kotlin.test.assertIs
  * A server that refuses the transport parameters in a ClientHello (RFC 9000 §7.4) tells the client: quiche 0.30 closed at
  * once, writing nothing, because `recv_count` (the packets processed whole) was 0 and, were it not, would have put the close
  * in a Handshake or 1-RTT packet that cannot be sealed as a connection's first (pn 0 repeats BoringCrypto's priming counter)
- * and that a client holding the Initial keys only cannot read. `patchQuicheTransportParamErrorIsClosed` counts the packet
- * that carried the parameters and `patchQuicheFirstCloseIsInitial` writes the close in an Initial packet.
+ * and that a client holding the Initial keys only cannot read. `0073-transport-param-error-is-closed.patch` counts the packet
+ * that carried the parameters and `0074-first-close-is-initial.patch` writes the close in an Initial packet.
  */
 class QuicheFirstPacketRefusedTests {
     private val env = jvmMigrationSimEnv()

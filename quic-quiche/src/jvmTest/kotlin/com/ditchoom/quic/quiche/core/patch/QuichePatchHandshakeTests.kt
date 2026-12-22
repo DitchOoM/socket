@@ -131,7 +131,7 @@ class QuichePatchHandshakeTests {
      * when it sends its Finished) fires before the Handshake space's second probe and spends that PTO on a probe the
      * server cannot read yet.
      *
-     * Red against a quiche built without `patchQuichePtoWaitsForConfirmation`.
+     * Red against a quiche built without `0035-pto-waits-for-confirmation.patch`.
      */
     @Test
     fun aPingInFlightDoesNotTakeAPtoFromTheLostFinished() =
@@ -794,7 +794,7 @@ class QuichePatchHandshakeTests {
      * datagrams the close leaves in must hold a copy the server reads: the close the client sent is the only one, so
      * without it the server's connection lives until its idle timeout.
      *
-     * Red against a quiche built without `patchQuicheCloseBeforeConfirmationAlsoInOneRtt`.
+     * Red against a quiche built without `0024-close-before-confirmation-also-in-one-rtt.patch`.
      */
     @Test
     fun aClientThatClosesBeforeItsHandshakeIsConfirmedStillClosesTheServer() =
@@ -834,7 +834,7 @@ class QuichePatchHandshakeTests {
      * own, and the 1-RTT close never left: the client wrote Handshake ACKs as fast as it was asked until its idle
      * timeout, and the server, which had discarded its Handshake keys, ended on its own idle timer.
      *
-     * Red against a quiche built without `patchQuicheClosingSendsNoProbes`.
+     * Red against a quiche built without `0025-closing-sends-no-probes.patch`.
      */
     @Test
     fun aClientThatClosesWhileAHandshakeProbeIsOwedSendsItsCloseAndStops() =

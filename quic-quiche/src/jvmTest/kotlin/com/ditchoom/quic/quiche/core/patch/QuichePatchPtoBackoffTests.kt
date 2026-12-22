@@ -37,7 +37,7 @@ class QuichePatchPtoBackoffTests {
      * The acknowledgements are sealed here with the Initial keys (RFC 9001 §5.2) from the client's own destination id,
      * because quiche's server never answers a client Initial with an acknowledgement alone.
      *
-     * Red against a quiche built without `patchQuicheClientPtoBackoffKeptUntilAddressValidated`.
+     * Red against a quiche built without `0051-client-pto-backoff-kept-until-address-validated.patch`.
      */
     @Test
     fun aClientAcknowledgedOnlyInInitialsKeepsBackingOffItsProbes() =

@@ -670,7 +670,7 @@ JNIEXPORT jlong JNICALL JNI_FN(nConnActivePathProbes)(JNIEnv *env, jclass cls, j
  * `Stats` and `PathStats` both have it), so rustc reorders it and sinks that 1-byte bool past the two
  * fields following it — with sizeof unchanged at 104, which is why it went unnoticed for three
  * releases and silently disabled active migration on every backend that trusted this header. The
- * module's build patches `#[repr(C)]` on (patchQuicheTransportParamsRepr); exposing the neighbours is
+ * module's build patches `#[repr(C)]` on (0012-transport-params-repr.patch); exposing the neighbours is
  * what lets a Kotlin test assert them against configured values and catch a regression here.
  */
 JNIEXPORT jboolean JNICALL JNI_FN(nConnPeerTransportParams)(
