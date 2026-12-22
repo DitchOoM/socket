@@ -3,6 +3,7 @@ package com.ditchoom.io.chunk
 import com.ditchoom.io.OurSide
 import com.ditchoom.io.ReadInProgress
 import kotlinx.coroutines.CompletableDeferred
+import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
@@ -35,8 +36,10 @@ internal class ReadTurn(
 
     private val state = AtomicReference(State.Free)
 
-    // The mark of the one read that waits for a look to end; [NoLookToWaitFor] when none does.
-    private val mark = AtomicReference(NoLookToWaitFor)
+    // The mark of the one read that waits for a look to end; [NoLookToWaitFor] when none does. A plain volatile field: an atomic here
+    // would be a second object in every link's read turn, for a wait that only a half-close's look ever causes.
+    @Volatile
+    private var mark: CompletableDeferred<Unit> = NoLookToWaitFor
 
     /** What the read that was answered [Start.Marked] waits on. Only that read reads it. */
     var gate: CompletableDeferred<Unit> = NoLookToWaitFor
@@ -70,19 +73,20 @@ internal class ReadTurn(
     private fun leaveMark(): Boolean {
         val mine = CompletableDeferred<Unit>()
         // Two reads at once is the caller's mistake, as it is without a look.
-        if (!mark.compareAndSet(NoLookToWaitFor, mine)) throw ReadInProgress()
+        if (mark !== NoLookToWaitFor) throw ReadInProgress()
+        mark = mine
         // The mark is written before the state is read here, and the state before the mark in [finish]: one of them sees the other.
         if (state.load() === State.Looking) {
             gate = mine
             return true
         }
-        mark.compareAndSet(mine, NoLookToWaitFor)
+        if (mark === mine) mark = NoLookToWaitFor
         return false
     }
 
     /** The read that waited on [gate] stops waiting (it was cancelled). */
     fun unmark() {
-        mark.compareAndSet(gate, NoLookToWaitFor)
+        if (mark === gate) mark = NoLookToWaitFor
         gate = NoLookToWaitFor
     }
 
@@ -113,7 +117,11 @@ internal class ReadTurn(
             state.store(State.Closed)
         }
         // After the state, so that a read that marked itself and saw the look still there is seen here.
-        if (mark.load() !== NoLookToWaitFor) mark.exchange(NoLookToWaitFor).complete(Unit)
+        val waiting = mark
+        if (waiting !== NoLookToWaitFor) {
+            mark = NoLookToWaitFor
+            waiting.complete(Unit)
+        }
     }
 
     /** This side closed the link: no more turns, and what is held goes back once no read has it. */
