@@ -33,7 +33,8 @@ class FailureEvidenceListener : TestExecutionListener {
                 val failure = testExecutionResult.throwable.orElseGet { NoFailureReported() }
                 val written = FailureBundles.failed(nameOf(testIdentifier), failure)
                 if (written !is EvidenceWritten.NoConnections) System.err.println("test failed\n" + written.note)
-                (testIdentifier.source.orElse(null) as? MethodSource)?.let { AllocationExplained.print(it, failure) }
+                val source = testIdentifier.source.orElse(null)
+                if (source is MethodSource) AllocationExplained.print(source, failure)
             }
         }
     }
@@ -80,7 +81,7 @@ class PlainFailureEvidenceListener : TestExecutionListener {
  * class, or one whose failure came through `AllocationWindows`, is repeated; nothing runs on a passing test.
  */
 internal object AllocationExplained {
-    private val recorder: Class<*>? = runCatching { Class.forName("com.ditchoom.testshared.AllocationRecorder") }.getOrNull()
+    private val recorder: Result<Class<*>> = runCatching { Class.forName("com.ditchoom.testshared.AllocationRecorder") }
 
     private val before = setOf("Before", "BeforeEach", "BeforeTest")
     private val after = setOf("After", "AfterEach", "AfterTest")
@@ -99,7 +100,7 @@ internal object AllocationExplained {
         source: MethodSource,
         failure: Throwable,
     ) {
-        val recorder = recorder ?: return
+        val recorder = recorder.getOrElse { return }
         val gate = source.className.contains("Allocation") || failure.stackTraceToString().contains("AllocationWindows")
         if (!gate) return
         val text =

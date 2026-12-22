@@ -1,0 +1,230 @@
+# Hits of rule Y (scripts/CoreDefaultsCheck.java) that existed when it was added: a test that catches Throwable/Exception or runs
+# runCatching and drops the cause. New hits fail; an entry nothing matches fails too, so this list only shrinks.
+# Format: file|statement. Keep the cause (rethrow it, add it to the failure, assert on it), or say why a best-effort cleanup is fine with
+# `// swallowed-cause-ok: <reason>` on that line or the one above, then delete its line here.
+http/src/commonTest/kotlin/com/ditchoom/http/client/H2StreamTest.kt|runCatching { body.readEach { throw boom } }
+http/src/commonTest/kotlin/com/ditchoom/http/client/StreamTest.kt|runCatching {
+http/src/jvmTest/kotlin/com/ditchoom/http/client/HttpsCutTest.kt|} catch (_: Exception) {
+http/src/jvmTest/kotlin/com/ditchoom/http/client/PumpedDeliveryTest.kt|} catch (_: Exception) {
+http2/src/commonTest/kotlin/com/ditchoom/http/h2/MessageRulesTest.kt|} catch (e: Exception) {
+http3/src/commonTest/kotlin/com/ditchoom/http/h3/Http3ObservedTests.kt|runCatching {
+http3/src/commonTest/kotlin/com/ditchoom/http/h3/QpackBlockedStreamsOnQuicTests.kt|runCatching {
+http3/src/commonTest/kotlin/com/ditchoom/http/h3/QpackBlockedStreamsOnQuicTests.kt|runCatching {
+http3/src/commonTest/kotlin/com/ditchoom/http/h3/client/Http3ConnectionTests.kt|runCatching {
+http3/src/commonTest/kotlin/com/ditchoom/http/h3/client/Http3ConnectionTests.kt|runCatching {
+http3/src/commonTest/kotlin/com/ditchoom/http/h3/reference/ReferenceQpackDecoder.kt|} catch (_: Throwable) {
+http3/src/jvmTest/kotlin/com/ditchoom/http/h3/Http3BodyAtCloseVirtualTest.kt|runCatching {
+http3/src/jvmTest/kotlin/com/ditchoom/http/h3/Http3BodyAtCloseVirtualTest.kt|runCatching {
+http3/src/jvmTest/kotlin/com/ditchoom/http/h3/Http3OwnerVirtualTest.kt|runCatching {
+http3/src/jvmTest/kotlin/com/ditchoom/http/h3/QpackDifferentialInteropTests.kt|} catch (_: Exception) {
+io/src/commonTest/kotlin/com/ditchoom/io/chunk/StaleBytesTests.kt|runCatching {
+quic-quiche/src/androidInstrumentedTest/kotlin/com/ditchoom/quic/quiche/AndroidMainThreadSafetyTests.kt|runCatching {
+quic-quiche/src/androidInstrumentedTest/kotlin/com/ditchoom/quic/quiche/AndroidMainThreadSafetyTests.kt|val peer = runCatching { socket.accept() }.getOrNull() ?: break
+quic-quiche/src/androidInstrumentedTest/kotlin/com/ditchoom/quic/quiche/AndroidOsNetworkSource.kt|runCatching {
+quic-quiche/src/androidInstrumentedTest/kotlin/com/ditchoom/quic/quiche/AndroidOsNetworkSource.kt|runCatching { present.manager.unregisterTelephonyCallback(on.callback) }
+quic-quiche/src/androidInstrumentedTest/kotlin/com/ditchoom/quic/quiche/HarnessEndpoints.kt|runCatching { InstrumentationRegistry.getArguments().getString(name) }
+quic-quiche/src/coreDeviceTest/kotlin/com/ditchoom/quic/quiche/core/demux/CoreServerCloseTests.kt|runCatching { echoOver(doomedStream, Random(4).nextBytes(300)) }
+quic-quiche/src/coreDeviceTest/kotlin/com/ditchoom/quic/quiche/core/demux/CoreServerEchoTests.kt|runCatching {
+quic-quiche/src/coreDeviceTest/kotlin/com/ditchoom/quic/quiche/core/demux/CoreServerEchoTests.kt|} catch (failed: Throwable) {
+quic-quiche/src/coreDeviceTest/kotlin/com/ditchoom/quic/quiche/core/testing/LoopScheduling.kt|runCatching {
+quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/AckHoldVirtualTests.kt|runCatching {
+quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/AckHoldVirtualTests.kt|runCatching { while (true) stream.read(10.seconds).also { it.bufferOrNull()?.freeIfNeeded() } }
+quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/AckHoldVirtualTests.kt|runCatching { while (true) stream.read(30.seconds).also { it.bufferOrNull()?.freeIfNeeded() } }
+quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/CloseLingerVirtualTests.kt|} catch (ended: Exception) {
+quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreEarlyDataServerTests.kt|} catch (ended: Exception) {
+quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreEarlyEdgeTests.kt|} catch (ended: Exception) {
+quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreSecondSocketVirtualTests.kt|runCatching { echo(pair) }
+quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/EdgeUnreadAtEndTests.kt|private fun isFreed(buffer: PlatformBuffer): Boolean = runCatching { buffer.get(0) }.isFailure
+quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/HandshakeRebindVirtualTests.kt|runCatching {
+quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/HandshakeRebindVirtualTests.kt|val accepted = async { runCatching { pair.accept() }.getOrNull() }
+quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/OpDeadlinesEndTests.kt|runCatching { op.answer() }
+quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/OpenEndings.kt|} catch (notYet: Exception) {
+quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/ResumedStreamLimitsVirtualTests.kt|runCatching { client.halves.openSendOnly() }
+quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/RouteSourceResolutionTests.kt|runCatching { channel.close() }
+quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/StandbyRig.kt|runCatching {
+quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/StandbyRig.kt|runCatching {
+quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/StandbyRig.kt|runCatching { echo() }
+quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/StoppedStreamCreditVirtualTests.kt|runCatching {
+quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/StoppedStreamCreditVirtualTests.kt|runCatching {
+quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/StoppedStreamCreditVirtualTests.kt|runCatching { stream.close() }
+quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/StoppedStreamCreditVirtualTests.kt|runCatching { stream.close() }
+quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/WakeSweepVirtualTests.kt|runCatching {
+quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/ZeroRttLimitsVirtualTests.kt|runCatching { client.connection.halves.openSendOnly() }
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/JvmQuicServerTestSuite.kt|runCatching {
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/OpenHandleMeter.kt|runCatching { Files.readSymbolicLink(File(procFd, fd).toPath()).toString() }
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/VendoredQuicheHeaderSyncTest.kt|.mapNotNull { runCatching { repoFile(it) }.getOrNull() ?: File("quic-quiche/$it").takeIf { d -> d.isDirectory } }
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/demux/CoreNewTokenTests.kt|runCatching {
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/demux/CoreWildcardReplySourceTests.kt|val aliased = runCatching { DatagramSocket(InetSocketAddress(alias, 0)).close() }.isSuccess
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/ArmedReadGivenBackTests.kt|} catch (closed: Exception) {
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/ArmedReadGivenBackTests.kt|} catch (ended: Exception) {
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/ConnectionsReturnTheirMemoryTests.kt|} catch (e: Exception) {
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreCarriedTests.kt|runCatching {
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreClientSniTests.kt|} catch (_: Exception) {
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreLentSetupFailureTests.kt|runCatching {
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreRouteAnswerTests.kt|runCatching { connectCore(server.port, timeout = STORM_TIMEOUT, routeSource = probe) }
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/DatagramFloodChild.kt|runCatching { process.outputStream.close() }
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/IdleServerChild.kt|runCatching { process.outputStream.close() }
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/ListenerGivesBuffersBackTests.kt|runCatching {
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/PinReadsTheLeafTests.kt|runCatching { check(chain, options) { closed = it } }
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/StreamHandlersTests.kt|runCatching {
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/testing/PerfGates.kt|val backend = runCatching { loadQuicheApi()::class.java.simpleName }.getOrDefault("none")
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/testing/ProcessCpu.kt|runCatching {
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/testing/ProcessCpu.kt|runCatching {
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/testing/ProcessCpu.kt|val stat = runCatching { java.io.File("/proc/$pid/stat").readText() }.getOrNull() ?: return null
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/testing/TapWindow.kt|} catch (_: Throwable) {
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/replay/conditions/ConditionReplay.kt|} catch (ended: Exception) {
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/replay/conditions/ConditionReplay.kt|} catch (ended: Exception) {
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/replay/conditions/ConditionReplay.kt|} catch (ended: Exception) {
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/replay/conditions/ConditionReplay.kt|} catch (ended: Exception) {
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/replay/conditions/ConditionReplay.kt|} catch (ended: Exception) {
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/replay/conditions/ConditionReplay.kt|} catch (ended: Exception) {
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/replay/conditions/OpenUdpSockets.kt|runCatching {
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/retained/QuicRetainedMemoryTest.kt|runCatching { connection.close() }
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/retained/RetainedMeter.kt|} catch (_: Exception) {
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/retained/RetainedMeter.kt|} catch (_: Exception) {
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/retained/RetainedMeter.kt|} catch (_: Exception) {
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/retained/RetainedMeter.kt|} catch (_: Exception) {
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/retained/RetainedMeter.kt|} catch (_: Exception) {
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/trace/TraceAddressRedaction.kt|return runCatching { InetAddress.getByName(bare) }.getOrNull()
+quic-quiche/src/quicheAppleTest/kotlin/com/ditchoom/quic/quiche/ApplePosixUdpForwarder.kt|runCatching { c2sDispatcher.close() }
+quic-quiche/src/quicheAppleTest/kotlin/com/ditchoom/quic/quiche/ApplePosixUdpForwarder.kt|runCatching { s2cDispatcher.close() }
+quic-quiche/src/sharedJvmTestProtocol/kotlin/com/ditchoom/quic/quiche/SelectorDatagramRelay.kt|} catch (_: Exception) {
+quic-quiche/src/sharedJvmTestProtocol/kotlin/com/ditchoom/quic/quiche/SelectorDatagramRelay.kt|} catch (_: Exception) {
+quic-quiche/src/sharedJvmTestProtocol/kotlin/com/ditchoom/quic/quiche/SelectorDatagramRelay.kt|} catch (_: Exception) {
+quic-quiche/src/sharedJvmTestProtocol/kotlin/com/ditchoom/quic/quiche/SelectorDatagramRelay.kt|} catch (_: Exception) {
+quic-quiche/src/sharedJvmTestProtocol/kotlin/com/ditchoom/quic/quiche/SelectorDatagramRelay.kt|} catch (_: Exception) {
+quic-quiche/src/sharedJvmTestProtocol/kotlin/com/ditchoom/quic/quiche/SelectorDatagramRelay.kt|} catch (_: Exception) {
+quic-quiche/src/sharedJvmTestProtocol/kotlin/com/ditchoom/quic/quiche/SelectorDatagramRelay.kt|} catch (_: Exception) {
+tcp-natives/src/jvmTest/kotlin/com/ditchoom/tcp/natives/TcpNatTests.kt|private fun requireBuiltHost() = assumeTrue("tcpnat is not built for this host", runCatching { TcpNatHost.ofThisJvm() }.isSuccess)
+tcp/src/appleTest/kotlin/com/ditchoom/tcp/AppleBackgroundCloseTests.kt|} catch (_: Throwable) {
+tcp/src/appleTest/kotlin/com/ditchoom/tcp/AppleBackgroundCloseTests.kt|} catch (_: Throwable) {
+tcp/src/appleTest/kotlin/com/ditchoom/tcp/AppleListenerHandleLifetimeTests.kt|runCatching {
+tcp/src/appleTest/kotlin/com/ditchoom/tcp/NWTcpNoDelayTests.kt|} catch (_: Exception) {
+tcp/src/appleTest/kotlin/com/ditchoom/tcp/bench/ApplePackingBench.kt|} catch (_: Exception) {
+tcp/src/appleTest/kotlin/com/ditchoom/tcp/bench/ApplePackingBench.kt|} catch (_: Exception) {
+tcp/src/commonJvmTest/kotlin/com/ditchoom/tcp/AlpnTlsServer.jvm.kt|} catch (_: Exception) {
+tcp/src/commonJvmTest/kotlin/com/ditchoom/tcp/NioFullDuplexTests.kt|} catch (_: Exception) {
+tcp/src/commonJvmTest/kotlin/com/ditchoom/tcp/ReadBufferPoolingTest.kt|} catch (_: Exception) {
+tcp/src/commonJvmTest/kotlin/com/ditchoom/tcp/ReadBufferPoolingTest.kt|} catch (_: Exception) {
+tcp/src/commonJvmTest/kotlin/com/ditchoom/tcp/ReadBufferSizeBenchmark.kt|} catch (_: Exception) {
+tcp/src/commonJvmTest/kotlin/com/ditchoom/tcp/ReadStats.kt|} catch (e: Exception) {
+tcp/src/commonJvmTest/kotlin/com/ditchoom/tcp/TlsResumptionTests.kt|} catch (_: Exception) {
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/AbortTests.kt|runCatching { accepted.close() }
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/AbortTests.kt|runCatching { client.close() }
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/AbortTests.kt|runCatching { client.close() }
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/CodecWriteAb.kt|runCatching {
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/CodecWriteAb.kt|runCatching { sink(peer, acksSent) }
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/ReadEndsTruthfullyTests.kt|runCatching { peer.close() }
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/RefusedPortTests.kt|runCatching {
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/ResourceCleanupTests.kt|} catch (_: Exception) {
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/ResourceCleanupTests.kt|} catch (e: Exception) {
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/SimpleSocketOnOsTests.kt|runCatching {
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/SimpleSocketOnOsTests.kt|runCatching { serverToClient.closeAfter { serverToClient.readString() } }.getOrNull() ?: return@collect
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/SimpleSocketTests.kt|} catch (_: Exception) {
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/SimpleSocketTests.kt|} catch (_: Exception) {
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/SocketTransportOnOsTests.kt|} catch (_: Throwable) {
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/SocketTransportTests.kt|runCatching {
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/SocketTransportTests.kt|} catch (_: Throwable) {
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/TestUtils.kt|} catch (_: Throwable) {
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/harness/NonDrainingPeer.kt|runCatching { accepted.getCompleted().close() }
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/harness/NonDrainingPeer.kt|runCatching { server.close() }
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/harness/ReadTimeoutContractTests.kt|runCatching {
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/harness/ReadTimeoutContractTests.kt|runCatching { client.readBuffer(5.seconds) }
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/harness/ReadTimeoutContractTests.kt|runCatching { client.writeAvailable("ping-after-timeout".toReadBuffer(), 3.seconds) }
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/harness/SilentPeer.kt|runCatching { accepted.getCompleted().close() }
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/harness/SilentPeer.kt|runCatching { server.close() }
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/harness/Toxiproxy.kt|} catch (_: Throwable) {
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/harness/Toxiproxy.kt|} catch (_: Throwable) {
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/harness/WriteTimeoutContractTests.kt|runCatching {
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/harness/WriteTimeoutContractTests.kt|runCatching {
+tcp/src/jvmLeakKitTest/kotlin/com/ditchoom/tcp/CallerPayloadsTests.kt|runCatching { payloads.giveBack(payload) }
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/HappyEyeballsDualStackTests.kt|runCatching { blocker.close() }
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/HappyEyeballsDualStackTests.kt|runCatching { blocker.close() }
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/HappyEyeballsDualStackTests.kt|runCatching { filler.connect(InetSocketAddress(v6, stalledSocket.localPort), 300) }
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/HappyEyeballsDualStackTests.kt|} catch (e: Throwable) {
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/HappyEyeballsDualStackTests.kt|} catch (e: Throwable) {
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/HappyEyeballsDualStackTests.kt|} catch (e: Throwable) {
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/HappyEyeballsDualStackTests.kt|} catch (e: Throwable) {
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/HappyEyeballsDualStackTests.kt|} catch (e: Throwable) {
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/JvmTlsChainRejectionTests.kt|runCatching { peer.use { it.startHandshake() } }
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/JvmTlsChainRejectionTests.kt|val peer = runCatching { listener.accept() as SSLSocket }.getOrNull() ?: break
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/RawTlsPeer.kt|runCatching { socket.close() }
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/ReadVsCloseLincheckTest.kt|runCatching { peer.close() }
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/ReadVsCloseLincheckTest.kt|runCatching { runBlocking { client.close() } }
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/ServerTlsPerfTest.kt|} catch (_: Exception) {
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/ServerTlsPerfTest.kt|} catch (_: Exception) {
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/UnsentLimitObservedTest.kt|} catch (_: Throwable) {
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/bench/TcpPackingBench.kt|} catch (_: Exception) {
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/bench/TcpPackingBench.kt|} catch (_: Exception) {
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/bench/TcpPackingBench.kt|} catch (_: Exception) {
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/bench/TcpReadBench.kt|} catch (_: Exception) {
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/bench/TlsServerBench.kt|} catch (_: Exception) {
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/bench/TlsServerBench.kt|} catch (_: Exception) {
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/internal/seat/NativesHostGate.kt|internal fun builtForThisHost(): Boolean = runCatching { TcpNatHost.ofThisJvm() }.isSuccess
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/internal/seat/UnsentLimitSocketTest.kt|} catch (_: Exception) {
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/retained/RetainedMemoryTest.kt|} catch (_: Exception) {
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/retained/RetainedMeter.kt|} catch (_: Exception) {
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/retained/RetainedMeter.kt|} catch (_: Exception) {
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/retained/RetainedMeter.kt|} catch (_: Exception) {
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/retained/RetainedMeter.kt|} catch (_: Exception) {
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/retained/RetainedMeter.kt|} catch (_: Exception) {
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/retained/RetainedPeer.kt|} catch (_: Exception) {
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/retained/RetainedPeer.kt|} catch (_: Exception) {
+tcp/src/linuxTest/kotlin/com/ditchoom/tcp/IoUringCancelTests.kt|} catch (_: Exception) {
+tcp/src/linuxTest/kotlin/com/ditchoom/tcp/IoUringCancelTests.kt|} catch (_: Exception) {
+tcp/src/linuxTest/kotlin/com/ditchoom/tcp/IoUringManagerTests.kt|} catch (e: Exception) {
+tcp/src/linuxTest/kotlin/com/ditchoom/tcp/IoUringManagerTests.kt|} catch (e: Exception) {
+tcp/src/linuxTest/kotlin/com/ditchoom/tcp/IoUringManagerTests.kt|} catch (e: Exception) {
+tcp/src/linuxTest/kotlin/com/ditchoom/tcp/IoUringManagerTests.kt|} catch (e: Exception) {
+tcp/src/linuxTest/kotlin/com/ditchoom/tcp/IoUringManagerTests.kt|} catch (e: Exception) {
+tcp/src/linuxTest/kotlin/com/ditchoom/tcp/IoUringManagerTests.kt|} catch (e: Exception) {
+tcp/src/linuxTest/kotlin/com/ditchoom/tcp/IoUringManagerTests.kt|} catch (e: Exception) {
+tcp/src/linuxTest/kotlin/com/ditchoom/tcp/IoUringManagerTests.kt|} catch (e: Exception) {
+tcp/src/linuxTest/kotlin/com/ditchoom/tcp/IoUringManagerTests.kt|} catch (e: Exception) {
+tcp/src/linuxTest/kotlin/com/ditchoom/tcp/IoUringManagerTests.kt|} catch (e: Exception) {
+tcp/src/linuxTest/kotlin/com/ditchoom/tcp/IoUringManagerTests.kt|} catch (e: Exception) {
+tcp/src/linuxTest/kotlin/com/ditchoom/tcp/IoUringManagerTests.kt|} catch (e: Exception) {
+tcp/src/linuxTest/kotlin/com/ditchoom/tcp/IoUringSocketCountTests.kt|runCatching {
+testkit/src/commonTest/kotlin/com/ditchoom/testkit/app/TcpReplayTests.kt|} catch (e: Throwable) {
+testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/harness/NetworkHarness.kt|runCatching { client.clearSchedules(SUITE_QUIC_RELAY) }
+testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/harness/NetworkHarness.kt|runCatching { client.clearSchedules(SUITE_UDP_RELAY) }
+testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/harness/NetworkHarness.kt|runCatching { client.clearToxics(ECHO_PROXY) }
+testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/harness/NetworkHarness.kt|runCatching { client.clearToxics(ECHO_PROXY) }
+testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/harness/ToxiproxyClient.kt|} catch (_: Throwable) {
+testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/harness/ToxiproxyClient.kt|} catch (_: Throwable) {
+testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/harness/UdpToxiClient.kt|} catch (_: Throwable) {
+testsuite/src/jvmTest/kotlin/com/ditchoom/testsuite/mainthread/TlsMainThreadSafetyScenarios.kt|runCatching {
+testsuite/src/jvmTest/kotlin/com/ditchoom/testsuite/mainthread/TlsMainThreadSafetyScenarios.kt|val peer = runCatching { socket.accept() }.getOrNull() ?: break
+udp-natives/src/jvmTest/kotlin/com/ditchoom/udp/natives/QnetExtractionTests.kt|if (runCatching { QnetHost.ofThisJvm() }.isFailure) return // no library for this host
+udp-natives/src/jvmTest/kotlin/com/ditchoom/udp/natives/QnetLoadCheckTests.kt|private val hostHasQnet: Boolean = runCatching { QnetHost.ofThisJvm() }.isSuccess
+udp/src/appleTest/kotlin/com/ditchoom/udp/AppleRequiredInterfaceConnectTests.kt|runCatching {
+udp/src/appleTest/kotlin/com/ditchoom/udp/AppleRequiredInterfaceConnectTests.kt|runCatching {
+udp/src/appleTest/kotlin/com/ditchoom/udp/AppleRequiredInterfaceConnectTests.kt|runCatching {
+udp/src/appleTest/kotlin/com/ditchoom/udp/AppleRequiredInterfaceConnectTests.kt|runCatching { withTimeout(CALLERS_TIMEOUT) { connect(DOC_PEER, 9, NwRequiredInterface.Cellular) } }
+udp/src/appleTest/kotlin/com/ditchoom/udp/AppleUnreachableConnectTests.kt|runCatching {
+udp/src/appleTest/kotlin/com/ditchoom/udp/MulticastControlPlaneAdmissionTests.kt|runCatching {
+udp/src/appleTest/kotlin/com/ditchoom/udp/MulticastControlPlaneAdmissionTests.kt|runCatching {
+udp/src/appleTest/kotlin/com/ditchoom/udp/NwConnectSettleTests.kt|runCatching {
+udp/src/appleTest/kotlin/com/ditchoom/udp/NwReadyConnectionOwnershipTests.kt|runCatching {
+udp/src/commonJvmTest/kotlin/com/ditchoom/udp/HostLoopback.jvm.kt|runCatching { receiver.receiveBufferSize = maxOf(receiver.receiveBufferSize, size) }
+udp/src/commonJvmTest/kotlin/com/ditchoom/udp/HostLoopback.jvm.kt|runCatching { sender.sendBufferSize = maxOf(sender.sendBufferSize, size) }
+udp/src/commonJvmTest/kotlin/com/ditchoom/udp/MulticastConformanceTests.kt|runCatching {
+udp/src/commonJvmTest/kotlin/com/ditchoom/udp/MulticastConformanceTests.kt|runCatching { sender.setOutboundInterface(iface) }
+udp/src/commonJvmTest/kotlin/com/ditchoom/udp/MulticastConformanceTests.kt|runCatching { sender.setOutboundInterface(iface) }
+udp/src/commonJvmTest/kotlin/com/ditchoom/udp/UdpJvmConformanceTests.kt|runCatching { a.close() }
+udp/src/commonTest/kotlin/com/ditchoom/udp/NativeMemoryRequirement.kt|runCatching { receiver.close() }
+udp/src/commonTest/kotlin/com/ditchoom/udp/NativeMemoryRequirement.kt|runCatching { sender.close() }
+udp/src/commonTest/kotlin/com/ditchoom/udp/PooledSendLifetime.kt|runCatching { receiver.close() }
+udp/src/commonTest/kotlin/com/ditchoom/udp/PooledSendLifetime.kt|runCatching { sender.close() }
+udp/src/commonTest/kotlin/com/ditchoom/udp/SendVisibility.kt|runCatching {
+udp/src/jsTest/kotlin/com/ditchoom/udp/MulticastNodeConformanceTests.kt|} catch (_: Throwable) {
+udp/src/jsTest/kotlin/com/ditchoom/udp/MulticastNodeConformanceTests.kt|} catch (_: Throwable) {
+udp/src/jsTest/kotlin/com/ditchoom/udp/RefusedSetupLeavesNothingOpenTests.kt|repeat(WARMUP) { runCatching { attempt() }.onSuccess { it.close() } }
+udp/src/jsTest/kotlin/com/ditchoom/udp/RefusedSetupLeavesNothingOpenTests.kt|runCatching { UdpSocket.bindMulticast(LocalPort.At(Port(candidate)), IpFamily.V4) }
+udp/src/jsTest/kotlin/com/ditchoom/udp/RefusedSetupLeavesNothingOpenTests.kt|runCatching { attempt() }
+udp/src/jvmTest/kotlin/com/ditchoom/udp/OpenDescriptors.kt|runCatching { Files.readSymbolicLink(File(procFd, fd).toPath()).toString() }
+udp/src/jvmTest/kotlin/com/ditchoom/udp/RefusedSetupLeavesNothingOpenTests.kt|runCatching { UdpSocket.connect(Dial(peer, DISCARD_PORT), BindTo.at(IpAddress(source), LocalPort.Ephemeral)) }
+udp/src/nativeTest/kotlin/com/ditchoom/udp/MulticastNativeConformanceTests.kt|runCatching { receiver.close() }
+udp/src/nativeTest/kotlin/com/ditchoom/udp/MulticastNativeConformanceTests.kt|runCatching { sender.close() }
+udp/src/nativeTest/kotlin/com/ditchoom/udp/MulticastNativeConformanceTests.kt|runCatching { sender.setOutboundInterface(iface) }
+udp/src/nativeTest/kotlin/com/ditchoom/udp/MulticastNativeConformanceTests.kt|} catch (_: Throwable) {
