@@ -52,7 +52,8 @@ class ConnectionNativeMemoryTest {
                 }
                 println("direct bytes after each batch of $PER_BATCH closed connections: $used")
                 println("direct buffers after each batch: $counts")
-                val perConnection = (used.last() - used.first()) / ((BATCHES - 1) * PER_BATCH)
+                // The median of the growth between batches: a collection inside one batch (which gives memory back) does not hide the others.
+                val perConnection = used.zipWithNext { a, b -> (b - a) / PER_BATCH }.sorted()[(BATCHES - 1) / 2]
                 println("direct bytes left per closed connection: $perConnection")
                 assertEquals(0L, perConnection, "direct bytes left behind per closed connection")
             } finally {
