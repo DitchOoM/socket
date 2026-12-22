@@ -34,9 +34,12 @@ import com.ditchoom.quic.quiche.core.udp.SocketProbe
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.currentThreadId
 
-/** A [Poller] that counts the wakes it is asked for and keeps which tokens it watches. */
+/** A [Poller] that counts the wakes it is asked for and keeps which tokens it watches, and for which of them it would tell of room to send. */
 internal class FakePoller : Poller {
     val watched = HashSet<Int>()
+
+    /** As in a real poller, only a watched token can wait for room, and one that is removed waits no more. */
+    val awaitingRoom = HashSet<Int>()
 
     var wakes = 0
         private set
@@ -50,12 +53,19 @@ internal class FakePoller : Poller {
 
     override fun remove(token: Int) {
         watched -= token
+        awaitingRoom -= token
     }
 
     override fun interest(
         token: Int,
         write: WriteInterest,
-    ) = Unit
+    ) {
+        if (token !in watched) return
+        when (write) {
+            WriteInterest.None -> awaitingRoom -= token
+            WriteInterest.Wanted -> awaitingRoom += token
+        }
+    }
 
     override fun await(
         until: NextDue,
