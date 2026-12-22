@@ -1392,7 +1392,7 @@ jobs:
             dir="$RUNNER_TEMP/node-$version"
             mkdir -p "$dir"
             npm install --prefix "$dir" --no-audit --no-fund "node@$version" >/dev/null
-            NODE_BIN="$(find "$dir/node_modules" -path '*/bin/node' -type f | head -1)"
+            NODE_BIN="$(find "$dir/node_modules" -path '*node-bin-*/bin/node' -type f | head -1)"
             echo "== Node $("$NODE_BIN" --version)"
             for m in esm cjs; do
               out="js-check/$m/build/compileSync/js/main/productionExecutable/kotlin"
