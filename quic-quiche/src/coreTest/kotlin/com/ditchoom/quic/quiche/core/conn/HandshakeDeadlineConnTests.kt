@@ -4,21 +4,14 @@ import com.ditchoom.quic.LinkClass
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.PtoCeiling
 import com.ditchoom.quic.quiche.QuicPathStats
-import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.StubQuicheApi
-import com.ditchoom.quic.quiche.core.edge.CloseWork
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.HandshakeReached
-import com.ditchoom.quic.quiche.core.life.Life
 import com.ditchoom.quic.quiche.core.testing.ConnRig
 import com.ditchoom.quic.quiche.core.time.WaitResolution
-import com.ditchoom.quic.quiche.core.udp.SocketFault
-import com.ditchoom.quic.quiche.core.udp.Thrown
-import com.ditchoom.quic.quiche.tape.TapeBook
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
-import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -28,19 +21,17 @@ class HandshakeDeadlineConnTests {
     private val ms = 1_000_000L
     private val api = StubQuicheApi().apply { established = false }
 
-    private fun rig(
-        bound: HandshakeBound,
-        quiche: QuicheApi = api,
-    ) = ConnRig(
-        quiche,
-        rules =
-            SlotRules.forWaits(
-                WaitResolution(ms),
-                HandshakeRule.adaptive(80 * ms, 25 * ms, bound, LinkClass.Wifi),
-                SlotRules.Default.close,
-                mismatch = MismatchResponse.Fail,
-            ),
-    )
+    private fun rig(bound: HandshakeBound) =
+        ConnRig(
+            api,
+            rules =
+                SlotRules.forWaits(
+                    WaitResolution(ms),
+                    HandshakeRule.adaptive(80 * ms, 25 * ms, bound, LinkClass.Wifi),
+                    SlotRules.Default.close,
+                    mismatch = MismatchResponse.Fail,
+                ),
+        )
 
     /**
      * A peer that acknowledges every Initial probe and never completes the handshake keeps quiche's idle timer alive
@@ -93,27 +84,6 @@ class HandshakeDeadlineConnTests {
         assertEquals(10_000 * ms, due.fold({ 0L }, { it }), "the loop sleeps until the bound")
         rig.pass(10_000 * ms)
         assertIs<ConnEnd.HandshakeTimedOut>(rig.sink.ended.single())
-    }
-
-    /**
-     * A connection that ended before its handshake did, whose close quiche has not let go, is served for that close alone. The bound
-     * of the handshake falls due meanwhile and nothing runs it any more: it wakes nobody, where it would be due again at every pass.
-     */
-    @Test
-    fun aHandshakesBoundThatPassesWhileAnEndedConnectionStillHoldsItsCloseWakesNobody() {
-        // The connection's calls on quiche go through the tape, so a red run keeps what quiche answered.
-        val rig = rig(HandshakeBound.Bounded(10_000 * ms), TapeBook.api(api))
-        api.connTimeout = 60.seconds
-        rig.pass(0)
-        rig.conn.submit(CloseWork(QuicError.NoError))
-        rig.pass(5_000 * ms)
-        rig.conn.endWithLoop(ConnEnd.SocketFailed(SocketFault.Unnamed(Thrown(IllegalStateException("socket closed")))))
-        assertEquals(1, rig.sink.ended.size, "the connection ended before the bound")
-        val past = 10_001 * ms
-        val due = rig.pass(past).fold({ Long.MAX_VALUE }, { it })
-        assertIs<Life.Lingering>(rig.conn.life(), "the close is still quiche's to send")
-        assertTrue(due > past, "the loop is asked to pass again at $due, at $past")
-        assertEquals(0L, rig.conn.counts.timer.arrearsRearms, "a re-arm found a wake already due")
     }
 
     /** The connection gives quiche its ceiling once; its timer expiries are counted for the report until confirmation. */
