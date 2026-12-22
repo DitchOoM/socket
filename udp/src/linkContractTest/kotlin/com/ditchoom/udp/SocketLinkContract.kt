@@ -406,6 +406,17 @@ internal abstract class SocketLinkContract {
         }
 
     @Test
+    fun aLinkClosedBeforeItsReopenSaysItIsClosedAndOpensNothing() =
+        tidy {
+            val a = rig()
+            val held = a.local
+            a.link.close()
+            assertSame(Reopened.LinkClosed, a.opened.paths.reopen())
+            // Its port is free: nothing was opened on it again.
+            rig(held)
+        }
+
+    @Test
     fun anAddressInUseAUnpinnedNetworkAndASiblingPortAreEachRefusedByName() =
         tidy {
             val held = rig()

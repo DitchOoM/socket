@@ -167,6 +167,9 @@ sealed interface Reopened {
     /** A new socket holds the same local address and port. */
     data object SameEndpoint : Reopened
 
+    /** The link was closed before: there is nothing to open again, and nothing was opened. */
+    data object LinkClosed : Reopened
+
     /** No socket could be opened there again: the old one is closed. */
     @Value
     class Refused(

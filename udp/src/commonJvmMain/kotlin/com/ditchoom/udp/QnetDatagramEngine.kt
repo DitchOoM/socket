@@ -298,6 +298,7 @@ internal class QnetLinkPaths(
     override fun reopen(): Reopened =
         when (val refusal = link.reopen()) {
             null -> Reopened.SameEndpoint
+            DatagramRefusal.LinkRefusal.Closed -> Reopened.LinkClosed
             else -> Reopened.Refused(refusal.forOpen())
         }
 
