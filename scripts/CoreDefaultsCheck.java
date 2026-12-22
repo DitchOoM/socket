@@ -3282,7 +3282,8 @@ public class CoreDefaultsCheck {
         List<Finding> findings = new ArrayList<>();
         for (Map.Entry<String, String> e : new TreeMap<>(main).entrySet()) {
             String header = declarationNaming(strip(e.getValue()), type);
-            if (!header.isEmpty() && !run.matcher(strip(tests.getOrDefault(e.getKey(), ""))).find()) {
+            // An interface that extends the type (ClientConnection : ClientLane) is not an implementation: its classes are.
+            if (!header.isEmpty() && !header.startsWith("interface") && !run.matcher(strip(tests.getOrDefault(e.getKey(), ""))).find()) {
                 findings.add(new Finding(e.getKey() + "/src", 1, rule,
                     "implements " + type + " (" + header + ") and no test of the module runs " + contract));
             }
@@ -3445,7 +3446,7 @@ public class CoreDefaultsCheck {
         Map<String, String> clientMain = Map.of(
             "http1", "public class H1Client(\n    s: H1Settings,\n) : Machine,\n    ClientLane {\n}\n",
             "http3", "internal class Http3Lane : ClientLane {}\n",
-            "http-core", "public interface ClientLane {}\npublic sealed interface LaneStart {\n    public object Started : LaneStart\n\n    public object Busy : LaneStart\n}\n",
+            "http-core", "public interface ClientLane {}\npublic interface ClientConnection : ClientLane\npublic sealed interface LaneStart {\n    public object Started : LaneStart\n\n    public object Busy : LaneStart\n}\n",
             "udp", "class Pump : Closeable {}\n");
         if (httpClientWithoutContract(clientMain, Map.of("http1", "HttpClientContract(Rig())\n")).size() != 1
             || httpClientWithoutContract(clientMain, Map.of("http1", "HttpClientContract(Rig())\n", "http3", "val c = HttpClientContract(rig)\n")).size() != 0
