@@ -1,19 +1,12 @@
-name: "Build Test and Deploy"
+name: "Build Test and Deploy (integrate/4.30.x)"
+# This is the release path of the 4.30.x patch line. It starts ONLY by a workflow_dispatch run whose ref is
+# integrate/4.30.x (the first step of check-release refuses any other ref). It has no push, pull_request or
+# pull_request_target trigger, so nothing a merge or a push does can start it: a person starts it, and the
+# `release` environment (required reviewer, deployment branches main and integrate/*) holds the signing and
+# Maven Central secrets, so the publish job waits for that reviewer.
 on:
-  pull_request_target:
-    branches: [ main ]
-    types:
-      - closed
   workflow_dispatch:
     inputs:
-      version-bump:
-        description: "Version bump"
-        type: choice
-        options:
-          - patch
-          - minor
-          - major
-        default: patch
       flow:
         description: "Release flow"
         type: choice
@@ -21,21 +14,8 @@ on:
           - release
           - draft
           - dry-run
-        default: release
+        default: dry-run
 
-# `actions: write` is the documented requirement for the Actions cache write endpoint, and this
-# block is exhaustive — every scope not listed here is `none`, so before this line the token
-# reaching build-linux.yaml/build-apple.yaml carried only `Contents: write, Metadata: read` and
-# every `actions/cache/save` on the release path was refused with
-#     cache write denied: token has no writable scopes
-# Granting it is necessary but may well not be sufficient: native-deps-freshness.yaml writes those
-# same cache keys successfully with a strictly narrower token (`contents: read, issues: write`, no
-# actions scope at all), so the refusal is at least partly about the `pull_request_target` context
-# rather than the scope list. That is why the real fix is elsewhere — the cache-warm job in
-# native-deps-freshness.yaml now owns writing the Linux Gradle keys, on a schedule/dispatch run
-# that the cache service demonstrably accepts. This line just removes the one variable we can
-# control; if the release path starts writing again too, that is a bonus (it keeps
-# `gradle-linux-*` fresh after build-script edits, which the daily warm cannot).
 permissions:
   contents: write
   actions: write
@@ -47,98 +27,37 @@ concurrency:
 jobs:
   check-release:
     name: Check if release is needed
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.merged == true
     runs-on: ubuntu-latest
     outputs:
       flow: ${{ steps.check.outputs.flow }}
       gradle-args: ${{ steps.check.outputs.gradle-args }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-          fetch-depth: 0
+      - name: Refuse any ref but integrate/4.30.x
+        env:
+          REF: ${{ github.ref }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" != "workflow_dispatch" ] || [ "$REF" != "refs/heads/integrate/4.30.x" ]; then
+            echo "::error::this release path runs only by workflow_dispatch on refs/heads/integrate/4.30.x (event '$EVENT', ref '$REF')"
+            exit 1
+          fi
       - name: Determine release flow
         id: check
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          FLOW: ${{ inputs.flow }}
         run: |
-          # Manual dispatch has no PR to inspect — take flow and version
-          # bump straight from the workflow inputs. Lets us recover from a
-          # failed publish (e.g. transient Central API hiccup) without
-          # opening a sham PR to flip the classifier.
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            case "${{ inputs.version-bump }}" in
-              major) echo "gradle-args=-PincrementMajor=true" >> $GITHUB_OUTPUT ;;
-              minor) echo "gradle-args=-PincrementMinor=true" >> $GITHUB_OUTPUT ;;
-              *)     echo "gradle-args=" >> $GITHUB_OUTPUT ;;
-            esac
-            echo "flow=${{ inputs.flow }}" >> $GITHUB_OUTPUT
-            exit 0
-          fi
+          echo "gradle-args=" >> "$GITHUB_OUTPUT"
+          echo "flow=${FLOW}" >> "$GITHUB_OUTPUT"
 
-          # Dependabot stamps its own semver labels (`major`/`minor`/`patch` — the size of the
-          # DEPENDENCY's bump; nothing in .github/dependabot.yml asks for them) on every PR it opens,
-          # and they collide with the release-bump labels read here: #484/#486 carried `major`, and
-          # #117's `minor` actually published socket 3.5.0 (run 27028250316). A dependabot PR is
-          # therefore patch or nothing — its labels never choose this library's bump.
-          gradle_args=""
-          if [ "$PR_AUTHOR" = "dependabot[bot]" ]; then
-            echo "PR authored by ${PR_AUTHOR}: version-bump labels are inert (patch unless skip-release)"
-          elif ${{ contains(github.event.pull_request.labels.*.name, 'major') }}; then
-            gradle_args="-PincrementMajor=true"
-          elif ${{ contains(github.event.pull_request.labels.*.name, 'minor') }}; then
-            gradle_args="-PincrementMinor=true"
-          fi
-          echo "gradle-args=${gradle_args}" >> $GITHUB_OUTPUT
-
-          # Check for skip-release label
-          if ${{ contains(github.event.pull_request.labels.*.name, 'skip-release') }}; then
-            echo "flow=dry-run" >> $GITHUB_OUTPUT
-            exit 0
-          fi
-
-          # Check for draft-release label
-          if ${{ contains(github.event.pull_request.labels.*.name, 'draft-release') }}; then
-            echo "flow=draft" >> $GITHUB_OUTPUT
-            exit 0
-          fi
-
-          # Check if only non-code files changed.
-          # Use the paginated "list PR files" API rather than `gh pr diff`:
-          # the latter hits the .diff endpoint, which GitHub caps at ~20k
-          # lines / 300 files and returns HTTP 406 for larger PRs (this is
-          # exactly what killed PR #48's deploy — the no-engine refactor
-          # was +23,933 lines so the diff was rejected and the script
-          # exited 1). The PR-files API returns objects with a `filename`
-          # field and is paginated, so size-of-change doesn't matter.
-          changed_files=$(gh api --paginate \
-            "repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files" \
-            --jq '.[].filename')
-          for file in $changed_files; do
-            case "$file" in
-              .github/*|*.md|.gitignore|.editorconfig|CLAUDE.md|LICENSE|*.txt)
-                ;;
-              *)
-                echo "Code file changed: $file"
-                echo "flow=release" >> $GITHUB_OUTPUT
-                exit 0
-                ;;
-            esac
-          done
-
-          echo "Only non-code files changed, skipping"
-          echo "flow=skip" >> $GITHUB_OUTPUT
-
-  # One Maven Central version query for the whole run — the version that gets published, tagged,
-  # and stamped onto the GHCR harness images all come from here. `check-release` decides the bump
-  # (major/minor/patch), so this necessarily follows it. See compute-version.yaml and #329.
   version:
     needs: check-release
     if: needs.check-release.outputs.flow != 'skip'
     uses: ./.github/workflows/compute-version.yaml
     with:
       gradle-args: ${{ needs.check-release.outputs.gradle-args }}
+      # The one version this branch may publish. The run fails when the version computed from Maven Central is
+      # anything else (a later stable release on Central would otherwise make this patch line compute that +1).
+      expected-version: "4.30.1"
 
   build-linux:
     needs: [check-release, version]
@@ -281,151 +200,17 @@ jobs:
     with:
       publishing-type: ${{ needs.check-release.outputs.flow == 'draft' && 'USER_MANAGED' || 'AUTOMATIC' }}
       version: ${{ needs.version.outputs.version }}
-    secrets:
-      GPG_KEY_CONTENTS: ${{ secrets.GPG_KEY_CONTENTS }}
-      SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
-      MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
-      MAVEN_CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+    # `inherit`: the called job sets `environment: release`, which is where GitHub resolves these names (the
+    # environment's value wins, and its required-reviewer rule applies to the publish job).
+    secrets: inherit
 
-  # ── W7 (RFC_DETERMINISTIC_SIMULATION §8): publish the test-harness images ──
-  # Multi-arch (linux/amd64 + linux/arm64) images for every harness service that has
-  # a local build context — echo, rst, quic-echo, controller, udp-echo, udp-toxi —
-  # pushed to GHCR as
-  #   ghcr.io/<owner>/socket-test-harness-<name>:{<version>,latest}
-  # so consumers can run test-harness/harness-consumer.yml with zero repo checkout
-  # (the remaining services — nginx http, toxiproxy, netem — use stock images there).
-  #
-  # Release-flow ONLY, never PRs: gated on the same publish-success condition the git
-  # tag in `finalize` uses, and versioned with the same build-linux `version` output,
-  # so image tags always match the Maven Central release they shipped alongside.
-  # `draft`/`dry-run` flows never push images (a dropped draft must not leave public
-  # `latest` images pointing at an unreleased version).
-  #
-  # The quic-echo jar is NOT rebuilt here: build-linux already produced the multi-arch
-  # fat jar (-PquicEchoAllArches=true → linux-x64 AND linux-arm64 quiche natives in one
-  # jar, precisely so the same artifact runs under both manifests of the
-  # eclipse-temurin base image) and uploaded the whole Docker context as an artifact.
-  # Rebuilding would drag the entire Rust/BoringSSL toolchain into this job. The
-  # controller jar IS built here — it is pure-JVM (no natives), a cheap compile.
-  publish-harness-images:
-    name: Publish harness images (GHCR)
-    needs: [check-release, version, build-linux, publish]
-    if: needs.check-release.outputs.flow == 'release' && needs.publish.result == 'success'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    # Job-level override of the workflow's `contents: write`: this job only reads the
-    # repo but must push packages (GHCR).
-    permissions:
-      contents: read
-      packages: write
-    # The image tags below already come from the version job; pin the controller/udp-toxi jar build
-    # to the same string so this job cannot compute a second, different version internally.
-    env:
-      ORG_GRADLE_PROJECT_version: ${{ needs.version.outputs.version }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-
-      - name: Download quic-echo Docker context
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: quic-echo-docker-context
-          path: test-harness/quic-echo/
-
-      # No `cache: gradle` — see build-linux.yaml's `natives` job. setup-java's gradle cache stores
-      # the whole ~/.gradle/caches tree under its own `setup-java-Linux-x64-gradle-*` key, i.e. a
-      # duplicate of the tree the explicit `gradle-linux-*` entry already holds, and this repo is at
-      # the 10GB Actions cache cap. This job builds two pure-JVM jars; it does not need to be a
-      # cache writer at all.
-      - name: Set up JDK 21
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
-        with:
-          distribution: 'zulu'
-          java-version: '21'
-
-      # :socket-testsuite:controllerJar is pure-JVM, but configuring the project pulls in
-      # socket-quic-quiche's linuxArm64 target, whose :buildBoringsslArm64 cmake-configures with
-      # aarch64-linux-gnu-g++. Without the cross-toolchain on PATH the job dies with
-      # "CMAKE_C_COMPILER aarch64-linux-gnu-gcc ... not found in the PATH" (same fix as review.yaml /
-      # android_integration.yaml / native-deps-freshness.yaml).
-      # No apt-safe-update step: apt-install-cached runs it itself, only on a cache miss. On a warm
-      # hit the RELEASE path touches no apt mirror at all — exactly the exposure a release wants.
-      # Restore-only, and necessarily so: this workflow is `pull_request_target`, which cannot write
-      # caches even with `actions: write` (#351). It reads what the nightly warmer left on `main`.
-      # That is the right way round anyway — the RELEASE path should consume a known-good cache,
-      # not define one.
-      - name: Install aarch64 GNU cross-compiler (for :buildBoringsslArm64) + libclang
-        uses: ./.github/actions/apt-install-cached
-        with:
-          purpose: "release path: arm64 cross toolchain"
-          packages: >-
-            gcc-aarch64-linux-gnu g++-aarch64-linux-gnu libc6-dev-arm64-cross libclang-dev
-
-      # The Gradle distribution, so `./gradlew` does not download it from services.gradle.org, which
-      # redirects to GitHub (504 for hours on 2026-11-08). Restore-only, like everything here: the
-      # nightly `cache-warm` and build-linux.yaml's `natives` (main only) write it on main. Keyed on
-      # gradle-wrapper.properties, so a Gradle version bump misses and downloads, as before.
-      - name: Restore Gradle wrapper distribution
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: ~/.gradle/wrapper
-          key: gradle-wrapper-linux-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties') }}
-
-      # -PlinuxTargets=false: both jars are JVM bytecode plus their runtime jars. With the Linux K/N
-      # targets declared, configuring the build provisions the linuxX64 + linuxArm64 BoringSSL bundles
-      # (GitHub release downloads), and the jars' metadata chain builds liburing (a GitHub archive
-      # download). Same switch and reasoning as review.yaml's consumer-smoke controllerJar step.
-      - name: Build harness controller + udp-toxi jars
-        run: ./gradlew :socket-testsuite:controllerJar :socket-testsuite:udpToxiJar -PlinuxTargets=false --no-configuration-cache
-
-      # qemu gives buildx the arm64 emulation it needs for the linux/arm64 halves.
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
-
-      - name: Log in to GHCR
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Build and push harness images (multi-arch)
-        run: |
-          set -euo pipefail
-          version="${{ needs.version.outputs.version }}"
-          if [ -z "$version" ]; then
-            echo "::error::the version job produced no output — refusing to tag images"
-            exit 1
-          fi
-          # GHCR namespaces are lowercase; github.repository_owner is "DitchOoM".
-          owner="$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')"
-          for name in echo rst quic-echo controller udp-echo udp-toxi; do
-            image="ghcr.io/${owner}/socket-test-harness-${name}"
-            echo "=== ${image}:${version} + :latest (linux/amd64,linux/arm64) ==="
-            docker buildx build \
-              --platform linux/amd64,linux/arm64 \
-              --tag "${image}:${version}" \
-              --tag "${image}:latest" \
-              --push \
-              "test-harness/${name}"
-          done
-
-  # ── Closed-PR cache housekeeping lives in .github/workflows/purge-pr-caches.yaml ─────────────
-  # It was a job here. That was wrong: this workflow is serialized by `concurrency: {group: deploy,
-  # cancel-in-progress: false}`, under which a newer PENDING run cancels the older pending one — so
-  # in a multi-PR merge burst (exactly what pushes the repo over the 10GB cache cap) the cancelled
-  # runs never reached the purge, and the dead `refs/pull/N/merge` entries survived their full
-  # 7-day idle window. Cleanup must not queue behind the deploy lock, so it now has its own
-  # `pull_request: closed` workflow with no concurrency group.
+  # The GHCR test-harness images (ghcr.io/<owner>/socket-test-harness-*:latest) are NOT published from this branch:
+  # a patch of the Android libraries must not move the `latest` tag of anything.
 
   finalize:
     name: Finalize Release
     needs: [check-release, version, build-linux, publish]
-    if: always() && needs.check-release.outputs.flow != 'skip' && needs.check-release.outputs.flow != 'dry-run'
+    if: always() && needs.check-release.result == 'success' && needs.check-release.outputs.flow != 'skip' && needs.check-release.outputs.flow != 'dry-run'
     runs-on: ubuntu-latest
     # No RELEASE_PAT, and the only checkout is a sparse one of .github/scripts at github.sha (main's
     # commit, never a PR head) to run the notes script; nothing is ever pushed from it. Every step
@@ -618,17 +403,15 @@ jobs:
             fi
             target_args=(--target="${tag_commit}")
           else
-            # Refuse to tag a commit that is not on the default branch. `compare` reports the head's
-            # relationship to the base: `identical` (it IS main's head) or `behind` (main has moved
-            # on since) are both fine; `ahead`/`diverged` mean RELEASE_SHA is not on main.
-            default_branch=$(gh api "repos/${GITHUB_REPOSITORY}" --jq '.default_branch')
-            status=$(gh api "repos/${GITHUB_REPOSITORY}/compare/${default_branch}...${RELEASE_SHA}" --jq '.status')
+            # This branch is a patch line cut from v4.30.0, not from the default branch: the commit to tag must descend
+            # from v4.30.0 (ahead of it, or the tag itself), and be the head of integrate/4.30.x.
+            status=$(gh api "repos/${GITHUB_REPOSITORY}/compare/v4.30.0...${RELEASE_SHA}" --jq '.status')
             case "$status" in
-              identical|behind)
-                echo "Tagging ${RELEASE_SHA} (${status} vs ${default_branch})"
+              identical|ahead)
+                echo "Tagging ${RELEASE_SHA} (${status} vs v4.30.0)"
                 ;;
               *)
-                echo "::error::${RELEASE_SHA} is '${status}' relative to ${default_branch} — refusing to tag ${tag} off the default branch."
+                echo "::error::${RELEASE_SHA} is '${status}' relative to v4.30.0 — refusing to tag ${tag} off the 4.30.x line."
                 exit 1
                 ;;
             esac
@@ -639,8 +422,11 @@ jobs:
           # attaches the release to the tag that is already there (recovery path).
           # ${a[@]+"${a[@]}"} — expanding an EMPTY array under `set -u` is fatal on bash < 4.4.
           # ubuntu-latest ships 5.2, but the guard costs nothing and survives a runner/shell change.
+          # --latest: 4.30.1 is the highest stable release (the 5.0 alphas are prereleases, which are never "latest"),
+          # so it is the latest release, stated rather than left to the default ordering.
           gh release create "$tag" \
               --repo="$GITHUB_REPOSITORY" \
+              --latest \
               ${target_args[@]+"${target_args[@]}"} \
               --title="${tag}" \
               --notes-file="$RUNNER_TEMP/notes.md"

@@ -14,6 +14,11 @@ on:
         required: false
         default: ""
         type: string
+      expected-version:
+        description: "When set, the run fails unless the computed version is exactly this."
+        required: false
+        default: ""
+        type: string
     outputs:
       version:
         description: "The next version, computed once for the whole run"
@@ -78,6 +83,8 @@ jobs:
       # connection — is retried with backoff; any other failure is reported on the first attempt.
       - name: Compute version
         id: version
+        env:
+          EXPECTED_VERSION: ${{ inputs.expected-version }}
         run: |
           set -euo pipefail
           transient='Server returned HTTP response code: (403|429|5[0-9][0-9]) for URL: https://repo1\.maven\.org/'
@@ -100,6 +107,10 @@ jobs:
           done
           if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "::error::nextVersion did not produce a bare semver. Got: '${version}'"
+            exit 1
+          fi
+          if [ -n "$EXPECTED_VERSION" ] && [ "$version" != "$EXPECTED_VERSION" ]; then
+            echo "::error::the computed version is '${version}', and this run may publish only '${EXPECTED_VERSION}'."
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"

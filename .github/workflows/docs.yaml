@@ -8,8 +8,6 @@ on:
       - 'docs/**'
       - 'src/**/kotlin/**'
       - '.github/workflows/docs.yaml'
-  release:
-    types: [published]
   workflow_dispatch:
     inputs:
       version:
