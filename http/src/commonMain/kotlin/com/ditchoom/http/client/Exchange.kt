@@ -23,6 +23,7 @@ import com.ditchoom.http.Versions
 import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.api.HttpResultOr
 import com.ditchoom.http.api.WithHead
+import com.ditchoom.http.h2.H2Code
 import com.ditchoom.http.valueBytes
 import com.ditchoom.io.keptMemory
 import com.ditchoom.outcome.Busy
@@ -101,7 +102,7 @@ public class Exchange internal constructor(
     internal var versions: Versions = settings.versions
         private set
     private var redirects: Redirects = settings.redirects
-    private var tracking: CallTracking = CallTracking.Off
+    private var tracking: CallProgress = CallProgress.Off
 
     // ── the attempts, on the caller ──────────────────────────────────────────────────────────────────────────────
 
@@ -174,7 +175,7 @@ public class Exchange internal constructor(
         draft.begin(route, journey.site.authority)
         versions = settings.versions
         redirects = settings.redirects
-        tracking = CallTracking.Off
+        tracking = CallProgress.Off
         last = HopEnd.NotMade
         acted = false
         answeredStatus = 0
@@ -185,7 +186,7 @@ public class Exchange internal constructor(
     internal fun asks(
         versions: Versions,
         redirects: Redirects,
-        tracking: CallTracking,
+        tracking: CallProgress,
     ) {
         this.versions = versions
         this.redirects = redirects
@@ -509,8 +510,7 @@ public class Exchange internal constructor(
             retried = false
             if (last !== HopEnd.NotMade) {
                 // What an earlier run let go of a written content cannot be said again: its answer stands.
-                val content = draft.content
-                if (content is RequestContent.Written && !content.outflow.isUntouched) return ran
+                if (!isRepeatable()) return ran
                 giveUpBegun()
                 again()
             }
@@ -662,6 +662,7 @@ public class Exchange internal constructor(
         val r = reception
         when {
             certainlyNotActedOn(r) -> Unit
+            asksForAnotherConnection(r) -> Unit
             mayRepeat(r) -> core.resent(draft.head.method, r.end.asEnd())
             else -> return false
         }
@@ -673,10 +674,38 @@ public class Exchange internal constructor(
     /** The server provably did not act on the attempt, and another connection may carry it. A writer asked for its content cannot say it again. */
     private fun certainlyNotActedOn(r: Reception): Boolean {
         if (last !== HopEnd.NotProcessed) return false
-        val content = draft.content
-        if (content is RequestContent.Written && !content.outflow.isUntouched) return false
+        if (!isRepeatable()) return false
         // A connection of its own that never came up is the dial's failure, not a request to place again.
         return if (lease.on is SharedConnection) r.end is NotProcessed else lease.isReused && r.end is End
+    }
+
+    /**
+     * The server would not serve the request on this connection, and so did not act on it: 421 (RFC 9110 section 15.5.20) wants another
+     * connection, HTTP_1_1_REQUIRED (RFC 9113 section 7) one that speaks HTTP/1.1. The origin's shared connection takes no more calls.
+     */
+    private fun asksForAnotherConnection(r: Reception): Boolean {
+        if (!isRepeatable()) return false
+        val on = lease.on
+        val misdirected = last === HopEnd.Answered && Status(r.status) == Status.MisdirectedRequest
+        val end = r.end
+        val code =
+            when (end) {
+                is End.PeerReset -> end.code
+                is End.PeerClosed -> end.code
+                else -> EndCode.None
+            }
+        val http11 = last === HopEnd.Unanswered && code == H2Code.Http11Required
+        if (!misdirected && !http11) return false
+        if (http11 && versions is Versions.Only) return false
+        if (http11) journey.site.http11Only()
+        if (on is SharedConnection) on.retire()
+        return true
+    }
+
+    /** Whether the request's content can still be said whole. */
+    private fun isRepeatable(): Boolean {
+        val content = draft.content
+        return content !is RequestContent.Written || content.outflow.isUntouched
     }
 
     /** The connection ended under a request it may have delivered, and the client may repeat this one all the same ([Resend]). */
@@ -684,10 +713,14 @@ public class Exchange internal constructor(
         if (r.outcome != Reception.O_ENDED || !lease.isReused || r.heard || draft.content is RequestContent.Written) return false
         if (!endedByConnection(r.end)) return false
         val method = draft.head.method
-        return when (core.resend) {
-            Resend.ReplaySafe -> replay == ReplaySafety.Safe
-            Resend.SafeMethods ->
-                draft.content === RequestContent.None && (method == Method.Get || method == Method.Head || method == Method.Options)
+        return when (val may = core.resend) {
+            Resending.ReplaySafe -> replay == ReplaySafety.Safe
+            is Resending.As ->
+                when (may.chosen) {
+                    Resend.SafeMethods ->
+                        draft.content === RequestContent.None && (method == Method.Get || method == Method.Head || method == Method.Options)
+                    Resend.Never -> false
+                }
         }
     }
 
@@ -785,7 +818,7 @@ public class Exchange internal constructor(
 
     /** Runs the call to its answer's head. A 2xx's content is [Lent.Open] for the block to read; any other answer is read, and its result. */
     internal suspend fun lend(): Lent {
-        answers.asResult(HttpResult.Unreadable.DEFAULT_CAP_BYTES)
+        answers.asResult(settings.evidence.perFailureBytes)
         lendAnew()
         prepare(Bodies.Discard)
         retried = false
@@ -876,7 +909,7 @@ public class Exchange internal constructor(
         lease.over()
         journey.close()
         tracking.over(NOTHING_MORE)
-        tracking = CallTracking.Off
+        tracking = CallProgress.Off
         reception.rest()
         draft.rest()
         decoder = Bodies.Discard

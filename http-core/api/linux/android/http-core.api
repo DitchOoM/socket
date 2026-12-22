@@ -1580,11 +1580,6 @@ public final class com/ditchoom/http/TooManyInterimHeads : com/ditchoom/http/Htt
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/http/TrackingUsed : com/ditchoom/http/HttpRejected {
-	public static final field INSTANCE Lcom/ditchoom/http/TrackingUsed;
-	public fun toString ()Ljava/lang/String;
-}
-
 public abstract interface class com/ditchoom/http/Trailers {
 }
 

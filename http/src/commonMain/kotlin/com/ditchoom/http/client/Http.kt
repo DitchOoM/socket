@@ -178,17 +178,14 @@ internal class Exchanges(
     }
 }
 
-/**
- * Which requests a client sends again by itself, once, though the server may have read them: a connection that had carried requests before
- * ended, and not one byte of a response had come. It is what a server closing an idle connection just then looks like, and RFC 9110 section
- * 9.2.2 allows it for these. A request the server certainly did not act on is sent again whatever this says.
- */
-internal sealed interface Resend {
-    /** GET, HEAD and OPTIONS without content. */
-    object SafeMethods : Resend
+/** Which calls of a client may be sent again under a server that perhaps read them: [HttpSettings.resend], or for a transport of the caller's own any replay-safe one. */
+internal sealed interface Resending {
+    class As(
+        val chosen: Resend,
+    ) : Resending
 
-    /** As [SafeMethods], for every call that is replay-safe (a `PUT`, a `POST` with an idempotency key). */
-    object ReplaySafe : Resend
+    /** GET, HEAD and OPTIONS without content, and every other call its route says is replay-safe (a `PUT`, a `POST` with an idempotency key). */
+    object ReplaySafe : Resending
 }
 
 /** What everything made from one client shares: its settings, its connections to every origin, and its place with its owner. */
@@ -198,7 +195,7 @@ internal class HttpCore(
     chosen: HttpSettings,
     owner: ConnectionScope,
     pause: (Int) -> Unit,
-    val resend: Resend,
+    val resend: Resending,
 ) {
     /** The settings of the client: the app's, and where its connections run unless it chose, the network's say (a test's steps its own). */
     val settings: HttpSettings = chosen.pumpedOn(dials)
@@ -272,7 +269,7 @@ internal fun httpOn(
     settings: HttpSettings,
     pause: (Int) -> Unit,
 ): Http {
-    val core = HttpCore(TransportDials(transport), buffers, settings.withRedirects(Redirects.Off), owner, pause, Resend.ReplaySafe)
+    val core = HttpCore(TransportDials(transport), buffers, settings.withRedirects(Redirects.Off), owner, pause, Resending.ReplaySafe)
     core.owned.takenOnto(owner)
     return Http(Caller(core, emptyList(), emptyArray()), origin)
 }

@@ -85,6 +85,9 @@ internal class Site(
         object Nothing : Learned
 
         object Http11 : Learned
+
+        /** The server ended a request over HTTP/2 because it wants HTTP/1.1: it is not asked for HTTP/2 again while the origin is known. */
+        object Http11Only : Learned
     }
 
     /** The `Host` of every request to it, made once. */
@@ -219,8 +222,15 @@ internal class Site(
                 }
         }
 
+    /** The server said HTTP_1_1_REQUIRED. */
+    fun http11Only() = learned.store(Learned.Http11Only)
+
     private fun knowsHttp11(): Boolean {
-        if (learned.load() === Learned.Nothing) return false
+        when (learned.load()) {
+            Learned.Nothing -> return false
+            Learned.Http11Only -> return true
+            Learned.Http11 -> Unit
+        }
         if (own.hasConnections()) return true
         learned.store(Learned.Nothing)
         return false

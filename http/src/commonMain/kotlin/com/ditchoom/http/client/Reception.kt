@@ -110,7 +110,7 @@ internal class Reception(
     /** What [head] kept of the last answer's fields; valid until the next [begin]. */
     fun keptHead(): HeadKept = kept
 
-    private var tracking: CallTracking = CallTracking.Off
+    private var tracking: CallProgress = CallProgress.Off
 
     /** Whether a redirect status is the call's answer, or only leads to it. */
     private var redirects: Redirects = Redirects.Off
@@ -118,7 +118,7 @@ internal class Reception(
     /** The next attempts are of a call with these: where its 2xx goes, who follows its bytes, and whether a redirect is its answer. */
     fun serve(
         delivery: Delivery,
-        tracking: CallTracking,
+        tracking: CallProgress,
         redirects: Redirects,
     ) {
         this.delivery = delivery
@@ -342,7 +342,7 @@ internal class Reception(
         placement = NotPlaced
         delivery = Delivery.Decoded
         begun = Delivery.Decoded
-        tracking = CallTracking.Off
+        tracking = CallProgress.Off
         redirects = Redirects.Off
         content = RequestContent.None
     }
@@ -367,7 +367,7 @@ internal class Reception(
         }
         status = code
         version = response.version
-        if (tracking !== CallTracking.Off && isAnswer(code)) declaredLength(response.fields) { tracking.downloads(it) }
+        if (tracking !== CallProgress.Off && isAnswer(code)) declaredLength(response.fields) { tracking.downloads(it) }
         val flow = content
         // The server said no: its writer's next write fails, and the answer is read on (RFC 9112 section 9.5, RFC 9113 section 8.1).
         if (flow is RequestContent.Written && stopsRequestContent(code)) flow.outflow.over(End.WeReset(noError()))

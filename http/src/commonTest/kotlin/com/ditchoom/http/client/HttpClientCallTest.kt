@@ -11,7 +11,6 @@ import com.ditchoom.http.LengthMismatch
 import com.ditchoom.http.Method
 import com.ditchoom.http.NotFollowed
 import com.ditchoom.http.RedirectChain
-import com.ditchoom.http.TrackingUsed
 import com.ditchoom.http.Trailers
 import com.ditchoom.http.UrlProblem
 import com.ditchoom.http.api.HttpResult
@@ -24,9 +23,11 @@ import com.ditchoom.io.read
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EvidenceLimits
 import com.ditchoom.outcome.OriginalSize
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Unavailable
+import com.ditchoom.sansio.TransferProgress
 import com.ditchoom.sansio.TransferState
 import com.ditchoom.sansio.TransferTotal
 import com.ditchoom.transport.Shutdown
@@ -75,20 +76,30 @@ class HttpClientCallTest {
         }
 
     @Test
-    fun aTrackingFollowsOneCall() =
+    fun oneTrackingServesManyCallsAndEachCountsForItself() =
         runTest {
             val rig = ClientRig()
-            val track = CallTracking.create()
+            val seen = LinkedHashSet<TransferProgress>()
+            val track = CallTracking.Default.onDownload { seen.add(it) }
             val request = HttpRequest.of(Method.Get, plain)
-            val first = async { rig.http.send(request, Bodies.Text, track) }
+            val calls = List(2) { async { rig.http.send(request, Bodies.Text, track) } }
             runCurrent()
-            assertSame(TrackingUsed, assertIs<HttpResult.NotSent>(rig.http.send(request, Bodies.Text, track)).why)
-            rig.link(PLAIN).feed(ok("12345"))
+            val links = List(2) { rig.link(PLAIN) }
+            links[0].feed(ok("12345"))
+            links[1].feed("HTTP/1.1 200 OK\r\ncontent-length: 4\r\n\r\n12")
             runCurrent()
-            first.await().success()
-            assertEquals(5L, track.download.received.inWholeBytes)
-            assertEquals(TransferTotal.Known(5.bytes), track.download.total)
-            assertIs<TransferState.Over>(track.download.state)
+            assertEquals("12345", calls[0].await().success())
+            val (whole, half) = seen.toList()
+            assertEquals(5L, whole.received.inWholeBytes)
+            assertEquals(TransferTotal.Known(5.bytes), whole.total)
+            assertIs<TransferState.Over>(whole.state)
+            // What the callback gave is read whenever its owner likes, and goes on.
+            assertEquals(2L, half.received.inWholeBytes)
+            links[1].feed("34")
+            runCurrent()
+            assertEquals(4L, half.received.inWholeBytes)
+            calls[1].await().success()
+            assertEquals(2, seen.size)
             rig.cut()
         }
 
@@ -443,6 +454,22 @@ class HttpClientCallTest {
         }
 
     @Test
+    fun anErrorKeepsAsMuchOfItsContentAsTheSettingsSay() =
+        runTest {
+            val rig = ClientRig { it.withEvidence(EvidenceLimits.Default.withPerFailureBytes(3)) }
+            val calls = listOf(async { rig.http.get(plain, Bodies.Text) }, async { rig.http.get(plain) { "read" } })
+            runCurrent()
+            repeat(2) { rig.link(PLAIN).feed("HTTP/1.1 500 X\r\ncontent-length: 6\r\n\r\nabcdef") }
+            runCurrent()
+            for (call in calls) {
+                val answer = assertIs<HttpResult.ServerError.InternalServerError>(call.await())
+                assertEquals("abc", answer.content.decodeToString())
+                assertEquals(OriginalSize.Exactly(6), answer.content.originalSize)
+            }
+            rig.cut()
+        }
+
+    @Test
     fun theLastFewBytesABlockLeavesComeInByThemselvesAndTheHttp11ConnectionIsUsedAgain() =
         runTest {
             val rig = ClientRig()
@@ -555,7 +582,8 @@ class HttpClientCallTest {
         runTest {
             val rig = ClientRig()
             val answered = CompletableDeferred<Unit>()
-            val track = CallTracking.create()
+            val uploads = LinkedHashSet<TransferProgress>()
+            val track = CallTracking.Default.onUpload { uploads.add(it) }
             val content =
                 HttpContent.streamed("text/plain", TransferTotal.Unknown) {
                     write { writeText("ping") }.let { }
@@ -585,7 +613,7 @@ class HttpClientCallTest {
             peer.data(1, " got pong", end = true)
             runCurrent()
             assertEquals("got ping got pong", call.await().success())
-            assertEquals(8L, track.upload.sent.inWholeBytes)
+            assertEquals(8L, uploads.single().sent.inWholeBytes)
             rig.cut()
         }
 

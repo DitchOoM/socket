@@ -15,7 +15,7 @@ import com.ditchoom.io.ExperimentalIoApi
 public suspend fun <T : Any> HttpClient.send(
     request: HttpRequest,
     decoder: BodyDecoder<T>,
-    track: CallTracking = CallTracking.Off,
+    track: CallTracking = CallTracking.Default,
 ): HttpResult<T> = caller.whole(request, decoder, track)
 
 /** Opens a call that asks nothing beyond its method and place. */
@@ -24,21 +24,21 @@ internal suspend fun Caller.openPlain(
     method: Method,
     to: Origin,
     target: RequestTarget,
-): OpenedCall = open(method, to, target, Asked.Nothing, CallTracking.Off)
+): OpenedCall = open(method, to, target, Asked.Nothing, CallTracking.Default)
 
 /** GET [url]: a 2xx's content as [decoder] reads it, any other answer as its own case. */
 @ExperimentalHttpApi
 public suspend fun <T : Any> HttpClient.get(
     url: Url,
     decoder: BodyDecoder<T>,
-): HttpResult<T> = caller.whole(Method.Get, url.origin, url.target, Asked.Nothing, decoder, CallTracking.Off)
+): HttpResult<T> = caller.whole(Method.Get, url.origin, url.target, Asked.Nothing, decoder, CallTracking.Default)
 
 /** DELETE [url]: a 2xx's content as [decoder] reads it, any other answer as its own case. */
 @ExperimentalHttpApi
 public suspend fun <T : Any> HttpClient.delete(
     url: Url,
     decoder: BodyDecoder<T>,
-): HttpResult<T> = caller.whole(Method.Delete, url.origin, url.target, Asked.Nothing, decoder, CallTracking.Off)
+): HttpResult<T> = caller.whole(Method.Delete, url.origin, url.target, Asked.Nothing, decoder, CallTracking.Default)
 
 /** POST [content] to [url]. */
 @ExperimentalHttpApi
@@ -46,7 +46,7 @@ public suspend fun <T : Any> HttpClient.post(
     url: Url,
     content: HttpContent,
     decoder: BodyDecoder<T>,
-): HttpResult<T> = caller.whole(Method.Post, url.origin, url.target, Asked.content(content), decoder, CallTracking.Off)
+): HttpResult<T> = caller.whole(Method.Post, url.origin, url.target, Asked.content(content), decoder, CallTracking.Default)
 
 /** PUT [content] to [url]. */
 @ExperimentalHttpApi
@@ -54,7 +54,7 @@ public suspend fun <T : Any> HttpClient.put(
     url: Url,
     content: HttpContent,
     decoder: BodyDecoder<T>,
-): HttpResult<T> = caller.whole(Method.Put, url.origin, url.target, Asked.content(content), decoder, CallTracking.Off)
+): HttpResult<T> = caller.whole(Method.Put, url.origin, url.target, Asked.content(content), decoder, CallTracking.Default)
 
 /** PATCH [content] to [url]. */
 @ExperimentalHttpApi
@@ -62,7 +62,7 @@ public suspend fun <T : Any> HttpClient.patch(
     url: Url,
     content: HttpContent,
     decoder: BodyDecoder<T>,
-): HttpResult<T> = caller.whole(Method.Patch, url.origin, url.target, Asked.content(content), decoder, CallTracking.Off)
+): HttpResult<T> = caller.whole(Method.Patch, url.origin, url.target, Asked.content(content), decoder, CallTracking.Default)
 
 /** GET [url], and runs [read] on a 2xx as it arrives (see [HttpClient.send]). */
 @ExperimentalHttpApi
@@ -85,14 +85,14 @@ public suspend inline fun <T> HttpClient.head(
 public suspend fun <T : Any> HttpClient.get(
     url: String,
     decoder: BodyDecoder<T>,
-): HttpResult<T> = caller.whole(HttpRequest.of(Method.Get, url), decoder, CallTracking.Off)
+): HttpResult<T> = caller.whole(HttpRequest.of(Method.Get, url), decoder, CallTracking.Default)
 
 /** DELETE the URL [url] is the text of; a text that is none is `NotSent(BadUrl)`. */
 @ExperimentalHttpApi
 public suspend fun <T : Any> HttpClient.delete(
     url: String,
     decoder: BodyDecoder<T>,
-): HttpResult<T> = caller.whole(HttpRequest.of(Method.Delete, url), decoder, CallTracking.Off)
+): HttpResult<T> = caller.whole(HttpRequest.of(Method.Delete, url), decoder, CallTracking.Default)
 
 /** POST [content] to the URL [url] is the text of; a text that is none is `NotSent(BadUrl)`. */
 @ExperimentalHttpApi
@@ -100,7 +100,7 @@ public suspend fun <T : Any> HttpClient.post(
     url: String,
     content: HttpContent,
     decoder: BodyDecoder<T>,
-): HttpResult<T> = caller.whole(HttpRequest.of(Method.Post, url).withContent(content), decoder, CallTracking.Off)
+): HttpResult<T> = caller.whole(HttpRequest.of(Method.Post, url).withContent(content), decoder, CallTracking.Default)
 
 /** PUT [content] to the URL [url] is the text of; a text that is none is `NotSent(BadUrl)`. */
 @ExperimentalHttpApi
@@ -108,7 +108,7 @@ public suspend fun <T : Any> HttpClient.put(
     url: String,
     content: HttpContent,
     decoder: BodyDecoder<T>,
-): HttpResult<T> = caller.whole(HttpRequest.of(Method.Put, url).withContent(content), decoder, CallTracking.Off)
+): HttpResult<T> = caller.whole(HttpRequest.of(Method.Put, url).withContent(content), decoder, CallTracking.Default)
 
 /** PATCH [content] to the URL [url] is the text of; a text that is none is `NotSent(BadUrl)`. */
 @ExperimentalHttpApi
@@ -116,7 +116,7 @@ public suspend fun <T : Any> HttpClient.patch(
     url: String,
     content: HttpContent,
     decoder: BodyDecoder<T>,
-): HttpResult<T> = caller.whole(HttpRequest.of(Method.Patch, url).withContent(content), decoder, CallTracking.Off)
+): HttpResult<T> = caller.whole(HttpRequest.of(Method.Patch, url).withContent(content), decoder, CallTracking.Default)
 
 /** GET the URL [url] is the text of (`NotSent(BadUrl)` for a text that is none), and runs [read] on a 2xx as it arrives (see [HttpClient.send]). */
 @ExperimentalHttpApi
@@ -124,7 +124,7 @@ public suspend fun <T : Any> HttpClient.patch(
 public suspend inline fun <T> HttpClient.get(
     url: String,
     read: HttpResponse.() -> T,
-): HttpResult<T> = caller.open(HttpRequest.of(Method.Get, url), CallTracking.Off).reading(read)
+): HttpResult<T> = caller.open(HttpRequest.of(Method.Get, url), CallTracking.Default).reading(read)
 
 /** HEAD the URL [url] is the text of (`NotSent(BadUrl)` for a text that is none), which has no content: [read] sees the head of a 2xx, `head.toHead(buffers)` keeps it. */
 @ExperimentalHttpApi
@@ -132,21 +132,21 @@ public suspend inline fun <T> HttpClient.get(
 public suspend inline fun <T> HttpClient.head(
     url: String,
     read: HttpResponse.() -> T,
-): HttpResult<T> = caller.open(HttpRequest.of(Method.Head, url), CallTracking.Off).reading(read)
+): HttpResult<T> = caller.open(HttpRequest.of(Method.Head, url), CallTracking.Default).reading(read)
 
 /** GET [target] on this origin. */
 @ExperimentalHttpApi
 public suspend fun <T : Any> Http.get(
     target: RequestTarget,
     decoder: BodyDecoder<T>,
-): HttpResult<T> = caller.whole(Method.Get, origin, target, Asked.Nothing, decoder, CallTracking.Off)
+): HttpResult<T> = caller.whole(Method.Get, origin, target, Asked.Nothing, decoder, CallTracking.Default)
 
 /** DELETE [target] on this origin. */
 @ExperimentalHttpApi
 public suspend fun <T : Any> Http.delete(
     target: RequestTarget,
     decoder: BodyDecoder<T>,
-): HttpResult<T> = caller.whole(Method.Delete, origin, target, Asked.Nothing, decoder, CallTracking.Off)
+): HttpResult<T> = caller.whole(Method.Delete, origin, target, Asked.Nothing, decoder, CallTracking.Default)
 
 /** POST [content] to [target] on this origin. */
 @ExperimentalHttpApi
@@ -154,7 +154,7 @@ public suspend fun <T : Any> Http.post(
     target: RequestTarget,
     content: HttpContent,
     decoder: BodyDecoder<T>,
-): HttpResult<T> = caller.whole(Method.Post, origin, target, Asked.content(content), decoder, CallTracking.Off)
+): HttpResult<T> = caller.whole(Method.Post, origin, target, Asked.content(content), decoder, CallTracking.Default)
 
 /** PUT [content] to [target] on this origin. */
 @ExperimentalHttpApi
@@ -162,7 +162,7 @@ public suspend fun <T : Any> Http.put(
     target: RequestTarget,
     content: HttpContent,
     decoder: BodyDecoder<T>,
-): HttpResult<T> = caller.whole(Method.Put, origin, target, Asked.content(content), decoder, CallTracking.Off)
+): HttpResult<T> = caller.whole(Method.Put, origin, target, Asked.content(content), decoder, CallTracking.Default)
 
 /** PATCH [content] to [target] on this origin. */
 @ExperimentalHttpApi
@@ -170,7 +170,7 @@ public suspend fun <T : Any> Http.patch(
     target: RequestTarget,
     content: HttpContent,
     decoder: BodyDecoder<T>,
-): HttpResult<T> = caller.whole(Method.Patch, origin, target, Asked.content(content), decoder, CallTracking.Off)
+): HttpResult<T> = caller.whole(Method.Patch, origin, target, Asked.content(content), decoder, CallTracking.Default)
 
 /** GET [target] on this origin, and runs [read] on a 2xx as it arrives (see [HttpClient.send]). */
 @ExperimentalHttpApi

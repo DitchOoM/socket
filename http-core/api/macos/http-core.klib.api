@@ -2948,10 +2948,6 @@ final object com.ditchoom.http/Syntax { // com.ditchoom.http/Syntax|null[0]
     final fun lower(kotlin/Int): kotlin/Int // com.ditchoom.http/Syntax.lower|lower(kotlin.Int){}[0]
 }
 
-final object com.ditchoom.http/TrackingUsed : com.ditchoom.http/HttpRejected { // com.ditchoom.http/TrackingUsed|null[0]
-    final fun toString(): kotlin/String // com.ditchoom.http/TrackingUsed.toString|toString(){}[0]
-}
-
 final object com.ditchoom.http/UnreadableContentLength : com.ditchoom.http/HttpRejected { // com.ditchoom.http/UnreadableContentLength|null[0]
     final fun toString(): kotlin/String // com.ditchoom.http/UnreadableContentLength.toString|toString(){}[0]
 }

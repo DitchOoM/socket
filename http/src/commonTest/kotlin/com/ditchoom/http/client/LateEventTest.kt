@@ -240,7 +240,7 @@ class LateEventTest {
             check(o.pool.tryAcquire(ex, false) == Pool.GOT)
             val conn = ex.lease.on as Conn
             val r = Reception(o.pool.state, BufferFactory.managed(), 1024)
-            r.serve(Delivery.ToCaller(), CallTracking.Off, Redirects.Off)
+            r.serve(Delivery.ToCaller(), CallProgress.Off, Redirects.Off)
             val over = r.begin(0L, ex.lease.token)
             r.settle(over, Reception.O_ENDED, End.WeFinished)
             r.finish(over).let { }

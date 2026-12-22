@@ -116,7 +116,7 @@ suspend fun upload(http: HttpClient) {
             write { writeText("later") }
         }
     val request = HttpRequest.of(Method.Put, "https://files.example.com/notes").withContent(content)
-    val track = CallTracking.create().onUpload { p -> println("${p.sent} sent") }
+    val track = CallTracking.Default.onUpload { p -> println("${p.sent} sent") }
     println(http.send(request, Bodies.Discard, track))
 }
 ```
@@ -143,7 +143,31 @@ suspend fun account(http: HttpClient, token: String) {
 - Over TLS the server picks HTTP/2 or HTTP/1.1 while the connection is set up. Without TLS it is HTTP/1.1, unless you ask for
   `Versions.Only(HttpVersion.Http2)`.
 - HTTP/2 uses one connection for each server, HTTP/1.1 up to six. An unused one is closed after 55 seconds. `HttpSettings.withPool` changes that.
-- The client sends a request again by itself in two cases, once each. First, when the server certainly did not act on it. Second, a `GET`,
-  `HEAD` or `OPTIONS` without content whose connection had been used before and ended without a single byte of an answer: that is what a
-  server closing an unused connection at that moment looks like. The observer is told (`RequestResent`).
 - `http.shutdown()` lets the calls under way finish. Its report names each request that got no answer.
+
+## When a request is sent again
+
+The client sends a request again by itself, once, on another connection:
+
+- when the server certainly did not act on it: it refused the request before it read it, answered 421 (the wrong connection for this server),
+  or asked for HTTP/1.1 instead of HTTP/2. This holds for every method.
+- when a `GET`, `HEAD` or `OPTIONS` without content went out on a connection that had answered before, and that connection ended without a
+  single byte of this answer. A server that closes an unused connection at that moment looks just like this. The server may still have read
+  the request, so a `GET` that changes something could run twice. `HttpSettings.Default.withResend(Resend.Never)` turns this case off. The
+  observer is told each time (`RequestResent`).
+
+Content that you write while the call runs (`HttpContent.streamed`) is never sent twice. Everything else is yours to decide: `NotSent` means
+the server did not act and you may ask again; `NoResponse` means it may have.
+
+## Limits
+
+| What | Default | Change it with |
+|---|---|---|
+| Content a decoder reads (`Bodies.Text`, JSON) | 8 MiB; more is `NoResponse(ContentTooLarge)`, and the client stops reading there | `HttpSettings.withMaxContentBytes`, or a block, which has no limit |
+| Content kept of an error answer | 64 KiB; `content.originalSize` says how much there was, or `AtLeast` when it was not all read | `HttpSettings.withEvidence` |
+| Head of an answer | 64 KiB and 256 fields | `withH1`, `withH2`, each with its `HeadLimits` |
+| Interim heads (1xx) before an answer | 100; more is `NoResponse(TooManyInterimHeads)` | fixed |
+| Wait for a free connection | no limit | `HttpSettings.withPool(PoolLimits.Default.withWait(...))`; past it the call is `NotSent(Busy)` |
+
+The client neither asks for compressed answers nor unpacks them. If you add an `Accept-Encoding` field yourself, you get the bytes as the
+server packed them.

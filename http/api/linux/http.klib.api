@@ -178,6 +178,16 @@ sealed interface com.ditchoom.http.client/PieceDelivery { // com.ditchoom.http.c
     }
 }
 
+sealed interface com.ditchoom.http.client/Resend { // com.ditchoom.http.client/Resend|null[0]
+    final object Never : com.ditchoom.http.client/Resend { // com.ditchoom.http.client/Resend.Never|null[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.client/Resend.Never.toString|toString(){}[0]
+    }
+
+    final object SafeMethods : com.ditchoom.http.client/Resend { // com.ditchoom.http.client/Resend.SafeMethods|null[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.client/Resend.SafeMethods.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.http.h2.client/Goodbye { // com.ditchoom.http.h2.client/Goodbye|null[0]
     final object PeerEnded : com.ditchoom.http.h2.client/Goodbye { // com.ditchoom.http.h2.client/Goodbye.PeerEnded|null[0]
         final fun toString(): kotlin/String // com.ditchoom.http.h2.client/Goodbye.PeerEnded.toString|toString(){}[0]
@@ -234,20 +244,13 @@ final class com.ditchoom.http.client/AttemptRunning : kotlin/IllegalStateExcepti
 }
 
 final class com.ditchoom.http.client/CallTracking { // com.ditchoom.http.client/CallTracking|null[0]
-    final val download // com.ditchoom.http.client/CallTracking.download|{}download[0]
-        final fun <get-download>(): com.ditchoom.sansio/TransferProgress // com.ditchoom.http.client/CallTracking.download.<get-download>|<get-download>(){}[0]
-    final val upload // com.ditchoom.http.client/CallTracking.upload|{}upload[0]
-        final fun <get-upload>(): com.ditchoom.sansio/TransferProgress // com.ditchoom.http.client/CallTracking.upload.<get-upload>|<get-upload>(){}[0]
-
     final fun onDownload(com.ditchoom.sansio/TransferChange): com.ditchoom.http.client/CallTracking // com.ditchoom.http.client/CallTracking.onDownload|onDownload(com.ditchoom.sansio.TransferChange){}[0]
     final fun onUpload(com.ditchoom.sansio/TransferChange): com.ditchoom.http.client/CallTracking // com.ditchoom.http.client/CallTracking.onUpload|onUpload(com.ditchoom.sansio.TransferChange){}[0]
     final fun toString(): kotlin/String // com.ditchoom.http.client/CallTracking.toString|toString(){}[0]
 
     final object Companion { // com.ditchoom.http.client/CallTracking.Companion|null[0]
-        final val Off // com.ditchoom.http.client/CallTracking.Companion.Off|{}Off[0]
-            final fun <get-Off>(): com.ditchoom.http.client/CallTracking // com.ditchoom.http.client/CallTracking.Companion.Off.<get-Off>|<get-Off>(){}[0]
-
-        final fun create(): com.ditchoom.http.client/CallTracking // com.ditchoom.http.client/CallTracking.Companion.create|create(){}[0]
+        final val Default // com.ditchoom.http.client/CallTracking.Companion.Default|{}Default[0]
+            final fun <get-Default>(): com.ditchoom.http.client/CallTracking // com.ditchoom.http.client/CallTracking.Companion.Default.<get-Default>|<get-Default>(){}[0]
     }
 }
 
@@ -393,6 +396,8 @@ final class com.ditchoom.http.client/HttpSettings { // com.ditchoom.http.client/
         final fun <get-pool>(): com.ditchoom.http.client/PoolLimits // com.ditchoom.http.client/HttpSettings.pool.<get-pool>|<get-pool>(){}[0]
     final val redirects // com.ditchoom.http.client/HttpSettings.redirects|{}redirects[0]
         final fun <get-redirects>(): com.ditchoom.http/Redirects // com.ditchoom.http.client/HttpSettings.redirects.<get-redirects>|<get-redirects>(){}[0]
+    final val resend // com.ditchoom.http.client/HttpSettings.resend|{}resend[0]
+        final fun <get-resend>(): com.ditchoom.http.client/Resend // com.ditchoom.http.client/HttpSettings.resend.<get-resend>|<get-resend>(){}[0]
     final val versions // com.ditchoom.http.client/HttpSettings.versions|{}versions[0]
         final fun <get-versions>(): com.ditchoom.http/Versions // com.ditchoom.http.client/HttpSettings.versions.<get-versions>|<get-versions>(){}[0]
 
@@ -406,6 +411,7 @@ final class com.ditchoom.http.client/HttpSettings { // com.ditchoom.http.client/
     final fun withPool(com.ditchoom.http.client/PoolLimits): com.ditchoom.http.client/HttpSettings // com.ditchoom.http.client/HttpSettings.withPool|withPool(com.ditchoom.http.client.PoolLimits){}[0]
     final fun withRedirects(com.ditchoom.http/Redirects): com.ditchoom.http.client/HttpSettings // com.ditchoom.http.client/HttpSettings.withRedirects|withRedirects(com.ditchoom.http.Redirects){}[0]
     final fun withReplay(com.ditchoom.sansio/Recorder<out com.ditchoom.sansio/Replayable>, com.ditchoom.sansio/SentBytes = ...): com.ditchoom.http.client/HttpSettings // com.ditchoom.http.client/HttpSettings.withReplay|withReplay(com.ditchoom.sansio.Recorder<out|com.ditchoom.sansio.Replayable>;com.ditchoom.sansio.SentBytes){}[0]
+    final fun withResend(com.ditchoom.http.client/Resend): com.ditchoom.http.client/HttpSettings // com.ditchoom.http.client/HttpSettings.withResend|withResend(com.ditchoom.http.client.Resend){}[0]
     final fun withTls(com.ditchoom.http/Origin.Https, com.ditchoom.tcp/TlsConfig): com.ditchoom.http.client/HttpSettings // com.ditchoom.http.client/HttpSettings.withTls|withTls(com.ditchoom.http.Origin.Https;com.ditchoom.tcp.TlsConfig){}[0]
     final fun withTls(com.ditchoom.tcp/TlsConfig): com.ditchoom.http.client/HttpSettings // com.ditchoom.http.client/HttpSettings.withTls|withTls(com.ditchoom.tcp.TlsConfig){}[0]
     final fun withVersions(com.ditchoom.http/Versions): com.ditchoom.http.client/HttpSettings // com.ditchoom.http.client/HttpSettings.withVersions|withVersions(com.ditchoom.http.Versions){}[0]
@@ -417,7 +423,7 @@ final class com.ditchoom.http.client/HttpSettings { // com.ditchoom.http.client/
 }
 
 final class com.ditchoom.http.client/LentResponse : com.ditchoom.http.client/HttpResponse { // com.ditchoom.http.client/LentResponse|null[0]
-    constructor <init>(com.ditchoom.http.client/Exchange, com.ditchoom.http.client/LentContent, com.ditchoom.http.client/Writing, com.ditchoom.http.client/CallTracking) // com.ditchoom.http.client/LentResponse.<init>|<init>(com.ditchoom.http.client.Exchange;com.ditchoom.http.client.LentContent;com.ditchoom.http.client.Writing;com.ditchoom.http.client.CallTracking){}[0]
+    constructor <init>(com.ditchoom.http.client/Exchange, com.ditchoom.http.client/LentContent, com.ditchoom.http.client/Writing, com.ditchoom.http.client/CallProgress) // com.ditchoom.http.client/LentResponse.<init>|<init>(com.ditchoom.http.client.Exchange;com.ditchoom.http.client.LentContent;com.ditchoom.http.client.Writing;com.ditchoom.http.client.CallProgress){}[0]
 
     final val body // com.ditchoom.http.client/LentResponse.body|{}body[0]
         final fun <get-body>(): com.ditchoom.io/ReceiveStream // com.ditchoom.http.client/LentResponse.body.<get-body>|<get-body>(){}[0]

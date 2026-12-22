@@ -152,6 +152,25 @@ public value class PoolIdle private constructor(
     }
 }
 
+/**
+ * Which requests a client sends again by itself, once, though the server may have read them: a connection that had answered before ended, and
+ * not one byte of this answer had come. It is what a server closing an unused connection just then looks like, and RFC 9110 section 9.2.2
+ * allows it for these. The observer is told each time ([com.ditchoom.http.RequestResent]). A request the server certainly did not act on is
+ * sent again whatever this says.
+ */
+@ExperimentalHttpApi
+public sealed interface Resend {
+    /** GET, HEAD and OPTIONS without content. */
+    public object SafeMethods : Resend {
+        override fun toString(): String = "Resend.SafeMethods"
+    }
+
+    /** None: such a call is `NoResponse`, and whether to ask again is the application's to say. */
+    public object Never : Resend {
+        override fun toString(): String = "Resend.Never"
+    }
+}
+
 /** Whether a client keeps the inputs of its connections, to replay them: nothing, or everything in a recorder. */
 internal sealed interface ReplayKept {
     object Off : ReplayKept
@@ -216,6 +235,8 @@ public class HttpSettings private constructor(
     public val redirects: Redirects,
     /** Which HTTP versions calls use; a single request may say otherwise. */
     public val versions: Versions,
+    /** Which requests the client sends again by itself when a connection ended under them. */
+    public val resend: Resend,
     /** Each HTTP/2 connection's own settings (windows, concurrent streams, what it advertises). */
     public val h2: H2Settings,
     internal val choices: Choices,
@@ -234,9 +255,10 @@ public class HttpSettings private constructor(
         evidence: EvidenceLimits = this.evidence,
         redirects: Redirects = this.redirects,
         versions: Versions = this.versions,
+        resend: Resend = this.resend,
         h2: H2Settings = this.h2,
         choices: Choices = this.choices,
-    ): HttpSettings = HttpSettings(pool, h1, maxContentBytes, dispatcher, evidence, redirects, versions, h2, choices)
+    ): HttpSettings = HttpSettings(pool, h1, maxContentBytes, dispatcher, evidence, redirects, versions, resend, h2, choices)
 
     public fun withPool(limits: PoolLimits): HttpSettings = with(pool = limits)
 
@@ -251,6 +273,9 @@ public class HttpSettings private constructor(
 
     /** These settings using [versions] for every call that names none of its own. */
     public fun withVersions(versions: Versions): HttpSettings = with(versions = versions)
+
+    /** These settings sending requests again as [resend] says ([Resend.SafeMethods] by default). */
+    public fun withResend(resend: Resend): HttpSettings = with(resend = resend)
 
     /** These settings opening every `https` origin with [config], except those given their own. The protocols it offers are the client's to choose. */
     public fun withTls(config: TlsConfig): HttpSettings = with(choices = choices.with(tls = choices.tls.withRest(config)))
@@ -324,6 +349,7 @@ public class HttpSettings private constructor(
                 EvidenceLimits.Default.withPerFailureBytes(64 * 1024).withTotalBytes(1024L * 1024),
                 Redirects.Default,
                 Versions.Auto,
+                Resend.SafeMethods,
                 H2Settings.Default,
                 Choices.Default,
             )

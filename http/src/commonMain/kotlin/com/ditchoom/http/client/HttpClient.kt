@@ -12,7 +12,6 @@ import com.ditchoom.http.Origin
 import com.ditchoom.http.ReceivedHead
 import com.ditchoom.http.RedirectChain
 import com.ditchoom.http.RequestTarget
-import com.ditchoom.http.TrackingUsed
 import com.ditchoom.http.Trailers
 import com.ditchoom.http.UrlParse
 import com.ditchoom.http.api.HttpResult
@@ -82,7 +81,7 @@ public class HttpClient internal constructor(
      */
     public suspend inline fun <T> send(
         request: HttpRequest,
-        track: CallTracking = CallTracking.Off,
+        track: CallTracking = CallTracking.Default,
         read: HttpResponse.() -> T,
     ): HttpResult<T> = caller.open(request, track).reading(read)
 
@@ -123,7 +122,7 @@ internal fun ConnectionScope.httpClientOver(
     settings: HttpSettings,
     buffers: BufferFactory = dials.memory,
 ): HttpClient {
-    val core = HttpCore(dials, buffers, settings, this, Pool.NoPause, Resend.SafeMethods)
+    val core = HttpCore(dials, buffers, settings, this, Pool.NoPause, Resending.As(settings.resend))
     core.owned.takenOnto(this)
     return HttpClient(core)
 }
@@ -165,7 +164,7 @@ internal class LentResponse(
     private val exchange: Exchange,
     private val content: LentContent,
     private val writing: Writing,
-    private val tracking: CallTracking,
+    private val tracking: CallProgress,
 ) : HttpResponse {
     private val lent = exchange.lentHead()
 
@@ -222,7 +221,7 @@ private fun Caller.exchangeOf(
     to: Origin,
     target: RequestTarget,
     asked: Asked,
-    track: CallTracking,
+    track: CallProgress,
 ): Exchange {
     val exchange = begin(Routes.of(method), to)
     exchange.path(target.text)
@@ -235,7 +234,7 @@ private fun Caller.exchangeOf(
 private suspend fun Caller.filled(
     exchange: Exchange,
     content: HttpContent,
-    track: CallTracking,
+    track: CallProgress,
 ): Writing =
     when (content) {
         HttpContent.None -> Writing.Not
@@ -259,15 +258,16 @@ internal suspend fun <T : Any> Caller.whole(
     decoder: BodyDecoder<T>,
     track: CallTracking,
 ): HttpResult<T> {
-    if (!track.claim()) return HttpResult.NotSent(TrackingUsed)
     val content = asked.content
-    val exchange = exchangeOf(method, to, target, asked, track)
+    // A content that is written says how far it is ([RequestBody.upload]), so its call counts even when nobody is told.
+    val progress = if (content is HttpContent.Streamed) track.counted() else track.follow()
+    val exchange = exchangeOf(method, to, target, asked, progress)
     // The common call has nothing beside it: one frame, one wait.
-    if (content === HttpContent.None) return exchange.readResult(decoder)
-    val writing = filled(exchange, content, if (track === CallTracking.Off) CallTracking.create() else track)
+    if (content === HttpContent.None) return exchange.readResult(decoder, core.settings.evidence.perFailureBytes)
+    val writing = filled(exchange, content, progress)
     val result =
         try {
-            exchange.readResult(decoder)
+            exchange.readResult(decoder, core.settings.evidence.perFailureBytes)
         } catch (e: Throwable) {
             writing.end()
             throw e
@@ -285,9 +285,8 @@ internal suspend fun Caller.open(
     asked: Asked,
     track: CallTracking,
 ): OpenedCall {
-    if (!track.claim()) return OpenedCall.Over(HttpResult.NotSent(TrackingUsed))
-    // The response says how far it is, so the call is followed even when its caller does not.
-    val tracking = if (track === CallTracking.Off) CallTracking.create() else track
+    // The response says how far it is, so the call counts even when nobody is told.
+    val tracking = track.counted()
     val exchange = exchangeOf(method, to, target, asked, tracking)
     val writing = filled(exchange, asked.content, tracking)
     val lent =
