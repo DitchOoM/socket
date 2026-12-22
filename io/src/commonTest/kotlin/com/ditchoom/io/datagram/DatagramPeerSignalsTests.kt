@@ -100,7 +100,7 @@ class DatagramPeerSignalsTests {
         link.refusePeer(other) // a late or forged answer about a peer this machine may not even know
         net.run(listOf(hostA, hostB)) { false }
         assertEquals(listOf(other), talker.refusals.map { it.peer })
-        assertEquals(DatagramRefusal.PortUnreachable, talker.refusals.single().why)
+        assertEquals(DatagramRefusal.PeerRefusal.Unreachable.Port, talker.refusals.single().why)
         assertEquals(client, talker.refusals.single().on)
         assertTrue(talker.lost.isEmpty(), "a hint about one peer never closes the link")
         assertEquals(listOf(server), talker.heardFrom, "the other peer's reply still arrived after the refusal")

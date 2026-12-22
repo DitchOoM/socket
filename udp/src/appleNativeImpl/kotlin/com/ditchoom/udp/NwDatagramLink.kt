@@ -200,7 +200,7 @@ internal class NwDatagramLink(
         val ended = state.load()
         if (ended is NwLinkState.Ended) return refusedSend(ended.refusal, records)
         if (count == 0) return took(0)
-        val base = (records.memory.nativeMemoryAccess ?: return SendResult.Refused(DatagramRefusal.Invalid)).nativeAddress
+        val base = (records.memory.nativeMemoryAccess ?: return SendResult.Refused(DatagramRefusal.LinkRefusal.Broken.Invalid)).nativeAddress
         var handed = 0
         nw_connection_batch(connection) {
             while (handed < count && inFlight.incrementAndFetch() <= MAX_IN_FLIGHT) {
@@ -229,7 +229,7 @@ internal class NwDatagramLink(
         refusal: DatagramRefusal,
         records: SendRecords,
     ): SendResult {
-        if (refusal !is DatagramRefusal.PerPeer) return SendResult.Refused(refusal)
+        if (refusal !is DatagramRefusal.PeerRefusal) return SendResult.Refused(refusal.forPass())
         val outcome = RecordOutcome.Refused(refusal)
         for (i in 0 until records.count) records.settle(i, outcome)
         return took(records.count)
@@ -254,7 +254,7 @@ internal class NwDatagramLink(
     private var backlogs = emptyArray<ReceiveResult>()
 
     override fun receive(into: ReceiveRecords): ReceiveResult {
-        val memory = (into.memory.nativeMemoryAccess ?: return ReceiveResult.Refused(DatagramRefusal.Invalid)).nativeAddress
+        val memory = (into.memory.nativeMemoryAccess ?: return ReceiveResult.Refused(DatagramRefusal.LinkRefusal.Broken.Invalid)).nativeAddress
         val slot = into.slotBytes
         var got = 0
         var cut = 0
@@ -286,10 +286,13 @@ internal class NwDatagramLink(
     /** What an ended connection says to a read: an error an earlier send drew carries nothing to read, anything else is the call's refusal. */
     private fun endedReceive(): ReceiveResult {
         val ended = state.load()
-        val refusal = if (ended is NwLinkState.Ended) ended.refusal else DatagramRefusal.Closed
+        val refusal = if (ended is NwLinkState.Ended) ended.refusal else DatagramRefusal.LinkRefusal.Closed
         return when (refusal) {
-            DatagramRefusal.PortUnreachable, is DatagramRefusal.NoRoute -> ReceiveResult.Empty
-            else -> ReceiveResult.Refused(refusal)
+            DatagramRefusal.PeerRefusal.Unreachable.Port,
+            DatagramRefusal.PeerRefusal.Unreachable.Host,
+            DatagramRefusal.LinkRefusal.NetworkGone,
+            -> ReceiveResult.Empty
+            else -> ReceiveResult.Refused(refusal.forPass())
         }
     }
 
@@ -336,7 +339,7 @@ internal class NwDatagramLink(
      * CONNECTION_CLOSE.
      */
     override fun close(): LinkClosed {
-        state.store(NwLinkState.Ended(DatagramRefusal.Closed))
+        state.store(NwLinkState.Ended(DatagramRefusal.LinkRefusal.Closed))
         if (!cancel.compareAndSet(NwCancel.NotRequested, NwCancel.Draining)) return LinkClosed.Closed
         if (inFlight.load() == 0) {
             cancelOnce()
@@ -357,7 +360,7 @@ internal class NwDatagramLink(
 
     /** Cancels the connection at once, for a connection that never became a link. */
     fun abandon() {
-        state.store(NwLinkState.Ended(DatagramRefusal.Closed))
+        state.store(NwLinkState.Ended(DatagramRefusal.LinkRefusal.Closed))
         cancel.store(NwCancel.Cancelled)
         nw_udp_cancel(connection)
     }

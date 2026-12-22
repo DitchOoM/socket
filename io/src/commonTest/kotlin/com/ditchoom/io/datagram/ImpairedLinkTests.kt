@@ -137,6 +137,6 @@ class ImpairedLinkTests {
         assertEquals(emptyList(), got)
         assertEquals(1, refusals.size)
         assertEquals(b, refusals.single().peer)
-        assertEquals(50L, ((refusals.single().why) as DatagramRefusal.TooLarge.Over).limit.inWholeBytes)
+        assertEquals(50L, ((refusals.single().why) as DatagramRefusal.PeerRefusal.TooLarge.Over).limit.inWholeBytes)
     }
 }

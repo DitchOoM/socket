@@ -479,9 +479,9 @@ class LinkBatchIoSlabTests {
 
     @Test
     fun aRefusalWithNoNamedErrorCarriesTheRefusalItself() {
-        val named = assertIs<UdpError.Unnamed>(udpErrorOf(DatagramRefusal.Invalid))
+        val named = assertIs<UdpError.Unnamed>(udpErrorOf(DatagramRefusal.LinkRefusal.Broken.Invalid))
         val breach = assertIs<LinkRefused>(named.thrown.throwable)
-        assertEquals(DatagramRefusal.Invalid, breach.refusal)
+        assertEquals(DatagramRefusal.LinkRefusal.Broken.Invalid, breach.refusal)
     }
 
     @Test

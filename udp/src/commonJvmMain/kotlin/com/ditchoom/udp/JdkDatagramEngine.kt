@@ -22,7 +22,7 @@ import java.nio.channels.DatagramChannel
  * channel for the loop's selector.
  *
  * What it does not do, and says so when asked: [NetworkBinding] other than the default route ([DatagramRefusal.Pin.Unpinnable]),
- * [PortShare.BesideWildcard] ([DatagramRefusal.Unsupported]: the kernel's choice among sockets of one port is not a thing
+ * [PortShare.BesideWildcard] ([DatagramRefusal.LinkRefusal.Broken.Unsupported]: the kernel's choice among sockets of one port is not a thing
  * the JDK's channel promises), and a second socket beside the first ([Beside.Unsupported]). Batching is always one datagram per
  * call, whatever [UdpBatching] says. [Fragmentation.DontFragment] sets the JDK's `IP_DONTFRAGMENT` where the JDK has it and is otherwise
  * not applied; the socket still opens.
@@ -40,7 +40,7 @@ class JdkDatagramEngine(
 
     private fun openSocket(spec: LinkSpec): Opened {
         if (spec.binding != NetworkBinding.DefaultRoute) return Opened.Refused(DatagramRefusal.Pin.Unpinnable)
-        if (spec.share != PortShare.Alone) return Opened.Refused(DatagramRefusal.Unsupported)
+        if (spec.share != PortShare.Alone) return Opened.Refused(DatagramRefusal.LinkRefusal.Broken.Unsupported)
         val bind = if (spec.local.family == PeerFamily.Unknown) null else spec.local.toInetSocketAddress()
         val peer =
             when (val peering = spec.peering) {
@@ -52,7 +52,7 @@ class JdkDatagramEngine(
             try {
                 openChannel(spec, bind, peer, family)
             } catch (e: IOException) {
-                return Opened.Refused(refusalOf(e, 0))
+                return Opened.Refused(refusalOf(e, 0).forOpen())
             }
         // A reopened socket holds the same address and port the first one was given, even when the first asked for any port.
         val rebind = first.localAddress as? InetSocketAddress
@@ -180,7 +180,7 @@ internal class JdkLinkPaths(
     override fun reopen(): Reopened =
         when (val refusal = link.reopen()) {
             null -> Reopened.SameEndpoint
-            else -> Reopened.Refused(refusal)
+            else -> Reopened.Refused(refusal.forOpen())
         }
 
     override fun closeSecond() = Unit

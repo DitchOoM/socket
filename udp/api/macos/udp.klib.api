@@ -211,10 +211,10 @@ sealed interface com.ditchoom.udp/Beside { // com.ditchoom.udp/Beside|null[0]
     }
 
     final class Refused : com.ditchoom.udp/Beside { // com.ditchoom.udp/Beside.Refused|null[0]
-        constructor <init>(com.ditchoom.io.datagram/DatagramRefusal) // com.ditchoom.udp/Beside.Refused.<init>|<init>(com.ditchoom.io.datagram.DatagramRefusal){}[0]
+        constructor <init>(com.ditchoom.io.datagram/DatagramRefusal.OpenRefusal) // com.ditchoom.udp/Beside.Refused.<init>|<init>(com.ditchoom.io.datagram.DatagramRefusal.OpenRefusal){}[0]
 
         final val refusal // com.ditchoom.udp/Beside.Refused.refusal|{}refusal[0]
-            final fun <get-refusal>(): com.ditchoom.io.datagram/DatagramRefusal // com.ditchoom.udp/Beside.Refused.refusal.<get-refusal>|<get-refusal>(){}[0]
+            final fun <get-refusal>(): com.ditchoom.io.datagram/DatagramRefusal.OpenRefusal // com.ditchoom.udp/Beside.Refused.refusal.<get-refusal>|<get-refusal>(){}[0]
 
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/Beside.Refused.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.udp/Beside.Refused.hashCode|hashCode(){}[0]
@@ -551,10 +551,10 @@ sealed interface com.ditchoom.udp/Opened { // com.ditchoom.udp/Opened|null[0]
     }
 
     final class Refused : com.ditchoom.udp/Opened { // com.ditchoom.udp/Opened.Refused|null[0]
-        constructor <init>(com.ditchoom.io.datagram/DatagramRefusal) // com.ditchoom.udp/Opened.Refused.<init>|<init>(com.ditchoom.io.datagram.DatagramRefusal){}[0]
+        constructor <init>(com.ditchoom.io.datagram/DatagramRefusal.OpenRefusal) // com.ditchoom.udp/Opened.Refused.<init>|<init>(com.ditchoom.io.datagram.DatagramRefusal.OpenRefusal){}[0]
 
         final val refusal // com.ditchoom.udp/Opened.Refused.refusal|{}refusal[0]
-            final fun <get-refusal>(): com.ditchoom.io.datagram/DatagramRefusal // com.ditchoom.udp/Opened.Refused.refusal.<get-refusal>|<get-refusal>(){}[0]
+            final fun <get-refusal>(): com.ditchoom.io.datagram/DatagramRefusal.OpenRefusal // com.ditchoom.udp/Opened.Refused.refusal.<get-refusal>|<get-refusal>(){}[0]
 
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/Opened.Refused.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.udp/Opened.Refused.hashCode|hashCode(){}[0]
@@ -583,10 +583,10 @@ sealed interface com.ditchoom.udp/Peering { // com.ditchoom.udp/Peering|null[0]
 
 sealed interface com.ditchoom.udp/Reopened { // com.ditchoom.udp/Reopened|null[0]
     final class Refused : com.ditchoom.udp/Reopened { // com.ditchoom.udp/Reopened.Refused|null[0]
-        constructor <init>(com.ditchoom.io.datagram/DatagramRefusal) // com.ditchoom.udp/Reopened.Refused.<init>|<init>(com.ditchoom.io.datagram.DatagramRefusal){}[0]
+        constructor <init>(com.ditchoom.io.datagram/DatagramRefusal.OpenRefusal) // com.ditchoom.udp/Reopened.Refused.<init>|<init>(com.ditchoom.io.datagram.DatagramRefusal.OpenRefusal){}[0]
 
         final val refusal // com.ditchoom.udp/Reopened.Refused.refusal|{}refusal[0]
-            final fun <get-refusal>(): com.ditchoom.io.datagram/DatagramRefusal // com.ditchoom.udp/Reopened.Refused.refusal.<get-refusal>|<get-refusal>(){}[0]
+            final fun <get-refusal>(): com.ditchoom.io.datagram/DatagramRefusal.OpenRefusal // com.ditchoom.udp/Reopened.Refused.refusal.<get-refusal>|<get-refusal>(){}[0]
 
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/Reopened.Refused.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.udp/Reopened.Refused.hashCode|hashCode(){}[0]

@@ -6,7 +6,7 @@ package com.ditchoom.udp
  * above give up earlier, so a platform that keeps it to itself loses nothing but that head start.
  */
 internal sealed interface EarlyRefusal {
-    /** The socket reports the error: a send after it is refused as [com.ditchoom.io.datagram.DatagramRefusal.PortUnreachable]. */
+    /** The socket reports the error: a send after it is refused as [com.ditchoom.io.datagram.DatagramRefusal.PeerRefusal.Unreachable.Port]. */
     data object OnALaterSend : EarlyRefusal
 
     /**

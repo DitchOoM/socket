@@ -95,15 +95,15 @@ enum class Queued {
     Closed,
 }
 
-private val closedSend: SendResult = SendResult.Refused(DatagramRefusal.Closed)
-private val closedReceive: ReceiveResult = ReceiveResult.Refused(DatagramRefusal.Closed)
+private val closedSend: SendResult = SendResult.Refused(DatagramRefusal.LinkRefusal.Closed)
+private val closedReceive: ReceiveResult = ReceiveResult.Refused(DatagramRefusal.LinkRefusal.Closed)
 
 /**
  * One datagram link as its owner holds it. The app queues datagrams ([queue]), sends what the system takes ([flush]) and receives
  * ([receive]) from the loop's thread, one call at a time, the way a [DatagramLink] is driven; the owner ends it with its own end
  * (graceful: what is queued is sent first; immediate: it is dropped and counted per peer in a [LinkUnfinished]).
  *
- * Every call allocates nothing. A call after the end answers [Queued.Closed] or a refusal of [DatagramRefusal.Closed].
+ * Every call allocates nothing. A call after the end answers [Queued.Closed] or a refusal of [DatagramRefusal.LinkRefusal.Closed].
  */
 internal class DatagramLinkHandle internal constructor(
     /** What the link's facts are named by (`udp#3`). */

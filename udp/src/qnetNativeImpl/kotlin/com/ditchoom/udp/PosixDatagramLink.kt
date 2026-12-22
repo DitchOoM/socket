@@ -167,7 +167,7 @@ internal class PosixDatagramLink(
     // ------------------------------------------------------------------------------------------------------------- send
 
     override fun send(records: SendRecords): SendResult {
-        if (handoff.enter() === LastOutHandoff.Admission.Refused) return SendResult.Refused(DatagramRefusal.Closed)
+        if (handoff.enter() === LastOutHandoff.Admission.Refused) return SendResult.Refused(DatagramRefusal.LinkRefusal.Closed)
         val result = sendAdmitted(records)
         leave()
         return result
@@ -176,7 +176,7 @@ internal class PosixDatagramLink(
     private fun sendAdmitted(records: SendRecords): SendResult {
         val count = records.count
         if (count == 0) return took(0)
-        val memory = (records.memory.nativeMemoryAccess ?: return SendResult.Refused(DatagramRefusal.Invalid)).nativeAddress
+        val memory = (records.memory.nativeMemoryAccess ?: return SendResult.Refused(DatagramRefusal.LinkRefusal.Broken.Invalid)).nativeAddress
         var marked = false
         for (i in 0 until count) if (records.mark(i) != Ecn.NotEct && records.mark(i) != Ecn.Unknown) marked = true
         var at = 0
@@ -233,23 +233,23 @@ internal class PosixDatagramLink(
                 continue
             }
             when (val refusal = refusalOfQnet(code, limitBytes())) {
-                DatagramRefusal.WouldBlock -> {
+                DatagramRefusal.NotNow.WouldBlock -> {
                     sendWait = SendWait.SocketFull
                     records.settle(at, RecordOutcome.WouldBlock)
                     return took(at)
                 }
                 // The interface queue is full though the socket takes writes: a wait for writability would end at once, so the host's timer is the wait.
-                DatagramRefusal.NoBuffers -> {
+                DatagramRefusal.NotNow.NoBuffers -> {
                     sendWait = SendWait.QueueFull
                     records.settle(at, RecordOutcome.NoBuffers)
                     return took(at)
                 }
-                is DatagramRefusal.PerPeer -> {
+                is DatagramRefusal.PeerRefusal -> {
                     records.settle(at, RecordOutcome.Refused(refusal))
                     at++
                     sendWait = SendWait.Open
                 }
-                else -> return if (at == 0) SendResult.Refused(refusal) else took(at)
+                else -> return if (at == 0) SendResult.Refused(refusal.forPass()) else took(at)
             }
         }
         return took(count)
@@ -266,7 +266,7 @@ internal class PosixDatagramLink(
         return family == PeerFamily.V4 || (family == PeerFamily.V6 && socket.family == 6)
     }
 
-    private val unaddressable = RecordOutcome.Refused(DatagramRefusal.NoRoute.Host)
+    private val unaddressable = RecordOutcome.Refused(DatagramRefusal.PeerRefusal.Unreachable.Host)
 
     private fun sendModeWord(marked: Boolean): Int {
         val source =
@@ -314,14 +314,14 @@ internal class PosixDatagramLink(
     // --------------------------------------------------------------------------------------------------------- receive
 
     override fun receive(into: ReceiveRecords): ReceiveResult {
-        if (handoff.enter() === LastOutHandoff.Admission.Refused) return ReceiveResult.Refused(DatagramRefusal.Closed)
+        if (handoff.enter() === LastOutHandoff.Admission.Refused) return ReceiveResult.Refused(DatagramRefusal.LinkRefusal.Closed)
         val result = receiveAdmitted(into)
         leave()
         return result
     }
 
     private fun receiveAdmitted(into: ReceiveRecords): ReceiveResult {
-        val memory = (into.memory.nativeMemoryAccess ?: return ReceiveResult.Refused(DatagramRefusal.Invalid)).nativeAddress
+        val memory = (into.memory.nativeMemoryAccess ?: return ReceiveResult.Refused(DatagramRefusal.LinkRefusal.Broken.Invalid)).nativeAddress
         val asked = minOf(into.capacity, MAX_BATCH)
         val slot = into.slotBytes
         var retried = false
@@ -347,20 +347,20 @@ internal class PosixDatagramLink(
                     continue
                 }
                 return when (val refusal = refusalOfQnet(code, 0)) {
-                    DatagramRefusal.Closed -> ReceiveResult.Refused(refusal)
+                    DatagramRefusal.LinkRefusal.Closed -> ReceiveResult.Refused(DatagramRefusal.LinkRefusal.Closed)
                     // An ICMP error an earlier send to the connected peer drew: a hint about that one peer, which the host tells the
                     // machine. A socket not connected to one peer cannot say whose it was, and this read carries nothing.
-                    DatagramRefusal.PortUnreachable -> peerRefusedOrEmpty(DatagramRefusal.PortUnreachable)
-                    DatagramRefusal.NoRoute.Host -> peerRefusedOrEmpty(DatagramRefusal.NoRoute.Host)
-                    is DatagramRefusal.NoRoute -> ReceiveResult.Empty
-                    else -> ReceiveResult.Refused(refusal)
+                    DatagramRefusal.PeerRefusal.Unreachable.Port -> peerRefusedOrEmpty(DatagramRefusal.PeerRefusal.Unreachable.Port)
+                    DatagramRefusal.PeerRefusal.Unreachable.Host -> peerRefusedOrEmpty(DatagramRefusal.PeerRefusal.Unreachable.Host)
+                    DatagramRefusal.LinkRefusal.NetworkGone -> ReceiveResult.Empty
+                    else -> ReceiveResult.Refused(refusal.forPass())
                 }
             }
             return filled(into, receiveRecords, received, slot, asked, result and QN_RESULT_BACKLOG != 0L)
         }
     }
 
-    private fun peerRefusedOrEmpty(why: DatagramRefusal.PerPeer): ReceiveResult =
+    private fun peerRefusedOrEmpty(why: DatagramRefusal.PeerRefusal): ReceiveResult =
         when (val peering = spec.peering) {
             is Peering.OnePeer -> ReceiveResult.PeerRefused(peering.peer, why)
             else -> ReceiveResult.Empty
@@ -454,7 +454,7 @@ internal class PosixDatagramLink(
         descriptorOpen = false
         sendRecords.free()
         receiveRecords.free()
-        return if (closed < 0) LinkClosed.Failed(refusalOfQnet(-closed, 0)) else LinkClosed.Closed
+        return if (closed < 0) LinkClosed.Failed(refusalOfQnet(-closed, 0).forClose()) else LinkClosed.Closed
     }
 
     /**
@@ -465,7 +465,7 @@ internal class PosixDatagramLink(
      */
     fun reopen(): DatagramRefusal? {
         val held = handoff
-        if (held.enter() === LastOutHandoff.Admission.Refused) return DatagramRefusal.Closed
+        if (held.enter() === LastOutHandoff.Admission.Refused) return DatagramRefusal.LinkRefusal.Closed
         qn_close(socket.fd)
         descriptorOpen = false
         val refusal =

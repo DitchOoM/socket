@@ -18,7 +18,7 @@ internal fun refusalOf(
     limit: Int,
 ): DatagramRefusal =
     when (e) {
-        is ClosedChannelException -> DatagramRefusal.Closed
+        is ClosedChannelException -> DatagramRefusal.LinkRefusal.Closed
         is BindException ->
             when {
                 e.message?.contains("in use") == true -> DatagramRefusal.Address.InUse
@@ -34,21 +34,21 @@ private fun sendRefusalOf(
     limit: Int,
 ): DatagramRefusal =
     when (val error = jvmSendErrorOf(e, attempted = 0.bytes, limit = limit.bytes)) {
-        is DatagramSendError.PortUnreachable -> DatagramRefusal.PortUnreachable
-        is DatagramSendError.Unreachable -> DatagramRefusal.NoRoute.Host
+        is DatagramSendError.PortUnreachable -> DatagramRefusal.PeerRefusal.Unreachable.Port
+        is DatagramSendError.Unreachable -> DatagramRefusal.PeerRefusal.Unreachable.Host
         is DatagramSendError.TooLarge ->
             if (limit >
                 0
             ) {
-                DatagramRefusal.TooLarge.Over(limit.bytes)
+                DatagramRefusal.PeerRefusal.TooLarge.Over(limit.bytes)
             } else {
-                DatagramRefusal.TooLarge.LimitUnknown
+                DatagramRefusal.PeerRefusal.TooLarge.LimitUnknown
             }
         // ENOBUFS (an interface queue with no room) and EAGAIN (a socket with none) are one send error and two refusals: they wait differently.
         is DatagramSendError.WouldBlock ->
-            if (e.message?.contains("No buffer space available") == true) DatagramRefusal.NoBuffers else DatagramRefusal.WouldBlock
-        is DatagramSendError.NotPermitted -> DatagramRefusal.NotPermitted
+            if (e.message?.contains("No buffer space available") == true) DatagramRefusal.NotNow.NoBuffers else DatagramRefusal.NotNow.WouldBlock
+        is DatagramSendError.NotPermitted -> DatagramRefusal.PeerRefusal.NotPermitted
         is DatagramSendError.SourceAddressUnavailable -> DatagramRefusal.Address.Unavailable
-        is DatagramSendError.OsError -> DatagramRefusal.Os(error.errno)
-        is DatagramSendError.PlatformError, is DatagramSendError.Transport -> DatagramRefusal.Io
+        is DatagramSendError.OsError -> DatagramRefusal.LinkRefusal.Broken.Os(error.errno)
+        is DatagramSendError.PlatformError, is DatagramSendError.Transport -> DatagramRefusal.LinkRefusal.Broken.Io
     }

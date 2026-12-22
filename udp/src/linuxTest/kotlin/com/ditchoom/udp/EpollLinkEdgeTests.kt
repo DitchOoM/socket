@@ -107,7 +107,7 @@ internal class EpollLinkEdgeTests {
         val before = openDescriptors()
         val a = LinkRig(openOn(engine, specOf(loopback4())))
         a.link.close()
-        assertEquals(Reopened.Refused(DatagramRefusal.Closed).refusal, assertIs<Reopened.Refused>(a.opened.paths.reopen()).refusal)
+        assertEquals(Reopened.Refused(DatagramRefusal.LinkRefusal.Closed).refusal, assertIs<Reopened.Refused>(a.opened.paths.reopen()).refusal)
         a.close()
         assertEquals(before, openDescriptors())
     }

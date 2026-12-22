@@ -20,7 +20,7 @@ import kotlin.jvm.JvmInline
  *
  * A peer that is gone is noticed by a timeout, which is the guarantee: the timer of the layer above the link, on every engine alike.
  * What the link hears of it earlier is a hint. A socket whose peer's host answered "port unreachable" may refuse a later send as
- * [DatagramRefusal.PortUnreachable], and a platform may keep that answer to itself until its connection ends, so a layer that acts on
+ * [DatagramRefusal.PeerRefusal.Unreachable.Port], and a platform may keep that answer to itself until its connection ends, so a layer that acts on
  * the hint only gives up sooner; it never relies on getting one.
  */
 @InternalIoApi
@@ -277,7 +277,7 @@ sealed interface RecordOutcome {
      * records for other peers go on. It is the only outcome that allocates, and it is made when a peer is refused.
      */
     class Refused(
-        val reason: DatagramRefusal.PerPeer,
+        val reason: DatagramRefusal.PeerRefusal,
     ) : RecordOutcome
 }
 
@@ -365,7 +365,7 @@ sealed interface SendResult {
 
     /** The call itself was refused, for the whole socket and not for one peer: nothing was consumed, and [refusal] says why. */
     class Refused(
-        val refusal: DatagramRefusal,
+        val refusal: DatagramRefusal.PassRefusal,
     ) : SendResult
 }
 
@@ -386,7 +386,7 @@ sealed interface ReceiveResult {
     ) : ReceiveResult
 
     class Refused(
-        val refusal: DatagramRefusal,
+        val refusal: DatagramRefusal.PassRefusal,
     ) : ReceiveResult
 
     /**
@@ -398,7 +398,7 @@ sealed interface ReceiveResult {
      */
     class PeerRefused(
         val peer: PeerKey,
-        val why: DatagramRefusal.PerPeer,
+        val why: DatagramRefusal.PeerRefusal,
     ) : ReceiveResult
 }
 
@@ -409,6 +409,6 @@ sealed interface LinkClosed {
 
     /** Closing failed after releasing what it could: [refusal] says why. */
     class Failed(
-        val refusal: DatagramRefusal,
+        val refusal: DatagramRefusal.LinkRefusal,
     ) : LinkClosed
 }

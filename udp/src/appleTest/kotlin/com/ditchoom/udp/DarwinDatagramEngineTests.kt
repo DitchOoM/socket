@@ -99,7 +99,7 @@ internal class DarwinConnectedLinkTests : DarwinContract() {
         tidy {
             val b = rig()
             val refused = engine.open(spec(loopback4(40_000), peering = Peering.OnePeer(b.local)))
-            assertSame(DatagramRefusal.Unsupported, (refused as Opened.Refused).refusal)
+            assertSame(DatagramRefusal.LinkRefusal.Broken.Unsupported, (refused as Opened.Refused).refusal)
         }
 }
 

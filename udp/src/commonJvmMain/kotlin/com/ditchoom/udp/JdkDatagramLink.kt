@@ -101,8 +101,8 @@ internal class JdkDatagramLink(
     override fun maxPayload(peer: PeerKey): PayloadLimit = mtu
 
     override fun send(records: SendRecords): SendResult {
-        if (closed) return SendResult.Refused(DatagramRefusal.Closed)
-        val view = sendViewOf(records.memory) ?: return SendResult.Refused(DatagramRefusal.Invalid)
+        if (closed) return SendResult.Refused(DatagramRefusal.LinkRefusal.Closed)
+        val view = sendViewOf(records.memory) ?: return SendResult.Refused(DatagramRefusal.LinkRefusal.Broken.Invalid)
         val channel = channel
         val buffer: Buffer = view
         for (n in 0 until records.count) {
@@ -129,9 +129,9 @@ internal class JdkDatagramLink(
                     unaddressable
                 } catch (e: IOException) {
                     when (val refusal = refusalOf(e, limitBytes())) {
-                        DatagramRefusal.WouldBlock -> return blocked(records, n, SendWait.SocketFull, RecordOutcome.WouldBlock)
-                        DatagramRefusal.NoBuffers -> return blocked(records, n, SendWait.QueueFull, RecordOutcome.NoBuffers)
-                        is DatagramRefusal.PerPeer -> RecordOutcome.Refused(refusal)
+                        DatagramRefusal.NotNow.WouldBlock -> return blocked(records, n, SendWait.SocketFull, RecordOutcome.WouldBlock)
+                        DatagramRefusal.NotNow.NoBuffers -> return blocked(records, n, SendWait.QueueFull, RecordOutcome.NoBuffers)
+                        is DatagramRefusal.PeerRefusal -> RecordOutcome.Refused(refusal)
                         else -> return refusedAt(n, refusal)
                     }
                 }
@@ -157,11 +157,11 @@ internal class JdkDatagramLink(
     private fun refusedAt(
         n: Int,
         refusal: DatagramRefusal,
-    ): SendResult = if (n == 0) SendResult.Refused(refusal) else took(n)
+    ): SendResult = if (n == 0) SendResult.Refused(refusal.forPass()) else took(n)
 
-    private val unaddressable = RecordOutcome.Refused(DatagramRefusal.NoRoute.Host)
+    private val unaddressable = RecordOutcome.Refused(DatagramRefusal.PeerRefusal.Unreachable.Host)
 
-    private val tooLarge = RecordOutcome.Refused(DatagramRefusal.TooLarge.Over(MAX_UDP_PAYLOAD.bytes))
+    private val tooLarge = RecordOutcome.Refused(DatagramRefusal.PeerRefusal.TooLarge.Over(MAX_UDP_PAYLOAD.bytes))
 
     private fun took(count: Int): SendResult {
         if (count >= tooks.size) tooks = Array<SendResult>(maxOf(count + 1, tooks.size * 2)) { SendResult.Took(it) }
@@ -169,8 +169,8 @@ internal class JdkDatagramLink(
     }
 
     override fun receive(into: ReceiveRecords): ReceiveResult {
-        if (closed) return ReceiveResult.Refused(DatagramRefusal.Closed)
-        val view = receiveViewOf(into.memory) ?: return ReceiveResult.Refused(DatagramRefusal.Invalid)
+        if (closed) return ReceiveResult.Refused(DatagramRefusal.LinkRefusal.Closed)
+        val view = receiveViewOf(into.memory) ?: return ReceiveResult.Refused(DatagramRefusal.LinkRefusal.Broken.Invalid)
         val channel = channel
         val slot = into.slotBytes
         val memoryCapacity = into.memory.capacity
@@ -199,10 +199,10 @@ internal class JdkDatagramLink(
                     if (got + cut > 0 || !connected) break
                     val peer = channel.remoteAddress
                     if (peer !is InetSocketAddress) break
-                    return ReceiveResult.PeerRefused(keyOf(peer), DatagramRefusal.PortUnreachable)
+                    return ReceiveResult.PeerRefused(keyOf(peer), DatagramRefusal.PeerRefusal.Unreachable.Port)
                 } catch (e: IOException) {
                     if (got + cut > 0) break
-                    return ReceiveResult.Refused(refusalOf(e, 0))
+                    return ReceiveResult.Refused(refusalOf(e, 0).forPass())
                 }
             if (from !is InetSocketAddress) break
             val length = if (roomy) (target as Buffer).position() - offset else (target as Buffer).position()
@@ -248,7 +248,7 @@ internal class JdkDatagramLink(
             channel.close()
             LinkClosed.Closed
         } catch (e: IOException) {
-            LinkClosed.Failed(refusalOf(e, 0))
+            LinkClosed.Failed(refusalOf(e, 0).forClose())
         }
     }
 
@@ -257,7 +257,7 @@ internal class JdkDatagramLink(
      * The old socket goes first, because the new one binds the same port; when no new one can be opened the link is closed.
      */
     fun reopen(): DatagramRefusal? {
-        if (closed) return DatagramRefusal.Closed
+        if (closed) return DatagramRefusal.LinkRefusal.Closed
         val fresh =
             try {
                 reopening(channel)

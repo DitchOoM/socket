@@ -112,7 +112,7 @@ class DatagramHostTests {
         val wake = host.turn(Nanos(0))
         assertEquals(2, machine.refusals.size)
         assertEquals(setOf(Rig.CLIENT_A, Rig.CLIENT_B), machine.refusals.map { it.on }.toSet())
-        assertTrue(machine.refusals.all { it.peer == gone && it.why === DatagramRefusal.NoRoute.Host })
+        assertTrue(machine.refusals.all { it.peer == gone && it.why === DatagramRefusal.PeerRefusal.Unreachable.Host })
         assertEquals(2, host.datagramsRefused)
         assertTrue(wake.fold({ false }, { it.raw == 500 * MS }), "the next wake is the retransmit: $wake")
     }
@@ -126,7 +126,7 @@ class DatagramHostTests {
         host.add(Rig.CLIENT_A, net.link(Rig.CLIENT_A))
         host.turn(Nanos(0))
         val refusal = machine.refusals.single().why
-        assertIs<DatagramRefusal.TooLarge.Over>(refusal)
+        assertIs<DatagramRefusal.PeerRefusal.TooLarge.Over>(refusal)
         assertEquals(1200.bytes, refusal.limit)
         net.advanceTo(Nanos(1))
         assertEquals(ReceiveResult.Empty, sink.receive(DatagramInbox(memory, 2, 1500)), "nothing reached the other end")

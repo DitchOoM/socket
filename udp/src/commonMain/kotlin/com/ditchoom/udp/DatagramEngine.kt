@@ -43,7 +43,7 @@ sealed interface Opened {
 
     @Value
     class Refused(
-        val refusal: DatagramRefusal,
+        val refusal: DatagramRefusal.OpenRefusal,
     ) : Opened
 }
 
@@ -144,7 +144,7 @@ sealed interface Beside {
     /** No socket could be opened: the carrying one is unchanged. */
     @Value
     class Refused(
-        val refusal: DatagramRefusal,
+        val refusal: DatagramRefusal.OpenRefusal,
     ) : Beside
 
     /** A socket is being made without waiting: [LinkPaths.settleBeside] says when it is ready. */
@@ -167,6 +167,6 @@ sealed interface Reopened {
     /** No socket could be opened there again: the old one is closed. */
     @Value
     class Refused(
-        val refusal: DatagramRefusal,
+        val refusal: DatagramRefusal.OpenRefusal,
     ) : Reopened
 }

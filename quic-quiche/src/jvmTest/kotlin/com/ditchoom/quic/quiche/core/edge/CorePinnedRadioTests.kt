@@ -165,7 +165,7 @@ class CorePinnedRadioTests {
             assertEquals(PinnedRadioUnavailable.NotAttached(WAIT), absent.reason)
             assertEquals(1, unattached.releases, "an unanswered request is let go with the failed connect")
 
-            val gone = DatagramRefusal.Pin.Refused(DatagramRefusal.NoRoute.Network)
+            val gone = DatagramRefusal.Pin.Refused(DatagramRefusal.LinkRefusal.NetworkGone)
             val refused = FakeRadios()
             val refusing = LoopSet(1, stack = jdkStackOfThisRuntime(), links = RigLinks(gone)::links)
             val noPath =

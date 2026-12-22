@@ -74,7 +74,7 @@ class DatagramObservedTests {
         override fun onPeerRefused(
             peer: PeerKey,
             on: PeerKey,
-            why: DatagramRefusal,
+            why: DatagramRefusal.PeerRefusal,
             now: Nanos,
         ) {
             refused += why
@@ -82,7 +82,7 @@ class DatagramObservedTests {
 
         override fun onLinkLost(
             on: PeerKey,
-            why: DatagramRefusal,
+            why: DatagramRefusal.LinkRefusal,
             now: Nanos,
         ) = Unit
 
@@ -116,13 +116,13 @@ class DatagramObservedTests {
         override fun onPeerRefused(
             peer: PeerKey,
             on: PeerKey,
-            why: DatagramRefusal,
+            why: DatagramRefusal.PeerRefusal,
             now: Nanos,
         ) = Unit
 
         override fun onLinkLost(
             on: PeerKey,
-            why: DatagramRefusal,
+            why: DatagramRefusal.LinkRefusal,
             now: Nanos,
         ) = Unit
 
@@ -158,7 +158,7 @@ class DatagramObservedTests {
             }
             waiting = SendWait.Open
             if (sends == 2) {
-                records.settle(0, RecordOutcome.Refused(DatagramRefusal.PortUnreachable))
+                records.settle(0, RecordOutcome.Refused(DatagramRefusal.PeerRefusal.Unreachable.Port))
                 val rest = inner.send(OffsetBy(records, 1))
                 return SendResult.Took(1 + (rest as SendResult.Took).count)
             }
@@ -253,7 +253,7 @@ class DatagramObservedTests {
         assertEquals(SendWait.QueueFull, blocked.by)
         assertEquals(Level.Warning, blocked.level)
         val refused = assertIs<PeerRefused>(mine[1])
-        assertEquals(DatagramRefusal.PortUnreachable, refused.why)
+        assertEquals(DatagramRefusal.PeerRefusal.Unreachable.Port, refused.why)
         assertEquals(Level.Warning, refused.level, "the first refusal of a kind is told above Debug")
         val sent = assertIs<DatagramsSent>(mine[2])
         assertEquals(2, sent.count)
@@ -307,7 +307,7 @@ class DatagramObservedTests {
         val net = VirtualDatagramNet(memory, latencyNanos = 0L)
         val host = DatagramHost(Sink(), memory, watch = watch(DatagramLayer.Warning))
         val name = Where.Link("udp#9")
-        host.add(a, RefusingLink(DatagramRefusal.Io), name)
+        host.add(a, RefusingLink(DatagramRefusal.LinkRefusal.Broken.Io), name)
         host.turn(Nanos(5))
         host.close(Nanos(6))
         val facts = recorder.recording().of(DatagramLayer).map { it.fact }
@@ -319,7 +319,7 @@ class DatagramObservedTests {
     }
 
     private class RefusingLink(
-        private val why: DatagramRefusal,
+        private val why: DatagramRefusal.PassRefusal,
     ) : DatagramLink {
         override val capability = LinkCapability(SendBatching.OneByOne, ReceiveBatching.OneByOne)
         override val waits: LinkWaits = LinkWaits.Callbacks(LoopWake())

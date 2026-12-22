@@ -32,7 +32,7 @@ import com.ditchoom.udp.qnet.QN_EUNPINNABLE
 /**
  * What a qnet call said went wrong, once, in the link vocabulary: [code] is a (positive) `QN_E*` code. [limit] is the most a
  * datagram carries here, for a refusal as too large (zero where the link does not know it). A code qnet itself has no number for
- * (it answers `QN_OTHER`) is [DatagramRefusal.Os] with no number (`-1`), so nothing is guessed.
+ * (it answers `QN_OTHER`) is [DatagramRefusal.LinkRefusal.Broken.Os] with no number (`-1`), so nothing is guessed.
  */
 @OptIn(InternalIoApi::class)
 internal fun refusalOfQnet(
@@ -40,25 +40,25 @@ internal fun refusalOfQnet(
     limit: Int,
 ): DatagramRefusal =
     when (code) {
-        QN_EAGAIN -> DatagramRefusal.WouldBlock
-        QN_EMSGSIZE -> if (limit > 0) DatagramRefusal.TooLarge.Over(limit.bytes) else DatagramRefusal.TooLarge.LimitUnknown
-        QN_ENETUNREACH -> DatagramRefusal.NoRoute.Network
-        QN_EHOSTUNREACH -> DatagramRefusal.NoRoute.Host
-        QN_ECONNREFUSED -> DatagramRefusal.PortUnreachable
-        QN_ENOBUFS -> DatagramRefusal.NoBuffers
-        QN_EACCES, QN_EPERM -> DatagramRefusal.NotPermitted
-        QN_EBADF, QN_EPIPE -> DatagramRefusal.Closed
-        QN_EIO -> DatagramRefusal.Io
+        QN_EAGAIN -> DatagramRefusal.NotNow.WouldBlock
+        QN_EMSGSIZE -> if (limit > 0) DatagramRefusal.PeerRefusal.TooLarge.Over(limit.bytes) else DatagramRefusal.PeerRefusal.TooLarge.LimitUnknown
+        QN_ENETUNREACH -> DatagramRefusal.LinkRefusal.NetworkGone
+        QN_EHOSTUNREACH -> DatagramRefusal.PeerRefusal.Unreachable.Host
+        QN_ECONNREFUSED -> DatagramRefusal.PeerRefusal.Unreachable.Port
+        QN_ENOBUFS -> DatagramRefusal.NotNow.NoBuffers
+        QN_EACCES, QN_EPERM -> DatagramRefusal.PeerRefusal.NotPermitted
+        QN_EBADF, QN_EPIPE -> DatagramRefusal.LinkRefusal.Closed
+        QN_EIO -> DatagramRefusal.LinkRefusal.Broken.Io
         QN_EADDRINUSE -> DatagramRefusal.Address.InUse
         QN_EADDRNOTAVAIL -> DatagramRefusal.Address.Unavailable
         QN_EAFNOSUPPORT -> DatagramRefusal.Address.FamilyUnsupported
-        QN_ENOMEM -> DatagramRefusal.OutOfMemory
-        QN_EINVAL -> DatagramRefusal.Invalid
-        QN_ENOPROTOOPT, QN_ENOSYS -> DatagramRefusal.Unsupported
+        QN_ENOMEM -> DatagramRefusal.LinkRefusal.Broken.OutOfMemory
+        QN_EINVAL -> DatagramRefusal.LinkRefusal.Broken.Invalid
+        QN_ENOPROTOOPT, QN_ENOSYS -> DatagramRefusal.LinkRefusal.Broken.Unsupported
         QN_EMFILE -> DatagramRefusal.Descriptors.Process
         QN_ENFILE -> DatagramRefusal.Descriptors.System
         QN_EUNPINNABLE -> DatagramRefusal.Pin.Unpinnable
-        else -> DatagramRefusal.Os(-1)
+        else -> DatagramRefusal.LinkRefusal.Broken.Os(-1)
     }
 
 /** The refusal of a negated `QN_E*` result of opening a socket: a refused pin carries the platform's own reason above [QN_CAUSE_SHIFT]. */
@@ -69,6 +69,6 @@ internal fun refusalOfOpen(negated: Int): DatagramRefusal {
     return refusalOfQnet(code, 0)
 }
 
-/** Whether the refusal of one datagram is about its peer only, so the records after it still go: the leaves marked [DatagramRefusal.PerPeer]. */
+/** Whether the refusal of one datagram is about its peer only, so the records after it still go: the leaves marked [DatagramRefusal.PeerRefusal]. */
 @OptIn(InternalIoApi::class)
-internal fun isPerPeer(refusal: DatagramRefusal): Boolean = refusal is DatagramRefusal.PerPeer
+internal fun isPerPeer(refusal: DatagramRefusal): Boolean = refusal is DatagramRefusal.PeerRefusal

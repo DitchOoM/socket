@@ -141,7 +141,7 @@ internal class IceMachine(
     override fun onPeerRefused(
         peer: PeerKey,
         on: PeerKey,
-        why: DatagramRefusal,
+        why: DatagramRefusal.PeerRefusal,
         now: Nanos,
     ) {
         refused += peer to why
@@ -149,7 +149,7 @@ internal class IceMachine(
 
     override fun onLinkLost(
         on: PeerKey,
-        why: DatagramRefusal,
+        why: DatagramRefusal.LinkRefusal,
         now: Nanos,
     ) = Unit
 

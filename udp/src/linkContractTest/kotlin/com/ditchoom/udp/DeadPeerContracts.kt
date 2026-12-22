@@ -57,7 +57,7 @@ internal class GivesUpAfter(
     override fun onPeerRefused(
         peer: PeerKey,
         on: PeerKey,
-        why: DatagramRefusal,
+        why: DatagramRefusal.PeerRefusal,
         now: Nanos,
     ) {
         hints++
@@ -65,7 +65,7 @@ internal class GivesUpAfter(
 
     override fun onLinkLost(
         on: PeerKey,
-        why: DatagramRefusal,
+        why: DatagramRefusal.LinkRefusal,
         now: Nanos,
     ) = Unit
 
@@ -122,7 +122,7 @@ internal abstract class EarlyRefusalContract {
                     a.awaitReadable()
                     a.queue(PeerKey.Unknown, bytesOf(2))
                     val refused = assertIs<RecordOutcome.Refused>(a.flush()[0])
-                    assertSame(DatagramRefusal.PortUnreachable, refused.reason)
+                    assertSame(DatagramRefusal.PeerRefusal.Unreachable.Port, refused.reason)
                 }
                 // The error is raised only to a read: every send is taken and the read that meets the answer has nothing.
                 EarlyRefusal.OnARead -> {
@@ -132,7 +132,7 @@ internal abstract class EarlyRefusalContract {
                     a.queue(PeerKey.Unknown, bytesOf(2))
                     assertSame(RecordOutcome.Sent, a.flush()[0])
                     val told = assertIs<ReceiveResult.PeerRefused>(a.link.receive(a.inbox))
-                    assertSame(DatagramRefusal.PortUnreachable, told.why)
+                    assertSame(DatagramRefusal.PeerRefusal.Unreachable.Port, told.why)
                 }
                 // The platform keeps the error to itself while the link is open: every datagram is taken, none refused, a read has nothing.
                 EarlyRefusal.NotGiven -> {
@@ -166,7 +166,7 @@ internal abstract class EarlyRefusalContract {
             a.awaitReadable()
             val told = assertIs<ReceiveResult.PeerRefused>(a.link.receive(a.inbox))
             assertEquals(deadKey, told.peer)
-            assertSame(DatagramRefusal.PortUnreachable, told.why)
+            assertSame(DatagramRefusal.PeerRefusal.Unreachable.Port, told.why)
             assertEquals(ReceiveResult.Empty, a.link.receive(a.inbox), "the error was consumed, nothing else waits")
             a.queue(PeerKey.Unknown, bytesOf(2))
             assertSame(RecordOutcome.Sent, a.flush()[0], "the link is as open as before")

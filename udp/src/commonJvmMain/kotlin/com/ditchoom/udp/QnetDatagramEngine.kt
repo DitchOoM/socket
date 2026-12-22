@@ -52,13 +52,13 @@ import com.ditchoom.udp.natives.qnetCallsOfThisRuntime
  * [DatagramRefusal.Pin.Refused]).
  *
  * What it does not do, and says so when asked: any other [NetworkBinding] than the default route and a handle ([DatagramRefusal.Pin.Unpinnable]),
- * [PortShare.BesideWildcard] ([DatagramRefusal.Unsupported]: a wildcard listener's siblings are a server's, a later step), and a second socket beside the first ([Beside.Unsupported]: a user of the link opens its second as
+ * [PortShare.BesideWildcard] ([DatagramRefusal.LinkRefusal.Broken.Unsupported]: a wildcard listener's siblings are a server's, a later step), and a second socket beside the first ([Beside.Unsupported]: a user of the link opens its second as
  * a link of its own). Receive reports no ECN mark ([com.ditchoom.io.datagram.Ecn.Unknown]): qnet reads the mark when the
  * socket asks the kernel for it, and no call of the bindings sets that option.
  *
  * Memory comes from [factory], which must give native memory (as [BufferFactory.deterministic] does): the link's scratch is made
  * from it, and the blocks lent to a pass must be from a factory of the same kind. A factory that gives managed memory is refused at
- * [open] ([DatagramRefusal.Unsupported]).
+ * [open] ([DatagramRefusal.LinkRefusal.Broken.Unsupported]).
  */
 @InternalDatagramLoopApi
 class QnetDatagramEngine(
@@ -86,7 +86,7 @@ class QnetDatagramEngine(
 
     private fun openSocket(spec: LinkSpec): Opened {
         if (!pinnableByQnet(spec.binding)) return Opened.Refused(DatagramRefusal.Pin.Unpinnable)
-        if (spec.share != PortShare.Alone) return Opened.Refused(DatagramRefusal.Unsupported)
+        if (spec.share != PortShare.Alone) return Opened.Refused(DatagramRefusal.LinkRefusal.Broken.Unsupported)
         val peering = spec.peering
         if (peering is Peering.OnePeer && peering.peer.family == PeerFamily.Unknown) {
             return Opened.Refused(DatagramRefusal.Address.Unavailable)
@@ -94,18 +94,18 @@ class QnetDatagramEngine(
         val first =
             try {
                 when (val made = makeSocket(calls, factory, spec, spec.local)) {
-                    is MadeSocket.Failed -> return Opened.Refused(made.refusal)
+                    is MadeSocket.Failed -> return Opened.Refused(made.refusal.forOpen())
                     is MadeSocket.Ready -> made
                 }
             } catch (unsupported: UnsupportedMemory) {
-                return Opened.Refused(DatagramRefusal.Unsupported)
+                return Opened.Refused(DatagramRefusal.LinkRefusal.Broken.Unsupported)
             }
         val link =
             try {
                 QnetDatagramLink(calls, first, spec, factory, maxCachedPeers)
             } catch (unsupported: UnsupportedMemory) {
                 calls.close(first.fd)
-                return Opened.Refused(DatagramRefusal.Unsupported)
+                return Opened.Refused(DatagramRefusal.LinkRefusal.Broken.Unsupported)
             } catch (failed: Throwable) {
                 // Whatever else stopped the link being made, the socket opened for it is not left open.
                 calls.close(first.fd)
@@ -298,7 +298,7 @@ internal class QnetLinkPaths(
     override fun reopen(): Reopened =
         when (val refusal = link.reopen()) {
             null -> Reopened.SameEndpoint
-            else -> Reopened.Refused(refusal)
+            else -> Reopened.Refused(refusal.forOpen())
         }
 
     override fun closeSecond() = Unit

@@ -28,9 +28,9 @@ public final class com/ditchoom/udp/Beside$Opened : com/ditchoom/udp/Beside {
 }
 
 public final class com/ditchoom/udp/Beside$Refused : com/ditchoom/udp/Beside {
-	public fun <init> (Lcom/ditchoom/io/datagram/DatagramRefusal;)V
+	public fun <init> (Lcom/ditchoom/io/datagram/DatagramRefusal$OpenRefusal;)V
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getRefusal ()Lcom/ditchoom/io/datagram/DatagramRefusal;
+	public final fun getRefusal ()Lcom/ditchoom/io/datagram/DatagramRefusal$OpenRefusal;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -751,9 +751,9 @@ public final class com/ditchoom/udp/Opened$Link : com/ditchoom/udp/Opened {
 }
 
 public final class com/ditchoom/udp/Opened$Refused : com/ditchoom/udp/Opened {
-	public fun <init> (Lcom/ditchoom/io/datagram/DatagramRefusal;)V
+	public fun <init> (Lcom/ditchoom/io/datagram/DatagramRefusal$OpenRefusal;)V
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getRefusal ()Lcom/ditchoom/io/datagram/DatagramRefusal;
+	public final fun getRefusal ()Lcom/ditchoom/io/datagram/DatagramRefusal$OpenRefusal;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -830,9 +830,9 @@ public abstract interface class com/ditchoom/udp/Reopened {
 }
 
 public final class com/ditchoom/udp/Reopened$Refused : com/ditchoom/udp/Reopened {
-	public fun <init> (Lcom/ditchoom/io/datagram/DatagramRefusal;)V
+	public fun <init> (Lcom/ditchoom/io/datagram/DatagramRefusal$OpenRefusal;)V
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getRefusal ()Lcom/ditchoom/io/datagram/DatagramRefusal;
+	public final fun getRefusal ()Lcom/ditchoom/io/datagram/DatagramRefusal$OpenRefusal;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }

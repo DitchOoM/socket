@@ -38,16 +38,16 @@ class DatagramVocabularyTests {
             // Total by construction (an exhaustive when); this pins the ones a caller acts on.
             val mapped = refusal.toDatagramRefusal()
             when (refusal) {
-                SocketRefusal.EAgain -> assertSame(DatagramRefusal.WouldBlock, mapped)
-                SocketRefusal.ENetUnreach -> assertSame(DatagramRefusal.NoRoute.Network, mapped)
-                SocketRefusal.EHostUnreach -> assertSame(DatagramRefusal.NoRoute.Host, mapped)
-                SocketRefusal.EConnRefused -> assertSame(DatagramRefusal.PortUnreachable, mapped)
+                SocketRefusal.EAgain -> assertSame(DatagramRefusal.NotNow.WouldBlock, mapped)
+                SocketRefusal.ENetUnreach -> assertSame(DatagramRefusal.LinkRefusal.NetworkGone, mapped)
+                SocketRefusal.EHostUnreach -> assertSame(DatagramRefusal.PeerRefusal.Unreachable.Host, mapped)
+                SocketRefusal.EConnRefused -> assertSame(DatagramRefusal.PeerRefusal.Unreachable.Port, mapped)
                 SocketRefusal.EAddrInUse -> assertSame(DatagramRefusal.Address.InUse, mapped)
                 SocketRefusal.EUnpinnable -> assertSame(DatagramRefusal.Pin.Unpinnable, mapped)
                 SocketRefusal.EMFile -> assertSame(DatagramRefusal.Descriptors.Process, mapped)
                 SocketRefusal.ENFile -> assertSame(DatagramRefusal.Descriptors.System, mapped)
                 SocketRefusal.EPinRefused -> assertIs<DatagramRefusal.Pin.Refused>(mapped)
-                SocketRefusal.Unmapped -> assertEquals(-1, assertIs<DatagramRefusal.Os>(mapped).errno)
+                SocketRefusal.Unmapped -> assertEquals(-1, assertIs<DatagramRefusal.LinkRefusal.Broken.Os>(mapped).errno)
                 else -> Unit
             }
         }
@@ -56,9 +56,9 @@ class DatagramVocabularyTests {
     @Test
     fun aRefusedPinCarriesThePlatformsOwnReason() {
         val pin = NativeSocketRefusal(SocketRefusal.EPinRefused, SocketRefusal.ENetUnreach).toDatagramRefusal()
-        assertSame(DatagramRefusal.NoRoute.Network, assertIs<DatagramRefusal.Pin.Refused>(pin).cause)
+        assertSame(DatagramRefusal.LinkRefusal.NetworkGone, assertIs<DatagramRefusal.Pin.Refused>(pin).cause)
         val unsaid = NativeSocketRefusal(SocketRefusal.EPinRefused).toDatagramRefusal()
-        assertEquals(-1, assertIs<DatagramRefusal.Os>(assertIs<DatagramRefusal.Pin.Refused>(unsaid).cause).errno)
+        assertEquals(-1, assertIs<DatagramRefusal.LinkRefusal.Broken.Os>(assertIs<DatagramRefusal.Pin.Refused>(unsaid).cause).errno)
         assertSame(DatagramRefusal.Address.InUse, NativeSocketRefusal(SocketRefusal.EAddrInUse).toDatagramRefusal())
     }
 

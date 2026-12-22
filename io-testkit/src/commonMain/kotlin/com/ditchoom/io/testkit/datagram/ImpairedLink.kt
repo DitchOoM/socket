@@ -101,7 +101,7 @@ class ImpairedLink(
         for (i in 0 until records.count) {
             val length = records.length(i)
             if (length > inner.mtu) {
-                records.settle(i, RecordOutcome.Refused(DatagramRefusal.TooLarge.Over(inner.mtu.bytes)))
+                records.settle(i, RecordOutcome.Refused(DatagramRefusal.PeerRefusal.TooLarge.Over(inner.mtu.bytes)))
                 continue
             }
             val to = records.target(i)
@@ -150,7 +150,7 @@ class ImpairedLink(
             if (h.bytes.size > inner.mtu) {
                 when (net.tooLargeOnTheWay) {
                     TooLargeOnTheWay.BlackHole -> Unit
-                    TooLargeOnTheWay.Refuse -> inner.refusePeer(h.to, DatagramRefusal.TooLarge.Over(inner.mtu.bytes))
+                    TooLargeOnTheWay.Refuse -> inner.refusePeer(h.to, DatagramRefusal.PeerRefusal.TooLarge.Over(inner.mtu.bytes))
                 }
                 continue
             }

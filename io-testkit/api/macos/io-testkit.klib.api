@@ -7,6 +7,17 @@
 // - Show declarations: true
 
 // Library unique name: <com.ditchoom:io-testkit>
+final enum class com.ditchoom.io.testkit.datagram/TooLargeOnTheWay : kotlin/Enum<com.ditchoom.io.testkit.datagram/TooLargeOnTheWay> { // com.ditchoom.io.testkit.datagram/TooLargeOnTheWay|null[0]
+    enum entry BlackHole // com.ditchoom.io.testkit.datagram/TooLargeOnTheWay.BlackHole|null[0]
+    enum entry Refuse // com.ditchoom.io.testkit.datagram/TooLargeOnTheWay.Refuse|null[0]
+
+    final val entries // com.ditchoom.io.testkit.datagram/TooLargeOnTheWay.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.io.testkit.datagram/TooLargeOnTheWay> // com.ditchoom.io.testkit.datagram/TooLargeOnTheWay.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.io.testkit.datagram/TooLargeOnTheWay // com.ditchoom.io.testkit.datagram/TooLargeOnTheWay.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.io.testkit.datagram/TooLargeOnTheWay> // com.ditchoom.io.testkit.datagram/TooLargeOnTheWay.values|values#static(){}[0]
+}
+
 final enum class com.ditchoom.io.testkit.echo/PaceReason : kotlin/Enum<com.ditchoom.io.testkit.echo/PaceReason> { // com.ditchoom.io.testkit.echo/PaceReason|null[0]
     enum entry Moving // com.ditchoom.io.testkit.echo/PaceReason.Moving|null[0]
     enum entry Network // com.ditchoom.io.testkit.echo/PaceReason.Network|null[0]
@@ -1670,7 +1681,7 @@ final class com.ditchoom.io.testkit.datagram/VirtualDatagramLink : com.ditchoom.
     final fun lowerMtu(kotlin/Int) // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.lowerMtu|lowerMtu(kotlin.Int){}[0]
     final fun maxPayload(com.ditchoom.io.datagram/PeerKey): com.ditchoom.io.datagram/PayloadLimit // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.maxPayload|maxPayload(com.ditchoom.io.datagram.PeerKey){}[0]
     final fun receive(com.ditchoom.io.datagram/ReceiveRecords): com.ditchoom.io.datagram/ReceiveResult // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.receive|receive(com.ditchoom.io.datagram.ReceiveRecords){}[0]
-    final fun refusePeer(com.ditchoom.io.datagram/PeerKey, com.ditchoom.io.datagram/DatagramRefusal.PerPeer = ...) // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.refusePeer|refusePeer(com.ditchoom.io.datagram.PeerKey;com.ditchoom.io.datagram.DatagramRefusal.PerPeer){}[0]
+    final fun refusePeer(com.ditchoom.io.datagram/PeerKey, com.ditchoom.io.datagram/DatagramRefusal.PeerRefusal = ...) // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.refusePeer|refusePeer(com.ditchoom.io.datagram.PeerKey;com.ditchoom.io.datagram.DatagramRefusal.PeerRefusal){}[0]
     final fun send(com.ditchoom.io.datagram/SendRecords): com.ditchoom.io.datagram/SendResult // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.send|send(com.ditchoom.io.datagram.SendRecords){}[0]
 }
 
@@ -1689,6 +1700,9 @@ final class com.ditchoom.io.testkit.datagram/VirtualDatagramNet { // com.ditchoo
         final fun <get-now>(): com.ditchoom.sansio/Nanos // com.ditchoom.io.testkit.datagram/VirtualDatagramNet.now.<get-now>|<get-now>(){}[0]
     final var takenCount // com.ditchoom.io.testkit.datagram/VirtualDatagramNet.takenCount|{}takenCount[0]
         final fun <get-takenCount>(): kotlin/Int // com.ditchoom.io.testkit.datagram/VirtualDatagramNet.takenCount.<get-takenCount>|<get-takenCount>(){}[0]
+    final var tooLargeOnTheWay // com.ditchoom.io.testkit.datagram/VirtualDatagramNet.tooLargeOnTheWay|{}tooLargeOnTheWay[0]
+        final fun <get-tooLargeOnTheWay>(): com.ditchoom.io.testkit.datagram/TooLargeOnTheWay // com.ditchoom.io.testkit.datagram/VirtualDatagramNet.tooLargeOnTheWay.<get-tooLargeOnTheWay>|<get-tooLargeOnTheWay>(){}[0]
+        final fun <set-tooLargeOnTheWay>(com.ditchoom.io.testkit.datagram/TooLargeOnTheWay) // com.ditchoom.io.testkit.datagram/VirtualDatagramNet.tooLargeOnTheWay.<set-tooLargeOnTheWay>|<set-tooLargeOnTheWay>(com.ditchoom.io.testkit.datagram.TooLargeOnTheWay){}[0]
 
     final fun advanceTo(com.ditchoom.sansio/Nanos) // com.ditchoom.io.testkit.datagram/VirtualDatagramNet.advanceTo|advanceTo(com.ditchoom.sansio.Nanos){}[0]
     final fun close() // com.ditchoom.io.testkit.datagram/VirtualDatagramNet.close|close(){}[0]

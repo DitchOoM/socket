@@ -44,13 +44,13 @@ import kotlinx.cinterop.toLong
  * is the descriptor for the loop's poller.
  *
  * What it does not do, and says so when asked: [NetworkBinding] other than the default route ([DatagramRefusal.Pin.Unpinnable]),
- * [PortShare.BesideWildcard] ([DatagramRefusal.Unsupported]: Linux asks `SO_REUSEADDR` of the wildcard socket too, which this does
+ * [PortShare.BesideWildcard] ([DatagramRefusal.LinkRefusal.Broken.Unsupported]: Linux asks `SO_REUSEADDR` of the wildcard socket too, which this does
  * not set), and a second socket beside the first ([Beside.Unsupported]). What batching a link has is what [UdpBatching] allows and
  * the kernel offers, and [com.ditchoom.io.datagram.DatagramLink.capability] says which.
  *
  * Memory comes from [factory], which must give native memory (as [BufferFactory.deterministic] does): the link's scratch is made
  * from it, and the blocks lent to a pass must be from a factory of the same kind. A factory that gives managed memory is refused at
- * [open] ([DatagramRefusal.Unsupported]).
+ * [open] ([DatagramRefusal.LinkRefusal.Broken.Unsupported]).
  */
 @InternalDatagramLoopApi
 class PosixDatagramEngine(
@@ -62,14 +62,14 @@ class PosixDatagramEngine(
 
     private fun openSocket(spec: LinkSpec): Opened {
         if (spec.binding != NetworkBinding.DefaultRoute) return Opened.Refused(DatagramRefusal.Pin.Unpinnable)
-        if (spec.share != PortShare.Alone) return Opened.Refused(DatagramRefusal.Unsupported)
+        if (spec.share != PortShare.Alone) return Opened.Refused(DatagramRefusal.LinkRefusal.Broken.Unsupported)
         val peering = spec.peering
         if (peering is Peering.OnePeer && peering.peer.family == PeerFamily.Unknown) {
             return Opened.Refused(DatagramRefusal.Address.Unavailable)
         }
         val first =
             when (val made = makeSocket(spec, spec.local)) {
-                is MadeSocket.Failed -> return Opened.Refused(made.refusal)
+                is MadeSocket.Failed -> return Opened.Refused(made.refusal.forOpen())
                 is MadeSocket.Ready -> made
             }
         val link =
@@ -77,7 +77,7 @@ class PosixDatagramEngine(
                 PosixDatagramLink(first, spec, factory, maxCachedPeers)
             } catch (unsupported: UnsupportedMemory) {
                 qn_close(first.fd)
-                return Opened.Refused(DatagramRefusal.Unsupported)
+                return Opened.Refused(DatagramRefusal.LinkRefusal.Broken.Unsupported)
             } catch (failed: Throwable) {
                 // Whatever else stopped the link being made, the socket opened for it is not left open.
                 qn_close(first.fd)
@@ -205,7 +205,7 @@ internal class PosixLinkPaths(
     override fun reopen(): Reopened =
         when (val refusal = link.reopen()) {
             null -> Reopened.SameEndpoint
-            else -> Reopened.Refused(refusal)
+            else -> Reopened.Refused(refusal.forOpen())
         }
 
     override fun closeSecond() = Unit

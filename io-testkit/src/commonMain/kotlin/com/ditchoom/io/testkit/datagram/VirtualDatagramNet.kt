@@ -36,7 +36,7 @@ import com.ditchoom.sansio.Nanos
  * a host does not either).
  *
  * What it does to a datagram, and nothing more: [dropRule] loses it, a datagram over the link's [VirtualDatagramLink.mtu] is refused
- * as too large when it is sent, one to an end no link holds is refused as [DatagramRefusal.NoRoute.Host]. Time moves only by [advanceTo].
+ * as too large when it is sent, one to an end no link holds is refused as [DatagramRefusal.PeerRefusal.Unreachable.Host]. Time moves only by [advanceTo].
  *
  * What it models of a route that gets smaller: the limit is checked when the sender's link takes the datagram (the local send
  * refusal, as `EMSGSIZE`) and when a datagram that [ImpairedLink] was holding is let go (a router on the way: [tooLargeOnTheWay]
@@ -81,7 +81,7 @@ class VirtualDatagramNet(
     // A peer whose address changed on the way (a NAT rebinding): what its datagrams are seen as, and which end answers to the new one.
     private val seenAs = HashMap<PeerKey, PeerKey>()
     private val answeredBy = HashMap<PeerKey, PeerKey>()
-    private val noRoute = RecordOutcome.Refused(DatagramRefusal.NoRoute.Host)
+    private val noRoute = RecordOutcome.Refused(DatagramRefusal.PeerRefusal.Unreachable.Host)
 
     /** A socket whose local end is [local]. */
     fun link(local: PeerKey): VirtualDatagramLink {
@@ -158,7 +158,7 @@ enum class TooLargeOnTheWay {
     /** It vanishes and nobody is told (a router that sends no ICMP, or a filtered one). The sender finds out by its own timer. */
     BlackHole,
 
-    /** It vanishes and the sender's link reads a refusal for that peer ([DatagramRefusal.TooLarge.Over] with the route's limit): an ICMP "too big". */
+    /** It vanishes and the sender's link reads a refusal for that peer ([DatagramRefusal.PeerRefusal.TooLarge.Over] with the route's limit): an ICMP "too big". */
     Refuse,
 }
 
@@ -187,7 +187,7 @@ class VirtualDatagramLink internal constructor(
     /** The payload the route carries now. Lowering it is free; raising it takes a new route ([changeRoute]), which is a new epoch. */
     var mtu: Int = 1200
         private set
-    internal var tooLarge: RecordOutcome = RecordOutcome.Refused(DatagramRefusal.TooLarge.Over(mtu.bytes))
+    internal var tooLarge: RecordOutcome = RecordOutcome.Refused(DatagramRefusal.PeerRefusal.TooLarge.Over(mtu.bytes))
         private set
 
     override var pathEpoch: PathEpoch = PathEpoch.First
@@ -201,7 +201,7 @@ class VirtualDatagramLink internal constructor(
      */
     fun refusePeer(
         peer: PeerKey,
-        why: DatagramRefusal.PerPeer = DatagramRefusal.PortUnreachable,
+        why: DatagramRefusal.PeerRefusal = DatagramRefusal.PeerRefusal.Unreachable.Port,
     ) {
         refusals.addLast(ReceiveResult.PeerRefused(peer, why))
     }
@@ -228,7 +228,7 @@ class VirtualDatagramLink internal constructor(
 
     private fun setMtu(bytes: Int) {
         mtu = bytes
-        tooLarge = RecordOutcome.Refused(DatagramRefusal.TooLarge.Over(bytes.bytes))
+        tooLarge = RecordOutcome.Refused(DatagramRefusal.PeerRefusal.TooLarge.Over(bytes.bytes))
     }
 
     override fun maxPayload(peer: PeerKey): PayloadLimit = PayloadLimit.of(mtu)
@@ -254,7 +254,7 @@ class VirtualDatagramLink internal constructor(
     }
 
     override fun send(records: SendRecords): SendResult {
-        if (isClosed) return SendResult.Refused(DatagramRefusal.Closed)
+        if (isClosed) return SendResult.Refused(DatagramRefusal.LinkRefusal.Closed)
         check(records.count <= MAX_SEND) { "${records.count} records is more than a pass carries ($MAX_SEND)" }
         for (i in 0 until records.count) {
             val source = records.source(i).let { if (it.family == PeerFamily.Unknown) local else it }
@@ -264,7 +264,7 @@ class VirtualDatagramLink internal constructor(
     }
 
     override fun receive(into: ReceiveRecords): ReceiveResult {
-        if (isClosed) return ReceiveResult.Refused(DatagramRefusal.Closed)
+        if (isClosed) return ReceiveResult.Refused(DatagramRefusal.LinkRefusal.Closed)
         if (refusals.isNotEmpty()) return refusals.removeFirst()
         var n = 0
         while (n < into.capacity && held > 0 && due[head] <= net.now.raw) {

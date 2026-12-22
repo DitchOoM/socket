@@ -59,10 +59,10 @@ private class UnconnectedLink(
         for (i in 0 until records.count) {
             val peer = records.target(i)
             when {
-                peer in dead -> records.settle(i, RecordOutcome.Refused(DatagramRefusal.PortUnreachable))
+                peer in dead -> records.settle(i, RecordOutcome.Refused(DatagramRefusal.PeerRefusal.Unreachable.Port))
                 full -> {
                     records.settle(i, RecordOutcome.WouldBlock)
-                    return if (i == 0) SendResult.Refused(DatagramRefusal.WouldBlock) else SendResult.Took(i)
+                    return if (i == 0) SendResult.Refused(DatagramRefusal.NotNow.WouldBlock) else SendResult.Took(i)
                 }
                 else -> {
                     sentTo += peer
@@ -123,7 +123,7 @@ class DatagramLinkGapTests {
         assertEquals(4, (result as SendResult.Took).count)
         assertEquals(listOf(b, b), link.sentTo)
         val first = records.outcomes[0] as RecordOutcome.Refused
-        assertSame(DatagramRefusal.PortUnreachable, first.reason)
+        assertSame(DatagramRefusal.PeerRefusal.Unreachable.Port, first.reason)
         assertSame(RecordOutcome.Sent, records.outcomes[1])
         assertTrue(records.outcomes[2] is RecordOutcome.Refused)
         assertSame(RecordOutcome.Sent, records.outcomes[3])
