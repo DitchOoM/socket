@@ -168,7 +168,7 @@ class CodecWriteBurstTest {
                     last = now
                 }
                 assertTrue(writer.isActive, "the writer is parked: the peer has read nothing")
-                assertTrue(written.get() < total, "the writer stopped short of ${total} messages while nobody read: ${written.get()}")
+                assertTrue(written.get() < total, "the writer stopped short of $total messages while nobody read: ${written.get()}")
                 peer.expect(total, 1024)
                 writer.join()
                 assertTrue(link.flush().fold({ true }, { false }))
