@@ -15,6 +15,7 @@ import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.http.h3.QuicLink
+import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.Alpn
@@ -41,13 +42,13 @@ import com.ditchoom.quic.readEach
 import com.ditchoom.quic.readKeeping
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testkit.jit.settledRounds
+import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
-import java.lang.management.ManagementFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -229,9 +230,13 @@ class WebTransportStreamAllocationTest {
             is QuicStream -> {
                 incoming.receive.seam.readEach { it.position(it.limit()) }
                 // Until the connection ends: a read test runs as many rounds as the JIT leaves unsettled, and each lends up to 64 KiB.
-                // The stream's flow control holds the peer back while nobody reads.
+                // The stream's flow control holds the peer back while nobody reads. Its writes have no deadline: the default 15 s one would
+                // end this stream (reset, code 0) under a reader that paused that long, and this test measures allocations, not deadlines.
                 var written = true
-                while (written) written = incoming.send.seam.writeValue(Tick, TickCodec) === StreamWrite.Written
+                while (written) {
+                    written =
+                        incoming.send.seam.writeValue(Tick, TickCodec, SendEnd.More, Deadline.UntilClosed) === StreamWrite.Written
+                }
             }
         }
     }
@@ -252,10 +257,8 @@ class WebTransportStreamAllocationTest {
         assertTrue(extra <= extraMaxBytes, "$what: ours adds $extra B a round of $perRound over the core's, more than $extraMaxBytes")
     }
 
-    private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
-
     // Of the test's one thread: reading it allocates nothing.
-    private fun allocated(): Long = threads.getThreadAllocatedBytes(Thread.currentThread().id)
+    private fun allocated(): Long = AllocationWindows.allocatedBytes(Thread.currentThread().id)
 
     private fun tlsConfig(): QuicTlsConfig {
         fun path(name: String) =

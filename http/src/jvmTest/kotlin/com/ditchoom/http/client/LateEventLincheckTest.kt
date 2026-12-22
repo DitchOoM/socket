@@ -6,7 +6,6 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.foreignByteSegments
-import com.ditchoom.http.Authority
 import com.ditchoom.http.Method
 import com.ditchoom.outcome.End
 import com.ditchoom.sansio.call.ReplaySafety
@@ -14,7 +13,6 @@ import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Runnable
-import kotlinx.coroutines.flow.FlowCollector
 import org.jetbrains.lincheck.LincheckAssertionError
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
 import org.jetbrains.lincheck.datastructures.Operation
@@ -46,20 +44,21 @@ abstract class LateLane {
     private val http =
         httpForTest(
             VirtualTransport(VirtualClock()),
-            Authority("example.test"),
+            com.ditchoom.http.Origin
+                .Http("example.test"),
             BufferFactory.managed(),
             HttpSettings.Default.withDispatcher(Never),
             Pool.NoPause,
         )
-    private val ex = http.begin(Route(Method.Get, ReplaySafety.Safe)).also { check(http.core.pool.tryAcquire(it, false) == Pool.GOT) }
-    private val handler = FlowCollector<ReadBuffer> { }
-    private val first = begin(Reception(http.core.pool, BufferFactory.managed(), 1024))
+    private val ex = http.begin(Route(Method.Get, ReplaySafety.Safe)).also { check(http.pool.tryAcquire(it, false) == Pool.GOT) }
+    private val first = begin(streamed())
     protected val current = AtomicReference(first)
     private val ended = AtomicInteger(0)
     private val resumed = AtomicInteger(0)
 
-    private fun begin(reception: Reception): Begun =
-        Begun(reception, reception.begin(0L, ex.conn as Conn, ex.lease, handler, NoPieceHandler))
+    private fun streamed(): Reception = Reception(http.core.state, BufferFactory.managed(), 1024)
+
+    private fun begin(reception: Reception): Begun = Begun(reception, reception.begin(0L, ex.lease.token))
 
     /** The attempt a late event is for. */
     protected abstract fun late(first: Begun): Begun
@@ -69,13 +68,11 @@ abstract class LateLane {
         if (!ended.compareAndSet(0, 1)) return
         first.reception.settle(first.turn, Reception.O_ENDED, END)
         first.reception.finish(first.turn).let { }
-        first.reception.endStream(first.turn, END)
         resumed.set(1)
         val it = late(first)
         it.reception.piece(it.turn, foreignByteSegments(listOf(ReadBuffer.EMPTY_BUFFER)) {})
         it.reception.settle(it.turn, Reception.O_ENDED, END)
         it.reception.finish(it.turn).let { }
-        it.reception.endStream(it.turn, END)
     }
 
     /** The caller, once let go: the next attempt. */
@@ -93,7 +90,7 @@ abstract class LateLane {
     private fun next() {
         if (current.get() !== first) return
         val r = first.reception
-        current.set(begin(if (r.isReusable) r else Reception(http.core.pool, BufferFactory.managed(), 1024)))
+        current.set(begin(if (r.isReusable) r else streamed()))
     }
 
     /** What the next attempt has been told, which is nothing. */
@@ -101,7 +98,7 @@ abstract class LateLane {
         val now = current.get()
         if (now === first) return "fine"
         val r = now.reception
-        return if (r.stream.isEnded || r.isReusable || r.outcome != Reception.O_NONE) "ended by the attempt before" else "fine"
+        return if (r.isReusable || r.outcome != Reception.O_NONE) "ended by the attempt before" else "fine"
     }
 
     private companion object {

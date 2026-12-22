@@ -136,8 +136,7 @@ private fun ByteCount.toInt(): Int = inWholeBytes.toInt()
 
 /**
  * The spec of a socket at [bind] for [peer]: connected to it, or unconnected where a client names the peer on each send or a server
- * hears every peer. One datagram per call, never fragmented, on the default route. A wildcard at port 0 is the engine's own wildcard
- * (no family named), which it opens dual-stack and, on Darwin, takes its port from the IPv4 table.
+ * hears every peer. One datagram per call, never fragmented, on the default route.
  */
 @OptIn(InternalDatagramLoopApi::class, InternalIoApi::class)
 internal fun specOf(
@@ -149,15 +148,7 @@ internal fun specOf(
     batching: UdpBatching = UdpBatching.Newest,
 ): LinkSpec =
     LinkSpec(
-        bind =
-            if (peer is SocketPeer.Unconnected &&
-                bind.isWildcard() &&
-                bind.port == 0
-            ) {
-                LinkBind.Wildcard(WildcardStack.Dual)
-            } else {
-                LinkBind.of(bindKeyOf(bind, peer).toPeerKey())
-            },
+        bind = linkBindOf(bindKeyOf(bind, peer)),
         peering =
             when (peer) {
                 is SocketPeer.Unconnected -> Peering.AnyPeer
@@ -170,6 +161,15 @@ internal fun specOf(
         batching = batching.toEngine(),
         fragmentation = Fragmentation.DontFragment,
     )
+
+/** The bind of [key]: an IPv6 wildcard takes IPv4 too, as every QUIC socket on one always has. */
+@OptIn(InternalDatagramLoopApi::class, InternalIoApi::class)
+private fun linkBindOf(key: PathKey): LinkBind =
+    when {
+        !key.isWildcard() -> LinkBind.At(key.toPeerKey())
+        key.family == 6 -> LinkBind.Wildcard(WildcardStack.Dual, key.port)
+        else -> LinkBind.Wildcard(WildcardStack.V4, key.port)
+    }
 
 /** The engine's name for a batching the connection's options allow. */
 private fun UdpBatching.toEngine(): com.ditchoom.udp.UdpBatching =

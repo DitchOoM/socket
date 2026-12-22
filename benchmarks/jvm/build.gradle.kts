@@ -98,6 +98,29 @@ dependencies {
     }
     implementation("tech.kwik:kwik:${providers.gradleProperty("kwikVersion").get()}")
     implementation("io.ktor:ktor-network:${providers.gradleProperty("ktorVersion").get()}")
+    // HttpClientCompare: the public HTTP client against OkHttp's newest release.
+    implementation("com.squareup.okhttp3:okhttp-jvm:${providers.gradleProperty("okhttpCompareVersion").get()}")
+}
+
+// This library's HttpClient against OkHttp on the same calls (HttpClientCompare). One command: it starts its server, refuses a busy machine
+// (exit 75) and measures for about ten minutes in all. -PcompareArgs="<minutes=8> [filter]".
+tasks.register<JavaExec>("httpClientCompare") {
+    description = "Wall time, CPU and allocation per call: this library's HTTP client and OkHttp, interleaved."
+    group = "benchmark"
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("com.ditchoom.benchmark.HttpClientCompareKt")
+    javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(25)) })
+    args(
+        providers
+            .gradleProperty("compareArgs")
+            .getOrElse("")
+            .split(' ')
+            .filter { it.isNotBlank() },
+    )
+    jvmArgs("--enable-native-access=ALL-UNNAMED")
+    systemProperty("compare.server", file("server/compare-server.mjs").path)
+    systemProperty("compare.key", rootDir.resolve("quic-quiche/testcerts/cert.key").path)
+    systemProperty("compare.cert", rootDir.resolve("quic-quiche/testcerts/cert.crt").path)
 }
 
 // The comparison benchmarks (other stacks, plus this library's own matching shapes as the reference) run in

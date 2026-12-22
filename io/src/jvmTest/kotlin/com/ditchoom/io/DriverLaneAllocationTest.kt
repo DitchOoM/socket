@@ -26,7 +26,7 @@ import com.ditchoom.sansio.Outlet
 import com.ditchoom.sansio.Reconnect
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Want
-import java.lang.management.ManagementFactory
+import com.ditchoom.testshared.AllocationWindows
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -38,8 +38,6 @@ import kotlin.test.assertEquals
  * it again with C2 off.
  */
 class DriverLaneAllocationTest {
-    private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
-
     /** Echoes every 8-byte frame. */
     private class Echo : Machine {
         var owed = 0
@@ -88,7 +86,7 @@ class DriverLaneAllocationTest {
         override fun verdict(end: Failure): Failure = end
     }
 
-    private object NoLink : ByteLink {
+    private open class NoLink : ByteLink {
         override val info: LinkInfo get() = LinkInfo.ByteStream
 
         override suspend fun read(
@@ -110,8 +108,22 @@ class DriverLaneAllocationTest {
         override suspend fun close() = Unit
     }
 
+    /** A link that waits for bytes holding no buffer (a TCP link): the lane lends its chunk only once the bytes are there. */
+    private object LazyNoLink : NoLink() {
+        override val readsWithoutBuffer: Boolean get() = true
+    }
+
     @Test
-    fun aMessageReadOfferedEchoedAndWrittenAllocatesNothing() {
+    fun aMessageReadOfferedEchoedAndWrittenAllocatesNothing() = throughTheLane(NoLink()) { lane, arriving -> lane.readInto.write(arriving) }
+
+    @Test
+    fun aMessageReadIntoTheChunkATcpLinkTakesOnlyOnceItsBytesAreThereAllocatesNothing() =
+        throughTheLane(LazyNoLink) { lane, arriving -> lane.room.take().write(arriving) }
+
+    private fun throughTheLane(
+        link: ByteLink,
+        arrive: (DriverLane, ReadBuffer) -> Unit,
+    ) {
         val echoes = Echoes()
         val session = Session(echoes, Limits.Default, Reconnect.Never)
         val signal = LaneSignal()
@@ -129,12 +141,10 @@ class DriverLaneAllocationTest {
         val lane =
             DriverLane(
                 session.driven,
-                NoLink,
+                link,
                 pool,
                 memory,
                 bounds,
-                BufferFactory.Default.allocate(bounds.stagingBytes.bytes),
-                BufferFactory.Default.allocate(bounds.stagingBytes.bytes),
                 LaneWake { signal.post(DriverLane.WAKE) },
             )
         session.driven.opened(LinkInfo.ByteStream, LaneWake { signal.post(DriverLane.WAKE) }, Nanos(0))
@@ -149,7 +159,7 @@ class DriverLaneAllocationTest {
                     check(lane.grantRead(Nanos(now)) == DriverLane.Grant.Go)
                     arriving.position(0)
                     arriving.setLimit(FRAME * BURST)
-                    lane.readInto.write(arriving)
+                    arrive(lane, arriving)
                     lane.reads.bytes(FRAME * BURST)
                     lane.turn(DriverLane.READ, Nanos(now))
                     check(lane.grantWrite() == DriverLane.Grant.Go)
@@ -167,9 +177,9 @@ class DriverLaneAllocationTest {
         repeat(WARM_UP) { round() }
         val id = Thread.currentThread().id
         return List(ROUNDS) {
-            val before = threads.getThreadAllocatedBytes(id)
+            val before = AllocationWindows.allocatedBytes(id)
             round()
-            threads.getThreadAllocatedBytes(id) - before
+            AllocationWindows.allocatedBytes(id) - before
         }
     }
 

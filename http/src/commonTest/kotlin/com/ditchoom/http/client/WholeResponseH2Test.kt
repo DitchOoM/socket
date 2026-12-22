@@ -268,13 +268,12 @@ private class H2Rig : WholeResponseRig {
         ResponseEvents<ReceivedHead> {
         private val whole = StringBuilder()
         private val text = StringBuilder()
-        private val turn = Turn(1)
-        private val body = BodyStream().also { it.begin(turn) }
+        private val body = LentContent(BufferFactory.managed(), VirtualClock())
         private var state: Told = Told.Waiting
         private var leave: () -> Unit = {}
         private val streamed =
             LaunchedCall({ got ->
-                val end = body.readEach { got.append(it.ascii()) }
+                val end = body.pieces { got.append(it.readString()) }
                 if (end == End.PeerFinished) Outcome.Ok else Outcome.failed(end)
             }, { if (taking == Taking.OnCaller) then() })
 
@@ -301,8 +300,7 @@ private class H2Rig : WholeResponseRig {
 
         override fun piece(content: ByteSegments) {
             when (taking) {
-                Taking.OnCaller -> body.offer(turn, content).let { }
-                Taking.OnLane -> content.takeInto(text)
+                Taking.OnCaller -> body.deliver(content)
                 Taking.Whole -> content.takeInto(whole)
             }
         }
@@ -316,7 +314,7 @@ private class H2Rig : WholeResponseRig {
             end: End,
             trailers: Fields,
         ) {
-            if (taking == Taking.OnCaller) return body.end(turn, end).let { }
+            if (taking == Taking.OnCaller) return body.ended(end)
             if (state != Told.Waiting) return
             if (end == End.PeerFinished) text.append(whole)
             state = if (end == End.PeerFinished) Told.Ok else Told.Failed("$end")

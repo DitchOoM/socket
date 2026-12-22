@@ -1,9 +1,9 @@
 package com.ditchoom.http.client
 
-import com.ditchoom.buffer.readText
 import com.ditchoom.http.HttpRejected
 import com.ditchoom.http.HttpUnavailable
 import com.ditchoom.http.Later
+import com.ditchoom.http.NeitherConnected
 import com.ditchoom.http.NotProcessed
 import com.ditchoom.http.Refused
 import com.ditchoom.http.RetryHint
@@ -13,6 +13,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.Busy
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EvidenceReleased
+import com.ditchoom.outcome.OriginalSize
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Rejected
 import com.ditchoom.outcome.Unavailable
@@ -101,7 +102,7 @@ class PoolTest {
         }
 
     @Test
-    fun aCallMadeAsOneHandledOnTheConnectionsThreadEndsFindsItsConnectionIdle() =
+    fun aCallMadeAsOneReadByABlockEndsFindsItsConnectionIdle() =
         runTest {
             val giveBack = AtGiveBack()
             val o = Origin(pause = giveBack::pause)
@@ -109,7 +110,7 @@ class PoolTest {
                 async {
                     val ex = o.http.begin(Origin.GET)
                     ex.path("/a")
-                    ex.readEach(PieceDelivery.ConnectionThread { it.position(it.limit()) }).value()
+                    ex.readPieces { it.skip() }.value()
                     o.get("/b").value()
                 }
             runCurrent()
@@ -137,7 +138,7 @@ class PoolTest {
                     o.get("/a").value()
                     val ex = o.http.begin(Origin.GET)
                     ex.path("/b")
-                    ex.readEach { got.append(it.readText(it.remaining())) }
+                    ex.readPieces { got.append(it.readString()) }
                 }
             runCurrent()
             val first = o.open()
@@ -581,7 +582,7 @@ class PoolTest {
             why.fold({ error("ok") }, {
                 val body = (it as Refused).evidence
                 assertEquals(64 * 1024, body.size)
-                assertEquals(long.length.toLong(), body.originalSize)
+                assertEquals(OriginalSize.Exactly(long.length.toLong()), body.originalSize)
                 assertFailsWith<EvidenceReleased> { body.decodeToString() }
             })
         }
@@ -659,6 +660,7 @@ class PoolTest {
                         when (why) {
                             is NotProcessed -> "not processed"
                             is Later -> "busy, ${why.hint}"
+                            is NeitherConnected -> "offline: $why"
                         }
                     is Unavailable -> "offline: $why"
                     is HttpRejected -> "refused: $why"

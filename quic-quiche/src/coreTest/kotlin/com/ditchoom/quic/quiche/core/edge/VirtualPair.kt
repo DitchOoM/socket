@@ -1,9 +1,9 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.loop.Nanos
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.quic.LinkClass
@@ -779,7 +779,7 @@ internal class VirtualPair private constructor(
             /** The server's own options, made from [options]: a test may give the ends different idle timeouts. */
             serverOptions: (QuicOptions) -> QuicOptions = { it },
             sight: (LoopClock) -> NetworkSight = { NetworkSight.Unobserved },
-            serverFactory: BufferFactory = BufferPool.io,
+            serverFactory: BufferFactory = leakedMemory(),
             /** The payload both ends' interfaces carry, which they advertise and probe up to; unknown sizes them by [options]. */
             ceiling: PathCeiling = PathCeiling.Unknown,
             /** What runs next where more than one thing could: a test that forces a race names it. */
@@ -813,7 +813,7 @@ internal class VirtualPair private constructor(
                         replayClient(
                             clientApi(pair.CountingClientApi(api)),
                             pair.isolated(options),
-                            BufferPool.io,
+                            leakedMemory(),
                             seat.io(pair.Socket(End.Client)),
                             pair.clock,
                             pair.server.port,
@@ -899,7 +899,7 @@ internal class VirtualPair private constructor(
             replayClient(
                 wrapApi(CountingClientApi(api)),
                 isolated(options),
-                BufferPool.io,
+                leakedMemory(),
                 seat.io(Socket(End.Client)),
                 clock,
                 server.port,
@@ -928,7 +928,7 @@ internal class VirtualPair private constructor(
         stopServer()
         loseInFlight(End.Server)
         loseInFlight(End.Client)
-        server = replayServer(api, options, BufferPool.io, seat.io(Socket(End.Server)), clock, platformTlsConfig())
+        server = replayServer(api, options, leakedMemory(), seat.io(Socket(End.Server)), clock, platformTlsConfig())
         serverKey = pathKeyOf(LOCALHOST, server.port)
     }
 

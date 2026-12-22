@@ -7,11 +7,13 @@ import com.ditchoom.io.JdkErrnoTable
 import com.ditchoom.io.datagram.DatagramRefusal
 import java.io.IOException
 import kotlin.test.Test
-import kotlin.test.assertEquals
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
-/** A send error is told by its errno where the host's table can read it, not by English words a translated libc does not use. */
+/**
+ * A send error is told by its errno where the host's table can read it, not by English words a translated libc does not use. That the host's
+ * own table is there is each lane's to say, for it is the lane that has qnet or not: `HostErrnoTableTests` of `jvmTest` and of `androidUnitTest`.
+ */
 class JdkLinkRefusalErrnoTests {
     private val french =
         JdkErrnoTable.Built(
@@ -38,15 +40,5 @@ class JdkLinkRefusalErrnoTests {
     @Test
     fun withoutATableTheEnglishWordsStillTellThem() {
         assertSame(DatagramRefusal.NotNow.NoBuffers, refusalOf(IOException("No buffer space available"), 0, JdkErrnoTable.NotLocalized))
-    }
-
-    @Test
-    fun theHostTableReadsItsOwnLibcsTexts() {
-        val table = HostErrnoTable.current
-        if (System.getProperty("os.name") != "Linux") {
-            assertEquals(JdkErrnoTable.NotLocalized, table)
-        } else {
-            assertTrue(table is JdkErrnoTable.Built, "qn_strerror gave no table on Linux: $table")
-        }
     }
 }

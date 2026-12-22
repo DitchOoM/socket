@@ -1,7 +1,9 @@
-@file:OptIn(ExperimentalSansIoApi::class, ExperimentalAtomicApi::class)
+@file:OptIn(ExperimentalSansIoApi::class, ExperimentalAtomicApi::class, InternalIoApi::class)
 
 package com.ditchoom.transport.network
 
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.sleepUntilOrRung
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.NetworkState
@@ -9,17 +11,14 @@ import com.ditchoom.network.canRouteOffLink
 import com.ditchoom.network.networkId
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
-import com.ditchoom.sansio.LaneWake
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Redial
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.tell
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.selects.select
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
@@ -75,7 +74,7 @@ internal class NetworkRedial(
     ) {
         val monitor = monitor()
         if (monitor == null) {
-            ringOrSleep(clock, until, redial)
+            clock.sleepUntilOrRung(until, redial)
             return
         }
         coroutineScope {
@@ -87,7 +86,7 @@ internal class NetworkRedial(
                     }
                 }
             try {
-                ringOrSleep(clock, until, redial)
+                clock.sleepUntilOrRung(until, redial)
             } finally {
                 watcher.cancel()
             }
@@ -133,27 +132,5 @@ internal class NetworkRedial(
         }
         // Worth trying: the route came back since the baseline, or the network is another one.
         if (before is Seen && (!before.routable || before.id != id)) redial.dialNow()
-    }
-
-    /** Returns at [until], or at once when [redial] rang before or while sleeping. */
-    private suspend fun ringOrSleep(
-        clock: Clock,
-        until: Nanos,
-        redial: Redial,
-    ) {
-        val rang = Channel<Unit>(Channel.CONFLATED)
-        if (!redial.arm(LaneWake { rang.trySend(Unit) })) return
-        try {
-            coroutineScope {
-                val sleeper = launch { clock.sleepUntil(until) }
-                select<Unit> {
-                    sleeper.onJoin { }
-                    rang.onReceive { }
-                }
-                sleeper.cancel()
-            }
-        } finally {
-            redial.disarm()
-        }
     }
 }

@@ -12,6 +12,7 @@ import com.ditchoom.io.Clocks
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.chunk.SendBudget
+import com.ditchoom.io.sleepUntilOrRung
 import com.ditchoom.outcome.Limit
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.Disclosure
@@ -494,14 +495,14 @@ fun interface RedialHints {
     ) = idle(clock, until, redial)
 
     companion object {
-        /** Nothing heard: sleeps until the plan's next dial. */
+        /** Nothing heard: sleeps until the plan's next dial, or until the session is closed. */
         val None: RedialHints =
             object : RedialHints {
                 override suspend fun idle(
                     clock: Clock,
                     until: Nanos,
                     redial: Redial,
-                ) = clock.sleepUntil(until)
+                ) = clock.sleepUntilOrRung(until, redial)
 
                 override fun toString(): String = "RedialHints.None"
             }

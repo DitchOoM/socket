@@ -11,6 +11,8 @@ import com.ditchoom.outcome.FailureFacts
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.testkit.DeadlineMeter
+import com.ditchoom.testkit.metered
 import com.ditchoom.transport.ChainFault
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.NotBound
@@ -43,6 +45,7 @@ import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLException
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.TrustManagerFactory
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -57,6 +60,12 @@ import kotlin.time.Duration.Companion.seconds
  * own choosing, against certificates generated at test time ([TestKeys]).
  */
 class ServerTlsJvmTests {
+    /** The library's own deadlines this test armed on the real clock: none may have used over half of itself (a slow machine fails it, not a fast one). */
+    private val deadlines = DeadlineMeter()
+
+    @AfterTest
+    fun noDeadlineOfTheLibraryUsedOverHalfOfItself() = deadlines.assertWithin("ServerTlsJvmTests")
+
     private val server = TestKeys.generate()
 
     private fun runUnit(block: suspend kotlinx.coroutines.CoroutineScope.() -> Unit) = runBlocking(block = block)
@@ -110,7 +119,10 @@ class ServerTlsJvmTests {
         withTlsServer(
             ServerTlsJvmTests::class,
             tls,
-            TransportConfig.Default.leaked().observe(AllLayers.Info, events.observer),
+            TransportConfig.Default
+                .leaked()
+                .metered(deadlines)
+                .observe(AllLayers.Info, events.observer),
             handler,
         ) { port ->
             result = block(port, events)
@@ -376,6 +388,7 @@ class ServerTlsJvmTests {
                     TcpConfig.client(
                         TransportConfig.Default
                             .leaked()
+                            .metered(deadlines)
                             .withConnectTimeout(10.seconds),
                         tls = TlsConfig.Insecure,
                     )
@@ -392,7 +405,7 @@ class ServerTlsJvmTests {
 
     private suspend fun unbindable(tls: TlsServerConfig): TlsIdentityFault {
         val why =
-            TcpListener.bindLoopback(0, TransportConfig.Default.leaked(), tls = tls).fold({
+            TcpListener.bindLoopback(0, TransportConfig.Default.leaked().metered(deadlines), tls = tls).fold({
                 it.stopAccepting()
                 error("bound")
             }, { it })

@@ -10711,6 +10711,10 @@ afterEvaluate {
         "handshakeSweepTest",
         "releaseMeasureTest",
         "jvmDiagTest",
+        "mainThreadSafetyTest",
+        "retainedMemoryTest",
+        "pendingTest",
+        "lincheckTest",
     ).forEach { sharesJvmTestClasspath ->
         tasks.named(sharesJvmTestClasspath).configure {
             dependsOn("prepareQuicheNativeLib", "stageQuicheNativeResources", buildPoolTapJar)

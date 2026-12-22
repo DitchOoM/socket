@@ -1,0 +1,186 @@
+@file:OptIn(ExperimentalSansIoApi::class)
+
+package com.ditchoom.io.datagram
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.ByteOrder
+import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.deterministic
+import com.ditchoom.io.testkit.datagram.VirtualDatagramNet
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Nanos
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertSame
+
+/** A machine that changes its host from inside its own callback: what it was lent stays memory until the host is out of the call. */
+class HostChangedFromInsideTests {
+    /** Memory that counts what is freed. */
+    private class Freed(
+        private val inner: BufferFactory = BufferFactory.deterministic(),
+    ) : BufferFactory by inner {
+        var made = 0
+        var freed = 0
+
+        override fun allocate(
+            size: ByteCount,
+            byteOrder: ByteOrder,
+        ): PlatformBuffer {
+            made++
+            return Block(inner.allocate(size, byteOrder))
+        }
+
+        private inner class Block(
+            private val memory: PlatformBuffer,
+        ) : PlatformBuffer by memory {
+            override fun freeNativeMemory() {
+                freed++
+                memory.freeNativeMemory()
+            }
+        }
+    }
+
+    private class Scripted(
+        private val local: PeerKey,
+        private val memory: Freed,
+    ) : DatagramMachine {
+        var heard = 0
+        val lost = ArrayList<PeerKey>()
+        val freedInside = ArrayList<Int>()
+        var onHeard: () -> Unit = {}
+        var onAsked: (DatagramOutlet) -> Unit = {}
+        var onLost: () -> Unit = {}
+
+        private inline fun inside(act: () -> Unit) {
+            val before = memory.freed
+            act()
+            freedInside += memory.freed - before
+        }
+
+        override fun onDatagram(
+            d: Arrived,
+            now: Nanos,
+        ) {
+            heard++
+            inside(onHeard)
+        }
+
+        override fun onPeerRefused(
+            peer: PeerKey,
+            on: PeerKey,
+            why: DatagramRefusal.PeerRefusal,
+            now: Nanos,
+        ) = Unit
+
+        override fun onLinkLost(
+            on: PeerKey,
+            why: DatagramRefusal.LinkRefusal,
+            now: Nanos,
+        ) {
+            lost += on
+            onLost()
+        }
+
+        override fun onFlush(
+            out: DatagramOutlet,
+            now: Nanos,
+        ): DatagramWake {
+            inside { onAsked(out) }
+            return DatagramWake.Idle
+        }
+
+        override fun toString() = "Scripted($local)"
+    }
+
+    private val net = VirtualDatagramNet(BufferFactory.Default)
+    private val memory = Freed()
+    private val here = PeerKey.v4(1001, 0x0A000001L)
+    private val second = PeerKey.v4(1002, 0x0A000001L)
+    private val far = PeerKey.v4(2000, 0x0A000001L)
+    private val machine = Scripted(here, memory)
+    private val host = DatagramHost(machine, memory, DatagramSlots(4, 100))
+
+    private fun hear(datagrams: Int) {
+        val link = net.link(far)
+        val outbox = DatagramOutbox(link, BufferFactory.Default, datagrams, 100)
+        repeat(datagrams) {
+            outbox.buffer(PeerKey.Unknown).writeByte(it.toByte())
+            outbox.cut(here)
+        }
+        link.send(outbox)
+    }
+
+    private fun nothingLeft() {
+        host.close(net.now)
+        assertEquals(memory.made, memory.freed, "blocks given back")
+    }
+
+    @Test
+    fun aLinkRemovedWhileItsDatagramsAreHandedOnKeepsItsMemoryUntilTheTurnEnds() {
+        assertSame(LinkAdded.Added, host.add(here, net.link(here)))
+        assertSame(LinkAdded.Added, host.add(second, net.link(second)))
+        hear(3)
+        machine.onHeard = { host.remove(here, net.now) }
+        host.turn(net.now)
+        assertEquals(1, machine.heard, "nothing is heard on an end that is gone")
+        assertEquals(listOf(here), machine.lost)
+        assertEquals(0, machine.freedInside.sum(), "freed while the machine held it")
+        assertEquals(2, memory.freed, "freed once the turn was over")
+        assertEquals(1, host.linkCount)
+        nothingLeft()
+    }
+
+    @Test
+    fun aHostClosedWhileADatagramIsHandedOnKeepsItsMemoryUntilTheTurnEnds() {
+        assertSame(LinkAdded.Added, host.add(here, net.link(here)))
+        hear(3)
+        machine.onHeard = { host.close(net.now) }
+        assertEquals(DatagramWake.Idle, host.turn(net.now))
+        assertEquals(1, machine.heard)
+        assertEquals(listOf(0), machine.freedInside, "one callback, and nothing freed in it: a closed host asks for no flush")
+        assertEquals(memory.made, memory.freed)
+        nothingLeft()
+    }
+
+    @Test
+    fun roomLentToAMachineThatRemovesItsLinkIsStillRoom() {
+        assertSame(LinkAdded.Added, host.add(here, net.link(here)))
+        machine.onAsked = { out ->
+            val room = out.buffer(here)
+            host.remove(here, net.now)
+            room.writeByte(1)
+            out.cut(far)
+        }
+        host.turn(net.now)
+        assertEquals(listOf(0), machine.freedInside)
+        assertEquals(0L, host.datagramsOut, "a link that is gone sends nothing")
+        nothingLeft()
+    }
+
+    @Test
+    fun aMachineToldOfOneLostLinkMayRemoveAnother() {
+        assertSame(LinkAdded.Added, host.add(here, net.link(here)))
+        assertSame(LinkAdded.Added, host.add(second, net.link(second)))
+        machine.onLost = {
+            host.remove(here, net.now)
+            host.remove(second, net.now)
+        }
+        host.close(net.now)
+        assertEquals(listOf(here, second), machine.lost)
+        nothingLeft()
+    }
+
+    @Test
+    fun aMachineThatThrowsLeavesAHostThatCanBeClosed() {
+        assertSame(LinkAdded.Added, host.add(here, net.link(here)))
+        machine.onAsked = {
+            host.remove(here, net.now)
+            throw IllegalStateException("the machine's")
+        }
+        assertEquals("the machine's", runCatching { host.turn(net.now) }.exceptionOrNull()?.message)
+        assertEquals(2, memory.freed, "the turn is over")
+        nothingLeft()
+    }
+}

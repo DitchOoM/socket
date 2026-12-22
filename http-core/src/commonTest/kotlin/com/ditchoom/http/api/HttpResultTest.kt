@@ -1,6 +1,7 @@
 package com.ditchoom.http.api
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.FieldNames
@@ -11,8 +12,10 @@ import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.RetryHint
 import com.ditchoom.http.Status
 import com.ditchoom.http.Undecodable
+import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Evidence
 import com.ditchoom.outcome.NotEncoded
+import com.ditchoom.outcome.OriginalSize
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
 import kotlin.test.Test
@@ -49,6 +52,7 @@ class HttpResultTest {
             is HttpResult.Unreadable -> "Unreadable"
             is HttpResult.NotSent -> "NotSent"
             is HttpResult.NoResponse -> "NoResponse"
+            is HttpResult.Incomplete -> "Incomplete"
         }
 
     @Test
@@ -237,7 +241,7 @@ class HttpResultTest {
         val h = head(200)
         val big = HttpResult.Unreadable.of(h, IllegalStateException("x"), content.size.toLong(), content.size) { content[it] }
         assertEquals(65_536, big.content.size)
-        assertEquals(100_000L, big.content.originalSize)
+        assertEquals(OriginalSize.Exactly(100_000L), big.content.originalSize)
         assertTrue(big.content.truncated)
         assertEquals(content[1_000], big.content[1_000])
         assertSame(h, big.head)
@@ -245,7 +249,7 @@ class HttpResultTest {
         assertEquals(10, small.content.size)
         val none = HttpResult.Unreadable.of(h, IllegalStateException("x"), 5L, 5, capBytes = -1) { 1 }
         assertEquals(0, none.content.size)
-        assertEquals(5L, none.content.originalSize)
+        assertEquals(OriginalSize.Exactly(5L), none.content.originalSize)
         val whole = HttpResult.Unreadable.of(h, IllegalStateException("x"), 3L, 3) { (it + 1).toByte() }
         assertFalse(whole.content.truncated)
     }
@@ -352,6 +356,7 @@ class HttpResultTest {
                             is HttpResult.Unreadable -> "unreadable"
                             is HttpResult.NotSent -> "not sent"
                             is HttpResult.NoResponse -> "no response"
+                            is HttpResult.Incomplete -> "incomplete"
                         }
                     return@run "left"
                 }
@@ -375,6 +380,7 @@ class HttpResultTest {
                     is HttpResult.Unreadable -> "unreadable"
                     is HttpResult.NotSent -> "not sent"
                     is HttpResult.NoResponse -> "no response"
+                    is HttpResult.Incomplete -> "incomplete"
                 }
             }
         assertEquals(listOf("success v", "refused no room", "server"), names)
@@ -386,5 +392,18 @@ class HttpResultTest {
                 is ChannelResult.NotOpened -> "not opened"
             }
         assertEquals("closed 7", text)
+    }
+
+    @Test
+    fun aTwoXxWhoseContentWasCutIsIncompleteAndKeepsItsHeadAndHowFarItGot() {
+        val cut = HttpResult.Incomplete(head(206), End.PeerReset(com.ditchoom.outcome.EndCode.None), 1024.bytes)
+        assertEquals(206, cut.status.code)
+        assertEquals(1024.bytes, cut.received)
+        val seen =
+            runCatching {
+                val r: HttpResult<String> = cut
+                r.orReturn { throw IllegalStateException(it::class.simpleName) }
+            }.exceptionOrNull()
+        assertEquals("Incomplete", seen?.message)
     }
 }

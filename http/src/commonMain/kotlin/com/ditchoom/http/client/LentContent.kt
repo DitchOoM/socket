@@ -1,0 +1,237 @@
+@file:OptIn(InternalIoApi::class, ExperimentalSansIoApi::class)
+
+package com.ditchoom.http.client
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.http.FieldList
+import com.ditchoom.http.HttpVersion
+import com.ditchoom.http.NamedFields
+import com.ditchoom.http.ReceivedHead
+import com.ditchoom.http.ResponseHead
+import com.ditchoom.http.Status
+import com.ditchoom.http.Trailers
+import com.ditchoom.http.copy
+import com.ditchoom.io.ChunkedReads
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.ReceiveStream
+import com.ditchoom.io.ScopedReads
+import com.ditchoom.io.keptMemory
+import com.ditchoom.io.pipe.LookWait
+import com.ditchoom.io.pipe.PieceInbox
+import com.ditchoom.io.pipe.PieceSource
+import com.ditchoom.outcome.End
+import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.FieldName
+import com.ditchoom.sansio.Fields
+import com.ditchoom.sansio.TransferProgress
+import kotlin.concurrent.Volatile
+import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.AtomicLong
+import kotlin.concurrent.atomics.AtomicReference
+
+/**
+ * The content of a response lent to its caller's block: the connection's own pieces, in the memory they arrived in, given back as the
+ * reads go past them. A piece held is one the connection has not got back, so a slow block holds the server back (HTTP/2: the stream's
+ * window; HTTP/1.1: the link's held bound). The lane [begins], [deliver]s and [ended]s; the block reads, and always [leave]s.
+ *
+ * An exchange has one and [renew]s it for each call.
+ */
+internal class LentContent(
+    memory: BufferFactory,
+    clock: Clock,
+) : ReceiveStream {
+    private val inbox = PieceInbox(LookWait())
+    private val source = PieceSource(inbox)
+
+    private val reads = ChunkedReads(source, memory = memory, clock = clock)
+    override val readPolicy: Deadline get() = Deadline.UntilClosed
+    override val scopedReads: ScopedReads get() = reads
+
+    /** Where a call's 2xx goes when it goes here. */
+    val delivery = Delivery.ToBlock(this)
+
+    // Written on the lane before the end is published.
+    private var trailing: Trailers = Trailers.None
+
+    /** Whether a response's content began to go here: until then nothing of it is the lane's. */
+    @Volatile
+    private var state: State = State.Clean
+
+    private sealed interface State {
+        object Clean : State
+
+        object Begun : State
+    }
+
+    /** How many bytes came, and with [OVER] the end too. */
+    private val arrived = AtomicLong(0)
+
+    /** The declared length; [UNDECLARED] when the response does not say its length. */
+    private val declared = AtomicLong(UNDECLARED)
+    private val counting = AtomicReference<CallProgress>(CallProgress.Off)
+    private val reporting = AtomicInt(0)
+
+    // ── the lane ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+    /** With the head: the content comes here from now on. */
+    fun begins() {
+        state = State.Begun
+    }
+
+    /** The content is [length] bytes. */
+    fun expects(length: ByteCount) = declared.store(length.inWholeBytes)
+
+    fun deliver(piece: ByteSegments) {
+        // Only the lane writes it.
+        arrived.store(arrived.load() + piece.size.inWholeBytes)
+        inbox.deliver(piece)
+        if (counting.load() !== CallProgress.Off) report()
+    }
+
+    fun trailers(fields: Fields) {
+        if (fields.size == 0) return
+        // Garbage-collected memory: the block may be gone by now, and then nobody would give anything else back.
+        val copy = FieldList(keptMemory())
+        for (i in 0 until fields.size) copy.addBinary(fields.name(i), fields.value(i))
+        trailing = Trailers.Received(copy)
+    }
+
+    /** The last the lane says of a content. */
+    fun ended(end: End) {
+        // The counters first: once the end is told, the caller may be on its next call.
+        val counted = counting.load()
+        if (counted !== CallProgress.Off) {
+            report()
+            counted.over(end)
+        }
+        inbox.ended(end)
+    }
+
+    // ── the block ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    /** Whether the content is over, read or not. */
+    val isOver: Boolean get() = inbox.peer() is PieceInbox.Peer.Over
+
+    /** Whether so little is still to come that it is cheaper to read on than to open another connection: at most [LEFTOVER] declared bytes. */
+    fun isNearlyOver(): Boolean {
+        val all = declared.load()
+        return all != UNDECLARED && all - arrived.load() in 0..LEFTOVER
+    }
+
+    /** What a read was told of the content's end; open until a read returned it. */
+    val seen: PieceInbox.Peer get() = source.endRead()
+
+    /** [Trailers.NotReached] until a read returned the end of the content. */
+    fun trailers(): Trailers = if (seen is PieceInbox.Peer.Over) trailing else Trailers.NotReached
+
+    /** The counters of a content nobody was tracking, made when the block first asks: they begin with what came already. */
+    fun progress(): TransferProgress {
+        val now = counting.load()
+        if (now !== CallProgress.Off) return now.download
+        val made = CallProgress()
+        val all = declared.load()
+        if (all != UNDECLARED) made.downloads(all.bytes)
+        counting.store(made)
+        report()
+        // The end may have come before the lane could see that somebody counts.
+        val over = inbox.peer()
+        if (over is PieceInbox.Peer.Over) made.over(over.end)
+        return made.download
+    }
+
+    // The lane as bytes come, and the block when it first asks: whoever has the turn counts for both, and looks again before it goes.
+    private fun report() {
+        val counted = counting.load()
+        while (reporting.compareAndSet(0, 1)) {
+            val all = arrived.load()
+            counted.receivedUpTo(all)
+            reporting.store(0)
+            if (arrived.load() == all) return
+        }
+    }
+
+    /** The block is over: what it left unread goes back to the connection now, and what still arrives as it comes. */
+    fun leave() {
+        inbox.leave()
+        // The piece a read stopped in is the reads' own.
+        reads.close()
+    }
+
+    /** Ready for another call; false while the lane may still say something of the last one. */
+    fun renew(): Boolean {
+        if (state === State.Begun && !isOver) return false
+        inbox.renew()
+        source.renew()
+        reads.renew()
+        trailing = Trailers.None
+        state = State.Clean
+        arrived.store(0)
+        declared.store(UNDECLARED)
+        counting.store(CallProgress.Off)
+        return true
+    }
+
+    private companion object {
+        const val UNDECLARED = -1L
+
+        /** The same bound as for a redirect's text: about what one more round trip brings. */
+        const val LEFTOVER = 16_384L
+    }
+}
+
+/** The head of a response as its block sees it: the fields are copied out of the connection's memory when they are first asked for. */
+internal class LentHead(
+    override val status: Status,
+    override val version: HttpVersion,
+    private val kept: HeadKept,
+    private val exchange: Exchange,
+    private val number: Int,
+) : Shown,
+    ReceivedHead {
+    private var copied: Copied = Copied.NotYet
+
+    private sealed interface Copied {
+        object NotYet : Copied
+
+        class Of(
+            val list: FieldList,
+        ) : Copied,
+            NamedFields {
+            override val size: Int get() = list.size
+
+            override fun name(index: Int): FieldName = list.name(index)
+
+            override fun value(index: Int): ReadBuffer = list.value(index)
+
+            override fun nameIs(
+                index: Int,
+                name: FieldName,
+            ): Boolean = list.name(index).text.equals(name.text, ignoreCase = true)
+        }
+    }
+
+    private fun held(): Copied.Of {
+        val now = copied
+        if (now is Copied.Of) return now
+        exchange.ensureLends(number)
+        val list =
+            when (kept) {
+                is HeadKept.Of -> kept.fields
+                is HeadKept.Octets -> kept.octets.fields(keptMemory())
+                HeadKept.None -> FieldList(keptMemory())
+            }
+        return Copied.Of(list).also { copied = it }
+    }
+
+    override val fields: NamedFields get() = held()
+
+    override fun toHead(factory: BufferFactory): ResponseHead = ResponseHead(status, version, held().list).copy(factory)
+
+    override fun toString(): String = "ReceivedHead($version $status)"
+}

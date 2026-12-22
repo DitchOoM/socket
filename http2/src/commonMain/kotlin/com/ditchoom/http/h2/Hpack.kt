@@ -6,9 +6,11 @@ package com.ditchoom.http.h2
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.http.BodyBound
 import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.http.FieldLengths
 import com.ditchoom.http.FieldNames
 import com.ditchoom.http.FieldRules
 import com.ditchoom.http.FieldVerdict
@@ -23,6 +25,7 @@ import com.ditchoom.http.PseudoRules
 import com.ditchoom.http.PseudoSeen
 import com.ditchoom.http.PseudoVerdict
 import com.ditchoom.http.Syntax
+import com.ditchoom.http.copyField
 import com.ditchoom.http.latin1Of
 import com.ditchoom.http.valueBytes
 import com.ditchoom.http.viewOf
@@ -368,6 +371,27 @@ internal class DecodedFields(
         if (text.length != nameEnds[index] - from) return false
         for (i in text.indices) if (Syntax.lower(arena[from + i].toInt() and 0xFF) != Syntax.lower(text[i].code)) return false
         return true
+    }
+
+    override fun octets(index: Int): Int {
+        val id = ids[index]
+        val name = if (id >= 0) FieldNames.byId(id).text.length else nameEnds[index] - nameStarts[index]
+        return name + valueEnds[index] - valueStarts[index]
+    }
+
+    override fun copyTo(
+        index: Int,
+        to: WriteBuffer,
+    ): FieldLengths {
+        requireIndex(index)
+        val id = ids[index]
+        val from = valueStarts[index]
+        val until = valueEnds[index]
+        return if (id >= 0) {
+            copyField(FieldNames.byId(id).text, arena, from, until, to)
+        } else {
+            copyField(arena, nameStarts[index], nameEnds[index], from, until, to)
+        }
     }
 
     fun id(index: Int): Int = ids[index]

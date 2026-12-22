@@ -13,6 +13,7 @@ import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.io.datagram.ReceivedDatagram
+import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.SocketAddressAllocationTest
 import com.sun.management.ThreadMXBean
@@ -34,9 +35,9 @@ class DatagramValueClassAllocationTest {
 
     private inline fun allocatedBytes(block: () -> Unit): Long {
         val tid = Thread.currentThread().id
-        val before = bean.getThreadAllocatedBytes(tid)
+        val before = AllocationWindows.allocatedBytes(tid)
         block()
-        val after = bean.getThreadAllocatedBytes(tid)
+        val after = AllocationWindows.allocatedBytes(tid)
         return after - before
     }
 

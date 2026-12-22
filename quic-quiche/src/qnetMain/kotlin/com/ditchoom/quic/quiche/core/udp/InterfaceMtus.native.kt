@@ -3,45 +3,37 @@
 package com.ditchoom.quic.quiche.core.udp
 
 import com.ditchoom.quic.quiche.PathKey
+import com.ditchoom.udp.qnet.QN_MTU_BYTES
+import com.ditchoom.udp.qnet.QN_MTU_LOOPBACK
 import com.ditchoom.udp.qnet.QN_MTU_RECORD
 import com.ditchoom.udp.qnet.qn_interface_mtus
 import kotlinx.cinterop.ExperimentalForeignApi
-import kotlinx.cinterop.UByteVar
+import kotlinx.cinterop.IntVar
+import kotlinx.cinterop.LongVar
 import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.get
 import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.reinterpret
+import kotlinx.cinterop.toLong
 
-/** `getifaddrs`, with each interface's MTU from its link entry (Darwin) or `SIOCGIFMTU` (Linux), through `qnet`'s helper. */
+/** `getifaddrs`, with each interface's MTU from its link entry (Darwin) or `SIOCGIFMTU` (Linux), through `qnet`. */
 internal actual fun scanInterfaceMtus(): List<InterfaceMtu> =
     memScoped {
-        val records = allocArray<UByteVar>(MOST_ADDRESSES * QN_MTU_RECORD)
-        val count = qn_interface_mtus(records, MOST_ADDRESSES)
-        List(maxOf(count, 0)) { i ->
+        // Longs, so that a record's halves of the address are aligned: every offset of theirs is a multiple of eight.
+        val longs = allocArray<LongVar>(MOST_ADDRESSES * QN_MTU_RECORD / Long.SIZE_BYTES)
+        val ints = longs.reinterpret<IntVar>()
+        val there = qn_interface_mtus(longs.toLong(), MOST_ADDRESSES)
+        List(there.coerceIn(0, MOST_ADDRESSES)) { i ->
             val at = i * QN_MTU_RECORD
-
-            fun byte(n: Int): Long = records[at + n].toLong()
-
-            fun bigEndian(
-                from: Int,
-                bytes: Int,
-            ): Long {
-                var value = 0L
-                for (n in from until from + bytes) value = (value shl 8) or byte(n)
-                return value
-            }
-            val family = byte(0).toInt()
-            val mtu = bigEndian(MTU_AT, 4).toInt()
-            val address =
-                if (family == 4) {
-                    PathKey(4, 0, 0L, bigEndian(ADDRESS_AT, 4))
-                } else {
-                    PathKey(6, 0, bigEndian(ADDRESS_AT, 8), bigEndian(ADDRESS_AT + 8, 8))
-                }
-            InterfaceMtu(address, mtu, if (byte(1) == 1L) InterfaceReach.Loopback else InterfaceReach.LeavesHost)
+            InterfaceMtu(
+                PathKey(ints[at / 4], 0, longs[(at + ADDRESS_HI) / 8], longs[(at + ADDRESS_LO) / 8]),
+                ints[(at + QN_MTU_BYTES) / 4],
+                if (ints[(at + QN_MTU_LOOPBACK) / 4] == 1) InterfaceReach.Loopback else InterfaceReach.LeavesHost,
+            )
         }
     }
 
 /** Addresses read at most: a host with more answers its first ones. */
 private const val MOST_ADDRESSES = 128
-private const val MTU_AT = 4
-private const val ADDRESS_AT = 8
+private const val ADDRESS_HI = 8
+private const val ADDRESS_LO = 16

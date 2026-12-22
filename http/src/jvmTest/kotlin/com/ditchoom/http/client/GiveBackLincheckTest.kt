@@ -2,7 +2,6 @@ package com.ditchoom.http.client
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
-import com.ditchoom.http.Authority
 import com.ditchoom.http.Method
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.sansio.testkit.VirtualClock
@@ -35,7 +34,8 @@ abstract class LentConnection {
     private val http =
         httpForTest(
             VirtualTransport(VirtualClock()),
-            Authority("example.test"),
+            com.ditchoom.http.Origin
+                .Http("example.test"),
             BufferFactory.managed(),
             HttpSettings.Default
                 .withDispatcher(
@@ -43,10 +43,10 @@ abstract class LentConnection {
                 ).withPool(PoolLimits.Default.withMaxConnections((PoolConnections.of(2) as PoolConnections.Made.Ok).connections)),
             Pool.NoPause,
         )
-    internal val pool = http.core.pool
+    internal val pool = http.pool
     private val first = http.begin(GET).also { check(pool.tryAcquire(it, false) == Pool.GOT) }
-    internal val conn = first.conn as Conn
-    private val lease = first.lease
+    internal val conn = first.lease.on as Conn
+    private val lease = first.lease.token
     private val next = http.begin(GET)
     private val ended = AtomicInteger(0)
     private val called = AtomicInteger(0)
@@ -73,7 +73,7 @@ abstract class LentConnection {
         if (resumed.get() == 0 || !called.compareAndSet(0, 1)) return "fine"
         check(pool.tryAcquire(next, false) == Pool.GOT)
         // Another connection, though nothing had ended this one.
-        return if (next.conn !== conn && conn.lease.load() != Conn.RETIRED) "dialled another" else "fine"
+        return if (next.lease.on !== conn && conn.lease.load() != Conn.RETIRED) "dialled another" else "fine"
     }
 
     /** The caller leaves. */

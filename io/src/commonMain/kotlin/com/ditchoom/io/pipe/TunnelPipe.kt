@@ -107,6 +107,17 @@ class TunnelPipe(
         writeEnd.compareAndSet(WriteEnd.Open, WriteEnd.Ended(end))
         val lent = slot.exchange(0L)
         if (lent != NONE) byteSegmentsOf(lent).close()
+        halfOver()
+    }
+
+    /**
+     * A half of the stream just ended (our direction, or the reader's leaving). When both are over the stream is over, however it ended
+     * (finished, reset by either side, lost, cancelled), and the memory its sends kept for reuse goes back to the factory: this is the one
+     * place, so no ending and no caller has to remember it. Whichever half ends last does it; [ScopedSends.close] is safe to call twice,
+     * and a write after it only makes memory that is freed when it is given back.
+     */
+    private fun halfOver() {
+        if (writeEnd.load() is WriteEnd.Ended && inbox.readerLeft()) sends.close()
     }
 
     /**
@@ -122,7 +133,7 @@ class TunnelPipe(
 
     /** The stream's ends were told and its reader is not there: what is left unread is closed. */
     fun release() {
-        inbox.leave()
+        leave()
         endWrites(LocalClose)
     }
 
@@ -143,7 +154,10 @@ class TunnelPipe(
     val sends: ScopedSends = TunnelSends(this, ScopedSends({ memory }) { bytes, wait -> write(bytes, wait) })
 
     /** The reader leaves: what is unread is closed. */
-    fun leave() = inbox.leave()
+    fun leave() {
+        inbox.leave()
+        halfOver()
+    }
 
     /** Waits until the peer's direction is over, or [bound] has passed: whether it is. */
     suspend fun awaitReadsOver(bound: Duration): Boolean = inbox.awaitOver(bound)
@@ -319,6 +333,7 @@ class TunnelPipe(
         if (owed is Failure) return Outcome.failed(owed)
         if (!writeEnd.compareAndSet(WriteEnd.Open, WriteEnd.Ended(End.WeFinished))) return closeWrite()
         wake()
+        halfOver()
         return Outcome.Ok
     }
 

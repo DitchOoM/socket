@@ -36,6 +36,7 @@ import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observer
 import com.ditchoom.sansio.Watch
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkNames
@@ -284,14 +285,13 @@ class PublicPathAllocationTests {
                 suspend {
                     path.prepare(client)
                     repeat(WARM_UP) { path.echo(payload) }
-                    val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
                     val me = Thread.currentThread().id
                     val recording = jdk.jfr.Recording()
                     recording.enable("jdk.ObjectAllocationOutsideTLAB").withStackTrace()
                     recording.start()
-                    val before = threads.getThreadAllocatedBytes(me)
+                    val before = AllocationWindows.allocatedBytes(me)
                     repeat(BREAKDOWN_ECHOES) { path.echo(payload) }
-                    val bytes = threads.getThreadAllocatedBytes(me) - before
+                    val bytes = AllocationWindows.allocatedBytes(me) - before
                     recording.stop()
                     val dump =
                         java.nio.file.Files
@@ -454,7 +454,6 @@ class PublicPathAllocationTests {
         payload: PlatformBuffer,
         dispatcher: CountingDispatcher,
     ): Report {
-        val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
         path.prepare(client)
         repeat(WARM_UP) { path.echo(payload) }
         val loopId =
@@ -468,12 +467,12 @@ class PublicPathAllocationTests {
         recording.enable("jdk.ObjectAllocationSample").with("throttle", "off").withStackTrace()
         recording.start()
         val from = Instant.now()
-        val loopBefore = threads.getThreadAllocatedBytes(loopId)
-        val callerBefore = threads.getThreadAllocatedBytes(callerId)
+        val loopBefore = AllocationWindows.allocatedBytes(loopId)
+        val callerBefore = AllocationWindows.allocatedBytes(callerId)
         val dispatchesBefore = dispatcher.dispatches.get()
         repeat(MEASURED) { path.echo(payload) }
-        val caller = (threads.getThreadAllocatedBytes(callerId) - callerBefore).toDouble() / MEASURED
-        val loop = (threads.getThreadAllocatedBytes(loopId) - loopBefore).toDouble() / MEASURED
+        val caller = (AllocationWindows.allocatedBytes(callerId) - callerBefore).toDouble() / MEASURED
+        val loop = (AllocationWindows.allocatedBytes(loopId) - loopBefore).toDouble() / MEASURED
         val dispatches = (dispatcher.dispatches.get() - dispatchesBefore).toDouble() / MEASURED
         recording.stop()
         return Report(loop, caller, dispatches, classes(recording, from))
@@ -614,21 +613,20 @@ class PublicPathAllocationTests {
     private class Counters(
         private val callerThread: Long,
     ) {
-        private val mx = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
         private val loop =
             Thread
                 .getAllStackTraces()
                 .keys
                 .filter { it.name.startsWith(CLIENT_LOOP) && !it.name.startsWith(CLIENT_LANE) }
                 .map { it.id }
-        private val loopFrom = loop.sumOf { mx.getThreadAllocatedBytes(it) }
-        private val callerFrom = mx.getThreadAllocatedBytes(callerThread)
+        private val loopFrom = loop.sumOf { AllocationWindows.allocatedBytes(it) }
+        private val callerFrom = AllocationWindows.allocatedBytes(callerThread)
 
         fun per(ops: Long): Row {
             val n = ops.toDouble()
             return Row(
-                (mx.getThreadAllocatedBytes(callerThread) - callerFrom) / n,
-                (loop.sumOf { mx.getThreadAllocatedBytes(it) } - loopFrom) / n,
+                (AllocationWindows.allocatedBytes(callerThread) - callerFrom) / n,
+                (loop.sumOf { AllocationWindows.allocatedBytes(it) } - loopFrom) / n,
             )
         }
     }
