@@ -76,6 +76,41 @@ class CoreQlogTests {
         }
 
     /**
+     * The interop server is stopped by the runner while connections are live, and the process may end before a connection
+     * is freed (a stop that came too soon, a kill). quiche writes the qlog through a buffer it empties when it is full or
+     * when the connection is freed, so a connection still open left its file cut off mid-record: the gate then knows
+     * nothing of what we did ("our qlog is truncated"). Every record a live connection logged is on disk when it is logged.
+     */
+    @Test
+    fun aLiveConnectionsQlogIsWholeOnDiskBeforeItIsFreed() =
+        recordedBlocking {
+            skipOnMissingNativeLib(CoreQlogTests::class) {
+                val dir = Files.createTempDirectory("core-qlog-live").toFile()
+                val serverDir = File(dir, "server").apply { mkdirs() }
+                withQlogDir(serverDir) {
+                    withCoreEchoServer { server ->
+                        val client = connectCore(server.port, options = coreTestOptions)
+                        val stream = client.connection.openStream()
+                        val payload = BufferPool.io.allocate(PAYLOAD.bytes).apply { repeat(PAYLOAD) { writeByte(7) } }
+                        payload.resetForRead()
+                        stream.writeAvailable(payload, 10.seconds)
+                        val back = stream.read(10.seconds)
+                        back.bufferOrNull()?.freeIfNeeded() ?: fail("no echo: $back")
+                        // The echo came back: the server logged the packets it received and sent for it, and is still open.
+                        val serverQlogs = serverDir.listFiles { f -> f.name.endsWith(".sqlog") }.orEmpty()
+                        assertEquals(1, serverQlogs.size, "one qlog for the server's one connection: ${serverQlogs.map { it.name }}")
+                        val text = serverQlogs[0].readText()
+                        assertTrue(text.isNotEmpty(), "${serverQlogs[0]} is empty while its connection is open")
+                        assertTrue(text.endsWith("\n"), "${serverQlogs[0]} ends mid-record while its connection is open")
+                        assertQlog(serverQlogs[0], "server")
+                        client.connection.close(QuicError.NoError)
+                        freed(client.connection)
+                    }
+                }
+            }
+        }
+
+    /**
      * The interop client's shape: a connection's block returns and the caller goes on (the client then exits the
      * process). The client's socket close is held until the caller has read the qlog, so a close that returned before
      * the connection was freed on its loop reads a qlog quiche has not flushed yet.
