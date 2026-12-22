@@ -281,11 +281,11 @@ class SocketTransportOnOsTests {
         return b
     }
 
-    /** The next instant something waited for, not counting the connect's own budget (the dial arms it on the clock too, and drops it). */
+    /** The next instant something waited for, not counting the connect's own budget (the dial arms it on the clock too, and drops it): any instant that far away is it. */
     private suspend fun HandClock.nextWait(): Nanos {
         while (true) {
             val at = withTimeout(10.seconds) { sleeps.receive() }
-            if (at != CONNECT_BUDGET) return at
+            if (at.raw < CONNECT_BUDGET.raw) return at
         }
     }
 

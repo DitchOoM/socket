@@ -37,6 +37,8 @@ class ClockWithinTests {
             if (time.raw > this.time) suspendCoroutine { sleepers += time.raw to it }
         }
 
+        fun sleeperCount() = sleepers.size
+
         fun advance(by: Long) {
             time += by
             val due = sleepers.filter { it.first <= time }
@@ -123,6 +125,15 @@ class ClockWithinTests {
                     "answer"
                 },
             )
+        }
+
+    @Test
+    fun anInfiniteBudgetArmsNothing() =
+        runTest {
+            val clock = Hand()
+            assertEquals(5, clock.within(kotlin.time.Duration.INFINITE, { -1 }) { 5 })
+            assertNull(clock.within<String?>(kotlin.time.Duration.INFINITE, { "elapsed" }) { null })
+            assertEquals(0, clock.sleeperCount(), "an infinite budget armed a timer")
         }
 
     @Test

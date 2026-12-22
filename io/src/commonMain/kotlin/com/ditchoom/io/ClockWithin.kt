@@ -62,7 +62,10 @@ internal suspend fun <T> Clock.withinOrElapsed(
     budget: Duration,
     block: suspend () -> T,
 ): Any =
-    if (this is TimerClock) {
+    if (budget.isInfinite()) {
+        // No budget: nothing is armed (an infinite wait costs no timer, on any clock).
+        block() ?: NullAnswer
+    } else if (this is TimerClock) {
         // The dispatcher's own timer: what withTimeout is, with nothing between.
         withTimeoutOrNull(budget) { block() ?: NullAnswer } ?: BudgetElapsed
     } else {

@@ -8,9 +8,9 @@ import com.ditchoom.address.IpAddress
 import com.ditchoom.address.IpKind
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.address.kind
-import com.ditchoom.io.within
 import com.ditchoom.address.untranslated
 import com.ditchoom.io.LocalStall
+import com.ditchoom.io.within
 import com.ditchoom.outcome.Value
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope

@@ -1,11 +1,6 @@
 # Hits of rule TO (scripts/CoreDefaultsCheck.java) that existed when it was added: a production wait bounded by kotlinx's own timer
 # (withTimeout, withTimeoutOrNull, delay, onTimeout) instead of the clock it was given (`Clock.within`). New hits fail; an entry nothing
 # matches fails too, so this list only shrinks. Format: file|statement. Native loop threads that cannot hold a clock say why here, once.
-http3/src/commonMain/kotlin/com/ditchoom/http/h3/client/Http3Connection.kt|withTimeoutOrNull(config.readPolicy.toDuration()) { PeerSettingsSeen.Got(peerSettings()) } ?: PeerSettingsSeen.DeadlinePassed
-http3/src/commonMain/kotlin/com/ditchoom/http/h3/server/WebTransportServing.kt|withTimeoutOrNull(config.readPolicy.toDuration()) {
-http3/src/commonMain/kotlin/com/ditchoom/http/h3/webtransport/NeutralWebTransportSession.kt|when (val ended = withTimeoutOrNull(deadline) { session.awaitEnd() }) {
-http3/src/commonMain/kotlin/com/ditchoom/http/h3/webtransport/WebTransportStreamRouter.kt|withTimeoutOrNull(config.readPolicy.toDuration()) { settled(id, connectionEnd) } ?: REJECTED_BUFFERED
-http3/src/commonMain/kotlin/com/ditchoom/http/h3/webtransport/WebTransportStreams.kt|when (val ended = withTimeoutOrNull(policy.toDuration()) { live.session.awaitEnd() }) {
 io-loop/src/linuxMain/kotlin/com/ditchoom/io/loop/uring/IoUringManager.kt|if (withTimeoutOrNull(CANCELLED_WAIT_REPORT_AFTER) { deferred.join() } == null) {
 io-loop/src/linuxMain/kotlin/com/ditchoom/io/loop/uring/IoUringManager.kt|return runBlocking { withTimeoutOrNull(HOLDING_WAIT) { answer.await() } }
 io/src/commonMain/kotlin/com/ditchoom/io/chunk/PendingRuns.kt|return withTimeoutOrNull(deadline.toDuration()) { park() } != null
