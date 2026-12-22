@@ -69,7 +69,8 @@ class UnsentLimitDrivenTest {
             count: Int,
             max: Long,
         ): Long {
-            var room = minOf(max, if (lowat > 0) maxOf(0L, lowat - queued) else Long.MAX_VALUE)
+            // Linux stops a write at the mark; Darwin's mark only moves the writable event, so there the byte allowance (max) is the limit.
+            var room = minOf(max, if (lowat > 0 && !kernelReadings) maxOf(0L, lowat - queued) else Long.MAX_VALUE)
             var total = 0L
             for (i in 0 until count) {
                 val b = sources[i]!!
