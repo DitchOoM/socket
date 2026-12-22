@@ -70,7 +70,18 @@ class TunnelPipe(
 
     /** The lent segments were let go of: the connection wrote them, or dropped them. */
     private val letGo = Signal()
-    private val lent = RunRelease { letGo.raise() }
+
+    /**
+     * Whether our direction was still open at the moment the lane let go of the lent piece. Every drop of a piece that did not go out
+     * (a reset, a loss, a release) ends our direction first, so a piece let go of while it was open went out; the writer's answer is
+     * decided here, not when it runs again, because a reset can arrive in between and must not turn a written piece into a failed write.
+     */
+    private val endAtLetGo = AtomicReference<WriteEnd>(WriteEnd.Open)
+    private val lent =
+        RunRelease {
+            endAtLetGo.store(writeEnd.load())
+            letGo.raise()
+        }
 
     private val writeEnd = AtomicReference<WriteEnd>(WriteEnd.Open)
     private val laneWake = AtomicReference<LaneWake>(NoWake)
@@ -260,7 +271,7 @@ class TunnelPipe(
 
     /** The lane let go of the piece in flight: the caller's buffer is as it was, past the piece; [Unit], or the failure our direction ended with. */
     private fun pieceLetGo(bytes: ReadBuffer): Any {
-        val after = writeEnd.load()
+        val after = endAtLetGo.load()
         pieceDone(bytes)
         return if (after is WriteEnd.Ended && after.end !== End.WeFinished) after.end else Unit
     }
