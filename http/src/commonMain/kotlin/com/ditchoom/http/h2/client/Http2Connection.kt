@@ -221,15 +221,16 @@ public class Http2Connection internal constructor(
     private suspend fun awaited(lane: StreamLane): OpenResult {
         val wait = core.options.slotWait
         if (wait !is Deadline.Within) return lane.opened.await()
-        return core.clock.within(wait.duration, {
-            if (lane.abandon()) {
-                val busy = Busy(HttpBusy.Streams)
-                lane.refuse(busy)
-                OpenResult.Refused(busy)
-            } else {
-                lane.opened.await()
-            }
-        }) { lane.opened.await() }
+        val opened = core.clock.within(wait.duration, { SlotWaitOver }) { lane.opened.await() }
+        return if (opened === SlotWaitOver) pastTheSlotWait(lane) else opened
+    }
+
+    /** The slot wait ran out: a lane still waiting is refused as busy; one that opened in the same moment is the answer. */
+    private suspend fun pastTheSlotWait(lane: StreamLane): OpenResult {
+        if (!lane.abandon()) return lane.opened.await()
+        val busy = Busy(HttpBusy.Streams)
+        lane.refuse(busy)
+        return OpenResult.Refused(busy)
     }
 
     // :authority is the request's Host (RFC 9113 section 8.3.1): a request with none is sent with the origin's.
@@ -242,3 +243,6 @@ public class Http2Connection internal constructor(
         return Built.Hosted(list)
     }
 }
+
+/** What a slot wait that ran out answers inside `within`, never handed on. */
+private val SlotWaitOver: OpenResult = OpenResult.Refused(Busy(HttpBusy.Streams))
