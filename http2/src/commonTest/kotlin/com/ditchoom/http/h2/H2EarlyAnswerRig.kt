@@ -1,6 +1,7 @@
 package com.ditchoom.http.h2
 
 import com.ditchoom.http.HttpVersion
+import com.ditchoom.http.LaneStart
 import com.ditchoom.http.MessageContent
 import com.ditchoom.http.Method
 import com.ditchoom.http.testkit.client.AfterAnswer
@@ -8,7 +9,11 @@ import com.ditchoom.http.testkit.client.AnswerAt
 import com.ditchoom.http.testkit.client.AnsweredWhile
 import com.ditchoom.http.testkit.client.AppHeard
 import com.ditchoom.http.testkit.client.ConnectionAfter
-import com.ditchoom.http.testkit.client.EarlyAnswerRig
+import com.ditchoom.http.testkit.client.CallRun
+import com.ditchoom.http.testkit.client.CallScript
+import com.ditchoom.http.testkit.client.HeardCall
+import com.ditchoom.http.testkit.client.HttpClientRig
+import com.ditchoom.http.testkit.client.ResponseEnd
 import com.ditchoom.http.testkit.client.EarlyAnswerRun
 import com.ditchoom.http.testkit.client.EarlyAnswerScript
 import com.ditchoom.http.testkit.client.GatedContent
@@ -18,7 +23,7 @@ import com.ditchoom.http.testkit.client.WriterSaw
 import com.ditchoom.http.testkit.server.Heard
 
 /** The HTTP/2 client machine on a scripted link: a stream window of one piece makes the second write wait. */
-class H2EarlyAnswerRig : EarlyAnswerRig {
+class H2EarlyAnswerRig : HttpClientRig {
     override val version: HttpVersion = HttpVersion.Http2
 
     override suspend fun run(script: EarlyAnswerScript): EarlyAnswerRun {
@@ -76,6 +81,40 @@ class H2EarlyAnswerRig : EarlyAnswerRig {
             writerSaw = WriterSaw.NotAsked,
             buffersOut = tracked.out + tracked.freedTwice,
         )
+    }
+
+    /** One call through the client's lane: the response is fed as frames a turn at a time. */
+    override suspend fun call(script: CallScript): CallRun {
+        val tracked = TrackedPieces()
+        val rig = Rig()
+        rig.frames()
+        val upload = script.upload
+        val request =
+            if (upload.isEmpty()) request(Method.Get, "/", "host" to "h") else request(Method.Post, "/", "host" to "h")
+        val content = if (upload.isEmpty()) MessageContent.None else GatedContent(listOf(upload), tracked, released = 1)
+        val events = HeardCall()
+        check(rig.client.start(request, content, events) == LaneStart.Started)
+        val written = ArrayList<Frame>()
+        written += rig.frames()
+        for (code in script.interim) {
+            rig.feed(headers(1, 0, status(code.toString())))
+            written += rig.frames()
+        }
+        rig.feed(headers(1, 0, status(script.status.toString())))
+        for ((i, piece) in script.body.withIndex()) {
+            if (script.end == ResponseEnd.CutMidBody && i == script.body.lastIndex) {
+                rig.feed(data(1, piece.take(1)) + frame(RST_STREAM, 0, 1, int32(2)))
+                break
+            }
+            val last = i == script.body.lastIndex && script.trailers.isEmpty()
+            rig.feed(data(1, piece, if (last) END_STREAM else 0))
+        }
+        if (script.end == ResponseEnd.Whole && script.trailers.isNotEmpty()) {
+            rig.feed(headers(1, END_STREAM, *script.trailers.map { literal(it.first, it.second) }.toTypedArray()))
+        }
+        written += rig.frames()
+        val peerGot = written.filter { it.type == DATA && it.stream == 1 }.joinToString("") { it.payload.decodeToString() }
+        return events.toRun(peerGot = peerGot, buffersOut = tracked.out + tracked.freedTwice)
     }
 
     private fun seen(frames: List<Frame>): PeerSaw =
