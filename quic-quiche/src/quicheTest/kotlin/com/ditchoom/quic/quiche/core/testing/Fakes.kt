@@ -32,6 +32,7 @@ import com.ditchoom.quic.quiche.core.udp.SocketClosed
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketProbe
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
+import com.ditchoom.quic.quiche.currentThreadId
 
 /** A [Poller] that only counts the wakes it is asked for. */
 internal class FakePoller : Poller {
@@ -63,16 +64,30 @@ internal class FakePoller : Poller {
     override fun close() = Unit
 }
 
-/** Time that moves only when a test says so; counts how often it was read. */
+/** What a clock tells when it is read: the tape of the core's calls hangs one on the clock a replay drives. */
+internal fun interface ClockTap {
+    fun read(nanos: Long)
+}
+
+/**
+ * Time that moves only when a test says so; counts how often it was read. Its readings are those of the thread that made it: the
+ * watches that look at a loop from a thread of their own, at any moment of the wall clock, read the time and are neither counted nor told.
+ */
 internal class VirtualClock(
     var at: Nanos = Nanos(0L),
     /** What its readings count on: a clock of its own unless a test stands it in for libquiche's. */
     private val base: ClockBase = ClockBase.Own,
 ) : LoopClock {
+    private val owner = currentThreadId()
     var reads = 0L
 
+    /** Told each reading, when a test keeps or checks the tape of the core's calls. */
+    var tap: ClockTap? = null
+
     override fun now(): Nanos {
+        if (currentThreadId() != owner) return at
         reads++
+        tap?.read(at.value)
         return at
     }
 

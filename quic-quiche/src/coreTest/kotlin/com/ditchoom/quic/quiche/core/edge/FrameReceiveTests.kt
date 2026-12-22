@@ -9,10 +9,10 @@ import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.stream.StreamProcessor
+import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.QuicAbortCodes
 import com.ditchoom.quic.QuicAppErrorCode
-import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicFrameFailure
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicReadSeam
@@ -23,31 +23,22 @@ import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
-import com.ditchoom.quic.quiche.core.loop.LoopSet
-import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.read
 import com.ditchoom.quic.readKeeping
-import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.withTimeout
-import kotlin.test.AfterTest
+import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
 import kotlin.test.fail
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * `receive(decoder, framing)` takes whole frames from a stream's kept bytes: a frame that arrives in pieces is decoded
  * once whole, a read of bytes takes its turn after a frame, and a frame that can never be read is a typed refusal.
  */
 class FrameReceiveTests {
-    private val loops = LoopSet(1, stack = testNetStack)
-
-    @AfterTest
-    fun closeLoops() = loops.close()
-
     @Test
     fun aFrameInPiecesIsReceivedWholeAndAReadOfBytesTakesItsTurn() {
         val first = Framed.bytesOf("a frame that arrives in two writes")
@@ -59,7 +50,8 @@ class FrameReceiveTests {
             listOf(a, b, tail.getOrElse { fail("no tail: $it") }, receive.seam.read(Framed, MAX_FRAME.bytes).toString())
         }) { send ->
             write(send, first.copyOfRange(0, half))
-            delay(PAUSE)
+            // Past the link's delay: the first piece was read, and no frame made of it, before the second is sent.
+            pause()
             write(send, first.copyOfRange(half, first.size) + Framed.bytesOf("second") + "tail".encodeToByteArray(), SendEnd.Finish)
         }.also { assertEquals(listOf("a frame that arrives in two writes", "second", "tail", "PeerFinished"), it) }
     }
@@ -69,7 +61,7 @@ class FrameReceiveTests {
         val stopped = CompletableDeferred<StreamWrite>()
         withStream(serve = { receive -> receive.seam.read(Framed, SMALL_BOUND.bytes).toString() }) { send ->
             write(send, Framed.bytesOf("y".repeat(SMALL_BOUND)))
-            stopped.complete(withTimeout(ValueSendTests.WAIT) { writtenUntilRefused(send) })
+            stopped.complete(writtenUntilRefused(send))
         }.also {
             assertEquals(
                 ScopedRead.Broken(QuicFrameFailure.Oversized((SMALL_BOUND + 2L).bytes, SMALL_BOUND.toLong().bytes)).toString(),
@@ -88,7 +80,7 @@ class FrameReceiveTests {
         val stopped = CompletableDeferred<StreamWrite>()
         withStream(serve = { receive -> receive.seam.read(Framed, over.bytes).toString() }) { send ->
             write(send, Framed.bytesOf("small"))
-            stopped.complete(withTimeout(ValueSendTests.WAIT) { writtenUntilRefused(send) })
+            stopped.complete(writtenUntilRefused(send))
         }.also {
             assertEquals(
                 ScopedRead
@@ -107,7 +99,7 @@ class FrameReceiveTests {
         val declared = Framed.bytesOf("p".repeat(PREFIXED))
         withStream(serve = { receive -> receive.seam.read(Framed, PREFIX_BOUND.bytes).toString() }) { send ->
             write(send, declared.copyOfRange(0, PREFIX_SENT))
-            stopped.complete(withTimeout(ValueSendTests.WAIT) { writtenUntilRefused(send) })
+            stopped.complete(writtenUntilRefused(send))
         }.also {
             assertEquals(
                 ScopedRead.Broken(QuicFrameFailure.Oversized((PREFIXED + 2L).bytes, PREFIX_BOUND.toLong().bytes)).toString(),
@@ -138,7 +130,7 @@ class FrameReceiveTests {
         val stopped = CompletableDeferred<StreamWrite>()
         withStream(serve = { receive -> receive.seam.read(Echoed, Echoed, MAX_FRAME.bytes) { it }.toString() }) { send ->
             write(send, Echoed.head(WRAPPED))
-            stopped.complete(withTimeout(ValueSendTests.WAIT) { writtenUntilRefused(send) })
+            stopped.complete(writtenUntilRefused(send))
         }.also { assertEquals(ScopedRead.Broken(QuicFrameFailure.Unframed).toString(), it) }
         assertEquals<StreamWrite>(Gone.PeerStopped(QuicAbortCodes.Default.brokenFrame), stopped.getCompleted())
     }
@@ -167,7 +159,7 @@ class FrameReceiveTests {
             receive.seam.read(Framed, SMALL_BOUND.bytes).toString()
         }) { send ->
             write(send, Framed.bytesOf("y".repeat(SMALL_BOUND)))
-            stopped.complete(withTimeout(ValueSendTests.WAIT) { writtenUntilRefused(send) })
+            stopped.complete(writtenUntilRefused(send))
         }
         assertEquals<StreamWrite>(Gone.PeerStopped(OWN_CODE), stopped.getCompleted())
     }
@@ -224,19 +216,21 @@ class FrameReceiveTests {
     private fun <T> withStream(
         options: QuicOptions = coreTestOptions,
         serve: suspend (QuicReceiveStream) -> T,
-        client: suspend (QuicSendStream) -> Unit,
+        client: suspend VirtualPair.(QuicSendStream) -> Unit,
     ): T {
         val served = CompletableDeferred<T>()
-        recordedBlocking {
-            withCoreServer(options = options, onConnection = { core ->
-                core.public().handleStreams { served.complete(serve(ValueSendTests.receiveOf(this))) }
-            }) { server ->
-                val connection = connect(server.port)
-                val (send, _) = connection.open().getOrElse { fail("no stream was opened: $it") }
-                client(send)
-                withTimeout(ValueSendTests.WAIT) { served.await() }
-                connection.close()
-            }
+        VirtualPair.with(options) { pair ->
+            val accepted = pair.accept().public()
+            val handling = launch { accepted.handleStreams { served.complete(serve(ValueSendTests.receiveOf(this))) } }
+            val connection = pair.client.connection.public()
+            val sending =
+                launch {
+                    val (send, _) = connection.open().getOrElse { fail("no stream was opened: $it") }
+                    pair.client(send)
+                }
+            pair.runUntil { served.isCompleted && sending.isCompleted }
+            val closing = launch { connection.close() }
+            pair.runUntil { closing.isCompleted && handling.isCompleted }
         }
         return served.getCompleted()
     }
@@ -247,15 +241,16 @@ class FrameReceiveTests {
         end: SendEnd = SendEnd.More,
     ) = assertSame<StreamWrite>(StreamWrite.Written, send.seam.write(ValueSendTests.bytes(content), end))
 
-    private suspend fun writtenUntilRefused(send: QuicSendStream): StreamWrite {
+    /** [PAUSE] of the pair's time. */
+    private suspend fun VirtualPair.pause() = feedTimer.until(Nanos(clock.at.value + PAUSE.inWholeNanoseconds))
+
+    private suspend fun VirtualPair.writtenUntilRefused(send: QuicSendStream): StreamWrite {
         while (true) {
             val written = send.seam.write(ValueSendTests.bytes(ByteArray(SMALL_BOUND)))
             if (written !== StreamWrite.Written) return written
-            delay(PAUSE)
+            pause()
         }
     }
-
-    private suspend fun connect(port: Int): QuicConnection = connectCore(port, loops = loops).connection.public()
 
     /** A frame whose size is the four bytes at its start, taken as they are: what a framing that wraps a size answers. */
     private object Echoed : Decoder<String>, FrameDetector {
@@ -292,7 +287,7 @@ class FrameReceiveTests {
         const val LARGE_BOUND = 1_048_576
         const val LARGE = 40_000
         val OWN_CODE = QuicAppErrorCode(0x77)
-        const val PAUSE = 100L
+        val PAUSE = 100.milliseconds
         const val NEAR_2_30 = (1 shl 30) + 135
         const val WRAPPED = -1_073_741_689
     }

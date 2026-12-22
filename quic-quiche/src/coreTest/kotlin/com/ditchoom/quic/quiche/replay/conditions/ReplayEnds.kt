@@ -20,6 +20,7 @@ import com.ditchoom.quic.QuicConnectionIdentity
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.QuicWireConnectionId
+import com.ditchoom.quic.ServeWatch
 import com.ditchoom.quic.encodeAlpnList
 import com.ditchoom.quic.quiche.ApiQuicConfigCalls
 import com.ditchoom.quic.quiche.PathKey
@@ -46,16 +47,24 @@ import com.ditchoom.quic.quiche.core.edge.FirstPin
 import com.ditchoom.quic.quiche.core.edge.LoopDriver
 import com.ditchoom.quic.quiche.core.edge.NetworkSight
 import com.ditchoom.quic.quiche.core.edge.PathCeiling
+import com.ditchoom.quic.quiche.core.edge.RadioSource
+import com.ditchoom.quic.quiche.core.edge.ServerPort
+import com.ditchoom.quic.quiche.core.edge.ServerSetup
 import com.ditchoom.quic.quiche.core.edge.StandbySource
 import com.ditchoom.quic.quiche.core.edge.TEST_FLIGHT
 import com.ditchoom.quic.quiche.core.edge.addressOf
+import com.ditchoom.quic.quiche.core.edge.ceilingOn
 import com.ditchoom.quic.quiche.core.edge.clientHandshakeRule
-import com.ditchoom.quic.quiche.core.edge.coreServe
+import com.ditchoom.quic.quiche.core.edge.datagramsOn
+import com.ditchoom.quic.quiche.core.edge.endpointLedgers
 import com.ditchoom.quic.quiche.core.edge.local
 import com.ditchoom.quic.quiche.core.edge.offerPlanned
 import com.ditchoom.quic.quiche.core.edge.offeredAlpn
 import com.ditchoom.quic.quiche.core.edge.openLinkedSocket
+import com.ditchoom.quic.quiche.core.edge.orRefuse
 import com.ditchoom.quic.quiche.core.edge.sessionPlan
+import com.ditchoom.quic.quiche.core.edge.sizedBy
+import com.ditchoom.quic.quiche.core.edge.verdictOn
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import com.ditchoom.quic.quiche.core.loop.Loop
 import com.ditchoom.quic.quiche.core.loop.LoopIds
@@ -66,6 +75,7 @@ import com.ditchoom.quic.quiche.core.loop.SlabSource
 import com.ditchoom.quic.quiche.core.loop.SpareMade
 import com.ditchoom.quic.quiche.core.loop.loopIo
 import com.ditchoom.quic.quiche.core.loop.platformLinks
+import com.ditchoom.quic.quiche.core.loop.startLoop
 import com.ditchoom.quic.quiche.core.path.Silence
 import com.ditchoom.quic.quiche.core.ready.NetStack
 import com.ditchoom.quic.quiche.core.sched.CallerLanes
@@ -99,6 +109,7 @@ import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
 import kotlin.random.Random
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
@@ -140,7 +151,10 @@ internal fun replayOptions(conditions: Conditions): QuicOptions =
         .withIdleTimeout((IdleTimeout.After.of(conditions.idleTimeout) as IdleTimeout.After.Made.Ok).timeout)
         .withHandshakePacing(conditions.handshakePacing)
 
-/** A core server on 127.0.0.1 whose loop the replay drives, over [io]. */
+/**
+ * A core server on 127.0.0.1 whose loop the replay drives, over [io]. It is set up on the calling thread, the replay's one, and not on
+ * the setup lane a serve uses: its calls on quiche read the replay's clock and draws, and no other thread takes part.
+ */
 internal suspend fun replayServer(
     api: QuicheApi,
     options: QuicOptions,
@@ -151,28 +165,38 @@ internal suspend fun replayServer(
     config: ServerConfig = ServerConfig(),
     /** The ceiling of the server's interface; one it knows makes the server probe for it, as a served address does. */
     ceiling: PathCeiling = PathCeiling.Unknown,
-): CoreServer =
-    coreServe(
-        mismatch = MismatchResponse.Fail,
-        bind = pathKeyOf(LOCALHOST, 0),
+): CoreServer {
+    verdictOn(options, radios = RadioSource.None).orRefuse()
+    // Like the replay's client, no discovery: its probe on a moved path delays the first echo past the walks' bounds.
+    // A server given its interface's ceiling probes, as every served address does.
+    val size = if (ceiling is PathCeiling.Known) DatagramSize.Probed else DatagramSize.Configured
+    val datagrams = options.datagramsOn(size, ceiling)
+    return ServerSetup(
+        port = ServerPort.Bound(pathKeyOf(LOCALHOST, 0)),
         tls = tls,
-        options = options,
+        options = options.sizedBy(size),
+        ceiling = options.ceilingOn(size, ceiling, datagrams),
+        datagrams = datagrams,
         factory = factory,
         api = api,
         readPolicy = Deadline.Within(REPLAY_DEADLINE),
         writePolicy = Deadline.Within(REPLAY_DEADLINE),
+        config = config,
         wrapIo = { opened -> io.closingAlso(opened) },
+        buffers = SocketBuffers.Default,
         clock = clock,
         driver = LoopDriver.Caller,
-        config = config,
-        // Like the replay's client, no discovery: its probe on a moved path delays the first echo past the walks' bounds.
-        // A server given its interface's ceiling probes, as every served address does.
-        datagramSize = if (ceiling is PathCeiling.Known) DatagramSize.Probed else DatagramSize.Configured,
-        pathCeiling = { ceiling },
+        stack = testNetStack,
+        links = NetStack::platformLinks,
+        batching = options.udpBatching,
+        mismatch = MismatchResponse.Fail,
         // Callers send in place on every host, as on the replay's client and its one lane: a replay runs the same anywhere.
         sends = SendRule.InPlace,
-        stack = testNetStack,
-    )
+        starter = ::startLoop,
+        observe = currentCoroutineContext()[ServeWatch]?.watch ?: config.observe,
+        ledgers = endpointLedgers(),
+    ).start()
+}
 
 /**
  * A core client of [server]'s port, built as a connect builds one ([ClientParts]), but on a loop with no thread that

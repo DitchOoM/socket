@@ -243,7 +243,6 @@ quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreStreamPla
 quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/DatagramValueSendTests.kt|RT|2|burn-down: convert to virtual time, no real I/O marker; waits via withTimeout,delay
 quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/FailureRig.kt|RT|1|burn-down: convert to virtual time, no real I/O marker; waits via withTimeout,delay,Dispatchers.IO/Default,realClock
 quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/FakeDatagramLinkTests.kt|RT|2|burn-down: convert to virtual time, no real I/O marker; waits via delay
-quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/FrameReceiveTests.kt|RT|2|real integration or CPU proof: few real markers (2) and 1.4 s: second look
 quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/LoopTurnBudgetMeasureTests.kt|RT|2|measurement: allocation or measurement gate: counts bytes or time on purpose
 quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/OpenLeakCounts.kt|RT|1|burn-down: convert to virtual time, no real I/O marker; waits via withTimeout,delay,realClock
 quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/OutboxGiveBackTests.kt|RT|2|burn-down: convert to virtual time, withTimeout/delay in coreTest, no real I/O marker: candidate
