@@ -142,6 +142,8 @@ internal class LinkBatchIo(
     /** The one address an unconnected socket speaks to: named on every send, and the only one whose datagrams are kept. Null for a connected socket. */
     private val unconnectedTo: PathKey? = null,
     private val maxCachedPeers: Int = MAX_CACHED_TARGETS,
+    /** How many different senders the socket hears: [ReceiveKeys.ONE] for a socket connected to its peer. */
+    senders: Int = ReceiveKeys.MANY,
     /** What a link that calls back wakes the loop with, from any thread; a link the poller watches never calls it. */
     private val wake: () -> Unit = {},
     /** The endpoint's tally of open sockets: every link of this io, the carrying one and the one beside it, is counted in it. */
@@ -180,6 +182,7 @@ internal class LinkBatchIo(
                 is ReceiveBatching.Multi -> receive.max
                 is ReceiveBatching.Coalesced -> receive.max
             }.coerceIn(1, slab.slots),
+            senders,
         )
     private val peers = HashMap<PathKey, PeerKey>()
     private val paths = HashMap<PeerKey, PathKey>()
