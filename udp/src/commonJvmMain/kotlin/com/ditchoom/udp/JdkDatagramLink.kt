@@ -176,7 +176,13 @@ internal class JdkDatagramLink(
                 } catch (e: IOException) {
                     when (val refusal = sendRefusalOf(e, records.length(n), toGroup)) {
                         DatagramRefusal.NotNow.WouldBlock -> return blocked(records, n, SendWait.SocketFull, RecordOutcome.WouldBlock)
-                        DatagramRefusal.NotNow.NoBuffers -> return blocked(records, n, SendWait.QueueFull, RecordOutcome.NoBuffers)
+                        DatagramRefusal.NotNow.NoBuffers ->
+                            // One interface's queue: a datagram to a group is gone, and what leaves by the others goes on.
+                            if (toGroup) {
+                                RecordOutcome.NoBuffers
+                            } else {
+                                return blocked(records, n, SendWait.QueueFull, RecordOutcome.NoBuffers)
+                            }
                         DatagramRefusal.PeerRefusal.Unreachable.Host -> unaddressable
                         DatagramRefusal.PeerRefusal.Unreachable.Interface -> noInterface
                         is DatagramRefusal.PeerRefusal -> RecordOutcome.Refused(refusal)

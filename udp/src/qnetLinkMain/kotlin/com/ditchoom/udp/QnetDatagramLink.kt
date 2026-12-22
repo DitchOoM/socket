@@ -234,6 +234,13 @@ internal class QnetDatagramLink(
                 }
                 // The interface queue is full though the socket takes writes: a wait for writability would end at once, so the host's timer is the wait.
                 DatagramRefusal.NotNow.NoBuffers -> {
+                    if (!connected && records.target(at).isGroup()) {
+                        // One interface's queue: the datagram is gone, and what leaves by the others goes on.
+                        records.settle(at, RecordOutcome.NoBuffers)
+                        at++
+                        sendWait = SendWait.Open
+                        continue
+                    }
                     sendWait = SendWait.QueueFull
                     records.settle(at, RecordOutcome.NoBuffers)
                     return results.took(at)

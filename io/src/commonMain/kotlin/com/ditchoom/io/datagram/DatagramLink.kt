@@ -240,6 +240,10 @@ sealed interface RecordOutcome {
      * The system had no buffer for the record now (`ENOBUFS`, a full interface queue): it stays, and so does every record after it,
      * as for [WouldBlock], but the socket still takes writes, so the retry is the loop's timer and not the socket's writability
      * ([DatagramLink.sendWait] says [SendWait.QueueFull]).
+     *
+     * A datagram to a group does not wait: it is consumed and gone, and the records after it go on. The full queue is the interface's it was to
+     * leave by, and the groups on the other interfaces of the link, and its other peers, do not wait for that one (a VPN tunnel that is asleep can
+     * refuse for minutes). The host counts it ([DatagramHost.datagramsDropped]).
      */
     data object NoBuffers : RecordOutcome
 
