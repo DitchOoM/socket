@@ -43,6 +43,27 @@ expect "dead job by name" "$out" "- Windows JVM Tests (JDK 21)"
 expect "timed out job by name" "$out" "- Windows JVM Tests (JFR ring)"
 if grep -qx -- "- Windows JVM Tests" <<<"$out"; then fail=$((fail + 1)); echo "FAIL: a job with a summary is listed as dead"; else pass=$((pass + 1)); fi
 expect "the run is red though needs says success" "$out" "# ❌ Run summary"
+# A job cut by a limit or a watchdog is red with that reason, whatever GitHub calls it; one that somebody cancelled is not.
+cat >"$tmp/jobs.json" <<'JSON'
+[{"name": "Big job", "conclusion": "cancelled", "notes": [" The job running on runner x has exceeded the maximum execution time of 75 minutes."]},
+ {"name": "Step job", "conclusion": "failure", "notes": [" The action 'Run quic JVM tests (FFM)' has timed out after 36 minutes."]},
+ {"name": "Hung job", "conclusion": "failure", "notes": ["Test task hung HANG: :a:jsNodeTest was quiet for 420 s; ended its own test process(es) 7 so the other tasks go on."]},
+ {"name": "Windows JVM Tests", "conclusion": "failure", "notes": ["Stopped by our hang watchdog test-hang-evidence.sh stopped the test worker(s) 97651: 1680 s had passed since the step began, whether its tests were getting on or not."]},
+ {"name": "Only looked", "conclusion": "failure", "notes": ["Hang watchdog a test process was still running at the budget and no test started or finished for 808 s (last event: SUCCESS a.A.b)", " Process completed with exit code 1."]},
+ {"name": "Stopped by hand", "conclusion": "cancelled", "notes": [" The operation was canceled."]},
+ {"name": "Plain red", "conclusion": "failure", "notes": [" Process completed with exit code 1."]}]
+JSON
+out="$(python3 "$script" --dir "$tmp/a" --jobs "$tmp/jobs.json")"; rc=$?
+[ "$rc" = 1 ] && pass=$((pass + 1)) || { fail=$((fail + 1)); echo "FAIL: a job ended by its limit must turn the summary red (exit $rc)"; }
+expect "four were ended" "$out" "## ❌ Ended by a time limit or a watchdog (4)"
+expect "what test-hang-evidence.sh stopped is named (run 51134408944, exit 143 in Gradle's words)" "$out" "- Windows JVM Tests: Stopped by our hang watchdog test-hang-evidence.sh stopped the test worker(s) 97651"
+expect "and its failed test is still listed: one does not hide the other" "$out" '- `p.Canary.silent` · Windows JVM Tests'
+expect "a job limit" "$out" "- Big job: The job running on runner x has exceeded the maximum execution time of 75 minutes."
+expect "a step limit" "$out" "- Step job: The action 'Run quic JVM tests (FFM)' has timed out after 36 minutes."
+expect "a watchdog" "$out" "- Hung job: Test task hung HANG"
+if grep -q -- "- Stopped by hand: \|- Plain red: \|- Only looked: " <<<"$out"; then fail=$((fail + 1)); echo "FAIL: a cancelled or plainly red job is not one that a limit ended"; else pass=$((pass + 1)); fi
+echo '[{"name": "Stopped by hand", "conclusion": "cancelled", "notes": []}]' >"$tmp/jobs.json"
+python3 "$script" --dir "$tmp/a" --jobs "$tmp/jobs.json" >/dev/null; [ $? = 0 ] && pass=$((pass + 1)) || { fail=$((fail + 1)); echo "FAIL: exit 1 without a limit"; }
 mkdir -p "$tmp/none"
 out="$(python3 "$script" --dir "$tmp/none")"
 expect "no summaries is not a pass" "$out" "nothing here proves tests ran"

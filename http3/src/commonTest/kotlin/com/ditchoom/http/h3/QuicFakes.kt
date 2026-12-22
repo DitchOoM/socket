@@ -506,6 +506,8 @@ internal class FakeQuicConnection(
     private val opens: Opens = Opens.Scripted,
     /** The connection's datagrams: a [FakeDatagrams] a test scripts, or none, which throws on any use. */
     datagrams: FakeDatagrams = NoDatagrams,
+    /** What the connection's own coroutines run on: a real thread unless a virtual-clock test gives it its scheduler's. */
+    override val dispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : QuicConnection {
     override val datagrams: DatagramNegotiation =
         when (datagrams) {
@@ -558,8 +560,6 @@ internal class FakeQuicConnection(
     fun dropKept() {
         for (stream in scriptedBidi) (stream as? FakeStream)?.receive?.dropKept()
     }
-
-    override val dispatcher: CoroutineDispatcher get() = Dispatchers.Default
 
     override fun life(): QuicConnectionLife = QuicConnectionLife.Open
 

@@ -332,8 +332,12 @@ class Http2AllocationTest {
          */
         const val SUSPENDED_WRITE_MAX_BYTES = 240L
 
-        /** What one exchange allocates once warm: the stream's handles, its lane object and pipe, the response and its head copy. */
-        const val EXCHANGE_MAX_BYTES = 3_632L
+        /**
+         * What one exchange allocates once warm: the stream's handles, its lane object and pipe, the response and its head copy.
+         * 3,640 B: 8 B over the 3,632 before, for the pipe's one stored field (the end its direction had when the lane let go of a piece),
+         * so that a written piece is not reported as failed when a reset arrives before the writer runs again.
+         */
+        const val EXCHANGE_MAX_BYTES = 3_640L
         const val KEPT_CHUNK_MAX_BYTES = 288L
     }
 }

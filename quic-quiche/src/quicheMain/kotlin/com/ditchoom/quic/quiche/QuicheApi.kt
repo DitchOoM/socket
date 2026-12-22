@@ -869,6 +869,18 @@ internal interface QuicheApi {
     ): Int
 
     /**
+     * What quiche holds of the path at the local/peer 4-tuple (`quiche_conn_path_state`, a patched-in export), as a number
+     * [com.ditchoom.quic.quiche.core.path.PathStanding.of] reads.
+     */
+    fun connPathState(
+        conn: QuicheConn,
+        localAddr: Long,
+        localLen: Int,
+        peerAddr: Long,
+        peerLen: Int,
+    ): Int
+
+    /**
      * Retire the destination connection ID quiche links to the path between the sockaddrs at [localAddr] and [peerAddr]
      * now (`quiche_conn_retire_path_dcid`, a patched-in export): a peer's Retire Prior To may have moved the path onto
      * another id since it was made. Returns 0, `QUICHE_ERR_DONE` when the path holds none, or a negative quiche error

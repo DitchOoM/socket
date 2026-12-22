@@ -5,42 +5,54 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.io.read
 import com.ditchoom.io.readEach
 import com.ditchoom.io.writeFully
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.StreamWrite
+import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.quiche.core.sched.HandlerHome
 import com.ditchoom.quic.quiche.core.sched.HandlerPool
 import com.ditchoom.quic.quiche.core.sched.HandlerThreads
 import com.ditchoom.quic.quiche.core.sched.LoopHandlers
 import com.ditchoom.quic.session.QuicSessionId
+import com.ditchoom.quic.takenOnto
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.OnThrow
+import com.ditchoom.transport.Shutdown
+import com.ditchoom.transport.TransportConfig
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
+import kotlin.coroutines.ContinuationInterceptor
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * What a connection's end read out of quiche for its streams (one 64 KiB chunk or more per stream with bytes no read took) has one
- * owner at every moment: the end's held state until a read takes a chunk or the connection's owner lets the connection go. Each
- * order here is forced on a connection whose loop runs only when the test lets it, and counts the chunks through a factory that
- * keeps every [EndHold] allocation, not the pool's runs.
- *
- * The orders that end with the owner's close or give-up find every chunk freed. The two that leaked are a connection the server
- * never hands out: the endpoint stopped before its offer could run, or by the time it ran. Nobody accepts such a connection, so
- * nobody would close it, and what its end held stayed out of the pool for good.
+ * What a connection received and nobody read when it ended is there for a read as long as somebody has the connection, and takes nothing from the
+ * connection's memory while it waits: whoever closes the connection or does not, owner or not, the factory has every buffer back. Each order is forced on
+ * a connection whose loop runs only when the test lets it, and every buffer the end or a read after it took is counted.
  */
 class EndHoldOwnerVirtualTests {
     private val options =
@@ -83,12 +95,13 @@ class EndHoldOwnerVirtualTests {
                 pair.client.connection.close(QuicError.NoError)
             }
             pair.runUntil { server.end() is EdgeEnd.Ended }
-            assertTrue(factory.heldCount() > 0, "the end held the unread bytes, and nothing freed them yet")
+            assertEquals(size.toLong(), server.unreadBytes(), "the unread bytes are there for a read")
+            assertEquals(emptyList(), factory.notFreedOnce(), "and nothing of the connection's memory is out for them")
             body(pair, server, factory)
         }
     }
 
-    private fun FreeCountingFactory.heldCount() = edgeBuffers().count { it.frees.get() == 0 }
+    private fun CoreConnection.unreadBytes(): Long = assertIs<EdgeEnd.Ended>(end()).held.unread().bytes
 
     private suspend fun CoroutineScope.closeByOwner(
         pair: VirtualPair,
@@ -207,12 +220,146 @@ class EndHoldOwnerVirtualTests {
             val accepted = Channel<CoreConnection>(Channel.UNLIMITED)
             handedOut(accepted, server)
             assertTrue(accepted.tryReceive().isSuccess, "the offer reached the queue")
-            assertTrue(factory.heldCount() > 0, "its acceptor owns it, so what its end held is still held")
+            assertEquals(BYTES.toLong(), server.unreadBytes(), "its acceptor has it, so what it received is still there")
             closeByOwner(pair, server)
             assertEquals(emptyList(), factory.unfreedAfter(5.seconds), "the acceptor's close frees it")
         }
 
+    /** The app had the connection from an accept and lost interest: it reads nothing and closes nothing. */
+    @Test
+    fun aConnectionThatEndsWithUnreadBytesAndIsNeverClosedGivesItsMemoryBack() =
+        withHeldAtEnd(size = 3 * BYTES) { _, _, factory -> assertEquals(emptyList(), factory.notFreedOnce()) }
+
+    @Test
+    fun aConnectionThatEndsWithUnreadBytesGivesItsMemoryBackBeforeAndAfterItsOwnerEnds() {
+        val factory = FreeCountingFactory(BufferPool.io, sites = setOf(FreeCountingFactory.Site.EndHold))
+        VirtualPair.with(options, serverFactory = factory) { pair ->
+            val server = pair.accept()
+            val config = TransportConfig.Default.withEndWork(currentCoroutineContext()[ContinuationInterceptor] as CoroutineDispatcher)
+            val owner = ConnectionScope(this, config)
+            var taken = false
+            launch {
+                owner.takenOnto(server.public(), OnThrow.Cut).getOrElse { error("$it") }
+                taken = true
+            }
+            pair.runUntil { taken }
+            sendAndClose(pair, BYTES)
+            pair.runUntil { server.end() is EdgeEnd.Ended }
+            assertEquals(BYTES.toLong(), server.unreadBytes(), "there to be read")
+            assertEquals(emptyList(), factory.notFreedOnce(), "while its owner lives")
+            var over = false
+            launch {
+                owner.shutdown(Shutdown.Immediate)
+                over = true
+            }
+            pair.runUntil { over }
+            assertEquals(emptyList(), factory.notFreedOnce(), "and after")
+        }
+    }
+
+    private fun CoroutineScope.sendAndClose(
+        pair: VirtualPair,
+        size: Int,
+    ) = launch {
+        val stream = pair.client.connection.openStream()
+        stream.writeFully(pattern(size), 1.hours)
+        pair.client.connection.close(QuicError.NoError)
+    }
+
+    /** A block that keeps what it leaves read half of the first bytes before the end; nobody reads on. */
+    @Test
+    fun aStreamReadHalfWhenItsConnectionEndsGivesItsMemoryBackAndIsReadOnInOrder() {
+        val factory = FreeCountingFactory(BufferPool.io, sites = setOf(FreeCountingFactory.Site.Core))
+        VirtualPair.with(options, serverFactory = factory) { pair ->
+            val server = pair.accept()
+            val stream = pair.client.connection.openStream()
+            var written = false
+            launch {
+                stream.writeFully(pattern(BYTES), 1.hours)
+                written = true
+            }
+            var receive: CoreReceiveStream? = null
+            launch { receive = receiveOf(server) }
+            pair.runUntil { receive != null && written }
+            val seen = ArrayList<Byte>()
+            launch { receive!!.read { repeat(remaining / 2) { seen += readByte() } } }
+            pair.runUntil { seen.isNotEmpty() }
+            val before = seen.size
+            launch { pair.client.connection.close(QuicError.NoError) }
+            pair.runUntil { server.end() is EdgeEnd.Ended }
+            val out = factory.edgeBuffers().filter { it.frees.get() == 0 && "LentBytes" in it.allocatedAt.joinToString() }
+            assertEquals(emptyList(), out, "the read buffer went back with the end")
+            var over = false
+            launch {
+                receive!!.readEach { while (remaining > 0) seen += readByte() }
+                over = true
+            }
+            pair.runUntil { over }
+            assertTrue(before < BYTES, "read half")
+            assertEquals(List(BYTES) { it.toByte() }, seen, "the rest came in order")
+        }
+    }
+
+    /** What a read after the end is lent can be written to another connection: it is the connection's own memory, as before the end. */
+    @Test
+    fun whatAReadAfterTheEndIsLentIsMemoryAWriteTakes() =
+        withHeldAtEnd { pair, server, factory ->
+            var native = 0
+            launch { native = if (receiveOf(server).read { unguarded().nativeMemoryAccess != null }.fold({ it }, { false })) 1 else -1 }
+            pair.runUntil { native != 0 }
+            assertEquals(1, native)
+            assertEquals(emptyList(), factory.notFreedOnce(), "the read gave its copy back")
+        }
+
+    /** The client's end, over real sockets: the server sends and closes, and the app never reads, never closes. */
+    @Test
+    fun aClientWhoseServerClosedWithBytesUnreadGivesItsMemoryBack() =
+        recordedBlocking(Dispatchers.IO) {
+            val factory = FreeCountingFactory(BufferPool.io, sites = setOf(FreeCountingFactory.Site.EndHold))
+            withCoreServer(
+                options = coreTestOptions,
+                onConnection = {
+                    // The client's stream, answered: a client takes no streams of the server's unless it says so.
+                    val asked = PublicStreams(it, it.codes).incoming(it.halves.accept()) as CoreBidiStream
+                    assertIs<StreamWrite.Written>(asked.send.seam.writeAndFree(pattern(BYTES)))
+                    it.close(QuicError.NoError)
+                },
+            ) { server ->
+                val client = connectCore(server.port, factory = factory).connection
+                client.openStream().writeFully(pattern(1), 10.seconds)
+                withTimeout(30.seconds) { client.edge.closed.await() }
+                assertTrue(client.unreadBytes() > 0, "there to be read, as much as came before the close")
+                assertEquals(emptyList(), factory.notFreedOnce())
+            }
+        }
+
+    /** Small steps copy a few times what they read: a copy of all that is left at every step would be a hundred times as much here. */
+    @Test
+    fun readingInSmallStepsAfterTheEndCopiesInProportionToWhatIsRead() =
+        withHeldAtEnd(size = MANY) { pair, server, factory ->
+            val through = factory.edgeBuffers().size
+            var read = 0
+            var over = false
+            launch {
+                receiveOf(server).readEach {
+                    val step = minOf(STEP, remaining)
+                    repeat(step) {
+                        assertEquals(read.toByte(), readByte())
+                        read++
+                    }
+                }
+                over = true
+            }
+            pair.runUntil { over }
+            assertEquals(MANY, read)
+            val copied = factory.edgeBuffers().drop(through).sumOf { it.asked.inWholeBytes }
+            assertTrue(copied <= 4L * MANY, "$copied bytes copied to read $MANY in steps of $STEP")
+            assertEquals(emptyList(), factory.notFreedOnce())
+        }
+
     private companion object {
+        const val MANY = 512 * 1024
+        const val STEP = 1024
         const val BYTES = 65_536
     }
 }

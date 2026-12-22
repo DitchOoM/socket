@@ -1,5 +1,9 @@
+@file:OptIn(ExperimentalSansIoApi::class)
+
 package com.ditchoom.tcp
 
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.TransportConfig
@@ -43,4 +47,21 @@ fun inBackground(work: suspend () -> Unit) {
 interface KernelAcks {
     /** Bytes handed to the system and not yet acknowledged by the peer, now; any thread; never suspends. Negative when it cannot be read. */
     fun unackedBytes(): Long
+}
+
+/** What a graceful close that finished in the background left undelivered. */
+internal sealed interface AtClose {
+    /** Nothing is known to be missing. */
+    data object Nothing : AtClose
+
+    /** The close was cut, by [why], with bytes of an answered write still in the system: how many, the system does not say. */
+    class Cut(
+        val why: UnfinishedWhy,
+    ) : AtClose
+}
+
+/** A connection whose system can lose the end of an answered write at the close (Network.framework under TLS), and which knows when it did. */
+internal interface LeavesAtClose {
+    /** Asked once the link is over. */
+    fun leftAtClose(): AtClose
 }

@@ -530,7 +530,12 @@ budget_message() { # <hang dir> <capture dir>
   fired="$(cat "$dir/watchdog-fired" 2>/dev/null)"
   kill="${fired#kill=}"; kill="${kill%% *}"
   budget="${fired#* budget=}"
-  log="${TEST_PROGRESS_LOG:-$(dirname "$dir")/gradle-test-step.log}"
+  # A job may have several test steps, each with a progress log of its own (gradle-test-step.log, gradle-root-test-step.log): the newest is the
+  # one that was running. The first step's log called a step silent for 808 s that had just finished a test (run 51134408944, macOS FFM).
+  log="${TEST_PROGRESS_LOG:-$(ls -t "$(dirname "$dir")"/gradle*test-step.log 2>/dev/null | head -1)}"
+  # Whether the watchdog stopped the step's processes decides the words: the run summary names a job as cut by these.
+  local title="::error title=Stopped by our hang watchdog"
+  [ "$kill" = "0" ] && title="::warning title=Quiet at the watchdog budget (nothing was stopped)"
   line=""
   if [ -s "$log" ] && command -v python3 >/dev/null 2>&1; then
     line=$(python3 -I "$(cd "$(dirname "$0")" && pwd)/gradle-test-progress.py" last "$log" 2>/dev/null) || line=""
@@ -549,12 +554,16 @@ budget_message() { # <hang dir> <capture dir>
           fi
           echo "::error title=Out of time, tests progressing::the step budget ended while tests were still running normally: the last test event was ${age} s before this check (${last}); unfinished test: ${unfinished}. This is the budget, not a hang. Stacks taken at the watchdog are in $hang (sample-*.txt, jvm-threads-*.txt)" ;;
         silent)
-          echo "::error title=Hang watchdog::a test process was still running at the budget and no test started or finished for ${age} s (last event: ${last}); unfinished test: ${unfinished}. Its stacks are in $hang (sample-*.txt, jvm-threads-*.txt)" ;;
+          if [ "$kill" = "0" ]; then
+            echo "::warning title=Quiet at the watchdog budget::no test had started or finished for ${age} s when the ${budget} min budget passed (last event: ${last}; unfinished test: ${unfinished}); this lane's watchdog stops nothing, so the step ended on its own. Stacks taken at the budget are in $hang (sample-*.txt, jvm-threads-*.txt)"
+            return
+          fi
+          echo "::error title=Stopped by our hang watchdog::a test process was still running at the budget and no test started or finished for ${age} s (last event: ${last}); unfinished test: ${unfinished}. Its stacks are in $hang (sample-*.txt, jvm-threads-*.txt)" ;;
         *)
-          echo "::error title=Hang watchdog::a test process was still running at the budget and the step's output holds no test event; its stacks are in $hang (sample-*.txt, jvm-threads-*.txt)" ;;
+          echo "$title::a test process was still running at the budget and the step's output holds no test event; its stacks are in $hang (sample-*.txt, jvm-threads-*.txt)" ;;
       esac ;;
     *)
-      echo "::error title=Hang watchdog::a test process was still running at the budget; its stacks are in $hang (sample-*.txt, jvm-threads-*.txt)" ;;
+      echo "$title::a test process was still running at the budget; its stacks are in $hang (sample-*.txt, jvm-threads-*.txt)" ;;
   esac
 }
 

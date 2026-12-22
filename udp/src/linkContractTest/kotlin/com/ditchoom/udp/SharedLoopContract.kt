@@ -475,9 +475,14 @@ internal abstract class SharedLoopContract {
             time.nanos = DUE - 1
             other.ask { }
             assertEquals(listOf(0L), other.ask { calls.toList() }, "one nanosecond early it is not called")
-            time.nanos = DUE
-            other.ask { }
-            assertEquals(listOf(0L, DUE), other.ask { calls.toList() }, "due, it is called once")
+            // The clock moves inside a pass that began before the time was due, and each question is asked in the pass before the one it runs in. A pass
+            // runs its commands ahead of its machines: the first question runs in the pass that finds the machine due, the second after its call.
+            val answer = CompletableDeferred<List<Long>>()
+            other.post { _, _ ->
+                time.nanos = DUE
+                other.post { _, _ -> other.post { _, _ -> answer.complete(calls.toList()) } }
+            }
+            assertEquals(listOf(0L, DUE), answer.await(), "due, it is called once")
         }
     }
 

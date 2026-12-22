@@ -185,6 +185,7 @@ internal class ReadOp(
         settle(
             when (val held = edge.take(stream)) {
                 is HeldTake.Bytes -> ReadAnswer.Data(held.buffer)
+                is HeldTake.Busy -> ReadAnswer.Failed(Raised.ReadInProgress(stream), QuicCloseCircumstance.Ended)
                 is HeldTake.Finished -> ReadAnswer.End
                 is HeldTake.Reset -> ReadAnswer.Reset(held.code)
                 is HeldTake.Closed -> ReadAnswer.Failed(Raised.ConnEnded(end), QuicCloseCircumstance.Ended)

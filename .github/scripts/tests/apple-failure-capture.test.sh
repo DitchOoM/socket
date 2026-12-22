@@ -421,9 +421,18 @@ if command -v python3 >/dev/null 2>&1; then
   out="$(CAPTURE_TEST_PROGRESS_LOG="$work/prog-run.log" bounded_collect "$work/cap13advisory" "$work/out13advisory" 2>&1)"
   expect "budget message: a watchdog that does not kill says the step ended on its own" "::warning title=Past the watchdog budget::tests were still running normally when the 15 min budget passed; this lane's watchdog does not end the step, so the step ended on its own" "$out"
   refute "budget message: a watchdog that does not kill never blames the budget" "Out of time" "$out"
+  # Run 51134408944, macOS FFM: the first test step's log was old because its step had ended; the second step's tests were running.
+  mkdir -p "$work/two/cap13two"; : >"$work/two/cap13two/marker"; date +%s >"$work/two/cap13two/start.epoch"; echo "kill=0 budget=15" >"$work/two/cap13two/watchdog-fired"
+  cp "$work/prog-stuck.log" "$work/two/gradle-test-step.log"; touch -t 202001010000 "$work/two/gradle-test-step.log"; cp "$work/prog-run.log" "$work/two/gradle-root-test-step.log"
+  out="$(bounded_collect "$work/two/cap13two" "$work/two/out" 2>&1)"
+  expect "budget message: the running step's log is read, not an earlier step's" "::warning title=Past the watchdog budget::tests were still running normally" "$out"
+  mkdir -p "$work/cap13quiet"; : >"$work/cap13quiet/marker"; date +%s >"$work/cap13quiet/start.epoch"; echo "kill=0 budget=15" >"$work/cap13quiet/watchdog-fired"
+  out="$(CAPTURE_TEST_PROGRESS_LOG="$work/prog-stuck.log" bounded_collect "$work/cap13quiet" "$work/out13quiet" 2>&1)"
+  expect "budget message: a silent step whose watchdog stops nothing is a warning" "::warning title=Quiet at the watchdog budget::" "$out"
+  refute "budget message: and it does not claim that anything was stopped" "Stopped by our hang watchdog" "$out"
   mkdir -p "$work/cap13plain"; : >"$work/cap13plain/marker"; date +%s >"$work/cap13plain/start.epoch"; echo "kill=1 budget=15" >"$work/cap13plain/watchdog-fired"
   out="$(CAPTURE_TEST_PROGRESS_LOG="$work/does-not-exist.log" bounded_collect "$work/cap13plain" "$work/out13plain" 2>&1)"
-  expect "budget message: a job with no stamped log keeps the plain hang message" "::error title=Hang watchdog::a test process was still running at the budget; its stacks are in" "$out"
+  expect "budget message: a job with no stamped log keeps the plain hang message" "::error title=Stopped by our hang watchdog::a test process was still running at the budget; its stacks are in" "$out"
 else
   echo "skip: the budget-message half needs python3"
 fi

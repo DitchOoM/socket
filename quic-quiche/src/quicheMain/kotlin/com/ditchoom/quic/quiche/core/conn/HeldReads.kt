@@ -2,13 +2,12 @@
 
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.loop.Queue
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicStreamId
 import kotlin.concurrent.atomics.AtomicInt
-import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /** How the peer's side of a held stream stood at the end: still open, finished by its FIN, or reset with a code. */
@@ -22,12 +21,21 @@ internal sealed interface HeldEnd {
     ) : HeldEnd
 }
 
+/** What a read after the end that needs some bytes in one piece is lent. */
+internal sealed interface HeldLend {
+    /** Bytes are held, but fewer in one piece than the read needs. */
+    data object Short : HeldLend
+}
+
 /** What a read after the end takes for its stream. */
-internal sealed interface HeldTake {
-    /** Received bytes no read had returned; the caller's from here on. */
+internal sealed interface HeldTake : HeldLend {
+    /** Received bytes no read had returned; the memory is the caller's from here on. */
     class Bytes(
         val buffer: PlatformBuffer,
     ) : HeldTake
+
+    /** Another read has the next bytes. */
+    data object Busy : HeldTake
 
     /** The peer's FIN, or a stream that was already spent at the end. */
     data object Finished : HeldTake
@@ -41,89 +49,115 @@ internal sealed interface HeldTake {
     data object Closed : HeldTake
 }
 
-/** What a read gave back of the bytes it took: nothing, the rest of them, or nothing ever again once the stream was freed. */
-private sealed interface HeldFront {
-    data object None : HeldFront
-
-    data object Freed : HeldFront
-
-    class Bytes(
-        val buffer: PlatformBuffer,
-    ) : HeldFront
-}
-
 /** Whether a stream still owes its reader something after the end. */
 internal enum class Owed { Yes, No }
 
 /**
  * What one stream had received and no read had returned when its connection ended, read out of quiche at the end so the
- * reads after it get it (RFC 9000 §10.2 ends the connection, not what it delivered). Each chunk and the terminal go to
- * one read: [next] moves past them by compare-and-set. What a read left of the bytes it took comes [back] and is the
- * next piece taken, by one read.
+ * reads after it get it (RFC 9000 §10.2 ends the connection, not what it delivered). Nobody has to give it back ([Rested]);
+ * what a read gets is memory of [factory], the read's to free.
+ *
+ * One read at a time has the next piece, which [turn] says: which piece is next, and whether a read has it. A read either
+ * [lend]s from it and says with [back] what it left, or [take]s all of it for good.
  */
 @Queue
 internal class HeldStream(
-    private val chunks: List<PlatformBuffer>,
+    private val pieces: List<Rested>,
     private val end: HeldEnd,
+    private val factory: BufferFactory,
 ) {
-    /** The next chunk's index; [chunks].size once only the terminal is left, one past it once a read took that. */
-    private val next = AtomicInt(0)
-    private val front = AtomicReference<HeldFront>(HeldFront.None)
+    /**
+     * The next piece's index, counted in [PIECE]s; the one after the last is the terminal's, and the one after that says it was taken. With it, [OUT]
+     * while a read has the piece, and [LET_GO] once the caller let the stream go.
+     */
+    private val turn = AtomicInt(0)
 
+    /** The next bytes, [need] of them at least, until [back]. */
+    fun lend(need: Int): HeldLend =
+        claimed { piece, _ ->
+            if (piece.remaining < need) HeldLend.Short else HeldTake.Bytes(piece.lend(need, factory))
+        }
+
+    /** The next piece, the caller's for good. */
     fun take(): HeldTake {
+        val taken =
+            claimed { piece, now ->
+                HeldTake.Bytes(piece.lend(piece.remaining, factory)).also { turn.compareAndSet(now or OUT, now + PIECE) }
+            }
+        return when (taken) {
+            is HeldTake -> taken
+            is HeldLend.Short -> HeldTake.Closed
+        }
+    }
+
+    /** What [use] makes of the next piece once it is this caller's; it is the next read's again when [use] made nothing of it. */
+    private inline fun claimed(use: (Rested, Int) -> HeldLend): HeldLend {
         while (true) {
-            when (val first = front.load()) {
-                is HeldFront.Bytes -> {
-                    if (front.compareAndSet(first, HeldFront.None)) return HeldTake.Bytes(first.buffer)
-                    continue
-                }
-                is HeldFront.None, is HeldFront.Freed -> Unit
+            val now = turn.load()
+            if (now and LET_GO != 0) return terminal()
+            if (now and OUT != 0) return HeldTake.Busy
+            val index = now / PIECE
+            if (index >= pieces.size) {
+                if (index == pieces.size) turn.compareAndSet(now, now + PIECE)
+                return terminal()
             }
-            val at = next.load()
-            if (at < chunks.size) {
-                if (next.compareAndSet(at, at + 1)) return HeldTake.Bytes(chunks[at])
-                continue
-            }
-            if (at == chunks.size) next.compareAndSet(at, at + 1)
-            return when (end) {
-                is HeldEnd.Open -> HeldTake.Closed
-                is HeldEnd.Finished -> HeldTake.Finished
-                is HeldEnd.Reset -> HeldTake.Reset(end.code)
+            if (!turn.compareAndSet(now, now or OUT)) continue
+            var used: HeldLend = HeldLend.Short
+            try {
+                used = use(pieces[index], now)
+                return used
+            } finally {
+                if (used === HeldLend.Short) turn.compareAndSet(now or OUT, now)
             }
         }
     }
 
+    /** The read that was lent the next bytes left the last [left] of them: they are the next read's. */
+    fun back(left: Int) {
+        val now = turn.load()
+        if (now and LET_GO != 0 || now and OUT == 0) return
+        val index = now / PIECE
+        val piece = pieces[index]
+        piece.back(left)
+        if (piece.remaining == 0 && index + 1 < pieces.size) pieces[index + 1].follows(piece)
+        val free = now and OUT.inv()
+        turn.compareAndSet(now, if (piece.remaining == 0) free + PIECE else free)
+    }
+
+    private fun terminal(): HeldTake =
+        when (end) {
+            is HeldEnd.Open -> HeldTake.Closed
+            is HeldEnd.Finished -> HeldTake.Finished
+            is HeldEnd.Reset -> HeldTake.Reset(end.code)
+        }
+
     /** Whether a read is still owed bytes, a FIN or a reset; an open stream with no bytes left owes only the close. */
     fun owed(): Owed {
-        if (front.load() is HeldFront.Bytes) return Owed.Yes
-        val at = next.load()
+        val now = turn.load()
+        if (now and LET_GO != 0) return Owed.No
+        val at = now / PIECE
         return when {
-            at < chunks.size -> Owed.Yes
-            at > chunks.size || end is HeldEnd.Open -> Owed.No
+            at < pieces.size -> Owed.Yes
+            at > pieces.size || end is HeldEnd.Open -> Owed.No
             else -> Owed.Yes
         }
     }
 
-    /** How many bytes the chunks no read took hold, read once the connection ended. */
+    /** How many bytes no read took, read once the connection ended. */
     fun remaining(): Long {
+        val now = turn.load()
         var total = 0L
-        for (index in next.load().coerceAtLeast(0) until chunks.size) total += chunks[index].remaining()
+        if (now and LET_GO == 0) for (index in now / PIECE until pieces.size) total += pieces[index].remaining
         return total
     }
 
-    /** The caller let the stream go: the chunks no read took are freed, and what comes [back] after is too. */
-    fun free() {
-        when (val first = front.exchange(HeldFront.Freed)) {
-            is HeldFront.Bytes -> first.buffer.freeIfNeeded()
-            is HeldFront.None, is HeldFront.Freed -> Unit
-        }
-        val from = next.exchange(chunks.size + 1)
-        for (index in from until chunks.size) chunks[index].freeIfNeeded()
-    }
+    /** The caller let the stream go: no read gets anything of it any more. */
+    fun free() = turn.store(LET_GO)
 
-    /** A read left [rest] of the bytes it took: the next read takes them first. Freed when the stream was let go. */
-    fun back(rest: PlatformBuffer) {
-        if (!front.compareAndSet(HeldFront.None, HeldFront.Bytes(rest))) rest.freeIfNeeded()
+    private companion object {
+        const val OUT = 1
+        const val LET_GO = 2
+        const val PIECE = 4
     }
 }
 
@@ -157,22 +191,28 @@ internal class HeldReads(
     /** The streams that still owe their reader something. */
     fun owing(): Set<QuicStreamId> = held.filterValues { it.owed() == Owed.Yes }.keys.mapTo(HashSet()) { QuicStreamId(it) }
 
-    fun take(stream: QuicStreamId): HeldTake {
-        val one = held.getOrElse(stream.id) { return live.getOrElse(stream.id) { HeldTake.Finished } }
-        return one.take()
-    }
+    /** A read of [stream] takes the next piece for good. */
+    fun take(stream: QuicStreamId): HeldTake = held.getOrElse(stream.id) { return spent(stream) }.take()
 
-    /** A read left [rest] of what it took of [stream]; freed when nothing was held for the stream. */
+    /** A read of [stream] is lent the next bytes, [need] of them at least, until [back]. */
+    fun lend(
+        stream: QuicStreamId,
+        need: Int,
+    ): HeldLend = held.getOrElse(stream.id) { return spent(stream) }.lend(need)
+
+    private fun spent(stream: QuicStreamId): HeldTake = live.getOrElse(stream.id) { HeldTake.Finished }
+
+    /** A read left the last [left] bytes of what it was lent of [stream]. */
     fun back(
         stream: QuicStreamId,
-        rest: PlatformBuffer,
-    ): Unit = held.getOrElse(stream.id) { return rest.freeIfNeeded() }.back(rest)
+        left: Int,
+    ): Unit = held.getOrElse(stream.id) { return }.back(left)
 
     fun owed(stream: QuicStreamId): Owed = held.getOrElse(stream.id) { return Owed.No }.owed()
 
     fun free(stream: QuicStreamId): Unit = held.getOrElse(stream.id) { return }.free()
 
-    /** The caller is done with the connection: what no read or receive took is freed; one after this meets the close. */
+    /** The caller is done with the connection: a read or receive after this meets the close. */
     fun freeAll() {
         held.values.forEach { it.free() }
         datagrams.freeAll()

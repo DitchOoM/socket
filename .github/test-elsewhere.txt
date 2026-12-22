@@ -32,3 +32,11 @@
 :quic-quiche:linuxArm64Test  # run as test.kexe by integration-linux-arm64 against the Docker harness
 :http1-testkit:linuxArm64Test  # no tests: no test binary is linked
 :http-tunnel-testkit:linuxArm64Test  # no tests: no test binary is linked
+:http-quic:jvmTest  # no tests: Gradle skips the task
+:http-quic:jsNodeTest  # no tests: Gradle skips the task
+:http-quic:testDebugUnitTest  # no tests: Gradle skips the task
+:http-quic:wasmJsNodeTest  # no tests: Gradle skips the task
+:http-quic:linuxX64Test  # no tests: Gradle skips the task
+:http-quic:linuxArm64Test  # no tests: Gradle skips the task
+:http-tunnel-testkit:jvmTest  # no tests: Gradle skips the task
+:benchmark-native:jvmTest  # no tests: Gradle skips the task

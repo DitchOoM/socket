@@ -1023,6 +1023,16 @@ internal class OverlapCheckQuicheApi(
         }
     }
 
+    override fun connPathState(conn: QuicheConn, localAddr: Long, localLen: Int, peerAddr: Long, peerLen: Int): Int {
+        val key = conn.handle
+        val owned = guard.enter(key, "connPathState")
+        try {
+            return inner.connPathState(conn, localAddr, localLen, peerAddr, peerLen)
+        } finally {
+            guard.leave(key, owned)
+        }
+    }
+
     override fun connRetirePathDcid(conn: QuicheConn, localAddr: Long, localLen: Int, peerAddr: Long, peerLen: Int): Int {
         val key = conn.handle
         val owned = guard.enter(key, "connRetirePathDcid")
