@@ -132,7 +132,11 @@ internal class Analyzer(
             val placed = parameter(p)
             when {
                 placed == null && isLentReader(p) -> {
-                    if (stream != null) error("only one `suspend HttpResponse.() -> T` reader per method: the content is read by one block", p)
+                    if (stream !=
+                        null
+                    ) {
+                        error("only one `suspend HttpResponse.() -> T` reader per method: the content is read by one block", p)
+                    }
                     stream = p
                 }
                 placed == null && isFlowCollector(p) ->
@@ -244,7 +248,10 @@ internal class Analyzer(
     /** The old `FlowCollector<...>` content handler, unannotated: refused with the way to the new form. */
     private fun isFlowCollector(p: KSValueParameter): Boolean {
         if (p.annotations.any { a -> a.packageName() == API_PACKAGE }) return false
-        return p.type.resolve().declaration.qualifiedName?.asString() == "kotlinx.coroutines.flow.FlowCollector"
+        return p.type
+            .resolve()
+            .declaration.qualifiedName
+            ?.asString() == "kotlinx.coroutines.flow.FlowCollector"
     }
 
     /**

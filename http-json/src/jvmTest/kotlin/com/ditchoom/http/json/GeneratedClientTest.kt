@@ -21,7 +21,6 @@ import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import java.net.InetAddress
@@ -125,7 +124,7 @@ class GeneratedClientTest {
             val result =
                 api.export(size) {
                     body.readEach {
-                        while (hasRemaining()) {
+                        while (remaining > 0) {
                             assertEquals((at % 251).toByte(), readByte(), "byte $at")
                             at++
                         }

@@ -1,6 +1,5 @@
 package com.ditchoom.http.json
 
-import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.http.api.Body
 import com.ditchoom.http.api.Conflict
 import com.ditchoom.http.api.Get

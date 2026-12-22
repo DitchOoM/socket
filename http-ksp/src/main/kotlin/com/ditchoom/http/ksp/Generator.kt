@@ -196,12 +196,17 @@ internal object Generator {
                     .useSiteTarget(AnnotationSpec.UseSiteTarget.FILE)
                     .apply {
                         if (api.methods.any { it.stream != null }) {
-                            addMember("%T::class, %T::class, %T::class, %T::class", ExperimentalHttpApi, HttpBindingApi, ExperimentalSansIoApi, ExperimentalIoApi)
+                            addMember(
+                                "%T::class, %T::class, %T::class, %T::class",
+                                ExperimentalHttpApi,
+                                HttpBindingApi,
+                                ExperimentalSansIoApi,
+                                ExperimentalIoApi,
+                            )
                         } else {
                             addMember("%T::class, %T::class, %T::class", ExperimentalHttpApi, HttpBindingApi, ExperimentalSansIoApi)
                         }
-                    }
-                    .build(),
+                    }.build(),
             ).addAnnotation(
                 AnnotationSpec
                     .builder(Suppress::class)

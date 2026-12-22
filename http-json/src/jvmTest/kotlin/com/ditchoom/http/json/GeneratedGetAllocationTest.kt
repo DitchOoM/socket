@@ -12,6 +12,7 @@ import com.ditchoom.http.client.HttpResponse
 import com.ditchoom.http.client.HttpSettings
 import com.ditchoom.http.client.Route
 import com.ditchoom.http.client.http
+import com.ditchoom.io.readEach
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.sansio.call.ReplaySafety
@@ -83,10 +84,13 @@ class GeneratedGetAllocationTest {
         return call.read(Bodies.Discard)
     }
 
-    private val lentRead: suspend HttpResponse.() -> Int = { 1 }
+    private val lentRead: suspend HttpResponse.() -> Int = {
+        body.readEach { skip() }
+        1
+    }
     private val lentCall: suspend () -> Any? = { api.lent(lentRead) }
     private val handLentCall: suspend () -> Any? = { handLent(lentRead) }
-    private val lentAnswer = wire("HTTP/1.1 200 OK\r\ncontent-length: 0\r\n\r\n")
+    private val lentAnswer = wire("HTTP/1.1 200 OK\r\ncontent-length: 4\r\n\r\nabcd")
 
     /** What the processor writes for `lent`, by hand. */
     private suspend fun <T> handLent(read: suspend HttpResponse.() -> T): HttpResult<T> {
