@@ -359,6 +359,10 @@ android {
 // The engine over qnet is tested on real loopback sockets with this host's libditchoom_qnet, staged by :udp-natives under META-INF/native.
 // FFM (JDK 21 and newer) needs native access enabled for the unnamed module; a launcher older than that runs the JNI binding.
 afterEvaluate {
+    // The tasks that copy jvmTest's classpath carry this host's qnet library on it, which a copied classpath does not say it needs built.
+    listOf("lincheckTest", "jvmAllocationTest", "jvmAllocationC1Test").forEach { sharesJvmTestClasspath ->
+        tasks.matching { it.name == sharesJvmTestClasspath }.configureEach { dependsOn(":udp-natives:stageQnetNativeResources") }
+    }
     tasks.named<Test>("jvmTest").configure {
         dependsOn(":udp-natives:stageQnetNativeResources")
         classpath += files(project(":udp-natives").layout.buildDirectory.dir("generated-native-resources/jvmMain"))
