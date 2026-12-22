@@ -197,6 +197,7 @@ class BusyServerTests {
         val length = tokens.mintFuture(out, rig.clock.at.value, client)
         out.resetForRead()
         val newToken = ByteArray(length) { out.readByte() }
+        out.freeNativeMemory()
         rig.io.arrive(BusyKit.initial(BusyKit.dcid(0x55, 1), newToken), client)
         rig.pass()
         assertEquals(0, retried(rig, client).size, "a token from an earlier connection proves the address: no Retry")

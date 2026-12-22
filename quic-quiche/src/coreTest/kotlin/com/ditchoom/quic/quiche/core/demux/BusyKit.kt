@@ -5,6 +5,7 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.StubQuicheApi
+import com.ditchoom.quic.quiche.core.testing.FixtureGiveBack
 import com.ditchoom.sansio.SystemEntropy
 
 /**
@@ -126,14 +127,12 @@ internal object BusyKit {
         future: FutureTokens = FutureTokens.NotIssued,
         stub: RetryingStub = RetryingStub(),
         observe: com.ditchoom.sansio.Watch = com.ditchoom.sansio.Watch.Off,
-    ): ServerRig =
-        ServerRig(
-            stub,
-            bounds = bounds,
-            backlog = 4_096,
-            tokens = Tokens.of(ServerConfig(addressValidation = validation, futureTokens = future), BufferPool.io, SystemEntropy.shared),
-            observe = observe,
-        )
+    ): ServerRig {
+        val tokens = Tokens.of(ServerConfig(addressValidation = validation, futureTokens = future), BufferPool.io, SystemEntropy.shared)
+        // The tokens take pooled runs: given back with the test.
+        FixtureGiveBack.register { (tokens as? Tokens.Of)?.tokens?.free() }
+        return ServerRig(stub, bounds = bounds, backlog = 4_096, tokens = tokens, observe = observe)
+    }
 
     /** The Retries the server sent to [client] so far, oldest first. */
     fun retried(
