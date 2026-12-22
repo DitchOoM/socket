@@ -58,18 +58,27 @@ class RecordedClientReadsTests {
     private var appRead = -1
     private var seenEnd = ""
 
-    private suspend fun kotlinx.coroutines.test.TestScope.recordEcho(client: suspend (RecordingNetwork, FakeNetwork) -> Int): Long {
+    private suspend fun kotlinx.coroutines.test.TestScope.recordEcho(
+        host: String = "echo.test",
+        codecServer: Boolean = false,
+        client: suspend (RecordingNetwork, FakeNetwork) -> Int,
+    ): Long {
         val net = FakeNetwork(this)
-        net.host("echo.test") {
+        net.host(host) {
             launch {
                 val _ =
                     net.bindTcp(BindTo.anyAddress(Port(9100)), net.config()) {
                         serve {
-                            var got = ""
-                            val _ = read { got = readString() }
-                            val _ = write {
-                                writeShort(got.length.toShort())
-                                writeText(got)
+                            if (codecServer) {
+                                val text = read(TextCodec) { t: String -> t }.fold({ it }, { return@serve })
+                                val _ = write(text, TextCodec)
+                            } else {
+                                var got = ""
+                                val _ = read { got = readString() }
+                                val _ = write {
+                                    writeShort(got.length.toShort())
+                                    writeText(got)
+                                }
                             }
                             readEach { skip() }
                         }
@@ -134,7 +143,7 @@ class RecordedClientReadsTests {
             FailureReplays.begin()
             try {
                 val net = FakeNetwork(this)
-                net.host("echo.test") {
+                net.host(host) {
                     launch {
                         val _ =
                             net.bindTcp(BindTo.anyAddress(Port(9100)), net.config()) {
@@ -167,6 +176,36 @@ class RecordedClientReadsTests {
             } finally {
                 FailureReplays.end()
             }
+        }
+
+    @Test
+    fun aServerNamedLikeTheLoopbackIsRecordedToo() =
+        runTest {
+            val recorded =
+                recordEcho(host = "127.0.0.1") { recording, net ->
+                    val socket = recording.connect(Dial("127.0.0.1", 9100), net.config()).fold({ it }, { error("not connected: $it") })
+                    socket.sendHello()
+                    val got = socket.read { remaining }.fold({ it }, { seenEnd = it.toString(); -1 })
+                    socket.close()
+                    got
+                }
+            assertEquals(7, appRead, "the app read the echo: $seenEnd")
+            assertEquals(7L, recorded, "loopback name; its recorded steps: $seen")
+        }
+
+    @Test
+    fun aCodecWriteAndACodecServerAreRecordedToo() =
+        runTest {
+            val recorded =
+                recordEcho(codecServer = true) { recording, net ->
+                    val socket = recording.connect(Dial("echo.test", 9100), net.config()).fold({ it }, { error("not connected: $it") })
+                    val _ = socket.write("hello", TextCodec)
+                    val got = socket.read(TextCodec) { t: String -> t }.fold({ it.length + 2 }, { seenEnd = it.toString(); -1 })
+                    socket.close()
+                    got
+                }
+            assertEquals(7, appRead, "the app read the echo: $seenEnd")
+            assertEquals(7L, recorded, "codec write and codec server; its recorded steps: $seen")
         }
 
     /** The way a test's own client usually dials: the verb that runs a block on the connection. */
