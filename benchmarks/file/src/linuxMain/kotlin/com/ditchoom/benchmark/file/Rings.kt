@@ -6,6 +6,7 @@ import com.ditchoom.benchmark.file.c.fb_read_nowait
 import com.ditchoom.file.Durability
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.loop.uring.IoUringManager
+import com.ditchoom.io.loop.uring.linux.IOSQE_ASYNC
 import com.ditchoom.io.loop.uring.linux.IOSQE_IO_LINK
 import com.ditchoom.io.loop.uring.linux.io_uring
 import com.ditchoom.io.loop.uring.linux.io_uring_cqe
@@ -41,6 +42,7 @@ import kotlinx.cinterop.set
 import kotlinx.cinterop.value
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
@@ -55,6 +57,10 @@ internal actual fun platformContenders(machine: Machine): List<Contender> =
         BareRing,
         LoopRing("ring-hop", machine) { currentCoroutineContext()[ContinuationInterceptor] as CoroutineDispatcher },
         LoopRing("ring-on-loop", machine) { Dispatchers.Unconfined },
+        LoopRing("ring-hop-async", machine, sqeFlags = IOSQE_ASYNC) {
+            currentCoroutineContext()[ContinuationInterceptor] as CoroutineDispatcher
+        },
+        WideLane(machine),
         CachedRead,
     )
 
@@ -189,6 +195,8 @@ private object BareRing : Contender {
 private class LoopRing(
     override val name: String,
     private val machine: Machine,
+    /** `IOSQE_ASYNC`: the kernel hands the operation to a thread of its own at once, so the loop's thread never works on it. */
+    private val sqeFlags: UInt = 0u,
     private val caller: suspend () -> CoroutineDispatcher,
 ) : Contender {
     override suspend fun run(
@@ -230,6 +238,7 @@ private class LoopRing(
                     } else {
                         io_uring_prep_read(sqe, fd, memory, shape.chunk.toUInt(), at)
                     }
+                    sqe.pointed.flags = sqeFlags.convert()
                 }
             times.add(machine.nowNs() - start)
             check(got == shape.chunk) { "$shape: $got" }
@@ -260,6 +269,40 @@ private class LoopRing(
             }
             times.add(machine.nowNs() - start)
         }
+    }
+}
+
+/** The plain call on up to 64 threads, as wide as `Dispatchers.IO` is by itself: is it the ring that wins, or only more reads at once? */
+private class WideLane(
+    private val machine: Machine,
+) : Contender {
+    override val name = "wide-lane"
+    private val lane = Dispatchers.IO.limitedParallelism(64)
+
+    override fun does(shape: Shape): Boolean = !shape.isLog && shape.what != What.Write
+
+    override suspend fun run(
+        shape: Shape,
+        dir: String,
+        times: Times,
+    ) {
+        val opened = withOpen(shape, dir)
+        memScoped {
+            coroutineScope {
+                for (fd in opened) {
+                    val memory = allocArray<ByteVar>(shape.chunk)
+                    launch {
+                        repeat(shape.ops / shape.files) {
+                            val start = machine.nowNs()
+                            val got = withContext(lane) { pread(fd, memory, shape.chunk.convert(), shape.placeOf(it)) }
+                            times.add(machine.nowNs() - start)
+                            check(got == shape.chunk.toLong())
+                        }
+                    }
+                }
+            }
+        }
+        for (fd in opened) platform.posix.close(fd)
     }
 }
 
