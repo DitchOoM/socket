@@ -88,7 +88,7 @@ class CoreServerStartupHerdTests {
             yield()
             // The drain waits for a deadline on the harness's clock: let that clock run while the loop does, and keep the time it took.
             val closeBegan = network.now
-            network.ticking = true
+            network.startTicking()
             server.loop.run()
             network.ticking = false
             closing.await()
@@ -271,8 +271,12 @@ class CoreServerStartupHerdTests {
             if (server.loop.life.load() == com.ditchoom.quic.quiche.core.loop.LoopLife.Alive) {
                 val closing = async { server.close() }
                 yield()
+                // The clients are freed and answer nothing: the close ends at its limit, on a clock that runs as a real one does.
+                val closeBegan = network.now
+                network.startTicking()
                 server.loop.run()
                 closing.await()
+                println("[startup herd] the close of a server with silent clients took ${(network.now - closeBegan) / MILLI} ms on a running clock")
             }
         }
     }
@@ -318,11 +322,22 @@ class CoreServerStartupHerdTests {
         override val capability: BatchCapability = BatchCapability.OneByOne
         var now = 0L
 
-        /** While set, every read of the clock moves it on 100 us: a loop that waits for a deadline on this clock reaches it. */
+        /**
+         * While set, the clock runs as real time does from where it stood: a loop that sleeps for a deadline on it sleeps the
+         * time that is left, as on a real clock, and finds the deadline reached when it wakes.
+         */
         var ticking = false
+        private var tickedFrom = 0L
+        private var tickedAt = 0L
+
+        fun startTicking() {
+            tickedFrom = now
+            tickedAt = System.nanoTime()
+            ticking = true
+        }
 
         fun reading(): Long {
-            if (ticking) now += 100_000L
+            if (ticking) now = tickedFrom + (System.nanoTime() - tickedAt)
             return now
         }
 
