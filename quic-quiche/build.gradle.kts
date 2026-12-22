@@ -520,6 +520,9 @@ fun downloadQuicheSource(
     // Without the qlog feature `quiche_conn_set_qlog_path` stays exported as a failing stub (the production library has no
     // qlog), so the JNI, FFM and Kotlin/Native bindings are unchanged. Idempotent, fails loudly on drift. See the KDoc.
     patchQuicheQlogStub(sourceDir)
+    // quiche's qlog file is written through a BufWriter: a connection still open when its process ends leaves the file cut off mid-record.
+    // A LineWriter puts every whole record on disk as it is logged. Idempotent, fails loudly on drift. See the KDoc.
+    patchQuicheQlogWholeRecords(sourceDir)
     // A server given as an IP address is matched against the certificate's IP SANs and sends no SNI. Idempotent, fails loudly.
     patchQuicheHostNameForIpLiteral(sourceDir)
     // Give Apple targets a real `quiche_send_info.at` (upstream writes zero there). Applied after the caller
@@ -1037,6 +1040,47 @@ fun patchQuicheForSimEntropy(sourceDir: File) {
     }
     buildRs.writeText(buildText.replace(productionSoname, "-Wl,-soname,libquiche_sim.so"))
     logger.lifecycle("Patched quiche source: simulation entropy pin behind cfg(socket_sim)")
+}
+
+/**
+ * Makes quiche write each qlog record to the file as it is logged. `quiche_conn_set_qlog_path` wraps the file in a `BufWriter`
+ * (8 KiB), which empties only when full or when the connection is freed; a connection still open when its process ends (the
+ * interop runner stops the server with live connections) left a qlog cut off mid-record, and the gate could not tell what we
+ * did ("our qlog is truncated"). A `LineWriter` writes through every complete line, and a JSON-SEQ record ends in a newline, so
+ * the file always holds whole records. Only builds with the qlog feature have the function; the one that ships has none.
+ * Idempotent, fails loudly on drift.
+ */
+fun patchQuicheQlogWholeRecords(sourceDir: File) {
+    val marker = "socket-qlog-whole-records"
+    val ffiRs = sourceDir.resolve("quiche/src/ffi.rs")
+    if (!ffiRs.exists()) return
+    val text = ffiRs.readText()
+    if (text.contains(marker)) return
+    val anchor =
+        """
+        |        .create_new(true)
+        |        .open(filename);
+        |
+        |    let writer = match file {
+        |        Ok(f) => std::io::BufWriter::new(f),
+        """.trimMargin()
+    if (text.split(anchor).size != 2) {
+        throw GradleException(
+            "$marker: the `BufWriter` of `quiche_conn_set_qlog_path` not found exactly once in quiche/src/ffi.rs. " +
+                "Re-fit patchQuicheQlogWholeRecords (a bump that flushes each record makes this patch unnecessary).",
+        )
+    }
+    val replacement =
+        """
+        |        .create_new(true)
+        |        .open(filename);
+        |
+        |    // $marker: a LineWriter, so every whole record is on disk when it is logged.
+        |    let writer = match file {
+        |        Ok(f) => std::io::LineWriter::new(f),
+        """.trimMargin()
+    ffiRs.writeText(text.replace(anchor, replacement))
+    logger.lifecycle("Patched quiche source: qlog records are written whole")
 }
 
 /**
