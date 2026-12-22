@@ -21,15 +21,13 @@ internal sealed interface Found<out C> {
 /**
  * What a listener does with each answer of its accept, apart from the socket it accepts on: a connection is delivered; an accept the
  * system refused for a shortage is told, waits [pause] (a suspension, so the loop thread is free for the other connections) and goes
- * on; a dropped connection is told and goes on at once; any other failure of the listening socket ends the flow, typed by [typed].
- * A closed listener ends the flow quietly, and a cancelled collector closes the listener ([closeBound]) first.
+ * on; a dropped connection is told and goes on at once; any other failure is told and waits the same growing pause. Only a closed listener ends
+ * the flow, quietly, and a cancelled collector closes the listener ([closeBound]) first.
  */
 internal class AcceptLoop(
     private val pause: AcceptPause,
     /** The observer hears of a connection the system refused or dropped. */
     private val told: (IOException) -> Unit,
-    /** What the listening socket's own failure [e] is, as the flow ends with it. */
-    private val typed: (IOException) -> Throwable,
     /** The listener is closed for a cancelled collector: its key dropped too, or the port stays open. */
     private val closeBound: suspend () -> Unit,
 ) {
@@ -54,9 +52,10 @@ internal class AcceptLoop(
                     closeBound()
                     throw e
                 } catch (e: IOException) {
-                    // What the system refused this one accept for: told, and the listener goes on; anything else is the listening socket's own.
+                    // Whatever the system refused this accept for is told (the name only says what the observer hears) and the listener goes
+                    // on: a closed listener ended above, so a listener that fails every accept is never silent and never spinning.
                     when (acceptRefusal(e)) {
-                        AcceptRefusal.Shortage -> {
+                        AcceptRefusal.Shortage, AcceptRefusal.Unnamed -> {
                             told(e)
                             try {
                                 pause.shortage()
@@ -66,7 +65,6 @@ internal class AcceptLoop(
                             }
                         }
                         AcceptRefusal.Dropped -> told(e)
-                        AcceptRefusal.ListenerFailed -> throw typed(e)
                     }
                     continue
                 }
