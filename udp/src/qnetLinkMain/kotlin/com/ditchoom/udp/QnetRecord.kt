@@ -5,8 +5,8 @@ package com.ditchoom.udp
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.PeerFamily
 import com.ditchoom.io.datagram.PeerKey
 
@@ -47,8 +47,21 @@ internal fun familyOf(code: Int): PeerFamily =
         else -> PeerFamily.Unknown
     }
 
-/** The factory the engine was given makes memory C cannot address. */
-internal class UnsupportedMemory : RuntimeException()
+/** Where a buffer's memory is, as far as this process may know: `addressOf` of each platform answers it. */
+internal sealed interface NativeAddress {
+    class At(
+        val address: Long,
+    ) : NativeAddress
+
+    class None(
+        val refusal: DatagramRefusal.OpenRefusal,
+    ) : NativeAddress
+}
+
+/** Memory C cannot address, for [refusal]: the factory makes no such memory, or the JVM does not let its address be read. */
+internal class UnsupportedMemory(
+    val refusal: DatagramRefusal.OpenRefusal,
+) : RuntimeException()
 
 /**
  * Native memory a link keeps for its records, from the injected factory. Replaced by a larger block when a pass needs more, which
@@ -102,12 +115,13 @@ internal class Scratch private constructor(
             bytes: Int,
         ): Scratch {
             val buffer = factory.allocate(bytes.bytes)
-            val address =
-                buffer.nativeMemoryAccess?.nativeAddress?.toLong() ?: run {
+            return when (val address = addressOf(buffer)) {
+                is NativeAddress.At -> Scratch(buffer, address.address, bytes)
+                is NativeAddress.None -> {
                     buffer.freeNativeMemory()
-                    throw UnsupportedMemory()
+                    throw UnsupportedMemory(address.refusal)
                 }
-            return Scratch(buffer, address, bytes)
+            }
         }
     }
 }

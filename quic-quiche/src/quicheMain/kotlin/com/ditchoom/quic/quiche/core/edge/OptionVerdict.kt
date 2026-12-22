@@ -56,6 +56,20 @@ internal fun verdictOn(
         transportVerdict(options),
     )
 
+/**
+ * [verdictOn] for a client connect: a handshake it starts offers at least one application protocol (the connect sets it from its
+ * `Alpn`; an engine called with options that never went through one is refused here).
+ */
+internal fun clientVerdictOn(
+    options: QuicOptions,
+    standby: StandbySource = standbySourceOfThisRuntime,
+    radios: RadioSource = radioSourceOfThisRuntime,
+): OptionVerdict = firstRefused(protocolVerdict(options.applicationProtocols), verdictOn(options, standby, radios))
+
+/** A handshake offers at least one application protocol. */
+private fun protocolVerdict(applicationProtocols: List<ApplicationProtocol>): OptionVerdict =
+    if (applicationProtocols.isEmpty()) refused(QuicRefusal.Option.NoApplicationProtocol) else OptionVerdict.Honoured
+
 private fun firstRefused(vararg verdicts: OptionVerdict): OptionVerdict =
     verdicts.firstOrNull { it !is OptionVerdict.Honoured } ?: OptionVerdict.Honoured
 

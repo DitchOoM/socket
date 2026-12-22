@@ -115,14 +115,14 @@ internal fun openQnetLink(
                 is MadeSocket.Ready -> made
             }
         } catch (unsupported: UnsupportedMemory) {
-            return Opened.Refused(DatagramRefusal.LinkRefusal.Broken.Unsupported)
+            return Opened.Refused(unsupported.refusal)
         }
     val link =
         try {
             QnetDatagramLink(calls, first, spec, factory)
         } catch (unsupported: UnsupportedMemory) {
             calls.close(first.fd)
-            return Opened.Refused(DatagramRefusal.LinkRefusal.Broken.Unsupported)
+            return Opened.Refused(unsupported.refusal)
         } catch (failed: Throwable) {
             // Whatever else stopped the link being made, the socket opened for it is not left open.
             calls.close(first.fd)

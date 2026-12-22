@@ -342,13 +342,22 @@ internal class NwDatagramLink(
         val ended = state.load()
         val refusal = if (ended is NwLinkState.Ended) ended.refusal else DatagramRefusal.LinkRefusal.Closed
         return when (refusal) {
-            DatagramRefusal.PeerRefusal.Unreachable.Port,
-            DatagramRefusal.PeerRefusal.Unreachable.Host,
-            DatagramRefusal.LinkRefusal.NetworkGone,
-            -> ReceiveResult.Empty
+            DatagramRefusal.PeerRefusal.Unreachable.Port, DatagramRefusal.PeerRefusal.Unreachable.Host -> tellOnce(refusal)
+            DatagramRefusal.LinkRefusal.NetworkGone -> ReceiveResult.Empty
             else -> ReceiveResult.Refused(refusal.forPass())
         }
     }
+
+    /** The peer's answer that ended the connection: a hint, told by one read, as a socket's pending error is. */
+    private fun tellOnce(refusal: DatagramRefusal): ReceiveResult {
+        if (refusal !is DatagramRefusal.PeerRefusal || peerAnswer == PeerAnswer.Told) return ReceiveResult.Empty
+        peerAnswer = PeerAnswer.Told
+        return ReceiveResult.PeerRefused(peer, refusal)
+    }
+
+    private enum class PeerAnswer { NotTold, Told }
+
+    private var peerAnswer = PeerAnswer.NotTold
 
     private fun resultOf(
         count: Int,

@@ -444,8 +444,13 @@ internal class LinkBatchIo(
                         ReceiveBatchResult.Failed(udpErrorOf(result.refusal))
                     }
                 is ReceiveResult.Empty -> BacklogHeld.None
-                // One peer's refusal is a hint for the connection's own timers; the datagrams of this call (if any) are delivered.
-                is ReceiveResult.PeerRefused -> BacklogHeld.None
+                // A closed port is a hint for whoever dials it (the address race of a connect); it ends nothing. No route is for the timers.
+                is ReceiveResult.PeerRefused ->
+                    if (refusal == ReadFailure.Reported && result.refusal == DatagramRefusal.PeerRefusal.Unreachable.Port) {
+                        return ReceiveBatchResult.Failed(UdpError.PortUnreachable)
+                    } else {
+                        BacklogHeld.None
+                    }
                 is ReceiveResult.Got -> BacklogHeld.None
                 is ReceiveResult.Backlog -> BacklogHeld.Some
             }
@@ -670,6 +675,7 @@ internal fun udpErrorOf(refusal: DatagramRefusal): UdpError =
         is DatagramRefusal.Pin,
         is DatagramRefusal.Descriptors,
         is DatagramRefusal.LinkRefusal.Broken.CallRefused,
+        is DatagramRefusal.NativeAccessClosed,
         DatagramRefusal.LinkRefusal.Broken.Unsupported,
         DatagramRefusal.LinkRefusal.Broken.Invalid,
         DatagramRefusal.LinkRefusal.Broken.OutOfMemory,

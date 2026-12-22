@@ -365,6 +365,7 @@ private fun DatagramRefusal.shown(): String =
         DatagramRefusal.Descriptors.Process -> "Descriptors.Process"
         DatagramRefusal.Descriptors.System -> "Descriptors.System"
         is DatagramRefusal.LinkRefusal.Broken.CallRefused -> "CallRefused($call)"
+        is DatagramRefusal.NativeAccessClosed -> "NativeAccessClosed($flag)"
         DatagramRefusal.LinkRefusal.Broken.Unsupported -> "Unsupported"
         DatagramRefusal.LinkRefusal.Broken.Invalid -> "Invalid"
         DatagramRefusal.LinkRefusal.Broken.OutOfMemory -> "OutOfMemory"
