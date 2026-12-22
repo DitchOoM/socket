@@ -4,12 +4,12 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.quic.quiche.core.testing.HandClock
+import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import kotlin.test.Test
@@ -26,7 +26,7 @@ import kotlin.time.Duration.Companion.seconds
 class KeptWithinOnTheClockTests {
     @Test
     fun aBoundThatPassesOnTheGivenClockEndsTheOpenWithNoRealTime() =
-        runBlocking {
+        recordedBlocking {
             val clock = HandClock()
             val opening = CompletableDeferred<Unit>()
             val kept =
