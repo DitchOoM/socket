@@ -13,6 +13,7 @@ import com.ditchoom.sansio.Credit
 import com.ditchoom.sansio.CreditedRun
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.LaneWake
+import kotlin.concurrent.atomics.AtomicArray
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicIntArray
 import kotlin.concurrent.atomics.AtomicLong
@@ -103,12 +104,28 @@ internal class ReceiveChunkPool(
     private val head = AtomicLong(0L)
 
     /** `index + 1` of the chunk below each free chunk, `0` at the bottom. Written before the push that publishes it. */
-    private val below = AtomicIntArray(capacity)
+    private val segments = AtomicArray<Segment?>(arrayOfNulls<Segment>((capacity + SEGMENT - 1) / SEGMENT))
+
+    /** The [SEGMENT] chunks' links and objects around [index], made with the first chunk made there: a pool of a thousand holds a few. */
+    private class Segment {
+        val below = AtomicIntArray(SEGMENT)
+        val chunks = arrayOfNulls<ReceiveChunk>(SEGMENT)
+    }
+
+    private fun segment(index: Int): Segment {
+        val at = index / SEGMENT
+        segments.loadAt(at)?.let { return it }
+        segments.compareAndSetAt(at, null, Segment())
+        return segments.loadAt(at)!!
+    }
+
+    private fun belowOf(index: Int): Int = segment(index).below.loadAt(index % SEGMENT)
+
+    private fun chunkOf(index: Int): ReceiveChunk = segment(index).chunks[index % SEGMENT]!!
 
     private val created = AtomicInt(0)
 
     /** Written once, by the chunk's creator, before the push that first publishes it. */
-    private val chunks = arrayOfNulls<ReceiveChunk>(capacity)
 
     /** Chunks alive (created and not freed): what the pool retains. */
     val alive: Int get() = created.load() - freed.load()
@@ -153,10 +170,10 @@ internal class ReceiveChunkPool(
             val top = (h and LOW).toInt()
             if (top == 0) return create()
             val index = top - 1
-            val next = (h and TAG) + TAG_ONE or below.loadAt(index).toLong()
+            val next = (h and TAG) + TAG_ONE or belowOf(index).toLong()
             if (head.compareAndSet(h, next)) {
                 lent.incrementAndFetch()
-                chunks[index]!!.lend()
+                chunkOf(index).lend()
                 return index
             }
         }
@@ -171,7 +188,7 @@ internal class ReceiveChunkPool(
             }
             if (created.compareAndSet(n, n + 1)) {
                 val chunk = ReceiveChunk(this, n, memory.allocate(chunkSize))
-                chunks[n] = chunk
+                segment(n).chunks[n % SEGMENT] = chunk
                 lent.incrementAndFetch()
                 chunk.lend()
                 return n
@@ -180,7 +197,7 @@ internal class ReceiveChunkPool(
     }
 
     @PublishedApi
-    internal fun chunkAt(index: Int): ReceiveChunk = chunks[index]!!
+    internal fun chunkAt(index: Int): ReceiveChunk = chunkOf(index)
 
     /** The last holder of [chunk] let go: back on the stack, or freed if the pool closed. */
     internal fun recycle(chunk: ReceiveChunk) {
@@ -192,7 +209,7 @@ internal class ReceiveChunkPool(
                 free(chunk)
                 return
             }
-            below.storeAt(index, (h and LOW).toInt())
+            segment(index).below.storeAt(index % SEGMENT, (h and LOW).toInt())
             if (head.compareAndSet(h, (h and TAG) + TAG_ONE or (index + 1).toLong())) {
                 recycled()
                 return
@@ -207,8 +224,8 @@ internal class ReceiveChunkPool(
         var top = (h and LOW).toInt()
         while (top != 0) {
             val index = top - 1
-            top = below.loadAt(index)
-            free(chunks[index]!!)
+            top = belowOf(index)
+            free(chunkOf(index))
         }
     }
 
@@ -227,8 +244,8 @@ internal class ReceiveChunkPool(
         var top = (head.load() and LOW).toInt()
         while (top != 0) {
             val index = top - 1
-            top = below.loadAt(index)
-            val chunk = chunks[index]!!
+            top = belowOf(index)
+            val chunk = chunkOf(index)
             if (chunk.hasMemory) {
                 chunk.freeSpareViews()
                 memory.free(chunk.buffer)
@@ -242,6 +259,7 @@ internal class ReceiveChunkPool(
     @PublishedApi
     internal companion object {
         const val MAX_CAPACITY = (1 shl 30)
+        private const val SEGMENT = 8
         const val TAKE_EXHAUSTED = -1
         const val TAKE_CLOSED = -2
         private const val CLOSED = -1L
