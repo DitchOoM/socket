@@ -189,9 +189,10 @@ class PlacementAllocationTests {
         /**
          * What placing a stream allocates beyond its loop's home, per stream: its `Placement.Seated` (16 B), its seat (56: its
          * stream, its operation on the connection's trail and the seat's own refs; it reports to the trail itself), its steer (72), the seat's dispatch word
-         * (24) and end count (24) and the handler's context with the seat (24): 216 B itemised, 224 B measured (JDK 17 JNI and
-         * JDK 25 FFM, C1, 2026-12-22; 8 B are not attributed). The gate is that plus one object of margin. It stood at 256
-         * while 256 was the cost (1716 against 1460 B), and 1717 landed over it on CI.
+         * (24) and end count (24) and the handler's context with the seat (24): 216 B itemised and 216 B measured (JDK 17 JNI and JDK 25 FFM,
+         * C1, laptop, 2026-12-22: 1676 against 1460 B/stream), 221 B on the Windows runner (1677.75 less 1416.95 B was 260.8 B before the
+         * seat reported to the trail itself and the steer shrank, 40 B less). The gate is that plus one object of margin on Linux and Mac,
+         * and the Windows figure with 19 B to spare. It stood at 256 while 256 was the cost (1716 against 1460 B), and 1717 landed over it.
          */
         const val SEAT_GATE = 240
     }
