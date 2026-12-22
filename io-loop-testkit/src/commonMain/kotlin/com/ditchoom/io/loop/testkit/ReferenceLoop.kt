@@ -15,6 +15,7 @@ import com.ditchoom.io.loop.ReadyTokens
 import com.ditchoom.io.loop.SkippedSleep
 import kotlinx.coroutines.Runnable
 import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.AtomicReference
 
 /**
  * The least loop the parts make: a [LoopPort] for work and deadlines, a [Poller] to block in, and passes that run what
@@ -40,6 +41,17 @@ class ReferenceLoop(
     private val driver = drivers.driver(poller, port, time, ready)
     private var run = Run.Running
     private val stopped = AtomicInt(RUNNING)
+
+    /** How the loop ended: asked to, or by work of the suite that threw. [stop] says the second where the suite called it. */
+    private val ending = AtomicReference<Ending>(Ending.Asked)
+
+    private sealed interface Ending {
+        data object Asked : Ending
+
+        class ByWork(
+            val failure: Throwable,
+        ) : Ending
+    }
 
     private enum class Run { Running, Stopping }
 
@@ -67,9 +79,12 @@ class ReferenceLoop(
 
     override fun skipped(): SkippedSleep = SkippedSleep.Pass
 
-    /** A pass of this loop runs only the suite's work: what that throws is the suite's failure, said where it ran. */
+    /**
+     * A pass of this loop runs only the suite's work: what that throws is the suite's failure. It is kept and thrown by [stop], where
+     * the suite is on its own thread, not printed from the loop's.
+     */
     override fun failed(failure: Throwable) {
-        println("reference loop stopped by its work: $failure")
+        ending.store(Ending.ByWork(failure))
         end()
     }
 
@@ -101,9 +116,14 @@ class ReferenceLoop(
     }
 
     override fun stop() {
-        if (stopped.load() == STOPPED) return
-        port.submit(Task({ run = Run.Stopping }, {}))
-        waitUntil("the reference loop stopped") { stopped.load() == STOPPED }
+        if (stopped.load() != STOPPED) {
+            port.submit(Task({ run = Run.Stopping }, {}))
+            waitUntil("the reference loop stopped") { stopped.load() == STOPPED }
+        }
+        when (val how = ending.load()) {
+            Ending.Asked -> Unit
+            is Ending.ByWork -> throw IllegalStateException("the reference loop stopped by its work", how.failure)
+        }
     }
 
     private class Task(
