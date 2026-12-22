@@ -347,11 +347,13 @@ class ServerAbuseTest {
         val rig = ServerRig(room = 60, watch = watched())
         holdsUntilTheHostGivesUp { rig.feed(repeated(100) { ping() }) }
         val wait = H2AbuseLimits.Default.windowStallWait
-        rig.h.flush() // a turn after the hold: the machine asks to be woken at the wait's end
         rig.h.advance((wait - 1.seconds).inWholeNanoseconds)
         assertTrue(!rig.h.hasRefused && !rig.h.isEnded, "still within the wait")
         rig.h.advance(2.seconds.inWholeNanoseconds)
-        assertTrue(rig.h.hasRefused || rig.h.isEnded, "the wait passed with the owed answers unwritten: the connection ends")
+        assertTrue(
+            rig.h.hasRefused || rig.h.isEnded,
+            "the wait passed with the owed answers unwritten: the connection ends; ${rig.server.link} hold=${rig.server.link.holdTold} at=${rig.server.link.holdAt} now=${rig.server.link.nowRaw} pongs=${rig.server.link.pongCount} want=${rig.h.lastWant}",
+        )
         assertEquals(H2Code.EnhanceYourCalm, rig.server.link.failCode)
         assertEquals(H2Violation.Abuse.ResetsOwed, refusal().refusal)
     }
