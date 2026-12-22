@@ -423,7 +423,7 @@ src/jsMain/kotlin/com/ditchoom/transport/ObserverUncaught.js.kt|Z:message-except
 tcp-natives/src/jvmMain/kotlin/com/ditchoom/tcp/natives/TcpNatLoadRefusal.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 tcp/src/androidInstrumentedTest/kotlin/com/ditchoom/tcp/AndroidNetworkMonitorTraceCapture.kt|RT|7|burn-down: convert to virtual time, platform-only test with a wait; time not measured
 tcp/src/androidMain/kotlin/com/ditchoom/tcp/internal/seat/UnsentOpen.android.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
-tcp/src/appleTest/kotlin/com/ditchoom/tcp/AppleBackgroundCloseTests.kt|RT|9|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
+tcp/src/appleTest/kotlin/com/ditchoom/tcp/AppleBackgroundCloseTests.kt|RT|7|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/appleTest/kotlin/com/ditchoom/tcp/AppleCloseDrainTests.kt|RT|15|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/appleTest/kotlin/com/ditchoom/tcp/AppleConnectTimeoutTests.kt|RT|1|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/appleTest/kotlin/com/ditchoom/tcp/AppleDescriptorReleaseTests.kt|RT|5|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured

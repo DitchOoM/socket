@@ -2,5 +2,3 @@
 # measured, or on what a real sleep waited for. New hits fail; an entry nothing matches fails too, so this list only shrinks.
 # Format: file|statement. Fix the test (a clock it drives, an order it forces), then delete its line.
 quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/FrameReceiveTests.kt|delay(PAUSE)  // then }.also { assertEquals(listOf("a frame that arrives in two writes", "second", "tail", "PeerFinished"), it) }
-tcp/src/appleTest/kotlin/com/ditchoom/tcp/AppleBackgroundCloseTests.kt|assertTrue(started.elapsedNow() >= 900.milliseconds, "cancelled early: ${started.elapsedNow()}")
-tcp/src/appleTest/kotlin/com/ditchoom/tcp/AppleBackgroundCloseTests.kt|delay(700.milliseconds)  // then assertTrue(job.isActive, "the writer ended before it parked")
