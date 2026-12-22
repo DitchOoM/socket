@@ -1635,6 +1635,7 @@ public final class com/ditchoom/sansio/RecordingEditKt {
 public final class com/ditchoom/sansio/RecordingFile {
 	public static final field INSTANCE Lcom/ditchoom/sansio/RecordingFile;
 	public static final field MAX_LINE I
+	public static final field OLDEST I
 	public static final field VERSION I
 	public final fun read (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/sansio/ReadLimits;)Lcom/ditchoom/sansio/ReadBack;
 	public static synthetic fun read$default (Lcom/ditchoom/sansio/RecordingFile;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/sansio/ReadLimits;ILjava/lang/Object;)Lcom/ditchoom/sansio/ReadBack;
