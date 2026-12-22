@@ -63,7 +63,7 @@ import kotlin.time.Duration.Companion.seconds
 private val sigpipes = AtomicInt(0)
 
 /**
- * A write to a peer that has gone fails the write. It raises no SIGPIPE, whose default ends the process.
+ * A write to a peer that has gone fails the write, on every write path, and raises no signal.
  *
  * Each case forces the same order: the peer closes, the client's first bytes after that meet a closed socket, which
  * marks the connection broken (on loopback before that write returns), and only then comes the write under test.
