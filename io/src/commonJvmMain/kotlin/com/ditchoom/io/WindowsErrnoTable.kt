@@ -8,7 +8,10 @@ package com.ditchoom.io
  * each means, and the JDK's trimming of the text.
  *
  * The JDK words its connect refusal itself in English (`Connection refused: connect`, seen on Windows 11), so the mapping reads that one as English
- * whatever the table says; the table is for the errors the JDK takes from the system's text (the descriptor limit, resets, unreachable). Proven on an English Windows only; a real non-English Windows has not been tried (the lookup takes whatever words the table is given, and
+ * whatever the table says; the table is for the errors the JDK takes from the system's text (the descriptor limit, resets, unreachable).
+ * Likewise `Cannot assign requested address: sendto` (WSAEADDRNOTAVAIL, seen on a GitHub Windows runner) is the JDK's own text, while
+ * `FormatMessageW(10049)` says "The requested address is not valid in its context": a pair absent from the table is not a gap when the
+ * JDK writes the text itself. Proven on an English Windows only; a real non-English Windows has not been tried (the lookup takes whatever words the table is given, and
  * `WindowsErrnoTableTests` feeds it German ones).
  */
 @InternalIoApi
