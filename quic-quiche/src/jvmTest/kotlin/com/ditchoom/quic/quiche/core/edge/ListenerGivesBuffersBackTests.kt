@@ -23,6 +23,7 @@ import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicRefusal
+import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.bindQuic
 import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.getOrElse
@@ -66,6 +67,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.coroutines.coroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration
@@ -256,6 +258,29 @@ class ListenerGivesBuffersBackTests {
         }
         step("listenerClosed")
     }
+
+    /** What the client sent is still unread when both ends are gone: the handler of `serve` only waited for the end. */
+    @Test
+    fun aServedConnectionThatEndsWithUnreadBytesGivesBack() =
+        scenario("served-unread") { step ->
+            listening { listener ->
+                connectionScope {
+                    val connection =
+                        connectQuic(Quiche, Dial("127.0.0.1", listener.port), ALPN, options()).orReturn { fail("no connection: $it") }
+                    val stream = connection.open().getOrElse { fail("no stream: $it") }
+                    val bytes =
+                        BufferPool.io.allocate(UNREAD.bytes).apply {
+                            repeat(UNREAD) { writeByte(1) }
+                            resetForRead()
+                        }
+                    assertIs<StreamWrite.Written>(stream.send.seam.writeAndFree(bytes))
+                    step("sent")
+                    connection.close().let { }
+                    step("connectionClosed")
+                }
+            }
+            step("listenerClosed")
+        }
 
     @Test
     fun plainProbeGivesBack() {
@@ -563,6 +588,7 @@ class ListenerGivesBuffersBackTests {
 
     private companion object {
         val ALPN = Alpn("test")
+        const val UNREAD = 600
         val HANG_GUARD = 30.seconds
     }
 }

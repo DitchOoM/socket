@@ -14,9 +14,12 @@ import com.ditchoom.io.readEach
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.LossKind
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -296,6 +299,39 @@ internal abstract class SilenceContract {
             pass(rig, 10.seconds)
             runCurrent()
             assertIs<HttpResult.Success<*>>(call.await(), "the last byte and the limit came together: one winner, and it is the byte")
+            rig.cut()
+        }
+
+    @Test
+    fun aBlockThatReadsBetweenTheLookAndTheSwapStillHasItsSilenceWatched() =
+        runTest {
+            var readsNow: (() -> Unit)? = null
+            val rig = rig(pause = { if (it == Pool.AT_SILENCE_READING) readsNow?.invoke() })
+            val gate = CompletableDeferred<Unit>()
+            val call =
+                async {
+                    rig.http.send(HttpRequest.of(com.ditchoom.http.Method.Get, url())) {
+                        // What came is held unread until the limit looks at it; then the block reads it all at once, inside that look.
+                        readsNow = {
+                            readsNow = null
+                            this@runTest.launch(start = CoroutineStart.UNDISPATCHED) { body.readEach { } }
+                        }
+                        gate.await()
+                        Unit
+                    }
+                }
+            runCurrent()
+            val server = server(rig)
+            server.head(body = 100)
+            server.piece("first")
+            runCurrent()
+            pass(rig, 11.seconds)
+            // The block read what was held, so the server is waited for again, and it says nothing.
+            pass(rig, 11.seconds)
+            assertTrue(server.endedByClient(), "a server that went silent after the block read is noticed")
+            gate.complete(Unit)
+            runCurrent()
+            call.await()
             rig.cut()
         }
 

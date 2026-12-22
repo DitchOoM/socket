@@ -48,7 +48,7 @@ http3/src/commonMain/kotlin/com/ditchoom/http/h3/QuicSeam.kt|Z:nullable|2|burn-d
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/RequestsInFlight.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/client/ConnectHttp3.kt|N|2|(b) Shutdown.Immediate close during a failed bootstrap: an immediate close never waits for the peer
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/client/Http3Connection.kt|N|1|(b) resetQuietly sends RESET_STREAM/STOP_SENDING and returns; it does not wait for the peer
-http3/src/commonMain/kotlin/com/ditchoom/http/h3/client/Http3Lane.kt|N|1|(b) resetQuietly sends RESET_STREAM/STOP_SENDING and returns; it does not wait for the peer
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/client/Http3Lane.kt|N|2|(b) resetQuietly sends RESET_STREAM/STOP_SENDING and returns; it does not wait for the peer. The lane's close returns once the connection is closed (its own bound), and the end it then notes is already decided: the connection's awaitEnd answers at once
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/client/Http3Connection.kt|Z:lock|3|burn-down: predates the rule, not a measured performance exception
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/client/Http3Connection.kt|Z:nullable|5|burn-down: predates the rule, not a measured performance exception
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/client/Http3Interception.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
@@ -431,6 +431,7 @@ tcp/src/appleTest/kotlin/com/ditchoom/tcp/AppleListenerIpv4PortTests.kt|RT|1|rea
 tcp/src/appleTest/kotlin/com/ditchoom/tcp/AppleServerTlsTests.kt|RT|16|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/appleTest/kotlin/com/ditchoom/tcp/AppleTcpInFlightOwnershipTests.kt|RT|6|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/appleTest/kotlin/com/ditchoom/tcp/AppleTlsChainRejectionTests.kt|RT|2|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
+tcp/src/appleTest/kotlin/com/ditchoom/tcp/AppleTlsCloseTests.kt|RT|4|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/appleTest/kotlin/com/ditchoom/tcp/AppleTlsReconnectTests.kt|RT|4|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/appleTest/kotlin/com/ditchoom/tcp/CloseWriteAfterReset.apple.kt|RT|1|real integration or CPU proof: the kernel drops a really reset socket; the loop polls the real descriptor and no clock can stand in for the kernel
 tcp/src/appleTest/kotlin/com/ditchoom/tcp/NWTcpNoDelayTests.kt|RT|1|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured

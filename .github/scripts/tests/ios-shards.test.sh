@@ -23,4 +23,25 @@ if sorted(only) != sorted(["", named[1] if named else "?"]): bad.append(f"macOS 
 print("; ".join(bad) or "ok")
 PY
 )"
-[ "$out" = ok ] && { echo "ok: every iOS and macOS test binary runs in one shard"; echo "passed=1 failed=0"; } || { echo "FAIL: $out"; exit 1; }
+[ "$out" = ok ] || { echo "FAIL: $out"; exit 1; }
+echo "ok: every iOS and macOS test binary runs in one shard"
+
+# The step itself, run with the system's bash (3.2 on a Mac, where run 51155129811 could not parse it): each binary runs in exactly one part.
+work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
+python3 -I - "$here/../../workflows/build-apple.yaml" "$work/step.sh" <<'PY'
+import re, sys, textwrap
+t = open(sys.argv[1]).read()
+b = re.search(r"- name: Run macosArm64 tests \(all modules\)\n.*?        run: \|\n((?:          [^\n]*\n|\n)+)", t, re.S)[1]
+open(sys.argv[2], "w").write(textwrap.dedent(b).replace("/tmp/macos-arm64.log", "step.log"))
+PY
+mkdir -p "$work/tree/.github/scripts" "$work/tree/scripts"
+for m in tcp http3 http udp quic-quiche; do mkdir -p "$work/tree/$m/build/bin/macosArm64/debugTest"; : >"$work/tree/$m/build/bin/macosArm64/debugTest/test.kexe"; done
+printf '#!/bin/bash\necho "RAN $2"\ncase "$2" in *"${FAILS:-none}"*) exit 1 ;; esac\n' >"$work/tree/.github/scripts/native-test-launcher.sh"
+printf '#!/bin/bash\necho "*"\n' >"$work/tree/scripts/measure-test-filter.sh"
+chmod +x "$work/tree/.github/scripts/native-test-launcher.sh" "$work/tree/scripts/measure-test-filter.sh"
+ran() { (cd "$work/tree" && ONLY="$1" /bin/bash "$work/step.sh" 2>&1 | sed -n 's|^RAN \./\([^/]*\)/.*|\1|p' | sort | tr '\n' ' '); }
+a="$(ran "tcp http3")"; b="$(ran "")"
+[ "$a" = "http3 tcp " ] && [ "$b" = "http quic-quiche udp " ] || { echo "FAIL: the named part ran '$a', the rest '$b'"; exit 1; }
+(cd "$work/tree" && FAILS=/tcp/ ONLY="tcp http3" /bin/bash "$work/step.sh" >/dev/null 2>&1) && { echo "FAIL: a red binary leaves the step green"; exit 1; }
+echo "ok: the macOS step runs each binary in one part, and a red one turns it red"
+echo "passed=2 failed=0"

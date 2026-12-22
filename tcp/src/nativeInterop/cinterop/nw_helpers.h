@@ -198,6 +198,12 @@ void nw_helper_send_tcp_final(
     nw_connection_t _Nonnull connection,
     nw_helper_tcp_send_handler_t _Nonnull completion);
 
+// A send of no bytes with the default context: puts nothing on the wire. Under TLS a send with bytes completes while its last
+// records are still inside Network.framework, where a cancel drops them; this one, sent after it, completes once they are out.
+void nw_helper_send_nothing(
+    nw_connection_t _Nonnull connection,
+    nw_helper_tcp_send_handler_t _Nonnull completion);
+
 // TCP gather send — copies [count] byte ranges, in order, into one block now and sends it with ONE
 // nw_connection_send (the caller's memory is free again on return). Returns 0, or -1 when the block
 // could not be allocated (nothing was sent and the completion is not called).

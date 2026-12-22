@@ -225,10 +225,7 @@ internal class Reception(
 
     /** The block has read what came: the server is waited for again. */
     private val read: () -> Unit = {
-        if (waiting.load() == W_READING) {
-            waiting.store(W_NONE)
-            watching(W_CONTENT)
-        }
+        if (waiting.compareAndSet(W_READING, W_NONE)) watching(W_CONTENT)
     }
 
     private fun progress() {
@@ -264,8 +261,13 @@ internal class Reception(
         val flow = begun
         // The application holds what it has not read: the server may be held back by that, which is no silence of its.
         if (wait == W_CONTENT && flow is Delivery.ToBlock && flow.content.holdsUnread()) {
-            // No clock runs until the block has read what came: [read] starts it again.
-            waiting.store(W_READING)
+            // No clock runs until the block has read what came: [read] starts it again. One compare-and-set takes the state, and the block may
+            // have read everything between the look above and here (its read found W_CONTENT and did nothing): look again after the swap.
+            pool.pause(Pool.AT_SILENCE_READING)
+            if (waiting.compareAndSet(W_CONTENT, W_READING)) {
+                if (flow.content.holdsUnread()) return SilenceWatch.NEVER
+                read()
+            }
             return SilenceWatch.NEVER
         }
         pool.pause(Pool.BEFORE_SILENCE_CUT)

@@ -47,8 +47,8 @@ internal class ReceiveSlots(
     }
 
     /**
-     * At the end: the [first] slots, already read out and in order, then the [waiting] datagrams quiche holds, read out oldest first into spare slots and then new memory,
-     * each [judged] as it is read, until quiche or the memory runs out. A read that throws leaves every slot spare.
+     * At the end: the [first] slots, already read out and in order, then the [waiting] datagrams quiche holds, oldest first, each [judged] as it is
+     * read, until quiche or the memory runs out. What is held is a copy ([Rested]): every slot is spare again, also when a read throws.
      */
     fun readOut(
         q: QuicheConnRef,
@@ -56,52 +56,46 @@ internal class ReceiveSlots(
         waiting: Int,
         judged: () -> Expiry,
     ): HeldDatagrams {
-        val out = ArrayList<ReceiveSlot>(first.slots.size + waiting)
-        val lengths = IntArray(first.slots.size + waiting)
-        first.slots.forEachIndexed { at, slot ->
-            lengths[at] = first.lengths[at]
-            out.add(slot)
-        }
-        var read = ReadOut.Interrupted
+        val out = ArrayList<Rested>(first.slots.size + waiting)
         try {
-            fill(q, out, lengths, judged)
-            read = ReadOut.Done
+            first.slots.forEachIndexed { at, slot -> out.add(Rested.of(slot.bytes.owner, 0, first.lengths[at])) }
         } finally {
-            when (read) {
-                ReadOut.Done -> Unit
-                ReadOut.Interrupted -> out.forEach(::keep)
+            first.slots.forEach(::keep)
+        }
+        if (waiting > 0) {
+            when (val through = take()) {
+                is ReceiveSlot ->
+                    try {
+                        fill(q, through, out, out.size + waiting, judged)
+                    } finally {
+                        back(through)
+                    }
+                is ReceiveSlotTake.NoMemory -> Unit
             }
         }
-        return if (out.isEmpty()) HeldDatagrams.None else HeldDatagrams(out.map { it.bytes.owner }, lengths)
+        return if (out.isEmpty()) HeldDatagrams.None else HeldDatagrams(out, factory)
     }
 
     private fun fill(
         q: QuicheConnRef,
-        out: MutableList<ReceiveSlot>,
-        lengths: IntArray,
+        through: ReceiveSlot,
+        out: MutableList<Rested>,
+        most: Int,
         judged: () -> Expiry,
     ) {
-        while (out.size < lengths.size) {
-            val slot =
-                when (val taken = take()) {
-                    is ReceiveSlot -> taken
-                    is ReceiveSlotTake.NoMemory -> return
-                }
+        while (out.size < most) {
             val length =
-                q.api.connDgramRecvStep(q.handle, slot.bytes.address, slot.bytes.capacity).fold(
+                q.api.connDgramRecvStep(q.handle, through.bytes.address, through.bytes.capacity).fold(
                     more = { it },
                     last = { it },
-                    nothingYet = { return back(slot) },
-                    gone = { return back(slot) },
-                    reset = { return back(slot) },
-                    error = { return back(slot) },
+                    nothingYet = { return },
+                    gone = { return },
+                    reset = { return },
+                    error = { return },
                 )
             when (judged()) {
-                Expiry.Expired -> back(slot)
-                Expiry.Fresh -> {
-                    lengths[out.size] = length
-                    out.add(slot)
-                }
+                Expiry.Expired -> Unit
+                Expiry.Fresh -> out.add(Rested.of(through.bytes.owner, 0, length))
             }
         }
     }
@@ -117,8 +111,6 @@ internal class ReceiveSlots(
             }
         }
     }
-
-    private enum class ReadOut { Interrupted, Done }
 }
 
 /** Where the batch reader stands: away with what it was last lent, if anything; parked for datagrams; or told they arrived and not yet back. */

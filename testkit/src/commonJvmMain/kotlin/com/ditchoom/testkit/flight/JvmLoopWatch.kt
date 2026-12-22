@@ -6,6 +6,7 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LateLoops
 import java.lang.management.ManagementFactory
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.locks.LockSupport
 
 internal actual fun loopGuardDefault(): Boolean = jvmSetting("core.loop.guard", "CORE_LOOP_GUARD") == "on"
@@ -140,7 +141,12 @@ internal class JvmLoopWatch(
 
 /** The one thread that looks at the loops' threads, while any test is watching. */
 internal object LoopSampler {
-    private val watches = CopyOnWriteArrayList<JvmLoopWatch>()
+    /**
+     * Replaced whole, never changed: a look on the sampler's thread reads one list, whatever a test's end does to it meanwhile.
+     * (A copy of a shared mutable list asks for its size and then for its elements; a watch removed between the two threw on this
+     * thread and ended it, and every later test of the process ran without a guard.)
+     */
+    private val watches = AtomicReference<List<JvmLoopWatch>>(emptyList())
     private val ids = HashMap<String, Long>()
     private val threads = ManagementFactory.getThreadMXBean()
 
@@ -162,7 +168,7 @@ internal object LoopSampler {
 
     @Synchronized
     fun add(watch: JvmLoopWatch) {
-        watches += watch
+        watches.updateAndGet { it + watch }
         if (thread == null) {
             thread = Thread(::run, "core-loop-guard").apply { isDaemon = true }.also { it.start() }
         }
@@ -171,16 +177,16 @@ internal object LoopSampler {
 
     /** For a test: lists a watch the way [add] does, without starting or waking the sampler's thread. */
     internal fun joinWithoutWaking(watch: JvmLoopWatch) {
-        watches += watch
+        watches.updateAndGet { it + watch }
     }
 
     fun remove(watch: JvmLoopWatch) {
-        watches.remove(watch)
+        watches.updateAndGet { it - watch }
     }
 
     private fun run() {
         while (true) {
-            if (watches.isEmpty()) {
+            if (watches.get().isEmpty()) {
                 LockSupport.park()
                 continue
             }
@@ -195,7 +201,7 @@ internal object LoopSampler {
      * of a loop the previous test was still ending, and a guard cancelled by it would never see its own loop.
      */
     internal fun sampleOnce() {
-        val watching = watches.toList()
+        val watching = watches.get()
         look { block -> for (watch in watching) watch.sighted(block) }
     }
 
