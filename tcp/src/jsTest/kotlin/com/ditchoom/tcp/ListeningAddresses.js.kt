@@ -4,12 +4,11 @@ package com.ditchoom.tcp
 
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.isNodeJs
-import com.ditchoom.transport.nodeModule
 
 private fun outputOf(command: String): List<String> =
     try {
         val options = js("({encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore']})")
-        nodeModule("child_process").execSync(command, options).unsafeCast<String>().lines()
+        js("require('child_process')").execSync(command, options).unsafeCast<String>().lines()
     } catch (e: Throwable) {
         println("no answer from $command: $e")
         emptyList()
@@ -34,7 +33,7 @@ internal actual fun listeningLocalAddresses(port: Int): List<String>? {
 
 internal actual fun lanAddress(): String? {
     if (!isNodeJs) return null
-    val interfaces = nodeModule("os").networkInterfaces()
+    val interfaces = js("require('os')").networkInterfaces()
     val names = js("Object.keys")(interfaces).unsafeCast<Array<String>>()
     for (name in names) {
         val entries = interfaces[name].unsafeCast<Array<dynamic>>()
