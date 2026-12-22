@@ -403,7 +403,7 @@ class LoopGuardTests {
             }
         thread.start()
         try {
-            val failure = assertFailsWith<LoopBlockingError> { runBlocking { withTimeout(BOUND) { guardLoops { awaitCancellation() } } } }
+            val failure = assertFailsWith<LoopBlockingError> { runBlocking { withTimeout(bound) { guardLoops { awaitCancellation() } } } }
             assertEquals(BlockingCall.Park, failure.found.single { it.loop == name }.call)
         } finally {
             thread.interrupt()
@@ -440,7 +440,7 @@ class LoopGuardTests {
     }
 
     /** A block the guard does not see ends the test at this bound, as a failure, and never hangs it. */
-    private val BOUND = 30.seconds
+    private val bound = 30.seconds
 
     private fun blockedBy(
         what: String,
@@ -452,7 +452,7 @@ class LoopGuardTests {
         val (thread, ticket) = loopThread(name, block)
         thread.start()
         try {
-            val failure = assertFailsWith<LoopBlockingError> { runBlocking { withTimeout(BOUND) { guardLoops { awaitCancellation() } } } }
+            val failure = assertFailsWith<LoopBlockingError> { runBlocking { withTimeout(bound) { guardLoops { awaitCancellation() } } } }
             val seen =
                 failure.found
                     .filter { it.loop == name }
