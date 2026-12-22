@@ -43,6 +43,7 @@ internal class HttpApiProcessor(
             }
         }
         strays.forEach { logger.error("http-ksp: an HTTP method annotation belongs on a function of an interface", it) }
+        StatusCodeChecker(resolver, logger).check()
         val analyzer = Analyzer(resolver, logger)
         val deferred = mutableListOf<KSAnnotated>()
         for ((name, api) in apis) {
