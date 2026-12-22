@@ -36,8 +36,10 @@ public sealed interface Unsuccessful
 
 /**
  * An [Unsuccessful] case that came from a response. It keeps the response's [head] (a copy in managed memory, valid for as long
- * as you hold the result) and [content], a capped copy of the start of the response's content (the client's evidence limit).
- * Made only for a failed call: a success keeps neither.
+ * as you hold the result) and [content], a capped copy of the start of the response's content (64 KiB by default, settable on the
+ * generated factory, the same cap as [HttpResult.Unreadable]). Both are in garbage-collected memory: nothing frees them and
+ * nothing of the client's buffers is held. Made only for a failed call: a success keeps neither. Cases are equal when their head
+ * (status, version, fields) and content bytes are equal.
  */
 @ExperimentalHttpApi
 public sealed interface HttpFailed :
@@ -45,7 +47,7 @@ public sealed interface HttpFailed :
     Unsuccessful {
     public val head: ResponseHead
 
-    /** The start of the response's content, as far as the limit keeps it; [Evidence.originalSize] says how much there was. */
+    /** The start of the response's content, as far as the cap keeps it; [Evidence.originalSize] says how much there was. */
     public val content: Evidence
 
     override val status: Status get() = head.status
