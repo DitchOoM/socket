@@ -558,6 +558,22 @@ fun downloadQuicheSource(
     return sourceDir
 }
 
+/** What `upstream-guards` says to do when [patchFile] does not apply: the tests to keep if upstream fixed it. */
+fun explainQuichePatch(
+    java: String,
+    patchFile: String,
+): String {
+    val checker = quichePatchesDir.resolve("tools/CheckGuards.java").absolutePath
+    val guardList = quichePatchesDir.resolve("upstream-guards").absolutePath
+    val p =
+        ProcessBuilder(java, checker, "explain", guardList, patchFile)
+            .redirectErrorStream(true)
+            .start()
+    val out = p.inputStream.bufferedReader().readText()
+    p.waitFor()
+    return out
+}
+
 /** The name `patches/series` gives this flavour. */
 fun QuicheFlavour.patchLibrary(): String =
     when (this) {
@@ -585,6 +601,18 @@ fun applyQuichePatches(
         "patches/0001-boring-crate-pin.patch does not pin boring to =$quicheBoringCrateVersion, " +
             "the version in gradle/libs.versions.toml: edit the patch (its `+boring` and `+boring-sys` lines) to the catalog's version"
     }
+    // The upstream guards, once, on the untouched tree: tools/CheckGuards.java is the one implementation (apply.sh runs it too).
+    val java = File(System.getProperty("java.home"), "bin/java").absolutePath
+    val checker = quichePatchesDir.resolve("tools/CheckGuards.java").absolutePath
+    val guardList = quichePatchesDir.resolve("upstream-guards").absolutePath
+    val guards =
+        ProcessBuilder(java, checker, "check", canonical.path, guardList)
+            .redirectErrorStream(true)
+            .start()
+    val guardOutput = guards.inputStream.bufferedReader().readText()
+    if (guards.waitFor() != 0) {
+        throw GradleException("quiche ${sourceDir.name} is not the quiche the patches were made for:\n$guardOutput")
+    }
     for (patch in readQuichePatchSeries().filter { it.libraries == null || library in it.libraries }) {
         val process =
             ProcessBuilder("git", "apply", "--whitespace=nowarn", quichePatchesDir.resolve(patch.file).absolutePath)
@@ -600,7 +628,8 @@ fun applyQuichePatches(
             throw GradleException(
                 "quiche patch ${patch.file} does not apply to ${sourceDir.name} ($library library):\n$output\n" +
                     "A hunk of the patch no longer matches the tree: quiche moved the text it sits beside, or an earlier patch of " +
-                    "the series changed it. See quic-quiche/patches/README.md for how to refit a patch.",
+                    "the series changed it. See quic-quiche/patches/README.md for how to refit a patch.\n" +
+                    explainQuichePatch(java, patch.file),
             )
         }
     }

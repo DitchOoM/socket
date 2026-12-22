@@ -37,6 +37,11 @@ if [ -e "$tree/.git" ]; then export GIT_DIR="$tree/.git" GIT_WORK_TREE="$tree"; 
 
 failed=()
 count=0
+# The upstream guards first, on the untouched tree (tools/CheckGuards.java, the same code the build runs).
+if ! java "$here/tools/CheckGuards.java" check "$tree" "$here/upstream-guards" >&2; then
+  failed+=("upstream-guards")
+  [ "$keep" = true ] || exit 1
+fi
 while read -r line libs; do
   case "$line" in '' | '#'*) continue ;; esac
   # Second column: the libraries the file is for; none means all of them.
@@ -48,6 +53,7 @@ while read -r line libs; do
   else
     echo "FAILED   $line" >&2
     sed 's/^/           /' /tmp/apply-err.$$ >&2
+    java "$here/tools/CheckGuards.java" explain "$here/upstream-guards" "$line" | sed 's/^/           /' >&2
     failed+=("$line")
     if [ "$keep" = false ]; then rm -f /tmp/apply-err.$$; exit 1; fi
   fi
