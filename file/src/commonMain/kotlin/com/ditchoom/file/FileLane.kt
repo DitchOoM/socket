@@ -38,17 +38,9 @@ internal class FileLane(
     suspend inline fun <T> run(crossinline op: () -> Outcome<T>): Outcome<T> {
         if (!admit()) return Outcome.failed(FileFailure.Busy)
         try {
-            // Carried in a class: the Kotlin compiler (2.5) boxes an inline-class answer a second time when it comes back from
-            // a coroutine switch through a generic, and the caller then reads an Outcome where it expects the value in it.
-            return withContext(dispatcher) { Answered(op()) }.outcome
+            return withContext(dispatcher) { op() }
         } finally {
             inFlight.addAndFetch(-1)
         }
     }
 }
-
-/** An [Outcome] that crossed a coroutine switch. */
-@PublishedApi
-internal class Answered<T>(
-    val outcome: Outcome<T>,
-)

@@ -122,9 +122,10 @@ suspend inline fun <R> ReadScope.read(
     val want = length.toIntOrThrow()
     val chunk = ScratchChunks.take(want, memory)
     try {
-        // The suspension is in a function of its own: an inline body that suspends on a real thread switch and then reads the
-        // value-class ReadAt out of the answer is mis-compiled (Kotlin 2.5: it is read back as an Outcome inside an Outcome).
-        // So the answer is a failure or nothing, and the position says whether bytes came (none: the end).
+        // The suspension is in a function of its own that answers `Any`: an inline body that folds a suspend call's value-class
+        // answer with a non-local return is mis-compiled when it is inlined into another module and the call really switches
+        // threads (Kotlin 2.4.21 and 2.5.0: the resumed answer is read back as an Outcome inside an Outcome). The answer here is a
+        // failure or nothing, and the position says whether bytes came (none: the end).
         val read = readOrFailure(at, chunk)
         if (read is Failure) return Outcome.failed(read)
         if (chunk.position() == 0) return Outcome.failed(End.PeerFinished)
