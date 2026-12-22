@@ -4,8 +4,11 @@
 # checkout already produced.
 #
 #   scripts/native-cache.sh key     <checkout>   print the key
-#   scripts/native-cache.sh restore <checkout>   copy every cached unit that fits this key into the checkout
-#   scripts/native-cache.sh save    <checkout>   add the checkout's finished units to the cache (merge, never overwrite)
+#   scripts/native-cache.sh restore <checkout> [keyfile]   copy every cached unit that fits this key into the checkout;
+#                                                           writes the key to keyfile
+#   scripts/native-cache.sh save    <checkout> [keyfile]   add the checkout's finished units to the cache (merge, never
+#                                                           overwrite) under the key in keyfile (taken BEFORE the build:
+#                                                           the build writes generated files into folders the key reads)
 #
 # The key is a SHA-256 over
 #   * .github/scripts/quiche-native-inputs.sh (the digest CI already keys its native caches on: the quiche pins, the
@@ -97,11 +100,15 @@ copy_tree() { # <from> <to>
   if [ "$(uname -s)" = Darwin ]; then cp -cR "$1" "$2" 2>/dev/null || cp -R "$1" "$2"; else cp -R --reflink=auto "$1" "$2" 2>/dev/null || cp -R "$1" "$2"; fi
 }
 
-cmd="${1:-}"; co="${2:-}"
+cmd="${1:-}"; co="${2:-}"; keyfile="${3:-}"
 [ -n "$cmd" ] && [ -d "$co" ] || die "usage: native-cache.sh key|restore|save <checkout>"
 co="$(cd "$co" && pwd -P)"
 
-key="$(compute_key "$co")"; rc=$?
+if [ "$cmd" = save ] && [ -n "$keyfile" ]; then
+  [ -s "$keyfile" ] || { echo "native-cache: no key was taken before the build, nothing saved"; exit 0; }
+  key="$(cat "$keyfile")"; rc=0
+else key="$(compute_key "$co")"; rc=$?; fi
+case "$key" in *[!0-9a-f]*) key="" ;; esac
 if [ "$rc" -eq 3 ]; then [ "$cmd" = key ] && exit 3; exit 0; fi # no quiche here: nothing to cache
 if [ "$rc" -ne 0 ] || [ -z "$key" ]; then
   [ "$cmd" = key ] && exit 2
@@ -109,6 +116,7 @@ if [ "$rc" -ne 0 ] || [ -z "$key" ]; then
   exit 0
 fi
 dir="$cache/$key"
+[ "$cmd" = restore ] && [ -n "$keyfile" ] && echo "$key" >"$keyfile"
 
 case "$cmd" in
   key) echo "$key" ;;

@@ -371,7 +371,7 @@ else
   has --build-cache --no-build-cache || extra+=(--build-cache)
 fi
 if [ "${GATE_NATIVE_CACHE:-}" != off ] && [ -x "$here/native-cache.sh" ]; then
-  "$here/native-cache.sh" restore "$wt" 2>&1 | tee -a "$logdir/native-cache.log"
+  "$here/native-cache.sh" restore "$wt" "$logdir/native-cache.key" 2>&1 | tee -a "$logdir/native-cache.log"
 fi
 has --scan --no-scan || extra+=(--no-scan)
 has --watch-fs --no-watch-fs || extra+=(--no-watch-fs)
@@ -402,6 +402,6 @@ if [ -n "$guard" ]; then
   [ "$status" -ne 0 ] || status=1
 fi
 if [ "$status" -eq 0 ] && [ "${GATE_NATIVE_CACHE:-}" != off ] && [ -x "$here/native-cache.sh" ]; then
-  "$here/native-cache.sh" save "$wt" 2>&1 | tee -a "$logdir/native-cache.log"
+  "$here/native-cache.sh" save "$wt" "$logdir/native-cache.key" 2>&1 | tee -a "$logdir/native-cache.log"
 fi
 exit "$status"

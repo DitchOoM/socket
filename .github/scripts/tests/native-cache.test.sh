@@ -100,6 +100,16 @@ rm -rf "$tmp/cache"; i="$tmp/i"; mkco "$i"; mkdir -p "$i/quic-quiche/libs/quiche
 "$script" save "$i" >/dev/null 2>&1
 check "a unit without a marker is not saved" "$([ ! -e "$tmp/cache/$k0/units" ] && echo 0 || echo 1)"
 
+# The build writes generated files into folders the key reads: save under the key taken before the build.
+rm -rf "$tmp/cache"; j="$tmp/j"; mkco "$j"
+"$script" restore "$j" "$tmp/j.key" >/dev/null 2>&1; unit "$j" built
+echo "generated" >"$j/quic-quiche/libs/quiche/include/generated.h"
+check "a generated file in an input folder moves the key" "$([ "$(key "$j")" != "$k0" ] && echo 0 || echo 1)"
+"$script" save "$j" "$tmp/j.key" >/dev/null 2>&1
+check "save under the key taken before the build" "$([ "$(cat "$tmp/j.key")" = "$k0" ] && [ -f "$tmp/cache/$k0/units/quic-quiche/libs/quiche/macos-arm64/lib/libquiche.a" ] && echo 0 || echo 1)"
+rm -f "$tmp/j.key"; rm -rf "$tmp/cache"; "$script" save "$j" "$tmp/j.key" >/dev/null 2>&1
+check "save without a key file content saves nothing" "$([ ! -d "$tmp/cache" ] && echo 0 || echo 1)"
+
 # A checkout with no quiche (buffer, mqtt): nothing happens, exit 0.
 n="$tmp/n"; mkdir -p "$n"; "$script" restore "$n" >/dev/null 2>&1; check "a repo without quiche is left alone" "$?"
 
