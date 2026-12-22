@@ -25,6 +25,9 @@ class LinkLocalListenTests {
         return chosen
     }
 
+    /** [text] with its zone as the interface's number: a listener and a connect take either form. */
+    private fun byNumber(text: String): String = "${text.substringBefore('%')}%${interfaceIndex(text.substringAfter('%'))}"
+
     private suspend fun listensAndAnswers(
         asked: IpAddress,
         dialled: String,
@@ -62,7 +65,7 @@ class LinkLocalListenTests {
     fun aListenerOnALinkLocalAddressListensThereWithItsZoneByName() =
         runTestNoTimeSkipping {
             for (text in addressesUnderTest("aListenerOnALinkLocalAddressListensThereWithItsZoneByName")) {
-                listensAndAnswers(IpAddress(text), text)
+                for (dialled in listOf(text, byNumber(text))) listensAndAnswers(IpAddress(text), dialled)
             }
         }
 
@@ -70,10 +73,9 @@ class LinkLocalListenTests {
     fun aListenerOnALinkLocalAddressListensThereWithItsZoneByIndex() =
         runTestNoTimeSkipping {
             for (text in addressesUnderTest("aListenerOnALinkLocalAddressListensThereWithItsZoneByIndex")) {
-                val index = interfaceIndex(text.substringAfter('%'))
-                val address = assertIs<IpAddress.V6>(IpAddress("${text.substringBefore('%')}%$index"))
+                val address = assertIs<IpAddress.V6>(IpAddress(byNumber(text)))
                 assertIs<Zone.Index>(address.zone)
-                listensAndAnswers(address, text)
+                for (dialled in listOf(text, byNumber(text))) listensAndAnswers(address, dialled)
             }
         }
 

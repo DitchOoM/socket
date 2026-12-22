@@ -685,7 +685,14 @@ private class NodeEndpoint(
 ) : DialTarget {
     override val dialAddress: IpAddress get() = address.ip
     override val dialPort: Int get() = address.port.number
-    val host: String get() = address.ip.toString()
+
+    /** With a zone Node does not list, the address as it was given: the system answers for it. */
+    val host: String
+        get() =
+            when (val text = nodeAddress(address.ip, NodeHost.running, ::nodeInterfaces)) {
+                is NodeAddress.Text -> text.text
+                is NodeAddress.NoInterface -> address.ip.toString()
+            }
     val port: Int get() = address.port.number
 
     /** What an attempt at this endpoint tells a failure it was dialing. */

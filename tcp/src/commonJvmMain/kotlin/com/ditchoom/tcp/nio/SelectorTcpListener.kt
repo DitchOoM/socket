@@ -316,7 +316,10 @@ class SelectorTcpListener(
     ) {
         val address = local.address
         if (address is Inet6Address && address.scopeId != 0 && NetworkInterface.getByIndex(address.scopeId) == null) {
-            throw TransportException(TransportFailure.Listen.AddressNotLocal(PlatformDetail.Text("no interface ${address.scopeId}")), refused)
+            throw TransportException(
+                TransportFailure.Listen.AddressNotLocal(PlatformDetail.Text("no interface ${address.scopeId}")),
+                refused,
+            )
         }
     }
 
