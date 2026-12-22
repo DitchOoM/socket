@@ -20,6 +20,12 @@ check() { # <name> <status>
   if [ "$2" -eq 0 ]; then echo "ok: $1"; pass=$((pass + 1)); else echo "FAIL: $1"; echo "$OUT"; fail=$((fail + 1)); fi
 }
 has() { printf '%s' "$OUT" | grep -q -- "$1"; }
+# A gate's stdout goes through a fifo the test holds open read-write, so the test can block on a line the script
+# itself prints (readiness) instead of guessing with sleeps or polling files; nothing is lost if the script writes first.
+# The hang stub writes "ready <sha>" to the GW_READY fifo once it is blocked, so the test also knows Gradle is up.
+# fifo_open <n> <path>: opens fd <n>.   await <n> <text>: reads lines from fd <n> until one contains <text>.
+fifo_open() { mkfifo "$2"; eval "exec $1<>\"\$2\""; }
+await() { local line; while IFS= read -r -u "$1" line; do case "$line" in *"$2"*) return 0 ;; esac; done; return 1; }
 
 bin="$tmp/bin" root="$tmp/root" logs="$tmp/logs" rroot="$tmp/rroot" rhome="$tmp/rhome"
 mkdir -p "$bin" "$root" "$logs" "$rroot" "$rhome/git"
@@ -68,7 +74,11 @@ if [ "${GW_MODE:-ok}" = fail ]; then
   exit 3
 fi
 if [ "${GW_MODE:-ok}" = hang ]; then
-  while [ ! -e "${GW_RELEASE:?}" ]; do sleep 0.2; done
+  # Blocks until the test writes one line to the release fifo (the test holds it open read-write, so no EOF).
+  echo "start $(git rev-parse --short=12 HEAD)" >> "$GW_OUT/events"
+  echo "ready $(git rev-parse --short=12 HEAD)" > "${GW_READY:?}"
+  read -r _ < "${GW_RELEASE:?}"
+  echo "end $(git rev-parse --short=12 HEAD)" >> "$GW_OUT/events"
 fi
 echo "BUILD SUCCESSFUL"
 STUB
@@ -105,31 +115,40 @@ check "failure: Gradle's status is the exit status" "$([ "$rc" -eq 3 ] && has "r
 check "failure: reports, core-flight, problems and hs_err copied" "$([ -f "$logs/red/evidence/build/test-results/jvmTest/r.xml" ] && [ -f "$logs/red/evidence/build/core-flight/b1/flight.txt" ] && [ -f "$logs/red/evidence/build/reports/problems/problems-report.html" ] && [ -f "$logs/red/evidence/hs_err_pid42.log" ] && grep -q "BUILD FAILED" "$logs/red/gradle.log" && echo 0 || echo 1)"
 check "failure: checkout still removed" "$([ -z "$(ls "$root" | grep -v '^\.')" ] && echo 0 || echo 1)"
 
-# --- TERM mid-run
-rm -f "$out"/started-* "$tmp/rel"
-GW_MODE=hang GW_RELEASE="$tmp/rel" bash "$script" --repo "$repo" --log "$logs/term" "$sha2" -- :t > "$tmp/term.out" 2>&1 &
+# --- TERM mid-run: signalled only after the script printed that it recorded Gradle's pid
+rm -f "$out"/started-* "$out/events"
+fifo_open 5 "$tmp/term.fifo"; fifo_open 7 "$tmp/term.release"; fifo_open 3 "$tmp/term.ready"
+GW_MODE=hang GW_READY="$tmp/term.ready" GW_RELEASE="$tmp/term.release" bash "$script" --repo "$repo" --log "$logs/term" "$sha2" -- :t > "$tmp/term.fifo" 2>&1 &
 tp=$!; bg_pids+=("$tp")
-for _ in $(seq 100); do [ -e "$out/started-$s2" ] && break; sleep 0.1; done
-kill -TERM "$tp"; wait "$tp"; rc=$?; OUT="$(cat "$tmp/term.out")"
-check "TERM: exit 143, summary, evidence, checkout gone" "$([ "$rc" -eq 143 ] && has "result=FAIL(143)" && [ -f "$logs/term/evidence/build/test-results/jvmTest/r.xml" ] && [ -z "$(ls "$root" | grep -v '^\.')" ] && ! git -C "$repo" worktree list | grep -q gate-snapshots && echo 0 || echo 1)"
+await 5 "gradle running"; await 3 "ready $s2"
+kill -TERM "$tp"; wait "$tp"; rc=$?; OUT="exit $rc"
+check "TERM: exit 143, summary, evidence, checkout gone" "$([ "$rc" -eq 143 ] && [ -f "$logs/term/evidence/build/test-results/jvmTest/r.xml" ] && [ -z "$(ls "$root" | grep -v '^\.')" ] && ! git -C "$repo" worktree list | grep -q gate-snapshots && echo 0 || echo 1)"
+OUT="$(cat "$logs/term/gradle.log")"
+check "TERM: the summary says FAIL(143)" "$(await 5 "result=FAIL(143)" && echo 0 || echo 1)"
+exec 3>&- 5>&- 7>&-
 
-# --- same-sha lock, different sha in parallel
-rm -f "$out"/started-* "$tmp/rel"
-GW_MODE=hang GW_RELEASE="$tmp/rel" bash "$script" --repo "$repo" --log "$logs/l1" "$sha2" -- :a > "$tmp/l1.out" 2>&1 &
+# --- same-sha lock, different sha in parallel. Waiting is observed from the script's own "waiting" line; exclusion
+# from the order of the stub's start/end events (a second start of one commit never comes before the first end).
+rm -f "$out"/started-* "$out/events"
+fifo_open 5 "$tmp/l1.fifo"; fifo_open 6 "$tmp/l2.fifo"; fifo_open 4 "$tmp/l3.fifo"; fifo_open 7 "$tmp/rel.fifo"; fifo_open 3 "$tmp/ready.fifo"
+export GW_READY="$tmp/ready.fifo"
+GW_MODE=hang GW_RELEASE="$tmp/rel.fifo" bash "$script" --repo "$repo" --log "$logs/l1" "$sha2" -- :a > "$tmp/l1.fifo" 2>&1 &
 p1=$!; bg_pids+=("$p1")
-for _ in $(seq 100); do [ -e "$out/started-$s2" ] && break; sleep 0.1; done
-rm -f "$out/started-$s2"
-GW_MODE=hang GW_RELEASE="$tmp/rel" bash "$script" --repo "$repo" --log "$logs/l2" "$sha2" -- :b > "$tmp/l2.out" 2>&1 &
+await 5 "gradle running"; await 3 "ready $s2"
+GW_MODE=hang GW_RELEASE="$tmp/rel.fifo" bash "$script" --repo "$repo" --log "$logs/l2" "$sha2" -- :b > "$tmp/l2.fifo" 2>&1 &
 p2=$!; bg_pids+=("$p2")
-GW_MODE=hang GW_RELEASE="$tmp/rel" bash "$script" --repo "$repo" --log "$logs/l3" "$sha1" -- :c > "$tmp/l3.out" 2>&1 &
+GW_MODE=hang GW_RELEASE="$tmp/rel.fifo" bash "$script" --repo "$repo" --log "$logs/l3" "$sha1" -- :c > "$tmp/l3.fifo" 2>&1 &
 p3=$!; bg_pids+=("$p3")
-for _ in $(seq 100); do [ -e "$out/started-$s1" ] && break; sleep 0.1; done
-sleep 1
-OUT="same sha waited: $(ls "$out")"
-check "same sha waits while another commit runs at once" "$([ -e "$out/started-$s1" ] && [ ! -e "$out/started-$s2" ] && echo 0 || echo 1)"
-touch "$tmp/rel"
+await 6 "waiting for its lock"
+await 4 "gradle running"; await 3 "ready $s1"
+OUT="same sha waited, other commit ran"
+check "same sha waits while another commit runs at once" "$(grep -qx "start $s1" "$out/events" && [ "$(grep -cx "start $s2" "$out/events")" = 1 ] && echo 0 || echo 1)"
+printf 'go\ngo\ngo\n' >&7
 wait "$p1"; r1=$?; wait "$p2"; r2=$?; wait "$p3"; r3=$?
-check "locked gates all finish green once released" "$([ "$r1$r2$r3" = 000 ] && [ -e "$out/started-$s2" ] && echo 0 || echo 1)"
+OUT="$(cat "$out/events")"
+check "locked gates all finish green once released" "$([ "$r1$r2$r3" = 000 ] && [ "$(grep -cx "start $s2" "$out/events")" = 2 ] && echo 0 || echo 1)"
+check "the same commit's two runs never overlapped" "$([ "$(grep -x "start $s2\|end $s2" "$out/events" | tr '\n' ',')" = "start $s2,end $s2,start $s2,end $s2," ] && echo 0 || echo 1)"
+exec 3>&- 4>&- 5>&- 6>&- 7>&-; unset GW_READY
 
 # --- live tree untouched while dirty
 echo dirty >> "$repo/a.txt"
