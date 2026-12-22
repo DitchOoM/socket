@@ -8,7 +8,6 @@
 
 package com.ditchoom.benchmark.android
 
-import com.ditchoom.http.api.HttpResult
 import android.content.Context
 import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
@@ -29,6 +28,7 @@ import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.ResponseEvents
 import com.ditchoom.http.Scheme
 import com.ditchoom.http.Status
+import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.client.Http
 import com.ditchoom.http.client.Route
 import com.ditchoom.http.client.http

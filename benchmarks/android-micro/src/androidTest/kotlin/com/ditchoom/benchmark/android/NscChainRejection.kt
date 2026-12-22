@@ -9,7 +9,6 @@
 
 package com.ditchoom.benchmark.android
 
-import com.ditchoom.http.api.HttpResult
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ditchoom.address.Dial
@@ -17,6 +16,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.http.Method
 import com.ditchoom.http.Origin
+import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.client.Route
 import com.ditchoom.http.client.http
 import com.ditchoom.outcome.orReturn
