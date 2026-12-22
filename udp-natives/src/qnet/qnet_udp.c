@@ -45,7 +45,13 @@ static qn_pin_fn qn_pin_call(void) { return NULL; }
 static int qn_msg_x_available(void);
 #endif
 
-QN_EXPORT int32_t qn_spec_layout(void) { return QN_SPEC_LAYOUT; }
+QN_EXPORT int32_t qn_spec_layout(void) {
+    uint32_t h = 0;
+#define QN_FOLD(offset) h = h * 31u + (uint32_t)(offset);
+    QN_LAYOUT(QN_FOLD)
+#undef QN_FOLD
+    return (int32_t)h;
+}
 QN_EXPORT int32_t qn_abi_version(void) { return QN_ABI_VERSION; }
 
 /* What this socket can batch, asked of the kernel without changing the socket. A refusal of any kind
@@ -112,7 +118,7 @@ QN_EXPORT int32_t qn_udp_set_gro(int32_t fd) {
 /* Writes a receive record's length and outcome: QN_RECV_TRUNCATED when the datagram was larger than its slot. */
 static inline void qn_put_received(uint8_t *rec, int32_t length, int truncated) {
     int32_t outcome = truncated ? QN_RECV_TRUNCATED : QN_RECV_WHOLE;
-    memcpy(rec + 8, &length, 4);
+    memcpy(rec + QN_RECV_LENGTH, &length, 4);
     memcpy(rec + QN_RECV_OUTCOME, &outcome, 4);
 }
 
@@ -127,7 +133,7 @@ static int32_t qn_gro_count(int32_t total, int32_t gso) {
  * out), as many datagrams as fit `count`. A datagram longer than `size`, or any of a read the kernel cut
  * (`truncated`), is QN_RECV_TRUNCATED and none of its bytes are copied. Returns the datagrams written. */
 static int32_t qn_gro_split(const uint8_t *data, int32_t total, int32_t gso, int truncated, uint8_t *recs, int32_t count,
-                            int32_t size, const struct sockaddr_storage *from, const uint8_t *dest, int32_t ecn) {
+                            int32_t size, const struct sockaddr_storage *from, const struct qn_facts *facts) {
     int32_t n = qn_gro_count(total, gso);
     if (n > count) n = count;
     for (int32_t i = 0; i < n; i++) {
@@ -143,17 +149,11 @@ static int32_t qn_gro_split(const uint8_t *data, int32_t total, int32_t gso, int
             memcpy(qn_at(address), data + start, (size_t)length);
             qn_put_received(rec, length, 0);
         }
-        qn_put_ecn(rec, ecn);
-        qn_from_sockaddr(from, rec + 16);
-        memcpy(rec + QN_RECV_DEST, dest, 24);
+        qn_from_sockaddr(from, rec + QN_RECV_FROM);
+        qn_put_facts(rec, facts);
     }
     return n;
 }
-
-
-#if QN_KQUEUE && !defined(IPV6_DONTFRAG)
-#define IPV6_DONTFRAG 62 /* <netinet6/in6.h> exposes it only under __APPLE_USE_RFC_3542, which a caller's earlier include may have skipped */
-#endif
 
 /* RFC 9000 §14: a datagram is never fragmented by the sender's IP layer; one over the link's MTU is refused with
  * EMSGSIZE, which is what path MTU discovery needs. Linux/Android: PROBE sets DF and ignores the kernel's cached
@@ -212,6 +212,84 @@ static int qn_is_wildcard(const uint8_t *record) {
     return hi == 0 && lo == 0;
 }
 
+#if QN_EPOLL
+#ifndef IP_MULTICAST_ALL
+#define IP_MULTICAST_ALL 49
+#endif
+#ifndef IPV6_MULTICAST_ALL
+#define IPV6_MULTICAST_ALL 29
+#endif
+#endif
+
+/* Asks the kernel to report one fact (QN_TELL_*) of every datagram the socket receives: 0, or -1 with errno set. An IPv6 socket is asked
+ * for its IPv4-mapped datagrams too (the packet info of those comes as IPV6_PKTINFO); one that takes no IPv4 may refuse that half. */
+static int qn_ask(int fd, int family, int32_t fact) {
+    int on = 1;
+    int four = fact == QN_TELL_ARRIVAL ? QN_ASK_PKTINFO : fact == QN_TELL_MARK ? IP_RECVTOS : IP_RECVTTL;
+    if (family == AF_INET) return setsockopt(fd, IPPROTO_IP, four, &on, sizeof on);
+    int six = fact == QN_TELL_ARRIVAL ? IPV6_RECVPKTINFO : fact == QN_TELL_MARK ? IPV6_RECVTCLASS : IPV6_RECVHOPLIMIT;
+    if (setsockopt(fd, IPPROTO_IPV6, six, &on, sizeof on) < 0) return -1;
+    if (fact != QN_TELL_ARRIVAL) setsockopt(fd, IPPROTO_IP, four, &on, sizeof on);
+    return 0;
+}
+
+QN_EXPORT int32_t qn_udp_set_option(int32_t fd, int32_t family_of_socket, int32_t option, int32_t value) {
+    int six = family_of_socket == 6;
+    if (option == QN_OPTION_HOPS) {
+        if (value < 1 || value > 255) return -QN_EINVAL;
+        uint8_t octet = (uint8_t)value;
+        if (six) {
+            if (setsockopt(fd, IPPROTO_IPV6, IPV6_UNICAST_HOPS, &value, sizeof value) < 0 ||
+                setsockopt(fd, IPPROTO_IPV6, IPV6_MULTICAST_HOPS, &value, sizeof value) < 0)
+                return -qn_code(errno);
+            /* What a dual-stack socket sends to IPv4 takes the IPv4 option; a socket of IPv6 alone may refuse it. */
+            setsockopt(fd, IPPROTO_IP, IP_TTL, &value, sizeof value);
+            return 0;
+        }
+        if (setsockopt(fd, IPPROTO_IP, IP_TTL, &value, sizeof value) < 0 ||
+            setsockopt(fd, IPPROTO_IP, IP_MULTICAST_TTL, &octet, sizeof octet) < 0)
+            return -qn_code(errno);
+        return 0;
+    }
+    if (option == QN_OPTION_GROUP_LOOP) {
+        if (value != 0 && value != 1) return -QN_EINVAL;
+        unsigned int word = (unsigned int)value;
+        uint8_t octet = (uint8_t)value;
+        int set = six ? setsockopt(fd, IPPROTO_IPV6, IPV6_MULTICAST_LOOP, &word, sizeof word)
+                      : setsockopt(fd, IPPROTO_IP, IP_MULTICAST_LOOP, &octet, sizeof octet);
+        return set < 0 ? -qn_code(errno) : 0;
+    }
+    return -QN_EINVAL;
+}
+
+QN_EXPORT int32_t qn_udp_group(int32_t fd, int32_t change, int64_t group, int64_t source, int32_t via) {
+    char name[IF_NAMESIZE];
+    /* Darwin answers EADDRNOTAVAIL both for an interface it does not have and for a group not joined: told apart here. */
+    if (via != 0 && if_indextoname((unsigned)via, name) == NULL) return -QN_ENODEV;
+    int32_t family;
+    memcpy(&family, qn_at(group), 4);
+    int six = family == 6;
+    int level = six ? IPPROTO_IPV6 : IPPROTO_IP;
+    int join = change == QN_GROUP_JOIN;
+    int done;
+    if (source == 0) {
+        struct group_req g;
+        memset(&g, 0, sizeof g);
+        g.gr_interface = (uint32_t)via;
+        if (qn_to_sockaddr(qn_at(group), six ? AF_INET6 : AF_INET, &g.gr_group) == 0) return -QN_EINVAL;
+        done = setsockopt(fd, level, join ? MCAST_JOIN_GROUP : MCAST_LEAVE_GROUP, &g, sizeof g);
+    } else {
+        struct group_source_req g;
+        memset(&g, 0, sizeof g);
+        g.gsr_interface = (uint32_t)via;
+        if (qn_to_sockaddr(qn_at(group), six ? AF_INET6 : AF_INET, &g.gsr_group) == 0 ||
+            qn_to_sockaddr(qn_at(source), six ? AF_INET6 : AF_INET, &g.gsr_source) == 0)
+            return -QN_EINVAL;
+        done = setsockopt(fd, level, join ? MCAST_JOIN_SOURCE_GROUP : MCAST_LEAVE_SOURCE_GROUP, &g, sizeof g);
+    }
+    return done < 0 ? -qn_code(errno) : 0;
+}
+
 QN_EXPORT int32_t qn_udp_open_socket(int64_t spec) {
     uint8_t *s = qn_at(spec);
     int32_t bind_family = qn_spec_int(spec, QN_SPEC_BIND);
@@ -231,18 +309,39 @@ QN_EXPORT int32_t qn_udp_open_socket(int64_t spec) {
         return -(QN_EPINREFUSED | cause << QN_CAUSE_SHIFT);
     }
     int e = 0;
+    int32_t told = 0;
     if (fcntl(fd, F_SETFD, FD_CLOEXEC) < 0 || fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK) < 0) goto failed;
-    int32_t share = qn_spec_int(spec, QN_SPEC_SHARE);
+    int32_t share = qn_spec_int(spec, QN_SPEC_SHARE), stack = qn_spec_int(spec, QN_SPEC_STACK);
+    int on = 1, off = 0;
     if (share == QN_SHARE_ADDRESS) {
         /* A sibling of a wildcard socket on the same port, bound to one address: the kernel hands it that address's
          * datagrams. It is one family's alone, and knows its own address, so it asks for no PKTINFO. */
-        int on = 1;
         if (setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &on, sizeof on) < 0) goto failed;
         if (family == AF_INET6 && setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &on, sizeof on) < 0) goto failed;
+    } else if (family == AF_INET6 && stack == QN_STACK_ONLY) {
+        if (setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &on, sizeof on) < 0) goto failed;
     } else if (family == AF_INET6) {
-        int off = 0;
         setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &off, sizeof off);
     }
+    if (share == QN_SHARE_GROUP_PORT) {
+        if (setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &on, sizeof on) < 0) goto failed;
+        if (setsockopt(fd, SOL_SOCKET, SO_REUSEPORT, &on, sizeof on) < 0) goto failed;
+    }
+#if QN_EPOLL
+    if (share == QN_SHARE_GROUP || share == QN_SHARE_GROUP_PORT) {
+        /* Without this a Linux socket on a wildcard hears every group any socket of the host joined (ip(7), IP_MULTICAST_ALL). The IPv6
+         * twin is Linux 4.20's; an older kernel hears too much, and the group each datagram reports still says which it was. */
+        if (family == AF_INET && setsockopt(fd, IPPROTO_IP, IP_MULTICAST_ALL, &off, sizeof off) < 0) goto failed;
+        if (family == AF_INET6) setsockopt(fd, IPPROTO_IPV6, IPV6_MULTICAST_ALL, &off, sizeof off);
+    }
+#else
+    if (family == AF_INET6 && (share == QN_SHARE_GROUP || share == QN_SHARE_GROUP_PORT)) {
+        /* A Darwin IPv6 socket that never set a multicast option hears every group of its port; one that has (here: the loop, to the
+         * default it has already) is held to the groups it joined, none at first. */
+        unsigned int loop = 1;
+        if (setsockopt(fd, IPPROTO_IPV6, IPV6_MULTICAST_LOOP, &loop, sizeof loop) < 0) goto failed;
+    }
+#endif
     int rcv = qn_spec_int(spec, QN_SPEC_RCVBUF), snd = qn_spec_int(spec, QN_SPEC_SNDBUF);
     if (rcv > 0) setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &rcv, sizeof rcv);
     if (snd > 0) setsockopt(fd, SOL_SOCKET, SO_SNDBUF, &snd, sizeof snd);
@@ -250,11 +349,13 @@ QN_EXPORT int32_t qn_udp_open_socket(int64_t spec) {
     if (qn_spec_int(spec, QN_SPEC_PEER) == 0 && qn_is_wildcard(s + QN_SPEC_BIND)) {
         /* A wildcard socket answers on every address the host has: each datagram reports the one it was sent to, and
          * each reply names it as its source, or the kernel picks one the peer never sent to. */
-        int on = 1;
-        int set = family == AF_INET6 ? setsockopt(fd, IPPROTO_IPV6, IPV6_RECVPKTINFO, &on, sizeof on)
-                                     : setsockopt(fd, IPPROTO_IP, IP_PKTINFO, &on, sizeof on);
-        if (set < 0) goto failed;
+        if (qn_ask(fd, family, QN_TELL_ARRIVAL) < 0) goto failed;
+        told |= QN_TELL_ARRIVAL;
     }
+    int32_t asked = qn_spec_int(spec, QN_SPEC_TELL);
+    if ((asked & QN_TELL_MARK) && qn_ask(fd, family, QN_TELL_MARK) == 0) told |= QN_TELL_MARK;
+    if ((asked & QN_TELL_HOPS) && qn_ask(fd, family, QN_TELL_HOPS) == 0) told |= QN_TELL_HOPS;
+    qn_spec_put(spec, QN_SPEC_TELL, told);
     if (qn_spec_int(spec, QN_SPEC_PEER) != 0) {
         socklen_t peer_len = qn_to_sockaddr(s + QN_SPEC_PEER, family, &peer_addr);
         if (peer_len == 0) {
@@ -284,26 +385,70 @@ static inline int64_t qn_result(int32_t count, int32_t code, int64_t flags) {
     return (int64_t)(uint32_t)count | ((int64_t)code << 32) | flags;
 }
 
-/* Whether a datagram goes out as IPv4 for its ECN message: its target is IPv4 (the record's family), or it has none and the socket is
- * IPv4 or `ecn` says the connected peer is (QN_SEND_ECN_MAPPED). `ecn` is the mark's flags: 0 plain, 1 mapped. */
-static int qn_ecn_v4(const uint8_t *target, int family, int32_t ecn_flags) {
-    int32_t target_family;
-    memcpy(&target_family, target, 4);
-    if (target_family == 4) return 1;
-    if (target_family == 6) return 0;
-    return family == AF_INET || ecn_flags == 1;
+#if QN_KQUEUE
+/* Darwin takes no control message for the hop limit of an IPv4 datagram, nor for the interface of one to a group unless that interface has
+ * a multicast route. Both are the socket's options there, set before the send. */
+struct qn_darwin_hops {
+    int option;
+    int own; /* the socket's own value, put back after the send; -1 = nothing to put back */
+};
+
+static int qn_darwin_before(int fd, int family, const uint8_t *r, int32_t options, struct qn_darwin_hops *kept) {
+    kept->own = -1;
+    if (family != AF_INET || !(options & QN_SEND_OPTIONS)) return 0;
+    int32_t via, asks;
+    memcpy(&via, r + QN_SEND_VIA, 4);
+    memcpy(&asks, r + QN_SEND_ASKS, 4);
+    int group = qn_to_v4_group(r);
+    if (group) {
+        struct ip_mreqn at; /* index 0: the system's choice again */
+        memset(&at, 0, sizeof at);
+        at.imr_ifindex = via;
+        if (setsockopt(fd, IPPROTO_IP, IP_MULTICAST_IF, &at, sizeof at) < 0) return -1;
+    }
+    int hops = asks & QN_ASK_HOPS_MASK;
+    if (hops == 0) return 0;
+    kept->option = group ? IP_MULTICAST_TTL : IP_TTL;
+    int own = 0;
+    uint8_t own_octet = 0;
+    socklen_t len = group ? sizeof own_octet : sizeof own;
+    if (getsockopt(fd, IPPROTO_IP, kept->option, group ? (void *)&own_octet : (void *)&own, &len) < 0) return -1;
+    if (group) own = own_octet;
+    if (own == hops) return 0;
+    uint8_t octet = (uint8_t)hops;
+    if (setsockopt(fd, IPPROTO_IP, kept->option, group ? (void *)&octet : (void *)&hops, group ? sizeof octet : sizeof hops) < 0) return -1;
+    kept->own = own;
+    return 0;
+}
+
+static void qn_darwin_after(int fd, const struct qn_darwin_hops *kept) {
+    if (kept->own < 0) return;
+    int e = errno;
+    uint8_t octet = (uint8_t)kept->own;
+    int one_octet = kept->option == IP_MULTICAST_TTL;
+    setsockopt(fd, IPPROTO_IP, kept->option, one_octet ? (const void *)&octet : (const void *)&kept->own,
+               one_octet ? sizeof octet : sizeof kept->own);
+    errno = e;
+}
+#endif
+
+/* Same target, same source and the same asks: everything of a send record after its length. */
+static int qn_same_target(const uint8_t *a, const uint8_t *b, int32_t options) {
+    if (options & QN_SEND_OPTIONS) return memcmp(a + 4, b + 4, QN_SEND_RECORD - 4) == 0;
+    return memcmp(a + QN_SEND_TARGET, b + QN_SEND_TARGET, QN_ADDRESS_BYTES) == 0 &&
+           memcmp(a + QN_SEND_SOURCE, b + QN_SEND_SOURCE, QN_ADDRESS_BYTES) == 0;
 }
 
 /* One datagram per system call, each from the source its record names. */
-static int64_t qn_send_one(int fd, int family, int source, int32_t ecn, uint8_t *base, int32_t stride, uint8_t *records, int32_t count) {
+static int64_t qn_send_one(int fd, int family, int source, int32_t options, uint8_t *base, int32_t stride, uint8_t *records, int32_t count) {
     for (int32_t i = 0; i < count; i++) {
         uint8_t *r = records + (size_t)i * QN_SEND_RECORD;
         int32_t length;
         memcpy(&length, r, 4);
         struct sockaddr_storage to;
-        socklen_t to_len = qn_to_sockaddr(r + 8, family, &to);
+        socklen_t to_len = qn_to_sockaddr(r + QN_SEND_TARGET, family, &to);
         union {
-            char buf[QN_PKTINFO_SPACE + CMSG_SPACE(sizeof(int))];
+            char buf[QN_SEND_CONTROL_SPACE];
             struct cmsghdr align;
         } control;
         struct iovec iov = {base + (size_t)i * stride, (size_t)length};
@@ -315,41 +460,38 @@ static int64_t qn_send_one(int fd, int family, int source, int32_t ecn, uint8_t 
             h.msg_name = &to;
             h.msg_namelen = to_len;
         }
-        socklen_t used = source == QN_SOURCE_NAMED ? qn_put_source(control.buf, 0, r + QN_SEND_SOURCE) : 0;
-        if (ecn >= 0) {
-            int32_t mark;
-            memcpy(&mark, r + 4, 4);
-            used = qn_put_ecn_send(control.buf, used, mark, qn_ecn_v4(r + 8, family, ecn));
-        }
+        socklen_t used = qn_put_controls(control.buf, 0, r, family, source, options);
         if (used > 0) {
             h.msg_control = control.buf;
             h.msg_controllen = used;
         }
+#if QN_KQUEUE
+        struct qn_darwin_hops kept;
+        if (qn_darwin_before(fd, family, r, options, &kept) < 0) return qn_result(i, qn_code(errno), 0);
+#endif
         ssize_t sent;
         do {
             sent = sendmsg(fd, &h, MSG_DONTWAIT);
         } while (sent < 0 && errno == EINTR);
+#if QN_KQUEUE
+        qn_darwin_after(fd, &kept);
+#endif
         if (sent < 0) return qn_result(i, qn_code(errno), 0);
     }
     return qn_result(count, 0, 0);
 }
 
 #if QN_EPOLL
-/* Same target and same source: the target record at +8 and the source record right after it. */
-static int qn_same_target(const uint8_t *a, const uint8_t *b, int ecn) {
-    return memcmp(a + 8, b + 8, 48) == 0 && (ecn < 0 || memcmp(a + 4, b + 4, 4) == 0);
-}
-
 /* sendmmsg, each message one datagram or (with `segments` > 1) one UDP_SEGMENT group: consecutive datagrams to the
  * same target, all of one length but the last, which may be shorter. A message the kernel took is taken whole, so
  * the count of datagrams taken is exact. */
-static int64_t qn_send_multi(int fd, int family, int source, int32_t ecn, uint8_t *base, int32_t stride, uint8_t *records, int32_t count,
+static int64_t qn_send_multi(int fd, int family, int source, int32_t options, uint8_t *base, int32_t stride, uint8_t *records, int32_t count,
                              int32_t segments) {
     struct mmsghdr msgs[QN_MAX_BATCH];
     struct iovec iov[QN_MAX_BATCH];
     struct sockaddr_storage to[QN_MAX_BATCH];
     union {
-        char buf[CMSG_SPACE(sizeof(uint16_t)) + QN_PKTINFO_SPACE + CMSG_SPACE(sizeof(int))];
+        char buf[CMSG_SPACE(sizeof(uint16_t)) + QN_SEND_CONTROL_SPACE];
         struct cmsghdr align;
     } control[QN_MAX_BATCH];
     int32_t datagrams_in[QN_MAX_BATCH];
@@ -369,7 +511,7 @@ static int64_t qn_send_multi(int fd, int family, int source, int32_t ecn, uint8_
                     uint8_t *next = records + (size_t)(at + group) * QN_SEND_RECORD;
                     int32_t next_size;
                     memcpy(&next_size, next, 4);
-                    if (next_size > size || !qn_same_target(first, next, ecn)) break;
+                    if (next_size > size || !qn_same_target(first, next, options)) break;
                     group++;
                     if (next_size < size) break; /* a shorter datagram ends its group */
                 }
@@ -384,7 +526,7 @@ static int64_t qn_send_multi(int fd, int family, int source, int32_t ecn, uint8_
             }
             h->msg_iov = &iov[used_iov];
             h->msg_iovlen = (size_t)group;
-            socklen_t to_len = qn_to_sockaddr(first + 8, family, &to[nmsgs]);
+            socklen_t to_len = qn_to_sockaddr(first + QN_SEND_TARGET, family, &to[nmsgs]);
             if (to_len != 0) {
                 h->msg_name = &to[nmsgs];
                 h->msg_namelen = to_len;
@@ -399,12 +541,7 @@ static int64_t qn_send_multi(int fd, int family, int source, int32_t ecn, uint8_
                 memcpy(CMSG_DATA(c), &gso, sizeof gso);
                 used = (socklen_t)CMSG_SPACE(sizeof(uint16_t));
             }
-            if (source == QN_SOURCE_NAMED) used = qn_put_source(control[nmsgs].buf, used, first + QN_SEND_SOURCE);
-            if (ecn >= 0) {
-                int32_t mark;
-                memcpy(&mark, first + 4, 4);
-                used = qn_put_ecn_send(control[nmsgs].buf, used, mark, qn_ecn_v4(first + 8, family, ecn));
-            }
+            used = qn_put_controls(control[nmsgs].buf, used, first, family, source, options);
             if (used > 0) {
                 h->msg_control = control[nmsgs].buf;
                 h->msg_controllen = used;
@@ -464,9 +601,10 @@ static int64_t qn_recv_each(int fd, uint8_t *recs, int32_t count, int32_t size) 
             return qn_result(i, qn_code(errno), 0);
         }
         qn_put_received(rec, (int32_t)got, (h.msg_flags & MSG_TRUNC) != 0);
-        qn_put_ecn(rec, qn_ecn_bits(&h));
-        qn_from_sockaddr(&from, rec + 16);
-        qn_dest_of(&h, rec + QN_RECV_DEST);
+        qn_from_sockaddr(&from, rec + QN_RECV_FROM);
+        struct qn_facts facts;
+        qn_facts_of(&h, &facts);
+        qn_put_facts(rec, &facts);
     }
     return qn_result(count, 0, 0);
 }
@@ -479,17 +617,16 @@ QN_EXPORT int64_t qn_udp_send(int32_t fd, int32_t family_of_socket, int32_t mode
                               int64_t records, int32_t count, int32_t segments) {
     int family = family_of_socket == 6 ? AF_INET6 : AF_INET;
     int source = (mode >> QN_SOURCE_SHIFT) & QN_IO_MASK;
-    /* -1 sends no ECN message; 0 sends it by the target's or the socket's family; 1 as 0 for an IPv4 peer over an IPv6 socket. */
-    int32_t ecn = (mode & QN_SEND_ECN) ? ((mode & QN_SEND_ECN_MAPPED) ? 1 : 0) : -1;
+    int32_t options = mode & (QN_SEND_OPTIONS | QN_SEND_MAPPED);
     mode &= QN_IO_MASK;
 #if QN_EPOLL
-    if (mode == QN_IO_MULTI) return qn_send_multi(fd, family, source, ecn, qn_at(base), stride, qn_at(records), count, 1);
-    if (mode == QN_IO_SEGMENT) return qn_send_multi(fd, family, source, ecn, qn_at(base), stride, qn_at(records), count, segments);
+    if (mode == QN_IO_MULTI) return qn_send_multi(fd, family, source, options, qn_at(base), stride, qn_at(records), count, 1);
+    if (mode == QN_IO_SEGMENT) return qn_send_multi(fd, family, source, options, qn_at(base), stride, qn_at(records), count, segments);
 #else
     (void)segments;
-    if (mode != QN_IO_ONE && qn_msg_x_available()) return qn_send_x(fd, family, source, qn_at(base), stride, qn_at(records), count);
+    if (mode != QN_IO_ONE && qn_msg_x_available()) return qn_send_x(fd, family, source, options, qn_at(base), stride, qn_at(records), count);
 #endif
-    return qn_send_one(fd, family, source, ecn, qn_at(base), stride, qn_at(records), count);
+    return qn_send_one(fd, family, source, options, qn_at(base), stride, qn_at(records), count);
 }
 
 #if QN_EPOLL
@@ -535,9 +672,10 @@ QN_EXPORT int64_t qn_udp_recv(int32_t fd, int32_t mode, int64_t records, int32_t
         for (int i = 0; i < r; i++) {
             uint8_t *rec = recs + (size_t)i * QN_RECV_RECORD;
             qn_put_received(rec, (int32_t)msgs[i].msg_len, (msgs[i].msg_hdr.msg_flags & MSG_TRUNC) != 0);
-            qn_put_ecn(rec, qn_ecn_bits(&msgs[i].msg_hdr));
-            qn_from_sockaddr(&from[i], rec + 16);
-            qn_dest_of(&msgs[i].msg_hdr, rec + QN_RECV_DEST);
+            qn_from_sockaddr(&from[i], rec + QN_RECV_FROM);
+            struct qn_facts facts;
+            qn_facts_of(&msgs[i].msg_hdr, &facts);
+            qn_put_facts(rec, &facts);
         }
         return qn_result(r, 0, 0);
     }
@@ -582,9 +720,8 @@ struct qn_gro_state {
     int32_t length[QN_GRO_MAX_DATAGRAMS];
     int32_t segment[QN_GRO_MAX_DATAGRAMS];
     int32_t truncated[QN_GRO_MAX_DATAGRAMS];
-    int32_t ecn[QN_GRO_MAX_DATAGRAMS];
     struct sockaddr_storage from[QN_GRO_MAX_DATAGRAMS];
-    uint8_t dest[QN_GRO_MAX_DATAGRAMS][24];
+    struct qn_facts facts[QN_GRO_MAX_DATAGRAMS];
 };
 _Static_assert(sizeof(struct qn_gro_state) <= QN_GRO_HEADER_BYTES, "the coalescing state outgrew its header");
 
@@ -598,7 +735,7 @@ static int32_t qn_gro_deliver(struct qn_gro_state *st, uint8_t *messages, uint8_
         int32_t n = qn_gro_count(left, st->segment[j]);
         if (filled > 0 && filled + n > count) break;
         filled += qn_gro_split(messages + (size_t)j * QN_GRO_MESSAGE_BYTES + st->start, left, st->segment[j], st->truncated[j],
-                               recs + (size_t)filled * QN_RECV_RECORD, count - filled, size, &st->from[j], st->dest[j], st->ecn[j]);
+                               recs + (size_t)filled * QN_RECV_RECORD, count - filled, size, &st->from[j], &st->facts[j]);
         if (n > count) {
             st->start += count * st->segment[j];
             break;
@@ -667,8 +804,7 @@ QN_EXPORT int64_t qn_udp_recv_coalesced(int32_t fd, int64_t records, int32_t cou
         st->length[i] = (int32_t)msgs[i].msg_len;
         st->segment[i] = qn_gro_segment_size(&msgs[i].msg_hdr);
         st->truncated[i] = (msgs[i].msg_hdr.msg_flags & MSG_TRUNC) != 0;
-        qn_dest_of(&msgs[i].msg_hdr, st->dest[i]);
-        st->ecn[i] = qn_ecn_bits(&msgs[i].msg_hdr);
+        qn_facts_of(&msgs[i].msg_hdr, &st->facts[i]);
     }
     st->first = 0;
     st->count = r;
@@ -718,7 +854,7 @@ QN_EXPORT int32_t qn_host_has(int64_t record) {
         struct sockaddr_storage s;
         memset(&s, 0, sizeof s);
         memcpy(&s, a->ifa_addr, a->ifa_addr->sa_family == AF_INET ? sizeof(struct sockaddr_in) : sizeof(struct sockaddr_in6));
-        uint8_t k[24];
+        uint8_t k[QN_ADDRESS_BYTES];
         qn_from_sockaddr(&s, k);
         has = memcmp(k, key, 4) == 0 && memcmp(k + 8, key + 8, 16) == 0;
     }

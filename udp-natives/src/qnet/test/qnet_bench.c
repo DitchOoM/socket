@@ -32,6 +32,7 @@ static void put_record(uint8_t *r, int32_t family, int32_t port, uint64_t hi, ui
     memcpy(r + 4, &port, 4);
     memcpy(r + 8, &hi, 8);
     memcpy(r + 16, &lo, 8);
+    memset(r + QN_ADDRESS_SCOPE, 0, 4);
 }
 
 static int bench_send(const char *ip, int port, int mode, int mib) {

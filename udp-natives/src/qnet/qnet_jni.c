@@ -67,6 +67,14 @@ static jint QN_JNI(udpSetDontFragment)(JNIEnv *env, jclass cls, jint fd, jint fa
     return qn_udp_set_dont_fragment(fd, family);
 }
 
+static jint QN_JNI(udpSetOption)(JNIEnv *env, jclass cls, jint fd, jint family, jint option, jint value) {
+    return qn_udp_set_option(fd, family, option, value);
+}
+
+static jint QN_JNI(udpGroup)(JNIEnv *env, jclass cls, jint fd, jint change, jlong group, jlong source, jint via) {
+    return qn_udp_group(fd, change, group, source, via);
+}
+
 static jlong QN_JNI(udpSend)(JNIEnv *env, jclass cls, jint fd, jint family, jint mode, jlong base, jint stride,
                              jlong records, jint count, jint segments) {
     return qn_udp_send(fd, family, mode, base, stride, records, count, segments);
@@ -109,6 +117,8 @@ static const JNINativeMethod qnj_natives[] = {
     QN_ENTRY(udpCapabilities, "(I)I"),
     QN_ENTRY(udpSetGro, "(I)I"),
     QN_ENTRY(udpSetDontFragment, "(II)I"),
+    QN_ENTRY(udpSetOption, "(IIII)I"),
+    QN_ENTRY(udpGroup, "(IIJJI)I"),
     QN_ENTRY(udpSend, "(IIIJIJII)J"),
     QN_ENTRY(udpRecv, "(IIJII)J"),
     QN_ENTRY(udpRecvCoalesced, "(IJII)J"),
