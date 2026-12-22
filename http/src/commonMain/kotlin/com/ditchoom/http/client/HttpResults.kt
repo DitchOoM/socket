@@ -21,7 +21,7 @@ internal fun httpResultOf(
     outcome: Outcome<Any>,
     status: Int,
     sent: Boolean,
-    declared: ((Status) -> Any?)?,
+    declared: Map<Int, Any>,
 ): Any =
     outcome.fold(
         ok = { value -> HttpResult.of(if (status in 200..299) Status(status) else Status.Ok) { value } },
@@ -39,7 +39,7 @@ internal fun httpResultOf(
 private fun byStatus(
     status: Status,
     hint: RetryHint,
-    declared: ((Status) -> Any?)?,
+    declared: Map<Int, Any>,
 ): Any {
     val own = declared?.invoke(status)
     return if (own !=

@@ -27,6 +27,8 @@ private val Method = ClassName("com.ditchoom.http", "Method")
 private val FieldName = ClassName("com.ditchoom.sansio", "FieldName")
 private val ReplaySafety = ClassName("com.ditchoom.sansio.call", "ReplaySafety")
 private val Json = ClassName("kotlinx.serialization.json", "Json")
+private val KMap = ClassName("kotlin.collections", "Map")
+private val KInt = ClassName("kotlin", "Int")
 private val JsonBody = ClassName("com.ditchoom.http.json", "JsonBody")
 private val serializer = MemberName("kotlinx.serialization", "serializer")
 
@@ -87,11 +89,17 @@ internal object Generator {
                         .build(),
                 ).addProperty(PropertySpec.builder("http", Http, KModifier.PRIVATE).initializer("http").build())
 
+        val declared = LinkedHashMap<String, Pair<String, ReturnShape.ResultOr>>()
+        fun declaredMap(shape: ReturnShape.ResultOr): String {
+            val key = shape.error.toTypeName().toString()
+            return declared.getOrPut(key) { "declared${declared.size}" to shape }.first
+        }
+
         val routes = TypeSpec.companionObjectBuilder().addModifiers(KModifier.PRIVATE)
         for ((index, m) in api.methods.withIndex()) {
             val routeName = "route${index}_${m.declaration.simpleName.asString()}"
             routes.addProperty(PropertySpec.builder(routeName, Route).initializer(route(m)).build())
-            impl.addFunction(function(m, routeName) { codec, encoding -> codecRef(codec, encoding) })
+            impl.addFunction(function(m, routeName, ::declaredMap) { codec, encoding -> codecRef(codec, encoding) })
         }
         for ((key, value) in codecs) {
             val (name, init) = value
@@ -102,6 +110,25 @@ internal object Generator {
                     .builder(name, (if (encoding) BodyEncoder else BodyDecoder).parameterizedBy(type.toTypeName()), KModifier.PRIVATE)
                     .initializer(init)
                     .build(),
+            )
+        }
+        for ((name, entry) in declared.values) {
+            val shape = entry
+            impl.addProperty(
+                PropertySpec
+                    .builder(name, KMap.parameterizedBy(KInt, shape.error.toTypeName()), KModifier.PRIVATE)
+                    .initializer(
+                        CodeBlock
+                            .builder()
+                            .add("mapOf(")
+                            .apply {
+                                shape.cases.forEachIndexed { i, case ->
+                                    if (i > 0) add(", ")
+                                    add("%L to %T", case.code, case.declaration.toClassName())
+                                }
+                            }.add(")")
+                            .build(),
+                    ).build(),
             )
         }
         impl.addType(routes.build())
@@ -163,6 +190,7 @@ internal object Generator {
     private fun function(
         m: MethodModel,
         routeName: String,
+        declaredMap: (ReturnShape.ResultOr) -> String,
         codec: (Codec, Boolean) -> CodeBlock,
     ): FunSpec {
         val fn = m.declaration
@@ -228,14 +256,7 @@ internal object Generator {
             when (val shape = m.returns.shape) {
                 ReturnShape.Plain -> f.addStatement("return call.read(%L)", decoder)
                 ReturnShape.Result -> f.addStatement("return call.readResult(%L)", decoder)
-                is ReturnShape.ResultOr -> {
-                    f.beginControlFlow("return call.readResultOr(%L) { status ->", decoder)
-                    f.beginControlFlow("when (status.code)")
-                    for (case in shape.cases) f.addStatement("%L -> %T", case.code, case.declaration.toClassName())
-                    f.addStatement("else -> null")
-                    f.endControlFlow()
-                    f.endControlFlow()
-                }
+                is ReturnShape.ResultOr -> f.addStatement("return call.readResultOr(%L, %N)", decoder, declaredMap(shape))
             }
         }
         return f.build()

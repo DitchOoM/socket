@@ -90,6 +90,7 @@ internal sealed interface ReturnShape {
 
     /** `HttpResultOr<T, E>`: [cases] are the declared statuses of `E`, each an object. */
     class ResultOr(
+        val error: KSType,
         val cases: List<DeclaredCase>,
     ) : ReturnShape
 }

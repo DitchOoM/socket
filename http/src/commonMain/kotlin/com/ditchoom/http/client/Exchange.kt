@@ -255,16 +255,16 @@ public class Exchange internal constructor(
         val status = answeredStatus()
         val sent = requestLeft()
         @Suppress("UNCHECKED_CAST")
-        return httpResultOf(take(), status, sent, null) as HttpResult<T>
+        return httpResultOf(take(), status, sent, emptyMap()) as HttpResult<T>
     }
 
     /**
-     * [readResult] for a call with its own error type: a status [declared] answers (a non-null case) comes back as
-     * [HttpResultOr.Refused]. [declared] runs only for an error status, on the calling coroutine.
+     * [readResult] for a call with its own error type: a status that [declared] maps (status code to the case of the
+     * error type) comes back as [HttpResultOr.Refused].
      */
     public suspend inline fun <T : Any, E : Any> readResultOr(
         decoder: BodyDecoder<T>,
-        noinline declared: (Status) -> E?,
+        declared: Map<Int, E>,
     ): HttpResultOr<T, E> {
         if (start(decoder)) suspendCancellableCoroutine { submit(it) }
         if (!settle(currentCoroutineContext())) finish()

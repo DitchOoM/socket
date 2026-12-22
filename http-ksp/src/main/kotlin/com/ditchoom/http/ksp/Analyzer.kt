@@ -347,7 +347,7 @@ internal class Analyzer(
                         .getOrNull(1)
                         ?.type
                         ?.resolve() ?: return null
-                shape = ReturnShape.ResultOr(declaredCases(error, fn) ?: return null)
+                shape = ReturnShape.ResultOr(error, declaredCases(error, fn) ?: return null)
             }
             else -> {
                 shape = ReturnShape.Plain
