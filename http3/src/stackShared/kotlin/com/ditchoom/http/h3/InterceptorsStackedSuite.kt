@@ -35,6 +35,7 @@ import com.ditchoom.http.h3.webtransport.WebTransportUse
 import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.read
 import com.ditchoom.io.write
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.Busy
 import com.ditchoom.outcome.BusyKind
 import com.ditchoom.outcome.orReturn
@@ -322,7 +323,7 @@ abstract class InterceptorsStackedSuite : Http3LoopbackHarness() {
     /** A TCP server that reads one HTTP/1.1 request head and answers `ok`. */
     private suspend fun <T> withHttp1Server(block: suspend (port: Int) -> T): T {
         val server =
-            TcpListener.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), TransportConfig.Default).orReturn {
+            TcpListener.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), TransportConfig.Default.leaked()).orReturn {
                 fail("not bound: $it")
             }
         try {
@@ -354,7 +355,7 @@ abstract class InterceptorsStackedSuite : Http3LoopbackHarness() {
                     val http =
                         owner
                             .http(
-                                TcpConnection.transport(Dial("127.0.0.1", port), TransportConfig.Default.withInterceptor(dial)),
+                                TcpConnection.transport(Dial("127.0.0.1", port), TransportConfig.Default.leaked().withInterceptor(dial)),
                                 Origin.Http("127.0.0.1", port),
                             ).intercept(call)
                     try {
@@ -379,7 +380,7 @@ abstract class InterceptorsStackedSuite : Http3LoopbackHarness() {
                 val owner = ConnectionScope(CoroutineScope(SupervisorJob()))
                 val http =
                     owner.http(
-                        TcpConnection.transport(Dial("127.0.0.1", 1), TransportConfig.Default.withInterceptor(Breaks("Dial"))),
+                        TcpConnection.transport(Dial("127.0.0.1", 1), TransportConfig.Default.leaked().withInterceptor(Breaks("Dial"))),
                         Origin.Http("127.0.0.1"),
                         settings = HttpSettings.Default.withReplay(recorder),
                     )

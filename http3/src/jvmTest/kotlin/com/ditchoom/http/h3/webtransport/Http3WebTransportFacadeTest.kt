@@ -20,6 +20,7 @@ import com.ditchoom.io.datagram.DatagramReceipt
 import com.ditchoom.io.datagram.receive
 import com.ditchoom.io.read
 import com.ditchoom.io.write
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.getOrElse
@@ -30,6 +31,7 @@ import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.openSendStream
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.transport.TransportConfig
 import com.ditchoom.webtransport.WebTransportFailure
 import com.ditchoom.webtransport.WebTransportRejected
 import com.ditchoom.webtransport.WebTransportSession
@@ -78,6 +80,7 @@ class Http3WebTransportFacadeTest {
             at = BindTo.Ephemeral,
             quicOptions = QuicOptions.Default.withPeerVerification(PeerVerification.Skipped),
             options = Http3ServerOptions.Default.withWebTransport(WebTransportUse.On()),
+            config = TransportConfig.Default.leaked(),
             onWebTransport = { offer ->
                 if (accepting) {
                     offer.accept {

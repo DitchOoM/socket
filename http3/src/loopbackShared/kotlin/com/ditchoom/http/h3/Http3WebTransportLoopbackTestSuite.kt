@@ -50,6 +50,7 @@ import com.ditchoom.io.datagram.DatagramReceipt
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.receive
 import com.ditchoom.io.retainAll
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.Alpn
@@ -792,7 +793,7 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                                 Dial("localhost", port),
                                 Alpn("raw-echo"),
                                 rawOptions,
-                                TransportConfig.Default.withConnectTimeout(15.seconds.scaled),
+                                TransportConfig.Default.leaked().withConnectTimeout(15.seconds.scaled),
                             ) {
                                 openStream {
                                     val ping = textBuffer("ping")
