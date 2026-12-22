@@ -47,7 +47,6 @@ import kotlin.test.assertTrue
  * again with -XX:TieredStopAtLevel=1, so the gate cannot pass only through C2's escape analysis.
  */
 class StreamAllocationTest {
-    private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
     private var sink = 0L
     private var ended = 0
     private val completion =

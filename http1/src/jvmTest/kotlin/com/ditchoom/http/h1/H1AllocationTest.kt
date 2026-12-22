@@ -9,7 +9,7 @@ import com.ditchoom.http.HeadLimits
 import com.ditchoom.http.Method
 import com.ditchoom.http.first
 import com.ditchoom.http.h1.testkit.wire
-import java.lang.management.ManagementFactory
+import com.ditchoom.testshared.AllocationWindows
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -20,7 +20,6 @@ import kotlin.test.assertEquals
  * allocation charges every round).
  */
 class H1AllocationTest {
-    private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
     private val factory = BufferFactory.managed()
     private var sink = 0L
 
@@ -88,9 +87,9 @@ class H1AllocationTest {
         val id = Thread.currentThread().id
         val perRound =
             LongArray(ROUNDS) {
-                val before = threads.getThreadAllocatedBytes(id)
+                val before = AllocationWindows.allocatedBytes(id)
                 round()
-                threads.getThreadAllocatedBytes(id) - before
+                AllocationWindows.allocatedBytes(id) - before
             }
         assertEquals(0L, perRound.min(), "bytes per round of $PER_ROUND messages: ${perRound.toList()}")
     }

@@ -84,7 +84,6 @@ quic-quiche/src/sharedJvmTestProtocol/kotlin/com/ditchoom/quic/quiche/SelectorDa
 quic-quiche/src/sharedJvmTestProtocol/kotlin/com/ditchoom/quic/quiche/SelectorDatagramRelay.kt|} catch (_: Exception) {
 quic-quiche/src/sharedJvmTestProtocol/kotlin/com/ditchoom/quic/quiche/SelectorDatagramRelay.kt|} catch (_: Exception) {
 tcp/src/appleTest/kotlin/com/ditchoom/tcp/AppleBackgroundCloseTests.kt|} catch (_: Throwable) {
-tcp/src/appleTest/kotlin/com/ditchoom/tcp/AppleBackgroundCloseTests.kt|} catch (_: Throwable) {
 tcp/src/appleTest/kotlin/com/ditchoom/tcp/AppleListenerHandleLifetimeTests.kt|runCatching {
 tcp/src/appleTest/kotlin/com/ditchoom/tcp/NWTcpNoDelayTests.kt|} catch (_: Exception) {
 tcp/src/appleTest/kotlin/com/ditchoom/tcp/bench/ApplePackingBench.kt|} catch (_: Exception) {

@@ -168,6 +168,11 @@ class CoreDispatcherTests {
             }
         }
 
+    private suspend fun threadAfterADelay(): Long {
+        delay(10)
+        return currentThreadId()
+    }
+
     @Test
     fun aDelayAndATimeoutResumeOnTheLoopsThread() =
         run { port ->
@@ -175,8 +180,11 @@ class CoreDispatcherTests {
             val s = c.openOrFail()
             withContext(c.dispatcher) {
                 val loop = currentThreadId()
-                delay(10)
-                assertEquals(loop, currentThreadId())
+                assertEquals(
+                    loop,
+                    threadAfterADelay(),
+                    "a delay resumes on the loop's thread (the thread is asserted, not how long it took)",
+                )
                 val timedOut = withTimeoutOrNull(30.milliseconds) { s.receive.seam.read(READ) { it.position(it.limit()) } }
                 assertEquals(null, timedOut, "nothing was sent, so nothing was read")
                 assertEquals(loop, currentThreadId())

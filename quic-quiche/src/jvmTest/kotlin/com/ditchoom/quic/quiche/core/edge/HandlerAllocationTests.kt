@@ -25,6 +25,7 @@ import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
 import com.ditchoom.quic.session.QuicSessionId
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -174,9 +175,9 @@ class HandlerAllocationTests {
                             .keys
                             .first { it.name == SERVER_LOOP_THREAD }
                             .id
-                    val before = threads.getThreadAllocatedBytes(loop)
+                    val before = AllocationWindows.allocatedBytes(loop)
                     repeat(ECHOES) { echo() }
-                    val perEcho = (threads.getThreadAllocatedBytes(loop) - before).toDouble() / ECHOES
+                    val perEcho = (AllocationWindows.allocatedBytes(loop) - before).toDouble() / ECHOES
                     println("[handler allocation] echo: server loop %.2f B/echo".format(perEcho))
                     client.connection.close(QuicError.NoError)
                     assertTrue(perEcho < LOOP_GATE, "the server loop allocated %.2f B per echo to a pool handler".format(perEcho))
@@ -225,7 +226,7 @@ class HandlerAllocationTests {
                 val pool = all.filter { it.name.startsWith(SERVER_HANDLER_THREAD) }.map { it.id }
                 val loop = all.first { it.name == SERVER_LOOP_THREAD }.id
 
-                fun poolBytes() = pool.sumOf { threads.getThreadAllocatedBytes(it) }
+                fun poolBytes() = pool.sumOf { AllocationWindows.allocatedBytes(it) }
                 val recording = jdk.jfr.Recording()
                 recording.enable("jdk.ObjectAllocationSample").with("throttle", "off").withStackTrace()
                 recording.start()
@@ -233,9 +234,9 @@ class HandlerAllocationTests {
                 // A cost of every stream is in every round; a class the JVM loads once on the loop (about 40 kB) is in one.
                 val loopRounds =
                     List(LOOP_ROUNDS) {
-                        val before = threads.getThreadAllocatedBytes(loop)
+                        val before = AllocationWindows.allocatedBytes(loop)
                         repeat(MEASURED / LOOP_ROUNDS) { oneStream() }
-                        (threads.getThreadAllocatedBytes(loop) - before).toDouble() / (MEASURED / LOOP_ROUNDS)
+                        (AllocationWindows.allocatedBytes(loop) - before).toDouble() / (MEASURED / LOOP_ROUNDS)
                     }
                 val perStream = (poolBytes() - poolBefore).toDouble() / MEASURED
                 val loopPerStream = loopRounds.min()
