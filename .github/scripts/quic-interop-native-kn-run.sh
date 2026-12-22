@@ -12,6 +12,7 @@ mkdir -p "$results"
 peers="$RUNNER_TEMP/peers"
 pair="$root/test-harness/quic-interop/native-pair.py"
 client="$root/test-harness/quic-interop/kn-client.sh"
+launcher="$root/.github/scripts/native-test-launcher.sh"
 
 for spec in "$@"; do
   lane=${spec%%=*}
@@ -28,7 +29,7 @@ for spec in "$@"; do
   if [ -n "$udid" ]; then
     xcrun simctl spawn "$udid" "$kexe" --ktest_filter='NoSuchTest.*' >/dev/null 2>&1 || true
   else
-    "$kexe" --ktest_filter='NoSuchTest.*' >/dev/null 2>&1 || true
+    "$launcher" --exec "$kexe" --ktest_filter='NoSuchTest.*' >/dev/null 2>&1 || true
   fi
   echo "$lane: the test binary's first execution took $(( $(date +%s) - started )) s"
   python3 "$pair" --direction "$lane-our-client" --peer quic-go --tests "$TESTS" \
