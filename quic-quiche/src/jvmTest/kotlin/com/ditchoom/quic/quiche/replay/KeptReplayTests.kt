@@ -81,6 +81,7 @@ class KeptReplayTests {
                 println(
                     "REPLAY RESULT ${if (same) "same" else "DIFFERENT"} (quic trace pair ${clientFile.name} + ${serverFile.name}, " +
                         "modelled server certificate $certificate):\n${report.describe()}" +
+                        (if (same && report.course != RunCourse.FollowedRecording) "  (every datagram and timer followed; the ending line above is the recording being cut where the test failed)\n" else "") +
                         if (same) "" else "tried: ${attempts.map { it.first + " -> " + it.second.course }}\n",
                 )
                 val marker = System.getProperty("core.replay.marker").orEmpty()
