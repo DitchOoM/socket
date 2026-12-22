@@ -590,7 +590,7 @@ jobs:
           # requireAllTests stays off until this shard's skip inventory reads zero: "" on every shard
           # below, written out so the switch is visible and defined where SOCKET_REQUIRE_ALL_TESTS reads it.
           #
-          # The iOS simulator suite is TWO shards that together run exactly what one task did,
+          # The iOS simulator suite is THREE shards that together run exactly what one task did,
           # `iosSimulatorArm64Test` over every module. The quiche module (about 7 of the ~11 minutes of
           # test execution, and the longest link) runs alone; the other shard runs the same task with
           # that one module excluded, so a module added later lands in "iOS simulator" without anyone
@@ -613,9 +613,9 @@ jobs:
           - name: "iOS simulator"
             storeLane: "apple-ios-sim"
             requireAllTests: ""
-            tasks: "iosSimulatorArm64Test -x :quic-quiche:iosSimulatorArm64Test"
+            tasks: "iosSimulatorArm64Test -x :quic-quiche:iosSimulatorArm64Test -x :http:iosSimulatorArm64Test -x :http1:iosSimulatorArm64Test -x :http2:iosSimulatorArm64Test -x :http3:iosSimulatorArm64Test -x :http-core:iosSimulatorArm64Test -x :http-json:iosSimulatorArm64Test -x :http-testkit:iosSimulatorArm64Test -x :http-tunnel:iosSimulatorArm64Test -x :http2-testkit:iosSimulatorArm64Test -x :webtransport:iosSimulatorArm64Test"
             ring: "sample"
-            linkFirst: "linkDebugTestIosSimulatorArm64 -x :quic-quiche:linkDebugTestIosSimulatorArm64"
+            linkFirst: "linkDebugTestIosSimulatorArm64 -x :quic-quiche:linkDebugTestIosSimulatorArm64 -x :http:linkDebugTestIosSimulatorArm64 -x :http1:linkDebugTestIosSimulatorArm64 -x :http2:linkDebugTestIosSimulatorArm64 -x :http3:linkDebugTestIosSimulatorArm64 -x :http-core:linkDebugTestIosSimulatorArm64 -x :http-json:linkDebugTestIosSimulatorArm64 -x :http-testkit:linkDebugTestIosSimulatorArm64 -x :http-tunnel:linkDebugTestIosSimulatorArm64 -x :http2-testkit:linkDebugTestIosSimulatorArm64 -x :webtransport:linkDebugTestIosSimulatorArm64"
             natives: "later"
             libs: "ios-simulator-arm64"
             testArgs: "--max-workers=1 --continue"
@@ -624,6 +624,50 @@ jobs:
             # the other compiling shards restore it.
             prCache: "ios-sim"
             prCacheSave: "1"
+          # The HTTP and WebTransport modules, one module's tests at a time as in the shard above, which leaves them out by name: 12 of its 20 test
+          # minutes on run 51145232980. A module added later lands in "iOS simulator". ios-shards.test.sh holds the two lists against each other.
+          - name: "iOS simulator (http)"
+            storeLane: "apple-ios-sim-http"
+            requireAllTests: ""
+            tasks: ":http:iosSimulatorArm64Test :http1:iosSimulatorArm64Test :http2:iosSimulatorArm64Test :http3:iosSimulatorArm64Test :http-core:iosSimulatorArm64Test :http-json:iosSimulatorArm64Test :http-testkit:iosSimulatorArm64Test :http-tunnel:iosSimulatorArm64Test :http2-testkit:iosSimulatorArm64Test :webtransport:iosSimulatorArm64Test"
+            ring: "sample"
+            linkFirst: ":http:linkDebugTestIosSimulatorArm64 :http1:linkDebugTestIosSimulatorArm64 :http2:linkDebugTestIosSimulatorArm64 :http3:linkDebugTestIosSimulatorArm64 :http-core:linkDebugTestIosSimulatorArm64 :http-json:linkDebugTestIosSimulatorArm64 :http-testkit:linkDebugTestIosSimulatorArm64 :http-tunnel:linkDebugTestIosSimulatorArm64 :http2-testkit:linkDebugTestIosSimulatorArm64 :webtransport:linkDebugTestIosSimulatorArm64"
+            natives: "later"
+            libs: "ios-simulator-arm64"
+            testArgs: "--max-workers=1 --continue"
+            bootSimulator: "1"
+            prCache: "ios-sim"
+          # ktlint lints the Apple source sets, which only a macOS build declares. It reads checked-in
+          # sources only (see the root build's lint-source wiring), so it compiles nothing.
+          - name: "ktlint"
+            requireAllTests: ""
+            tasks: "ktlintCheck"
+            natives: "none"
+            testResults: "none"
+          # Compile (can't run — no device) the test sources for the Apple *device* targets that
+          # nothing else covers. Cheap: compile only, no link, no run.
+          - name: "device-target compile (ILP32 guard)"
+            storeLane: "apple-ilp32"
+            requireAllTests: ""
+            tasks: "compileTestKotlinWatchosDeviceArm64 compileTestKotlinTvosArm64 compileTestKotlinIosArm64"
+            natives: "later"
+            libs: "ios-arm64"
+            beforeNatives: "compileTestKotlinWatchosDeviceArm64 compileTestKotlinTvosArm64 compileTestKotlinIosArm64"
+            testResults: "none"
+            prCache: "ios-sim"
+          # The legs a quick run leaves out come last: a job is known by its index here (test-reports-apple-kn-<index>), and an excluded leg in the
+          # middle would give the ones after it another number.
+          # Binary-compatibility gate: compares every published module's public ABI against the
+          # committed api/macos/ dumps (JVM, Android, JS, Wasm and every Apple klib). Linux klibs are
+          # not declared on macOS; build-linux.yaml's abi-linux job checks them against api/linux/.
+          - name: "ABI (binary compatibility)"
+            storeLane: "apple-abi"
+            requireAllTests: ""
+            tasks: "checkKotlinAbi"
+            natives: "later"
+            libs: "macos-arm64,ios-arm64,ios-simulator-arm64"
+            beforeNatives: "checkKotlinAbi"
+            testResults: "none"
           # tvOS and watchOS split apart: together they were 791-833s, the second-longest lane.
           # Neither has a quiche target (QUIC is refused there), so their QUIC suites skip
           # cleanly and what remains is mostly compile time, which parallelises well.
@@ -640,35 +684,6 @@ jobs:
             tasks: "watchosSimulatorArm64Test"
             linkFirst: "linkDebugTestWatchosSimulatorArm64"
             natives: "none"
-            prCache: "ios-sim"
-          # ktlint lints the Apple source sets, which only a macOS build declares. It reads checked-in
-          # sources only (see the root build's lint-source wiring), so it compiles nothing.
-          - name: "ktlint"
-            requireAllTests: ""
-            tasks: "ktlintCheck"
-            natives: "none"
-            testResults: "none"
-          # Binary-compatibility gate: compares every published module's public ABI against the
-          # committed api/macos/ dumps (JVM, Android, JS, Wasm and every Apple klib). Linux klibs are
-          # not declared on macOS; build-linux.yaml's abi-linux job checks them against api/linux/.
-          - name: "ABI (binary compatibility)"
-            storeLane: "apple-abi"
-            requireAllTests: ""
-            tasks: "checkKotlinAbi"
-            natives: "later"
-            libs: "macos-arm64,ios-arm64,ios-simulator-arm64"
-            beforeNatives: "checkKotlinAbi"
-            testResults: "none"
-          # Compile (can't run — no device) the test sources for the Apple *device* targets that
-          # nothing else covers. Cheap: compile only, no link, no run.
-          - name: "device-target compile (ILP32 guard)"
-            storeLane: "apple-ilp32"
-            requireAllTests: ""
-            tasks: "compileTestKotlinWatchosDeviceArm64 compileTestKotlinTvosArm64 compileTestKotlinIosArm64"
-            natives: "later"
-            libs: "ios-arm64"
-            beforeNatives: "compileTestKotlinWatchosDeviceArm64 compileTestKotlinTvosArm64 compileTestKotlinIosArm64"
-            testResults: "none"
             prCache: "ios-sim"
         # Quick run: iOS stays, tvOS and watchOS run in the full run only (.github/ci-quick-skips.txt).
         exclude:
@@ -1659,8 +1674,20 @@ jobs:
   # the git-ignored localhost*/pinned* fixtures, which only Gradle can mint and so ride the `link`
   # artifact. No Gradle runs here, so a checkout on its own would leave the pinning suites broken.
   integration-macos-arm64:
-    name: "Integration Tests (macOS ARM64)"
+    name: "Integration Tests (macOS ARM64, ${{ matrix.part.name }})"
     needs: link
+    strategy:
+      fail-fast: false
+      matrix:
+        # The binaries ran one after another for 19 minutes, :http3 and :tcp 8 of them (run 51134408944). The part without names runs every binary
+        # the other does not, so a module added later is run without anyone editing this.
+        part:
+          - name: "tcp and http3"
+            slug: "tcp-http3"
+            only: "tcp http3"
+          - name: "rest"
+            slug: "rest"
+            only: ""
     runs-on: macos-26
     timeout-minutes: 30
     # The shared QUIC suites keep the last events of every connection they open in a ring and attach
@@ -1723,14 +1750,22 @@ jobs:
           exit $rc
 
       - name: Run macosArm64 tests (all modules)
+        env:
+          ONLY: ${{ matrix.part.only }}
         run: |
           set -uo pipefail
           # find (not a `**` globstar) so this is portable to the macOS runner's bash 3.2.
           # The download brought only macosArm64 binaries, so any test.kexe is one of ours —
           # this matches both the structure-preserved paths and a flattened single file.
-          found=$(find . -name test.kexe -type f)
+          # `only` names modules; the other part takes what is left.
+          all=$(find . -name test.kexe -type f)
+          named="tcp http3"
+          found=$(while IFS= read -r bin; do
+            m=${bin#./}; m=${m%%/build/*}
+            case " $named " in *" $m "*) [ -n "$ONLY" ] && echo "$bin" ;; *) [ -z "$ONLY" ] && echo "$bin" ;; esac
+          done <<< "$all"; true)
           if [ -z "$found" ]; then
-            echo "::error::no macosArm64 test.kexe downloaded — check the linkDebugTestMacosArm64 upload in the link job"
+            echo "::error::no macosArm64 test.kexe for this part — check the linkDebugTestMacosArm64 upload in the link job"
             exit 1
           fi
           rc=0
@@ -1765,7 +1800,7 @@ jobs:
         uses: ./.github/actions/apple-failure-capture
         with:
           mode: collect
-          artifact-name: apple-capture-macos-arm64
+          artifact-name: apple-capture-macos-arm64-${{ matrix.part.slug }}
 
       # Standalone .kexe runs print results to stdout (no JUnit XML like a Gradle run), so on
       # failure capture the combined log for diagnosis.
@@ -1774,7 +1809,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: macos-arm64-test-log
+          name: macos-arm64-test-log-${{ matrix.part.slug }}
           path: /tmp/macos-arm64.log
           retention-days: 7
           if-no-files-found: ignore
@@ -1787,7 +1822,7 @@ jobs:
         continue-on-error: true # an upload hiccup must not mask the failure it was capturing
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: core-flight-macos-arm64-native
+          name: core-flight-macos-arm64-native-${{ matrix.part.slug }}
           path: build/core-flight/
           retention-days: 14
           if-no-files-found: ignore
