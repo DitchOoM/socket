@@ -1060,7 +1060,7 @@ jobs:
 
   # The run's one summary: every test job's summary (junit-summary-* artifacts, written by the test-summary action)
   # gathered into one list of every failed test, with its lane, cause, bundle artifact and rerun command, beside a
-  # row per job and the jobs that failed without one. Never fails the run; the jobs' own results do that.
+  # row per job and the jobs that failed without one. Red only when an allocation gate left no result.
   run-summary:
     name: "Run summary"
     needs: [ci-scripts, build-linux, build-apple, build-windows, validate, consumer-smoke, consumer-smoke-apple, android-minsdk-consumer, quic-interop, quic-interop-native, perf-trend, docs]
@@ -1089,6 +1089,12 @@ jobs:
         run: |
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" --paginate \
             --jq '[.jobs[]|{name,conclusion}]' | jq -s 'add' > run-jobs.json
+      - name: Download the list of allocation gates
+        continue-on-error: true # without it the check below is red and says so
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: allocation-gates-declared
+          path: allocation-gates
       - name: Write the run summary
         env:
           NEEDS: ${{ toJSON(needs) }}
@@ -1096,3 +1102,9 @@ jobs:
           mkdir -p run-summary
           python3 -I .github/scripts/run-summary.py --dir run-summary --needs "$NEEDS" --jobs run-jobs.json \
             --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
+      # The one verdict of this job: a gate that did not run looks like one that passed. Every other line above only reports.
+      - name: Every allocation gate of the run left a result
+        run: |
+          python3 -I .github/scripts/allocation-gates.py --declared allocation-gates/declared.txt --scope run \
+            --elsewhere .github/allocation-gates-elsewhere.txt --summaries run-summary | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "${PIPESTATUS[0]}"

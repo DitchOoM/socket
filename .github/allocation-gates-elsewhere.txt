@@ -1,0 +1,8 @@
+# Allocation gates the `allocation-gates` job of build-linux.yaml does not run itself. Read by .github/scripts/allocation-gates.py, which takes
+# the list of ALL gates from Gradle in the run itself (scripts/allocation-gates.init.gradle); a gate missing here and in the results is red.
+#   <task path> | job:<name> | <reason>   another job runs it: the run summary expects its result
+#   <task path> | none | <reason>         no job of the run runs it
+# Not listed because a Linux host does not declare them: macosArm64AllocationGateTest of :tcp, :http3 and :quic-quiche, which build-apple.yaml's
+# measurement job runs.
+:quic-quiche:coreAllocationTest | job:QUIC quiche JVM | runs in every leg of quiche-jvm on that leg's backend and JDK, and on Windows and macOS
+:quic-quiche:jvmAllocationC1Test | job:QUIC quiche JVM | as coreAllocationTest, with C2 off
