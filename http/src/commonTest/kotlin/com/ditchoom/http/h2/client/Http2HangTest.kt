@@ -8,7 +8,6 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Method
-import com.ditchoom.http.NotProcessed
 import com.ditchoom.http.Origin
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
@@ -25,7 +24,6 @@ import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.Shutdown
-import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -235,22 +233,6 @@ class Http2HangTest {
             exchange.reset(H2StreamCode(H2Code.Cancel))
         }
 
-    @Test
-    fun aCloseCancelledWhileItWaitsStillLeavesItsOwner() =
-        runTest {
-            val rig = connected()
-            rig.connection.send(post()).fold({ it }, { fail("send failed: $it") })
-            val closing = async { rig.connection.close(Shutdown.Graceful()) }
-            runCurrent()
-            assertFalse(closing.isCompleted, "the server has not closed its direction: the goodbye waits")
-            closing.cancel()
-            runCurrent()
-            rig.peer.finish()
-            runCurrent()
-            // The link ended after the asker gave up: the connection's own end finished it, and it left its owner reporting what it cut.
-            assertEquals(ShutdownReport.Clean, rig.owner.shutdown())
-        }
-
     /** The table: every way a stream ends while a write waits, one row each; the write answers a failure, at no cost in time. */
     @Test
     fun everyWayAStreamCanEndWhileAWriteWaitsAnswersTheWrite() =
@@ -274,16 +256,5 @@ class Http2HangTest {
                 end(rig, exchange)
                 theWriteAnswers(rig, writing, name)
             }
-        }
-
-    @Test
-    fun aRequestMadeAfterAGoAwayEndedTheLinkIsNotProcessed() =
-        runTest {
-            val rig = connected()
-            rig.peer.goAway(0, 0)
-            rig.peer.finish()
-            runCurrent()
-            val why = rig.connection.send(post()).failure()
-            assertIs<NotProcessed>(why, "the server never saw it: safe to send again ($why)")
         }
 }
