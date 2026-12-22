@@ -3,9 +3,13 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ByteOrder
+import com.ditchoom.buffer.BufferWrapper
+import com.ditchoom.buffer.InternalBufferApi
+import com.ditchoom.buffer.NativeMemoryAccess
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
+import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.core.conn.ConnWork
 import com.ditchoom.quic.quiche.core.stream.WriteEnd
@@ -14,24 +18,46 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFails
 
 /**
- * The chunk a write copies its bytes into is the sender's until the queue has it: a copy that throws (here the factory hands
- * out a chunk too small for the bytes) gives the chunk back to the factory that made it, so a failed write leaks nothing.
+ * The chunk a write copies its bytes into is the sender's until the queue has it: a copy that throws (here the chunk's position cannot be
+ * moved past the bytes) gives the chunk back to the factory that made it, so a failed write leaks nothing.
  */
 class OutboxCopyThrowsTests {
     private val tracked = TrackedFactory()
 
-    /** Makes every chunk four bytes, whatever was asked, so copying the caller's bytes into it throws. */
-    private val tooSmall =
+    /**
+     * Every chunk is the tracked factory's own, except that moving its position past the bytes just copied in throws: the
+     * copy of the caller's bytes fails after the chunk was made and before the queue has it.
+     */
+    private val failing =
         object : BufferFactory by tracked {
             override fun allocate(
                 size: ByteCount,
                 byteOrder: ByteOrder,
-            ): PlatformBuffer = tracked.allocate(SMALL.bytes, byteOrder)
+            ): PlatformBuffer = Failing(tracked.allocate(size, byteOrder))
         }
+
+    @OptIn(InternalBufferApi::class)
+    private class Failing(
+        private val inner: PlatformBuffer,
+    ) : PlatformBuffer by inner,
+        NativeMemoryAccess,
+        BufferWrapper {
+        override fun wrapped(): PlatformBuffer = inner
+
+        override val nativeAddress: Long get() = inner.nativeMemoryAccess!!.nativeAddress
+        override val nativeSize: Long get() = inner.nativeMemoryAccess!!.nativeSize
+
+        override fun freeNativeMemory() = inner.freeNativeMemory()
+
+        override fun position(newPosition: Int) {
+            if (newPosition > 0) throw IllegalStateException("planted after the copy")
+            inner.position(newPosition)
+        }
+    }
 
     private val host =
         object : OutboxHost {
-            override val bufferFactory: BufferFactory get() = tooSmall
+            override val bufferFactory: BufferFactory get() = failing
 
             override fun end(): EdgeEnd = EdgeEnd.Open
 
@@ -50,7 +76,4 @@ class OutboxCopyThrowsTests {
         resetForRead()
     }
 
-    private companion object {
-        const val SMALL = 4
-    }
 }
