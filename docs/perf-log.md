@@ -3332,7 +3332,7 @@ Uncached reads of 4 KiB at random places, 32 files at once, Linux: C loop 32 MiB
 macOS: C loop 49, `:file` 153, queue 508.
 
 **A message store's records** (300 B). 64 in one operation, no sync: one append each 1.8 to 3 ms (64 hand-overs), one gather append 35 to 60 us (C: 5 to 10). One
-record alone with a sync, C loop, `None` / `Ordered` / `Flushed`: macOS native 1.6 us / 0.3 ms / 3.6 to 4.4 ms; Linux 0.2 us / 1.4 ms / 1.4 ms; three phones (f2fs, a
+record alone with a sync, C loop, `None` / `Ordered` / `Flushed`: macOS native 1.6 us / 0.3 ms / 3.6 to 4.4 ms; Linux 0.2 us / 1.4 ms / 1.4 ms; three Android phones (API 36 and 37, f2fs, a
 plain C program) 2 to 3 us / 0.11 to 0.59 ms / 0.12 to 0.56 ms. The JVM and Node on a Mac pay for `Ordered` what `Flushed` costs. `Ordered` is cheaper than
 `Flushed` only on Apple native.
 

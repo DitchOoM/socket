@@ -120,7 +120,7 @@ internal class JvmFileEngine(
         }
 
     /** What tells the file at [at] from any other, where the system has such a thing. */
-    private fun keyOf(at: Path): Any? = Files.readAttributes(at, BasicFileAttributes::class.java).fileKey()
+    private fun keyOf(at: Path): String = "${Files.readAttributes(at, BasicFileAttributes::class.java).fileKey()}"
 
     private fun Create.options(): Array<StandardOpenOption> =
         when (this) {

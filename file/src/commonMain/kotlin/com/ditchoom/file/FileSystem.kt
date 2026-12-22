@@ -308,15 +308,24 @@ internal suspend fun FileSystem.openedWrite(
 /** Makes a file beside [path] under the first name of a replace's that is free. */
 @PublishedApi
 internal suspend fun FileSystem.openedBeside(path: FilePath): Any {
-    val parent = path.parent
     var taken = 0
     while (true) {
-        val name = path.name + REPLACING_SUFFIX + if (taken == 0) "" else "-$taken"
-        val beside = (if (parent == null) FilePath.of(name) else parent.resolve(name)).fold({ it }, { return it })
+        val beside = nameBeside(path, taken)
+        if (beside !is FilePath) return beside
         val opened = openedWrite(beside, Create.New)
         if (opened !is FileFailure.AlreadyExists) return opened
         taken++
     }
+}
+
+/** The name a replace of [path] gives its new file when [taken] names before it are taken, or the failure that says it is no path. */
+private fun nameBeside(
+    path: FilePath,
+    taken: Int,
+): Any {
+    val name = path.name + REPLACING_SUFFIX + if (taken == 0) "" else "-$taken"
+    val parent = path.parent
+    return (if (parent == null) FilePath.of(name) else parent.resolve(name)).fold({ it }, { it })
 }
 
 @PublishedApi

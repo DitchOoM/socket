@@ -433,24 +433,33 @@ private class NodeAppendScope(
      * stands right behind the write, knows; Node does not tell it, so the way from it to the end is read and counted.
      */
     private suspend fun began(stored: Int): Outcome<Long> {
-        var size = sizeOf(path, fd).fold({ it }, { return Outcome.failed(it) })
+        var size = sizeNow()
+        if (size is Failure) return Outcome.failed(size)
         if (size == end + stored) return Outcome.ok(end)
         val scrap = BufferFactory.Default.allocate(SCRAP.bytes)
         try {
             val view = scrap.asUint8Array(0, SCRAP)
             var behind = 0L
             while (true) {
-                val got = call(path) { cb -> fs.read(fd, view, 0, SCRAP, null, cb) }.fold({ it as Int }, { return Outcome.failed(it) })
-                behind += got
-                val now = sizeOf(path, fd).fold({ it }, { return Outcome.failed(it) })
+                val got = readOn(view)
+                if (got is Failure) return Outcome.failed(got)
+                behind += got as Int
+                val now = sizeNow()
+                if (now is Failure) return Outcome.failed(now)
                 // The end was reached, and it is still the same one.
-                if (got == 0 && now == size) return Outcome.ok(size - behind - stored)
+                if (got == 0 && now == size) return Outcome.ok(now as Long - behind - stored)
                 size = now
             }
         } finally {
             scrap.freeIfNeeded()
         }
     }
+
+    // The value or the Failure, not an Outcome held across the loop above: rule X of CoreDefaultsCheck.
+    private suspend fun sizeNow(): Any = sizeOf(path, fd).fold({ it }, { it })
+
+    /** Reads from the descriptor's cursor on into [view]: how many bytes, or the Failure. */
+    private suspend fun readOn(view: dynamic): Any = call(path) { cb -> fs.read(fd, view, 0, SCRAP, null, cb) }.fold({ it as Int }, { it })
 
     override suspend fun sync(durability: Durability): Outcome<Durability> = inOrder { syncNow(durability) }
 
