@@ -6,6 +6,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.http.CallEvents
+import com.ditchoom.http.ConnectionStanding
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.MessageContent
@@ -45,6 +46,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
 
 /** What a call's last event was: the shared answer to "what became of this request". */
 private sealed interface LastEvent {
@@ -58,7 +60,12 @@ private sealed interface LastEvent {
     ) : LastEvent
 }
 
-private class Recorded : CallEvents {
+private class Recorded(
+    private val standing: () -> ConnectionStanding,
+) : CallEvents {
+    /** The connection's standing when the call heard its last event: a caller may ask for another connection from inside it. */
+    val standingAtLast = CompletableDeferred<ConnectionStanding>()
+
     val started = CompletableDeferred<Unit>()
     val last = CompletableDeferred<LastEvent>()
     private var heard = false
@@ -77,10 +84,12 @@ private class Recorded : CallEvents {
         end: End,
         trailers: Fields,
     ) {
+        standingAtLast.complete(standing())
         last.complete(LastEvent.Ended(end, heard))
     }
 
     override fun notProcessed(why: Failure) {
+        standingAtLast.complete(standing())
         last.complete(LastEvent.Unprocessed(why))
     }
 }
@@ -88,8 +97,9 @@ private class Recorded : CallEvents {
 /** What the peer does to the request, and what the call must have come to, as the pool maps it (HTTP/2's REFUSED_STREAM and GOAWAY rows). */
 private enum class Row(
     val peer: String,
+    val connectionGoing: Boolean = false,
 ) {
-    GoAwayBelowTheStream("a GOAWAY at the stream's own id: not processed"),
+    GoAwayBelowTheStream("a GOAWAY at the stream's own id: not processed", connectionGoing = true),
     GoAwayAboveTheStream("a GOAWAY above the stream's id: the request runs on"),
     RejectedReset("H3_REQUEST_REJECTED before any answer: not processed"),
     OtherResetBeforeAnswer("another reset before any answer: the call's end, sent"),
@@ -142,11 +152,11 @@ class Http3LaneEndsTest {
                 // The peer's control stream ends: a critical stream closed is the connection's end (RFC 9114 §6.2.1).
                 p.control.finish()
                 p.connection.awaitEnd()
-                val events = Recorded()
+                val events = Recorded { p.lane.standing }
                 p.lane.begin(head(), MessageContent.None, events)
-                return@withPeer events.last.await()
+                return@withPeer events.last.await().also { assertGoing(events) }
             }
-            val events = Recorded()
+            val events = Recorded { p.lane.standing }
             p.lane.begin(head(), MessageContent.None, events)
             events.started.await()
             when (row) {
@@ -165,8 +175,15 @@ class Http3LaneEndsTest {
                 Row.ConnectionLostAfterTheHead -> p.wire.lose()
                 Row.ConnectionClosedBeforeTheHead -> Unit
             }
-            events.last.await()
+            events.last.await().also {
+                if (row.connectionGoing) assertGoing(events)
+            }
         }
+
+    // The pool may ask for another connection from inside the last event: the dying one must not answer Open then.
+    private suspend fun assertGoing(events: Recorded) {
+        assertNotEquals(ConnectionStanding.Open, events.standingAtLast.await())
+    }
 
     private fun codeOf(code: EndCode): Long = (code as WireCode).wire
 
