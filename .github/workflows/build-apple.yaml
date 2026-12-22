@@ -1421,12 +1421,17 @@ jobs:
           await-natives-producer: "Apple quiche natives"
           github-token: ${{ github.token }}
           libs: "macos-arm64"
+      # The release link of the quiche test binary ran out of heap here ('Java heap space', runs 5 and 7): this job had Gradle's default
+      # (a quarter of the 7 GB host, 1,792 MB) and three workers, where the simulator shards state 2,560 MB and one worker (their comment
+      # above says why: the Kotlin/Native compiler runs in the daemon and LLVM needs native memory beside the heap). The same here, for
+      # both steps: one release link at a time is also all this job needs, the binary of the module it measures.
       - name: Measurement tests on the optimized macosArm64 test binary
         run: |
           set -o pipefail
           mkdir -p build/measure
           .github/scripts/gradle-retry.sh :quic-quiche:macosArm64MeasureTest :quic-quiche:verifyGeneratedTestCerts \
-            -Psocket.skipNativeMetadata=true --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 | tee build/measure/macosArm64.log
+            -Psocket.skipNativeMetadata=true --max-workers=1 "-Dorg.gradle.jvmargs=-Xmx2560m -XX:MaxMetaspaceSize=4g" \
+            --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 | tee build/measure/macosArm64.log
       # One worker: with the default three, the release links of :tcp and :http3 ran side by side and the Kotlin/Native compiler died with
       # 'Java heap space' (reported as an escape-analysis failure, run 51030633430, this runner's 7 GB).
       # The allocation gates of the optimized macosArm64 binary (a task of their own, never a native test lane: their pins are counted on
@@ -1435,7 +1440,8 @@ jobs:
         run: |
           set -o pipefail
           .github/scripts/gradle-retry.sh :quic-quiche:macosArm64AllocationGateTest :tcp:macosArm64AllocationGateTest :http3:macosArm64AllocationGateTest \
-            -Psocket.skipNativeMetadata=true --max-workers=1 --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 | tee build/measure/macosArm64-allocation-gates.log
+            -Psocket.skipNativeMetadata=true --max-workers=1 "-Dorg.gradle.jvmargs=-Xmx2560m -XX:MaxMetaspaceSize=4g" \
+            --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 | tee build/measure/macosArm64-allocation-gates.log
       - name: Upload the printed tables
         if: ${{ always() }}
         continue-on-error: true
