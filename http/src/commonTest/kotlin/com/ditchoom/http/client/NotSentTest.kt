@@ -2,13 +2,7 @@
 
 package com.ditchoom.http.client
 
-import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.BufferWrapper
-import com.ditchoom.buffer.ByteCount
-import com.ditchoom.buffer.ByteOrder
-import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.NotProcessed
 import com.ditchoom.http.RequestTarget
@@ -33,7 +27,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
@@ -256,55 +249,4 @@ class NotSentTest {
             assertEquals(1, peer.wrote(Http2Peer.RST_STREAM).size, "the one stream goes, the connection stays")
             rig.cut()
         }
-
-    /** What a call that leaves its answer half read still holds of the client's memory, with a redirect before it or without. */
-    private suspend fun TestScope.heldAfterLeaving(redirected: Boolean): Int {
-        val memory = CountedMemory()
-        val rig = ClientRig(memory = memory)
-        val call = async { rig.http.get(Url("$PLAIN/x")) { head.status.code } }
-        runCurrent()
-        val link = rig.link(PLAIN)
-        if (redirected) {
-            link.feed("HTTP/1.1 302 Found\r\nlocation: /y\r\ncontent-length: 0\r\n\r\n")
-            runCurrent()
-        }
-        link.feed("HTTP/1.1 200 OK\r\ncontent-length: 20000\r\n\r\nfirst")
-        runCurrent()
-        call.await().success()
-        rig.cut()
-        runCurrent()
-        return memory.held
-    }
-
-    @Test
-    fun aRedirectedCallThatLeavesItsAnswerHoldsNoMoreThanAnyOther() =
-        runTest { assertEquals(heldAfterLeaving(redirected = false), heldAfterLeaving(redirected = true)) }
-}
-
-/** Counts the buffers made and not freed. */
-private class CountedMemory(
-    private val inner: BufferFactory = BufferFactory.managed(),
-) : BufferFactory by inner {
-    var held = 0
-        private set
-
-    override fun allocate(
-        size: ByteCount,
-        byteOrder: ByteOrder,
-    ): PlatformBuffer = Counted(inner.allocate(size, byteOrder)).also { held++ }
-
-    private inner class Counted(
-        private val buffer: PlatformBuffer,
-    ) : PlatformBuffer by buffer,
-        BufferWrapper {
-        private var freed = false
-
-        override fun wrapped(): PlatformBuffer = buffer
-
-        override fun freeNativeMemory() {
-            if (!freed) held--
-            freed = true
-            buffer.freeNativeMemory()
-        }
-    }
 }

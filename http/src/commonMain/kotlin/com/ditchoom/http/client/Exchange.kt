@@ -70,7 +70,7 @@ import kotlin.time.Duration.Companion.seconds
 @ExperimentalHttpApi
 @HttpBindingApi
 public class Exchange internal constructor(
-    private val http: Caller,
+    private var http: Caller,
 ) : CallInfo,
     Attempt<Any> {
     private val core = http.core
@@ -78,7 +78,7 @@ public class Exchange internal constructor(
     private val settings = core.settings
     private val buffers = core.buffers
     private val maxContent = settings.maxContentBytes.inWholeBytes
-    private val bound = http.interceptors.wrap(this, this)
+    private var bound = http.interceptors.wrap(this, this)
     private val life = CallLife()
 
     // ── the call ─────────────────────────────────────────────────────────────────────────────────────────────────
@@ -109,7 +109,7 @@ public class Exchange internal constructor(
     internal val lease = Lease()
 
     /** The attempt under way, or the last one: what the connection's lane writes and the caller reads once resumed. */
-    private var reception = Reception(state, buffers, maxContent)
+    private var reception = newReception()
 
     /** What the last attempt of this call came to: every question about it is asked here, never of the [reception], which may hold an earlier call's. */
     private var last: HopEnd = HopEnd.NotMade
@@ -150,11 +150,25 @@ public class Exchange internal constructor(
 
     internal fun claim(): Boolean = life.claim()
 
+    /** Another call may have it from here. */
+    internal fun free() = life.free()
+
+    /** Not used again: its memory goes back. By whoever [claim]ed it. */
+    internal fun dispose() {
+        reception.discard()
+        draft.release()
+    }
+
     internal fun begin(
+        by: Caller,
         route: Route,
         id: Long,
         to: Origin,
     ) {
+        if (by !== http) {
+            http = by
+            bound = by.interceptors.wrap(this, this)
+        }
         this.id = CallId(id)
         journey.begin(to)
         draft.begin(route, journey.site.authority)
@@ -233,8 +247,9 @@ public class Exchange internal constructor(
         encoder: BodyEncoder<B>,
         value: B,
     ) {
-        val bytes = offMain { encoder.encode(value, buffers) }
-        draft.sends(bytes, encoder.contentType)
+        val memory = EncoderMemory(buffers)
+        val bytes = offMain { encoder.encode(value, memory) }
+        draft.sends(bytes, memory.origin(bytes), encoder.contentType)
         tracking.uploads(TransferTotal.Known(bytes.remaining().bytes))
     }
 
@@ -510,7 +525,7 @@ public class Exchange internal constructor(
     private fun again() {
         journey.restart()
         draft.restart()
-        if (!reception.isReusable) carry(freshReception(), copied(draft.content)) else carry(reception, draft.content)
+        carry(if (reception.isReusable) reception else freshReception(), draft.content)
     }
 
     /** A run after one whose 2xx had begun for the caller's block: that response is given up, and the block reads the next. */
@@ -623,8 +638,7 @@ public class Exchange internal constructor(
     internal suspend fun send(request: RedirectRequest): Outcome<RedirectReply> {
         if (request.fields !== draft.fields) {
             journey.hop(request, draft)
-            if (!reception.isReusable) reception = Reception(state, buffers, maxContent)
-            carry(reception, draft.content)
+            carry(if (reception.isReusable) reception else freshReception(), draft.content)
         }
         retried = false
         hop()
@@ -684,7 +698,7 @@ public class Exchange internal constructor(
     private fun place(): Boolean {
         val on = lease.on
         if (on !is Carrier) return false
-        if (!reception.isReusable) carry(freshReception(), copied(draft.content))
+        if (!reception.isReusable) carry(freshReception(), draft.content)
         val turn = reception.begin(id.raw, lease.token)
         if (on.place(reception, turn, lease.token)) return true
         reception.notPlaced()
@@ -693,10 +707,12 @@ public class Exchange internal constructor(
     }
 
     /** The reception of an attempt after one the caller left. */
-    private fun freshReception(): Reception = Reception(state, buffers, maxContent).also { reception = it }
+    private fun freshReception(): Reception {
+        reception.discard()
+        return newReception().also { reception = it }
+    }
 
-    /** The lane of an attempt the caller left may still read that one's request content: the next has a copy. */
-    private fun copied(content: RequestContent): RequestContent = if (content is RequestContent.Whole) content.copy(buffers) else content
+    private fun newReception(): Reception = Reception(state, buffers, maxContent) { leave() }
 
     /** Waits for the place [place] took: on the lane, the response's end, or the session's, resumes [cont]. */
     @PublishedApi
@@ -707,14 +723,23 @@ public class Exchange internal constructor(
 
     /** The caller left the attempt: the connection is ended, what was held is released, and this is not pooled again. */
     private fun leave() {
-        last = HopEnd.Left
         val r = reception
+        last = HopEnd.Left
+        // Told by the cancel itself, and again where the wait was.
+        if (r.isLeft) return
         r.owns(journey.giveUpFields())
+        r.owns(draft.giveUpFields(goesOn = bound !== this))
+        r.owns(draft.giveUpContent(goesOn = bound !== this))
         r.leave()
         if (delivery is Delivery.ToCaller) r.stream.close()
         // The handler on the lane may have had a piece.
         if (delivery is Delivery.OnConnection && r.mayHaveHandled) draft.replay = ReplaySafety.Unsafe
+        abandon()
+    }
+
+    private fun abandon() {
         life.leave()
+        core.exchanges.drop(this)
     }
 
     // ── the caller, after the attempt ─────────────────────────────────────────────────────────────────────────────
@@ -826,18 +851,28 @@ public class Exchange internal constructor(
      * One whose server does not send it soon is closed. This exchange is the connection's until then, so it is not used again.
      */
     private fun readOn(content: LentContent) {
-        life.leave()
+        abandon()
         val r = reception
+        r.owns(journey.giveUpFields())
+        r.owns(draft.giveUpFields(goesOn = false))
+        r.owns(draft.giveUpContent(goesOn = false))
         val clock = core.dials.clock
-        core.scope.launch {
-            clock.sleepUntil(clock.now().after(LEFTOVER_WITHIN))
-            if (!content.isOver) r.cut()
-        }
+        core.scope
+            .launch {
+                clock.sleepUntil(clock.now().after(LEFTOVER_WITHIN))
+                if (!content.isOver) r.cut()
+            }.invokeOnCompletion { r.discard() }
     }
 
     private fun recycle() {
         // An attempt the caller left may still be read by its lane, or a run still be under way: never pooled again.
-        if (!life.isOver) return
+        if (!life.isOver) {
+            if (life.hasLeft && !life.isRunning) {
+                reception.discard()
+                journey.close()
+            }
+            return
+        }
         lease.over()
         journey.close()
         tracking.over(NOTHING_MORE)
@@ -850,7 +885,7 @@ public class Exchange internal constructor(
         delivery = Delivery.Decoded
         toCaller.each = NoHandler
         onConnection.each = NoPieceHandler
-        life.free()
+        core.exchanges.giveBack(this)
     }
 
     override fun toString(): String = "Exchange($draft, $reception)"

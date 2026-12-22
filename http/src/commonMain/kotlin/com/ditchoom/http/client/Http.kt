@@ -113,7 +113,6 @@ internal class Caller(
 ) {
     val interceptors: Interceptors =
         if (layers.isEmpty()) Interceptors.None else Interceptors.of(layers[0], *layers.drop(1).toTypedArray())
-    private val spare = AtomicReference(emptyArray<Exchange>())
 
     /** This caller with [interceptor] outside its own. */
     fun within(interceptor: Interceptor): Caller = Caller(core, listOf(interceptor) + layers, steps)
@@ -126,22 +125,52 @@ internal class Caller(
         route: Route,
         to: Origin,
     ): Exchange {
-        val ex = takeSpare()
-        ex.begin(route, core.ids.incrementAndFetch(), to)
+        val ex = core.exchanges.take(this)
+        ex.begin(this, route, core.ids.incrementAndFetch(), to)
         return ex
     }
+}
 
-    @Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
-    private fun takeSpare(): Exchange {
+/** The exchanges a client's calls use again, with the memory each holds between them, until the client's end. */
+internal class Exchanges(
+    private val state: PoolState,
+) {
+    private val spare = AtomicReference(emptyArray<Exchange>())
+
+    /** One for a call of [caller]: whoever begins it owns it until [giveBack]. */
+    fun take(caller: Caller): Exchange {
         val pool = spare.load()
         for (ex in pool) if (ex.claim()) return ex
-        val made = Exchange(this)
-        val _ = made.claim()
+        val made = Exchange(caller)
+        made.claim().let { }
         // Kept for the next call when the array did not change meanwhile; otherwise this one is used once.
-        if (pool.size < MAX_SPARE) {
-            val _ = spare.compareAndSet(pool, pool + made)
-        }
+        if (pool.size < MAX_SPARE) spare.compareAndSet(pool, pool + made).let { }
         return made
+    }
+
+    /** The call [ex] was taken for is over. */
+    fun giveBack(ex: Exchange) {
+        if (spare.load().none { it === ex }) return ex.dispose()
+        ex.free()
+        // The client ended meanwhile and may have looked before this.
+        if (state.isClosed) release()
+    }
+
+    /** The call [ex] was taken for left an attempt: its connection may still read it, so no other call has it again. */
+    fun drop(ex: Exchange) {
+        while (true) {
+            val pool = spare.load()
+            if (pool.none { it === ex }) return
+            if (spare.compareAndSet(pool, pool.filter { it !== ex }.toTypedArray())) return
+        }
+    }
+
+    /** How many are kept (tests). */
+    val size: Int get() = spare.load().size
+
+    /** The client is over: what no call has goes back now, and the rest as its call ends. */
+    fun release() {
+        for (ex in spare.load()) if (ex.claim()) ex.dispose()
     }
 
     private companion object {
@@ -178,6 +207,7 @@ internal class HttpCore(
     val sites = Sites(Makings(dials, settings, state, scope))
     val stages: List<HopStage> = settings.stages
     val ids = AtomicLong(0)
+    val exchanges = Exchanges(state)
 
     /** What error bodies are kept in: the client's, not a connection's, so a body outlives the connection it closed. */
     val evidence = EvidenceBudget(settings.evidence)

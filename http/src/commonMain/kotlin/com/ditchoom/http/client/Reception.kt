@@ -7,6 +7,7 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOf
 import com.ditchoom.buffer.pool.handleOf
@@ -66,6 +67,8 @@ internal class Reception(
     private val pool: PoolState,
     private val buffers: BufferFactory,
     private val maxContent: Long,
+    /** The caller was cancelled as it waited: whoever made this leaves it, in the canceller's thread. */
+    private val cancelledIn: (Reception) -> Unit = { it.leave() },
 ) : Receiver {
     private val handover = Handover()
 
@@ -98,8 +101,9 @@ internal class Reception(
     /** The fields of the answer's head, in managed memory, when [wanted] says to keep them. */
     private var kept: HeadKept = HeadKept.None
 
-    /** The request's fields, when this attempt has them to release ([owns]). */
-    private var owned: Fields = Fields.Empty
+    /** Request fields that are this reception's to release ([owns]). */
+    private var owned: List<FieldList> = emptyList()
+    private var ownedContent = RequestContent.Whole()
 
     private val again = HeadKept.Octets(HeadOctets(buffers))
 
@@ -188,7 +192,7 @@ internal class Reception(
     private var holding = false
     private var assembled: PlatformBuffer = buffers.allocate(0.bytes)
 
-    private val cancelled: CompletionHandler = { leave() }
+    private val cancelled: CompletionHandler = { cancelledIn(this) }
 
     // ── the caller ───────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -275,21 +279,35 @@ internal class Reception(
         val takes = handover.leave(turn)
         placement.left(seq, lease)
         // Released here only once the lane handed it over; before that, the lane releases it.
-        if (takes) {
-            releaseHeld()
-            releaseOwned()
-        }
+        if (takes) giveBack()
     }
 
-    /** The attempt, which its caller is about to [leave], has [fields] of its own: released once the lane and the caller are both done with it. */
+    /** The request fields its caller, about to [leave] or [discard] it, gives it: they go with this reception's own memory. */
     fun owns(fields: Fields) {
-        owned = fields
+        if (fields is FieldList) owned = owned + fields
     }
 
-    private fun releaseOwned() {
-        val fields = owned
-        owned = Fields.Empty
-        if (fields is FieldList) fields.release()
+    /** As [owns], the request's content. */
+    fun owns(content: RequestContent.Whole) {
+        ownedContent = content
+    }
+
+    /** Whether its caller left it: nothing more is to be done for it. */
+    val isLeft: Boolean get() = handover.isLeft(turn)
+
+    /** The caller has no more use for it: its memory goes back now, or, while the lane still has the attempt, when the lane is done. */
+    fun discard() {
+        if (handover.leave(turn)) giveBack()
+    }
+
+    /** By whoever the hand-over left it to, once. */
+    private fun giveBack() {
+        releaseContent()
+        assembled.freeIfNeeded()
+        again.octets.release()
+        for (fields in owned) fields.release()
+        owned = emptyList()
+        ownedContent.release()
     }
 
     /** Ends the attempt's connection, or its stream, though its caller stayed to the end: what was left of its content is not wanted any more. */
@@ -557,8 +575,7 @@ internal class Reception(
         when (handover.finish(turn)) {
             Admission.Open -> return waiter.exchange(Answered)
             Admission.Left -> {
-                releaseContent()
-                releaseOwned()
+                giveBack()
                 // What the connection held of the writer's bytes goes back: a writer cancelled in a write waits for that.
                 val flow = content
                 if (flow is RequestContent.Written) flow.outflow.over(End.WeReset(EndCode.None))
@@ -611,6 +628,7 @@ internal class Reception(
             a.position(0)
             grown.write(a)
         }
+        a.freeIfNeeded()
         assembled = grown
     }
 
