@@ -749,7 +749,8 @@ internal class DriverLane(
 
         /** Gives back the share of the buffer's run each view holds, and the memory with them. */
         fun free() {
-            for (view in views) view.freeNativeMemory()
+            // An index loop: this runs when the lane goes idle, and an iterator is an allocation each time.
+            for (i in views.indices) views[i].freeNativeMemory()
             views.clear()
             used = 0
             cutAt = 0
