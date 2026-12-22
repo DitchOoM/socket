@@ -105,6 +105,7 @@ class StatelessResetEndedInPlaceTests {
                 try {
                     assertTrue(loopHeld.await(WAIT_SECONDS, TimeUnit.SECONDS), "the loop's pass is held before it reads")
                     gate.arm(client.conn.counts, client.loop.port)
+                    val servesAsked = client.conn.counts.servesQueuedOnLoop
                     val write = async(Dispatchers.Default) { stream.writeFully(payload, WAIT) }
                     assertTrue(gate.sentByCaller.await(WAIT_SECONDS, TimeUnit.SECONDS), "the caller sent the stream's datagram in place")
                     loopGoes.countDown()
@@ -130,6 +131,13 @@ class StatelessResetEndedInPlaceTests {
                     "the caller that ended the connection asked the loop to let its endpoint leave " +
                         "(copied for it: ${client.conn.counts.datagramsCopied}, in place ${client.conn.counts.enteredInPlace}, " +
                         "handed to the loop ${client.conn.counts.handedToLoop})",
+                )
+                // The count above is the caller's own bookkeeping; the request itself is counted where the loop is asked to serve, so a
+                // caller that counted its end and never asked the loop is red here.
+                assertEquals(
+                    servesAsked + 1,
+                    client.conn.counts.servesQueuedOnLoop,
+                    "the loop was asked, once, to serve the connection the caller ended",
                 )
             } finally {
                 second.close()
