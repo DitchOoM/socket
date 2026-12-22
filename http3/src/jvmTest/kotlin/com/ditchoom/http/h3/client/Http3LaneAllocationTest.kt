@@ -126,7 +126,7 @@ class Http3LaneAllocationTest {
         val viaLane =
             measure("through Http3Lane") { connection, head, events ->
                 val l = lane ?: Http3Lane(connection, CoroutineScope(kotlin.coroutines.coroutineContext)).also { lane = it }
-                println("STEP start $label")
+                println("STEP start")
                 val before = events.ended
                 check(l.start(head, MessageContent.None, events) == LaneStart.Started)
                 // The exchange's last step (its GOAWAY watch ending) is one hop on the dispatcher: yield lets it run.
