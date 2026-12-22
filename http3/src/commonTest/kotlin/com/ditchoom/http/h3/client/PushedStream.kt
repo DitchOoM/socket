@@ -9,6 +9,7 @@ import com.ditchoom.http.h3.PeerSees
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.WriteResult
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.RawCode
 import kotlinx.coroutines.CompletableDeferred
@@ -39,6 +40,11 @@ internal class PushedStream :
     /** The peer resets the stream with [code]: the client's read ends with the peer's reset. */
     fun resetByPeer(code: Long) {
         inbound.trySend(Outcome.failed(End.PeerReset(RawCode(code))))
+    }
+
+    /** The link under the stream is gone: the client's read ends with a loss, not with a reset or a finish. */
+    fun lose() {
+        inbound.trySend(Outcome.failed(End.Lost(LossKind.NetworkGone)))
     }
 
     fun finish() {

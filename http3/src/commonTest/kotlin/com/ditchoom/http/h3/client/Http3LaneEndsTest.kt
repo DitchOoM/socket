@@ -1,0 +1,219 @@
+@file:OptIn(com.ditchoom.io.InternalIoApi::class, com.ditchoom.buffer.InternalBufferApi::class)
+
+package com.ditchoom.http.h3.client
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.http.CallEvents
+import com.ditchoom.http.FieldList
+import com.ditchoom.http.HttpVersion
+import com.ditchoom.http.MessageContent
+import com.ditchoom.http.Method
+import com.ditchoom.http.NotProcessed
+import com.ditchoom.http.ReceivedHead
+import com.ditchoom.http.RequestHead
+import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.h3.FakeQuicConnection
+import com.ditchoom.http.h3.FakeStream
+import com.ditchoom.http.h3.H3Wire
+import com.ditchoom.http.h3.Http3ErrorCode
+import com.ditchoom.http.h3.Http3Frame
+import com.ditchoom.http.h3.Http3StreamType
+import com.ditchoom.http.h3.bootstrapClient
+import com.ditchoom.http.h3.clientUniIds
+import com.ditchoom.http.h3.peerStream
+import com.ditchoom.http.h3.uniSinks
+import com.ditchoom.leakkit.leaked
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.LossKind
+import com.ditchoom.outcome.WireCode
+import com.ditchoom.sansio.FieldName
+import com.ditchoom.sansio.Fields
+import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.transport.Shutdown
+import com.ditchoom.transport.TransportConfig
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+
+/** What a call's last event was: the shared answer to "what became of this request". */
+private sealed interface LastEvent {
+    class Ended(
+        val end: End,
+        val headHeard: Boolean,
+    ) : LastEvent
+
+    class Unprocessed(
+        val why: Failure,
+    ) : LastEvent
+}
+
+private class Recorded : CallEvents {
+    val started = CompletableDeferred<Unit>()
+    val last = CompletableDeferred<LastEvent>()
+    private var heard = false
+
+    override fun started() {
+        started.complete(Unit)
+    }
+
+    override fun head(response: ReceivedHead) {
+        if (response.status.code >= 200) heard = true
+    }
+
+    override fun piece(content: ByteSegments) = content.close()
+
+    override fun ended(
+        end: End,
+        trailers: Fields,
+    ) {
+        last.complete(LastEvent.Ended(end, heard))
+    }
+
+    override fun notProcessed(why: Failure) {
+        last.complete(LastEvent.Unprocessed(why))
+    }
+}
+
+/** What the peer does to the request, and what the call must have come to, as the pool maps it (HTTP/2's REFUSED_STREAM and GOAWAY rows). */
+private enum class Row(
+    val peer: String,
+) {
+    GoAwayBelowTheStream("a GOAWAY at the stream's own id: not processed"),
+    GoAwayAboveTheStream("a GOAWAY above the stream's id: the request runs on"),
+    RejectedReset("H3_REQUEST_REJECTED before any answer: not processed"),
+    OtherResetBeforeAnswer("another reset before any answer: the call's end, sent"),
+    ResetAfterHead("a reset after the head: the head is kept, the end is the reset"),
+    ConnectionClosedBeforeTheHead("the connection closed before the request was begun: not processed"),
+    ConnectionLostAfterTheHead("the connection lost with the request sent: the call's end, sent"),
+}
+
+class Http3LaneEndsTest {
+    private fun head(): RequestHead {
+        val list = FieldList(BufferFactory.managed())
+        list.add(FieldName("host"), "h.test")
+        return RequestHead(Method.Get, RequestTarget("/"), HttpVersion.Http3, list)
+    }
+
+    private class Peer(
+        val wire: PushedStream,
+        val control: PushedStream,
+        val lane: Http3Lane,
+        val connection: Http3Connection,
+    )
+
+    private suspend fun <R> withPeer(block: suspend CoroutineScope.(Peer) -> R): R =
+        coroutineScope {
+            val control = PushedStream()
+            control.push(listOf(Http3StreamType.CONTROL.toInt()) + H3Wire.frame(Http3Frame.Settings(emptyList())))
+            val wire = PushedStream()
+            val connection =
+                FakeQuicConnection(
+                    ArrayDeque(uniSinks(*clientUniIds)),
+                    incoming = listOf(peerStream(3, control)),
+                    bidi = ArrayDeque(listOf(FakeStream(0, wire))),
+                )
+            val http3 = bootstrapClient(this, connection, TransportConfig.Default.leaked())
+            // The lane's own scope: its two watches never end by themselves, so the test ends it.
+            val calls = CoroutineScope(SupervisorJob() + currentCoroutineContext())
+            try {
+                block(Peer(wire, control, Http3Lane(http3, calls, com.ditchoom.http.Scheme.Https).watching(), http3))
+            } finally {
+                calls.cancel()
+                http3.close(Shutdown.Immediate)
+            }
+        }
+
+    private suspend fun run(row: Row): LastEvent =
+        withPeer { p ->
+            if (row == Row.ConnectionClosedBeforeTheHead) {
+                p.connection.close(Shutdown.Immediate)
+                val events = Recorded()
+                p.lane.begin(head(), MessageContent.None, events)
+                return@withPeer events.last.await()
+            }
+            val events = Recorded()
+            p.lane.begin(head(), MessageContent.None, events)
+            events.started.await()
+            when (row) {
+                Row.GoAwayBelowTheStream -> p.control.push(H3Wire.frame(Http3Frame.GoAway(0)))
+                Row.GoAwayAboveTheStream -> {
+                    p.control.push(H3Wire.frame(Http3Frame.GoAway(4)))
+                    p.wire.push(H3Wire.headers(":status" to "200"))
+                    p.wire.finish()
+                }
+                Row.RejectedReset -> p.wire.resetByPeer(Http3ErrorCode.REQUEST_REJECTED)
+                Row.OtherResetBeforeAnswer -> p.wire.resetByPeer(Http3ErrorCode.INTERNAL_ERROR)
+                Row.ResetAfterHead -> {
+                    p.wire.push(H3Wire.headers(":status" to "200") + H3Wire.data("par"))
+                    p.wire.resetByPeer(Http3ErrorCode.INTERNAL_ERROR)
+                }
+                Row.ConnectionLostAfterTheHead -> p.wire.lose()
+                Row.ConnectionClosedBeforeTheHead -> Unit
+            }
+            events.last.await()
+        }
+
+    private fun codeOf(code: EndCode): Long = (code as WireCode).wire
+
+    @Test
+    fun aGoAwayAtTheStreamsIdIsNotProcessed() =
+        recordedTest {
+            val last = assertIs<LastEvent.Unprocessed>(run(Row.GoAwayBelowTheStream), Row.GoAwayBelowTheStream.peer)
+            assertEquals(Http3ErrorCode.REQUEST_REJECTED, codeOf(assertIs<NotProcessed>(last.why).code))
+        }
+
+    @Test
+    fun aGoAwayAboveTheStreamsIdLeavesTheRequestRunning() =
+        recordedTest {
+            val last = assertIs<LastEvent.Ended>(run(Row.GoAwayAboveTheStream), Row.GoAwayAboveTheStream.peer)
+            assertEquals(End.PeerFinished, last.end)
+        }
+
+    @Test
+    fun aRejectedResetIsNotProcessed() =
+        recordedTest {
+            val last = assertIs<LastEvent.Unprocessed>(run(Row.RejectedReset), Row.RejectedReset.peer)
+            assertEquals(Http3ErrorCode.REQUEST_REJECTED, codeOf(assertIs<NotProcessed>(last.why).code))
+        }
+
+    @Test
+    fun anotherResetBeforeAnAnswerIsTheCallsEndWithTheirCode() =
+        recordedTest {
+            val last = assertIs<LastEvent.Ended>(run(Row.OtherResetBeforeAnswer), Row.OtherResetBeforeAnswer.peer)
+            assertEquals(Http3ErrorCode.INTERNAL_ERROR, codeOf(assertIs<End.PeerReset>(last.end).code))
+            assertEquals(false, last.headHeard)
+        }
+
+    @Test
+    fun aResetAfterTheHeadKeepsTheHeadAndEndsWithTheirCode() =
+        recordedTest {
+            val last = assertIs<LastEvent.Ended>(run(Row.ResetAfterHead), Row.ResetAfterHead.peer)
+            assertEquals(Http3ErrorCode.INTERNAL_ERROR, codeOf(assertIs<End.PeerReset>(last.end).code))
+            assertEquals(true, last.headHeard, "the head that came is kept")
+        }
+
+    @Test
+    fun aConnectionClosedBeforeTheCallWasBegunIsNotProcessed() =
+        recordedTest {
+            val last = assertIs<LastEvent.Unprocessed>(run(Row.ConnectionClosedBeforeTheHead), Row.ConnectionClosedBeforeTheHead.peer)
+            assertIs<NotProcessed>(last.why)
+        }
+
+    @Test
+    fun aConnectionLostWithTheRequestSentIsTheCallsEnd() =
+        recordedTest {
+            val last = assertIs<LastEvent.Ended>(run(Row.ConnectionLostAfterTheHead), Row.ConnectionLostAfterTheHead.peer)
+            assertIs<End.Lost>(last.end)
+            assertEquals(LossKind.NetworkGone, assertIs<End.Lost>(last.end).why)
+        }
+}
