@@ -169,11 +169,14 @@ suspend inline fun <R> FileSystem.read(
 ): Outcome<R> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
     val scope = engine.openRead(path).fold({ it }, { return Outcome.failed(it) })
-    try {
-        return scope.block()
-    } finally {
-        withContext(NonCancellable) { scope.close() }
-    }
+    val made =
+        try {
+            scope.block()
+        } catch (t: Throwable) {
+            closeRead(scope)
+            throw t
+        }
+    return closeReadAfter(scope, made)
 }
 
 /** Opens [path] to read and write, runs [block] with the open file as its receiver and closes it, however [block] ends. */
@@ -185,11 +188,14 @@ suspend inline fun <R> FileSystem.write(
 ): Outcome<R> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
     val scope = engine.openWrite(path, create).fold({ it }, { return Outcome.failed(it) })
-    try {
-        return scope.block()
-    } finally {
-        withContext(NonCancellable) { scope.close() }
-    }
+    val made =
+        try {
+            scope.block()
+        } catch (t: Throwable) {
+            closeWrite(scope)
+            throw t
+        }
+    return closeWriteAfter(scope, made)
 }
 
 /** Opens [path] to append, runs [block] with the open file as its receiver and closes it, however [block] ends. */
@@ -201,11 +207,14 @@ suspend inline fun <R> FileSystem.append(
 ): Outcome<R> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
     val scope = engine.openAppend(path, create).fold({ it }, { return Outcome.failed(it) })
-    try {
-        return scope.block()
-    } finally {
-        withContext(NonCancellable) { scope.close() }
-    }
+    val made =
+        try {
+            scope.block()
+        } catch (t: Throwable) {
+            closeAppend(scope)
+            throw t
+        }
+    return closeAppendAfter(scope, made)
 }
 
 /**
@@ -245,3 +254,41 @@ suspend inline fun <R> FileSystem.replace(
 /** The suffix of the file a [replace] writes beside its target. */
 @PublishedApi
 internal const val REPLACING_SUFFIX: String = ".replacing"
+
+// The inline blocks above hand the open scope and the block's answer to these, so that no suspension inside an inline body has
+// both alive: the Kotlin compiler (2.5) confuses the two spill slots of a generic value class answer and an open scope.
+@PublishedApi
+internal suspend fun closeRead(scope: ReadScope) = withContext(NonCancellable) { scope.close() }
+
+@PublishedApi
+internal suspend fun closeWrite(scope: WriteScope) = withContext(NonCancellable) { scope.close() }
+
+@PublishedApi
+internal suspend fun closeAppend(scope: AppendScope) = withContext(NonCancellable) { scope.close() }
+
+@PublishedApi
+internal suspend fun <R> closeReadAfter(
+    scope: ReadScope,
+    made: Outcome<R>,
+): Outcome<R> {
+    closeRead(scope)
+    return made
+}
+
+@PublishedApi
+internal suspend fun <R> closeWriteAfter(
+    scope: WriteScope,
+    made: Outcome<R>,
+): Outcome<R> {
+    closeWrite(scope)
+    return made
+}
+
+@PublishedApi
+internal suspend fun <R> closeAppendAfter(
+    scope: AppendScope,
+    made: Outcome<R>,
+): Outcome<R> {
+    closeAppend(scope)
+    return made
+}
