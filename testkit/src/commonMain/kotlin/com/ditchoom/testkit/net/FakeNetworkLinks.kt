@@ -204,7 +204,10 @@ internal class NetSocket private constructor(
         config.writePolicy,
         MemoryLink(DEFAULT_MAX_FRAME_BYTES, {
             wire.leg.load()?.carry(it)
-        }, net.clocks.monotonic, net.dispatcher, config.bufferFactory),
+        }, net.clocks.monotonic, net.dispatcher, config.bufferFactory, {
+            // The end follows what this side still owed: a close that returned before its codec writes left must not overtake them.
+            wire.leg.load()?.close()
+        }),
     ),
     TcpClientConnection,
     RecordableClient {
@@ -282,10 +285,8 @@ internal class NetSocket private constructor(
 
     private suspend fun halfClose(): Outcome<Unit> = super<FakeTcpConnection>.closeWrite().also { wire.leg.load()?.close() }
 
-    override suspend fun close() {
-        super<FakeTcpConnection>.close()
-        wire.leg.load()?.close()
-    }
+    // The link ends the stream for the peer itself once what was owed has left (see MemoryLink's onClosedGracefully).
+    override suspend fun close() = super<FakeTcpConnection>.close()
 
     /** A reset, as a real abort is: the peer reads what was sent, then `PeerReset`, not the end of a finished stream. */
     override fun abort() {

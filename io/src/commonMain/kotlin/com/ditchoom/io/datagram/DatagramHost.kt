@@ -56,7 +56,7 @@ sealed interface LinkAdded {
  * wildcard address of its family and port (v4 `0.0.0.0`, v6 `::`) also serves any more specific `from` on that port, the
  * way a wildcard socket does. [PeerKey.Unknown] as `from` means the only link, when there is exactly one. A datagram for an end
  * that is none of these has no room ([DatagramOutlet.buffer] is full) or, through [DatagramOutlet.put], is dropped, and either way the
- * machine is told it was refused ([DatagramRefusal.Address.Unavailable], `peer` [PeerKey.Unknown] when the end was named before any peer).
+ * machine is told it was refused ([DatagramRefusal.PeerRefusal.NoSuchEnd], `peer` [PeerKey.Unknown] when the end was named before any peer).
  *
  * Memory: each link gets a [DatagramInbox] and a [DatagramOutbox] of [slots] from [factory], and nothing else is allocated per
  * datagram. One thread calls a host at a time, the loop's; the machine is called from it only.
@@ -174,14 +174,14 @@ class DatagramHost(
         return LinkAdded.Added
     }
 
-    /** Stops hosting the link under [local] and closes it; the machine is told [DatagramRefusal.Closed]. Nothing when there is none. */
+    /** Stops hosting the link under [local] and closes it; the machine is told [DatagramRefusal.LinkRefusal.Closed]. Nothing when there is none. */
     fun remove(
         local: PeerKey,
         now: Nanos,
     ) {
         val entry = byLocal[local] ?: return
         watch.tell(DatagramLayer, Level.Debug, passes) { HostMembership(Membership.Removed, entry.told.at) }
-        lose(entry, DatagramRefusal.Closed, Closing.ByHost, now)
+        lose(entry, DatagramRefusal.LinkRefusal.Closed, Closing.ByHost, now)
         byLocal.remove(local)
         hosted.remove(entry)
         entry.inbox.free()
@@ -199,6 +199,7 @@ class DatagramHost(
      */
     fun turn(now: Nanos): DatagramWake {
         if (closed) return DatagramWake.Idle
+        reapLost()
         passes.began()
         turns++
         if (observing) tellTurn(now)
@@ -209,8 +210,11 @@ class DatagramHost(
             round++
             val moreToRead = receiveAll(now)
             wake = machine.onFlush(outlet, now)
+            tellAsked(now)
+            val owed = outlet.takeFull()
+            val sentBefore = datagramsOut
             val told = sendAll(now) + tellUnrouted(now)
-            if (told > 0 && round < maxRounds) continue
+            if (round < maxRounds && (told > 0 || (owed && datagramsOut > sentBefore))) continue
             if (moreToRead) wake = wake.earlier(DatagramWake.at(now))
             break
         }
@@ -218,6 +222,20 @@ class DatagramHost(
         if (observing) look(now)
         wakeDue = wake.fold({ NO_WAKE }, { it.raw })
         return wake
+    }
+
+    /** A link lost in an earlier turn is no longer hosted: it gives its memory back, and its key can be added again. */
+    private fun reapLost() {
+        var i = hosted.size - 1
+        while (i >= 0) {
+            val entry = hosted[i]
+            if (entry.lost) {
+                hosted.removeAt(i)
+                entry.inbox.free()
+                entry.outbox.free()
+            }
+            i--
+        }
     }
 
     /** Tells why this turn ran, when a link is hosted to say it about: the timer, or something that woke the loop before it. */
@@ -265,7 +283,7 @@ class DatagramHost(
         firstAt?.let { at -> watch.tell(DatagramLayer, Level.Debug, passes) { HostMembership(Membership.HostClosed, at) } }
         for (i in hosted.indices) {
             val entry = hosted[i]
-            lose(entry, DatagramRefusal.Closed, Closing.ByHost, now)
+            lose(entry, DatagramRefusal.LinkRefusal.Closed, Closing.ByHost, now)
             entry.inbox.free()
             entry.outbox.free()
         }
@@ -282,6 +300,7 @@ class DatagramHost(
             if (entry.lost) continue
             var passes = 0
             var count = 0
+            var again = false
             while (passes < MAX_RECEIVE_PASSES) {
                 passes++
                 count =
@@ -289,20 +308,31 @@ class DatagramHost(
                         is ReceiveResult.Got -> result.count
                         is ReceiveResult.Backlog -> result.count
                         ReceiveResult.Empty -> 0
+                        is ReceiveResult.PeerRefused -> {
+                            // A hint about one peer: told to the machine, never a reason to close this link or touch another peer.
+                            datagramsRefused++
+                            if (observing) entry.told.peerRefused(watch, this.passes, result.peer, result.why)
+                            machine.onPeerRefused(result.peer, entry.local, result.why, now)
+                            READ_AGAIN
+                        }
                         is ReceiveResult.Refused -> {
-                            if (result.refusal !=
-                                DatagramRefusal.WouldBlock
-                            ) {
-                                lose(entry, result.refusal, Closing.Refused(result.refusal), now)
+                            when (val refusal = result.refusal) {
+                                is DatagramRefusal.LinkRefusal -> lose(entry, refusal, Closing.Refused(refusal), now)
+                                is DatagramRefusal.NotNow -> Unit
                             }
                             0
                         }
                     }
+                again = count == READ_AGAIN
+                if (again) {
+                    count = 0
+                    continue
+                }
                 deliver(entry, count, now)
                 if (count == 0) break
             }
             // The passes ran out with datagrams still arriving: the next turn reads on.
-            if (count > 0) left = true
+            if (count > 0 || again) left = true
         }
         return left
     }
@@ -355,10 +385,9 @@ class DatagramHost(
                     when (val result = entry.link.send(outbox)) {
                         is SendResult.Took -> result.count
                         is SendResult.Refused -> {
-                            if (result.refusal !=
-                                DatagramRefusal.WouldBlock
-                            ) {
-                                lose(entry, result.refusal, Closing.Refused(result.refusal), now)
+                            when (val refusal = result.refusal) {
+                                is DatagramRefusal.LinkRefusal -> lose(entry, refusal, Closing.Refused(refusal), now)
+                                is DatagramRefusal.NotNow -> Unit
                             }
                             0
                         }
@@ -372,7 +401,7 @@ class DatagramHost(
                             datagramsRefused++
                             told++
                             if (observing) entry.told.peerRefused(watch, passes, outbox.target(n), outcome.reason)
-                            machine.onPeerRefused(outbox.target(n), entry.local, outcome.reason, now)
+                            machine.onPeerRefused(outbox.target(n), endOf(entry, outbox.sourceOf(n)), outcome.reason, now)
                         }
                         RecordOutcome.Sent -> {
                             datagramsOut++
@@ -394,6 +423,20 @@ class DatagramHost(
         return told
     }
 
+    private fun tellAsked(now: Nanos) {
+        if (!outlet.askedAny) return
+        val end = outlet.askedUnroutable
+        outlet.askedAny = false
+        outlet.askedUnroutable = PeerKey.Unknown
+        machine.onPeerRefused(PeerKey.Unknown, end, DatagramRefusal.PeerRefusal.NoSuchEnd, now)
+    }
+
+    /** The end the machine wrote from when it named one, else the key the link is hosted under. */
+    private fun endOf(
+        entry: Hosted,
+        named: PeerKey,
+    ): PeerKey = if (named.family == PeerFamily.Unknown) entry.local else named
+
     private fun tellUnrouted(now: Nanos): Int {
         val n = unrouted
         for (i in 0 until n) {
@@ -403,9 +446,9 @@ class DatagramHost(
                     DatagramLayer,
                     Level.Warning,
                     passes,
-                ) { PeerRefused(unroutedTo[i], DatagramRefusal.Address.Unavailable, false, at) }
+                ) { PeerRefused(unroutedTo[i], DatagramRefusal.PeerRefusal.NoSuchEnd, false, at) }
             }
-            machine.onPeerRefused(unroutedTo[i], unroutedFrom[i], DatagramRefusal.Address.Unavailable, now)
+            machine.onPeerRefused(unroutedTo[i], unroutedFrom[i], DatagramRefusal.PeerRefusal.NoSuchEnd, now)
             unroutedTo[i] = PeerKey.Unknown
             unroutedFrom[i] = PeerKey.Unknown
         }
@@ -425,12 +468,13 @@ class DatagramHost(
 
     private fun lose(
         entry: Hosted,
-        why: DatagramRefusal,
+        why: DatagramRefusal.LinkRefusal,
         closing: Closing,
         now: Nanos,
     ) {
         if (entry.lost) return
         entry.lost = true
+        if (byLocal[entry.local] === entry) byLocal.remove(entry.local)
         entry.outbox.clear()
         entry.link.close()
         if (observing) {
@@ -458,10 +502,16 @@ class DatagramHost(
         if (exact != null) return if (exact.lost) null else exact
         for (i in hosted.indices) {
             val entry = hosted[i]
-            if (!entry.lost && entry.wildcard && entry.local.family == from.family && entry.local.port == from.port) return entry
+            if (!entry.lost && entry.wildcard && entry.local.port == from.port && carries(entry.local.family, from.family)) return entry
         }
         return null
     }
+
+    /** A wildcard link of [link]'s family carries an end of that family, and an IPv4 end too when it is the dual-stack IPv6 one. */
+    private fun carries(
+        link: PeerFamily,
+        end: PeerFamily,
+    ): Boolean = link == end || (link == PeerFamily.V6 && end == PeerFamily.V4)
 
     private fun unroutable(
         to: PeerKey,
@@ -489,15 +539,29 @@ class DatagramHost(
         // A buffer with no room, lent when no link carries `from`: written to, it throws, and the machine sees remaining() == 0 first.
         private val none = factory.allocate(1.bytes).also { it.setLimit(0) }
 
+        private var full = false
+
+        /** The end the machine last asked room on that no link carries, until the host has told it; [PeerKey.Unknown] when none. */
+        var askedUnroutable: PeerKey = PeerKey.Unknown
+        var askedAny = false
+
+        /** Whether a datagram was refused as [Put.Full] since the last call: the machine owes more than the outbox held. */
+        fun takeFull(): Boolean {
+            val was = full
+            full = false
+            return was
+        }
+
         override fun buffer(from: PeerKey): WriteBuffer {
             val entry = route(from)
             lent = entry
+            // An end no link carries gives no room to write into. Asking is not sending: the machine is told once after the flush,
+            // and it is no datagram refused, dropped or counted, and no reason for another round.
             if (entry == null) {
-                // No link carries this end: the machine is told it was refused, and has no room to write into.
-                unroutable(PeerKey.Unknown, from)
-                return none
+                askedUnroutable = from
+                askedAny = true
             }
-            return entry.outbox.buffer(from)
+            return entry?.outbox?.buffer(from) ?: none
         }
 
         override fun cut(
@@ -506,7 +570,7 @@ class DatagramHost(
         ): Put {
             val entry = lent ?: return Put.Full
             lent = null
-            return entry.outbox.cut(to, mark)
+            return note(entry.outbox.cut(to, mark))
         }
 
         override fun put(
@@ -520,7 +584,12 @@ class DatagramHost(
                 unroutable(to, from)
                 return Put.Taken
             }
-            return entry.outbox.put(to, from, payload, mark)
+            return note(entry.outbox.put(to, from, payload, mark))
+        }
+
+        private fun note(put: Put): Put {
+            if (put == Put.Full) full = true
+            return put
         }
 
         override fun maxPayload(
@@ -538,6 +607,7 @@ class DatagramHost(
 
     private companion object {
         const val MAX_RECEIVE_PASSES = 16
+        const val READ_AGAIN = -1
         const val UNROUTED_CAPACITY = 16
         const val NO_WAKE = -1L
     }

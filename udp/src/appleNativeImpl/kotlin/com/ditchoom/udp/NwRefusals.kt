@@ -31,23 +31,23 @@ private const val DOMAIN_POSIX = 1
 private const val DOMAIN_DNS = 2
 private const val DOMAIN_TLS = 3
 
-/** What a POSIX errno said, in the link vocabulary; a number this vocabulary has no leaf for is kept as [DatagramRefusal.Os]. */
+/** What a POSIX errno said, in the link vocabulary; a number this vocabulary has no leaf for is kept as [DatagramRefusal.LinkRefusal.Broken.Os]. */
 @OptIn(InternalIoApi::class)
 internal fun posixRefusal(code: Int): DatagramRefusal =
     when (code) {
-        ECONNREFUSED -> DatagramRefusal.PortUnreachable
-        EHOSTUNREACH, EHOSTDOWN -> DatagramRefusal.NoRoute.Host
-        ENETUNREACH, ENETDOWN -> DatagramRefusal.NoRoute.Network
-        EMSGSIZE -> DatagramRefusal.TooLarge.LimitUnknown
-        EACCES, EPERM -> DatagramRefusal.NotPermitted
-        ENOBUFS -> DatagramRefusal.NoBuffers
+        ECONNREFUSED -> DatagramRefusal.PeerRefusal.Unreachable.Port
+        EHOSTUNREACH, EHOSTDOWN -> DatagramRefusal.PeerRefusal.Unreachable.Host
+        ENETUNREACH, ENETDOWN -> DatagramRefusal.LinkRefusal.NetworkGone
+        EMSGSIZE -> DatagramRefusal.PeerRefusal.TooLarge.LimitUnknown
+        EACCES, EPERM -> DatagramRefusal.PeerRefusal.NotPermitted
+        ENOBUFS -> DatagramRefusal.NotNow.NoBuffers
         EMFILE -> DatagramRefusal.Descriptors.Process
         ENFILE -> DatagramRefusal.Descriptors.System
-        ENOMEM -> DatagramRefusal.OutOfMemory
+        ENOMEM -> DatagramRefusal.LinkRefusal.Broken.OutOfMemory
         EADDRINUSE -> DatagramRefusal.Address.InUse
         EADDRNOTAVAIL -> DatagramRefusal.Address.Unavailable
         EAFNOSUPPORT -> DatagramRefusal.Address.FamilyUnsupported
-        else -> DatagramRefusal.Os(code)
+        else -> DatagramRefusal.LinkRefusal.Broken.Os(code)
     }
 
 /** What a Network.framework error of [domain] and [code] said, in the link vocabulary: domain 1 is POSIX, and a connection that ended with no error was cancelled. */
@@ -57,24 +57,24 @@ internal fun nwRefusal(
     code: Int,
 ): DatagramRefusal =
     when (domain) {
-        DOMAIN_NONE -> DatagramRefusal.Closed
+        DOMAIN_NONE -> DatagramRefusal.LinkRefusal.Closed
         DOMAIN_POSIX -> posixRefusal(code)
-        DOMAIN_DNS -> DatagramRefusal.Platform(PlatformDomain.Dns, code)
-        DOMAIN_TLS -> DatagramRefusal.Platform(PlatformDomain.Tls, code)
-        else -> DatagramRefusal.Platform(PlatformDomain.NetworkFramework, code)
+        DOMAIN_DNS -> DatagramRefusal.LinkRefusal.Broken.Platform(PlatformDomain.Dns, code)
+        DOMAIN_TLS -> DatagramRefusal.LinkRefusal.Broken.Platform(PlatformDomain.Tls, code)
+        else -> DatagramRefusal.LinkRefusal.Broken.Platform(PlatformDomain.NetworkFramework, code)
     }
 
 /** What a connect that could not settle said, in the link vocabulary. */
 @OptIn(InternalIoApi::class)
 internal fun refusalOfConnect(error: UdpConnectError): DatagramRefusal =
     when (error) {
-        is UdpConnectError.Denied -> DatagramRefusal.NotPermitted
-        is UdpConnectError.NotPermitted -> DatagramRefusal.NotPermitted
+        is UdpConnectError.Denied -> DatagramRefusal.PeerRefusal.NotPermitted
+        is UdpConnectError.NotPermitted -> DatagramRefusal.PeerRefusal.NotPermitted
         is UdpConnectError.Unreachable ->
             if (error.errno ==
                 ERRNO_NOT_SURFACED
             ) {
-                DatagramRefusal.NoRoute.Network
+                DatagramRefusal.LinkRefusal.NetworkGone
             } else {
                 posixRefusal(error.errno)
             }
@@ -83,7 +83,7 @@ internal fun refusalOfConnect(error: UdpConnectError): DatagramRefusal =
         is UdpConnectError.SocketUnavailable -> posixRefusal(error.errno)
         is UdpConnectError.OsError -> posixRefusal(error.errno)
         is UdpConnectError.PlatformError -> nwRefusal(error.domain, error.code)
-        is UdpConnectError.Transport -> DatagramRefusal.Io
+        is UdpConnectError.Transport -> DatagramRefusal.LinkRefusal.Broken.Io
     }
 
 /** The key of the BSD `sockaddr` at [bytes] (length, family, port, then the address): [PeerKey.Unknown] for a family this library does not carry. */

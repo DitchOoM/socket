@@ -67,6 +67,7 @@ class StoppedStreamCreditVirtualTests {
                     got.freeIfData()
                     assertTrue(got.isPeerReset(), "the peer's reset reached the reader: $got")
                     val asked = pair.now()
+                    // swallowed-cause-ok: best-effort close in cleanup; what the test asserts has already been read
                     runCatching { stream.close() }
                     slowest = maxOf(slowest, pair.now() - asked)
                     done++
@@ -110,6 +111,7 @@ class StoppedStreamCreditVirtualTests {
                     }
                     answered = true
                     while (!closed) yield()
+                    // swallowed-cause-ok: best-effort close in cleanup; what the test asserts has already been read
                     runCatching { stream.close() }
                 }
                 pair.runUntil(within = 10.seconds) { answered && gates.isNotEmpty() }

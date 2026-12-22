@@ -42,7 +42,7 @@ internal fun specOf(
     fragmentation: Fragmentation = Fragmentation.Allowed,
     watch: Watch = Watch.Off,
     at: Where.Link = Where.Link("udp"),
-) = LinkSpec(local, peering, binding, share, buffers, batching, fragmentation, watch, at)
+) = LinkSpec(LinkBind.of(local), peering, binding, share, buffers, batching, fragmentation, watch, at)
 
 /** Opens a link on [engine] or fails the test with what the engine said. */
 internal fun openOn(
@@ -140,6 +140,7 @@ internal class LinkRig(
                 is ReceiveResult.Backlog -> collect(result.count, got)
                 ReceiveResult.Empty -> waiter.awaitReadable()
                 is ReceiveResult.Refused -> fail("the link refused a receive: ${result.refusal}")
+                is ReceiveResult.PeerRefused -> Unit // a hint about one peer: read on
             }
         }
         return got
@@ -154,6 +155,7 @@ internal class LinkRig(
                 is ReceiveResult.Backlog -> for (i in 0 until result.count) got += inbox.mark(i)
                 ReceiveResult.Empty -> waiter.awaitReadable()
                 is ReceiveResult.Refused -> fail("the link refused a receive: ${result.refusal}")
+                is ReceiveResult.PeerRefused -> Unit // a hint about one peer: read on
             }
             inbox.release()
         }
