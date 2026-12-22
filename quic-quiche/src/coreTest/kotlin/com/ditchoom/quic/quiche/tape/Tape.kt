@@ -1,14 +1,37 @@
+@file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+
 package com.ditchoom.quic.quiche.tape
 
 import com.ditchoom.buffer.UnsafeMemory
 import com.ditchoom.quic.quiche.currentThreadId
 import kotlin.concurrent.Volatile
+import kotlin.concurrent.atomics.AtomicInt
 
 /**
  * How many bytes the tapes of one test keep together: past this they record nothing more, count what they lose, and a replay follows them
  * to there. A test that makes an api for each of hundreds of seeds shares it among them.
  */
 internal const val TAPE_CAP_BYTES: Int = 16 * 1024 * 1024
+
+/** What the tapes of one test may still take of memory: they share it, however many write at once. */
+internal class TapeBudget(
+    bytes: Int = TAPE_CAP_BYTES,
+) {
+    private val leftWords = AtomicInt(bytes / 8)
+
+    /** Any thread: takes [want] words, or what is left when that is at least [need]; answers how many, 0 for none. */
+    fun take(
+        want: Int,
+        need: Int,
+    ): Int {
+        while (true) {
+            val left = leftWords.load()
+            val given = minOf(want, left)
+            if (given < need || given <= 0) return 0
+            if (leftWords.compareAndSet(left, left - given)) return given
+        }
+    }
+}
 
 /** What a segment of a record holds. */
 internal object SegmentKind {
@@ -44,19 +67,22 @@ internal const val DATAGRAM_HEAD_BYTES = 64
  *
  * A call made from within a call of the same thread (the clock read an io call's fake makes) is not kept, on the tape or in a replay.
  * Writing a record allocates only when the array doubles, takes no lock, makes no system call and hops no thread: one thread is inside
- * a connection at a time, and a call that finds another thread inside marks the tape [overlapped] instead of waiting for it. Past
- * [capBytes] the tape stops recording and is [cut]; it keeps what it has.
+ * a connection at a time, and a call that finds another thread inside marks the tape [overlapped] instead of waiting for it. Once
+ * [budget] is spent the tape stops recording and is [cut]; it keeps what it has. Its memory goes back with [release], as its test ends: the
+ * api that writes it may be kept for the life of the process.
  */
 internal class Tape(
-    private val capBytes: Int = TAPE_CAP_BYTES,
+    private val budget: TapeBudget = TapeBudget(),
 ) : CallSink {
-    private var words = LongArray(minOf(INITIAL_WORDS, capBytes / 8 + 16))
+    private var words = LongArray(budget.take(INITIAL_WORDS, 1))
     private var pos = 0
     private var startAt = 0
     private var argc = 0
     private var ansc = 0
     private var segWords = 0
     private var recording = false
+
+    @Volatile private var released = false
 
     @Volatile private var inside = 0L
 
@@ -82,11 +108,25 @@ internal class Tape(
     /** How many words are written. */
     val size: Int get() = pos
 
+    /** How many bytes the tape holds in memory. */
+    val held: Int get() = words.size * 8
+
+    /** The test is over: the tape's memory is given up and it records nothing more, whoever still calls the api it belongs to. */
+    fun release() {
+        released = true
+        words = LongArray(0)
+        pos = 0
+    }
+
     /** A copy of the words written, for writing a file or reading the tape in this process. */
     fun snapshot(): LongArray = words.copyOf(minOf(pos, words.size))
 
     /** Begins the record of call [op]. */
     override fun open(op: Int) {
+        if (released) {
+            recording = false
+            return
+        }
         val tid = currentThreadId()
         if (inside != 0L) {
             if (inside == tid) {
@@ -231,11 +271,19 @@ internal class Tape(
         } catch (e: RuntimeException) {
             overlapped = true
             recording = false
+        } catch (e: Error) {
+            // No memory for the next piece: the tape ends here, and the core that is recorded goes on.
+            cut = true
+            lost++
+            recording = false
         }
     }
 
     private fun room(n: Int) {
-        if ((pos + n).toLong() * 8 > capBytes) {
+        val need = pos + n - words.size
+        if (need <= 0) return
+        val more = budget.take(maxOf(words.size, need), need)
+        if (more == 0) {
             // The record in progress is dropped whole: a tape never holds half a call.
             pos = startAt
             cut = true
@@ -243,10 +291,7 @@ internal class Tape(
             recording = false
             return
         }
-        if (pos + n <= words.size) return
-        var size = words.size
-        while (pos + n > size) size *= 2
-        words = words.copyOf(minOf(size, capBytes / 8 + 16))
+        words = words.copyOf(words.size + more)
     }
 
     companion object {

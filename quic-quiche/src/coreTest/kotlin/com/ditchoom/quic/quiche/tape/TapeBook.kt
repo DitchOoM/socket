@@ -87,18 +87,22 @@ internal object TapeBook {
     @Volatile var mode: TapeMode = TapeMode.Off
 
     private val made = AtomicReference<List<Tape>>(emptyList())
+    private val budget = AtomicReference(TapeBudget())
 
-    /** A test begins: the tapes of the one before are given up. */
-    fun begin() = made.store(emptyList())
+    /** A test begins: the tapes of the one before are given up, their memory with them, and it has a budget of its own. */
+    fun begin() {
+        take().forEach { it.release() }
+        budget.store(TapeBudget())
+    }
 
-    /** The tapes the running test made, and none after. */
+    /** The tapes the running test made, and none after: whoever takes them [releases][Tape.release] them. */
     fun take(): List<Tape> = made.exchange(emptyList())
 
     /** [real] as the running test uses it: itself, a recording of it that the test's tape holds, or the player's. */
     fun api(real: QuicheApi): QuicheApi =
         when (val m = mode) {
             TapeMode.Off -> real
-            TapeMode.Record -> RecordingQuicheApi(real, Tape(left())).also { recording -> add(recording.tape) }
+            TapeMode.Record -> RecordingQuicheApi(real, Tape(budget.load())).also { recording -> add(recording.tape) }
             is TapeMode.Replay -> m.next().api
         }
 
@@ -120,9 +124,6 @@ internal object TapeBook {
                     is TurnOrder.Seeded, is TurnOrder.Picked -> TurnOrder.Picked(m.latest().data.turns())
                 }
         }
-
-    /** What the tapes the running test made so far leave of [TAPE_CAP_BYTES] for the next one. */
-    private fun left(): Int = maxOf(0L, TAPE_CAP_BYTES - made.load().sumOf { it.size * 8L }).toInt()
 
     private fun add(tape: Tape) {
         while (true) {

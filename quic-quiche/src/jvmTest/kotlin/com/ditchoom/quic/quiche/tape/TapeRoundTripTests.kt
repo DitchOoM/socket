@@ -133,7 +133,7 @@ class TapeRoundTripTests {
     @Test
     fun aTapeThatReachedItsCapIsFollowedToTheCutWhichSaysWhatIsLost() {
         TapeBook.mode = TapeMode.Off
-        val tape = Tape(capBytes = 1024)
+        val tape = Tape(TapeBudget(1024))
         repeat(1000) {
             tape.open(TapeOp.connIsClosed)
             tape.arg(7L)
@@ -153,6 +153,42 @@ class TapeRoundTripTests {
         val end = assertIs<Divergence.Cut>(player.divergence)
         assertEquals(tape.calls, end.call)
         assertContains(end.text, "${tape.lost} later calls were not kept")
+    }
+
+    private fun Tape.write(calls: Int) =
+        repeat(calls) {
+            open(TapeOp.connIsClosed)
+            arg(7L)
+            answer(false)
+            close(false)
+        }
+
+    /** The process may keep an api for good (its clock pin does), and with it the tape it writes: a tape of a test that ended holds nothing. */
+    @Test
+    fun theTapeOfATestThatEndedHoldsNoMemoryAndRecordsNothingMore() {
+        TapeBook.mode = TapeMode.Record
+        TapeBook.begin()
+        val kept = RecordingQuicheApi(StubQuicheApi())
+        val api = TapeBook.api(StubQuicheApi())
+        calls(api)
+        val tape = (api as RecordingQuicheApi).tape
+        assertEquals(3, tape.calls)
+        TapeBook.begin()
+        assertEquals(0, tape.held)
+        calls(api)
+        assertEquals(0, tape.held)
+        assertEquals(0, tape.size)
+        assertTrue(kept.tape.held > 0)
+    }
+
+    @Test
+    fun tapesThatWriteSideBySideHoldNoMoreThanOneCapTogether() {
+        val budget = TapeBudget(256 * 1024)
+        val tapes = List(5) { Tape(budget) }
+        repeat(100) { tapes.forEach { it.write(100) } }
+        assertTrue(tapes.sumOf { it.held } <= 256 * 1024)
+        assertTrue(tapes.any { it.cut })
+        tapes.forEach { assertEquals(10_000, it.calls + it.lost) }
     }
 
     @Test
@@ -176,7 +212,7 @@ class TapeRoundTripTests {
 
     @Test
     fun aSecondThreadInsideAtOnceMarksTheTapeAndNeverThrowsIntoTheCore() {
-        val tape = Tape(capBytes = 1024)
+        val tape = Tape(TapeBudget(1024))
         tape.open(TapeOp.connIsClosed)
         tape.arg(7L)
         var thrown: Throwable? = null

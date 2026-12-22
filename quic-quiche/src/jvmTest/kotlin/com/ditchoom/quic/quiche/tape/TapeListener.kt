@@ -17,7 +17,7 @@ import java.io.File
  */
 class TapeListener : TestExecutionListener {
     private val stats: File? = System.getProperty("quic.tape.stats")?.let(::File)
-    private val keep: File? = System.getProperty("quic.tape.keep")?.let(::File)
+    private val keepAll: File? = System.getProperty("quic.tape.keep")?.let(::File)
 
     override fun testPlanExecutionStarted(testPlan: TestPlan) {
         if (System.getProperty("core.replay.file") != null) return
@@ -36,6 +36,18 @@ class TapeListener : TestExecutionListener {
         if (!testIdentifier.isTest) return
         val tapes = TapeBook.take()
         if (tapes.isEmpty()) return
+        try {
+            keep(tapes, testIdentifier, testExecutionResult)
+        } finally {
+            tapes.forEach { it.release() }
+        }
+    }
+
+    private fun keep(
+        tapes: List<Tape>,
+        testIdentifier: TestIdentifier,
+        testExecutionResult: TestExecutionResult,
+    ) {
         val source = testIdentifier.source.orElse(null) as? MethodSource
         val name = if (source == null) testIdentifier.displayName else "${source.className}.${source.methodName}"
         if (stats != null) {
@@ -50,11 +62,11 @@ class TapeListener : TestExecutionListener {
             lines.lineSequence().filter { it.isNotEmpty() }.forEach { System.err.println("TAPESTATS " + it) }
         }
         val failed = testExecutionResult.status == TestExecutionResult.Status.FAILED
-        if (source == null || (!failed && keep == null)) return
+        if (source == null || (!failed && keepAll == null)) return
         val failure = testExecutionResult.throwable.orElse(null)
         val directory =
             File(
-                keep?.path ?: System.getProperty("core.flight.dir") ?: (System.getProperty("java.io.tmpdir") + "/core-flight"),
+                keepAll?.path ?: System.getProperty("core.flight.dir") ?: (System.getProperty("java.io.tmpdir") + "/core-flight"),
                 source.className.substringAfterLast('.'),
             )
         val kept = tapes.filter { it.calls > 0 }
