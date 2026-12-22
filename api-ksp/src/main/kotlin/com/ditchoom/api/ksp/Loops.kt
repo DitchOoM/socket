@@ -23,6 +23,12 @@ public class LoopKey(
     public val route: KSType?,
     public val message: KSClassDeclaration,
 ) {
+    /**
+     * A name part that no other pair of the same package shares (`<Route><Message>`), for what a loop's file needs once, such as the
+     * [PartCode] scope of its helpers: two loops in one package must not both declare the same helper.
+     */
+    public val scope: String = (route?.declaration?.simpleName?.asString() ?: "") + message.simpleName.asString()
+
     /** `route.qualified:message.qualified`, how the key is told apart. */
     public val id: String =
         (route?.declaration?.qualifiedName?.asString() ?: "-") + ":" + (message.qualifiedName?.asString() ?: message.simpleName.asString())

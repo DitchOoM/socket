@@ -79,7 +79,7 @@ private class MqttFront : FrontEnd<MqttFront.Model> {
                 key: LoopKey,
                 name: String,
                 modifiers: List<KModifier>,
-            ) = PartCode(scope = name + key.message.simpleName.asString(), published = KModifier.PRIVATE !in modifiers)
+            ) = PartCode(scope = name + key.scope, published = KModifier.PRIVATE !in modifiers)
 
             override fun helpers(
                 key: LoopKey,
