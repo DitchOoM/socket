@@ -18,13 +18,19 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.client.ClientRig.Companion.A
 import com.ditchoom.http.client.ClientRig.Companion.PLAIN
+import com.ditchoom.http.h2.client.Http2Peer
+import com.ditchoom.io.Deadline
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
+import com.ditchoom.outcome.Busy
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
 import com.ditchoom.sansio.Recorder
 import com.ditchoom.sansio.SentBytes
 import com.ditchoom.sansio.TransferTotal
 import com.ditchoom.sansio.WhenFull
 import com.ditchoom.sansio.testkit.MachineHarness
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.TestScope
@@ -32,7 +38,9 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 
 /** What a client takes from the memory it was given, it gives back: nothing is held once it has ended, whatever its calls did. */
 class ClientMemoryTest {
@@ -170,6 +178,145 @@ class ClientMemoryTest {
                     runCurrent()
                 }
             assertEquals(0, held)
+        }
+
+    /** The connection is made with its tables before its dial, and no link ever reaches them. */
+    @Test
+    fun anHttp2DialThatIsRefused() =
+        runTest {
+            val held =
+                heldAfter { rig ->
+                    val call = async { rig.http.get("$A/x", Bodies.Text) }
+                    runCurrent()
+                    rig.net(A).refuse(End.PeerReset(EndCode.None))
+                    assertIs<HttpResult.NotSent>(call.await())
+                }
+            assertEquals(0, held)
+        }
+
+    /**
+     * What a live client holds after each of three rounds of [round], and after its end. A call that left gives back what it held, so
+     * every round ends where the first did, and the end leaves nothing.
+     */
+    private suspend fun TestScope.heldByRounds(
+        settings: (HttpSettings) -> HttpSettings = { it },
+        before: suspend TestScope.(ClientRig) -> Unit = {},
+        round: suspend TestScope.(ClientRig) -> Unit,
+    ): List<Int> {
+        val counted = CountedMemory()
+        val rig = ClientRig(memory = counted, settings = settings)
+        before(rig)
+        val held = ArrayList<Int>()
+        repeat(3) {
+            round(rig)
+            runCurrent()
+            held.add(counted.held)
+        }
+        rig.cut()
+        runCurrent()
+        held.add(counted.held)
+        return held
+    }
+
+    private fun assertSteady(held: List<Int>) {
+        assertEquals(List(3) { held[0] } + 0, held)
+    }
+
+    private suspend fun TestScope.cancelled(call: Deferred<*>) {
+        runCurrent()
+        call.cancel()
+        runCurrent()
+    }
+
+    @Test
+    fun aCallCancelledWhileItsHttp2ConnectionIsDialled() =
+        runTest {
+            assertSteady(heldByRounds { rig -> cancelled(async { rig.http.get("$A/x", Bodies.Text) }) })
+        }
+
+    /** The pool lent it a connection that is still dialling: the call has a place no link ever runs, and leaving it ends the dial. */
+    @Test
+    fun aCallCancelledWhileItsHttp11ConnectionIsDialled() =
+        runTest {
+            assertSteady(heldByRounds { rig -> cancelled(async { rig.http.get(url, Bodies.Text) }) })
+        }
+
+    @Test
+    fun aCallCancelledWhileItWaitsForAConnectionOfAFullPool() =
+        runTest {
+            lateinit var first: Deferred<HttpResult<String>>
+            lateinit var link: MachineHarness
+            val held =
+                heldByRounds(
+                    settings = { it.withPool(PoolLimits.Default.withMaxConnections(1)) },
+                    before = { rig ->
+                        first = async { rig.http.get(url, Bodies.Text) }
+                        runCurrent()
+                        link = rig.link(PLAIN)
+                        runCurrent()
+                    },
+                ) { rig -> cancelled(async { rig.http.get(url, Bodies.Text) }) }
+            assertSteady(held)
+            assertIs<HttpResult.NoResponse>(first.await())
+            link.let { }
+        }
+
+    @Test
+    fun aCallCancelledWhileItWaitsForAStreamOfAFullHttp2Connection() =
+        runTest {
+            lateinit var first: Deferred<HttpResult<String>>
+            val held =
+                heldByRounds(
+                    before = { rig ->
+                        first = async { rig.http.get("$A/x", Bodies.Text) }
+                        runCurrent()
+                        peer(rig, A, Http2Peer.SETTINGS_MAX_CONCURRENT_STREAMS to 1L).let { }
+                    },
+                ) { rig -> cancelled(async { rig.http.get("$A/x", Bodies.Text) }) }
+            assertSteady(held)
+            first.await().let { }
+        }
+
+    @Test
+    fun aCallWhoseWaitForADialOrAConnectionEndsBusy() =
+        runTest {
+            for (origin in listOf(A, PLAIN)) {
+                lateinit var first: Deferred<HttpResult<String>>
+                val held =
+                    heldByRounds(
+                        settings = { it.withPool(PoolLimits.Default.withMaxConnections(1).withWait(Deadline.Within(1.seconds))) },
+                        before = { rig ->
+                            first = async { rig.http.get("$origin/x", Bodies.Text) }
+                            runCurrent()
+                        },
+                    ) { rig ->
+                        val waits = async { rig.http.get("$origin/x", Bodies.Text) }
+                        runCurrent()
+                        pass(rig, 1.seconds)
+                        assertIs<Busy>(assertIs<HttpResult.NotSent>(waits.await()).why)
+                    }
+                assertSteady(held)
+                first.await().let { }
+            }
+        }
+
+    /** Two calls wait for one dial; the first leaves, the second goes on and is answered on the connection the dial made. */
+    @Test
+    fun aCallCancelledWhileASecondSharesItsDialAndGoesOn() =
+        runTest {
+            val counted = CountedMemory()
+            val rig = ClientRig(memory = counted)
+            val leaves = async { rig.http.get("$A/x", Bodies.Text) }
+            val stays = async { rig.http.get("$A/x", Bodies.Text) }
+            cancelled(leaves)
+            val peer = peer(rig, A)
+            peer.head(1, 200)
+            peer.data(1, "ok", end = true)
+            runCurrent()
+            assertEquals("ok", stays.await().success())
+            rig.cut()
+            runCurrent()
+            assertEquals(0, counted.held)
         }
 
     @Test

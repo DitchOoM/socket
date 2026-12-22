@@ -37,10 +37,12 @@ import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.Want
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -214,6 +216,35 @@ class OfflinePumpTests {
             val ended = currentTime
             advanceUntilIdle()
             assertEquals(ended, currentTime, "the timer of what was still queued is gone")
+        }
+
+    /** Its dial ends as the one who runs the session is cancelled: what it opened is answered, so the caller can close it. */
+    private class DialsAsItsRunnerIsCancelled(
+        override val clock: Clock,
+    ) : Transport {
+        val runner = CompletableDeferred<Job>()
+        var answered = "nothing"
+        override val memory: BufferFactory = BufferFactory.managed()
+
+        override suspend fun run(session: Driven): Failure {
+            answered =
+                session.dialUnlessAbandoned("abandoned") {
+                    runner.await().cancel()
+                    "opened"
+                }
+            return End.WeFinished
+        }
+    }
+
+    @Test
+    fun aDialThatEndedAsItsRunnerWasCancelledIsAnsweredWithWhatItOpened() =
+        runTest {
+            val session = session()
+            val dials = DialsAsItsRunnerIsCancelled(SchedulerClock(testScheduler))
+            val running = launch { session.runOn(dials).let { } }
+            dials.runner.complete(running)
+            running.join()
+            assertEquals("opened", dials.answered)
         }
 
     @Test

@@ -581,7 +581,15 @@ public class Exchange internal constructor(
         // Only `this` is live across the suspension for the response, so the frame holding it stays small.
         while (true) {
             var got = journey.site.tryAcquire(this, retried)
-            if (got === Acquired.MustWait) got = journey.site.acquire(this, retried)
+            if (got === Acquired.MustWait) {
+                got =
+                    try {
+                        journey.site.acquire(this, retried)
+                    } catch (e: CancellationException) {
+                        leaveUnseated()
+                        throw e
+                    }
+            }
             if (got === Acquired.Forgotten) {
                 journey.lookUpAgain()
                 continue
@@ -798,6 +806,21 @@ public class Exchange internal constructor(
         r.owns(draft.giveUpFields(goesOn = bound !== this))
         r.owns(draft.giveUpContent(goesOn = bound !== this))
         r.leave()
+        abandon()
+    }
+
+    /**
+     * The caller left as it waited for a connection (a dial, a free connection of the pool, the race for HTTP/3): no connection has the
+     * attempt and none is to release it, so what the call holds goes back here, and this is not pooled again.
+     */
+    private fun leaveUnseated() {
+        val r = reception
+        last = HopEnd.Left
+        if (delivery is Delivery.ToBlock) content.leave()
+        r.owns(journey.giveUpFields())
+        r.owns(draft.giveUpFields(goesOn = bound !== this))
+        r.owns(draft.giveUpContent(goesOn = bound !== this))
+        r.discard()
         abandon()
     }
 

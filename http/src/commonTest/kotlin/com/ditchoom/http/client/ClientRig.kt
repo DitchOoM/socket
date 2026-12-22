@@ -76,7 +76,7 @@ internal class ClientRig(
                     offers.add(offer)
                     held.await()
                     when (val server = servers[origin] ?: Server.Http2) {
-                        Server.Http2 -> Picked.Http2(net(origin))
+                        Server.Http2 -> Picked.Http2(net(origin)) {}
                         Server.Http11 -> Picked.Http11(net(origin)) {}
                         is Server.Refuses -> Picked.Failed(server.why)
                     }

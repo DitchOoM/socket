@@ -19,6 +19,7 @@ import com.ditchoom.http.api.HttpAnswered
 import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.client.ClientRig.Companion.A
 import com.ditchoom.http.h2.H2Settings
+import com.ditchoom.http.pipebuf.CountedMemory
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Unavailable
@@ -79,7 +80,7 @@ class Http3FirstTest {
                 }
             answer.fold({}, { return Outcome.failed(it) })
             val made = Http2Shared(rig().net(QUIC), H2Settings.Default, Scheme.Https, Replaying.Off, HttpWatch.Off, FieldHiding.Off)
-            made.open(scope, Dispatchers.Unconfined).let { }
+            made.open(scope, Dispatchers.Unconfined) {}.let { }
             return Outcome.ok(made)
         }
 
@@ -88,12 +89,14 @@ class Http3FirstTest {
         fun fails(why: Failure) = dials.last().complete(Outcome.failed(why)).let { }
     }
 
-    private class Rig {
+    private class Rig(
+        memory: BufferFactory = BufferFactory.managed(),
+    ) {
         lateinit var rig: ClientRig
         val quic = Quic { rig }
 
         init {
-            rig = ClientRig { it.withConnector(quic).withVersions(Versions.Http3First) }
+            rig = ClientRig(memory = memory) { it.withConnector(quic).withVersions(Versions.Http3First) }
         }
     }
 
@@ -338,6 +341,35 @@ class Http3FirstTest {
             assertIs<HttpResult.NotSent>(call.await())
             ending.await().let { }
             assertEquals(1, r.quic.givenUp)
+        }
+
+    /**
+     * A call that leaves during the race has no connection, on either side of it, that could give back what it holds: it does itself.
+     * While QUIC dials alone, then while TCP dials beside it; the race goes on for the next call, and the client's end leaves nothing.
+     */
+    @Test
+    fun aCallCancelledDuringTheRaceGivesBackWhatItHeld() =
+        runTest {
+            val counted = CountedMemory()
+            val r = Rig(counted)
+            r.rig.held = CompletableDeferred()
+            val held = ArrayList<Int>()
+            repeat(4) { round ->
+                val call = async { r.rig.http.get(url, Bodies.Discard) }
+                runCurrent()
+                // From the third round on the head start is over, and TCP dials beside QUIC.
+                if (round == 2) pass(r.rig, 300.milliseconds)
+                call.cancel()
+                runCurrent()
+                held.add(counted.outstanding)
+            }
+            assertEquals(List(4) { held[0] }, held)
+            r.rig.http
+                .shutdown(Shutdown.Immediate)
+                .let { }
+            runCurrent()
+            assertEquals(0, counted.outstanding)
+            assertEquals(0, counted.doubleFrees)
         }
 
     private companion object {
