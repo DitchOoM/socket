@@ -14,6 +14,7 @@ import com.ditchoom.buffer.CloseableBuffer
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.datagram.DatagramInbox
 import com.ditchoom.transport.InternalSocketApi
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -86,7 +87,7 @@ internal class JdkLinkTailMemoryTests {
         try {
             receiveOnce(first, sender, ByteArray(10))
             val before = recording.taken.size
-            val bigger = com.ditchoom.io.datagram.DatagramInbox(first.factory, 1, 4096)
+            val bigger = DatagramInbox(first.factory, 1, 4096)
             sender.queue(first.local, ByteArray(10))
             sender.flush()
             first.awaitReadable()
