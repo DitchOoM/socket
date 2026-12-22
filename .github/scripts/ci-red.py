@@ -430,6 +430,9 @@ LANES = [
          flags=lambda e, m: "-PjvmTestLauncher=21"),
     Lane(r"Integration Tests \(Linux x64\)$", "Linux rig (x64)", artifacts=["core-flight-linux-x64-native"]),
     Lane(r"Integration Tests \(Linux ARM64\)$", "Linux rig (arm64)", artifacts=["core-flight-linux-arm64-native"]),
+    Lane(r"Integration Tests \(macOS ARM64, (?P<leg>.+)\)$", "Mac (Apple silicon)", "build-apple.yaml", "integration-macos-arm64",
+         ["core-flight-macos-arm64-native-{slug}", "macos-arm64-test-log-{slug}"], flags=lambda e, m: ""),
+    # One job until 2026-12-22.
     Lane(r"Integration Tests \(macOS ARM64\)$", "Mac (Apple silicon)",
          artifacts=["core-flight-macos-arm64-native", "macos-arm64-test-log"]),
     Lane(r"JVM quiche \((?P<leg>.+)\)$", "Mac (Apple silicon)", "build-apple.yaml", "jvm-tests",
