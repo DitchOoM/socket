@@ -7,6 +7,7 @@ name: "Build & Test (Linux)"
 #             ├── jvm-jdk21      (every other module's jvmTest on a JDK 21 launcher; checks-tests runs them on 25)
 #             ├── link ──┬── integration-linux-x64
 #             │          └── integration-linux-arm64
+#             ├── allocation-gates (every module's JVM allocation gates, one at a time; starts beside natives)
 #             ├── abi-linux      (checkKotlinAbi against the api/linux/ dumps)
 #             ├── lint           (ktlint on every source set Linux sees; needs nothing, so it is red in minutes)
 #             ├── publish        (publishToMavenLocal + the JDK-25 MR-jar link-check)
@@ -1386,7 +1387,9 @@ jobs:
           #
           # Through gradle-retry.sh: a transient repository answer (Central 429/5xx/403) re-runs the
           # build instead of failing it; anything else fails on the first attempt.
-          .github/scripts/gradle-retry.sh :jvmTest :tcp:jvmTest :tcp:jvmAllocationC1Test :tcp:jvmAllocationNarrowCacheTest :jsTest :tcp:jsTest :js-check-esm:runCheck :js-check-cjs:runCheck :java-probe:runProbe :wasmJsNodeTest :tcp:wasmJsNodeTest :testDebugUnitTest :tcp:testDebugUnitTest :ktlintCheck :tcp:ktlintCheck \
+          # No allocation gate here: jvmTest would run each module's as its finalizer, in the middle of everything else on these 4 cores, and a
+          # hang of any task took their results with it. The `allocation-gates` job runs them all.
+          .github/scripts/gradle-retry.sh :jvmTest :tcp:jvmTest :jsTest :tcp:jsTest :js-check-esm:runCheck :js-check-cjs:runCheck :java-probe:runProbe :wasmJsNodeTest :tcp:wasmJsNodeTest :testDebugUnitTest :tcp:testDebugUnitTest :ktlintCheck :tcp:ktlintCheck \
             :network-monitor:jvmTest :network-monitor:jsNodeTest :network-monitor:wasmJsNodeTest :network-monitor:testDebugUnitTest :network-monitor:ktlintCheck \
             :network-monitor:netnsJvmProbeClasspath \
             :quic-quiche:testDebugUnitTest :quic-quiche:jsNodeTest :quic-quiche:wasmJsNodeTest \
@@ -1399,25 +1402,26 @@ jobs:
             :webtransport:jvmTest :webtransport:testDebugUnitTest :webtransport:jsNodeTest :webtransport:wasmJsNodeTest :webtransport:ktlintCheck \
             :webtransport-testkit:jvmTest :webtransport-testkit:ktlintCheck \
             :tcp-testkit:jvmTest :tcp-testkit:ktlintCheck :http1-testkit:jvmTest :http1-testkit:ktlintCheck :http-testkit:jvmTest :http-testkit:jsNodeTest :http-testkit:wasmJsNodeTest :http-testkit:ktlintCheck :http-tunnel:jsNodeTest :http-tunnel:wasmJsNodeTest :http-tunnel:ktlintCheck :http-tunnel-testkit:ktlintCheck \
-            :io:jvmTest :io:jvmAllocationC1Test :io:testDebugUnitTest :io:jsNodeTest :io:wasmJsNodeTest :io:ktlintCheck \
+            :io:jvmTest :io:testDebugUnitTest :io:jsNodeTest :io:wasmJsNodeTest :io:ktlintCheck \
             :io-loop:jvmTest :io-loop:testDebugUnitTest :io-loop:ktlintCheck \
             :udp:jvmTest :udp:testDebugUnitTest :udp:jsNodeTest :udp:wasmJsNodeTest :udp:ktlintCheck \
             :udp-natives:jvmTest :udp-natives:testDebugUnitTest :udp-natives:ktlintCheck :udp-natives:verifyRuntimeGraph \
-            :outcome:jvmTest :outcome:jvmAllocationC1Test :outcome:testDebugUnitTest :outcome:jsNodeTest :outcome:wasmJsNodeTest :outcome:ktlintCheck :outcome:verifyRuntimeGraph :outcome:pinReturnValueChecker \
+            :outcome:jvmTest :outcome:testDebugUnitTest :outcome:jsNodeTest :outcome:wasmJsNodeTest :outcome:ktlintCheck :outcome:verifyRuntimeGraph :outcome:pinReturnValueChecker \
             :sans-io:jvmTest :sans-io:testDebugUnitTest :sans-io:jsNodeTest :sans-io:wasmJsNodeTest :sans-io:ktlintCheck :sans-io:verifyNoCoroutines \
             :sans-io-testkit:jvmTest :sans-io-testkit:testDebugUnitTest :sans-io-testkit:jsNodeTest :sans-io-testkit:wasmJsNodeTest :sans-io-testkit:ktlintCheck \
-            :sans-io-call:jvmTest :sans-io-call:jvmAllocationC1Test :sans-io-call:testDebugUnitTest :sans-io-call:jsNodeTest :sans-io-call:wasmJsNodeTest :sans-io-call:ktlintCheck \
+            :sans-io-call:jvmTest :sans-io-call:testDebugUnitTest :sans-io-call:jsNodeTest :sans-io-call:wasmJsNodeTest :sans-io-call:ktlintCheck \
             :http-core:jvmTest :http-core:testDebugUnitTest :http-core:jsNodeTest :http-core:wasmJsNodeTest :http-core:ktlintCheck \
             :http1:jvmTest :http1:testDebugUnitTest :http1:jsNodeTest :http1:wasmJsNodeTest :http1:ktlintCheck \
             :http:jvmTest :http:testDebugUnitTest :http:jsNodeTest :http:wasmJsNodeTest :http:ktlintCheck \
-            :http-json:jvmTest :http-json:jvmAllocationC1Test :http-json:testDebugUnitTest :http-json:jsNodeTest :http-json:wasmJsNodeTest :http-json:ktlintCheck \
+            :http-json:jvmTest :http-json:testDebugUnitTest :http-json:jsNodeTest :http-json:wasmJsNodeTest :http-json:ktlintCheck \
             :http-ksp:test :http-ksp:ktlintCheck \
-            :http2:jvmTest :http2:jvmAllocationC1Test :http2:testDebugUnitTest :http2:jsNodeTest :http2:wasmJsNodeTest :http2:ktlintCheck \
+            :http2:jvmTest :http2:testDebugUnitTest :http2:jsNodeTest :http2:wasmJsNodeTest :http2:ktlintCheck \
             :http3:testDebugUnitTest :http3:jsNodeTest :http3:wasmJsNodeTest :http3:ktlintCheck \
             :address:wasmJsNodeTest :file:wasmJsNodeTest :io-testkit:wasmJsNodeTest :http2-testkit:wasmJsNodeTest :quic:wasmJsNodeTest \
             :tcp-testkit:wasmJsNodeTest \
             :address:jsNodeTest :file:jsNodeTest :http2-testkit:jsNodeTest :io-testkit:jsNodeTest :quic:jsNodeTest :tcp-testkit:jsNodeTest :address:testDebugUnitTest :file:testDebugUnitTest :http-testkit:testDebugUnitTest :http-tunnel:testDebugUnitTest :http2-testkit:testDebugUnitTest :io-testkit:testDebugUnitTest :quic:testDebugUnitTest :tcp-testkit:testDebugUnitTest \
             :docs-samples:checkDocSamples :docs-samples:ktlintCheck \
+            -x jvmAllocationTest \
             -PquicEchoAllArches=true -PjfrEvidence \
             --continue --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 | tee -a "$LOG"
           RC=${PIPESTATUS[0]}
@@ -2096,14 +2100,6 @@ jobs:
         if: always()
         run: http3/qpack-diff/run-qpack-diff.sh stop
 
-      # The C1 allocation gates of the modules no other lane ran (-XX:TieredStopAtLevel=1: a 0 B pass that only C2's escape analysis earns shows
-      # here as bytes). Alone: every server is stopped, the native tests are done, and one worker runs one gate at a time, so the counts
-      # are the gate's own. :quic-quiche's runs as a finalizer of its jvmTest in quiche-jvm; the others of the family run in checks-tests.
-      - name: JVM C1 allocation gates of the remaining modules (alone, one worker)
-        run: |
-          .github/scripts/gradle-retry.sh :address:jvmAllocationC1Test :udp:jvmAllocationC1Test :file:jvmAllocationC1Test :http-tunnel:jvmAllocationC1Test :http3:jvmAllocationC1Test :http:jvmAllocationC1Test :io-loop:jvmAllocationC1Test :sans-io:jvmAllocationC1Test \
-            --max-workers=1 --continue --no-configuration-cache ${{ inputs.gradle-args }}
-
       - name: Evidence gap check (a failed test must leave a bundle)
         if: ${{ !cancelled() }}
         uses: ./.github/actions/evidence-gap
@@ -2161,6 +2157,129 @@ jobs:
             udp-natives/libs/qnet/linux-x64/lib/libditchoom_qnet.so
           retention-days: 7
           if-no-files-found: ignore
+
+      - name: Test summary
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/test-summary
+        with:
+          title: "Linux native tests (K/N)"
+          artifact: test-reports-linux-native
+          status: ${{ job.status }}
+          skip-inventory: "false"
+
+  # ── The allocation gates of every module, in a job of their own ─────────────────────────────────────────────────────────
+  # They were finalizers of jvmTest in checks-tests and a step behind the Linux native tests. A hang of another task ended the first with no
+  # word about the gates (runs 51093711410 and 51101032438: `:http`'s was red on every head and nobody saw it), a red native test skipped the
+  # second (run 51105345096: eight C1 gates). Here nothing stands in front of them. The task names are unqualified, so a module's gate runs the
+  # day it is added; one gate at a time, so the counts are the gate's own. :quic-quiche's run in quiche-jvm (.github/allocation-gates-elsewhere.txt).
+  allocation-gates:
+    name: "Allocation gates (JVM, every module)"
+    if: ${{ !inputs.natives-only }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    env:
+      RUST_BACKTRACE: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/linux-quiche-env
+        with:
+          await-natives-producer: "quiche natives (Linux/Android/Windows)"
+          github-token: ${{ github.token }}
+
+      # :tcp's test tasks bring up the Docker harness, whose servers use these.
+      - name: Generate harness TLS certs
+        run: bash test-harness/tls/gen-certs.sh
+
+      - name: Trust harness CA (Linux)
+        run: |
+          sudo cp test-harness/tls/certs/ca.crt /usr/local/share/ca-certificates/harness-root.crt
+          sudo update-ca-certificates
+
+      - name: Trust harness CA in JVM keystore (Linux)
+        run: |
+          sudo keytool -delete -alias harness-root \
+              -keystore "$JAVA_HOME/lib/security/cacerts" \
+              -storepass changeit >/dev/null 2>&1 || true  # absent on a fresh runner; keytool says so on stdout
+          sudo keytool -importcert -trustcacerts \
+              -file test-harness/tls/certs/ca.crt \
+              -alias harness-root \
+              -keystore "$JAVA_HOME/lib/security/cacerts" \
+              -storepass changeit -noprompt
+
+      - name: Compile every module's JVM tests
+        id: compile_gates
+        continue-on-error: true # the step that runs the gates compiles again and is the verdict; one module that does not compile must not cost the others
+        timeout-minutes: 30
+        run: .github/scripts/gradle-retry.sh jvmTestClasses -PlinuxTargets=false --continue --no-configuration-cache ${{ inputs.gradle-args }}
+
+      # Before any gate runs, so a gate that hangs or a job that is cut cannot take the list with it.
+      - name: List every allocation gate the build declares
+        continue-on-error: true # the gates run all the same; without the list the comparison after them is red
+        run: |
+          .github/scripts/gradle-retry.sh help --init-script scripts/allocation-gates.init.gradle -Dallocation.gates.out="$RUNNER_TEMP/allocation-gates/declared-linux.txt" \
+            -PlinuxTargets=false --no-configuration-cache ${{ inputs.gradle-args }}
+          cat "$RUNNER_TEMP/allocation-gates/declared-linux.txt"
+      - name: Upload the list for the run summary
+        continue-on-error: true # the run summary is red without it
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: allocation-gates-declared-linux
+          path: ${{ runner.temp }}/allocation-gates/declared-linux.txt
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Run every allocation gate (alone, one worker)
+        id: checks
+        timeout-minutes: 40
+        env:
+          SOCKET_REQUIRE_ALL_TESTS: "1"
+        run: >-
+          .github/scripts/gradle-retry.sh jvmAllocationTest jvmAllocationC1Test jvmAllocationNarrowCacheTest http3AllocationTest http3AllocationC1Test
+          -x :quic-quiche:jvmAllocationC1Test
+          -PlinuxTargets=false --max-workers=1 --continue --no-configuration-cache ${{ inputs.gradle-args }}
+
+      # Compares Gradle's own list with the results on disk: a gate without one is red here, whatever kept it from running.
+      - name: Every allocation gate left a result
+        if: ${{ !cancelled() }}
+        run: |
+          python3 -I .github/scripts/allocation-gates.py --declared "$RUNNER_TEMP/allocation-gates/declared-linux.txt" \
+            --elsewhere .github/allocation-gates-elsewhere.txt --xml . | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "${PIPESTATUS[0]}"
+
+      - name: Evidence gap check (a failed test must leave a bundle)
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/evidence-gap
+
+      - uses: ./.github/actions/skip-inventory
+        if: ${{ !cancelled() }}
+
+      - name: Upload test reports (on failure)
+        if: ${{ failure() || cancelled() }}
+        continue-on-error: true # an upload hiccup must not mask the failure it was capturing
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: test-reports-linux-allocation-gates
+          path: |
+            **/build/reports/tests/
+            **/build/test-results/
+            **/build/core-flight/
+            **/build/jvm-logs/
+            **/hs_err_pid*.log
+            **/replay_pid*.log
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Test summary
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/test-summary
+        with:
+          title: "Allocation gates (JVM, every module)"
+          artifact: test-reports-linux-allocation-gates
+          status: ${{ job.status }}
+          skip-inventory: "false"
 
   abi-linux:
     name: "ABI (binary compatibility, Linux)"
@@ -3757,6 +3876,7 @@ jobs:
           persist-credentials: false
 
       - name: Download ARM64 test binary
+        id: arm_binary
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: linux-arm64-test-binary
@@ -3824,6 +3944,7 @@ jobs:
       # so the arm64 datapath is only validatable on native arm64. The .kexe was linked in the
       # `link` job (:udp:linkDebugTestLinuxArm64) and uploaded via linux-arm64-test-binary.
       - name: Run ARM64 tests (udp)
+        if: ${{ !cancelled() && steps.arm_binary.outcome == 'success' }}
         run: |
           if [ -f udp/build/bin/linuxArm64/debugTest/test.kexe ]; then
             chmod +x udp/build/bin/linuxArm64/debugTest/test.kexe
@@ -3833,6 +3954,7 @@ jobs:
           fi
 
       - name: Run ARM64 tests (quic)
+        if: ${{ !cancelled() && steps.arm_binary.outcome == 'success' }}
         run: |
           # pipefail: Actions' default `bash -e {0}` shell doesn't set it, so the `| tee`
           # below otherwise reports tee's exit code and a failing kexe passes the step —

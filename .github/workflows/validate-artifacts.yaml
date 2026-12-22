@@ -282,6 +282,7 @@ jobs:
             --no-daemon
 
       - name: Validate artifacts
+        if: ${{ !cancelled() && env.RESOLVED_VERSION != '' }}
         run: |
           version="${RESOLVED_VERSION}"
           MERGED="/tmp/maven-local/com/ditchoom"
