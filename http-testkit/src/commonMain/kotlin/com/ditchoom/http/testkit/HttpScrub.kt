@@ -266,7 +266,10 @@ internal class HttpScrub(
         }
         test.backgroundScope.cancel()
         // Nobody runs this scheduler after here, and what was cancelled still has its connections to end and their memory to give back.
+        // What was cancelled is background work, which advanceUntilIdle does not wait for: runCurrent runs it, before and after.
+        test.testScheduler.runCurrent()
         test.testScheduler.advanceUntilIdle()
+        test.testScheduler.runCurrent()
         raw.freeNativeMemory()
         if (!finished.isCompleted) return PeerScrub.Unreadable("the scrubbed calls did not end within a day of virtual time")
         try {

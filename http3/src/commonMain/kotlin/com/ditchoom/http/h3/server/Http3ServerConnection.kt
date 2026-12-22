@@ -143,6 +143,8 @@ class Http3ServerConnection internal constructor(
     private val webTransport: WebTransportRouting = WebTransportRouting.Off,
     // Answers each WebTransport CONNECT when [webTransport] is on.
     private val onWebTransport: suspend (WebTransportOffer) -> Unit = {},
+    // How long a client may keep a request stream silent before its head, and a body silent between blocks: the options' waits.
+    private val waits: Http3ServerOptions = Http3ServerOptions.Default,
 ) {
     private val pool = link.pool
 
@@ -403,9 +405,9 @@ class Http3ServerConnection internal constructor(
         try {
             val first =
                 try {
-                    frames.peekVarInt(config.readPolicy.toDuration())
+                    frames.peekVarInt(waits.headWait)
                 } catch (e: Http3TransportException) {
-                    abandonIfStalled(stream, config.readPolicy.toDuration(), e)
+                    abandonIfStalled(stream, waits.headWait, e)
                     return
                 }
             if (first == WebTransportWire.WT_BIDI_STREAM_SIGNAL) {
@@ -442,9 +444,9 @@ class Http3ServerConnection internal constructor(
         frames: Http3StreamReader,
     ): Long =
         try {
-            frames.nextVarInt(config.readPolicy.toDuration())
+            frames.nextVarInt(waits.headWait)
         } catch (e: Http3TransportException) {
-            abandonIfStalled(stream, config.readPolicy.toDuration(), e)
+            abandonIfStalled(stream, waits.headWait, e)
             throw e
         }
 
@@ -773,7 +775,7 @@ class Http3ServerConnection internal constructor(
                         authority = typed(":authority") { Authority(pseudo(section.pseudo, ":authority")) },
                         headerFields = section.fields,
                         reader = reader,
-                        readTimeout = config.readPolicy.toDuration(),
+                        readTimeout = waits.contentWait,
                         decodeFields = { decodeSection(it, streamId, reader) },
                         bound = bound,
                         memory = link.bufferFactory,
@@ -822,7 +824,7 @@ class Http3ServerConnection internal constructor(
             // nothing must not be waited on forever. The stall is named and told to the client (RESET_STREAM +
             // STOP_SENDING carrying H3_REQUEST_CANCELLED, RFC 9114 §4.1.1); one stream's stall is not the
             // connection's. Any other transport failure is the stream's or the connection's own end.
-            abandonIfStalled(stream, config.readPolicy.toDuration(), e)
+            abandonIfStalled(stream, waits.headWait, e)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Http3StreamException) {
@@ -860,7 +862,7 @@ class Http3ServerConnection internal constructor(
                     Waiting(
                         Where.Stream(it, stream.streamId.id),
                         WaitingFor.HandshakeConfirmation,
-                        config.readPolicy.toDuration(),
+                        waits.headWait,
                     )
                 }
                 origin.handle.confirmed().fold(
@@ -880,7 +882,7 @@ class Http3ServerConnection internal constructor(
      */
     private suspend fun readRequestHeaders(reader: Http3StreamReader): Http3Frame.Headers {
         while (true) {
-            when (val frame = reader.nextFrame(config.readPolicy.toDuration())) {
+            when (val frame = reader.nextFrame(waits.headWait)) {
                 null ->
                     throw Http3StreamException(Http3Violation.StreamEndedBeforeHeaders(Http3FrameContext.BEFORE_REQUEST_HEADERS))
                 is Http3Frame.Headers -> return frame

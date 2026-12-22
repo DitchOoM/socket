@@ -28,6 +28,8 @@ if [ ! -x "$KEXE" ]; then
     exit 2
 fi
 KEXE="$(cd "$(dirname "$KEXE")" && pwd)/$(basename "$KEXE")"
+# Through the launcher: it gives SIGPIPE its default back (the runner starts steps with it ignored).
+LAUNCHER="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.github/scripts" && pwd)/native-test-launcher.sh"
 
 # sudo only if we are not already root (CI runners have passwordless sudo).
 SUDO=""
@@ -84,7 +86,7 @@ echo "── Wi-Fi classify: $WLAN (phy80211 present) ⇒ expect NetworkKind.Wif
 # Read-only /sys classification — no namespace needed; the wlan lives in the host netns. The test
 # asserts both classifyLinkKind directly and the same kind surviving the enumerate path an ICE agent
 # reads — both live in :network-monitor since issue #269.
-if NETMON_WIFI_IFACE="$WLAN" "$KEXE" --ktest_filter='*NetnsWifiClassifyTest*' >/tmp/wifi-classify.log 2>&1; then
+if NETMON_WIFI_IFACE="$WLAN" "$LAUNCHER" --exec "$KEXE" --ktest_filter='*NetnsWifiClassifyTest*' >/tmp/wifi-classify.log 2>&1; then
     echo "   ✓ PASS — '$WLAN' classified Wifi"
 else
     echo "   ✗ FAIL — output:"

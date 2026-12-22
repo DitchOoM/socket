@@ -57,7 +57,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
@@ -401,17 +401,18 @@ class TcpOwnerTests {
             }
             val small = open()
             val large = open()
-            open()
+            val idle = open()
             // Sends never complete: what each connection was given to write stays owed.
             backgroundScope.launch {
                 small.write(1, Blob(1_000))
                 large.write(2, Blob(4_000))
                 large.write(3, Blob(4_000))
             }
-            advanceUntilIdle()
+            runCurrent()
 
             val report = async { owner.shutdown(Shutdown.Graceful(5.seconds)) }
-            advanceUntilIdle()
+            // Each goodbye was asked for: the limit the clock is about to pass is armed.
+            for (one in listOf(small, large, idle)) one.closeAsked.await()
             assertTrue(!report.isCompleted, "the goodbyes are stuck: the shutdown waits for its limit")
             clock.advance(5.seconds)
             val incomplete = assertIs<ShutdownReport.Incomplete>(report.await())

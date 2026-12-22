@@ -9,6 +9,7 @@ import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.ResetWhy
 import com.ditchoom.http.h3.StreamResetByPeer
 import com.ditchoom.http.h3.StreamResetByUs
@@ -134,6 +135,18 @@ internal class LiveStream(
             is RawStream.ReceiveOnly -> raw.receive.stop(quic)
             is RawStream.SendOnly -> raw.send.reset(quic)
         }
+    }
+
+    /** The sending direction, when it is still open, is reset with `H3_INTERNAL_ERROR`: what was written on it did not all leave. */
+    internal fun cutSend() {
+        if (!isOpen(SEND)) return
+        val quic = QuicAppErrorCode(Http3ErrorCode.INTERNAL_ERROR)
+        when (raw) {
+            is RawStream.Both -> raw.send.reset(quic)
+            is RawStream.SendOnly -> raw.send.reset(quic)
+            is RawStream.ReceiveOnly -> Unit
+        }
+        left(SEND)
     }
 
     /**

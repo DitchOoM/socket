@@ -2,7 +2,6 @@ package com.ditchoom.quic.quiche
 
 import com.ditchoom.io.Deadline
 import com.ditchoom.quic.CertificateHashVerification
-import com.ditchoom.quic.DEFAULT_STREAM_DEADLINE
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.Grease
 import com.ditchoom.quic.IdleTimeout
@@ -110,15 +109,10 @@ internal fun resolveVerifyPeer(options: QuicOptions): Boolean =
 internal fun resolveStreamReadPolicy(options: QuicOptions): Deadline = options.streamReadPolicy
 
 /**
- * The [Deadline] every stream on a connection built from [options] gets. Deliberately NOT following
- * [QuicOptions.streamReadPolicy] — matching [Deadline]'s own doc ("an infinite write is rarely
- * wanted") and the precedent already set by the WebTransport streams
- * (`http3`'s `WebTransportStreams.kt`), which keep `writePolicy = Bounded` even though their
- * `readPolicy` is [Deadline.UntilClosed]: a write that cannot drain — the peer stopped reading, flow
- * control never reopens — is a real condition worth surfacing as an error, unlike a read simply
- * waiting for the next message on an otherwise-idle persistent stream.
+ * The [Deadline] every stream write on a connection built from [options] gets: none. A write that cannot drain (the peer stopped
+ * reading, flow control never reopens) waits, as a TCP write does; a call that must end names its own [Deadline.Within].
  */
-internal fun resolveStreamWritePolicy(options: QuicOptions): Deadline = Deadline.Within(DEFAULT_STREAM_DEADLINE)
+internal fun resolveStreamWritePolicy(options: QuicOptions): Deadline = Deadline.UntilClosed
 
 /**
  * Whether a quiche config for [role] enables 0-RTT. A server accepts it when [QuicOptions.earlyData]
