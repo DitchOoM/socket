@@ -78,7 +78,7 @@ public interface ServerExchange {
     public suspend fun respond(head: ResponseHead): Responded
 
     /**
-     * An interim head (103 Early Hints) before the final response. A final or 101 status is [com.ditchoom.http.StatusNotAllowedHere]; a stream that
+     * An interim head (103 Early Hints) before the final response. `100 Continue` is the connection's own (sent when the request's content is first read, and only to a request that expects it), so it is refused here too. A final, 100 or 101 status is [com.ditchoom.http.StatusNotAllowedHere]; a stream that
      * is over is the end it came to.
      */
     public suspend fun interim(head: ResponseHead): Outcome<Unit>

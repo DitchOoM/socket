@@ -6,6 +6,7 @@ import com.ditchoom.http.Status
 import com.ditchoom.http.h2.H2ServerSettings
 import com.ditchoom.http.h2.client.Http2Peer
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.readEach
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
@@ -16,6 +17,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -131,4 +133,195 @@ class Http2ServerHandlerTest {
             runCurrent()
             assertTrue(peer.frames().any { it.type == Http2Peer.GOAWAY }, "the idle connection said goodbye")
         }
+
+    // ── Expect: 100-continue (RFC 9110 section 10.1.1) ────────────────────────────────────────────────────────────
+
+    private fun Http2ClientPeer.headsOn(
+        stream: Int,
+        frames: List<com.ditchoom.http.h2.client.Frame>,
+    ) = frames.filter { it.type == Http2Peer.HEADERS && it.stream == stream }
+
+    // A response head's status in the HPACK block: 200 is static-table entry 8 (0x88); 100 is `:status` (name index 8, not indexed) with the
+    // Huffman-coded value "100"; a final head ends the stream here (no content), an interim one never does.
+    private fun com.ditchoom.http.h2.client.Frame.says(status: String): Boolean =
+        when (status) {
+            "200" -> payload.contains(0x88.toByte())
+            "100" -> payload.contentEquals(byteArrayOf(0x08, 0x82.toByte(), 0x08, 0x01)) && !endStream
+            else -> endStream && !payload.contains(0x88.toByte())
+        }
+
+    @Test
+    fun aHandlerThatReadsTheContentOfAnExpectingRequestSends100Continue() {
+        val net = VirtualTransport(VirtualClock())
+        val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
+        owner.serving(net, Http2ServerOptions.Default) {
+            request.body.readEach { }
+            respond(ok)
+        }
+        val peer = Http2ClientPeer(net.open())
+        peer.hello()
+        peer.request(1, "POST", "/", "expect" to "100-continue", end = false)
+        val first = peer.headsOn(1, peer.frames())
+        assertEquals(1, first.count { it.says("100") }, "100 Continue went out when the handler first read: $first")
+        assertTrue(first.none { it.says("200") })
+        peer.data(1, "body", end = true)
+        assertEquals(1, peer.headsOn(1, peer.frames()).count { it.says("200") }, "then the final answer")
+    }
+
+    @Test
+    fun aHandlerThatAnswersWithoutReadingNeverSends100Continue() {
+        val net = VirtualTransport(VirtualClock())
+        val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
+        // The handler is still deciding when the request's head has been flushed: an invitation sent now would be sent for nothing.
+        val decided = kotlinx.coroutines.CompletableDeferred<Unit>()
+        owner.serving(net, Http2ServerOptions.Default) {
+            decided.await()
+            respond(ok)
+        }
+        val peer = Http2ClientPeer(net.open())
+        peer.hello()
+        peer.request(1, "POST", "/", "expect" to "100-continue", end = false)
+        val waiting = peer.headsOn(1, peer.frames())
+        assertTrue(waiting.none { it.says("100") }, "no 100 while the handler has not asked for the content: $waiting")
+        decided.complete(Unit)
+        val answered = peer.headsOn(1, peer.frames())
+        assertTrue(answered.none { it.says("100") }, "no 100 for content nobody reads: $answered")
+        assertEquals(1, answered.count { it.says("200") })
+    }
+
+    @Test
+    fun aReadAfterTheFinalHeadSendsNo100Continue() {
+        val net = VirtualTransport(VirtualClock())
+        val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
+        val flushed = kotlinx.coroutines.CompletableDeferred<Unit>()
+        owner.serving(net, Http2ServerOptions.Default) {
+            respond(ok) {
+                // The final head is flushed when [flushed] completes; the request's content is still owed.
+                flushed.await()
+                request.body.readEach { }
+            }
+        }
+        val peer = Http2ClientPeer(net.open())
+        peer.hello()
+        peer.request(1, "POST", "/", "expect" to "100-continue", end = false)
+        val first = peer.headsOn(1, peer.frames())
+        assertEquals(1, first.count { it.says("200") }, "the final head went out: $first")
+        flushed.complete(Unit)
+        val later = peer.headsOn(1, peer.frames())
+        assertTrue((first + later).none { it.says("100") }, "no 100 after a final head: $first $later")
+        peer.data(1, "body", end = true)
+        assertTrue(peer.headsOn(1, peer.frames()).none { it.says("100") })
+    }
+
+    // A tunnel (`acceptTunnel`) answers with `answerStreaming` and then reads the request's content through the stream, not through the
+    // request body view: it must never be invited with a 100, whatever the request's `expect` says (a POST here: the peer has no CONNECT).
+    @OptIn(
+        com.ditchoom.http.InternalHttpApi::class,
+        com.ditchoom.io.InternalIoApi::class,
+        com.ditchoom.io.ExperimentalIoApi::class,
+        com.ditchoom.http.ExperimentalHttpApi::class,
+    )
+    @Test
+    fun aStreamedAnswerOfAnExpectingRequestSendsNo100ContinueWhenItsContentIsRead() {
+        val net = VirtualTransport(VirtualClock())
+        val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
+        owner.serving(net, Http2ServerOptions.Default) {
+            val begun = answerStreaming(ok) as StreamedAnswer.Begun
+            val streamReads =
+                object : com.ditchoom.io.ReceiveStream {
+                    override val readPolicy: Deadline get() = begun.stream.readPolicy
+
+                    @com.ditchoom.io.InternalIoApi
+                    override val scopedReads get() = begun.stream.scopedReads
+                }
+            streamReads.readEach { }
+            begun.stream.closeWrite()
+            begun.stream.ended()
+        }
+        val peer = Http2ClientPeer(net.open())
+        peer.hello()
+        peer.request(1, "POST", "/", "expect" to "100-continue", end = false)
+        val every = peer.frames()
+        val first = peer.headsOn(1, every)
+        assertEquals(1, first.count { it.says("200") }, "the tunnel's head went out: $first of ${every.map { it.type to it.stream }}")
+        peer.data(1, "body", end = true)
+        val all = first + peer.headsOn(1, peer.frames())
+        assertTrue(all.none { it.says("100") }, "no 100 for a tunnel's reads: $all")
+    }
+
+    // Both orders of "the first read" and "the final answer" inside ONE flush window (the handler's two coroutines both run before the
+    // connection's lane flushes, which is what the peer's frames() call forces): the lane applies the answer first, so no 100 follows it.
+    @Test
+    fun aFirstReadAndAFinalAnswerInOneFlushNeverPutThe100AfterTheFinalHead() {
+        for (readFirst in listOf(true, false)) {
+            val net = VirtualTransport(VirtualClock())
+            val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
+            owner.serving(net, Http2ServerOptions.Default) {
+                coroutineScope {
+                    if (readFirst) launch { request.body.readEach { } }
+                    val answered = respond(ok)
+                    if (!readFirst) launch { request.body.readEach { } }
+                    answered
+                }
+            }
+            val peer = Http2ClientPeer(net.open())
+            peer.hello()
+            peer.request(1, "POST", "/", "expect" to "100-continue", end = false)
+            val heads = peer.headsOn(1, peer.frames())
+            val final = heads.indexOfFirst { it.says("200") }
+            assertTrue(final >= 0, "answered (readFirst=$readFirst): $heads")
+            assertTrue(
+                heads.withIndex().none { (i, f) -> i > final && f.says("100") },
+                "no 100 after the final head (readFirst=$readFirst): $heads",
+            )
+        }
+    }
+
+    @Test
+    fun aRequestWithoutExpectGetsNo100ContinueWhenRead() {
+        val net = VirtualTransport(VirtualClock())
+        val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
+        owner.serving(net, Http2ServerOptions.Default) {
+            request.body.readEach { }
+            respond(ok)
+        }
+        val peer = Http2ClientPeer(net.open())
+        peer.hello()
+        peer.request(1, "POST", "/", end = false)
+        peer.data(1, "body", end = true)
+        assertTrue(peer.headsOn(1, peer.frames()).none { it.says("100") })
+    }
+
+    @Test
+    fun anUnknownExpectationIsAnswered417AndTheHandlerNeverRuns() {
+        val net = VirtualTransport(VirtualClock())
+        val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
+        var calls = 0
+        owner.serving(net, Http2ServerOptions.Default) {
+            calls++
+            respond(ok)
+        }
+        val peer = Http2ClientPeer(net.open())
+        peer.hello()
+        peer.request(1, "POST", "/", "expect" to "100-continue, bogus", end = false)
+        val heads = peer.headsOn(1, peer.frames())
+        assertEquals(0, calls)
+        assertEquals(1, heads.count { it.says("417") }, "417 Expectation Failed: $heads")
+    }
+
+    @Test
+    fun aHandlerCannotSend100ContinueItself() {
+        val net = VirtualTransport(VirtualClock())
+        val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
+        var refused: com.ditchoom.outcome.Failure? = null
+        owner.serving(net, Http2ServerOptions.Default) {
+            interim(ResponseHead(Status.Continue, HttpVersion.Http2, Fields.Empty)).fold({ }, { refused = it })
+            respond(ok)
+        }
+        val peer = Http2ClientPeer(net.open())
+        peer.hello()
+        peer.request(1, end = true)
+        peer.frames()
+        assertTrue(refused is com.ditchoom.http.StatusNotAllowedHere, "refused: $refused")
+    }
 }

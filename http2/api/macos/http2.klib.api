@@ -327,10 +327,14 @@ sealed interface com.ditchoom.http.h2/Http2Observed : com.ditchoom.sansio/Observ
 
 sealed interface com.ditchoom.http.h2/RequestKind { // com.ditchoom.http.h2/RequestKind|null[0]
     final class ExtendedConnect : com.ditchoom.http.h2/RequestKind { // com.ditchoom.http.h2/RequestKind.ExtendedConnect|null[0]
-        constructor <init>(com.ditchoom.http/ProtocolName) // com.ditchoom.http.h2/RequestKind.ExtendedConnect.<init>|<init>(com.ditchoom.http.ProtocolName){}[0]
+        constructor <init>(com.ditchoom.http/ProtocolName, com.ditchoom.http/Scheme, com.ditchoom.http/RequestTarget) // com.ditchoom.http.h2/RequestKind.ExtendedConnect.<init>|<init>(com.ditchoom.http.ProtocolName;com.ditchoom.http.Scheme;com.ditchoom.http.RequestTarget){}[0]
 
+        final val path // com.ditchoom.http.h2/RequestKind.ExtendedConnect.path|{}path[0]
+            final fun <get-path>(): com.ditchoom.http/RequestTarget // com.ditchoom.http.h2/RequestKind.ExtendedConnect.path.<get-path>|<get-path>(){}[0]
         final val protocol // com.ditchoom.http.h2/RequestKind.ExtendedConnect.protocol|{}protocol[0]
             final fun <get-protocol>(): com.ditchoom.http/ProtocolName // com.ditchoom.http.h2/RequestKind.ExtendedConnect.protocol.<get-protocol>|<get-protocol>(){}[0]
+        final val scheme // com.ditchoom.http.h2/RequestKind.ExtendedConnect.scheme|{}scheme[0]
+            final fun <get-scheme>(): com.ditchoom.http/Scheme // com.ditchoom.http.h2/RequestKind.ExtendedConnect.scheme.<get-scheme>|<get-scheme>(){}[0]
 
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h2/RequestKind.ExtendedConnect.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.http.h2/RequestKind.ExtendedConnect.hashCode|hashCode(){}[0]
@@ -440,6 +444,7 @@ final class com.ditchoom.http.h2/H2Client : com.ditchoom.sansio/Machine, com.dit
     final fun probe(com.ditchoom.sansio/Nanos) // com.ditchoom.http.h2/H2Client.probe|probe(com.ditchoom.sansio.Nanos){}[0]
     final fun reset(com.ditchoom.http.h2/H2Stream, com.ditchoom.http.h2/H2Code) // com.ditchoom.http.h2/H2Client.reset|reset(com.ditchoom.http.h2.H2Stream;com.ditchoom.http.h2.H2Code){}[0]
     final fun send(com.ditchoom.http/RequestHead, com.ditchoom.http/MessageContent, com.ditchoom.http/ResponseEvents<com.ditchoom.http/ReceivedHead>): com.ditchoom.http.h2/H2Open // com.ditchoom.http.h2/H2Client.send|send(com.ditchoom.http.RequestHead;com.ditchoom.http.MessageContent;com.ditchoom.http.ResponseEvents<com.ditchoom.http.ReceivedHead>){}[0]
+    final fun send(com.ditchoom.http/RequestHead, com.ditchoom.http/MessageContent, com.ditchoom.http/ResponseEvents<com.ditchoom.http/ReceivedHead>, com.ditchoom.sansio/TransferMeter): com.ditchoom.http.h2/H2Open // com.ditchoom.http.h2/H2Client.send|send(com.ditchoom.http.RequestHead;com.ditchoom.http.MessageContent;com.ditchoom.http.ResponseEvents<com.ditchoom.http.ReceivedHead>;com.ditchoom.sansio.TransferMeter){}[0]
     final fun toString(): kotlin/String // com.ditchoom.http.h2/H2Client.toString|toString(){}[0]
     final fun tunnel(com.ditchoom.http.h2/ExtendedConnect, com.ditchoom.http/MessageContent, com.ditchoom.http/ResponseEvents<com.ditchoom.http/ReceivedHead>): com.ditchoom.http.h2/H2TunnelOpen // com.ditchoom.http.h2/H2Client.tunnel|tunnel(com.ditchoom.http.h2.ExtendedConnect;com.ditchoom.http.MessageContent;com.ditchoom.http.ResponseEvents<com.ditchoom.http.ReceivedHead>){}[0]
     final fun unfinished(): kotlin.collections/List<com.ditchoom.http/RequestUnfinished> // com.ditchoom.http.h2/H2Client.unfinished|unfinished(){}[0]

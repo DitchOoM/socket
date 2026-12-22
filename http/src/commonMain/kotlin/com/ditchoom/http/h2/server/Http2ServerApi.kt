@@ -1,7 +1,9 @@
 package com.ditchoom.http.h2.server
 
 import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.Responded
+import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.client.defaultPump
 import com.ditchoom.http.h2.H2ServerSettings
 import com.ditchoom.http.h2.H2Stream
@@ -35,6 +37,13 @@ public interface Http2ServerExchange : ServerExchange {
 
     /** RST_STREAM([code]) instead of an answer (REFUSED_STREAM tells the client the request was never processed). Never suspends; the first end wins. */
     public fun reset(code: H2StreamCode): Responded
+
+    /**
+     * Answers with [head] and leaves the content to the caller: the stream stays open in both directions until it is ended or reset (an
+     * extended CONNECT tunnel, RFC 8441). For the library's own tunnel module: a handler answers with [respond].
+     */
+    @InternalHttpApi
+    public suspend fun answerStreaming(head: ResponseHead): StreamedAnswer
 }
 
 /** How a server's connections carry HTTP/2: TLS with ALPN `h2`, or cleartext with prior knowledge (RFC 9113 section 3.3). No `h2c` upgrade: RFC 9113 section 3.1 deprecates it. */

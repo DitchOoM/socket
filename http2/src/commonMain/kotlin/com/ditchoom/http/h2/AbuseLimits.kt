@@ -88,15 +88,20 @@ public sealed interface ResetAccounting {
  *
  * | Bound | Default | Others |
  * |---|---|---|
- * | [resets] | 200 at once, 33 a second | Netty: 200 per 30 s; nghttp2: burst 1000, 33 a second |
- * | [resetAccounting] | until the handler returned | Go: since 1.21.3 |
+ * | [resets] | 200 at once, 33 a second | Netty: 200 per 30 s; nghttp2: burst 1000, 33 a second (then GOAWAY INTERNAL_ERROR) |
+ * | [resetAccounting] | until the handler returned | Go: since 1.21.3 (queued handlers; ENHANCE_YOUR_CALM past 4 x max streams) |
  * | [emptyFrames] | 100 at once, 100 a second | Netty: 2 in a row |
- * | [priorityFrames] | 100 at once, 50 a second | nghttp2 ignores them |
+ * | [priorityFrames] | 100 at once, 50 a second | Go and nghttp2 process them |
  * | [continuations] | 16 a block | nghttp2: 8 |
  * | [headWait] | 10 s | nginx: 60 s per head |
- * | [owedControl] | 16 PONGs and 16 SETTINGS ACKs | Netty and nghttp2: 10 000 queued, then fail |
+ * | [owedControl] | 16 PONGs and 16 SETTINGS ACKs | Netty and Go: 10 000 queued, then fail; nghttp2: 1 000 |
  * | [minDataFrame], [smallFrames] | 1 KiB; 32 at once, 8 a second | none |
  * | [windowStallWait] | 30 s | nginx `send_timeout`: 60 s |
+ *
+ * Others' figures read from source 2026-12-21: Netty 4.1.115.Final `AbstractHttp2ConnectionHandlerBuilder` (RST 200 per 30 s, 2 empty frames) and
+ * `Http2CodecUtil` (10 000 control frames); nghttp2 v1.64.0 `lib/nghttp2_session.h` (reset burst 1000, rate 33, `MAX_OBQ_FLOOD_ITEM` 1000,
+ * continuations 8); Go `golang.org/x/net` v0.30.0 `http2/server.go` (`maxQueuedControlFrames` 10 000, `too_many_early_resets`) and the
+ * `net/http` bundle in go1.21.3 (the queue of unstarted handlers is absent in go1.21.2). The nginx figures are not verified from source.
  */
 @ExperimentalHttpApi
 public class H2AbuseLimits private constructor(
