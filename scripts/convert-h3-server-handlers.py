@@ -12,8 +12,7 @@ import re
 import sys
 
 root = sys.argv[1] if len(sys.argv) > 1 else "."
-# .ci is not scanned: the consumer smoke builds against the PUBLISHED artifacts, whose API is still the old one.
-SCAN = ["http3", "testsuite", "webtransport-testkit", "webtransport", "quic-quiche/src", "docs", "benchmarks", "http-testkit", "http"]
+SCAN = ["http3", "testsuite", "webtransport-testkit", "webtransport", "quic-quiche/src", ".ci", "docs", "benchmarks", "http-testkit", "http"]
 OPENERS = re.compile(r"(onRequest\s*=\s*|Http3RequestHandler\s*=\s*|Http3RequestFilter\s*=\s*|->\s*Responded\s*=\s*)\{")
 
 
