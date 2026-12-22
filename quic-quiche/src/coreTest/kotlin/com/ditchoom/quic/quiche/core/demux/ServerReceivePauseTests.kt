@@ -107,6 +107,34 @@ class ServerReceivePauseTests {
         assertEquals(PAUSED_READS, reads)
     }
 
+    /** The ordinary case of a busy server: a connection has something to send in the middle of a pause, and finds the socket full. */
+    @Test
+    fun aSendThatFindsNoRoomInTheMiddleOfAPauseLeavesSoonAfterThereIsRoom() {
+        val api = StubQuicheApi()
+        val rig = ServerRig(api)
+        // The connection's own timer goes off at 700 ms; the pause it falls into lasts from 630 to 1,270.
+        api.connTimeout = ROOM_AT
+        rig.io.failsWith = failure
+        rig.io.arrive(ServerRig.initial(Random(1).nextBytes(8)), ServerRig.peer(1))
+        val reads = ArrayList<Duration>()
+        rig.io.onRead = { reads += rig.clock.at.value.nanoseconds }
+        val asked = ArrayList<Duration>()
+        val sent = ArrayList<Duration>()
+        rig.io.onSend = { (if (rig.io.sendBufferFull) asked else sent) += rig.clock.at.value.nanoseconds }
+        val roomAgain = ROOM_AT + 100.milliseconds
+        rig.wakesUntil(4.seconds) { at ->
+            if (at == ROOM_AT) {
+                api.connSendOnce = 1_200
+                rig.io.sendBufferFull = true
+            }
+            if (at >= roomAgain) rig.io.sendBufferFull = false
+        }
+        assertEquals(1, rig.conns.size)
+        assertEquals(ROOM_AT, asked.first(), "the send started in the middle of the pause")
+        assertTrue(sent.single() - roomAgain <= 10.milliseconds, "room at $roomAgain, sent at ${sent.single()}")
+        assertEquals(PAUSED_READS, reads)
+    }
+
     @Test
     fun withNothingToSendARestingSocketCostsNoPassButItsReads() {
         val rig = ServerRig()
