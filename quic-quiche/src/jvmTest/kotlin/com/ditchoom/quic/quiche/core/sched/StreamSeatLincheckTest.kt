@@ -116,7 +116,7 @@ internal class StreamSeatLincheckTest : SeatRaceHarness() {
         loop: CoroutineDispatcher,
         workers: CoroutineDispatcher,
         steer: Steer,
-    ): CoroutineDispatcher = StreamSeat(loop, workers, StreamSide.Loop, steer)
+    ): CoroutineDispatcher = StreamSeat(loop, workers, StreamSide.Loop, steer, SeatLog.None, 0L)
 
     @Test
     fun aStreamMovesOnlyWhenNoneOfItsStepsIsQueuedOrRunning() = check(this::class.java)

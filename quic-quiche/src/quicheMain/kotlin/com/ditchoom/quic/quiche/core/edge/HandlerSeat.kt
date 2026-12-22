@@ -185,7 +185,7 @@ internal class HandlerSeat(
         placed: WorkersLane.Made,
         start: StreamSide,
     ): StreamSeat {
-        return TrailSeat(ops, stream, dispatcher(), placed.lane, start, StreamSteer(loop.load, placed.crowd, start))
+        return StreamSeat(dispatcher(), placed.lane, start, StreamSteer(loop.load, placed.crowd, start), ops, stream)
     }
 
     /**

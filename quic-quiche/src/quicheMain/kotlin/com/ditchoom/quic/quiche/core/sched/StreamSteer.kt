@@ -84,7 +84,7 @@ internal class StreamSteer(
         if (nanos >= LONG_STEP_NANOS) {
             longSteps++
             previousLongMicros = latestLongMicros
-            latestLongMicros = (nanos / NANOS_PER_MICRO).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            latestLongMicros = minOf(nanos / NANOS_PER_MICRO, MAX_MICROS).toInt()
         }
         // What the stream is moving to counts, not where this step ran: steps queued before a move still run there.
         val was = own
@@ -202,5 +202,8 @@ internal class StreamSteer(
 
         private const val PER_MILLE = 1_000L
         private const val NANOS_PER_MICRO = 1_000L
+
+        /** The most microseconds a long step's time is kept as: 35 minutes. */
+        private const val MAX_MICROS = 2_147_483_647L
     }
 }
