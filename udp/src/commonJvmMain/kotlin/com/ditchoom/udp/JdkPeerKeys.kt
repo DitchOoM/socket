@@ -19,7 +19,51 @@ internal fun InetSocketAddress.toPeerKey(): PeerKey {
     return if (ip is Inet4Address) {
         PeerKey.v4(port, bigEndian(bytes, 0, 4))
     } else {
-        PeerKey.v6(port, bigEndian(bytes, 0, 8), bigEndian(bytes, 8, 8), (ip as? Inet6Address)?.scopeId ?: 0)
+        PeerKey.v6(port, bigEndian(bytes, 0, 8), bigEndian(bytes, 8, 8), scopeOf(ip))
+    }
+}
+
+/** The interface index of an IPv6 address that has one, else 0. */
+private fun scopeOf(ip: InetAddress): Int = if (ip is Inet6Address) ip.scopeId else 0
+
+/**
+ * The bits of the sender a channel named last. The JDK answers the same address object for as long as the same peer sends, and gives its
+ * bytes out only as a new array: they are read once per object, not once per datagram.
+ */
+@OptIn(InternalIoApi::class)
+internal class LastSender {
+    private var named = InetSocketAddress(0)
+
+    var family: PeerFamily = PeerFamily.Unknown
+        private set
+    var port = 0
+        private set
+    var hi = 0L
+        private set
+    var lo = 0L
+        private set
+    var scope = 0
+        private set
+
+    fun become(address: InetSocketAddress) {
+        if (address === named) return
+        named = address
+        port = address.port
+        val ip = address.address
+
+        // java.net.InetAddress hands its bytes out only as a ByteArray.
+        @Suppress("NoByteArrayInProd")
+        val bytes = ip.address
+        if (ip is Inet4Address) {
+            family = PeerFamily.V4
+            hi = 0L
+            lo = bigEndian(bytes, 0, 4)
+        } else {
+            family = PeerFamily.V6
+            hi = bigEndian(bytes, 0, 8)
+            lo = bigEndian(bytes, 8, 8)
+        }
+        scope = scopeOf(ip)
     }
 }
 

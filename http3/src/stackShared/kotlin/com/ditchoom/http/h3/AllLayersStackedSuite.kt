@@ -15,7 +15,6 @@ import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
-import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.http.Authority
 import com.ditchoom.http.HttpWatch
 import com.ditchoom.http.Method
@@ -38,13 +37,13 @@ import com.ditchoom.http.h3.webtransport.WebTransportLimits
 import com.ditchoom.http.h3.webtransport.WebTransportRequest
 import com.ditchoom.http.h3.webtransport.WebTransportUse
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.datagram.Arrived
 import com.ditchoom.io.datagram.DatagramHost
 import com.ditchoom.io.datagram.DatagramLayer
 import com.ditchoom.io.datagram.DatagramMachine
 import com.ditchoom.io.datagram.DatagramOutlet
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.DatagramWake
-import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.LinkEnded
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.read
@@ -296,10 +295,7 @@ abstract class AllLayersStackedSuite : Http3LoopbackHarness() {
         private var sent = false
 
         override fun onDatagram(
-            from: PeerKey,
-            on: PeerKey,
-            payload: ReadBuffer,
-            mark: Ecn,
+            d: Arrived,
             now: Nanos,
         ) = Unit
 

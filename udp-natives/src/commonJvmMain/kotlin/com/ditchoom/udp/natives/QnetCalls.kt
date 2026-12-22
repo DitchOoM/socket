@@ -67,6 +67,29 @@ interface QnetCalls {
         family: Int,
     ): Int
 
+    /** Sets one option (`QN_OPTION_*`) of an open socket of [family] 4 or 6: 0, or a negated code. */
+    fun udpSetOption(
+        fd: Int,
+        family: Int,
+        option: Int,
+        value: Int,
+    ): Int
+
+    /** Joins or leaves ([change], `QN_GROUP_*`) the group whose address record is at [group] on interface [via] (0: any), from the sender at [source] or any (0). */
+    fun udpGroup(
+        fd: Int,
+        change: Int,
+        group: Long,
+        source: Long,
+        via: Int,
+    ): Int
+
+    /** Reads the host's interface table into [capacity] records of `QN_MTU_RECORD` at [out]: how many there are, more than [capacity] too, or a negated code. */
+    fun interfaceMtus(
+        out: Long,
+        capacity: Int,
+    ): Int
+
     /** Datagrams taken in the low 32 bits, the refusal that stopped the batch in bits 32..47, flags above. */
     fun udpSend(
         fd: Int,
@@ -168,6 +191,26 @@ internal class JniQnetCalls private constructor() : QnetCalls {
         fd: Int,
         family: Int,
     ): Int = JniQnet.udpSetDontFragment(fd, family)
+
+    override fun udpSetOption(
+        fd: Int,
+        family: Int,
+        option: Int,
+        value: Int,
+    ): Int = JniQnet.udpSetOption(fd, family, option, value)
+
+    override fun udpGroup(
+        fd: Int,
+        change: Int,
+        group: Long,
+        source: Long,
+        via: Int,
+    ): Int = JniQnet.udpGroup(fd, change, group, source, via)
+
+    override fun interfaceMtus(
+        out: Long,
+        capacity: Int,
+    ): Int = JniQnet.interfaceMtus(out, capacity)
 
     override fun udpSend(
         fd: Int,

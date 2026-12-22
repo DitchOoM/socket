@@ -132,10 +132,10 @@ class VirtualEngine(
 
     override fun open(spec: LinkSpec): Opened {
         opens++
-        val link = GatedLink(net.link(spec.local))
+        val link = GatedLink(net.link(spec.bind.address()))
         links.add(link)
         onOpen()
-        return Opened.Link(link, NoPaths, spec.local, GrantedSocketBuffers.NotReported)
+        return Opened.Link(link, NoPaths, LinkGroups.None, spec.bind.address(), GrantedSocketBuffers.NotReported)
     }
 
     private object NoPaths : LinkPaths {

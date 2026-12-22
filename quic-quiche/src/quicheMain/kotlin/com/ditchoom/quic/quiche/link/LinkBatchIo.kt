@@ -444,8 +444,13 @@ internal class LinkBatchIo(
                         ReceiveBatchResult.Failed(udpErrorOf(result.refusal))
                     }
                 is ReceiveResult.Empty -> BacklogHeld.None
-                // One peer's refusal is a hint for the connection's own timers; the datagrams of this call (if any) are delivered.
-                is ReceiveResult.PeerRefused -> BacklogHeld.None
+                // A closed port is a hint for whoever dials it (the address race of a connect); it ends nothing. No route is for the timers.
+                is ReceiveResult.PeerRefused ->
+                    if (refusal == ReadFailure.Reported && result.why == DatagramRefusal.PeerRefusal.Unreachable.Port) {
+                        return ReceiveBatchResult.Failed(UdpError.PortUnreachable)
+                    } else {
+                        BacklogHeld.None
+                    }
                 is ReceiveResult.Got -> BacklogHeld.None
                 is ReceiveResult.Backlog -> BacklogHeld.Some
             }
@@ -656,7 +661,8 @@ private class OneRecord : SendRecords {
 internal fun udpErrorOf(refusal: DatagramRefusal): UdpError =
     when (refusal) {
         DatagramRefusal.PeerRefusal.Unreachable.Port -> UdpError.PortUnreachable
-        DatagramRefusal.PeerRefusal.Unreachable.Host -> UdpError.HostUnreachable
+        // QUIC names no interface on a send, so this is a scope or a route that went: the same to it as a host out of reach.
+        DatagramRefusal.PeerRefusal.Unreachable.Host, DatagramRefusal.PeerRefusal.Unreachable.Interface -> UdpError.HostUnreachable
         DatagramRefusal.LinkRefusal.NetworkGone -> UdpError.NetworkUnreachable
         is DatagramRefusal.PeerRefusal.TooLarge -> UdpError.MessageTooLarge
         DatagramRefusal.PeerRefusal.NotPermitted -> UdpError.PermissionDenied
@@ -665,9 +671,11 @@ internal fun udpErrorOf(refusal: DatagramRefusal): UdpError =
         DatagramRefusal.LinkRefusal.Closed -> UdpError.SocketClosed
         DatagramRefusal.PeerRefusal.NoSuchEnd,
         is DatagramRefusal.Address,
+        is DatagramRefusal.Group,
         is DatagramRefusal.Pin,
         is DatagramRefusal.Descriptors,
         is DatagramRefusal.LinkRefusal.Broken.CallRefused,
+        is DatagramRefusal.NativeAccessClosed,
         DatagramRefusal.LinkRefusal.Broken.Unsupported,
         DatagramRefusal.LinkRefusal.Broken.Invalid,
         DatagramRefusal.LinkRefusal.Broken.OutOfMemory,

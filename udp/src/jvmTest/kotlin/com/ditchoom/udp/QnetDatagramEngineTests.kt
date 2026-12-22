@@ -29,8 +29,7 @@ private fun nativeEngine() = QnetDatagramEngine(qnetCallsOfThisRuntime(), Buffer
 internal class QnetDatagramEngineTests : SocketLinkContract() {
     override val engine = nativeEngine()
 
-    // qnet reads a mark when the socket asked the kernel for it, and no binding call sets that: every mark is "cannot say".
-    override fun reportedMark(sent: Ecn): Ecn = Ecn.Unknown
+    override fun reportedMark(sent: Ecn): Ecn = sent
 
     override fun assertWaits(link: DatagramLink) {
         assertIs<LinkWaits.Readiness>(link.waits)
@@ -52,7 +51,7 @@ internal class QnetMultiDatagramEngineTests : SocketLinkContract() {
     override val engine = nativeEngine()
     override val batching = UdpBatching.WithoutSegments
 
-    override fun reportedMark(sent: Ecn): Ecn = Ecn.Unknown
+    override fun reportedMark(sent: Ecn): Ecn = sent
 
     override fun assertWaits(link: DatagramLink) {
         assertIs<LinkWaits.Readiness>(link.waits)
@@ -72,7 +71,7 @@ internal class QnetNewestDatagramEngineTests : SocketLinkContract() {
     override val engine = nativeEngine()
     override val batching = UdpBatching.Newest
 
-    override fun reportedMark(sent: Ecn): Ecn = Ecn.Unknown
+    override fun reportedMark(sent: Ecn): Ecn = sent
 
     override fun assertWaits(link: DatagramLink) {
         assertIs<LinkWaits.Readiness>(link.waits)
@@ -94,7 +93,7 @@ internal class QnetPublicCallsOnlyEngineTests : SocketLinkContract() {
     override val engine = nativeEngine()
     override val batching = UdpBatching.PublicCallsOnly
 
-    override fun reportedMark(sent: Ecn): Ecn = Ecn.Unknown
+    override fun reportedMark(sent: Ecn): Ecn = sent
 
     override fun assertWaits(link: DatagramLink) {
         assertIs<LinkWaits.Readiness>(link.waits)

@@ -72,6 +72,9 @@ object LinkFacts {
 
     /** Which address families the socket takes. */
     val Families: LinkFact<LinkFamilies> = LinkFact("families", LinkFamilies.Unsaid)
+
+    /** Whether the link can join multicast groups, and what the application has to have for them to arrive. */
+    val Groups: LinkFact<LinkGroupReach> = LinkFact("groups", LinkGroupReach.NotAGroupLink)
 }
 
 /** The per-datagram facts a link fills. May grow: test with `in`, never `when`. */
@@ -92,8 +95,35 @@ enum class LinkHonours {
     HopLimit,
     Dscp,
     Via,
+
+    /** Per datagram. A link without it sends every datagram as its own setting says; no system varies it for IPv4. */
     Fragmentation,
     Segments,
+
+    /** The interface of a datagram to a multicast group. A link with [Via] has this too. */
+    GroupVia,
+
+    /** The hop limit of a datagram to a multicast group. A link with [HopLimit] has this too. */
+    GroupHopLimit,
+}
+
+/**
+ * Whether a link can join multicast groups. What a platform wants of the application is said here and not by a refusal where the platform
+ * itself says nothing: it takes the join and lets no datagram through.
+ */
+@InternalIoApi
+enum class LinkGroupReach {
+    /** The link was not opened as one that joins groups, or its engine has none. */
+    NotAGroupLink,
+
+    /** What is sent to a group the link joined arrives. */
+    Ready,
+
+    /** Android: the Wi-Fi driver drops multicast unless the application holds a `WifiManager.MulticastLock`. */
+    NeedsMulticastLock,
+
+    /** iOS, tvOS, watchOS: the multicast networking entitlement, and the user's local network permission. */
+    NeedsEntitlement,
 }
 
 /** The address families a link's socket takes. Closed. */
