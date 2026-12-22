@@ -64,6 +64,10 @@ internal class Tape(
     var cut = false
         private set
 
+    /** How many calls came after the tape was cut: what it lost. */
+    var lost = 0
+        private set
+
     /** Whether two threads were inside the tape's interfaces at once: its order is not the connection's order. */
     var overlapped = false
         private set
@@ -87,6 +91,7 @@ internal class Tape(
         inside = tid
         if (cut || overlapped) {
             recording = false
+            if (cut) lost++
             return
         }
         recording = true
@@ -225,6 +230,7 @@ internal class Tape(
             // The record in progress is dropped whole: a tape never holds half a call.
             pos = startAt
             cut = true
+            lost++
             recording = false
             return
         }

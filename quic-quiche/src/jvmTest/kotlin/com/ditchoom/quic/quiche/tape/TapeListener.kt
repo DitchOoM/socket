@@ -9,7 +9,8 @@ import java.io.File
 
 /**
  * Keeps the tape of the core's calls for every test of a JVM test task and writes it into the failure bundle when the test fails:
- * `<Class>/<method>.tape-<N>.qtape` and, beside it, `<method>.tape-<N>.qtape.txt`, the same calls as text. A passing test writes nothing.
+ * `<Class>/<method>.tape-1.qtape`, the tapes of every api the test made one after the other, and beside it `<method>.tape-1.qtape.txt`,
+ * the same calls as text. A passing test writes nothing. A tape past its cap is written too: it says how many calls it lost.
  * Off where the task measures the production path (`core.flight.ring=off`: allocation, speed and Lincheck tasks) and with `-Dquic.tape=off`.
  * `-Dquic.tape.stats=<file>` appends one line per test with a tape (calls, bytes, cut) instead of keeping anything: what the sizes of real
  * tests are. Found by `ServiceLoader`; the replay of a tape ([TapeReplay]) sets its own mode and is not touched.
@@ -39,7 +40,10 @@ class TapeListener : TestExecutionListener {
         if (stats != null) {
             val lines =
                 tapes.joinToString("") {
-                    "$name calls=${it.calls} bytes=${it.size * 8} cut=${it.cut} overlapped=${it.overlapped} order=${TapeData(emptyMap(), it.snapshot()).order()} passed=${testExecutionResult.status != TestExecutionResult.Status.FAILED}\n"
+                    "$name calls=${it.calls} bytes=${it.size * 8} cut=${it.cut} overlapped=${it.overlapped} order=${TapeData(
+                        emptyMap(),
+                        it.snapshot(),
+                    ).order()} passed=${testExecutionResult.status != TestExecutionResult.Status.FAILED}\n"
                 }
             synchronized(this) { stats.appendText(lines) }
             lines.lineSequence().filter { it.isNotEmpty() }.forEach { System.err.println("TAPESTATS " + it) }
@@ -51,28 +55,23 @@ class TapeListener : TestExecutionListener {
                 System.getProperty("core.flight.dir") ?: (System.getProperty("java.io.tmpdir") + "/core-flight"),
                 source.className.substringAfterLast('.'),
             )
+        val kept = tapes.filter { it.calls > 0 }
+        if (kept.isEmpty()) return
         directory.mkdirs()
-        for ((i, tape) in tapes.withIndex()) {
-            if (tape.calls == 0) continue
-            val header = linkedMapOf<String, String>()
-            header["class"] = source.className
-            header["method"] = source.methodName
-            header["failure"] = failureSignature(failure)
-            header["calls"] = tape.calls.toString()
-            header["cut"] = tape.cut.toString()
-            header["overlapped"] = tape.overlapped.toString()
-            header["capBytes"] = TAPE_CAP_BYTES.toString()
-            val data = TapeData(header, tape.snapshot())
-            val base = "${source.methodName}.tape-${i + 1}.qtape"
-            File(directory, base).writeBytes(data.encode())
-            File(directory, "$base.txt").writeText(TapeDump.render(data))
-            System.err.println(
-                "tape: ${File(
-                    directory,
-                    base,
-                ).path} (${tape.calls} calls${if (tape.cut) ", cut" else ""}${if (tape.overlapped) ", two threads overlapped" else ""})",
+        val header =
+            linkedMapOf(
+                "class" to source.className,
+                "method" to source.methodName,
+                "failure" to failureSignature(failure),
             )
-        }
+        val data = TapeData.of(header, kept)
+        val file = File(directory, "${source.methodName}.tape-1.qtape")
+        file.writeBytes(data.encode())
+        File(directory, "${file.name}.txt").writeText(data.tapes().joinToString("\n") { TapeDump.render(it) })
+        val lost = kept.sumOf { it.lost }
+        val told =
+            (if (lost > 0) ", cut: the last $lost not kept" else "") + (if (kept.any { it.overlapped }) ", two threads overlapped" else "")
+        System.err.println("tape: ${file.path} (${kept.sumOf { it.calls }} calls$told)")
     }
 
     companion object {

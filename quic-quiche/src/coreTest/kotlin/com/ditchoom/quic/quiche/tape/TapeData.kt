@@ -51,7 +51,10 @@ internal class TapeRecord(
     }
 }
 
-/** A tape as read from a file or taken from a recording: its header lines and its words. */
+/**
+ * A tape as read from a file or taken from a recording: its header lines and its words. A test that made several apis has a tape for
+ * each; the file holds them one after the other, and [tapes] gives them apart.
+ */
 internal class TapeData(
     val header: Map<String, String>,
     val words: LongArray,
@@ -68,16 +71,31 @@ internal class TapeData(
         return out
     }
 
+    /** The tapes of this file, in the order the test made their apis, each with the header lines that are its own. */
+    fun tapes(): List<TapeData> {
+        val sizes = header["words"]?.split(',')?.map { it.toInt() } ?: return listOf(this)
+        val cuts = header["cut"].orEmpty().split(',')
+        val losses = header["lost"].orEmpty().split(',')
+        var at = 0
+        return sizes.mapIndexed { i, size ->
+            val own = header + mapOf("cut" to cuts.getOrElse(i) { "false" }, "lost" to losses.getOrElse(i) { "0" })
+            TapeData(own - "words", words.copyOfRange(at, at + size)).also { at += size }
+        }
+    }
+
+    /** Whether the tape was cut at its cap: it holds the start of its connections, and what came after is lost. */
+    val cut: Boolean get() = header["cut"] == "true"
+
+    /** The choices of what ran next that the tape holds, in order; none for a simulation that went by its stated order. */
+    fun turns(): List<Int> = records().filter { it.op == TapeIoOp.TURN }.map { it.answer(0).toInt() }
+
     /** The order of the calls as one number: which calls were made, one after the other, whatever they carried. Equal for two runs that did the same. */
     fun order(): Long = records().fold(0L) { sum, record -> sum * ORDER_FACTOR + record.op + 1 }
 
     /** Why this tape cannot be replayed, or an empty string when it can. */
     fun refusal(): String =
         when {
-            header["cut"] == "true" ->
-                "the tape was cut at ${header["capBytes"]} bytes: it holds the start of the connections and nothing after, " +
-                    "so a replay would run out of tape"
-            header["overlapped"] == "true" ->
+            header["overlapped"].orEmpty().contains("true") ->
                 "two threads were inside the tape's interfaces at once: the order of its calls is not one connection's order"
             else -> ""
         }
@@ -104,6 +122,30 @@ internal class TapeData(
     }
 
     companion object {
+        /** The file of a test's [tapes], under [header]'s lines. */
+        fun of(
+            header: Map<String, String>,
+            tapes: List<Tape>,
+        ): TapeData {
+            val words = tapes.map { it.snapshot() }
+            val own =
+                mapOf(
+                    "calls" to tapes.joinToString(",") { it.calls.toString() },
+                    "words" to words.joinToString(",") { it.size.toString() },
+                    "cut" to tapes.joinToString(",") { it.cut.toString() },
+                    "lost" to tapes.joinToString(",") { it.lost.toString() },
+                    "overlapped" to tapes.joinToString(",") { it.overlapped.toString() },
+                    "capBytes" to TAPE_CAP_BYTES.toString(),
+                )
+            val all = LongArray(words.sumOf { it.size })
+            var at = 0
+            for (w in words) {
+                w.copyInto(all, at)
+                at += w.size
+            }
+            return TapeData(header + own, all)
+        }
+
         const val MAGIC = "QTAPE1"
         private const val ORDER_FACTOR = 1_000_003L
 

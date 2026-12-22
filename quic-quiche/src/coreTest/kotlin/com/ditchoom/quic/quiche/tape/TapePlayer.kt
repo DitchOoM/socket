@@ -2,11 +2,23 @@ package com.ditchoom.quic.quiche.tape
 
 import com.ditchoom.buffer.UnsafeMemory
 
-/** Where a replay first asked for something the tape does not hold: the number of the call (from 1), and what differed, in words. */
-internal class Divergence(
+/** Where a replay stopped following its tape: the number of the call (from 1), and why, in words. */
+internal sealed class Divergence(
     val call: Int,
     val text: String,
-)
+) {
+    /** The core asked for something the tape does not hold there. */
+    class Different(
+        call: Int,
+        text: String,
+    ) : Divergence(call, text)
+
+    /** The tape was cut at its cap and the core followed it to there: what came after was not kept. */
+    class Cut(
+        call: Int,
+        text: String,
+    ) : Divergence(call, text)
+}
 
 /** Thrown into the core at the first difference, so that nothing after it runs on made-up answers. */
 internal class TapeDiverged(
@@ -45,6 +57,14 @@ internal class TapePlayer(
     /** The tape's next call, which must be [op]. */
     fun next(op: Int): TapeCall {
         divergence?.let { throw TapeDiverged(it) }
+        if (asked >= records.size && data.cut) {
+            stop(
+                Divergence.Cut(
+                    asked,
+                    "the tape was cut after $asked calls at ${data.header["capBytes"]} bytes; ${data.header["lost"]} later calls were not kept",
+                ),
+            )
+        }
         if (asked >= records.size) {
             diverge("the core asked for ${nameOf(op)} and the tape has no more calls: it held $asked")
         }
@@ -69,10 +89,11 @@ internal class TapePlayer(
     internal fun diverge(
         text: String,
         call: Int = asked,
-    ): Nothing {
-        val first = Divergence(call, text)
-        if (divergence == null) divergence = first
-        throw TapeDiverged(divergence!!)
+    ): Nothing = stop(Divergence.Different(call, text))
+
+    private fun stop(here: Divergence): Nothing {
+        val first = divergence ?: here.also { divergence = it }
+        throw TapeDiverged(first)
     }
 
     internal fun pair(

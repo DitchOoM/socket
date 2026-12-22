@@ -26,7 +26,6 @@ quic-quiche/src/coreDeviceTest/kotlin/com/ditchoom/quic/quiche/core/demux/CoreSe
 quic-quiche/src/coreDeviceTest/kotlin/com/ditchoom/quic/quiche/core/edge/CorePacingClockTests.kt|assertTrue(read in before..after, "the loop's clock read $read ns, the platform's monotonic clock read $before..$after ns")
 quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreDispatcherTests.kt|delay(10)  // then assertEquals(loop, currentThreadId())
 quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/CorePeerClosesAtOnceTests.kt|delay(CLOSE_LANDS)  // then assertFalse(ran, "the early-data block never ran against a server that failed its check")
-quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/FrameReceiveTests.kt|delay(PAUSE)  // then }.also { assertEquals(listOf("a frame that arrives in two writes", "second", "tail", "PeerFinished"), it) }
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/PathDelayRelayTests.kt|assertEquals(0, relay.sentTo(client.localPort, System.nanoTime()), "nothing was sent after now")
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/PathDelayRelayTests.kt|assertEquals(1, relay.sentTo(client.localPort, before), "what was sent to the client since round $round began")
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/PinnedCertFixtureGuardTest.kt|assertTrue( cert.notBefore.time <= nowMs && nowMs <= cert.notAfter.time, "pinned.crt is not currently valid (${cert.notBefore}..${cert.notAfter}) — stale fixture? $hint", )

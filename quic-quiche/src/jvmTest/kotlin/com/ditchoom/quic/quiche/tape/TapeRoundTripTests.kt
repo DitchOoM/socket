@@ -9,6 +9,7 @@ import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -130,7 +131,7 @@ class TapeRoundTripTests {
     }
 
     @Test
-    fun aTapeThatReachedItsCapIsCutAndRefusedByName() {
+    fun aTapeThatReachedItsCapIsFollowedToTheCutWhichSaysWhatIsLost() {
         TapeBook.mode = TapeMode.Off
         val tape = Tape(capBytes = 1024)
         repeat(1000) {
@@ -141,11 +142,36 @@ class TapeRoundTripTests {
         }
         assertTrue(tape.cut)
         assertTrue(tape.calls in 1 until 1000)
-        val header = linkedMapOf("cut" to tape.cut.toString(), "capBytes" to "1024")
-        val refusal = TapeData(header, tape.snapshot()).refusal()
-        assertContains(refusal, "cut at 1024 bytes")
+        assertEquals(1000, tape.calls + tape.lost)
+        val data = TapeData.decode(TapeData.of(emptyMap(), listOf(tape)).encode()).tapes().single()
+        assertEquals("", data.refusal())
         // Whole records only: reading the kept words ends exactly at their end.
-        assertEquals(tape.calls, TapeData(header, tape.snapshot()).records().size)
+        assertEquals(tape.calls, data.records().size)
+        val player = TapePlayer(data)
+        repeat(tape.calls) { player.api.connIsClosed(conn) }
+        assertFailsWith<TapeDiverged> { player.api.connIsClosed(conn) }
+        val end = assertIs<Divergence.Cut>(player.divergence)
+        assertEquals(tape.calls, end.call)
+        assertContains(end.text, "${tape.lost} later calls were not kept")
+    }
+
+    @Test
+    fun aTestWithTwoApisKeepsATapeForEachAndAReplayAnswersEachFromItsOwn() {
+        TapeBook.mode = TapeMode.Record
+        TapeBook.begin()
+        val first = TapeBook.api(StubQuicheApi())
+        val second = TapeBook.api(StubQuicheApi())
+        second.connIsClosed(conn)
+        calls(first, stream = 12L)
+        val data = TapeData.decode(TapeData.of(emptyMap(), TapeBook.take()).encode())
+        val players = data.tapes().map { TapePlayer(it) }
+        TapeBook.mode = TapeMode.Replay(players)
+        val again = TapeBook.api(StubQuicheApi())
+        val other = TapeBook.api(StubQuicheApi())
+        calls(again, stream = 12L)
+        other.connIsClosed(conn)
+        assertEquals(listOf("", ""), players.map { it.unplayed() })
+        assertEquals(listOf(null, null), players.map { it.divergence })
     }
 
     @Test

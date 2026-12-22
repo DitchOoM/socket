@@ -21,11 +21,8 @@ import kotlin.test.fail
  * REPLAY RESULT followed, no failure      every call matched and the test passed: the cause is outside the tape
  * ```
  *
- * A tape that was cut at its cap, or that two threads wrote at once, is refused by name: [TapeData.refusal].
- *
- * Known limit: a pair test's (VirtualPair) tape holds the calls of two threads, one at a time (the test's and the loop's: each call on the
- * tape names its thread). Replayed on one thread, the point where the second thread's calls fall between the first's has not repeated: two
- * replays of one pair tape said `DIFFERENT` at different calls (436, then 449). A run whose calls all come from one thread replays.
+ * A tape that was cut at its cap is followed to the cut: `REPLAY RESULT followed to the cut at call N`, with how many later calls it lost.
+ * A tape that two threads wrote at once is refused by name: [TapeData.refusal].
  */
 class TapeKeptReplayTests {
     @Test
@@ -42,9 +39,9 @@ class TapeKeptReplayTests {
         val className = checkNotNull(data.header["class"]) { "the tape names no test class" }
         val methodName = checkNotNull(data.header["method"]) { "the tape names no test method" }
         val type = Class.forName(className)
-        val player = TapePlayer(data)
+        val players = data.tapes().map { TapePlayer(it) }
         val was = TapeBook.mode
-        TapeBook.mode = TapeMode.Replay(player)
+        TapeBook.mode = TapeMode.Replay(players)
         var failure: Throwable? = null
         try {
             val test = type.getDeclaredMethod(methodName).also { it.isAccessible = true }
@@ -52,7 +49,7 @@ class TapeKeptReplayTests {
             try {
                 methodsNamed(type, BEFORE).forEach { it.invoke(instance) }
                 test.invoke(instance)
-                println("REPLAY ran ${type.name}.${test.name}, the player was asked ${player.asked} times")
+                println("REPLAY ran ${type.name}.${test.name}, the player was asked ${players.sumOf { it.asked }} times")
             } catch (e: InvocationTargetException) {
                 failure = e.targetException
             } finally {
@@ -67,25 +64,40 @@ class TapeKeptReplayTests {
         } finally {
             TapeBook.mode = was
         }
-        val verdict = verdictOf(player, data, failure)
-        println("REPLAY RESULT $verdict ($name: $className.$methodName, ${player.asked} of ${data.records().size} calls asked for)")
+        val verdict = verdictOf(players, data, failure)
+        println(
+            "REPLAY RESULT $verdict ($name: $className.$methodName, ${players.sumOf { it.asked }} of ${players.sumOf {
+                it.data
+                    .records()
+                    .size
+            }} calls asked for)",
+        )
         val marker = System.getProperty("core.replay.marker").orEmpty()
         if (marker.isNotEmpty()) File(marker).also { it.parentFile.mkdirs() }.writeText("played quic tape\n")
         if (verdict.startsWith("DIFFERENT")) fail(verdict)
     }
 
     private fun verdictOf(
-        player: TapePlayer,
+        players: List<TapePlayer>,
         data: TapeData,
         failure: Throwable?,
     ): String {
-        player.divergence?.let { return "DIFFERENT at call ${it.call}: ${it.text}" }
-        val rest = player.unplayed()
-        if (rest.isNotEmpty()) {
+        for ((i, player) in players.withIndex()) {
+            val which = if (players.size > 1) " of tape ${i + 1}" else ""
+            when (val d = player.divergence) {
+                is Divergence.Different -> return "DIFFERENT at call ${d.call}$which: ${d.text}"
+                is Divergence.Cut -> return "followed to the cut at call ${d.call}$which: ${d.text}"
+                null -> Unit
+            }
+        }
+        for ((i, player) in players.withIndex()) {
+            val rest = player.unplayed()
+            if (rest.isEmpty()) continue
+            val which = if (players.size > 1) " of tape ${i + 1}" else ""
             val signature = TapeListener.failureSignature(failure)
             val ended = if (failure == null) "the test ended without a failure" else "the test ended with `$signature`"
             failure?.printStackTrace(System.out)
-            return "DIFFERENT at call ${player.asked + 1}: $rest; $ended"
+            return "DIFFERENT at call ${player.asked + 1}$which: $rest; $ended"
         }
         val recorded = data.header["failure"].orEmpty()
         val now = TapeListener.failureSignature(failure)
@@ -93,7 +105,7 @@ class TapeKeptReplayTests {
             failure == null -> "followed, no failure"
             TapeListener.comparable(now) == TapeListener.comparable(recorded) -> "same"
             else ->
-                "DIFFERENT at call ${player.asked}: the whole tape was followed, and the test failed as `$now`; " +
+                "DIFFERENT at call ${players.last().asked}: the whole tape was followed, and the test failed as `$now`; " +
                     "it failed as `$recorded` when recorded"
         }
     }

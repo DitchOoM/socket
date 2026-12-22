@@ -28,6 +28,9 @@ internal object TapeIoOp {
     const val CLOSE = BASE + 9
     const val CLOCK_NOW = BASE + 10
 
+    /** A choice of what runs next, made by an order the test named (`SimTurns`): of how many, and which. */
+    const val TURN = BASE + 11
+
     val NAMES =
         mapOf(
             SEND to "io.send",
@@ -41,6 +44,7 @@ internal object TapeIoOp {
             CLOSE_SECOND to "io.closeSecond",
             CLOSE to "io.close",
             CLOCK_NOW to "clock.now",
+            TURN to "turn",
         )
 
     /** What each call's words are called, for the dump and for the words of a difference. */
@@ -49,6 +53,7 @@ internal object TapeIoOp {
             SEND to "pending:1",
             OPEN_BESIDE to "ticket:1",
             CLOCK_NOW to "",
+            TURN to "of:1",
         )
 
     val ANSWERS =
@@ -60,6 +65,7 @@ internal object TapeIoOp {
             OPEN_BESIDE to "Beside",
             SETTLE_BESIDE to "Beside",
             CLOCK_NOW to "Nanos",
+            TURN to "Int",
         )
 }
 
