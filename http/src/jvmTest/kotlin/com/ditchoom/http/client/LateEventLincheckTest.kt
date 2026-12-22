@@ -6,7 +6,6 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.foreignByteSegments
-import com.ditchoom.http.Authority
 import com.ditchoom.http.Method
 import com.ditchoom.outcome.End
 import com.ditchoom.sansio.call.ReplaySafety
@@ -46,20 +45,20 @@ abstract class LateLane {
     private val http =
         httpForTest(
             VirtualTransport(VirtualClock()),
-            Authority("example.test"),
+            com.ditchoom.http.Origin.Http("example.test"),
             BufferFactory.managed(),
             HttpSettings.Default.withDispatcher(Never),
             Pool.NoPause,
         )
-    private val ex = http.begin(Route(Method.Get, ReplaySafety.Safe)).also { check(http.core.pool.tryAcquire(it, false) == Pool.GOT) }
+    private val ex = http.begin(Route(Method.Get, ReplaySafety.Safe)).also { check(http.pool.tryAcquire(it, false) == Pool.GOT) }
     private val handler = FlowCollector<ReadBuffer> { }
-    private val first = begin(Reception(http.core.pool, BufferFactory.managed(), 1024))
+    private val first = begin(Reception(http.core.state, BufferFactory.managed(), 1024))
     protected val current = AtomicReference(first)
     private val ended = AtomicInteger(0)
     private val resumed = AtomicInteger(0)
 
     private fun begin(reception: Reception): Begun =
-        Begun(reception, reception.begin(0L, ex.conn as Conn, ex.lease, handler, NoPieceHandler))
+        Begun(reception, reception.begin(0L, ex.lease, handler, NoPieceHandler))
 
     /** The attempt a late event is for. */
     protected abstract fun late(first: Begun): Begun
@@ -93,7 +92,7 @@ abstract class LateLane {
     private fun next() {
         if (current.get() !== first) return
         val r = first.reception
-        current.set(begin(if (r.isReusable) r else Reception(http.core.pool, BufferFactory.managed(), 1024)))
+        current.set(begin(if (r.isReusable) r else Reception(http.core.state, BufferFactory.managed(), 1024)))
     }
 
     /** What the next attempt has been told, which is nothing. */

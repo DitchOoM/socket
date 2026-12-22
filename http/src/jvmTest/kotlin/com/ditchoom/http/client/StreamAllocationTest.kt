@@ -6,7 +6,6 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.toReadBuffer
-import com.ditchoom.http.Authority
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.MessageContent
@@ -68,7 +67,7 @@ class StreamAllocationTest {
 
     private val net = VirtualTransport(VirtualClock())
     private val http =
-        httpForTest(net, Authority("example.test"), BufferFactory.managed(), HttpSettings.Default.withDispatcher(Dispatchers.Unconfined))
+        httpForTest(net, com.ditchoom.http.Origin.Http("example.test"), BufferFactory.managed(), HttpSettings.Default.withDispatcher(Dispatchers.Unconfined))
 
     @AfterTest
     fun close() = runBlocking { http.endNow() }

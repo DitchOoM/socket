@@ -205,6 +205,7 @@ class HttpCoreTest {
             is StatusNotAllowedHere -> "status ${why.status}"
             is BadUrl -> "url ${why.problem}"
             is NoCodecFor -> "codec ${why.type}"
+            TrackingUsed -> "tracking used"
         }
 
     @Test

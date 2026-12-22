@@ -151,6 +151,18 @@ public class RedirectFollower(
     ): Outcome<RedirectReply> {
         val hop = hops.hopTo(request.url.origin).orReturn { return Outcome.failed(it) }
         val first = hop.send(request).orReturn { return Outcome.failed(it) }
+        // Asked here too: a call that is no redirect takes no further frame.
+        if (first.head.status.statusClass != StatusClass.Redirection) return Outcome.ok(first)
+        return continueFrom(first, request, policy, fragment)
+    }
+
+    /** As [send], for a [request] whose [first] answer is already there: a client that sends the first hop its own way goes on here. */
+    public suspend fun continueFrom(
+        first: RedirectReply,
+        request: RedirectRequest,
+        policy: Redirects = redirects,
+        fragment: Fragment = Fragment.None,
+    ): Outcome<RedirectReply> {
         if (first.head.status.statusClass != StatusClass.Redirection) return Outcome.ok(first)
         return when (policy) {
             Redirects.Off -> {

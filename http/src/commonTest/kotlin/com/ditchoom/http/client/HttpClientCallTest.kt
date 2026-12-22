@@ -1,0 +1,542 @@
+@file:OptIn(ExperimentalCoroutinesApi::class)
+
+package com.ditchoom.http.client
+
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.writeText
+import com.ditchoom.http.BadUrl
+import com.ditchoom.http.FieldNames
+import com.ditchoom.http.LengthMismatch
+import com.ditchoom.http.Method
+import com.ditchoom.http.NotFollowed
+import com.ditchoom.http.RedirectChain
+import com.ditchoom.http.TrackingUsed
+import com.ditchoom.http.Trailers
+import com.ditchoom.http.UrlProblem
+import com.ditchoom.http.api.HttpResult
+import com.ditchoom.http.client.ClientRig.Companion.A
+import com.ditchoom.http.client.ClientRig.Companion.B
+import com.ditchoom.http.client.ClientRig.Companion.PLAIN
+import com.ditchoom.http.h2.client.Http2Peer
+import com.ditchoom.http.valueText
+import com.ditchoom.io.read
+import com.ditchoom.io.readEach
+import com.ditchoom.io.write
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.Unavailable
+import com.ditchoom.sansio.TransferState
+import com.ditchoom.sansio.TransferTotal
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+
+/** One call of the client from its request to its result: redirects, the stages, content lent to a block, content written beside the call. */
+class HttpClientCallTest {
+    private object Unreachable : Unavailable
+
+    private class Oops : RuntimeException()
+
+    private val url = "https://a.test/x"
+    private val plain = "http://plain.test/x"
+
+    private fun ok(text: String) = com.ditchoom.http.client.Origin.ok(text)
+
+    // ── before anything is sent ──────────────────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun aTextThatIsNoUrlIsNotSentAndSaysWhere() =
+        runTest {
+            val rig = ClientRig()
+            val refused = assertIs<HttpResult.NotSent>(rig.http.get("https://a.test/x y", Bodies.Text))
+            assertEquals(BadUrl(UrlProblem.BadTarget(16)), refused.why)
+            var ran = 0
+            assertIs<BadUrl>(assertIs<HttpResult.NotSent>(rig.http.get("a.test") { ran++ }).why)
+            assertEquals(0, ran)
+            assertTrue(rig.offers.isEmpty())
+            rig.cut()
+        }
+
+    @Test
+    fun aTrackingFollowsOneCall() =
+        runTest {
+            val rig = ClientRig()
+            val track = CallTracking.create()
+            val request = HttpRequest.of(Method.Get, plain)
+            val first = async { rig.http.send(request, Bodies.Text, track) }
+            runCurrent()
+            assertSame(TrackingUsed, assertIs<HttpResult.NotSent>(rig.http.send(request, Bodies.Text, track)).why)
+            rig.link(PLAIN).feed(ok("12345"))
+            runCurrent()
+            first.await().success()
+            assertEquals(5L, track.download.received.inWholeBytes)
+            assertEquals(TransferTotal.Known(5.bytes), track.download.total)
+            assertIs<TransferState.Over>(track.download.state)
+            rig.cut()
+        }
+
+    // ── redirects and stages ─────────────────────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun aRedirectToAnotherOriginIsFollowedThereWithoutTheCredentials() =
+        runTest {
+            val rig = ClientRig()
+            val request = HttpRequest.of(Method.Get, url).withField(FieldNames.Authorization, "Bearer t").withField(FieldNames.Accept, "text/plain")
+            var hops = 0
+            val call =
+                async {
+                    rig.http.send(request) {
+                        hops = chain.hops.size
+                        val text = StringBuilder()
+                        body.readEach { text.append(readString()) }
+                        text.toString()
+                    }
+                }
+            runCurrent()
+            rig.peer(A).also {
+                it.head(1, 302, "location" to "http://plain.test/new")
+                it.data(1, "gone", end = true)
+            }
+            runCurrent()
+            // https to http is never followed: the redirect is the answer.
+            val stopped = assertIs<HttpResult.Redirection.NotFollowed>(call.await())
+            assertSame(NotFollowed.ToCleartext, stopped.why)
+            assertEquals("gone", stopped.content.decodeToString())
+            assertEquals(0, hops)
+
+            val again = async { rig.http.send(request) { chain.hops.map { it.to.toString() } } }
+            runCurrent()
+            val a = rig.net(A).link
+            a.flush()
+            Http2Peer(a).head(3, 302, "location" to "https://b.test/new", end = true)
+            runCurrent()
+            val b = rig.peer(B)
+            runCurrent()
+            val head = b.wrote(Http2Peer.HEADERS).single().text()
+            assertFalse("Bearer t" in head)
+            b.head(1, end = true)
+            runCurrent()
+            assertEquals(listOf("https://b.test/new"), again.await().success())
+            rig.cut()
+        }
+
+    @Test
+    fun aRedirectThatKeepsTheMethodSendsWholeContentAgainAndStreamedContentNever() =
+        runTest {
+            val rig = ClientRig()
+            val whole = async { rig.http.put(plain, HttpContent.of(Bodies.PlainText, "payload"), Bodies.Text) }
+            runCurrent()
+            val link = rig.link(PLAIN)
+            assertTrue(link.written().endsWith("payload"))
+            link.feed("HTTP/1.1 307 Temporary\r\nlocation: /y\r\ncontent-length: 0\r\n\r\n")
+            runCurrent()
+            val second = link.written()
+            assertTrue(second.startsWith("PUT /y HTTP/1.1") && second.endsWith("payload"), second)
+            assertTrue("content-type: text/plain; charset=utf-8" in second.lowercase(), second)
+            link.feed(ok("done"))
+            runCurrent()
+            assertEquals("done", whole.await().success())
+
+            val streamed = HttpContent.streamed("text/plain", TransferTotal.Unknown) { write { writeText("once") }.let { } }
+            val once = async { rig.http.put(plain, streamed, Bodies.Text) }
+            runCurrent()
+            link.feed("HTTP/1.1 307 Temporary\r\nlocation: /z\r\ncontent-length: 0\r\n\r\n")
+            runCurrent()
+            assertSame(NotFollowed.ContentNotRepeatable, assertIs<HttpResult.Redirection.NotFollowed>(once.await()).why)
+            rig.cut()
+        }
+
+    @Test
+    fun aRedirectWhosePlaceCannotBeReachedMayHaveActed() =
+        runTest {
+            val rig = ClientRig()
+            rig.servers[B] = Server.Refuses(Unreachable)
+            val call = async { rig.http.post(url, HttpContent.of(Bodies.PlainText, "order"), Bodies.Text) }
+            runCurrent()
+            rig.peer(A).head(1, 303, "location" to "https://b.test/done", end = true)
+            runCurrent()
+            // The first server took the order: "not sent" would say that sending it again is safe.
+            assertEquals(Unreachable, assertIs<HttpResult.NoResponse>(call.await()).why)
+            rig.cut()
+        }
+
+    @Test
+    fun aRedirectBodyOverTheBoundResetsItsStreamAndTheCallGoesOn() =
+        runTest {
+            val rig = ClientRig()
+            val call = async { rig.http.get(url, Bodies.Text) }
+            runCurrent()
+            val peer = rig.peer(A)
+            peer.head(1, 302, "location" to "/b")
+            peer.data(1, 16_000)
+            peer.data(1, 16_000)
+            runCurrent()
+            val frames = peer.frames()
+            assertTrue(frames.any { it.type == Http2Peer.RST_STREAM && it.stream == 1 }, "$frames")
+            peer.head(3, end = true)
+            runCurrent()
+            call.await().success()
+            rig.cut()
+        }
+
+    @Test
+    fun everyHopGoesThroughTheStages() =
+        runTest {
+            val seen = ArrayList<String>()
+            val stage =
+                HopStage { request, next ->
+                    seen.add("${request.method} ${request.url}")
+                    next.send(request).also { answer -> answer.fold({ seen.add("${it.head.status.code}") }, { seen.add("$it") }) }
+                }
+            val rig = ClientRig { it.withStage(stage) }
+            val decoded = async { rig.http.get(plain, Bodies.Text) }
+            runCurrent()
+            val link = rig.link(PLAIN)
+            link.feed("HTTP/1.1 301 Moved\r\nlocation: https://b.test/new\r\ncontent-length: 0\r\n\r\n")
+            runCurrent()
+            val b = rig.peer(B)
+            b.head(1)
+            b.data(1, "there", end = true)
+            runCurrent()
+            assertEquals("there", decoded.await().success())
+            val lent = async { rig.http.get("https://b.test/lent") { head.status.code } }
+            runCurrent()
+            b.head(3, 204, end = true)
+            runCurrent()
+            assertEquals(204, lent.await().success())
+            val origins = async { rig.http.at(B).get(com.ditchoom.http.RequestTarget("/at"), Bodies.Text) }
+            runCurrent()
+            b.head(5, 404, end = true)
+            runCurrent()
+            assertIs<HttpResult.ClientError.NotFound>(origins.await())
+            assertEquals(
+                listOf(
+                    "GET http://plain.test/x", "301", "GET https://b.test/new", "200",
+                    "GET https://b.test/lent", "204",
+                    "GET https://b.test/at", "404",
+                ),
+                seen,
+            )
+            rig.cut()
+        }
+
+    // ── content lent to the block ────────────────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun theBlockReadsTheConnectionsOwnBytesAsTheyArrive() =
+        runTest {
+            val rig = ClientRig()
+            val seen = ArrayList<String>()
+            val goOn = CompletableDeferred<Unit>()
+            val call =
+                async {
+                    rig.http.get(plain) {
+                        body.read { seen.add(readString()) }.let { }
+                        goOn.await()
+                        body.readEach { seen.add(readString()) }
+                        head.status.code
+                    }
+                }
+            runCurrent()
+            val link = rig.link(PLAIN)
+            link.feed("HTTP/1.1 200 OK\r\ncontent-length: 9\r\n\r\none")
+            runCurrent()
+            assertEquals(listOf("one"), seen, "read before the rest was sent")
+            link.feed("two")
+            assertEquals(1, link.keptOutstanding, "the connection's own piece waits for the block, not a copy of it")
+            goOn.complete(Unit)
+            runCurrent()
+            assertEquals(0, link.keptOutstanding)
+            link.feed("end")
+            runCurrent()
+            assertEquals(200, call.await().success())
+            assertEquals(listOf("one", "two", "end"), seen)
+            val next = async { rig.http.get(plain, Bodies.Text) }
+            runCurrent()
+            assertEquals("GET /x HTTP/1.1", link.requestLine().also { link.feed(ok("")) }, "the connection is used again")
+            runCurrent()
+            next.await().success()
+            rig.cut()
+        }
+
+    @Test
+    fun aContentCutAsTheBlockReadsItIsIncompleteWithItsHeadAndHowFarItCame() =
+        runTest {
+            val rig = ClientRig()
+            val call = async { rig.http.get(plain) { body.readEach { skip() } } }
+            runCurrent()
+            val link = rig.link(PLAIN)
+            link.feed("HTTP/1.1 206 Partial\r\netag: \"v1\"\r\ncontent-length: 10\r\n\r\n1234")
+            runCurrent()
+            link.lose()
+            runCurrent()
+            val cut = assertIs<HttpResult.Incomplete>(call.await())
+            assertEquals(206, cut.status.code)
+            assertEquals(4L, cut.received.inWholeBytes)
+            assertEquals("\"v1\"", cut.head.fields.valueText(0))
+
+            val decoded = async { rig.http.get(url, Bodies.Text) }
+            runCurrent()
+            val peer = rig.peer(A)
+            peer.head(1, 200, "etag" to "v2")
+            peer.data(1, "12345")
+            peer.rst(1, Http2Peer.INTERNAL_ERROR)
+            runCurrent()
+            val cut2 = assertIs<HttpResult.Incomplete>(decoded.await())
+            assertEquals(5L, cut2.received.inWholeBytes)
+            assertEquals("v2", cut2.head.fields.valueText(0))
+            assertIs<End.PeerReset>(cut2.why)
+            rig.cut()
+        }
+
+    @Test
+    fun anErrorCutInItsContentIsStillThatErrorWithTruncatedEvidence() =
+        runTest {
+            val rig = ClientRig()
+            val call = async { rig.http.get(plain) { error("not run") } }
+            runCurrent()
+            val link = rig.link(PLAIN)
+            link.feed("HTTP/1.1 503 No\r\ncontent-length: 10\r\n\r\nbusy")
+            link.lose()
+            runCurrent()
+            val no = assertIs<HttpResult.ServerError.ServiceUnavailable>(call.await())
+            assertEquals("busy", no.content.decodeToString())
+            assertTrue(no.content.truncated)
+            rig.cut()
+        }
+
+    @Test
+    fun whatTheBlockLeavesUnreadEndsItsStreamAndNothingElse() =
+        runTest {
+            val rig = ClientRig()
+            val leaves = async { rig.http.get(url) { head.status.code } }
+            val throws = async { runCatching { rig.http.get(url) { throw Oops() } } }
+            val cancelled = async { rig.http.get(url) { awaitCancellation() } }
+            val stays = async { rig.http.get(url, Bodies.Text) }
+            runCurrent()
+            val peer = rig.peer(A)
+            for (stream in listOf(1, 3, 5)) {
+                peer.head(stream)
+                peer.data(stream, "some")
+            }
+            runCurrent()
+            cancelled.cancel()
+            runCurrent()
+            assertEquals(200, leaves.await().success())
+            assertIs<Oops>(throws.await().exceptionOrNull())
+            assertEquals(listOf(1, 3, 5), peer.wrote(Http2Peer.RST_STREAM).map { it.stream }.sorted())
+            peer.head(7, end = true)
+            runCurrent()
+            stays.await().success()
+            assertEquals(0, rig.net(A).link.keptOutstanding)
+            rig.cut()
+        }
+
+    @Test
+    fun trailersAreThereOnceTheContentWasReadToItsEnd() =
+        runTest {
+            val rig = ClientRig()
+            val seen = ArrayList<Trailers>()
+            val call =
+                async {
+                    rig.http.get(url) {
+                        seen.add(trailers())
+                        body.readEach { skip() }
+                        seen.add(trailers())
+                        (trailers() as Trailers.Received).fields.valueText(0)
+                    }
+                }
+            runCurrent()
+            val peer = rig.peer(A)
+            peer.head(1)
+            peer.data(1, "x")
+            peer.trailers(1, "x-sum" to "42")
+            runCurrent()
+            assertEquals("42", call.await().success())
+            assertSame(Trailers.NotReached, seen[0])
+            rig.cut()
+        }
+
+    // ── content written beside the call ──────────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun streamedContentGoesOutAsItIsWrittenWhileTheAnswerIsRead() =
+        runTest {
+            val rig = ClientRig()
+            val answered = CompletableDeferred<Unit>()
+            val track = CallTracking.create()
+            val content =
+                HttpContent.streamed("text/plain", TransferTotal.Unknown) {
+                    write { writeText("ping") }.let { }
+                    answered.await()
+                    write { writeText("pong") }.let { }
+                }
+            val call =
+                async {
+                    rig.http.send(HttpRequest.of(Method.Post, url).withContent(content), track) {
+                        val text = StringBuilder()
+                        body.read { text.append(readString()) }.let { }
+                        answered.complete(Unit)
+                        body.readEach { text.append(readString()) }
+                        text.toString()
+                    }
+                }
+            runCurrent()
+            val peer = rig.peer(A)
+            runCurrent()
+            assertEquals("ping", peer.wrote(Http2Peer.DATA).joinToString("") { it.text() })
+            peer.head(1)
+            peer.data(1, "got ping")
+            runCurrent()
+            val rest = peer.wrote(Http2Peer.DATA)
+            assertEquals("pong", rest.joinToString("") { it.text() })
+            assertTrue(rest.last().endStream)
+            peer.data(1, " got pong", end = true)
+            runCurrent()
+            assertEquals("got ping got pong", call.await().success())
+            assertEquals(8L, track.upload.sent.inWholeBytes)
+            rig.cut()
+        }
+
+    @Test
+    fun aNoDuringTheUploadStopsTheWriterAndIsTheAnswer() =
+        runTest {
+            for (at in listOf(url, plain)) {
+                val rig = ClientRig()
+                var wrote: Outcome<Unit> = Outcome.Ok
+                val more = CompletableDeferred<Unit>()
+                val content =
+                    HttpContent.streamed("text/plain", TransferTotal.Known(100.bytes)) {
+                        write { writeText("part") }.let { }
+                        more.await()
+                        wrote = write { writeText("more") }
+                    }
+                val call = async { rig.http.put(at, content, Bodies.Discard) }
+                runCurrent()
+                if (at == url) {
+                    rig.peer(A).also {
+                        runCurrent()
+                        it.head(1, 413)
+                    }
+                } else {
+                    rig.link(PLAIN).feed("HTTP/1.1 413 Too Large\r\ncontent-length: 4\r\n\r\n")
+                }
+                runCurrent()
+                more.complete(Unit)
+                runCurrent()
+                assertIs<End.WeReset>(wrote.fold({ error("the write went through") }, { it }))
+                if (at == url) Http2Peer(rig.net(A).link).data(1, "big!", end = true) else rig.net(PLAIN).link.feed("big!")
+                runCurrent()
+                assertEquals("big!", assertIs<HttpResult.ClientError.ContentTooLarge>(call.await()).content.decodeToString())
+                rig.cut()
+            }
+        }
+
+    @Test
+    fun whatTheWriterThrowsEndsTheCallAndIsThrownToItsCaller() =
+        runTest {
+            val rig = ClientRig()
+            val content = HttpContent.streamed("text/plain", TransferTotal.Unknown) { throw Oops() }
+            val call = async { runCatching { rig.http.put(url, content, Bodies.Discard) } }
+            runCurrent()
+            val peer = rig.peer(A)
+            runCurrent()
+            assertIs<Oops>(call.await().exceptionOrNull())
+            assertEquals(listOf(1), peer.wrote(Http2Peer.RST_STREAM).map { it.stream })
+            rig.cut()
+        }
+
+    @Test
+    fun contentThatIsNotItsDeclaredLengthEndsTheCallAndSaysBothCounts() =
+        runTest {
+            for (at in listOf(url, plain)) {
+                val rig = ClientRig()
+                val content = HttpContent.streamed("text/plain", TransferTotal.Known(3.bytes)) { write { writeText("four") }.let { } }
+                val call = async { rig.http.put(at, content, Bodies.Discard) }
+                runCurrent()
+                if (at == url) rig.peer(A) else rig.link(PLAIN)
+                runCurrent()
+                val why = assertIs<LengthMismatch>(assertIs<HttpResult.NoResponse>(call.await()).why)
+                assertEquals(3L to 4L, why.declared to why.sent)
+                rig.cut()
+            }
+        }
+
+    @Test
+    fun streamedContentNobodyAskedForMovesWithItsCall() =
+        runTest {
+            val rig = ClientRig()
+            val first = async { rig.http.get(url, Bodies.Text) }
+            runCurrent()
+            val old = rig.peer(A, Http2Peer.SETTINGS_MAX_CONCURRENT_STREAMS to 1L)
+            runCurrent()
+            var runs = 0
+            val content =
+                HttpContent.streamed("text/plain", TransferTotal.Unknown) {
+                    runs++
+                    write { writeText("moved") }.let { }
+                }
+            val call = async { rig.http.put(url, content, Bodies.Text) }
+            runCurrent()
+            old.goAway(lastStream = 1, code = 0)
+            runCurrent()
+            assertEquals(0, runs, "waiting for a stream, nothing was asked of the writer")
+            val next = rig.peer(A)
+            runCurrent()
+            assertEquals("moved", next.wrote(Http2Peer.DATA).joinToString("") { it.text() })
+            assertEquals(1, runs)
+            next.head(1, end = true)
+            old.head(1, end = true)
+            runCurrent()
+            call.await().success()
+            first.await().success()
+            rig.cut()
+        }
+
+    @Test
+    fun aCancelledCallEndsItsWriterAndItsStream() =
+        runTest {
+            val rig = ClientRig()
+            var ended = false
+            val content =
+                HttpContent.streamed("text/plain", TransferTotal.Unknown) {
+                    try {
+                        awaitCancellation()
+                    } finally {
+                        ended = true
+                    }
+                }
+            val call = async { rig.http.put(url, content, Bodies.Text) }
+            runCurrent()
+            val peer = rig.peer(A)
+            runCurrent()
+            call.cancel()
+            runCurrent()
+            assertTrue(ended && call.isCancelled)
+            assertEquals(listOf(1), peer.wrote(Http2Peer.RST_STREAM).map { it.stream })
+            assertFailsWith<kotlinx.coroutines.CancellationException> { call.await() }
+            rig.cut()
+        }
+
+    @Test
+    fun theChainOfAPlainAnswerIsNone() =
+        runTest {
+            val rig = ClientRig()
+            val call = async { rig.http.get(plain) { chain } }
+            runCurrent()
+            rig.link(PLAIN).feed(ok(""))
+            runCurrent()
+            assertSame(RedirectChain.None, call.await().success())
+            rig.cut()
+        }
+}

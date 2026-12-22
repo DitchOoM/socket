@@ -4,7 +4,6 @@ import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.readText
-import com.ditchoom.http.Authority
 import com.ditchoom.http.Method
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.Outcome
@@ -68,7 +67,7 @@ class PumpedDeliveryTest {
                 TransportConfig.Default.leaked(),
                 options = TcpOptions.Default.withNoDelay(),
             ),
-            Authority("127.0.0.1:${origin.localPort}"),
+            com.ditchoom.http.Origin.Http("127.0.0.1", origin.localPort),
             BufferFactory.Default,
             HttpSettings.Default.withDispatcher(pumps),
         )
@@ -186,7 +185,7 @@ class PumpedDeliveryTest {
                 val next = async { getText(http) }
                 // The same connection: no new accept, the next request read on it.
                 server.readRequestHead {
-                    val pool = http.core.pool
+                    val pool = http.pool
                     "${pool.dialled.load()} dialled, ${pool.idleCount()} idle, ${pool.lentCount()} lent, ${accepted.size} accepted beside this one"
                 }
                 server.send("HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\nok")

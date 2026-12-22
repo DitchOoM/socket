@@ -5,6 +5,7 @@ import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.api.WithHead
 import com.ditchoom.http.valueText
 import kotlinx.coroutines.async
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -14,23 +15,22 @@ import kotlin.test.assertSame
 
 /** The head HTTP/1.1 keeps for the result types: a failure carries the fields the server sent, a success only when the return type asks. */
 class Http1ResultHeadTest {
-    private suspend fun answer(
+    private suspend fun TestScope.answer(
         response: String,
         withHead: Boolean = false,
-    ): HttpResult<*> =
-        kotlinx.coroutines.coroutineScope {
-            val o = Origin()
-            val call =
-                async {
-                    val ex = o.http.begin(Origin.GET)
-                    ex.path("/x")
-                    if (withHead) ex.readResultWithHead(Bodies.Text) else ex.readResult(Bodies.Text)
-                }
-            runCurrent()
-            o.open().feed(response)
-            runCurrent()
-            call.await()
-        }
+    ): HttpResult<*> {
+        val o = Origin()
+        val call =
+            async {
+                val ex = o.http.begin(Origin.GET)
+                ex.path("/x")
+                if (withHead) ex.readResultWithHead(Bodies.Text) else ex.readResult(Bodies.Text)
+            }
+        runCurrent()
+        o.open().feed(response)
+        runCurrent()
+        return call.await()
+    }
 
     private fun com.ditchoom.http.api.HttpFailed.field(name: String): String {
         val fields = head.fields

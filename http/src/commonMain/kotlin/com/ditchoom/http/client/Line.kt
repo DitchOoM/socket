@@ -30,6 +30,7 @@ internal class Line(
     private val conn: Conn,
     private val pool: Pool,
 ) : Op(),
+    Placement,
     ResponseEvents<ReceivedResponse>,
     MessageContent {
     // The attempt that has the connection's place: written by the lease's holder, before it reserves and submits.
@@ -65,10 +66,24 @@ internal class Line(
         placedLease = lease
         return conn.session.reserve(this, full = { false }, ended = { false }) { seq ->
             placedSeq = seq
-            reception.placed(seq)
+            reception.placed(this, seq)
             true
         }
     }
+
+    override fun submit(seq: Seq) = conn.session.submit(seq).let { }
+
+    override fun left(
+        seq: Seq,
+        lease: Long,
+    ) {
+        conn.session.abandon(seq).let { }
+        pool.retire(conn, lease).let { }
+    }
+
+    override fun cut(lease: Long) = pool.retire(conn, lease).let { }
+
+    override fun contentReady() = conn.session.laneWake.wake()
 
     // ── Op ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -109,7 +124,7 @@ internal class Line(
         r.settle(placedTurn, if (sent) Reception.O_ENDED else Reception.O_NOT_PROCESSED, end)
         val stream = r.streaming
         r.finish(placedTurn).resume(Unit)
-        if (stream == Reception.ON_CALLER) r.endStream(placedTurn, end.asEnd())
+        r.endStreaming(placedTurn, stream, end.asEnd())
     }
 
     // ── the exchange ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -143,6 +158,7 @@ internal class Line(
         val lease = servingLease
         val complete = end == End.PeerFinished && r.status != 0
         if (!complete) r.cutByEnd(turn, conn.machine.requestHeadSent(), conn.machine.requestContentSent())
+        r.trailers(turn, trailers)
         r.settle(turn, if (complete) Reception.O_ANSWERED else Reception.O_ENDED, end)
         val reusable = complete && r.tooLarge == 0 && conn.machine.readiness() == Begun.Started
         val keep = r.keepAlive
@@ -153,7 +169,7 @@ internal class Line(
         conn.session.settle(servingSeq, DONE).let { }
         // Then the pool, and the caller last: its next call finds this connection idle.
         pool.giveBack(conn, lease, reusable, keep, caller)
-        if (streaming == Reception.ON_CALLER) r.endStream(turn, end)
+        r.endStreaming(turn, streaming, end)
     }
 
     override fun toString(): String = "Line($conn)"

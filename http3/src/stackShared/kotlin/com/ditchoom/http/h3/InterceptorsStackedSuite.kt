@@ -1,4 +1,5 @@
 @file:OptIn(
+    com.ditchoom.http.InternalHttpApi::class,
     ExperimentalSansIoApi::class,
     InternalSocketApi::class,
     InternalQuicApi::class,

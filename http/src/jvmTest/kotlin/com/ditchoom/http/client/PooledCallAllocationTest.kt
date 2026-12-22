@@ -4,7 +4,6 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.toReadBuffer
-import com.ditchoom.http.Authority
 import com.ditchoom.http.Method
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.sansio.testkit.VirtualClock
@@ -49,7 +48,7 @@ class PooledCallAllocationTest {
     private val response = "HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\nhi".toReadBuffer()
     private val net = VirtualTransport(VirtualClock())
     private val http =
-        httpForTest(net, Authority("example.test"), BufferFactory.managed(), HttpSettings.Default.withDispatcher(Dispatchers.Unconfined))
+        httpForTest(net, com.ditchoom.http.Origin.Http("example.test"), BufferFactory.managed(), HttpSettings.Default.withDispatcher(Dispatchers.Unconfined))
 
     @AfterTest
     fun close() = runBlocking { http.endNow() }

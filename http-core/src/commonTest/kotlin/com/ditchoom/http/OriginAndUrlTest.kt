@@ -8,6 +8,7 @@ import com.ditchoom.address.PortProblem
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 
 class OriginAndUrlTest {
@@ -26,7 +27,7 @@ class OriginAndUrlTest {
     fun originParsesTheSchemeHostAndPort() {
         assertEquals(Origin.Https("example.com"), Origin("https://Example.com"))
         assertEquals(Origin.Http("example.com", 8080), Origin("http://example.com:8080/"))
-        assertEquals(OriginParse.Invalid("https://a.test/x", UrlProblem.NotAnOrigin), Origin.parse("https://a.test/x"))
+        assertEquals(OriginParse.Invalid(UrlProblem.NotAnOrigin), Origin.parse("https://a.test/x"))
     }
 
     @Test
@@ -54,9 +55,26 @@ class OriginAndUrlTest {
         assertEquals(UrlProblem.UnsupportedScheme(Scheme("ftp")), problem("ftp://example.com/"))
         assertEquals(UrlProblem.NoAuthority, problem("https:///x"))
         assertEquals(UrlProblem.UserInfo, problem("https://user:pw@example.com/"))
-        assertEquals(UrlProblem.BadPort(PortProblem.AboveMax), problem("https://example.com:70000/"))
-        assertEquals(UrlProblem.BadPort(PortProblem.Zero), problem("https://example.com:0/"))
-        assertEquals(UrlProblem.BadHost(HostProblem.EmptyLabel), problem("https://a..b/"))
+        assertEquals(UrlProblem.BadPort(PortProblem.AboveMax, 20), problem("https://example.com:70000/"))
+        assertEquals(UrlProblem.BadPort(PortProblem.Zero, 20), problem("https://example.com:0/"))
+        assertEquals(UrlProblem.BadHost(HostProblem.EmptyLabel, 8), problem("https://a..b/"))
+        assertEquals(UrlProblem.BadHost(HostProblem.Forbidden(5), 7), problem("http://[::1]x/"))
+        assertEquals(UrlProblem.BadTarget(13), problem("https://a.b/x y"))
+        assertEquals(UrlProblem.BadTarget(13), problem("https://a.b?x y"))
+        assertEquals(UrlProblem.BadTarget(12), problem("https://a.b/%zz"))
+    }
+
+    @Test
+    fun whatRefusesATextNeverShowsIt() {
+        val secret = "https://a.b/x y?token=s3cret"
+        val shown =
+            listOf(
+                Url.parse(secret).toString(),
+                Origin.parse("https://a.b/x?token=s3cret").toString(),
+                assertFailsWith<InvalidUrl> { Url(secret) }.let { "$it ${it.message}" },
+                BadUrl(assertIs<UrlParse.Invalid>(Url.parse(secret)).problem).toString(),
+            )
+        for (text in shown) assertFalse("s3cret" in text, text)
     }
 
     @Test

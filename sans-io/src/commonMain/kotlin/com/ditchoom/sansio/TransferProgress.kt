@@ -299,11 +299,11 @@ internal object Idle : Queued
 internal object Last : Queued
 
 /**
- * The meters of one session's transfers that moved in the pass now running: the loop calls [endPass] when the pass ends. Lane only.
+ * The meters of one session's transfers (or of one call that may move from session to session) that moved in the pass now running: the loop calls [endPass] when the pass ends. Lane only.
  * An empty board is one comparison.
  */
 @InternalSansIoApi
-public class TransferBoard internal constructor() {
+public class TransferBoard {
     internal var head: Queued = Last
 
     /** A meter for one transfer of this session. */

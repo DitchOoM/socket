@@ -3,6 +3,7 @@ package com.ditchoom.http.testkit.client
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.testkit.server.Heard
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Value
 import com.ditchoom.outcome.WireCode
 import kotlin.test.assertEquals
@@ -146,6 +147,12 @@ public class EarlyAnswerContract(
     // NO_ERROR on the wire: 0x0 in HTTP/2 (RFC 9113 §7), H3_NO_ERROR 0x100 in HTTP/3 (RFC 9114 §8.1).
     private val noError = if (rig.version == HttpVersion.Http3) 0x100L else 0L
 
+    // HTTP/1.1 puts no code on the wire, so there is none to tell.
+    private fun assertNoError(
+        code: EndCode,
+        at: AnswerAt,
+    ) = if (http1) assertEquals(EndCode.None, code, "$at") else assertEquals(noError, assertIs<WireCode>(code).wire, "NO_ERROR: $at")
+
     private fun stoppedBy() = if (http1) PeerSaw.ClosedConnection else PeerSaw.StoppedNoError
 
     private fun script(
@@ -236,7 +243,7 @@ public class EarlyAnswerContract(
                 WriterSaw.NotAsked -> assertNotEquals(HttpVersion.Http3, rig.version, "a write is answered: $at")
                 is WriterSaw.Told -> {
                     val end = assertIs<End.WeReset>(saw.end, "our stop, as HTTP/2's writer sees it: $at")
-                    assertEquals(noError, (end.code as WireCode).wire, "NO_ERROR: $at")
+                    assertNoError(end.code, at)
                 }
                 WriterSaw.Cancelled -> throw AssertionError("the sender was cancelled, though its scope did not end: $at")
             }
@@ -249,7 +256,7 @@ public class EarlyAnswerContract(
             WriterSaw.NotAsked -> assertNotEquals(HttpVersion.Http3, rig.version)
             is WriterSaw.Told -> {
                 val end = assertIs<End.PeerReset>(saw.end, "their stop")
-                assertEquals(noError, (end.code as WireCode).wire)
+                assertNoError(end.code, AnswerAt.WhileAWriteWaits)
             }
             WriterSaw.Cancelled -> throw AssertionError("the sender was cancelled")
         }

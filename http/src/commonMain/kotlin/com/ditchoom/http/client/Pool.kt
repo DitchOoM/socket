@@ -52,9 +52,54 @@ import kotlin.time.Duration.Companion.nanoseconds
 /** The pump of a connection not dialled yet: already over. */
 private val NoPump: Job = Job().also { it.complete() }
 
+/** Where an attempt sits on its connection: what its caller says to the connection's lane goes through it. Any thread. */
+internal interface Placement {
+    /** The caller waits from now: the lane may run the attempt. */
+    fun submit(seq: Seq)
+
+    /** The caller left the attempt. */
+    fun left(
+        seq: Seq,
+        lease: Long,
+    )
+
+    /** Ends the attempt with its caller still waiting: the caller is resumed with the end it comes to. */
+    fun cut(lease: Long)
+
+    /** The request content has something new to offer. */
+    fun contentReady()
+}
+
+/** The attempt has no connection yet. */
+internal object NotPlaced : Placement {
+    override fun submit(seq: Seq) = Unit
+
+    override fun left(
+        seq: Seq,
+        lease: Long,
+    ) = Unit
+
+    override fun cut(lease: Long) = Unit
+
+    override fun contentReady() = Unit
+}
+
 /** A pool slot: nothing, or a connection (a retired one is free to take). */
 internal sealed interface Slot {
     object Vacant : Slot
+}
+
+/** A connection lent to one attempt: its own (HTTP/1.1), or one it shares. */
+internal sealed interface Carrier : Slot {
+    /** Puts [reception]'s [turn] on the connection under [lease]: false when the connection has ended. */
+    fun place(
+        reception: Reception,
+        turn: Turn,
+        lease: Long,
+    ): Boolean
+
+    /** The attempt could not be placed: the connection is given back, or retired. */
+    fun unplaced(lease: Long)
 }
 
 /**
@@ -65,7 +110,7 @@ internal sealed interface Slot {
  * transition is one compare-and-set; whoever moves it out of a lent value releases the permit the lease held.
  */
 internal class Conn(
-    pool: Pool,
+    private val pool: Pool,
     settings: HttpSettings,
     memory: BufferFactory,
     replaying: Replaying,
@@ -73,7 +118,7 @@ internal class Conn(
     val born: Long,
     /** Whether it tells facts ([Http1]), and as which link. */
     val watch: HttpWatch = HttpWatch.Off,
-) : Slot {
+) : Carrier {
     private val protocol = Http1Session(settings.h1, memory, watch)
     val machine: H1Client = protocol.client
 
@@ -88,6 +133,14 @@ internal class Conn(
 
     /** The coroutine that runs this connection's session: over once the link ended and the pool let it go. Set when it is dialled. */
     var pump: Job = NoPump
+
+    override fun place(
+        reception: Reception,
+        turn: Turn,
+        lease: Long,
+    ): Boolean = line.place(reception, turn, lease)
+
+    override fun unplaced(lease: Long) = pool.retire(this, lease).let { }
 
     /** Ends the link now: an idle connection retired, or one whose exchange the caller left. */
     fun abort() = session.close(Duration.ZERO, EndCode.None)
@@ -175,45 +228,27 @@ internal class CallSet {
  * [PoolLimits.wait]), then the most recently idle connection, else dials one into a free slot.
  */
 internal class Pool(
+    /** What each connection dials itself on. */
     private val transport: Transport,
-    private val settings: HttpSettings,
-    private val scope: CoroutineScope,
-    /** The owner whose end closes this pool: what calls after it fail with. */
-    private val owner: ConnectionScope,
-    /** Test hook: runs at the named points of an acquire and a give-back, on the caller's stack. */
-    val pause: (Int) -> Unit = NoPause,
+    private val makings: Makings,
+    /** A connection is about to be dialled, and one has ended: what the origin's [Site] keeps its listing by. */
+    private val dialling: () -> Unit = {},
+    private val emptied: () -> Unit = {},
 ) {
+    private val settings = makings.settings
+    private val scope = makings.scope
+    internal val state = makings.state
     private val limits = settings.pool
     val clock: Clock = transport.clock
-
-    // What the transport's config observes, read once: a connection of the pool is named only when somebody watches.
-    private val observed: Watch = transport.watch()
-
-    private fun watchOfNewConnection(): HttpWatch =
-        when (observed) {
-            Watch.Off -> HttpWatch.Off
-            is Watch.On -> HttpWatch.of(observed, LinkNames.next("h1"))
-        }
 
     private fun retired(
         conn: Conn,
         why: H1RetiredWhy,
     ) = conn.watch.tell(Http1, Level.Info) { link -> H1Retired(link, why) }
 
-    /** What keeps each connection's inputs: its settings' recorder, stamped on the transport's clock, copying into its memory. */
-    @OptIn(RecordsRealBytes::class)
-    private val replaying: Replaying =
-        when (val kept = settings.replay) {
-            ReplayKept.Off -> Replaying.Off
-            is ReplayKept.In -> Replaying.of(kept.recorder, transport.clock, transport.memory, kept.sent)
-        }
     private val permits = Permits(limits.maxConnections)
 
-    /** The calls waiting for a permit now, and the calls a closed pool turned away from its wait: never sent, named by [owing]. */
-    private val waiting = CallSet()
-    private val refused = CallSet()
     private val slots = Array(limits.maxConnections) { AtomicReference<Slot>(Slot.Vacant) }
-    private val life = AtomicInt(OPEN)
 
     /** How long a connection that says its goodbye gets to be answered before it is aborted; set when lending stops. */
     private val goodbyeWithin = AtomicLong(0)
@@ -231,18 +266,63 @@ internal class Pool(
     /** How many connections were dialled. */
     val dialled = AtomicLong(0)
 
-    private val late = AtomicLong(0)
+    /** See [PoolState.refusedLate]. */
+    val refusedLate: Long get() = state.refusedLate
 
-    /** How many events came for an attempt already over, and were refused: 0 unless a connection says more than it should. */
-    val refusedLate: Long get() = late.load()
+    fun refuseLate() = state.refuseLate()
 
-    /** An event for an attempt already over was refused. */
-    @Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
-    fun refuseLate() {
-        val _ = late.incrementAndFetch()
+    fun pause(point: Int) = state.pause(point)
+
+    val isClosed: Boolean get() = state.isClosed
+
+    /** Whether any connection is up, or being dialled. */
+    fun hasConnections(): Boolean {
+        for (slot in slots) {
+            val c = slot.load()
+            if (c is Conn && c.lease.load() != Conn.RETIRED) return true
+        }
+        return false
     }
 
-    val isClosed: Boolean get() = life.load() != OPEN
+    /**
+     * Takes a connection that is already up on [link], whose first run is on it, as the pool's: idle, ready to be lent. False when there is
+     * no slot free for it, or the pool closed: the connection is the caller's to close.
+     */
+    fun adopt(link: Transport): Boolean {
+        if (isClosed) return false
+        val now = clock.now().raw
+        val conn = Conn(this, settings, transport.memory, makings.replaying, now, makings.watchOf("h1"))
+        conn.idleSince = now
+        conn.retireAt = Nanos(now).after(idleNanos.nanoseconds).raw
+        conn.lease.store(Conn.FIRST_LEASE + 1)
+        for (slot in slots) {
+            val current = slot.load()
+            if (current is Conn && current.lease.load() != Conn.RETIRED) continue
+            if (!slot.compareAndSet(current, conn)) continue
+            dialled.incrementAndFetch()
+            pumped(conn, link)
+            startReaper()
+            if (isClosed) stopLending()
+            return true
+        }
+        return false
+    }
+
+    private fun pumped(
+        conn: Conn,
+        link: Transport,
+    ) {
+        dialling()
+        conn.pump =
+            scope.launch(pumpOf(settings.dispatcher)) {
+                try {
+                    conn.session.runOn(link).let { }
+                } finally {
+                    linkEnded(conn)
+                    emptied()
+                }
+            }
+    }
 
     /**
      * Lends [into] a connection without waiting: [GOT] with [Exchange.conn], [Exchange.lease] and [Exchange.idleFor] set;
@@ -273,7 +353,7 @@ internal class Pool(
             if (isClosed) return CLOSED
             if (!permits.tryAcquire()) {
                 val call = into.id.raw
-                waiting.add(call)
+                state.waiting.add(call)
                 try {
                     when (val w = limits.wait) {
                         Deadline.UntilClosed -> permits.acquire()
@@ -281,12 +361,12 @@ internal class Pool(
                     }
                     // Woken by a permit: if the pool closed meanwhile this call was never sent, and the report must name it.
                     if (isClosed) {
-                        refused.add(call)
+                        state.refused.add(call)
                         permits.release()
                         return CLOSED
                     }
                 } finally {
-                    waiting.remove(call)
+                    state.waiting.remove(call)
                 }
             }
             when (val got = withPermit(into, fresh)) {
@@ -348,18 +428,11 @@ internal class Pool(
                 val conn =
                     when (val d = dial) {
                         is Conn -> d
-                        Slot.Vacant -> Conn(this, settings, transport.memory, replaying, now, watchOfNewConnection()).also { dial = it }
+                        else -> Conn(this, settings, transport.memory, makings.replaying, now, makings.watchOf("h1")).also { dial = it }
                     }
                 if (slot.compareAndSet(current, conn)) {
                     dialled.incrementAndFetch()
-                    conn.pump =
-                        scope.launch(pumpOf(settings.dispatcher)) {
-                            try {
-                                conn.session.runOn(transport).let { }
-                            } finally {
-                                linkEnded(conn)
-                            }
-                        }
+                    pumped(conn, transport)
                     into.lent(conn, Conn.FIRST_LEASE, FRESH)
                     conn.watch.tell(Http1, Level.Info) { link -> H1Lent(link, H1Reuse.Dialled) }
                     return GOT
@@ -497,13 +570,7 @@ internal class Pool(
         }
     }
 
-    /** What a call made on a closed pool fails with: the owner's end when the owner is ending or ended, else a plain close. */
-    fun refusal(): Failure =
-        when (val now = owner.state) {
-            ScopeState.Open -> End.WeClosed(EndCode.None)
-            is ScopeState.Ending -> ScopeEnded(now.by)
-            is ScopeState.Ended -> ScopeEnded(now.by)
-        }
+    fun refusal(): Failure = state.refusal()
 
     /**
      * No more lending: idle connections close in order now, a lent one when its exchange ends (it is not lent again); each is aborted
@@ -515,7 +582,7 @@ internal class Pool(
     ) {
         goodbyeBy.store(by)
         goodbyeWithin.store(within.inWholeNanoseconds.coerceAtLeast(0))
-        life.store(CLOSED_STATE)
+        state.close()
         for (slot in slots) {
             val c = slot.load()
             if (c !is Conn) continue
@@ -529,13 +596,13 @@ internal class Pool(
 
     /** Ends every connection's link now, a lent one's exchange with it. */
     fun cutAll() {
-        life.store(CLOSED_STATE)
+        state.close()
         for (slot in slots) {
             val c = slot.load()
             if (c is Conn) {
                 c.abort()
                 // A dial under way ends with its coroutine; a link already up ended with the abort.
-                c.pump?.cancel()
+                c.pump.cancel()
             }
         }
     }
@@ -548,7 +615,7 @@ internal class Pool(
         }
     }
 
-    /** What the end cut before any response head came, after [awaitPumps]: the requests, and the first end that cut one. */
+    /** What the end cut on these connections before any response head came, after [awaitPumps]: the requests, and the first end that cut one. */
     fun owing(): Owing {
         val found = ArrayList<RequestUnfinished>()
         var firstEnd: End = End.WeClosed(EndCode.None)
@@ -558,18 +625,8 @@ internal class Pool(
             if (found.isEmpty()) firstEnd = c.line.endOfOwed()
             found.add(c.line.owedRequest())
         }
-        // A call that waited for a permit when the end came was never sent: safe to send again whatever its method.
-        val named = HashSet<Long>()
-        for (r in found) named.add(r.id)
-        for (call in waiting.snapshot() + refused.snapshot()) if (named.add(call)) found.add(RequestUnfinished.NotSent(call))
         return Owing(found, firstEnd)
     }
-
-    /** The requests a pool's end cut, and the end that cut the first. */
-    class Owing(
-        val requests: List<RequestUnfinished>,
-        val end: End,
-    )
 
     /** How many connections are idle now (tests). */
     fun idleCount(): Int =
@@ -592,11 +649,14 @@ internal class Pool(
         const val WAIT = 3
         private const val LOST_PERMIT = 4
 
+        /** There is no connection for the call, for a reason it was told ([Exchange.notConnected]). */
+        const val REFUSED = 5
+
+        /** The server picked HTTP/1.1: the call takes a connection of its own. */
+        const val OTHER = 6
+
         const val NO_KEEP_ALIVE = -1L
         const val FRESH = -1L
-
-        private const val OPEN = 0
-        private const val CLOSED_STATE = 1
 
         /** A connection the server keeps for N seconds is retired this much before. */
         const val KEEP_ALIVE_MARGIN = 1_000_000_000L

@@ -3,14 +3,16 @@
 package com.ditchoom.http.client
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.http.Authority
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.FieldNames
+import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.Method
 import com.ditchoom.http.Origin
+import com.ditchoom.http.Redirects
 import com.ditchoom.http.RequestUnfinished
 import com.ditchoom.http.checkField
 import com.ditchoom.outcome.EvidenceBudget
+import com.ditchoom.sansio.CloseAsker
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.FieldsWriter
 import com.ditchoom.sansio.Transport
@@ -27,6 +29,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.incrementAndFetch
+import kotlin.time.Duration
 
 /**
  * Marks what only generated code calls: the staged exchange a generated method drives. An application calls the
@@ -38,16 +41,15 @@ import kotlin.concurrent.atomics.incrementAndFetch
 public annotation class HttpBindingApi
 
 /**
- * The HTTP client of one origin, named after its protocol: the target a generated `XApi(http, …)` runs on. Every call
- * through it shares its pooled HTTP/1.1 connections ([PoolLimits]), dialled on [Transport.run]; DNS, Happy Eyeballs and
- * TLS are the transport's.
+ * One origin of an [HttpClient], with its own interceptors and steps (its credentials): the target a generated `XApi(http, …)` runs on.
+ * Made with [HttpClient.at]; it owns nothing, its calls run on the client's connections and end with the client.
  *
  * ```
- * connectionScope {
- *     val http = http(TcpConnection.transport(Dial("users.example.com", 443), TransportConfig.Default, tls = TlsConfig.Default), Origin.Https("users.example.com"))
- *     val api = UserApi(http.intercept(retry(RetryPolicy.Default, http.clock)), json = Json)
- * }
+ * val users = client.at(Origin.Https("users.example.com")).step { head, _ -> head.add(FieldNames.Authorization, "Bearer $token") }
+ * val api = UserApi(users.intercept(retry(RetryPolicy.Default, users.clock)), json = Json)
  * ```
+ *
+ * A field a [step] adds goes to this origin only: a redirect to another origin drops the credentials.
  *
  * A call succeeds only with its response whole: every byte of its `Content-Length`, or its last chunk. The exception is a
  * response with neither (HTTP/1.0, or `Connection: close` with no length), which ends when the server closes: cut short
@@ -56,41 +58,31 @@ public annotation class HttpBindingApi
  * whose TLS does not tell, it looks whole there too. Check such content yourself.
  *
  * A value: [intercept] and [step] answer a new [Http] on the same connections. Main-thread safe: nothing blocks, and the
- * connections are pumped on [HttpSettings.dispatcher]. It belongs to the [ConnectionScope] that made it ([http]): the owner's end,
- * or [shutdown], ends every connection. A call after it fails [End.WeClosed] (the owner's [ScopeEnded] once the owner ended), and
+ * connections are pumped on [HttpSettings.dispatcher]. A call after the client's end fails [End.WeClosed] (the owner's [ScopeEnded] once the owner ended), and
  * an error body not yet read is released.
  */
 @ExperimentalHttpApi
 public class Http internal constructor(
-    internal val core: HttpCore,
-    private val layers: List<Interceptor>,
-    internal val steps: Array<Step<FieldsWriter>>,
+    @PublishedApi internal val caller: Caller,
+    /** Where its calls go. */
+    public val origin: Origin,
 ) {
-    internal val interceptors: Interceptors =
-        if (layers.isEmpty()) {
-            Interceptors.None
-        } else {
-            Interceptors.of(
-                layers[0],
-                *layers.drop(1).toTypedArray(),
-            )
-        }
-    private val spare = AtomicReference(emptyArray<Exchange>())
+    internal val core: HttpCore get() = caller.core
 
     /** Where every buffer of this client comes from: what an error body's [body] decodes into. */
     public val buffers: BufferFactory get() = core.buffers
 
     /** The transport's clock, the one `retry` should wait on. */
-    public val clock: com.ditchoom.sansio.Clock get() = core.pool.clock
+    public val clock: com.ditchoom.sansio.Clock get() = core.dials.clock
 
     /** This client with [interceptor] outside every interceptor it has: `http.intercept(a).intercept(b)` runs `b` first. */
-    public fun intercept(interceptor: Interceptor): Http = Http(core, listOf(interceptor) + layers, steps)
+    public fun intercept(interceptor: Interceptor): Http = Http(caller.within(interceptor), origin)
 
     /** This client with [step] editing every request's fields after the method's own, with no coroutine and no allocation. */
-    public fun step(step: Step<FieldsWriter>): Http = Http(core, layers, steps + step)
+    public fun step(step: Step<FieldsWriter>): Http = Http(caller.after(step), origin)
 
     /**
-     * Ends this origin's connections on their own, for every [Http] made from it, and leaves the owner that holds them. [Shutdown.Graceful]
+     * Ends the client's connections on their own, for every [Http] made from it, and leaves the owner that holds them. [Shutdown.Graceful]
      * refuses new calls (they fail as a call on a closed client does), lets the calls under way finish, and closes each connection as it
      * goes idle, within its limit; what is left at the limit ends as with [Shutdown.Immediate], which cuts every link now. The answer is
      * [ShutdownReport.Clean], or an [HttpUnfinished] naming each request the end cut before its response came: [RequestUnfinished.NotSent]
@@ -100,9 +92,35 @@ public class Http internal constructor(
 
     /** Begins a call of [route]: a pooled exchange the generated method fills, then [Exchange.receive]s. */
     @HttpBindingApi
-    public fun begin(route: Route): Exchange {
+    public fun begin(route: Route): Exchange = caller.begin(route, origin)
+
+    override fun toString(): String = "Http($origin, ${caller.layers.size} interceptors)"
+}
+
+/** Who makes calls on a client: its interceptors and steps, and the exchanges its calls use again. */
+@PublishedApi
+internal class Caller(
+    val core: HttpCore,
+    val layers: List<Interceptor>,
+    val steps: Array<Step<FieldsWriter>>,
+) {
+    val interceptors: Interceptors =
+        if (layers.isEmpty()) Interceptors.None else Interceptors.of(layers[0], *layers.drop(1).toTypedArray())
+    private val spare = AtomicReference(emptyArray<Exchange>())
+
+    /** This caller with [interceptor] outside its own. */
+    fun within(interceptor: Interceptor): Caller = Caller(core, listOf(interceptor) + layers, steps)
+
+    /** This caller with [step] after its own. */
+    fun after(step: Step<FieldsWriter>): Caller = Caller(core, layers, steps + step)
+
+    /** Begins a call of [route] to [to]. */
+    fun begin(
+        route: Route,
+        to: Origin,
+    ): Exchange {
         val ex = takeSpare()
-        ex.begin(route, core.ids.incrementAndFetch())
+        ex.begin(route, core.ids.incrementAndFetch(), to)
         return ex
     }
 
@@ -119,61 +137,90 @@ public class Http internal constructor(
         return made
     }
 
-    override fun toString(): String = "Http(${core.authority}, ${layers.size} interceptors)"
-
     private companion object {
         const val MAX_SPARE = 64
     }
 }
 
-/** What every [Http] made from one origin shares. */
+/** Which requests a client sends again by itself after a pooled connection failed them. */
+internal sealed interface Resend {
+    /** Only those the server certainly did not act on, whatever their method. */
+    object NotProcessedOnly : Resend
+
+    /** Those, and a replay-safe call that got no byte of a response on a connection that had been idle. */
+    object AlsoReplaySafe : Resend
+}
+
+/** What everything made from one client shares: its settings, its connections to every origin, and its place with its owner. */
 internal class HttpCore(
-    transport: Transport,
-    val authority: Authority,
+    val dials: Dials,
     val buffers: BufferFactory,
     chosen: HttpSettings,
     owner: ConnectionScope,
     pause: (Int) -> Unit,
+    val resend: Resend,
 ) {
-    /** The settings of the client: the app's, and where its connections run unless it chose, the transport's say (a test's network steps its own). */
-    val settings: HttpSettings = chosen.pumpedOn(transport)
+    /** The settings of the client: the app's, and where its connections run unless it chose, the network's say (a test's steps its own). */
+    val settings: HttpSettings = chosen.pumpedOn(dials)
     val scope = CoroutineScope(SupervisorJob() + settings.dispatcher)
-    val pool = Pool(transport, settings, scope, owner, pause)
+    val state = PoolState(owner, pause)
+    val sites = Sites(Makings(dials, settings, state, scope))
+    val stages: List<HopStage> = settings.stages
     val ids = AtomicLong(0)
 
     /** What error bodies are kept in: the client's, not a connection's, so a body outlives the connection it closed. */
     val evidence = EvidenceBudget(settings.evidence)
 
-    /** How the owner ends this origin's connections. */
+    /** How the owner ends this client's connections. */
     val owned = OwnedHttp(this, LinkNames.next("http"), owner.onThrow)
+
+    fun stopLending(
+        within: Duration = Duration.ZERO,
+        by: CloseAsker = CloseAsker.App,
+    ) {
+        state.close()
+        for (site in sites.all()) site.stopLending(within, by)
+    }
+
+    fun cutAll() {
+        state.close()
+        for (site in sites.all()) site.cutAll()
+    }
+
+    suspend fun awaitPumps() {
+        for (site in sites.all()) site.awaitPumps()
+    }
+
+    fun owing(): Owing = state.owing(sites.all().map { it.own.owing() })
 }
 
 /**
- * The HTTP client of the origin [origin], reached through [transport], owned by this [ConnectionScope]: its pooled connections end
- * with the owner (or with [Http.shutdown]), and an owner that already ended makes a client whose every call fails. Every buffer it makes
- * (request fields, a response assembled from pieces, a copied body, an encoded one) comes from [buffers]: the transport's own memory
- * unless a caller names other.
+ * The HTTP client of the one origin [origin], reached through [transport], owned by this [ConnectionScope]: for a test, or a link the
+ * application made itself. HTTP/1.1; redirects are the caller's. An application reaches origins with [httpClient].
+ * Every buffer it makes (request fields, a response assembled from pieces, a copied body, an encoded one) comes from [buffers]: the
+ * transport's own memory unless a caller names other.
  */
 @ExperimentalHttpApi
+@InternalHttpApi
 public fun ConnectionScope.http(
     transport: Transport,
     origin: Origin,
     buffers: BufferFactory = transport.memory,
     settings: HttpSettings = HttpSettings.Default,
-): Http = httpOn(this, transport, origin.authority, buffers, settings, Pool.NoPause)
+): Http = httpOn(this, transport, origin, buffers, settings, Pool.NoPause)
 
 /** As [http], with a hook at the pool's race points (tests). */
 internal fun httpOn(
     owner: ConnectionScope,
     transport: Transport,
-    authority: Authority,
+    origin: Origin,
     buffers: BufferFactory,
     settings: HttpSettings,
     pause: (Int) -> Unit,
 ): Http {
-    val core = HttpCore(transport, authority, buffers, settings, owner, pause)
+    val core = HttpCore(TransportDials(transport), buffers, settings.withRedirects(Redirects.Off), owner, pause, Resend.AlsoReplaySafe)
     core.owned.takenOnto(owner)
-    return Http(core, emptyList(), emptyArray())
+    return Http(Caller(core, emptyList(), emptyArray()), origin)
 }
 
 /**

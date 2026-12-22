@@ -470,6 +470,17 @@ public sealed interface HttpResult<out T> : HttpResultOr<T, Nothing> {
             content: Evidence = Evidence.None,
         ): HttpResult<Nothing> = unsuccessful(head, content)
 
+        /** As [answered], for a call that went through [chain]: what a [Redirection.NotFollowed] says of the way and of why it stopped. */
+        public fun answered(
+            head: ResponseHead,
+            content: Evidence,
+            chain: RedirectChain,
+        ): HttpResult<Nothing> =
+            when (val result = unsuccessful(head, content)) {
+                is Redirection.NotFollowed -> Redirection.NotFollowed(result.head, result.content, result.location, chain)
+                else -> result
+            }
+
         /** [Unreadable] for [head], with [why] holding the content that did not decode. */
         public fun unreadable(
             head: ResponseHead,

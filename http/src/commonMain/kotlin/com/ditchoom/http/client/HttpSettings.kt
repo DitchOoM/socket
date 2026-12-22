@@ -1,11 +1,15 @@
-@file:OptIn(InternalSocketApi::class)
-
 package com.ditchoom.http.client
 
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
+import com.ditchoom.http.ClientConnector
 import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.http.InternalHttpApi
+import com.ditchoom.http.Origin
+import com.ditchoom.http.Redirects
+import com.ditchoom.http.Versions
 import com.ditchoom.http.h1.H1Settings
+import com.ditchoom.http.h2.H2Settings
 import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.EvidenceLimits
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -13,9 +17,7 @@ import com.ditchoom.sansio.Recorder
 import com.ditchoom.sansio.RecordsRealBytes
 import com.ditchoom.sansio.Replayable
 import com.ditchoom.sansio.SentBytes
-import com.ditchoom.sansio.Transport
-import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.Pumped
+import com.ditchoom.tcp.TlsConfig
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlin.jvm.JvmInline
 import kotlin.time.Duration
@@ -59,9 +61,10 @@ public sealed interface Lifetime {
 }
 
 /**
- * The HTTP/1.1 connections of one origin. At most [maxConnections] at once, each carrying one exchange at a time; a
+ * The connections of one origin. Of HTTP/1.1 at most [maxConnections] at once, each carrying one exchange at a time; a
  * call that finds them all busy waits its turn (first come, first served) for as long as [wait] allows, then fails
- * [com.ditchoom.outcome.Busy] ([HttpBusy.Connections]). A connection idle for [idleFor] is closed, and one the server said it keeps for less
+ * [com.ditchoom.outcome.Busy] ([HttpBusy.Connections]). HTTP/2 and HTTP/3 have one connection that carries the calls together; a call that finds
+ * every stream running waits as long for one ([HttpBusy.Streams]). A connection idle for [idleFor] is closed, and one the server said it keeps for less
  * (`Keep-Alive: timeout=N`) is retired a second before the server would close it, so a request is not sent into a
  * connection the server is closing. Built from [Default] with one `with…` per field.
  */
@@ -163,8 +166,29 @@ internal sealed interface PumpChoice {
     object Chosen : PumpChoice
 }
 
+/** What [HttpSettings] holds beyond its public properties. */
+internal class Choices(
+    val replay: ReplayKept,
+    val pump: PumpChoice,
+    val tls: TlsByOrigin,
+    val connectors: Connectors,
+    val stages: List<HopStage>,
+) {
+    fun with(
+        replay: ReplayKept = this.replay,
+        pump: PumpChoice = this.pump,
+        tls: TlsByOrigin = this.tls,
+        connectors: Connectors = this.connectors,
+        stages: List<HopStage> = this.stages,
+    ): Choices = Choices(replay, pump, tls, connectors, stages)
+
+    companion object {
+        val Default = Choices(ReplayKept.Off, PumpChoice.Default, TlsByOrigin(TlsConfig.Default, emptyMap()), Connectors.None, emptyList())
+    }
+}
+
 /**
- * The federal settings of one [Http]: what every call through it shares. Built from [Default] with one `with…` per
+ * The federal settings of one [HttpClient]: what every call through it shares. Built from [Default] with one `with…` per
  * field.
  */
 @ExperimentalHttpApi
@@ -185,16 +209,61 @@ public class HttpSettings private constructor(
     public val dispatcher: CoroutineDispatcher,
     /** How much of an error body a failure keeps, and all of a client's failures not yet handled keep together. */
     public val evidence: EvidenceLimits,
-    internal val replay: ReplayKept,
-    internal val pump: PumpChoice,
+    /** Whether redirects are followed, and how far; a single request may say otherwise. */
+    public val redirects: Redirects,
+    /** Which HTTP versions calls use; a single request may say otherwise. */
+    public val versions: Versions,
+    /** Each HTTP/2 connection's own settings (windows, concurrent streams, what it advertises). */
+    public val h2: H2Settings,
+    internal val choices: Choices,
 ) {
-    public fun withPool(limits: PoolLimits): HttpSettings = HttpSettings(limits, h1, maxContentBytes, dispatcher, evidence, replay, pump)
+    internal val replay: ReplayKept get() = choices.replay
+    internal val tls: TlsByOrigin get() = choices.tls
+    internal val connectors: Connectors get() = choices.connectors
+    internal val stages: List<HopStage> get() = choices.stages
 
-    public fun withH1(settings: H1Settings): HttpSettings =
-        HttpSettings(pool, settings, maxContentBytes, dispatcher, evidence, replay, pump)
+    // One place that names every field: each `with…` changes one.
+    private fun with(
+        pool: PoolLimits = this.pool,
+        h1: H1Settings = this.h1,
+        maxContentBytes: ByteCount = this.maxContentBytes,
+        dispatcher: CoroutineDispatcher = this.dispatcher,
+        evidence: EvidenceLimits = this.evidence,
+        redirects: Redirects = this.redirects,
+        versions: Versions = this.versions,
+        h2: H2Settings = this.h2,
+        choices: Choices = this.choices,
+    ): HttpSettings = HttpSettings(pool, h1, maxContentBytes, dispatcher, evidence, redirects, versions, h2, choices)
 
-    public fun withEvidence(limits: EvidenceLimits): HttpSettings =
-        HttpSettings(pool, h1, maxContentBytes, dispatcher, limits, replay, pump)
+    public fun withPool(limits: PoolLimits): HttpSettings = with(pool = limits)
+
+    public fun withH1(settings: H1Settings): HttpSettings = with(h1 = settings)
+
+    public fun withH2(settings: H2Settings): HttpSettings = with(h2 = settings)
+
+    public fun withEvidence(limits: EvidenceLimits): HttpSettings = with(evidence = limits)
+
+    /** These settings following redirects as [redirects] says ([Redirects.Default]: up to ten); [Redirects.Off] hands every 3xx to the caller. */
+    public fun withRedirects(redirects: Redirects): HttpSettings = with(redirects = redirects)
+
+    /** These settings using [versions] for every call that names none of its own. */
+    public fun withVersions(versions: Versions): HttpSettings = with(versions = versions)
+
+    /** These settings opening every `https` origin with [config], except those given their own. The protocols it offers are the client's to choose. */
+    public fun withTls(config: TlsConfig): HttpSettings = with(choices = choices.with(tls = choices.tls.withRest(config)))
+
+    /** These settings opening [origin] with [config]: its client certificate, its trust. */
+    public fun withTls(
+        origin: Origin.Https,
+        config: TlsConfig,
+    ): HttpSettings = with(choices = choices.with(tls = choices.tls.with(origin, config)))
+
+    /** These settings with [connector] dialling the version it makes: HTTP/3 is added to a client by its module's connector. */
+    @InternalHttpApi
+    public fun with(connector: ClientConnector): HttpSettings = with(choices = choices.with(connectors = choices.connectors.with(connector)))
+
+    /** These settings with [stage] innermost of the stages every hop goes through. */
+    internal fun withStage(stage: HopStage): HttpSettings = with(choices = choices.with(stages = choices.stages + stage))
 
     /**
      * These settings keeping every input of every connection (HTTP/1.1 or HTTP/2, whichever the connection speaks) in
@@ -219,41 +288,28 @@ public class HttpSettings private constructor(
     public fun withReplay(
         recorder: Recorder<out Replayable>,
         sent: SentBytes = SentBytes.Checksum,
-    ): HttpSettings = HttpSettings(pool, h1, maxContentBytes, dispatcher, evidence, ReplayKept.In(recorder, sent), pump)
+    ): HttpSettings = with(choices = choices.with(replay = ReplayKept.In(recorder, sent)))
 
     /** @throws ContentBoundOutOfRange when [bytes] is below 0 or above `Int.MAX_VALUE`. */
     public fun withMaxContentBytes(bytes: ByteCount): HttpSettings {
         if (bytes < ByteCount.ZERO || bytes > Int.MAX_VALUE.bytes) throw ContentBoundOutOfRange(bytes.inWholeBytes)
-        return HttpSettings(pool, h1, bytes, dispatcher, evidence, replay, pump)
+        return with(maxContentBytes = bytes)
     }
 
     /** These settings pumping connections on [dispatcher], whatever transport the client runs on. */
     public fun withDispatcher(dispatcher: CoroutineDispatcher): HttpSettings =
-        HttpSettings(pool, h1, maxContentBytes, dispatcher, evidence, replay, PumpChoice.Chosen)
+        with(dispatcher = dispatcher, choices = choices.with(pump = PumpChoice.Chosen))
 
-    /** These settings on [dispatcher] as the transport gave it: the pump stays unchosen, so a client that is given another transport takes that one's. */
-    internal fun pumpedOn(transport: Transport): HttpSettings =
-        when {
-            pump !== PumpChoice.Default -> this
-            transport is Pumped ->
-                HttpSettings(
-                    pool,
-                    h1,
-                    maxContentBytes,
-                    transport.pumpedOn(dispatcher),
-                    evidence,
-                    replay,
-                    PumpChoice.Chosen,
-                )
-            else -> this
-        }
+    /** These settings pumping where [dials] says, unless the app chose: a client given a test's network takes that one's. */
+    internal fun pumpedOn(dials: Dials): HttpSettings =
+        if (choices.pump !== PumpChoice.Default) this else with(dispatcher = dials.pumpedOn(dispatcher))
 
     override fun toString(): String = "HttpSettings($pool, $h1, maxContentBytes=$maxContentBytes)"
 
     public companion object {
         /**
          * [PoolLimits.Default], [H1Settings.Default], 8 MiB of content, the library's pump threads (see [dispatcher]),
-         * 64 KiB of an error body and 1 MiB of them together.
+         * 64 KiB of an error body and 1 MiB of them together, redirects followed, the version the server picks.
          */
         public val Default: HttpSettings =
             HttpSettings(
@@ -262,8 +318,10 @@ public class HttpSettings private constructor(
                 (8L * 1024 * 1024).bytes,
                 defaultPump(),
                 EvidenceLimits.Default.withPerFailureBytes(64 * 1024).withTotalBytes(1024L * 1024),
-                ReplayKept.Off,
-                PumpChoice.Default,
+                Redirects.Default,
+                Versions.Auto,
+                H2Settings.Default,
+                Choices.Default,
             )
     }
 }

@@ -2,7 +2,6 @@ package com.ditchoom.http.client
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
-import com.ditchoom.http.Authority
 import com.ditchoom.http.Method
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.sansio.testkit.VirtualClock
@@ -35,7 +34,7 @@ abstract class LentConnection {
     private val http =
         httpForTest(
             VirtualTransport(VirtualClock()),
-            Authority("example.test"),
+            com.ditchoom.http.Origin.Http("example.test"),
             BufferFactory.managed(),
             HttpSettings.Default
                 .withDispatcher(
@@ -43,7 +42,7 @@ abstract class LentConnection {
                 ).withPool(PoolLimits.Default.withMaxConnections((PoolConnections.of(2) as PoolConnections.Made.Ok).connections)),
             Pool.NoPause,
         )
-    internal val pool = http.core.pool
+    internal val pool = http.pool
     private val first = http.begin(GET).also { check(pool.tryAcquire(it, false) == Pool.GOT) }
     internal val conn = first.conn as Conn
     private val lease = first.lease

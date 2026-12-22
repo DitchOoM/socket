@@ -1,0 +1,119 @@
+package com.ditchoom.http.client
+
+import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.http.FieldNames
+import com.ditchoom.http.Method
+import com.ditchoom.http.Redirects
+import com.ditchoom.http.Url
+import com.ditchoom.http.UrlParse
+import com.ditchoom.http.Versions
+import com.ditchoom.http.checkField
+import com.ditchoom.sansio.FieldName
+import com.ditchoom.sansio.call.ReplaySafety
+
+/** What a request says of a setting: nothing (the client's holds), or its own. */
+internal sealed interface Said<out T> {
+    object Nothing : Said<kotlin.Nothing>
+
+    class Own<out T>(
+        val value: T,
+    ) : Said<T>
+}
+
+internal fun <T> Said<T>.or(clients: T): T =
+    when (this) {
+        Said.Nothing -> clients
+        is Said.Own -> value
+    }
+
+/** What a request asks beyond its method and URL. */
+internal class Asked(
+    val names: Array<FieldName>,
+    val values: Array<String>,
+    val content: HttpContent,
+    val redirects: Said<Redirects>,
+    val versions: Said<Versions>,
+) {
+    fun with(
+        names: Array<FieldName> = this.names,
+        values: Array<String> = this.values,
+        content: HttpContent = this.content,
+        redirects: Said<Redirects> = this.redirects,
+        versions: Said<Versions> = this.versions,
+    ): Asked = Asked(names, values, content, redirects, versions)
+
+    companion object {
+        val Nothing = Asked(emptyArray(), emptyArray(), HttpContent.None, Said.Nothing, Said.Nothing)
+
+        fun content(content: HttpContent): Asked = if (content === HttpContent.None) Nothing else Nothing.with(content = content)
+    }
+}
+
+/**
+ * One request: a value, built once and sent as often as you like (one whose content is [HttpContent.Streamed] writes it again each time).
+ * For what the verbs do not cover: other fields, streamed content, its own redirects or versions.
+ *
+ * ```
+ * val put = HttpRequest.of(Method.Put, "https://files.example.com/videos/42").withContent(HttpContent.streamed("video/mp4", total) { … })
+ * ```
+ */
+@ExperimentalHttpApi
+public class HttpRequest private constructor(
+    public val method: Method,
+    /** Where it goes, or why the text it was made from is no URL: then sending it is `NotSent(BadUrl)`. */
+    public val url: UrlParse,
+    internal val asked: Asked,
+) {
+    /**
+     * This request with the field [name]: [value] added.
+     *
+     * @throws com.ditchoom.http.InvalidSyntax when [name] is not a token or [value] not a field value.
+     * @throws FieldReserved when [name] is one the connection writes itself, `Content-Type`, which the content says, or `Upgrade`: a call is
+     * a request and its answer, a connection that changes its protocol is opened by that protocol's module.
+     */
+    public fun withField(
+        name: FieldName,
+        value: String,
+    ): HttpRequest {
+        checkNotReserved(name)
+        for (own in arrayOf(FieldNames.ContentType, FieldNames.Upgrade)) if (name.text.equals(own.text, ignoreCase = true)) throw FieldReserved(name)
+        checkField(name, value)
+        return HttpRequest(method, url, asked.with(names = asked.names + name, values = asked.values + value))
+    }
+
+    public fun withContent(content: HttpContent): HttpRequest = HttpRequest(method, url, asked.with(content = content))
+
+    /** This request following redirects as [redirects] says, whatever its client's settings. */
+    public fun withRedirects(redirects: Redirects): HttpRequest = HttpRequest(method, url, asked.with(redirects = Said.Own(redirects)))
+
+    /** This request on [versions], whatever its client's settings. */
+    public fun withVersions(versions: Versions): HttpRequest = HttpRequest(method, url, asked.with(versions = Said.Own(versions)))
+
+    // The method alone: a URL may hold a token.
+    override fun toString(): String = "HttpRequest($method, fields=${asked.names.size}, ${asked.content})"
+
+    public companion object {
+        public fun of(
+            method: Method,
+            url: Url,
+        ): HttpRequest = HttpRequest(method, UrlParse.Parsed(url), Asked.Nothing)
+
+        /** A request to the URL [url] is the text of; for a text that is none, sending it is `NotSent(BadUrl)` and never throws. */
+        public fun of(
+            method: Method,
+            url: String,
+        ): HttpRequest = HttpRequest(method, Url.parse(url), Asked.Nothing)
+    }
+}
+
+/** The routes of the methods everybody uses, made once. */
+internal object Routes {
+    private val known = Method.Registered.map { it.token to Route(it, safetyOf(it)) }.toTypedArray()
+
+    fun of(method: Method): Route {
+        for ((token, route) in known) if (token == method.token) return route
+        return Route(method, safetyOf(method))
+    }
+
+    private fun safetyOf(method: Method): ReplaySafety = if (method.isIdempotent) ReplaySafety.Safe else ReplaySafety.Unsafe
+}

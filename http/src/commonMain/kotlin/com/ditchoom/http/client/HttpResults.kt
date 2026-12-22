@@ -3,6 +3,7 @@ package com.ditchoom.http.client
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.Later
 import com.ditchoom.http.NotProcessed
+import com.ditchoom.http.RedirectChain
 import com.ditchoom.http.Refused
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
@@ -29,13 +30,14 @@ internal fun httpResultOf(
     withHead: Boolean,
     declared: Map<Int, DeclaredStatus<Any>>,
     read: Any,
+    chain: RedirectChain,
 ): Any =
     outcome.fold(
         ok = { value -> HttpResult.of(head, Evidence.None) { if (withHead) WithHead(head, value) else value } },
         no = { failure ->
             when (failure) {
-                is Later -> byStatus(head, failure.evidence.copy(), declared, read)
-                is Refused -> byStatus(head, failure.evidence.copy(), declared, read)
+                is Later -> byStatus(head, failure.evidence.copy(), declared, read, chain)
+                is Refused -> byStatus(head, failure.evidence.copy(), declared, read, chain)
                 is Undecodable -> HttpResult.Unreadable(head, failure)
                 else -> notAnswered(failure, true)
             }
@@ -100,9 +102,10 @@ private fun byStatus(
     content: Evidence,
     declared: Map<Int, DeclaredStatus<Any>>,
     read: Any,
+    chain: RedirectChain,
 ): Any =
     when (val own = declared[head.status.code]) {
-        null -> HttpResult.answered(head, content)
+        null -> HttpResult.answered(head, content, chain)
         is DeclaredStatus.Fixed -> HttpResultOr.Refused(head, own.case)
         is DeclaredStatus.Decoded -> HttpResultOr.Refused(head, read)
     }

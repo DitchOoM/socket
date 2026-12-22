@@ -3,6 +3,7 @@
 package com.ditchoom.http.client
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -10,20 +11,29 @@ import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOf
 import com.ditchoom.buffer.pool.handleOf
 import com.ditchoom.buffer.pool.runCountOf
+import com.ditchoom.http.BodyBound
 import com.ditchoom.http.BodySent
+import com.ditchoom.http.ContentLengthMismatch
 import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.FieldList
+import com.ditchoom.http.FieldNames
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Method
+import com.ditchoom.http.ReceivedHead
+import com.ditchoom.http.Redirects
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.RequestUnfinished
 import com.ditchoom.http.RetryHint
 import com.ditchoom.http.Status
 import com.ditchoom.http.StatusClass
-import com.ditchoom.http.h1.ReceivedResponse
+import com.ditchoom.http.h2.H2Code
+import com.ditchoom.http.nameIs
 import com.ditchoom.http.retryAfter
+import com.ditchoom.http.stopsRequestContent
+import com.ditchoom.http.valueBytes
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Put
@@ -52,7 +62,7 @@ internal sealed interface Receiver {
  * caller left keeps its reception for good: the lane may still be inside it, and can reach no other attempt through it.
  */
 internal class Reception(
-    private val pool: Pool,
+    private val pool: PoolState,
     private val buffers: BufferFactory,
     private val maxContent: Long,
 ) : Receiver {
@@ -67,7 +77,7 @@ internal class Reception(
     // ── the attempt: written by the caller before the lane can see it ────────────────────────────────────────────
 
     private var turn = Turn(0)
-    private var conn: Slot = Slot.Vacant
+    private var placement: Placement = NotPlaced
     private var lease = 0L
     private var seq = Seq(0)
     private var call = 0L
@@ -88,8 +98,37 @@ internal class Reception(
     /** The fields of the answer's head, in managed memory, when [wanted] says to keep them. */
     private var kept: HeadKept = HeadKept.None
 
+    private val again = HeadKept.Of(FieldList(buffers))
+
     /** What [head] kept of the last answer's fields; valid until the next [begin]. */
     fun keptHead(): HeadKept = kept
+
+    /** The writer's side of a streamed request's content; [Streaming.Not] for content sent whole, or none. */
+    private var outflow: Streaming = Streaming.Not
+
+    /** Where a call read by a block gets its content; [Lending.Not] for any other. */
+    private var lending: Lending = Lending.Not
+
+    private var tracking: CallTracking = CallTracking.Off
+
+    /** Whether a redirect status is the call's answer, or only leads to it. */
+    private var redirects: Redirects = Redirects.Off
+
+    /** The next attempts are of a call with these: how its content streams, who reads its answer, who follows it. */
+    fun serve(
+        outflow: Streaming,
+        tracking: CallTracking,
+        redirects: Redirects,
+    ) {
+        this.outflow = outflow
+        this.tracking = tracking
+        this.redirects = redirects
+    }
+
+    /** The next attempt's 2xx content goes to [to]. */
+    fun lendTo(to: Lending) {
+        lending = to
+    }
 
     // ── written by the lane, read by the caller once resumed ─────────────────────────────────────────────────────
 
@@ -118,6 +157,18 @@ internal class Reception(
     var hint: RetryHint = RetryHint.Unstated
         private set
     var received = 0L
+        private set
+
+    /** The version the answer came in. */
+    var version: HttpVersion = HttpVersion.Http11
+        private set
+
+    /** Request content bytes the connection took of this attempt. */
+    var contentTaken = 0L
+        private set
+
+    /** Why the request's content could not be sent as its head declares it; [ContentFault.None] while it can. */
+    var contentFault: ContentFault = ContentFault.None
         private set
     var tooLarge = 0
         private set
@@ -164,10 +215,9 @@ internal class Reception(
         this.hasContent = hasContent
     }
 
-    /** The next attempt of call number [call], on [conn] lent under [lease], its response to [handler] ([onLane] for one on the lane). */
+    /** The next attempt of call number [call], on a connection lent under [lease], its response to [handler] ([onLane] for one on the lane). */
     fun begin(
         call: Long,
-        conn: Conn,
         lease: Long,
         handler: FlowCollector<ReadBuffer>,
         onLane: PieceHandler,
@@ -175,7 +225,7 @@ internal class Reception(
         releaseContent()
         this.call = call
         owes = false
-        this.conn = conn
+        placement = NotPlaced
         this.lease = lease
         this.handler = handler
         this.onLane = onLane
@@ -188,18 +238,26 @@ internal class Reception(
         keepAlive = Pool.NO_KEEP_ALIVE
         hint = RetryHint.Unstated
         received = 0
+        contentTaken = 0
+        contentFault = ContentFault.None
         tooLarge = 0
         streaming = 0
         laneHandled = LaneHandled.Clean
         waiter.store(Unasked)
         turn = handover.begin()
-        if (handler !== NoHandler && handler !== OnLane) stream.begin(turn)
+        if (handler !== NoHandler && handler !== OnLane && handler !== Lent) stream.begin(turn)
         return turn
     }
 
-    /** The connection took the attempt in its place [seq]. */
-    fun placed(seq: Seq) {
+    /** The connection took the attempt: [placement] reaches it, in its place [seq]. */
+    fun placed(
+        placement: Placement,
+        seq: Seq,
+    ) {
+        this.placement = placement
         this.seq = seq
+        val flow = outflow
+        if (flow is Streaming.From) flow.outflow.carriedBy(placement, lease)
     }
 
     /** The connection has no place for it any more: nothing was sent. */
@@ -212,9 +270,8 @@ internal class Reception(
     fun submit(cont: CancellableContinuation<Unit>) {
         if (!waiter.compareAndSet(Unasked, cont)) return cont.resume(Unit)
         cont.invokeOnCancellation(cancelled)
-        val c = conn
-        // Gone is an end the session tells the place's operation, or this caller's own leave.
-        if (c is Conn) c.session.submit(seq).let { }
+        // One that is gone is told its end, or was left by this caller.
+        placement.submit(seq)
     }
 
     /**
@@ -223,11 +280,7 @@ internal class Reception(
      */
     fun leave() {
         val takes = handover.leave(turn)
-        val c = conn
-        if (c is Conn) {
-            c.session.abandon(seq).let { }
-            pool.retire(c, lease).let { }
-        }
+        placement.left(seq, lease)
         // Released here only once the lane handed it over; before that, the lane releases it.
         if (takes) releaseHeld()
     }
@@ -258,8 +311,12 @@ internal class Reception(
 
     /** Between calls: nothing of the last one's is kept alive. Only when [isReusable]. */
     fun rest() {
-        conn = Slot.Vacant
+        placement = NotPlaced
         handler = NoHandler
+        outflow = Streaming.Not
+        lending = Lending.Not
+        tracking = CallTracking.Off
+        redirects = Redirects.Off
         onLane = NoPieceHandler
         content = ReadBuffer.EMPTY_BUFFER
     }
@@ -269,13 +326,25 @@ internal class Reception(
     /** A response head of [turn]. */
     fun head(
         turn: Turn,
-        response: ReceivedResponse,
+        response: ReceivedHead,
     ) {
         if (!admits(turn)) return
         val code = response.status.code
         if (code < 200) return
         status = code
-        if (wanted === HeadWanted.Always || Status(code).statusClass != StatusClass.Successful) kept = HeadKept.Of(copied(response.fields))
+        version = response.version
+        if (isAnswer(code)) declaredLength(response.fields) { tracking.downloads(it) }
+        val flow = outflow
+        // The server said no: its writer's next write fails, and the answer is read on (RFC 9112 section 9.5, RFC 9113 section 8.1).
+        if (flow is Streaming.From && stopsRequestContent(code)) flow.outflow.over(End.WeReset(noError()))
+        if (wanted === HeadWanted.Always || Status(code).statusClass != StatusClass.Successful) {
+            kept = HeadKept.Of(copied(response.fields))
+        } else if (wanted === HeadWanted.IfCut) {
+            // Kept in this reception's own memory, used again by its next attempt: only a content cut short makes the caller a copy.
+            again.fields.clear()
+            for (i in 0 until response.fields.size) again.fields.addBinary(response.fields.name(i), response.fields.value(i))
+            kept = again
+        }
         keepAlive = keepAliveTimeout(response.fields)
         if (response.status.asksLater) hint = response.fields.retryAfter()
         if (handler === NoHandler || Status(code).statusClass != StatusClass.Successful) return
@@ -287,7 +356,7 @@ internal class Reception(
             return
         }
         // A streamed 2xx: the caller takes the content from here, as it comes.
-        streaming = ON_CALLER
+        streaming = if (handler === Lent) LENT else ON_CALLER
         waiter.exchange(Answered).resume(Unit)
     }
 
@@ -298,16 +367,29 @@ internal class Reception(
     ) {
         if (!admits(turn)) return content.close()
         val n = content.size.inWholeBytes.toInt()
+        if (isAnswer(status)) tracking.received(n.toLong())
         if (streaming == ON_LANE) return handle(turn, content, n)
+        if (streaming == LENT) {
+            received += n
+            val to = lending
+            return if (to is Lending.To) to.content.deliver(content) else content.close()
+        }
         if (streaming == ON_CALLER) {
             received += n
             if (stream.offer(turn, content) == Admission.Late) pool.refuseLate()
             return
         }
         if (tooLarge != 0) return content.close()
+        if (!isAnswer(status) && received + n > REDIRECT_BOUND) {
+            // The text of a redirect that is followed: more of it is not worth reading to keep the connection.
+            tooLarge = 1
+            content.close()
+            return placement.cut(lease)
+        }
         if (received + n > maxContent) {
             tooLarge = 1
-            releaseHeld()
+            // The start of an error body is still its evidence; a success too large is no answer at all.
+            if (Status(status).statusClass == StatusClass.Successful) releaseHeld()
             return content.close()
         }
         received += n
@@ -363,6 +445,8 @@ internal class Reception(
         out: ContentOutlet,
     ) {
         if (!admits(turn)) return
+        val flow = outflow
+        if (flow is Streaming.From) return stream(flow.outflow, out)
         if (offered == OFFER_NONE) {
             // The caller's content is borrowed and the connection may still hold the piece after the call returns (a
             // response can come before the request content has left): it goes as an owned copy in this line's memory.
@@ -372,9 +456,43 @@ internal class Reception(
                 return
             }
             offered = OFFER_PIECE
+            took(content.remaining().toLong())
         }
         if (offered == OFFER_PIECE && out.finish(Fields.Empty) == Put.Taken) offered = OFFER_DONE
     }
+
+    private fun took(bytes: Long) {
+        contentTaken += bytes
+        tracking.sent(bytes)
+    }
+
+    /** What the writer of a streamed request lent; content that is not the length its head declares ends the attempt. */
+    private fun stream(
+        flow: Outflow,
+        out: ContentOutlet,
+    ) {
+        try {
+            flow.writeTo(out, ::took)
+        } catch (e: ContentLengthMismatch) {
+            contentFault = ContentFault.Is(lengthFailure(e))
+            flow.over(End.WeReset(EndCode.None))
+            placement.cut(lease)
+        }
+    }
+
+    /** The trailing fields of [turn]'s response, before its end. */
+    fun trailers(
+        turn: Turn,
+        trailers: Fields,
+    ) {
+        val to = lending
+        if (streaming == LENT && to is Lending.To && handover.admit(turn) == Admission.Open) to.content.trailers(trailers)
+    }
+
+    /** "No error" as the answer's version says it: HTTP/1.1 has no code to say it with. */
+    private fun noError(): EndCode = if (version == HttpVersion.Http2) H2Code.NoError else EndCode.None
+
+    private fun isAnswer(code: Int): Boolean = redirects === Redirects.Off || !leadsOn(code)
 
     /**
      * The pool is ending and [turn]'s attempt was cut by that before any head came: it owes the server [headSent] and
@@ -400,6 +518,11 @@ internal class Reception(
         if (!admits(turn)) return
         this.outcome = outcome
         this.end = end
+        if (outcome == O_NOT_PROCESSED || end !is End) return
+        val flow = outflow
+        // A whole answer to a request still being written: the server takes no more of it, and no write failed.
+        if (flow is Streaming.From) flow.outflow.over(if (end === End.PeerFinished) End.PeerReset(noError()) else end)
+        if (status != 0 && isAnswer(status)) tracking.over(end)
     }
 
     /**
@@ -409,7 +532,12 @@ internal class Reception(
     fun finish(turn: Turn): Continuation<Unit> {
         when (handover.finish(turn)) {
             Admission.Open -> return waiter.exchange(Answered)
-            Admission.Left -> releaseContent()
+            Admission.Left -> {
+                releaseContent()
+                // What the connection held of the writer's bytes goes back: a writer cancelled in a write waits for that.
+                val flow = outflow
+                if (flow is Streaming.From) flow.outflow.over(End.WeReset(EndCode.None))
+            }
             Admission.Late -> pool.refuseLate()
         }
         return Answered
@@ -421,6 +549,17 @@ internal class Reception(
         end: End,
     ) {
         if (stream.end(turn, end) == Admission.Late) pool.refuseLate()
+    }
+
+    /** As [endStream], for whichever stream the attempt had when it ended: [streaming], read before [finish] let its caller go. */
+    fun endStreaming(
+        turn: Turn,
+        streaming: Int,
+        end: End,
+    ) {
+        if (streaming == ON_CALLER) return endStream(turn, end)
+        val to = lending
+        if (streaming == LENT && to is Lending.To) to.content.ended(end)
     }
 
     private fun admits(turn: Turn): Boolean {
@@ -460,6 +599,12 @@ internal class Reception(
         const val ON_CALLER = 1
         const val ON_LANE = 2
 
+        /** [streaming]: a 2xx whose content is lent to its caller's block. */
+        const val LENT = 3
+
+        /** The most content of a followed redirect that is read, so that its connection can be used again. */
+        private const val REDIRECT_BOUND = 16_384L
+
         private const val OFFER_NONE = 0
         private const val OFFER_PIECE = 1
         private const val OFFER_DONE = 2
@@ -494,6 +639,53 @@ internal object OnLane : FlowCollector<ReadBuffer> {
     override suspend fun emit(value: ReadBuffer) = Unit
 }
 
+/** A call whose 2xx is read by its caller's block: the mark it carries as its handler. */
+internal object Lent : FlowCollector<ReadBuffer> {
+    override suspend fun emit(value: ReadBuffer) = Unit
+}
+
+/** Whether a request's content is written while the call runs. */
+internal sealed interface Streaming {
+    object Not : Streaming
+
+    class From(
+        val outflow: Outflow,
+    ) : Streaming
+}
+
+/** Whether a response's content is lent to a block. */
+internal sealed interface Lending {
+    object Not : Lending
+
+    class To(
+        val content: LentContent,
+    ) : Lending
+}
+
+/** Whether a request's content fit what its head declared. */
+internal sealed interface ContentFault {
+    object None : ContentFault
+
+    class Is(
+        val why: Failure,
+    ) : ContentFault
+}
+
+/** Whether a client that follows redirects goes on from an answer of [code] (RFC 9110 section 15.4). */
+internal fun leadsOn(code: Int): Boolean = code == 301 || code == 302 || code == 303 || code == 307 || code == 308
+
+/** The length [fields] declare, when they declare one. */
+private inline fun declaredLength(
+    fields: Fields,
+    known: (ByteCount) -> Unit,
+) {
+    var bound = BodyBound.None
+    for (i in 0 until fields.size) {
+        if (fields.nameIs(i, FieldNames.ContentLength)) bound = fields.valueBytes(i) { b, from, to -> bound.declare(b, from, to) }
+    }
+    bound.fold(none = { }, exactly = { known(it.bytes) }, invalid = { })
+}
+
 /** No handler on the lane. */
 internal object NoPieceHandler : PieceHandler {
     override fun piece(bytes: ReadBuffer) = Unit
@@ -512,6 +704,9 @@ internal sealed interface LaneHandled {
 
 /** Which answers keep the fields of their head: a failure's always; a success's only when the call asked. */
 internal sealed interface HeadWanted {
+    /** A success's too, in memory its next attempt uses again: for a content that is cut short. */
+    object IfCut : HeadWanted
+
     object OnFailure : HeadWanted
 
     object Always : HeadWanted
