@@ -2535,7 +2535,7 @@ public class CoreDefaultsCheck {
     }
 
     /** Directories at the repository root that hold a `src` tree and publish nothing. */
-    static final Set<String> UNPUBLISHED = Set.of("quic-quiche-sim", "ios-probe", "js-slice", "benchmarks", "buildSrc", "test-harness");
+    static final Set<String> UNPUBLISHED = Set.of("quic-quiche-sim", "ios-probe", "js-slice", "js-check", "benchmarks", "buildSrc", "test-harness");
 
     /**
      * Published, but every public declaration is an opt-in internal API between the transports (`@InternalIoApi`),
