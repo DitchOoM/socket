@@ -70,12 +70,16 @@ class HostErrnoTableTests {
     }
 
     @Test
-    fun theWindowsTableHoldsTheJdksOwnRefusedConnectWords() {
+    fun theWindowsTableHoldsTheSystemsWordsForTheWinsockErrors() {
         if (!windows || !ffm) return
         val table = hostErrnoTable()
         assertIs<JdkErrnoTable.Built>(table)
-        val message = refusedConnectMessage()
-        assertEquals(JdkErrnoTable.ECONNREFUSED, table.errnoOf(message), "the table does not hold the JDK's own words: $message")
+        // The words are the system's, in its language; the JDK's refused connect is its own English text ("Connection refused: connect"),
+        // which the mapping reads as English whatever the table says. English Windows only: no other language has been tried.
+        if (java.util.Locale.getDefault().language == "en") {
+            assertEquals(JdkErrnoTable.EMFILE, table.errnoOf("Too many open sockets: bind"))
+            assertEquals(JdkErrnoTable.ECONNRESET, table.errnoOf("An existing connection was forcibly closed by the remote host: read"))
+        }
     }
 
     @Test

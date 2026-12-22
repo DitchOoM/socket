@@ -7,7 +7,8 @@ package com.ditchoom.io
  * `jni_util_md.c getLastErrorString`), so the language is the JDK's. What is decided here, once: which Winsock errors, which Linux errno
  * each means, and the JDK's trimming of the text.
  *
- * Proven on an English Windows only; a real non-English Windows has not been tried (the lookup takes whatever words the table is given, and
+ * The JDK words its connect refusal itself in English (`Connection refused: connect`, seen on Windows 11), so the mapping reads that one as English
+ * whatever the table says; the table is for the errors the JDK takes from the system's text (the descriptor limit, resets, unreachable). Proven on an English Windows only; a real non-English Windows has not been tried (the lookup takes whatever words the table is given, and
  * `WindowsErrnoTableTests` feeds it German ones).
  */
 @InternalIoApi
