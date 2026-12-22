@@ -83,7 +83,7 @@ internal class Reception(
         private set
 
     /** Which answers keep their head's fields: a failure's always, a success's when the call asked. */
-    private var wanted = HeadWanted.OnFailure
+    private var wanted: HeadWanted = HeadWanted.OnFailure
 
     /** The fields of the answer's head, in managed memory, when [wanted] says to keep them. */
     private var kept: HeadKept = HeadKept.None

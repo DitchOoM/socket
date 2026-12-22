@@ -86,7 +86,7 @@ public class Exchange internal constructor(
     private var decoder: BodyDecoder<Any> = Bodies.Discard
 
     /** Whether a success keeps its head's fields too: [readHeaded] asks. */
-    private var headWanted = HeadWanted.OnFailure
+    private var headWanted: HeadWanted = HeadWanted.OnFailure
 
     /** The handler of a streamed call ([receiveEach]), or [NoHandler] for a decoded one; [OnLane] for one on the lane. */
     private var handler: FlowCollector<ReadBuffer> = NoHandler
