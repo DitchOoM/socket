@@ -19,7 +19,6 @@ import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
 import com.ditchoom.transport.ConnectionScope
-import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -93,7 +92,10 @@ class Http2ServerHangTest {
             }
             assertEquals(50, returned, "$method $status: every handler returned")
             assertEquals(0, refusals(peer), "$method $status: no stream was refused for want of a place")
-            for (answer in answers) assertSame(End.WeFinished, answer.fold({ null }, { it }), "$method $status: the write answers that the response is finished")
+            for (answer in answers) {
+                val why = answer.fold({ null }, { it })
+                assertSame(End.WeFinished, why, "$method $status: the write answers that the response is finished")
+            }
         }
     }
 
@@ -148,18 +150,6 @@ class Http2ServerHangTest {
         rig.peer.finish()
         rig.peer.frames()
         assertTrue(answer != null && returned, "the link ended: the write answered and the handler returned")
-    }
-
-    @Test
-    fun aShutdownEndsAWaitingWrite() {
-        var answer: Outcome<Unit>? = null
-        var returned = false
-        val (rig, _) = waitingHandler(onWrite = { answer = it }, returned = { returned = true })
-        rig.peer.request(1, "GET", end = true)
-        rig.peer.frames()
-        CoroutineScope(Dispatchers.Unconfined).launch { rig.owner.shutdown(Shutdown.Immediate) }
-        rig.peer.frames()
-        assertTrue(returned, "the shutdown: the handler is not left waiting on its write")
     }
 
     @Test

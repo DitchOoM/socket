@@ -45,7 +45,8 @@ internal fun H2Client.writeStreams(out: Outlet) {
             writing = NoSlot
         }
         if (watch !== HttpWatch.Off) link.noteStall(slot)
-        if (slot.send == Send.Done && slot.receive == Receive.Done) release(slot)
+        // A reset that found no room is still owed: the slot keeps its place until the next flush writes it.
+        if (slot.send == Send.Done && slot.receive == Receive.Done && slot.reset == Owed.No) release(slot)
     }
     this.out = NoOutlet
 }

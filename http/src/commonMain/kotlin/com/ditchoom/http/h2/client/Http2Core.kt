@@ -61,10 +61,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.concurrent.atomics.AtomicBoolean
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.time.Duration
@@ -197,8 +199,14 @@ internal class Http2Core(
         asked.store(true)
         if (asks.trySend(Ask.Shutdown).isSuccess) session.laneWake.wake()
         // GOAWAY says no new streams and the link ends when the last one does; what is still running at the limit is cut.
-        session.close(within, EndCode.None)
-        pump.load().join()
+        try {
+            session.close(within, EndCode.None)
+            pump.load().join()
+        } catch (e: CancellationException) {
+            // Whoever waited gave up: the connection is not left half closed. It is cut now and leaves its owner.
+            withContext(NonCancellable) { immediate(UnfinishedWhy.Immediate).let { } }
+            throw e
+        }
         return finish { gracefulWhy(it) }
     }
 

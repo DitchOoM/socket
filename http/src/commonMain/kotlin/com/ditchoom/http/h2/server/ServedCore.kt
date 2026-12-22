@@ -52,6 +52,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -227,8 +228,15 @@ internal class ServedCore(
         asked.store(true)
         closing.store(true)
         session.laneWake.wake()
-        session.close(within, EndCode.None)
-        val end = ended.await()
+        val end =
+            try {
+                session.close(within, EndCode.None)
+                ended.await()
+            } catch (e: CancellationException) {
+                // Whoever waited gave up: the connection is not left half closed. It is cut now and leaves its owner.
+                withContext(NonCancellable) { immediate(UnfinishedWhy.Immediate).let { } }
+                throw e
+            }
         return finish { gracefulWhy(end) }
     }
 

@@ -14,16 +14,16 @@ import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.h2.H2Code
 import com.ditchoom.http.h2.H2StreamCode
 import com.ditchoom.io.write
-import com.ditchoom.sansio.FieldName
-import com.ditchoom.transport.Shutdown
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.LinkInfo
 import com.ditchoom.sansio.testkit.MachineHarness
 import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
 import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -171,7 +171,8 @@ class Http2HangTest {
             runCurrent()
             assertTrue(writing.isCompleted)
             // The reset the cancel asked is written, and the connection goes on: nothing of the stream is left waiting.
-            assertEquals(Http2Peer.CANCEL.toLong(), rig.peer.frames().single { it.type == Http2Peer.RST_STREAM }.code)
+            val reset = rig.peer.frames().single { it.type == Http2Peer.RST_STREAM }
+            assertEquals(Http2Peer.CANCEL.toLong(), reset.code)
         }
 
     @Test
@@ -184,7 +185,8 @@ class Http2HangTest {
             val end = assertIs<End.WeReset>(theWriteAnswers(rig, writing, "content too long"))
             assertEquals(H2Code.InternalError, end.code)
             assertEquals(H2Code.InternalError, assertIs<End.WeReset>(exchange.body.write { writeText("again") }.failure()).code)
-            assertEquals(Http2Peer.INTERNAL_ERROR.toLong(), rig.peer.frames().single { it.type == Http2Peer.RST_STREAM }.code)
+            val reset = rig.peer.frames().single { it.type == Http2Peer.RST_STREAM }
+            assertEquals(Http2Peer.INTERNAL_ERROR.toLong(), reset.code)
         }
 
     @Test
@@ -229,5 +231,20 @@ class Http2HangTest {
             assertEquals(H2Code.NoError, end.code)
             assertEquals(0L, testScheduler.currentTime)
             exchange.reset(H2StreamCode(H2Code.Cancel))
+        }
+
+    @Test
+    fun aCloseCancelledWhileItWaitsStillEndsTheConnection() =
+        runTest {
+            val rig = connected()
+            val closing = async { rig.connection.close(Shutdown.Graceful()) }
+            runCurrent()
+            assertFalse(closing.isCompleted, "the server has not closed its direction: the goodbye waits")
+            closing.cancel()
+            runCurrent()
+            val before = testScheduler.currentTime
+            // The cancelled close cut the connection and finished it: a second close has nothing left to wait for.
+            rig.connection.close(Shutdown.Graceful()).let { }
+            assertEquals(before, testScheduler.currentTime, "the second close spent no time: the connection had ended")
         }
 }
