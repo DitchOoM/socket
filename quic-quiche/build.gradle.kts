@@ -224,10 +224,14 @@ val RustToolchain.cargo: String get() = binDir.resolve("cargo").absolutePath
 
 fun RustToolchain.childPath(): String = binDir.absolutePath + File.pathSeparator + System.getenv("PATH").orEmpty()
 
-/** Trimmed stdout of [command], or why it did not exit 0 with output. */
+/** Trimmed stdout of [command], run in the repository root (so rustup reads `rust-toolchain.toml`), or why it did not exit 0 with output. */
 fun commandOutput(vararg command: String): Result<String> =
     runCatching {
-        val process = ProcessBuilder(*command).redirectError(ProcessBuilder.Redirect.DISCARD).start()
+        val process =
+            ProcessBuilder(*command)
+                .directory(rootDir)
+                .redirectError(ProcessBuilder.Redirect.DISCARD)
+                .start()
         val out =
             process.inputStream
                 .bufferedReader()
@@ -238,6 +242,17 @@ fun commandOutput(vararg command: String): Result<String> =
         out
     }
 
+/**
+ * The one Rust version every build of a published binary uses: the `channel` of `rust-toolchain.toml` at the repository root. CI installs it
+ * from the same file (`.github/actions/rust-toolchain`) and `quiche-native-inputs.sh` keys the native caches on it. Updating it:
+ * docs/docs/quic/cargo-lock.md.
+ */
+val pinnedRust: String by lazy {
+    val file = rootDir.resolve("rust-toolchain.toml")
+    Regex("""(?m)^\s*channel\s*=\s*"([^"]+)"""").find(file.readText())?.groupValues?.get(1)
+        ?: throw GradleException("$file has no `channel = \"<version>\"`: it names the one Rust version every native build uses")
+}
+
 val rustToolchain: RustToolchain by lazy {
     val home = System.getProperty("user.home")
     val toolchain: RustToolchain =
@@ -246,9 +261,28 @@ val rustToolchain: RustToolchain by lazy {
             .map<RustToolchain, String> { RustToolchain.Rustup(File(it).parentFile) }
             .recoverCatching { RustToolchain.Unmanaged(File(commandOutput("which", "cargo").getOrThrow()).parentFile) }
             .getOrElse {
-                throw GradleException("cargo not found. Install Rust: curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh")
+                throw GradleException(
+                    "cargo not found. Install Rust $pinnedRust: " +
+                        "curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- --default-toolchain $pinnedRust",
+                )
             }
-    logger.lifecycle("quiche cargo builds use $toolchain")
+    // rustup honours rust-toolchain.toml, but a cargo that rustup does not manage (Homebrew's, a distro's) ignores it, and so does a
+    // rustup whose override was changed by hand: whatever cargo this is, its rustc must be the pinned version, or the published bytes
+    // would depend on the machine.
+    val rustc = commandOutput(toolchain.binDir.resolve("rustc").absolutePath, "--version").getOrElse { "unknown (${it.message})" }
+    if (rustc.split(" ").getOrNull(1) != pinnedRust) {
+        throw GradleException(
+            "The Rust toolchain at ${toolchain.binDir} is `$rustc`, but rust-toolchain.toml pins $pinnedRust, " +
+                "and published native binaries are built with exactly that version. " +
+                when (toolchain) {
+                    is RustToolchain.Rustup -> "Run: rustup toolchain install $pinnedRust (run in this repository, rustup then selects it)."
+                    is RustToolchain.Unmanaged ->
+                        "This cargo is not managed by rustup, which is the only thing that reads rust-toolchain.toml: install rustup " +
+                            "(https://rustup.rs), then `rustup toolchain install $pinnedRust`, or install Rust $pinnedRust by other means and put it first on PATH."
+                },
+        )
+    }
+    logger.lifecycle("quiche cargo builds use $toolchain (rustc $pinnedRust)")
     toolchain
 }
 
@@ -9773,6 +9807,7 @@ fun createBuildQuicheSharedTask(
         }
 
         doLast {
+            if (os == "macos") warnIfXcodeDiffers
             val sourceDir = downloadQuicheSource(flavour.cloneParent(), quicheVersion, quicheSha256, flavour)
 
             logger.lifecycle("Building ${flavour.stem} $quicheVersion (shared, $os-$arch)...")
@@ -10062,6 +10097,7 @@ fun createBuildQuicheAppleStaticTask(
         }
 
         doLast {
+            warnIfXcodeDiffers
             val buildDir = quicheBuildDir.get().asFile
             val sourceDir = downloadQuicheSource(buildDir, quicheVersion, quicheSha256)
             patchQuicheBuildRsForIosSim(sourceDir)
@@ -11006,19 +11042,43 @@ registerNativeFuzz("quicConnRecvFuzzNative", "conn_recv", "conn-recv-corpus")
 //   rustup target add x86_64-linux-android aarch64-linux-android armv7-linux-androideabi
 //   cargo install cargo-ndk
 
-// Resolve Android NDK — checks env vars then common install locations
-val androidNdkDir: File? by lazy {
-    val envNdk = System.getenv("ANDROID_NDK_HOME")
-    if (envNdk != null && File(envNdk).exists()) return@lazy File(envNdk)
-    val sdkRoot = System.getenv("ANDROID_SDK_ROOT") ?: System.getenv("ANDROID_HOME")
-    if (sdkRoot != null) {
-        val ndkDir = File(sdkRoot, "ndk")
-        if (ndkDir.exists()) return@lazy ndkDir.listFiles()?.filter { it.isDirectory }?.maxByOrNull { it.name }
+// The one pinned NDK (native-toolchains.properties); see gradle/native-toolchains.gradle.kts
+apply(from = rootProject.file("gradle/native-toolchains.gradle.kts"))
+val androidNdkPin: String = extra["androidNdkPin"] as String
+val androidNdkDir: File? = extra["androidNdkDir"] as File?
+val androidNdkProblem: String? = extra["androidNdkProblem"] as String?
+
+/**
+ * CI builds the published Apple binaries with exactly the Xcode of native-toolchains.properties (`xcode=`); a developer Mac may carry
+ * another one, so here it is a warning (once per build), not a failure. The Xcode is part of the native cache keys.
+ */
+val warnIfXcodeDiffers: Unit by lazy {
+    val pinned = extra["xcodePin"] as String
+    val actual =
+        commandOutput("xcodebuild", "-version")
+            .map {
+                it
+                    .lineSequence()
+                    .first()
+                    .removePrefix("Xcode ")
+                    .trim()
+            }.getOrNull()
+    if (actual != pinned) {
+        logger.warn(
+            "Xcode ${actual ?: "(none found)"} builds these Apple natives; CI and the published binaries use Xcode $pinned " +
+                "(native-toolchains.properties). Fine for local work, but a result from this machine is not what CI will produce.",
+        )
     }
-    val homeNdk = File(System.getProperty("user.home"), "Android/ndk")
-    if (homeNdk.exists()) return@lazy homeNdk.listFiles()?.filter { it.isDirectory }?.maxByOrNull { it.name }
-    null
 }
+
+/**
+ * Linker flags that make a 64-bit Android library loadable on a device with 16 KB memory pages (required by Google Play for apps targeting
+ * Android 15+). NDK r27 links with a 4 KB max-page-size unless told otherwise, and such a library cannot be mapped on a 16 KB-page device:
+ * System.loadLibrary throws. 32-bit ABIs are exempt and keep the NDK default. Checked on every shipped AAR by
+ * .github/scripts/check-android-page-alignment.py.
+ */
+fun androidPageSizeLinkFlags(abi: String): List<String> =
+    if (abi == "arm64-v8a" || abi == "x86_64") listOf("-Wl,-z,max-page-size=16384", "-Wl,-z,common-page-size=16384") else emptyList()
 
 data class AndroidAbi(
     val abi: String,
@@ -11056,7 +11116,8 @@ val androidNativesPrebuilt =
     providers.gradleProperty("quicheAndroidNativesPrebuilt").map(String::toBooleanStrict).getOrElse(false)
 
 fun createBuildAndroidJniTask(abi: AndroidAbi): TaskProvider<Task>? {
-    val ndk = androidNdkDir ?: return null
+    val resolvedNdk = androidNdkDir
+    if (resolvedNdk == null && androidNdkProblem == null) return null
     val outputDir = projectDir.resolve("src/androidMain/jniLibs/${abi.abi}")
     val outputLib = outputDir.resolve("libquiche_jni.so")
 
@@ -11089,6 +11150,7 @@ fun createBuildAndroidJniTask(abi: AndroidAbi): TaskProvider<Task>? {
                 logger.lifecycle("Android ${abi.abi} natives restored from cache: ${outputLib.absolutePath}")
                 return@doLast
             }
+            val ndk = resolvedNdk ?: throw GradleException(androidNdkProblem ?: "Android NDK is not available")
             // 1. Get quiche source (reuses shared clone)
             val buildDir = quicheBuildDir.get().asFile
             val sourceDir = downloadQuicheSource(buildDir, quicheVersion, quicheSha256)
@@ -11185,6 +11247,8 @@ fun createBuildAndroidJniTask(abi: AndroidAbi): TaskProvider<Task>? {
                     "-ldl",
                     "-llog",
                     "-Wl,--no-undefined",
+                    // 16 KB pages: see androidPageSizeLinkFlags.
+                    *androidPageSizeLinkFlags(abi.abi).toTypedArray(),
                 ).redirectErrorStream(true)
                     .start()
                     .also { it.inputStream.bufferedReader().forEachLine { line -> logger.lifecycle(line) } }
@@ -12831,6 +12895,8 @@ tasks.matching { it.name.startsWith("compileTestKotlin") || it.name.contains("Te
 
 android {
     compileSdk = 37
+    // The NDK AGP strips and packages the jniLibs with is the one the natives were built with.
+    ndkVersion = androidNdkPin
     // AGP 9 + legacy-DSL opt-out: the `sourceSets[...]` Kotlin accessor casts to the
     // removed old API. Reach the source set via the new DSL interface instead.
     (this as com.android.build.api.dsl.LibraryExtension).sourceSets.getByName("main").apply {

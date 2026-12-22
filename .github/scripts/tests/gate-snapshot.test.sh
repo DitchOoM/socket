@@ -20,6 +20,12 @@ check() { # <name> <status>
   if [ "$2" -eq 0 ]; then echo "ok: $1"; pass=$((pass + 1)); else echo "FAIL: $1"; echo "$OUT"; fail=$((fail + 1)); fi
 }
 has() { printf '%s' "$OUT" | grep -q -- "$1"; }
+# A gate's stdout goes through a fifo the test holds open read-write, so the test can block on a line the script
+# itself prints (readiness) instead of guessing with sleeps or polling files; nothing is lost if the script writes first.
+# The hang stub writes "ready <sha>" to the GW_READY fifo once it is blocked, so the test also knows Gradle is up.
+# fifo_open <n> <path>: opens fd <n>.   await <n> <text>: reads lines from fd <n> until one contains <text>.
+fifo_open() { mkfifo "$2"; eval "exec $1<>\"\$2\""; }
+await() { local line; while IFS= read -r -u "$1" line; do case "$line" in *"$2"*) return 0 ;; esac; done; return 1; }
 
 bin="$tmp/bin" root="$tmp/root" logs="$tmp/logs" rroot="$tmp/rroot" rhome="$tmp/rhome"
 mkdir -p "$bin" "$root" "$logs" "$rroot" "$rhome/git"
@@ -68,8 +74,13 @@ if [ "${GW_MODE:-ok}" = fail ]; then
   exit 3
 fi
 if [ "${GW_MODE:-ok}" = hang ]; then
-  while [ ! -e "${GW_RELEASE:?}" ]; do sleep 0.2; done
+  # Blocks until the test writes one line to the release fifo (the test holds it open read-write, so no EOF).
+  echo "start $(git rev-parse --short=12 HEAD)" >> "$GW_OUT/events"
+  echo "ready $(git rev-parse --short=12 HEAD)" > "${GW_READY:?}"
+  read -r _ < "${GW_RELEASE:?}"
+  echo "end $(git rev-parse --short=12 HEAD)" >> "$GW_OUT/events"
 fi
+[ -z "${GW_TASK_LINE:-}" ] || echo "$GW_TASK_LINE"
 echo "BUILD SUCCESSFUL"
 STUB
 chmod +x "$repo/gradlew"
@@ -84,14 +95,14 @@ s1="${sha1:0:12}" s2="${sha2:0:12}"
 out="$tmp/out"
 mkdir -p "$out"
 
-export GATE_SNAPSHOT_ROOT="$root" GATE_SNAPSHOT_REMOTE_ROOT="$rroot" GW_OUT="$out" GATE_SNAPSHOT_MIN_GB=20
+export GATE_SNAPSHOT_HOST=local GATE_SNAPSHOT_ROOT="$root" GATE_SNAPSHOT_REMOTE_ROOT="$rroot" GW_OUT="$out" GATE_SNAPSHOT_MIN_GB=20
 gate() { bash "$script" --repo "$repo" "$@" 2>&1; }
 
 # --- success
 OUT="$(gate --log "$logs/ok" "$sha2" -- :sans-io:jvmTest)"; rc=$?
 check "success: exit 0 and a PASS summary line" "$([ "$rc" -eq 0 ] && has "result=PASS" && has "commit=$s2" && has "log=$logs/ok" && echo 0 || echo 1)"
 check "success: ran in a snapshot, not the live repo" "$([ "$(cat "$out/pwd")" != "$repo" ] && case "$(cat "$out/pwd")" in "$root"/fake-*) true ;; *) false ;; esac && echo 0 || echo 1)"
-check "success: default flags added, task passed" "$(grep -qx -- --no-build-cache "$out/args" && grep -qx -- --no-scan "$out/args" && grep -qx -- --no-watch-fs "$out/args" && grep -qx -- --max-workers=4 "$out/args" && grep -qx -- -Dorg.gradle.daemon.idletimeout=600000 "$out/args" && grep -qx :sans-io:jvmTest "$out/args" && echo 0 || echo 1)"
+check "success: default flags added, task passed" "$(grep -qx -- --build-cache "$out/args" && ! grep -qx -- --no-build-cache "$out/args" && grep -qx -- --init-script "$out/args" && grep -q 'gate-build-cache.init.gradle$' "$out/args" && grep -qx -- --no-scan "$out/args" && grep -qx -- --no-watch-fs "$out/args" && grep -qx -- --max-workers=4 "$out/args" && grep -qx -- -Dorg.gradle.daemon.idletimeout=600000 "$out/args" && grep -qx :sans-io:jvmTest "$out/args" && echo 0 || echo 1)"
 check "success: evidence copied even when green" "$([ -f "$logs/ok/evidence/build/test-results/jvmTest/r.xml" ] && [ -f "$logs/ok/gradle.log" ] && echo 0 || echo 1)"
 check "success: checkout removed, nothing left behind" "$([ -z "$(ls "$root" | grep -v '^\.')" ] && ! git -C "$repo" worktree list | grep -q gate-snapshots && has "left behind: 0 worktrees, 0 bundles" && echo 0 || echo 1)"
 
@@ -99,37 +110,59 @@ check "success: checkout removed, nothing left behind" "$([ -z "$(ls "$root" | g
 OUT="$(gate --log "$logs/opt" "$sha2" -- --build-cache --max-workers=2 :x:test)"
 check "caller's --build-cache and --max-workers kept" "$(! grep -qx -- --no-build-cache "$out/args" && grep -qx -- --max-workers=2 "$out/args" && ! grep -qx -- --max-workers=4 "$out/args" && echo 0 || echo 1)"
 
+OUT="$(GATE_SNAPSHOT_BUILD_CACHE=off gate --log "$logs/nocache" "$sha2" -- :x:test)"
+check "GATE_SNAPSHOT_BUILD_CACHE=off: --no-build-cache and no init script" "$(grep -qx -- --no-build-cache "$out/args" && ! grep -qx -- --init-script "$out/args" && echo 0 || echo 1)"
+OUT="$(gate --log "$logs/nocache2" "$sha2" -- --no-build-cache :x:test)"
+check "caller's --no-build-cache kept, no init script, no --build-cache" "$(grep -qx -- --no-build-cache "$out/args" && ! grep -qx -- --build-cache "$out/args" && ! grep -qx -- --init-script "$out/args" && echo 0 || echo 1)"
+
+# --- the build cache must never hand over a verdict
+OUT="$(GW_TASK_LINE='> Task :x:compileKotlinJvm FROM-CACHE' gate --log "$logs/c1" "$sha2" -- :x:test)"; rc=$?
+check "a compile task FROM-CACHE is fine" "$([ "$rc" -eq 0 ] && echo 0 || echo 1)"
+for t in :x:jvmTest :x:macosArm64Test :x:jvmAllocationC1Test :x:ktlintCheck :x:checkKotlinAbi :x:runKtlintCheckOverKotlinScripts; do
+  OUT="$(GW_TASK_LINE="> Task $t FROM-CACHE" gate --log "$logs/c2" "$sha2" -- :x:test)"; rc=$?
+  check "$t FROM-CACHE fails the gate" "$([ "$rc" -ne 0 ] && has 'GUARD FAILED' && echo 0 || echo 1)"
+done
+
 # --- failure
 OUT="$(GW_MODE=fail gate --log "$logs/red" "$sha2" -- :sans-io:jvmTest)"; rc=$?
 check "failure: Gradle's status is the exit status" "$([ "$rc" -eq 3 ] && has "result=FAIL(3)" && echo 0 || echo 1)"
 check "failure: reports, core-flight, problems and hs_err copied" "$([ -f "$logs/red/evidence/build/test-results/jvmTest/r.xml" ] && [ -f "$logs/red/evidence/build/core-flight/b1/flight.txt" ] && [ -f "$logs/red/evidence/build/reports/problems/problems-report.html" ] && [ -f "$logs/red/evidence/hs_err_pid42.log" ] && grep -q "BUILD FAILED" "$logs/red/gradle.log" && echo 0 || echo 1)"
 check "failure: checkout still removed" "$([ -z "$(ls "$root" | grep -v '^\.')" ] && echo 0 || echo 1)"
 
-# --- TERM mid-run
-rm -f "$out"/started-* "$tmp/rel"
-GW_MODE=hang GW_RELEASE="$tmp/rel" bash "$script" --repo "$repo" --log "$logs/term" "$sha2" -- :t > "$tmp/term.out" 2>&1 &
+# --- TERM mid-run: signalled only after the script printed that it recorded Gradle's pid
+rm -f "$out"/started-* "$out/events"
+fifo_open 5 "$tmp/term.fifo"; fifo_open 7 "$tmp/term.release"; fifo_open 3 "$tmp/term.ready"
+GW_MODE=hang GW_READY="$tmp/term.ready" GW_RELEASE="$tmp/term.release" bash "$script" --repo "$repo" --log "$logs/term" "$sha2" -- :t > "$tmp/term.fifo" 2>&1 &
 tp=$!; bg_pids+=("$tp")
-for _ in $(seq 100); do [ -e "$out/started-$s2" ] && break; sleep 0.1; done
-kill -TERM "$tp"; wait "$tp"; rc=$?; OUT="$(cat "$tmp/term.out")"
-check "TERM: exit 143, summary, evidence, checkout gone" "$([ "$rc" -eq 143 ] && has "result=FAIL(143)" && [ -f "$logs/term/evidence/build/test-results/jvmTest/r.xml" ] && [ -z "$(ls "$root" | grep -v '^\.')" ] && ! git -C "$repo" worktree list | grep -q gate-snapshots && echo 0 || echo 1)"
+await 5 "gradle running"; await 3 "ready $s2"
+kill -TERM "$tp"; wait "$tp"; rc=$?; OUT="exit $rc"
+check "TERM: exit 143, summary, evidence, checkout gone" "$([ "$rc" -eq 143 ] && [ -f "$logs/term/evidence/build/test-results/jvmTest/r.xml" ] && [ -z "$(ls "$root" | grep -v '^\.')" ] && ! git -C "$repo" worktree list | grep -q gate-snapshots && echo 0 || echo 1)"
+OUT="$(cat "$logs/term/gradle.log")"
+check "TERM: the summary says FAIL(143)" "$(await 5 "result=FAIL(143)" && echo 0 || echo 1)"
+exec 3>&- 5>&- 7>&-
 
-# --- same-sha lock, different sha in parallel
-rm -f "$out"/started-* "$tmp/rel"
-GW_MODE=hang GW_RELEASE="$tmp/rel" bash "$script" --repo "$repo" --log "$logs/l1" "$sha2" -- :a > "$tmp/l1.out" 2>&1 &
+# --- same-sha lock, different sha in parallel. Waiting is observed from the script's own "waiting" line; exclusion
+# from the order of the stub's start/end events (a second start of one commit never comes before the first end).
+rm -f "$out"/started-* "$out/events"
+fifo_open 5 "$tmp/l1.fifo"; fifo_open 6 "$tmp/l2.fifo"; fifo_open 4 "$tmp/l3.fifo"; fifo_open 7 "$tmp/rel.fifo"; fifo_open 3 "$tmp/ready.fifo"
+export GW_READY="$tmp/ready.fifo"
+GW_MODE=hang GW_RELEASE="$tmp/rel.fifo" bash "$script" --repo "$repo" --log "$logs/l1" "$sha2" -- :a > "$tmp/l1.fifo" 2>&1 &
 p1=$!; bg_pids+=("$p1")
-for _ in $(seq 100); do [ -e "$out/started-$s2" ] && break; sleep 0.1; done
-rm -f "$out/started-$s2"
-GW_MODE=hang GW_RELEASE="$tmp/rel" bash "$script" --repo "$repo" --log "$logs/l2" "$sha2" -- :b > "$tmp/l2.out" 2>&1 &
+await 5 "gradle running"; await 3 "ready $s2"
+GW_MODE=hang GW_RELEASE="$tmp/rel.fifo" bash "$script" --repo "$repo" --log "$logs/l2" "$sha2" -- :b > "$tmp/l2.fifo" 2>&1 &
 p2=$!; bg_pids+=("$p2")
-GW_MODE=hang GW_RELEASE="$tmp/rel" bash "$script" --repo "$repo" --log "$logs/l3" "$sha1" -- :c > "$tmp/l3.out" 2>&1 &
+GW_MODE=hang GW_RELEASE="$tmp/rel.fifo" bash "$script" --repo "$repo" --log "$logs/l3" "$sha1" -- :c > "$tmp/l3.fifo" 2>&1 &
 p3=$!; bg_pids+=("$p3")
-for _ in $(seq 100); do [ -e "$out/started-$s1" ] && break; sleep 0.1; done
-sleep 1
-OUT="same sha waited: $(ls "$out")"
-check "same sha waits while another commit runs at once" "$([ -e "$out/started-$s1" ] && [ ! -e "$out/started-$s2" ] && echo 0 || echo 1)"
-touch "$tmp/rel"
+await 6 "waiting for its lock"
+await 4 "gradle running"; await 3 "ready $s1"
+OUT="same sha waited, other commit ran"
+check "same sha waits while another commit runs at once" "$(grep -qx "start $s1" "$out/events" && [ "$(grep -cx "start $s2" "$out/events")" = 1 ] && echo 0 || echo 1)"
+printf 'go\ngo\ngo\n' >&7
 wait "$p1"; r1=$?; wait "$p2"; r2=$?; wait "$p3"; r3=$?
-check "locked gates all finish green once released" "$([ "$r1$r2$r3" = 000 ] && [ -e "$out/started-$s2" ] && echo 0 || echo 1)"
+OUT="$(cat "$out/events")"
+check "locked gates all finish green once released" "$([ "$r1$r2$r3" = 000 ] && [ "$(grep -cx "start $s2" "$out/events")" = 2 ] && echo 0 || echo 1)"
+check "the same commit's two runs never overlapped" "$([ "$(grep -x "start $s2\|end $s2" "$out/events" | tr '\n' ',')" = "start $s2,end $s2,start $s2,end $s2," ] && echo 0 || echo 1)"
+exec 3>&- 4>&- 5>&- 6>&- 7>&-; unset GW_READY
 
 # --- live tree untouched while dirty
 echo dirty >> "$repo/a.txt"
@@ -226,6 +259,16 @@ echo "$c5" | git -C "$pk" pack-objects --stdout | git -C "$rhome/git/pk" index-p
 check "setup: half-imported commit is present but incomplete" "$(git -C "$rhome/git/pk" cat-file -e "$c5^{commit}" && ! hostcomplete "$c5" && echo 0 || echo 1)"
 OUT="$(bash "$script" --repo "$pk" --host fakehost --log "$logs/pk-half" "$c5" -- :t 2>&1)"; rc=$?
 check "remote objects: a half-imported commit is completed, not skipped" "$([ "$rc" -eq 0 ] && has "result=PASS" && hostcomplete "$c5" && echo 0 || echo 1)"
+
+# --- --host auto (the default): scripts/gate-host.sh chooses; the choice and its reason are printed
+OUT="$(env -u GATE_SNAPSHOT_HOST GATE_HOSTS=local:2 bash "$script" --repo "$repo" --log "$logs/auto-local" "$sha2" -- :sans-io:jvmTest 2>&1)"; rc=$?
+check "auto (default, no --host): chooses this Mac, says so, runs there" "$([ "$rc" -eq 0 ] && has 'auto chose local: least busy' && has 'result=PASS' && ! has 'host=' && echo 0 || echo 1)"
+OUT="$(env -u GATE_SNAPSHOT_HOST GATE_HOSTS=fakehost:2 bash "$script" --repo "$repo" --log "$logs/auto-remote" "$sha3" -- :sans-io:jvmTest 2>&1)"; rc=$?
+check "auto: chooses the other host when it is the one with a free slot, runs the remote gate" "$([ "$rc" -eq 0 ] && has 'auto chose fakehost:' && has 'host=fakehost' && has 'result=PASS' && echo 0 || echo 1)"
+OUT="$(env -u GATE_SNAPSHOT_HOST GATE_HOSTS=fakehost:2 bash "$script" --repo "$repo" --host local --log "$logs/auto-forced" "$sha2" -- :sans-io:jvmTest 2>&1)"; rc=$?
+check "--host local overrides the choice" "$([ "$rc" -eq 0 ] && ! has 'auto chose' && ! has 'host=fakehost' && echo 0 || echo 1)"
+OUT="$(env -u GATE_SNAPSHOT_HOST GATE_HOSTS=fakehost:2 GATE_SNAPSHOT_HOST=auto bash "$script" --repo "$repo" --log "$logs/auto-env" "$sha3" -- :sans-io:jvmTest 2>&1)"; rc=$?
+check "GATE_SNAPSHOT_HOST=auto is the same as the default" "$([ "$rc" -eq 0 ] && has 'auto chose fakehost:' && echo 0 || echo 1)"
 
 echo "passed=$pass failed=$fail"
 [ "$fail" -eq 0 ]

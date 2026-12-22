@@ -131,14 +131,14 @@ class HostResolverTests {
     fun aConnectWithNoReachableAddressFailsWithTheLastAttemptsError() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
             if (!tcpAvailable()) return@runTestNoTimeSkipping
+            // The two loopback addresses every machine may have, with nothing listening on the port, so no outside network decides the
+            // outcome. The last attempt is IPv4's, which is refused at once; a host without IPv6 only fails the first one another way.
+            // (127.0.0.2 is not usable here: macOS configures 127.0.0.1 alone, and a dial to another 127/8 address goes unanswered.)
             val config =
                 TransportConfig.Default
                     .leaked()
-                    .withConnectTimeout(
-                        1.seconds,
-                    ).withNameResolution(NameResolution.Via { Resolution.Resolved(listOf(unreachable)) })
-            // The JVM's own per-attempt deadline, every other backend's typed one, or an ICMP unreachable from the first hop.
-            assertIs<Unreachable>(dialFailure("blackhole.example", 9, config), "192.0.2.1 must not accept a connection")
+                    .withNameResolution(NameResolution.Via { Resolution.Resolved(listOf(IpAddress("::1"), loopback)) })
+            assertIs<TransportFailure.Connect.Refused>(assertIs<Unreachable>(dialFailure("refused.example", REFUSED_PORT, config)).why)
         }
 
     @Test

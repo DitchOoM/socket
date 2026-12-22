@@ -5,6 +5,7 @@ package com.ditchoom.transport.sansio
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.foreignByteSegments
@@ -109,6 +110,7 @@ internal class FrameMachine(
             view.setLimit(length)
             val copy = BufferFactory.managed().allocate(length.bytes)
             copy.write(view)
+            view.freeIfNeeded()
             copy.resetForRead()
             bytes.position(at + 4 + length)
             when (val text = if (length <= 8) copy.slice().readText(length) else "") {

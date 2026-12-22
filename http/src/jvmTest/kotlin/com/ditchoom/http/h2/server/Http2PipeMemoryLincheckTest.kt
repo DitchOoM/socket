@@ -4,7 +4,7 @@ package com.ditchoom.http.h2.server
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
-import com.ditchoom.http.h2.PipeMemory
+import com.ditchoom.http.h2.pipe.PipeMemory
 import com.ditchoom.io.chunk.Staging
 import org.jetbrains.lincheck.LincheckAssertionError
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions

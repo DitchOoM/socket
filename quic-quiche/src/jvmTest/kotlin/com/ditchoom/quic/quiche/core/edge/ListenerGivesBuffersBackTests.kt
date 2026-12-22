@@ -352,8 +352,10 @@ class ListenerGivesBuffersBackTests {
             val entered = CountDownLatch(1)
             val open = CountDownLatch(1)
             try {
+                // Not a child of the scenario: a connect whose channel is never let go waits for it (a failure of what this test
+                // guards), and the failure must be told as runs out, not as a scope that never ends.
                 val dialling =
-                    launch(Dispatchers.IO) {
+                    CoroutineScope(Dispatchers.IO).launch {
                         connectOverLent(
                             socket,
                             SocketAddress(IpAddress("127.0.0.1"), Port(silent.localAddress.port.number)),
@@ -373,12 +375,16 @@ class ListenerGivesBuffersBackTests {
                     .submit(HoldLoop(entered, open))
                 assertTrue(withContext(Dispatchers.IO) { entered.await(10, TimeUnit.SECONDS) }, "the loop was never held")
                 // Queued behind the held loop, in this order: the close the cancel hands to quiche, and the socket's end.
+                // The cancelled connect does not return until its channel is free (its cleanup waits for the claim to let go), and the
+                // claim is let go on the held loop: joining here would wait for the hold's own timeout, so both are issued, then
+                // the loop is opened, then the connect is joined. Which of the two the loop sees first is not forced here (no probe of a
+                // loop's inbox exists): the test does not fail with the connection's re-serve removed, see the commit message.
                 dialling.cancel()
-                dialling.join()
                 socket.close()
                 step("cancelledAndClosed")
                 placed.running.loop.seatGivenBack()
                 open.countDown()
+                withTimeoutOrNull(HANG_GUARD) { dialling.join() }
             } finally {
                 open.countDown()
                 silent.close()

@@ -102,9 +102,9 @@ Each field of `DatagramSendOptions` is a type that says what it asks, so `-1` an
 
 | alpha09 | alpha10 |
 |---|---|
-| `dscp = 46`, `dscp = -1` | `dscp = Dscp.Code(46)`, `Dscp.OsDefault` |
+| `dscp = 46`, `dscp = -1` | `dscp = dscp` from `Dscp.Code.of(46)`, `Dscp.OsDefault` |
 | `dontFragment = true` | `fragmentation = Fragmentation.DontFragment` (`Fragmentation.Allowed` is the default) |
-| `hopLimit = 64`, `hopLimit = -1` | `hopLimit = HopLimitPreference.Hops(64)`, `HopLimitPreference.OsDefault` |
+| `hopLimit = 64`, `hopLimit = -1` | `hopLimit = hops` from `HopLimitPreference.Hops.of(64)`, `HopLimitPreference.OsDefault` |
 | `fromLocal = address`, `fromLocal = null` | `source = SourceAddress.From(address)`, `SourceAddress.Os` |
 | `ecn = EcnPreference.Ect0` | unchanged |
 
@@ -116,13 +116,13 @@ DatagramSendOptions(dscp = 46, dontFragment = true, hopLimit = 64, fromLocal = r
 ```kotlin skip="needs :udp, which the docs samples do not build against"
 // alpha10
 DatagramSendOptions.Default
-    .withDscp(Dscp.Code(46))
+    .withDscp((Dscp.Code.of(46) as Dscp.Code.Made.Ok).dscp)
     .withFragmentation(Fragmentation.DontFragment)
-    .withHopLimit(HopLimitPreference.Hops(64))
+    .withHopLimit((HopLimitPreference.Hops.of(64) as HopLimitPreference.Hops.Made.Ok).hops)
     .withSource(SourceAddress.From(reply))
 ```
 
-The multicast setters take the same kind of value: `setTimeToLive(HopLimitPreference.Hops(ttl))` replaces `setTimeToLive(ttl)`, and
+The multicast setters take the same kind of value: `setTimeToLive(hops)`, with the `hops` that `HopLimitPreference.Hops.of(ttl)` made, replaces `setTimeToLive(ttl)`, and
 `setLoopback(MulticastLoopback.Delivered)` or `setLoopback(MulticastLoopback.Suppressed)` replaces `setLoopbackEnabled(Boolean)`.
 The matching `MulticastOperation` entry is `SetLoopback`, not `SetLoopbackEnabled`.
 

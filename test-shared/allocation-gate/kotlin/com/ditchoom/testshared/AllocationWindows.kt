@@ -24,9 +24,15 @@ object AllocationWindows {
     /** The bytes the calling thread allocated while running [block], once. */
     inline fun bytesOf(block: () -> Unit): Long {
         val id = Thread.currentThread().id
+        // A failed gate's explanation repeats the test under an allocation recording and keeps only what happened inside these windows
+        // (AllocationRecorder). Outside that repeat the flag is false: one static read, no allocation, nothing inside the measured span.
+        val recording = AllocationRecorder.recording
         val before = allocatedBytes(id)
+        if (recording) AllocationRecorder.windowOpens(id)
         block()
-        return allocatedBytes(id) - before
+        val after = allocatedBytes(id)
+        if (recording) AllocationRecorder.windowCloses(id, after - before)
+        return after - before
     }
 
     /** The bytes the thread [threadId] allocated while [block] ran (which may run elsewhere, as a handed-over turn does). */
@@ -34,9 +40,13 @@ object AllocationWindows {
         threadId: Long,
         block: () -> Unit,
     ): Long {
+        val recording = AllocationRecorder.recording
         val before = allocatedBytes(threadId)
+        if (recording) AllocationRecorder.windowOpens(threadId)
         block()
-        return allocatedBytes(threadId) - before
+        val after = allocatedBytes(threadId)
+        if (recording) AllocationRecorder.windowCloses(threadId, after - before)
+        return after - before
     }
 
     /** The smallest of [windows] runs of [block] on the calling thread: what the code allocates every time it runs. */

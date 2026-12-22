@@ -3,16 +3,21 @@
 
   interop-to-sim.py <run-id> <direction>/<peer>/<test>      download the cell's artifacts (gh) and convert
   interop-to-sim.py <cell dir> [--results <dir>]            convert a downloaded cell:  <dir>/sim/trace_node_{left,right}.pcap
-  options: --out FILE (default build/interop-to-sim/<name>.isched)  --repo OWNER/NAME  --cache DIR  --name NAME
-           --install   also keep the schedule as a test resource of :quic-quiche and write the cell's test beside the other
-                       condition replays (both are committed; the test is named Interop<Name>Tests)
+  options: --out FILE (the schedule text, default build/interop-to-sim/<name>.isched; the converter's input, never committed)
+           --repo OWNER/NAME  --cache DIR  --name NAME
+           --text-only  stop at the schedule text: write no recording (what the tests of this script use; no Gradle is run)
+           --install    also keep the recording as a test resource of :quic-quiche and write the cell's test beside the other
+                        condition replays (both are committed; the test is named Interop<Name>Tests)
 
 What it reads: the interop runner's network simulator keeps one capture on each side of the lossy link (sim/trace_node_left.pcap
 at the client, trace_node_right.pcap at the server). The simulator writes no log of its own decisions, so the fates are read
 from the two captures: a datagram seen leaving one side and not arriving on the other was dropped; one that arrives with some
 bytes changed was corrupted; the rest were delivered, with the delay the two clocks show. Nothing is guessed from our logs.
 
-What it writes: the schedule format documented in docs/docs/quic/interop-to-sim.md (version 1, plain text, one line per datagram).
+What it writes: one `socket-recording v5` SYNTHETIC file (<name>.rec next to the schedule text): the repository's one recording format,
+with the datagram fates as `udp` events. The capture reader writes the schedule text of docs/docs/quic/interop-to-sim.md (version 1, one
+line per datagram) as the converter's input, and the Kotlin converter (InteropScheduleToV5Test, run by Gradle) writes the recording: only
+`recordConformance` writes the SYNTHETIC label, so this script never writes a recording itself.
 Stdlib only. Downloaded artifacts are data: nothing in them is executed.
 """
 import argparse
@@ -364,14 +369,30 @@ class {cls} {{
 """
 
 
+def to_v5(text_path, rec_path):
+    """The recording of the schedule text, written by the Kotlin converter (the one writer of the SYNTHETIC label)."""
+    head = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_output=True, text=True)
+    if head.returncode != 0:
+        raise Refusal("the recording names the commit it is made at, and git could not say which")
+    Path(rec_path).parent.mkdir(parents=True, exist_ok=True)
+    Path(rec_path).unlink(missing_ok=True)
+    env = dict(os.environ, INTEROP_SCHEDULE_IN=str(Path(text_path).resolve()), INTEROP_SCHEDULE_OUT=str(Path(rec_path).resolve()),
+               INTEROP_COMMIT=head.stdout.strip())
+    cmd = [str(ROOT / "gradlew"), ":quic-quiche:jvmSimTest", "--no-build-cache", "--no-watch-fs", "--tests",
+           "com.ditchoom.quic.quiche.replay.conditions.InteropScheduleToV5Test"]
+    done = subprocess.run(cmd, cwd=str(ROOT), env=env)
+    if done.returncode != 0 or not Path(rec_path).is_file():
+        raise Refusal(f"the converter wrote no recording ({' '.join(cmd)})")
+
+
 def camel(name):
     return "".join(w[:1].upper() + w[1:] for w in re.split(r"[^A-Za-z0-9]+", name) if w)
 
 
-def install(name, schedule_path, cell, source, verdict):
+def install(name, recording_path, cell, source, verdict):
     RESOURCE_DIR.mkdir(parents=True, exist_ok=True)
     TEST_DIR.mkdir(parents=True, exist_ok=True)
-    (RESOURCE_DIR / f"{name}.isched").write_text(Path(schedule_path).read_text())
+    (RESOURCE_DIR / f"{name}.rec").write_bytes(Path(recording_path).read_bytes())
     cls = f"Interop{camel(name)}Tests"
     test = TEST_DIR / f"{cls}.kt"
     test.write_text(TEST_TEMPLATE.format(
@@ -391,6 +412,7 @@ def main(argv):
     ap.add_argument("--name")
     ap.add_argument("--source", help="what the schedule header says it came from (default: the run, or 'local cell directory')")
     ap.add_argument("--install", action="store_true")
+    ap.add_argument("--text-only", action="store_true")
     a = ap.parse_args(argv)
     try:
         if a.target.isdigit():
@@ -427,18 +449,25 @@ def main(argv):
             raise Refusal(f"{test}: a rebind spreads one connection over several flows, and the replay link has one; "
                           "use ConditionReplay's rebinds (docs/docs/quic/interop-to-sim.md, limits)")
         conns = convert_dir(cell_dir, f"{direction}/{peer}/{test} runner-result={verdict}", source, role, out)
+        rec = str(Path(out).with_suffix(".rec"))
+        if not a.text_only:
+            to_v5(out, rec)
     except Refusal as e:
         print(f"interop-to-sim: {e}", file=sys.stderr)
         return 2
     d = sum(1 for c in conns for r in c["rows"] if r[3] is None)
     k = sum(1 for c in conns for r in c["rows"] if r[3] is not None and r[3][1])
     total = sum(len(c["rows"]) for c in conns)
-    print(f"wrote {out}")
+    print(f"wrote {out}" + ("" if a.text_only else f" and {rec}"))
     if a.install:
-        t = install(name, out, f"{direction}/{peer}/{test}", source, verdict)
-        print(f"installed {RESOURCE_DIR / (name + '.isched')} and {t}")
+        if a.text_only:
+            print("interop-to-sim: --install needs the recording: leave out --text-only", file=sys.stderr)
+            return 2
+        t = install(name, rec, f"{direction}/{peer}/{test}", source, verdict)
+        print(f"installed {RESOURCE_DIR / (name + '.rec')} and {t}")
     print(f"  {len(conns)} connection(s), {total} datagram(s): {d} dropped, {k} corrupted; runner result: {verdict}")
-    print(f"  replay: INTEROP_SCHEDULE={out} ./gradlew :quic-quiche:jvmSimTest --tests '*InteropScheduleFileTests*'")
+    if not a.text_only:
+        print(f"  replay: INTEROP_SCHEDULE={rec} ./gradlew :quic-quiche:jvmSimTest --tests '*InteropScheduleFileTests*'")
     return 0
 
 
