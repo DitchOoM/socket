@@ -35,7 +35,6 @@ import kotlin.coroutines.coroutineContext
 import java.lang.management.ManagementFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 /**
  * What one small warm GET over HTTP/3 allocates, on one thread, itemised: the QUIC fake alone (open the stream, read its bytes), then the
@@ -89,20 +88,13 @@ class Http3LaneAllocationTest {
     ): Long {
         val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
         return recordedBlocking {
-          kotlinx.coroutines.withTimeout(40_000) {
             // The connection's own coroutines are children of this scope and the fake's control stream stays open for the connection's
             // life, so the scope would never end by itself: the measurement runs in a scope of its own that ends them when it is done.
             kotlinx.coroutines.coroutineScope {
             val connection = connectionOver((WARM_UP + ROUNDS) * PER_ROUND)
             val head = head()
             val events = Counting()
-            try {
-                repeat(WARM_UP * PER_ROUND) { one(connection, head, events) }
-            } catch (t: Throwable) {
-                println("FIRST FAILURE: $t")
-                t.printStackTrace(System.out)
-                throw t
-            }
+            repeat(WARM_UP * PER_ROUND) { one(connection, head, events) }
             val perCall =
                 (0 until ROUNDS).minOf {
                     val before = threads.getThreadAllocatedBytes(Thread.currentThread().id)
@@ -113,7 +105,6 @@ class Http3LaneAllocationTest {
             coroutineContext.job.cancelChildren()
             perCall
             }
-          }
         }
     }
 
@@ -142,9 +133,10 @@ class Http3LaneAllocationTest {
                     throw AssertionError("the exchange did not end: ended=${events.ended} bytes=${events.bytes}")
                 }
             }
-        println("ALLOC the lane's own share: ${viaLane - direct} B; HTTP/1.1 is 216 B and HTTP/2 360 B at the public client (call layer, not transport)")
-        assertTrue(viaLane > 0 && direct > 0)
-        assertEquals(viaLane - direct, viaLane - direct)
+        val share = viaLane - direct
+        val c1 = "-XX:TieredStopAtLevel=1" in ManagementFactory.getRuntimeMXBean().inputArguments
+        println("ALLOC the lane's own share (${if (c1) "C1" else "C2"}): $share B; HTTP/1.1 is 216 B and HTTP/2 360 B at the public client (call layer, not transport)")
+        assertEquals(if (c1) LANE_SHARE_C1 else LANE_SHARE_C2, share)
     }
 
     private fun Fields.withoutHost(): Fields = this
@@ -153,5 +145,7 @@ class Http3LaneAllocationTest {
         const val WARM_UP = 2
         const val ROUNDS = 4
         const val PER_ROUND = 500
+        const val LANE_SHARE_C1 = 0L
+        const val LANE_SHARE_C2 = 0L
     }
 }

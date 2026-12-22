@@ -624,8 +624,7 @@ val lincheckTest by tasks.registering(org.gradle.api.tasks.testing.Test::class) 
 // a call site that earlier tests' fakes reached in the same JVM is no longer inlined (HotSpot inlines the profile's
 // types), so jvmTest's other classes would set what a gate counts. `http3AllocationTest` runs them after jvmTest.
 val http3AllocationGates = "com.ditchoom.http.h3.*AllocationTest"
-val http3AllocationTest by tasks.registering(org.gradle.api.tasks.testing.Test::class) {
-    description = "Runs HTTP/3's allocation gates in a JVM no other test class profiled"
+fun org.gradle.api.tasks.testing.Test.configureHttp3Gate() {
     group = "verification"
     val jvmTestTask = tasks.named<org.gradle.api.tasks.testing.Test>("jvmTest")
     dependsOn("jvmTestClasses", ":quic-quiche:stageQuicheNativeResources")
@@ -655,13 +654,23 @@ val http3AllocationTest by tasks.registering(org.gradle.api.tasks.testing.Test::
         showStandardStreams = true
     }
 }
+val http3AllocationTest by tasks.registering(org.gradle.api.tasks.testing.Test::class) {
+    description = "Runs HTTP/3's allocation gates in a JVM no other test class profiled"
+    configureHttp3Gate()
+}
+// The same gates with C2 off: bytes that only C2's escape analysis removes show here.
+val http3AllocationC1Test by tasks.registering(org.gradle.api.tasks.testing.Test::class) {
+    description = "Runs HTTP/3's allocation gates with -XX:TieredStopAtLevel=1 (no C2)"
+    configureHttp3Gate()
+    jvmArgs("-XX:TieredStopAtLevel=1")
+}
 tasks.named<org.gradle.api.tasks.testing.Test>("jvmTest").configure {
     filter {
         excludeTestsMatching("*Lincheck*")
         excludeTestsMatching(http3AllocationGates)
         isFailOnNoMatchingTests = false
     }
-    finalizedBy(http3AllocationTest)
+    finalizedBy(http3AllocationTest, http3AllocationC1Test)
 }
 
 // The QPACK offline-interop corpus (github.com/qpackers/qifs, MIT) at the commit the generated QpackQifVectors.kt was cut from,
