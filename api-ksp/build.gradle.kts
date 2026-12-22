@@ -35,11 +35,6 @@ repositories {
 // ships it, -PbufferCodecProcessorVersion=<version> takes a snapshot published with publishToMavenLocal; it is resolved from ~/.m2 for
 // that one artifact and never put in the version catalog.
 val bufferProcessorVersion = providers.gradleProperty("bufferCodecProcessorVersion").orElse(libs.versions.buffer)
-providers.gradleProperty("bufferCodecProcessorVersion").orNull?.let { local ->
-    repositories {
-        mavenLocal { content { includeVersion("com.ditchoom", "buffer-codec-processor", local) } }
-    }
-}
 
 kotlin {
     jvmToolchain(25)

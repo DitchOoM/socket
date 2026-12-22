@@ -33,13 +33,6 @@ repositories {
     mavenCentral()
 }
 
-// :api-ksp resolves buffer-codec-processor from ~/.m2 while buffer has not shipped the public lookup; see its build file.
-providers.gradleProperty("bufferCodecProcessorVersion").orNull?.let { local ->
-    repositories {
-        mavenLocal { content { includeVersion("com.ditchoom", "buffer-codec-processor", local) } }
-    }
-}
-
 kotlin {
     jvmToolchain(25)
     // A processor runs inside the consumer's build JVM, which may be as old as Java 17: Java 17 bytecode.

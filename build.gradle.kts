@@ -195,6 +195,18 @@ providers.gradleProperty("bufferVersion").orNull?.let { localBufferVersion ->
     }
 }
 
+// -PbufferCodecProcessorVersion=<version> resolves ONLY com.ditchoom:buffer-codec-processor at that version from ~/.m2. :api-ksp calls
+// the @UseCodec lookup that buffer made public after alpha08 (branch a11/api-ksp-support of buffer); until buffer ships it, a snapshot built
+// there with publishToMavenLocal stands in. Every module whose KSP classpath reaches :http-ksp needs this, so it is set for all projects.
+// Unset, the processor comes from the version catalog and Maven Central. The snapshot never goes in gradle/libs.versions.toml.
+providers.gradleProperty("bufferCodecProcessorVersion").orNull?.let { local ->
+    allprojects {
+        repositories {
+            mavenLocal { content { includeVersion("com.ditchoom", "buffer-codec-processor", local) } }
+        }
+    }
+}
+
 // The host OS: a Linux host builds the harness's quic-echo image from its own natives (see composeArgs).
 // The JVM's answer, so linux-arm64 counts: Kotlin/Native's `HostManager.hostIsLinux` is linux-x64 only.
 val isLinux = System.getProperty("os.name") == "Linux"
