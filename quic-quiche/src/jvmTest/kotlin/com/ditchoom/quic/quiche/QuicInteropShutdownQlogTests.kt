@@ -18,6 +18,7 @@ import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import java.io.File
@@ -79,7 +80,7 @@ class QuicInteropShutdownQlogTests {
                         serving.cancelAndJoin()
                     }
                 assertIs<QuicServe.Serving<*>>(served)
-                val written = qlogs.listFiles().orEmpty().filter { it.name.endsWith(".sqlog") }
+                val written = qlogs.listFiles().orEmpty().filter { it.name.startsWith("quiche-server-") && it.name.endsWith(".sqlog") }
                 assertTrue(written.isNotEmpty(), "the server wrote no qlog: the diagnostic library is not in use")
                 val cut = written.filterNot { it.isWhole() }.map { it.name }
                 assertTrue(cut.isEmpty(), "qlogs cut off when the server stopped: $cut")
@@ -90,6 +91,49 @@ class QuicInteropShutdownQlogTests {
                 qlogs.deleteRecursively()
             }
         }
+
+    /** The same for a connection still in its handshake: the first flight arrived, every answer of ours was lost on the way. */
+    @Test
+    fun aServerToldToStopLeavesWholeQlogsForAHandshakeThatNeverFinished() =
+        recordedBlocking(Dispatchers.IO) {
+            if (!requireQlog("aServerToldToStopLeavesWholeQlogsForAHandshakeThatNeverFinished")) return@recordedBlocking
+            val www = Files.createTempDirectory("interop-shutdown-www").toFile()
+            val qlogs = Files.createTempDirectory("interop-shutdown-qlog").toFile()
+            val previous = System.getProperty("quic.qlog.dir")
+            System.setProperty("quic.qlog.dir", qlogs.path)
+            val relay = SilenceableRelay()
+            relay.goSilentDownstream()
+            try {
+                val served =
+                    serveQuicOnCore(
+                        BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral),
+                        platformTlsConfig(),
+                        interopBaseOptions(),
+                        memory = leakedMemory(),
+                    ) { listener ->
+                        val serving = launch { listener.serve { serveInteropConnection(this, www) } }
+                        relay.towards(listener.port.number)
+                        val peer = candidatesDial(listOf(SocketAddress(IpAddress("127.0.0.1"), Port(relay.port))), "localhost")
+                        val dialing = launch { connectQuicOnCore(peer, interopBaseOptions(), TransportConfig.Default.leaked(), 30.seconds) }
+                        withTimeout(30.seconds) {
+                            while (qlogs.listFiles().orEmpty().none { it.name.startsWith("quiche-server-") }) delay(10)
+                        }
+                        serving.cancelAndJoin()
+                        dialing.cancelAndJoin()
+                    }
+                assertIs<QuicServe.Serving<*>>(served)
+                val written = qlogs.listFiles().orEmpty().filter { it.name.startsWith("quiche-server-") && it.name.endsWith(".sqlog") }
+                assertTrue(written.isNotEmpty(), "the server wrote no qlog")
+                val cut = written.filterNot { it.isWhole() }.map { it.name }
+                assertTrue(cut.isEmpty(), "qlogs cut off when the server stopped: $cut")
+            } finally {
+                relay.close()
+                if (previous == null) System.clearProperty("quic.qlog.dir") else System.setProperty("quic.qlog.dir", previous)
+                www.deleteRecursively()
+                qlogs.deleteRecursively()
+            }
+        }
+
 
     private fun File.isWhole(): Boolean {
         val text = readText()
@@ -102,6 +146,7 @@ private class SilenceableRelay : AutoCloseable {
     private val front = DatagramChannel.open().bind(InetSocketAddress("127.0.0.1", 0))
     private val back = DatagramChannel.open().bind(InetSocketAddress("127.0.0.1", 0))
     private val silent = AtomicBoolean(false)
+    private val deaf = AtomicBoolean(false)
 
     @Volatile private var client: JavaSocketAddress? = null
     val port: Int get() = (front.localAddress as InetSocketAddress).port
@@ -127,7 +172,7 @@ private class SilenceableRelay : AutoCloseable {
                     buffer.clear()
                     back.receive(buffer)
                     val to = client
-                    if (silent.get() || to == null) continue
+                    if (silent.get() || deaf.get() || to == null) continue
                     buffer.flip()
                     front.send(buffer, to)
                 }
@@ -136,6 +181,8 @@ private class SilenceableRelay : AutoCloseable {
     }
 
     fun goSilent() = silent.set(true)
+
+    fun goSilentDownstream() = deaf.set(true)
 
     override fun close() {
         front.close()
