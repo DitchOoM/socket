@@ -3200,6 +3200,11 @@ datagrams wait for the socket. What the busy one pays does not depend on how man
 JDK channel 120 / 224 / 216 before, 144 / 144 / 144 now, and 0 for a peer that keeps sending. The 144 are `Inet4Address` 24, `InetAddressHolder` 32,
 `InetSocketAddress` 16, its holder 24, and two 4-byte arrays of 24 each: the JDK's own and the copy it gives out.
 
+**Opening a connected qnet link** (JVM, 20 opens a round, taken in turns): 6.9 to 9.9 ms before, 0.43 to 0.63 ms now. With the host busier (load average 86)
+the open before the change took 46 to 113 ms. The time was `NetworkInterface.getByInetAddress`, asked at every open for a payload limit QUIC never reads,
+one connect after another on its setup thread: a 100 % busy thread and `NeverSent` after 10 s in the 64- and 1,024-connection tests under load. The limit is
+now read when it is first asked for, with one qnet call. The JDK engine also waits until it is asked, but still asks the JDK.
+
 Rejected: a table of sender keys per link (it is what grew with the peers); reading IPv4 bits from `Inet4Address.hashCode()`, which would save the second
 array but is not promised by the JDK. Found on the way: the JVM specialises the handle of a native call once, on the calling thread, after a number of calls
 (47 KB under `Invokers.maybeCustomize`), so an allocation gate over FFM judges the cheapest warmed round and not the last one.
