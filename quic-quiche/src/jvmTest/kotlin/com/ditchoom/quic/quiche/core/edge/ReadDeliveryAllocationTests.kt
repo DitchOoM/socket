@@ -10,12 +10,12 @@ import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
-import java.lang.management.ManagementFactory
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.Continuation
@@ -108,10 +108,9 @@ class ReadDeliveryAllocationTests {
         loop: Long,
         echo: suspend () -> Unit,
     ): Double {
-        val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
-        val before = threads.getThreadAllocatedBytes(loop)
+        val before = AllocationWindows.allocatedBytes(loop)
         repeat(ECHOES) { echo() }
-        return (threads.getThreadAllocatedBytes(loop) - before).toDouble() / ECHOES
+        return (AllocationWindows.allocatedBytes(loop) - before).toDouble() / ECHOES
     }
 
     private fun perRound(bytes: List<Double>): String = bytes.joinToString { "%.1f".format(it) }

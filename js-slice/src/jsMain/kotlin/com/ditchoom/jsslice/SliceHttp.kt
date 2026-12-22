@@ -1,28 +1,19 @@
 @file:OptIn(
     ExperimentalJsExport::class,
-    InternalSocketApi::class,
     ExperimentalHttpApi::class,
-    HttpBindingApi::class,
     com.ditchoom.sansio.ExperimentalSansIoApi::class,
 )
 
 package com.ditchoom.jsslice
 
-import com.ditchoom.address.Dial
 import com.ditchoom.http.ExperimentalHttpApi
-import com.ditchoom.http.Method
 import com.ditchoom.http.Origin
+import com.ditchoom.http.Refused
+import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.Url
 import com.ditchoom.http.client.Bodies
-import com.ditchoom.http.client.HttpBindingApi
-import com.ditchoom.http.client.Route
-import com.ditchoom.http.client.http
-import com.ditchoom.sansio.call.ReplaySafety
-import com.ditchoom.tcp.ClientTls
-import com.ditchoom.tcp.TcpConnection
-import com.ditchoom.tcp.TlsConfig
-import com.ditchoom.tcp.transport
-import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.TransportConfig
+import com.ditchoom.http.client.get
+import com.ditchoom.http.client.httpClient
 import kotlin.js.Promise
 
 @JsExport
@@ -54,16 +45,21 @@ fun httpGet(
     signal: AbortSignal? = null,
 ): Promise<HttpResult> =
     cancellable(signal) {
-        val clientTls: ClientTls = if (tls) TlsConfig.Default else ClientTls.Plaintext
-        val origin = if (tls) Origin.Https(host, port) else Origin.Http(host, port)
-        val client = processScope.http(TcpConnection.transport(Dial(host, port), TransportConfig.Default, clientTls), origin)
+        val target = RequestTarget(path)
+        val client = processScope.httpClient()
         try {
-            val exchange = client.begin(Route(Method.Get, ReplaySafety.Safe))
-            exchange.path(path)
-            var out: HttpResult? = null
-            exchange.read(Bodies.Text).fold({ out = HttpBody(it) }, { out = HttpFailed(it.slice()) })
-            out!!
+            val answer = client.get(if (tls) Url.Https(Origin.Https(host, port), target) else Url.Http(Origin.Http(host, port), target), Bodies.Text)
+            sliced(answer)
         } finally {
             client.shutdown()
         }
+    }
+
+private fun sliced(answer: com.ditchoom.http.api.HttpResult<String>): HttpResult =
+    when (answer) {
+        is com.ditchoom.http.api.HttpResult.Success -> HttpBody(answer.value)
+        is com.ditchoom.http.api.HttpResult.NotSent -> HttpFailed(answer.why.slice())
+        is com.ditchoom.http.api.HttpResult.NoResponse -> HttpFailed(answer.why.slice())
+        is com.ditchoom.http.api.HttpResult.Incomplete -> HttpFailed(answer.why.slice())
+        is com.ditchoom.http.api.HttpFailed -> HttpFailed(Refused(answer.status, answer.content).slice())
     }

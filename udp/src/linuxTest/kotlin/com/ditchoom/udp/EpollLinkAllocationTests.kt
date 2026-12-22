@@ -15,9 +15,10 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.io.InternalIoApi
-import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.datagram.ReceiveResult
+import com.ditchoom.io.datagram.SendMark
+import com.ditchoom.io.datagram.SendOptions
 import com.ditchoom.io.datagram.SendResult
 import com.ditchoom.io.datagram.receive
 import com.ditchoom.sansio.Put
@@ -69,7 +70,7 @@ internal class EpollLinkAllocationTests {
         for (i in 0 until datagrams) {
             body.position(0)
             // check, not assertEquals: the assertion helpers make a message object on every call, which is the harness's and not the link's.
-            check(a.outbox.put(b.local, PeerKey.Unknown, body, Ecn.Ect0) == Put.Taken)
+            check(a.outbox.put(b.local, PeerKey.Unknown, body, SendOptions.Plain.mark(SendMark.Ect0)) == Put.Taken)
         }
         // The socket may take fewer than were queued (its send buffer holds only so many until the receiver has read): what it did
         // not take stays queued, and the next turn of this loop sends it, as the link's contract says. Nothing here waits on a clock.
@@ -100,7 +101,7 @@ internal class EpollLinkAllocationTests {
     ) {
         for (i in 0 until datagrams) {
             body.position(0)
-            a.outbox.put(b.local, PeerKey.Unknown, body, Ecn.Ect0)
+            a.outbox.put(b.local, PeerKey.Unknown, body, SendOptions.Plain.mark(SendMark.Ect0))
         }
         a.outbox.consume(datagrams)
     }

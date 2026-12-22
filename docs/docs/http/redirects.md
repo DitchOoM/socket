@@ -1,22 +1,28 @@
 ---
-sidebar_position: 3
+sidebar_position: 2
 title: Redirects
 ---
 
 # Redirects
 
-:::caution Not released
-The rules and the follower are built and tested; no public client takes `Redirects` yet (the entry point is the owner's decision) and HTTP/1.1 is not connected. Do not publish this page before both are done.
-:::
-
-An HTTP client follows redirects (RFC 9110 section 15.4) by default, over HTTP/1.1, HTTP/2 and HTTP/3 alike. The rules live once, in
-`:http-core`, and each version only says how to send a request and how to read and drop a response.
+An HTTP client follows redirects (RFC 9110 section 15.4) by default, whatever the version. [The client](./client.md) does it for every
+call.
 
 **Was:** a 3xx answer was the answer. **Now:** it is followed, within the limits below. **To turn it off:** `Redirects.Off`, for the client
 or for one request (a request's own setting wins).
 
-```kotlin skip="the entry point that takes a Redirects is still being decided"
-val reply = client.send(request, Redirects.Off) // the 3xx comes back as it is
+```kotlin
+import com.ditchoom.http.Method
+import com.ditchoom.http.Redirects
+import com.ditchoom.http.client.Bodies
+import com.ditchoom.http.client.HttpClient
+import com.ditchoom.http.client.HttpRequest
+import com.ditchoom.http.client.send
+
+suspend fun askOnce(http: HttpClient) {
+    val request = HttpRequest.of(Method.Get, "https://example.com/old").withRedirects(Redirects.Off)
+    println(http.send(request, Bodies.Text)) // the 3xx comes back as it is
+}
 ```
 
 ## What is followed
@@ -33,39 +39,95 @@ carried to the next one unless `Location` has its own (RFC 9110 section 10.2.2).
 
 ## What stops a redirect, and what you get
 
-You get the 3xx answer itself, and `reply.chain` is a `RedirectChain.Stopped` that says why (`NotFollowed`):
+You get the 3xx itself, as `HttpResult.Redirection.NotFollowed`. Its `why` says the reason, and its `chain` the redirects followed before it:
 
 - `TurnedOff`: you asked for `Redirects.Off`.
-- `NotAutomatic`: 300, 304 or an unknown 3xx.
-- `NoUsableLocation`: no `Location`, or two of them.
+- `NotAutomatic`: a 3xx that is no automatic redirect.
 - `LocationRefused`: not an http or https URL, or it carries user information (`https://user:pw@host/`), or its host, port or path is not valid.
 - `ToCleartext`: the redirect goes from https to http.
 - `ContentNotRepeatable`: the request has content that can only be sent once (a stream) and the redirect needs it sent again (307, 308, or a method that stays).
+- `LimitReached(limit)`: another redirect came after `limit` were followed (10 by default, at most 50).
+- `Loop`: the redirect leads to a request already made on this call (same method and URL).
+- `RetryAfterTooLong`: the server asks to wait longer than the policy allows (5 seconds by default).
 
-## What fails
+304 is `Redirection.NotModified`. 300, and a redirect without a usable `Location`, is `Redirection.Other`.
 
-- `TooManyRedirects(limit, chain, next)`: another redirect came after `limit` (10 by default, at most 50) were followed. `chain` holds the
-  hops followed, `next` the one that was not.
-- `RedirectLoop(chain)`: a redirect led to a request already made on this call (same method and URL).
+If a redirect was followed and the next server cannot be reached, the call is `NoResponse`, not `NotSent`: the first server may have acted.
+
+## Where a redirect may lead
+
+**A server can send you to any address, private ones included:** `127.0.0.1`, `10.x.x.x`, or the address where a cloud machine reads its own
+credentials. The client has no rule of its own against that. If your program fetches URLs that strangers give it, it must decide itself which
+ones it follows. Turn the following off and check each URL, the first one too, against the servers you mean to talk to:
+
+```kotlin
+import com.ditchoom.http.Method
+import com.ditchoom.http.Redirects
+import com.ditchoom.http.UrlParse
+import com.ditchoom.http.api.HttpResult
+import com.ditchoom.http.client.Bodies
+import com.ditchoom.http.client.HttpClient
+import com.ditchoom.http.client.HttpRequest
+import com.ditchoom.http.client.send
+
+private val trusted = setOf("images.example.com", "cdn.example.com")
+
+private fun isTrusted(url: Url): Boolean = url is Url.Https && url.origin.host.toString() in trusted
+
+/** The text at [first], or nothing when it leads anywhere but to a trusted server. */
+suspend fun fetchTrusted(http: HttpClient, first: Url): String {
+    var url = first
+    repeat(5) {
+        if (!isTrusted(url)) return ""
+        val request = HttpRequest.of(Method.Get, url).withRedirects(Redirects.Off)
+        val answer = http.send(request, Bodies.Text)
+        if (answer is HttpResult.Success) return answer.value
+        if (answer !is HttpResult.Redirection.NotFollowed) return ""
+        val next = Url.parse(answer.location)
+        if (next !is UrlParse.Parsed) return ""
+        url = next.url
+    }
+    return ""
+}
+```
+
+Use a list of servers you know, as here. A list of addresses to avoid is not enough: this check sees the name, not the address, and a
+stranger can point a name of theirs at a private address after you looked.
 
 ## What goes along
 
-- The method, the URL, and every field you set, except: `Host` (the new origin's own), the content fields when the content is dropped
-  (`Content-Type`, `Content-Length`, `Content-Encoding`, `Content-Language`, `Content-Location`, `Transfer-Encoding`, `Digest`,
-  `Content-Digest`, `Last-Modified`, `Trailer`, `Expect`), and, when the next URL is another origin (scheme, host or port differs),
-  `Authorization`, `Cookie`, `Cookie2` and `Proxy-Authorization`.
-- A redirect never goes back to sending credentials: once dropped for an origin they are not in the request any more.
+- **To the same origin** (scheme, host and port): the method, the URL, and every field you set.
+- **To another origin**: the method, the URL, and of your fields only `Accept`, `Accept-Language`, `User-Agent`, and what describes content
+  that is sent again (`Content-Type`, `Content-Language`, `Content-Encoding`, `Content-Length`). Every other field stays behind,
+  `Authorization` and `Cookie` as well as your own `X-Api-Key`, because the client cannot know which one is a secret. It does not come back
+  if a later redirect returns to the first origin.
+- When the content is dropped, so is what described it (`Content-Type`, `Digest`, `Last-Modified`, `Expect` and the like).
 - Fields the client generates itself (`Host`, the connection's own) are the next connection's.
+
+If another origin needs one of your fields, name it. The server that answers the redirect chooses where the field goes, so name a credential
+only when every server you call may see it:
+
+```kotlin
+import com.ditchoom.http.Redirects
+import com.ditchoom.http.client.HttpSettings
+import com.ditchoom.sansio.FieldName
+
+fun traced(follow: Redirects.Follow): HttpSettings =
+    HttpSettings.Default.withRedirects(follow.withFieldsAcrossOrigins(listOf(FieldName("X-Trace-Id"))))
+```
+
+The observer is told which fields stayed behind, by name and never by value: `RedirectFieldsWithheld`, in the layer `HttpClients`.
 
 ## The way it went
 
-Every reply has `chain`: `RedirectChain.None` when the first answer was the answer, `Followed(hops)` when redirects led to it, `Stopped`
-when it is a redirect that was not followed. Each `Redirected` has the status, the URL it left, the URL it went to, and the fragment. The
-final address is `chain.hops.last().to`.
+A block that reads the answer has `chain`: `RedirectChain.None` when the first answer was the answer, `Followed(hops)` when redirects led to
+it. Each hop has the status, the URL it left and the URL it went to; the final address is `chain.hops.last().to`.
 
 ## Time and cleanup
 
 - A timeout you put around the call covers the whole chain; the client's own waits (a free connection, a free stream, a read) apply to each hop.
 - A redirect's own content is read and dropped, up to 16 KiB, so the connection can serve the next request; a longer one resets the stream
   (HTTP/2, HTTP/3) or closes the connection (HTTP/1.1).
-- Every response of the chain is released exactly once: followed, answered, failed or cancelled. Close the reply you get.
+- `Retry-After: 3` on a redirect is waited for, up to the policy's limit. **A `Retry-After` with a date is not waited for:** the client has no
+  calendar, so with `Retry-After: Wed, 21 Oct 2026 07:28:00 GMT` it follows at once. If you need that wait, turn the following off
+  (`Redirects.Off`) and read the field from the answer: `answer.head.fields`.

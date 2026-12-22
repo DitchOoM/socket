@@ -33,10 +33,11 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 /**
- * A streamed body on HTTP/2's machine, as an HTTP/2 pool will wire it: the stream's events feed a [BodyStream] the
- * caller's handler drains. The stream's flow-control credit returns as the handler releases each piece, so a slow
+ * A streamed body on HTTP/2's machine, as an HTTP/2 pool will wire it: the stream's events feed a [LentContent] the
+ * caller's block reads. The stream's flow-control credit returns as the handler releases each piece, so a slow
  * handler holds its stream at its window, and only its stream (RFC 9113 §5.2).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -45,16 +46,16 @@ class H2StreamTest {
 
     /** What an HTTP/2 exchange hands a streamed call: its pieces and its end. */
     private class Streamed(
-        val body: BodyStream,
+        val body: LentContent,
     ) : ResponseEvents<ReceivedHead> {
         override fun head(response: ReceivedHead) = Unit
 
-        override fun piece(content: ByteSegments) = body.offer(TURN, content).let { }
+        override fun piece(content: ByteSegments) = body.deliver(content)
 
         override fun ended(
             end: End,
             trailers: Fields,
-        ) = body.end(TURN, end).let { }
+        ) = body.ended(end)
     }
 
     /** Releases every piece at once, counting its bytes. */
@@ -127,7 +128,7 @@ class H2StreamTest {
     fun aSlowHandlerHoldsItsStreamsCreditUntilItReturnsWhileAnotherStreamFlows() =
         runTest {
             val rig = Rig()
-            val body = BodyStream().also { it.begin(TURN) }
+            val body = LentContent(BufferFactory.managed(), rig.clock)
             rig.open(Streamed(body))
             val other = Draining()
             rig.open(other)
@@ -137,8 +138,9 @@ class H2StreamTest {
             // The handler suspends for a second of virtual time per piece: the test's clock moves only when it says so.
             val consumer =
                 async {
-                    body.readEach { chunk ->
-                        seen.add(chunk.remaining())
+                    body.pieces { chunk ->
+                        seen.add(chunk.remaining)
+                        chunk.skip()
                         delay(SECOND_MS)
                     }
                 }
@@ -170,25 +172,24 @@ class H2StreamTest {
     fun aThrowingHandlerReleasesItsPieceAndEveryQueuedOneAndTheStreamEndsTyped() =
         runTest {
             val rig = Rig()
-            val body = BodyStream().also { it.begin(TURN) }
+            val body = LentContent(BufferFactory.managed(), rig.clock)
             val stream = rig.open(Streamed(body))
             rig.feed(headers(1))
             val boom = Boom()
             val consumer =
                 async {
-                    runCatching { body.readEach { throw boom } }
+                    // swallowed-cause-ok: what it threw is what is asserted
+                    runCatching { body.pieces { throw boom } }
                 }
             rig.feed(data(1, 10_000) + data(1, 5_000))
             runCurrent()
             assertSame(boom, consumer.await().exceptionOrNull())
             assertEquals(0, rig.h.keptOutstanding, "the piece it threw on and the one behind it are released")
-            // Credit goes out once half the window (10 000) is owed: the first release's 10 000 now, the 5 000 later.
-            assertEquals(listOf(10_000L), rig.updates(1), "and their credit is back")
+            assertEquals(listOf(15_000L), rig.updates(1), "and their credit is back")
             // What the exchange does next: the stream is cancelled, and its events end with our reset.
             rig.client.cancel(stream)
             rig.updates(1)
-            val ended = assertIs<com.ditchoom.sansio.call.StreamState.Ended>(body.state.value).end
-            assertIs<End.WeReset>(ended)
+            assertTrue(body.isOver)
             rig.feed(data(1, 1_000))
             assertEquals(0, rig.h.keptOutstanding, "a piece that arrives after the caller left is released by the lane")
         }
@@ -197,10 +198,10 @@ class H2StreamTest {
     fun aCallerCancelledMidBodyReleasesEveryPiece() =
         runTest {
             val rig = Rig()
-            val body = BodyStream().also { it.begin(TURN) }
+            val body = LentContent(BufferFactory.managed(), rig.clock)
             rig.open(Streamed(body))
             rig.feed(headers(1))
-            val consumer = async { body.readEach { awaitCancellation() } }
+            val consumer = async { body.pieces { awaitCancellation() } }
             rig.feed(data(1, 5_000) + data(1, 5_000) + data(1, 5_000))
             runCurrent()
             assertEquals(3, rig.h.keptOutstanding)
@@ -213,7 +214,6 @@ class H2StreamTest {
         }
 
     private companion object {
-        val TURN = Turn(1)
         const val SECOND_MS = 1_000L
         const val DATA = 0x0
         const val HEADERS = 0x1

@@ -6,6 +6,7 @@ import com.ditchoom.http.HttpCalls
 import com.ditchoom.http.MessageContent
 import com.ditchoom.http.RequestUnfinished
 import com.ditchoom.http.ResponseEvents
+import com.ditchoom.http.Status
 import com.ditchoom.http.UploadTap
 import com.ditchoom.http.h1.Begun
 import com.ditchoom.http.h1.Http1Protocol
@@ -30,6 +31,7 @@ internal class Line(
     private val conn: Conn,
     private val pool: Pool,
 ) : Op(),
+    Placement,
     ResponseEvents<ReceivedResponse>,
     MessageContent {
     // The attempt that has the connection's place: written by the lease's holder, before it reserves and submits.
@@ -65,17 +67,31 @@ internal class Line(
         placedLease = lease
         return conn.session.reserve(this, full = { false }, ended = { false }) { seq ->
             placedSeq = seq
-            reception.placed(seq)
+            reception.placed(this, seq)
             true
         }
     }
+
+    override fun submit(seq: Seq) = conn.session.submit(seq).let { }
+
+    override fun left(
+        seq: Seq,
+        lease: Long,
+    ) {
+        conn.session.abandon(seq).let { }
+        pool.retire(conn, lease).let { }
+    }
+
+    override fun cut(lease: Long) = pool.retire(conn, lease).let { }
+
+    override fun contentReady() = conn.session.laneWake.wake()
 
     // ── Op ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
     /** Says what the attempt that has the place asks, as a recording keeps it: the request, so a replay sends it again. */
     override fun save(into: CallBuilder) {
         val r = placed
-        if (r is Reception) HttpCalls.describe(into, Http1Protocol.SEND, r.head, r.hasContent != 0)
+        if (r is Reception) HttpCalls.describe(into, Http1Protocol.SEND, r.head, r.hasContent)
     }
 
     override fun run(now: Nanos) {
@@ -85,7 +101,7 @@ internal class Line(
         servingTurn = placedTurn
         servingLease = placedLease
         servingSeq = placedSeq
-        val begun = conn.machine.send(r.head, if (r.hasContent != 0) this else MessageContent.None, this)
+        val begun = conn.machine.send(r.head, if (r.hasContent) this else MessageContent.None, this)
         if (begun == Begun.Started) return
         // The connection is closing: nothing of this request was written.
         serving = Receiver.Nobody
@@ -106,10 +122,11 @@ internal class Line(
         val sent = serving === r
         serving = Receiver.Nobody
         r.cutByEnd(placedTurn, sent && conn.machine.requestHeadSent(), if (sent) conn.machine.requestContentSent() else 0L)
+        if (sent && conn.machine.responseBegan()) r.heardSomething(placedTurn)
         r.settle(placedTurn, if (sent) Reception.O_ENDED else Reception.O_NOT_PROCESSED, end)
-        val stream = r.streaming
+        val begun = r.begun
         r.finish(placedTurn).resume(Unit)
-        if (stream == Reception.ON_CALLER) r.endStream(placedTurn, end.asEnd())
+        r.endDelivery(begun, end.asEnd())
     }
 
     // ── the exchange ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -143,17 +160,21 @@ internal class Line(
         val lease = servingLease
         val complete = end == End.PeerFinished && r.status != 0
         if (!complete) r.cutByEnd(turn, conn.machine.requestHeadSent(), conn.machine.requestContentSent())
+        if (!complete && conn.machine.responseBegan()) r.heardSomething(turn)
+        r.trailers(turn, trailers)
         r.settle(turn, if (complete) Reception.O_ANSWERED else Reception.O_ENDED, end)
-        val reusable = complete && r.tooLarge == 0 && conn.machine.readiness() == Begun.Started
+        // 421: the server does not serve this origin here, whatever is asked next.
+        val isWelcome = r.status != Status.MisdirectedRequest.code
+        val reusable = complete && isWelcome && r.tooLarge == 0 && conn.machine.readiness() == Begun.Started
         val keep = r.keepAlive
-        val streaming = r.streaming
+        val begun = r.begun
         pool.pause(Pool.BEFORE_SETTLE)
         val caller = r.finish(turn)
         // Free the place first, so the connection is lent only once it can take the next exchange.
         conn.session.settle(servingSeq, DONE).let { }
         // Then the pool, and the caller last: its next call finds this connection idle.
         pool.giveBack(conn, lease, reusable, keep, caller)
-        if (streaming == Reception.ON_CALLER) r.endStream(turn, end)
+        r.endDelivery(begun, end)
     }
 
     override fun toString(): String = "Line($conn)"

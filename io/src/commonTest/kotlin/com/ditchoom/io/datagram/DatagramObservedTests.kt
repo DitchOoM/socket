@@ -3,7 +3,6 @@
 package com.ditchoom.io.datagram
 
 import com.ditchoom.buffer.MiB
-import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.testkit.datagram.VirtualDatagramLink
 import com.ditchoom.io.testkit.datagram.VirtualDatagramNet
@@ -64,10 +63,7 @@ class DatagramObservedTests {
         val refused = ArrayList<DatagramRefusal>()
 
         override fun onDatagram(
-            from: PeerKey,
-            on: PeerKey,
-            payload: ReadBuffer,
-            mark: Ecn,
+            d: Arrived,
             now: Nanos,
         ) = Unit
 
@@ -104,10 +100,7 @@ class DatagramObservedTests {
         var got = 0
 
         override fun onDatagram(
-            from: PeerKey,
-            on: PeerKey,
-            payload: ReadBuffer,
-            mark: Ecn,
+            d: Arrived,
             now: Nanos,
         ) {
             got++

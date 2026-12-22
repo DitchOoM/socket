@@ -3,6 +3,8 @@ package com.ditchoom.quic.quiche
 import com.ditchoom.quic.quiche.sim.QuicheEntropy
 import com.ditchoom.quic.quiche.sim.QuicheRandomPin
 import com.ditchoom.quic.quiche.sim.QuicheSimLibrary
+import com.ditchoom.quic.quiche.tape.TapeBook
+import com.ditchoom.quic.quiche.tape.TapeMode
 import com.ditchoom.udp.SocketAddressCodec
 import com.ditchoom.udp.hostOsSockAddrLayout
 
@@ -27,9 +29,20 @@ internal fun jvmMigrationSimEnv(): MigrationSimEnv =
  * quiche's own draws from the sim's seed, through the simulation library's pin. The binding is loaded first:
  * the pin library links the library it loaded.
  */
-internal fun jvmSimRandomPin(): QuicheRandomPin {
-    loadQuicheApi()
-    return QuicheSimLibrary.randomPin()
+internal fun jvmSimRandomPin(): QuicheRandomPin =
+    when (TapeBook.mode) {
+        TapeMode.Off, TapeMode.Record -> {
+            loadQuicheApi()
+            QuicheSimLibrary.randomPin()
+        }
+        is TapeMode.Replay -> NothingDrawn
+    }
+
+/** A replay's core is answered from a tape: quiche draws nothing, and the library that could be pinned need not be the one loaded. */
+private object NothingDrawn : QuicheRandomPin {
+    override fun setThreadRandomState(state: Long) = Unit
+
+    override fun clearThreadRandomState() = Unit
 }
 
 /** The pin is asked for when a simulated connection is built, so an env that only lends its binding needs none. */

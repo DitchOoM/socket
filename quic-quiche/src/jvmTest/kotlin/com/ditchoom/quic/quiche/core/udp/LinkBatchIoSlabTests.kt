@@ -40,6 +40,7 @@ import com.ditchoom.quic.quiche.link.udpErrorOf
 import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.udp.Beside
 import com.ditchoom.udp.InternalDatagramLoopApi
+import com.ditchoom.udp.LinkGroups
 import com.ditchoom.udp.LinkPaths
 import com.ditchoom.udp.Opened
 import com.ditchoom.udp.Reopened
@@ -67,7 +68,7 @@ class LinkBatchIoSlabTests {
         unconnectedTo: PathKey? = null,
     ): LinkBatchIo =
         LinkBatchIo(
-            Opened.Link(link, NoPaths, PeerKey.v4(50000, 0x7F000001L), GrantedSocketBuffers.NotReported),
+            Opened.Link(link, NoPaths, LinkGroups.None, PeerKey.v4(50000, 0x7F000001L), GrantedSocketBuffers.NotReported),
             { _, _, _ -> BesideLink.Unsupported },
             { SocketProbe.Open },
             slab,
@@ -245,13 +246,16 @@ class LinkBatchIoSlabTests {
         val new = ScriptedLink(LinkCapability(SendBatching.Multi(SLOTS), ReceiveBatching.Multi(SLOTS)))
         val moved =
             LinkBatchIo(
-                Opened.Link(old, NoPaths, PeerKey.v4(50000, 0x7F000001L), GrantedSocketBuffers.NotReported),
+                Opened.Link(old, NoPaths, LinkGroups.None, PeerKey.v4(50000, 0x7F000001L), GrantedSocketBuffers.NotReported),
                 {
                     _,
                     _,
                     _,
                     ->
-                    BesideLink.Made(Opened.Link(new, NoPaths, PeerKey.v4(50001, 0x7F000001L), GrantedSocketBuffers.NotReported), peerPath)
+                    BesideLink.Made(
+                        Opened.Link(new, NoPaths, LinkGroups.None, PeerKey.v4(50001, 0x7F000001L), GrantedSocketBuffers.NotReported),
+                        peerPath,
+                    )
                 },
                 { SocketProbe.Open },
                 slab,

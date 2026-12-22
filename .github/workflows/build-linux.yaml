@@ -1008,6 +1008,8 @@ jobs:
     env:
       ORG_GRADLE_PROJECT_quicCrashDiag: "1"
       RUST_BACKTRACE: "1"
+      # This job already runs the rootless netns lane (unshare -rn), so :udp:jvmTest's small-MTU test must find namespaces: a refusal fails it.
+      UDP_NETNS_EXPECTED: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -1758,6 +1760,11 @@ jobs:
         if: matrix.leg.interop == 'true'
         run: http3/qpack-diff/run-qpack-diff.sh start
 
+      # The second foreign stack (quic-go) for the public client's interop tests (QuicGoHttp3Tests, next to AioquicHttp3Tests): UDP 4435 and 4436.
+      - name: Start HTTP/3 interop server (quic-go)
+        if: matrix.leg.interop == 'true'
+        run: http3/docker-interop/run-quicgo.sh start
+
       - uses: ./.github/actions/jvm-flight-recorder
         with:
           mode: start
@@ -1937,6 +1944,10 @@ jobs:
       - name: Start HTTP/3 + WebTransport interop server (aioquic)
         run: http3/docker-interop/run-server.sh start
 
+      # The second foreign stack (quic-go) for the public client's interop tests (QuicGoHttp3Tests, next to AioquicHttp3Tests): UDP 4435 and 4436.
+      - name: Start HTTP/3 interop server (quic-go)
+        run: http3/docker-interop/run-quicgo.sh start
+
       # Start the ls-qpack (pylsqpack) DIFFERENTIAL oracle on 127.0.0.1:4434 so
       # QpackDifferentialInteropTests (bundled in :http3:jvmTest below) RUNS
       # instead of self-skipping. It cross-checks our hand-rolled QPACK encoder
@@ -2053,7 +2064,7 @@ jobs:
       # are the gate's own. :quic-quiche's runs as a finalizer of its jvmTest in quiche-jvm; the others of the family run in checks-tests.
       - name: JVM C1 allocation gates of the remaining modules (alone, one worker)
         run: |
-          .github/scripts/gradle-retry.sh :address:jvmAllocationC1Test :file:jvmAllocationC1Test :http-tunnel:jvmAllocationC1Test :http3:jvmAllocationC1Test :http:jvmAllocationC1Test :io-loop:jvmAllocationC1Test :sans-io:jvmAllocationC1Test \
+          .github/scripts/gradle-retry.sh :address:jvmAllocationC1Test :udp:jvmAllocationC1Test :file:jvmAllocationC1Test :http-tunnel:jvmAllocationC1Test :http3:jvmAllocationC1Test :http:jvmAllocationC1Test :io-loop:jvmAllocationC1Test :sans-io:jvmAllocationC1Test \
             --max-workers=1 --continue --no-configuration-cache ${{ inputs.gradle-args }}
 
       - name: Evidence gap check (a failed test must leave a bundle)
@@ -2971,6 +2982,10 @@ jobs:
       # talk to. A build/start failure fails the job on purpose; the alternative is a silent skip.
       - name: Start HTTP/3 + WebTransport interop server (aioquic)
         run: http3/docker-interop/run-server.sh start
+
+      # The second foreign stack (quic-go) for the public client's interop tests (QuicGoHttp3Tests, next to AioquicHttp3Tests): UDP 4435 and 4436.
+      - name: Start HTTP/3 interop server (quic-go)
+        run: http3/docker-interop/run-quicgo.sh start
 
       - name: Start QPACK differential oracle (ls-qpack)
         run: http3/qpack-diff/run-qpack-diff.sh start

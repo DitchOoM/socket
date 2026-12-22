@@ -46,6 +46,11 @@ internal class Endpoint(
     private val sockets = CarriageIo(io, refs, readiness)
     private val seat = if (route is Route.Fixed) Seat.OfClient(route) else Seat.OfServer()
     private val closing = SocketClose(io, socket)
+    private val failedReads =
+        when (route) {
+            is Route.Fixed -> FailedReads.EndTheSocket
+            is Route.Demux -> FailedReads.Rest(route.rest)
+        }
     private val out: Outbox = route.outbox()
 
     fun placed(
@@ -80,7 +85,7 @@ internal class Endpoint(
         seats: Loop,
     ) {
         when (via) {
-            Via.Carrying -> sockets.receiveCarrying(seat.carriage(), route, socket, batch, counts, clock, budget)
+            Via.Carrying -> receiveCarrying(batch, counts, clock, budget, poller)
             Via.Probing ->
                 when (val now = seat.carriage()) {
                     is Carriage.Two -> readBeside(now.beside.ticket, batch, counts, clock, poller, seats)
@@ -88,6 +93,54 @@ internal class Endpoint(
                     is Carriage.Single, is Carriage.Opening -> Unit
                 }
         }
+    }
+
+    private fun receiveCarrying(
+        batch: ReceiveBatch,
+        counts: LoopCounts,
+        clock: LoopClock,
+        budget: ReceiveBudget,
+        poller: Poller,
+    ) {
+        when (val reads = failedReads) {
+            is FailedReads.EndTheSocket ->
+                sockets.receiveCarrying(seat.carriage(), route, socket, batch, counts, clock, budget, Reading.On)
+            is FailedReads.Rest -> {
+                val rest = reads.rest
+                if (rest.reading == Reading.Due) resume(rest, poller)
+                sockets.receiveCarrying(seat.carriage(), route, socket, batch, counts, clock, budget, rest.reading)
+                when (sockets.lastRead) {
+                    CarryingRead.Nothing -> Unit
+                    CarryingRead.Took -> rest.took()
+                    CarryingRead.FailedAfterSome -> {
+                        rest.took()
+                        pause(rest, clock, poller)
+                    }
+                    CarryingRead.Failed -> pause(rest, clock, poller)
+                }
+            }
+        }
+    }
+
+    /** The poller would report the failed socket at once again: it is off the poller for the pause. */
+    private fun pause(
+        rest: ReceiveRest,
+        clock: LoopClock,
+        poller: Poller,
+    ) {
+        poller.remove(token)
+        rest.failed(clock.now())
+    }
+
+    private fun resume(
+        rest: ReceiveRest,
+        poller: Poller,
+    ) {
+        rest.resumed()
+        if (carries() !== Carries.Live) return
+        poller.add(refs.carrying, token)
+        if (interest === WriteInterest.Wanted) poller.interest(token, interest)
+        sockets.readable(Via.Carrying)
     }
 
     private fun readBeside(
@@ -264,6 +317,10 @@ internal class Endpoint(
 
     /** Off the loop: the output lets go, and the connection goes to its release whatever that threw. */
     private fun left() {
+        when (failedReads) {
+            is FailedReads.EndTheSocket -> Unit
+            is FailedReads.Rest -> failedReads.rest.left()
+        }
         try {
             out.left()
         } finally {

@@ -1,4 +1,5 @@
 @file:OptIn(
+    com.ditchoom.http.InternalHttpApi::class,
     com.ditchoom.http.ExperimentalHttpApi::class,
     com.ditchoom.sansio.ExperimentalSansIoApi::class,
     com.ditchoom.http.client.HttpBindingApi::class,
@@ -15,6 +16,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.http.Method
 import com.ditchoom.http.Origin
+import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.client.Route
 import com.ditchoom.http.client.http
 import com.ditchoom.outcome.orReturn
@@ -111,8 +113,8 @@ class NscChainRejection {
         try {
             val ex = http.begin(Route(Method.Get, ReplaySafety.Safe))
             ex.path("/1k")
-            val why = runBlocking { ex.readEach { }.fold({ "ok" }, { it }) }
-            assertTrue("$why", why is Untrusted)
+            val answer = runBlocking { ex.readLent { } }
+            assertTrue("$answer", (answer as? HttpResult.NotSent)?.why is Untrusted)
         } finally {
             runBlocking { http.shutdown(Shutdown.Immediate) }
         }

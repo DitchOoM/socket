@@ -15,8 +15,11 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -192,6 +195,39 @@ private suspend fun lostOrCancelled(
     dialed: Dialed,
 ): AttemptResult = if (!currentCoroutineContext().isActive) AttemptResult.Cancelled else AttemptResult.Lost(dialEnd(e, dialed))
 
+/**
+ * What the network said about one attempt of a [ConnectPacing.Staggered] race, as the attempt's own coroutine context carries
+ * it: an attempt reads it with `currentCoroutineContext()[AttemptHint]`.
+ *
+ * A hint is not a failure. An ICMP port-unreachable can be forged, and a port that refuses now may answer a moment later, so
+ * [portUnreachable] never ends the attempt that heard it: it only starts the next address now, where the race would have waited
+ * out the attempt delay. With no address left to start it changes nothing: the attempt keeps its own time limit, which is why a
+ * connect to one closed port ends in a timeout and not in a refusal.
+ */
+@InternalSocketApi
+class AttemptHint(
+    private val hurried: CompletableDeferred<Unit>,
+) : AbstractCoroutineContextElement(Key) {
+    /** The network answered this attempt's datagrams with port unreachable. Any thread, any number of times. */
+    fun portUnreachable() {
+        hurried.complete(Unit)
+    }
+
+    /** Completes once [portUnreachable] was called. */
+    val hurry: CompletableDeferred<Unit> get() = hurried
+
+    companion object Key : CoroutineContext.Key<AttemptHint>
+}
+
+/** Why the pacer stopped waiting on an attempt: it ended with [Done.outcome], or the network hinted its address is closed. */
+private sealed interface Paused<out T> {
+    class Done<T>(
+        val outcome: Outcome<T>,
+    ) : Paused<T>
+
+    data object Hinted : Paused<Nothing>
+}
+
 private sealed interface Outcome<out T> {
     data class Connected<T>(
         val value: T,
@@ -245,7 +281,8 @@ private suspend fun <C, T> decided(
         // once one has connected.
         launch {
             for ((index, candidate) in candidates.withIndex()) {
-                launch {
+                val hint = AttemptHint(CompletableDeferred())
+                launch(hint) {
                     log.started(candidate)
                     val outcome =
                         try {
@@ -273,8 +310,15 @@ private suspend fun <C, T> decided(
                     }
                     outcomes[index].complete(outcome)
                 }
-                val early = withTimeoutOrNull(attemptDelay) { outcomes[index].await() }
-                if (early is Outcome.Connected) break
+                // The delay ends at the attempt's failure, or at the network's hint that its address is closed.
+                val early =
+                    withTimeoutOrNull(attemptDelay) {
+                        select<Paused<T>> {
+                            outcomes[index].onAwait { Paused.Done(it) }
+                            hint.hurry.onAwait { Paused.Hinted }
+                        }
+                    }
+                if (early is Paused.Done && early.outcome is Outcome.Connected) break
             }
         }
 

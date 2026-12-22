@@ -292,7 +292,7 @@ internal suspend fun ConnectionScope.openDatagramLinkOn(
         }
     val spec =
         LinkSpec(
-            LinkBind.of(at.toLinkKey()),
+            at.toLinkBind(),
             peering,
             NetworkBinding.DefaultRoute,
             PortShare.Alone,

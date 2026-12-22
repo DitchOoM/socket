@@ -500,7 +500,6 @@ class OfflinePassTest {
         assertEquals((1..100).map { "m@$it" }, posts.asked, "one is due each second, and only that one is asked")
         assertEquals(listOf(101L), secondsKept())
         session.close(1.seconds, EndCode.None)
-        transport.refuse(lost)
         memory.assertNoneLive()
     }
 

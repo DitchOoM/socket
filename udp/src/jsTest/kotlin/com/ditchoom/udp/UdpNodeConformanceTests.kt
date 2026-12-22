@@ -24,6 +24,9 @@ import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.promise
 import kotlinx.coroutines.withTimeout
+import org.khronos.webgl.Uint8Array
+import kotlin.coroutines.resume
+import kotlin.coroutines.suspendCoroutine
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -123,6 +126,33 @@ class UdpNodeConformanceTests {
             val a = bind()
             // Nothing bound at this loopback port — unreliable drop, must not throw.
             a.send(UdpSocket.resolve(Host("127.0.0.1"), Port(1)), payload("void"))
+        }
+
+    /** Port 0 is no address a caller could answer: such a datagram is passed over, and the ones after it are delivered. */
+    @Test
+    fun aDatagramFromPortZeroIsPassedOverAndTheNextOneIsDelivered() =
+        udpTest {
+            val socket = createDgramSocket("udp4")
+            val a = suspendCoroutine { opened -> socket.bind(0, "127.0.0.1") { opened.resume(AnyPeerNodeDatagramChannel(socket)) } }
+            opened.add(a)
+            val emitter = socket.asDynamic()
+            emitter.emit("message", Uint8Array(1), js("({ address: '127.0.0.1', family: 'IPv4', port: 0 })"))
+            bind().send(a.addr(), payload("next"))
+            assertEquals("next", a.recv().text())
+        }
+
+    /** What the system says afterwards about one peer's datagram is not told to the next send, which goes to another peer. */
+    @Test
+    fun anUnreachablePeerDoesNotCostTheNextPeerItsDatagram() =
+        udpTest {
+            val a = UdpSocket.bind(BindTo.at(IpAddress("::1"), LocalPort.Ephemeral)).also { opened.add(it) }
+            val b = UdpSocket.bind(BindTo.at(IpAddress("::1"), LocalPort.Ephemeral)).also { opened.add(it) }
+            // A socket on the loopback address has no route to the documentation prefix: nothing leaves the host.
+            assertEquals(DatagramSend.Sent, a.send(SocketAddress(IpAddress("2001:db8::1"), Port(9)), payload("lost")))
+            b.send(a.addr(), payload("a turn of the event loop, in which Node says so"))
+            a.recv()
+            assertEquals(DatagramSend.Sent, a.send(b.addr(), payload("next")))
+            assertEquals("next", b.recv().text())
         }
 
     @Test

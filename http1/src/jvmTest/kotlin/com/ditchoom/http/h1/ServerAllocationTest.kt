@@ -18,7 +18,7 @@ import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Put
 import com.ditchoom.sansio.testkit.ConstantBody
 import com.ditchoom.sansio.testkit.MachineHarness
-import java.lang.management.ManagementFactory
+import com.ditchoom.testshared.AllocationWindows
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -31,7 +31,6 @@ import kotlin.test.assertEquals
  * through C2's escape analysis.
  */
 class ServerAllocationTest {
-    private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
     private val factory = BufferFactory.managed()
     private var sink = 0L
 
@@ -161,9 +160,9 @@ class ServerAllocationTest {
         val id = Thread.currentThread().id
         val perRound =
             LongArray(ROUNDS) {
-                val start = threads.getThreadAllocatedBytes(id)
+                val start = AllocationWindows.allocatedBytes(id)
                 round()
-                threads.getThreadAllocatedBytes(id) - start
+                AllocationWindows.allocatedBytes(id) - start
             }
         assertEquals(0L, perRound.min(), "bytes per round of $PER_ROUND exchange pairs: ${perRound.toList()}")
         h.assertNothingKept()

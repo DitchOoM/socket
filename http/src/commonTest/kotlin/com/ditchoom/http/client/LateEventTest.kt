@@ -7,6 +7,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.foreignByteSegments
 import com.ditchoom.buffer.readText
+import com.ditchoom.http.Redirects
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Fields
@@ -14,13 +15,13 @@ import com.ditchoom.sansio.call.Attempt
 import com.ditchoom.sansio.call.CallInfo
 import com.ditchoom.sansio.call.CallResult
 import com.ditchoom.sansio.call.Interceptor
+import com.ditchoom.sansio.testkit.VirtualClock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -70,13 +71,7 @@ class LateEventTest {
             override suspend fun from(
                 ex: Exchange,
                 got: StringBuilder,
-            ): Outcome<Unit> = ex.readEach { got.append(it.text()) }
-        },
-        OnLane {
-            override suspend fun from(
-                ex: Exchange,
-                got: StringBuilder,
-            ): Outcome<Unit> = ex.readEach(PieceDelivery.ConnectionThread { got.append(it.text()) })
+            ): Outcome<Unit> = ex.readPieces { got.append(it.readString()) }
         }, ;
 
         abstract suspend fun from(
@@ -221,7 +216,7 @@ class LateEventTest {
             ex.path("/a")
             val call = async { ex.read(Bodies.Text) }
             runCurrent()
-            val conn = ex.conn as Conn
+            val conn = ex.lease.on as Conn
             val link = o.open()
             link.feed(Origin.ok("one"))
             call.await().value()
@@ -238,14 +233,15 @@ class LateEventTest {
             val ex = o.http.begin(Origin.GET)
             ex.path("/a")
             check(o.pool.tryAcquire(ex, false) == Pool.GOT)
-            val conn = ex.conn as Conn
-            val r = Reception(o.pool, BufferFactory.managed(), 1024)
-            val handler = FlowCollector<ReadBuffer> { }
-            val over = r.begin(0L, conn, ex.lease, handler, NoPieceHandler)
+            val conn = ex.lease.on as Conn
+            val r = Reception(o.pool.state, BufferFactory.managed(), 1024)
+            val content = LentContent(BufferFactory.managed(), VirtualClock())
+            r.serve(Delivery.ToBlock(content), CallProgress.Off, Redirects.Off)
+            val over = r.begin(0L, ex.lease.token)
             r.settle(over, Reception.O_ENDED, End.WeFinished)
             r.finish(over).let { }
             assertTrue(r.isReusable)
-            r.begin(0L, conn, ex.lease, handler, NoPieceHandler)
+            r.begin(0L, ex.lease.token)
             val before = o.pool.refusedLate
             var released = 0
             val late = foreignByteSegments(listOf(ReadBuffer.EMPTY_BUFFER)) { released++ }
@@ -253,11 +249,10 @@ class LateEventTest {
             assertEquals(1, released)
             r.settle(over, Reception.O_ANSWERED, End.PeerFinished)
             r.finish(over).let { }
-            r.endStream(over, End.PeerFinished)
-            assertEquals(before + 4, o.pool.refusedLate)
+            assertEquals(before + 3, o.pool.refusedLate)
             assertEquals(Reception.O_NONE, r.outcome)
             assertEquals(0L, r.received)
-            assertTrue(!r.stream.isEnded, "the next call's stream goes on")
+            assertTrue(!content.isOver, "the next call's content goes on")
             assertTrue(!r.isReusable, "and its turn is still the lane's")
         }
 }

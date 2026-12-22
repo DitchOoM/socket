@@ -7,15 +7,19 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOf
 import com.ditchoom.buffer.pool.handleOf
+import com.ditchoom.http.ClientLane
 import com.ditchoom.http.ContentLength
 import com.ditchoom.http.ContentLengthMismatch
 import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.FieldNames
+import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.HttpWatch
 import com.ditchoom.http.InternalHttpApi
+import com.ditchoom.http.LaneStart
 import com.ditchoom.http.MessageContent
 import com.ditchoom.http.Method
+import com.ditchoom.http.ReceivedHead
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.ResponseEvents
 import com.ditchoom.http.Scan
@@ -87,7 +91,8 @@ public class H1Client(
     settings: H1Settings,
     /** Whether this connection tells facts, and as which link: [HttpWatch.Off] unless its transport's config observes [Http1]. */
     private val watch: HttpWatch = HttpWatch.Off,
-) : Machine {
+) : Machine,
+    ClientLane {
     private val parser = ResponseParser(settings.headLimits)
     private val chunks = ChunkedDecoder(settings.headLimits)
     private val continueWait = settings.continueWait
@@ -121,6 +126,7 @@ public class H1Client(
     private var requestCloses = KEEP
     private var responseCloses = KEEP
     private var responseBytes = 0L
+    private var heard = NOT_ONE_BYTE
     private var bodyLeft = 0L
     private var expectedTotal = 0L
 
@@ -164,6 +170,19 @@ public class H1Client(
         then: Machine,
     ): Begun = begin(request, content, events, then, SWITCH_ASKED)
 
+    override val version: HttpVersion get() = HttpVersion.Http11
+
+    override fun start(
+        request: RequestHead,
+        content: MessageContent,
+        events: ResponseEvents<ReceivedHead>,
+    ): LaneStart =
+        when (send(request, content, events)) {
+            Begun.Started -> LaneStart.Started
+            Begun.Busy -> LaneStart.Busy
+            else -> LaneStart.Closed
+        }
+
     /**
      * What [send] would answer now, starting nothing. On the lane, inside [ResponseEvents.ended] it is the reuse verdict:
      * [Begun.Started] when the connection may carry the next exchange (the response was read to its framing end and
@@ -178,6 +197,9 @@ public class H1Client(
 
     /** Whether the head of the last exchange's request went to the link: read on the lane, valid from [send] until the next [send]. */
     public fun requestHeadSent(): Boolean = headOut
+
+    /** Whether any byte of a response to the last exchange came, an interim head's or half a head's too: read on the lane, valid from [send] until the next [send]. */
+    public fun responseBegan(): Boolean = heard == SOME_BYTES
 
     /** How many request content bytes the connection took for the last exchange: read on the lane, valid from [send] until the next [send]. */
     public fun requestContentSent(): Long = offered
@@ -221,6 +243,7 @@ public class H1Client(
                         break
                     }
                     val at = b.position()
+                    if (b.hasRemaining()) heard = SOME_BYTES
                     val step =
                         parser.parse(b, method, { STEP_MORE }, { head ->
                             responseBytes += b.position() - at
@@ -590,6 +613,7 @@ public class H1Client(
         requestCloses = closes
         responseCloses = KEEP
         responseBytes = 0
+        heard = NOT_ONE_BYTE
         requestPhase = R_HEAD
         responsePhase = S_HEAD
         return Begun.Started
@@ -676,6 +700,9 @@ public class H1Client(
 
         const val EXPECT_NONE = 0
         const val EXPECT_CONTINUE = 1
+
+        const val NOT_ONE_BYTE = 0
+        const val SOME_BYTES = 1
 
         const val KEEP = 0
         const val CLOSE = 1

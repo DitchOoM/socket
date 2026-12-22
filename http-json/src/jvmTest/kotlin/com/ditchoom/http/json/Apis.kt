@@ -1,6 +1,5 @@
 package com.ditchoom.http.json
 
-import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.http.api.Body
 import com.ditchoom.http.api.Conflict
 import com.ditchoom.http.api.Get
@@ -15,8 +14,8 @@ import com.ditchoom.http.api.StaticHeader
 import com.ditchoom.http.api.StatusCode
 import com.ditchoom.http.api.UnprocessableContent
 import com.ditchoom.http.api.WithHead
+import com.ditchoom.http.client.HttpResponse
 import com.ditchoom.outcome.Outcome
-import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -53,12 +52,16 @@ interface ItemApi {
     @Get("ping")
     suspend fun ping(): Outcome<Unit>
 
-    /** The content streamed to [each], piece by piece. */
+    /** What the allocation gate measures: the block a 2xx is lent to, and nothing read. */
+    @Get("lent")
+    suspend fun <T> lent(read: suspend HttpResponse.() -> T): HttpResult<T>
+
+    /** The content, read in place by [read] as it comes: the block runs on a 2xx only. */
     @Get("export")
-    suspend fun export(
+    suspend fun <T> export(
         @Query("size") size: Int,
-        each: FlowCollector<ReadBuffer>,
-    ): Outcome<Unit>
+        read: suspend HttpResponse.() -> T,
+    ): HttpResult<T>
 }
 
 /** The statuses `ResultApi.itemOr` declares. */
