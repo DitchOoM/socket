@@ -1,12 +1,13 @@
 package com.ditchoom.quic.quiche.core.testing
 
-import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.NextDue
 import com.ditchoom.io.loop.Poller
 import com.ditchoom.io.loop.Span
 import com.ditchoom.io.loop.notPolledRef
 import com.ditchoom.io.loop.pool.FixedPool
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.quic.QuicStreamId
@@ -178,7 +179,7 @@ internal fun testConn(
     counts: ConnCounts,
     access: AccessGuard = AccessGuard.Unguarded,
     peer: PathKey = PathKey(4, 443, 0L, 0x7F000001L),
-    memory: ConnMemory = ConnMemory(testLoopMemory(), BufferPool.io, nativeBytes(255)),
+    memory: ConnMemory = ConnMemory(testLoopMemory(), leakedMemory(), nativeBytes(255)),
     silence: SilenceRule = QUIET_RULE,
     ask: (SocketAsk) -> Unit = NO_MOVES,
 ): Conn =
@@ -249,7 +250,7 @@ internal class ConnRig(
     access: AccessGuard = AccessGuard.Unguarded,
     peer: PathKey = PathKey(4, 443, 0L, 0x7F000001L),
     lanes: CallerLanes = CallerLanes.None,
-    memory: ConnMemory = ConnMemory(testLoopMemory(), BufferPool.io, nativeBytes(255)),
+    memory: ConnMemory = ConnMemory(testLoopMemory(), leakedMemory(), nativeBytes(255)),
     silence: SilenceRule = QUIET_RULE,
     /** What the connection asks of its sockets; dropped unless a test watches. */
     ask: (SocketAsk) -> Unit = NO_MOVES,
@@ -297,13 +298,14 @@ internal class ConnRig(
 internal fun stubClientPaths(
     q: QuicheConnRef,
     target: SendTarget = SendTarget.ConnectedPeer,
+    rigMemory: BufferFactory = leakedMemory(),
 ): Paths =
     Paths.Client(
         ClientPaths(
             q,
             SinglePath(q, SockAddr(0L, 0), SockAddr(0L, 0), target),
-            BufferPool.io,
-            IdIssuer(BufferPool.io, testDriverActions()),
+            rigMemory,
+            IdIssuer(rigMemory, testDriverActions()),
             SystemEntropy.shared,
             { info, made -> q.freeInfo(info, made) },
             NO_MOVES,

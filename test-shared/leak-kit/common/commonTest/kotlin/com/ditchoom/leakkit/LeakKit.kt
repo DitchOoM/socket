@@ -25,6 +25,13 @@ interface LeakKitHook {
 object LeakKitHooks {
     @kotlin.concurrent.Volatile
     var active: LeakKitHook? = null
+
+    /**
+     * What a module's own fixtures give back when a test ends (a rig's connections, say): called by the listener before it settles
+     * the test, so the give-back and the check are one order by construction and not two listeners racing.
+     */
+    @kotlin.concurrent.Volatile
+    var fixturesGiveBack: (() -> Unit)? = null
 }
 
 /**
