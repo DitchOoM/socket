@@ -10,9 +10,9 @@ import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.after
+import kotlin.concurrent.atomics.AtomicInt
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
-import kotlin.concurrent.atomics.AtomicInt
 
 /** The content of a request a [RedirectHop] sends. */
 @InternalHttpApi

@@ -50,7 +50,14 @@ public sealed interface Redirects {
             public const val MAX_HOPS_BOUND: Int = 50
 
             /** The policy following up to [maxHops] redirects, or [Made.OutOfRange]. */
-            public fun of(maxHops: Int): Made = if (maxHops in 1..MAX_HOPS_BOUND) Made.Ok(Follow(maxHops, DEFAULT_RETRY_AFTER_UP_TO)) else Made.OutOfRange(maxHops)
+            public fun of(maxHops: Int): Made =
+                if (maxHops in
+                    1..MAX_HOPS_BOUND
+                ) {
+                    Made.Ok(Follow(maxHops, DEFAULT_RETRY_AFTER_UP_TO))
+                } else {
+                    Made.OutOfRange(maxHops)
+                }
 
             /** A `Retry-After` of up to five seconds is waited out. */
             public val DEFAULT_RETRY_AFTER_UP_TO: Duration = 5.seconds

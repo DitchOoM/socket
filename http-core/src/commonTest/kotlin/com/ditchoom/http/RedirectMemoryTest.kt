@@ -81,7 +81,11 @@ class RedirectMemoryTest {
             chain(failing)
             failing.refuseDial(Origin("http://b.test"))
             val buffers = Counting()
-            RedirectFollower(failing.hops, buffers, RecordingClock()).send(get("http://a.test/a")).fold(ok = { error("answered") }, no = { })
+            RedirectFollower(
+                failing.hops,
+                buffers,
+                RecordingClock(),
+            ).send(get("http://a.test/a")).fold(ok = { error("answered") }, no = { })
             assertEquals(emptyList(), buffers.made.filter { it.frees.load() != 1 })
 
             val hanging = Rig()
