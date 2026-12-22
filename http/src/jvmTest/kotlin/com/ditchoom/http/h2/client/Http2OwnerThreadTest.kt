@@ -3,6 +3,7 @@
 package com.ditchoom.http.h2.client
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.managed
 import com.ditchoom.http.Origin
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.sansio.LinkInfo
