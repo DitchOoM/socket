@@ -309,14 +309,31 @@ private fun isBlockingFileRead(frame: String): Boolean =
  * named runtime waits stay allowed, each for the reason given:
  *  - the coroutine library's own frames on top: its scheduler takes a monitor for an instant to create a worker;
  *  - method handles and lambdas linking for the first time (`java.lang.invoke.`): a one-time cost of the first use of a call site.
+ *  - the coroutine library reading the stack of an exception it copies ([copyingAnException]).
  * (Class loading, class initialisation, the debug probes' table, the DRBG seed and kotlin-reflect's descriptors are named in
  * [blockingCallOf] and [classInitLock].)
  */
 private fun waitsInTheRuntimesOwnWork(frames: List<String>): Boolean {
     if (frames.first().startsWith("kotlinx.coroutines.")) return true
     if (frames.any { it.startsWith("java.lang.invoke.") }) return true
+    if (copyingAnException(frames)) return true
     return frames.none { !runtimeOwned(it) }
 }
+
+/**
+ * Whether a thread is inside an exception's own reading of its stack, called by the coroutine library as it copies that exception for the
+ * coroutine it resumes. The read takes the exception's monitor, and two coroutines ended by one cause are resumed with one exception. The
+ * library copies only where assertions or its debug mode are on, as in tests; a program that ships never waits here.
+ */
+private fun copyingAnException(frames: List<String>): Boolean =
+    frames.first().startsWith("java.lang.Throwable.") &&
+        frames
+            .firstOrNull {
+                !it.startsWith(
+                    "java.lang.Throwable.",
+                )
+            }.orEmpty()
+            .startsWith("kotlinx.coroutines.internal.StackTraceRecoveryKt.")
 
 /** A line of `StackTraceElement.toString` (`java.base/java.lang.Thread.sleep(Thread.java:509)`, `app//x.Y.z(Y.kt:1)`) of the runtime. */
 private fun runtimeOwnedLine(line: String): Boolean = runtimeOwned(line.substringAfter('/').substringAfter('/').ifEmpty { line })

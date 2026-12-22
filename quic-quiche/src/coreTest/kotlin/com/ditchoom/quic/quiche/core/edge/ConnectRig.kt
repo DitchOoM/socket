@@ -16,9 +16,9 @@ import com.ditchoom.quic.trust.ServerCertVerifier
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Nanos
-import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import kotlin.time.Duration.Companion.seconds
 import com.ditchoom.io.loop.Nanos as LoopNanos
 
 /** What a connect came to, as the virtual connect tests compare it. */

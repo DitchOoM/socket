@@ -25,13 +25,13 @@ import com.ditchoom.quic.quiche.core.life.RttSample
 import com.ditchoom.quic.quiche.trace.TraceCapture
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.tls.ApplicationProtocol
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.milliseconds
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
 
 /**
  * The order in which a connection's end reaches its callers. A waiter resumed by the end runs on an unconfined

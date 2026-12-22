@@ -87,14 +87,10 @@ internal class ServerCheck(
         conn.submit(ServerCheckOverdue(), CallerPlace.HandToLoop)
         val ended = connection.edge.closed.await()
         val overdue =
-            when (val end = ended.end) {
-                is ConnEnd.HandshakeTimedOut -> end
-                else ->
-                    when (val fate = ended.handshake) {
-                        is HandshakeFate.Completed -> ConnEnd.HandshakeTimedOut(overdueAfter(fate.facts.went, budget.total))
-                        // The check runs only once the handshake completed, so this end is of a connection that never got there.
-                        is HandshakeFate.NotCompleted -> end
-                    }
+            when (val fate = ended.handshake) {
+                is HandshakeFate.Completed -> ConnEnd.HandshakeTimedOut(overdueAfter(fate.facts.went, budget.total))
+                // The check runs only once the handshake completed, so this end is of a connection that never got there.
+                is HandshakeFate.NotCompleted -> ended.end
             }
         raise(Raised.ConnEnded(overdue), QuicCloseCircumstance.HandshakeFailed)
     }
