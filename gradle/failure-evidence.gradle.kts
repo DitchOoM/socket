@@ -272,7 +272,8 @@ allprojects {
         addTestOutputListener(listener)
         val self = this
         doFirst {
-            rotatePreviousRun(flight)
+            // A replay plays a file of the run before it: moving that run away first would take the file from under it.
+            if (name != "replayKeptRecording") rotatePreviousRun(flight)
             checkoutCommit
             checkoutChanges
             facts.failed.clear()
@@ -322,6 +323,19 @@ allprojects {
 // the modules whose protocol is not named skip, and the task fails if none played it, saying which protocols the file names.
 // A kind with no player yet (a FakeNetwork's connection recording, a QUIC trace pair, a seat tape) fails with that message.
 val replayFile = providers.gradleProperty("file")
+
+/**
+ * The recording [given] names, from the repository root or absolute; one of an earlier run of its module is found where that run was moved
+ * (`build/core-flight-runs/<time>/`, the latest that holds it), so a path REPRODUCE printed stays good after the next test run.
+ */
+fun recordingAt(given: String): File? {
+    val file = rootDir.resolve(given)
+    if (file.isFile) return file
+    val parts = file.path.replace('\\', '/').split("/build/core-flight/")
+    if (parts.size != 2) return null
+    val runs = File(parts[0], "build/core-flight-runs").listFiles { f -> f.isDirectory }.orEmpty().sortedByDescending { it.name }
+    return runs.map { File(it, parts[1]) }.firstOrNull { it.isFile }
+}
 val keptReplaySources = rootProject.layout.projectDirectory.dir("test-shared/replay-kept/kotlin")
 
 fun Project.registerReplayTask() {
@@ -361,7 +375,7 @@ fun Project.registerReplayTask() {
             }
             doFirst {
                 val given = replayFile.orNull ?: throw GradleException("replayRecording needs the recording: ./gradlew replayRecording -Pfile=<path>")
-                val path = rootDir.resolve(given).takeIf { it.isFile } ?: File(given).takeIf { it.isFile }
+                val path = recordingAt(given)
                     ?: throw GradleException("no recording at $given (a path from the repository root, or absolute)")
                 marker.delete()
                 systemProperty("core.replay.file", path.absolutePath)
@@ -425,7 +439,7 @@ tasks.register("replayRecording") {
         val given = replayFile.orNull ?: throw GradleException("replayRecording needs the recording: ./gradlew replayRecording -Pfile=<path>")
         val played = subprojects.filter { it.layout.buildDirectory.file("replay-kept/played.txt").get().asFile.let { f -> f.isFile && f.lastModified() >= startedAt - 2000 } }
         if (played.isEmpty()) {
-            val path = rootDir.resolve(given).takeIf { it.isFile } ?: File(given)
+            val path = recordingAt(given) ?: File(given)
             val names =
                 path.inputStream().buffered().use { String(it.readNBytes(64 * 1024), Charsets.ISO_8859_1) }
                     .lineSequence().filter { it.startsWith("connection ") }.map { it.removePrefix("connection ").substringBefore(' ') }.toList()

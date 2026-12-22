@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.replay.conditions
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.Clocks
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.writeFully
 import com.ditchoom.network.networkId
@@ -37,6 +38,8 @@ import com.ditchoom.quic.quiche.tape.OverlapCheckQuicheApi
 import com.ditchoom.quic.quiche.tape.TapeBook
 import com.ditchoom.quic.quiche.tape.TapeSeat
 import com.ditchoom.quic.read
+import com.ditchoom.quic.session.QuicSessionMemory
+import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.trace.TraceEvent
 import com.ditchoom.trace.TraceSink
@@ -126,7 +129,8 @@ internal class ConditionReplay(
         seat: TapeSeat,
         turns: SimTurns,
     ): Replayed {
-        val options = replayOptions(conditions)
+        // A store of this replay's own: the process's would hand it a ticket of an earlier replay whose server had the same port.
+        val options = replayOptions(conditions).withSessionStore(QuicSessionStore.InMemory(QuicSessionMemory(Clocks.System)))
         val link = ConditionLink(conditions, seed, clock, loseToMoved, fates).also { it.strandOnPromote = strandOnPromote }
         val server = replayServer(api, options, factory, seat.io(link.serverIo), clock, config = serverConfig)
         link.server = InetSocketAddress(LOCALHOST, server.port).toPathKey()
