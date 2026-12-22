@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche
 
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLongArray
 import java.util.concurrent.atomic.AtomicReferenceArray
 
@@ -137,14 +138,23 @@ internal class RecvInfoGuardFull(
 internal class RecvInfoLiveness(
     private val stacks: Int = STACKS,
 ) {
-    /** One of the newest frees: the table slot it marked, and the state it put there. */
-    private class Stacked(
-        val slot: Int,
-        val freed: HandleState.Freed.Recent,
-    )
+    /** A place in the ring of the newest frees. */
+    private sealed interface Place {
+        data object Vacant : Place
+
+        /** A free that still has its stack: the table slot it marked, and the state it put there. */
+        class Taken(
+            val slot: Int,
+            val freed: HandleState.Freed.Recent,
+        ) : Place
+    }
 
     private val addresses = AtomicLongArray(SLOTS)
     private val states = AtomicReferenceArray<HandleState>(Array<HandleState>(SLOTS) { HandleState.Unseen })
+
+    /** The frees that still have their stack: a ring, each new one taking the place of the oldest. */
+    private val newest = AtomicReferenceArray(Array<Place>(stacks) { Place.Vacant })
+    private val frees = AtomicInteger()
 
     fun stateOf(handle: Long): HandleState {
         var i = home(handle)
@@ -165,7 +175,17 @@ internal class RecvInfoLiveness(
     fun free(
         handle: Long,
         freed: HandleState.Freed.Recent,
-    ): HandleState = states.getAndSet(claim(handle), freed)
+    ): HandleState {
+        val slot = claim(handle)
+        val prior = states.getAndSet(slot, freed)
+        val turn = Math.floorMod(frees.getAndIncrement(), stacks)
+        when (val oldest = newest.getAndSet(turn, Place.Taken(slot, freed))) {
+            // Only if that free is still what the address's slot says: the address may be live again, or freed again since.
+            is Place.Taken -> states.compareAndSet(oldest.slot, oldest.freed, HandleState.Freed.Earlier)
+            is Place.Vacant -> Unit
+        }
+        return prior
+    }
 
     private fun claim(handle: Long): Int {
         var i = home(handle)
