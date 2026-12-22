@@ -14,6 +14,9 @@ expected = """:linuxX64Test :tcp:linuxX64Test :network-monitor:linuxX64Test :tra
 :testsuite:linuxX64Test :http3:linuxX64Test :webtransport:linuxX64Test :http-testkit:linuxX64Test :http-tunnel:linuxX64Test :io:linuxX64Test
 :io-loop:linuxX64Test :udp:linuxX64Test :outcome:linuxX64Test :sans-io:linuxX64Test :sans-io-testkit:linuxX64Test :sans-io-call:linuxX64Test
 :http-core:linuxX64Test :http1:linuxX64Test :http:linuxX64Test :http-json:linuxX64Test :http2:linuxX64Test""".split()
+# Never run by any job before this move (found by comparing `linuxX64Test -m` with the workflow); they pass on alien.
+added = """:address:linuxX64Test :file:linuxX64Test :quic:linuxX64Test :io-testkit:linuxX64Test :io-loop-testkit:linuxX64Test :tcp-testkit:linuxX64Test
+:webtransport-testkit:linuxX64Test :http2-testkit:linuxX64Test :benchmark-native:linuxX64Test""".split()
 def job(name):
     m = re.search(r'\n  ' + re.escape(name) + r':\n(.*?)(?=\n  [a-z0-9-]+:\n|\Z)', t, re.S)
     return m.group(1) if m else None
@@ -28,8 +31,8 @@ if left:
     bad.append("checks-tests still runs " + " ".join(left))
 run = re.search(r'gradle-retry.sh linuxX64TestBinaries \\\n\s+([^\n]*) \\\n', native)
 got = run.group(1).split() if run else []
-if sorted(set(got) - {":network-monitor:netnsJvmProbeClasspath"}) != sorted(expected):
-    bad.append("the native job's tasks differ from the ones that ran in checks-tests: " + " ".join(sorted(set(got) ^ set(expected))))
+if sorted(set(got) - {":network-monitor:netnsJvmProbeClasspath"}) != sorted(expected + added):
+    bad.append("the native job's tasks differ from the ones that ran in checks-tests plus the nine that ran nowhere: " + " ".join(sorted(set(got) ^ set(expected + added))))
 if ":network-monitor:netnsJvmProbeClasspath" not in got:
     bad.append("the netns harness needs :network-monitor:netnsJvmProbeClasspath in the native job")
 for step in ("NetworkMonitor route resolution — netns integration (Linux)", "Wi-Fi link-kind classification — mac80211_hwsim (Linux, best-effort)"):

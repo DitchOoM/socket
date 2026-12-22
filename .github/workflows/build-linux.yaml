@@ -1817,6 +1817,13 @@ jobs:
       # What `checks-tests` linked and ran in its own step before: compile, link and run every Linux native test binary of the
       # modules the Linux checks cover, in a job of its own, so the JVM, JS and Android tests of `checks-tests` start about the
       # time this job's compile and link take earlier. The same tasks, so the same tests.
+      # A new module with Linux tests must not be forgotten: every linuxX64Test the build declares is run by this job or named, with a
+      # reason, in .github/linux-native-elsewhere.txt (quic-quiche runs as a binary against the harness; two kits have no tests).
+      - name: Every linuxX64Test the build knows is run here or listed as run elsewhere
+        run: |
+          .github/scripts/gradle-retry.sh linuxX64Test -m --no-configuration-cache --console=plain ${{ inputs.gradle-args }} | tee /tmp/linux-x64-test-tasks.txt
+          python3 -I .github/scripts/linux-native-coverage.py /tmp/linux-x64-test-tasks.txt .github/workflows/build-linux.yaml .github/linux-native-elsewhere.txt
+
       - name: Compile, link and run the Linux native tests
         id: checks
         timeout-minutes: 60
@@ -1825,7 +1832,7 @@ jobs:
         run: |
           command -v gdb >/dev/null 2>&1 || sudo apt-get install -y gdb >/dev/null 2>&1 || true
           .github/scripts/gradle-retry.sh linuxX64TestBinaries \
-            :linuxX64Test :tcp:linuxX64Test :network-monitor:linuxX64Test :trace:linuxX64Test :transport-network:linuxX64Test :testkit:linuxX64Test :testsuite:linuxX64Test :http3:linuxX64Test :webtransport:linuxX64Test :http-testkit:linuxX64Test :http-tunnel:linuxX64Test :io:linuxX64Test :io-loop:linuxX64Test :udp:linuxX64Test :outcome:linuxX64Test :sans-io:linuxX64Test :sans-io-testkit:linuxX64Test :sans-io-call:linuxX64Test :http-core:linuxX64Test :http1:linuxX64Test :http:linuxX64Test :http-json:linuxX64Test :http2:linuxX64Test :network-monitor:netnsJvmProbeClasspath \
+            :linuxX64Test :tcp:linuxX64Test :network-monitor:linuxX64Test :trace:linuxX64Test :transport-network:linuxX64Test :testkit:linuxX64Test :testsuite:linuxX64Test :http3:linuxX64Test :webtransport:linuxX64Test :http-testkit:linuxX64Test :http-tunnel:linuxX64Test :io:linuxX64Test :io-loop:linuxX64Test :udp:linuxX64Test :outcome:linuxX64Test :sans-io:linuxX64Test :sans-io-testkit:linuxX64Test :sans-io-call:linuxX64Test :http-core:linuxX64Test :http1:linuxX64Test :http:linuxX64Test :http-json:linuxX64Test :http2:linuxX64Test :network-monitor:netnsJvmProbeClasspath :address:linuxX64Test :file:linuxX64Test :quic:linuxX64Test :io-testkit:linuxX64Test :io-loop-testkit:linuxX64Test :tcp-testkit:linuxX64Test :webtransport-testkit:linuxX64Test :http2-testkit:linuxX64Test :benchmark-native:linuxX64Test \
             --continue --no-configuration-cache ${{ inputs.gradle-args }}
 
       # Exercise the REAL Linux route-resolution paths against controlled network namespaces — the
