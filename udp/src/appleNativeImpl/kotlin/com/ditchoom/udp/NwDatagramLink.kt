@@ -8,6 +8,7 @@ import com.ditchoom.io.datagram.DatagramLink
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.EarlyRefusal
 import com.ditchoom.io.datagram.Ecn
+import com.ditchoom.io.datagram.Fragmentation
 import com.ditchoom.io.datagram.LinkCapability
 import com.ditchoom.io.datagram.LinkClosed
 import com.ditchoom.io.datagram.LinkFacts
@@ -29,6 +30,7 @@ import com.ditchoom.io.datagram.SendRecords
 import com.ditchoom.io.datagram.SendResult
 import com.ditchoom.io.datagram.SendWait
 import com.ditchoom.io.datagram.from
+import com.ditchoom.io.datagram.truncated
 import com.ditchoom.udp.nw.nw_udp_cancel
 import com.ditchoom.udp.nw.nw_udp_copy_local_sockaddr
 import com.ditchoom.udp.nw.nw_udp_receive
@@ -114,12 +116,14 @@ private sealed interface Arming {
 internal class NwDatagramLink(
     private val connection: nw_connection_t,
     private val peer: PeerKey,
+    fragmentation: Fragmentation,
 ) : DatagramLink {
     // Network.framework tells nothing of a datagram but its bytes, and takes nothing for one but its bytes.
     override val info: LinkInfo =
         LinkInfo
             .Builder()
             .put(LinkFacts.EarlyRefusal, EarlyRefusal.NotGiven)
+            .put(LinkFacts.Fragmentation, setTo(fragmentation))
             .put(LinkFacts.Families, if (peer.family == PeerFamily.V4) LinkFamilies.V4 else LinkFamilies.V6)
             .build()
 
@@ -322,7 +326,7 @@ internal class NwDatagramLink(
             val content = (arrival as NwArrival.Datagram).content
             val length = content.length.toInt()
             if (length > slot) {
-                into.truncated()
+                into.truncated(peer)
                 arrivals.pop()
                 cut++
                 continue

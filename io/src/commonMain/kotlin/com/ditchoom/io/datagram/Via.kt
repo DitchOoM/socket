@@ -34,7 +34,7 @@ value class Via private constructor(
 
         /** The interface [index], which is at least one and fits an `Int`. */
         fun of(index: InterfaceIndex): Via {
-            if (index.value !in 1..Int.MAX_VALUE) throw OutOfRange(RangedValue.InterfaceIndex, index.value)
+            if (index.value !in 1..Int.MAX_VALUE) throw OutOfRange(RangedValue.InterfaceIndex, index.value, 1L..Int.MAX_VALUE)
             return Via(index.value.toInt())
         }
     }

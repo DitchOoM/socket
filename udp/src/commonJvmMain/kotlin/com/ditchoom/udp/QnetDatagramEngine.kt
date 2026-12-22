@@ -34,7 +34,7 @@ import com.ditchoom.udp.natives.qnetCallsOfThisRuntime
  * [DatagramRefusal.Pin.Refused]).
  *
  * What it does not do, and says so when asked: any other [NetworkBinding] than the default route and a handle ([DatagramRefusal.Pin.Unpinnable]),
- * [PortShare.BesideWildcard] ([DatagramRefusal.LinkRefusal.Broken.Unsupported]: a wildcard listener's siblings are a server's, a later step), and a second socket beside the first ([Beside.Unsupported]: a user of the link opens its second as
+ * and a second socket beside the first ([Beside.Unsupported]: a user of the link opens its second as
  * a link of its own). What each datagram tells and what a send may ask is the link's [com.ditchoom.io.datagram.LinkInfo].
  *
  * Memory comes from [factory], which must give native memory (as [BufferFactory.deterministic] does): the link's scratch is made
@@ -96,11 +96,11 @@ class QnetDatagramEngine(
             },
             refused = { MadeSocket.Failed(it) },
             inUse = { it is MadeSocket.Failed && it.refusal == DatagramRefusal.Address.InUse },
-            bind = { makeSocket(sockets, factory, spec, LinkBind.Wildcard(WildcardStack.Dual, it)) },
+            bind = { makeSocket(sockets, factory, spec, LinkBind.Wildcard.of(WildcardStack.Dual).withPort(it)) },
         )
 
     private fun probed(port: Int): LinkSpec =
-        LinkSpecBuilder(LinkBind.Wildcard(WildcardStack.V4, port)).batching(UdpBatching.OneDatagramPerCall).build()
+        LinkSpec.of(LinkBind.Wildcard.of(WildcardStack.V4).withPort(port)).withBatching(UdpBatching.OneDatagramPerCall)
 
     companion object {
         /**

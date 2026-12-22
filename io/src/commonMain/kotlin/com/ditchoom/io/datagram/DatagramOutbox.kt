@@ -35,7 +35,7 @@ class DatagramOutbox private constructor(
 
     /** An outbox that takes a block of [memory] when a datagram is written and gives it back once none waits ([rest]). */
     internal constructor(link: DatagramLink, memory: HostMemory) :
-        this(link, memory.slots.count, memory.slots.bytes, Blocks.Shared(memory))
+        this(link, memory.slots.count, memory.slots.slotBytes, Blocks.Shared(memory))
 
     private sealed interface Blocks {
         class Own(
@@ -148,7 +148,7 @@ class DatagramOutbox private constructor(
         lentAt = NONE
     }
 
-    override fun buffer(from: PeerKey): WriteBuffer {
+    override fun buffer(on: PeerKey): WriteBuffer {
         val start = ((head + pending) % capacity) * slotBytes
         memory.setLimit(memory.capacity)
         memory.position(start)
@@ -158,7 +158,7 @@ class DatagramOutbox private constructor(
         } else {
             memory.setLimit(start + slotBytes)
             lentAt = start
-            lentFrom = from
+            lentFrom = on
         }
         return memory
     }
@@ -178,7 +178,7 @@ class DatagramOutbox private constructor(
 
     override fun put(
         to: PeerKey,
-        from: PeerKey,
+        on: PeerKey,
         payload: ReadBuffer,
         with: SendOptions,
     ): Put {
@@ -190,19 +190,19 @@ class DatagramOutbox private constructor(
         val before = payload.position()
         memory.write(payload)
         payload.position(before)
-        place(to, from, with, length)
+        place(to, on, with, length)
         return Put.Taken
     }
 
     private fun place(
         to: PeerKey,
-        from: PeerKey,
+        on: PeerKey,
         with: SendOptions,
         length: Int,
     ) {
         val at = (head + pending) % capacity
         targets[at] = to
-        sources[at] = from
+        sources[at] = on
         options[at] = with.raw
         lengths[at] = length
         outcomes[at] = RecordOutcome.WouldBlock
@@ -213,7 +213,7 @@ class DatagramOutbox private constructor(
 
     override fun maxPayload(
         to: PeerKey,
-        from: PeerKey,
+        on: PeerKey,
     ): PayloadLimit {
         val limit = link.maxPayload(to)
         return limit.fold(known = {
@@ -227,7 +227,7 @@ class DatagramOutbox private constructor(
         }, unknown = { PayloadLimit.of(slotBytes) })
     }
 
-    override fun pathEpoch(from: PeerKey): PathEpoch = link.pathEpoch
+    override fun pathEpoch(on: PeerKey): PathEpoch = link.pathEpoch
 
     /** Frees the block. The outbox is not used afterwards. */
     fun free() {

@@ -86,7 +86,8 @@ internal class JdkDatagramLink(
                     HostErrnos.current == HostErrnos.Windows -> EarlyRefusal.OnARead
                     else -> EarlyRefusal.OnALaterSend
                 },
-            ).put(LinkFacts.Families, if (ipv4Senders == Ipv4Senders.Dropped) LinkFamilies.V6 else familiesOf(local))
+            ).put(LinkFacts.Fragmentation, fragmentationOf(initial))
+            .put(LinkFacts.Families, if (ipv4Senders == Ipv4Senders.Dropped) LinkFamilies.V6 else familiesOf(local))
             .put(
                 LinkFacts.Honours,
                 if (spec.bind is LinkBind.Group) EntrySet.of(LinkHonours.GroupVia, LinkHonours.GroupHopLimit) else EntrySet.none(),
@@ -267,7 +268,8 @@ internal class JdkDatagramLink(
             }
             val length = if (roomy) (target as Buffer).position() - offset else (target as Buffer).position()
             if (length > slot) {
-                into.truncated()
+                sender.become(from)
+                into.truncated(sender.family, sender.port, sender.hi, sender.lo, sender.scope)
                 cut++
                 continue
             }

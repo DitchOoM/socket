@@ -14,6 +14,7 @@ import com.ditchoom.sansio.Nanos
  * Any thread may call both functions.
  */
 @InternalDatagramLoopApi
+@SubclassOptInRequired(InternalDatagramLoopApi::class)
 interface DatagramLoop {
     /**
      * Runs [command] on the loop's thread, in the order posted, and turns the host after it. Links are added and removed, groups joined and

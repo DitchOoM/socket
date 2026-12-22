@@ -7,6 +7,7 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramRefusal
+import com.ditchoom.io.datagram.Fragmentation
 import com.ditchoom.io.datagram.GrantedSocketBuffers
 import com.ditchoom.io.datagram.LinkFamilies
 import com.ditchoom.io.datagram.PeerFamily
@@ -85,9 +86,8 @@ internal sealed interface SpecCheck {
 }
 
 /** What stops [spec] before any socket is made: what this engine has not, and a request that contradicts itself. */
-internal fun checked(spec: LinkSpec): SpecCheck {
-    if (spec.share != PortShare.Alone) return SpecCheck.Refused(DatagramRefusal.LinkRefusal.Broken.Unsupported)
-    return when (val peering = spec.peering) {
+internal fun checked(spec: LinkSpec): SpecCheck =
+    when (val peering = spec.peering) {
         Peering.AnyPeer -> SpecCheck.Fits
         is Peering.OnePeer ->
             when {
@@ -97,7 +97,6 @@ internal fun checked(spec: LinkSpec): SpecCheck {
                 else -> SpecCheck.Fits
             }
     }
-}
 
 /** Opens [spec]'s socket and the link over it, with [open] choosing how the first socket is made. */
 internal fun openQnetLink(
@@ -143,7 +142,7 @@ internal fun makeSocket(
     val made = makeSocketOn(calls, factory, spec, bind)
     // A host without IPv6 has IPv4 for a link that asked for both.
     val alone = made is MadeSocket.Failed && made.refusal == DatagramRefusal.Address.FamilyUnsupported && bind.isDualStack()
-    return if (alone) makeSocketOn(calls, factory, spec, LinkBind.Wildcard(WildcardStack.V4, bind.address().port)) else made
+    return if (alone) makeSocketOn(calls, factory, spec, LinkBind.Wildcard.of(WildcardStack.V4).withPort(bind.address().port)) else made
 }
 
 private fun makeSocketOn(
@@ -219,7 +218,7 @@ private fun setUp(
     spec: LinkSpec,
     bind: LinkBind,
 ): Int {
-    if (spec.fragmentation == Fragmentation.DontFragment) {
+    if (spec.fragmentation == Fragmentation.Forbidden) {
         val refused = calls.setDontFragment(fd, family)
         if (refused < 0) return refused
     }

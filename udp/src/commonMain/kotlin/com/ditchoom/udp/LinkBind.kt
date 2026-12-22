@@ -8,17 +8,11 @@ import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Stack
 import com.ditchoom.address.Zone
 import com.ditchoom.io.InternalIoApi
-import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.io.datagram.OutOfRange
 import com.ditchoom.io.datagram.PeerFamily
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.datagram.RangedValue
 import com.ditchoom.outcome.Value
-import com.ditchoom.sansio.ExperimentalSansIoApi
-import com.ditchoom.sansio.Watch
-import com.ditchoom.sansio.Where
-import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.NetworkBinding
 
 /** The address stack a wildcard bind takes. Closed. */
 @InternalDatagramLoopApi
@@ -70,12 +64,17 @@ enum class GroupLoop {
 sealed interface LinkBind {
     /** Every local address of [stack] on [port] (zero: the system draws). */
     @Value
-    class Wildcard(
+    class Wildcard private constructor(
         val stack: WildcardStack,
-        val port: Int = 0,
+        val port: Int,
     ) : LinkBind {
-        init {
-            if (port !in PORTS) throw OutOfRange(RangedValue.Port, port.toLong())
+        /** @throws OutOfRange for a [port] outside 0 to 65,535. */
+        fun withPort(port: Int): Wildcard = Wildcard(stack, checkedPort(port))
+
+        @InternalDatagramLoopApi
+        companion object {
+            /** On a port of the system's choice. */
+            fun of(stack: WildcardStack): Wildcard = Wildcard(stack, 0)
         }
     }
 
@@ -86,24 +85,37 @@ sealed interface LinkBind {
     ) : LinkBind
 
     /**
-     * Every local address of [stack] on [port], as a link that joins multicast groups ([Opened.Link.groups]). Only such a link can share its
-     * port ([sharing]), and only it hears groups.
+     * Every local address of [stack] on [port] (zero: the system draws), as a link that joins multicast groups ([Opened.Link.groups]). Only
+     * such a link can share its port ([sharing]), and only it hears groups.
      */
     @Value
-    class Group(
+    class Group private constructor(
         val stack: GroupStack,
-        val port: Int = 0,
-        val sharing: GroupPort = GroupPort.Alone,
-        val loop: GroupLoop = GroupLoop.HearOwn,
+        val port: Int,
+        val sharing: GroupPort,
+        val loop: GroupLoop,
     ) : LinkBind {
-        init {
-            if (port !in PORTS) throw OutOfRange(RangedValue.Port, port.toLong())
+        /** @throws OutOfRange for a [port] outside 0 to 65,535. */
+        fun withPort(port: Int): Group = Group(stack, checkedPort(port), sharing, loop)
+
+        fun withSharing(sharing: GroupPort): Group = Group(stack, port, sharing, loop)
+
+        fun withLoop(loop: GroupLoop): Group = Group(stack, port, sharing, loop)
+
+        @InternalDatagramLoopApi
+        companion object {
+            /** On a port of the system's choice, held alone; what it sends is heard on this host too. */
+            fun of(stack: GroupStack): Group = Group(stack, 0, GroupPort.Alone, GroupLoop.HearOwn)
         }
     }
+}
 
-    private companion object {
-        val PORTS = 0..65535
-    }
+private val PORTS = 0L..65_535L
+
+@OptIn(InternalIoApi::class)
+private fun checkedPort(port: Int): Int {
+    if (port.toLong() !in PORTS) throw OutOfRange(RangedValue.Port, port.toLong(), PORTS)
+    return port
 }
 
 /** The address a socket for this binds: the dual-stack wildcard is IPv6's. */
@@ -122,8 +134,8 @@ internal fun LinkBind.heldAt(local: PeerKey): LinkBind =
         is LinkBind.At -> LinkBind.At(local)
         is LinkBind.Wildcard ->
             // A dual-stack bind that got IPv4 (the host has no IPv6) gets it again.
-            LinkBind.Wildcard(if (local.family == PeerFamily.V4) WildcardStack.V4 else stack, local.port)
-        is LinkBind.Group -> LinkBind.Group(stack, local.port, sharing, loop)
+            LinkBind.Wildcard.of(if (local.family == PeerFamily.V4) WildcardStack.V4 else stack).withPort(local.port)
+        is LinkBind.Group -> withPort(local.port)
     }
 
 /** Whether this is the wildcard of both families. */
@@ -139,14 +151,14 @@ internal fun BindTo.toLinkBind(): LinkBind {
         }
     return when (val a = address) {
         is BindAddress.AnyAddress ->
-            LinkBind.Wildcard(
-                when (a.stack) {
-                    Stack.Dual -> WildcardStack.Dual
-                    Stack.V4Only -> WildcardStack.V4
-                    Stack.V6Only -> WildcardStack.V6
-                },
-                number,
-            )
+            LinkBind.Wildcard
+                .of(
+                    when (a.stack) {
+                        Stack.Dual -> WildcardStack.Dual
+                        Stack.V4Only -> WildcardStack.V4
+                        Stack.V6Only -> WildcardStack.V6
+                    },
+                ).withPort(number)
         is BindAddress.Loopback ->
             LinkBind.At(if (a.family == IpFamily.V4) PeerKey.v4(number, LOOPBACK_V4) else PeerKey.v6(number, 0L, 1L))
         is BindAddress.At ->
@@ -164,41 +176,3 @@ internal fun BindTo.toLinkBind(): LinkBind {
 }
 
 private const val LOOPBACK_V4 = 0x7F000001L
-
-/** Builds a [LinkSpec]: every choice has a default except where the socket binds. */
-@InternalDatagramLoopApi
-@OptIn(InternalIoApi::class, InternalSocketApi::class, ExperimentalSansIoApi::class)
-class LinkSpecBuilder(
-    private val bind: LinkBind,
-) {
-    private var peering: Peering = Peering.AnyPeer
-    private var binding: NetworkBinding = NetworkBinding.DefaultRoute
-    private var share: PortShare = PortShare.Alone
-    private var buffers: SocketBufferSizes = SocketBufferSizes.PlatformDefault
-    private var batching: UdpBatching = UdpBatching.Newest
-    private var fragmentation: Fragmentation = Fragmentation.Allowed
-    private var watch: Watch = Watch.Off
-    private var at: Where.Link = Where.Link("udp")
-    private var hopLimit: HopLimit = HopLimit.Unknown
-
-    fun peering(value: Peering) = apply { peering = value }
-
-    fun binding(value: NetworkBinding) = apply { binding = value }
-
-    fun share(value: PortShare) = apply { share = value }
-
-    fun buffers(value: SocketBufferSizes) = apply { buffers = value }
-
-    fun batching(value: UdpBatching) = apply { batching = value }
-
-    fun fragmentation(value: Fragmentation) = apply { fragmentation = value }
-
-    /** The TTL or hop limit of what the link sends and that asks for none itself; [HopLimit.Unknown] is the system's own. mDNS wants 255. */
-    fun hopLimit(value: HopLimit) = apply { hopLimit = value }
-
-    fun watch(value: Watch) = apply { watch = value }
-
-    fun at(value: Where.Link) = apply { at = value }
-
-    fun build(): LinkSpec = LinkSpec(bind, peering, binding, share, buffers, batching, fragmentation, watch, at, hopLimit)
-}

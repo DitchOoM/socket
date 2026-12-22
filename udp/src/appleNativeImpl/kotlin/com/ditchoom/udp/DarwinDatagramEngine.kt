@@ -61,7 +61,7 @@ class DarwinDatagramEngine internal constructor(
                     spec.bind.address().port,
                     probe = probe,
                     bind = { port ->
-                        val opened = posix.open(oneAtATime(spec, LinkBind.Wildcard(WildcardStack.Dual, port)))
+                        val opened = posix.open(oneAtATime(spec, LinkBind.Wildcard.of(WildcardStack.Dual).withPort(port)))
                         when ((opened as? Opened.Refused)?.refusal) {
                             DatagramRefusal.Address.InUse -> PortDraw.Taken
                             else -> PortDraw.Bound(opened)
@@ -88,5 +88,5 @@ class DarwinDatagramEngine internal constructor(
     private fun oneAtATime(
         spec: LinkSpec,
         bind: LinkBind = spec.bind,
-    ): LinkSpec = spec.with(bind = bind, batching = UdpBatching.OneDatagramPerCall)
+    ): LinkSpec = spec.withBind(bind).withBatching(UdpBatching.OneDatagramPerCall)
 }

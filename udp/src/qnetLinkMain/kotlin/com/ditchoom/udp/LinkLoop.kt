@@ -13,6 +13,7 @@ import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.DatagramSlots
 import com.ditchoom.io.datagram.DatagramWake
 import com.ditchoom.io.datagram.HostMemory
+import com.ditchoom.io.datagram.HostOptions
 import com.ditchoom.io.datagram.LinkSeats
 import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.io.datagram.PeerKey
@@ -38,7 +39,6 @@ import com.ditchoom.outcome.End
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Nanos
-import com.ditchoom.sansio.Watch
 import com.ditchoom.io.loop.Nanos as LoopNanos
 
 /** Work on a [LinkLoop]: runs once on its thread, or is told that the loop ended. */
@@ -107,10 +107,10 @@ internal class LinkLoop(
     fun host(
         machine: DatagramMachine,
         factory: BufferFactory,
-        watch: Watch,
+        options: HostOptions,
         ended: LoopEnded,
     ): DatagramLoop {
-        val session = Session(machine, factory, watch, ended)
+        val session = Session(machine, factory, options, ended)
         port.submit(session.opening)
         return session
     }
@@ -316,23 +316,23 @@ internal class LinkLoop(
     private inner class Session(
         machine: DatagramMachine,
         factory: BufferFactory,
-        watch: Watch,
+        options: HostOptions,
         private val ended: LoopEnded,
     ) : DatagramLoop {
         val seats = ArrayList<Seat>(1)
         private val fused = Fused(machine)
         private val host =
-            DatagramHost(
+            DatagramHost.onLoop(
                 fused,
                 factory,
-                watch = watch,
+                options,
                 seats =
                     object : LinkSeats {
                         override fun seat(link: DatagramLink): Seated = this@LinkLoop.seat(this@Session, link)
 
                         override fun unseat(link: DatagramLink) = this@LinkLoop.unseat(this@Session, link)
                     },
-                memory = DatagramHost.LinkMemory.Shared(memory),
+                memory = memory,
             )
         private val deadline = port.rearmable { news() }
         private var armed = DatagramWake.Idle
@@ -479,6 +479,14 @@ private class Fused(
         now: Nanos,
     ) {
         if (fuse == Fuse.Whole) machine.onDatagram(d, now)
+    }
+
+    override fun onCut(
+        from: PeerKey,
+        on: PeerKey,
+        now: Nanos,
+    ) {
+        if (fuse == Fuse.Whole) machine.onCut(from, on, now)
     }
 
     override fun onPeerRefused(

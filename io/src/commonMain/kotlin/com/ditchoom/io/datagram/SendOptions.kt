@@ -27,7 +27,7 @@ value class Dscp(
     val codepoint: Int,
 ) {
     init {
-        if (codepoint !in 0..DSCP_MAX) throw OutOfRange(RangedValue.Dscp, codepoint.toLong())
+        if (codepoint !in 0..DSCP_MAX) throw OutOfRange(RangedValue.Dscp, codepoint.toLong(), 0L..DSCP_MAX)
     }
 
     private companion object {
@@ -49,7 +49,7 @@ value class SendOptions private constructor(
 
     /** 1..255; unset means the link's default. */
     fun hopLimit(hops: Int): SendOptions {
-        if (hops !in 1..HOPS_MAX) throw OutOfRange(RangedValue.HopLimit, hops.toLong())
+        if (hops !in 1..HOPS_MAX) throw OutOfRange(RangedValue.HopLimit, hops.toLong(), 1L..HOPS_MAX)
         return SendOptions((raw and HOP_MASK.inv()) or (hops.toLong() shl HOP_SHIFT))
     }
 

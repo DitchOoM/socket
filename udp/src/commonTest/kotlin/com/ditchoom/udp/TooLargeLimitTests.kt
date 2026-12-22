@@ -3,6 +3,7 @@
 package com.ditchoom.udp
 
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.datagram.Fragmentation
 import com.ditchoom.io.datagram.PayloadLimit
 import com.ditchoom.transport.ExperimentalDatagramApi
 import kotlin.test.Test
@@ -16,18 +17,18 @@ class TooLargeLimitTests {
 
     @Test
     fun withTheBitSetTheLimitTheSystemTellsNowIsNamedForADatagramOverIt() {
-        assertEquals(1_472, refusedLimitBytes(Fragmentation.DontFragment, 3_000, PayloadLimit.of(1_472)))
+        assertEquals(1_472, refusedLimitBytes(Fragmentation.Forbidden, 3_000, PayloadLimit.of(1_472)))
     }
 
     @Test
     fun aDatagramWithinWhatTheSystemTellsIsNotOverItSoNoLimitIsNamed() {
         // The refusal came from something else (a small send buffer): naming the MTU would say the wrong thing.
-        assertEquals(0, refusedLimitBytes(Fragmentation.DontFragment, 1_000, PayloadLimit.of(1_472)))
+        assertEquals(0, refusedLimitBytes(Fragmentation.Forbidden, 1_000, PayloadLimit.of(1_472)))
     }
 
     @Test
     fun whenTheSystemTellsNothingTheLimitIsUnknown() {
-        assertEquals(0, refusedLimitBytes(Fragmentation.DontFragment, 3_000, PayloadLimit.Unknown))
+        assertEquals(0, refusedLimitBytes(Fragmentation.Forbidden, 3_000, PayloadLimit.Unknown))
     }
 
     @Test

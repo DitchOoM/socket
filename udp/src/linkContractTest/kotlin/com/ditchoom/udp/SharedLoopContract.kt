@@ -2,13 +2,16 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.Arrived
 import com.ditchoom.io.datagram.DatagramHost
 import com.ditchoom.io.datagram.DatagramMachine
 import com.ditchoom.io.datagram.DatagramOutlet
 import com.ditchoom.io.datagram.DatagramRefusal
+import com.ditchoom.io.datagram.DatagramSlots
 import com.ditchoom.io.datagram.DatagramWake
+import com.ditchoom.io.datagram.HostOptions
 import com.ditchoom.io.datagram.LinkAdded
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.sansio.Clock
@@ -95,7 +98,7 @@ internal abstract class SharedLoopContract {
     private fun loops(
         threads: Int = 1,
         clock: Clock = this.clock,
-    ) = DatagramLoops(engine, clock, linkTestFactory, threads)
+    ) = SharedLinkLoops(engine, clock, linkTestFactory, LoopsOptions.Default.withThreads(threads))
 
     /** One hosted machine: its loop, its socket's address and how it ended. */
     private class Hosted(
@@ -153,6 +156,28 @@ internal abstract class SharedLoopContract {
         val (from, bytes) = receive(1).single()
         assertEquals(to.at, from)
         return bytes
+    }
+
+    /** One machine asks for slots of its own: it hears what they hold, and the others what the loop's do. */
+    @Test
+    fun aMachineWithSlotsOfItsOwnHearsWhatTheyHold(): TestResult {
+        val loops = loops()
+        return looped(loops) { client ->
+            val large = loops.host(NumberedEcho(21), HostOptions.Default.withSlots(DatagramSlots.of(1, 4_000.bytes)))
+            val at = large.add(engine)
+            val usual = loops.echo(22)
+            val datagram = ByteArray(3_000) { 4 }
+            val sender = LinkRig(openOn(engine, specOf(loopback4())), slotBytes = 4_000)
+            try {
+                for (to in listOf(at, usual.at)) sender.queue(to, datagram)
+                sender.flush()
+                assertEquals(listOf<Byte>(4, 21), sender.receive(1).single().second)
+                assertEquals(1L, usual.loop.ask { it.datagramsTruncated })
+            } finally {
+                sender.close()
+            }
+            assertEquals(listOf<Byte>(5, 22), client.exchange(usual, 5))
+        }
     }
 
     @Test
@@ -289,7 +314,7 @@ internal abstract class SharedLoopContract {
                 host.close(now)
                 answer.complete(host.add(opened.local, opened.link))
             }
-            assertSame(LinkAdded.NotDriven, answer.await())
+            assertSame(LinkAdded.HostClosed, answer.await())
             val rig = LinkRig(opened)
             rig.queue(rig.local, bytesOf(4))
             rig.flush()

@@ -5,14 +5,17 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramRefusal
+import com.ditchoom.io.datagram.Fragmentation
 import com.ditchoom.io.datagram.GrantedSocketBuffers
 import com.ditchoom.io.datagram.HopLimit
+import com.ditchoom.io.datagram.LinkFragmentation
 import com.ditchoom.io.datagram.PeerFamily
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NetworkBinding
 import java.io.IOException
 import java.net.InetSocketAddress
+import java.net.SocketOption
 import java.net.StandardProtocolFamily
 import java.net.StandardSocketOptions
 import java.nio.channels.DatagramChannel
@@ -31,9 +34,8 @@ import java.nio.channels.UnsupportedAddressTypeException
  * What it does not do, and says so when asked: IPv6 without IPv4 ([DatagramRefusal.Address.DualStackOnly]; a group link of IPv6 drops
  * what comes from IPv4 itself), a hop limit of its own for a link that joins no groups ([DatagramRefusal.LinkRefusal.Broken.Unsupported]: the JDK has no
  * option for it), [NetworkBinding] other than the default route ([DatagramRefusal.Pin.Unpinnable]),
- * [PortShare.BesideWildcard] ([DatagramRefusal.LinkRefusal.Broken.Unsupported]: the kernel's choice among sockets of one port is not a thing
- * the JDK's channel promises), and a second socket beside the first ([Beside.Unsupported]). Batching is always one datagram per
- * call, whatever [UdpBatching] says. [Fragmentation.DontFragment] sets the JDK's `IP_DONTFRAGMENT` where the JDK has it and is otherwise
+ * and a second socket beside the first ([Beside.Unsupported]). Batching is always one datagram per
+ * call, whatever [UdpBatching] says. [Fragmentation.Forbidden] sets the JDK's `IP_DONTFRAGMENT` where the JDK has it and is otherwise
  * not applied; the socket still opens.
  *
  * [factory] gives the one slot-sized scratch a full receive pass needs for its last slot, and nothing else.
@@ -100,14 +102,14 @@ class JdkDatagramEngine internal constructor(
         drawnFromIpv4Table(
             spec.bind.address().port,
             probe = { port ->
-                when (val probe = open(LinkSpecBuilder(spec.bind).build(), LinkBind.Wildcard(WildcardStack.V4, port), peer = null)) {
+                when (val probe = open(LinkSpec.of(spec.bind), LinkBind.Wildcard.of(WildcardStack.V4).withPort(port), peer = null)) {
                     is MadeChannel.Failed -> Ipv4Table.Refused(probe.refusal)
                     is MadeChannel.Ready -> Ipv4Table.Free(localOf(probe.channel).port.also { probe.channel.close() })
                 }
             },
             refused = { MadeChannel.Failed(it) },
             inUse = { it is MadeChannel.Failed && it.refusal == DatagramRefusal.Address.InUse },
-            bind = { open(spec, LinkBind.Wildcard(WildcardStack.Dual, it), peer = null) },
+            bind = { open(spec, LinkBind.Wildcard.of(WildcardStack.Dual).withPort(it), peer = null) },
         )
 
     private fun localOf(channel: DatagramChannel): PeerKey = (channel.localAddress as? InetSocketAddress)?.toPeerKey() ?: PeerKey.Unknown
@@ -141,7 +143,7 @@ class JdkDatagramEngine internal constructor(
         adopt(channel) { throw IOException("this link is never re-opened in place: its owner moves to a new socket") }
 
     /** What is known of a channel its owner opened: where it is bound. */
-    private fun adoptedSpec(channel: DatagramChannel): LinkSpec = LinkSpecBuilder(LinkBind.At(localOf(channel))).build()
+    private fun adoptedSpec(channel: DatagramChannel): LinkSpec = LinkSpec.of(LinkBind.At(localOf(channel)))
 
     private fun linkOver(
         first: DatagramChannel,
@@ -193,7 +195,7 @@ class JdkDatagramEngine internal constructor(
                 channel.setOption(StandardSocketOptions.SO_RCVBUF, sizes.receive.inWholeBytes.toInt())
                 channel.setOption(StandardSocketOptions.SO_SNDBUF, sizes.send.inWholeBytes.toInt())
             }
-            if (spec.fragmentation == Fragmentation.DontFragment) forbidFragmentation(channel)
+            if (spec.fragmentation == Fragmentation.Forbidden) forbidFragmentation(channel)
             if (bind is LinkBind.Group) setUpGroups(channel, bind, spec.hopLimit)
             // Named in full, a wildcard too: `InetSocketAddress(port)` is the IPv6 wildcard on Android, which an IPv4 channel does not take.
             channel.bind(address.toInetSocketAddress())
@@ -233,20 +235,21 @@ class JdkDatagramEngine internal constructor(
     /** Sets a boolean [option] on; the option's own type says what "on" is. */
     private fun <T> enable(
         channel: DatagramChannel,
-        option: java.net.SocketOption<T>,
+        option: SocketOption<T>,
     ) {
         channel.setOption(option, option.type().cast(true))
     }
 
-    /** Sets DF through the JDK's `IP_DONTFRAGMENT`, found by name because it is not in every JDK and Android level. */
+    /** Sets DF through the JDK's `IP_DONTFRAGMENT`. */
     private fun forbidFragmentation(channel: DatagramChannel) {
-        val option = channel.supportedOptions().firstOrNull { it.name() == "IP_DONTFRAGMENT" } ?: return
-        try {
-            enable(channel, option)
-        } catch (refused: IOException) {
-            // The option is there but this socket will not take it: it sends without DF.
-        } catch (unsupported: UnsupportedOperationException) {
-            // As above.
+        for (option in dontFragmentOptions(channel)) {
+            try {
+                enable(channel, option)
+            } catch (refused: IOException) {
+                // The option is there but this socket will not take it: it sends without DF, and the link says so.
+            } catch (unsupported: UnsupportedOperationException) {
+                // As above.
+            }
         }
     }
 }
@@ -273,4 +276,23 @@ internal class JdkLinkPaths(
     override fun reopen(): Reopened = link.reopen()
 
     override fun closeSecond() = Unit
+}
+
+/** The JDK's DF option, found by name because it is not in every JDK and Android level: none or one. */
+private fun dontFragmentOptions(channel: DatagramChannel): List<SocketOption<*>> =
+    channel.supportedOptions().filter { it.name() == "IP_DONTFRAGMENT" }
+
+/** What [channel] says it was set to; a runtime without the option leaves it to the system and does not say. */
+@OptIn(InternalIoApi::class)
+internal fun fragmentationOf(channel: DatagramChannel): LinkFragmentation {
+    for (option in dontFragmentOptions(channel)) {
+        try {
+            return if (channel.getOption(option) == true) LinkFragmentation.Forbidden else LinkFragmentation.Allowed
+        } catch (unreported: IOException) {
+            break
+        } catch (unsupported: UnsupportedOperationException) {
+            break
+        }
+    }
+    return LinkFragmentation.Unsaid
 }

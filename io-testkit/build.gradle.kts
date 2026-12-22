@@ -88,6 +88,7 @@ kotlin {
             languageSettings.optIn("kotlin.concurrent.atomics.ExperimentalAtomicApi")
             languageSettings.optIn("com.ditchoom.io.ExperimentalIoApi")
             languageSettings.optIn("com.ditchoom.io.InternalIoApi")
+            languageSettings.optIn("com.ditchoom.io.datagram.InternalLinkLoopApi")
         }
         commonMain.dependencies {
             api(project(":io"))

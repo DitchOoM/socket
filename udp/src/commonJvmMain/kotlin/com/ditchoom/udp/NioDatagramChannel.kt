@@ -17,6 +17,7 @@ import com.ditchoom.io.datagram.DatagramLender
 import com.ditchoom.io.datagram.DatagramReceipt
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.Ecn
+import com.ditchoom.io.datagram.Fragmentation
 import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.io.datagram.ReceiveStep
@@ -151,7 +152,7 @@ internal abstract class NioDatagramChannelCore(
             }
         }
         val dfOpt = dontFragmentOption
-        val dontFragment = options.fragmentation == Fragmentation.DontFragment
+        val dontFragment = options.fragmentation == Fragmentation.Forbidden
         if (dfOpt != null && dontFragment != appliedDontFragment) {
             @Suppress("UNCHECKED_CAST")
             runCatching { channel.setOption(dfOpt as SocketOption<Boolean>, dontFragment) }

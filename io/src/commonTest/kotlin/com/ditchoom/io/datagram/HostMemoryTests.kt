@@ -8,6 +8,7 @@ import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.io.testkit.datagram.VirtualDatagramNet
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Nanos
@@ -83,12 +84,12 @@ class HostMemoryTests {
     @Test
     fun hostsThatShareTheirMemoryAllocateNoneEachAndKeepTheirDatagramsApart() {
         val factory = Counting()
-        val memory = HostMemory(factory, DatagramSlots(4, 100))
+        val memory = HostMemory(factory, DatagramSlots.of(4, 100.bytes))
         val net = VirtualDatagramNet(BufferFactory.Default)
         val talkers = List(50) { Talker(key(it), it) }
         val hosts =
             talkers.mapIndexed { i, talker ->
-                DatagramHost(talker, factory, memory = DatagramHost.LinkMemory.Shared(memory)).also {
+                DatagramHost.onLoop(talker, factory, HostOptions.Default, LinkSeats.Nobody, memory).also {
                     assertSame(LinkAdded.Added, it.add(key(i), net.link(key(i))))
                 }
             }
@@ -129,12 +130,12 @@ class HostMemoryTests {
     @Test
     fun aPayloadShowsItsOwnDatagramAndNothingOnceTheCallIsOver() {
         val taken = LiveBuffers(BufferFactory.Default)
-        val memory = HostMemory(taken, DatagramSlots(4, 100))
+        val memory = HostMemory(taken, DatagramSlots.of(4, 100.bytes))
         val net = VirtualDatagramNet(taken)
         val keeper = Keeps(key(0))
         val talker = Talker(key(1), 1)
-        val first = DatagramHost(keeper, taken, memory = DatagramHost.LinkMemory.Shared(memory))
-        val second = DatagramHost(talker, taken, memory = DatagramHost.LinkMemory.Shared(memory))
+        val first = DatagramHost.onLoop(keeper, taken, HostOptions.Default, LinkSeats.Nobody, memory)
+        val second = DatagramHost.onLoop(talker, taken, HostOptions.Default, LinkSeats.Nobody, memory)
         assertSame(LinkAdded.Added, first.add(key(0), net.link(key(0))))
         assertSame(LinkAdded.Added, second.add(key(1), net.link(key(1))))
 
@@ -181,7 +182,14 @@ class HostMemoryTests {
                 }
             }
         val link = Told(net.link(key(1)), said)
-        val host = DatagramHost(Talker(key(1), 1), BufferFactory.Default, seats = seats)
+        val host =
+            DatagramHost.onLoop(
+                Talker(key(1), 1),
+                BufferFactory.Default,
+                HostOptions.Default,
+                seats,
+                HostMemory(BufferFactory.Default),
+            )
         assertSame(LinkAdded.Added, host.add(key(1), link))
         host.turn(net.now)
         host.remove(key(1), net.now)
@@ -202,7 +210,14 @@ class HostMemoryTests {
                 }
             }
         val link = Told(net.link(key(1)), said)
-        val host = DatagramHost(Talker(key(1), 1), BufferFactory.Default, seats = refusing)
+        val host =
+            DatagramHost.onLoop(
+                Talker(key(1), 1),
+                BufferFactory.Default,
+                HostOptions.Default,
+                refusing,
+                HostMemory(BufferFactory.Default),
+            )
         assertSame(LinkAdded.NotDriven, host.add(key(1), link))
         assertEquals(0, host.linkCount)
         assertEquals(emptyList(), said)

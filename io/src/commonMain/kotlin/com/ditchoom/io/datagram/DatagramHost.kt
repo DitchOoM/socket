@@ -21,18 +21,6 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.nanoseconds
 
-/** How much memory each link of a [DatagramHost] gets, in each direction: [count] slots of [bytes] bytes. */
-@InternalIoApi
-class DatagramSlots(
-    val count: Int = 16,
-    val bytes: Int = 1500,
-) {
-    init {
-        require(count >= 1) { "a link has at least one slot: $count" }
-        require(bytes >= 1) { "a slot has at least one byte: $bytes" }
-    }
-}
-
 /** What [DatagramHost.add] did. */
 @InternalIoApi
 sealed interface LinkAdded {
@@ -45,60 +33,61 @@ sealed interface LinkAdded {
     /** [PeerKey.Unknown] is not a local end a host can route to: nothing changed. */
     data object NotAnEnd : LinkAdded
 
-    /**
-     * The loop this host runs on cannot wait on a link of this kind, or the link or the host is closed: nothing changed, and the link is still
-     * the caller's to close.
-     */
+    /** The loop this host runs on cannot wait on a link of this kind, or the link is closed: nothing changed, and the link is still the caller's to close. */
     data object NotDriven : LinkAdded
+
+    /** [DatagramHost.close] was called, by whoever drives the host or by its machine: nothing changed, and the link is still the caller's to close. */
+    data object HostClosed : LinkAdded
 }
 
 /**
  * One [DatagramMachine] over any number of links, each one socket and each hosted under its local [PeerKey]. It is the loop
  * body every datagram protocol would otherwise repeat: receive what waits on every link and offer each datagram to the
  * machine (`on` is the local end it came to), let the machine flush once, route each datagram it wrote to the link of its
- * `from` end, send, tell the machine what the network refused, and answer one [DatagramWake] for all of it.
+ * `on` end, send, tell the machine what the network refused, and answer one [DatagramWake] for all of it.
  *
- * Routing is by local end: a datagram written from `from` leaves on the link hosted under `from`; a link hosted under a
- * wildcard address of its family and port (v4 `0.0.0.0`, v6 `::`) also serves any more specific `from` on that port, the
- * way a wildcard socket does. [PeerKey.Unknown] as `from` means the only link, when there is exactly one. A datagram for an end
+ * Routing is by local end: a datagram written from `on` leaves on the link hosted under `on`; a link hosted under a
+ * wildcard address of its family and port (v4 `0.0.0.0`, v6 `::`) also serves any more specific `on` of that port, the
+ * way a wildcard socket does. [PeerKey.Unknown] as `on` means the only link, when there is exactly one. A datagram for an end
  * that is none of these has no room ([DatagramOutlet.buffer] is full) or, through [DatagramOutlet.put], is dropped, and either way the
  * machine is told it was refused ([DatagramRefusal.PeerRefusal.NoSuchEnd], `peer` [PeerKey.Unknown] when the end was named before any peer).
  *
- * Memory: each link gets a [DatagramInbox] and a [DatagramOutbox] of [slots] from [factory], and nothing else is allocated per
+ * Memory: each link gets a [DatagramInbox] and a [DatagramOutbox] of its slots ([HostOptions]) from its factory, and nothing else is allocated per
  * datagram. One thread calls a host at a time, the loop's; the machine is called from it only.
  */
 @InternalIoApi
-class DatagramHost(
+@MustUseReturnValues
+class DatagramHost private constructor(
     private val machine: DatagramMachine,
     private val factory: BufferFactory,
-    slots: DatagramSlots = DatagramSlots(),
-    /**
-     * How long a send that a link of [RoomWake.Poll] would not take waits before the next try. A link of [RoomWake.Signalled]
-     * wakes its driver when room appears, and gets no timer.
-     */
-    private val blockedRetry: Duration = 1.milliseconds,
-    /** The most times one turn reads a link and flushes the machine again, so a flood or a machine that always answers cannot hold the loop. */
-    private val maxRounds: Int = 8,
-    /**
-     * Who is told what the links do ([DatagramLayer]): [Watch.Off] by default, which costs one type check where a fact would be made. Facts
-     * are made on the host's turn and handed to the watch's routes, which deliver them off the loop.
-     */
-    private val watch: Watch = Watch.Off,
-    /** A turn that comes this long after the time the machine asked for is told as [DatagramLoopLate], and reported to [LateLoops]. */
-    private val lateBound: Duration = LateLoops.BOUND,
-    /** Who waits on the links: a loop of many hosts. [LinkSeats.Nobody] leaves that to whoever calls [turn]. */
-    private val seats: LinkSeats = LinkSeats.Nobody,
-    /** How many peers' keys the host keeps, so that a datagram of a peer already heard makes none. A machine has a limited number of peers. */
-    cachedPeers: Int = 64,
-    private val memory: LinkMemory = LinkMemory.Own,
+    options: HostOptions,
+    private val seats: LinkSeats,
+    private val memory: LinkMemory,
+    private val pace: Pace,
 ) {
-    /** Where a link's datagrams are received and written. */
-    @InternalIoApi
-    sealed interface LinkMemory {
-        /** An inbox and a send block per link, of `slots` each, for as long as it is hosted. */
-        data object Own : LinkMemory
+    /** What a test sets that no caller needs to. */
+    internal class Pace(
+        /**
+         * How long a send that a link of [RoomWake.Poll] would not take waits before the next try. A link of [RoomWake.Signalled]
+         * wakes its driver when room appears, and gets no timer.
+         */
+        val blockedRetry: Duration = 1.milliseconds,
+        /** The most times one turn reads a link and flushes the machine again, so a flood or a machine that always answers cannot hold the loop. */
+        val maxRounds: Int = 8,
+        /** A turn that comes this long after the time the machine asked for is told as [DatagramLoopLate], and reported to [LateLoops]. */
+        val lateBound: Duration = LateLoops.BOUND,
+    )
 
-        /** [memory]'s, shared with every other host of the loop; its slots are the ones that count. */
+    private val watch = options.watch
+
+    /** Where a link's datagrams are received and written. */
+    private sealed interface LinkMemory {
+        /** An inbox and a send block per link, of [slots] each, for as long as it is hosted. */
+        class Own(
+            val slots: DatagramSlots,
+        ) : LinkMemory
+
+        /** [memory]'s, shared with every other host of the loop. */
         class Shared(
             val memory: HostMemory,
         ) : LinkMemory
@@ -106,10 +95,10 @@ class DatagramHost(
 
     private val slots: DatagramSlots =
         when (memory) {
-            LinkMemory.Own -> slots
+            is LinkMemory.Own -> memory.slots
             is LinkMemory.Shared -> memory.memory.slots
         }
-    private val keys = PeerKeys(cachedPeers)
+    private val keys = PeerKeys(options.cachedPeers)
 
     private class Hosted(
         val local: PeerKey,
@@ -145,7 +134,7 @@ class DatagramHost(
 
     private val observing = watch is Watch.On
     private val passes = PassCounter()
-    private val lateBoundNanos = lateBound.inWholeNanoseconds
+    private val lateBoundNanos = pace.lateBound.inWholeNanoseconds
 
     // When the last turn asked to be called again, on the clock the driver turns the host by, or NO_WAKE; turns made and loop name for a late one.
     private var wakeDue = NO_WAKE
@@ -202,7 +191,7 @@ class DatagramHost(
         link: DatagramLink,
         at: Where.Link = Where.Link("udp"),
     ): LinkAdded {
-        if (closed) return LinkAdded.NotDriven
+        if (closed) return LinkAdded.HostClosed
         if (local.family == PeerFamily.Unknown) return LinkAdded.NotAnEnd
         if (byLocal.containsKey(local)) return LinkAdded.Duplicate
         if (seats.seat(link) == Seated.NotDriven) return LinkAdded.NotDriven
@@ -250,7 +239,7 @@ class DatagramHost(
 
     private fun inboxOf(memory: LinkMemory): DatagramInbox =
         when (memory) {
-            LinkMemory.Own -> DatagramInbox(factory, slots.count, slots.bytes, cachedPeers = 1)
+            is LinkMemory.Own -> DatagramInbox(factory, slots.count, slots.slotBytes, cachedPeers = 1)
             is LinkMemory.Shared -> memory.memory.inbox
         }
 
@@ -259,13 +248,13 @@ class DatagramHost(
         link: DatagramLink,
     ): DatagramOutbox =
         when (memory) {
-            LinkMemory.Own -> DatagramOutbox(link, factory, slots.count, slots.bytes)
+            is LinkMemory.Own -> DatagramOutbox(link, factory, slots.count, slots.slotBytes)
             is LinkMemory.Shared -> DatagramOutbox(link, memory.memory)
         }
 
     /** A link that is hosted no more gives back what it held. */
     private fun freed(entry: Hosted) {
-        if (memory == LinkMemory.Own) entry.inbox.free()
+        if (memory is LinkMemory.Own) entry.inbox.free()
         entry.outbox.free()
     }
 
@@ -301,11 +290,11 @@ class DatagramHost(
             val sentBefore = datagramsOut
             val told = sendAll(now) + tellUnrouted(now)
             if (closed) return DatagramWake.Idle
-            if (round < maxRounds && (told > 0 || (owed && datagramsOut > sentBefore))) continue
+            if (round < pace.maxRounds && (told > 0 || (owed && datagramsOut > sentBefore))) continue
             if (moreToRead) wake = wake.earlier(DatagramWake.at(now))
             break
         }
-        if (anyPendingToPoll()) wake = wake.earlier(DatagramWake.at(now.after(blockedRetry)))
+        if (anyPendingToPoll()) wake = wake.earlier(DatagramWake.at(now.after(pace.blockedRetry)))
         if (observing) look(now)
         wakeDue = wake.fold({ NO_WAKE }, { it.raw })
         return wake
@@ -384,6 +373,7 @@ class DatagramHost(
             while (passes < MAX_RECEIVE_PASSES) {
                 passes++
                 val cutBefore = entry.inbox.truncatedCount
+                entry.inbox.forgetCut()
                 count =
                     when (val result = entry.link.receive(entry.inbox)) {
                         is ReceiveResult.Got -> result.count
@@ -433,7 +423,7 @@ class DatagramHost(
             for (n in 0 until count) bytes += inbox.length(n)
             if (cut > 0L) {
                 entry.told.cutBy(cut)
-                watch.tell(DatagramLayer, Level.Warning, passes) { DatagramsTruncated(cut, slots.bytes.bytes, entry.told.at) }
+                watch.tell(DatagramLayer, Level.Warning, passes) { DatagramsTruncated(cut, slots.bytes, entry.told.at) }
             }
             if (count > 0) {
                 entry.told.received(count, bytes)
@@ -461,6 +451,12 @@ class DatagramHost(
                 inbox.release()
             }
         }
+        var n = 0
+        while (n < inbox.cutCount && !entry.lost) {
+            val from = inbox.cutPeer(n++, keys)
+            calling(now) { machine.onCut(from, entry.local, now) }
+        }
+        inbox.forgetCut()
     }
 
     /** Sends what every outbox holds. How many refusals the machine was told. */
@@ -662,11 +658,11 @@ class DatagramHost(
             PeerFamily.Unknown -> false
         }
 
-    /** What the machine writes through: routes to the outbox of the link `from` names. */
+    /** What the machine writes through: routes to the outbox of the link `on` names. */
     private inner class HostOutlet : DatagramOutlet {
         private var lent: Hosted? = null
 
-        // A buffer with no room, lent when no link carries `from`: written to, it throws, and the machine sees remaining() == 0 first.
+        // A buffer with no room, lent when no link carries `on`: written to, it throws, and the machine sees remaining() == 0 first.
         private val none = factory.allocate(1.bytes).also { it.setLimit(0) }
 
         private var full = false
@@ -682,16 +678,16 @@ class DatagramHost(
             return was
         }
 
-        override fun buffer(from: PeerKey): WriteBuffer {
-            val entry = route(from)
+        override fun buffer(on: PeerKey): WriteBuffer {
+            val entry = route(on)
             lent = entry
             // An end no link carries gives no room to write into. Asking is not sending: the machine is told once after the flush,
             // and it is no datagram refused, dropped or counted, and no reason for another round.
             if (entry == null) {
-                askedUnroutable = from
+                askedUnroutable = on
                 askedAny = true
             }
-            return entry?.outbox?.buffer(from) ?: none
+            return entry?.outbox?.buffer(on) ?: none
         }
 
         override fun cut(
@@ -705,13 +701,13 @@ class DatagramHost(
 
         override fun put(
             to: PeerKey,
-            from: PeerKey,
+            on: PeerKey,
             payload: ReadBuffer,
             with: SendOptions,
         ): Put {
-            val entry = route(from)
-            if (entry == null) return note(unroutable(to, from))
-            return note(entry.outbox.put(to, from, payload, with))
+            val entry = route(on)
+            if (entry == null) return note(unroutable(to, on))
+            return note(entry.outbox.put(to, on, payload, with))
         }
 
         private fun note(put: Put): Put {
@@ -721,23 +717,59 @@ class DatagramHost(
 
         override fun maxPayload(
             to: PeerKey,
-            from: PeerKey,
+            on: PeerKey,
         ): PayloadLimit {
-            val entry = route(from) ?: return PayloadLimit.of(slots.bytes)
-            return entry.outbox.maxPayload(to, from)
+            val entry = route(on) ?: return PayloadLimit.of(slots.slotBytes)
+            return entry.outbox.maxPayload(to, on)
         }
 
-        override fun pathEpoch(from: PeerKey): PathEpoch = route(from)?.link?.pathEpoch ?: PathEpoch.First
+        override fun pathEpoch(on: PeerKey): PathEpoch = route(on)?.link?.pathEpoch ?: PathEpoch.First
 
         override fun carries(end: PeerKey): EndCarried = if (route(end) == null) EndCarried.NoSuchEnd else EndCarried.Yes
 
         fun free() = none.freeNativeMemory()
     }
 
-    private companion object {
-        const val MAX_RECEIVE_PASSES = 16
-        const val READ_AGAIN = -1
-        const val UNROUTED_CAPACITY = 16
-        const val NO_WAKE = -1L
+    @InternalIoApi
+    companion object {
+        private const val MAX_RECEIVE_PASSES = 16
+        private const val READ_AGAIN = -1
+        private const val UNROUTED_CAPACITY = 16
+        private const val NO_WAKE = -1L
+
+        /** A host whose driver calls [turn] and waits on the links itself. All memory is [factory]'s. */
+        operator fun invoke(
+            machine: DatagramMachine,
+            factory: BufferFactory,
+            options: HostOptions = HostOptions.Default,
+        ): DatagramHost = DatagramHost(machine, factory, options, LinkSeats.Nobody, own(options), Pace())
+
+        /** A host of a loop of many: the loop waits on the links ([seats]), and [memory] serves every host that has no slots of its own. */
+        @InternalLinkLoopApi
+        fun onLoop(
+            machine: DatagramMachine,
+            factory: BufferFactory,
+            options: HostOptions,
+            seats: LinkSeats,
+            memory: HostMemory,
+        ): DatagramHost =
+            when (options.slots) {
+                HostSlots.Given -> DatagramHost(machine, factory, options, seats, LinkMemory.Shared(memory), Pace())
+                is HostSlots.Own -> DatagramHost(machine, factory, options, seats, own(options), Pace())
+            }
+
+        internal fun paced(
+            machine: DatagramMachine,
+            factory: BufferFactory,
+            pace: Pace,
+        ): DatagramHost = DatagramHost(machine, factory, HostOptions.Default, LinkSeats.Nobody, own(HostOptions.Default), pace)
+
+        private fun own(options: HostOptions): LinkMemory =
+            LinkMemory.Own(
+                when (val slots = options.slots) {
+                    HostSlots.Given -> DatagramSlots.Standard
+                    is HostSlots.Own -> slots.slots
+                },
+            )
     }
 }

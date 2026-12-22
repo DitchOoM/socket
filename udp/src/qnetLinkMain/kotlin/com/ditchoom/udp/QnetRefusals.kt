@@ -56,7 +56,7 @@ internal fun refusalOfOpen(negated: Int): DatagramRefusal {
 internal fun refusalOfGroup(
     code: Int,
     change: Int,
-): DatagramRefusal.OpenRefusal =
+): DatagramRefusal.Group =
     when (code) {
         Qn.ENODEV -> DatagramRefusal.Group.NoSuchInterface
         Qn.EADDRINUSE -> DatagramRefusal.Group.AlreadyJoined
@@ -68,5 +68,5 @@ internal fun refusalOfGroup(
         Qn.EPERM, Qn.EACCES -> DatagramRefusal.Group.NotPermitted
         // The interface has no route the group could be on.
         Qn.ENETUNREACH, Qn.EHOSTUNREACH -> DatagramRefusal.Group.NoSuchInterface
-        else -> refusalOfQnet(code, 0).forOpen()
+        else -> DatagramRefusal.Group.Os(if (code > Qn.OS) code - Qn.OS else -1)
     }

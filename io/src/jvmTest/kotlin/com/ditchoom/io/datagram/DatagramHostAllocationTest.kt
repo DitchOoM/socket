@@ -153,8 +153,8 @@ class DatagramHostAllocationTest {
         val net = VirtualDatagramNet(BufferFactory.Default, latencyNanos = 0L)
         val pinger = Pinger(b, a, BURST)
         val echo = Echo()
-        val pingHost = DatagramHost(pinger, BufferFactory.Default, watch = pingWatch)
-        val echoHost = DatagramHost(echo, BufferFactory.Default, watch = echoWatch)
+        val pingHost = DatagramHost(pinger, BufferFactory.Default, HostOptions.Default.withWatch(pingWatch))
+        val echoHost = DatagramHost(echo, BufferFactory.Default, HostOptions.Default.withWatch(echoWatch))
         pingHost.add(a, net.link(a))
         echoHost.add(b, net.link(b))
         var now = 0L

@@ -15,6 +15,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.Datagrams
+import com.ditchoom.io.datagram.Fragmentation
 import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
@@ -205,7 +206,7 @@ class UdpConformanceTests {
                         .withEcn(
                             EcnPreference.Ect0,
                         ).withDscp((Dscp.Code.of(46) as Dscp.Code.Made.Ok).dscp)
-                        .withFragmentation(Fragmentation.DontFragment)
+                        .withFragmentation(Fragmentation.Forbidden)
                         .withHopLimit((HopLimitPreference.Hops.of(10) as HopLimitPreference.Hops.Made.Ok).hops),
             )
             assertEquals("opts", a.recv().text())

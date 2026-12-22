@@ -27,11 +27,12 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.udp.DatagramEngine
 import com.ditchoom.udp.DatagramLoop
-import com.ditchoom.udp.DatagramLoops
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.JdkDatagramEngine
 import com.ditchoom.udp.LinkRig
+import com.ditchoom.udp.LoopsOptions
 import com.ditchoom.udp.QnetDatagramEngine
+import com.ditchoom.udp.SharedLinkLoops
 import com.ditchoom.udp.UdpBatching
 import com.ditchoom.udp.loopback4
 import com.ditchoom.udp.natives.InternalQnetApi
@@ -118,7 +119,13 @@ fun main(args: Array<String>) {
     val heapBefore = heapKiB()
     val before = residentKiB()
     val threadsBefore = mx.threadCount
-    val loops = DatagramLoops(engine, TransportConfig.Default.clocks.monotonic, BufferFactory.deterministic(), args[2].toInt())
+    val loops =
+        SharedLinkLoops(
+            engine,
+            TransportConfig.Default.clocks.monotonic,
+            BufferFactory.deterministic(),
+            LoopsOptions.Default.withThreads(args[2].toInt()),
+        )
     val hosted = List(machines) { loops.host(PlainEcho()) }
     val ends =
         hosted.map { loop ->

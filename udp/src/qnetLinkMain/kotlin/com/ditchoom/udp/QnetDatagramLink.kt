@@ -407,7 +407,13 @@ internal class QnetDatagramLink(
             val record = i * Qn.RECV_RECORD
             val word = scratch.getInt(record + Qn.RECV_OUTCOME)
             if (word and Qn.RECV_OUTCOME_MASK == Qn.RECV_TRUNCATED) {
-                into.truncated()
+                into.truncated(
+                    familyOf(scratch.getInt(record + Qn.RECV_FROM)),
+                    scratch.getInt(record + Qn.RECV_FROM + 4),
+                    scratch.getLong(record + Qn.RECV_FROM + 8),
+                    scratch.getLong(record + Qn.RECV_FROM + 16),
+                    scratch.getInt(record + Qn.RECV_FROM + Qn.ADDRESS_SCOPE),
+                )
                 cut++
                 continue
             }
@@ -614,6 +620,7 @@ private fun infoOf(
         .put(LinkFacts.EarlyRefusal, if (spec.peering is Peering.OnePeer) EarlyRefusal.OnALaterSend else EarlyRefusal.NotGiven)
         .put(LinkFacts.Tells, tells)
         .put(LinkFacts.Honours, honours)
+        .put(LinkFacts.Fragmentation, setTo(spec.fragmentation))
         .put(LinkFacts.Families, socket.families)
         .put(LinkFacts.Groups, if (spec.bind is LinkBind.Group) platformGroupReach else LinkGroupReach.NotAGroupLink)
         .build()

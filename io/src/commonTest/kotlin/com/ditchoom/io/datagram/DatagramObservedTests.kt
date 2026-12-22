@@ -191,8 +191,8 @@ class DatagramObservedTests {
         val sender = Sender(a, b, 3)
         val sink = Sink()
         val linkA = Steered(net.link(a))
-        val hostA = DatagramHost(sender, memory, watch = watch())
-        val hostB = DatagramHost(sink, memory, watch = watch())
+        val hostA = DatagramHost(sender, memory, HostOptions.Default.withWatch(watch()))
+        val hostB = DatagramHost(sink, memory, HostOptions.Default.withWatch(watch()))
         val nameA = Where.Link("udp#1")
         val nameB = Where.Link("udp#2")
         hostA.add(a, linkA, nameA)
@@ -298,7 +298,7 @@ class DatagramObservedTests {
     @Test
     fun aLinkLostForGoodIsAProblemWithItsTotalsAndALinkClosedUnderTheHostAWarning() {
         val net = VirtualDatagramNet(memory, latencyNanos = 0L)
-        val host = DatagramHost(Sink(), memory, watch = watch(DatagramLayer.Warning))
+        val host = DatagramHost(Sink(), memory, HostOptions.Default.withWatch(watch(DatagramLayer.Warning)))
         val name = Where.Link("udp#9")
         host.add(a, RefusingLink(DatagramRefusal.LinkRefusal.Broken.Io), name)
         host.turn(Nanos(5))

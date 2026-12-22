@@ -25,6 +25,7 @@ import com.ditchoom.io.datagram.DatagramLender
 import com.ditchoom.io.datagram.DatagramReceipt
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.Ecn
+import com.ditchoom.io.datagram.Fragmentation
 import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.io.datagram.ReceiveStep
@@ -309,7 +310,7 @@ internal abstract class IoUringDatagramChannelCore(
                 appliedTos = tos
             }
         }
-        val dontFragment = options.fragmentation == Fragmentation.DontFragment
+        val dontFragment = options.fragmentation == Fragmentation.Forbidden
         if (dontFragment != appliedDf) {
             if (ipv6) {
                 setIntOption(IPPROTO_IPV6, IPV6_DONTFRAG, if (dontFragment) 1 else 0)

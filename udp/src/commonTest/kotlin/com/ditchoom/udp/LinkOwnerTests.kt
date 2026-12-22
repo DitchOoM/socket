@@ -13,6 +13,7 @@ import com.ditchoom.address.Port
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramSlots
 import com.ditchoom.io.datagram.PeerKey
@@ -342,7 +343,7 @@ class LinkOwnerTests {
         runTest {
             val engine = VirtualEngine(net)
             val owner = ConnectionScope(CoroutineScope(Job()), config)
-            val outcome = owner.openDatagramLinkOn(engine, local(1), LinkPeer.Any, config, OnThrow.Cut, DatagramSlots(2, 64))
+            val outcome = owner.openDatagramLinkOn(engine, local(1), LinkPeer.Any, config, OnThrow.Cut, DatagramSlots.of(2, 64.bytes))
             val a = assertNotNull(okOf(outcome))
             assertEquals(Queued.Taken, a.queue(end(2), payload("a")))
             assertEquals(Queued.Taken, a.queue(end(2), payload("b")))

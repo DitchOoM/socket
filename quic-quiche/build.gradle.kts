@@ -12625,6 +12625,7 @@ kotlin {
             languageSettings.optIn("com.ditchoom.transport.InternalSocketApi")
             // The owned-loop parts this module shares with the other transports (:io-loop).
             languageSettings.optIn("com.ditchoom.io.InternalIoApi")
+            languageSettings.optIn("com.ditchoom.io.datagram.InternalLinkLoopApi")
             languageSettings.optIn("com.ditchoom.io.ExperimentalIoApi")
             // The JVM and Android pieces :udp shares with this module (hostOsSockAddrLayout, jvmSendErrorOf, DatagramSocketPin).
             languageSettings.optIn("com.ditchoom.udp.InternalDatagramLoopApi")

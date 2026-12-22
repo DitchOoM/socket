@@ -31,6 +31,7 @@ import com.ditchoom.io.datagram.SendRecords
 import com.ditchoom.io.datagram.SendResult
 import com.ditchoom.io.datagram.arrivedOn
 import com.ditchoom.io.datagram.from
+import com.ditchoom.io.datagram.truncated
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Nanos
 
@@ -284,7 +285,7 @@ class VirtualDatagramLink internal constructor(
             val length = lengths[head]
             if (length > into.slotBytes) {
                 truncatedCount++
-                into.truncated()
+                into.truncated(from[head])
             } else {
                 val offset = n * into.slotBytes
                 copy(block, head * slotBytes, length, into.memory, offset)

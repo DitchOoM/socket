@@ -75,6 +75,9 @@ object LinkFacts {
 
     /** Whether the link can join multicast groups, and what the application has to have for them to arrive. */
     val Groups: LinkFact<LinkGroupReach> = LinkFact("groups", LinkGroupReach.NotAGroupLink)
+
+    /** Whether a datagram that asks for nothing itself may be cut on the way. */
+    val Fragmentation: LinkFact<LinkFragmentation> = LinkFact("fragmentation", LinkFragmentation.Unsaid)
 }
 
 /** The per-datagram facts a link fills. May grow: test with `in`, never `when`. */

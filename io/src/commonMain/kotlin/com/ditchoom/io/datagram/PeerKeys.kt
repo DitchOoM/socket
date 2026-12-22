@@ -64,7 +64,7 @@ class PeerKeys(
         const val PROBES = 4
 
         fun tableSizeFor(capacity: Int): Int {
-            if (capacity < 1) throw OutOfRange(RangedValue.PeerCacheSize, capacity.toLong())
+            if (capacity < 1) throw OutOfRange(RangedValue.PeerCacheSize, capacity.toLong(), 1L..Int.MAX_VALUE)
             var n = 4
             while (n < capacity * 2 && n < (1 shl 24)) n = n shl 1
             return n

@@ -4,6 +4,7 @@ package com.ditchoom.udp
 
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramRefusal
+import com.ditchoom.io.datagram.Fragmentation
 import com.ditchoom.io.datagram.GrantedSocketBuffers
 import com.ditchoom.io.datagram.PeerAddress
 import com.ditchoom.io.datagram.PeerFamily
@@ -27,7 +28,7 @@ import kotlinx.cinterop.get
  * (the connection fails as not satisfiable when none is up, as [DatagramRefusal.LinkRefusal.NetworkGone]); any other binding is not pinnable.
  *
  * It says what it does not do when asked: an any-peer socket ([DatagramRefusal.LinkRefusal.Broken.Invalid]: that is [PosixDatagramEngine]'s), a
- * [NetworkBinding] other than the default route and a Wi-Fi or cellular kind ([DatagramRefusal.Pin.Unpinnable]), [PortShare.BesideWildcard] and a chosen local port
+ * [NetworkBinding] other than the default route and a Wi-Fi or cellular kind ([DatagramRefusal.Pin.Unpinnable]), a chosen local port
  * ([DatagramRefusal.LinkRefusal.Broken.Unsupported]).
  *
  * [open] waits for the connection to settle, so it must not run on a thread Network.framework's callbacks need (it never does: they
@@ -39,10 +40,7 @@ internal class NwDatagramEngine : DatagramEngine {
     private fun connect(spec: LinkSpec): Opened {
         val required = requiredOf(spec.binding)
         if (required is Required.Unpinnable) return Opened.Refused(DatagramRefusal.Pin.Unpinnable)
-        if (spec.share != PortShare.Alone ||
-            spec.bind is LinkBind.Group ||
-            spec.bind.address().port != 0
-        ) {
+        if (spec.bind is LinkBind.Group || spec.bind.address().port != 0) {
             return Opened.Refused(DatagramRefusal.LinkRefusal.Broken.Unsupported)
         }
         val peering = spec.peering
@@ -55,21 +53,21 @@ internal class NwDatagramEngine : DatagramEngine {
             when (required) {
                 is Required.Default ->
                     if (spec.fragmentation ==
-                        Fragmentation.DontFragment
+                        Fragmentation.Forbidden
                     ) {
                         nw_udp_create_dont_fragment(host, port)
                     } else {
                         nw_udp_create(host, port)
                     }
                 is Required.Type ->
-                    if (spec.fragmentation == Fragmentation.DontFragment) {
+                    if (spec.fragmentation == Fragmentation.Forbidden) {
                         nw_udp_create_dont_fragment_requiring(host, port, required.nwInterfaceType)
                     } else {
                         nw_udp_create_requiring(host, port, required.nwInterfaceType)
                     }
                 is Required.Unpinnable -> null
             } ?: return Opened.Refused(DatagramRefusal.LinkRefusal.Broken.Io)
-        val link = NwDatagramLink(connection, peer)
+        val link = NwDatagramLink(connection, peer, spec.fragmentation)
         when (val settled = link.start(OPEN_BOUND_NANOS)) {
             is NwLinkState.Ready -> Unit
             is NwLinkState.Ended -> {

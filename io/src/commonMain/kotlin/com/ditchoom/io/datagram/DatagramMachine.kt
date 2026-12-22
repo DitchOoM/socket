@@ -31,6 +31,11 @@ import kotlin.jvm.JvmInline
  * 6. Nothing allocates per datagram, per flush or per turn in steady state. The `payload` is the host's memory, lent for the
  *    call: a machine reads it forward from its position and must neither keep it, nor move its limit past where it was
  *    lent, nor write to it.
+ *
+ * What a machine throws ends it whole, for all its peers: its links are closed and it is called no more. A shared loop goes on with its
+ * other machines ([com.ditchoom.io.datagram.DatagramHost] itself only passes the throw on to whoever turns it).
+ *
+ * Any method added here later has a body, so a machine written before it still runs.
  */
 @InternalIoApi
 @MustUseReturnValues
@@ -40,6 +45,17 @@ interface DatagramMachine {
         d: Arrived,
         now: Nanos,
     )
+
+    /**
+     * A datagram from [from] to the local end [on] was larger than a receive slot ([DatagramSlots]) and was dropped: none of it is left. A
+     * protocol that can ask again another way (DNS over TCP) does so; for most it is a loss like any other. [on] is the end the link is hosted
+     * under.
+     */
+    fun onCut(
+        from: PeerKey,
+        on: PeerKey,
+        now: Nanos,
+    ) = Unit
 
     /**
      * The network refused a datagram this machine sent from [on] to [peer], for [why]: a port unreachable, no route, too large.
@@ -78,13 +94,14 @@ interface DatagramMachine {
  * [cut] (written in place) or [put] (copied in): either way the host sends it from the one block with no further copy.
  */
 @InternalIoApi
+@MustUseReturnValues
 interface DatagramOutlet {
     /**
-     * Room for the next datagram sent from the local end [from] ([PeerKey.Unknown] when there is one), lent until the next
+     * Room for the next datagram sent from the local end [on] ([PeerKey.Unknown] when there is one), lent until the next
      * call on this outlet: its position is the datagram's first byte and its `remaining()` is the room now (at most the host's slot
-     * size); zero means full, or that [from] is not one of the host's local ends. Write the payload, then [cut] it.
+     * size); zero means full, or that [on] is not one of the host's local ends. Write the payload, then [cut] it.
      */
-    fun buffer(from: PeerKey): WriteBuffer
+    fun buffer(on: PeerKey): WriteBuffer
 
     /**
      * Ends the datagram written into the last [buffer] and sends it to [to], from the end that call named. [Put.Full]
@@ -99,18 +116,18 @@ interface DatagramOutlet {
 
     /**
      * Copies the bytes from [payload]'s position to its limit as one datagram, for a core that holds its own buffer. [payload] is as it was
-     * afterwards, position and limit, so the same one can be put again: to another peer, or at the next try. [from] is this side's end and [to]
-     * the peer; where no link carries [from] nothing is sent, and the machine hears it in the same turn
-     * ([DatagramMachine.onPeerRefused], [DatagramRefusal.PeerRefusal.NoSuchEnd], with both as they were named here). [Put.Full] changes nothing. A payload larger than a slot is [Put.Full] too: it cannot be sent, whatever
-     * the room.
+     * afterwards, position and limit, so the same one can be put again: to another peer, or at the next try. [on] is this side's end and [to]
+     * the peer; where no link carries [on] nothing is sent, and the machine hears it in the same turn
+     * ([DatagramMachine.onPeerRefused], [DatagramRefusal.PeerRefusal.NoSuchEnd], with both as they were named here). [Put.Full] changes nothing. A payload larger than a slot
+     * is [Put.Full] too: it cannot be sent, whatever the room.
      */
     fun put(
         to: PeerKey,
-        from: PeerKey,
+        on: PeerKey,
         payload: ReadBuffer,
         with: SendOptions = SendOptions.Plain,
     ): Put {
-        val room = buffer(from)
+        val room = buffer(on)
         if (payload.remaining() == 0 || room.remaining() < payload.remaining()) return Put.Full
         val start = payload.position()
         room.write(payload)
@@ -125,20 +142,20 @@ interface DatagramOutlet {
     fun carries(end: PeerKey): EndCarried = EndCarried.Yes
 
     /**
-     * The most payload a datagram to [to] from [from] carries now: the link's [DatagramLink.maxPayload], held to the slot size.
+     * The most payload a datagram to [to] from [on] carries now: the link's [DatagramLink.maxPayload], held to the slot size.
      * **The answer can drop between two flushes**, and a datagram already cut to the larger size is then refused (told through
      * [DatagramMachine.onPeerRefused] as a too-large refusal) and not sent: a machine reads this at every flush it sizes a datagram
      * by, and re-segments what a refusal named, never repeating the size that was refused.
      */
     fun maxPayload(
         to: PeerKey,
-        from: PeerKey,
+        on: PeerKey,
     ): PayloadLimit
 
     /**
-     * The route epoch of the link behind [from]: when it changes, what [maxPayload] learned starts again.
+     * The route epoch of the link behind [on]: when it changes, what [maxPayload] learned starts again.
      */
-    fun pathEpoch(from: PeerKey): PathEpoch
+    fun pathEpoch(on: PeerKey): PathEpoch
 }
 
 /** Whether a local end can be sent from. Closed. */

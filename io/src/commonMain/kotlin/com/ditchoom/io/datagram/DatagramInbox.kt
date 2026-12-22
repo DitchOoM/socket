@@ -46,8 +46,31 @@ class DatagramInbox(
     var truncatedCount: Long = 0L
         private set
 
-    override fun truncated() {
+    // Who sent what was cut since the last forgetCut, as many as a pass can cut.
+    private val cutSenders = AddressBits(capacity)
+
+    /** How many senders of cut datagrams are kept: [cutPeer] names each. */
+    internal var cutCount: Int = 0
+        private set
+
+    override fun truncated(
+        family: PeerFamily,
+        port: Int,
+        hi: Long,
+        lo: Long,
+        scope: Int,
+    ) {
         truncatedCount++
+        if (cutCount < capacity) cutSenders.set(cutCount++, family, port, hi, lo, scope)
+    }
+
+    internal fun cutPeer(
+        index: Int,
+        keys: PeerKeys,
+    ): PeerKey = cutSenders.key(index, keys)
+
+    internal fun forgetCut() {
+        cutCount = 0
     }
 
     private val keys = PeerKeys(cachedPeers)

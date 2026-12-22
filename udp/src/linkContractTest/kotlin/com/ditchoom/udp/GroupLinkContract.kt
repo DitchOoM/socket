@@ -80,7 +80,7 @@ internal abstract class GroupLinkContract {
         bind: LinkBind,
         hops: HopLimit = HopLimit.Unknown,
     ): LinkRig =
-        LinkRig(openOn(engine, LinkSpecBuilder(bind).batching(UdpBatching.OneDatagramPerCall).hopLimit(hops).build()), slots = 1).also {
+        LinkRig(openOn(engine, LinkSpec.of(bind).withBatching(UdpBatching.OneDatagramPerCall).withHopLimit(hops)), slots = 1).also {
             rigs +=
                 it
         }
@@ -91,7 +91,15 @@ internal abstract class GroupLinkContract {
         sharing: GroupPort = GroupPort.Shared,
         loop: GroupLoop = GroupLoop.HearOwn,
         hops: HopLimit = HopLimit.Unknown,
-    ): LinkRig = open(LinkBind.Group(stack, port, sharing, loop), hops)
+    ): LinkRig =
+        open(
+            LinkBind.Group
+                .of(stack)
+                .withPort(port)
+                .withSharing(sharing)
+                .withLoop(loop),
+            hops,
+        )
 
     private fun LinkRig.say(
         value: Int,
@@ -174,7 +182,7 @@ internal abstract class GroupLinkContract {
         val first = group()
         val port = first.local.port
         val second = group(port = port)
-        val alone = engine.open(LinkSpecBuilder(LinkBind.Group(GroupStack.V4, port)).build())
+        val alone = engine.open(LinkSpec.of(LinkBind.Group.of(GroupStack.V4).withPort(port)))
         assertSame(DatagramRefusal.Address.InUse, assertIs<Opened.Refused>(alone).refusal)
         first.join(v4(1), loopback)
         second.join(v4(1), loopback)
@@ -249,7 +257,7 @@ internal abstract class GroupLinkContract {
 
     @Test
     fun aGroupLinkOfOnePeerIsAContradictionAndIsRefused() {
-        val spec = LinkSpecBuilder(LinkBind.Group(GroupStack.V4)).peering(Peering.OnePeer(loopback4(9))).build()
+        val spec = LinkSpec.of(LinkBind.Group.of(GroupStack.V4)).withPeering(Peering.OnePeer(loopback4(9)))
         assertIs<Opened.Refused>(engine.open(spec))
     }
 

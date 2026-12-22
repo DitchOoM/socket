@@ -24,6 +24,7 @@ import kotlin.jvm.JvmInline
  * the hint only gives up sooner; it never relies on getting one.
  */
 @InternalIoApi
+@SubclassOptInRequired(InternalLinkLoopApi::class)
 interface DatagramLink {
     /** What this link is, stated once when it opened: what it tells, what it obeys, how its socket reacts. Fixed for the life of the link. */
     val info: LinkInfo
@@ -32,6 +33,7 @@ interface DatagramLink {
     val capability: LinkCapability
 
     /** What the loop waits on to learn this link has something to do. */
+    @InternalLinkLoopApi
     val waits: LinkWaits
 
     /** How the loop learns that a send which would block can be tried again; see [RoomWake]. Fixed for the life of the link. */
@@ -144,6 +146,7 @@ enum class RoomWake {
 
 /** What wakes the loop for a link. */
 @InternalIoApi
+@InternalLinkLoopApi
 sealed interface LinkWaits {
     /** The loop waits on the link's descriptor [fd] becoming ready. */
     class Readiness(
@@ -302,10 +305,17 @@ interface ReceiveRecords {
     val memory: PlatformBuffer
 
     /**
-     * The link met a datagram larger than a slot and dropped it, without a record: it counts toward what the pass read (so a
-     * flood of them still ends a pass), and the receiver adds it to the count callers read (see [DatagramInbox.truncatedCount]).
+     * The link met a datagram larger than a slot and dropped it, without a record; its sender is given as in [from]. It counts toward what
+     * the pass read (so a flood of them still ends a pass), and the receiver adds it to the count callers read (see
+     * [DatagramInbox.truncatedCount]).
      */
-    fun truncated()
+    fun truncated(
+        family: PeerFamily,
+        port: Int,
+        hi: Long,
+        lo: Long,
+        scope: Int,
+    )
 
     /**
      * Slot [index] holds [length] bytes at [offset]. Resets the slot's facts below to unknown; the setters follow, [from] always.
@@ -376,6 +386,10 @@ fun ReceiveRecords.from(
     index: Int,
     peer: PeerKey,
 ) = from(index, peer.family, peer.port, peer.hi, peer.lo, peer.scope)
+
+/** [ReceiveRecords.truncated] for a link that holds the sender as a key. */
+@InternalIoApi
+fun ReceiveRecords.truncated(from: PeerKey) = truncated(from.family, from.port, from.hi, from.lo, from.scope)
 
 /** [ReceiveRecords.arrivedOn] for a link that holds the local end as a key. */
 @InternalIoApi

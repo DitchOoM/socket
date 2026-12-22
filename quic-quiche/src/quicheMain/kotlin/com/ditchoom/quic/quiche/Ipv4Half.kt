@@ -2,16 +2,12 @@ package com.ditchoom.quic.quiche
 
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramRefusal
+import com.ditchoom.io.datagram.Fragmentation
 import com.ditchoom.quic.quiche.link.NativeLinks
-import com.ditchoom.transport.NetworkBinding
-import com.ditchoom.udp.Fragmentation
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.LinkBind
 import com.ditchoom.udp.LinkSpec
 import com.ditchoom.udp.Opened
-import com.ditchoom.udp.Peering
-import com.ditchoom.udp.PortShare
-import com.ditchoom.udp.SocketBufferSizes
 import com.ditchoom.udp.UdpBatching
 import com.ditchoom.udp.WildcardStack
 
@@ -53,12 +49,7 @@ internal fun ipv4HalfOf(
 /** An IPv4-only wildcard socket at [port]: a bind of the IPv4 table alone, not the dual-stack wildcard a server's own socket is. */
 @OptIn(InternalDatagramLoopApi::class, InternalIoApi::class)
 private fun ipv4WildcardAt(port: Int): LinkSpec =
-    LinkSpec(
-        bind = LinkBind.Wildcard(WildcardStack.V4, port),
-        peering = Peering.AnyPeer,
-        binding = NetworkBinding.DefaultRoute,
-        share = PortShare.Alone,
-        buffers = SocketBufferSizes.PlatformDefault,
-        batching = UdpBatching.OneDatagramPerCall,
-        fragmentation = Fragmentation.DontFragment,
-    )
+    LinkSpec
+        .of(LinkBind.Wildcard.of(WildcardStack.V4).withPort(port))
+        .withBatching(UdpBatching.OneDatagramPerCall)
+        .withFragmentation(Fragmentation.Forbidden)

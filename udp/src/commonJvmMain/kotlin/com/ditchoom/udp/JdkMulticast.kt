@@ -90,7 +90,7 @@ internal sealed interface JdkMulticast {
                 } catch (unfit: IllegalArgumentException) {
                     return GroupChange.Refused(DatagramRefusal.Group.NotAGroup)
                 } catch (noSources: UnsupportedOperationException) {
-                    return GroupChange.Refused(DatagramRefusal.LinkRefusal.Broken.Unsupported)
+                    return GroupChange.Refused(DatagramRefusal.Group.SourceNotSupported)
                 }
             keys[membership] = key
             return GroupChange.Done
@@ -115,7 +115,7 @@ internal sealed interface JdkMulticast {
             return if (found == null) Named.NotThere else Named.There(found)
         }
 
-        private fun refusalOfJoin(e: IOException): DatagramRefusal.OpenRefusal {
+        private fun refusalOfJoin(e: IOException): DatagramRefusal.Group {
             val said = e.message.orEmpty()
             return when {
                 "No such device" in said || "assign requested address" in said || "not configured" in said ->
@@ -123,7 +123,7 @@ internal sealed interface JdkMulticast {
                 "in use" in said -> DatagramRefusal.Group.AlreadyJoined
                 "No buffer space" in said || "Too many" in said -> DatagramRefusal.Group.TooMany
                 "not permitted" in said || "Permission denied" in said -> DatagramRefusal.Group.NotPermitted
-                else -> refusalOf(e, 0).forOpen()
+                else -> DatagramRefusal.Group.Os(-1)
             }
         }
 

@@ -144,7 +144,6 @@ io/src/commonMain/kotlin/com/ditchoom/io/chunk/ReceiveChunkPool.kt|Z:message-exc
 io/src/commonMain/kotlin/com/ditchoom/io/chunk/ReceiveChunkPool.kt|Z:nullable|5|burn-down: four predate the rule; the fifth is the lazily made segment table (a CAS install of the first chunk made in each thirty-two)
 io/src/commonMain/kotlin/com/ditchoom/io/datagram/DatagramFacts.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
 io/src/commonMain/kotlin/com/ditchoom/io/datagram/DatagramHost.kt|Z:boolean-property|2|burn-down: predates the rule, not a measured performance exception
-io/src/commonMain/kotlin/com/ditchoom/io/datagram/DatagramHost.kt|Z:message-exception|2|burn-down: predates the rule, not a measured performance exception
 io/src/commonMain/kotlin/com/ditchoom/io/datagram/DatagramHost.kt|Z:nullable|4|burn-down: predates the rule, not a measured performance exception
 io/src/commonMain/kotlin/com/ditchoom/io/datagram/DatagramInbox.kt|Z:message-exception|5|burn-down: predates the rule, not a measured performance exception
 io/src/commonMain/kotlin/com/ditchoom/io/datagram/DatagramLink.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
@@ -808,7 +807,7 @@ udp/src/commonJvmMain/kotlin/com/ditchoom/udp/JdkPeerKeys.kt|Z:nullable|1|burn-d
 udp/src/commonJvmMain/kotlin/com/ditchoom/udp/JvmSocketAddressResolver.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
 udp/src/commonJvmMain/kotlin/com/ditchoom/udp/MulticastNioDatagramChannel.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 udp/src/commonJvmMain/kotlin/com/ditchoom/udp/NioDatagramChannel.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
-udp/src/commonJvmMain/kotlin/com/ditchoom/udp/UdpSocket.jvm.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
+udp/src/commonJvmMain/kotlin/com/ditchoom/udp/UdpSocket.jvm.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 udp/src/commonJvmTest/kotlin/com/ditchoom/udp/ConnectedReceiveAfterPortUnreachableTests.kt|RT|3|real integration or CPU proof: the host kernel answers real datagrams with ICMP port unreachable and a real non-blocking channel is polled; no clock can stand in for the kernel
 udp/src/commonJvmTest/kotlin/com/ditchoom/udp/JvmSendErrorMappingTests.kt|RT|1|real integration or CPU proof: real sockets / OS / foreign peer markers: 24
 udp/src/commonMain/kotlin/com/ditchoom/udp/Datagram.kt|Z:bare-exception|1|burn-down: a bare precondition or a generic JDK/Kotlin exception; becomes a sealed outcome or a named exception type with typed fields
@@ -829,7 +828,7 @@ udp/src/jsMain/kotlin/com/ditchoom/udp/MulticastNodeDatagramChannel.kt|Z:boolean
 udp/src/jsMain/kotlin/com/ditchoom/udp/MulticastNodeDatagramChannel.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 udp/src/jsMain/kotlin/com/ditchoom/udp/NodeDatagramChannel.kt|Z:nullable|4|burn-down: predates the rule, not a measured performance exception
 udp/src/jsMain/kotlin/com/ditchoom/udp/UdpSocket.js.kt|Z:bare-exception|1|burn-down: a bare precondition or a generic JDK/Kotlin exception; becomes a sealed outcome or a named exception type with typed fields
-udp/src/jsMain/kotlin/com/ditchoom/udp/UdpSocket.js.kt|Z:nullable|9|burn-down: predates the rule, not a measured performance exception
+udp/src/jsMain/kotlin/com/ditchoom/udp/UdpSocket.js.kt|Z:nullable|8|burn-down: predates the rule, not a measured performance exception
 udp/src/jsTest/kotlin/com/ditchoom/udp/RefusedSetupLeavesNothingOpenTests.kt|RT|1|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 udp/src/jvmTest/kotlin/com/ditchoom/udp/CloseDuringSocketCallTests.kt|RT|2|real integration or CPU proof: real sockets / OS / foreign peer markers: 12
 udp/src/linkContractTest/kotlin/com/ditchoom/udp/LinkRig.kt|S|3|a test switch: a platform divergence the common test works around; make the divergence a contract or fix it; a host without an IPv6 loopback refuses an IPv6 bind by a typed refusal, which the IPv6 contracts assert (withIpv6Loopback)
@@ -841,10 +840,9 @@ udp/src/linuxMain/kotlin/com/ditchoom/udp/LinuxSocketAddress.kt|Z:bare-exception
 udp/src/linuxMain/kotlin/com/ditchoom/udp/LinuxSocketAddress.kt|Z:nullable|5|burn-down: predates the rule, not a measured performance exception
 udp/src/linuxMain/kotlin/com/ditchoom/udp/MulticastIoUringDatagramChannel.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
 udp/src/linuxMain/kotlin/com/ditchoom/udp/UdpSocket.linux.kt|Z:message-exception|3|burn-down: predates the rule, not a measured performance exception
-udp/src/linuxMain/kotlin/com/ditchoom/udp/UdpSocket.linux.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+udp/src/linuxMain/kotlin/com/ditchoom/udp/UdpSocket.linux.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 udp/src/nativeMain/kotlin/com/ditchoom/udp/NativeSendWindow.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 udp/src/wasmJsMain/kotlin/com/ditchoom/udp/UdpSocket.wasmJs.kt|Z:bare-exception|1|burn-down: a bare precondition or a generic JDK/Kotlin exception; becomes a sealed outcome or a named exception type with typed fields
-udp/src/wasmJsMain/kotlin/com/ditchoom/udp/UdpSocket.wasmJs.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 webtransport/src/browserMain/kotlin/com/ditchoom/webtransport/BrowserEnds.kt|Z:throwing-timeout|2|burn-down: predates the rule, not a measured performance exception
 webtransport/src/commonMain/kotlin/com/ditchoom/webtransport/WebTransportCertificateHash.kt|Z:message-exception|2|burn-down: predates the rule, not a measured performance exception
 webtransport/src/commonMain/kotlin/com/ditchoom/webtransport/WebTransportOptions.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
@@ -906,7 +904,7 @@ udp/src/appleNativeImpl/kotlin/com/ditchoom/udp/NwUdpDatagramChannel.kt|Z:throwi
 udp/src/appleNativeImpl/kotlin/com/ditchoom/udp/PosixUdpDatagramChannel.kt|N|3|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
 udp/src/appleNativeImpl/kotlin/com/ditchoom/udp/PosixUdpDatagramChannel.kt|Z:message-exception|2|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
 udp/src/appleNativeImpl/kotlin/com/ditchoom/udp/PosixUdpDatagramChannel.kt|Z:nullable|1|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
-udp/src/appleNativeImpl/kotlin/com/ditchoom/udp/UdpSocket.apple.kt|Z:nullable|5|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
+udp/src/appleNativeImpl/kotlin/com/ditchoom/udp/UdpSocket.apple.kt|Z:nullable|4|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
 # Reasoned entries in the newly scoped folders: what the platform's API forces, and tests that wait on real sockets.
 http3/src/loopbackShared/kotlin/com/ditchoom/http/h3/Http3LoopbackTestSuite.kt|RT|1|real integration: real QUIC loopback, the client's control stream settles on the network's clock (no virtual clock reaches a real quiche connection)
 http3/src/loopbackShared/kotlin/com/ditchoom/http/h3/Http3WebTransportLoopbackTestSuite.kt|RT|2|real integration: writes go on over real QUIC loopback until the peer's STOP_SENDING (or a datagram) arrives on the network's clock; bounded by a withTimeout

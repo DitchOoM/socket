@@ -4,6 +4,7 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramRefusal
+import com.ditchoom.io.datagram.Fragmentation
 import com.ditchoom.io.datagram.GrantedSocketBuffers
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.quiche.NativeSocketRefusal
@@ -28,13 +29,11 @@ import com.ditchoom.quic.quiche.link.toPathKey
 import com.ditchoom.quic.quiche.link.toPeerKey
 import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.transport.NetworkBinding
-import com.ditchoom.udp.Fragmentation
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.LinkBind
 import com.ditchoom.udp.LinkSpec
 import com.ditchoom.udp.Opened
 import com.ditchoom.udp.Peering
-import com.ditchoom.udp.PortShare
 import com.ditchoom.udp.SocketBufferSizes
 import com.ditchoom.udp.WildcardStack
 
@@ -147,28 +146,27 @@ internal fun specOf(
     binding: NetworkBinding = NetworkBinding.DefaultRoute,
     batching: UdpBatching = UdpBatching.Newest,
 ): LinkSpec =
-    LinkSpec(
-        bind = linkBindOf(bindKeyOf(bind, peer)),
-        peering =
-            when (peer) {
-                is SocketPeer.Unconnected -> Peering.AnyPeer
-                is SocketPeer.Connected ->
-                    if (clients == ClientSockets.UnconnectedNamingPeer) Peering.AnyPeer else Peering.OnePeer(peer.peer.toPeerKey())
-            },
-        binding = binding,
-        share = PortShare.Alone,
-        buffers = SocketBufferSizes.Sized(send = buffers.sendBytes.bytes, receive = buffers.receiveBytes.bytes),
-        batching = batching.toEngine(),
-        fragmentation = Fragmentation.DontFragment,
-    )
+    LinkSpec
+        .of(linkBindOf(bindKeyOf(bind, peer)))
+        .withPeering(
+            peering =
+                when (peer) {
+                    is SocketPeer.Unconnected -> Peering.AnyPeer
+                    is SocketPeer.Connected ->
+                        if (clients == ClientSockets.UnconnectedNamingPeer) Peering.AnyPeer else Peering.OnePeer(peer.peer.toPeerKey())
+                },
+        ).withBinding(binding)
+        .withBuffers(SocketBufferSizes.Sized(send = buffers.sendBytes.bytes, receive = buffers.receiveBytes.bytes))
+        .withBatching(batching.toEngine())
+        .withFragmentation(Fragmentation.Forbidden)
 
 /** The bind of [key]: an IPv6 wildcard takes IPv4 too, as every QUIC socket on one always has. */
 @OptIn(InternalDatagramLoopApi::class, InternalIoApi::class)
 private fun linkBindOf(key: PathKey): LinkBind =
     when {
         !key.isWildcard() -> LinkBind.At(key.toPeerKey())
-        key.family == 6 -> LinkBind.Wildcard(WildcardStack.Dual, key.port)
-        else -> LinkBind.Wildcard(WildcardStack.V4, key.port)
+        key.family == 6 -> LinkBind.Wildcard.of(WildcardStack.Dual).withPort(key.port)
+        else -> LinkBind.Wildcard.of(WildcardStack.V4).withPort(key.port)
     }
 
 /** The engine's name for a batching the connection's options allow. */

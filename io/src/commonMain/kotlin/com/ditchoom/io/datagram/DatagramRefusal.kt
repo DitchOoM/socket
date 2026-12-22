@@ -139,7 +139,7 @@ sealed interface DatagramRefusal {
         data object DualStackOnly : Address
     }
 
-    /** A multicast group could not be joined or left. The link stays open and keeps the groups it has. */
+    /** A multicast group could not be joined or left. The link stays open and keeps the groups it has. Leaves may grow. */
     sealed interface Group : OpenRefusal {
         /** The address is not a multicast address of the link's family, or the one source named is not an address of it. */
         data object NotAGroup : Group
@@ -155,6 +155,15 @@ sealed interface DatagramRefusal {
 
         /** The system lets this socket join no further group. */
         data object TooMany : Group
+
+        /** The engine joins groups from any sender only: a JDK without source-specific multicast. */
+        data object SourceNotSupported : Group
+
+        /** The operating system's own error [errno], which this vocabulary has no leaf for; `-1` where the platform gave no number. */
+        @Value
+        class Os(
+            val errno: Int,
+        ) : Group
 
         /** The system does not let this application join: on iOS and tvOS without the multicast entitlement or the user's local network permission. */
         data object NotPermitted : Group

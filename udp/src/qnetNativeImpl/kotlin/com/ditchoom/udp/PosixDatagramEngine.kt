@@ -29,8 +29,7 @@ import kotlinx.cinterop.ExperimentalForeignApi
  * is the descriptor for the loop's poller.
  *
  * What it does not do, and says so when asked: [NetworkBinding] other than the default route ([DatagramRefusal.Pin.Unpinnable]),
- * [PortShare.BesideWildcard] ([DatagramRefusal.LinkRefusal.Broken.Unsupported]: Linux asks `SO_REUSEADDR` of the wildcard socket too, which this does
- * not set), and a second socket beside the first ([Beside.Unsupported]). What batching a link has is what [UdpBatching] allows and
+ * and a second socket beside the first ([Beside.Unsupported]). What batching a link has is what [UdpBatching] allows and
  * the kernel offers, and [com.ditchoom.io.datagram.DatagramLink.capability] says which.
  *
  * Memory comes from [factory], which must give native memory (as [BufferFactory.deterministic] does): the link's scratch is made

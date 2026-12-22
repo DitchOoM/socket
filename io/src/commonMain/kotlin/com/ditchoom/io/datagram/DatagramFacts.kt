@@ -375,6 +375,8 @@ private fun DatagramRefusal.shown(): String =
         DatagramRefusal.Group.AlreadyJoined -> "Group.AlreadyJoined"
         DatagramRefusal.Group.NotJoined -> "Group.NotJoined"
         DatagramRefusal.Group.TooMany -> "Group.TooMany"
+        DatagramRefusal.Group.SourceNotSupported -> "Group.SourceNotSupported"
+        is DatagramRefusal.Group.Os -> "Group.Os($errno)"
         DatagramRefusal.Group.NotPermitted -> "Group.NotPermitted"
         DatagramRefusal.Pin.Unpinnable -> "Pin.Unpinnable"
         is DatagramRefusal.Pin.Refused -> "Pin.Refused(${cause.shown()})"

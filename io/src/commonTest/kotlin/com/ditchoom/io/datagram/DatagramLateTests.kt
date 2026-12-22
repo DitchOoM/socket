@@ -97,7 +97,7 @@ class DatagramLateTests {
                 DrainStart { error("nothing is delivered live") },
                 clock,
             )
-        val host = DatagramHost(Waiting(SECOND), memory, watch = watch)
+        val host = DatagramHost(Waiting(SECOND), memory, HostOptions.Default.withWatch(watch))
         val names = listOf(Where.Link("udp#1"), Where.Link("udp#2"))
         host.add(a, net.link(a), names[0])
         host.add(b, net.link(b), names[1])

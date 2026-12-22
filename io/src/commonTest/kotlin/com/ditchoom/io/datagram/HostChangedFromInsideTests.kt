@@ -109,7 +109,7 @@ class HostChangedFromInsideTests {
     private val second = PeerKey.v4(1002, 0x0A000001L)
     private val far = PeerKey.v4(2000, 0x0A000001L)
     private val machine = Scripted(here, memory)
-    private val host = DatagramHost(machine, memory, DatagramSlots(4, 100))
+    private val host = DatagramHost(machine, memory, HostOptions.Default.withSlots(DatagramSlots.of(4, 100.bytes)))
 
     private fun hear(datagrams: Int) {
         val link = net.link(far)
@@ -208,7 +208,7 @@ class HostChangedFromInsideTests {
         assertEquals(listOf(here), machine.lost)
         assertEquals(0, machine.refused)
         val refused = net.link(here)
-        assertEquals(LinkAdded.NotDriven, host.add(here, refused), "a closed host takes no link")
+        assertEquals(LinkAdded.HostClosed, host.add(here, refused), "a closed host takes no link")
         refused.close()
         nothingLeft()
     }

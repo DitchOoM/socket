@@ -44,6 +44,7 @@ import com.ditchoom.io.datagram.DatagramMachine
 import com.ditchoom.io.datagram.DatagramOutlet
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.DatagramWake
+import com.ditchoom.io.datagram.HostOptions
 import com.ditchoom.io.datagram.LinkEnded
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.read
@@ -275,8 +276,8 @@ abstract class AllLayersStackedSuite : Http3LoopbackHarness() {
         val a = PeerKey.v4(5000, 0x0A000001u)
         val b = PeerKey.v4(3478, 0x0A000009u)
         val net = VirtualDatagramNet(memory, latencyNanos = 0L)
-        val hostA = DatagramHost(OneShot(a, b), memory, watch = config.watch)
-        val hostB = DatagramHost(OneShot(b, a, send = false), memory, watch = config.watch)
+        val hostA = DatagramHost(OneShot(a, b), memory, HostOptions.Default.withWatch(config.watch))
+        val hostB = DatagramHost(OneShot(b, a, send = false), memory, HostOptions.Default.withWatch(config.watch))
         hostA.add(a, net.link(a), Where.Link("udp#stack-a"))
         hostB.add(b, net.link(b), Where.Link("udp#stack-b"))
         hostA.turn(Nanos(0))

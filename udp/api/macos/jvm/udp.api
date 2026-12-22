@@ -244,19 +244,26 @@ public final class com/ditchoom/udp/DatagramEngine$DefaultImpls {
 	public static fun networkChanged (Lcom/ditchoom/udp/DatagramEngine;)V
 }
 
+public final class com/ditchoom/udp/DatagramEngines {
+	public static final field INSTANCE Lcom/ditchoom/udp/DatagramEngines;
+	public final fun ofThisHost (Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/udp/EngineFound;
+}
+
 public abstract interface class com/ditchoom/udp/DatagramLoop {
 	public abstract fun close ()V
 	public abstract fun post (Lcom/ditchoom/udp/LoopCommand;)V
 }
 
-public final class com/ditchoom/udp/DatagramLoops {
-	public fun <init> (Lcom/ditchoom/udp/DatagramEngine;Lcom/ditchoom/sansio/Clock;Lcom/ditchoom/buffer/BufferFactory;ILcom/ditchoom/io/datagram/DatagramSlots;Ljava/lang/String;)V
-	public synthetic fun <init> (Lcom/ditchoom/udp/DatagramEngine;Lcom/ditchoom/sansio/Clock;Lcom/ditchoom/buffer/BufferFactory;ILcom/ditchoom/io/datagram/DatagramSlots;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun close ()V
-	public final fun getEngine ()Lcom/ditchoom/udp/DatagramEngine;
-	public final fun getRunning ()I
-	public final fun host (Lcom/ditchoom/io/datagram/DatagramMachine;Lcom/ditchoom/sansio/Watch;Lcom/ditchoom/udp/LoopEnded;)Lcom/ditchoom/udp/DatagramLoop;
-	public static synthetic fun host$default (Lcom/ditchoom/udp/DatagramLoops;Lcom/ditchoom/io/datagram/DatagramMachine;Lcom/ditchoom/sansio/Watch;Lcom/ditchoom/udp/LoopEnded;ILjava/lang/Object;)Lcom/ditchoom/udp/DatagramLoop;
+public abstract interface class com/ditchoom/udp/DatagramLoops {
+	public abstract fun close ()V
+	public abstract fun getEngine ()Lcom/ditchoom/udp/DatagramEngine;
+	public abstract fun getRunning ()I
+	public abstract fun host (Lcom/ditchoom/io/datagram/DatagramMachine;Lcom/ditchoom/io/datagram/HostOptions;Lcom/ditchoom/udp/LoopEnded;)Lcom/ditchoom/udp/DatagramLoop;
+	public static synthetic fun host$default (Lcom/ditchoom/udp/DatagramLoops;Lcom/ditchoom/io/datagram/DatagramMachine;Lcom/ditchoom/io/datagram/HostOptions;Lcom/ditchoom/udp/LoopEnded;ILjava/lang/Object;)Lcom/ditchoom/udp/DatagramLoop;
+}
+
+public final class com/ditchoom/udp/DatagramLoops$DefaultImpls {
+	public static synthetic fun host$default (Lcom/ditchoom/udp/DatagramLoops;Lcom/ditchoom/io/datagram/DatagramMachine;Lcom/ditchoom/io/datagram/HostOptions;Lcom/ditchoom/udp/LoopEnded;ILjava/lang/Object;)Lcom/ditchoom/udp/DatagramLoop;
 }
 
 public abstract interface class com/ditchoom/udp/DatagramSendError {
@@ -363,14 +370,14 @@ public final class com/ditchoom/udp/DatagramSendOptions {
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getDscp ()Lcom/ditchoom/udp/Dscp;
 	public final fun getEcn ()Lcom/ditchoom/udp/EcnPreference;
-	public final fun getFragmentation ()Lcom/ditchoom/udp/Fragmentation;
+	public final fun getFragmentation ()Lcom/ditchoom/io/datagram/Fragmentation;
 	public final fun getHopLimit ()Lcom/ditchoom/udp/HopLimitPreference;
 	public final fun getSource ()Lcom/ditchoom/udp/SourceAddress;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 	public final fun withDscp (Lcom/ditchoom/udp/Dscp;)Lcom/ditchoom/udp/DatagramSendOptions;
 	public final fun withEcn (Lcom/ditchoom/udp/EcnPreference;)Lcom/ditchoom/udp/DatagramSendOptions;
-	public final fun withFragmentation (Lcom/ditchoom/udp/Fragmentation;)Lcom/ditchoom/udp/DatagramSendOptions;
+	public final fun withFragmentation (Lcom/ditchoom/io/datagram/Fragmentation;)Lcom/ditchoom/udp/DatagramSendOptions;
 	public final fun withHopLimit (Lcom/ditchoom/udp/HopLimitPreference;)Lcom/ditchoom/udp/DatagramSendOptions;
 	public final fun withSource (Lcom/ditchoom/udp/SourceAddress;)Lcom/ditchoom/udp/DatagramSendOptions;
 }
@@ -453,6 +460,27 @@ public final class com/ditchoom/udp/EncodedSockAddr {
 	public final fun getLength ()I
 }
 
+public abstract interface class com/ditchoom/udp/EngineFound {
+}
+
+public abstract interface class com/ditchoom/udp/EngineFound$Ready : com/ditchoom/udp/EngineFound {
+	public abstract fun getEngine ()Lcom/ditchoom/udp/DatagramEngine;
+	public abstract fun loops (Lcom/ditchoom/sansio/Clock;Lcom/ditchoom/udp/LoopsOptions;)Lcom/ditchoom/udp/DatagramLoops;
+	public static synthetic fun loops$default (Lcom/ditchoom/udp/EngineFound$Ready;Lcom/ditchoom/sansio/Clock;Lcom/ditchoom/udp/LoopsOptions;ILjava/lang/Object;)Lcom/ditchoom/udp/DatagramLoops;
+}
+
+public final class com/ditchoom/udp/EngineFound$Ready$DefaultImpls {
+	public static synthetic fun loops$default (Lcom/ditchoom/udp/EngineFound$Ready;Lcom/ditchoom/sansio/Clock;Lcom/ditchoom/udp/LoopsOptions;ILjava/lang/Object;)Lcom/ditchoom/udp/DatagramLoops;
+}
+
+public final class com/ditchoom/udp/EngineFound$Unavailable : com/ditchoom/udp/EngineFound {
+	public fun <init> (Lcom/ditchoom/udp/NoEngine;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getWhy ()Lcom/ditchoom/udp/NoEngine;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/udp/FirstBytes {
 	public static final field Companion Lcom/ditchoom/udp/FirstBytes$Companion;
 	public final fun contains (I)Z
@@ -498,14 +526,6 @@ public final class com/ditchoom/udp/FirstBytes$Made$Ok : com/ditchoom/udp/FirstB
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/udp/Fragmentation : java/lang/Enum {
-	public static final field Allowed Lcom/ditchoom/udp/Fragmentation;
-	public static final field DontFragment Lcom/ditchoom/udp/Fragmentation;
-	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/udp/Fragmentation;
-	public static fun values ()[Lcom/ditchoom/udp/Fragmentation;
-}
-
 public abstract interface class com/ditchoom/udp/GroupChange {
 }
 
@@ -524,9 +544,9 @@ public final class com/ditchoom/udp/GroupChange$NotAGroupLink : com/ditchoom/udp
 }
 
 public final class com/ditchoom/udp/GroupChange$Refused : com/ditchoom/udp/GroupChange {
-	public fun <init> (Lcom/ditchoom/io/datagram/DatagramRefusal$OpenRefusal;)V
+	public fun <init> (Lcom/ditchoom/io/datagram/DatagramRefusal$Group;)V
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getRefusal ()Lcom/ditchoom/io/datagram/DatagramRefusal$OpenRefusal;
+	public final fun getRefusal ()Lcom/ditchoom/io/datagram/DatagramRefusal$Group;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -647,8 +667,7 @@ public final class com/ditchoom/udp/LinkBind$At : com/ditchoom/udp/LinkBind {
 }
 
 public final class com/ditchoom/udp/LinkBind$Group : com/ditchoom/udp/LinkBind {
-	public fun <init> (Lcom/ditchoom/udp/GroupStack;ILcom/ditchoom/udp/GroupPort;Lcom/ditchoom/udp/GroupLoop;)V
-	public synthetic fun <init> (Lcom/ditchoom/udp/GroupStack;ILcom/ditchoom/udp/GroupPort;Lcom/ditchoom/udp/GroupLoop;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public static final field Companion Lcom/ditchoom/udp/LinkBind$Group$Companion;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getLoop ()Lcom/ditchoom/udp/GroupLoop;
 	public final fun getPort ()I
@@ -656,16 +675,27 @@ public final class com/ditchoom/udp/LinkBind$Group : com/ditchoom/udp/LinkBind {
 	public final fun getStack ()Lcom/ditchoom/udp/GroupStack;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+	public final fun withLoop (Lcom/ditchoom/udp/GroupLoop;)Lcom/ditchoom/udp/LinkBind$Group;
+	public final fun withPort (I)Lcom/ditchoom/udp/LinkBind$Group;
+	public final fun withSharing (Lcom/ditchoom/udp/GroupPort;)Lcom/ditchoom/udp/LinkBind$Group;
+}
+
+public final class com/ditchoom/udp/LinkBind$Group$Companion {
+	public final fun of (Lcom/ditchoom/udp/GroupStack;)Lcom/ditchoom/udp/LinkBind$Group;
 }
 
 public final class com/ditchoom/udp/LinkBind$Wildcard : com/ditchoom/udp/LinkBind {
-	public fun <init> (Lcom/ditchoom/udp/WildcardStack;I)V
-	public synthetic fun <init> (Lcom/ditchoom/udp/WildcardStack;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public static final field Companion Lcom/ditchoom/udp/LinkBind$Wildcard$Companion;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getPort ()I
 	public final fun getStack ()Lcom/ditchoom/udp/WildcardStack;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+	public final fun withPort (I)Lcom/ditchoom/udp/LinkBind$Wildcard;
+}
+
+public final class com/ditchoom/udp/LinkBind$Wildcard$Companion {
+	public final fun of (Lcom/ditchoom/udp/WildcardStack;)Lcom/ditchoom/udp/LinkBind$Wildcard;
 }
 
 public abstract interface class com/ditchoom/udp/LinkGroups {
@@ -695,32 +725,29 @@ public abstract interface class com/ditchoom/udp/LinkPaths {
 }
 
 public final class com/ditchoom/udp/LinkSpec {
-	public synthetic fun <init> (Lcom/ditchoom/udp/LinkBind;Lcom/ditchoom/udp/Peering;Lcom/ditchoom/transport/NetworkBinding;Lcom/ditchoom/udp/PortShare;Lcom/ditchoom/udp/SocketBufferSizes;Lcom/ditchoom/udp/UdpBatching;Lcom/ditchoom/udp/Fragmentation;Lcom/ditchoom/sansio/Watch;Lcom/ditchoom/sansio/Where$Link;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (Lcom/ditchoom/udp/LinkBind;Lcom/ditchoom/udp/Peering;Lcom/ditchoom/transport/NetworkBinding;Lcom/ditchoom/udp/PortShare;Lcom/ditchoom/udp/SocketBufferSizes;Lcom/ditchoom/udp/UdpBatching;Lcom/ditchoom/udp/Fragmentation;Lcom/ditchoom/sansio/Watch;Lcom/ditchoom/sansio/Where$Link;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public static final field Companion Lcom/ditchoom/udp/LinkSpec$Companion;
 	public final fun getAt ()Lcom/ditchoom/sansio/Where$Link;
 	public final fun getBatching ()Lcom/ditchoom/udp/UdpBatching;
 	public final fun getBind ()Lcom/ditchoom/udp/LinkBind;
 	public final fun getBinding ()Lcom/ditchoom/transport/NetworkBinding;
 	public final fun getBuffers ()Lcom/ditchoom/udp/SocketBufferSizes;
-	public final fun getFragmentation ()Lcom/ditchoom/udp/Fragmentation;
+	public final fun getFragmentation ()Lcom/ditchoom/io/datagram/Fragmentation;
 	public final fun getHopLimit-2fd_xt8 ()I
 	public final fun getPeering ()Lcom/ditchoom/udp/Peering;
-	public final fun getShare ()Lcom/ditchoom/udp/PortShare;
 	public final fun getWatch ()Lcom/ditchoom/sansio/Watch;
+	public final fun withAt (Lcom/ditchoom/sansio/Where$Link;)Lcom/ditchoom/udp/LinkSpec;
+	public final fun withBatching (Lcom/ditchoom/udp/UdpBatching;)Lcom/ditchoom/udp/LinkSpec;
+	public final fun withBind (Lcom/ditchoom/udp/LinkBind;)Lcom/ditchoom/udp/LinkSpec;
+	public final fun withBinding (Lcom/ditchoom/transport/NetworkBinding;)Lcom/ditchoom/udp/LinkSpec;
+	public final fun withBuffers (Lcom/ditchoom/udp/SocketBufferSizes;)Lcom/ditchoom/udp/LinkSpec;
+	public final fun withFragmentation (Lcom/ditchoom/io/datagram/Fragmentation;)Lcom/ditchoom/udp/LinkSpec;
+	public final fun withHopLimit-wZ_4B04 (I)Lcom/ditchoom/udp/LinkSpec;
+	public final fun withPeering (Lcom/ditchoom/udp/Peering;)Lcom/ditchoom/udp/LinkSpec;
+	public final fun withWatch (Lcom/ditchoom/sansio/Watch;)Lcom/ditchoom/udp/LinkSpec;
 }
 
-public final class com/ditchoom/udp/LinkSpecBuilder {
-	public fun <init> (Lcom/ditchoom/udp/LinkBind;)V
-	public final fun at (Lcom/ditchoom/sansio/Where$Link;)Lcom/ditchoom/udp/LinkSpecBuilder;
-	public final fun batching (Lcom/ditchoom/udp/UdpBatching;)Lcom/ditchoom/udp/LinkSpecBuilder;
-	public final fun binding (Lcom/ditchoom/transport/NetworkBinding;)Lcom/ditchoom/udp/LinkSpecBuilder;
-	public final fun buffers (Lcom/ditchoom/udp/SocketBufferSizes;)Lcom/ditchoom/udp/LinkSpecBuilder;
-	public final fun build ()Lcom/ditchoom/udp/LinkSpec;
-	public final fun fragmentation (Lcom/ditchoom/udp/Fragmentation;)Lcom/ditchoom/udp/LinkSpecBuilder;
-	public final fun hopLimit-wZ_4B04 (I)Lcom/ditchoom/udp/LinkSpecBuilder;
-	public final fun peering (Lcom/ditchoom/udp/Peering;)Lcom/ditchoom/udp/LinkSpecBuilder;
-	public final fun share (Lcom/ditchoom/udp/PortShare;)Lcom/ditchoom/udp/LinkSpecBuilder;
-	public final fun watch (Lcom/ditchoom/sansio/Watch;)Lcom/ditchoom/udp/LinkSpecBuilder;
+public final class com/ditchoom/udp/LinkSpec$Companion {
+	public final fun of (Lcom/ditchoom/udp/LinkBind;)Lcom/ditchoom/udp/LinkSpec;
 }
 
 public final class com/ditchoom/udp/LinksWaitBy : java/lang/Enum {
@@ -773,6 +800,20 @@ public abstract interface class com/ditchoom/udp/LoopEnded {
 
 public final class com/ditchoom/udp/LoopEnded$Companion {
 	public final fun getUntold ()Lcom/ditchoom/udp/LoopEnded;
+}
+
+public final class com/ditchoom/udp/LoopsOptions {
+	public static final field Companion Lcom/ditchoom/udp/LoopsOptions$Companion;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getSlots ()Lcom/ditchoom/io/datagram/DatagramSlots;
+	public final fun getThreads ()I
+	public final fun withName (Ljava/lang/String;)Lcom/ditchoom/udp/LoopsOptions;
+	public final fun withSlots (Lcom/ditchoom/io/datagram/DatagramSlots;)Lcom/ditchoom/udp/LoopsOptions;
+	public final fun withThreads (I)Lcom/ditchoom/udp/LoopsOptions;
+}
+
+public final class com/ditchoom/udp/LoopsOptions$Companion {
+	public final fun getDefault ()Lcom/ditchoom/udp/LoopsOptions;
 }
 
 public abstract interface class com/ditchoom/udp/MulticastDatagramChannel : com/ditchoom/udp/AnyPeerDatagramChannel {
@@ -933,6 +974,17 @@ public final class com/ditchoom/udp/MulticastOperation : java/lang/Enum {
 	public static fun values ()[Lcom/ditchoom/udp/MulticastOperation;
 }
 
+public final class com/ditchoom/udp/NoEngine {
+	public static final field Companion Lcom/ditchoom/udp/NoEngine$Companion;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/udp/NoEngine$Companion {
+	public final fun getBrowser ()Lcom/ditchoom/udp/NoEngine;
+	public final fun getNode ()Lcom/ditchoom/udp/NoEngine;
+	public final fun getWasmHost ()Lcom/ditchoom/udp/NoEngine;
+}
+
 public abstract interface class com/ditchoom/udp/OnePeerDatagramChannel : com/ditchoom/io/datagram/Datagrams$OnePeer {
 	public abstract fun getCapabilities ()Lcom/ditchoom/udp/DatagramCapabilities;
 	public abstract fun getLocalAddress-5zMYXCk ()Lcom/ditchoom/address/SocketAddress;
@@ -983,14 +1035,6 @@ public final class com/ditchoom/udp/Peering$OnePeer : com/ditchoom/udp/Peering {
 	public final fun getPeer ()Lcom/ditchoom/io/datagram/PeerKey;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/udp/PortShare : java/lang/Enum {
-	public static final field Alone Lcom/ditchoom/udp/PortShare;
-	public static final field BesideWildcard Lcom/ditchoom/udp/PortShare;
-	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/udp/PortShare;
-	public static fun values ()[Lcom/ditchoom/udp/PortShare;
 }
 
 public final class com/ditchoom/udp/QnetDatagramEngine : com/ditchoom/udp/DatagramEngine {

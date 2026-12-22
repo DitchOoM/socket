@@ -21,6 +21,7 @@ import com.ditchoom.io.datagram.SendRecords
 import com.ditchoom.io.datagram.SendResult
 import com.ditchoom.io.datagram.arrivedOn
 import com.ditchoom.io.datagram.from
+import com.ditchoom.io.datagram.truncated
 import com.ditchoom.io.loop.pool.FixedPool
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.ReplySource
@@ -572,7 +573,7 @@ private class ScriptedLink(
         for (slot in read.lengths.indices) {
             if (slot >= into.capacity) break
             if (slot in read.truncatedSlots) {
-                into.truncated()
+                into.truncated(PeerKey.v4(4433, 0x7F000001L))
                 cut++
                 continue
             }

@@ -291,4 +291,5 @@ actual object UdpSocket {
 
 /** JVM and Android: the native-first engine (qnet's batched calls where the host has the library, the JDK's channel where it does not, told once). */
 @OptIn(InternalDatagramLoopApi::class)
-internal actual fun platformLinkEngine(factory: com.ditchoom.buffer.BufferFactory): DatagramEngine? = NativeFirstDatagramEngine(factory)
+internal actual fun engineOfThisHost(factory: com.ditchoom.buffer.BufferFactory): EngineFound =
+    readyWith(NativeFirstDatagramEngine(factory), factory)
