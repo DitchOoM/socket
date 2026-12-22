@@ -87,13 +87,15 @@ internal fun blockingCallOf(
         // The frame that waits is the code's own, and the monitor is a Java one held by a thread that is not loading a class: the
         // JVM resolving a class another thread is loading shows as BLOCKED in the resolving frame, with the class loader's lock held.
         state == Thread.State.BLOCKED &&
-            !runtimeOwned(frames.first()) &&
+            !waitsInTheRuntimesOwnWork(frames) &&
             monitor is MonitorOwner.Held &&
             !loadingAClass(monitor.frames) &&
             !classInitLock(monitor) ->
             BlockingCall.Monitor
         frames.any { it.startsWith("sun.nio.ch.NioSocketImpl.") || it.startsWith("java.net.SocketInputStream.socketRead0") } ->
             if (frames.any { it.endsWith(".read") || it.endsWith(".accept") || it.endsWith(".park") }) BlockingCall.BlockingRead else null
+        // A read of a file or a pipe that has to wait for its bytes: the thread is RUNNABLE in the read's native frame.
+        state == Thread.State.RUNNABLE && frames.any(::isBlockingFileRead) -> BlockingCall.BlockingRead
         (state == Thread.State.WAITING || state == Thread.State.TIMED_WAITING) &&
             frames.any { it.startsWith("java.util.concurrent.locks.LockSupport.park") || it.contains("Unsafe.park") } -> BlockingCall.Park
         else -> null
@@ -263,12 +265,40 @@ internal object LoopSampler {
             is MonitorOwner.Held -> monitor.evidence
         }
 
+    /**
+     * The id of the loop's thread. The coroutine debug probes append ` @coroutine#<n>` to the name of a thread while it runs a
+     * coroutine, so a loop first looked for while its thread runs one is not found by its plain name: its renamed thread is the
+     * same thread. The id is kept from the first sighting, so the name is only read once per loop.
+     */
     private fun threadIdOf(name: String): Long? =
         Thread
             .getAllStackTraces()
             .keys
-            .firstOrNull { it.name == name }
+            .firstOrNull { it.name == name || it.name.startsWith("$name @coroutine#") }
             ?.id
+}
+
+/** The JDK's file reads: a read waits in the native frame for the bytes, as a blocking socket read does. */
+private fun isBlockingFileRead(frame: String): Boolean =
+    frame.startsWith("java.io.FileInputStream.read") ||
+        frame.startsWith("java.io.RandomAccessFile.read") ||
+        frame.startsWith("sun.nio.ch.FileChannelImpl.read") ||
+        frame.startsWith("sun.nio.ch.FileDispatcherImpl.read")
+
+/**
+ * Whether a BLOCKED thread waits in the work the runtime does for itself, which no code under test chose. The decision is by the
+ * first frame that belongs to neither the JDK nor the coroutine library: a monitor taken in the JDK's own frames on behalf of the
+ * application (a `PrintStream` another thread is writing to) is the application's wait, and its first such frame is not empty. These
+ * named runtime waits stay allowed, each for the reason given:
+ *  - the coroutine library's own frames on top: its scheduler takes a monitor for an instant to create a worker;
+ *  - method handles and lambdas linking for the first time (`java.lang.invoke.`): a one-time cost of the first use of a call site.
+ * (Class loading, class initialisation, the debug probes' table, the DRBG seed and kotlin-reflect's descriptors are named in
+ * [blockingCallOf] and [classInitLock].)
+ */
+private fun waitsInTheRuntimesOwnWork(frames: List<String>): Boolean {
+    if (frames.first().startsWith("kotlinx.coroutines.")) return true
+    if (frames.any { it.startsWith("java.lang.invoke.") }) return true
+    return frames.none { !runtimeOwned(it) }
 }
 
 private fun runtimeOwned(frame: String): Boolean =
