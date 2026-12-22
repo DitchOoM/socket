@@ -29,6 +29,16 @@ interface FileEngine {
         create: Create = Create.IfMissing,
     ): Outcome<WriteScope>
 
+    /**
+     * Makes the new file [path] that [FileSystem.replace] writes beside the file [of] and renames over it, and opens it to write
+     * as [openWrite] with [Create.New] does. It has the access of [of] from its creation (see [FileSystem.replace]); when nothing
+     * is at [of], it is made as any new file is.
+     */
+    suspend fun openReplacement(
+        path: FilePath,
+        of: FilePath,
+    ): Outcome<WriteScope>
+
     /** Opens the file at [path] to add to its end, atomically for each [AppendScope.append]. */
     suspend fun openAppend(
         path: FilePath,
@@ -221,6 +231,18 @@ suspend inline fun <R> FileSystem.append(
  * new one, never half of either. When [block] fails or throws, [path] is untouched and the new file is removed. One replace
  * of a path at a time: a second meets [FileFailure.AlreadyExists] on the new file's name. An engine that can also makes the
  * directory entry durable; this one does not.
+ *
+ * The new file has the owner, group and read, write and execute bits (0777; setuid, setgid and sticky are not carried to new
+ * content) of the file [path] leads to, from its creation and so before [block] runs, never wider than the old file gave, and a
+ * symbolic link at [path] is replaced itself while the new file takes what it led to; with no old file, or only a dangling
+ * link, the new file is made as [write] makes one. When the owner cannot be kept (a process of another user that may not give
+ * files away) the call fails with [FileFailure.AccessDenied] and [path] is as it was, so another user never owns the new content
+ * unnoticed; when only the group cannot be kept the group's bits are left out and the others' bits are what the old file gave.
+ * A change is asked of the system only where the new file differs from the old one, and a volume that keeps no owners or bits (vfat,
+ * SMB, shared storage) is no failure: when the system refuses or ignores it, the replace goes on as long as the new file is no
+ * wider than the old one was.
+ * The JVM on Windows has no permission bits to read, so there the new file gets the access list its directory gives a new
+ * file, and the old file's list is not kept by the rename.
  */
 @ExperimentalIoApi
 suspend inline fun <R> FileSystem.replace(
@@ -233,7 +255,7 @@ suspend inline fun <R> FileSystem.replace(
     val beside =
         (if (parent == null) FilePath.of("${path.name}$REPLACING_SUFFIX") else parent.resolve("${path.name}$REPLACING_SUFFIX"))
             .fold({ it }, { return Outcome.failed(it) })
-    val opened = openedWrite(beside, Create.New)
+    val opened = openedReplacement(beside, path)
     if (opened is Failure) return Outcome.failed(opened)
     val scope = opened as WriteScope
     var moved = false
@@ -271,6 +293,12 @@ internal suspend fun FileSystem.openedWrite(
 ): Any = engine.openWrite(path, create).fold({ it }, { it })
 
 @PublishedApi
+internal suspend fun FileSystem.openedReplacement(
+    path: FilePath,
+    of: FilePath,
+): Any = engine.openReplacement(path, of).fold({ it }, { it })
+
+@PublishedApi
 internal suspend fun FileSystem.openedAppend(
     path: FilePath,
     create: Create,
@@ -291,3 +319,13 @@ internal suspend fun FileSystem.movedFile(
 /** The suffix of the file a [replace] writes beside its target. */
 @PublishedApi
 internal const val REPLACING_SUFFIX: String = ".replacing"
+
+/** What an engine finds at the file a replace replaces: nothing to copy from, or the [Kept] access (its bits, owner and group). */
+internal sealed interface OldFile<out P> {
+    /** No file, or no plain file: the new file is made as an ordinary one, and the move over it works or fails as it did. */
+    data object Absent : OldFile<Nothing>
+
+    class Kept<out P>(
+        val permissions: P,
+    ) : OldFile<P>
+}

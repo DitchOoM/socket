@@ -234,6 +234,13 @@ class FakeFileSystem(
             open(path, FileCall.OpenWrite, create) { file -> WriteHandle(path, file) }
         }
 
+    /** The fake keeps no permissions: the new file is made as [openWrite] with [Create.New] makes it. */
+    @InternalIoApi
+    override suspend fun openReplacement(
+        path: FilePath,
+        of: FilePath,
+    ): Outcome<WriteScope> = openWrite(path, Create.New)
+
     @InternalIoApi
     override suspend fun openAppend(
         path: FilePath,
