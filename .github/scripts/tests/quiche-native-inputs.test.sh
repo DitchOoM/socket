@@ -21,7 +21,8 @@ fresh() { # a copy of the inputs under $work/tree
   rm -rf "$work/tree"
   mkdir -p "$work/tree/gradle" "$work/tree/quic-quiche/src/jni" "$work/tree/quic-quiche/libs/quiche/include"
   cp "$repo/gradle/libs.versions.toml" "$work/tree/gradle/"
-  cp "$repo/settings.gradle.kts" "$repo/rust-toolchain.toml" "$work/tree/"
+  cp "$repo/settings.gradle.kts" "$repo/rust-toolchain.toml" "$repo/native-toolchains.properties" "$work/tree/"
+  cp "$repo/gradle/native-toolchains.gradle.kts" "$work/tree/gradle/"
   cp "$repo/quic-quiche/build.gradle.kts" "$work/tree/quic-quiche/"
   cp -R "$repo/quic-quiche/src/jni/." "$work/tree/quic-quiche/src/jni/"
   mkdir -p "$work/tree/udp-natives/src/qnet"
@@ -69,6 +70,15 @@ differs "the crate lock moves it"
 fresh
 sed -i.bak -E 's/^channel = "[^"]*"/channel = "9.9.9"/' "$work/tree/rust-toolchain.toml"
 differs "the pinned Rust version moves it"
+fresh
+sed -i.bak -E 's/^androidNdk=.*/androidNdk=99.0.0/' "$work/tree/native-toolchains.properties"
+differs "the pinned Android NDK moves it"
+fresh
+sed -i.bak -E 's/^xcode=.*/xcode=99.9/' "$work/tree/native-toolchains.properties"
+differs "the pinned Xcode moves it"
+fresh
+rm "$work/tree/native-toolchains.properties"
+fails "a missing native-toolchains.properties fails"
 fresh
 rm "$work/tree/rust-toolchain.toml"
 fails "a missing rust-toolchain.toml fails"

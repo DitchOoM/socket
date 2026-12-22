@@ -115,6 +115,10 @@ jobs:
         id: rust
         uses: ./.github/actions/rust-toolchain
 
+      # The NDK of native-toolchains.properties, not the runner image's default: the Android natives below are built with it.
+      - name: Install the pinned Android NDK
+        uses: ./.github/actions/android-ndk
+
       # One digest of the inputs of a quiche native binary, shared by every writer and reader of these
       # caches (see .github/scripts/quiche-native-inputs.sh). It used to hash all of
       # quic-quiche/build.gradle.kts, test configuration included, so the key changed on almost

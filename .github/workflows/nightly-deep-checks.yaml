@@ -565,6 +565,8 @@ jobs:
       - run: |
           rustup target add x86_64-linux-android aarch64-linux-android armv7-linux-androideabi
           cargo install cargo-ndk --version 4.1.2 --locked
+      - name: Install the pinned Android NDK
+        uses: ./.github/actions/android-ndk
 
       - name: Build Android QUIC native libs
         timeout-minutes: 40
@@ -665,6 +667,8 @@ jobs:
       - run: |
           rustup target add x86_64-linux-android aarch64-linux-android armv7-linux-androideabi
           cargo install cargo-ndk --version 4.1.2 --locked
+      - name: Install the pinned Android NDK
+        uses: ./.github/actions/android-ndk
 
       - name: Build Android QUIC native libs
         timeout-minutes: 40

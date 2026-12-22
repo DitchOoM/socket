@@ -92,8 +92,15 @@ kotlin {
     }
 }
 
+// The one pinned NDK (native-toolchains.properties); see gradle/native-toolchains.gradle.kts
+apply(from = rootProject.file("gradle/native-toolchains.gradle.kts"))
+val androidNdkPin: String = extra["androidNdkPin"] as String
+val androidNdkDir: File? = extra["androidNdkDir"] as File?
+val androidNdkProblem: String? = extra["androidNdkProblem"] as String?
+
 android {
     compileSdk = 37
+    ndkVersion = androidNdkPin
     (this as com.android.build.api.dsl.LibraryExtension)
         .sourceSets
         .getByName("main")
@@ -254,19 +261,6 @@ tasks.register<Copy>("stageQnetNativeResources") {
 }
 
 // --- libditchoom_qnet for Android: one library per ABI, into the jniLibs the AAR packages ---
-val androidNdkDir: File? by lazy {
-    val envNdk = System.getenv("ANDROID_NDK_HOME")
-    if (envNdk != null && File(envNdk).exists()) return@lazy File(envNdk)
-    val sdkRoot = System.getenv("ANDROID_SDK_ROOT") ?: System.getenv("ANDROID_HOME")
-    if (sdkRoot != null) {
-        val ndkDir = File(sdkRoot, "ndk")
-        if (ndkDir.exists()) return@lazy ndkDir.listFiles()?.filter { it.isDirectory }?.maxByOrNull { it.name }
-    }
-    val homeNdk = File(System.getProperty("user.home"), "Android/ndk")
-    if (homeNdk.exists()) return@lazy homeNdk.listFiles()?.filter { it.isDirectory }?.maxByOrNull { it.name }
-    null
-}
-
 data class AndroidAbi(
     val abi: String,
     val ndkClangPrefix: String,
@@ -300,7 +294,8 @@ val androidNativesPrebuilt =
     providers.gradleProperty("qnetAndroidNativesPrebuilt").map(String::toBooleanStrict).getOrElse(false)
 
 fun createBuildAndroidQnetTask(abi: AndroidAbi): TaskProvider<Task>? {
-    val ndk = androidNdkDir ?: return null
+    val resolvedNdk = androidNdkDir
+    if (resolvedNdk == null && androidNdkProblem == null) return null
     val outputDir = projectDir.resolve("src/androidMain/jniLibs/${abi.abi}")
     val qnetLib = outputDir.resolve("libditchoom_qnet.so")
 
@@ -323,6 +318,7 @@ fun createBuildAndroidQnetTask(abi: AndroidAbi): TaskProvider<Task>? {
                 logger.lifecycle("Android ${abi.abi} qnet restored from cache: ${qnetLib.absolutePath}")
                 return@doLast
             }
+            val ndk = resolvedNdk ?: throw GradleException(androidNdkProblem ?: "Android NDK is not available")
             val ndkHost = if (org.jetbrains.kotlin.konan.target.HostManager.hostIsMac) "darwin-x86_64" else "linux-x86_64"
             val ndkToolchain = ndk.resolve("toolchains/llvm/prebuilt/$ndkHost")
             val ndkClang = ndkToolchain.resolve("bin/${abi.ndkClangPrefix}-clang")

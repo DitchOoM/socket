@@ -67,3 +67,18 @@ the binary we publish on the day a release is cut. So **one file names the exact
 4. Put the old and new versions, and which std crates changed, in the commit message.
 
 Dependabot's `rust-toolchain` ecosystem proposes the bump as a pull request; that PR is red until step 2 is done, which is the point.
+
+## Other toolchains that shape published binaries
+
+| Tool | Where it is named | How it is enforced |
+|---|---|---|
+| Rust | `rust-toolchain.toml` | see above |
+| Android NDK | `androidNdk=` in `native-toolchains.properties` (27.3.13750724, r27d, the NDK that built the alpha09 Android natives) | `gradle/native-toolchains.gradle.kts` (used by `:quic-quiche` and `:udp-natives`) takes only an NDK whose `source.properties` says that revision, and sets AGP's `ndkVersion` to it. A machine with an Android SDK but without it fails the Android native tasks with the `sdkmanager --install "ndk;<version>"` command. CI: `.github/actions/android-ndk` installs and caches it. |
+| Xcode | `xcode=` in `native-toolchains.properties` (26.5, the SDK the alpha09 Apple objects carry) | CI: `.github/actions/xcode` selects `/Applications/Xcode_<version>.app` in every macOS job of `build-apple.yaml` and fails if it is absent. Locally only a warning, since a Mac may carry another Xcode. |
+| cargo-ndk | `--version 4.1.2 --locked` at each install | `rust-pin.test.sh` |
+
+Both properties and the script that reads them are part of every quiche native cache key (`quiche-native-inputs.sh`). To change the NDK or Xcode: edit
+`native-toolchains.properties`, install it where you build (`sdkmanager --install "ndk;<version>"`), rebuild and run the Android and Apple native gates, then compare the ELF
+load segments (`llvm-readelf -lW`): the 64-bit libraries must keep 16 KB alignment (`0x4000`). Not pinned, because they do not shape our binaries or are not ours to choose: the
+runner image itself (`ubuntu-24.04`, `macos-26`), apt's cmake/nasm (BoringSSL comes as a prebuilt bundle, `boringsslBundleVersion`) and Go (only the interop tooling uses it).
+`.github/scripts/tests/native-toolchains.test.sh` guards the wiring.

@@ -41,6 +41,8 @@ jobs:
       - run: |
           rustup target add x86_64-linux-android aarch64-linux-android armv7-linux-androideabi
           cargo install cargo-ndk --version 4.1.2 --locked
+      - name: Install the pinned Android NDK
+        uses: ./.github/actions/android-ndk
 
       # 30 + 20: under the job's 75 with the setup and the upload, so a hang ends in its step with the results still to upload.
       - name: Generate and distribute the profiles

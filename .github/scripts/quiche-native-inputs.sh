@@ -30,6 +30,8 @@
 #   * the boringssl provision plugin version in settings.gradle.kts
 #   * the Rust version pinned in rust-toolchain.toml (both scopes): a compiler update produces new bytes from the same sources, so a
 #     version bump moves every key. The builds refuse any other rustc, so the pin is what the binary was built with.
+#   * native-toolchains.properties (the Android NDK and the Xcode CI builds with) and gradle/native-toolchains.gradle.kts, which resolves them
+#     (both scopes): a different NDK or Xcode produces other bytes from the same sources.
 #   * with --rust, additionally the installed `rustc --version` (kept for callers that want the full string, e.g. the commit hash).
 # A stale hit is the failure this guards against, so the script fails rather than hash less than it should:
 # a missing input, or build.gradle.kts without exactly two balanced regions, exits non-zero.
@@ -56,7 +58,7 @@ case "$scope" in
   all) NATIVE_DIRS=(quic-quiche/cargo quic-quiche/src/jni quic-quiche/src/nativeInterop quic-quiche/src/qnetMain quic-quiche/libs/quiche/include quic-quiche-sim/src/jni) ;;
   lib) NATIVE_DIRS=(quic-quiche/cargo quic-quiche/libs/quiche/include) ;;
 esac
-for f in gradle/libs.versions.toml "$build" settings.gradle.kts rust-toolchain.toml; do
+for f in gradle/libs.versions.toml "$build" settings.gradle.kts rust-toolchain.toml native-toolchains.properties gradle/native-toolchains.gradle.kts; do
   [ -f "$f" ] || { echo "quiche-native-inputs: missing input $f" >&2; exit 1; }
 done
 for d in "${NATIVE_DIRS[@]}"; do
@@ -91,6 +93,7 @@ digest="$(
     printf 'plugin\n%s\n' "$plugin"
     printf 'regions\n%s\n' "$regions"
     printf 'rust-pin\n%s\n' "$pinned_rust"
+    printf 'toolchains %s %s\n' "$(sha <native-toolchains.properties | cut -d' ' -f1)" "$(sha <gradle/native-toolchains.gradle.kts | cut -d' ' -f1)"
     printf 'rust\n%s\n' "$rust"
     # Only the lib scope is named, so the full digest (and the Android key built on it) is unchanged.
     if [ "$scope" = lib ]; then printf 'scope\nlib\n'; fi
