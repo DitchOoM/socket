@@ -400,6 +400,18 @@ class LoopGuardTests {
         }
     }
 
+    /** A thread parked in one call shows a different JDK frame on top from one look to the next: still one finding. */
+    @Test
+    fun aLoopStuckInOneCallIsOneFindingWhateverJdkFrameIsOnTop() {
+        val watch = JvmLoopWatch {}
+        val code = "app//x.Loop.run(Loop.kt:7)"
+        watch.sighted(BlockedOnLoop("l", BlockingCall.RunBlocking, listOf("java.base@21.0.13/jdk.internal.misc.Unsafe.park(Native Method)", code)))
+        watch.sighted(BlockedOnLoop("l", BlockingCall.RunBlocking, listOf("java.base@21.0.13/java.util.concurrent.locks.LockSupport.parkNanos(LockSupport.java:408)", code)))
+        assertEquals(1, watch.found().size, watch.found().toString())
+        watch.sighted(BlockedOnLoop("l", BlockingCall.RunBlocking, listOf("java.base@21.0.13/jdk.internal.misc.Unsafe.park(Native Method)", "app//x.Other.run(Other.kt:1)")))
+        assertEquals(2, watch.found().size, "another place of the code is another finding")
+    }
+
     /** A block the guard does not see ends the test at this bound, as a failure, and never hangs it. */
     private val BOUND = 30.seconds
 
@@ -414,7 +426,7 @@ class LoopGuardTests {
         thread.start()
         try {
             val failure = assertFailsWith<LoopBlockingError> { runBlocking { withTimeout(BOUND) { guardLoops { awaitCancellation() } } } }
-            val seen = failure.found.single { it.loop == name }
+            val seen = failure.found.filter { it.loop == name }.also { assertEquals(1, it.size, "one finding for the loop: ${failure.found}") }.single()
             if (expected != null) assertEquals(expected, seen.call, "what $what was seen as")
             assertTrue(failure.message!!.contains(name), "the failure names the loop")
             assertTrue(seen.stack.isNotEmpty(), "the failure carries the stack")
