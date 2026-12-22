@@ -1,6 +1,7 @@
 package com.ditchoom.http
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
 import com.ditchoom.outcome.End
@@ -119,13 +120,13 @@ internal class Rig(
 
     private fun hop(origin: Origin): RedirectHop =
         RedirectHop { request ->
-                    sent.add(
+            sent.add(
                 Sent(
                     request.method,
                     request.url,
                     (0 until request.fields.size).map { request.fields.name(it).text to request.fields.valueText(it) },
                     request.content,
-                    version,
+                    versions[origin] ?: HttpVersion.Http11,
                 ),
             )
             val key = "${request.method} ${request.url}"

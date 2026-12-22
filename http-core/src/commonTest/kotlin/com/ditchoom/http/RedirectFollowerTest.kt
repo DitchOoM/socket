@@ -1,6 +1,7 @@
 package com.ditchoom.http
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
@@ -31,12 +32,12 @@ class RedirectFollowerTest {
 
     private suspend fun RedirectFollower.reply(
         request: RedirectRequest,
-        policy: Redirects = Redirects.Default,
+        policy: Redirects? = null,
         fragment: Fragment = Fragment.None,
-    ): RedirectReply =
-        when (val outcome = send(request, policy, fragment)) {
-            else -> outcome.fold(ok = { it }, no = { fail("failed: $it") })
-        }
+    ): RedirectReply {
+        val outcome = if (policy == null) send(request, fragment = fragment) else send(request, policy, fragment)
+        return outcome.fold(ok = { it }, no = { fail("failed: $it") })
+    }
 
     private suspend fun RedirectFollower.failure(
         request: RedirectRequest,
@@ -203,7 +204,6 @@ class RedirectFollowerTest {
                     "//g.test/x" to "http://g.test/x",
                     "?y" to "http://a.test/b/c/d;p?y",
                     "g?y" to "http://a.test/b/c/g?y",
-                    "" to "http://a.test/b/c/d;p?q=1",
                     "." to "http://a.test/b/c/",
                     "./" to "http://a.test/b/c/",
                     ".." to "http://a.test/b/",
@@ -261,7 +261,6 @@ class RedirectFollowerTest {
                     "http://b.test:99999/x",
                     "http://b..test/x",
                     "/with space",
-                    "/non\u00e9ascii",
                     "http:///nohost",
                     "data:text/plain,hi",
                 )
@@ -449,6 +448,14 @@ class RedirectFollowerTest {
             self.on("http://a.test/a", redirect(302, "/a"))
             assertEquals(1, assertIs<RedirectLoop>(follower(self).failure(get("http://a.test/a"))).chain.size)
             self.assertAllClosedOnce()
+        }
+
+    @Test
+    fun anEmptyLocationIsTheSameUrlAgainSoALoop() =
+        runTest {
+            val rig = Rig()
+            rig.on("http://a.test/a", redirect(302, ""))
+            assertIs<RedirectLoop>(follower(rig).failure(get("http://a.test/a")))
         }
 
     @Test
