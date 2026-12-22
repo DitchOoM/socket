@@ -86,6 +86,8 @@ static jint QN_JNI(fdBudget)(JNIEnv *env, jclass cls) { return qn_fd_budget(); }
 
 static jint QN_JNI(hostHas)(JNIEnv *env, jclass cls, jlong record) { return qn_host_has(record); }
 
+static jint QN_JNI(strerror)(JNIEnv *env, jclass cls, jint err, jlong out, jint capacity) { return qn_strerror(err, out, capacity); }
+
 static jint QN_JNI(close)(JNIEnv *env, jclass cls, jint fd) { return qn_close(fd); }
 
 #define QN_ENTRY(name, descriptor) {#name, descriptor, (void *)QN_JNI(name)}
@@ -114,6 +116,7 @@ static const JNINativeMethod qnj_natives[] = {
     QN_ENTRY(fdBudget, "()I"),
     QN_ENTRY(hostHas, "(J)I"),
     QN_ENTRY(close, "(I)I"),
+    QN_ENTRY(strerror, "(IJI)I"),
 };
 
 #ifdef QN_JNI_TEST_FAULTS

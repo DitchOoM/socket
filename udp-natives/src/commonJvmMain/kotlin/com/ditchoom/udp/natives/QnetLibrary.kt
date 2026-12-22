@@ -46,6 +46,7 @@ object QnetLibrary {
             "qn_fd_budget",
             "qn_host_has",
             "qn_close",
+            "qn_strerror",
         )
 
     // Not the initialiser: a class that failed to initialise never answers the refusal again, only NoClassDefFoundError.

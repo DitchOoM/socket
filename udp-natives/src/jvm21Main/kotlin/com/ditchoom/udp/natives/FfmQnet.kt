@@ -133,6 +133,9 @@ object FfmQnet {
 
     @JvmField
     val hClose: MethodHandle = downcall("qn_close", FunctionDescriptor.of(JAVA_INT, JAVA_INT))
+
+    @JvmField
+    val hStrerror: MethodHandle = downcall("qn_strerror", FunctionDescriptor.of(JAVA_INT, JAVA_INT, JAVA_LONG, JAVA_INT))
 }
 
 /**

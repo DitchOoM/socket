@@ -2,6 +2,7 @@ package com.ditchoom.udp
 
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.JdkErrnoTable
 import com.ditchoom.io.datagram.DatagramRefusal
 import java.io.IOException
 import java.net.BindException
@@ -16,6 +17,7 @@ import java.nio.channels.ClosedChannelException
 internal fun refusalOf(
     e: IOException,
     limit: Int,
+    errnos: JdkErrnoTable = HostErrnoTable.current,
 ): DatagramRefusal =
     when (e) {
         is ClosedChannelException -> DatagramRefusal.Closed
@@ -23,13 +25,28 @@ internal fun refusalOf(
             when {
                 e.message?.contains("in use") == true -> DatagramRefusal.Address.InUse
                 e.message?.contains("assign requested address") == true -> DatagramRefusal.Address.Unavailable
-                else -> sendRefusalOf(e, limit)
+                else -> sendRefusalOf(e, limit, errnos)
             }
-        else -> sendRefusalOf(e, limit)
+        else -> sendRefusalOf(e, limit, errnos)
     }
 
 @OptIn(InternalIoApi::class, InternalDatagramLoopApi::class)
 private fun sendRefusalOf(
+    e: IOException,
+    limit: Int,
+    errnos: JdkErrnoTable,
+): DatagramRefusal =
+    // The errno first, where this host's table can read it (a translated libc's words match no English phrase); the English words after.
+    when (errnos.errnoOf(e.message.orEmpty())) {
+        UdpErrnos.ENOBUFS -> DatagramRefusal.NoBuffers
+        UdpErrnos.EAGAIN -> DatagramRefusal.WouldBlock
+        UdpErrnos.EMSGSIZE ->
+            if (limit > 0) DatagramRefusal.TooLarge.Over(limit.bytes) else DatagramRefusal.TooLarge.LimitUnknown
+        else -> sendRefusalByPhrase(e, limit)
+    }
+
+@OptIn(InternalIoApi::class, InternalDatagramLoopApi::class)
+private fun sendRefusalByPhrase(
     e: IOException,
     limit: Int,
 ): DatagramRefusal =

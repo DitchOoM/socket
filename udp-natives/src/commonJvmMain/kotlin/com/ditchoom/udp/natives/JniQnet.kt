@@ -94,5 +94,11 @@ object JniQnet {
 
     @JvmStatic external fun hostHas(record: Long): Int
 
+    @JvmStatic external fun strerror(
+        err: Int,
+        out: Long,
+        capacity: Int,
+    ): Int
+
     @JvmStatic external fun close(fd: Int): Int
 }

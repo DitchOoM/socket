@@ -223,5 +223,9 @@ QN_EXPORT int32_t qn_fd_budget(void);
  * 0 when not, a negated QN_E* code when the interfaces could not be listed. */
 QN_EXPORT int32_t qn_host_has(int64_t record);
 QN_EXPORT int32_t qn_close(int32_t fd);
+/* The C library's text for errno `err`, in this process's libc and locale, written NUL-terminated into the `capacity` bytes at
+ * `out`. Returns the text's length, or a negated QN_E* code (QN_EINVAL for no room). The JDK words a socket exception with this
+ * same call, so a translated libc's phrases can be told from their errno. */
+QN_EXPORT int32_t qn_strerror(int32_t err, int64_t out, int32_t capacity);
 
 #endif

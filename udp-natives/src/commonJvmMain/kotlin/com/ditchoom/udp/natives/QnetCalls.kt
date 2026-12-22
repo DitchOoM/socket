@@ -104,6 +104,13 @@ interface QnetCalls {
     fun hostHas(record: Long): Int
 
     fun close(fd: Int): Int
+
+    /** The text of errno [err] in this process's libc and locale, written NUL-terminated at [out] (room for [capacity] bytes): its length, or a negated `QN_E*` code. */
+    fun strerror(
+        err: Int,
+        out: Long,
+        capacity: Int,
+    ): Int
 }
 
 /** How a process reaches `qnet`. */
@@ -195,6 +202,12 @@ internal class JniQnetCalls private constructor() : QnetCalls {
     override fun hostHas(record: Long): Int = JniQnet.hostHas(record)
 
     override fun close(fd: Int): Int = JniQnet.close(fd)
+
+    override fun strerror(
+        err: Int,
+        out: Long,
+        capacity: Int,
+    ): Int = JniQnet.strerror(err, out, capacity)
 
     companion object {
         /** The JNI calls, once the library is loaded and checked. @throws QnetLoadRefusal when it cannot be. */
