@@ -1447,7 +1447,8 @@ project(":quic-quiche") {
 // Test JVM forks. A fork is a separate process, so everything a suite keeps process-wide (the owned loops and read pools,
 // the pool-out and leak-kit counters, system properties a test sets and restores, native library extraction) is its own in each fork,
 // and classes spread over forks without any change to them. `-P<name>=N` sets N (1 = the old single process); the default is the
-// CPUs less one, capped at 4 and by 3 GB of RAM per fork, so a 3-core CI runner stays at 2 and a Mac gets 4. The allocation,
+// CPUs less one, capped at 4 and by 3 GB of RAM per fork, so a Mac gets 4; on GitHub's runners (GITHUB_ACTIONS) it is 1: the 4-core runners
+// showed no saving from forks (run 50959331362 against 50941305898: 921 s and 932 s, 1073 s and 1212 s per leg). The allocation,
 // timing, memory and Lincheck tasks keep a process of their own: they are other tasks and are not given forks here.
 fun testForks(property: String): Int {
     val requested =
@@ -1456,6 +1457,7 @@ fun testForks(property: String): Int {
             .orNull
             ?.toIntOrNull()
     if (requested != null) return requested.coerceAtLeast(1)
+    if (System.getenv("GITHUB_ACTIONS") == "true") return 1
     val cpus = Runtime.getRuntime().availableProcessors()
     val ramGb =
         (ManagementFactory.getOperatingSystemMXBean() as? com.sun.management.OperatingSystemMXBean)
