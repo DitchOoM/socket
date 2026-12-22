@@ -202,11 +202,12 @@ class RetainedMemoryTest {
                     socket.readString(deadline = 30.seconds)
                     warm += socket
                 }
-                warm.forEach { it.close() }
+                // Aborted, not closed: a reset leaves no TIME_WAIT behind, and ten thousand of those exhaust the machine's ephemeral ports.
+                warm.forEach { it.abort() }
                 measure(case, peer.pid, open = { open(it) })
             } finally {
                 reads.forEach { it.cancelAndJoin() }
-                held.forEach { runCatching { it.close() } }
+                held.forEach { runCatching { it.abort() } }
             }
         }
     }
