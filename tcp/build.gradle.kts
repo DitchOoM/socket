@@ -677,9 +677,13 @@ afterEvaluate {
     }
     // The other JVM test tasks (allocation gates, lanes) copy that classpath, so each one waits for the staging too.
     // (The model-checking and retained-memory tasks copy it too.)
-    tasks.withType<Test>().matching { it.name.startsWith("jvm") || it.name == "lincheckTest" || it.name == "retainedMemoryTest" }.configureEach {
-        dependsOn(":tcp-natives:stageTcpnatNativeResources")
-    }
+    val copiesTheClasspath = setOf("lincheckTest", "retainedMemoryTest")
+    tasks
+        .withType<Test>()
+        .matching { it.name.startsWith("jvm") || it.name in copiesTheClasspath }
+        .configureEach {
+            dependsOn(":tcp-natives:stageTcpnatNativeResources")
+        }
 }
 
 // Lincheck model checking runs in its own task, isolated from the rest of the JVM suite.
