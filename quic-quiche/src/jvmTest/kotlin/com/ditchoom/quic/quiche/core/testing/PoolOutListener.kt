@@ -96,6 +96,8 @@ class PoolOutListener : TestExecutionListener {
     override fun testPlanExecutionStarted(testPlan: TestPlan) {
         // The leak kit settles each test; what the fixtures hold goes back first, whichever listener the platform calls first.
         com.ditchoom.leakkit.LeakKitHooks.fixturesGiveBack = { FixtureGiveBack.runAll() }
+        com.ditchoom.leakkit.LeakKitHooks.keptOnPurpose =
+            { mapOf("idle read bank (IdleRead.kt, at most ${IdleReadBank.SLOTS} runs)" to IdleReadBank.process.held()) }
         if (!enabled) return
         planStart = System.nanoTime()
         warmUp()

@@ -37,6 +37,7 @@ class LeakKitListener : TestExecutionListener {
     private val violations = dir?.let { BoundedLines(File(it, "violations-$pid.txt"), VIOLATIONS_LIMIT) }
     private val running = ArrayDeque<String>()
     private val poolBefore = HashMap<String, Int>()
+    private val keptBefore = HashMap<String, Map<String, Int>>()
     private val poolShapeBefore = HashMap<String, com.ditchoom.buffer.testkit.SharedPoolRuns>()
     private val guard = (System.getProperty("leakkit.guard.seconds")?.toLongOrNull() ?: 60L).seconds
     private val checked = AtomicInteger()
@@ -57,6 +58,7 @@ class LeakKitListener : TestExecutionListener {
         LeakRegistry.scope = testIdentifier.uniqueId
         poolShapeBefore[testIdentifier.uniqueId] = sharedPoolOut()
         poolBefore[testIdentifier.uniqueId] = sharedPoolOut().classes.sumOf { it.out }
+        keptBefore[testIdentifier.uniqueId] = LeakKitHooks.keptOnPurpose?.invoke().orEmpty()
     }
 
     override fun executionFinished(
@@ -99,19 +101,35 @@ class LeakKitListener : TestExecutionListener {
             val before = poolBefore[id] ?: 0
             val deadline = System.nanoTime() + guard.inWholeNanoseconds
             var grew = sharedPoolOut().classes.sumOf { it.out } - before
-            while (grew - tracked > 0 && System.nanoTime() < deadline) {
+            // What a reserve held when the test began is in `before`; only what it gained since is this test's.
+            val kept = {
+                val was = keptBefore[id].orEmpty()
+                LeakKitHooks.keptOnPurpose
+                    ?.invoke()
+                    .orEmpty()
+                    .mapValues { (key, now) -> (now - (was[key] ?: 0)).coerceAtLeast(0) }
+            }
+            while (grew - tracked - kept().values.sum() > 0 && System.nanoTime() < deadline) {
                 Thread.sleep(SETTLE_POLL_MILLIS)
                 grew = sharedPoolOut().classes.sumOf { it.out } - before
             }
-            if (grew - tracked > 0) {
+            val named = kept()
+            val namedRuns = named.values.sum()
+            if (namedRuns > 0) {
                 report?.add(
-                    "UNSEEN $name: the shared pool grew by $grew run(s), tracked factories hold $tracked: " +
-                        "${grew - tracked} taken outside an injected factory (or held by a shared loop); " +
+                    "KEPT $name: " + named.entries.filter { it.value > 0 }.joinToString("; ") { "${it.value} run(s) in the ${it.key}" },
+                )
+            }
+            if (grew - tracked - namedRuns > 0) {
+                report?.add(
+                    "UNSEEN $name: the shared pool grew by $grew run(s), tracked factories hold $tracked and named reserves " +
+                        "$namedRuns: ${grew - tracked - namedRuns} taken outside an injected factory (or held by a shared loop); " +
                         "by size class: ${grownText(id)}; threads alive: ${Thread.getAllStackTraces().keys.count { it.isAlive }}",
                 )
             }
         }
         poolBefore.remove(id)
+        keptBefore.remove(id)
         poolShapeBefore.remove(id)
         running.removeLastOrNull()
         LeakRegistry.scope = running.lastOrNull() ?: "(outside a test)"
