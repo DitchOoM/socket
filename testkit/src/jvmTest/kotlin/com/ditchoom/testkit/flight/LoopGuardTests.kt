@@ -285,6 +285,32 @@ class LoopGuardTests {
         )
     }
 
+    /**
+     * CI run 5: one cancellation ended two coroutines, one on the server's loop, and both were resumed with the same exception. Where
+     * assertions or the debug mode are on, the coroutine library copies such an exception to add the resumer's stack, and reading its
+     * stack takes the exception's own monitor. A program that ships runs none of that, and no code under test chose the lock; a
+     * monitor of an exception taken outside that copying is still a lock like any other.
+     */
+    @Test
+    fun theCoroutineLibraryCopyingOneExceptionOnTwoThreadsIsNotBlockingWork() {
+        val copying =
+            listOf(
+                "java.lang.Throwable.getOurStackTrace",
+                "java.lang.Throwable.getStackTrace",
+                "kotlinx.coroutines.internal.StackTraceRecoveryKt.createFinalException",
+                "kotlinx.coroutines.internal.StackTraceRecoveryKt.recoverFromStackFrame",
+                "kotlinx.coroutines.DispatchedTask.run",
+                "x.OpGuardKt.poolContained",
+                "x.Loop.run",
+            )
+        val holder = MonitorOwner.Held(copying.take(5) + "kotlinx.coroutines.scheduling.CoroutineScheduler.runSafely")
+        assertNull(blockingCallOf(Thread.State.BLOCKED, copying, holder))
+        val reading = copying.filterNot { it.startsWith("kotlinx.coroutines.internal.") }
+        assertEquals(BlockingCall.Monitor, blockingCallOf(Thread.State.BLOCKED, reading, holder))
+        val lockOfOurs = listOf("x.Table.read") + copying.drop(2)
+        assertEquals(BlockingCall.Monitor, blockingCallOf(Thread.State.BLOCKED, lockOfOurs, holder))
+    }
+
     @Test
     fun aLiftedGuardLetsAnIntendedBlockPass() {
         val release = CountDownLatch(1)

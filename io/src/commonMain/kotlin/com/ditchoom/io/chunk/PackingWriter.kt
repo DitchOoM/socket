@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.io.InternalIoApi::class)
+
 package com.ditchoom.io.chunk
 
 import com.ditchoom.buffer.BufferFactory
@@ -5,11 +7,11 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.isElapsedBudget
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
@@ -173,7 +175,7 @@ class PackingWriter(
                 submit(write)
             }
         } catch (cancelled: CancellationException) {
-            cancelledAndOver(write, cancelled is TimeoutCancellationException)
+            cancelledAndOver(write, cancelled.isElapsedBudget())
             throw cancelled
         }
         return total
@@ -237,7 +239,7 @@ class PackingWriter(
                 submitGroup(members[0]!!, group.last, n)
             }
         } catch (cancelled: CancellationException) {
-            val expired = cancelled is TimeoutCancellationException
+            val expired = cancelled.isElapsedBudget()
             for (member in members) cancelledAndOver(member!!, expired)
             throw cancelled
         }
@@ -377,7 +379,7 @@ class PackingWriter(
                 if (write.entry == Entry.Deferred) cont.resumeWith(Result.success(Unit))
             }
         } catch (cancelled: CancellationException) {
-            if (write.entry == Entry.Deferred) dropDeferred(write) else cancelledAndOver(write, cancelled is TimeoutCancellationException)
+            if (write.entry == Entry.Deferred) dropDeferred(write) else cancelledAndOver(write, cancelled.isElapsedBudget())
             throw cancelled
         }
         if (write.entry == Entry.Deferred) gatherAfterTurn(write)
@@ -401,7 +403,7 @@ class PackingWriter(
                 startDeferred()
             }
         } catch (cancelled: CancellationException) {
-            cancelledAndOver(write, cancelled is TimeoutCancellationException)
+            cancelledAndOver(write, cancelled.isElapsedBudget())
             throw cancelled
         }
     }

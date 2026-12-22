@@ -1,10 +1,11 @@
-@file:OptIn(InternalIoApi::class)
+@file:OptIn(InternalIoApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
 
 package com.ditchoom.tcp.internal.seat
 
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.within
 import com.ditchoom.tcp.JvmServerTls
 import com.ditchoom.tcp.JvmTlsHandler
 import com.ditchoom.tcp.TcpClientConnection
@@ -24,7 +25,7 @@ import com.ditchoom.transport.admitWithin
 import com.ditchoom.transport.connectRace
 import com.ditchoom.transport.endpointsOf
 import com.ditchoom.transport.toInetSocketAddress
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.CancellationException
 import java.nio.channels.SocketChannel
 import kotlin.time.Duration
 
@@ -60,9 +61,10 @@ internal class SeatTcpClientConnection(
                         if (config.tls == null) plainChunks() else tlsChunks(),
                     )
                 try {
-                    withTimeout(
-                        timeout,
-                    ) { attempt.connect(candidate.toInetSocketAddress(), WhileDialing.To(Dialed.Endpoint(candidate, to))) }
+                    // A connect that outlasts its bound ends as a cancellation of its own: `dial` reads it as the connect timeout.
+                    config.clocks.monotonic.within(timeout, { throw CancellationException("the connect timed out") }) {
+                        attempt.connect(candidate.toInetSocketAddress(), WhileDialing.To(Dialed.Endpoint(candidate, to)))
+                    }
                     attempt
                 } catch (e: Throwable) {
                     attempt.close()

@@ -25,6 +25,7 @@ import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.quic.Gone
+import com.ditchoom.quic.NotNow
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.testkit.flight.recordedTest
@@ -32,6 +33,7 @@ import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.webtransport.WebTransportAppErrorCode
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -43,6 +45,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.test.fail
+import kotlin.time.Duration.Companion.minutes
 import com.ditchoom.webtransport.WebTransportStream as NeutralStreamView
 
 /** What a stream's writes keep for reuse goes back to the connection's memory with the stream's sending direction, however that ends. */
@@ -255,12 +258,12 @@ class NeutralStreamMemoryTests {
         rig: Rig,
         raw: FakeStream,
         block: suspend (NeutralStreamView) -> Unit,
-    ) {
+    ): Job {
         val neutral = rig.neutral()
         backgroundScope.launch { neutral.acceptEach { block((it as Arrival.Confirmed).stream) } }
         // The session registers its handler on a thread of its own; a stream before that would be held, which is not what this shows.
         while (rig.core.streams.handling() !is StreamHandling.Handling) yield()
-        launch {
+        return launch {
             rig.core.streams.runIncoming(RawStream.Both(raw.send, raw.receive), { live ->
                 WebTransportStream(
                     WebTransportSendStream(raw.send, live, HeaderDue.Clear),
@@ -312,6 +315,79 @@ class NeutralStreamMemoryTests {
             runCurrent()
             assertEquals(listOf(0, 0, 0, 1, 0, 0, 0, 2), theirs.sent())
             rig.assertAllBack("block returned with two values owed")
+            rig.session.connect.fin()
+        }
+
+    /**
+     * The peer takes nothing for a minute after the block returned: the stream waits, as a closeWrite does. It never ends with a value dropped,
+     * which the peer would read as a whole answer.
+     */
+    @Test
+    fun aBlockThatReturnsWithValuesOwedWaitsForASlowPeerAndLosesNone() =
+        recordedTest {
+            val rig = Rig(this)
+            val theirs = ConnectStreamPeer()
+            val raw = peerStream(8, theirs) as FakeStream
+            val gate = CompletableDeferred<Unit>()
+            raw.send.writeGate = gate
+            val returned = CompletableDeferred<Unit>()
+            val over =
+                accepted(rig, raw) {
+                    it.send.write(1, Number).fold({ }, { fail("$it") })
+                    repeat(3) { yield() }
+                    it.send.write(2, Number).fold({ }, { fail("$it") })
+                    returned.complete(Unit)
+                }
+            returned.await()
+            testScheduler.advanceTimeBy(1.minutes)
+            runCurrent()
+            assertTrue(over.isActive, "the stream ended with values owed")
+            gate.complete(Unit)
+            runCurrent()
+            assertEquals(listOf(0, 0, 0, 1, 0, 0, 0, 2), theirs.sent())
+            assertTrue(over.isCompleted, "all was sent, so the stream is over")
+            rig.assertAllBack("block returned, then a slow peer")
+            rig.session.connect.fin()
+        }
+
+    /** The session ends while the stream waits for its peer: the wait ends with it, the direction is reset, and nothing is kept. */
+    @Test
+    fun aBlocksOwedValuesWaitNoLongerThanTheSession() =
+        recordedTest {
+            val rig = Rig(this)
+            val theirs = ConnectStreamPeer()
+            val raw = peerStream(8, theirs) as FakeStream
+            raw.send.writeGate = CompletableDeferred()
+            val returned = CompletableDeferred<Unit>()
+            val over =
+                accepted(rig, raw) {
+                    it.send.write(1, Number).fold({ }, { fail("$it") })
+                    repeat(3) { yield() }
+                    it.send.write(2, Number).fold({ }, { fail("$it") })
+                    returned.complete(Unit)
+                }
+            returned.await()
+            runCurrent()
+            rig.session.connect.fin()
+            runCurrent()
+            assertTrue(over.isCompleted, "the session's end ends the wait")
+            assertTrue(theirs.did.any { it is EndpointDid.Reset }, "cut, so reset and never finished: ${theirs.did}")
+            rig.assertAllBack("session ended with values owed")
+        }
+
+    /** A value the stream refused for a reason that does not end it: the stream is reset, never finished as if all had left. */
+    @Test
+    fun aBlockWhoseLastValueCannotLeaveCutsTheStream() =
+        recordedTest {
+            val rig = Rig(this)
+            val theirs = ConnectStreamPeer()
+            val raw = peerStream(8, theirs) as FakeStream
+            raw.send.refuseWith = NotNow.SenderBusy
+            val over = accepted(rig, raw) { it.send.write(1, Number).fold({ }, { fail("$it") }) }
+            runCurrent()
+            over.join()
+            assertTrue(theirs.did.any { it is EndpointDid.Reset }, "${theirs.did}")
+            rig.assertAllBack("a value that could not leave")
             rig.session.connect.fin()
         }
 }

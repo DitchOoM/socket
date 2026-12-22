@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalAtomicApi::class)
+@file:OptIn(com.ditchoom.io.InternalIoApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class, ExperimentalAtomicApi::class)
 
 package com.ditchoom.http.h3.webtransport
 
@@ -9,6 +9,7 @@ import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.ResetWhy
 import com.ditchoom.http.h3.StreamResetByPeer
 import com.ditchoom.http.h3.StreamResetByUs
@@ -21,6 +22,7 @@ import com.ditchoom.io.IoDsl
 import com.ditchoom.io.Lent
 import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.chunk.Leases
+import com.ditchoom.io.within
 import com.ditchoom.outcome.Handle
 import com.ditchoom.quic.Bytes
 import com.ditchoom.quic.Gone
@@ -42,7 +44,6 @@ import com.ditchoom.sansio.Fact
 import com.ditchoom.sansio.Where
 import com.ditchoom.webtransport.WebTransportAppErrorCode
 import com.ditchoom.webtransport.WebTransportStreamCode
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -134,6 +135,18 @@ internal class LiveStream(
             is RawStream.ReceiveOnly -> raw.receive.stop(quic)
             is RawStream.SendOnly -> raw.send.reset(quic)
         }
+    }
+
+    /** The sending direction, when it is still open, is reset with `H3_INTERNAL_ERROR`: what was written on it did not all leave. */
+    internal fun cutSend() {
+        if (!isOpen(SEND)) return
+        val quic = QuicAppErrorCode(Http3ErrorCode.INTERNAL_ERROR)
+        when (raw) {
+            is RawStream.Both -> raw.send.reset(quic)
+            is RawStream.SendOnly -> raw.send.reset(quic)
+            is RawStream.ReceiveOnly -> Unit
+        }
+        left(SEND)
     }
 
     /**
@@ -513,9 +526,8 @@ class WebTransportReceiveStream internal constructor(
         reset: WebTransportRead.End.PeerReset,
         policy: Deadline,
     ): WebTransportRead.NoData =
-        when (val ended = withTimeoutOrNull(policy.toDuration()) { live.session.awaitEnd() }) {
-            null -> reset
-            else -> WebTransportRead.End.SessionEnded(ended)
+        live.session.table.link.clock.within<WebTransportRead.NoData>(policy.toDuration(), { reset }) {
+            WebTransportRead.End.SessionEnded(live.session.awaitEnd())
         }
 
     /** [read]'s steps around [next], the quic stream's read of the policy it is told. */

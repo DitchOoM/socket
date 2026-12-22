@@ -85,9 +85,10 @@ if [ "${GW_MODE:-ok}" = watchdog ]; then
   bash -c 'sleep 300' "$PWD/worker" &
   echo $! > "$GW_OUT/worker.pid"
   # Two daemons that appear during the run and are no children of the client: this build's, and one of another gate.
-  # Like real ones they do not hold the client's output open: the gate reads it to its end.
+  # Like real ones they do not hold the client's output open, for the gate reads it to its end: the redirection stands around the whole
+  # background group, or the shell that waits in it keeps the output.
   ( bash -c 'echo $$ > "$1"; sleep 300; :' org.gradle.launcher.daemon.bootstrap.GradleDaemon "$GW_OUT/own-daemon.pid" < /dev/null > /dev/null 2>&1 & )
-  ( cd "$GW_OUT" && bash -c 'echo $$ > "$1"; sleep 300; :' org.gradle.launcher.daemon.bootstrap.GradleDaemon "$GW_OUT/other-daemon.pid" < /dev/null > /dev/null 2>&1 & )
+  ( { cd "$GW_OUT" && exec bash -c 'echo $$ > "$1"; sleep 300; :' org.gradle.launcher.daemon.bootstrap.GradleDaemon "$GW_OUT/other-daemon.pid"; } < /dev/null > /dev/null 2>&1 & )
   echo "NO-PROGRESS WATCHDOG: :t:jvmTest quiet for 600 s"
   echo "NO-PROGRESS WATCHDOG: :t:jvmTest quiet for 1200 s"
   sleep 300

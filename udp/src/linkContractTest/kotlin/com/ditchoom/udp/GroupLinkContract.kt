@@ -49,7 +49,11 @@ internal enum class LoopbackDevice {
     /** Linux: whatever is sent out of `lo` comes in on it. */
     LoopsByItself,
 
-    /** Windows: not the device but the hearing socket decides, on every interface: a silent link hears nothing of this host's. */
+    /**
+     * Windows: not the device but the hearing socket decides, on every interface: a silent link hears nothing of this host's. And its loopback has
+     * no route to a group until a socket of this host joins it there (`WSAENETUNREACH`); the route stays when the last member leaves, so a datagram
+     * to a group with no member is refused or goes out, by what ran on the host before.
+     */
     TheHearerDecides,
 }
 
@@ -145,7 +149,10 @@ internal abstract class GroupLinkContract {
         val speaker = group()
         hearer.join(v4(1), loopback)
         val unheard = speaker.say(1, v4(2, port), on(loopback))
-        assertSame(RecordOutcome.Sent, unheard, "a group nobody joined: ${(unheard as? RecordOutcome.Refused)?.reason}")
+        val refusal = (unheard as? RecordOutcome.Refused)?.reason
+        if (loopbackOf != LoopbackDevice.TheHearerDecides || refusal != DatagramRefusal.PeerRefusal.Unreachable.Interface) {
+            assertSame(RecordOutcome.Sent, unheard, "a group nobody joined: $refusal")
+        }
         assertSame(RecordOutcome.Sent, speaker.say(2, v4(1, port), on(loopback)))
         val heard = hearer.hear()
         assertEquals(2, heard.value, "the group it did not join was heard")

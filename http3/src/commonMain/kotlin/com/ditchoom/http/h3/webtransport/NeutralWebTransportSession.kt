@@ -33,7 +33,6 @@ import com.ditchoom.webtransport.WebTransportReceiveStream
 import com.ditchoom.webtransport.WebTransportSendStream
 import com.ditchoom.webtransport.WebTransportSession
 import com.ditchoom.webtransport.WebTransportStream
-import com.ditchoom.webtransport.WebTransportStreamCode
 import com.ditchoom.webtransport.end
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -41,7 +40,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Duration
@@ -87,13 +85,15 @@ internal class NeutralWebTransportSession(
 
     private suspend fun hold(incoming: WebTransportIncomingStream) {
         val done = CompletableDeferred<Unit>()
-        // The stream ends as this returns: what a codec write still owes leaves first, within the time a write is given.
+        // The stream ends as this returns, finished if its direction is still open: what a codec write still owes leaves first, however slow
+        // the peer, as closeWrite does (the session's end resets the stream, which ends the wait). What cannot leave cuts the stream: a finish
+        // after a dropped value would tell the peer that it read all of it.
         val flush: suspend () -> Unit =
             when (incoming) {
                 is RichBidi -> {
                     val stream = NeutralStream(incoming, session)
                     bidi.send(Held(stream, done))
-                    suspend { stream.send.scopedSends.flushed(stream.send.writePolicy) }
+                    suspend { if (stream.send.scopedSends.flushed(Deadline.UntilClosed) is Failure) incoming.send.live.cutSend() }
                 }
                 is RichReceive -> {
                     uni.send(Held(NeutralReceiveStream(incoming), done))
@@ -212,23 +212,6 @@ private fun WebTransportStreamOpen.NotOpened.toNeutral(): StreamOpen.NotOpened =
     when (this) {
         is WebTransportStreamOpen.SessionEnded -> StreamOpen.NotOpened.ConnectionEnded(end.toEnd())
         WebTransportStreamOpen.DeadlinePassed -> StreamOpen.NotOpened.DeadlinePassed
-    }
-
-/**
- * A peer's reset with WT_SESSION_GONE says the session ended, and its end may still be on its way (the CONNECT stream's
- * capsule): answer the session's end, waiting for it within [deadline]; none by then, the reset itself.
- */
-private suspend fun WebTransportStreamCode.resetEnd(
-    session: Http3Session,
-    deadline: Duration,
-): End =
-    when (this) {
-        WebTransportStreamCode.SessionGone ->
-            when (val ended = withTimeoutOrNull(deadline) { session.awaitEnd() }) {
-                null -> End.PeerReset(end)
-                else -> ended.toEnd()
-            }
-        else -> End.PeerReset(end)
     }
 
 internal fun policyOf(wait: Duration): Deadline = if (wait.isInfinite()) Deadline.UntilClosed else Deadline.Within(wait)

@@ -1,12 +1,15 @@
-@file:OptIn(InternalSocketApi::class, ExperimentalSansIoApi::class, ExperimentalAtomicApi::class)
+@file:OptIn(InternalSocketApi::class, ExperimentalSansIoApi::class, ExperimentalAtomicApi::class, InternalIoApi::class)
 
 package com.ditchoom.tcp
 
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.within
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.CloseAsker
 import com.ditchoom.sansio.CloseWaits
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -27,6 +30,7 @@ import com.ditchoom.transport.Placed
 import com.ditchoom.transport.ScopeEnded
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
+import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.askedClose
 import com.ditchoom.transport.isDrain
 import com.ditchoom.transport.shutdownReportOf
@@ -34,7 +38,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.atomics.AtomicBoolean
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -83,6 +86,7 @@ private class Owing(
 internal class OwnedTcp(
     val connection: TcpConnection,
     private val reads: TcpReads?,
+    private val clock: Clock,
     override val at: Where.Link,
     override val onThrow: OnThrow,
     private val onDrain: suspend TcpConnection.() -> Unit,
@@ -215,8 +219,9 @@ internal class OwnedTcp(
             when (how) {
                 Shutdown.Immediate -> immediately(CloseAsker.App, UnfinishedWhy.Immediate)
                 is Shutdown.Graceful ->
-                    withTimeoutOrNull(how.within) { gracefully(CloseAsker.App) }
-                        ?: withContext(NonCancellable) { immediately(CloseAsker.App, UnfinishedWhy.LimitReached) }
+                    clock.within(how.within, { withContext(NonCancellable) { immediately(CloseAsker.App, UnfinishedWhy.LimitReached) } }) {
+                        gracefully(CloseAsker.App)
+                    }
             }
         held.load()?.let { it.owner.leave(it.place, end) }
         return shutdownReportOf(end.unfinished, end.unseen)
@@ -236,7 +241,7 @@ internal suspend fun TcpConnection.takenOnto(
     onDrain: suspend TcpConnection.() -> Unit = NoDrain,
 ): OwnedTcp? {
     val reads = scopedReads as? TcpReads
-    val owned = OwnedTcp(this, reads, at, onThrow, onDrain)
+    val owned = OwnedTcp(this, reads, reads?.clock ?: TransportConfig.Default.clocks.monotonic, at, onThrow, onDrain)
     val place = owner.admit(owned)
     if (place == null) {
         owner.refuse(owned)

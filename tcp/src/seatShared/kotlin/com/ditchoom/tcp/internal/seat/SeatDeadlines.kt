@@ -7,6 +7,7 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LocalStall
 import com.ditchoom.io.chunk.PendingWrite
 import com.ditchoom.io.chunk.WriterResume
+import com.ditchoom.io.isElapsedBudget
 import com.ditchoom.io.loop.ChannelLoop
 import com.ditchoom.io.loop.DeadlineNode
 import com.ditchoom.io.loop.Nanos
@@ -17,7 +18,6 @@ import com.ditchoom.transport.InternalSocketApi
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Runnable
-import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.concurrent.Volatile
 import kotlin.time.Duration
@@ -149,7 +149,7 @@ internal suspend fun TcpSeat.writeWithin(
             }
         }
     } catch (gaveUp: CancellationException) {
-        writer.giveUp(write, expired = gaveUp is TimeoutCancellationException)
+        writer.giveUp(write, expired = gaveUp.isElapsedBudget())
         throw gaveUp
     } catch (expired: WriteDeadlineExpired) {
         // Bytes of the write may be out: the caller ends the link. None out (it never left its queue or its gather): it goes on.

@@ -18,6 +18,7 @@ import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.SendStream
 import com.ditchoom.io.pipe.StreamEnder
 import com.ditchoom.io.pipe.TunnelPipe
+import com.ditchoom.io.within
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Outcome
@@ -35,7 +36,6 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration.Companion.seconds
@@ -62,7 +62,7 @@ public interface RequestBody : SendStream {
 /** The way a streamed request's bytes take: what its writer lends, given to whichever connection carries the attempt. */
 internal class Outflow(
     memory: BufferFactory,
-    clock: Clock,
+    val clock: Clock,
     private val tracking: CallProgress,
     /** What the content's size was declared as. */
     val total: TransferTotal,
@@ -218,7 +218,7 @@ internal class Writer(
     /** The call is over: the writer is cancelled where it still writes, and gone when this returns, unless its code refuses to stop. */
     suspend fun end() {
         outflow.pipe.endWrites(CALL_OVER)
-        withContext(NonCancellable) { withTimeoutOrNull(STOPS_WITHIN) { job.cancelAndJoin() } }.let { }
+        withContext(NonCancellable) { outflow.clock.within(STOPS_WITHIN, { }) { job.cancelAndJoin() } }
         // What the writes were built in goes back now, or as the connection lets go of the last of it.
         outflow.pipe.sends.close()
     }
