@@ -121,7 +121,10 @@ class Http3LaneAllocationTest {
                 check(l.start(head, MessageContent.None, events) == LaneStart.Started)
                 // The exchange's last step (its GOAWAY watch ending) is one hop on the dispatcher: yield lets it run.
                 kotlinx.coroutines.yield()
-                check(events.ended == before + 1) { "the exchange did not end" }
+                if (events.ended != before + 1) {
+                    kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]!!.cancel()
+                    throw AssertionError("the exchange did not end: ended=${events.ended} bytes=${events.bytes}")
+                }
             }
         println("ALLOC the lane's own share: ${viaLane - direct} B; HTTP/1.1 is 216 B and HTTP/2 360 B at the public client (call layer, not transport)")
         assertTrue(viaLane > 0 && direct > 0)
