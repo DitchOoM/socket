@@ -378,19 +378,19 @@ the QPACK codec's own type now (`@InternalHttpApi`): nothing public takes or ret
 | `Http3Request("GET", "example.com", "/")` | `Http3Request(Method.Get, Authority("example.com"), RequestTarget.Root)` |
 | `Http3Request(..., body = buffer)`; `request.copy(...)` | `Http3Request(..., body = RequestBody.Bytes(buffer))`; `RequestBody.None` is the default. `Http3Request` is a value: no `copy`, no `componentN` |
 | `@OptIn(ExperimentalSansIoApi::class)` to build a request with `Fields` | not needed: `Fields`, `FieldsWriter`, `FieldName` and `FieldIndexOutOfRange` are stable |
-| a second `response.send(...)`, `finish()` or `reset(code)` threw `IllegalStateException` | writes nothing and returns `Responded.AlreadyAnswered(first)`, holding the answer the first call gave |
+| a second `response.send(...)`, `finish()` or `reset(code)` threw `IllegalStateException` | a second `respond(...)` or `reset(code)` writes nothing and returns `Responded.AlreadyAnswered(first)`, holding the answer the first call gave |
 | `Http3Request(..., headers = listOf(QpackHeaderField("a", "b")))` | `Http3Request(..., headers = fields)`, `fields` a `FieldList` you built (`fields.add(FieldName("a"), "b")`) |
 | `connection.request(method = "POST", authority = a, path = p) { }` | `connection.request(method = Method.Post, authority = Authority(a), path = RequestTarget(p)) { }` |
 | `response.status` (an `Int`) | `response.status` (a `Status`); `response.status.code` is the number |
 | `response.headers` (`List<QpackHeaderField>`) | `response.headers` (`Fields`, valid until `close()`); `headers.nameIs(i, FieldName("x"))`, `headers.valueText(i)` |
 | `response.trailers` (nullable list) | `response.trailers()`: `Trailers.NotReached` until the body ended, then `None` or `Received(fields)` |
-| `request.method`, `.path`, `.authority`, `.scheme` (`String`) | `Method`, `RequestTarget`, `Authority`, `Scheme`; `request.path.text` is the text |
-| `request.headers`, `request.trailers` | `Fields`, `request.trailers()` as on a response |
+| `request.method`, `.path`, `.authority`, `.scheme` (`String`) | `request.head.method` (`Method`), `request.head.target` (`RequestTarget`; `.text` is the text), and `authority`, `scheme` (`Authority`, `Scheme`) on the `Http3ServerExchange` |
+| `request.headers`, `request.trailers` | `request.head.fields` (`Fields`), `request.trailers()` as on a response |
 | `onRequest: suspend Http3ServerExchange.() -> Unit` | `onRequest: suspend Http3ServerExchange.() -> Responded` (also `Http3RequestHandler`) |
-| `response.send(200, headers, body)` | `response.send(Status.Ok, fields, body)`; a head only is `response.send(Status.NoContent, fields)` |
-| `response.sendHeaders(200, headers)` | `response.sendHeaders(Status.Ok, fields)` |
-| `response.sendTrailers(list)`, then the framework's FIN | `response.finish(trailers)`: ends the response and returns the `Responded` |
-| a handler that answers nothing is answered `500` | does not compile: return what `send`, `finish` or `reset(code)` returned |
+| `response.send(200, headers, body)` | `respond(ResponseHead(Status.Ok, HttpVersion.Http3, fields), body)`; a head only is `respond(ResponseHead(Status.NoContent, HttpVersion.Http3, fields))` |
+| `response.sendHeaders(200, headers)` | `respond(ResponseHead(Status.Ok, HttpVersion.Http3, fields)) { write { ... } }` |
+| `response.sendTrailers(list)`, then the framework's FIN | `closeWrite(trailers)` in the `respond` block: ends the response with them |
+| a handler that answers nothing is answered `500` | does not compile: return what `respond` or `reset(code)` returned |
 | `WebTransportRequest(headers = list)`, `WebTransportAnswer(headers = list)`, `offer.headers` | `Fields` |
 | `offer.reject(403)`, `WebTransportConnectFailure.Rejected(status: Int, headers)` | `offer.reject(Status.Forbidden)`, `Rejected(status: Status, headers: Fields)` |
 
@@ -408,13 +408,19 @@ bindHttp3(Quiche, at = BindTo.Ephemeral, tls = tls, onRequest = {
 ```
 
 ```kotlin given="tls: QuicTlsConfig, body: ReadBuffer, contentType: Fields"
+import com.ditchoom.http.HttpVersion
+import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
 import com.ditchoom.http.h3.server.bindHttp3
 import com.ditchoom.sansio.Fields
 
 // alpha10: every path answers
 bindHttp3(Quiche, at = BindTo.Ephemeral, tls = tls, onRequest = {
-    if (request.path.text == "/hello") response.send(Status.Ok, contentType, body) else response.send(Status.NotFound)
+    if (request.head.target.text == "/hello") {
+        respond(ResponseHead(Status.Ok, HttpVersion.Http3, contentType), body)
+    } else {
+        respond(ResponseHead(Status.NotFound, HttpVersion.Http3, Fields.Empty))
+    }
 }) { awaitCancellation() }
 ```
 
