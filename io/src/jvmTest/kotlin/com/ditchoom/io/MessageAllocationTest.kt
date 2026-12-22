@@ -13,6 +13,7 @@ import com.ditchoom.io.message.MessagePiece
 import com.ditchoom.io.message.MessagePieces
 import com.ditchoom.io.message.MessageSends
 import com.ditchoom.io.message.ReceivedMessage
+import com.ditchoom.io.message.SendsOver
 import com.ditchoom.io.message.asStream
 import com.ditchoom.io.message.readEach
 import com.ditchoom.io.message.receive
@@ -56,6 +57,9 @@ class MessageAllocationTest {
     }
 
     private class Sink : MessageSends<Unit> {
+        override val memory: BufferFactory get() = BufferFactory.Default
+        override val over = SendsOver()
+
         override fun pieceNow(
             kind: Unit,
             bytes: ReadBuffer,

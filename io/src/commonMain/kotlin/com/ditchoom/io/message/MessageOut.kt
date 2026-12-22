@@ -2,6 +2,7 @@
 
 package com.ditchoom.io.message
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
@@ -44,6 +45,12 @@ interface MessageOut<in K> {
 /** What an engine takes to send a message, one piece at a time. */
 @InternalIoApi
 interface MessageSends<in K> {
+    /** The channel's memory, from its own config: what a view of the channel as bytes builds its writes in ([asStream]). */
+    val memory: BufferFactory
+
+    /** Told by the engine when our sending direction is over, however it ends. */
+    val over: SendsOver
+
     /**
      * Sends [bytes] (from position to limit, borrowed for the call: an engine that queues copies) as the next piece of the message of
      * [kind] (read on the first piece of a message), the last of it when [boundary] is [Boundary.End], without waiting: [Unit] when

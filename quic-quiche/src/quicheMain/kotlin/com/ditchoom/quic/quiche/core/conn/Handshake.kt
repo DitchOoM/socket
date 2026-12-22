@@ -216,7 +216,8 @@ internal class Handshake(
         val probes = probesOf(read)
         val took = now.value - startedNanos
         val peerChain = peerChainOf(chain, q, alpn)
-        val facts = HandshakeFacts(alpnText(), resumption, peerLeafOf(peerChain, q, alpn, factory), peerDatagrams(datagrams))
+        val went = HandshakeWent(sample, rule.priorNanos().nanoseconds, rule.link, probes)
+        val facts = HandshakeFacts(alpnText(), resumption, peerLeafOf(peerChain, q, alpn, factory), peerDatagrams(datagrams), went)
         return ConnectReport(
             handshakeNanos = took,
             facts = facts,

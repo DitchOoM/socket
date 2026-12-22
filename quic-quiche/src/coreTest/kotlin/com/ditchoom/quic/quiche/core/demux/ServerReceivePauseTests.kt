@@ -87,11 +87,11 @@ class ServerReceivePauseTests {
     }
 
     /**
-     * The loop here sleeps until its own next deadline, and nothing else wakes it: the poller does not watch a resting socket. The answer
-     * waits through several pauses and many looks, and the socket is read at the pauses' own ends, before and after there is room.
+     * The first pause ends while an answer still waits for room. The socket is not read then, as the answers to one more read might not fit, so no
+     * pause follows and the loop has no deadline: it is the poller, which watches the socket again, that has to be asked to tell of the room.
      */
     @Test
-    fun aSendThatWaitsForRoomLeavesSoonAfterThereIsRoomAndTheReadsKeepTheirPauses() {
+    fun aSendThatStillWaitsWhenThePauseIsOverLeavesWhenThePollerTellsOfRoomAndTheReadsGoOn() {
         val rig = ServerRig(NegotiatingApi())
         rig.io.failsWith = failure
         rig.io.sendBufferFull = true
@@ -101,10 +101,9 @@ class ServerReceivePauseTests {
         rig.io.onRead = { reads += rig.clock.at.value.nanoseconds }
         val sent = ArrayList<Duration>()
         rig.io.onSend = { if (!rig.io.sendBufferFull) sent += rig.clock.at.value.nanoseconds }
-        rig.wakesUntil(4.seconds) { at -> if (at >= ROOM_AT) rig.io.sendBufferFull = false }
-        assertEquals(1, sent.size)
-        assertTrue(sent.single() - ROOM_AT <= 10.milliseconds, "room at $ROOM_AT, sent at ${sent.single()}")
-        assertEquals(PAUSED_READS, reads)
+        rig.wakesUntil(2.seconds, roomAt = ROOM_AT) { at -> if (at >= ROOM_AT) rig.io.sendBufferFull = false }
+        assertEquals(listOf(ROOM_AT), sent)
+        assertEquals(listOf(0, 700, 720, 760, 840, 1000, 1320, 1960).map { it.milliseconds }, reads)
     }
 
     /** The ordinary case of a busy server: a connection has something to send in the middle of a pause, and finds the socket full. */
@@ -122,7 +121,7 @@ class ServerReceivePauseTests {
         val sent = ArrayList<Duration>()
         rig.io.onSend = { (if (rig.io.sendBufferFull) asked else sent) += rig.clock.at.value.nanoseconds }
         val roomAgain = ROOM_AT + 100.milliseconds
-        rig.wakesUntil(4.seconds) { at ->
+        rig.wakesUntil(4.seconds, roomAgain) { at ->
             if (at == ROOM_AT) {
                 api.connSendOnce = 1_200
                 rig.io.sendBufferFull = true
@@ -144,15 +143,22 @@ class ServerReceivePauseTests {
         assertEquals(PAUSED_READS, wakes)
     }
 
-    /** Passes as a loop with no other work makes them: one now, then one at each time the loop said it is due next; [woke] runs before each. */
+    /**
+     * Passes as a loop with no other work makes them: one now, then one at each time the loop said it is due next, or at [roomAt] when it asked the
+     * poller to tell it of room; [woke] runs before each.
+     */
     private fun ServerRig.wakesUntil(
         end: Duration,
+        roomAt: Duration = Duration.INFINITE,
         woke: (Duration) -> Unit,
     ) {
-        var at = 0L
-        while (at <= end.inWholeNanoseconds) {
-            woke(at.nanoseconds)
-            at = pass(at).fold({ error("the loop sleeps for good") }, { it })
+        var at = Duration.ZERO
+        while (at <= end) {
+            woke(at)
+            val due = pass(at.inWholeNanoseconds).fold({ Duration.INFINITE }, { it.nanoseconds })
+            val told = if (at < roomAt && poller.awaitingRoom.isNotEmpty()) roomAt else Duration.INFINITE
+            at = minOf(due, told)
+            assertTrue(at.isFinite(), "the loop sleeps for good")
         }
     }
 

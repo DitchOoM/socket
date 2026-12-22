@@ -15,6 +15,7 @@ import com.ditchoom.quic.QuicFullHandshakeReason
 import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.quiche.PlatformChainTrust
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.HandClock
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.platformChainTrust
 import com.ditchoom.quic.session.QuicResumption
@@ -188,11 +189,16 @@ class CorePeerClosesAtOnceTests {
                     is PlatformChainTrust.InHandshake -> return@recordedBlocking
                     is PlatformChainTrust.AfterHandshake -> trust
                 }
+            // The platform decides how long its store takes (18 s for one chain on a CI simulator). The connect's time stands still, so
+            // the store's verdict is what ends it; a check that outlasts its connect is ServerCheckOverdueVirtualTests'.
+            val still = HandClock().clocks()
             mint().use { served ->
                 withMintedCoreServer(served, onConnection = { it.close(QuicError.ApplicationError(APP_CODE)) }) { port ->
                     val refused =
                         try {
-                            assertIs<TrustFailure.Chain>(refusedBy { connectCore(port, loops = loops, options = storeChecks) })
+                            assertIs<TrustFailure.Chain>(
+                                refusedBy { connectCore(port, loops = loops, options = storeChecks, clocks = still) },
+                            )
                         } catch (failed: AssertionError) {
                             throw AssertionError("${failed.message}; ${storeAlone(store, served)}", failed)
                         }
