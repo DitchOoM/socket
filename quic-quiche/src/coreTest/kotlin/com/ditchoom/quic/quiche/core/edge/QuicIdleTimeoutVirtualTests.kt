@@ -109,6 +109,34 @@ class QuicIdleTimeoutVirtualTests {
             }
         }
 
+    /**
+     * Nothing is cancelled when an idle connection ends: a block waiting on it returns with the end, a client's and a server handler's.
+     * It ran on real sockets with a timeout of a second, until a server loop first run 1.17 s after it was made (an iOS simulator at a
+     * load of 240) let the client idle out in its own handshake, before there was a connection to wait on.
+     */
+    @Test
+    fun aWaitingBlockOfEitherEndReturnsWithTheIdleTimeout() =
+        VirtualPair.with(options(IDLE)) { pair ->
+            val server = pair.accept().public()
+            val client = pair.client.connection.public()
+            var handled: QuicConnectionEnd? = null
+            var waited: QuicConnectionEnd? = null
+            var handledAt = -1L
+            var waitedAt = -1L
+            launch { handled = server.handleStreams { }.also { handledAt = pair.now() } }
+            launch { waited = client.awaitEnd().also { waitedAt = pair.now() } }
+            pair.runUntil(within = IDLE * 3) { handled != null && waited != null }
+            assertIs<QuicConnectionEnd.TimedOut.Idle>(waited, "the client's block")
+            assertIs<QuicConnectionEnd.TimedOut.Idle>(handled, "the server's handler")
+            // Each end counts from the last datagram that reached it: the other's last one, a link's delay after it left.
+            val oneWay = pair.oneWay.inWholeNanoseconds
+            assertEquals(
+                listOf(IDLE.inWholeNanoseconds, IDLE.inWholeNanoseconds),
+                listOf(waitedAt - (pair.sentBy(End.Server).last().at + oneWay), handledAt - (pair.sentBy(End.Client).last().at + oneWay)),
+                "the client's and the server's silence before each ended",
+            )
+        }
+
     // ---- keepalive ---------------------------------------------------------------------------------
 
     @Test
