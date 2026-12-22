@@ -3343,4 +3343,16 @@ Rejected: io_uring for writes (ext4 hands a buffered write to a kernel thread: 2
 `fsync` (the drive's 1.4 ms is nearly all of it: the lane is 0 to 11 % above C on synced groups, linked entries up to 6 %); `dispatch_io` (slower than `pread` on a
 queue in every cached row, and it brings memory of its own to copy out of); another engine on the JVM.
 
+**Apple's lane on a dispatch queue (built).** The same `pread` and `write`, the lane's bound and order as before, its threads a global queue's instead of
+`Dispatchers.IO`'s. Medians, busy machine (15 to 24 cores used by others), before from the run above. Caller on `Dispatchers.Default`:
+
+| macOS native, p50 | before | after | C loop |
+|---|---|---|---|
+| read 4 KiB / 64 KiB / 1 MiB, cached | 33.5 / 41 / 112 us | 1.6 / 5.6 / 48 us | 0.5 / 3.0 / 39 us |
+| write 4 KiB / 64 KiB | 48 / 61 us | 10 / 11 us | 3.2 / 7.9 us |
+| 64 records of 300 B, one append each | 3.7 ms | 0.52 ms | 0.25 ms |
+| CPU for each MiB, read 4 KiB | 8.6 ms | 0.9 ms | 0.13 ms |
+
+A caller on a thread of its own that sleeps meanwhile (`runBlocking`) still pays for its own wake: 20 us [14..50] against 33 us [33..43], within noise.
+
 **Not measured:** bare-metal Linux, XFS and Btrfs (which may take buffered writes without a kernel thread), iOS, a quiet machine.

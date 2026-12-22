@@ -24,9 +24,8 @@ import kotlinx.cinterop.pointed
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.toCPointer
 import kotlinx.cinterop.toKString
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.IO
 import platform.posix.EACCES
 import platform.posix.EDQUOT
 import platform.posix.EEXIST
@@ -80,8 +79,8 @@ import kotlin.time.Instant
  * the caller's thread or an event loop. Failures are read from `errno` directly, so each one is the number the kernel gave
  * (XNU `bsd/sys/errno.h` and Linux `include/uapi/asm-generic/errno*.h`); a number no case names is [FileFailure.Os] with it.
  *
- * Apple's `dispatch_io` and Linux's io_uring are not used yet: both need the loop's queue or ring (`io-loop`), which this
- * module does not depend on, and the lane is the engine the design names for platforms without one.
+ * On Apple the lane's threads are a dispatch queue's, and the call is still the plain one: a `dispatch_io` channel is slower for every
+ * read from the page cache and brings memory of its own to copy out of (measured, `docs/perf-log.md`).
  */
 @ExperimentalIoApi
 internal class PosixFileEngine(
@@ -516,4 +515,7 @@ private class PosixAppendScope(
 
 /** The lane of the process's [FileSystem.System]: four threads (disk calls wait on the device, not the CPU), 256 calls. */
 @OptIn(ExperimentalCoroutinesApi::class)
-internal fun newPosixLane(): FileLane = FileLane(Dispatchers.IO.limitedParallelism(4), capacity = 256)
+internal fun newPosixLane(): FileLane = FileLane(blockingThreads.limitedParallelism(4), capacity = 256)
+
+/** Threads that may wait for a disk: the platform's cheapest way to one and back. */
+internal expect val blockingThreads: CoroutineDispatcher
