@@ -48,9 +48,7 @@ class TapeKeptReplayTests {
             try {
                 methodsNamed(type, BEFORE).forEach { it.invoke(instance) }
                 test.invoke(instance)
-                val held =
-                    type.declaredFields.firstOrNull { it.name == "api" }?.also { it.isAccessible = true }?.get(instance)?.javaClass?.name
-                println("REPLAY ran ${type.name}.${test.name}, the player was asked ${player.asked} times, the test's api is $held")
+                println("REPLAY ran ${type.name}.${test.name}, the player was asked ${player.asked} times")
             } catch (e: InvocationTargetException) {
                 failure = e.targetException
             } finally {
