@@ -127,7 +127,11 @@ class DeadlineMeter(
     }
 }
 
-private fun percent(share: Double): String = "${(share * 1000).toInt() / 10.0}%"
+/** [share] as a percentage with one decimal, built from whole tenths so that every platform prints the same text ("60.0%", never "60"). */
+internal fun percent(share: Double): String {
+    val tenths = (share * 1000).toInt()
+    return "${tenths / 10}.${tenths % 10}%"
+}
 
 /** [this] with every deadline armed on its monotonic clock measured by [meter]. */
 fun Clocks.metered(meter: DeadlineMeter): Clocks = Clocks(meter.meter(monotonic), wall)
