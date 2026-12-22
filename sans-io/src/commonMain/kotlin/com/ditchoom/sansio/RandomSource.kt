@@ -14,6 +14,15 @@ public interface RandomSource {
 
     /** Fills what remains of [buffer]'s room, from its position, with random bytes. */
     public fun fill(buffer: WriteBuffer)
+
+    public companion object {
+        /**
+         * The platform's secure source itself, for a core that lives outside the library and takes a [RandomSource] (a protocol machine
+         * in another repository): the same draws the transports use, with no seed to give and nothing to replace it. A test that needs
+         * fixed values passes its own [RandomSource] to the core; production code never can.
+         */
+        public val System: RandomSource get() = SystemRandomSource
+    }
 }
 
 /**

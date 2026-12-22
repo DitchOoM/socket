@@ -110,6 +110,8 @@ check "success: checkout removed, nothing left behind" "$([ -z "$(ls "$root" | g
 if [ "$(uname -s)" = Darwin ]; then
   OUT="$(gate --log "$logs/lintlinux" "$sha2" -- :sans-io:jvmTest)"
   check "on a Mac the gate runs ktlintLinuxMingwCheck, and before the caller's tasks" "$(grep -qx ktlintLinuxMingwCheck "$out/args" && [ "$(grep -nx ktlintLinuxMingwCheck "$out/args" | cut -d: -f1)" -lt "$(grep -nx :sans-io:jvmTest "$out/args" | cut -d: -f1)" ] && grep -q 'gate-lint-linux.init.gradle$' "$out/args" && echo 0 || echo 1)"
+  OUT="$(gate --log "$logs/lintlinux-named" "$sha2" -- ktlintLinuxMingwCheck)"
+  check "naming ktlintLinuxMingwCheck yourself still sends its init script (and runs it once)" "$(grep -q 'gate-lint-linux.init.gradle$' "$out/args" && [ "$(grep -cx ktlintLinuxMingwCheck "$out/args")" = 1 ] && echo 0 || echo 1)"
   OUT="$(GATE_LINT_LINUX=off gate --log "$logs/lintlinux-off" "$sha2" -- :sans-io:jvmTest)"
   check "GATE_LINT_LINUX=off leaves it out" "$(! grep -qx ktlintLinuxMingwCheck "$out/args" && echo 0 || echo 1)"
 fi

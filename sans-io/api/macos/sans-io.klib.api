@@ -221,6 +221,11 @@ abstract interface com.ditchoom.sansio/ProtocolSession : com.ditchoom.sansio/Mac
 abstract interface com.ditchoom.sansio/RandomSource { // com.ditchoom.sansio/RandomSource|null[0]
     abstract fun fill(com.ditchoom.buffer/WriteBuffer) // com.ditchoom.sansio/RandomSource.fill|fill(com.ditchoom.buffer.WriteBuffer){}[0]
     abstract fun nextInt(): kotlin/Int // com.ditchoom.sansio/RandomSource.nextInt|nextInt(){}[0]
+
+    final object Companion { // com.ditchoom.sansio/RandomSource.Companion|null[0]
+        final val System // com.ditchoom.sansio/RandomSource.Companion.System|{}System[0]
+            final fun <get-System>(): com.ditchoom.sansio/RandomSource // com.ditchoom.sansio/RandomSource.Companion.System.<get-System>|<get-System>(){}[0]
+    }
 }
 
 abstract interface com.ditchoom.sansio/Transport : com.ditchoom.sansio/LinkMemory { // com.ditchoom.sansio/Transport|null[0]
@@ -2797,6 +2802,7 @@ final fun (com.ditchoom.outcome/Failure).com.ditchoom.sansio/asEnd(): com.ditcho
 final fun (com.ditchoom.sansio/FactWriter).com.ditchoom.sansio/put(kotlin/String, com.ditchoom.outcome/Failure) // com.ditchoom.sansio/put|put@com.ditchoom.sansio.FactWriter(kotlin.String;com.ditchoom.outcome.Failure){}[0]
 final fun (com.ditchoom.sansio/FactWriter).com.ditchoom.sansio/put(kotlin/String, com.ditchoom.sansio/SessionState) // com.ditchoom.sansio/put|put@com.ditchoom.sansio.FactWriter(kotlin.String;com.ditchoom.sansio.SessionState){}[0]
 final fun (com.ditchoom.sansio/Nanos).com.ditchoom.sansio/after(kotlin.time/Duration): com.ditchoom.sansio/Nanos // com.ditchoom.sansio/after|after@com.ditchoom.sansio.Nanos(kotlin.time.Duration){}[0]
+final fun (com.ditchoom.sansio/Nanos).com.ditchoom.sansio/toInstant(): kotlin.time/Instant // com.ditchoom.sansio/toInstant|toInstant@com.ditchoom.sansio.Nanos(){}[0]
 final fun (com.ditchoom.sansio/ReadBack.Replayable).com.ditchoom.sansio/encode(com.ditchoom.buffer/BufferFactory, com.ditchoom.sansio/RealBytesOnCi = ..., com.ditchoom.sansio/RunsWhere = ...): com.ditchoom.buffer/PlatformBuffer // com.ditchoom.sansio/encode|encode@com.ditchoom.sansio.ReadBack.Replayable(com.ditchoom.buffer.BufferFactory;com.ditchoom.sansio.RealBytesOnCi;com.ditchoom.sansio.RunsWhere){}[0]
 final fun (com.ditchoom.sansio/Recorder<out com.ditchoom.sansio/Replayable>).com.ditchoom.sansio/finish(): com.ditchoom.sansio/Handed // com.ditchoom.sansio/finish|finish@com.ditchoom.sansio.Recorder<out|com.ditchoom.sansio.Replayable>(){}[0]
 final fun (com.ditchoom.sansio/Recording<*>).com.ditchoom.sansio/encodeFacts(com.ditchoom.buffer/BufferFactory): com.ditchoom.buffer/PlatformBuffer // com.ditchoom.sansio/encodeFacts|encodeFacts@com.ditchoom.sansio.Recording<*>(com.ditchoom.buffer.BufferFactory){}[0]
@@ -2807,6 +2813,7 @@ final fun (com.ditchoom.sansio/Recording<out com.ditchoom.sansio/Replayable>).co
 final fun (com.ditchoom.sansio/Recording<out com.ditchoom.sansio/Replayable>).com.ditchoom.sansio/shape(): com.ditchoom.sansio/Shape // com.ditchoom.sansio/shape|shape@com.ditchoom.sansio.Recording<out|com.ditchoom.sansio.Replayable>(){}[0]
 final fun (com.ditchoom.sansio/Recording<out com.ditchoom.sansio/Replayable>).com.ditchoom.sansio/toReadBack(com.ditchoom.buffer/BufferFactory, com.ditchoom.sansio/Connections, com.ditchoom.sansio/Began, com.ditchoom.sansio/RecordingLabel): com.ditchoom.sansio/ReadBack.Replayable // com.ditchoom.sansio/toReadBack|toReadBack@com.ditchoom.sansio.Recording<out|com.ditchoom.sansio.Replayable>(com.ditchoom.buffer.BufferFactory;com.ditchoom.sansio.Connections;com.ditchoom.sansio.Began;com.ditchoom.sansio.RecordingLabel){}[0]
 final fun (com.ditchoom.sansio/Secrets).com.ditchoom.sansio/overwriteIn(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer/BufferFactory): com.ditchoom.sansio/Overwritten // com.ditchoom.sansio/overwriteIn|overwriteIn@com.ditchoom.sansio.Secrets(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.BufferFactory){}[0]
+final fun (kotlin.time/Instant).com.ditchoom.sansio/toNanos(): com.ditchoom.sansio/Nanos // com.ditchoom.sansio/toNanos|toNanos@kotlin.time.Instant(){}[0]
 final fun com.ditchoom.sansio/peerReasonOf(com.ditchoom.buffer/ReadBuffer): com.ditchoom.outcome/PeerReason // com.ditchoom.sansio/peerReasonOf|peerReasonOf(com.ditchoom.buffer.ReadBuffer){}[0]
 final inline fun (com.ditchoom.sansio/FactWriter).com.ditchoom.sansio/group(kotlin/String, com.ditchoom.sansio/Shown, kotlin/Function1<com.ditchoom.sansio/FactWriter, kotlin/Unit>) // com.ditchoom.sansio/group|group@com.ditchoom.sansio.FactWriter(kotlin.String;com.ditchoom.sansio.Shown;kotlin.Function1<com.ditchoom.sansio.FactWriter,kotlin.Unit>){}[0]
 final inline fun (com.ditchoom.sansio/Watch).com.ditchoom.sansio/tell(com.ditchoom.sansio/Layer<*>, com.ditchoom.sansio/Level, com.ditchoom.sansio/PassCounter, kotlin/Function1<com.ditchoom.sansio/Disclosure, com.ditchoom.sansio/Fact>) // com.ditchoom.sansio/tell|tell@com.ditchoom.sansio.Watch(com.ditchoom.sansio.Layer<*>;com.ditchoom.sansio.Level;com.ditchoom.sansio.PassCounter;kotlin.Function1<com.ditchoom.sansio.Disclosure,com.ditchoom.sansio.Fact>){}[0]

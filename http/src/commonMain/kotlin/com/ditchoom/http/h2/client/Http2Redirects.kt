@@ -16,6 +16,7 @@ import com.ditchoom.http.h2.H2StreamCode
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.read
 import com.ditchoom.io.write
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
 
@@ -32,10 +33,13 @@ internal class Http2RedirectHop(
         val head = RequestHead(request.method, RequestTarget(request.url.target.text), HttpVersion.Http2, request.fields)
         val content = request.content
         if (content !is RedirectContent.Again) {
-            val call = connection.send(head).orReturn { return Outcome.failed(it) }
-            return answered(call)
+            val call = sentOrFailure(head)
+            if (call is Failure) return Outcome.failed(call)
+            return answered(call as Http2Call)
         }
-        val exchange = connection.open(head).orReturn { return Outcome.failed(it) }
+        val opened = openedOrFailure(head)
+        if (opened is Failure) return Outcome.failed(opened)
+        val exchange = opened as Http2Exchange
         val buffer = content.content
         val start = buffer.position()
         try {
@@ -52,6 +56,13 @@ internal class Http2RedirectHop(
         }
         return answered(exchange)
     }
+
+    // The suspensions are in functions of their own that answer `Any` (the value or the Failure): folding a suspend call's value-class
+    // answer with a non-local return, in a function that goes on to a try, is mis-compiled when the call really switches threads
+    // (Kotlin 2.4.21 and 2.5.0; CoreDefaultsCheck rule X).
+    private suspend fun sentOrFailure(head: RequestHead): Any = connection.send(head).fold({ it }, { it })
+
+    private suspend fun openedOrFailure(head: RequestHead): Any = connection.open(head).fold({ it }, { it })
 
     private suspend fun answered(call: Http2Call): Outcome<RedirectReply> {
         val response = call.response().orReturn { return Outcome.failed(it) }

@@ -1,6 +1,6 @@
 # One line per file and rule: file|rule|count|reason. A file holds at most `count` hits of the rule and fewer fails too (lower it),
 # so the list only shrinks. Rules: N (an uncancellable block with no bound helper in its function), S (a test skipped per platform), RT (a real-clock wait in a test), U (a platform UDP/TCP call outside its engine),
-# Z:<name> (a strict text rule of CoreDefaultsCheck.LINE_RULES in a published module). Every line needs a written reason.
+# X (a suspend call answer folded with a return, held across a try or loop: Kotlin miscompile), Z:<name> (a strict text rule of CoreDefaultsCheck.LINE_RULES in a published module). Every line needs a written reason.
 file/src/commonMain/kotlin/com/ditchoom/file/FileLink.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 file/src/commonMain/kotlin/com/ditchoom/file/FilePath.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 file/src/commonMain/kotlin/com/ditchoom/file/FilePosition.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
@@ -562,6 +562,7 @@ tcp/src/commonTest/kotlin/com/ditchoom/tcp/harness/ReadTimeoutContractTests.kt|R
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/harness/TlsConformanceTests.kt|RT|21|burn-down: convert to virtual time, no real I/O marker; waits via runTestNoTimeSkipping
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/harness/TlsValidPathConformanceTests.kt|RT|17|burn-down: convert to virtual time, no real I/O marker; waits via runTestNoTimeSkipping
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/harness/WriteTimeoutContractTests.kt|RT|11|real integration or CPU proof: contract run by every platform on real sockets; the virtual twin covers the bound exactly; keep the real one per platform
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/sansio/AcceptedPumpTests.kt|RT|3|real integration or CPU proof: real accepted sockets and the real pump thread are the subject; no clock stands in for them
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/sim/ImpairedStreamPipe.kt|RT|1|burn-down: convert to virtual time, already uses runTest/virtual clock somewhere in the file; waits left are withTimeout,delay
 tcp/src/jsMain/kotlin/com/ditchoom/tcp/HandlerStart.js.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 tcp/src/jsMain/kotlin/com/ditchoom/tcp/NetSocket.kt|Z:boolean-property|2|burn-down: predates the rule, not a measured performance exception
@@ -570,7 +571,7 @@ tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeGatherSink.kt|Z:nullable|2|burn-down:
 tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeIdentity.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
 tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeServerTls.kt|Z:nullable|13|burn-down: predates the rule, not a measured performance exception
 tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeSocketClient.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
-tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeSocketClient.kt|Z:nullable|8|burn-down: predates the rule, not a measured performance exception
+tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeSocketClient.kt|Z:nullable|7|burn-down: predates the rule, not a measured performance exception
 tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeSocketExtensions.kt|Z:nullable|5|burn-down: predates the rule, not a measured performance exception
 tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeTcpListener.kt|Z:nullable|7|burn-down: predates the rule, not a measured performance exception
 tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeTrust.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
@@ -595,7 +596,7 @@ tcp/src/jsTest/kotlin/com/ditchoom/tcp/WrapNodeErrorTests.kt|RT|8|real integrati
 tcp/src/jvmLeakKitTest/kotlin/com/ditchoom/tcp/WriteOwnershipTests.kt|RT|7|burn-down: convert to virtual time, no real I/O marker; waits via runTestNoTimeSkipping,withTimeout,Dispatchers.IO/Default
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/CloseDrainsOnTheLoopTests.kt|RT|2|real integration or CPU proof: real sockets / OS / foreign peer markers: 3
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/CloseLosesNothingTests.kt|RT|9|real integration or CPU proof: real sockets / OS / foreign peer markers: 29
-tcp/src/jvmTest/kotlin/com/ditchoom/tcp/ConnectTimeoutRealTests.kt|RT|2|real integration or CPU proof: a real OS connect timeout against a full accept backlog; the kernel decides, not a clock we could inject
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/ConnectTimeoutRealTests.kt|RT|1|real integration or CPU proof: a real OS connect timeout against a full accept backlog; the kernel decides, not a clock we could inject
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/HappyEyeballsDualStackTests.kt|RT|4|real integration or CPU proof: real sockets / OS / foreign peer markers: 11
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/JvmTlsChainRejectionTests.kt|RT|2|real integration or CPU proof: real sockets / OS / foreign peer markers: 13
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/JvmTlsWriteTests.kt|RT|4|real integration or CPU proof: real sockets / OS / foreign peer markers: 5
@@ -620,6 +621,7 @@ tcp/src/jvmTest/kotlin/com/ditchoom/tcp/internal/seat/UnsentLimitSocketTest.kt|R
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/retained/RetainedMemoryTest.kt|RT|3|real integration or CPU proof: real sockets / OS / foreign peer markers: 11
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/retained/RetainedMeter.kt|RT|2|burn-down: convert to virtual time, no real I/O marker; waits via sleep
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/retained/RetainedPeer.kt|RT|1|real integration or CPU proof: real sockets / OS / foreign peer markers: 7
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/sansio/BlockedPumpTest.kt|RT|3|real integration or CPU proof: a machine that blocks a real pump thread is the subject; the bounded await is for that thread to enter
 tcp/src/linuxMain/kotlin/com/ditchoom/tcp/CloseDrain.kt|N|1|(b) onEnded releases the descriptor after the drain loop, which keeps its own limit (remaining on the marks clock)
 tcp/src/linuxMain/kotlin/com/ditchoom/tcp/CloseDrain.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 tcp/src/linuxMain/kotlin/com/ditchoom/tcp/HandshakeWitness.kt|Z:nullable|4|burn-down: predates the rule, not a measured performance exception
@@ -861,3 +863,13 @@ webtransport/src/wasmJsMain/kotlin/com/ditchoom/webtransport/BrowserWebTransport
 webtransport/src/wasmJsMain/kotlin/com/ditchoom/webtransport/WebTransportSupportBrowser.wasmJs.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 webtransport/src/wasmJsMain/kotlin/com/ditchoom/webtransport/WebTransportWasmExternals.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
 webtransport/src/wasmJsMain/kotlin/com/ditchoom/webtransport/WebTransportWasmExternals.kt|Z:nullable|7|burn-down: predates the rule, not a measured performance exception
+tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpConfig.kt|Z:nullable|2|burn-down: moved from TransportConfig (the tls / serverTls views), predates the rule, not a measured performance exception
+tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpReads.kt|Z:nullable|3|burn-down: moved from SocketReads (the unavailable-limit and owner slots), predates the rule, not a measured performance exception
+io/src/commonMain/kotlin/com/ditchoom/io/pipe/PieceInbox.kt|Z:nullable|1|ChunkReads.handOver's own contract: a source whose buffers cannot leave it (views of the connection's memory) answers null and the reader copies
+file/src/commonJvmMain/kotlin/com/ditchoom/file/JvmFileEngine.kt|Z:lock|2|the bounded blocking lane the files design names (platform threads, a queue sized by the lane's Busy bound): blocking file calls run there so they never run on a caller or an event loop; not a lock around state
+file/src/jsMain/kotlin/com/ditchoom/file/NodeFileEngine.kt|X|1|reviewed: the fold answers the directory entries and nothing suspends after it (the loop calls a plain block); not inlined into another module
+http-tunnel/src/commonMain/kotlin/com/ditchoom/http/tunnel/Http2Tunnels.kt|X|2|reviewed by hand, not proven: orReturn answers a plain class, not inlined into another module; rewrite as a step that answers Any if a forced native test ever fails
+http/src/commonMain/kotlin/com/ditchoom/http/h2/client/Http2Connection.kt|X|1|reviewed by hand, not proven: orReturn is outside the try, no loop, the answer is a plain StreamLane; not inlined into another module; rewrite as a step that answers Any if a forced native test ever fails
+file/src/commonMain/kotlin/com/ditchoom/file/FileSystem.kt|X|1|reviewed: the folded answer is the user block's own (a plain lambda, not a suspend call)
+file/src/nativeMain/kotlin/com/ditchoom/file/PosixFileEngine.kt|X|1|reviewed: the folded answer is FilePath.of, not a suspend call
+io-testkit/src/commonMain/kotlin/com/ditchoom/io/testkit/FakeFileSystem.kt|X|1|reviewed: the folded answer is FilePath.resolve, not a suspend call
