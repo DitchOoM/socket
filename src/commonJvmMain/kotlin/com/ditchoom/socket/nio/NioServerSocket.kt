@@ -3,6 +3,7 @@ package com.ditchoom.socket.nio
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.ServerSocket
 import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.listenAddress
 import com.ditchoom.socket.nio.util.aClose
 import com.ditchoom.socket.wrapJvmException
 import kotlinx.coroutines.Dispatchers
@@ -12,7 +13,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
-import java.net.InetSocketAddress
 import java.nio.channels.ClosedChannelException
 import java.nio.channels.ServerSocketChannel
 import java.nio.channels.SocketChannel
@@ -56,9 +56,7 @@ class NioServerSocket(
         host: String?,
         backlog: Int,
     ): Flow<ClientSocket> {
-        // The same address choice AsyncServerSocket makes: a named port binds host (default localhost),
-        // an unnamed one an ephemeral port on every interface.
-        val socketAddress = if (port > 0) InetSocketAddress(host ?: "localhost", port) else null
+        val socketAddress = listenAddress(port, host)
         val server =
             withContext(Dispatchers.IO) {
                 val channel = ServerSocketChannel.open()

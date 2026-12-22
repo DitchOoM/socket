@@ -3,6 +3,7 @@ package com.ditchoom.socket.nio2
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.ServerSocket
 import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.listenAddress
 import com.ditchoom.socket.nio.util.aClose
 import com.ditchoom.socket.nio2.util.aAccept
 import com.ditchoom.socket.nio2.util.aBind
@@ -33,12 +34,7 @@ class AsyncServerSocket(
         host: String?,
         backlog: Int,
     ): Flow<ClientSocket> {
-        val socketAddress =
-            if (port > 0) {
-                InetSocketAddress(host ?: "localhost", port)
-            } else {
-                null
-            }
+        val socketAddress = listenAddress(port, host)
 
         // Off the Android main thread, like every socket call here: see offTheAndroidMainThread.
         val server = offTheAndroidMainThread(onAbandoned = { it.close() }) { openAsyncServerSocketChannel().aBind(socketAddress, backlog) }
