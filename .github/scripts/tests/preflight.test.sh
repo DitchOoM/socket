@@ -44,5 +44,16 @@ while read -r secs t; do
 done < "$list"
 check "every preflight script test exists${missing:+ (missing:$missing)}" "$([ -z "$missing" ] && echo 0 || echo 1)"
 check "the measured seconds of the preflight script tests sum to at most 60 (is $total)" "$([ "$total" -le 60 ] && echo 0 || echo 1)"
+# The runner skips comment and blank lines, runs the rest, and names the one that fails (a first version read the comment lines
+# as test names: bash's `$_` is not a variable to read into).
+fx="$(mktemp -d)"
+printf '#!/usr/bin/env bash\nexit 0\n' > "$fx/good.test.sh"; printf '#!/usr/bin/env bash\nexit 1\n' > "$fx/bad.test.sh"
+printf '# a comment line\n\n1 good.test.sh\n' > "$fx/ok.txt"
+printf '# a comment line\n1 good.test.sh\n1 bad.test.sh\n' > "$fx/red.txt"
+out="$(bash "$root/.github/scripts/run-preflight-tests.sh" "$fx/ok.txt" "$fx" 2>&1)"; rc=$?
+check "the runner passes a list of comments, blanks and one good test" "$([ $rc -eq 0 ] && echo 0 || echo 1)"
+out="$(bash "$root/.github/scripts/run-preflight-tests.sh" "$fx/red.txt" "$fx" 2>&1)"; rc=$?
+check "the runner fails on a bad test and names only it" "$([ $rc -ne 0 ] && printf '%s' "$out" | grep -qx 'failed: bad.test.sh' && ! printf '%s' "$out" | grep -q 'a comment' && echo 0 || echo 1)"
+rm -rf "$fx"
 echo "passed=$pass failed=$fail"
 [ "$fail" -eq 0 ]

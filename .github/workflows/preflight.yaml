@@ -39,11 +39,4 @@ jobs:
       # The script tests of .github/preflight-tests.txt: each needs no build, no Rust and no network, and runs in seconds. The rest run in
       # review.yaml's "CI script tests" job beside the build.
       - name: Script tests that need no build
-        run: |
-          failed=()
-          while read -r _ t; do
-            case "$_" in ''|'#'*) continue ;; esac
-            echo "== $t"
-            bash ".github/scripts/tests/$t" || { failed+=("$t"); echo "::error title=Preflight script test::$t failed"; }
-          done < .github/preflight-tests.txt
-          [ ${#failed[@]} -eq 0 ] || { printf 'failed: %s\n' "${failed[@]}"; exit 1; }
+        run: bash .github/scripts/run-preflight-tests.sh .github/preflight-tests.txt .github/scripts/tests
