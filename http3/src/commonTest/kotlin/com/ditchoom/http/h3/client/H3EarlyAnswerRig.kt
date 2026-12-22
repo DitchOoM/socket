@@ -207,7 +207,8 @@ class H3EarlyAnswerRig : EarlyAnswerRig {
                             it.close()
                             true
                         }
-                } catch (_: Exception) { // swallowed-cause-ok: a connection that cannot take the next request is reported as not reusable
+                    // swallowed-cause-ok: a connection that cannot take the next request is reported as not reusable
+                } catch (_: Exception) {
                     false
                 }
             EarlyAnswerRun(
