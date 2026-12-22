@@ -68,7 +68,14 @@ class KeptReplayTests {
                     listOf("cert" to "RSA 2048", "pinned" to "ECDSA P-256").map { (name, label) ->
                         label to replayRecording(envWith(name), run)
                     }
-                val followed = attempts.firstOrNull { it.second.course == RunCourse.FollowedRecording }
+                // A red run's recording is cut where the failure stopped it, so how each connection stood at its end may differ from what
+                // the replay's complete conversation reaches: every datagram and timer followed, the ending not, is the replay of that cut.
+                fun followedToTheEnd(report: RunReplayReport): Boolean =
+                    when (val course = report.course) {
+                        RunCourse.FollowedRecording -> true
+                        is RunCourse.LeftRecording -> course.divergence is RunDivergence.EndsDifferently
+                    }
+                val followed = attempts.firstOrNull { followedToTheEnd(it.second) }
                 val (certificate, report) = followed ?: attempts.first()
                 val same = followed != null
                 println(
