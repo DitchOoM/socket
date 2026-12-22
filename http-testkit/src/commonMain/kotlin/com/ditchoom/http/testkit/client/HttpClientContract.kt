@@ -3,6 +3,7 @@ package com.ditchoom.http.testkit.client
 import com.ditchoom.buffer.readText
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.outcome.End
+import kotlin.jvm.JvmInline
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
@@ -37,7 +38,8 @@ public class CallScript(
 public sealed interface FinalHead {
     public data object NotHeard : FinalHead
 
-    public class Heard(
+    @JvmInline
+    public value class Heard(
         public val status: Int,
     ) : FinalHead
 }
@@ -46,7 +48,8 @@ public sealed interface FinalHead {
 public sealed interface CallEnd {
     public data object NotEnded : CallEnd
 
-    public class Ended(
+    @JvmInline
+    public value class Ended(
         public val end: End,
     ) : CallEnd
 }

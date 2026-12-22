@@ -4,13 +4,13 @@ package com.ditchoom.http
 @InternalHttpApi
 public sealed interface LaneStart {
     /** The exchange is the connection's now: its request goes out as the connection can write it. */
-    public data object Started : LaneStart
+    public object Started : LaneStart
 
     /** The connection carries no more exchanges now (HTTP/1.1: one is in flight; HTTP/2 and HTTP/3: every stream the peer allows is running). */
-    public data object Busy : LaneStart
+    public object Busy : LaneStart
 
     /** The connection takes no more requests: it is closing, closed or failed. */
-    public data object Closed : LaneStart
+    public object Closed : LaneStart
 }
 
 /**

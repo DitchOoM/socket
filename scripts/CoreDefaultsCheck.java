@@ -3238,10 +3238,17 @@ public class CoreDefaultsCheck {
 
     /** A declaration that has {@code HttpServer} among its supertypes: a class, an interface or an object. */
     static final Pattern HTTP_SERVER_IMPL = Pattern.compile(
-        "(?m)\\b(?:class|interface|object)\\s+\\w+[^{=]*:[^{=]*\\bHttpServer\\b");
+        "(?m)\\b(?:class|interface|object)\\s+\\w+(?:(?!\\b(?:class|interface|object)\\b)[^{=])*:(?:(?!\\b(?:class|interface|object)\\b)[^{=])*\\bHttpServer\\b");
 
     /** A test that runs the shared server rows: it constructs {@code HttpServerContract(...)}. */
     static final Pattern HTTP_SERVER_CONTRACT_RUN = Pattern.compile("\\bHttpServerContract\\s*\\(");
+
+    /** A declaration that has {@code ClientLane} among its supertypes. */
+    static final Pattern HTTP_CLIENT_IMPL = Pattern.compile(
+        "(?m)\\b(?:class|interface|object)\\s+\\w+(?:(?!\\b(?:class|interface|object)\\b)[^{=])*:(?:(?!\\b(?:class|interface|object)\\b)[^{=])*\\bClientLane\\b");
+
+    /** A test that runs the shared client rows: it constructs {@code HttpClientContract(...)}. */
+    static final Pattern HTTP_CLIENT_CONTRACT_RUN = Pattern.compile("\\bHttpClientContract\\s*\\(");
 
     /**
      * http-server-contract: a module whose production sources implement {@code HttpServer} has a test class that runs
@@ -3249,18 +3256,69 @@ public class CoreDefaultsCheck {
      * name to the text of its production and test sources.
      */
     static List<Finding> httpServerWithoutContract(Map<String, String> main, Map<String, String> tests) {
+        return withoutContract(main, tests, HTTP_SERVER_IMPL, HTTP_SERVER_CONTRACT_RUN, "http-server-contract", "HttpServer", "HttpServerContract");
+    }
+
+    /** http-client-contract: as [httpServerWithoutContract], for {@code ClientLane} and {@code HttpClientContract}. */
+    static List<Finding> httpClientWithoutContract(Map<String, String> main, Map<String, String> tests) {
+        return withoutContract(main, tests, HTTP_CLIENT_IMPL, HTTP_CLIENT_CONTRACT_RUN, "http-client-contract", "ClientLane", "HttpClientContract");
+    }
+
+    private static List<Finding> withoutContract(Map<String, String> main, Map<String, String> tests, Pattern impl, Pattern run,
+            String rule, String type, String contract) {
         List<Finding> findings = new ArrayList<>();
         for (Map.Entry<String, String> e : new TreeMap<>(main).entrySet()) {
-            Matcher m = HTTP_SERVER_IMPL.matcher(strip(e.getValue()));
-            if (m.find() && !HTTP_SERVER_CONTRACT_RUN.matcher(strip(tests.getOrDefault(e.getKey(), ""))).find()) {
-                findings.add(new Finding(e.getKey() + "/src", 1, "http-server-contract",
-                    "implements HttpServer (" + m.group().strip() + ") and no test of the module runs HttpServerContract"));
+            String header = declarationNaming(strip(e.getValue()), type);
+            if (!header.isEmpty() && !run.matcher(strip(tests.getOrDefault(e.getKey(), ""))).find()) {
+                findings.add(new Finding(e.getKey() + "/src", 1, rule,
+                    "implements " + type + " (" + header + ") and no test of the module runs " + contract));
             }
         }
         return findings;
     }
 
-    /** [httpServerWithoutContract] over every module of the repository. */
+    /** Whether the declaration header ends at the newline at [at]: no {@code ,} or {@code :} on either side of the break. */
+    private static boolean endsAtLineEnd(String code, int at) {
+        int before = at - 1;
+        while (before >= 0 && Character.isWhitespace(code.charAt(before))) before--;
+        int after = at + 1;
+        while (after < code.length() && Character.isWhitespace(code.charAt(after))) after++;
+        char b = before >= 0 ? code.charAt(before) : ' ';
+        char a = after < code.length() ? code.charAt(after) : ' ';
+        return b != ',' && b != ':' && a != ',' && a != ':';
+    }
+
+    private static final Pattern DECLARATION_START = Pattern.compile("(?m)\\b(?:class|interface|object)\\s+\\w+");
+
+    /**
+     * The first declaration in [code] whose supertypes name [type]: its header runs from the keyword to the first {@code {} outside
+     * parentheses, and the supertypes are what follows a {@code :} outside parentheses (a constructor's parameter types and defaults
+     * are not). The empty string when there is none.
+     */
+    static String declarationNaming(String code, String type) {
+        Pattern named = Pattern.compile("\\b" + Pattern.quote(type) + "\\b");
+        code = code.replace("->", "  ");
+        Matcher start = DECLARATION_START.matcher(code);
+        while (start.find()) {
+            int depth = 0;
+            int colon = -1;
+            int i = start.end();
+            for (; i < code.length(); i++) {
+                char c = code.charAt(i);
+                if (c == '(' || c == '<') depth++;
+                else if (c == ')' || c == '>') depth--;
+                else if (depth == 0 && c == ':' && colon < 0) colon = i;
+                else if (depth == 0 && (c == '{' || c == '=')) break;
+                else if (depth == 0 && c == '\n' && endsAtLineEnd(code, i)) break;
+            }
+            if (colon >= 0 && named.matcher(code.substring(colon, Math.min(i, code.length()))).find()) {
+                return code.substring(start.start(), Math.min(i, code.length())).strip().replaceAll("\\s+", " ");
+            }
+        }
+        return "";
+    }
+
+    /** [httpServerWithoutContract] and [httpClientWithoutContract] over every module of the repository. */
     static List<Finding> httpServerContractFindings(Path root) throws IOException {
         Map<String, String> main = new TreeMap<>();
         Map<String, String> tests = new TreeMap<>();
@@ -3281,7 +3339,9 @@ public class CoreDefaultsCheck {
                 }
             }
         }
-        return httpServerWithoutContract(main, tests);
+        List<Finding> both = new ArrayList<>(httpServerWithoutContract(main, tests));
+        both.addAll(httpClientWithoutContract(main, tests));
+        return both;
     }
 
     /**
@@ -3367,6 +3427,17 @@ public class CoreDefaultsCheck {
             || httpServerWithoutContract(serverMain, Map.of("http", "HttpServerContract(Rig)\n", "http3", "val c = HttpServerContract(rig)\n")).size() != 0
             || httpServerWithoutContract(serverMain, Map.of("http", "HttpServerContract(Rig)\n", "http3", "// HttpServerContract(rig)\n")).size() != 1) {
             System.err.println("SELFTEST: http-server-contract must flag a module with an HttpServer implementation and no HttpServerContract run, and only that");
+            failures++;
+        }
+        Map<String, String> clientMain = Map.of(
+            "http1", "public class H1Client(\n    s: H1Settings,\n) : Machine,\n    ClientLane {\n}\n",
+            "http3", "internal class Http3Lane : ClientLane {}\n",
+            "http-core", "public interface ClientLane {}\npublic sealed interface LaneStart {\n    public object Started : LaneStart\n\n    public object Busy : LaneStart\n}\n",
+            "udp", "class Pump : Closeable {}\n");
+        if (httpClientWithoutContract(clientMain, Map.of("http1", "HttpClientContract(Rig())\n")).size() != 1
+            || httpClientWithoutContract(clientMain, Map.of("http1", "HttpClientContract(Rig())\n", "http3", "val c = HttpClientContract(rig)\n")).size() != 0
+            || httpClientWithoutContract(clientMain, Map.of("http1", "HttpClientContract(Rig())\n", "http3", "// HttpClientContract(rig)\n")).size() != 1) {
+            System.err.println("SELFTEST: http-client-contract must flag a module with a ClientLane implementation and no HttpClientContract run, and only that");
             failures++;
         }
         List<Finding> httpData = checkSansIo("http1/src/commonMain/kotlin/com/ditchoom/http/h1/D.kt", "public data class Head(val a: Int)\n");
