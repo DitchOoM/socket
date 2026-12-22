@@ -520,6 +520,7 @@ tcp/src/commonTest/kotlin/com/ditchoom/tcp/CodecWriteAb.kt|RT|2|real integration
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/CodecWriteGatherTests.kt|RT|4|real integration or CPU proof: real sockets / OS / foreign peer markers: 10
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/ConnectShapeTests.kt|RT|30|real integration or CPU proof: real sockets / OS / foreign peer markers: 10
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/DeadlineWaitTests.kt|RT|7|burn-down: convert to virtual time, no real I/O marker; waits via runTestNoTimeSkipping
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/DialCheckTcpTests.kt|RT|4|real integration or CPU proof: this platform's own TCP engine over loopback; the virtual-time cases are FakeNetworkDialCheckTests and DialCheckTests
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/DialInterceptorTests.kt|RT|15|real integration or CPU proof: real sockets / OS / foreign peer markers: 7
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/EarlyClientsTests.kt|RT|5|real integration or CPU proof: real sockets / OS / foreign peer markers: 3
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/ErrorHandlingOnOsTests.kt|RT|1|real integration or CPU proof: real sockets / OS / foreign peer markers: 3

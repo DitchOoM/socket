@@ -14,10 +14,12 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.SocketEvents
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.attemptLog
 import com.ditchoom.transport.connectRace
+import com.ditchoom.transport.dialEnd
 import com.ditchoom.transport.endpointsOf
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
@@ -168,6 +170,7 @@ private fun attemptFailure(
 ): Failure =
     when (e) {
         is QuicCloseException -> e.end.dialFailure(emptyList(), dialed)
+        is TransportException -> dialEnd(e, dialed)
         else -> Unreachable(TransportFailure.Connect.Unclassified(dialed, PlatformDetail.Text(e.toString())), dialed)
     }
 

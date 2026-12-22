@@ -2085,6 +2085,15 @@ public final class com/ditchoom/io/datagram/LinkClosed$Failed : com/ditchoom/io/
 	public final fun getRefusal ()Lcom/ditchoom/io/datagram/DatagramRefusal$LinkRefusal;
 }
 
+public final class com/ditchoom/io/datagram/LinkDialRefused : com/ditchoom/sansio/Fact, com/ditchoom/io/datagram/DatagramObserved {
+	public fun <init> (Lcom/ditchoom/sansio/Described;Lcom/ditchoom/sansio/Where$Link;)V
+	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
+	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
+	public fun getLevel-al5wPf0 ()I
+	public final fun getWhy ()Lcom/ditchoom/sansio/Described;
+	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
+}
+
 public final class com/ditchoom/io/datagram/LinkEnded : com/ditchoom/sansio/Fact, com/ditchoom/io/datagram/DatagramObserved {
 	public synthetic fun <init> (Lcom/ditchoom/io/datagram/Closing;Lcom/ditchoom/io/datagram/DatagramTotals;JLcom/ditchoom/sansio/Where$Link;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
