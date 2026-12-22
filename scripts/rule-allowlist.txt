@@ -528,3 +528,4 @@ webtransport/src/wasmJsMain/kotlin/com/ditchoom/webtransport/WebTransportWasmExt
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpConfig.kt|Z:nullable|2|burn-down: moved from TransportConfig (the tls / serverTls views), predates the rule, not a measured performance exception
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpReads.kt|Z:nullable|3|burn-down: moved from SocketReads (the unavailable-limit and owner slots), predates the rule, not a measured performance exception
 io/src/commonMain/kotlin/com/ditchoom/io/pipe/PieceInbox.kt|Z:nullable|1|ChunkReads.handOver's own contract: a source whose buffers cannot leave it (views of the connection's memory) answers null and the reader copies
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/ListeningAddresses.kt|S|2|one reader of the system's own listening table per platform (lsof, ss, the runtime's tables): the question has no common implementation
