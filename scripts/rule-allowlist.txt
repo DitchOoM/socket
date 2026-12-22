@@ -491,7 +491,6 @@ tcp/src/commonMain/kotlin/com/ditchoom/tcp/MemoryLink.kt|Z:nullable|3|burn-down:
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/OrderedWrites.kt|Z:lock|2|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/OrderedWrites.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/ReachOpen.kt|N|1|(b) stopAccepting only closes the listening socket
-tcp/src/commonMain/kotlin/com/ditchoom/tcp/SocketTransport.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpConfig.kt|Z:nullable|2|burn-down: moved from TransportConfig (the tls / serverTls views), predates the rule, not a measured performance exception
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpConnection.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpFrameHandler.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
@@ -934,3 +933,5 @@ io-loop/src/linuxMain/kotlin/com/ditchoom/io/loop/uring/IoUringManager.kt|BW|4|a
 testkit/src/blockingMain/kotlin/com/ditchoom/testkit/flight/RecordedBlocking.kt|BW|1|the test kit's own runBlocking: it is what a test's thread waits in
 testsuite/src/jvmMain/kotlin/com/ditchoom/testsuite/controller/HarnessController.kt|BW|1|the main function of a harness program
 testsuite/src/jvmMain/kotlin/com/ditchoom/testsuite/udptoxi/UdpToxiServer.kt|BW|1|the main function of a harness program
+sans-io/src/commonMain/kotlin/com/ditchoom/sansio/Ends.kt|CE|1|asEnd itself, which puts the failure into the end it makes
+tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/internal/seat/SeatTcpConnection.kt|CE|1|the other end is End.Threw with the cause in it

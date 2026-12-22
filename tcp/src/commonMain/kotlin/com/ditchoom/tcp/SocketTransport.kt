@@ -32,6 +32,7 @@ import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Redial
 import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.Watch
+import com.ditchoom.sansio.asEnd
 import com.ditchoom.sansio.call.Interceptors
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.tcp.sansio.onOnePumpThread
@@ -289,7 +290,7 @@ internal class ByteStreamLink(
             ) {
                 to.finished()
             } else {
-                to.ended(endOf(why))
+                to.ended(why.asEnd())
             }
         })
     }
@@ -318,7 +319,7 @@ internal class ByteStreamLink(
         stream.closeWrite().fold({
             counts.halfClosed()
             to.written()
-        }, { why -> if (why === HalfCloseNotOnTheWire) to.written() else to.ended(endOf(why)) })
+        }, { why -> if (why === HalfCloseNotOnTheWire) to.written() else to.ended(why.asEnd()) })
     }
 
     /** TCP cannot tell the peer to stop sending: what arrives after is read and dropped. */
@@ -330,6 +331,3 @@ internal class ByteStreamLink(
     /** Ends a read in flight. */
     override suspend fun close() = stream.close()
 }
-
-/** The [End] a scoped read's [failure] is: with no deadline it is always one. */
-private fun endOf(failure: Failure): End = failure as? End ?: End.Threw(IllegalStateException("a read with no deadline failed: $failure"))

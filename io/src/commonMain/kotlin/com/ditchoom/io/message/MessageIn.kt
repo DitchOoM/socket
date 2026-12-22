@@ -14,6 +14,7 @@ import com.ditchoom.io.Lent
 import com.ditchoom.io.LentAfterScope
 import com.ditchoom.io.LentDsl
 import com.ditchoom.io.LinkFailures
+import com.ditchoom.io.asLoopEnd
 import com.ditchoom.io.chunk.Leases
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.outcome.End
@@ -207,7 +208,7 @@ class ReceivedMessage<out K>
 
         private fun pieceAnswer(step: Any): Any {
             if (step is MessageEnd) return step
-            if (step is Failure) return MessageEnd.Cut(LinkFailures.idle)
+            if (step is Failure) return MessageEnd.Cut(step.asLoopEnd())
             current = step
             return (step as MessagePiece<*>).boundary
         }
@@ -411,17 +412,15 @@ suspend inline fun <K, R> MessageIn<K>.receive(
 
 /**
  * [receive] again and again until the channel ends, and answers how it did. A bounded [policy] that passes ends the loop as
- * [End.Lost] with [com.ditchoom.outcome.LossKind.IdleTimeout]; the channel is still open then.
+ * [End.Lost] with [com.ditchoom.outcome.LossKind.IdleTimeout]; the channel is still open then. A receive that failed otherwise ends it as
+ * [End.Lost] with that failure as its cause.
  */
 suspend inline fun <K> MessageIn<K>.receiveEach(
     policy: Deadline = Deadline.UntilClosed,
     each: ReceivedMessage<K>.() -> Unit,
 ): End {
-    while (true) receive(policy, each).fold({ }, { return it.asMessageLoopEnd() })
+    while (true) receive(policy, each).fold({ }, { return it.asLoopEnd() })
 }
-
-@PublishedApi
-internal fun Failure.asMessageLoopEnd(): End = if (this is End) this else LinkFailures.idle
 
 /**
  * Reads the message piece by piece, each lent in place to [each] with its [Boundary]: no copy, valid only while [each] runs. The

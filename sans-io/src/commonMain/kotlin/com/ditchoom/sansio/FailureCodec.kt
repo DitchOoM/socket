@@ -5,6 +5,7 @@ import com.ditchoom.outcome.Evidence
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.FrameKind
 import com.ditchoom.outcome.Limit
+import com.ditchoom.outcome.LossCause
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.PeerReason
 import com.ditchoom.outcome.RawCode
@@ -33,6 +34,7 @@ internal object FailureCodec {
     private const val UNAVAILABLE = 10
     private const val REJECTED = 11
     private const val VIOLATED = 12
+    private const val LOST_FOR_A_CAUSE = 13
 
     fun tagOf(failure: Failure): Int =
         when (failure) {
@@ -42,7 +44,7 @@ internal object FailureCodec {
             is End.PeerReset -> PEER_RESET
             is End.WeClosed -> WE_CLOSED
             is End.WeReset -> WE_RESET
-            is End.Lost -> LOST
+            is End.Lost -> if (failure.cause === LossCause.Unnamed) LOST else LOST_FOR_A_CAUSE
             is End.Truncated -> TRUNCATED
             is End.Overrun -> OVERRUN
             is End.Threw -> THREW
@@ -60,12 +62,18 @@ internal object FailureCodec {
                     is PeerReason.Text -> reason.text
                 }
             is End.Threw, is End.Violated, is Unavailable, is Rejected -> failure.toString()
+            is End.Lost ->
+                when (val cause = failure.cause) {
+                    LossCause.Unnamed -> ""
+                    is LossCause.Failed -> textOf(cause.failure)
+                }
             else -> ""
         }
 
     /** Whether [textOf] is the failure's whole printed text, so that a failure with other text is a stand-in of its branch. */
     fun isOwnClass(failure: Failure): Boolean =
-        failure is End.Threw || failure is End.Violated || failure is Unavailable || failure is Rejected
+        failure is End.Threw || failure is End.Violated || failure is Unavailable || failure is Rejected ||
+            (failure is End.Lost && failure.cause !== LossCause.Unnamed)
 
     /** [failure] with [text] where [textOf] was: the same class for a peer's reason, a stand-in of its branch for the others. */
     fun restated(
@@ -78,6 +86,11 @@ internal object FailureCodec {
             is End.Violated -> RecordedViolation(text, failure.code, failure.spec, failure.path, failure.at)
             is Unavailable -> RecordedUnavailable(text)
             is Rejected -> RecordedRejected(text)
+            is End.Lost ->
+                when (val cause = failure.cause) {
+                    LossCause.Unnamed -> failure
+                    is LossCause.Failed -> End.Lost(failure.why, LossCause.Failed(restated(cause.failure, text)))
+                }
             else -> failure
         }
 
@@ -100,7 +113,13 @@ internal object FailureCodec {
             is End.PeerReset -> sink.endCode(failure.code)
             is End.WeClosed -> sink.endCode(failure.code)
             is End.WeReset -> sink.endCode(failure.code)
-            is End.Lost -> sink.varint(failure.why.id.toLong())
+            is End.Lost -> {
+                sink.varint(failure.why.id.toLong())
+                when (val cause = failure.cause) {
+                    LossCause.Unnamed -> Unit
+                    is LossCause.Failed -> write(sink, cause.failure)
+                }
+            }
             is End.Truncated -> {
                 sink.varint(failure.at.id.toLong())
                 sink.varint(failure.expectedBytes)
@@ -132,6 +151,7 @@ internal object FailureCodec {
             WE_CLOSED -> End.WeClosed(c.endCode())
             WE_RESET -> End.WeReset(c.endCode())
             LOST -> End.Lost(LossKind(c.int()))
+            LOST_FOR_A_CAUSE -> End.Lost(LossKind(c.int()), LossCause.Failed(read(c)))
             TRUNCATED -> End.Truncated(FrameKind(c.int()), c.varint(), c.varint())
             OVERRUN -> End.Overrun(Limit(c.int()), c.varint())
             THREW -> End.Threw(RecordedCause(c.text()))

@@ -49,6 +49,7 @@ import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.sansio.Want
 import com.ditchoom.sansio.Where
+import com.ditchoom.sansio.asEnd
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.LinkNames
 import com.ditchoom.transport.OnThrow
@@ -163,7 +164,7 @@ internal class Http2Core(
                         val ask = taken.getOrThrow()
                         if (ask is Ask.Open) ask.stream.refuse(unprocessed(end))
                     }
-                    if (!asked.load()) finish { UnfinishedWhy.PeerGone(endOf(end)) }.let { }
+                    if (!asked.load()) finish { UnfinishedWhy.PeerGone(end.asEnd()) }.let { }
                 }
             },
         )
@@ -217,7 +218,7 @@ internal class Http2Core(
     private fun askedNoMore() {
         asked.store(false)
         val now = over.load()
-        if (now is Over.Yes) finish { UnfinishedWhy.PeerGone(endOf(now.failure)) }.let { }
+        if (now is Over.Yes) finish { UnfinishedWhy.PeerGone(now.failure.asEnd()) }.let { }
     }
 
     private suspend fun immediate(why: UnfinishedWhy): OwnedEnd {
@@ -271,8 +272,6 @@ internal class Http2Core(
     override fun toString(): String = "Http2Core($at, ${origin.authority})"
 
     companion object {
-        private fun endOf(failure: Failure): End = if (failure is End) failure else End.Lost(LossKind.Other)
-
         /**
          * What a request that never got a stream is told when the connection ended: nothing of it was sent, so a GOAWAY ([End.PeerClosed],
          * with its code), the peer's end or a lost link all leave it unprocessed (safe to send again, whatever the method). An end of ours

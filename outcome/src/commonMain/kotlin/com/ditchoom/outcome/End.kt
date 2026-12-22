@@ -59,11 +59,19 @@ public sealed interface End : Failure {
         override fun toString(): String = "Failure/End/ByUs/WeReset(code=${code.describe()})"
     }
 
-    /** There was a link and it went away, or cannot be read on, for [why]; neither side ended it. */
+    /**
+     * There was a link and it went away, or cannot be read on, for [why]; neither side ended it. [cause] is the failure that ended it, where
+     * there was one that is no [End] itself: a file's read that failed, a full lane.
+     */
     public class Lost(
         public val why: LossKind,
+        public val cause: LossCause = LossCause.Unnamed,
     ) : Broke {
-        override fun toString(): String = "Failure/End/Broke/Lost(why=$why)"
+        override fun toString(): String =
+            when (cause) {
+                LossCause.Unnamed -> "Failure/End/Broke/Lost(why=$why)"
+                is LossCause.Failed -> "Failure/End/Broke/Lost(why=$why, cause=${cause.failure})"
+            }
     }
 
     /**
@@ -118,6 +126,21 @@ public sealed interface End : Failure {
         public val cause: Throwable,
     ) : Broke {
         override fun toString(): String = "Failure/End/Broke/Threw(cause=${cause::class.simpleName})"
+    }
+}
+
+/** What is known of the failure behind an [End.Lost]. */
+public sealed interface LossCause {
+    /** Nothing but the [LossKind] is known, or it says all there is. */
+    public object Unnamed : LossCause {
+        override fun toString(): String = "LossCause.Unnamed"
+    }
+
+    /** The call that ended it failed with [failure]. */
+    public class Failed(
+        public val failure: Failure,
+    ) : LossCause {
+        override fun toString(): String = "LossCause.Failed($failure)"
     }
 }
 

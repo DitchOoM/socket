@@ -51,6 +51,7 @@ import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.sansio.Want
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.after
+import com.ditchoom.sansio.asEnd
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.LinkNames
 import com.ditchoom.transport.OnThrow
@@ -156,7 +157,7 @@ internal class ServedCore(
         over.store(Over.Yes(end))
         ended.complete(end)
         val cut = unfinished.load().size
-        if (!asked.load()) finish { UnfinishedWhy.PeerGone(if (end is End) end else End.Lost(LossKind.Other)) }.let { }
+        if (!asked.load()) finish { UnfinishedWhy.PeerGone(end.asEnd()) }.let { }
         return ServedConnection(end, cut)
     }
 
@@ -267,7 +268,7 @@ internal class ServedCore(
     private fun askedNoMore() {
         asked.store(false)
         val now = over.load()
-        if (now is Over.Yes) finish { UnfinishedWhy.PeerGone(if (now.failure is End) now.failure else End.Lost(LossKind.Other)) }.let { }
+        if (now is Over.Yes) finish { UnfinishedWhy.PeerGone(now.failure.asEnd()) }.let { }
     }
 
     private suspend fun immediate(why: UnfinishedWhy): OwnedEnd {

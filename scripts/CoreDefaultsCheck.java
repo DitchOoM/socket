@@ -405,6 +405,7 @@ public class CoreDefaultsCheck {
         names.add("RT");
         names.add("X");
         names.add("BW");
+        names.add("CE");
         for (Rule rule : LINE_RULES) names.add("Z:" + rule.name());
         names.add("Z:bare-exception");
         names.add("Z:buffer-hides-memory");
@@ -578,6 +579,26 @@ public class CoreDefaultsCheck {
         for (int i = 0; i < code.length; i++) {
             Matcher m = BLOCKING_WAIT.matcher(code[i]);
             while (m.find()) out.add(new Finding(path, i + 1, "BW", raw[i].strip()));
+        }
+        return out;
+    }
+
+    // ─── Rule CE: a failure turned into an end that does not have it ─────────────────────────────────────────────────────────────
+    //
+    // `if (why is End) why else <some End>` tells whoever reads the end something the code did not know: a file's failed read was told as an idle
+    // timeout, and another as a peer that finished. `Failure.asEnd()` (sans-io) is the one place that makes an end of a failure; it keeps it as the
+    // end's cause.
+    static final Pattern CAUSE_DROPPED =
+        Pattern.compile("\\bis\\s+End\\s*\\)\\s*(?:return\\s+)?[\\w.]+\\s+else\\s+[A-Za-z]|\\bas\\?\\s*End\\s*\\?:|\\bis\\s+End\\s*->[^\\n]*\\n\\s*else\\s*->[^\\n]*(?:\\bEnd\\.|\\bLinkFailures\\.)");
+
+    static List<Finding> ruleCauseDropped(String path, String source) {
+        List<Finding> out = new ArrayList<>();
+        String code = strip(source);
+        String[] raw = source.split("\n", -1);
+        Matcher m = CAUSE_DROPPED.matcher(code);
+        while (m.find()) {
+            int line = (int) code.substring(0, m.start()).chars().filter(c -> c == '\n').count();
+            out.add(new Finding(path, line + 1, "CE", raw[line].strip()));
         }
         return out;
     }
@@ -852,6 +873,7 @@ public class CoreDefaultsCheck {
                 hits.addAll(ruleNonCancellable(path, text));
                 hits.addAll(ruleFoldReturn(path, text));
                 hits.addAll(ruleBlockingWait(path, text));
+                hits.addAll(ruleCauseDropped(path, text));
                 // Everywhere, the engines and the test kits too: a kit that hides memory tests another machine than the real lane runs.
                 hits.addAll(ruleBufferHidesMemory(path, text));
                 if (!zCovered(path)) {
@@ -1004,6 +1026,14 @@ public class CoreDefaultsCheck {
             || ruleOneImplementation("tcp/src/jsMain/kotlin/A.kt", "val t = nodeModule(\"tls\")\n").stream().anyMatch(f -> f.rule().equals("R"))
             || ruleOneImplementation("tcp/src/jsMain/kotlin/A.kt", "return require(name)\n").stream().anyMatch(f -> f.rule().equals("R"))) {
             System.err.println("SELFTEST: R missed a literal require('tls') in js source, or flagged nodeModule or a non-literal require(name)");
+            failures++;
+        }
+        if (ruleCauseDropped(prod, "fun a(f: Failure) = if (f is End) f else End.PeerFinished\nfun b(f: Failure) = f as? End ?: IDLE\nval c = when (f) {\n    is End -> f\n    else -> End.Lost(LossKind.Other)\n}\n").size() != 3) {
+            System.err.println("SELFTEST: rule CE misses an end that drops its failure");
+            failures++;
+        }
+        if (!ruleCauseDropped(prod, "val a = f.asEnd()\nif (f is End) stop(f)\nval b = when (f) {\n    is End -> f\n    else -> f.asEnd()\n}\n").isEmpty()) {
+            System.err.println("SELFTEST: rule CE hits an end that has its failure");
             failures++;
         }
         if (ruleBlockingWait(prod, "fun close() {\n    if (runBlocking { answer.await() } == Released) { kotlinx.coroutines.runBlocking(ctx) { ended.await() } }\n}\n").size() != 2) {

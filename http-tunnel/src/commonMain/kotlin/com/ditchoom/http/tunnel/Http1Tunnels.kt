@@ -47,6 +47,7 @@ import com.ditchoom.sansio.Reconnect
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.Want
+import com.ditchoom.sansio.asEnd
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -79,12 +80,7 @@ public class Http1Tunnels(
             scope.launch {
                 val closed = session.runOn(transport)
                 // The link is over: whoever still waits is answered, and the stream's ends are told.
-                pipe.readsEnded(
-                    when (val last = closed.last) {
-                        is End -> last
-                        else -> End.Lost(com.ditchoom.outcome.LossKind.Other)
-                    },
-                )
+                pipe.readsEnded(closed.last.asEnd())
                 val opened = answer.isCompleted && answer.getCompleted() is TunnelOpen.Opened
                 answer.complete(TunnelOpen.Refused(TunnelRefusal.Unavailable(closed.last)))
                 // An opened stream's reader still has what arrived to read: it is the stream's to release.
@@ -284,8 +280,8 @@ internal class Tunnelled(
     ) {
         if (held != TunnelPipe.NONE) byteSegmentsOf(held).close()
         held = TunnelPipe.NONE
-        pipe.readsEnded(if (end is End) end else End.Lost(com.ditchoom.outcome.LossKind.Other))
-        pipe.endWrites(if (end is End) end else End.Lost(com.ditchoom.outcome.LossKind.Other))
+        pipe.readsEnded(end.asEnd())
+        pipe.endWrites(end.asEnd())
     }
 }
 

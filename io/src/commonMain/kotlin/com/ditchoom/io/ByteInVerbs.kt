@@ -5,9 +5,12 @@ package com.ditchoom.io
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
+import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.asEnd
 import kotlin.contracts.ExperimentalContracts
 import kotlin.contracts.InvocationKind
 import kotlin.contracts.contract
@@ -68,7 +71,8 @@ suspend inline fun <R> ByteIn.read(
  * ```
  *
  * It waits as long as the link is open. With a bounded [policy], a wait longer than that ends the loop too, as [End.Lost]
- * with [com.ditchoom.outcome.LossKind.IdleTimeout]; the link is still open then.
+ * with [com.ditchoom.outcome.LossKind.IdleTimeout]; the link is still open then. A read that failed otherwise (a file's can) ends it as
+ * [End.Lost] with that failure as its [cause][End.Lost.cause].
  */
 suspend inline fun ByteIn.readEach(
     policy: Deadline = Deadline.UntilClosed,
@@ -134,6 +138,7 @@ suspend inline fun <T, D> ByteIn.readEach(
     while (true) read(decoder, maxFrameBytes, policy, block).fold({ }, { return if (it is DecodeRejected) it else it.asLoopEnd() })
 }
 
-/** How a read loop that met this failure ended: its [End], or the idle bound it passed. */
+/** How a read loop that met this failure ended: the idle bound it passed, or the [End] of what failed. */
+@OptIn(ExperimentalSansIoApi::class)
 @PublishedApi
-internal fun Failure.asLoopEnd(): End = if (this is End) this else LinkFailures.idle
+internal fun Failure.asLoopEnd(): End = if (this is DeadlinePassed) LinkFailures.idle else asEnd()

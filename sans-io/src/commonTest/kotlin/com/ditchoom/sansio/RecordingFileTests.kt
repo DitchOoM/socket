@@ -15,6 +15,8 @@ import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.buffer.writeText
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.LossCause
+import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Unavailable
 import com.ditchoom.sansio.replaycheck.Tape
 import com.ditchoom.sansio.replaycheck.TapeClock
@@ -77,8 +79,9 @@ class RecordingFileTests {
         val _ = again.flush(7)
         echo.session.close(1.seconds, EndCode.None)
         val _ = again.flush(64)
-        again.end(End.PeerFinished)
-        again.answer(End.PeerFinished)
+        val lost = End.Lost(LossKind.Other, LossCause.Failed(NoRoute))
+        again.end(lost)
+        again.answer(lost)
         assertTrue(run.isOver)
     }
 
@@ -118,6 +121,14 @@ class RecordingFileTests {
         for ((a, b) in ends) assertEquals("${a.end}", "${b.end}")
         assertTrue(now.map { it.fact }.filterIsInstance<DialAnswered>().any { it.end is Unavailable })
         assertTrue(now.map { it.fact }.filterIsInstance<LinkEnded>().any { it.end is End.PeerReset })
+        val lost =
+            now
+                .map { it.fact }
+                .filterIsInstance<LinkEnded>()
+                .map { it.end }
+                .filterIsInstance<End.Lost>()
+                .single()
+        assertEquals("$NoRoute", "${assertIs<LossCause.Failed>(lost.cause).failure}")
         read.release()
         file.freeNativeMemory()
         recorder.release()

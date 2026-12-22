@@ -66,6 +66,10 @@ class FailureToStringTests {
     fun endBroke() {
         assertEquals("Failure/End/Broke/Lost(why=IdleTimeout)", End.Lost(LossKind.IdleTimeout).toString())
         assertEquals(
+            "Failure/End/Broke/Lost(why=Other, cause=Failure/Unavailable/Busy(what=Queue))",
+            End.Lost(LossKind.Other, LossCause.Failed(Busy(BusyKind.Queue))).toString(),
+        )
+        assertEquals(
             "Failure/End/Broke/Truncated(at=FrameKind(2), expectedBytes=10, receivedBytes=4)",
             End.Truncated(FrameKind(2), 10, 4).toString(),
         )
