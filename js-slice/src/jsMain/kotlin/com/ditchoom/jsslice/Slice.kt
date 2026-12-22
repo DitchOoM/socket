@@ -39,7 +39,7 @@ import org.khronos.webgl.Uint8Array
 import kotlin.js.Promise
 
 /** Anything with the two members of Node's AbortSignal we use: no dependency on a DOM or Node typings package. */
-external interface AbortSignalLike {
+external interface AbortSignal {
     val aborted: Boolean
 
     fun addEventListener(
@@ -115,7 +115,7 @@ class Connection internal constructor(
     private val tcp: TcpConnection,
 ) {
     /** The next chunk, or why there are no more. Cancelled by [signal]. */
-    fun next(signal: AbortSignalLike? = null): Promise<ReceiveStep> =
+    fun next(signal: AbortSignal? = null): Promise<ReceiveStep> =
         cancellable(signal) {
             var out: ReceiveStep? = null
             tcp
@@ -131,7 +131,7 @@ class Connection internal constructor(
 
     fun send(
         bytes: Uint8Array,
-        signal: AbortSignalLike? = null,
+        signal: AbortSignal? = null,
     ): Promise<SliceFailure?> =
         cancellable(signal) {
             var out: SliceFailure? = null
@@ -148,7 +148,7 @@ class Connection internal constructor(
 @JsExport
 fun connect(
     options: ConnectOptions,
-    signal: AbortSignalLike? = null,
+    signal: AbortSignal? = null,
 ): Promise<ConnectResult> =
     cancellable(signal) {
         val tls: ClientTls = if (options.tls) TlsConfig.Default else ClientTls.Plaintext
@@ -182,7 +182,7 @@ internal fun Failure.slice(): SliceFailure =
 
 /** A promise for [block] that [signal] cancels: the promise rejects with an Error named AbortError, as Node's own APIs do. */
 internal fun <T> cancellable(
-    signal: AbortSignalLike?,
+    signal: AbortSignal?,
     block: suspend () -> T,
 ): Promise<T> {
     lateinit var job: Job

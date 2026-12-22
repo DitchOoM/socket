@@ -51,7 +51,7 @@ fun httpGet(
     port: Int,
     path: String,
     tls: Boolean = false,
-    signal: AbortSignalLike? = null,
+    signal: AbortSignal? = null,
 ): Promise<HttpResult> =
     cancellable(signal) {
         val clientTls: ClientTls = if (tls) TlsConfig.Default else ClientTls.Plaintext
