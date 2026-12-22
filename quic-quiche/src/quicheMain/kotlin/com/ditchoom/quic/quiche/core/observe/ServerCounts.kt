@@ -7,6 +7,8 @@ import com.ditchoom.quic.AddressProof
 import com.ditchoom.quic.AddressProven
 import com.ditchoom.quic.DropReason
 import com.ditchoom.quic.Dropped
+import com.ditchoom.quic.BusyChange
+import com.ditchoom.quic.ServerBusy
 import com.ditchoom.quic.StatelessAnswer
 import com.ditchoom.quic.StatelessReplied
 import com.ditchoom.quic.quiche.PathKey
@@ -36,6 +38,9 @@ internal class ServerCounts(
     private val retired = Counter()
     private val refused = Counter()
     private val acceptRefused = Counter()
+    private val busyBegins = Counter()
+    private val busyEnds = Counter()
+    private val shareRefusals = Counter()
 
     /** Datagrams handed to a connection. */
     val routed: Long get() = routedCount.value()
@@ -70,6 +75,15 @@ internal class ServerCounts(
     val quicheRefusals: Long get() = acceptRefused.value()
 
     val retriesSent: Long get() = retries.value()
+
+    /** Times the server became busy with handshakes (a Retry is owed to a new Initial without a valid token from then on). */
+    val busyBegan: Long get() = busyBegins.value()
+
+    /** Times it stopped being busy. */
+    val busyEnded: Long get() = busyEnds.value()
+
+    /** Initials refused because their address already held its share of the unfinished handshakes while the server was busy. */
+    val refusedByShare: Long get() = shareRefusals.value()
 
     val versionNegotiationsSent: Long get() = negotiations.value()
 
@@ -161,6 +175,21 @@ internal class ServerCounts(
     fun replyDropped() {
         replies.increment()
         dropped(DropReason.ReplyUnsendable)
+    }
+
+    fun busyBegan(load: Long) {
+        busyBegins.increment()
+        facts.warning { at -> ServerBusy(at, BusyChange.Began, load) }
+    }
+
+    fun busyEnded(load: Long) {
+        busyEnds.increment()
+        facts.info { at -> ServerBusy(at, BusyChange.Ended, load) }
+    }
+
+    fun shareRefused(from: PathKey) {
+        shareRefusals.increment()
+        droppedFrom(DropReason.AddressShareReached, from)
     }
 
     fun retrySent(from: PathKey) {

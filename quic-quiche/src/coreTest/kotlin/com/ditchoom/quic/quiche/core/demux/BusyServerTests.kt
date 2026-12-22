@@ -1,0 +1,149 @@
+package com.ditchoom.quic.quiche.core.demux
+
+import com.ditchoom.quic.quiche.core.demux.BusyKit.answer
+import com.ditchoom.quic.quiche.core.demux.BusyKit.hello
+import com.ditchoom.quic.quiche.core.demux.BusyKit.host
+import com.ditchoom.quic.quiche.core.demux.BusyKit.host6
+import com.ditchoom.quic.quiche.core.demux.BusyKit.initial
+import com.ditchoom.quic.quiche.core.demux.BusyKit.retried
+import com.ditchoom.quic.quiche.core.life.ConnEnd
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+/**
+ * What a server does about unfinished handshakes under the default address validation: nothing while few are begun, a Retry
+ * instead of a slot for an Initial without a valid token once a quarter of the bound is, and at most an eighth of the slots
+ * for one address. The bound is 64 here: busy begins at 16 and ends below 8, and an address holds at most 8. Virtual time, a
+ * stub for quiche, no sockets.
+ */
+class BusyServerTests {
+    private fun flood(
+        rig: ServerRig,
+        from: Int,
+        count: Int,
+    ) = repeat(count) { rig.io.arrive(initial(ByteArray(8) { b -> (from + it + b).toByte() }), host(from + it)) }
+
+    private fun initial(dcid: ByteArray) = BusyKit.initial(dcid)
+
+    @Test
+    fun aFloodFromMadeUpAddressesNeverHoldsASlotAndAnHonestClientStillGetsIn() {
+        val rig = BusyKit.rig()
+        flood(rig, from = 1, count = 300)
+        rig.pass(0)
+        assertEquals(16L, rig.counts.accepted, "a quarter of the bound took no Retry; every other made-up address got one instead of a slot")
+        assertEquals(284L, rig.counts.retriesSent)
+        assertEquals(0L, rig.counts.droppedAdmission, "nobody is dropped silently: the bound of 64 was never reached")
+        val honest = host(9_000)
+        hello(rig, honest, seed = 77)
+        assertEquals(1, retried(rig, honest).size, "the honest client is told to come back with a token")
+        answer(rig, honest)
+        assertEquals(17L, rig.counts.accepted, "and with it, it gets in")
+        assertEquals(honest, rig.accepted.map { it.from }.last())
+    }
+
+    @Test
+    fun aFloodFromOneRealAddressHoldsAnEighthOfTheSlotsAndLeavesTheRest() {
+        val rig = BusyKit.rig()
+        val attacker = host(1)
+        repeat(100) { n ->
+            rig.io.arrive(initial(ByteArray(8) { b -> (n * 3 + b).toByte() }), attacker)
+        }
+        rig.pass(0)
+        val tokens = retried(rig, attacker)
+        // It answers every Retry it got, as a client that owns its address does.
+        tokens.forEach { rig.io.arrive(BusyKit.initial(it.newDcid, it.token), attacker) }
+        rig.pass(1)
+        val held = rig.accepted.map { it.from }.count { it == attacker }
+        assertEquals(16, held, "it came in with the quarter taken before busy, which is already past an eighth: no more")
+        assertEquals(84L, rig.counts.refusedByShare, "every Initial it answered a Retry with was refused for its address's share")
+        val honest = host(9_000)
+        hello(rig, honest, seed = 5, at = 2)
+        answer(rig, honest, at = 3)
+        assertEquals(honest, rig.accepted.map { it.from }.last(), "an honest client still finds a slot")
+    }
+
+    @Test
+    fun anAddressesShareIsAnIpv4AddressOrAnIpv6Slash64() {
+        val rig = BusyKit.rig()
+        flood(rig, from = 1, count = 20)
+        rig.pass(0)
+        val net = 0x2001_0db8_0000_0001L
+        repeat(30) { n ->
+            val client = host6(net, n.toLong() + 1, port = 5000 + n)
+            hello(rig, client, seed = n)
+            answer(rig, client)
+        }
+        val inNet = rig.accepted.map { it.from }.count { it.family == 6 }
+        assertEquals(8, inNet, "thirty hosts of one /64 share an eighth of the slots")
+    }
+
+    @Test
+    fun anEstablishedConnectionIsNotCountedAgainstItsAddress() {
+        val stub = RetryingStub()
+        val rig = BusyKit.rig(stub = stub)
+        flood(rig, from = 1, count = 20)
+        rig.pass(0)
+        val client = host(500)
+        repeat(8) { n ->
+            hello(rig, client, seed = 100 + n)
+            answer(rig, client)
+        }
+        val before = rig.accepted.map { it.from }.count { it == client }
+        assertEquals(8, before)
+        // The eight finish their handshakes: the address holds none unfinished.
+        stub.inner.established = true
+        rig.accepted.filter { it.from == client }.forEach { rig.io.arrive(ServerRig.short(it.c0, it.c1), client) }
+        rig.pass()
+        hello(rig, client, seed = 200)
+        answer(rig, client)
+        assertEquals(9, rig.accepted.map { it.from }.count { it == client }, "established connections do not count: a ninth gets in")
+    }
+
+    @Test
+    fun theEdgesOfAQuarterAndAnEighthHaveNoRoundTripBelowAndNoFlapping() {
+        val rig = BusyKit.rig()
+        flood(rig, from = 1, count = 15)
+        rig.pass(0)
+        assertEquals(0L, rig.counts.retriesSent, "15 of 64 is below a quarter: nobody is asked for anything")
+        flood(rig, from = 100, count = 1)
+        rig.pass(1)
+        assertEquals(16L, rig.counts.accepted, "the sixteenth is still taken as it came: the load before it was 15")
+        flood(rig, from = 200, count = 1)
+        rig.pass(2)
+        assertEquals(1L, rig.counts.retriesSent, "at a quarter (16) the next Initial gets a Retry and no slot")
+        assertEquals(16L, rig.counts.accepted)
+        // Down to 9 unfinished: still busy (an eighth is 8; busy ends below it).
+        for (i in 0 until 7) rig.conns[i].endWithLoop(ConnEnd.ServerClosed)
+        rig.pass(3)
+        flood(rig, from = 300, count = 1)
+        rig.pass(4)
+        assertEquals(2L, rig.counts.retriesSent, "9 unfinished is above an eighth: still busy, no flapping")
+        // Down to 7: calm again.
+        for (i in 7 until 9) rig.conns[i].endWithLoop(ConnEnd.ServerClosed)
+        rig.pass(5)
+        flood(rig, from = 400, count = 1)
+        rig.pass(6)
+        assertEquals(2L, rig.counts.retriesSent, "below an eighth: calm, an Initial without a token is taken again")
+        assertEquals(17L, rig.counts.accepted)
+    }
+
+    @Test
+    fun aTokenOutlivingItsLifetimeOrReplayedFromAnotherAddressIsNotAnAddress() {
+        val rig = BusyKit.rig()
+        flood(rig, from = 1, count = 20)
+        rig.pass(0)
+        val client = host(700)
+        hello(rig, client, seed = 9)
+        val retry = retried(rig, client).single()
+        val thief = host(701)
+        rig.io.arrive(BusyKit.initial(retry.newDcid, retry.token), thief)
+        rig.pass(1)
+        assertEquals(16L, rig.counts.accepted, "a token replayed from another address is dropped")
+        assertEquals(1L, rig.counts.droppedToken)
+        val late = 11L * 1_000_000_000L
+        rig.io.arrive(BusyKit.initial(retry.newDcid, retry.token), client)
+        rig.pass(late)
+        assertEquals(16L, rig.counts.accepted, "a token past its ten seconds is dropped")
+        assertEquals(2L, rig.counts.droppedToken)
+    }
+}

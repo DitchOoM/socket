@@ -266,6 +266,30 @@ data class StatelessReplied
         }
     }
 
+/** Whether the server became busy with handshakes or stopped being so. */
+enum class BusyChange { Began, Ended }
+
+/**
+ * The server [at] became busy with handshakes ([change] [BusyChange.Began]: a new Initial without a valid token is answered
+ * with a Retry from now on) or stopped being busy ([BusyChange.Ended]); [load] is the handshakes begun and held at that moment.
+ */
+@ConsistentCopyVisibility
+data class ServerBusy
+    @InternalQuicApi
+    constructor(
+        override val at: Where.Server,
+        val change: BusyChange,
+        val load: Long,
+    ) : Fact(),
+        QuicObserved {
+        override val level: Level get() = if (change == BusyChange.Began) Level.Warning else Level.Info
+
+        override fun write(out: FactWriter) {
+            out.put("change", Shown(change.name))
+            out.put("load", Shown(load.toString()))
+        }
+    }
+
 /** How an Initial's address was shown valid. */
 enum class AddressProof { RetryToken, NewToken }
 
