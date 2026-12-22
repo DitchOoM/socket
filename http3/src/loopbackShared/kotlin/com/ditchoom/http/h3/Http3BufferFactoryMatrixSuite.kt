@@ -2,6 +2,7 @@ package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
@@ -16,21 +17,15 @@ import com.ditchoom.http.h3.webtransport.SessionDatagrams
 import com.ditchoom.http.h3.webtransport.WebTransportConnect
 import com.ditchoom.http.h3.webtransport.WebTransportLimits
 import com.ditchoom.http.h3.webtransport.WebTransportRequest
-import com.ditchoom.http.h3.webtransport.WebTransportStream
-import com.ditchoom.http.h3.webtransport.WebTransportStreamOpen
 import com.ditchoom.http.h3.webtransport.WebTransportUse
-import com.ditchoom.http.h3.webtransport.WebTransportWrite
-import com.ditchoom.http.h3.webtransport.read
 import com.ditchoom.io.datagram.DatagramReceipt
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.receive
 import com.ditchoom.io.retainAll
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.quic.SendEnd
 import com.ditchoom.testkit.scaled
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -87,7 +82,7 @@ abstract class Http3BufferFactoryMatrixSuite : Http3LoopbackHarness() {
                         val response = request(Http3Request(Method.Get, Authority("localhost"), RequestTarget("/hello")))
                         try {
                             response.body
-                                .retainAll(1.shl(20).toLong().let { com.ditchoom.buffer.ByteSize(it) })
+                                .retainAll(1.MiB)
                                 .orReturn { fail("body: $it") }
                                 .use { it.contiguous().let { b -> b.readText(b.remaining()).also { b.freeIfNeeded() } } }
                         } finally {
@@ -111,21 +106,17 @@ abstract class Http3BufferFactoryMatrixSuite : Http3LoopbackHarness() {
                 onWebTransport = { offer ->
                     offer.accept {
                         val queued = datagrams as SessionDatagrams.Queued
-                        val gotDatagram =
-                            launch {
-                                val text =
-                                    when (val got = queued.receive { it.payload.readString() }) {
-                                        is DatagramReceipt.Received -> got.value
-                                        is DatagramReceipt.Closed -> fail("no datagram: $got")
-                                    }
-                                val pong = textBuffer("pong:$text")
-                                try {
-                                    assertEquals(DatagramSend.Sent, datagrams.send(pong))
-                                } finally {
-                                    pong.freeIfNeeded()
-                                }
+                        val text =
+                            when (val got = queued.receive { it.payload.readString() }) {
+                                is DatagramReceipt.Received -> got.value
+                                is DatagramReceipt.Closed -> fail("no datagram: $got")
                             }
-                        gotDatagram.join()
+                        val pong = textBuffer("pong:$text")
+                        try {
+                            assertEquals(DatagramSend.Sent, datagrams.send(pong))
+                        } finally {
+                            pong.freeIfNeeded()
+                        }
                         awaitEnd()
                     }
                 },
