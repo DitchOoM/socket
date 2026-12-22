@@ -970,7 +970,7 @@ public final class com/ditchoom/http/RedirectLoop : com/ditchoom/http/HttpReject
 }
 
 public abstract interface class com/ditchoom/http/RedirectReply : java/lang/AutoCloseable {
-	public abstract fun arrived (Lcom/ditchoom/http/RedirectChain;Lcom/ditchoom/http/FieldList;)V
+	public abstract fun arrived (Lcom/ditchoom/http/RedirectChain;Lcom/ditchoom/http/RequestFields;)V
 	public abstract fun close ()V
 	public abstract fun discardContent-pBctZPI (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getChain ()Lcom/ditchoom/http/RedirectChain;
@@ -979,7 +979,7 @@ public abstract interface class com/ditchoom/http/RedirectReply : java/lang/Auto
 
 public abstract class com/ditchoom/http/RedirectReplyBase : com/ditchoom/http/RedirectReply {
 	public fun <init> ()V
-	public final fun arrived (Lcom/ditchoom/http/RedirectChain;Lcom/ditchoom/http/FieldList;)V
+	public final fun arrived (Lcom/ditchoom/http/RedirectChain;Lcom/ditchoom/http/RequestFields;)V
 	public final fun close ()V
 	public final fun getChain ()Lcom/ditchoom/http/RedirectChain;
 	protected abstract fun releaseResponse ()V
@@ -1014,9 +1014,6 @@ public final class com/ditchoom/http/Redirects$Follow : com/ditchoom/http/Redire
 	public static final field Companion Lcom/ditchoom/http/Redirects$Follow$Companion;
 	public static final field DEFAULT_MAX_HOPS I
 	public static final field MAX_HOPS_BOUND I
-	public fun <init> ()V
-	public fun <init> (I)V
-	public synthetic fun <init> (IILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getMaxHops ()I
 	public fun hashCode ()I
@@ -1024,6 +1021,20 @@ public final class com/ditchoom/http/Redirects$Follow : com/ditchoom/http/Redire
 }
 
 public final class com/ditchoom/http/Redirects$Follow$Companion {
+	public final fun of (I)Lcom/ditchoom/http/Redirects$Follow$Made;
+}
+
+public abstract interface class com/ditchoom/http/Redirects$Follow$Made {
+}
+
+public final class com/ditchoom/http/Redirects$Follow$Made$Ok : com/ditchoom/http/Redirects$Follow$Made {
+	public fun <init> (Lcom/ditchoom/http/Redirects$Follow;)V
+	public final fun getFollow ()Lcom/ditchoom/http/Redirects$Follow;
+}
+
+public final class com/ditchoom/http/Redirects$Follow$Made$OutOfRange : com/ditchoom/http/Redirects$Follow$Made {
+	public fun <init> (I)V
+	public final fun getGiven ()I
 }
 
 public final class com/ditchoom/http/Redirects$Off : com/ditchoom/http/Redirects {
@@ -1047,6 +1058,16 @@ public abstract interface class com/ditchoom/http/RequestEvents {
 	public abstract fun contentEnded (Lcom/ditchoom/outcome/End;Lcom/ditchoom/sansio/Fields;)V
 	public abstract fun ended (Lcom/ditchoom/outcome/End;)V
 	public abstract fun piece-XKxGLLw (J)V
+}
+
+public abstract interface class com/ditchoom/http/RequestFields {
+}
+
+public final class com/ditchoom/http/RequestFields$Built : com/ditchoom/http/RequestFields {
+}
+
+public final class com/ditchoom/http/RequestFields$Callers : com/ditchoom/http/RequestFields {
+	public static final field INSTANCE Lcom/ditchoom/http/RequestFields$Callers;
 }
 
 public final class com/ditchoom/http/RequestHead {

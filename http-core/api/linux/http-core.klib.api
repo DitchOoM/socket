@@ -309,7 +309,7 @@ abstract interface com.ditchoom.http/RedirectReply : kotlin/AutoCloseable { // c
     abstract val head // com.ditchoom.http/RedirectReply.head|{}head[0]
         abstract fun <get-head>(): com.ditchoom.http/ResponseHead // com.ditchoom.http/RedirectReply.head.<get-head>|<get-head>(){}[0]
 
-    abstract fun arrived(com.ditchoom.http/RedirectChain, com.ditchoom.http/FieldList?) // com.ditchoom.http/RedirectReply.arrived|arrived(com.ditchoom.http.RedirectChain;com.ditchoom.http.FieldList?){}[0]
+    abstract fun arrived(com.ditchoom.http/RedirectChain, com.ditchoom.http/RequestFields) // com.ditchoom.http/RedirectReply.arrived|arrived(com.ditchoom.http.RedirectChain;com.ditchoom.http.RequestFields){}[0]
     abstract fun close() // com.ditchoom.http/RedirectReply.close|close(){}[0]
     abstract suspend fun discardContent(com.ditchoom.buffer/ByteCount) // com.ditchoom.http/RedirectReply.discardContent|discardContent(com.ditchoom.buffer.ByteCount){}[0]
 }
@@ -623,8 +623,6 @@ sealed interface com.ditchoom.http/RedirectContent { // com.ditchoom.http/Redire
 
 sealed interface com.ditchoom.http/Redirects { // com.ditchoom.http/Redirects|null[0]
     final class Follow : com.ditchoom.http/Redirects { // com.ditchoom.http/Redirects.Follow|null[0]
-        constructor <init>(kotlin/Int = ...) // com.ditchoom.http/Redirects.Follow.<init>|<init>(kotlin.Int){}[0]
-
         final val maxHops // com.ditchoom.http/Redirects.Follow.maxHops|{}maxHops[0]
             final fun <get-maxHops>(): kotlin/Int // com.ditchoom.http/Redirects.Follow.maxHops.<get-maxHops>|<get-maxHops>(){}[0]
 
@@ -632,11 +630,29 @@ sealed interface com.ditchoom.http/Redirects { // com.ditchoom.http/Redirects|nu
         final fun hashCode(): kotlin/Int // com.ditchoom.http/Redirects.Follow.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.http/Redirects.Follow.toString|toString(){}[0]
 
+        sealed interface Made { // com.ditchoom.http/Redirects.Follow.Made|null[0]
+            final class Ok : com.ditchoom.http/Redirects.Follow.Made { // com.ditchoom.http/Redirects.Follow.Made.Ok|null[0]
+                constructor <init>(com.ditchoom.http/Redirects.Follow) // com.ditchoom.http/Redirects.Follow.Made.Ok.<init>|<init>(com.ditchoom.http.Redirects.Follow){}[0]
+
+                final val follow // com.ditchoom.http/Redirects.Follow.Made.Ok.follow|{}follow[0]
+                    final fun <get-follow>(): com.ditchoom.http/Redirects.Follow // com.ditchoom.http/Redirects.Follow.Made.Ok.follow.<get-follow>|<get-follow>(){}[0]
+            }
+
+            final class OutOfRange : com.ditchoom.http/Redirects.Follow.Made { // com.ditchoom.http/Redirects.Follow.Made.OutOfRange|null[0]
+                constructor <init>(kotlin/Int) // com.ditchoom.http/Redirects.Follow.Made.OutOfRange.<init>|<init>(kotlin.Int){}[0]
+
+                final val given // com.ditchoom.http/Redirects.Follow.Made.OutOfRange.given|{}given[0]
+                    final fun <get-given>(): kotlin/Int // com.ditchoom.http/Redirects.Follow.Made.OutOfRange.given.<get-given>|<get-given>(){}[0]
+            }
+        }
+
         final object Companion { // com.ditchoom.http/Redirects.Follow.Companion|null[0]
             final const val DEFAULT_MAX_HOPS // com.ditchoom.http/Redirects.Follow.Companion.DEFAULT_MAX_HOPS|{}DEFAULT_MAX_HOPS[0]
                 final fun <get-DEFAULT_MAX_HOPS>(): kotlin/Int // com.ditchoom.http/Redirects.Follow.Companion.DEFAULT_MAX_HOPS.<get-DEFAULT_MAX_HOPS>|<get-DEFAULT_MAX_HOPS>(){}[0]
             final const val MAX_HOPS_BOUND // com.ditchoom.http/Redirects.Follow.Companion.MAX_HOPS_BOUND|{}MAX_HOPS_BOUND[0]
                 final fun <get-MAX_HOPS_BOUND>(): kotlin/Int // com.ditchoom.http/Redirects.Follow.Companion.MAX_HOPS_BOUND.<get-MAX_HOPS_BOUND>|<get-MAX_HOPS_BOUND>(){}[0]
+
+            final fun of(kotlin/Int): com.ditchoom.http/Redirects.Follow.Made // com.ditchoom.http/Redirects.Follow.Companion.of|of(kotlin.Int){}[0]
         }
     }
 
@@ -648,6 +664,12 @@ sealed interface com.ditchoom.http/Redirects { // com.ditchoom.http/Redirects|nu
     final object Off : com.ditchoom.http/Redirects { // com.ditchoom.http/Redirects.Off|null[0]
         final fun toString(): kotlin/String // com.ditchoom.http/Redirects.Off.toString|toString(){}[0]
     }
+}
+
+sealed interface com.ditchoom.http/RequestFields { // com.ditchoom.http/RequestFields|null[0]
+    final class Built : com.ditchoom.http/RequestFields // com.ditchoom.http/RequestFields.Built|null[0]
+
+    final object Callers : com.ditchoom.http/RequestFields // com.ditchoom.http/RequestFields.Callers|null[0]
 }
 
 sealed interface com.ditchoom.http/RequestUnfinished { // com.ditchoom.http/RequestUnfinished|null[0]
@@ -904,7 +926,7 @@ abstract class com.ditchoom.http/RedirectReplyBase : com.ditchoom.http/RedirectR
         final fun <get-chain>(): com.ditchoom.http/RedirectChain // com.ditchoom.http/RedirectReplyBase.chain.<get-chain>|<get-chain>(){}[0]
 
     abstract fun releaseResponse() // com.ditchoom.http/RedirectReplyBase.releaseResponse|releaseResponse(){}[0]
-    final fun arrived(com.ditchoom.http/RedirectChain, com.ditchoom.http/FieldList?) // com.ditchoom.http/RedirectReplyBase.arrived|arrived(com.ditchoom.http.RedirectChain;com.ditchoom.http.FieldList?){}[0]
+    final fun arrived(com.ditchoom.http/RedirectChain, com.ditchoom.http/RequestFields) // com.ditchoom.http/RedirectReplyBase.arrived|arrived(com.ditchoom.http.RedirectChain;com.ditchoom.http.RequestFields){}[0]
     final fun close() // com.ditchoom.http/RedirectReplyBase.close|close(){}[0]
 }
 

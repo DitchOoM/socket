@@ -159,9 +159,8 @@ public class RedirectFollower(
         policy: Redirects.Follow,
         fragment: Fragment,
     ): Outcome<RedirectReply> {
-        // What this call holds, so the one `finally` gives back exactly what was not handed up or released.
-        var reply: HeldReply = HeldReply.Has(first)
-        var owned: HeldFields = HeldFields.Empty
+        // What this call holds lives in one object, so the one `finally` gives back exactly what was not handed up or released.
+        val holding = Holding(first)
         var current = request
         var inherited = fragment
         val done = ArrayList<Redirected>()
@@ -169,14 +168,11 @@ public class RedirectFollower(
         visited.add(request)
         try {
             while (true) {
-                val held = (reply as HeldReply.Has).value
+                val held = holding.reply()
                 val status = held.head.status
                 if (status.statusClass != StatusClass.Redirection) {
                     val chain = if (done.isEmpty()) RedirectChain.None else RedirectChain.Followed(done)
-                    val answer = handUp(held, chain, owned)
-                    reply = HeldReply.Empty
-                    owned = HeldFields.Empty
-                    return Outcome.ok(answer)
+                    return Outcome.ok(holding.handUp(chain))
                 }
                 val decided =
                     decide(
@@ -187,12 +183,7 @@ public class RedirectFollower(
                         locationOf(held.head.fields),
                         repeatable(current.content),
                     )
-                if (decided is Next.Stop) {
-                    val answer = handUp(held, RedirectChain.Stopped(done, decided.why), owned)
-                    reply = HeldReply.Empty
-                    owned = HeldFields.Empty
-                    return Outcome.ok(answer)
-                }
+                if (decided is Next.Stop) return Outcome.ok(holding.handUp(RedirectChain.Stopped(done, decided.why)))
                 val next = decided as Next.Follow
                 val hopMade = Redirected(status, current.url, next.to, next.fragment)
                 if (done.size >= policy.maxHops) return Outcome.failed(TooManyRedirects(policy.maxHops, done.toList(), hopMade))
@@ -201,11 +192,9 @@ public class RedirectFollower(
                 }
                 done.add(hopMade)
                 held.discardContent(DISCARD_BOUND)
-                reply = HeldReply.Empty
-                held.close()
+                holding.closeReply()
                 val fields = rebuilt(current.fields, next)
-                release(owned)
-                owned = HeldFields.Has(fields)
+                holding.own(fields)
                 inherited = next.fragment
                 current =
                     RedirectRequest(
@@ -216,26 +205,11 @@ public class RedirectFollower(
                     )
                 visited.add(current)
                 val hop = hops.hopTo(next.to.origin).orReturn { return Outcome.failed(it) }
-                reply = HeldReply.Has(hop.send(current).orReturn { return Outcome.failed(it) })
+                holding.take(hop.send(current).orReturn { return Outcome.failed(it) })
             }
         } finally {
-            val left = reply
-            if (left is HeldReply.Has) left.value.close()
-            release(owned)
+            holding.giveBack()
         }
-    }
-
-    private fun release(fields: HeldFields) {
-        if (fields is HeldFields.Has) fields.value.release()
-    }
-
-    private fun handUp(
-        reply: RedirectReply,
-        chain: RedirectChain,
-        owned: HeldFields,
-    ): RedirectReply {
-        reply.arrived(chain, if (owned is HeldFields.Has) RequestFields.Built(owned.value) else RequestFields.Callers)
-        return reply
     }
 
     private fun rebuilt(
@@ -273,7 +247,57 @@ public class RedirectFollower(
             RedirectContent.Once -> Repeatable.Once
         }
 
-    /** The reply a call holds, or none. */
+    /** The reply and the request fields a followed call holds right now: what [giveBack] releases and [handUp] passes on. */
+    private class Holding(
+        first: RedirectReply,
+    ) {
+        private var held: HeldReply = HeldReply.Has(first)
+        private var owned: HeldFields = HeldFields.Empty
+
+        fun reply(): RedirectReply =
+            when (val now = held) {
+                is HeldReply.Has -> now.value
+                HeldReply.Empty -> throw NoReplyHeld()
+            }
+
+        /** The reply held is the call's answer: told the way it went, with the fields of the last request, and no longer ours. */
+        fun handUp(chain: RedirectChain): RedirectReply {
+            val answer = reply()
+            val fields = owned
+            answer.arrived(chain, if (fields is HeldFields.Has) RequestFields.Built(fields.value) else RequestFields.Callers)
+            held = HeldReply.Empty
+            owned = HeldFields.Empty
+            return answer
+        }
+
+        /** The reply held is done with: closed, and none is held. */
+        fun closeReply() {
+            val now = held
+            held = HeldReply.Empty
+            if (now is HeldReply.Has) now.value.close()
+        }
+
+        /** [fields] are the next request's: the last request's are released. */
+        fun own(fields: FieldList) {
+            val last = owned
+            owned = HeldFields.Has(fields)
+            if (last is HeldFields.Has) last.value.release()
+        }
+
+        fun take(next: RedirectReply) {
+            held = HeldReply.Has(next)
+        }
+
+        fun giveBack() {
+            closeReply()
+            val last = owned
+            owned = HeldFields.Empty
+            if (last is HeldFields.Has) last.value.release()
+        }
+    }
+
+    private class NoReplyHeld : IllegalStateException()
+
     private sealed interface HeldReply {
         object Empty : HeldReply
 
@@ -282,7 +306,6 @@ public class RedirectFollower(
         ) : HeldReply
     }
 
-    /** The request fields a call built and holds, or none. */
     private sealed interface HeldFields {
         object Empty : HeldFields
 
