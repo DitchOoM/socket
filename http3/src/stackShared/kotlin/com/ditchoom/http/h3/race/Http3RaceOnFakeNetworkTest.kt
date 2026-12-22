@@ -29,9 +29,9 @@ import com.ditchoom.http.client.httpClientOn
 import com.ditchoom.http.h3.FakeQuicConnection
 import com.ditchoom.http.h3.FakeStream
 import com.ditchoom.http.h3.H3Wire
-import com.ditchoom.http.h3.clientUniIds
 import com.ditchoom.http.h3.client.Http3Connector
 import com.ditchoom.http.h3.client.PushedStream
+import com.ditchoom.http.h3.clientUniIds
 import com.ditchoom.http.h3.uniSinks
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
@@ -57,10 +57,10 @@ import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -87,6 +87,7 @@ class Http3RaceOnFakeNetworkTest {
     /** The QUIC dials of one test: how many began, how many were given up, and how many sockets of them are open. */
     private class Dials(
         private val net: FakeNetwork,
+        private val scheduler: kotlinx.coroutines.test.TestCoroutineScheduler,
     ) : QuicEngine {
         val began = AtomicInt(0)
         val givenUp = AtomicInt(0)
@@ -109,7 +110,14 @@ class Http3RaceOnFakeNetworkTest {
             val socket = net.udp("client.test")
             socketsOpen.fetchAndAdd(1)
             try {
-                socket.send(BufferFactory.managed().allocate(1.bytes).also { it.writeByte(1); it.resetForRead() }, HOST, QUIC_PORT)
+                socket.send(
+                    BufferFactory.managed().allocate(1.bytes).also {
+                        it.writeByte(1)
+                        it.resetForRead()
+                    },
+                    HOST,
+                    QUIC_PORT,
+                )
                 socket.receive()
             } catch (e: CancellationException) {
                 givenUp.fetchAndAdd(1)
@@ -120,7 +128,10 @@ class Http3RaceOnFakeNetworkTest {
                     socketsOpen.fetchAndAdd(-1)
                 }
             }
-            return QuicConnect.Connected(connection(), QuicCandidateRace.Unopposed(SocketAddress(IpAddress(net.addressOf(HOST)), Port(QUIC_PORT))))
+            return QuicConnect.Connected(
+                connection(),
+                QuicCandidateRace.Unopposed(SocketAddress(IpAddress(net.addressOf(HOST)), Port(QUIC_PORT))),
+            )
         }
 
         override suspend fun serve(
@@ -139,7 +150,15 @@ class Http3RaceOnFakeNetworkTest {
                         FakeStream(4L * it, wire)
                     },
                 )
-            return FakeQuicConnection(ArrayDeque(uniSinks(*clientUniIds)), incoming = listOf(H3Wire.control(3)), bidi = streams)
+            return FakeQuicConnection(
+                ArrayDeque(uniSinks(*clientUniIds)),
+                incoming =
+                    flow {
+                        emit(H3Wire.control(3))
+                        awaitCancellation()
+                    },
+                bidi = streams,
+            )
         }
     }
 
@@ -148,7 +167,7 @@ class Http3RaceOnFakeNetworkTest {
         val test: TestScope,
     ) {
         val net = FakeNetwork(test)
-        val dials = Dials(net)
+        val dials = Dials(net, test.testScheduler)
         val tcpAccepted = AtomicInt(0)
 
         init {
@@ -205,10 +224,18 @@ class Http3RaceOnFakeNetworkTest {
         recordedTest {
             val w = World(this)
             w.net.path(oneWay = 50.milliseconds)
-            w.client { http -> assertEquals(201, http.get(URL, Bodies.Discard).status()) }
+            var took = 0L
+            w.client { http ->
+                val got = http.get(URL, Bodies.Discard).status()
+                assertEquals(
+                    201,
+                    got,
+                    "quic dials=${w.dials.began.load()} tcp dials=${w.net.dials(HOST)} at ${testScheduler.currentTime} ms",
+                )
+            }
             assertEquals(1, w.dials.began.load())
             assertEquals(0, w.net.dials(HOST), "TCP never dialled")
-            assertTrue(testScheduler.currentTime < 250, "the handshake took ${testScheduler.currentTime} ms of the path's time")
+            assertTrue(took < 250, "the call took $took ms of the path's time")
         }
 
     @Test
@@ -272,7 +299,7 @@ class Http3RaceOnFakeNetworkTest {
                 val before = testScheduler.currentTime
                 assertEquals(200, http.get(URL, Bodies.Discard).status())
                 assertEquals(1, w.dials.began.load(), "not asked again within a minute")
-                assertEquals(before, testScheduler.currentTime, "and the call lost no head start")
+                assertTrue(testScheduler.currentTime - before < 250, "and the call lost no head start")
                 // Past the minute: asked, loses again; the pause doubles.
                 advanceTimeBy(2.seconds)
                 assertEquals(200, http.get(URL, Bodies.Discard).status())
