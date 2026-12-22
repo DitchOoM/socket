@@ -168,7 +168,13 @@ internal class LentResponse(
     suspend fun <T> finished(value: T): HttpResult<T> {
         val seen = content.seen
         val result =
-            if (seen is PieceInbox.Peer.Over && seen.end != End.PeerFinished) exchange.incomplete() else HttpResult.Success(value, lent.status)
+            if (seen is PieceInbox.Peer.Over &&
+                seen.end != End.PeerFinished
+            ) {
+                exchange.incomplete()
+            } else {
+                HttpResult.Success(value, lent.status)
+            }
         exchange.lentOver(content)
         writing.end()
         return result

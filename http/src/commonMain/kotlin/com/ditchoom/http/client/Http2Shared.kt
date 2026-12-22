@@ -318,8 +318,7 @@ internal class Http2Shared(
             events.notProcessed(why)
         }
 
-        override fun save(into: CallBuilder) =
-            HttpCalls.describe(into, Http2Protocol.SEND, request, content !== MessageContent.None)
+        override fun save(into: CallBuilder) = HttpCalls.describe(into, Http2Protocol.SEND, request, content !== MessageContent.None)
 
         override fun run(now: Nanos) {
             if (phase == Phase.Over) return giveBackPlace()

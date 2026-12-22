@@ -79,7 +79,12 @@ public class HttpRequest private constructor(
         value: String,
     ): HttpRequest {
         checkNotReserved(name)
-        for (own in arrayOf(FieldNames.ContentType, FieldNames.Upgrade)) if (name.text.equals(own.text, ignoreCase = true)) throw FieldReserved(name)
+        for (own in arrayOf(
+            FieldNames.ContentType,
+            FieldNames.Upgrade,
+        )) {
+            if (name.text.equals(own.text, ignoreCase = true)) throw FieldReserved(name)
+        }
         checkField(name, value)
         return HttpRequest(method, url, asked.with(names = asked.names + name, values = asked.values + value))
     }

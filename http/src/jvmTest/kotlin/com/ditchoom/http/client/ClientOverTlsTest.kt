@@ -4,8 +4,8 @@ import com.ditchoom.address.BindTo
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Method
@@ -31,8 +31,8 @@ import com.ditchoom.transport.Untrusted
 import com.ditchoom.transport.connectionScope
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.transport.tls.TlsIdentity
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch

@@ -1,6 +1,7 @@
 package com.ditchoom.http.json
 
 import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.http.Method
 import com.ditchoom.http.NoCodecFor
 import com.ditchoom.http.Url
 import com.ditchoom.http.api.HttpResult
@@ -10,7 +11,6 @@ import com.ditchoom.http.client.CodecHttp
 import com.ditchoom.http.client.HttpContent
 import com.ditchoom.http.client.HttpRequest
 import com.ditchoom.http.client.send
-import com.ditchoom.http.Method
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.serializerOrNull

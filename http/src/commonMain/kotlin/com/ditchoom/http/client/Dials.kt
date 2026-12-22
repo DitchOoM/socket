@@ -155,7 +155,15 @@ internal class SocketDials(
     ): Picked =
         TcpConnection
             .dialAhead(origin.dial, config, tls.of(origin).withApplicationProtocols(offer), TcpOptions.Default, reach)
-            .fold({ if (agreed(it) == Http2Alpn) Picked.Http2(it.transport) else Picked.Http11(it.transport, it::drop) }, { Picked.Failed(it) })
+            .fold({
+                if (agreed(it) ==
+                    Http2Alpn
+                ) {
+                    Picked.Http2(it.transport)
+                } else {
+                    Picked.Http11(it.transport, it::drop)
+                }
+            }, { Picked.Failed(it) })
 
     private fun agreed(dialled: DialledAhead): ApplicationProtocol {
         val tls = dialled.tls

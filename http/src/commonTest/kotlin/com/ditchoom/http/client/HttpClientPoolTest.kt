@@ -81,8 +81,14 @@ class HttpClientPoolTest {
             val second = rig.link(A)
             assertEquals("GET /x HTTP/1.1", second.requestLine())
             assertEquals(1, rig.offers.size, "the version is known: no second handshake asks for it")
-            second.feed(com.ditchoom.http.client.Origin.ok("two"))
-            first.feed(com.ditchoom.http.client.Origin.ok("one"))
+            second.feed(
+                com.ditchoom.http.client.Origin
+                    .ok("two"),
+            )
+            first.feed(
+                com.ditchoom.http.client.Origin
+                    .ok("one"),
+            )
             runCurrent()
             assertEquals("one", one.await().success())
             assertEquals("two", two.await().success())
@@ -101,7 +107,12 @@ class HttpClientPoolTest {
             runCurrent()
             for (call in calls) assertEquals(Unreachable, assertIs<HttpResult.NotSent>(call.await()).why)
             assertEquals(1, rig.offers.size)
-            assertEquals(0, rig.http.core.sites.count(), "an origin that was never reached is forgotten")
+            assertEquals(
+                0,
+                rig.http.core.sites
+                    .count(),
+                "an origin that was never reached is forgotten",
+            )
             rig.servers[A] = Server.Http2
             val again = async { rig.http.get(url, Bodies.Text) }
             runCurrent()
@@ -230,7 +241,11 @@ class HttpClientPoolTest {
             assertEquals(1, peer.wrote(Http2Peer.GOAWAY).size)
             peer.finish()
             runCurrent()
-            assertEquals(0, rig.http.core.sites.count())
+            assertEquals(
+                0,
+                rig.http.core.sites
+                    .count(),
+            )
             assertEquals(ShutdownReport.Clean, rig.cut())
         }
 
@@ -264,7 +279,12 @@ class HttpClientPoolTest {
     @Test
     fun aShutdownNamesWhatItCutOnEveryOriginAndVersion() =
         runTest {
-            val rig = ClientRig { it.withPool(PoolLimits.Default.withMaxConnections(assertIs<PoolConnections.Made.Ok>(PoolConnections.of(1)).connections)) }
+            val rig =
+                ClientRig {
+                    it.withPool(
+                        PoolLimits.Default.withMaxConnections(assertIs<PoolConnections.Made.Ok>(PoolConnections.of(1)).connections),
+                    )
+                }
             val sent2 = async { rig.http.post(url, HttpContent.of(Bodies.PlainText, "abc"), Bodies.Text) }
             val sent1 = async { rig.http.get("http://plain.test/a", Bodies.Text) }
             val waits = async { rig.http.get("http://plain.test/b", Bodies.Text) }
