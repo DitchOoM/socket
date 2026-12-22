@@ -75,7 +75,11 @@ private suspend fun <C : NetworkChannel> drawReachable(
         when (reach) {
             LoopbackReach.Reaches, LoopbackReach.Unverifiable -> return candidate
             LoopbackReach.Intercepted -> {
-                last = IoFault.PortUnavailable(Port((candidate.localAddress as InetSocketAddress).port), PlatformDetail.of("IPv4 loopback reached another socket"))
+                last =
+                    IoFault.PortUnavailable(
+                        Port((candidate.localAddress as InetSocketAddress).port),
+                        PlatformDetail.of("IPv4 loopback reached another socket"),
+                    )
                 candidate.blockingClose()
             }
         }

@@ -107,11 +107,20 @@ internal class NWTcpListener(
                         val result = nw_helper_listen_port_probe(if (ephemeral) 0 else port, drawnVar.ptr, stepVar.ptr)
                         Triple(result, drawnVar.value, stepVar.value)
                     }
-                trace.mark(if (probed > 0) "port probe: $probed free in both families" else "port probe: port $drawn step $step errno ${-probed}")
+                trace.mark(
+                    if (probed >
+                        0
+                    ) {
+                        "port probe: $probed free in both families"
+                    } else {
+                        "port probe: port $drawn step $step errno ${-probed}"
+                    },
+                )
                 if (probed <= 0) {
                     // The drawn port's IPv4 half is held: draw another. A named port is refused.
                     if (!ephemeral || -probed != EADDRINUSE) throw portUnavailable(binding, port, -probed)
-                    last = IoFault.PortUnavailable(Port(drawn), PlatformDetail.of("${probeStepOf(step)}: ${strerror(-probed)?.toKString()}"))
+                    last =
+                        IoFault.PortUnavailable(Port(drawn), PlatformDetail.of("${probeStepOf(step)}: ${strerror(-probed)?.toKString()}"))
                     return@repeat
                 }
                 when (val start = listen(probed, queued, channel, binding)) {
@@ -123,7 +132,8 @@ internal class NWTcpListener(
                     // families agree on is right for an ephemeral request, so draw again.
                     is ListenStart.Failed -> {
                         if (!ephemeral || !start.addressInUse) throw start.error
-                        last = IoFault.PortUnavailable(Port(probed), PlatformDetail.of("listener start: ${strerror(EADDRINUSE)?.toKString()}"))
+                        last =
+                            IoFault.PortUnavailable(Port(probed), PlatformDetail.of("listener start: ${strerror(EADDRINUSE)?.toKString()}"))
                     }
                 }
             }
