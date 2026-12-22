@@ -56,6 +56,9 @@ publishedLayers {
 
 apply(from = "gradle/setup.gradle.kts")
 
+// What a red, crashed or hung test task leaves behind (REPRODUCE note, one folder per run, no-progress watchdog): one script, see its header.
+apply(from = "gradle/failure-evidence.gradle.kts")
+
 // The publishing configuration of the JVM natives modules (:udp-natives, :tcp-natives and their host artifacts), written once.
 // gradle/natives-artifacts.gradle.kts is a script plugin, which cannot see the publishing plugin's types; this build can.
 extra["configureNativesPublishing"] =

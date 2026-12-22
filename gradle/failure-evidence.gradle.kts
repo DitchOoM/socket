@@ -1,0 +1,286 @@
+// Failure evidence, build side: the one place that wires what a red or hung test task leaves behind. Applied from the root build.
+//
+//   1. A run never overwrites an earlier run's bundle. Before the first test task of a build writes into `<module>/build/core-flight`,
+//      what an earlier build left there moves to `<module>/build/core-flight-runs/<UTC time of its last write>`; at most
+//      RUNS_KEPT runs and RUNS_BYTES bytes are kept per module, oldest dropped first. Off on CI (GITHUB_ACTIONS): a CI job starts
+//      from a clean checkout, and its lanes upload `**/build/core-flight/` as it is.
+//   2. A task with a red test (or one that crashed or was killed) leaves `core-flight/REPRODUCE.<task>.txt`: the commit, the exact
+//      command (one `--tests` per failed test), the properties the command line carried, the JDK and OS, any seed or schedule line
+//      the failure text printed, and the replay files the run kept. It names no host, user or absolute path.
+//   3. A no-progress watchdog on every test task: when no test starts, ends or prints for NO_PROGRESS seconds (default 600,
+//      `-PtestNoProgressSeconds=<n>`, 0 turns it off), every test process of this build (JVM worker, Kotlin/Native test binary,
+//      Node) has its stacks written to `core-flight/hang/` BEFORE anything kills it. It only writes: it never stops a process.
+//
+// Passing runs pay one directory listing per test task and one idle thread that wakes every 5 s. Nothing here is on a test's path
+// and nothing reaches a published artifact: it is Gradle-side only.
+import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.time.Instant
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
+import org.gradle.api.tasks.testing.AbstractTestTask
+import org.gradle.api.tasks.testing.TestDescriptor
+import org.gradle.api.tasks.testing.TestListener
+import org.gradle.api.tasks.testing.TestOutputEvent
+import org.gradle.api.tasks.testing.TestOutputListener
+import org.gradle.api.tasks.testing.TestResult
+
+val runsKept = 5
+val runsBytes = 200L * 1024 * 1024
+val reproduceNamesCap = 30
+val noProgressSeconds = providers.gradleProperty("testNoProgressSeconds").map { it.toLong() }.orElse(600L)
+val onCi = providers.environmentVariable("GITHUB_ACTIONS").isPresent
+val rootCheckout: File = rootDir
+
+// ── 1. one folder per run ───────────────────────────────────────────────────────────────────────────────────────────────
+
+val rotatedThisBuild: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+fun sizeOf(directory: File): Long = directory.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+
+fun rotatePreviousRun(flight: File) {
+    if (onCi || !rotatedThisBuild.add(flight.path)) return
+    val files = flight.walkTopDown().filter { it.isFile }.toList()
+    val runs = File(flight.parentFile, "core-flight-runs")
+    if (files.isNotEmpty()) {
+        val last = files.maxOf { it.lastModified() }
+        val stamp = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss").withZone(ZoneOffset.UTC).format(Instant.ofEpochMilli(last))
+        var target = File(runs, stamp)
+        var n = 2
+        while (target.exists()) target = File(runs, "$stamp-${n++}")
+        runs.mkdirs()
+        Files.move(flight.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
+    }
+    val kept = runs.listFiles { f -> f.isDirectory }.orEmpty().sortedBy { it.name }.toMutableList()
+    while (kept.size > runsKept || (kept.size > 1 && kept.sumOf { sizeOf(it) } > runsBytes)) kept.removeAt(0).deleteRecursively()
+}
+
+// ── 2. REPRODUCE.<task>.txt ─────────────────────────────────────────────────────────────────────────────────────────────
+
+class RunFacts(
+    val failed: MutableList<String> = java.util.Collections.synchronizedList(ArrayList()),
+    val running: MutableMap<String, Long> = ConcurrentHashMap(),
+    val lastProgress: AtomicLong = AtomicLong(System.nanoTime()),
+)
+
+val factsByTask: MutableMap<String, RunFacts> = ConcurrentHashMap()
+
+fun commandOutput(
+    vararg command: String,
+    seconds: Long = 20,
+): String =
+    try {
+        val process = ProcessBuilder(*command).directory(rootCheckout).redirectErrorStream(true).start()
+        val text = process.inputStream.bufferedReader().readText()
+        if (!process.waitFor(seconds, TimeUnit.SECONDS)) process.destroyForcibly()
+        text.trim()
+    } catch (e: Exception) {
+        ""
+    }
+
+// The daemon's own settings the wrapper adds to every command line: not what a run was started with.
+val noiseProperties = listOf("user.", "file.", "org.gradle.", "java.", "os.", "sun.", "kotlin.daemon", "idea.")
+// Read once, on the Gradle thread, when the first test task starts: the watchdog's thread asks again later and must not run git.
+val checkoutCommit: String by lazy { commandOutput("git", "rev-parse", "HEAD") }
+val checkoutChanges: Int by lazy { commandOutput("git", "status", "--porcelain").lines().count { it.isNotBlank() } }
+val secretish = Regex("(?i)(key|secret|token|passw|credential|signing|auth)")
+
+fun reproduceText(
+    task: AbstractTestTask,
+    facts: RunFacts,
+    flight: File,
+): String {
+    val commit = checkoutCommit.ifEmpty { "(not a git checkout)" }
+    val changed = checkoutChanges
+    val start = task.project.gradle.startParameter
+    val properties =
+        start.projectProperties.filter { (k, _) -> !secretish.containsMatchIn(k) }.map { (k, v) -> "-P$k=$v" } +
+            start.systemPropertiesArgs
+                .filter { (k, _) -> !secretish.containsMatchIn(k) && noiseProperties.none { k.startsWith(it) } }
+                .map { (k, v) -> "-D$k=$v" }
+    val failed = facts.failed.toList()
+    val ran = facts.running.keys.toList()
+    // One --tests per failed test; a test that began and never ended (a crash, a kill, a hang) is named the same way.
+    val names = (failed + ran).distinct()
+    val filters =
+        if (names.size > reproduceNamesCap) {
+            names.map { it.substringBeforeLast('.') }.distinct().take(reproduceNamesCap)
+        } else {
+            names
+        }.joinToString(" ") { "--tests \"$it\"" }
+    val launcher =
+        (task as? org.gradle.api.tasks.testing.Test)?.let {
+            runCatching { it.javaLauncher.get().metadata.javaRuntimeVersion }.getOrNull()
+        }
+    // Only the files of this task's failed tests: `<Class>/<method>.*` (the directory is shared by every task of the module).
+    val failedFiles = failed.map { it.substringBeforeLast('.').substringAfterLast('.') + "/" + it.substringAfterLast('.') + "." }
+    val seedLines =
+        flight
+            .walkTopDown()
+            .filter { f -> f.isFile && f.name.endsWith(".failure.txt") && failedFiles.any { f.relativeTo(flight).path.replace('\\', '/').startsWith(it) } }
+            .flatMap { f ->
+                f.useLines { lines -> lines.filter { !it.trimStart().startsWith("at ") && Regex("(?i)\\b(seed|schedule|interleaving)\\b").containsMatchIn(it) }.take(3).map { l -> "${f.name}: ${l.trim().take(200)}" }.toList() }
+            }.take(10)
+            .toList()
+    val replays = flight.walkTopDown().filter { f -> f.isFile && f.name.contains(".replay.") && failedFiles.any { f.relativeTo(flight).path.replace('\\', '/').startsWith(it) } }.map { it.relativeTo(rootCheckout).path.replace('\\', '/') }.toList()
+    return buildString {
+        appendLine("REPRODUCE: ${task.path}")
+        appendLine("commit: $commit" + if (changed > 0) " (plus $changed uncommitted changes in the checkout this ran from: commit them to be sure of the same code)" else "")
+        appendLine("command: ./gradlew ${task.path} $filters ${properties.joinToString(" ")}".trimEnd())
+        appendLine("jdk: ${launcher ?: ("the Gradle JVM " + System.getProperty("java.runtime.version") + "; the test binary has none")}  os: ${System.getProperty("os.name")} ${System.getProperty("os.arch")}  gradle: ${task.project.gradle.gradleVersion}")
+        appendLine("failed tests: ${if (failed.isEmpty()) "none reported (the task ended without a result: a crash, a kill or a build failure)" else failed.joinToString(", ")}")
+        if (ran.isNotEmpty()) appendLine("began and never ended: ${ran.joinToString(", ")}")
+        if (seedLines.isNotEmpty()) {
+            appendLine("seed or schedule lines the failures printed:")
+            seedLines.forEach { appendLine("  $it") }
+        } else {
+            appendLine("seed or schedule: none printed; this run is not seeded from the command line")
+        }
+        if (replays.isNotEmpty()) {
+            appendLine("replay files kept (the replay test suites read them; there is no standalone replay command yet):")
+            replays.forEach { appendLine("  $it") }
+        } else {
+            appendLine("replay: none kept for this run")
+        }
+        appendLine("earlier runs of this module: build/core-flight-runs/")
+    }
+}
+
+// ── 3. the no-progress watchdog ─────────────────────────────────────────────────────────────────────────────────────────
+
+fun isTestProcess(info: ProcessHandle.Info): Boolean {
+    val line = info.commandLine().orElse(info.command().orElse(""))
+    return line.contains("Gradle Test Executor") || line.contains(".kexe") || line.contains("/node ") || line.endsWith("/node")
+}
+
+fun writeStacks(
+    pid: Long,
+    info: ProcessHandle.Info,
+    out: File,
+    stem: String,
+) {
+    val line = info.commandLine().orElse(info.command().orElse(""))
+    val os = System.getProperty("os.name").lowercase()
+    val command: List<String>? =
+        when {
+            line.contains("Gradle Test Executor") ->
+                info.command().orElse(null)?.let { File(it).parentFile.resolve("jcmd") }?.takeIf { it.exists() }?.let { listOf(it.path, "$pid", "Thread.print", "-l") }
+            os.contains("mac") -> listOf("sample", "$pid", "3", "-file", File(out, "$stem.sample.txt").path)
+            os.contains("linux") && commandOutput("sh", "-c", "command -v gdb") .isNotEmpty() ->
+                listOf("gdb", "-p", "$pid", "-batch", "-ex", "thread apply all bt")
+            else -> null
+        }
+    val file = File(out, "$stem.threads.txt")
+    if (command == null) {
+        file.writeText("pid $pid: no stack tool for this process here\n")
+        return
+    }
+    val output = commandOutput(*command.toTypedArray(), seconds = 60)
+    if (command[0] == "sample") file.writeText("native stacks of pid $pid are in $stem.sample.txt\n$output\n") else file.writeText(output + "\n")
+}
+
+fun dumpTestProcesses(
+    task: AbstractTestTask,
+    facts: RunFacts,
+    flight: File,
+    quietSeconds: Long,
+    round: Int,
+) {
+    val out = File(flight, "hang").also { it.mkdirs() }
+    val running = facts.running.keys.toList()
+    File(out, "${task.name}.hang.txt").appendText(
+        "round $round: no test started, ended or printed for $quietSeconds s in ${task.path}; running now: ${running.ifEmpty { listOf("(no test began)") }.joinToString(", ")}\n",
+    )
+    ProcessHandle.current().descendants().filter { isTestProcess(it.info()) }.forEach { process ->
+        writeStacks(process.pid(), process.info(), out, "${task.name}-$round-${process.pid()}")
+    }
+    File(flight, "REPRODUCE.${task.name}.txt").writeText(reproduceText(task, facts, flight))
+    task.logger.lifecycle("NO-PROGRESS WATCHDOG: ${task.path} quiet for $quietSeconds s; stacks of its test processes are in ${out.relativeTo(rootCheckout).path}")
+}
+
+class ProgressListener(
+    private val facts: RunFacts,
+) : TestListener,
+    TestOutputListener {
+    override fun beforeSuite(suite: TestDescriptor) = Unit
+
+    override fun afterSuite(
+        suite: TestDescriptor,
+        result: TestResult,
+    ) = Unit
+
+    override fun beforeTest(testDescriptor: TestDescriptor) {
+        facts.lastProgress.set(System.nanoTime())
+        facts.running["${testDescriptor.className}.${testDescriptor.name.substringBefore('[').substringBefore('(')}"] = System.nanoTime()
+    }
+
+    override fun afterTest(
+        testDescriptor: TestDescriptor,
+        result: TestResult,
+    ) {
+        facts.lastProgress.set(System.nanoTime())
+        val name = "${testDescriptor.className}.${testDescriptor.name.substringBefore('[').substringBefore('(')}"
+        facts.running.remove(name)
+        if (result.resultType == TestResult.ResultType.FAILURE) facts.failed += name
+    }
+
+    override fun onOutput(
+        testDescriptor: TestDescriptor,
+        outputEvent: TestOutputEvent,
+    ) {
+        facts.lastProgress.set(System.nanoTime())
+    }
+}
+
+allprojects {
+    tasks.withType<AbstractTestTask>().configureEach {
+        val flight = project.layout.buildDirectory.dir("core-flight").get().asFile
+        val facts = factsByTask.getOrPut(path) { RunFacts() }
+        val listener = ProgressListener(facts)
+        addTestListener(listener)
+        addTestOutputListener(listener)
+        val self = this
+        doFirst {
+            rotatePreviousRun(flight)
+            checkoutCommit
+            checkoutChanges
+            facts.failed.clear()
+            facts.running.clear()
+            facts.lastProgress.set(System.nanoTime())
+            val limit = noProgressSeconds.get()
+            if (limit > 0) {
+                Thread {
+                    var rounds = 0
+                    while (!self.state.executed && rounds < 3) {
+                        Thread.sleep(5_000)
+                        val quiet = TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - facts.lastProgress.get())
+                        if (quiet >= limit * (rounds + 1)) dumpTestProcesses(self, facts, flight, quiet, ++rounds)
+                    }
+                }.also {
+                    it.isDaemon = true
+                    it.name = "no-progress-watchdog ${self.path}"
+                }.start()
+            }
+        }
+        // The project's one note task runs after this task whether it passed, failed or crashed (a finalizer always runs).
+        finalizedBy("evidenceNote")
+    }
+}
+
+allprojects {
+    // One per project, so that no task is registered while another task set is being configured.
+    val flight = layout.buildDirectory.dir("core-flight").get().asFile
+    tasks.register("evidenceNote") {
+        description = "Writes core-flight/REPRODUCE.<task>.txt for each test task of this project that did not pass"
+        val failing = { tasks.withType<AbstractTestTask>().filter { it.state.executed && (it.state.failure != null || factsByTask[it.path]?.failed?.isNotEmpty() == true) } }
+        onlyIf { failing().isNotEmpty() }
+        doLast {
+            flight.mkdirs()
+            failing().forEach { File(flight, "REPRODUCE.${it.name}.txt").writeText(reproduceText(it, factsByTask.getValue(it.path), flight)) }
+        }
+    }
+}
