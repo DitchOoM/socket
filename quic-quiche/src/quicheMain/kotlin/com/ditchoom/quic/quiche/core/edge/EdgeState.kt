@@ -24,6 +24,7 @@ import com.ditchoom.quic.quiche.core.conn.ConnectReport
 import com.ditchoom.quic.quiche.core.conn.EarlyReport
 import com.ditchoom.quic.quiche.core.conn.HandshakeFacts
 import com.ditchoom.quic.quiche.core.conn.HandshakeFate
+import com.ditchoom.quic.quiche.core.conn.HeldLend
 import com.ditchoom.quic.quiche.core.conn.HeldReads
 import com.ditchoom.quic.quiche.core.conn.HeldTake
 import com.ditchoom.quic.quiche.core.conn.Owed
@@ -285,6 +286,16 @@ internal class EdgeState(
         when (val now = end()) {
             is EdgeEnd.Open -> HeldTake.Closed
             is EdgeEnd.Ended -> now.held.take(stream)
+        }
+
+    /** Any thread, after the end: what a read of [stream] that needs [need] bytes is lent next, until it is done with it ([heldDone]). */
+    fun lend(
+        stream: QuicStreamId,
+        need: Int,
+    ): HeldLend =
+        when (val now = end()) {
+            is EdgeEnd.Open -> HeldTake.Closed
+            is EdgeEnd.Ended -> now.held.lend(stream, need)
         }
 
     /** Any thread: a read of [stream] returned to its caller; the stream leaves [unread] once it owes nothing more. */

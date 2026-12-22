@@ -89,7 +89,7 @@ internal class ReadInbox(
     val room: Int get() = buffer.bytes.room
 
     /** Inside, once a receiver took the stream ([passOn]): how many bytes the buffer keeps for it. */
-    fun keptCount(): Int = buffer.bytes.until - buffer.bytes.from
+    fun keptCount(): Int = buffer.bytes.kept()
 
     /** The caller's: the slot a receive holds its frames in, made for the stream's first frame. */
     private var frames: FrameHolder = FrameHolder.Unmade
@@ -135,7 +135,8 @@ internal class ReadInbox(
     fun endGiven(): Boolean =
         when (buffer.now()) {
             is ReadHold.LentLast, is ReadHold.Spent, is ReadHold.SpentLent -> true
-            is ReadHold.Idle, is ReadHold.Waiting, is ReadHold.Lent, is ReadHold.EndedLent, is ReadHold.EndedKept, is ReadHold.Passing,
+            is ReadHold.Idle, is ReadHold.Waiting, is ReadHold.Lent, is ReadHold.EndedLent,
+            is ReadHold.EndedKept, is ReadHold.BeingRested, is ReadHold.Passing,
             is ReadHold.Leaving, is ReadHold.LeavingLent, is ReadHold.Left,
             -> end is ReadEnd.Ended
         }
@@ -177,7 +178,8 @@ internal class ReadInbox(
                         inside.streams.unpark(stream, this)
                         return
                     }
-                    is ReadHold.Lent, is ReadHold.LentLast, is ReadHold.EndedLent, is ReadHold.EndedKept, is ReadHold.Passing,
+                    is ReadHold.Lent, is ReadHold.LentLast, is ReadHold.EndedLent,
+                    is ReadHold.EndedKept, is ReadHold.BeingRested, is ReadHold.Passing,
                     is ReadHold.LeavingLent, is ReadHold.Left, is ReadHold.SpentLent,
                     -> {
                         if (leaseFor !== now) letLeaseGo()
@@ -202,7 +204,8 @@ internal class ReadInbox(
                     entry.parkReader(this)
                     when (val now = buffer.now()) {
                         is ReadHold.Waiting -> if (leaseFor !== now) arm(now, inside)
-                        is ReadHold.Idle, is ReadHold.Lent, is ReadHold.LentLast, is ReadHold.EndedLent, is ReadHold.EndedKept,
+                        is ReadHold.Idle, is ReadHold.Lent, is ReadHold.LentLast, is ReadHold.EndedLent,
+                        is ReadHold.EndedKept, is ReadHold.BeingRested,
                         is ReadHold.Passing, is ReadHold.Leaving, is ReadHold.LeavingLent, is ReadHold.Left, is ReadHold.Spent,
                         is ReadHold.SpentLent,
                         -> Unit
@@ -234,7 +237,7 @@ internal class ReadInbox(
                     // The receiver that took the stream parks in this one's place once it took what is kept.
                     is ReadHold.Passing -> Retry.Again
                     is ReadHold.Idle, is ReadHold.Waiting, is ReadHold.Lent, is ReadHold.LentLast, is ReadHold.EndedLent,
-                    is ReadHold.EndedKept, is ReadHold.LeavingLent,
+                    is ReadHold.EndedKept, is ReadHold.BeingRested, is ReadHold.LeavingLent,
                     -> drain(table)
                 }
         }
@@ -250,7 +253,8 @@ internal class ReadInbox(
         val waiting =
             when (val now = buffer.now()) {
                 is ReadHold.Waiting -> now
-                is ReadHold.Idle, is ReadHold.Lent, is ReadHold.LentLast, is ReadHold.EndedLent, is ReadHold.EndedKept, is ReadHold.Passing,
+                is ReadHold.Idle, is ReadHold.Lent, is ReadHold.LentLast, is ReadHold.EndedLent,
+                is ReadHold.EndedKept, is ReadHold.BeingRested, is ReadHold.Passing,
                 is ReadHold.LeavingLent, is ReadHold.Leaving, is ReadHold.Left, is ReadHold.Spent, is ReadHold.SpentLent,
                 -> return settledOr()
             }
@@ -453,7 +457,8 @@ internal class ReadInbox(
                     letLeaseGo()
                     buffer.answer(now, ReadNext.DeadlinePassed)
                 }
-            is ReadHold.Idle, is ReadHold.Lent, is ReadHold.LentLast, is ReadHold.EndedLent, is ReadHold.EndedKept, is ReadHold.Passing,
+            is ReadHold.Idle, is ReadHold.Lent, is ReadHold.LentLast, is ReadHold.EndedLent,
+            is ReadHold.EndedKept, is ReadHold.BeingRested, is ReadHold.Passing,
             is ReadHold.Leaving, is ReadHold.LeavingLent, is ReadHold.Left, is ReadHold.Spent, is ReadHold.SpentLent,
             -> Unit
         }
@@ -472,7 +477,8 @@ internal class ReadInbox(
         end = ReadEnd.Ended(refused)
         when (val now = buffer.now()) {
             is ReadHold.Waiting -> answered(now, refused)
-            is ReadHold.Idle, is ReadHold.Lent, is ReadHold.LentLast, is ReadHold.EndedLent, is ReadHold.EndedKept, is ReadHold.Passing,
+            is ReadHold.Idle, is ReadHold.Lent, is ReadHold.LentLast, is ReadHold.EndedLent,
+            is ReadHold.EndedKept, is ReadHold.BeingRested, is ReadHold.Passing,
             is ReadHold.Leaving, is ReadHold.LeavingLent, is ReadHold.Left, is ReadHold.Spent, is ReadHold.SpentLent,
             -> {
                 letLeaseGo()
