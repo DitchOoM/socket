@@ -178,6 +178,6 @@ class Http2ServerAllocationTest {
         const val WARM_UP = 400
 
         /** What one exchange allocates once warm: the stream's lane and pipe, the head copy, the handler's coroutine, the exchange handle. */
-        const val EXCHANGE_MAX_BYTES = 8_704L
+        const val EXCHANGE_MAX_BYTES = 3_920L
     }
 }

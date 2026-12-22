@@ -25,6 +25,7 @@ import com.ditchoom.http.h2.H2ReceivedRequest
 import com.ditchoom.http.h2.H2Requests
 import com.ditchoom.http.h2.H2Server
 import com.ditchoom.http.h2.H2Stream
+import com.ditchoom.http.h2.PipeMemory
 import com.ditchoom.http.server.ServedConnection
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
@@ -106,6 +107,7 @@ internal class ServedCore(
     H2Requests {
     override val at: Where.Link = LinkNames.next("h2s")
     val memory = transport.memory
+    val pipes = PipeMemory(memory)
     val clock = transport.clock
     val watch: HttpWatch = HttpWatch.of(transport.watch(), at)
     val session = Session(ServedMachines(this), Limits.Default, Reconnect.Never)
@@ -279,6 +281,7 @@ internal class ServedCore(
         if (!finished.compareAndSet(expectedValue = false, newValue = true)) return OwnedEnd.Clean
         val owing = unfinished.load()
         work.cancel()
+        pipes.ended()
         if (owing.isEmpty()) return OwnedEnd.Clean
         return OwnedEnd.of(HttpUnfinished(at, why(owing), owing))
     }

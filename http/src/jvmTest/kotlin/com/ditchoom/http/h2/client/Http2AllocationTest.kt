@@ -23,6 +23,7 @@ import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
@@ -199,7 +200,9 @@ class Http2AllocationTest {
             for (i in 0 until CHUNK_BYTES) payload.writeByte(i.toByte())
             val grants = rig.peer.prebuilt(Http2Peer.WINDOW_UPDATE, stream = 1, bytes = CHUNK_BYTES, count = 1)
             val body = rig.exchange.body
-            val total = WARM_UP + AllocationWindows.WINDOWS * ROUNDS
+            // One write more than the grants let through: the writer is still waiting when the last window ends. Were it to end inside
+            // that window, its last write would not wait again and the window would measure one suspension less than the others.
+            val total = WARM_UP + AllocationWindows.WINDOWS * ROUNDS + 1
             var measured = Long.MAX_VALUE
             var writes = 0
             val writer =
@@ -225,7 +228,7 @@ class Http2AllocationTest {
                 }
                 measured = minOf(measured, AllocationWindows.allocatedBytes() - before)
             }
-            writer.join()
+            writer.cancelAndJoin()
             println("[h2 write waiting] ${measured.toDouble() / ROUNDS} B a write that waited for the window ($writes writes)")
             assertTrue(
                 measured <= SUSPENDED_WRITE_MAX_BYTES * ROUNDS,
@@ -301,14 +304,25 @@ class Http2AllocationTest {
         const val WARM_UP = 400
 
         /**
-         * What a write that waits for the window allocates when the writer and the lane that resumes it share a thread (the writer's own
-         * call alone is 191 B on the tunnel pipe): the pipe's write continuation, its dispatched continuation, the wait's cancellable
-         * continuation with its node, and the resume.
+         * What a write that waits for the window allocates when the writer and the lane that resumes it share a thread: exactly 240 B,
+         * seven objects, found with JFR's in-new-TLAB allocation events (2 KiB TLABs, `-Xint`, 100,000 writes, the phase shifted by an
+         * allocation of varying size so every object is sampled; the count is the same under C1 and C2):
+         *  - `TunnelPipe$lentWrite$1`, 48 B: the continuation of our suspend function that really suspends (ours, unavoidable once it waits);
+         *  - `CancellableContinuationImpl`, 48 B: `suspendCancellableCoroutine` in `Signal.await` (kotlinx);
+         *  - `DispatchedContinuation`, 48 B: `intercepted()` of that continuation on the writer's dispatcher (kotlinx);
+         *  - `ChildContinuation`, 32 B: `installParentHandle`, which hangs the wait under the writer's Job (kotlinx);
+         *  - `CompletedContinuation`, 32 B: `Signal.raise` resuming with `again`, the handler that re-raises when a resumed waiter was
+         *    cancelled (ours; dropping it would lose a raise to a cancelled waiter, so it stays);
+         *  - `CancelHandler$UserSupplied`, 16 B: kotlinx wrapping the `left` handler of `Signal.park`;
+         *  - `CancellableContinuationImpl$$Lambda`, 16 B: kotlinx's own indy lambda of the cancellable continuation.
+         * Feeding the grant alone, with no writer waiting, allocates 0 B. The 216 this gate once held was a measurement artifact: its
+         * writer ended inside the last window, so that window's final write did not wait again and read 192 B less, and "the smallest
+         * window" took it; a run where the writer ended elsewhere failed on every window with this same 240.
          */
-        const val SUSPENDED_WRITE_MAX_BYTES = 216L
+        const val SUSPENDED_WRITE_MAX_BYTES = 240L
 
         /** What one exchange allocates once warm: the stream's handles, its lane object and pipe, the response and its head copy. */
-        const val EXCHANGE_MAX_BYTES = 8_192L
+        const val EXCHANGE_MAX_BYTES = 3_632L
         const val KEPT_CHUNK_MAX_BYTES = 288L
     }
 }
