@@ -11,10 +11,10 @@ import com.ditchoom.io.write
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.ReadBack
 import com.ditchoom.sansio.RecordingFile
-import com.ditchoom.sansio.testkit.recordingFile
 import com.ditchoom.tcp.TcpRecordings
 import com.ditchoom.tcp.TcpStep
 import com.ditchoom.tcp.TcpWire
+import com.ditchoom.testkit.flight.recordingFile
 import com.ditchoom.testkit.net.connect
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeoutOrNull
@@ -81,8 +81,8 @@ class KeptReplayTests {
                     }
                     withTimeoutOrNull(10.minutes) {
                         socket.readEach {
-                            got += remaining()
-                            position(position() + remaining())
+                            got += remaining
+                            skip()
                         }
                     }
                 } finally {
