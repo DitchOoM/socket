@@ -15,6 +15,7 @@ import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Inlet
+import com.ditchoom.sansio.LaneWake
 import com.ditchoom.sansio.LinkInfo
 import com.ditchoom.sansio.Machine
 import com.ditchoom.sansio.Mark
