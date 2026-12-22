@@ -153,7 +153,6 @@ internal class SlabRecords(
         arrivalLos[index] = lo
         arrivalScopes[index] = scope
     }
-
 }
 
 /** The sizes of a link's cache of the keys of the senders it hears. */

@@ -45,19 +45,15 @@ internal class OpTrail(
 
     private val made = AtomicReference<Made>(Made.Not)
 
-    /** The ring's words: made by the first caller (a lost race drops its own), then the same array for all. */
+    /** The ring's words: made by the first caller (a lost race drops its own array), then the same array for all. */
     private fun words(): AtomicLongArray {
-        when (val seen = made.load()) {
-            is Made.Yes -> return seen.words
-            Made.Not -> {
-                made.compareAndSet(seen, Made.Yes(AtomicLongArray(capacity * WORDS)))
-                return (made.load() as Made.Yes).words
+        while (true) {
+            when (val seen = made.load()) {
+                is Made.Yes -> return seen.words
+                is Made.Not -> made.compareAndSet(seen, Made.Yes(AtomicLongArray(capacity * WORDS)))
             }
         }
     }
-
-    /** Whether any stage has been recorded: the ring is made. */
-    private fun ringOrNull(): AtomicLongArray? = (made.load() as? Made.Yes)?.words
 
     private val claimed = AtomicLong(0L)
     private val ids = AtomicInt(0)
@@ -106,7 +102,9 @@ internal class OpTrail(
     ): Long {
         val until = written()
         // Nothing recorded yet: no record is published, so the next read starts where this one would have.
-        val words = ringOrNull() ?: return maxOf(from, until - capacity, 0L)
+        val ring = made.load()
+        if (ring !is Made.Yes) return maxOf(from, until - capacity, 0L)
+        val words = ring.words
         for (n in maxOf(from, until - capacity, 0L) until until) {
             val at = (n % capacity).toInt() * WORDS
             val held = words.loadAt(at)

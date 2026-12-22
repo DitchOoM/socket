@@ -44,17 +44,32 @@ import kotlin.time.Duration.Companion.nanoseconds
  * How many records a connection's flight recording holds, their payload kept in its loop's [FlightArena], and how many
  * operation stages its [OpTrail] holds: a few for each operation in flight, and the last ones' trails.
  */
-internal class FlightSize(
+internal class FlightSize private constructor(
     val records: Int,
-    ops: Int = AUTO_OPS,
+    private val stages: Stages,
 ) {
-    private val given = ops
+    /** The trail's size follows the evidence of the time its connection is made. */
+    constructor(records: Int) : this(records, Stages.ByEvidence)
+
+    /** A trail of exactly [ops] stages. */
+    constructor(records: Int, ops: Int) : this(records, Stages.Exactly(ops))
+
+    private sealed interface Stages {
+        data object ByEvidence : Stages
+
+        class Exactly(
+            val count: Int,
+        ) : Stages
+    }
 
     /** The stages the trail holds: read when a connection's flight is made, so a size made early follows the evidence of its time. */
-    val ops: Int get() = if (given == AUTO_OPS) opRecordsNow() else given
+    val ops: Int
+        get() =
+            when (stages) {
+                is Stages.ByEvidence -> opRecordsNow()
+                is Stages.Exactly -> stages.count
+            }
 }
-
-private const val AUTO_OPS = -1
 
 /**
  * A connection's operation stages by default: 64, about six echoes' worth of reads and writes, enough to see what a connection did last
@@ -305,9 +320,9 @@ internal class ConnFlight(
         if (opsFrom == 0L && stages > ops.trail.capacity) {
             emit.emit(
                 TraceEvent.Drop(
-                    at = Duration.ZERO,
-                    type = OP_TRAIL_TYPE,
-                    message = "the operation trail holds the last ${ops.trail.capacity} of $stages stages; earlier ones were overwritten",
+                    Duration.ZERO,
+                    OP_TRAIL_TYPE,
+                    trailNote(ops.trail.capacity, stages),
                 ),
             )
         }
@@ -383,3 +398,9 @@ internal fun ConnEnd.inError(): Boolean =
 
 /** The type of the note a recording carries when its operation trail overwrote stages. */
 internal const val OP_TRAIL_TYPE = "op-trail"
+
+/** What a recording says when its operation trail overwrote stages: how many it holds of how many were recorded. */
+internal fun trailNote(
+    held: Int,
+    recorded: Long,
+): String = "the operation trail holds the last $held of $recorded stages; earlier ones were overwritten"
