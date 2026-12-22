@@ -8,8 +8,8 @@ import kotlin.test.assertEquals
 
 /** Pure-mapper tests for [appleLinkAddresses]: a path's interfaces and a `getifaddrs` scan → [LinkAddresses]. */
 class AppleLinkAddressesTests {
-    private val wifiOn = PathInterface(type = 1, index = 15u, name = "en0")
-    private val cellularBeside = PathInterface(type = 2, index = 2u, name = "pdp_ip0")
+    private val wifiOn = PathInterface(type = 1, index = 15u, name = InterfaceName.Named("en0"))
+    private val cellularBeside = PathInterface(type = 2, index = 2u, name = InterfaceName.Named("pdp_ip0"))
 
     private val scan =
         listOf(
@@ -48,7 +48,7 @@ class AppleLinkAddressesTests {
             view,
         )
         assertEquals(
-            AddressOwner.Link(appleNetworkState(NwPathStatus.Satisfied, 2, 2u, "pdp_ip0", 3).networkId),
+            AddressOwner.Link(appleNetworkState(NwPathStatus.Satisfied, 2, 2u, InterfaceName.Named("pdp_ip0"), 3).networkId),
             view.ownerOf(address("198.51.100.20")),
             "the cellular link carrying the address must be the same NetworkId the state names cellular with",
         )

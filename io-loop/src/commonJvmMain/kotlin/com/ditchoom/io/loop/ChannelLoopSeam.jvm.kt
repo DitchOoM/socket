@@ -12,7 +12,7 @@ import java.util.function.Consumer
 actual class SeatKey internal constructor(
     internal val key: SelectionKey,
 ) {
-    actual val isValid: Boolean get() = key.isValid
+    actual fun isValid(): Boolean = key.isValid
 
     actual var interest: Int
         get() = key.interestOps()
@@ -36,7 +36,7 @@ actual class LoopThread actual constructor(
 
     actual fun start() = thread.start()
 
-    actual val isCurrent: Boolean get() = Thread.currentThread() === thread
+    actual fun isCurrent(): Boolean = Thread.currentThread() === thread
 }
 
 @InternalIoApi
