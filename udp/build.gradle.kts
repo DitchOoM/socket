@@ -368,6 +368,11 @@ afterEvaluate {
         ) {
             filter.excludeTestsMatching("com.ditchoom.udp.Qnet*EngineTests")
             filter.excludeTestsMatching("com.ditchoom.udp.QnetEarlyRefusalTests")
+            filter.excludeTestsMatching("com.ditchoom.udp.QnetGroupLinkTests")
+            filter.excludeTestsMatching("com.ditchoom.udp.QnetLinkFactsTests")
+            filter.excludeTestsMatching("com.ditchoom.udp.QnetSharedLoopTests")
+            filter.excludeTestsMatching("com.ditchoom.udp.LinkBatchSizeAllocationTest")
+            filter.excludeTestsMatching("com.ditchoom.udp.LinkPeerCountAllocationTest.theQnetEngine*")
         }
         classpath += files(project(":udp-natives").layout.buildDirectory.dir("generated-native-resources/jvmMain"))
         if (javaLauncher

@@ -133,7 +133,7 @@ fun main(args: Array<String>) {
         "IDLE ${args[0]} machines=$machines loops=${loops.running} threads=${mx.threadCount - threadsBefore} " +
             "heapKiB=$heap residentKiB=${residentKiB() - before}",
     )
-    val loopThread = hosted.last().ask { Thread.currentThread().threadId() }
+    val loopThread = hosted.last().ask { currentThreadId() }
     val client = LinkRig(openOn(engine, specOf(loopback4(), batching = UdpBatching.Newest)), slots = BATCH, slotBytes = 64)
     val byte = BufferFactory.deterministic().allocate(1.bytes).also { it.writeByte(1) }
     byte.resetForRead()
@@ -168,6 +168,9 @@ fun main(args: Array<String>) {
     }
     exitProcess(0)
 }
+
+@Suppress("DEPRECATION")
+private fun currentThreadId(): Long = Thread.currentThread().id
 
 private fun heapKiB(): Long {
     repeat(3) { System.gc() }

@@ -11,11 +11,13 @@ import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.LinkCapability
 import com.ditchoom.io.datagram.LinkClosed
 import com.ditchoom.io.datagram.LinkFacts
+import com.ditchoom.io.datagram.LinkFamilies
 import com.ditchoom.io.datagram.LinkInfo
 import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.io.datagram.LoopWake
 import com.ditchoom.io.datagram.PathEpoch
 import com.ditchoom.io.datagram.PayloadLimit
+import com.ditchoom.io.datagram.PeerFamily
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.datagram.ReceiveBatching
 import com.ditchoom.io.datagram.ReceiveRecords
@@ -113,7 +115,13 @@ internal class NwDatagramLink(
     private val connection: nw_connection_t,
     private val peer: PeerKey,
 ) : DatagramLink {
-    override val info: LinkInfo = LinkInfo.Builder().put(LinkFacts.EarlyRefusal, EarlyRefusal.NotGiven).build()
+    // Network.framework tells nothing of a datagram but its bytes, and takes nothing for one but its bytes.
+    override val info: LinkInfo =
+        LinkInfo
+            .Builder()
+            .put(LinkFacts.EarlyRefusal, EarlyRefusal.NotGiven)
+            .put(LinkFacts.Families, if (peer.family == PeerFamily.V4) LinkFamilies.V4 else LinkFamilies.V6)
+            .build()
 
     private val wake = LoopWake()
     private val results = PassResults()
