@@ -120,6 +120,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.DisposableHandle
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
@@ -224,6 +225,10 @@ class Http3Connection private constructor(
 
     private val peerSettingsDeferred = CompletableDeferred<Http3Settings>()
     private val _goAway = MutableStateFlow<Long?>(null)
+
+    // Completed by the next GOAWAY, then replaced: a request watches it with one small handler, no coroutine of its own (a collector of
+    // [goAway] per request cost 1.1 KB of the 1.8 KB a request through the lane allocated).
+    private val goAwayNext = AtomicReference(CompletableDeferred<Long>())
     private val connectionErrorDeferred = CompletableDeferred<Http3StreamException>()
 
     // RFC 9114 §6.2 / RFC 9204 §4.2: one control and one of each QPACK stream per peer. Every later
@@ -615,6 +620,47 @@ class Http3Connection private constructor(
         }
 
     /** Whether the server has sent GOAWAY. */
+    /**
+     * Calls [refused] once, when a GOAWAY refuses the request on stream [streamId] (its last accepted id is at or below it, RFC 9114
+     * section 5.2): at once if one already did. Dispose the handle when the request is over.
+     */
+    internal fun watchGoAway(
+        streamId: Long,
+        refused: () -> Unit,
+    ): DisposableHandle = GoAwayWatch(streamId, refused).also { it.arm() }
+
+    private inner class GoAwayWatch(
+        private val streamId: Long,
+        private val refused: () -> Unit,
+    ) : DisposableHandle {
+        private val armed = AtomicReference<DisposableHandle>(Unarmed)
+
+        fun arm() {
+            val next = goAwayNext.load()
+            val now = _goAway.value
+            if (now != null && streamId >= now) {
+                refused()
+                return
+            }
+            // A GOAWAY that left this request alone completes [next] too: arm again on the one after.
+            val handle = next.invokeOnCompletion { arm() }
+            if (armed.exchange(handle) === Disposed) {
+                handle.dispose()
+                armed.store(Disposed)
+            }
+        }
+
+        override fun dispose() = armed.exchange(Disposed).dispose()
+    }
+
+    private object Unarmed : DisposableHandle {
+        override fun dispose() = Unit
+    }
+
+    private object Disposed : DisposableHandle {
+        override fun dispose() = Unit
+    }
+
     internal val goingAway: Boolean get() = _goAway.value != null || !flights.accepting
 
     /** The server's SETTINGS within the read deadline, or why there are none. */
@@ -1403,6 +1449,9 @@ class Http3Connection private constructor(
                 is Http3Frame.GoAway -> {
                     val lowest = frame.loweringFrom(_goAway.value ?: Long.MAX_VALUE)
                     _goAway.value = lowest
+                    // The value first, then the swap, then the completion: a watcher that loads the old one is completed, one that loads the new
+                    // one has seen the value.
+                    goAwayNext.exchange(CompletableDeferred()).complete(lowest)
                     link.watch.tell { GoAwayReceived(it, H3Role.Client, GoAwayId(lowest)) }
                     when (val wt = webTransport) {
                         WebTransportRouting.Off -> Unit

@@ -71,6 +71,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.DisposableHandle
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancel
@@ -322,7 +323,16 @@ internal class Http3Lane(
                 }
             calls.started()
             try {
-                coroutineScope { exchange(stream, sent) }
+                coroutineScope {
+                    // RFC 9114 §5.2: a request on a stream at or above the GOAWAY's identifier was not processed.
+                    val answering = this
+                    val goAwayWatch = connection.watchGoAway(stream.streamId.id) { answering.cancel(GoAwayRefused()) }
+                    try {
+                        exchange(stream, sent, goAwayWatch)
+                    } finally {
+                        goAwayWatch.dispose()
+                    }
+                }
             } catch (e: CancellationException) {
                 withContext(NonCancellable) { stream.resetQuietly(Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.Cancelled) }
                 stream.leaveFlight()
@@ -344,10 +354,8 @@ internal class Http3Lane(
         private suspend fun CoroutineScope.exchange(
             stream: H3Stream,
             sent: SendEnd,
+            goAwayWatch: DisposableHandle,
         ) {
-            val id = stream.streamId.id
-            // RFC 9114 §5.2: a request on a stream at or above the GOAWAY's identifier was not processed.
-            val goAwayWatch = launch { connection.goAway.first { it != null && id >= it }.also { this@exchange.cancel(GoAwayRefused()) } }
             val uploading =
                 if (sent == SendEnd.More) {
                     launch(start = CoroutineStart.UNDISPATCHED) { upload(stream, this@exchange) }
@@ -389,7 +397,7 @@ internal class Http3Lane(
                 response.close()
             }
             // The exchange's response is over: a GOAWAY from here on refuses nothing of it.
-            goAwayWatch.cancel()
+            goAwayWatch.dispose()
             uploading?.join()
         }
 
