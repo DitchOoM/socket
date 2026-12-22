@@ -46,9 +46,11 @@ class RedirectAllocationTest {
             val follower = RedirectFollower({ Outcome.ok(hop) }, BufferFactory.Default)
             val request = RedirectRequest(Method.Get, Url("https://example.test/x"), FieldList(BufferFactory.Default), RedirectContent.None)
             var seen = 0
+
             suspend fun direct() {
                 hop.send(request).fold({ seen++ }, { error("$it") })
             }
+
             suspend fun followed() {
                 follower.send(request).fold({ assertSame(reply, it) }, { error("$it") })
             }
@@ -83,6 +85,7 @@ class RedirectAllocationTest {
     private companion object {
         const val WARM_UP = 20_000
         const val CALLS = 1_000
+
         /** The follower's own suspend frame (JVM, 48 B); an answer that is no redirect allocates nothing else. */
         const val FOLLOWER_FRAME_BYTES = 48L
         const val BOXED_OUTCOME_BYTES = 16L

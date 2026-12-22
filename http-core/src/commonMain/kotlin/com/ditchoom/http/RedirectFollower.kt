@@ -178,49 +178,45 @@ public class RedirectFollower(
                     owned = HeldFields.Empty
                     return Outcome.ok(answer)
                 }
-                when (
-                    val next =
-                        decide(
-                            status,
-                            current.method,
-                            current.url,
-                            inherited,
-                            locationOf(held.head.fields),
-                            repeatable(current.content),
-                        )
-                ) {
-                    is Next.Stop -> {
-                        val answer = handUp(held, RedirectChain.Stopped(done, next.why), owned)
-                        reply = HeldReply.Empty
-                        owned = HeldFields.Empty
-                        return Outcome.ok(answer)
-                    }
-                    is Next.Follow -> {
-                        val hopMade = Redirected(status, current.url, next.to, next.fragment)
-                        if (done.size >= policy.maxHops) return Outcome.failed(TooManyRedirects(policy.maxHops, done.toList(), hopMade))
-                        for (seen in visited) {
-                            if (seen.method == next.method && seen.url == next.to) return Outcome.failed(RedirectLoop(done + hopMade))
-                        }
-                        done.add(hopMade)
-                        held.discardContent(DISCARD_BOUND)
-                        reply = HeldReply.Empty
-                        held.close()
-                        val fields = rebuilt(current.fields, next)
-                        release(owned)
-                        owned = HeldFields.Has(fields)
-                        inherited = next.fragment
-                        current =
-                            RedirectRequest(
-                                next.method,
-                                next.to,
-                                fields,
-                                if (next.content == ContentAfter.SentAgain) current.content else RedirectContent.None,
-                            )
-                        visited.add(current)
-                        val hop = hops.hopTo(next.to.origin).orReturn { return Outcome.failed(it) }
-                        reply = HeldReply.Has(hop.send(current).orReturn { return Outcome.failed(it) })
-                    }
+                val decided =
+                    decide(
+                        status,
+                        current.method,
+                        current.url,
+                        inherited,
+                        locationOf(held.head.fields),
+                        repeatable(current.content),
+                    )
+                if (decided is Next.Stop) {
+                    val answer = handUp(held, RedirectChain.Stopped(done, decided.why), owned)
+                    reply = HeldReply.Empty
+                    owned = HeldFields.Empty
+                    return Outcome.ok(answer)
                 }
+                val next = decided as Next.Follow
+                val hopMade = Redirected(status, current.url, next.to, next.fragment)
+                if (done.size >= policy.maxHops) return Outcome.failed(TooManyRedirects(policy.maxHops, done.toList(), hopMade))
+                for (seen in visited) {
+                    if (seen.method == next.method && seen.url == next.to) return Outcome.failed(RedirectLoop(done + hopMade))
+                }
+                done.add(hopMade)
+                held.discardContent(DISCARD_BOUND)
+                reply = HeldReply.Empty
+                held.close()
+                val fields = rebuilt(current.fields, next)
+                release(owned)
+                owned = HeldFields.Has(fields)
+                inherited = next.fragment
+                current =
+                    RedirectRequest(
+                        next.method,
+                        next.to,
+                        fields,
+                        if (next.content == ContentAfter.SentAgain) current.content else RedirectContent.None,
+                    )
+                visited.add(current)
+                val hop = hops.hopTo(next.to.origin).orReturn { return Outcome.failed(it) }
+                reply = HeldReply.Has(hop.send(current).orReturn { return Outcome.failed(it) })
             }
         } finally {
             val left = reply
