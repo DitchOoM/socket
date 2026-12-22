@@ -678,6 +678,7 @@ tcp/src/posixNativeTest/kotlin/com/ditchoom/tcp/RawPeerGoneTests.kt|RT|3|real in
 tcp/src/wasmJsMain/kotlin/com/ditchoom/tcp/HandlerStart.wasmJs.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 tcp/src/wasmJsMain/kotlin/com/ditchoom/tcp/Socket.kt|Z:bare-exception|2|burn-down: a bare precondition or a generic JDK/Kotlin exception; becomes a sealed outcome or a named exception type with typed fields
 tcp/src/wasmJsTest/kotlin/com/ditchoom/tcp/TestActuals.kt|RT|1|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/LastWriteDeliveryTests.kt|RT|4|real integration or CPU proof: real loopback sockets on every engine (the contract is that a real connection delivers; the FakeNetwork variants run on virtual time)
 testkit/src/androidMain/kotlin/com/ditchoom/testkit/flight/LateLoopStacks.android.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 testkit/src/androidMain/kotlin/com/ditchoom/testkit/flight/TestFlights.android.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 testkit/src/androidMain/kotlin/com/ditchoom/testkit/skip/TestSkip.android.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
