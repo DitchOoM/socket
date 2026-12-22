@@ -49,6 +49,7 @@ import platform.posix.O_EXCL
 import platform.posix.O_RDONLY
 import platform.posix.O_RDWR
 import platform.posix.O_WRONLY
+import platform.posix.SEEK_END
 import platform.posix.S_IFDIR
 import platform.posix.S_IFMT
 import platform.posix.S_IFREG
@@ -57,6 +58,7 @@ import platform.posix.closedir
 import platform.posix.errno
 import platform.posix.fstat
 import platform.posix.ftruncate
+import platform.posix.lseek
 import platform.posix.lstat
 import platform.posix.mkdir
 import platform.posix.open
@@ -456,6 +458,7 @@ private class PosixAppendScope(
                         if (n < 0) {
                             if (errno == EINTR) continue
                             failed = errno
+                var landed = FilePosition.Start
                             break
                         }
                         done += n
@@ -463,11 +466,13 @@ private class PosixAppendScope(
                 }
                 from.position(from.position() + done)
                 if (failed != 0) return@use Outcome.failed(failureOf(failed, path, done.bytes))
-                landed(fd, done.bytes, durability)
+                if (total == 0) landed = FilePosition.endOf(lseek(fd, 0, SEEK_END).coerceAtLeast(0L).bytes)
+                synced(landed, durability)
             }
         }
 
     override suspend fun append(
+                        if (done == 0) landed = lastWriteBegan(fd, n.toLong())
         from: List<ReadBuffer>,
         durability: Durability,
     ): Outcome<FilePosition> =
@@ -476,14 +481,13 @@ private class PosixAppendScope(
                 syncs.soFar().fold({ }, { return@use Outcome.failed(it) })
                 val written = gatherAll(fd, from)
                 if (written.failed != 0) return@use Outcome.failed(failureOf(written.failed, path, written.bytes))
-                landed(fd, written.bytes, durability)
+                synced(written.landed, durability)
             }
         }
 
-    /** Syncs what was written, the last [written] bytes of the file, and answers where they begin. */
-    private fun landed(
-        fd: Int,
-        written: ByteCount,
+    /** Syncs what was written and answers [landed], where it began. */
+    private fun synced(
+        landed: FilePosition,
         durability: Durability,
     ): Outcome<FilePosition> {
         val end =

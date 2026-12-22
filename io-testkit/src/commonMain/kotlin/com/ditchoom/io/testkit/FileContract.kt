@@ -229,6 +229,24 @@ abstract class FileContract {
 
     @Test
     @JupiterTest
+    fun twoAppendersOfOneFileEachSayWhereTheirOwnBytesLanded() =
+        runTest {
+            val rig = rig()
+            val path = rig.seed("both", "head")
+            rig.fs
+                .append(path) {
+                    val first = this
+                    rig.fs.append(path) {
+                        val landed = listOf(first to "a", this to "bbb", this to "cc", first to "dddd", first to "e", this to "f")
+                        Outcome.ok(landed.map { (scope, bytes) -> scope.append(text(bytes)).ok().fromStart })
+                    }
+                }.ok()
+                .let { assertEquals(listOf(4L, 5L, 8L, 10L, 14L, 15L), it) }
+            assertEquals("headabbbccddddef", rig.contentOf("both"))
+        }
+
+    @Test
+    @JupiterTest
     fun openingWhatIsNotThereOrIsThereAlreadyAnswersTyped() =
         runTest {
             val rig = rig()
@@ -385,24 +403,6 @@ abstract class FileContract {
 
     @Test
     @JupiterTest
-    fun replaceMakesAFileThatWasNotThere() =
-        runTest {
-            val rig = rig()
-            val path = rig.path("fresh")
-            rig.fs
-                .replace(
-                    path,
-                    Durability.None,
-                ) { write(FilePosition.Start, text("v1")).fold({ Outcome.Ok }, { Outcome.failed(it) }) }
-                .fold({ }, { error("$it") })
-            assertEquals("v1", rig.contentOf("fresh"))
-        }
-
-    @Test
-    @JupiterTest
-    fun theReaderStreamsAFileThroughEveryByteInVerb() =
-    @Test
-    @JupiterTest
     fun whatAnInterruptedReplaceLeftDoesNotStopTheNextOnes() =
         runTest {
             val rig = rig()
@@ -437,6 +437,24 @@ abstract class FileContract {
             assertEquals(listOf("entry"), names)
         }
 
+    @Test
+    @JupiterTest
+    fun replaceMakesAFileThatWasNotThere() =
+        runTest {
+            val rig = rig()
+            val path = rig.path("fresh")
+            rig.fs
+                .replace(
+                    path,
+                    Durability.None,
+                ) { write(FilePosition.Start, text("v1")).fold({ Outcome.Ok }, { Outcome.failed(it) }) }
+                .fold({ }, { error("$it") })
+            assertEquals("v1", rig.contentOf("fresh"))
+        }
+
+    @Test
+    @JupiterTest
+    fun theReaderStreamsAFileThroughEveryByteInVerb() =
         runTest {
             val rig = rig()
             val big = "0123456789".repeat(20_000)

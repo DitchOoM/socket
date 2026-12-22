@@ -22,21 +22,35 @@ import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.pin
 import kotlinx.cinterop.toCPointer
 import platform.posix.EINTR
+import platform.posix.SEEK_CUR
+import platform.posix.SEEK_END
 import platform.posix.iovec
+import platform.posix.lseek
 
-/** What a gather write stored: [bytes], and the `errno` that ended it, 0 when it stored everything. */
+/** What a gather write stored: [bytes], the first of them at [landed], and the `errno` that ended it, 0 when it stored everything. */
 internal class Gathered(
+    val landed: FilePosition,
     val bytes: ByteCount,
     val failed: Int,
 )
 
-/** Writes every remaining byte of each of [from] to [fd], in order, moving their positions past what was stored. */
+/**
+ * Where the last write to [fd], of [written] bytes, began. The descriptor's own cursor stands right behind that write, wherever other
+ * writers have added to the file since; the file's size may be theirs. For a descriptor only one call writes to at a time.
+ */
+internal fun lastWriteBegan(
+    fd: Int,
+    written: Long,
+): FilePosition = FilePosition.endOf(lseek(fd, 0, SEEK_CUR).coerceAtLeast(0L).bytes).backBy(written.bytes)
+
+/** Writes every remaining byte of each of [from] to the end of [fd], in order, moving their positions past what was stored. */
 internal fun gatherAll(
     fd: Int,
     from: List<ReadBuffer>,
 ): Gathered =
     memScoped {
         val vectors = allocArray<iovec>(minOf(from.size, MOST_VECTORS).coerceAtLeast(1))
+        var landed = FilePosition.Start
         var done = 0L
         var first = 0
         while (true) {
@@ -45,8 +59,9 @@ internal fun gatherAll(
             val wrote = gatherOnce(fd, from, first, vectors)
             if (wrote < 0) {
                 if (wrote == -EINTR.toLong()) continue
-                return@memScoped Gathered(done.bytes, (-wrote).toInt())
+                return@memScoped Gathered(landed, done.bytes, (-wrote).toInt())
             }
+            if (done == 0L) landed = lastWriteBegan(fd, wrote)
             done += wrote
             var left = wrote
             var at = first
@@ -57,7 +72,8 @@ internal fun gatherAll(
                 left -= step
             }
         }
-        Gathered(done.bytes, 0)
+        if (done == 0L) landed = FilePosition.endOf(lseek(fd, 0, SEEK_END).coerceAtLeast(0L).bytes)
+        Gathered(landed, done.bytes, 0)
     }
 
 /**

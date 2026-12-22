@@ -2,11 +2,14 @@
 
 package com.ditchoom.file
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.asUint8Array
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.DescriptorTable
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
@@ -123,8 +126,24 @@ internal class NodeFileEngine : FileEngine {
         path: FilePath,
         create: Create,
     ): Outcome<AppendScope> =
-        openFd(path, (fs.constants.O_WRONLY as Int) or (fs.constants.O_APPEND as Int) or flags(create))
-            .fold({ Outcome.ok(NodeAppendScope(path, it) as AppendScope) }, { Outcome.failed(it) })
+        openAppend(path, create, fs.constants.O_RDWR as Int).fold({ Outcome.ok(it) }, { why ->
+            // Reading is only how the place of an append is found when somebody else appends too (NodeAppendScope).
+            if (why is FileFailure.AccessDenied) openAppend(path, create, fs.constants.O_WRONLY as Int) else Outcome.failed(why)
+        })
+
+    private suspend fun openAppend(
+        path: FilePath,
+        create: Create,
+        mode: Int,
+    ): Outcome<AppendScope> {
+        val fd = openFd(path, mode or (fs.constants.O_APPEND as Int) or flags(create)).fold({ it }, { return Outcome.failed(it) })
+        val size =
+            sizeOf(path, fd).fold({ it }, { why ->
+                fs.closeSync(fd)
+                return Outcome.failed(why)
+            })
+        return Outcome.ok(NodeAppendScope(path, fd, size))
+    }
 
     override suspend fun metadata(path: FilePath): Outcome<FileMetadata> =
         call(path) { cb -> fs.stat(path.text, cb) }.fold(
@@ -338,9 +357,16 @@ private class NodeWriteScope(
     override suspend fun sync(durability: Durability): Outcome<Unit> = inOrder { syncNow(durability) }
 }
 
+private suspend fun sizeOf(
+    path: FilePath,
+    fd: Int,
+): Outcome<Long> = call(path) { cb -> fs.fstat(fd, cb) }.fold({ Outcome.ok((it.size as Number).toLong()) }, { Outcome.failed(it) })
+
 private class NodeAppendScope(
     path: FilePath,
     fd: Int,
+    /** The end of the file after this scope's last append, if nobody else has added to it. */
+    private var end: Long,
 ) : NodeHandle(path, fd),
     AppendScope {
     override suspend fun append(
@@ -355,6 +381,7 @@ private class NodeAppendScope(
         inOrder {
             use {
                 syncs.soFar().fold({ }, { return@use Outcome.failed(it) })
+                var landed = end
                 var done = 0L
                 while (true) {
                     val views = js("[]")
@@ -364,6 +391,7 @@ private class NodeAppendScope(
                     var left =
                         call(path, done.bytes) { cb -> fs.writev(fd, views, cb) }
                             .fold({ r -> r as Int }, { why -> return@use Outcome.failed(why) })
+                    if (done == 0L) landed = began(left).fold({ it }, { return@use Outcome.failed(it) })
                     done += left
                     for (buffer in from) {
                         val step = minOf(left, buffer.remaining())
@@ -371,14 +399,44 @@ private class NodeAppendScope(
                         left -= step
                     }
                 }
-                val size = call(path) { cb -> fs.fstat(fd, cb) }.fold({ (it.size as Number).toLong() }, { return@use Outcome.failed(it) })
-                syncNow(durability).fold({ Outcome.ok(FilePosition.endOf(size.bytes).backBy(done.bytes)) }, { Outcome.failed(it) })
+                if (done == 0L) landed = sizeOf(path, fd).fold({ it }, { return@use Outcome.failed(it) })
+                end = landed + done
+                syncNow(durability).fold({ Outcome.ok(FilePosition.endOf(landed.bytes)) }, { Outcome.failed(it) })
             }
         }
+
+    /**
+     * Where the write that just stored [stored] bytes began. When the file grew by exactly those since this scope's last append, nobody
+     * else wrote. (A file somebody cuts while others append to it has no places that stay true.) Otherwise the descriptor's cursor, which
+     * stands right behind the write, knows; Node does not tell it, so the way from it to the end is read and counted.
+     */
+    private suspend fun began(stored: Int): Outcome<Long> {
+        var size = sizeOf(path, fd).fold({ it }, { return Outcome.failed(it) })
+        if (size == end + stored) return Outcome.ok(end)
+        val scrap = BufferFactory.Default.allocate(SCRAP.bytes)
+        try {
+            val view = scrap.asUint8Array(0, SCRAP)
+            var behind = 0L
+            while (true) {
+                val got = call(path) { cb -> fs.read(fd, view, 0, SCRAP, null, cb) }.fold({ it as Int }, { return Outcome.failed(it) })
+                behind += got
+                val now = sizeOf(path, fd).fold({ it }, { return Outcome.failed(it) })
+                // The end was reached, and it is still the same one.
+                if (got == 0 && now == size) return Outcome.ok(size - behind - stored)
+                size = now
+            }
+        } finally {
+            scrap.freeIfNeeded()
+        }
+    }
 
     override suspend fun sync(durability: Durability): Outcome<Unit> = inOrder { syncNow(durability) }
 
     override suspend fun close() = closeHandle()
+
+    private companion object {
+        const val SCRAP = 64 * 1024
+    }
 }
 
 /** `process.platform`: `linux`, `darwin`, `win32`. */

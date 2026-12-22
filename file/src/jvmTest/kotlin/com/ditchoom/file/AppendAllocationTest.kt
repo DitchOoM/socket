@@ -13,9 +13,8 @@ import com.ditchoom.testshared.AllocationWindows
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.runBlocking
-import java.nio.channels.FileChannel
+import java.io.FileOutputStream
 import java.nio.file.Files
-import java.nio.file.StandardOpenOption
 import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertTrue
@@ -51,8 +50,8 @@ class AppendAllocationTest {
             val file = Files.createTempFile("append-allocation", null)
             try {
                 val path = FilePath.of(file.toString()).fold({ it }, { error("$it") })
-                val scope =
-                    JvmAppendScope(path, FileChannel.open(file, StandardOpenOption.APPEND), FileLane(HereAndNow, capacity = 4))
+                val stream = FileOutputStream(file.toFile(), true)
+                val scope = JvmAppendScope(path, stream.channel, FileLane(HereAndNow, capacity = 4), StreamCursor(stream))
                 val id = Thread.currentThread().id
 
                 suspend fun perAppend(parts: List<PlatformBuffer>): Long {

@@ -23,6 +23,8 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.asCoroutineDispatcher
 import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.channels.AsynchronousCloseException
@@ -103,9 +105,22 @@ internal class JvmFileEngine(
             guard(path) {
                 val p = path(path)
                 if (Files.isDirectory(p)) return@guard Outcome.failed(FileFailure.WrongKind(path, FileKind.Directory))
-                Outcome.ok(JvmAppendScope(path, FileChannel.open(p, StandardOpenOption.APPEND, *create.options()), lane) as AppendScope)
+                // This open makes the file as it was asked to, and its failures are typed; the one kept is the stream's, whose cursor
+                // can be read. Both must have opened the same file: a file taken away in between is one that is not there.
+                FileChannel.open(p, StandardOpenOption.WRITE, *create.options()).use {
+                    val made = keyOf(p)
+                    val stream = FileOutputStream(p.toFile(), true)
+                    if (keyOf(p) != made) {
+                        stream.close()
+                        return@guard Outcome.failed(FileFailure.NotFound(path))
+                    }
+                    Outcome.ok(JvmAppendScope(path, stream.channel, lane, StreamCursor(stream)) as AppendScope)
+                }
             }
         }
+
+    /** What tells the file at [at] from any other, where the system has such a thing. */
+    private fun keyOf(at: Path): Any? = Files.readAttributes(at, BasicFileAttributes::class.java).fileKey()
 
     private fun Create.options(): Array<StandardOpenOption> =
         when (this) {
@@ -485,7 +500,7 @@ internal open class JvmReadScope(
     }
 }
 
-private class JvmWriteScope(
+internal class JvmWriteScope(
     path: FilePath,
     channel: FileChannel,
     lane: FileLane,
@@ -529,14 +544,42 @@ private class JvmWriteScope(
     override suspend fun sync(durability: Durability): Outcome<Unit> = inOrder.run { syncNow(durability) }
 }
 
+/** Where an append channel's last write ended. The channel's own `position()` is the file's size, which may be somebody else's write. */
+internal fun interface WriteCursor {
+    fun lastWriteEnd(): Long
+}
+
+/**
+ * The cursor of [stream]'s descriptor. The JDK gives it only as a difference: `available` is the file's size less the cursor
+ * (OpenJDK `io_util_md.c`, `handleAvailable`), so it is read between two equal sizes. Nothing is read from the file.
+ */
+internal class StreamCursor(
+    stream: FileOutputStream,
+) : WriteCursor {
+    private val channel = stream.channel
+    private val behind = FileInputStream(stream.fd)
+
+    override fun lastWriteEnd(): Long {
+        while (true) {
+            val size = channel.size()
+            val after = behind.available()
+            if (channel.size() == size) return size - after
+        }
+    }
+}
+
 internal class JvmAppendScope(
     path: FilePath,
     channel: FileChannel,
     lane: FileLane,
+    private val cursor: WriteCursor,
 ) : JvmHandle(path, channel, lane),
     AppendScope {
     // What the last gather held, reused by the next: only the ordered lane touches it, and it names no buffer between calls.
     private var gather: Array<ByteBuffer> = emptyArray()
+
+    // The end of the file after this scope's last append, if nobody else has added to it. Only the ordered lane touches it.
+    private var end = channel.size()
 
     override suspend fun append(
         from: ReadBuffer,
@@ -579,15 +622,25 @@ internal class JvmAppendScope(
         try {
             if (!channel.isOpen) return Outcome.failed(FileFailure.Closed)
             syncs.soFar().fold({ }, { return Outcome.failed(it) })
-            while (done < total) done += write()
-            // An append channel's position is the end after the write; the bytes landed just before it.
-            val landed = FilePosition.endOf(channel.position().bytes).backBy(done.bytes)
-            return syncNow(durability).fold({ Outcome.ok(landed) }, { Outcome.failed(it) })
+            var landed = if (total == 0L) channel.size() else end
+            while (done < total) {
+                val stored = write()
+                if (done == 0L) landed = began(stored)
+                done += stored
+            }
+            end = landed + done
+            return syncNow(durability).fold({ Outcome.ok(FilePosition.endOf(landed.bytes)) }, { Outcome.failed(it) })
         } catch (e: Exception) {
             val f = e.toFailure(path)
             return Outcome.failed(if (f is FileFailure.NoSpace) FileFailure.NoSpace(done.bytes) else f)
         }
     }
+
+    /**
+     * Where the write that just stored [stored] bytes began. When the file grew by exactly those since this scope's last append, nobody
+     * else wrote; otherwise the cursor knows. (A file somebody cuts while others append to it has no places that stay true.)
+     */
+    private fun began(stored: Long): Long = if (channel.size() == end + stored) end else cursor.lastWriteEnd() - stored
 
     override suspend fun sync(durability: Durability): Outcome<Unit> = inOrder.run { syncNow(durability) }
 

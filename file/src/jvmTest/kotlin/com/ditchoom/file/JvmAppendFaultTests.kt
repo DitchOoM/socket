@@ -5,6 +5,7 @@ import com.ditchoom.buffer.toReadBuffer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.MappedByteBuffer
@@ -26,6 +27,8 @@ class JvmAppendFaultTests {
         private val step: Int = Int.MAX_VALUE,
         private var room: Int = Int.MAX_VALUE,
         private var failingSyncs: Int = 0,
+        /** What somebody else does right after each write. */
+        private val afterWrite: () -> Unit = {},
     ) : FileChannel() {
         var calls = 0
         var syncs = 0
@@ -48,6 +51,7 @@ class JvmAppendFaultTests {
                 }
             }
             room -= stored.toInt()
+            afterWrite()
             return stored
         }
 
@@ -122,8 +126,9 @@ class JvmAppendFaultTests {
     private val path = FilePath.of(file.toString()).fold({ it }, { error("$it") })
 
     private fun scope(make: (FileChannel) -> Unkind): Pair<Unkind, AppendScope> {
-        val channel = make(FileChannel.open(file, StandardOpenOption.APPEND))
-        return channel to JvmAppendScope(path, channel, FileLane(Dispatchers.IO, capacity = 4))
+        val stream = FileOutputStream(file.toFile(), true)
+        val channel = make(stream.channel)
+        return channel to JvmAppendScope(path, channel, FileLane(Dispatchers.IO, capacity = 4), StreamCursor(stream))
     }
 
     private val record get() = listOf("ab".toReadBuffer(), "cdefg".toReadBuffer(), "hi".toReadBuffer())
@@ -177,5 +182,38 @@ class JvmAppendFaultTests {
             val full = FilePath.of("/dev/full").fold({ it }, { error("$it") })
             val why = FileSystem.System.append(full, Create.Existing) { append(record) }.fold({ error("appended") }, { it })
             assertEquals(0.bytes, assertIs<FileFailure.NoSpace>(why).written)
+        }
+
+    @Test
+    fun anAppendBySomebodyElseRightAfterOursDoesNotMoveWhereWeSayOursLanded() =
+        runBlocking {
+            for (step in listOf(2, 9)) {
+                Files.write(file, "head".toByteArray())
+                val (_, scope) =
+                    scope {
+                        Unkind(it, step = step, afterWrite = { Files.write(file, "other!".toByteArray(), StandardOpenOption.APPEND) })
+                    }
+                val first = scope.append(record).fold({ it.fromStart.toInt() }, { error("$it") })
+                val second = scope.append("XY".toReadBuffer()).fold({ it.fromStart.toInt() }, { error("$it") })
+                scope.close()
+                val content = Files.readString(file)
+                assertEquals(4, first, content)
+                assertEquals(content.indexOf("XY"), second, content)
+            }
+        }
+
+    @Test
+    fun afterAFailedSyncAFileOpenToWriteIsNeverDurableAgain() =
+        runBlocking {
+            val channel = Unkind(FileChannel.open(file, StandardOpenOption.WRITE), failingSyncs = 1)
+            val scope = JvmWriteScope(path, channel, FileLane(Dispatchers.IO, capacity = 4))
+            assertIs<FileFailure.SyncFailed>(scope.sync(Durability.Flushed).fold({ error("synced") }, { it }))
+            for (durability in Durability.entries) {
+                assertIs<FileFailure.SyncFailed>(scope.sync(durability).fold({ error("synced") }, { it }))
+            }
+            assertIs<FileFailure.SyncFailed>(scope.write(FilePosition.Start, "b".toReadBuffer()).fold({ error("written") }, { it }))
+            assertIs<FileFailure.SyncFailed>(scope.truncate(0.bytes).fold({ error("cut") }, { it }))
+            assertEquals(1, channel.syncs, "the system is not asked again")
+            scope.close()
         }
 }

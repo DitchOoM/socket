@@ -2,6 +2,7 @@
 
 package com.ditchoom.file
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.CompletableDeferred
@@ -238,5 +239,56 @@ class NodeDurabilityTests {
                 assertEquals("abcdefghi", fs.readFileSync(file.text, "utf8") as String)
                 assertEquals(listOf(2, 5, 2).sumOf { (it + step - 1) / step }, calls)
             }
+        }
+
+    @Test
+    fun anAppendBySomebodyElseRightAfterOursDoesNotMoveWhereWeSayOursLanded() =
+        runTest {
+            val file = path("${freshDir()}/log")
+            fs.writeFileSync(file.text, "head")
+            val real = fs.writev
+            fs.writev = { fd: dynamic, views: dynamic, cb: dynamic ->
+                real.call(fs, fd, views) { why: dynamic, stored: dynamic ->
+                    fs.appendFileSync(file.text, "other!")
+                    cb(why, stored)
+                }
+            }
+            try {
+                FileSystem.System
+                    .append(file) {
+                        assertEquals(4L, append(listOf("ab".toReadBuffer(), "cd".toReadBuffer())).fold({ it.fromStart }, { error("$it") }))
+                        assertEquals(14L, append("XY".toReadBuffer()).fold({ it.fromStart }, { error("$it") }))
+                        Outcome.Ok
+                    }.fold({ }, { error("$it") })
+            } finally {
+                fs.writev = real
+            }
+            assertEquals("headabcdother!XYother!", fs.readFileSync(file.text, "utf8") as String)
+        }
+
+    @Test
+    fun afterAFailedSyncAFileOpenToWriteIsNeverDurableAgain() =
+        runTest {
+            val real = fs.fsync
+            var calls = 0
+            fs.fsync = { _: dynamic, cb: dynamic ->
+                calls++
+                cb(js("Object.assign(new Error('EIO'), {code: 'EIO', errno: -5})"))
+            }
+            try {
+                FileSystem.System
+                    .write(path("${freshDir()}/f")) {
+                        assertIs<FileFailure.SyncFailed>(sync(Durability.Flushed).fold({ error("synced") }, { it }))
+                        for (durability in Durability.entries) {
+                            assertIs<FileFailure.SyncFailed>(sync(durability).fold({ error("synced") }, { it }))
+                        }
+                        assertIs<FileFailure.SyncFailed>(write(FilePosition.Start, "b".toReadBuffer()).fold({ error("written") }, { it }))
+                        assertIs<FileFailure.SyncFailed>(truncate(0.bytes).fold({ error("cut") }, { it }))
+                        Outcome.Ok
+                    }.fold({ }, { error("$it") })
+            } finally {
+                fs.fsync = real
+            }
+            assertEquals(1, calls, "the system is not asked again")
         }
 }
