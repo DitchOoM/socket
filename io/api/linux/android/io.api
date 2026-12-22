@@ -2233,6 +2233,12 @@ public final class com/ditchoom/io/datagram/ReceiveResult$Got : com/ditchoom/io/
 	public final fun getCount ()I
 }
 
+public final class com/ditchoom/io/datagram/ReceiveResult$PeerRefused : com/ditchoom/io/datagram/ReceiveResult {
+	public fun <init> (Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/io/datagram/DatagramRefusal$PerPeer;)V
+	public final fun getPeer ()Lcom/ditchoom/io/datagram/PeerKey;
+	public final fun getWhy ()Lcom/ditchoom/io/datagram/DatagramRefusal$PerPeer;
+}
+
 public final class com/ditchoom/io/datagram/ReceiveResult$Refused : com/ditchoom/io/datagram/ReceiveResult {
 	public fun <init> (Lcom/ditchoom/io/datagram/DatagramRefusal;)V
 	public final fun getRefusal ()Lcom/ditchoom/io/datagram/DatagramRefusal;
