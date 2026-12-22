@@ -117,6 +117,9 @@ public class MachineHarness(
     private var busy = 0
     private var wakePending = false
 
+    /** The thread that first ran this link's machine: the machine is not thread-safe, and a test drives it from one thread only. */
+    private var drivers: Drivers = Drivers.None
+
     /** Told the link's end once, after [Machine.onEnd]: how a [VirtualTransport] answers its dial. */
     internal var onEnded: (Failure) -> Unit = NoOne
 
@@ -352,6 +355,7 @@ public class MachineHarness(
 
     /** Runs the host's turn, then one more for each lane wake that arrived during it. */
     private fun turn() {
+        oneThread()
         busy++
         try {
             turnOnce()
@@ -367,11 +371,53 @@ public class MachineHarness(
     /** A lane wake (an op submitted, a place settled): a turn now, or after the one running. Same thread only. */
     internal fun wakeTurn() {
         if (!opened || ended) return
+        oneThread()
         if (busy > 0) {
             wakePending = true
         } else {
             turn()
         }
+    }
+
+    /**
+     * A machine is driven by one thread. A second one (a real dispatcher or clock under a virtual-time test) would run it while the
+     * test does, and the failure would show as a contract violation of the machine, far from its cause.
+     */
+    private fun oneThread() {
+        val now = currentThreadKey()
+        val state = drivers
+        drivers =
+            when (state) {
+                Drivers.None -> Drivers.One(now)
+                is Drivers.One ->
+                    if (state.thread == now) {
+                        state
+                    } else {
+                        Drivers.Refused(
+                            IllegalStateException(
+                                "the machine of this link was driven from a second thread (first ${state.thread}, then $now): " +
+                                    "a test with a link runs it on one thread, so give what it opens the test's dispatcher and virtual clocks",
+                            ),
+                        )
+                    }
+                is Drivers.Refused -> state
+            }
+        // The second thread's own caller may swallow the throw (a shutdown reports it as unfinished): the driver's next call shows it.
+        val after = drivers
+        if (after is Drivers.Refused) throw after.why
+    }
+
+    /** Which threads drove the machine: none yet, one, or a second one too (the reason it was refused). */
+    private sealed interface Drivers {
+        object None : Drivers
+
+        class One(
+            val thread: Long,
+        ) : Drivers
+
+        class Refused(
+            val why: IllegalStateException,
+        ) : Drivers
     }
 
     private fun turnOnce() {

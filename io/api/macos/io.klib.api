@@ -563,7 +563,6 @@ abstract interface com.ditchoom.io/LoopGauge { // com.ditchoom.io/LoopGauge|null
 
 abstract interface com.ditchoom.io/ReadRoom { // com.ditchoom.io/ReadRoom|null[0]
     abstract fun take(): com.ditchoom.buffer/WriteBuffer // com.ditchoom.io/ReadRoom.take|take(){}[0]
-    abstract fun waiting() // com.ditchoom.io/ReadRoom.waiting|waiting(){}[0]
 }
 
 abstract interface com.ditchoom.io/ReceiveStream : com.ditchoom.io/ByteIn // com.ditchoom.io/ReceiveStream|null[0]
@@ -1129,6 +1128,15 @@ sealed interface com.ditchoom.io.datagram/ReceiveResult { // com.ditchoom.io.dat
 
         final val count // com.ditchoom.io.datagram/ReceiveResult.Got.count|{}count[0]
             final fun <get-count>(): kotlin/Int // com.ditchoom.io.datagram/ReceiveResult.Got.count.<get-count>|<get-count>(){}[0]
+    }
+
+    final class PeerRefused : com.ditchoom.io.datagram/ReceiveResult { // com.ditchoom.io.datagram/ReceiveResult.PeerRefused|null[0]
+        constructor <init>(com.ditchoom.io.datagram/PeerKey, com.ditchoom.io.datagram/DatagramRefusal.PerPeer) // com.ditchoom.io.datagram/ReceiveResult.PeerRefused.<init>|<init>(com.ditchoom.io.datagram.PeerKey;com.ditchoom.io.datagram.DatagramRefusal.PerPeer){}[0]
+
+        final val peer // com.ditchoom.io.datagram/ReceiveResult.PeerRefused.peer|{}peer[0]
+            final fun <get-peer>(): com.ditchoom.io.datagram/PeerKey // com.ditchoom.io.datagram/ReceiveResult.PeerRefused.peer.<get-peer>|<get-peer>(){}[0]
+        final val why // com.ditchoom.io.datagram/ReceiveResult.PeerRefused.why|{}why[0]
+            final fun <get-why>(): com.ditchoom.io.datagram/DatagramRefusal.PerPeer // com.ditchoom.io.datagram/ReceiveResult.PeerRefused.why.<get-why>|<get-why>(){}[0]
     }
 
     final class Refused : com.ditchoom.io.datagram/ReceiveResult { // com.ditchoom.io.datagram/ReceiveResult.Refused|null[0]
@@ -2524,7 +2532,6 @@ final class com.ditchoom.io/ReadRoomOf : com.ditchoom.io/ReadRoom { // com.ditch
     constructor <init>(com.ditchoom.buffer/WriteBuffer) // com.ditchoom.io/ReadRoomOf.<init>|<init>(com.ditchoom.buffer.WriteBuffer){}[0]
 
     final fun take(): com.ditchoom.buffer/WriteBuffer // com.ditchoom.io/ReadRoomOf.take|take(){}[0]
-    final fun waiting() // com.ditchoom.io/ReadRoomOf.waiting|waiting(){}[0]
 }
 
 final class com.ditchoom.io/ReofferSpin : com.ditchoom.io/Spin { // com.ditchoom.io/ReofferSpin|null[0]
@@ -2888,6 +2895,5 @@ final suspend inline fun <#A: kotlin/Any?> (com.ditchoom.io.message/MessageIn<#A
 final suspend inline fun <#A: kotlin/Any?> (com.ditchoom.io.message/MessageOut<#A>).com.ditchoom.io.message/send(#A, com.ditchoom.buffer/ReadBuffer, com.ditchoom.io/Deadline = ...): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.io.message/send|send@com.ditchoom.io.message.MessageOut<0:0>(0:0;com.ditchoom.buffer.ReadBuffer;com.ditchoom.io.Deadline){0§<kotlin.Any?>}[0]
 final suspend inline fun <#A: kotlin/Any?> (com.ditchoom.io.message/ReceivedMessage<#A>).com.ditchoom.io.message/readEach(kotlin/Function2<com.ditchoom.io/Lent, com.ditchoom.io.message/Boundary, kotlin/Unit>): com.ditchoom.io.message/MessageEnd // com.ditchoom.io.message/readEach|readEach@com.ditchoom.io.message.ReceivedMessage<0:0>(kotlin.Function2<com.ditchoom.io.Lent,com.ditchoom.io.message.Boundary,kotlin.Unit>){0§<kotlin.Any?>}[0]
 final suspend inline fun <#A: kotlin/Any?> (com.ditchoom.io/ByteIn).com.ditchoom.io/read(com.ditchoom.io/Deadline = ..., kotlin/Int = ..., kotlin/Function1<com.ditchoom.io/Lent, #A>): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.io/read|read@com.ditchoom.io.ByteIn(com.ditchoom.io.Deadline;kotlin.Int;kotlin.Function1<com.ditchoom.io.Lent,0:0>){0§<kotlin.Any?>}[0]
-final suspend inline fun <#A: kotlin/Any?> (com.ditchoom.io/ByteIn).com.ditchoom.io/readOrWait(com.ditchoom.io/Deadline, kotlin/Int, kotlin/Function0<kotlin/Unit>, kotlin/Function1<com.ditchoom.io/Lent, #A>): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.io/readOrWait|readOrWait@com.ditchoom.io.ByteIn(com.ditchoom.io.Deadline;kotlin.Int;kotlin.Function0<kotlin.Unit>;kotlin.Function1<com.ditchoom.io.Lent,0:0>){0§<kotlin.Any?>}[0]
 final suspend inline fun <#A: kotlin/Any?> (com.ditchoom.io/ByteOut).com.ditchoom.io/write(#A, com.ditchoom.buffer.codec/Codec<#A>, com.ditchoom.io/Deadline = ...): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.io/write|write@com.ditchoom.io.ByteOut(0:0;com.ditchoom.buffer.codec.Codec<0:0>;com.ditchoom.io.Deadline){0§<kotlin.Any?>}[0]
 final suspend inline fun <#A: kotlin/Any?> (com.ditchoom.io/ByteOut).com.ditchoom.io/write(#A, com.ditchoom.buffer.codec/Encoder<#A>, com.ditchoom.io/Deadline = ...): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.io/write|write@com.ditchoom.io.ByteOut(0:0;com.ditchoom.buffer.codec.Encoder<0:0>;com.ditchoom.io.Deadline){0§<kotlin.Any?>}[0]

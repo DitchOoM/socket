@@ -6,6 +6,7 @@ import org.gradle.api.tasks.testing.TestOutputListener
 import org.gradle.api.tasks.testing.TestResult
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
+import java.lang.management.ManagementFactory
 import java.net.URI
 import java.security.MessageDigest
 import java.util.Base64
@@ -1466,6 +1467,34 @@ project(":quic-quiche") {
     }
 }
 
+// Test JVM forks. A fork is a separate process, so everything a suite keeps process-wide (the owned loops and read pools,
+// the pool-out and leak-kit counters, system properties a test sets and restores, native library extraction) is its own in each fork,
+// and classes spread over forks without any change to them. `-P<name>=N` sets N (1 = the old single process); the default is the
+// CPUs less one, capped at 4 and by 3 GB of RAM per fork, so a Mac gets 4; on GitHub's runners (GITHUB_ACTIONS) it is 1: the 4-core runners
+// showed no saving from forks (run 50959331362 against 50941305898: 921 s and 932 s, 1073 s and 1212 s per leg). The allocation,
+// timing, memory and Lincheck tasks keep a process of their own: they are other tasks and are not given forks here.
+fun testForks(property: String): Int {
+    val requested =
+        providers
+            .gradleProperty(property)
+            .orNull
+            ?.toIntOrNull()
+    if (requested != null) return requested.coerceAtLeast(1)
+    if (System.getenv("GITHUB_ACTIONS") == "true") return 1
+    val cpus = Runtime.getRuntime().availableProcessors()
+    val ramGb =
+        (ManagementFactory.getOperatingSystemMXBean() as? com.sun.management.OperatingSystemMXBean)
+            ?.totalMemorySize
+            ?.let { (it / (1L shl 30)).toInt() } ?: 8
+    return minOf(4, cpus - 1, ramGb / 3).coerceAtLeast(1)
+}
+
+project(":quic-quiche") {
+    afterEvaluate {
+        tasks.named<Test>("jvmTest") { maxParallelForks = testForks("quicheTestForks") }
+    }
+}
+
 // :quic-quiche gets the same isolated task, configured from here rather than in its own build
 // script: quic-quiche/build.gradle.kts is hashed into the quiche native cache keys
 // (quiche-*-v8, quiche-cargo-target-v3, quiche-apple-v3), so one test-dependency line there would make
@@ -1561,6 +1590,9 @@ project(":quic-quiche") {
             "com.ditchoom.quic.quiche.core.testing.ProcessCpuTests",
             "*Deadline*Tests",
             "*Wakeup*Tests",
+            // 32 concurrent connects whose setup queue waits a real 100 ms probe each against a 1.5 s connect bound: two of four
+            // 4-fork runs on a loaded Mac lost 10 of 32 to that bound (NeverSent, SetupQueued 1.5 s). Its pace is the assertion.
+            "com.ditchoom.quic.quiche.core.edge.CoreRouteAnswerTests",
             // The opt-in measurements (MEASURE_*): their CPU and allocation per MiB are the production path's, without the probes.
             "*Measurement",
         )

@@ -15,7 +15,6 @@ import com.ditchoom.io.ReadRoom
 import com.ditchoom.io.ReadRoomOf
 import com.ditchoom.io.drive
 import com.ditchoom.io.read
-import com.ditchoom.io.readOrWait
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
@@ -195,7 +194,7 @@ internal class ByteStreamLink(
     ) {
         val copied =
             try {
-                stream.readOrWait(Deadline.UntilClosed, 1, onWait = room::waiting) { readInto(room.take()) }
+                stream.read(Deadline.UntilClosed) { readInto(room.take()) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {

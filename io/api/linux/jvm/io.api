@@ -71,9 +71,16 @@ public abstract interface class com/ditchoom/io/ByteLink {
 	public abstract fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun finish (Lcom/ditchoom/io/LinkWrites;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getInfo ()Lcom/ditchoom/sansio/LinkInfo;
+	public fun getReadsWithoutBuffer ()Z
 	public abstract fun read (Lcom/ditchoom/buffer/WriteBuffer;Lcom/ditchoom/io/LinkReads;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun read (Lcom/ditchoom/io/ReadRoom;Lcom/ditchoom/io/LinkReads;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun stop (Lcom/ditchoom/outcome/EndCode;)V
 	public abstract fun write (Ljava/util/List;Lcom/ditchoom/io/LinkWrites;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/io/ByteLink$DefaultImpls {
+	public static fun getReadsWithoutBuffer (Lcom/ditchoom/io/ByteLink;)Z
+	public static fun read (Lcom/ditchoom/io/ByteLink;Lcom/ditchoom/io/ReadRoom;Lcom/ditchoom/io/LinkReads;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public abstract interface class com/ditchoom/io/ByteOut : com/ditchoom/sansio/LinkMemory {
@@ -749,6 +756,15 @@ public final class com/ditchoom/io/ReadInProgress : java/lang/IllegalStateExcept
 	public fun <init> ()V
 }
 
+public abstract interface class com/ditchoom/io/ReadRoom {
+	public abstract fun take ()Lcom/ditchoom/buffer/WriteBuffer;
+}
+
+public final class com/ditchoom/io/ReadRoomOf : com/ditchoom/io/ReadRoom {
+	public fun <init> (Lcom/ditchoom/buffer/WriteBuffer;)V
+	public fun take ()Lcom/ditchoom/buffer/WriteBuffer;
+}
+
 public abstract interface class com/ditchoom/io/ReceiveStream : com/ditchoom/io/ByteIn {
 }
 
@@ -941,6 +957,12 @@ public abstract interface class com/ditchoom/io/UniStreams {
 
 public final class com/ditchoom/io/UniStreams$DefaultImpls {
 	public static synthetic fun openUni$default (Lcom/ditchoom/io/UniStreams;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/io/WindowsErrnoTable {
+	public static final field INSTANCE Lcom/ditchoom/io/WindowsErrnoTable;
+	public final fun build (Lkotlin/jvm/functions/Function1;)Lcom/ditchoom/io/JdkErrnoTable;
+	public final fun trimmed (Ljava/lang/String;)Ljava/lang/String;
 }
 
 public final class com/ditchoom/io/WriteFullyKt {
@@ -2225,6 +2247,12 @@ public final class com/ditchoom/io/datagram/ReceiveResult$Empty : com/ditchoom/i
 public final class com/ditchoom/io/datagram/ReceiveResult$Got : com/ditchoom/io/datagram/ReceiveResult {
 	public fun <init> (I)V
 	public final fun getCount ()I
+}
+
+public final class com/ditchoom/io/datagram/ReceiveResult$PeerRefused : com/ditchoom/io/datagram/ReceiveResult {
+	public fun <init> (Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/io/datagram/DatagramRefusal$PerPeer;)V
+	public final fun getPeer ()Lcom/ditchoom/io/datagram/PeerKey;
+	public final fun getWhy ()Lcom/ditchoom/io/datagram/DatagramRefusal$PerPeer;
 }
 
 public final class com/ditchoom/io/datagram/ReceiveResult$Refused : com/ditchoom/io/datagram/ReceiveResult {

@@ -185,7 +185,7 @@ internal class ReceiveChunkPool(
                 return if (head.load() and LOW != 0L) take() else TAKE_EXHAUSTED
             }
             if (created.compareAndSet(n, n + 1)) {
-                val chunk = ReceiveChunk(this, n, memory.allocate(chunkSize))
+                val chunk = ReceiveChunk(this, n, allocateMemory())
                 segment(n).chunks[n % SEGMENT] = chunk
                 lent.incrementAndFetch()
                 chunk.lend()
@@ -247,13 +247,32 @@ internal class ReceiveChunkPool(
         }
     }
 
-    internal fun freeMemory(buffer: PlatformBuffer) = memory.free(buffer)
+    /** Chunks that hold memory now (lent ones and the untrimmed ones on the stack): zero once [trim] has given it all back. */
+    val resident: Int get() = residentCount.load()
 
-    internal fun allocateMemory(): PlatformBuffer = memory.allocate(chunkSize)
+    private val residentCount = AtomicInt(0)
+
+    internal fun freeMemory(buffer: PlatformBuffer) {
+        residentCount.decrementAndFetch()
+        memory.free(buffer)
+    }
+
+    internal fun allocateMemory(): PlatformBuffer {
+        residentCount.incrementAndFetch()
+        return memory.allocate(chunkSize)
+    }
 
     @PublishedApi
     internal companion object {
         const val MAX_CAPACITY = (1 shl 30)
+
+        /**
+         * How long a connection reads nothing before the lane gives its idle chunk memory back (see [trim]): five seconds. A
+         * request/response connection, a UI's think time and a keep-alive burst all come back sooner than that and keep their chunk
+         * (no allocation per message); a connection idle longer than that holds nothing, so a fleet of idle ones shrinks within seconds.
+         * One armed timer per idle period, never one per message.
+         */
+        const val IDLE_BEFORE_TRIM_NANOS = 5_000_000_000L
         private const val SEGMENT = 8
         const val TAKE_EXHAUSTED = -1
         const val TAKE_CLOSED = -2

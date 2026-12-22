@@ -56,21 +56,30 @@ check "an oversized bundle fails early" 1 "$RC" "$OUT" "title=BUNDLE_TOO_LARGE"
 gh_fake() { printf '#!/usr/bin/env bash\n%s\n' "$1" >"$work/bin/gh"; chmod +x "$work/bin/gh"; }
 art() { echo "{\"artifacts\":[$1]}"; }
 RUNOK='{"conclusion":"success","status":"completed","head_sha":"aaaaaaaa","event":"workflow_dispatch","path":".github/workflows/alpha.yaml"}'
-gh_fake "case \"\$2\" in *artifacts*) echo '$(art '')';; esac"
+gh_fake "case \"\$2\" in *alpha-partial-*) echo '{\"artifacts\":[]}';; *artifacts*) echo '$(art '')';; esac"
 run find 04 $SHA
 check "no dry run is NO_MATCHING_DRY_RUN" 1 "$RC" "$OUT" "title=NO_MATCHING_DRY_RUN"
-gh_fake "case \"\$2\" in *artifacts*) echo '$(art '{"expired":true,"workflow_run":{"id":7}}')';; esac"
+gh_fake "case \"\$2\" in *alpha-partial-*) echo '{\"artifacts\":[]}';; *artifacts*) echo '$(art '{"expired":true,"workflow_run":{"id":7}}')';; esac"
 run find 04 $SHA
 check "expired artifacts are ARTIFACTS_EXPIRED" 1 "$RC" "$OUT" "title=ARTIFACTS_EXPIRED"
-gh_fake "case \"\$2\" in *artifacts*) echo '$(art '{"expired":false,"workflow_run":{"id":8}},{"expired":false,"workflow_run":{"id":7}}')';; */runs/8) echo '{\"conclusion\":\"failure\",\"status\":\"completed\",\"head_sha\":\"aaaaaaaa\",\"event\":\"workflow_dispatch\",\"path\":\"alpha.yaml\"}';; */runs/7) echo '$RUNOK';; esac"
+gh_fake "case \"\$2\" in *alpha-partial-*) echo '{\"artifacts\":[]}';; *artifacts*) echo '$(art '{"expired":false,"workflow_run":{"id":8}},{"expired":false,"workflow_run":{"id":7}}')';; */runs/8) echo '{\"conclusion\":\"failure\",\"status\":\"completed\",\"head_sha\":\"aaaaaaaa\",\"event\":\"workflow_dispatch\",\"path\":\"alpha.yaml\"}';; */runs/7) echo '$RUNOK';; esac"
 run find 04 $SHA
 check "the newest SUCCESSFUL dry run is picked" 0 "$RC" "$OUT" "7"
-gh_fake "case \"\$2\" in *artifacts*) echo '$(art '{"expired":false,"workflow_run":{"id":8}}')';; */runs/8) echo '{\"conclusion\":\"failure\",\"status\":\"completed\",\"head_sha\":\"aaaaaaaa\",\"event\":\"workflow_dispatch\",\"path\":\"alpha.yaml\"}';; esac"
+gh_fake "case \"\$2\" in *alpha-partial-*) echo '{\"artifacts\":[]}';; *artifacts*) echo '$(art '{"expired":false,"workflow_run":{"id":8}}')';; */runs/8) echo '{\"conclusion\":\"failure\",\"status\":\"completed\",\"head_sha\":\"aaaaaaaa\",\"event\":\"workflow_dispatch\",\"path\":\"alpha.yaml\"}';; esac"
 run find 04 $SHA
 check "only failed dry runs is DRY_RUN_NOT_SUCCESSFUL" 1 "$RC" "$OUT" "title=DRY_RUN_NOT_SUCCESSFUL"
-gh_fake "case \"\$2\" in *artifacts*) echo '$(art '{"expired":false,"workflow_run":{"id":7}}')';; esac"
+gh_fake "case \"\$2\" in *alpha-partial-*) echo '{\"artifacts\":[]}';; *artifacts*) echo '$(art '{"expired":false,"workflow_run":{"id":7}}')';; esac"
 run find 04 $SHA 99
 check "a named run that staged nothing is NO_MATCHING_DRY_RUN" 1 "$RC" "$OUT" "title=NO_MATCHING_DRY_RUN"
+
+# A partial run (dispatched with reuse_from: some jobs carried from an earlier run) is never promotable, even if a manifest
+# somehow exists for it: the marker artifact alone refuses it.
+gh_fake "case \"\$2\" in *alpha-partial-*) echo '$(art '{"expired":false,"workflow_run":{"id":7}}')';; *artifacts*) echo '$(art '{"expired":false,"workflow_run":{"id":7}}')';; */runs/7) echo '$RUNOK';; esac"
+run find 04 $SHA
+check "a partial run is PARTIAL_RUN, though it succeeded and holds a manifest" 1 "$RC" "$OUT" "title=PARTIAL_RUN"
+gh_fake "case \"\$2\" in *alpha-partial-*) echo '$(art '{"expired":false,"workflow_run":{"id":8}}')';; *artifacts*) echo '$(art '{"expired":false,"workflow_run":{"id":8}},{"expired":false,"workflow_run":{"id":7}}')';; */runs/8) echo '$RUNOK';; */runs/7) echo '$RUNOK';; esac"
+run find 04 $SHA
+check "a full run is still found when only a newer run is partial" 0 "$RC" "$OUT" "7"
 
 # head-matches
 gh_fake 'echo aaaaaaaa'
