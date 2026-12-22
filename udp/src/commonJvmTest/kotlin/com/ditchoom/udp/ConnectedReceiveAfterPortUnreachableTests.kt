@@ -29,13 +29,13 @@ class ConnectedReceiveAfterPortUnreachableTests {
     @Test
     fun aPeerThatRestartedOnTheSamePortIsHeardAfterTheErrorItsAbsenceDrew() =
         runBlocking(Dispatchers.IO) {
-            val port = DatagramChannel.open().use { (it.bind(InetSocketAddress("127.0.0.1", 0)).localAddress as InetSocketAddress).port }
+            val port = freePort()
             val client = UdpSocket.connect(Dial("127.0.0.1", port))
             try {
                 withTimeout(15_000) {
                     // Nobody listens: the host answers each of these with ICMP port unreachable.
                     repeat(3) {
-                        client.send(BufferFactory.Default.allocate(4.bytes).also { b -> b.writeInt(1); b.resetForRead() })
+                        client.send(datagramOf(1))
                         delay(50)
                     }
                     DatagramChannel.open().use { server ->
@@ -43,7 +43,7 @@ class ConnectedReceiveAfterPortUnreachableTests {
                         server.configureBlocking(false)
                         // Darwin and Linux report the earlier ICMP on a send and drop that one (PathGone); Windows reports it on
                         // the receive. Either way the datagram that matters is sent once the error is out of the way.
-                        while (client.send(BufferFactory.Default.allocate(4.bytes).also { b -> b.writeInt(2); b.resetForRead() }) != DatagramSend.Sent) {
+                        while (client.send(datagramOf(2)) != DatagramSend.Sent) {
                             delay(10)
                         }
                         val seen = ByteBuffer.allocate(16)
@@ -62,5 +62,17 @@ class ConnectedReceiveAfterPortUnreachableTests {
             } finally {
                 client.close()
             }
+        }
+
+    private fun datagramOf(kind: Int) =
+        BufferFactory.Default.allocate(4.bytes).also {
+            it.writeInt(kind)
+            it.resetForRead()
+        }
+
+    private fun freePort(): Int =
+        DatagramChannel.open().use {
+            val bound = it.bind(InetSocketAddress("127.0.0.1", 0)).localAddress as InetSocketAddress
+            bound.port
         }
 }
