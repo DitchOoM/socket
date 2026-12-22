@@ -78,6 +78,7 @@ http3/src/commonMain/kotlin/com/ditchoom/http/h3/webtransport/WebTransportStream
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/webtransport/WebTransportSubprotocol.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
 http3/src/commonTest/kotlin/com/ditchoom/http/h3/Http3BlockedSectionTests.kt|RT|2|burn-down: convert to virtual time, no real I/O marker; waits via delay
 http3/src/commonTest/kotlin/com/ditchoom/http/h3/PublicEndpointAttemptTests.kt|RT|2|burn-down: convert to virtual time, delays model endpoint attempts; no real I/O
+http3/src/commonTest/kotlin/com/ditchoom/http/h3/client/H3EarlyAnswerRig.kt|RT|2|helper of the early-answer contract tests, which run under recordedTest (virtual time); the helper file itself names no runTest
 http3/src/commonTest/kotlin/com/ditchoom/http/h3/client/Http3ConnectionTests.kt|RT|1|burn-down: convert to virtual time, no real I/O marker; waits via withTimeout,delay
 http3/src/commonTest/kotlin/com/ditchoom/http/h3/server/Http3ServerConnectionTests.kt|RT|9|burn-down: convert to virtual time, already uses runTest/virtual clock somewhere in the file; waits left are withTimeout,delay,Dispatchers.IO/Default
 http3/src/jvmTest/kotlin/com/ditchoom/http/h3/webtransport/NeutralWebTransportReadAllocationTest.kt|RT|2|measurement: allocation or measurement gate: counts bytes or time on purpose
