@@ -65,6 +65,12 @@ internal object FailureReplays {
         return network
     }
 
+    /** The replay file each network made so far would be written as, in memory (the caller frees them): what a test of the recording reads. */
+    internal fun encodedNow(): List<com.ditchoom.buffer.PlatformBuffer> =
+        held.load().map { entry ->
+            entry.recorder.recording().encode(BufferFactory.managed(), entry.network.connections(), Began.Unknown, RealBytesOnCi.Allow)
+        }
+
     /** How many testkit networks this test made so far: what a replay file is written for. */
     fun networks(): Int = held.load().size
 

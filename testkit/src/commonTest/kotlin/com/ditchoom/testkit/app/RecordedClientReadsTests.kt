@@ -40,8 +40,10 @@ import com.ditchoom.tcp.TcpStep
 import com.ditchoom.tcp.TcpWire
 import com.ditchoom.tcp.connect
 import com.ditchoom.tcp.connectTcp
+import com.ditchoom.testkit.flight.FailureReplays
 import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.testkit.net.bindTcp
+import com.ditchoom.testkit.net.connectTcp
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -120,6 +122,51 @@ class RecordedClientReadsTests {
                 }
             assertEquals(7, appRead, "the app read the echo: $seenEnd")
             assertEquals(7L, recorded, "the client read 7 bytes (a 2 byte length and hello); its recorded steps: $seen")
+        }
+
+    /**
+     * The recording a failed testkit test leaves on its own (`FailureReplays`, no opt-in): a client of a [FakeNetwork] reading its echo,
+     * as the planted failure of the evidence work did. Its client's reads must be in the file.
+     */
+    @Test
+    fun theRecordingAFailedFakeNetworkTestLeavesHoldsTheClientsReads() =
+        runTest {
+            FailureReplays.begin()
+            try {
+                val net = FakeNetwork(this)
+                net.host("echo.test") {
+                    launch {
+                        val _ =
+                            net.bindTcp(BindTo.anyAddress(Port(9100)), net.config()) {
+                                serve {
+                                    var got = ""
+                                    val _ = read { got = readString() }
+                                    val _ = write {
+                                        writeShort(got.length.toShort())
+                                        writeText(got)
+                                    }
+                                    readEach { skip() }
+                                }
+                            }
+                    }
+                }
+                val read =
+                    net
+                        .connectTcp(Dial("echo.test", 9100)) {
+                            sendHello()
+                            read { remaining }.fold({ it }, { -1 })
+                        }.fold({ it }, { -1 })
+                assertEquals(7, read, "the app read the echo")
+                val files = FailureReplays.encodedNow()
+                assertEquals(1, files.size)
+                val back = RecordingFile.read(files.single(), BufferFactory.managed()) as ReadBack.Replayable
+                val client = (0 until back.connections.size).map { back.connections[it] }.first { it.protocol == TcpWire.PROTOCOL }
+                val steps = TcpRecordings.stepsOf(back.recorder.recording(), client.session)
+                assertEquals(7L, steps.filterIsInstance<TcpStep.BytesRead>().sumOf { it.size.toLong() }, "the client's recorded steps: $steps")
+                files.forEach { it.freeNativeMemory() }
+            } finally {
+                FailureReplays.end()
+            }
         }
 
     /** The way a test's own client usually dials: the verb that runs a block on the connection. */
