@@ -1021,7 +1021,7 @@ class LinuxTcpConnection internal constructor(
     override suspend fun closeWrite(): Outcome<Unit> =
         endingOurDirection {
             // The first call ends it; a second sends nothing (a second SSL_shutdown would wait for the peer's close_notify).
-            if (ourDirection.end()) {
+            ourDirection.endWith(abort = ::closeInternal) {
                 descriptor.withOpen { fd ->
                     if (ssl != null) sslSendCloseNotify(fd)
                     if (platform.posix.shutdown(fd, platform.posix.SHUT_WR) != 0) throwSocketException("shutdown")

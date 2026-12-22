@@ -30,11 +30,15 @@ import com.ditchoom.quic.trace.QuicConnectionCapture
 import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.trace.TraceSink
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.produce
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.BufferedWriter
 import java.io.File
@@ -206,8 +210,10 @@ private fun runServer(
                         options,
                         memory = leakedMemory(),
                     ) { listener ->
-                        println("READY port=${listener.port.number} test=$test streams=$streams")
-                        System.out.flush()
+                        withContext(Dispatchers.IO) {
+                            println("READY port=${listener.port.number} test=$test streams=$streams")
+                            System.out.flush()
+                        }
                         listener.serve {
                             val connection = this
                             serveInteropConnection(connection, www)
@@ -337,6 +343,9 @@ private val SHUTDOWN_BUDGET = 5.seconds
 /**
  * Every stream of [connection] the peer opens is a request, served by [serveRequest]; until the connection ends. When the
  * runner stops the server (SIGTERM cancels this), the library ends the connection gracefully with NO_ERROR itself.
+ *
+ * A handler runs on its loop's thread, which only waits in its poller: what it prints is queued ([InteropOutput]) and
+ * written by a worker, in the order it was queued, and the file lookup and reads are a worker's too.
  */
 internal suspend fun serveInteropConnection(
     connection: QuicConnection,
@@ -345,17 +354,87 @@ internal suspend fun serveInteropConnection(
     // hq-interop GETs are replay-safe: serving a file twice changes nothing, so a request that arrived as 0-RTT is answered
     // at once rather than after the handshake is confirmed.
     coroutineScope {
-        // hq-interop sends nothing on a unidirectional stream; one is read to its end and dropped.
-        launch { connection.acceptUniEach { arrival -> replaySafe(arrival).seam.readEach { } } }
-        connection.acceptEach { arrival -> serveRequest(connection, replaySafe(arrival), www) }
+        val output = InteropOutput.writtenBy(this)
+        try {
+            // hq-interop sends nothing on a unidirectional stream; one is read to its end and dropped.
+            launch { connection.acceptUniEach { arrival -> replaySafe(arrival).seam.readEach { } } }
+            connection.acceptEach { arrival -> serveRequest(connection, replaySafe(arrival), www, output) }
+        } finally {
+            output.end()
+        }
     }
 }
+
+/** The lines a connection's handlers print, written one at a time, in order, by a worker. */
+private class InteropOutput private constructor(
+    private val lines: Channel<Line>,
+) {
+    sealed interface Line {
+        class Out(
+            val text: String,
+        ) : Line
+
+        class Err(
+            val text: String,
+        ) : Line
+    }
+
+    /** Queues [line]; never waits. */
+    fun out(line: String) {
+        lines.trySend(Line.Out(line))
+    }
+
+    fun err(line: String) {
+        lines.trySend(Line.Err(line))
+    }
+
+    /** No more lines: the worker writes what is queued and ends. */
+    fun end() {
+        lines.close()
+    }
+
+    companion object {
+        fun writtenBy(scope: CoroutineScope): InteropOutput {
+            val lines = Channel<Line>(Channel.UNLIMITED)
+            scope.launch(Dispatchers.IO) {
+                for (line in lines) {
+                    when (line) {
+                        is Line.Out -> println(line.text)
+                        is Line.Err -> System.err.println(line.text)
+                    }
+                }
+            }
+            return InteropOutput(lines)
+        }
+    }
+}
+
+/** Where a request's path points: a file to send, or nothing a request may read. */
+private sealed interface Served {
+    class Found(
+        val file: File,
+        val length: Long,
+    ) : Served
+
+    data object Refused : Served
+}
+
+/** The file lookup is blocking (`canonicalFile` asks the file system): a worker's. */
+private suspend fun lookUp(
+    www: File,
+    path: String,
+): Served =
+    withContext(Dispatchers.IO) {
+        val file = www.resolve(path).canonicalFile
+        if (!file.path.startsWith(www.canonicalPath) || !file.isFile) Served.Refused else Served.Found(file, file.length())
+    }
 
 /** Read `GET /path\r\n` to the request's FIN, then send the file and FIN. */
 private suspend fun serveRequest(
     connection: QuicConnection,
     stream: QuicStream,
     www: File,
+    output: InteropOutput,
 ) {
     val (send, receive) = stream
     val request = StringBuilder()
@@ -372,17 +451,20 @@ private suspend fun serveRequest(
             .trim()
             .trimStart('/')
     // Ties a request the peer reports giving up on, which it names by path, to the connection that served it.
-    println("REQUEST session=${connection.identity.session.hex} path=/$path")
-    val file = www.resolve(path).canonicalFile
-    if (!file.path.startsWith(www.canonicalPath) || !file.isFile) {
-        send.reset(QuicAppErrorCode(H3_REQUEST_REJECTED)) // hq-interop has no status line to send
-        return
-    }
+    output.out("REQUEST session=${connection.identity.session.hex} path=/$path")
+    val file =
+        when (val served = lookUp(www, path)) {
+            is Served.Found -> served
+            Served.Refused -> {
+                send.reset(QuicAppErrorCode(H3_REQUEST_REJECTED)) // hq-interop has no status line to send
+                return
+            }
+        }
     when (val sent = sendFile(connection, send, file)) {
         StreamWrite.Written -> Unit
         is StreamWrite.NotWritten -> {
-            System.err.println("request /$path failed: $sent")
-            printConnectionState("FAILURE", connection)
+            output.err("request /$path failed: $sent")
+            printConnectionState("FAILURE", connection, output::out)
         }
     }
 }
@@ -391,44 +473,61 @@ private suspend fun serveRequest(
 private const val H3_REQUEST_REJECTED = 0x10CL
 
 /**
- * Send [file] and FIN the stream, the FIN riding the last chunk so a small file is one packet. A write waits as long
+ * Send [served] and FIN the stream, the FIN riding the last chunk so a small file is one packet. A write waits as long
  * as the connection lives: its idle timeout, not a per-write bound, decides when the peer has gone.
+ *
+ * The file is read by one worker for the whole file, a chunk ahead of the writes through a small queue: the handler's thread
+ * does not wait on the disk, and no hop is made per chunk.
  */
 private suspend fun sendFile(
     connection: QuicConnection,
     send: QuicSendStream,
-    file: File,
+    served: Served.Found,
 ): StreamWrite {
-    val chunk = 64 * 1024
-    val buf = connection.bufferFactory.allocate(chunk.bytes)
+    val buf = connection.bufferFactory.allocate(SEND_CHUNK.bytes)
     try {
-        var left = file.length()
+        var left = served.length
         if (left == 0L) return send.seam.writeEnd()
-        file.inputStream().use { input ->
-            val bytes = ByteArray(chunk)
-            while (left > 0) {
-                val n = input.read(bytes)
-                if (n <= 0) throw IOException("${file.path} ended $left bytes early")
-                left -= n
-                buf.resetForWrite()
-                buf.writeBytes(bytes, 0, n)
-                buf.resetForRead()
-                val written =
-                    if (left >
-                        0
-                    ) {
-                        send.seam.write(buf, policy = Deadline.UntilClosed)
-                    } else {
-                        send.seam.write(buf, SendEnd.Finish, Deadline.UntilClosed)
+        return coroutineScope {
+            val chunks =
+                produce(Dispatchers.IO, capacity = SEND_QUEUE) {
+                    served.file.inputStream().use { input ->
+                        var unread = served.length
+                        while (unread > 0) {
+                            val bytes = ByteArray(minOf(SEND_CHUNK.toLong(), unread).toInt())
+                            val n = input.readNBytes(bytes, 0, bytes.size)
+                            if (n < bytes.size) throw IOException("${served.file.path} ended $unread bytes early")
+                            unread -= n
+                            channel.send(bytes)
+                        }
                     }
-                if (written !is StreamWrite.Written) return written
+                }
+            try {
+                for (bytes in chunks) {
+                    left -= bytes.size
+                    buf.resetForWrite()
+                    buf.writeBytes(bytes, 0, bytes.size)
+                    buf.resetForRead()
+                    val written =
+                        if (left > 0) {
+                            send.seam.write(buf, policy = Deadline.UntilClosed)
+                        } else {
+                            send.seam.write(buf, SendEnd.Finish, Deadline.UntilClosed)
+                        }
+                    if (written !is StreamWrite.Written) return@coroutineScope written
+                }
+                StreamWrite.Written
+            } finally {
+                chunks.cancel()
             }
         }
-        return StreamWrite.Written
     } finally {
         buf.freeIfNeeded()
     }
 }
+
+private const val SEND_CHUNK = 64 * 1024
+private const val SEND_QUEUE = 2
 
 /** The dual-stack wildcard: the runner's `ipv6` test reaches the server over IPv6, every other over IPv4. */
 private const val DUAL_STACK = "::"

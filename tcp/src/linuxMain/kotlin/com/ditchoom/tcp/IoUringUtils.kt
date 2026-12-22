@@ -248,11 +248,17 @@ private fun mapPlainErrno(
     }
 }
 
-/** Whether [operation] under [context] is a read or write on a link that was up, rather than a connect, a socket, a bind or an accept. */
+/** Whether [operation] under [context] is a read, a write or a shutdown on a link that was up, rather than a connect, a socket, an option, a bind or an accept. */
 private fun endsAnEstablishedLink(
     context: WhileDialing,
     operation: String,
-): Boolean = context is WhileDialing.Not && !isConnectCall(operation) && operation != "accept"
+): Boolean =
+    context is WhileDialing.Not &&
+        when (siteOf(operation)) {
+            SocketOperation.Read, SocketOperation.Write, SocketOperation.Shutdown -> true
+            // An option, a flag, a bind or an accept is no I/O on the link: its failure is not the link's loss.
+            else -> false
+        }
 
 /** Whether [operation] is the call that opens the connection: a failure of it never reaches [TransportFailure.Closed]. */
 private fun isConnectCall(operation: String): Boolean = operation == "connect" || operation == "socket"

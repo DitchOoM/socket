@@ -138,9 +138,6 @@ internal class Http2Core(
 
     // An end asked for (the owner's, or close) reports what it cut itself; only a link that ended by itself reports from its own pump.
     private val asked = AtomicBoolean(false)
-
-    // The asker of an end was cancelled while it waited: the pump's own end reports and finishes, as for a link that ended by itself.
-    private val gaveUp = AtomicBoolean(false)
     private val pump = AtomicReference<Job>(Job().also { it.complete() })
 
     /** Runs the session on the transport until its link ends. */
@@ -164,7 +161,7 @@ internal class Http2Core(
                         val ask = taken.getOrThrow()
                         if (ask is Ask.Open) ask.stream.refuse(unprocessed(end))
                     }
-                    if (!asked.load() || gaveUp.load()) finish { UnfinishedWhy.PeerGone(endOf(end)) }.let { }
+                    if (!asked.load()) finish { UnfinishedWhy.PeerGone(endOf(end)) }.let { }
                 }
             },
         )
@@ -200,15 +197,8 @@ internal class Http2Core(
         asked.store(true)
         if (asks.trySend(Ask.Shutdown).isSuccess) session.laneWake.wake()
         // GOAWAY says no new streams and the link ends when the last one does; what is still running at the limit is cut.
-        try {
-            session.close(within, EndCode.None)
-            pump.load().join()
-        } catch (e: CancellationException) {
-            // Whoever waited gave up: the link's own end finishes the connection (exactly once), so it still leaves its owner.
-            gaveUp.store(true)
-            if (pump.load().isCompleted) finish { UnfinishedWhy.Immediate }.let { }
-            throw e
-        }
+        session.close(within, EndCode.None)
+        pump.load().join()
         return finish { gracefulWhy(it) }
     }
 

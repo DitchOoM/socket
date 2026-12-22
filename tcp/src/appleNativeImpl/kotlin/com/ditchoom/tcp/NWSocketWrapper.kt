@@ -179,6 +179,10 @@ internal open class NWSocketWrapper(
     @Volatile
     internal var connectionReady = false
 
+    /** What ended the connection when a receive answered an error before this side closed it; null otherwise. */
+    @Volatile
+    private var endedByError: TransportException? = null
+
     override val readPolicy: Deadline get() = config.readPolicy
     override val maxFrameBytes: ByteCount get() = config.maxFrameBytes
     override val writePolicy: Deadline get() = config.writePolicy
@@ -303,10 +307,12 @@ internal open class NWSocketWrapper(
                 // The error before `is_complete`: NW reports a peer's RST as is_complete together with
                 // ECONNRESET, and reading `is_complete` first turned the reset into a clean EOF.
                 errorDomain != 0 -> {
+                    val failure = mapSocketException(errorDomain, errorDesc, WhileDialing.Not(SocketOperation.Read), errorCode)
+                    // Kept before the close, whoever waited for this receive: a read cancelled meanwhile never sees it, and a closeWrite must not
+                    // answer that this side closed.
+                    endedByError = failure
                     closeInternal()
-                    deferred.completeExceptionally(
-                        mapSocketException(errorDomain, errorDesc, WhileDialing.Not(SocketOperation.Read), errorCode),
-                    )
+                    deferred.completeExceptionally(failure)
                 }
                 // The peer's end ends reads only: this side may still write, until it closes.
                 isComplete?.boolValue == true -> deferred.completeExceptionally(TransportException(TransportFailure.Closed.EndOfStream))
@@ -428,7 +434,8 @@ internal open class NWSocketWrapper(
     override suspend fun closeWrite(): Outcome<Unit> {
         if (config.tls != null) return Outcome.failed(HalfCloseNotOnTheWire)
         return endingOurDirection {
-            if (closedLocally) throw TransportException(ClosedFault.Closed)
+            // A connection a receive saw fail ended with that failure (a reset), not with a close of ours.
+            if (closedLocally) throw endedByError ?: TransportException(ClosedFault.Closed)
             val conn = connection ?: throw TransportException(ClosedFault.Closed)
             // The first call sends the final context; a second sends nothing.
             if (ourDirection.end()) {
