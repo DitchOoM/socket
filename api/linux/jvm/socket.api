@@ -925,11 +925,13 @@ public final class com/ditchoom/transport/IoFault$ListenerNotConfigured : com/di
 }
 
 public final class com/ditchoom/transport/IoFault$NoEphemeralPort : com/ditchoom/transport/IoFault {
-	public fun <init> (I)V
+	public fun <init> (ILcom/ditchoom/transport/PlatformDetail;Lcom/ditchoom/transport/IoFault;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAttempts ()I
 	public fun getCause ()Lcom/ditchoom/outcome/FailureFacts$Cause;
 	public fun getDescription ()Ljava/lang/String;
+	public final fun getLast ()Lcom/ditchoom/transport/IoFault;
+	public final fun getRange ()Lcom/ditchoom/transport/PlatformDetail;
 	public fun getRetry ()Lcom/ditchoom/outcome/FailureFacts$Retry;
 	public fun getState ()Lcom/ditchoom/outcome/FailureFacts$State;
 	public fun hashCode ()I
