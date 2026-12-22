@@ -704,6 +704,7 @@ internal class DriverLane(
     }
 
     /** A staging buffer and the segments of it already cut into a batch. */
+
     /** What a staging buffer holds: nothing until something is written, then the memory taken from the factory. */
     private sealed interface StagingMemory {
         data object Nothing : StagingMemory

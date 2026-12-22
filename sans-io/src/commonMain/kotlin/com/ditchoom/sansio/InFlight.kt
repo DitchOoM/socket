@@ -35,12 +35,23 @@ internal class InFlightTable(
         val inbox = AtomicLongArray(size)
     }
 
-    private val held = AtomicReference<Slots?>(null)
+    private sealed interface Made {
+        object Not : Made
+
+        class Yes(
+            val slots: Slots,
+        ) : Made
+    }
+
+    private val held = AtomicReference<Made>(Made.Not)
 
     private fun slots(): Slots {
-        held.load()?.let { return it }
-        held.compareAndSet(null, Slots(size))
-        return held.load()!!
+        when (val now = held.load()) {
+            is Made.Yes -> return now.slots
+            Made.Not -> Unit
+        }
+        held.compareAndSet(Made.Not, Made.Yes(Slots(size)))
+        return (held.load() as Made.Yes).slots
     }
 
     private val words: AtomicLongArray get() = slots().words
@@ -162,7 +173,7 @@ internal class InFlightTable(
 
     /** Runs every queued op, oldest first. Lane only. */
     fun drain(now: Nanos) {
-        if (held.load() == null) return
+        if (held.load() == Made.Not) return
         while (true) {
             val e = (inboxHead and mask).toInt()
             val entry = inbox.loadAt(e)
@@ -214,7 +225,7 @@ internal class InFlightTable(
     fun sweep(end: Failure) {
         sealed.store(SEALED)
         pause.at(Interleave.SWEEP_SEALED)
-        if (held.load() == null) return
+        if (held.load() == Made.Not) return
         for (i in 0 until size) {
             while (true) {
                 val w = words.loadAt(i)

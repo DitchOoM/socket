@@ -855,5 +855,3 @@ webtransport/src/wasmJsMain/kotlin/com/ditchoom/webtransport/BrowserWebTransport
 webtransport/src/wasmJsMain/kotlin/com/ditchoom/webtransport/WebTransportSupportBrowser.wasmJs.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 webtransport/src/wasmJsMain/kotlin/com/ditchoom/webtransport/WebTransportWasmExternals.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
 webtransport/src/wasmJsMain/kotlin/com/ditchoom/webtransport/WebTransportWasmExternals.kt|Z:nullable|7|burn-down: predates the rule, not a measured performance exception
-sans-io/src/commonMain/kotlin/com/ditchoom/sansio/InFlight.kt|Z:nullable|1|the slots are made by the first reservation (a CAS install), so a session that never sends holds none of them; open question whether a sealed holder is wanted
-sans-io/src/commonMain/kotlin/com/ditchoom/sansio/OrderedRing.kt|Z:nullable|1|the slots are made by the first reservation (a CAS install), so a ring nobody reserved in holds none of them; open question whether a sealed holder is wanted

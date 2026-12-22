@@ -158,10 +158,21 @@ public class OrderedRing internal constructor(
 
     private val size: Int
     private val first: Long
-    private val held = AtomicReference<Slots?>(null)
+    private sealed interface Made {
+        object Not : Made
+
+        class Yes(
+            val slots: Slots,
+        ) : Made
+    }
+
+    private val held = AtomicReference<Made>(Made.Not)
 
     private fun slots(): Slots {
-        held.load()?.let { return it }
+        when (val now = held.load()) {
+            is Made.Yes -> return now.slots
+            Made.Not -> Unit
+        }
         val start = first
         val made =
             Slots(
@@ -169,8 +180,8 @@ public class OrderedRing internal constructor(
                 LongArray(size),
                 LongArray(size),
             )
-        held.compareAndSet(null, made)
-        return held.load()!!
+        held.compareAndSet(Made.Not, Made.Yes(made))
+        return (held.load() as Made.Yes).slots
     }
 
     /** The oldest unretired number as settlers see it; written only by the lane. */
