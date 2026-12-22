@@ -45,6 +45,7 @@ import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Put
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.time.Duration
 
@@ -165,10 +166,18 @@ internal class StreamLane(
     private val taken = AtomicReference<Taken>(Taken.Not)
     private val released = AtomicReference<Released>(Released.Live)
 
-    // Each copy of memory the lane made is freed once, by whichever of the caller's release and the lane's arrival comes second.
-    private val builtFreed = AtomicReference<Released>(Released.Live)
-    private val headFreed = AtomicReference<Released>(Released.Live)
-    private val trailersFreed = AtomicReference<Released>(Released.Live)
+    // Each copy of memory the lane made is freed once, by whichever of the caller's release and the lane's arrival comes second: one word
+    // holds which of the three were taken (a word per copy was 32 B more on every exchange).
+    private val freed = AtomicInt(0)
+
+    private fun firstToFree(part: Int): Boolean {
+        while (true) {
+            val seen = freed.load()
+            if (seen and part != 0) return false
+            if (freed.compareAndSet(seen, seen or part)) return true
+        }
+    }
+
     private val trailers = AtomicReference<Trailers>(Trailers.NotReached)
     private val pendingTrailers = AtomicReference<Fields>(Fields.Empty)
     private val trailersTaken = CompletableDeferred<Outcome<Unit>>()
@@ -272,20 +281,20 @@ internal class StreamLane(
     private fun freeHead() {
         if (!head.isCompleted) return
         val got = head.getCompleted()
-        if (got is HeadResult.Arrived && headFreed.compareAndSet(Released.Live, Released.Done)) {
+        if (got is HeadResult.Arrived && firstToFree(FREED_HEAD)) {
             got.head.fields.let { if (it is FieldList) it.release() }
         }
     }
 
     private fun freeTrailers() {
         val kept = trailers.load()
-        if (kept is Trailers.Received && trailersFreed.compareAndSet(Released.Live, Released.Done)) {
+        if (kept is Trailers.Received && firstToFree(FREED_TRAILERS)) {
             kept.fields.let { if (it is FieldList) it.release() }
         }
     }
 
     private fun freeBuilt() {
-        if (builtFreed.compareAndSet(Released.Live, Released.Done)) built.release()
+        if (firstToFree(FREED_BUILT)) built.release()
     }
 
     /**
@@ -345,7 +354,6 @@ internal class StreamLane(
             return
         }
         head.complete(HeadResult.Arrived(response.toHead(core.memory)))
-        if (released.load() === Released.Done) freeHead()
         // An error status stops a request's content (the connection's machine stops framing it too; a tunnel's refusal is let go of by its caller): what the writer still holds goes back,
         // and its next write ends with this side's reset, no error (RFC 9113 §8.1). The response is read on.
         if (start is Start.Plain && stopsRequestContent(response.status.code) && halves.load() === Halves.Open) {
@@ -353,6 +361,7 @@ internal class StreamLane(
             requestEnded()
             pipe.endWrites(End.WeReset(H2Code.NoError))
         }
+        if (released.load() === Released.Done) freeHead()
     }
 
     override fun piece(content: ByteSegments) = pipe.deliver(content)
@@ -464,6 +473,9 @@ internal class StreamLane(
         /** RFC 9113 section 4.2: no peer asks for less than this, so a piece of this size is never split by a frame. */
         const val H2_FRAME_BYTES = 16384
         private const val FINAL_STATUS = 200
+        private const val FREED_BUILT = 1
+        private const val FREED_HEAD = 2
+        private const val FREED_TRAILERS = 4
     }
 }
 

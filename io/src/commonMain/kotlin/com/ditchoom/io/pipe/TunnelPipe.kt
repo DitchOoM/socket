@@ -15,6 +15,7 @@ import com.ditchoom.buffer.pool.byteSegmentsOf
 import com.ditchoom.buffer.pool.byteSegmentsOfRun
 import com.ditchoom.buffer.pool.handleOf
 import com.ditchoom.io.ChunkedReads
+import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.ScopedSends
@@ -313,6 +314,9 @@ class TunnelPipe(
     suspend fun closeWrite(): Outcome<Unit> {
         val now = writeEnd.load()
         if (now is WriteEnd.Ended) return if (now.end === End.WeFinished) Outcome.Ok else Outcome.failed(now.end)
+        // What a codec write still owes enters the pipe first, as every stream's closeWrite does: the finish must not overtake it.
+        val owed = sends.flushed(Deadline.UntilClosed)
+        if (owed is Failure) return Outcome.failed(owed)
         if (!writeEnd.compareAndSet(WriteEnd.Open, WriteEnd.Ended(End.WeFinished))) return closeWrite()
         wake()
         return Outcome.Ok

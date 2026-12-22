@@ -28,6 +28,14 @@ sealed interface WebTransportFailure {
         override fun describe(): String = "WebTransport is not enabled on this connection"
     }
 
+    /**
+     * The config has a [com.ditchoom.transport.DialCheck], and a browser dials by itself without saying which address, so the check
+     * cannot be asked: nothing was dialled.
+     */
+    data object DialCheckNotPossible : WebTransportFailure {
+        override fun describe(): String = "a browser does not say which address it dials, so the config's dial check cannot be asked"
+    }
+
     /** The peer did not advertise WebTransport support — a structural capability gap on the far end. */
     data object PeerDoesNotSupport : WebTransportFailure {
         override fun describe(): String = "the peer did not advertise WebTransport support"

@@ -95,6 +95,10 @@ for p in "${bg[@]}"; do kill "$p" 2>/dev/null; done; bg=()
 probe alien "cpu=3 free=0 laneA=free laneB=free laneC=free"
 run :tcp:linuxX64Test
 check "a Linux native task goes to alien only, even with the Macs idle" "$([ $rc -eq 0 ] && chose alien-B && printf '%s' "$ERR" | grep -q 'local: .*run only on alien' && echo 0 || echo 1)"
+run linuxX64TestBinaries :tcp:linuxX64TestBinaries
+check "the Linux test-binaries aggregator is a Linux native task: alien" "$([ $rc -eq 0 ] && chose 'alien-.' && echo 0 || echo 1)"
+run :network-monitor:netnsJvmProbeClasspath :network-monitor:linuxX64Test
+check "the netns probe classpath dump is a JVM task: it rides with Linux native tests to alien" "$([ $rc -eq 0 ] && chose 'alien-.' && echo 0 || echo 1)"
 run :tcp:compileKotlinLinuxX64 :tcp:linkDebugTestLinuxX64 :tcp:linuxX64Test
 check "Linux native compile, link and test together: alien" "$([ $rc -eq 0 ] && chose 'alien-.' && echo 0 || echo 1)"
 probe alien "cpu=3 free=0 laneA=busy laneB=busy laneC=busy"

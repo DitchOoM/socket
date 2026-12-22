@@ -34,7 +34,7 @@ internal class HostedWatch(
     private var wait = SendWait.Open
     private var blockedSince = 0L
     private var retries = 0L
-    private var lastRefusal: DatagramRefusal? = null
+    private var lastRefusal: DatagramRefusal.PeerRefusal? = null
 
     fun turned(now: Long) {
         if (firstTurn == UNSET) firstTurn = now
@@ -71,7 +71,7 @@ internal class HostedWatch(
         watch: Watch,
         passes: PassCounter,
         peer: PeerKey,
-        why: DatagramRefusal,
+        why: DatagramRefusal.PeerRefusal,
     ) {
         refused++
         val before = lastRefusal

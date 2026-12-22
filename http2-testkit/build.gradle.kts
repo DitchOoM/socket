@@ -18,7 +18,7 @@ layer(LayerGroup.Support) {
 // :http2-testkit (com.ditchoom:http2-testkit, package com.ditchoom.http.h2.testkit): the HTTP/2 conformance kit. It holds the
 // frames the real h2spec (summerwind/h2spec v2.6.0, MIT) sent to a server, recorded as `socket-recording v5` SYNTHETIC files
 // (`fixtures/h2spec`, one file per case), their Kotlin holder for the platforms that cannot read files, the h2spec notice
-// (`META-INF/third-party/h2spec.md`), the frame pacer that replays them, and the contract a server engine runs.
+// (`META-INF/third-party/http2-testkit/h2spec.md`), the frame pacer that replays them, and the contract a server engine runs.
 
 val appleTargets =
     org.jetbrains.kotlin.konan.target.HostManager.hostIsMac &&
@@ -39,11 +39,11 @@ repositories {
     mavenCentral()
 }
 
-// The h2spec notice ships in every artifact of the kit: under META-INF/third-party in the jar and the aar, and as H2SpecFixtureData.NOTICE
+// The h2spec notice ships in every artifact of the kit: under META-INF/third-party/http2-testkit in the jar and the aar, and as H2SpecFixtureData.NOTICE
 // (generated into the Kotlin holder) for the klibs. The fixtures are files too: fixtures/h2spec in the jar.
 val kitResourcesDir = layout.buildDirectory.dir("generated/kit-resources")
 val kitResources by tasks.registering(Sync::class) {
-    from(rootProject.file("THIRD_PARTY_NOTICES/h2spec.md")) { into("META-INF/third-party") }
+    from(rootProject.file("THIRD_PARTY_NOTICES/h2spec.md")) { into("META-INF/third-party/http2-testkit") }
     from("fixtures") { into("fixtures") }
     into(kitResourcesDir)
 }

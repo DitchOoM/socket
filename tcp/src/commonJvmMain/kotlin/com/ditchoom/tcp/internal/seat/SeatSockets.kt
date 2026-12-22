@@ -17,8 +17,10 @@ import com.ditchoom.tcp.nio.applyTcpOptions
 import com.ditchoom.tcp.offTheAndroidMainThread
 import com.ditchoom.tcp.wrapJvmException
 import com.ditchoom.transport.AttemptVerdict
+import com.ditchoom.transport.DialTransport
 import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.admitWithin
 import com.ditchoom.transport.connectRace
 import com.ditchoom.transport.endpointsOf
 import com.ditchoom.transport.toInetSocketAddress
@@ -47,6 +49,7 @@ internal class SeatTcpClientConnection(
                     it.channelClosed()
                 },
             ) { candidate ->
+                config.transport.admitWithin(candidate, to, DialTransport.Stream)
                 val channel = openSocketChannel()
                 channel.configureBlocking(false)
                 val attempt =

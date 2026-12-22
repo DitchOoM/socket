@@ -63,10 +63,10 @@ class LeakKitListener : TestExecutionListener {
     ) {
         if (!enabled) return
         val id = testIdentifier.uniqueId
-        val findings = runBlocking { LeakRegistry.settle(id, guard) }
-        checked.addAndGet(LeakRegistry.entriesOf(id).size)
+        val settled = runBlocking { LeakRegistry.settle(id, guard) }
+        checked.addAndGet(settled.checked)
         val name = id.substringAfterLast("/")
-        for (f in findings) {
+        for (f in settled.findings) {
             when (f.kind) {
                 LeakFinding.Kind.Leaked -> {
                     val verdict = if (f.entry.sawEnd) "LEAK" else "HELD"
@@ -83,12 +83,7 @@ class LeakKitListener : TestExecutionListener {
             }
         }
         if (testIdentifier.isTest) {
-            val tracked =
-                LeakRegistry.entriesOf(id).sumOf {
-                    it.factory
-                        .outstanding()
-                        .runs.size
-                }
+            val tracked = settled.stillOut
             val grew = sharedPoolOut().classes.sumOf { it.out } - (poolBefore[id] ?: 0)
             if (grew - tracked > 0) {
                 report?.add(

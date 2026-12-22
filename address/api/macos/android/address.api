@@ -450,6 +450,26 @@ public final class com/ditchoom/address/IpFamily : java/lang/Enum {
 	public static fun values ()[Lcom/ditchoom/address/IpFamily;
 }
 
+public final class com/ditchoom/address/IpKind : java/lang/Enum {
+	public static final field CarrierNat Lcom/ditchoom/address/IpKind;
+	public static final field Documentation Lcom/ditchoom/address/IpKind;
+	public static final field LinkLocal Lcom/ditchoom/address/IpKind;
+	public static final field Loopback Lcom/ditchoom/address/IpKind;
+	public static final field Multicast Lcom/ditchoom/address/IpKind;
+	public static final field Private Lcom/ditchoom/address/IpKind;
+	public static final field Public Lcom/ditchoom/address/IpKind;
+	public static final field Reserved Lcom/ditchoom/address/IpKind;
+	public static final field Unspecified Lcom/ditchoom/address/IpKind;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/address/IpKind;
+	public static fun values ()[Lcom/ditchoom/address/IpKind;
+}
+
+public final class com/ditchoom/address/IpKindKt {
+	public static final fun getKind (Lcom/ditchoom/address/IpAddress;)Lcom/ditchoom/address/IpKind;
+	public static final fun untranslated (Lcom/ditchoom/address/IpAddress;)Lcom/ditchoom/address/IpAddress;
+}
+
 public abstract interface class com/ditchoom/address/IpParse {
 }
 

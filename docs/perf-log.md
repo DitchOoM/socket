@@ -37,6 +37,28 @@ Unless an entry says otherwise: Apple silicon desktop Mac, loopback, JDK 25, one
 processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000 streams; "bulk 64" is 64 streams sending at once.
 
 
+## 2026-12-22 a11/api-ksp: a receive loop with a value-class route costs 0 bytes a message
+
+`api-ksp` writes one inline loop for each pair of route value and message (`readEach { id, reading -> }`). The route text is read in
+place (a checked decimal parse, no String, no object) and a value class around a `Long` is built and used inside the inline block, so
+nothing is boxed. `ReceiveLoopsAllocationTest` generates the loop, runs it from a thread-bytes counter and subtracts an empty loop: 100000
+messages cost 0 bytes more, on C2 and on C1 only (`:api-ksp:testC1`, `-XX:TieredStopAtLevel=1`), so it is the compiler's doing and not
+escape analysis. The message object itself is the codec's (the test's stub returns one shared instance), so the number is the loop alone.
+
+## 2026-12-22 a11/api-ksp: a plain success as a result costs one `Success` object over the `Outcome` call, nothing more (a11/assemble merge 121b05137 -> this branch)
+
+`GeneratedGetAllocationTest` (`:http-json:jvmAllocationTest`, and `jvmAllocationC1Test`, C2 off) measures the generated GET once warm, in bytes of garbage a call on one thread: the `Outcome<Item>` method, then the same call as an `HttpResult<Item>`, 8 rounds of 2000, the smallest round.
+
+| call | `Outcome` (before results existed) | `HttpResult`, results with heads (365c120d3 .. 0c548c9a0) | `HttpResult`, this branch |
+|---|---|---|---|
+| JSON `Item`, C2 | 800 B | 840 B (+40) | 816 B (+16) |
+| JSON `Item`, C1 | 800 B | 840 B (+40) | 816 B (+16) |
+| `Unit` (204), C2 | 200 B | 240 B (+40) | 216 B (+16) |
+| `Unit` (204), C1 | 200 B | 240 B (+40) | 216 B (+16) |
+
+The +40 was a `ResponseHead` (24 B) made for every answered call whether or not it failed, and the `Success` (16 B). A success now builds only its `Success` (value and status); the head is made for a failure, for a call that asks for `WithHead`, and for an interceptor's own answer. C1 and C2 agree, so no byte hides behind escape analysis. The test pins `HttpResult` at most 24 B over the `Outcome` call. A failure costs more by design (head, content copy up to the cap) and is not measured here.
+Rig: Apple silicon laptop, JDK 25 (Temurin), one thread, a scripted origin on the virtual transport (no real socket). Not measured: Android, Apple native, Kotlin/Native Linux, JS; failure results; a JSON body encoder path.
+
 ## 2026-12-22 a11/offline-pass: an offline pass costs what is due in it, not what is queued (new code, no old side)
 
 One operation due every millisecond, each pass asking it and dating it again: 1.0 asks a pass with 100, 1 000 and 10 000 queued;

@@ -2,10 +2,9 @@ package com.ditchoom.quic.quiche.link
 
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.io.InternalIoApi
-import com.ditchoom.io.datagram.Ecn
-import com.ditchoom.io.datagram.HopLimit
-import com.ditchoom.io.datagram.KernelArrival
+import com.ditchoom.io.datagram.PeerFamily
 import com.ditchoom.io.datagram.PeerKey
+import com.ditchoom.io.datagram.PeerKeys
 import com.ditchoom.io.datagram.ReceiveRecords
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.core.udp.ReceiveBuffer
@@ -73,8 +72,19 @@ internal class SlabRecords(
 
     private val at = IntArray(slots)
     private val lengths = IntArray(slots)
-    private val peers = Array(slots) { PeerKey.Unknown }
-    private val arrivals = Array(slots) { PeerKey.Unknown }
+
+    // A datagram's sender and local end are kept as the bits the link gave; a key is made of them (from a cache) only when asked.
+    private val keys = PeerKeys(KEY_CACHE)
+    private val peerFamilies = Array(slots) { PeerFamily.Unknown }
+    private val peerPorts = IntArray(slots)
+    private val peerHis = LongArray(slots)
+    private val peerLos = LongArray(slots)
+    private val peerScopes = IntArray(slots)
+    private val arrivalFamilies = Array(slots) { PeerFamily.Unknown }
+    private val arrivalPorts = IntArray(slots)
+    private val arrivalHis = LongArray(slots)
+    private val arrivalLos = LongArray(slots)
+    private val arrivalScopes = IntArray(slots)
 
     /** The call that follows asks for [room] records, at most the slab's. */
     fun begin(room: Int) {
@@ -88,10 +98,11 @@ internal class SlabRecords(
 
     fun lengthOf(index: Int): Int = lengths[index]
 
-    fun peerOf(index: Int): PeerKey = peers[index]
+    fun peerOf(index: Int): PeerKey = keys.of(peerFamilies[index], peerPorts[index], peerHis[index], peerLos[index], peerScopes[index])
 
     /** The local address record [index] was sent to, where the link tells ([PeerKey.Unknown] where it does not). */
-    fun arrivedOf(index: Int): PeerKey = arrivals[index]
+    fun arrivedOf(index: Int): PeerKey =
+        keys.of(arrivalFamilies[index], arrivalPorts[index], arrivalHis[index], arrivalLos[index], arrivalScopes[index])
 
     override fun truncated() {
         truncated++
@@ -101,17 +112,47 @@ internal class SlabRecords(
         index: Int,
         offset: Int,
         length: Int,
-        peer: PeerKey,
-        arrivedOn: PeerKey,
-        mark: Ecn,
-        arrival: KernelArrival,
-        hopLimit: HopLimit,
     ) {
         if (index >= slots) return
         at[index] = offset / slab.slotBytes
         lengths[index] = length
-        peers[index] = peer
-        arrivals[index] = arrivedOn
+        arrivalFamilies[index] = PeerFamily.Unknown
         if (index >= filled) filled = index + 1
+    }
+
+    override fun from(
+        index: Int,
+        family: PeerFamily,
+        port: Int,
+        hi: Long,
+        lo: Long,
+        scope: Int,
+    ) {
+        if (index >= slots) return
+        peerFamilies[index] = family
+        peerPorts[index] = port
+        peerHis[index] = hi
+        peerLos[index] = lo
+        peerScopes[index] = scope
+    }
+
+    override fun arrivedOn(
+        index: Int,
+        family: PeerFamily,
+        port: Int,
+        hi: Long,
+        lo: Long,
+        scope: Int,
+    ) {
+        if (index >= slots) return
+        arrivalFamilies[index] = family
+        arrivalPorts[index] = port
+        arrivalHis[index] = hi
+        arrivalLos[index] = lo
+        arrivalScopes[index] = scope
+    }
+
+    private companion object {
+        const val KEY_CACHE = 256
     }
 }

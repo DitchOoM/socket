@@ -97,22 +97,70 @@ internal fun extendedBound(connect: ExtendedConnect): Int =
 internal fun requestBound(request: RequestHead): Int =
     64 + request.method.token.length + request.target.text.length + fieldsBound(request.fields)
 
-// The size of a request's list by RFC 9113 §6.5.2 (each field's name and value and 32), the pseudo-fields at their longest: at least what
-// the peer counts.
-internal fun requestList(request: RequestHead): Long =
-    4 * 42L + request.method.token.length + request.target.text.length + 16 + fieldsList(request.fields)
+// The size of a request's list by RFC 9113 section 6.5.2 (each field's name and value and 32), as the peer counts it: the pseudo-fields and
+// the fields exactly as encodeRequest writes them (no Host, :authority from it or from an absolute target).
+internal fun requestList(
+    request: RequestHead,
+    scheme: Scheme,
+): Long {
+    val target = request.target.text
+    var n = pseudoList(7, request.method.token.length)
+    val fields = request.fields
+    when (request.targetForm) {
+        TargetForm.Absolute -> {
+            val colon = target.indexOf(':')
+            val authorityStart = colon + 3
+            var pathStart = target.indexOf('/', authorityStart)
+            if (pathStart < 0) pathStart = target.length
+            n += pseudoList(7, colon)
+            n += pseudoList(10, pathStart - authorityStart)
+            n += pseudoList(5, if (pathStart == target.length) 1 else target.length - pathStart)
+        }
+        else -> {
+            n += pseudoList(7, scheme.text.length)
+            n += pseudoList(5, target.length)
+            return n + fieldsList(fields, HostField.AsAuthority)
+        }
+    }
+    return n + fieldsList(fields, HostField.Dropped)
+}
 
 internal fun extendedList(connect: ExtendedConnect): Long =
-    5 * 42L + connect.protocol.text.length + connect.path.text.length + connect.authority.text.length + 32 + fieldsList(connect.fields)
+    pseudoList(7, Method.Connect.token.length) +
+        pseudoList(9, connect.protocol.text.length) +
+        pseudoList(7, connect.scheme.text.length) +
+        pseudoList(5, connect.path.text.length) +
+        pseudoList(10, connect.authority.text.length) +
+        fieldsList(connect.fields, HostField.Dropped)
 
-internal fun fieldsList(fields: Fields): Long {
+private fun pseudoList(
+    name: Int,
+    value: Int,
+): Long = 32L + name + value
+
+/** How a Host field counts in a list: as a field, as the `:authority` the first one becomes (the others are dropped), or not at all. */
+internal enum class HostField { Counted, AsAuthority, Dropped }
+
+internal fun fieldsList(
+    fields: Fields,
+    host: HostField = HostField.Counted,
+): Long {
     var n = 0L
+    var authority = host == HostField.AsAuthority
     for (i in 0 until fields.size) {
-        n += 32 + fields.name(i).text.length
+        var nameLength = fields.name(i).text.length
+        if (host != HostField.Counted && fields.nameIs(i, FieldNames.Host)) {
+            if (!authority) continue
+            authority = false
+            nameLength = AUTHORITY_NAME
+        }
+        n += 32 + nameLength
         n += fields.valueBytes(i) { _, from, to -> to - from }
     }
     return n
 }
+
+private const val AUTHORITY_NAME = 10
 
 internal fun fieldsBound(fields: Fields): Int {
     var n = 0

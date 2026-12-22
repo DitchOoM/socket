@@ -397,7 +397,7 @@ internal class TcpSeat(
             is Key.Registered ->
                 when {
                     // The channel closed under the loop (its key with it): nothing will be ready again.
-                    !k.key.isValid -> failAll(closedCause())
+                    !k.key.isValid() -> failAll(closedCause())
                     k.key.interest != interest -> k.key.interest = interest
                 }
             Key.Detached -> Unit
