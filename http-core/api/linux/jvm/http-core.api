@@ -492,6 +492,7 @@ public final class com/ditchoom/http/HeadOctets {
 	public fun <init> (Lcom/ditchoom/buffer/BufferFactory;)V
 	public final fun fields (Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/http/FieldList;
 	public final fun keep (Lcom/ditchoom/http/NamedFields;)V
+	public final fun release ()V
 }
 
 public final class com/ditchoom/http/HeadOctetsKt {
