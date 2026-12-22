@@ -158,9 +158,18 @@ internal class DriverLane(
     private var viewsLoose = false
     private lateinit var rxView: PlatformBuffer
     private lateinit var rxReadView: PlatformBuffer
-    private val laneViews = arrayOfNulls<PlatformBuffer>(pool.capacity)
-    private val readViews = arrayOfNulls<PlatformBuffer>(pool.capacity)
-    private val viewOwners = arrayOfNulls<ReceiveChunk>(pool.capacity)
+    // Sized to the chunks that exist (a few), grown by [roomForView] as the pool creates more: a pool of a hundred chunks costs nothing idle.
+    private var laneViews = arrayOfNulls<PlatformBuffer>(minOf(pool.capacity, FIRST_VIEWS))
+    private var readViews = arrayOfNulls<PlatformBuffer>(minOf(pool.capacity, FIRST_VIEWS))
+    private var viewOwners = arrayOfNulls<ReceiveChunk>(minOf(pool.capacity, FIRST_VIEWS))
+
+    private fun roomForView(i: Int) {
+        if (i < laneViews.size) return
+        val size = minOf(pool.capacity, maxOf(i + 1, laneViews.size * 2))
+        laneViews = laneViews.copyOf(size)
+        readViews = readViews.copyOf(size)
+        viewOwners = viewOwners.copyOf(size)
+    }
     private var head = 0
     private var tail = 0
     private var fresh = 0
@@ -443,6 +452,7 @@ internal class DriverLane(
         const val TIMER = 8
         const val RECYCLED = 16
         const val NEVER = Long.MAX_VALUE
+        private const val FIRST_VIEWS = 4
     }
 
     // ── the host's turn, as MachineHarness runs it ─────────────────────────────────────────────────────────────────
@@ -657,6 +667,7 @@ internal class DriverLane(
     ) {
         freeLooseViews()
         val i = chunk.index
+        if (pooled) roomForView(i)
         if (pooled && viewOwners[i] === chunk) {
             rxView = laneViews[i]!!
             rxReadView = readViews[i]!!
