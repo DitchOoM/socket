@@ -43,12 +43,14 @@ import com.ditchoom.quic.readKeeping
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testkit.jit.settledRounds
 import com.ditchoom.testshared.AllocationWindows
+import com.ditchoom.trace.FlightEvidence
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -117,17 +119,21 @@ class WebTransportStreamAllocationTest {
             var got = 0L
             val ours = ArrayList<Long>()
             val cores = ArrayList<Long>()
-            repeat(WARM_UP + ROUNDS) { round ->
-                var before = allocated()
-                repeat(
-                    RECEIVES,
-                ) { raw.seam.read(TickCodec, TickCodec, MAX_FRAME.bytes) { got += it as Int }.fold({ }, { fail("no frame: $it") }) }
-                if (round >= WARM_UP) cores += allocated() - before
-                before = allocated()
-                repeat(RECEIVES) {
-                    stream.receive.read(TickCodec, TickCodec, MAX_FRAME.bytes) { got += it as Int }.fold({ }, { fail("no frame: $it") })
+            notKept {
+                repeat(WARM_UP + ROUNDS) { round ->
+                    var before = allocated()
+                    repeat(
+                        RECEIVES,
+                    ) { raw.seam.read(TickCodec, TickCodec, MAX_FRAME.bytes) { got += it as Int }.fold({ }, { fail("no frame: $it") }) }
+                    if (round >= WARM_UP) cores += allocated() - before
+                    // One decode of each of ours is held past the 20 us, as a paused thread holds it: it costs the stream nothing.
+                    TickCodec.holdNext.set(true)
+                    before = allocated()
+                    repeat(RECEIVES) {
+                        stream.receive.read(TickCodec, TickCodec, MAX_FRAME.bytes) { got += it as Int }.fold({ }, { fail("no frame: $it") })
+                    }
+                    if (round >= WARM_UP) ours += allocated() - before
                 }
-                if (round >= WARM_UP) ours += allocated() - before
             }
             assertEquals(2L * (WARM_UP + ROUNDS) * RECEIVES * TickCodec.SIZE, got)
             compare("receive", RECEIVES, ours, cores, RECEIVED_EXTRA_MAX_BYTES)
@@ -257,6 +263,18 @@ class WebTransportStreamAllocationTest {
         assertTrue(extra <= extraMaxBytes, "$what: ours adds $extra B a round of $perRound over the core's, more than $extraMaxBytes")
     }
 
+    // Runs [measured] as an application does, with no flight evidence kept. While it is, a decode over 20 us (the machine paused the
+    // thread) leaves a note, 384 B on the thread that decoded: the test's record, not the stream's cost. What was kept is kept again.
+    private inline fun notKept(measured: () -> Unit) {
+        val before = FlightEvidence.release()
+        try {
+            measured()
+        } finally {
+            FlightEvidence.keep()
+            before.forEach(FlightEvidence::add)
+        }
+    }
+
     // Of the test's one thread: reading it allocates nothing.
     private fun allocated(): Long = AllocationWindows.allocatedBytes(Thread.currentThread().id)
 
@@ -281,6 +299,10 @@ class WebTransportStreamAllocationTest {
         ): WireSize = WireSize.exact(encodedBytes(value, context).bytes)
 
         const val SIZE = 16
+        private const val HELD_NANOS = 60_000L
+
+        /** The next decode takes [HELD_NANOS]. */
+        val holdNext = AtomicBoolean()
 
         override fun encode(
             buffer: WriteBuffer,
@@ -300,6 +322,10 @@ class WebTransportStreamAllocationTest {
             buffer: ReadBuffer,
             context: DecodeContext,
         ): Any {
+            if (holdNext.compareAndSet(true, false)) {
+                val until = System.nanoTime() + HELD_NANOS
+                while (System.nanoTime() < until) Thread.onSpinWait()
+            }
             val length = buffer.readByte().toInt()
             buffer.position(buffer.position() + length)
             return 1 + length
