@@ -36,6 +36,7 @@ private fun selfReachable(text: String): Boolean =
             Socket().use { it.connect(InetSocketAddress(InetAddress.getByName(text), server.localPort), 500) }
         }
         true
+        // swallowed-cause-ok: an address a plain socket cannot reach is left out of the list; the reason is not needed
     } catch (_: Exception) {
         false
     }
