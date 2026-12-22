@@ -1108,12 +1108,13 @@ jobs:
               :transport-network:jvmTest :testkit:jvmTest :testsuite:jvmTest :testsuite:mainThreadSafetyTest :webtransport:jvmTest :webtransport-testkit:jvmTest
               :tcp-testkit:jvmTest :io:jvmTest :io-loop:jvmTest :udp:jvmTest :udp-natives:jvmTest :udp-natives:verifyRuntimeGraph :outcome:jvmTest
               :outcome:verifyRuntimeGraph :outcome:pinReturnValueChecker :sans-io:jvmTest :sans-io:verifyNoCoroutines :sans-io-testkit:jvmTest :sans-io-call:jvmTest
+              :address:jvmTest :file:jvmTest :quic:jvmTest :io-testkit:jvmTest :io-loop-testkit:jvmTest
           # The HTTP modules, and behind them the conformance tools that drive them (h3spec, h2spec) and the error tables under a German locale.
           - name: "JVM / HTTP and conformance"
             slug: "jvm-http"
-            compile: ":http-core:jvmTestClasses :http-json:jvmTestClasses :http-ksp:testClasses :http-testkit:jvmTestClasses :http1-testkit:jvmTestClasses :http1:jvmTestClasses :http2:jvmTestClasses :http:jvmTestClasses"
+            compile: ":http-core:jvmTestClasses :http-json:jvmTestClasses :http-ksp:testClasses :http-testkit:jvmTestClasses :http1-testkit:jvmTestClasses :http1:jvmTestClasses :http2:jvmTestClasses :http2-testkit:jvmTestClasses :http:jvmTestClasses"
             tasks: >-
-              :http1-testkit:jvmTest :http-testkit:jvmTest :http-core:jvmTest :http1:jvmTest :http:jvmTest :http-json:jvmTest :http-ksp:test :http2:jvmTest
+              :http1-testkit:jvmTest :http-testkit:jvmTest :http-core:jvmTest :http1:jvmTest :http:jvmTest :http-json:jvmTest :http-ksp:test :http2:jvmTest :http2-testkit:jvmTest
           - name: "JS / Wasm"
             slug: "js"
             compile: "jsTestClasses wasmJsTestClasses compileTestDevelopmentExecutableKotlinJs compileTestDevelopmentExecutableKotlinWasmJs"

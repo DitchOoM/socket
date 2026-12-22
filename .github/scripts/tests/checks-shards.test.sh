@@ -3,6 +3,7 @@
 # split (2026-12-22, commit aaae68bd22), each task in exactly one shard. A task added later goes into a shard; one taken out of the list below
 # needs a reason here. Left out on purpose: the 31 ktlintCheck tasks, which the `lint` job runs for
 # every module in the same run, and the 7 allocation gates that were named here, which the `allocation-gates` job runs (allocation-gates.test.sh).
+# The last line of the list: six modules' jvmTest that no lane ran until 2026-12-22 (test-coverage.py).
 set -u
 here="$(cd "$(dirname "$0")" && pwd)"
 wf="${LINUX_WORKFLOW:-$here/../../workflows/build-linux.yaml}"
@@ -32,6 +33,7 @@ before="
 :file:jsNodeTest :http2-testkit:jsNodeTest :io-testkit:jsNodeTest :quic:jsNodeTest :tcp-testkit:jsNodeTest :address:testDebugUnitTest
 :file:testDebugUnitTest :http-testkit:testDebugUnitTest :http-tunnel:testDebugUnitTest :http2-testkit:testDebugUnitTest
 :io-testkit:testDebugUnitTest :quic:testDebugUnitTest :tcp-testkit:testDebugUnitTest :docs-samples:checkDocSamples
+:address:jvmTest :file:jvmTest :quic:jvmTest :io-testkit:jvmTest :http2-testkit:jvmTest :io-loop-testkit:jvmTest
 "
 out="$(BEFORE="$before" python3 -I - "$wf" <<'PY'
 import collections, os, re, sys
