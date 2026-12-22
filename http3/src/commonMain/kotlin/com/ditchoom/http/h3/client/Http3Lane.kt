@@ -188,7 +188,7 @@ internal class Http3Lane(
         ) {
             val id = stream.streamId.id
             // RFC 9114 §5.2: a request on a stream at or above the GOAWAY's identifier was not processed.
-            launch { connection.goAway.first { it != null && id >= it }.also { this@exchange.cancel(GoAwayRefused()) } }
+            val goAwayWatch = launch { connection.goAway.first { it != null && id >= it }.also { this@exchange.cancel(GoAwayRefused()) } }
             val uploading =
                 if (sent == SendEnd.More) {
                     launch(start = CoroutineStart.UNDISPATCHED) { upload(stream, this@exchange) }
@@ -222,6 +222,8 @@ internal class Http3Lane(
             } finally {
                 response.close()
             }
+            // The exchange's response is over: a GOAWAY from here on refuses nothing of it.
+            goAwayWatch.cancel()
             uploading?.join()
         }
 
