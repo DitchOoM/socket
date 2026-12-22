@@ -1,6 +1,8 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.testkit.DeadlineMeter
+import com.ditchoom.testkit.metered
 import com.ditchoom.transport.ChainFault
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.PlatformVerifyError
@@ -19,6 +21,7 @@ import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLServerSocket
 import javax.net.ssl.SSLSocket
 import kotlin.concurrent.thread
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -30,6 +33,12 @@ import kotlin.time.Duration.Companion.seconds
  * store read and the chain presented, as Linux and Apple do, not as a bare `SSLHandshakeFailedException`.
  */
 class JvmTlsChainRejectionTests {
+    /** The library's own deadlines this test armed on the real clock: none may have used over half of itself (a slow machine fails it, not a fast one). */
+    private val deadlines = DeadlineMeter()
+
+    @AfterTest
+    fun noDeadlineOfTheLibraryUsedOverHalfOfItself() = deadlines.assertWithin("JvmTlsChainRejectionTests")
+
     @Test
     fun anUntrustedSelfSignedChainNamesTheCacertsAndTheChain() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
@@ -40,7 +49,7 @@ class JvmTlsChainRejectionTests {
                         dialFailure(
                             "127.0.0.1",
                             server.port,
-                            TransportConfig.Default.leaked().withConnectTimeout(10.seconds),
+                            TransportConfig.Default.leaked().metered(deadlines).withConnectTimeout(10.seconds),
                             tls = TlsConfig.Default,
                         ),
                     )
@@ -78,7 +87,7 @@ class JvmTlsChainRejectionTests {
                         dialFailure(
                             "127.0.0.1",
                             server.port,
-                            TransportConfig.Default.leaked().withConnectTimeout(10.seconds),
+                            TransportConfig.Default.leaked().metered(deadlines).withConnectTimeout(10.seconds),
                             tls = TlsConfig.Default,
                         ),
                     )

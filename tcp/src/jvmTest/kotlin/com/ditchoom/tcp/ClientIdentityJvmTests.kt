@@ -6,6 +6,8 @@ import com.ditchoom.address.Dial
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.testkit.DeadlineMeter
+import com.ditchoom.testkit.metered
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -24,6 +26,7 @@ import com.ditchoom.transport.tls.TlsIdentity
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFails
@@ -36,12 +39,18 @@ import kotlin.time.Duration.Companion.seconds
  * one that presents none.
  */
 class ClientIdentityJvmTests {
+    /** The library's own deadlines this test armed on the real clock: none may have used over half of itself (a slow machine fails it, not a fast one). */
+    private val deadlines = DeadlineMeter()
+
+    @AfterTest
+    fun noDeadlineOfTheLibraryUsedOverHalfOfItself() = deadlines.assertWithin("ClientIdentityJvmTests")
+
     private val server = TestKeys.generate()
     private val clientKeys = TestKeys.generate(alias = "client")
 
     private fun tls() = TlsServerConfig.of(server.pemIdentity()).withClientAuth(clientKeys.trustedAsClient(required = true))
 
-    private fun config(tls: TlsConfig) = TcpConfig.client(TransportConfig.Default.leaked(), tls = tls)
+    private fun config(tls: TlsConfig) = TcpConfig.client(TransportConfig.Default.leaked().metered(deadlines), tls = tls)
 
     @Test
     fun aServerRequiringACertificateAcceptsAClientThatPresentsItsIdentity() =
@@ -79,7 +88,7 @@ class ClientIdentityJvmTests {
             withTlsServer(
                 ClientIdentityJvmTests::class,
                 tls(),
-                TransportConfig.Default.leaked().observe(AllLayers.Info, events.observer),
+                TransportConfig.Default.leaked().metered(deadlines).observe(AllLayers.Info, events.observer),
             ) { port ->
                 // TLS 1.3 completes the client's handshake before the server's verdict arrives: the refusal reaches the client on
                 // its first read, and the server's observer hears it whatever the client saw.
