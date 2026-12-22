@@ -6,14 +6,19 @@ import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Zone
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 
 /** A link-local IPv6 address belongs to one interface, named by its zone: a listener listens on it there. */
@@ -21,9 +26,14 @@ class LinkLocalListenTests {
     /** The link-local addresses of up to two different interfaces, whichever this machine has. */
     private fun addressesUnderTest(test: String): List<String> {
         val chosen = linkLocalAddressesWithZones().distinctBy { it.substringAfter('%') }.take(2)
-        if (chosen.isEmpty()) println("SKIPPED $test: this machine has no link-local IPv6 address")
+        if (chosen.isEmpty()) println("SKIPPED $test: this machine has no link-local IPv6 address that answers a connect of its own")
         return chosen
     }
+
+    /** [text] with its zone as the interface's number: a listener and a connect take either form. */
+    private fun byNumber(text: String): String = "${text.substringBefore('%')}%${interfaceIndex(text.substringAfter('%'))}"
+
+    private fun within10s() = TransportConfig.Default.leaked().withConnectTimeout(10.seconds)
 
     private suspend fun listensAndAnswers(
         asked: IpAddress,
@@ -31,27 +41,35 @@ class LinkLocalListenTests {
     ) {
         val server = PlatformTcpListener.allocate(TcpConfig.server(TransportConfig.Default.leaked()))
         try {
-            server.bind(BindTo.at(asked, LocalPort.Ephemeral))
+            val accepted = server.bind(BindTo.at(asked, LocalPort.Ephemeral))
             val port = server.port().number
             // A simulator has no tool to ask; the connections below say it there.
             val reported = listeningLocalAddresses(port)
             if (reported == null) {
                 println("NOT READ BACK: this platform cannot say which address port $port is bound to")
             } else {
-                assertEquals(1, reported.toSet().size, "asked $asked, the system reports $reported")
-                assertTrue(reported.first().removePrefix("[").startsWith("fe80:"), "asked $asked, the system reports $reported")
+                // Not that it is the only one: some listings have other processes' listeners on this port too.
+                assertTrue(reported.any { it.removePrefix("[").startsWith("fe80:") }, "asked $asked, the system reports $reported")
             }
-            val reached = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(10.seconds))
-            try {
-                reached.open(Dial(dialled, port))
-            } finally {
-                reached.close()
-            }
-            val elsewhere = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(10.seconds))
-            try {
-                assertFailsWith<TransportException>("127.0.0.1 reached a listener on $asked") { elsewhere.open(Dial("127.0.0.1", port)) }
-            } finally {
-                elsewhere.close()
+            coroutineScope {
+                val firstAccepted =
+                    async {
+                        val connection = accepted.first()
+                        try {
+                            connection.remotePort()
+                        } finally {
+                            connection.close()
+                        }
+                    }
+                // Another process may hold 127.0.0.1 at this port and answer: whether the attempt connects says nothing. The listener is
+                // asked: the first connection it gets is the one dialled to its own address afterwards.
+                TcpConnection.connect(Dial("127.0.0.1", port), within10s()).fold({ it.close() }, { println("127.0.0.1: $it") })
+                val reached = TcpConnection.connect(Dial(dialled, port), within10s()).getOrElse { fail("no connection to $dialled: $it") }
+                try {
+                    assertEquals(reached.localPort(), firstAccepted.await(), "127.0.0.1 reached a listener on $asked")
+                } finally {
+                    reached.close()
+                }
             }
         } finally {
             server.close()
@@ -62,7 +80,7 @@ class LinkLocalListenTests {
     fun aListenerOnALinkLocalAddressListensThereWithItsZoneByName() =
         runTestNoTimeSkipping {
             for (text in addressesUnderTest("aListenerOnALinkLocalAddressListensThereWithItsZoneByName")) {
-                listensAndAnswers(IpAddress(text), text)
+                for (dialled in listOf(text, byNumber(text))) listensAndAnswers(IpAddress(text), dialled)
             }
         }
 
@@ -70,20 +88,24 @@ class LinkLocalListenTests {
     fun aListenerOnALinkLocalAddressListensThereWithItsZoneByIndex() =
         runTestNoTimeSkipping {
             for (text in addressesUnderTest("aListenerOnALinkLocalAddressListensThereWithItsZoneByIndex")) {
-                val index = interfaceIndex(text.substringAfter('%'))
-                val address = assertIs<IpAddress.V6>(IpAddress("${text.substringBefore('%')}%$index"))
+                val address = assertIs<IpAddress.V6>(IpAddress(byNumber(text)))
                 assertIs<Zone.Index>(address.zone)
-                listensAndAnswers(address, text)
+                for (dialled in listOf(text, byNumber(text))) listensAndAnswers(address, dialled)
             }
         }
 
     @Test
-    fun aZoneThatNamesNoInterfaceIsRefusedAtTheBind() =
+    fun aZoneThatNamesNoInterfaceIsRefusedAtTheBind() = assertNoSuchZone("nosuch0")
+
+    @Test
+    fun aZoneNumberThatNoInterfaceHasIsRefusedAtTheBind() = assertNoSuchZone("99999")
+
+    private fun assertNoSuchZone(zone: String) =
         runTestNoTimeSkipping {
             val server = PlatformTcpListener.allocate(TcpConfig.server(TransportConfig.Default.leaked()))
             try {
                 val refused =
-                    assertFailsWith<TransportException> { server.bind(BindTo.at(IpAddress("fe80::1%nosuch0"), LocalPort.Ephemeral)) }
+                    assertFailsWith<TransportException> { server.bind(BindTo.at(IpAddress("fe80::1%$zone"), LocalPort.Ephemeral)) }
                 assertIs<TransportFailure.Listen.AddressNotLocal>(refused.failure)
             } finally {
                 server.close()

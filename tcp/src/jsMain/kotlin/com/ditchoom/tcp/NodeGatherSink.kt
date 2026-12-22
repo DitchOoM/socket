@@ -4,7 +4,6 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.asUint8Array
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.chunk.CancelledCaller
 import com.ditchoom.io.chunk.GatherSink
 import com.ditchoom.io.chunk.PackingWriter
@@ -27,7 +26,7 @@ import com.ditchoom.transport.TransportException
  * own close ends that. A write still queued behind the gather in flight is taken back whole.
  */
 internal class NodeGatherSink(
-    private val socket: Socket,
+    val socket: Socket,
     override val copies: BufferFactory,
     private val closeLink: () -> Unit,
 ) : GatherSink {
@@ -36,29 +35,18 @@ internal class NodeGatherSink(
     /** `cork`, `uncork` and the error-reporting `write` overload, kept off the public `Socket` declaration. */
     private val node: dynamic = socket.asDynamic()
 
-    /** The staging copy the gather in flight reads: grown (never shrunk) up to [STAGING_KEPT], then one per larger gather ([alone]). */
+    /** The staging copy the gather in flight reads: grown (never shrunk) up to [STAGING_KEPT], then one per larger gather. */
     private var staging: PlatformBuffer? = null
 
-    /** The memory of a gather in flight that is too large for [staging]: given back once it is out. */
-    private var alone: PlatformBuffer? = null
-
-    private enum class Gather { None, InFlight }
-
-    private enum class Life { Open, Over }
-
-    private var gather = Gather.None
-    private var life = Life.Open
+    /** The memory of a gather larger than [STAGING_KEPT], made for it alone: given back when its last chunk is flushed. */
+    private val oneOffs = ArrayList<PlatformBuffer>(1)
 
     /** Bytes of the gather in flight; one is in flight at a time. */
     private var inFlight = 0L
 
     /** The last chunk's flush: Node flushes in order, so every chunk of the gather is out. */
     private val flushed: (Any?) -> Unit = { error ->
-        // Node reads none of it any more, whether it went out or the socket is gone. Before the writer is told, which may gather again at once.
-        gather = Gather.None
-        alone?.freeIfNeeded()
-        alone = null
-        if (life == Life.Over) letGo()
+        giveBackOneOffs()
         if (error == null) {
             writer.gatherDone(inFlight)
         } else {
@@ -75,7 +63,6 @@ internal class NodeGatherSink(
         for (i in 0 until count) total += w.unsent.also { if (i + 1 < count) w = w.nextInBatch!! }
         inFlight = total
         val memory = stagingFor(total.toInt())
-        gather = Gather.InFlight
         var at = 0
         writer.tally.osCall(count, total) // one uncork flushes the corked chunks as one writev
         if (count > 1) node.cork()
@@ -99,22 +86,25 @@ internal class NodeGatherSink(
     private fun stagingFor(total: Int): PlatformBuffer {
         val kept = staging
         if (kept != null && kept.capacity >= total) return kept
-        if (total > STAGING_KEPT) return copies.allocate(total.bytes).also { alone = it }
+        if (total > STAGING_KEPT) return copies.allocate(total.bytes).also { oneOffs.add(it) }
         var size = STAGING_FIRST
         while (size < total) size = size shl 1
-        letGo()
         return copies.allocate(size.bytes).also { staging = it }
     }
 
-    /** The connection is over: what it staged in goes back to its factory, after the gather in flight. */
-    fun end() {
-        life = Life.Over
-        if (gather == Gather.None) letGo()
+    /**
+     * The socket is destroyed: Node cancels what it still queued and reads none of it any more, so the connection's staging memory (and a
+     * gather's own, if its flush never came) goes back to the factory it came from.
+     */
+    fun release() {
+        giveBackOneOffs()
+        staging?.freeNativeMemory()
+        staging = null
     }
 
-    private fun letGo() {
-        staging?.freeIfNeeded()
-        staging = null
+    private fun giveBackOneOffs() {
+        oneOffs.forEach { it.freeNativeMemory() }
+        oneOffs.clear()
     }
 
     override fun takenCancelled() = closeLink()

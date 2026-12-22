@@ -33,7 +33,7 @@ public fun Secrets.overwriteIn(
 ): Overwritten {
     val size = content.remaining()
     val copy = memory.allocate(maxOf(1, size).bytes)
-    copy.write(content.slice())
+    content.copyRemainingTo(copy)
     copy.resetForRead()
     val patterns = ArrayList<PlatformBuffer>()
     try {

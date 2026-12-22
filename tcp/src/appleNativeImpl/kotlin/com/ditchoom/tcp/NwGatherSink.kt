@@ -1,6 +1,7 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.buffer.withNativeAddress
 import com.ditchoom.io.chunk.PendingWrite
 import com.ditchoom.tcp.nwhelpers.nw_helper_send_tcp_gather
 import com.ditchoom.transport.SocketOperation
@@ -11,10 +12,8 @@ import kotlinx.cinterop.UByteVar
 import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.convert
 import kotlinx.cinterop.memScoped
-import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.set
 import kotlinx.cinterop.toCPointer
-import platform.Foundation.NSData
 import platform.Network.nw_connection_t
 import platform.posix.size_tVar
 
@@ -30,9 +29,6 @@ internal class NwGatherSink(
     private val connection: nw_connection_t,
 ) : CopyingSend {
     lateinit var sink: EarlySendSink
-
-    /** Buffers with no native address, held as NSData for the length of the copy. */
-    private var held = arrayOfNulls<NSData>(0)
 
     private val completion: (Int, Int, String?) -> Unit = { domain, code, description ->
         sink.completed(
@@ -54,29 +50,47 @@ internal class NwGatherSink(
         memScoped {
             val pointers = allocArray<CPointerVar<UByteVar>>(count)
             val lengths = allocArray<size_tVar>(count)
-            var w = first
-            for (i in 0 until count) {
-                pointers[i] = addressOf(i, w)
-                lengths[i] = w.unsent.convert()
-                if (i + 1 < count) w = w.nextInBatch!!
-            }
             sink.writer.tally.osCall(count, total)
             sink.writer.tally.copied(total) // nw_helper_send_tcp_gather copies the gather into one block (D5: no hand-over yet)
-            val answer = nw_helper_send_tcp_gather(connection, pointers, lengths, count, completion)
-            held.fill(null)
-            answer == 0
+            gather(0, first, count, pointers, lengths) == 0
         }
 
-    private fun addressOf(
+    /**
+     * Fills slot [i] with the write's address and goes on to the next, so that a buffer with no native address (a heap array) stays pinned
+     * (or staged by the buffer library) until the one send has copied the lot: one copy for a heap buffer, none beside it.
+     */
+    private fun gather(
         i: Int,
         w: PendingWrite,
-    ): CPointer<UByteVar> {
+        count: Int,
+        pointers: CPointer<CPointerVar<UByteVar>>,
+        lengths: CPointer<size_tVar>,
+    ): Int {
+        lengths[i] = w.unsent.convert()
         val b = w.buffer
         val native = b.nativeMemoryAccess
-        if (native != null) return (native.nativeAddress + w.unsentFrom).toCPointer()!!
-        if (held.size <= i) held = held.copyOf(maxOf(i + 1, held.size * 2))
-        val data = b.toNSData() // from the position; a write here is never partly sent (sent is 0)
-        held[i] = data
-        return data.bytes!!.reinterpret()
+        return if (native != null) {
+            pointers[i] = (native.nativeAddress + w.unsentFrom).toCPointer()!!
+            gatherNext(i, w, count, pointers, lengths)
+        } else {
+            // From the position: a write here is never partly sent (sent is 0).
+            b.withNativeAddress { address, _ ->
+                pointers[i] = address.toCPointer()!!
+                gatherNext(i, w, count, pointers, lengths)
+            }
+        }
     }
+
+    private fun gatherNext(
+        i: Int,
+        w: PendingWrite,
+        count: Int,
+        pointers: CPointer<CPointerVar<UByteVar>>,
+        lengths: CPointer<size_tVar>,
+    ): Int =
+        if (i + 1 < count) {
+            gather(i + 1, w.nextInBatch!!, count, pointers, lengths)
+        } else {
+            nw_helper_send_tcp_gather(connection, pointers, lengths, count, completion)
+        }
 }

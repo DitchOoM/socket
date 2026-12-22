@@ -185,6 +185,7 @@ jobs:
       # Read-only: the iOS simulator shard of build-apple is the single writer of this lane's entry.
       - name: Restore the PR's Gradle build cache
         if: ${{ inputs.kn-test-binaries == 'link' && steps.knbins.outputs.cache-hit != 'true' }}
+        continue-on-error: true # without it the job compiles cold
         uses: ./.github/actions/pr-build-cache
         with:
           mode: restore
@@ -197,6 +198,7 @@ jobs:
         run: ./gradlew :quic-quiche:linkDebugTestMacosArm64 :quic-quiche:linkDebugTestIosSimulatorArm64 -Psocket.skipNativeMetadata=true --no-configuration-cache
       - name: Keep the linked test binaries for the next run of this commit
         if: ${{ inputs.kn-test-binaries == 'link' && steps.knbins.outputs.cache-hit != 'true' && github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/heads/ci/') }}
+        continue-on-error: true # a save never decides the job
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |

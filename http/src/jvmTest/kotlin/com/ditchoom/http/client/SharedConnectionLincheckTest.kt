@@ -72,7 +72,7 @@ private class Real : Counted {
     private val connection =
         SharedConnection(
             Open,
-            PoolState(ConnectionScope(scope)),
+            PoolState(ConnectionScope(scope), silence = SilenceWatch(VirtualClock(), scope)),
             PoolLimits.Default.withIdleFor(Duration.INFINITE).withLifetime(Lifetime.Unbounded),
             VirtualClock(),
             scope,

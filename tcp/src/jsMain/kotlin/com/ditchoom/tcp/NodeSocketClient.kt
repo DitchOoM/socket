@@ -295,15 +295,7 @@ internal open class NodeSocket(
      */
     private var packer: PackingWriter? = null
     private var packedSocket: Socket? = null
-
-    /** What [packer] writes through. */
-    private var packing: NodeGatherSink? = null
-
-    /** What is still queued fails, and the writes' staging memory goes back. */
-    private fun endPacker() {
-        packer?.close(TransportException(ClosedFault.Closed))
-        packing?.end()
-    }
+    private val gatherSinks = ArrayList<NodeGatherSink>(1)
 
     /** The writer for runs of codec writes: the open socket's. */
     private fun packerNow(): PackingWriter? {
@@ -320,9 +312,9 @@ internal open class NodeSocket(
             }
         return PackingWriter(sink, WriteCounting.tally("node")) { cont, result -> cont.resumeWith(result) }.also {
             sink.writer = it
+            gatherSinks.add(sink)
             packer = it
             packedSocket = socket
-            packing = sink
         }
     }
 
@@ -507,6 +499,7 @@ internal open class NodeSocket(
         val node = socket.asDynamic()
         val shutdownInFlight = node.writableEnded == true && node.writableFinished != true
         if (reset && !shutdownInFlight) socket.resetOrDestroy() else socket.destroy()
+        gatherSinks.removeAll { sink -> (sink.socket === socket).also { mine -> if (mine) sink.release() } }
         onReleased?.invoke()
         onReleased = null
     }
@@ -521,7 +514,7 @@ internal open class NodeSocket(
         scopedSends.close()
         val socket = netSocket ?: return
         endGracefully(socket)
-        endPacker()
+        packer?.close(TransportException(ClosedFault.Closed))
     }
 
     /**
@@ -543,7 +536,7 @@ internal open class NodeSocket(
         scopedReads.askedClose(CloseWaits.Immediate)
         scopedReads.close()
         scopedSends.close()
-        if (socket != null) endPacker()
+        if (socket != null) packer?.close(TransportException(ClosedFault.Closed))
     }
 }
 
@@ -695,7 +688,14 @@ private class NodeEndpoint(
 ) : DialTarget {
     override val dialAddress: IpAddress get() = address.ip
     override val dialPort: Int get() = address.port.number
-    val host: String get() = address.ip.toString()
+
+    /** With a zone Node does not list, the address as it was given: the system answers for it. */
+    val host: String
+        get() =
+            when (val text = nodeAddress(address.ip, NodeHost.running, ::nodeInterfaces)) {
+                is NodeAddress.Text -> text.text
+                is NodeAddress.NoInterface -> address.ip.toString()
+            }
     val port: Int get() = address.port.number
 
     /** What an attempt at this endpoint tells a failure it was dialing. */
