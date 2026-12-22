@@ -56,7 +56,16 @@ run :tcp:jvmTest
 check "a JVM-only gate may use alien: idle alien wins" "$([ $rc -eq 0 ] && chose alien-B && echo 0 || echo 1)"
 probe alien "cpu=1 free=0 laneA=free laneB=busy"
 run :tcp:jvmTest
-check "alien lane B held: not chosen" "$([ $rc -eq 0 ] && chose laptop && printf '%s' "$ERR" | grep -q 'lane B is held' && echo 0 || echo 1)"
+check "alien lane B held, lane A free: a plain JVM gate takes lane A" "$([ $rc -eq 0 ] && chose alien-A && echo 0 || echo 1)"
+probe alien "cpu=1 free=0 laneA=free laneB=busy laneC=free"
+run :tcp:jvmTest
+check "B held, C and A free: the first free of B, C, A is C" "$([ $rc -eq 0 ] && chose alien-C && echo 0 || echo 1)"
+probe alien "cpu=1 free=0 laneA=free laneB=free laneC=free"
+run :tcp:jvmTest
+check "all three free: B first" "$([ $rc -eq 0 ] && chose alien-B && echo 0 || echo 1)"
+probe alien "cpu=1 free=0 laneA=busy laneB=busy laneC=busy"
+run :tcp:jvmTest
+check "alien both lanes held: not chosen" "$([ $rc -eq 0 ] && chose laptop && printf '%s' "$ERR" | grep -q 'every lane (B, C, A) is held' && echo 0 || echo 1)"
 probe alien "cpu=1 free=0 laneA=free laneB=free"
 
 run :tcp:macosArm64Test
@@ -80,6 +89,20 @@ check "every Mac full and the task needs a Mac: exit 3, not alien" "$([ $rc -eq 
 run :tcp:jvmTest
 check "a JVM task with the Macs full goes to alien" "$([ $rc -eq 0 ] && chose alien-B && echo 0 || echo 1)"
 for p in "${bg[@]}"; do kill "$p" 2>/dev/null; done; bg=()
+
+probe alien "cpu=3 free=0 laneA=free laneB=free laneC=free"
+run :tcp:linuxX64Test
+check "a Linux native task goes to alien only, even with the Macs idle" "$([ $rc -eq 0 ] && chose alien-B && printf '%s' "$ERR" | grep -q 'local: .*run only on alien' && echo 0 || echo 1)"
+run :tcp:compileKotlinLinuxX64 :tcp:linkDebugTestLinuxX64 :tcp:linuxX64Test
+check "Linux native compile, link and test together: alien" "$([ $rc -eq 0 ] && chose 'alien-.' && echo 0 || echo 1)"
+probe alien "cpu=3 free=0 laneA=busy laneB=busy laneC=busy"
+run :tcp:linuxX64Test
+check "Linux native with every alien lane held: wait (exit 3), never a Mac" "$([ $rc -eq 3 ] && echo 0 || echo 1)"
+probe alien "cpu=3 free=0 laneA=free laneB=free laneC=free"
+run :tcp:linuxX64Test :tcp:macosArm64Test
+check "Linux native plus a Mac task: split them (exit 2)" "$([ $rc -eq 2 ] && printf '%s' "$ERR" | grep -q 'split them' && echo 0 || echo 1)"
+run :tcp:linuxX64Test :tcp:jvmTest
+check "Linux native plus a JVM task: alien" "$([ $rc -eq 0 ] && chose 'alien-.' && echo 0 || echo 1)"
 
 run :quic-quiche:lincheckTest
 check "Lincheck: this Mac only, even when the laptop is idler" "$([ $rc -eq 0 ] && chose local && printf '%s' "$ERR" | grep -q 'laptop: .*Lincheck runs on this Mac' && echo 0 || echo 1)"

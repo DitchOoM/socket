@@ -9,8 +9,10 @@
 #
 # Machines (GATE_HOSTS, default "local:8 laptop:4 alien"): `local` is this Mac with N slots (GATE_SNAPSHOT_SLOTS
 # overrides 8), `<ssh host>:N` another Mac with N slots, and `alien` the Linux box with its two gate lanes:
-#   lane A  flock ~/prepush/lock   CPUs 0-3,12-15   Docker, fixed ports, the harness
-#   lane B  flock ~/prepush/lock2  CPUs 16-23       everything else
+#   lane A  flock ~/prepush/lock   CPUs 0-3,12-15   Docker, fixed ports, the harness (plain jobs may use it when free)
+#   lane B  flock ~/prepush/lock2  CPUs 16-23
+#   lane C  flock ~/prepush/lock3  CPUs 4-11        only while ~/prepush/bench.lock is free (benchmarks own those CPUs)
+# A plain job takes the first FREE lane of B, C, A; a harness job only A.
 # A machine is probed by ssh (BatchMode, 5 s connect timeout; unreachable = skipped): its CPU use over one second
 # (top on macOS, /proc/stat on Linux; never the load average, which macOS inflates with waiting threads) and its free
 # slots (the slot lock files of gate-snapshot.sh, tried without keeping them).
@@ -18,6 +20,7 @@
 # What cannot run where:
 #   * only Linux-safe JVM tasks (jvm*Test and the allocation/timing/measure JVM tasks) may go to alien; every other
 #     task (Apple, Android, JS, Kotlin/Native, ktlint, ABI, anything not named here) needs a Mac;
+#   * linuxX64/linuxArm64 test, compile and link tasks run ONLY on alien (they cannot run on a Mac);
 #   * Docker, the harness, h2spec and interop (fixed ports) run only on alien lane A;
 #   * Lincheck runs on this Mac only;
 #   * allocation, timing, measure and soak tasks run only where CPU use is under GATE_BUSY_LIMIT (70) percent.
@@ -38,19 +41,24 @@ for a in "$@"; do case "$a" in -*) ;; *) tasks+=("$a") ;; esac; done
 [ "${#tasks[@]}" -gt 0 ] || die "no tasks"
 linux_ok='^(jvm[A-Za-z0-9]*Test|coreAllocationTest|timingSensitiveTest|handshakeSweepTest|releaseMeasureTest|retainedMemoryTest|mainThreadSafetyTest|pendingTest|compileTestKotlinJvm|jvmJar)$'
 harness_re='[Hh]arness|[Dd]ocker|h2spec|[Ii]nterop'
-all_linux=1 lincheck=0 harness=0 timing=0
+linux_native_re='[Ll]inux(X64|Arm64)'
+all_linux=1 lincheck=0 harness=0 timing=0 linux_native=0 any_mac=0
 for t in "${tasks[@]}"; do
   name="${t##*:}"
-  [[ "$name" =~ $linux_ok ]] || all_linux=0
+  if [[ "$name" =~ $linux_native_re ]]; then linux_native=1
+  elif [[ "$name" =~ $linux_ok ]]; then :
+  else all_linux=0; any_mac=1; fi
   [[ "$name" =~ [Ll]incheck ]] && lincheck=1
   [[ "$name" =~ $harness_re ]] && harness=1
   [[ "$name" =~ Allocation|timingSensitive|[Mm]easure|[Ss]oak|retainedMemory ]] && timing=1
 done
+[ "$linux_native" -eq 1 ] && [ "$any_mac" -eq 1 ] && die "Linux native tasks run only on alien and the other tasks need a Mac: split them"
+[ "$linux_native" -eq 1 ] && [ "$lincheck" -eq 1 ] && die "Linux native tasks run only on alien and Lincheck only on this Mac: split them"
 [ "$harness" -eq 1 ] && [ "$lincheck" -eq 1 ] && die "tasks need alien lane A (harness) and this Mac (Lincheck) at once: split them"
 if [ "$harness" -eq 1 ]; then
   for t in "${tasks[@]}"; do
     name="${t##*:}"
-    [[ "$name" =~ $linux_ok ]] || [[ "$name" =~ $harness_re ]] || die "'$name' needs a Mac but the harness tasks run only on alien lane A: split them"
+    [[ "$name" =~ $linux_ok ]] || [[ "$name" =~ $harness_re ]] || [[ "$name" =~ $linux_native_re ]] || die "'$name' needs a Mac but the harness tasks run only on alien lane A: split them"
   done
 fi
 
@@ -75,10 +83,11 @@ while [ \$i -lt \$slots ]; do
 done
 out="cpu=\$cpu free=\$free"
 if [ $3 -eq 1 ]; then
-  a=busy; b=busy
+  a=busy; b=busy; c=busy
   flock -n "\$HOME/prepush/lock" true 2>/dev/null && a=free
   flock -n "\$HOME/prepush/lock2" true 2>/dev/null && b=free
-  out="\$out laneA=\$a laneB=\$b"
+  flock -n "\$HOME/prepush/lock3" flock -n "\$HOME/prepush/bench.lock" true 2>/dev/null && c=free
+  out="\$out laneA=\$a laneB=\$b laneC=\$c"
 fi
 echo "\$out"
 PROBE
@@ -114,15 +123,21 @@ while [ "$i" -lt "$n" ]; do
       if [ "$all_linux" -eq 0 ] && [ "$harness" -eq 0 ]; then verdict="not eligible: has tasks that need a Mac"
       elif [ "$lincheck" -eq 1 ]; then verdict="not eligible: Lincheck runs on this Mac"
       else
-        if [ "$harness" -eq 1 ]; then lane=A; else lane=B; fi
-        st="$(sed -n "s/.*lane${lane}=\\([a-z]*\\).*/\\1/p" <<<"$res")"
+        st=busy; lane=""
+        lane_state() { sed -n "s/.*lane$1=\\([a-z]*\\).*/\\1/p" <<<"$res"; }
+        if [ "$harness" -eq 1 ]; then lane=A; st="$(lane_state A)"
+        else
+          for l in B C A; do if [ "$(lane_state $l)" = free ]; then lane=$l; st=free; break; fi; done
+          [ -n "$lane" ] || lane=B
+        fi
         any_eligible=1
         if [ "$timing" -eq 1 ] && [ "$cpu" -ge "$busy_limit" ]; then verdict="eligible but busy: CPU $cpu% is over $busy_limit% for a timing/allocation task"
-        elif [ "$st" != free ]; then verdict="eligible but lane $lane is held"
+        elif [ "$st" != free ]; then if [ "$harness" -eq 1 ]; then verdict="eligible but lane A is held"; else verdict="eligible but every lane (B, C, A) is held"; fi
         else verdict="free: lane $lane"; fi
       fi
     else
-      if [ "$harness" -eq 1 ]; then verdict="not eligible: Docker/fixed-port tasks run only on alien lane A"
+      if [ "$linux_native" -eq 1 ]; then verdict="not eligible: Linux native tasks run only on alien"
+      elif [ "$harness" -eq 1 ]; then verdict="not eligible: Docker/fixed-port tasks run only on alien lane A"
       elif [ "$lincheck" -eq 1 ] && [ "$name" != local ]; then verdict="not eligible: Lincheck runs on this Mac"
       else
         any_eligible=1

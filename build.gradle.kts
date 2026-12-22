@@ -6,6 +6,7 @@ import org.gradle.api.tasks.testing.TestOutputListener
 import org.gradle.api.tasks.testing.TestResult
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
+import java.lang.management.ManagementFactory
 import java.net.URI
 import java.security.MessageDigest
 import java.util.Base64
@@ -1462,6 +1463,27 @@ project(":quic-quiche") {
                 dependencies { implementation(project(":io-loop-testkit")) }
             }
         }
+    }
+}
+
+// Test JVM forks. A fork is a separate process, so everything a suite keeps process-wide (the owned loops and read pools,
+// the pool-out and leak-kit counters, system properties a test sets and restores, native library extraction) is its own in each fork,
+// and classes spread over forks without any change to them. `-P<name>=N` sets N (1 = the old single process); the default is the
+// CPUs less one, capped at 4 and by 3 GB of RAM per fork, so a 3-core CI runner stays at 2 and a Mac gets 4. The allocation,
+// timing, memory and Lincheck tasks keep a process of their own: they are other tasks and are not given forks here.
+fun testForks(property: String): Int {
+    providers.gradleProperty(property).orNull?.toIntOrNull()?.let { return it.coerceAtLeast(1) }
+    val cpus = Runtime.getRuntime().availableProcessors()
+    val ramGb =
+        (ManagementFactory.getOperatingSystemMXBean() as? com.sun.management.OperatingSystemMXBean)
+            ?.totalMemorySize
+            ?.let { (it / (1L shl 30)).toInt() } ?: 8
+    return minOf(4, cpus - 1, ramGb / 3).coerceAtLeast(1)
+}
+
+project(":quic-quiche") {
+    afterEvaluate {
+        tasks.named<Test>("jvmTest") { maxParallelForks = testForks("quicheTestForks") }
     }
 }
 
