@@ -2805,6 +2805,23 @@ allprojects {
     }
 }
 
+// ─── the compileSdk an app needs to use a published AAR ──────────────────────────────────
+//
+// AGP writes `minCompileSdk` into every AAR (META-INF/com/android/build/gradle/aar-metadata.properties) and an app whose compileSdk
+// is lower cannot use the AAR at all. Left alone it is the library's own compileSdk (37): no app on 36 could use us. It is the floor
+// of what we really need instead: the largest minCompileSdk of the AARs we depend on (androidx.startup 1.2.0: 34; buffer
+// 7.0.0-alpha11: 36), and nothing we expose needs an API above it (no public signature, constant or resource of API 35 or higher).
+// One value for every module; `.ci/android-minsdk-consumer` compiles against exactly it, and `checkPublishedAarMetadata` fails when a
+// published AAR says anything else. compileSdk stays 37 for the library's own compilation.
+val minCompileSdkOfApps = 36
+allprojects {
+    pluginManager.withPlugin("com.android.library") {
+        extensions.configure<com.android.build.api.dsl.LibraryExtension> {
+            defaultConfig.aarMetadata.minCompileSdk = minCompileSdkOfApps
+        }
+    }
+}
+
 // ─── commonTest on a device (ART), not only on the host JVM ──────────────────────────────
 //
 // An Android library's androidUnitTest runs commonTest on the host JVM against android.jar stubs, never on ART. The
