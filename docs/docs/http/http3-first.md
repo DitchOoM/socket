@@ -5,7 +5,7 @@ title: HTTP/3 first
 
 # HTTP/3 first
 
-`Versions.Http3First` makes [the client](./client.md) try HTTP/3 before TCP, for `https` origins, and fall back to HTTP/2 or HTTP/1.1 by
+`HttpSettings.withHttp3(engine)` makes [the client](./client.md) try HTTP/3 before TCP, for `https` origins, and fall back to HTTP/2 or HTTP/1.1 by
 itself. Nothing else about the calls changes: the same verbs, redirects, bodies and results.
 
 ## What it does
@@ -21,45 +21,37 @@ remembers the origin for its own life: calls go over TCP alone for one minute, t
 pause, one hour at most. One later HTTP/3 win clears it. An address the dial check refuses is refused for TCP too, so the fallback never
 goes round the check. If neither connects, the call is `NotSent` with `NeitherConnected`, which names both failures.
 
-`Versions.Only(HttpVersion.Http3)` ignores all of it: it always dials QUIC and never falls back.
+`withHttp3Only` ignores all of it: it always dials QUIC and never falls back.
 
 ## Use it
 
+One line adds HTTP/3 to the client's settings. The QUIC engine goes with it, so there is no way to ask for HTTP/3 and not have it.
+
 ```kotlin
-import com.ditchoom.http.HttpVersion
-import com.ditchoom.http.InternalHttpApi
-import com.ditchoom.http.NeitherConnected
-import com.ditchoom.http.Versions
 import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.client.Bodies
-import com.ditchoom.http.client.HttpClient
 import com.ditchoom.http.client.HttpSettings
 import com.ditchoom.http.client.get
 import com.ditchoom.http.client.httpClient
-import com.ditchoom.http.h3.client.Http3Connector
+import com.ditchoom.http.client.withHttp3
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.transport.ConnectionScope
 
-// The connector is how a client learns HTTP/3: it is internal for now, so the opt-in is in this one place.
-@OptIn(InternalHttpApi::class)
-fun ConnectionScope.clientWithHttp3(): HttpClient =
-    httpClient(HttpSettings.Default.withConnector(Http3Connector(Quiche)).withVersions(Versions.Http3First))
-
-suspend fun fetch(http: HttpClient) {
+suspend fun fetch(owner: ConnectionScope) {
+    val http = owner.httpClient(HttpSettings.Default.withHttp3(Quiche))
     when (val answer = http.get("https://example.com/", Bodies.Text)) {
         is HttpResult.Success -> println(answer.value) // over HTTP/3, or over TCP when that was first
-        is HttpResult.NotSent -> {
-            val why = answer.why
-            if (why is NeitherConnected) println("HTTP/3: ${why.http3}, TCP: ${why.tcp}")
-        }
+        is HttpResult.NotSent -> println(answer.why) // NeitherConnected names the HTTP/3 and the TCP failure
         else -> println(answer)
     }
 }
 ```
 
+`withHttp3Only(Quiche)` is the same without the fallback: every call goes over HTTP/3, and a server that cannot be reached over QUIC is `NotSent`.
+
 ## Switch it off
 
-Choose another version for the client or for one request; a request's own setting wins.
+For one call, ask for HTTP/1.1 or HTTP/2 only: the request's own setting wins over the client's. For the client, leave `withHttp3` out of its settings.
 
 ```kotlin
 import com.ditchoom.http.Method
@@ -67,18 +59,13 @@ import com.ditchoom.http.Versions
 import com.ditchoom.http.client.Bodies
 import com.ditchoom.http.client.HttpClient
 import com.ditchoom.http.client.HttpRequest
-import com.ditchoom.http.client.HttpSettings
 import com.ditchoom.http.client.send
-
-val tcpOnly: HttpSettings = HttpSettings.Default.withVersions(Versions.Auto)
 
 suspend fun overTcpThisTime(http: HttpClient) {
     val request = HttpRequest.of(Method.Get, "https://example.com/").withVersions(Versions.Auto)
     println(http.send(request, Bodies.Text))
 }
 ```
-
-Without a connector in the settings, `Http3First` is `Auto`: there is no QUIC to try.
 
 ## What it costs
 
@@ -88,6 +75,9 @@ its upload beside it. The race costs the dial only: a call over an established c
 
 ## Where it exists
 
-JVM, Android, Apple and Linux have HTTP/3 (QUIC is quiche on all four). The browser and Node have no HTTP/3 connector, so `Http3First` is
-`Auto` there. Interop is tested against two servers that share no code with this library: aioquic and quic-go, each answering GET, large
-downloads, uploads, HEAD, 404, redirects, trailers, 200 requests on one connection and a GOAWAY, and a network that swallows QUIC.
+`withHttp3` takes a `QuicEngine`, and where the library has none there is nothing to pass: the compiler answers, not a fallback at run time.
+`Quiche` is the engine on the JVM, Android, Apple and Linux. The browser, Node and wasm have no QUIC engine, so a call to it does not compile
+there; build the client's settings without it, and the client speaks HTTP/1.1 and HTTP/2 as before.
+
+Interop is tested against two servers that share no code with this library: aioquic and quic-go, each answering GET, large downloads, uploads,
+HEAD, 404, redirects, trailers, 200 requests on one connection and a GOAWAY, and a network that swallows QUIC.

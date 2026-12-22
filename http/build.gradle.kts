@@ -110,6 +110,8 @@ kotlin {
             api(project(":"))
             // bindHttp2 binds a TCP listener: its TLS config (TlsServerConfig) is in this module's signatures.
             api(project(":tcp"))
+            // withHttp3(engine): the connector and the QUIC engine type in its signature.
+            api(project(":http3"))
             // A codec's DecodeException is a body decoder refusing the content (Undecodable), not a bug.
             implementation(libs.buffer.codec)
         }

@@ -22,12 +22,13 @@ import com.ditchoom.http.ReceivedHead
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.Unsupported
-import com.ditchoom.http.Versions
 import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.client.Bodies
 import com.ditchoom.http.client.HttpSettings
 import com.ditchoom.http.client.get
 import com.ditchoom.http.client.httpClient
+import com.ditchoom.http.client.withHttp3
+import com.ditchoom.http.client.withHttp3Only
 import com.ditchoom.http.h3.client.Http3Connector
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
@@ -124,11 +125,7 @@ abstract class Http3LaneLoopbackTestSuite : Http3LoopbackHarness() {
                     val serverJob = launch { connections { server.serve(this) } }
                     val owner = ConnectionScope(CoroutineScope(Job()), config = connectionOptions)
                     try {
-                        val settings =
-                            HttpSettings.Default
-                                .withConnector(with(owner) { Http3Connector(Quiche, clientQuicOptions) })
-                                .withVersions(Versions.Http3First)
-                        val http = owner.httpClient(settings)
+                        val http = owner.httpClient(HttpSettings.Default.withHttp3(Quiche, clientQuicOptions))
                         val result = http.get("https://localhost:$port/x", Bodies.Discard)
                         assertEquals(201, assertIs<HttpResult.Success<*>>(result, "$result").status.code)
                     } finally {
@@ -157,18 +154,17 @@ abstract class Http3LaneLoopbackTestSuite : Http3LoopbackHarness() {
                     val owner =
                         ConnectionScope(CoroutineScope(Job()), config = connectionOptions.withDialCheck(DialCheck.PublicAddressesOnly))
                     try {
-                        val connector = with(owner) { Http3Connector(Quiche, clientQuicOptions) }
                         val url = "https://127.0.0.1:$port/x"
                         val only =
                             owner
-                                .httpClient(HttpSettings.Default.withConnector(connector).withVersions(Versions.Only(HttpVersion.Http3)))
+                                .httpClient(HttpSettings.Default.withHttp3Only(Quiche, clientQuicOptions))
                                 .get(url, Bodies.Discard)
                         val refused = assertIs<HttpResult.NotSent>(only, "$only")
                         assertTrue("NotPublic" in refused.why.toString(), "the check's reason: ${refused.why}")
 
                         val first =
                             owner
-                                .httpClient(HttpSettings.Default.withConnector(connector).withVersions(Versions.Http3First))
+                                .httpClient(HttpSettings.Default.withHttp3(Quiche, clientQuicOptions))
                                 .get(url, Bodies.Discard)
                         val both = assertIs<NeitherConnected>(assertIs<HttpResult.NotSent>(first, "$first").why)
                         assertTrue("NotPublic" in both.http3.toString(), "HTTP/3 refused by the check: ${both.http3}")
@@ -193,7 +189,7 @@ abstract class Http3LaneLoopbackTestSuite : Http3LoopbackHarness() {
                     val serverJob = launch { connections { server.serve(this) } }
                     val owner = ConnectionScope(CoroutineScope(Job()), config = connectionOptions)
                     try {
-                        val connector = with(owner) { Http3Connector(Quiche, clientQuicOptions) }
+                        val connector = Http3Connector(owner, Quiche, clientQuicOptions)
                         assertEquals(HttpVersion.Http3, connector.version)
                         val connection =
                             connector
@@ -229,7 +225,7 @@ abstract class Http3LaneLoopbackTestSuite : Http3LoopbackHarness() {
             wrapTestBody {
                 val owner = ConnectionScope(CoroutineScope(Job()), config = connectionOptions)
                 try {
-                    val connector = with(owner) { Http3Connector(Quiche, clientQuicOptions) }
+                    val connector = Http3Connector(owner, Quiche, clientQuicOptions)
                     val failure =
                         connector.connect(Origin.Http("localhost", 80)).fold({ fail("a cleartext origin was dialled") }, { it })
                     assertEquals(HttpVersion.Http3, assertIs<Unsupported>(failure).version)

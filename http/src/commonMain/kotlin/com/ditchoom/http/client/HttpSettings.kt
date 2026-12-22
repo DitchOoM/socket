@@ -288,8 +288,11 @@ public class HttpSettings private constructor(
 
     /** These settings with [connector] dialling the version it makes: HTTP/3 is added to a client by its module's connector. */
     @InternalHttpApi
-    public fun withConnector(connector: ClientConnector): HttpSettings =
-        with(choices = choices.with(connectors = choices.connectors.with(connector)))
+    public fun withConnector(connector: ClientConnector): HttpSettings = withConnector(ConnectorOf(connector.version) { connector })
+
+    /** These settings with the connector [of] makes for the owner of each client made from them. */
+    @InternalHttpApi
+    public fun withConnector(of: ConnectorOf): HttpSettings = with(choices = choices.with(connectors = choices.connectors.with(of)))
 
     /** These settings with [stage] innermost of the stages every hop goes through. */
     internal fun withStage(stage: HopStage): HttpSettings = with(choices = choices.with(stages = choices.stages + stage))

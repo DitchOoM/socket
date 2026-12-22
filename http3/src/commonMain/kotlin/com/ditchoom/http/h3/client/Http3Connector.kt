@@ -17,19 +17,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
-/**
- * The HTTP/3 connector of the one HTTP client: it dials `https` origins over QUIC with [engine] and makes [ClientConnection]s of HTTP/3.
- * Install it with `HttpSettings.with(connector)`; the client uses it when the call's versions allow HTTP/3. The connections belong to
- * [owner] (its shutdown ends them). There is no owner-less form: the connector dials with the owner's own transport config, so a check set on it (a dial check) holds for HTTP/3 too.
- * A cleartext origin is [Unsupported]: there is no HTTP/3 without TLS.
- */
-@InternalHttpApi
-public fun ConnectionScope.Http3Connector(
-    engine: QuicEngine,
-    options: QuicOptions = QuicOptions.Default,
-): Http3Connector = Http3Connector(this, engine, options)
-
-/** What [Http3Connector] makes: dials with [engine] on connections that belong to [owner]. */
+/** What `HttpSettings.withHttp3` installs: dials `https` origins with [engine] on connections that belong to [owner], the client's own. */
 @InternalHttpApi
 public class Http3Connector(
     private val owner: ConnectionScope,
