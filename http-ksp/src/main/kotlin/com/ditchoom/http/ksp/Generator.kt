@@ -1,5 +1,7 @@
 package com.ditchoom.http.ksp
 
+import com.ditchoom.api.ksp.PartCode
+import com.ditchoom.api.ksp.PartRule
 import com.google.devtools.ksp.isInternal
 import com.google.devtools.ksp.symbol.KSType
 import com.squareup.kotlinpoet.AnnotationSpec
@@ -42,6 +44,8 @@ private val registered = setOf("GET", "HEAD", "POST", "PUT", "DELETE", "CONNECT"
  * and one codec per body type built when the proxy is. Plain common Kotlin: no reflection, no `expect`.
  */
 internal object Generator {
+    private val parts = PartCode()
+
     fun file(api: ApiModel): FileSpec {
         val decl = api.declaration
         val apiType = decl.toClassName()
@@ -236,7 +240,7 @@ internal object Generator {
                     if (p.place == Place.Path && p.scalar == Scalar.Integer) {
                         f.addStatement("call.segment(%L)", long(v, p))
                     } else {
-                        f.addStatement("call.%L(%L)", fnName, text(v, p.scalar))
+                        f.addStatement("call.%L(%L)", fnName, text(v, p))
                     }
                 }
             }
@@ -250,13 +254,13 @@ internal object Generator {
                         if (p.scalar == Scalar.Integer) {
                             CodeBlock.of("call.query(%S, %L)", p.name, long(value, p))
                         } else {
-                            CodeBlock.of("call.query(%S, %L)", p.name, text(value, p.scalar))
+                            CodeBlock.of("call.query(%S, %L)", p.name, text(value, p))
                         }
                     else ->
                         if (p.scalar == Scalar.Integer) {
                             CodeBlock.of("call.header(%T(%S), %L)", FieldName, p.name.lowercase(), long(value, p))
                         } else {
-                            CodeBlock.of("call.header(%T(%S), %L)", FieldName, p.name.lowercase(), text(value, p.scalar))
+                            CodeBlock.of("call.header(%T(%S), %L)", FieldName, p.name.lowercase(), text(value, p))
                         }
                 }
             }
@@ -288,35 +292,14 @@ internal object Generator {
         return f.build()
     }
 
-    /** A whole number as the Long the exchange writes in decimal; a Long is passed as is. */
+    /** A whole number as the Long the exchange writes in decimal; a Long is passed as is, a value class is read through. */
     private fun long(
         v: String,
         p: ParameterModel,
-    ): CodeBlock {
-        val declared =
-            p.parameter.type
-                .resolve()
-                .makeNotNullable()
-        val element =
-            if (p.repeated) {
-                declared.arguments
-                    .firstOrNull()
-                    ?.type
-                    ?.resolve()
-            } else {
-                declared
-            }
-        val q = element?.declaration?.qualifiedName?.asString()
-        return if (q == "kotlin.Long") CodeBlock.of("%L", v) else CodeBlock.of("%L.toLong()", v)
-    }
+    ): CodeBlock = parts.asLong(p.rule as PartRule.Decimal, v)
 
     private fun text(
         v: String,
-        scalar: Scalar,
-    ): CodeBlock =
-        when (scalar) {
-            Scalar.Text -> CodeBlock.of("%L", v)
-            Scalar.Enum -> CodeBlock.of("%L.name", v)
-            else -> CodeBlock.of("%L.toString()", v)
-        }
+        p: ParameterModel,
+    ): CodeBlock = parts.asText(p.rule, v)
 }

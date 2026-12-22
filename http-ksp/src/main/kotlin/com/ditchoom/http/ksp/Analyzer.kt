@@ -1,9 +1,19 @@
 package com.ditchoom.http.ksp
 
+import com.ditchoom.api.ksp.BuiltInCodecs
+import com.ditchoom.api.ksp.CodecLookup
+import com.ditchoom.api.ksp.CodecLookupResult
+import com.ditchoom.api.ksp.CodecRef
+import com.ditchoom.api.ksp.Diagnostics
+import com.ditchoom.api.ksp.PartLookup
+import com.ditchoom.api.ksp.PartPolicy
+import com.ditchoom.api.ksp.PartRule
+import com.ditchoom.api.ksp.partRuleOf
 import com.google.devtools.ksp.isAbstract
 import com.google.devtools.ksp.processing.KSPLogger
 import com.google.devtools.ksp.processing.Resolver
 import com.google.devtools.ksp.symbol.ClassKind
+import com.google.devtools.ksp.symbol.KSAnnotated
 import com.google.devtools.ksp.symbol.KSAnnotation
 import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSFunctionDeclaration
@@ -27,6 +37,9 @@ private val parameterAnnotations = setOf("Path", "Query", "Header")
 /** A request field the connection writes itself. */
 private val reservedFields = setOf("host", "content-length", "transfer-encoding", "connection", "keep-alive")
 
+/** The path and a query value are escaped by the exchange, so text may hold any character; a Boolean or Double is written as text. */
+private val httpParts = PartPolicy(separatorsInText = true, displayScalars = true)
+
 private const val TCHARS = "!#$%&'*+-.^_`|~"
 
 internal fun isToken(text: String): Boolean = text.isNotEmpty() && text.all { it.isLetterOrDigit() && it.code < 0x80 || it in TCHARS }
@@ -41,8 +54,10 @@ private fun isTargetLiteral(c: Char): Boolean = c.code in 0x21..0x7E && c !in "\
 internal class Analyzer(
     private val resolver: Resolver,
     private val logger: KSPLogger,
+    private val diagnostics: Diagnostics,
 ) {
     private var failed = false
+    private lateinit var iface: KSClassDeclaration
     private val readBuffer = resolver.getClassDeclarationByName(resolver.getKSNameFromString("com.ditchoom.buffer.ReadBuffer"))
 
     /** Whether a type of the interface does not resolve yet (another processor's output): process it next round. */
@@ -53,6 +68,7 @@ internal class Analyzer(
 
     fun analyze(api: KSClassDeclaration): ApiModel? {
         failed = false
+        iface = api
         if (api.classKind != ClassKind.INTERFACE) {
             error(
                 "HTTP method annotations belong on the functions of an interface; ${api.simpleName.asString()} is a ${api.classKind}",
@@ -116,7 +132,7 @@ internal class Analyzer(
                 }
                 placed == null && isBody(p) -> {
                     if (body != null) error("only one @Body per method", p)
-                    val codec = codec(p.type.resolve(), p, encoding = true) ?: continue
+                    val codec = codec(p.type.resolve(), p, encoding = true, param = p) ?: continue
                     body = BodyModel(p, codec)
                 }
                 placed != null -> parameters.add(placed)
@@ -249,7 +265,8 @@ internal class Analyzer(
         val name = given.ifEmpty { p.name?.asString().orEmpty() }
         val type = p.type.resolve()
         val nullable = type.isMarkedNullable
-        val (scalar, repeated) = scalarOf(type.makeNotNullable(), p, allowRepeated = short == "Query") ?: return null
+        val (found, repeated) = scalarOf(type.makeNotNullable(), p, allowRepeated = short == "Query") ?: return null
+        val (scalar, rule) = found
         val place =
             when (short) {
                 "Path" -> {
@@ -264,14 +281,14 @@ internal class Analyzer(
                 }
             }
         if (nullable) note("${p.name?.asString()}: a null value is left out of the request", p)
-        return ParameterModel(p, place, name, scalar, nullable, repeated)
+        return ParameterModel(p, place, name, scalar, rule, nullable, repeated)
     }
 
     private fun scalarOf(
         type: KSType,
         at: KSNode,
         allowRepeated: Boolean,
-    ): Pair<Scalar, Boolean>? {
+    ): Pair<Pair<Scalar, PartRule>, Boolean>? {
         val q = type.declaration.qualifiedName?.asString()
         val element =
             when (q) {
@@ -293,21 +310,26 @@ internal class Analyzer(
             val s = scalarOf(element, at, allowRepeated = false) ?: return null
             return s.first to true
         }
-        val scalar =
-            when {
-                q == "kotlin.String" || q == "kotlin.CharSequence" -> Scalar.Text
-                q == "kotlin.Long" || q == "kotlin.Int" || q == "kotlin.Short" || q == "kotlin.Byte" -> Scalar.Integer
-                q == "kotlin.Boolean" || q == "kotlin.Double" || q == "kotlin.Float" || q == "kotlin.Char" -> Scalar.Other
-                (type.declaration as? KSClassDeclaration)?.classKind == ClassKind.ENUM_CLASS -> Scalar.Enum
-                else -> {
+        val rule =
+            when (val found = partRuleOf(type, httpParts)) {
+                is PartLookup.Found -> found.rule
+                is PartLookup.Refused -> {
                     error(
-                        "$q cannot be written as a path, query or field value: use String, a whole number, Boolean, Double, Float, Char or an enum",
+                        "$q cannot be written as a path, query or field value: use String, a whole number, Boolean, Double, Float, Char, " +
+                            "an enum, or a value class around one of them",
                         at,
                     )
                     return null
                 }
             }
-        return scalar to false
+        val scalar =
+            when (rule) {
+                is PartRule.Decimal -> Scalar.Integer
+                is PartRule.Text -> Scalar.Text
+                is PartRule.EnumName -> Scalar.Enum
+                is PartRule.Display -> Scalar.Other
+            }
+        return (scalar to rule) to false
     }
 
     private fun returnOf(fn: KSFunctionDeclaration): ReturnModel? {
@@ -443,25 +465,58 @@ internal class Analyzer(
             ?.resolve()
     }
 
-    /** The codec for [type]: raw bytes, text, nothing, or JSON for a kotlinx-serialization type. */
+    /**
+     * The codec for [type]. The shared lookup comes first: a codec named on the parameter, on this interface, or on the type, then buffer-codec's
+     * own for a `@ProtocolMessage` or `@Packed` type, then what HTTP reads and writes without one: raw bytes, text, nothing, or JSON for a
+     * kotlinx-serialization type.
+     */
     private fun codec(
         type: KSType,
         at: KSNode,
         encoding: Boolean,
+        param: KSAnnotated? = null,
     ): Codec? {
         val q = type.declaration.qualifiedName?.asString()
         if (type.isMarkedNullable) {
             error("a body cannot be null", at)
             return null
         }
-        return when {
-            q == "kotlin.Unit" ->
-                if (encoding) {
-                    error("a @Body of Unit sends nothing: drop the parameter", at)
-                    null
-                } else {
-                    Codec.Discard
+        if (q == "kotlin.Unit") {
+            return if (encoding) {
+                error("a @Body of Unit sends nothing: drop the parameter", at)
+                null
+            } else {
+                Codec.Discard
+            }
+        }
+        val lookup = CodecLookup(diagnostics, BuiltInCodecs(::builtin), ::missingCodec)
+        return when (val found = lookup.find(type, param, iface, at)) {
+            is CodecLookupResult.Missing -> {
+                failed = true
+                null
+            }
+            is CodecLookupResult.Found ->
+                when (val c = found.codec) {
+                    is CodecRef.BuiltIn -> {
+                        val codec = c.what as Codec
+                        if (codec is Codec.Json && resolver.getClassDeclarationByName(resolver.getKSNameFromString("com.ditchoom.http.json.JsonBody")) == null) {
+                            error("$q is a kotlinx-serialization type: add com.ditchoom:http-json to use JSON bodies", at)
+                            null
+                        } else {
+                            codec
+                        }
+                    }
+                    else -> {
+                        error("$q has a buffer-codec codec, and a body is not read with one yet: use a String, a ReadBuffer or a @Serializable type", at)
+                        null
+                    }
                 }
+        }
+    }
+
+    private fun builtin(type: KSType): Any? {
+        val q = type.declaration.qualifiedName?.asString()
+        return when {
             q == "kotlin.String" -> Codec.Text
             q == "com.ditchoom.buffer.ReadBuffer" ||
                 (
@@ -470,22 +525,15 @@ internal class Analyzer(
                         q?.startsWith("com.ditchoom.buffer.") == true
                 ) ->
                 Codec.Bytes
-            serializable(type) -> {
-                if (resolver.getClassDeclarationByName(resolver.getKSNameFromString("com.ditchoom.http.json.JsonBody")) == null) {
-                    error("$q is a kotlinx-serialization type: add com.ditchoom:http-json to use JSON bodies", at)
-                    return null
-                }
-                Codec.Json(type)
-            }
-            else -> {
-                error(
-                    "no codec for $q: a body is a ReadBuffer (raw bytes), a String (UTF-8 text), Unit (no content) or a " +
-                        "@Serializable type (JSON through com.ditchoom:http-json)",
-                    at,
-                )
-                null
-            }
+            serializable(type) -> Codec.Json(type)
+            else -> null
         }
+    }
+
+    private fun missingCodec(type: KSType): String {
+        val q = type.declaration.qualifiedName?.asString()
+        return "no codec for $q: a body is a ReadBuffer (raw bytes), a String (UTF-8 text), Unit (no content) or a " +
+            "@Serializable type (JSON through com.ditchoom:http-json)"
     }
 
     private fun serializable(type: KSType): Boolean {

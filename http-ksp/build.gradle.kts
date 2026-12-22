@@ -42,6 +42,8 @@ dependencies {
     implementation("com.google.devtools.ksp:symbol-processing-api:${libs.versions.ksp.get()}")
     implementation("com.squareup:kotlinpoet:${providers.gradleProperty("kotlinpoetVersion").get()}")
     implementation("com.squareup:kotlinpoet-ksp:${providers.gradleProperty("kotlinpoetVersion").get()}")
+    // The shared half: call shapes, codec lookup, path-part text rule, receive loops, the processor driver.
+    implementation(project(":api-ksp"))
     testImplementation(kotlin("test"))
     testImplementation("dev.zacsweers.kctfork:ksp:${providers.gradleProperty("kctforkVersion").get()}")
     // What generated code compiles against in the processor tests (their classpath is inherited).
