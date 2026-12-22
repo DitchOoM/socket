@@ -54,7 +54,7 @@ sealed interface Opened {
 @InternalDatagramLoopApi
 @OptIn(InternalIoApi::class, InternalSocketApi::class, ExperimentalSansIoApi::class)
 class LinkSpec(
-    val local: PeerKey,
+    val bind: LinkBind,
     val peering: Peering,
     val binding: NetworkBinding,
     val share: PortShare,
@@ -65,7 +65,10 @@ class LinkSpec(
     val watch: Watch = Watch.Off,
     /** The name this socket's facts carry: give the same one to `DatagramHost.add`, so one link's facts share a name. */
     val at: Where.Link = Where.Link("udp"),
-)
+) {
+    /** What the engines bind: [LinkBind.asKey] of [bind]. */
+    val local: PeerKey get() = bind.asKey()
+}
 
 /** Who a socket talks to. */
 @InternalDatagramLoopApi

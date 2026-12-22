@@ -9,6 +9,7 @@ enum class RangedValue {
     Dscp,
     InterfaceIndex,
     PeerCacheSize,
+    Port,
 }
 
 /** A [RangedValue] was given [value], which it does not take. */

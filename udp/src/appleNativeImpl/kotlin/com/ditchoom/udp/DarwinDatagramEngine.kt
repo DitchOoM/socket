@@ -80,7 +80,7 @@ class DarwinDatagramEngine internal constructor(
         local: PeerKey,
     ): LinkSpec =
         LinkSpec(
-            local,
+            LinkBind.of(local),
             Peering.AnyPeer,
             spec.binding,
             spec.share,
@@ -104,7 +104,7 @@ class DarwinDatagramEngine internal constructor(
 
     private fun oneAtATime(spec: LinkSpec): LinkSpec =
         LinkSpec(
-            spec.local,
+            spec.bind,
             spec.peering,
             spec.binding,
             spec.share,

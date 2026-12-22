@@ -5,7 +5,6 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.GrantedSocketBuffers
-import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.quiche.NativeSocketRefusal
 import com.ditchoom.quic.quiche.PathKey
@@ -31,11 +30,13 @@ import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.udp.Fragmentation
 import com.ditchoom.udp.InternalDatagramLoopApi
+import com.ditchoom.udp.LinkBind
 import com.ditchoom.udp.LinkSpec
 import com.ditchoom.udp.Opened
 import com.ditchoom.udp.Peering
 import com.ditchoom.udp.PortShare
 import com.ditchoom.udp.SocketBufferSizes
+import com.ditchoom.udp.WildcardStack
 
 /** A client's, or a server's, socket on the native stack that is a link of the platform's engine, which the loop's poller watches by its descriptor. */
 @OptIn(InternalDatagramLoopApi::class)
@@ -148,14 +149,14 @@ internal fun specOf(
     batching: UdpBatching = UdpBatching.Newest,
 ): LinkSpec =
     LinkSpec(
-        local =
+        bind =
             if (peer is SocketPeer.Unconnected &&
                 bind.isWildcard() &&
                 bind.port == 0
             ) {
-                PeerKey.Unknown
+                LinkBind.Wildcard(WildcardStack.Dual)
             } else {
-                bindKeyOf(bind, peer).toPeerKey()
+                LinkBind.of(bindKeyOf(bind, peer).toPeerKey())
             },
         peering =
             when (peer) {

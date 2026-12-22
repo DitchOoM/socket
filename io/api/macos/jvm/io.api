@@ -2347,6 +2347,7 @@ public final class com/ditchoom/io/datagram/RangedValue : java/lang/Enum {
 	public static final field HopLimit Lcom/ditchoom/io/datagram/RangedValue;
 	public static final field InterfaceIndex Lcom/ditchoom/io/datagram/RangedValue;
 	public static final field PeerCacheSize Lcom/ditchoom/io/datagram/RangedValue;
+	public static final field Port Lcom/ditchoom/io/datagram/RangedValue;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/io/datagram/RangedValue;
 	public static fun values ()[Lcom/ditchoom/io/datagram/RangedValue;

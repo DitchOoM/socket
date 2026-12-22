@@ -42,7 +42,7 @@ internal fun specOf(
     fragmentation: Fragmentation = Fragmentation.Allowed,
     watch: Watch = Watch.Off,
     at: Where.Link = Where.Link("udp"),
-) = LinkSpec(local, peering, binding, share, buffers, batching, fragmentation, watch, at)
+) = LinkSpec(LinkBind.of(local), peering, binding, share, buffers, batching, fragmentation, watch, at)
 
 /** Opens a link on [engine] or fails the test with what the engine said. */
 internal fun openOn(

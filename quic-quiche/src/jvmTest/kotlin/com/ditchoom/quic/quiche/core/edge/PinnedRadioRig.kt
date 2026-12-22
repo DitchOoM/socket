@@ -116,7 +116,7 @@ internal class RigLinks(
                     if (refusal != null) return Opened.Refused(refusal)
                     return real.engine.open(
                         LinkSpec(
-                            spec.local,
+                            spec.bind,
                             spec.peering,
                             NetworkBinding.DefaultRoute,
                             spec.share,

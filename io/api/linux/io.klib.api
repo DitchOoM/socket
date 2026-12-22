@@ -173,6 +173,7 @@ final enum class com.ditchoom.io.datagram/RangedValue : kotlin/Enum<com.ditchoom
     enum entry HopLimit // com.ditchoom.io.datagram/RangedValue.HopLimit|null[0]
     enum entry InterfaceIndex // com.ditchoom.io.datagram/RangedValue.InterfaceIndex|null[0]
     enum entry PeerCacheSize // com.ditchoom.io.datagram/RangedValue.PeerCacheSize|null[0]
+    enum entry Port // com.ditchoom.io.datagram/RangedValue.Port|null[0]
 
     final val entries // com.ditchoom.io.datagram/RangedValue.entries|#static{}entries[0]
         final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.io.datagram/RangedValue> // com.ditchoom.io.datagram/RangedValue.entries.<get-entries>|<get-entries>#static(){}[0]
