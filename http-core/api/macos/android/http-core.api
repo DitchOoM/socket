@@ -164,6 +164,10 @@ public final class com/ditchoom/http/ContentTooLarge : com/ditchoom/http/HttpRej
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/http/ExchangeKt {
+	public static final fun stopsRequestContent (I)Z
+}
+
 public final class com/ditchoom/http/ExchangeProgress {
 	public fun <init> (Lcom/ditchoom/sansio/Session;)V
 	public final fun content (Lcom/ditchoom/http/RequestHead;Lcom/ditchoom/http/MessageContent;Lcom/ditchoom/http/UploadCount;)Lcom/ditchoom/http/MessageContent;
