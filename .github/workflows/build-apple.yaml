@@ -662,6 +662,14 @@ jobs:
       # side in the one simulator. The test step below closes that half (`testArgs`).
       # UNQUALIFIED, like the test task, so a new module's binary is linked here without a list.
       # tvOS/watchOS have not shown these stalls and were not measured, so they keep one invocation.
+      # Every Apple test task the build declares is run by a workflow or listed with a reason (.github/test-elsewhere.txt): a module
+      # added later cannot go untested unseen. A Mac declares the Apple targets, so the listing has to be taken here.
+      - name: Every Apple test task is run by a workflow or listed with a reason
+        if: ${{ matrix.shard.name == 'ktlint' }}
+        run: |
+          .github/scripts/gradle-retry.sh help --init-script scripts/gate-graph.init.gradle -Dgate.graph.out=/tmp/apple-test-tasks.txt --no-configuration-cache ${{ inputs.gradle-args }}
+          python3 -I .github/scripts/test-coverage.py --tasks macosArm64Test,iosSimulatorArm64Test,tvosSimulatorArm64Test,watchosSimulatorArm64Test,macosArm64AllocationGateTest,iosX64Test --listing /tmp/apple-test-tasks.txt --workflows .github/workflows --elsewhere .github/test-elsewhere.txt
+
       - name: Compile and link the ${{ matrix.shard.name }} test binaries
         id: link_first
         if: ${{ matrix.shard.linkFirst != '' }}
@@ -1341,6 +1349,13 @@ jobs:
           mkdir -p build/measure
           .github/scripts/gradle-retry.sh :quic-quiche:macosArm64MeasureTest :quic-quiche:verifyGeneratedTestCerts \
             -Psocket.skipNativeMetadata=true --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 | tee build/measure/macosArm64.log
+      # The allocation gates of the optimized macosArm64 binary (a task of their own, never a native test lane: their pins are counted on
+      # the release build with the collector's heap account). Same job as the measurements: both want this binary and a quiet machine.
+      - name: Allocation gates on the optimized macosArm64 test binary
+        run: |
+          set -o pipefail
+          .github/scripts/gradle-retry.sh :quic-quiche:macosArm64AllocationGateTest :tcp:macosArm64AllocationGateTest :http3:macosArm64AllocationGateTest \
+            -Psocket.skipNativeMetadata=true --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 | tee build/measure/macosArm64-allocation-gates.log
       - name: Upload the printed tables
         if: ${{ always() }}
         continue-on-error: true

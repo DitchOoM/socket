@@ -21,6 +21,6 @@ gradle.projectsEvaluated {
             lines << "task ${p.path} ${t.name}".toString()
         }
     }
-    out.parentFile.mkdirs()
+    out.absoluteFile.parentFile.mkdirs()
     out.text = lines.join('\n') + '\n'
 }
