@@ -7,8 +7,8 @@
 
 package com.ditchoom.http.h3
 
-import com.ditchoom.buffer.ByteCount
 import com.ditchoom.http.Status
+import com.ditchoom.http.h3.server.Http3ServerOptions
 import com.ditchoom.http.h3.server.LiveHttp3Connections
 import com.ditchoom.http.h3.server.serveHttp3
 import com.ditchoom.io.InternalIoApi
@@ -58,10 +58,9 @@ class Http3GoodbyeBeforeControlVirtualTest {
                     serveHttp3(
                         QuicLink(server, config),
                         config,
-                        ByteCount.ZERO,
-                        Http3ReplaySafety.SafeMethods,
+                        Http3ServerOptions.Default,
                         live = live,
-                    ) { response.send(Status.NotFound) }
+                    ) { respond(h3Head(Status.NotFound)) }
                 }
             yield()
             val goodbye = async { live.sayGoodbyeToAll() }

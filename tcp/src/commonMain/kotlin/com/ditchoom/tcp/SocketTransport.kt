@@ -126,7 +126,16 @@ private class SocketTransport(
             } else {
                 LinkCounts.Off
             }
-        return onOnePumpThread { drive(ByteStreamLink(socket, counts), session, clock, config.sessionLimits(), config.io.readBufferSize) }
+        return onOnePumpThread {
+            drive(
+                ByteStreamLink(socket, counts),
+                session,
+                clock,
+                config.sessionLimits(),
+                config.io.readBufferSize,
+                memory,
+            )
+        }
     }
 
     /** One dial of this transport's peer: a socket opened, or why not. A cancellation is thrown. */

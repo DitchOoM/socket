@@ -55,7 +55,7 @@ import java.util.stream.Stream;
  * Both rule sets also scan the sans-io contract (sans-io/ and sans-io-testkit/ production sources, `sansioScan`): the
  * seven defaults as text rules, where `throw` (typed wiring errors) and `suspend` (Clock, Transport) are part of the
  * contract, plus its own stability rules: no `data class`/`data object` (R2), no `enum class` in sans-io (open sets are
- * value classes, R2), and no kotlinx.coroutines (the module's promise; its build check is `verifyNoCoroutines`). The
+ * value classes, R2), and no kotlinx.coroutines (the module's promise; its build check is `verifyNoCoroutines`). http1, http2 and http-core's machine side (outside `server`) name none either, by source (`http-machine-coroutines`). The
  * test kit is test support: it may build buffers, carry assertion messages and keep private enums. Rule K does not
  * scan sans-io, whose R2 forbids the data classes K asks for.
  */
@@ -271,6 +271,22 @@ public class CoreDefaultsCheck {
         for (Path file : http3) {
             findings.addAll(checkHttp3(Path.of(root).relativize(file).toString().replace('\\', '/'), Files.readString(file)));
         }
+        // http1, http2 and the machine side of http-core (everything outside the `server` package) name no kotlinx-coroutines:
+        // :io brings the library to their classpath, so the promise is kept by their sources.
+        List<Path> machines = new ArrayList<>();
+        for (String module : List.of("http-core", "http1", "http2")) {
+            for (Path file : mainSources(Path.of(root), module)) {
+                if (!file.toString().replace('\\', '/').contains("/com/ditchoom/http/server/")) machines.add(file);
+            }
+        }
+        if (machines.isEmpty()) {
+            System.err.println("CoreDefaultsCheck: no http-core, http1 or http2 production source found under " + root + "; refusing to pass an empty scan");
+            System.exit(1);
+        }
+        for (Path file : machines) {
+            findings.addAll(checkHttpMachine(Path.of(root).relativize(file).toString().replace('\\', '/'), Files.readString(file)));
+        }
+        findings.addAll(httpServerContractFindings(Path.of(root)));
         findings.forEach(System.out::println);
         if (all) {
             Map<String, Integer> perRule = new TreeMap<>();
@@ -410,6 +426,10 @@ public class CoreDefaultsCheck {
         "\\bjava\\.nio\\.channels\\.(SocketChannel|ServerSocketChannel|AsynchronousSocketChannel|AsynchronousServerSocketChannel)\\b"
             + "|\\bjava\\.net\\.(Socket|ServerSocket)\\b|\\bnw_listener_create\\b");
     static final Pattern NODE_NET = Pattern.compile("require\\(\\s*[\"'](dgram|net)[\"']\\s*\\)|@JsModule\\(\\s*[\"'](dgram|net)[\"']\\s*\\)");
+    // R: a CommonJS `require('x')` in Kotlin/JS source. An ES module (Kotlin's default Node output) has no `require`, so it is a ReferenceError there;
+    // Node's modules are read through `nodeModule(...)`, which also keeps a browser bundle from resolving them. A non-literal `require(name)` is
+    // how the helpers themselves fall back, so only a literal module name is a finding.
+    static final Pattern JS_REQUIRE = Pattern.compile("(?<![\\w.])require\\(\\s*[\"']");
     static final Pattern UDP_ENGINE = Pattern.compile("^(io|udp|udp-natives)/src/.*");
     static final Pattern TCP_ENGINE = Pattern.compile("^(tcp|tcp-natives|io-loop)/src/.*");
 
@@ -422,6 +442,9 @@ public class CoreDefaultsCheck {
         for (int i = 0; i < code.length; i++) {
             String line = code[i];
             boolean comment = raw[i].strip().startsWith("//") || raw[i].strip().startsWith("*") || raw[i].strip().startsWith("/*");
+            if (!comment && path.contains("Main/") && JS_REQUIRE.matcher(raw[i]).find()) {
+                out.add(new Finding(path, i + 1, "R", "a CommonJS require('...') in Kotlin/JS source (a ReferenceError in an ES module): read Node's module through nodeModule(\"...\"): " + raw[i].strip()));
+            }
             if (!udpHome && UDP_CALL.matcher(line).find()) out.add(new Finding(path, i + 1, "U", "a platform UDP call outside the DatagramLink engines: " + raw[i].strip()));
             else if (!tcpHome && TCP_CALL.matcher(line).find()) out.add(new Finding(path, i + 1, "U", "a platform TCP socket call outside the tcp engines: " + raw[i].strip()));
             else if (!comment && !udpHome && !tcpHome && NODE_NET.matcher(raw[i]).find()) out.add(new Finding(path, i + 1, "U", "Node dgram/net outside the engines: " + raw[i].strip()));
@@ -845,6 +868,12 @@ public class CoreDefaultsCheck {
         }
         if (ruleOneImplementation("quic/src/commonMain/kotlin/A.kt", "import java.nio.channels.SocketChannel\n").isEmpty()) {
             System.err.println("SELFTEST: U missed a SocketChannel outside the tcp engines");
+            failures++;
+        }
+        if (ruleOneImplementation("tcp/src/jsMain/kotlin/A.kt", "val t = js(\"require('tls')\")\n").stream().noneMatch(f -> f.rule().equals("R"))
+            || ruleOneImplementation("tcp/src/jsMain/kotlin/A.kt", "val t = nodeModule(\"tls\")\n").stream().anyMatch(f -> f.rule().equals("R"))
+            || ruleOneImplementation("tcp/src/jsMain/kotlin/A.kt", "return require(name)\n").stream().anyMatch(f -> f.rule().equals("R"))) {
+            System.err.println("SELFTEST: R missed a literal require('tls') in js source, or flagged nodeModule or a non-literal require(name)");
             failures++;
         }
         if (ruleNonCancellable(prod, "suspend fun g() {\n    withContext(NonCancellable) { done.await() }\n}\n").size() != 1) {
@@ -2522,7 +2551,7 @@ public class CoreDefaultsCheck {
     }
 
     /** Directories at the repository root that hold a `src` tree and publish nothing. */
-    static final Set<String> UNPUBLISHED = Set.of("quic-quiche-sim", "ios-probe", "js-slice", "benchmarks", "buildSrc", "test-harness");
+    static final Set<String> UNPUBLISHED = Set.of("quic-quiche-sim", "ios-probe", "js-slice", "js-check", "benchmarks", "buildSrc", "test-harness");
 
     /**
      * Published, but every public declaration is an opt-in internal API between the transports (`@InternalIoApi`),
@@ -3220,6 +3249,68 @@ public class CoreDefaultsCheck {
         return findings;
     }
 
+    /** A declaration that has {@code HttpServer} among its supertypes: a class, an interface or an object. */
+    static final Pattern HTTP_SERVER_IMPL = Pattern.compile(
+        "(?m)\\b(?:class|interface|object)\\s+\\w+[^{=]*:[^{=]*\\bHttpServer\\b");
+
+    /** A test that runs the shared server rows: it constructs {@code HttpServerContract(...)}. */
+    static final Pattern HTTP_SERVER_CONTRACT_RUN = Pattern.compile("\\bHttpServerContract\\s*\\(");
+
+    /**
+     * http-server-contract: a module whose production sources implement {@code HttpServer} has a test class that runs
+     * {@code HttpServerContract} (http-testkit), so a version's server answers the shared rows by default. [main] and [tests] map a module
+     * name to the text of its production and test sources.
+     */
+    static List<Finding> httpServerWithoutContract(Map<String, String> main, Map<String, String> tests) {
+        List<Finding> findings = new ArrayList<>();
+        for (Map.Entry<String, String> e : new TreeMap<>(main).entrySet()) {
+            Matcher m = HTTP_SERVER_IMPL.matcher(strip(e.getValue()));
+            if (m.find() && !HTTP_SERVER_CONTRACT_RUN.matcher(strip(tests.getOrDefault(e.getKey(), ""))).find()) {
+                findings.add(new Finding(e.getKey() + "/src", 1, "http-server-contract",
+                    "implements HttpServer (" + m.group().strip() + ") and no test of the module runs HttpServerContract"));
+            }
+        }
+        return findings;
+    }
+
+    /** [httpServerWithoutContract] over every module of the repository. */
+    static List<Finding> httpServerContractFindings(Path root) throws IOException {
+        Map<String, String> main = new TreeMap<>();
+        Map<String, String> tests = new TreeMap<>();
+        try (Stream<Path> modules = Files.list(root)) {
+            for (Path module : modules.filter(Files::isDirectory).sorted().toList()) {
+                Path src = module.resolve("src");
+                if (!Files.isDirectory(src)) continue;
+                String name = module.getFileName().toString();
+                try (Stream<Path> sets = Files.list(src)) {
+                    for (Path set : sets.filter(Files::isDirectory).sorted().toList()) {
+                        boolean production = set.getFileName().toString().endsWith("Main");
+                        try (Stream<Path> walk = Files.walk(set)) {
+                            for (Path file : walk.filter(p -> p.toString().endsWith(".kt")).sorted().toList()) {
+                                (production ? main : tests).merge(name, Files.readString(file) + "\n", String::concat);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return httpServerWithoutContract(main, tests);
+    }
+
+    /**
+     * http1, http2 and the machine side of http-core: kotlinx-coroutines is on their classpath (http-core's `api(:io)`), and no
+     * source names it. This replaced the classpath check `verifyNoCoroutines`, which can no longer hold.
+     */
+    static List<Finding> checkHttpMachine(String path, String source) {
+        List<Finding> findings = new ArrayList<>();
+        String[] raw = source.split("\n", -1);
+        String[] code = strip(source).split("\n", -1);
+        for (int i = 0; i < code.length; i++) {
+            if (COROUTINES.matcher(code[i]).find()) findings.add(new Finding(path, i + 1, "http-machine-coroutines", raw[i]));
+        }
+        return findings;
+    }
+
     /**
      * The only source allowed to read an exception's message, once: it hands the text on as a `Foreign`, which the fact's
      * disclosure prints or hides. Any other read, or a second one here, is a finding.
@@ -3272,6 +3363,23 @@ public class CoreDefaultsCheck {
         if (checkHttp3("http3/src/commonMain/kotlin/A.kt", "import kotlinx.coroutines.sync.Mutex\n").size() != 1
             || !checkHttp3("http3/src/commonMain/kotlin/A.kt", "// kotlinx.coroutines\ndata object B\n").isEmpty()) {
             System.err.println("SELFTEST: http3-coroutines must catch an import of kotlinx.coroutines and nothing else");
+            failures++;
+        }
+        if (checkHttpMachine("http1/src/commonMain/kotlin/A.kt", "import kotlinx.coroutines.flow.Flow\n").size() != 1
+            || checkHttpMachine("http2/src/commonMain/kotlin/A.kt", "val x = kotlinx.coroutines.Job()\n").size() != 1
+            || !checkHttpMachine("http-core/src/commonMain/kotlin/A.kt", "// kotlinx.coroutines\ndata object B\n").isEmpty()) {
+            System.err.println("SELFTEST: http-machine-coroutines must catch a planted kotlinx.coroutines name and nothing else");
+            failures++;
+        }
+        Map<String, String> serverMain = Map.of(
+            "http3", "class Http3Server internal constructor(val l: Int) : HttpServer {}\n",
+            "http", "public interface Http2Server : HttpServer {}\n",
+            "http-core", "public interface HttpServer {}\n",
+            "udp", "class Pump : Closeable {}\n");
+        if (httpServerWithoutContract(serverMain, Map.of("http", "HttpServerContract(Rig).block()\n")).size() != 1
+            || httpServerWithoutContract(serverMain, Map.of("http", "HttpServerContract(Rig)\n", "http3", "val c = HttpServerContract(rig)\n")).size() != 0
+            || httpServerWithoutContract(serverMain, Map.of("http", "HttpServerContract(Rig)\n", "http3", "// HttpServerContract(rig)\n")).size() != 1) {
+            System.err.println("SELFTEST: http-server-contract must flag a module with an HttpServer implementation and no HttpServerContract run, and only that");
             failures++;
         }
         List<Finding> httpData = checkSansIo("http1/src/commonMain/kotlin/com/ditchoom/http/h1/D.kt", "public data class Head(val a: Int)\n");

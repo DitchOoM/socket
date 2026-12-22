@@ -85,15 +85,19 @@ The **server** supplies an `onWebTransport` handler that receives each CONNECT a
 and runs a block with the session as its receiver; `reject(status)` refuses:
 
 ```kotlin
+import com.ditchoom.http.HttpVersion
+import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
+import com.ditchoom.http.h3.server.Http3ServerOptions
 import com.ditchoom.http.h3.server.bindHttp3
 import com.ditchoom.http.h3.webtransport.WebTransportUse
+import com.ditchoom.sansio.Fields
 
 bindHttp3(
     Quiche,
     tls = QuicTlsConfig.of("cert.pem", "key.pem"),
     at = BindTo.Ephemeral,
-    webTransport = WebTransportUse.On(),
+    options = Http3ServerOptions.Default.withWebTransport(WebTransportUse.On()),
     onWebTransport = { offer ->
         if (offer.path == "/wt") {
             offer.accept {
@@ -104,7 +108,7 @@ bindHttp3(
             offer.reject(Status.NotFound)
         }
     },
-    onRequest = { response.send(Status.NotFound) }, // non-WebTransport requests
+    onRequest = { respond(ResponseHead(Status.NotFound, HttpVersion.Http3, Fields.Empty)) }, // non-WebTransport requests
 ) {
     awaitCancellation()
 }
@@ -117,11 +121,15 @@ A browser can reach a server with no DNS name and no CA-issued certificate throu
 `peerCertificates` mints one; hand its `hash` to the browser over your own signalling channel:
 
 ```kotlin given="signalling: Signalling"
+import com.ditchoom.http.HttpVersion
+import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
+import com.ditchoom.http.h3.server.Http3ServerOptions
 import com.ditchoom.http.h3.server.bindHttp3
 import com.ditchoom.http.h3.webtransport.WebTransportLimits
 import com.ditchoom.http.h3.webtransport.WebTransportUse
 import com.ditchoom.quic.trust.PeerCertificateSupport
+import com.ditchoom.sansio.Fields
 
 when (val certificates = Quiche.peerCertificates) {
     is PeerCertificateSupport.Available -> certificates.mint().use { certificate ->
@@ -130,9 +138,9 @@ when (val certificates = Quiche.peerCertificates) {
             Quiche,
             certificate = certificate,
             at = BindTo.Ephemeral,
-            webTransport = WebTransportUse.On(WebTransportLimits.Default.withSessions(4u)),
+            options = Http3ServerOptions.Default.withWebTransport(WebTransportUse.On(WebTransportLimits.Default.withSessions(4u))),
             onWebTransport = { offer -> offer.accept { awaitEnd() } },
-            onRequest = { response.send(Status.NotFound) },
+            onRequest = { respond(ResponseHead(Status.NotFound, HttpVersion.Http3, Fields.Empty)) },
         ) {
             awaitCancellation()
         }

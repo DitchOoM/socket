@@ -250,7 +250,7 @@ abstract class AllLayersStackedSuite : Http3LoopbackHarness() {
             connectionOptions = config,
             webTransport = on,
             onWebTransport = { offer -> offer.accept { awaitEnd() } },
-            onRequest = { response.send(Status(404)) },
+            onRequest = { respond(h3Head(Status(404))) },
         ) {
             connectHttp3("localhost", port.number, clientQuicOptions, config, 15.seconds.scaled, webTransport = on) {
                 val response =

@@ -5,6 +5,7 @@ import com.ditchoom.http.h3.Disposition
 import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.StalledStream
 import com.ditchoom.http.h3.countedPool
+import com.ditchoom.http.h3.h3Head
 import com.ditchoom.http.h3.peerStream
 import com.ditchoom.testkit.flight.recordedTest
 import kotlinx.coroutines.CompletableDeferred
@@ -29,8 +30,8 @@ class WebTransportServerStallTests {
             val rig =
                 serverRig(
                     onRequest = {
-                        path.complete(request.path.text)
-                        response.send(Status(200))
+                        path.complete(request.head.target.text)
+                        respond(h3Head(Status(200)))
                     },
                 )
             val stalled = StalledStream(emptyList()) // opened, then silent: the 0x41 look waits for its first varint

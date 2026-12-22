@@ -13,6 +13,8 @@ import com.ditchoom.http.h3.ManualClock
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.client.forHttp3Server
 import com.ditchoom.http.h3.client.overHttp3
+import com.ditchoom.http.h3.h3Head
+import com.ditchoom.http.h3.server.Http3ServerOptions
 import com.ditchoom.http.h3.server.serveHttp3
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.quic.IdleTimeout
@@ -98,7 +100,7 @@ class WebTransportOwnerVirtualTest {
             launch {
                 server.serveHttp3(
                     config,
-                    webTransport = WebTransportUse.On(),
+                    options = Http3ServerOptions.Default.withWebTransport(WebTransportUse.On()),
                     onWebTransport = { offer ->
                         offer.accept {
                             s.serverSession.complete(this)
@@ -109,7 +111,7 @@ class WebTransportOwnerVirtualTest {
                             s.serverEnd.complete(WebTransportSessionEnd.ByLocal(WebTransportClose.Clean))
                         }
                     },
-                    onRequest = { response.send(Status.NotFound) },
+                    onRequest = { respond(h3Head(Status.NotFound)) },
                 )
             }
         val connecting =

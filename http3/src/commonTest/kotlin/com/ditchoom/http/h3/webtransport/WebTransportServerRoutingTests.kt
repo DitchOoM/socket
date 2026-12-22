@@ -10,6 +10,7 @@ import com.ditchoom.http.h3.EndpointDid
 import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.StalledStream
 import com.ditchoom.http.h3.countedPool
+import com.ditchoom.http.h3.h3Head
 import com.ditchoom.http.h3.peerStream
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.leakkit.leaked
@@ -87,8 +88,8 @@ class WebTransportServerRoutingTests {
             val rig =
                 serverRig(
                     onRequest = {
-                        path.complete(request.path.text)
-                        response.send(Status(200))
+                        path.complete(request.head.target.text)
+                        respond(h3Head(Status(200)))
                     },
                 )
             rig.arrive(peerStream(0, StalledStream(getRequest())))

@@ -11,6 +11,8 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.Status
 import com.ditchoom.http.Url
+import com.ditchoom.http.h3.h3Head
+import com.ditchoom.http.h3.server.Http3ServerOptions
 import com.ditchoom.http.h3.server.bindHttp3
 import com.ditchoom.io.read
 import com.ditchoom.io.write
@@ -59,7 +61,7 @@ class NeutralWebTransportReadsOverHttp3Test {
                 tls = tls,
                 at = BindTo.Ephemeral,
                 quicOptions = QuicOptions.Default.withPeerVerification(PeerVerification.Skipped),
-                webTransport = WebTransportUse.On(),
+                options = Http3ServerOptions.Default.withWebTransport(WebTransportUse.On()),
                 onWebTransport = { offer ->
                     offer.accept {
                         handleStreams {
@@ -77,7 +79,7 @@ class NeutralWebTransportReadsOverHttp3Test {
                         }
                     }
                 },
-                onRequest = { response.send(Status.NotFound) },
+                onRequest = { respond(h3Head(Status.NotFound)) },
             ) {
                 val session =
                     sessions.owner
