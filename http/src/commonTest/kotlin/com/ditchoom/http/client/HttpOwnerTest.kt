@@ -9,13 +9,10 @@ import com.ditchoom.outcome.End
 import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.testkit.ownerOnTheTest
 import com.ditchoom.testkit.testConfig
-import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.ScopeEnded
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
