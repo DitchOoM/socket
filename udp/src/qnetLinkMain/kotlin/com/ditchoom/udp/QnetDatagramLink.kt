@@ -316,8 +316,9 @@ internal class QnetDatagramLink(
         }
 
     /**
-     * What the kernel's refusal of record [at] is about. An interface the datagram named that is gone, or has no route or address, is that
-     * datagram's refusal: the socket and the other interfaces are as they were. So is a group that no interface routes now.
+     * What the kernel's refusal of record [at] is about. A datagram that names its own way out (an interface, an address's scope, or the local
+     * address a wildcard socket is to answer from) and is refused for it is refused alone: that interface or address is gone or has no route,
+     * and the socket and every other peer are as they were. So is a group that no interface routes now.
      */
     private fun refusalOfSend(
         code: Int,
@@ -327,8 +328,10 @@ internal class QnetDatagramLink(
         val interfaceTrouble =
             when (code) {
                 Qn.ENODEV -> true
-                Qn.ENETUNREACH, Qn.EHOSTUNREACH, Qn.EADDRNOTAVAIL ->
-                    records.options(at).via() != Via.Unknown || (!connected && records.target(at).isGroup())
+                Qn.ENETUNREACH, Qn.EADDRNOTAVAIL -> namesItsWayOut(records, at) || (!connected && records.target(at).isGroup())
+                // Linux's word for an address that is not this host's, or not on the interface named; without either it is a broken call.
+                Qn.EINVAL -> namesItsWayOut(records, at)
+                Qn.EHOSTUNREACH -> records.options(at).via() != Via.Unknown || (!connected && records.target(at).isGroup())
                 else -> false
             }
         return if (interfaceTrouble) {
@@ -337,6 +340,14 @@ internal class QnetDatagramLink(
             refusalOfQnet(code, if (code == Qn.EMSGSIZE) refusedLimit(records.length(at)) else 0)
         }
     }
+
+    private fun namesItsWayOut(
+        records: SendRecords,
+        at: Int,
+    ): Boolean =
+        records.options(at).via() != Via.Unknown ||
+            targetOf(records, at).scope != 0 ||
+            (socket.source == SendSource.Named && records.source(at).family != PeerFamily.Unknown)
 
     private fun ecnCodepoint(mark: SendMark): Int =
         when (mark) {
