@@ -27,6 +27,8 @@ internal fun interfacesFor(stack: GroupStack): List<Via> {
 internal class PosixGroupLinkTests : GroupLinkContract() {
     override val engine = PosixDatagramEngine(linkTestFactory)
 
+    override val loopbackOf = LoopbackDevice.LoopsByItself
+
     override fun groupInterfaces(stack: GroupStack) = interfacesFor(stack)
 }
 

@@ -41,6 +41,14 @@ internal class Heard(
     val hops: HopLimit,
 )
 
+/** Whether a system's loopback device obeys [GroupLoop.Silent]. */
+internal enum class LoopbackDevice {
+    ObeysTheSender,
+
+    /** Linux: whatever is sent out of `lo` comes in on it. */
+    LoopsByItself,
+}
+
 /**
  * Multicast on every engine that has it, over real sockets. IPv4 runs on the loopback, which every kernel gives a group's datagrams back on;
  * IPv6 on the first interface that does, and says so when a host has none. The groups are this test's own (administratively or
@@ -50,6 +58,9 @@ internal class Heard(
  */
 internal abstract class GroupLinkContract {
     protected abstract val engine: DatagramEngine
+
+    /** What this system's loopback does with a datagram to a group that asked not to be heard here. */
+    protected abstract val loopbackOf: LoopbackDevice
 
     /** This host's interfaces a group of [stack] can be tried on: the loopback first. */
     protected abstract fun groupInterfaces(stack: GroupStack): List<Via>
@@ -254,14 +265,29 @@ internal abstract class GroupLinkContract {
         return PeerKey.v4(0, from.ipv4)
     }
 
+    /**
+     * On every interface that gives a group's datagrams back at all, what a silent link says is not heard, except where the loopback device
+     * itself does the looping ([loopbackOf]). The marker sent after both says when to stop looking.
+     */
     @Test
     fun aLinkThatIsSilentIsNotHeardByThisHost() {
         val hearer = group()
         val port = hearer.local.port
-        hearer.join(v4(1), loopback)
-        group(loop = GroupLoop.Silent).say(13, v4(1, port), on(loopback))
-        group().say(14, v4(1, port), on(loopback))
-        assertEquals(14, hearer.hear().value, "a silent link was heard")
+        val silent = group(loop = GroupLoop.Silent)
+        val loud = group()
+        val marker = open(LinkBind.At(loopback4()))
+        for (via in groupInterfaces(GroupStack.V4)) {
+            if (hearer.opened.groups.join(v4(1), via) != GroupChange.Done) continue
+            silent.say(13, v4(1, port), on(via))
+            loud.say(14, v4(1, port), on(via))
+            marker.queue(loopback4(port), bytesOf(MARKER))
+            marker.flush()
+            val heard = generateSequence { hearer.hear().value.takeIf { it != MARKER } }.toList()
+            assertSame(GroupChange.Done, hearer.opened.groups.leave(v4(1), via))
+            val expected = if (via == loopback && loopbackOf == LoopbackDevice.LoopsByItself) listOf(13, 14) else listOf(14)
+            // An interface that gives nothing back says nothing of the option.
+            if (heard.isNotEmpty() || via == loopback) assertEquals(expected, heard, "on $via")
+        }
     }
 
     @Test

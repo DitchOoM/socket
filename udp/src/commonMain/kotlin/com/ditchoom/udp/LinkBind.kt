@@ -57,7 +57,10 @@ enum class GroupLoop {
     /** Members of the group on this host hear it, this link too if it is one. */
     HearOwn,
 
-    /** Nobody on this host hears it. On Windows it is the hearing socket that is asked, so there this link hears nothing of this host's. */
+    /**
+     * Nobody on this host hears it. Not so on Linux's loopback interface, which gives back whatever is sent out of it. On Windows it is the
+     * hearing socket that is asked, so there this link hears nothing of this host's.
+     */
     Silent,
 }
 

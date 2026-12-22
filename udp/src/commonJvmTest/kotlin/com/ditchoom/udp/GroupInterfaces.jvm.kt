@@ -22,6 +22,9 @@ internal fun interfacesFor(stack: GroupStack): List<Via> =
 internal class JdkGroupLinkTests : GroupLinkContract() {
     override val engine = JdkDatagramEngine(linkTestFactory)
 
+    override val loopbackOf =
+        if (System.getProperty("os.name").lowercase().contains("linux")) LoopbackDevice.LoopsByItself else LoopbackDevice.ObeysTheSender
+
     override fun groupInterfaces(stack: GroupStack) = interfacesFor(stack)
 }
 

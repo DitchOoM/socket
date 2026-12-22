@@ -32,6 +32,8 @@ internal fun interfacesFor(stack: GroupStack): List<Via> {
 internal class DarwinGroupLinkTests : GroupLinkContract() {
     override val engine = DarwinDatagramEngine(linkTestFactory)
 
+    override val loopbackOf = LoopbackDevice.ObeysTheSender
+
     override fun groupInterfaces(stack: GroupStack) = interfacesFor(stack)
 }
 
