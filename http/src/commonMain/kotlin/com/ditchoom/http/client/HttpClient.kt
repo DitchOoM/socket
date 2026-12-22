@@ -192,7 +192,7 @@ internal class LentResponse(
         return result
     }
 
-    /** The block threw, or was cancelled. */
+    /** The block threw, was cancelled, or returned from the function around the call. */
     suspend fun left() {
         exchange.lentOver(content)
         writing.end()
@@ -204,12 +204,13 @@ internal suspend inline fun <T> OpenedCall.reading(read: HttpResponse.() -> T): 
     when (this) {
         is OpenedCall.Over -> result
         is OpenedCall.Reading -> {
+            // A `return` in the block leaves the function around the call and skips everything but this finally.
+            var ran = false
             val value =
                 try {
-                    response.read()
-                } catch (e: Throwable) {
-                    response.left()
-                    throw e
+                    response.read().also { ran = true }
+                } finally {
+                    if (!ran) response.left()
                 }
             response.finished(value)
         }

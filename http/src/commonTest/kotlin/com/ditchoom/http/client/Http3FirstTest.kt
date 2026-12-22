@@ -2,6 +2,10 @@
 
 package com.ditchoom.http.client
 
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.managed
 import com.ditchoom.http.ClientConnection
 import com.ditchoom.http.ClientConnector
 import com.ditchoom.http.HttpVersion
@@ -9,6 +13,7 @@ import com.ditchoom.http.HttpWatch
 import com.ditchoom.http.Origin
 import com.ditchoom.http.Scheme
 import com.ditchoom.http.Versions
+import com.ditchoom.http.api.HttpAnswered
 import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.client.ClientRig.Companion.A
 import com.ditchoom.http.h2.H2Settings
@@ -91,6 +96,13 @@ class Http3FirstTest {
     }
 
     private val url = "https://a.test/x"
+
+    private fun once(): ReadBuffer =
+        BufferFactory
+            .managed()
+            .allocate(4.bytes)
+            .also { it.writeInt(1) }
+            .also { it.resetForRead() }
 
     private fun TestScope.answers(
         rig: ClientRig,
@@ -199,6 +211,22 @@ class Http3FirstTest {
             answers(r.rig, A, 200)
             assertEquals(200, call.await().status())
             r.rig.cut()
+        }
+
+    @Test
+    fun aPostAnsweredOverTcpAfterQuicFailedHasItsAnswerAndIsNeverCalledNotSent() =
+        runTest {
+            for (status in listOf(200, 500)) {
+                val r = Rig()
+                val call = async { r.rig.http.post(url, HttpContent.of(Bodies.OctetStream, once()), Bodies.Discard) }
+                runCurrent()
+                r.quic.fails(NoAnswer)
+                runCurrent()
+                answers(r.rig, A, status)
+                val answer = call.await()
+                assertEquals(status, (answer as? HttpAnswered)?.status?.code, "$answer")
+                r.rig.cut()
+            }
         }
 
     @Test
