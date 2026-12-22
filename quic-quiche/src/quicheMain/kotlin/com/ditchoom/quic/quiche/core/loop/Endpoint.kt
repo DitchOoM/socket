@@ -19,6 +19,7 @@ import com.ditchoom.quic.quiche.core.sched.SendPort
 import com.ditchoom.quic.quiche.core.sched.Shutdown
 import com.ditchoom.quic.quiche.core.sched.SocketHealth
 import com.ditchoom.quic.quiche.core.time.LoopClock
+import com.ditchoom.quic.quiche.core.udp.BatchLimits
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
 import com.ditchoom.quic.quiche.core.udp.SocketFault
@@ -66,8 +67,11 @@ internal class Endpoint(
 
     fun readable(via: Via) = sockets.readable(via)
 
-    /** Whether the io holds datagrams the poller will never signal: the loop's next pass must not wait. */
-    fun hasBacklog(): Boolean = sockets.backlog(seat.carriage())
+    /**
+     * Whether the io holds datagrams the poller will never signal: the loop's next pass must not wait. A server that reads
+     * nothing until there is room for its answers leaves them there meanwhile.
+     */
+    fun hasBacklog(): Boolean = interest !== WriteInterest.Alone && sockets.backlog(seat.carriage())
 
     /** Each pass: a second socket being made is looked at, and once ready the connection told. */
     fun settle(
@@ -141,7 +145,7 @@ internal class Endpoint(
         rest.resumed()
         if (carries() !== Carries.Live) return
         poller.add(refs.carrying, token)
-        if (interest === WriteInterest.Wanted) poller.interest(token, interest)
+        if (interest !== WriteInterest.None) poller.interest(token, interest)
         sockets.readable(Via.Carrying)
     }
 
@@ -208,7 +212,7 @@ internal class Endpoint(
                 return Stay.Left
             }
         }
-        refreshInterest(poller)
+        refreshInterest(poller, seats.receive.limits)
         lookAgain(now)
         return Stay.Stays
     }
@@ -387,15 +391,29 @@ internal class Endpoint(
     private fun lookAgain(now: Nanos) {
         when (failedReads) {
             is FailedReads.EndTheSocket -> Unit
-            is FailedReads.Rest -> if (interest === WriteInterest.Wanted) failedReads.rest.lookAgain(now)
+            is FailedReads.Rest -> if (interest !== WriteInterest.None) failedReads.rest.lookAgain(now)
         }
     }
 
-    private fun refreshInterest(poller: Poller) {
+    private fun refreshInterest(
+        poller: Poller,
+        read: BatchLimits,
+    ) {
         val wanted =
-            if (carries() === Carries.Live && (out.holds() || socket.hasWaiting())) WriteInterest.Wanted else WriteInterest.None
+            when {
+                carries() !== Carries.Live || !(out.holds() || socket.hasWaiting()) -> WriteInterest.None
+                readsOn(read) -> WriteInterest.Wanted
+                else -> WriteInterest.Alone
+            }
         if (wanted === interest) return
         interest = wanted
         poller.interest(token, wanted)
     }
+
+    /** Whether a pass reads the carrying socket while it is full: not a server whose answers might not fit ([CarriageIo.receiveCarrying]). */
+    private fun readsOn(read: BatchLimits): Boolean =
+        when (route) {
+            is Route.Fixed -> true
+            is Route.Demux -> route.out.batch.takesAnswersTo(read)
+        }
 }

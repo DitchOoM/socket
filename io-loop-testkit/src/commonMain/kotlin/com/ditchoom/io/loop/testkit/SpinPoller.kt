@@ -73,8 +73,8 @@ class SpinPoller : Poller {
             for (token in slots.indices) {
                 when (val slot = slots[token]) {
                     is Slot.Watched -> {
-                        val r = slot.source.readable
-                        val w = slot.write == WriteInterest.Wanted
+                        val r = slot.source.readable && slot.write != WriteInterest.Alone
+                        val w = slot.write != WriteInterest.None
                         if (r || w) ready.add(token)
                         readable = readable || r
                         writable = writable || w

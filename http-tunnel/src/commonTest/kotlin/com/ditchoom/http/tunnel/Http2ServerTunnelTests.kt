@@ -388,17 +388,21 @@ class Http2ServerTunnelTests {
                     if (cut == Cut.OwnerInsideTheBlock || cut == Cut.ClientInsideTheBlock) readText().let { }
                 }
             }
-        val stream = rig.stream()
-        assertEquals("one", stream.readExactly(3))
-        // Our end arrived: the server's handler is in its goodbye now, and the client does not answer it.
-        if (cut == Cut.OwnerDuringGoodbye || cut == Cut.ClientDuringGoodbye) assertEquals("", stream.readText())
-        when (cut) {
-            Cut.OwnerDuringGoodbye, Cut.OwnerInsideTheBlock -> rig.owner.shutdown(Shutdown.Immediate).let { }
-            // The server lives on: only the connection of this client is gone.
-            Cut.ClientDuringGoodbye, Cut.ClientInsideTheBlock -> rig.scope.coroutineContext[Job]!!.cancelAndJoin()
+        // However the test ends, the server and its connections end with it: a red test must not keep a Node process alive.
+        try {
+            val stream = rig.stream()
+            assertEquals("one", stream.readExactly(3))
+            // Our end arrived: the server's handler is in its goodbye now, and the client does not answer it.
+            if (cut == Cut.OwnerDuringGoodbye || cut == Cut.ClientDuringGoodbye) assertEquals("", stream.readText())
+            when (cut) {
+                Cut.OwnerDuringGoodbye, Cut.OwnerInsideTheBlock -> rig.owner.shutdown(Shutdown.Immediate).let { }
+                // The server lives on: only the connection of this client is gone.
+                Cut.ClientDuringGoodbye, Cut.ClientInsideTheBlock -> rig.scope.coroutineContext[Job]!!.cancelAndJoin()
+            }
+            assertEquals(0L, memory.awaitOut(0L), "$kind $cut")
+        } finally {
+            rig.finish()
         }
-        assertEquals(0L, memory.awaitOut(0L), "$kind $cut")
-        rig.finish()
     }
 
     @Test

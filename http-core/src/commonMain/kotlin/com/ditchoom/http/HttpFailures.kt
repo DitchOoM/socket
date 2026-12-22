@@ -33,6 +33,37 @@ public class NotProcessed(
     override fun toString(): String = "Failure/Unavailable/Http/NotProcessed(code=${code.describe()})"
 }
 
+/** Which wait of a call went silent: for the response head, for the next piece of the response content, or for the server to take more of the request content. */
+@ExperimentalHttpApi
+public sealed interface SilentWait {
+    /** Nothing of the response, not even an interim head, after the whole request was out. */
+    public object Head : SilentWait {
+        override fun toString(): String = "Head"
+    }
+
+    /** No piece of the response content for the call's silence limit. */
+    public object Content : SilentWait {
+        override fun toString(): String = "Content"
+    }
+
+    /** The server took no more of the request content for the call's silence limit. */
+    public object Upload : SilentWait {
+        override fun toString(): String = "Upload"
+    }
+}
+
+/**
+ * The call moved no byte for [limit] while it waited ([wait]): the client gave up on it (`Silence`). The request has left, so the server may
+ * have acted on it, and a client never sends it again by itself.
+ */
+@ExperimentalHttpApi
+public class Silent(
+    public val wait: SilentWait,
+    public val limit: Duration,
+) : HttpUnavailable {
+    override fun toString(): String = "Failure/Unavailable/Http/Silent(wait=$wait, limit=$limit)"
+}
+
 /**
  * The server answered [status], one that asks to try later (408, 425, 429, 502, 503, 504; [Status.asksLater]), with
  * [hint] when it said how much later. [evidence] is the response's body, as far as the client's evidence limits keep it.

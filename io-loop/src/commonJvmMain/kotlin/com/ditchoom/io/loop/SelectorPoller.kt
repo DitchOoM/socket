@@ -104,6 +104,7 @@ class SelectorPoller internal constructor(
             when (write) {
                 WriteInterest.None -> SelectionKey.OP_READ
                 WriteInterest.Wanted -> SelectionKey.OP_READ or SelectionKey.OP_WRITE
+                WriteInterest.Alone -> SelectionKey.OP_WRITE
             }
         for (i in keys.indices) {
             if (tokens[i] == token && keys[i].interestOps() != wanted) keys[i].interestOps(wanted)

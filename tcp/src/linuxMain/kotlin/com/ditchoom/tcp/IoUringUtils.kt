@@ -42,6 +42,7 @@ import platform.posix.EMFILE
 import platform.posix.EMSGSIZE
 import platform.posix.ENETUNREACH
 import platform.posix.ENFILE
+import platform.posix.ENODEV
 import platform.posix.ENOMEM
 import platform.posix.ENONET
 import platform.posix.ENOPROTOOPT
@@ -151,7 +152,9 @@ internal fun mapErrnoToException(
             TransportException(TransportFailure.Listen.PermissionDenied(context.port, detail))
         context is WhileDialing.Binding && errorCode == EADDRINUSE ->
             TransportException(TransportFailure.Listen.AddressInUse(context.port, detail))
-        context is WhileDialing.Binding && errorCode == EADDRNOTAVAIL -> TransportException(TransportFailure.Listen.AddressNotLocal(detail))
+        // ENODEV (ipv6/af_inet6.c __inet6_bind): the scope id of a link-local address is the number of no interface.
+        context is WhileDialing.Binding && (errorCode == EADDRNOTAVAIL || errorCode == ENODEV) ->
+            TransportException(TransportFailure.Listen.AddressNotLocal(detail))
         // L24c (af_inet.c:916-918 @ v6.18): inet_shutdown answers ENOTCONN in TCP_CLOSE, where a received RST leaves a connection that was up
         // (tcp_reset -> tcp_done). closeWrite shuts down only a connection this side opened or accepted, so the peer's reset beat the FIN: the
         // JDK's own shutdown swallows this errno, and Network.framework maps it to a broken pipe.

@@ -2726,9 +2726,14 @@ final class com.ditchoom.io.pipe/PieceInbox { // com.ditchoom.io.pipe/PieceInbox
     final val arrived // com.ditchoom.io.pipe/PieceInbox.arrived|{}arrived[0]
         final fun <get-arrived>(): com.ditchoom.io.pipe/Signal // com.ditchoom.io.pipe/PieceInbox.arrived.<get-arrived>|<get-arrived>(){}[0]
 
+    final var emptied // com.ditchoom.io.pipe/PieceInbox.emptied|{}emptied[0]
+        final fun <get-emptied>(): kotlin/Function0<kotlin/Unit> // com.ditchoom.io.pipe/PieceInbox.emptied.<get-emptied>|<get-emptied>(){}[0]
+        final fun <set-emptied>(kotlin/Function0<kotlin/Unit>) // com.ditchoom.io.pipe/PieceInbox.emptied.<set-emptied>|<set-emptied>(kotlin.Function0<kotlin.Unit>){}[0]
+
     final fun deliver(com.ditchoom.buffer.pool/ByteSegments) // com.ditchoom.io.pipe/PieceInbox.deliver|deliver(com.ditchoom.buffer.pool.ByteSegments){}[0]
     final fun ended(com.ditchoom.outcome/End) // com.ditchoom.io.pipe/PieceInbox.ended|ended(com.ditchoom.outcome.End){}[0]
     final fun gone(): kotlin/Boolean // com.ditchoom.io.pipe/PieceInbox.gone|gone(){}[0]
+    final fun holdsPieces(): kotlin/Boolean // com.ditchoom.io.pipe/PieceInbox.holdsPieces|holdsPieces(){}[0]
     final fun leave() // com.ditchoom.io.pipe/PieceInbox.leave|leave(){}[0]
     final fun peer(): com.ditchoom.io.pipe/PieceInbox.Peer // com.ditchoom.io.pipe/PieceInbox.peer|peer(){}[0]
     final fun pop(): kotlin/Long // com.ditchoom.io.pipe/PieceInbox.pop|pop(){}[0]
@@ -2796,6 +2801,7 @@ final class com.ditchoom.io.pipe/TunnelPipe { // com.ditchoom.io.pipe/TunnelPipe
     final fun endRead(): com.ditchoom.io.pipe/PieceInbox.Peer // com.ditchoom.io.pipe/TunnelPipe.endRead|endRead(){}[0]
     final fun endWith(com.ditchoom.io.pipe/StreamEnder) // com.ditchoom.io.pipe/TunnelPipe.endWith|endWith(com.ditchoom.io.pipe.StreamEnder){}[0]
     final fun endWrites(com.ditchoom.outcome/End) // com.ditchoom.io.pipe/TunnelPipe.endWrites|endWrites(com.ditchoom.outcome.End){}[0]
+    final fun isLentOut(): kotlin/Boolean // com.ditchoom.io.pipe/TunnelPipe.isLentOut|isLentOut(){}[0]
     final fun leave() // com.ditchoom.io.pipe/TunnelPipe.leave|leave(){}[0]
     final fun readsEnded(com.ditchoom.outcome/End) // com.ditchoom.io.pipe/TunnelPipe.readsEnded|readsEnded(com.ditchoom.outcome.End){}[0]
     final fun release() // com.ditchoom.io.pipe/TunnelPipe.release|release(){}[0]
@@ -3391,4 +3397,5 @@ final suspend inline fun <#A: kotlin/Any?> (com.ditchoom.io.message/ReceivedMess
 final suspend inline fun <#A: kotlin/Any?> (com.ditchoom.io/ByteIn).com.ditchoom.io/read(com.ditchoom.io/Deadline = ..., kotlin/Int = ..., kotlin/Function1<com.ditchoom.io/Lent, #A>): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.io/read|read@com.ditchoom.io.ByteIn(com.ditchoom.io.Deadline;kotlin.Int;kotlin.Function1<com.ditchoom.io.Lent,0:0>){0§<kotlin.Any?>}[0]
 final suspend inline fun <#A: kotlin/Any?> (com.ditchoom.io/ByteOut).com.ditchoom.io/write(#A, com.ditchoom.buffer.codec/Codec<#A>, com.ditchoom.io/Deadline = ...): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.io/write|write@com.ditchoom.io.ByteOut(0:0;com.ditchoom.buffer.codec.Codec<0:0>;com.ditchoom.io.Deadline){0§<kotlin.Any?>}[0]
 final suspend inline fun <#A: kotlin/Any?> (com.ditchoom.io/ByteOut).com.ditchoom.io/write(#A, com.ditchoom.buffer.codec/Encoder<#A>, com.ditchoom.io/Deadline = ...): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.io/write|write@com.ditchoom.io.ByteOut(0:0;com.ditchoom.buffer.codec.Encoder<0:0>;com.ditchoom.io.Deadline){0§<kotlin.Any?>}[0]
+final suspend inline fun <#A: kotlin/Any?> (com.ditchoom.sansio/Clock).com.ditchoom.io/within(com.ditchoom.io/Deadline.Within, kotlin/Function0<#A>, crossinline kotlin.coroutines/SuspendFunction0<#A>): #A // com.ditchoom.io/within|within@com.ditchoom.sansio.Clock(com.ditchoom.io.Deadline.Within;kotlin.Function0<0:0>;kotlin.coroutines.SuspendFunction0<0:0>){0§<kotlin.Any?>}[0]
 final suspend inline fun <#A: kotlin/Any?> (com.ditchoom.sansio/Clock).com.ditchoom.io/within(kotlin.time/Duration, kotlin/Function0<#A>, crossinline kotlin.coroutines/SuspendFunction0<#A>): #A // com.ditchoom.io/within|within@com.ditchoom.sansio.Clock(kotlin.time.Duration;kotlin.Function0<0:0>;kotlin.coroutines.SuspendFunction0<0:0>){0§<kotlin.Any?>}[0]

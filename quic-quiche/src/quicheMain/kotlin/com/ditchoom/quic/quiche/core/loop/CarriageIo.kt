@@ -179,9 +179,9 @@ internal class CarriageIo(
                 is Route.Demux -> route.out.batch
                 is Route.Fixed -> return true
             }
-        if (out.pending == 0 || out.pending + batch.limits.maxDatagrams <= out.limits.maxDatagrams) return true
+        if (out.takesAnswersTo(batch.limits)) return true
         traced(TraceSection.SendBatch) { socket.flush(out, ring, clock.now()) }
-        return out.pending + batch.limits.maxDatagrams <= out.limits.maxDatagrams
+        return out.takesAnswersTo(batch.limits)
     }
 
     /** Whether the carrying socket is still open. */

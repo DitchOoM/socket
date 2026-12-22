@@ -4126,6 +4126,7 @@ final class com.ditchoom.transport/TransportConfig { // com.ditchoom.transport/T
     final val writePolicy // com.ditchoom.transport/TransportConfig.writePolicy|{}writePolicy[0]
         final fun <get-writePolicy>(): com.ditchoom.io/Deadline // com.ditchoom.transport/TransportConfig.writePolicy.<get-writePolicy>|<get-writePolicy>(){}[0]
 
+    final fun connectTimeoutOr(kotlin.time/Duration): kotlin.time/Duration // com.ditchoom.transport/TransportConfig.connectTimeoutOr|connectTimeoutOr(kotlin.time.Duration){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/TransportConfig.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.transport/TransportConfig.hashCode|hashCode(){}[0]
     final fun observe(com.ditchoom.sansio/Selection, com.ditchoom.sansio/Observer): com.ditchoom.transport/TransportConfig // com.ditchoom.transport/TransportConfig.observe|observe(com.ditchoom.sansio.Selection;com.ditchoom.sansio.Observer){}[0]

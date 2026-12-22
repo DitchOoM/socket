@@ -71,12 +71,13 @@ internal class NativePoller private constructor(
         write: WriteInterest,
     ) {
         if (token >= watched.size || watched[token] != WATCHED) return
-        val writable =
+        val watch =
             when (write) {
-                WriteInterest.None -> 0
-                WriteInterest.Wanted -> 1
+                WriteInterest.None -> WATCH_READ
+                WriteInterest.Wanted -> WATCH_BOTH
+                WriteInterest.Alone -> WATCH_WRITE
             }
-        handle.use({ shim.checkedModify(it, fds[token], token, writable) }, { })
+        handle.use({ shim.checkedModify(it, fds[token], token, watch) }, { })
     }
 
     override fun await(
@@ -155,6 +156,11 @@ internal class NativePoller private constructor(
         private const val READABLE = 1
         private const val WRITABLE = 2
         private const val READY_BITS = 3
+
+        /** `QN_WATCH_*`. */
+        private const val WATCH_READ = 0
+        private const val WATCH_BOTH = 1
+        private const val WATCH_WRITE = 2
         private const val WOKEN = 1
     }
 }
