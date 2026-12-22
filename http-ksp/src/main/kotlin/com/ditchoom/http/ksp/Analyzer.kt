@@ -384,8 +384,8 @@ internal class Analyzer(
     }
 
     /**
-     * The cases of the declared error type [type]: a sealed type whose every case is an object with a `@StatusCode`. Reported
-     * at the method when the type does not say a status for each case.
+     * The cases of the declared error type [type]: a sealed type whose every case has a `@StatusCode`: an object (the status alone),
+     * or a class or sealed type read from the content. Reported at the method when the type does not say a status for each case.
      */
     private fun declaredCases(
         type: KSType,
@@ -417,11 +417,12 @@ internal class Analyzer(
                     )
                     ok = false
                 }
-                case.classKind != ClassKind.OBJECT -> {
-                    error("$name is a class: a declared error is an object for now (its content is not read)", at)
-                    ok = false
+                case.classKind == ClassKind.OBJECT -> cases.add(DeclaredCase(case, code, null))
+                else -> {
+                    // A class or a sealed type: its content is read, with the codec any other type gets (parameter, interface, type).
+                    val read = codec(case.asStarProjectedType(), case, encoding = false)
+                    if (read == null) ok = false else cases.add(DeclaredCase(case, code, read))
                 }
-                else -> cases.add(DeclaredCase(case, code))
             }
         }
         if (cases.isEmpty() && ok) {

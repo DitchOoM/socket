@@ -90,17 +90,21 @@ internal sealed interface ReturnShape {
     /** `HttpResult<T>`. */
     object Result : ReturnShape
 
-    /** `HttpResultOr<T, E>`: [cases] are the declared statuses of `E`, each an object. */
+    /** `HttpResultOr<T, E>`: [cases] are the declared statuses of `E`: an object each, or a type read from the content. */
     class ResultOr(
         val error: KSType,
         val cases: List<DeclaredCase>,
     ) : ReturnShape
 }
 
-/** One case of a declared error type: the object that stands for [code]. */
+/**
+ * One case of a declared error type, for [code]. An object stands for the status alone ([codec] is null, the content is ignored);
+ * a class or a sealed type is read from the content with [codec], found like the codec of any other type.
+ */
 internal class DeclaredCase(
     val declaration: KSClassDeclaration,
     val code: Int,
+    val codec: Codec?,
 )
 
 /** A codec chosen when the API is processed, never at run time. */

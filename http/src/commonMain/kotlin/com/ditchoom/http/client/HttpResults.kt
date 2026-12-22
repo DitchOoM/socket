@@ -27,14 +27,15 @@ internal fun httpResultOf(
     outcome: Outcome<Any>,
     head: ResponseHead,
     withHead: Boolean,
-    declared: Map<Int, Any>,
+    declared: Map<Int, DeclaredStatus<Any>>,
+    read: Any,
 ): Any =
     outcome.fold(
         ok = { value -> HttpResult.of(head, Evidence.None) { if (withHead) WithHead(head, value) else value } },
         no = { failure ->
             when (failure) {
-                is Later -> byStatus(head, failure.evidence.copy(), declared)
-                is Refused -> byStatus(head, failure.evidence.copy(), declared)
+                is Later -> byStatus(head, failure.evidence.copy(), declared, read)
+                is Refused -> byStatus(head, failure.evidence.copy(), declared, read)
                 is Undecodable -> HttpResult.Unreadable(head, failure)
                 else -> notAnswered(failure, true)
             }
@@ -97,8 +98,11 @@ private fun notAnswered(
 private fun byStatus(
     head: ResponseHead,
     content: Evidence,
-    declared: Map<Int, Any>,
-): Any {
-    val own = declared[head.status.code]
-    return if (own == null) HttpResult.answered(head, content) else HttpResultOr.Refused(head, own)
-}
+    declared: Map<Int, DeclaredStatus<Any>>,
+    read: Any,
+): Any =
+    when (val own = declared[head.status.code]) {
+        null -> HttpResult.answered(head, content)
+        is DeclaredStatus.Fixed -> HttpResultOr.Refused(head, own.case)
+        is DeclaredStatus.Decoded -> HttpResultOr.Refused(head, read)
+    }

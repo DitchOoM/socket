@@ -541,7 +541,10 @@ class ProcessorTest {
         val code = c.generated.getValue("RoomApiClient.kt")
         assertTrue(code.contains("call.readResult("), code)
         assertTrue(code.contains("call.readResultOr("), code)
-        assertTrue(code.contains("404 to RoomRefused.NoSuchRoom") && code.contains("499 to RoomRefused.Gone"), code)
+        assertTrue(
+            code.contains("404 to DeclaredStatus.Fixed(RoomRefused.NoSuchRoom)") && code.contains("499 to DeclaredStatus.Fixed(RoomRefused.Gone)"),
+            code,
+        )
     }
 
     @Test
@@ -574,7 +577,38 @@ class ProcessorTest {
         )
 
     @Test
-    fun aStatusCaseThatIsAClassIsRefused() =
+    fun aStatusCaseThatIsAClassIsReadFromTheContentLikeAnyOtherType() {
+        val c =
+            compile(
+                "Names.kt" to
+                    """
+                    @file:OptIn(com.ditchoom.http.ExperimentalHttpApi::class)
+                    package sample
+                    import com.ditchoom.http.api.*
+                    import kotlinx.serialization.Serializable
+                    sealed interface NameRefused {
+                        @StatusCode(Conflict) @Serializable class NameTaken(val name: String) : NameRefused
+                        @StatusCode(NotFound) object NoName : NameRefused
+                        @StatusCode(UnprocessableContent) @Serializable sealed interface Invalid : NameRefused {
+                            @Serializable class TooLong(val max: Int) : Invalid
+                            @Serializable object Empty : Invalid
+                        }
+                    }
+                    interface NameApi {
+                        @Get("names/{id}") suspend fun name(@Path id: Long): HttpResultOr<String, NameRefused>
+                    }
+                    """.trimIndent(),
+            )
+        assertEquals(KotlinCompilation.ExitCode.OK, c.result.exitCode, c.result.messages)
+        val code = c.generated.getValue("NameApiClient.kt")
+        assertTrue(code.contains("409 to DeclaredStatus.Decoded(decoder"), code)
+        assertTrue(code.contains("422 to DeclaredStatus.Decoded(decoder"), code)
+        assertTrue(code.contains("404 to DeclaredStatus.Fixed(NameRefused.NoName)"), code)
+        assertTrue(code.contains("serializer<NameRefused.NameTaken>()") && code.contains("serializer<NameRefused.Invalid>()"), code)
+    }
+
+    @Test
+    fun aStatusCaseWithoutACodecIsRefusedAtTheCase() =
         assertRejected(
             """
             @file:OptIn(com.ditchoom.http.ExperimentalHttpApi::class)
@@ -585,7 +619,8 @@ class ProcessorTest {
             }
             interface Api { @Get("a") suspend fun a(): HttpResultOr<String, E> }
             """.trimIndent(),
-            "A is a class: a declared error is an object",
+            "no codec for sample.E.A",
+            "Api.kt:5",
         )
 
     @Test

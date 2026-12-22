@@ -30,6 +30,7 @@ private val ReplaySafety = ClassName("com.ditchoom.sansio.call", "ReplaySafety")
 private val Json = ClassName("kotlinx.serialization.json", "Json")
 private val Unreadable = ClassName("com.ditchoom.http.api", "HttpResult", "Unreadable")
 private val KMap = ClassName("kotlin.collections", "Map")
+private val DeclaredStatus = ClassName("com.ditchoom.http.client", "DeclaredStatus")
 private val KInt = ClassName("kotlin", "Int")
 private val JsonBody = ClassName("com.ditchoom.http.json", "JsonBody")
 private val serializer = MemberName("kotlinx.serialization", "serializer")
@@ -46,10 +47,14 @@ internal object Generator {
         val apiType = decl.toClassName()
         val implName = "${apiType.simpleName}Impl"
         val needsCap = api.methods.any { it.returns.shape !is ReturnShape.Plain }
-        val needsJson = api.methods.any { m -> m.returns.codec is Codec.Json || m.body?.codec is Codec.Json }
+        val needsJson =
+            api.methods.any { m ->
+                m.returns.codec is Codec.Json || m.body?.codec is Codec.Json ||
+                    (m.returns.shape as? ReturnShape.ResultOr)?.cases?.any { it.codec is Codec.Json } == true
+            }
         val visibility = if (decl.isInternal()) KModifier.INTERNAL else KModifier.PUBLIC
 
-        val codecs = LinkedHashMap<String, Pair<String, CodeBlock>>()
+        val codecs = LinkedHashMap<String, Triple<String, CodeBlock, KSType>>()
 
         fun codecRef(
             codec: Codec,
@@ -66,14 +71,17 @@ internal object Generator {
                         codecs
                             .getOrPut(key) {
                                 val n = (if (encoding) "encoder" else "decoder") + codecs.size
-                                n to
+                                Triple(
+                                    n,
                                     CodeBlock.of(
                                         "%T.%L(json, %M<%T>())",
                                         JsonBody,
                                         if (encoding) "encoder" else "decoder",
                                         serializer,
                                         type,
-                                    )
+                                    ),
+                                    codec.type,
+                                )
                             }.first
                     CodeBlock.of("%N", name)
                 }
@@ -100,11 +108,26 @@ internal object Generator {
                     }
                 }
 
-        val declared = LinkedHashMap<String, Pair<String, ReturnShape.ResultOr>>()
+        // One map of declared statuses per error type, built once per client: an object case is Fixed, a case read from the content
+        // is Decoded by a decoder the same way a return type's is.
+        val declared = LinkedHashMap<String, Triple<String, ReturnShape.ResultOr, CodeBlock>>()
 
         fun declaredMap(shape: ReturnShape.ResultOr): String {
             val key = shape.error.toTypeName().toString()
-            return declared.getOrPut(key) { "declared${declared.size}" to shape }.first
+            return declared
+                .getOrPut(key) {
+                    val init = CodeBlock.builder().add("mapOf(")
+                    shape.cases.forEachIndexed { i, case ->
+                        if (i > 0) init.add(", ")
+                        val read = case.codec
+                        if (read == null) {
+                            init.add("%L to %T.Fixed(%T)", case.code, DeclaredStatus, case.declaration.toClassName())
+                        } else {
+                            init.add("%L to %T.Decoded(%L)", case.code, DeclaredStatus, codecRef(read, false))
+                        }
+                    }
+                    Triple("declared${declared.size}", shape, init.add(")").build())
+                }.first
         }
 
         val routes = TypeSpec.companionObjectBuilder().addModifiers(KModifier.PRIVATE)
@@ -113,10 +136,10 @@ internal object Generator {
             routes.addProperty(PropertySpec.builder(routeName, Route).initializer(route(m)).build())
             impl.addFunction(function(m, routeName, ::declaredMap) { codec, encoding -> codecRef(codec, encoding) })
         }
+        // The codecs are emitted after every method and declared map registered theirs.
         for ((key, value) in codecs) {
-            val (name, init) = value
+            val (name, init, type) = value
             val encoding = key.startsWith("e:")
-            val type = api.methods.firstNotNullOf { m -> jsonType(m, encoding, key) }
             impl.addProperty(
                 PropertySpec
                     .builder(name, (if (encoding) BodyEncoder else BodyDecoder).parameterizedBy(type.toTypeName()), KModifier.PRIVATE)
@@ -124,23 +147,12 @@ internal object Generator {
                     .build(),
             )
         }
-        for ((name, entry) in declared.values) {
-            val shape = entry
+        for ((name, shape, init) in declared.values) {
             impl.addProperty(
                 PropertySpec
-                    .builder(name, KMap.parameterizedBy(KInt, shape.error.toTypeName()), KModifier.PRIVATE)
-                    .initializer(
-                        CodeBlock
-                            .builder()
-                            .add("mapOf(")
-                            .apply {
-                                shape.cases.forEachIndexed { i, case ->
-                                    if (i > 0) add(", ")
-                                    add("%L to %T", case.code, case.declaration.toClassName())
-                                }
-                            }.add(")")
-                            .build(),
-                    ).build(),
+                    .builder(name, KMap.parameterizedBy(KInt, DeclaredStatus.parameterizedBy(shape.error.toTypeName())), KModifier.PRIVATE)
+                    .initializer(init)
+                    .build(),
             )
         }
         impl.addType(routes.build())
@@ -184,17 +196,6 @@ internal object Generator {
             ).addFunction(entry)
             .addType(impl.build())
             .build()
-    }
-
-    private fun jsonType(
-        m: MethodModel,
-        encoding: Boolean,
-        key: String,
-    ): KSType? {
-        val codec = if (encoding) m.body?.codec else m.returns.codec
-        if (codec !is Codec.Json) return null
-        val expect = (if (encoding) "e:" else "d:") + codec.type.toTypeName().toString()
-        return if (expect == key) codec.type else null
     }
 
     private fun route(m: MethodModel): CodeBlock {

@@ -128,6 +128,12 @@ public class Exchange internal constructor(
     /** Whether the current call put an attempt on a connection: before that, [reception] still holds an earlier call's end. */
     private var placedAttempt = false
 
+    /** The statuses the call's own error type declares, with how each is read; empty for a call with none. */
+    @PublishedApi internal var declaredStatuses: Map<Int, DeclaredStatus<Any>> = emptyMap()
+
+    /** What the last answered attempt's declared status read from its content, or [NoDeclared]. */
+    @PublishedApi internal var declaredValue: Any = NoDeclared
+
     /** The status an interceptor named when it answered without the network ([answered]); 0 when none did. */
     @PublishedApi internal var answeredStatus: Int = 0
 
@@ -149,6 +155,8 @@ public class Exchange internal constructor(
         placedAttempt = false
         resultCap = NO_CAP
         answeredStatus = 0
+        declaredStatuses = emptyMap()
+        declaredValue = NoDeclared
         target.setLength(0)
         queries = 0
         fields.clear()
@@ -273,13 +281,17 @@ public class Exchange internal constructor(
         return resulted(false, emptyMap()) as HttpResult<T>
     }
 
-    /** [readResult] for a call with its own error type: a status [declared] maps (code to case) comes back as [HttpResultOr.Refused]. */
+    /**
+     * [readResult] for a call with its own error type: a status [declared] names (code to [DeclaredStatus]) comes back as
+     * [HttpResultOr.Refused], its content read when the case has a decoder; content that does not decode is `Unreadable`.
+     */
     public suspend inline fun <T : Any, E : Any> readResultOr(
         decoder: BodyDecoder<T>,
-        declared: Map<Int, E>,
+        declared: Map<Int, DeclaredStatus<E>>,
         unreadableCapBytes: Int = HttpResult.Unreadable.DEFAULT_CAP_BYTES,
     ): HttpResultOr<T, E> {
         resultCap = unreadableCapBytes
+        declaredStatuses = declared
         if (start(decoder)) suspendCancellableCoroutine { submit(it) }
         if (!settle(currentCoroutineContext())) finish()
         return resulted(false, declared) as HttpResultOr<T, E>
@@ -299,10 +311,11 @@ public class Exchange internal constructor(
     /** [readResultOr] whose success also holds the response's head. */
     public suspend inline fun <T : Any, E : Any> readResultOrWithHead(
         decoder: BodyDecoder<T>,
-        declared: Map<Int, E>,
+        declared: Map<Int, DeclaredStatus<E>>,
         unreadableCapBytes: Int = HttpResult.Unreadable.DEFAULT_CAP_BYTES,
     ): HttpResultOr<WithHead<T>, E> {
         resultCap = unreadableCapBytes
+        declaredStatuses = declared
         if (start(decoder)) suspendCancellableCoroutine { submit(it) }
         if (!settle(currentCoroutineContext())) finish()
         return resulted(true, declared) as HttpResultOr<WithHead<T>, E>
@@ -312,7 +325,7 @@ public class Exchange internal constructor(
     @PublishedApi
     internal fun resulted(
         withHead: Boolean,
-        declared: Map<Int, Any>,
+        declared: Map<Int, DeclaredStatus<Any>>,
     ): Any {
         val received = placedAttempt && reception.outcome == Reception.O_ANSWERED
         // What an interceptor named for its own answer wins over the status of an attempt it did not use.
@@ -324,7 +337,8 @@ public class Exchange internal constructor(
         if (status == 0) return unansweredResultOf(take(), sent)
         // The head is read from the attempt, which take() gives back to its pool.
         val head = answeredHead(status, answeredStatus == 0)
-        return httpResultOf(take(), head, withHead, declared)
+        val read = declaredValue
+        return httpResultOf(take(), head, withHead, declared, read)
     }
 
     /**
@@ -634,7 +648,26 @@ public class Exchange internal constructor(
             if (s.statusClass != StatusClass.Successful) {
                 // A call read as a result keeps the content of a failure up to its cap (an error body is often longer than the
                 // 1 KiB the client lends to a failure handler); any other call keeps the client's evidence limit.
-                val body = if (resultCap == NO_CAP) evidence(view, from) else ownedContent(view, from, resultCap)
+                declaredValue = NoDeclared
+                val own = if (resultCap == NO_CAP) null else declaredStatuses[s.code]
+                if (own is DeclaredStatus.Decoded) {
+                    // The call's error type reads this status's content: the whole content, not the kept copy.
+                    try {
+                        declaredValue = own.decoder.decode(view, buffers)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        return CallResult.failed(
+                            if (refusedContent(e)) Undecodable(e, ownedContent(view, from, resultCap)) else End.Threw(e),
+                        )
+                    }
+                }
+                val body =
+                    when {
+                        resultCap == NO_CAP -> evidence(view, from)
+                        declaredValue !== NoDeclared -> Evidence.None
+                        else -> ownedContent(view, from, resultCap)
+                    }
                 return CallResult.failed(if (s.asksLater) Later(s, r.hint, body) else Refused(s, body))
             }
             return try {
