@@ -178,16 +178,21 @@ internal class QnetDatagramLink(
                 at++
                 continue
             }
+            if (asked && namesTwoInterfaces(targetOf(records, at), records.options(at))) {
+                records.settle(at, noInterface)
+                at++
+                continue
+            }
             val first = records.offset(at)
-            // A run of records at one stride is one call; the ring's wrap, and a record with no address, end it.
+            // A run of records at one stride is one call; the ring's wrap, and a record that is refused here, end it.
             var run = 1
             var stride = 0
-            if (at + 1 < count && addressable(records, at + 1)) {
+            if (at + 1 < count && sendable(records, at + 1, asked)) {
                 stride = records.offset(at + 1) - first
                 if (stride > 0) {
                     run = 2
                     while (at + run < count &&
-                        addressable(records, at + run) &&
+                        sendable(records, at + run, asked) &&
                         records.offset(at + run) - records.offset(at + run - 1) == stride
                     ) {
                         run++
@@ -257,7 +262,25 @@ internal class QnetDatagramLink(
         return family == PeerFamily.V4 || (family == PeerFamily.V6 && socket.family == 6)
     }
 
+    private fun sendable(
+        records: SendRecords,
+        index: Int,
+        asked: Boolean,
+    ): Boolean = addressable(records, index) && !(asked && namesTwoInterfaces(targetOf(records, index), records.options(index)))
+
+    /** Where record [index] goes: a connected link's go to its peer, whatever they name. */
+    private fun targetOf(
+        records: SendRecords,
+        index: Int,
+    ): PeerKey =
+        when (val peering = spec.peering) {
+            Peering.AnyPeer -> records.target(index)
+            is Peering.OnePeer -> peering.peer
+        }
+
     private val unaddressable = RecordOutcome.Refused(DatagramRefusal.PeerRefusal.Unreachable.Host)
+
+    private val noInterface = RecordOutcome.Refused(DatagramRefusal.PeerRefusal.Unreachable.Interface)
 
     private fun sendModeWord(asked: Boolean): Int {
         var word = sendMode or (socket.source.code shl Qn.SOURCE_SHIFT)
