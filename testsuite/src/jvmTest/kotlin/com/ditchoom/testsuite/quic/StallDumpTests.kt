@@ -8,9 +8,10 @@ import java.io.ByteArrayOutputStream
 import java.io.PrintStream
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
-import kotlin.test.assertFalse
+import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 
 class StallDumpTests {
@@ -35,14 +36,14 @@ class StallDumpTests {
         assertTrue("blockedPastTheDeadline" in printed, "the dump does not name the blocking call:\n$printed")
     }
 
+    /** No clock: a dump that is due in an hour is pending in the timer until it is disarmed, and gone from it then, so it never comes due. */
     @Test
-    fun aDumpDisarmedBeforeItIsDuePrintsNothing() {
-        val printed =
-            capturingStdout {
-                armStallDump(100.milliseconds, "disarmed").disarm()
-                Thread.sleep(400)
-            }
-        assertFalse("STALL-DUMP" in printed, "a disarmed dump printed:\n$printed")
+    fun aDumpDisarmedBeforeItIsDueLeavesTheTimerAndSoPrintsNothing() {
+        val pendingBefore = StallDumpTimer.queue.size
+        val dump = armStallDump(1.hours, "disarmed")
+        assertEquals(pendingBefore + 1, StallDumpTimer.queue.size, "the armed dump is pending in the timer")
+        dump.disarm()
+        assertEquals(pendingBefore, StallDumpTimer.queue.size, "a disarmed dump is gone from the timer")
     }
 
     // runQuicTest scales its deadline by QUIC_TEST_TIME_SCALE (3 on CI), so the block must outlast
