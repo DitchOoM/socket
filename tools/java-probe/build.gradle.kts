@@ -23,10 +23,10 @@ kotlin {
     jvmToolchain(25)
 }
 
-// Gradle's own Java compile is the class-path build; module-info.java is compiled by the module task below, against the module path.
+// Gradle's own Java compile is the class-path build. The module's module-info.java is src/modapp/module-info.java, compiled by run.sh
+// with the sources against the module path (Gradle would read a module-info.java in src/main/java as this project's own module).
 tasks.compileJava {
     options.release.set(17)
-    exclude("module-info.java")
 }
 
 val host =

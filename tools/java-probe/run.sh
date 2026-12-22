@@ -24,5 +24,5 @@ echo "== JDK $major, class path"
 echo "== JDK $major, module path"
 rm -rf "$out/modclasses"; mkdir -p "$out/modclasses"
 # module-info.java is compiled here, against the module path, with the JDK being tested (javac --release 17 is the language level).
-"$jdk/bin/javac" --release 17 --module-path "$out/jars" -d "$out/modclasses" $(find "$here/src/main/java" -name '*.java') 2>&1 | grep -v '^Note' || true
+"$jdk/bin/javac" --release 17 --module-path "$out/jars" -d "$out/modclasses" $(find "$here/src/main/java" "$here/src/modapp" -name '*.java') 2>&1 | grep -v '^Note' || true
 "$jdk/bin/java" $mp_flags --module-path "$out/jars:$out/modclasses" -Dprobe.keystore="$keystore" -m probe.app/probe.Slice
