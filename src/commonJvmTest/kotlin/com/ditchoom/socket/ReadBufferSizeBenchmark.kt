@@ -7,6 +7,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.flow.ReadResult
 import kotlinx.coroutines.runBlocking
 import java.io.DataOutputStream
+import java.net.InetAddress
 import java.net.ServerSocket
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
@@ -55,7 +56,7 @@ class ReadBufferSizeBenchmark {
         readBufferSize: Int,
         totalBytes: Long,
     ): Sample {
-        val server = ServerSocket(0)
+        val server = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
         val port = server.localPort
         val chunk = ByteArray(1 shl 20) { 0x41 } // 1 MiB blast chunk
         thread(isDaemon = true, name = "blast-server") {

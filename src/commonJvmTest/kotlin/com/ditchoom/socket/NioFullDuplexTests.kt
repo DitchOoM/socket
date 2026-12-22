@@ -13,6 +13,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
+import java.net.InetAddress
 import java.net.ServerSocket
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -36,7 +37,7 @@ class NioFullDuplexTests {
     private class Peer(
         body: (java.net.Socket) -> Unit,
     ) : AutoCloseable {
-        private val server = ServerSocket(0)
+        private val server = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
         val port = server.localPort
         private val thread =
             thread(isDaemon = true, name = "duplex-peer") {
