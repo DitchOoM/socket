@@ -21,8 +21,12 @@ import kotlin.coroutines.CoroutineContext
  *
  *     am start -n com.ditchoom.benchmark.app/.FileActivity --es caller default --ei rounds 9 --ei ops 300 --ei pause 0
  *
- * `caller` is `default` (a coroutine on Dispatchers.Default) or `main` (the main thread); `pause` is the time between two operations in
- * ms, since an app that reads now and then finds its threads asleep and the CPU slow. The ways take turns, another one first each round.
+ * - `caller`: `default` (a coroutine on Dispatchers.Default) or `main` (the main thread).
+ * - `pause`: the time between two operations in ms, since an app that reads now and then finds its threads asleep.
+ * - `kind`: `ways` (all of them), `busy` (the same while the app's own work fills Dispatchers.IO), `sizes` (reads of 4 KiB to 1 MiB) or `first`
+ *   (one open, read and close, the first of the process).
+ *
+ * The ways take turns, another one first each round.
  */
 class FileActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -46,6 +50,7 @@ class FileActivity : Activity() {
                 ops = intent.getIntExtra("ops", 300),
                 pause = intent.getIntExtra("pause", 0).toLong(),
                 only = intent.getStringExtra("only").orEmpty(),
+                kind = intent.getStringExtra("kind") ?: "ways",
             )
         val dir = File(filesDir, "file-bench").apply { mkdirs() }
         val shared = File(getExternalFilesDir(null), "file-bench").apply { mkdirs() }
@@ -68,6 +73,7 @@ internal class Plan(
     val ops: Int,
     val pause: Long,
     val only: String,
+    val kind: String,
 )
 
 private class OnTheMainThread(

@@ -30,7 +30,7 @@ run() { # <mode> <caller> <pause> <ops>
   sleep 2
   "$adb" -s "$serial" logcat -c
   echo "before $(shell dumpsys battery | grep -m1 temperature)" >"$row.state"
-  shell am start -n $package/.FileActivity --es caller "$2" --ei rounds "$rounds" --ei ops "$4" --ei pause "$3" ${ONLY:+--es only "$ONLY"} >/dev/null
+  shell am start -n $package/.FileActivity --es caller "$2" --ei rounds "$rounds" --ei ops "$4" --ei pause "$3" ${ONLY:+--es only "$ONLY"} --es kind "${KIND:-ways}" >/dev/null
   local waited=0
   while ! "$adb" -s "$serial" logcat -d -s FILEBENCH:I | grep -q ' END '; do
     shell 'cat /sys/devices/system/cpu/cpufreq/policy*/scaling_cur_freq | tr "\n" " "; echo' >>"$row.state"
@@ -49,8 +49,8 @@ for mode in $modes; do
     grep -o 'result=[0-9]*' >"$out/$mode.dexopt"
   shell cmd package compile -m "$mode" -f $package >>"$out/$mode.dexopt"
   shell dumpsys package dexopt | grep -A 3 "\[$package\]" | tee -a "$out/$mode.dexopt"
-  run "$mode" default 0 "$ops"
-  run "$mode" default 5 "$((ops / 3))"
-  run "$mode" main 0 "$ops"
-  run "$mode" main 5 "$((ops / 3))"
+  for case in ${CASES:-default:0 default:5 main:0 main:5}; do
+    pause="${case#*:}"
+    run "$mode" "${case%:*}" "$pause" "$([ "$pause" = 0 ] && echo "$ops" || echo "$((ops / 3))")"
+  done
 done

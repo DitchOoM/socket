@@ -7,6 +7,7 @@ import android.os.Process
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.file.AppendScope
 import com.ditchoom.file.FilePath
 import com.ditchoom.file.FilePosition
@@ -19,10 +20,13 @@ import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.outcome.Outcome
 import dalvik.annotation.optimization.FastNative
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.nio.ByteBuffer
@@ -30,6 +34,7 @@ import java.nio.channels.FileChannel
 import java.nio.file.StandardOpenOption
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.ForkJoinPool
 import java.util.concurrent.ThreadFactory
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
@@ -65,6 +70,12 @@ internal object FileNow {
     @JvmStatic external fun addressOf(buffer: ByteBuffer): Long
 
     @JvmStatic external fun cpu(): Int
+
+    @JvmStatic external fun evict(
+        fd: Int,
+        at: Long,
+        count: Long,
+    ): Int
 }
 
 /** One way to do an operation: [once] does it, whatever thread it needs. */
@@ -82,10 +93,77 @@ internal class FileWays(
     private val fixed1 = pool(1, "one").asCoroutineDispatcher()
     private val urgent1 = pool(1, "urgent", Process.THREAD_PRIORITY_URGENT_DISPLAY).asCoroutineDispatcher()
     private val limitedIo = Dispatchers.IO.limitedParallelism(8)
+    private val fork =
+        ForkJoinPool(
+            8,
+            { ForkJoinPool.defaultForkJoinWorkerThreadFactory.newThread(it) },
+            null,
+            true,
+        ).asCoroutineDispatcher()
     private val awake50 = Awake(50_000)
     private val awake200 = Awake(200_000)
 
-    suspend fun run(say: (String) -> Unit) {
+    suspend fun run(say: (String) -> Unit) =
+        when (plan.kind) {
+            "first" -> first(say)
+            "sizes" -> sizes(say)
+            "busy" -> {
+                val over = java.util.concurrent.CountDownLatch(1)
+                val held = CoroutineScope(SupervisorJob())
+                repeat(64) { held.launch(Dispatchers.IO) { over.await() } }
+                try {
+                    ways(say)
+                } finally {
+                    over.countDown()
+                }
+            }
+            else -> ways(say)
+        }
+
+    /** One open, read and close, the first of the process, and nine more. */
+    private suspend fun first(say: (String) -> Unit) {
+        val file = File(dir, "first.bin").apply { writeBytes(ByteArray(PAGE)) }
+        val buffer = BufferFactory.Default.allocate(PAGE.bytes)
+        val times =
+            List(10) {
+                val start = java.lang.System.nanoTime()
+                buffer.resetForWrite()
+                FileSystem.System.read(path(file)) { read(FilePosition.Start, buffer) }.fold({ check(it.count == PAGE) }, { error("$it") })
+                java.lang.System.nanoTime() - start
+            }
+        say("ONCE ${times.joinToString(" ")}")
+    }
+
+    /** Reads of a cached file in several sizes, on the caller's thread and through the library. */
+    private suspend fun sizes(say: (String) -> Unit) {
+        val file = File(dir, "sizes.bin").apply { writeBytes(ByteArray(FILE_BYTES * 4)) }
+        probe(say)
+        val fd = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).detachFd()
+        FileSystem.System
+            .read(path(file)) {
+                for (size in listOf(4, 16, 64, 128, 256, 1024)) {
+                    val count = size * 1024
+                    val bytes = ByteBuffer.allocateDirect(count)
+                    val into = FileNow.addressOf(bytes)
+                    val buffer = BufferFactory.Default.allocate(count.bytes)
+
+                    fun at(op: Int) = (op % (FILE_BYTES * 4 / count)).toLong() * count
+                    val ways =
+                        listOf(
+                            Way("nowait$size") { check(FileNow.read(fd, into, count, at(it)) == count) },
+                            Way("ours$size") { op ->
+                                buffer.resetForWrite()
+                                read(FilePosition.endOf(at(op).bytes), buffer).fold({ check(it.count == count) }, { error("$it") })
+                            },
+                        )
+                    measure(ways, "size", say)
+                    buffer.freeIfNeeded()
+                }
+                Outcome.Ok
+            }.fold({ }, { error("$it") })
+    }
+
+    private suspend fun ways(say: (String) -> Unit) {
         val file = File(dir, "read.bin").apply { writeBytes(ByteArray(FILE_BYTES)) }
         val log = File(dir, "append.log")
         val fs = FileSystem.System
@@ -123,6 +201,9 @@ internal class FileWays(
                 }
             say("FIRST $kind ${way.name} first=${first[0]} medianOfTwenty=${first.take(20).sorted()[10]}")
         }
+        toLane.clear()
+        there.clear()
+        back.clear()
         val times = LongArray(plan.ops)
         for (round in 0 until plan.rounds) {
             for (i in chosen.indices) {
@@ -135,12 +216,14 @@ internal class FileWays(
                 }
                 times.sort()
                 say("ROW $kind ${way.name} $round ${times[plan.ops / 2]} ${times[plan.ops * 9 / 10]} ${times[plan.ops * 99 / 100]}")
+                if (toLane.isNotEmpty()) {
+                    say("PARTS $kind ${way.name} to=${median(toLane)} there=${median(there)} back=${median(back)}")
+                    toLane.clear()
+                    there.clear()
+                    back.clear()
+                }
             }
         }
-        say("PARTS $kind to=${median(toLane)} there=${median(there)} back=${median(back)}")
-        toLane.clear()
-        there.clear()
-        back.clear()
     }
 
     // The way to a lane like the library's and back, in its three parts.
@@ -195,9 +278,10 @@ internal class FileWays(
                 },
                 Way("hop8") { withContext(fixed8) { } },
                 Way("lane8") { op -> parts(fixed8) { plain(op) } },
-                Way("lane1") { op -> withContext(fixed1) { plain(op) } },
+                Way("lane1") { op -> parts(fixed1) { plain(op) } },
                 Way("urgent1") { op -> withContext(urgent1) { plain(op) } },
-                Way("limitedIo") { op -> withContext(limitedIo) { plain(op) } },
+                Way("limitedIo") { op -> parts(limitedIo) { plain(op) } },
+                Way("fork") { op -> parts(fork) { plain(op) } },
                 Way("awake50") { op -> withContext(awake50) { plain(op) } },
                 // Sixteen reads for one way there and back: the time is that of all sixteen.
                 Way("sixteen") { op -> withContext(fixed8) { for (i in 0 until 16) plain(op + i) } },
@@ -233,9 +317,10 @@ internal class FileWays(
                 ours.append(record).fold({ }, { error("$it") })
             },
             Way("lane8") { parts(fixed8) { plain() } },
-            Way("lane1") { withContext(fixed1) { plain() } },
+            Way("lane1") { parts(fixed1) { plain() } },
             Way("urgent1") { withContext(urgent1) { plain() } },
-            Way("limitedIo") { withContext(limitedIo) { plain() } },
+            Way("limitedIo") { parts(limitedIo) { plain() } },
+            Way("fork") { parts(fork) { plain() } },
             Way("awake50") { withContext(awake50) { plain() } },
             Way("awake200") { withContext(awake200) { plain() } },
         )
@@ -252,6 +337,17 @@ internal class FileWays(
                 "PROBE $where cachedRead=${FileNow.read(fd, address, PAGE, 0)} pastEnd=${FileNow.read(fd, address, PAGE, 1L shl 30)} " +
                     "write=${FileNow.write(fd, address, PAGE, 0)} extend=${FileNow.write(fd, address, PAGE, 4L * PAGE)}",
             )
+            // Half of 512 KiB in memory: what a read of all of it says.
+            val half = File(folder, "half.bin").apply { writeBytes(ByteArray(512 * 1024)) }
+            val halfFd = ParcelFileDescriptor.open(half, ParcelFileDescriptor.MODE_READ_WRITE).detachFd()
+            val large = ByteBuffer.allocateDirect(512 * 1024)
+            val evicted = FileNow.evict(halfFd, 256L * 1024, 256L * 1024)
+            val into = FileNow.addressOf(large)
+            say(
+                "PROBE $where half: evict=$evicted all=${FileNow.read(halfFd, into, 512 * 1024, 0)} " +
+                    "rest=${FileNow.read(halfFd, into, PAGE, 384L * 1024)} again=${FileNow.read(halfFd, into, PAGE, 384L * 1024)}",
+            )
+            ParcelFileDescriptor.adoptFd(halfFd).close()
             ParcelFileDescriptor.adoptFd(fd).close()
         }
     }
