@@ -103,6 +103,11 @@ check "a changed file named Lincheck adds lincheckTest of its module" "$(has :ba
 run base/src/commonMain/A.kt -- --no-lint
 check "--no-lint leaves ktlintCheck and checkKotlinAbi out" "$(lacks :base:ktlintCheck && lacks :base:checkKotlinAbi && has :base:jvmTest && echo 0 || echo 1)"
 
+run base/src/commonMain/A.kt -- --linux
+check "--linux prints only the linuxX64 tests of the affected modules" "$(has :base:linuxX64Test && lacks :base:jvmTest && lacks :base:ktlintCheck && echo 0 || echo 1)"
+run base/src/commonMain/A.kt --
+check "the default list leaves linuxX64 tasks out" "$(lacks :base:linuxX64Test && echo 0 || echo 1)"
+
 # The real diff path: two commits in a throwaway repo.
 unset GIT_DIR
 r="$tmp/real"; mkdir -p "$r/lonely" "$r/docs" && cd "$r" && git init -q && git -c user.email=a@b -c user.name=n commit -q --allow-empty -m base

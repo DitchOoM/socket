@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Names the Gradle test tasks a diff can affect: the changed modules plus every module above them in the layer graph.
 
-    scripts/gate-tasks.py [--ios] [--lincheck] [--no-lint] [--explain] <base> [<head>]
+    scripts/gate-tasks.py [--ios] [--lincheck] [--no-lint] [--linux] <base> [<head>]
     scripts/gate-snapshot.sh <commit> -- $(scripts/gate-tasks.py origin/a11/assemble)
 
 stdout: one line of qualified task names (empty when no Gradle task is affected). stderr: why each module is in.
@@ -22,6 +22,8 @@ How it decides
     another OS: connected/instrumented Android, *Browser*, harness/interop, linux*/mingw* native, iosArm64 and (unless
     --ios) the iOS/tvOS/watchOS simulators; lincheckTest only with --lincheck or when a changed file mentions Lincheck.
     Plus ktlintCheck and checkKotlinAbi of the module (--no-lint drops them).
+  * --linux prints only the linuxX64 test tasks of the same affected modules: the list for a second gate (gate-snapshot picks
+    alien for it).
 """
 import argparse
 import hashlib
@@ -129,6 +131,8 @@ def main():
     ap.add_argument("head", nargs="?", default="HEAD")
     ap.add_argument("--ios", action="store_true", help="add the iOS/tvOS/watchOS simulator test tasks")
     ap.add_argument("--lincheck", action="store_true", help="add lincheckTest of every affected module")
+    ap.add_argument("--linux", action="store_true",
+                    help="print ONLY the linuxX64 test tasks of the affected modules, for a second gate on alien (the default list leaves them out)")
     ap.add_argument("--no-lint", action="store_true", help="leave out ktlintCheck and checkKotlinAbi")
     ap.add_argument("--graph", help="read this graph file instead of asking Gradle (tests)")
     ap.add_argument("--files", help="read the changed files from this file, one per line (tests)")
@@ -208,6 +212,10 @@ def main():
         if m.startswith(NOT_GATED):
             continue
         for t in sorted(tasks.get(m, ())):
+            if a.linux:
+                if re.match(r"^linuxX64.*Test$", t):
+                    out.append((m if m != ":" else "") + ":" + t)
+                continue
             lint = t in ("ktlintCheck", "checkKotlinAbi")
             if lint:
                 if a.no_lint:

@@ -1,3 +1,4 @@
+import java.lang.management.ManagementFactory
 import com.ditchoom.conventions.LayerGroup
 import org.gradle.api.tasks.testing.TestDescriptor
 import org.gradle.api.tasks.testing.TestListener
@@ -1452,7 +1453,7 @@ fun testForks(property: String): Int {
     providers.gradleProperty(property).orNull?.toIntOrNull()?.let { return it.coerceAtLeast(1) }
     val cpus = Runtime.getRuntime().availableProcessors()
     val ramGb =
-        (java.lang.management.ManagementFactory.getOperatingSystemMXBean() as? com.sun.management.OperatingSystemMXBean)
+        (ManagementFactory.getOperatingSystemMXBean() as? com.sun.management.OperatingSystemMXBean)
             ?.totalMemorySize
             ?.let { (it / (1L shl 30)).toInt() } ?: 8
     return minOf(4, cpus - 1, ramGb / 3).coerceAtLeast(1)
