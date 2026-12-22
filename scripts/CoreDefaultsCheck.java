@@ -226,6 +226,7 @@ public class CoreDefaultsCheck {
             findings.addAll(speedFindings(Path.of(root)));
             findings.addAll(allowListFindings(Path.of(root)));
             findings.addAll(portFindings(Path.of(root)));
+            findings.addAll(idleFindings(Path.of(root)));
             findings.addAll(surrogateFindings(Path.of(root)));
             findings.addAll(jdk17Findings(Path.of(root)));
             findings.addAll(causeFindings(Path.of(root), writeCauseBaseline));
@@ -4124,6 +4125,7 @@ public class CoreDefaultsCheck {
         failures += selfTestSpeed();
         failures += selfTestAllowList();
         failures += selfTestPort();
+        failures += selfTestIdle();
         failures += selfTestSurrogate();
         failures += selfTestJdk17();
         failures += selfTestCause();
@@ -4842,6 +4844,88 @@ public class CoreDefaultsCheck {
             failures++;
         }
         if (failures == 0) System.out.println("  rule port: planted " + planted.size() + "/" + planted.size() + ", clean " + clean.size() + "/" + clean.size());
+        return failures;
+    }
+
+    // ------------------------------------------------------------------------------------------------------------------
+    // idle: a test on a FakeNetwork does not wait with advanceUntilIdle().
+    // ------------------------------------------------------------------------------------------------------------------
+
+    static final Pattern NAMES_FAKE_NETWORK = Pattern.compile("\\bFakeNetwork\\b");
+    static final Pattern WAITS_UNTIL_IDLE = Pattern.compile("\\badvanceUntilIdle\\s*\\(");
+
+    /**
+     * idle: a FakeNetwork's work runs in the test's backgroundScope, and advanceUntilIdle() returns while background work is still due. Such
+     * a test passes only while some unrelated foreground timer is pending, and breaks when that goes. What it cannot see: a network that a
+     * helper of another file made.
+     */
+    static List<Finding> ruleIdle(String path, String source) {
+        List<Finding> out = new ArrayList<>();
+        if (!inSpeedScope(path)) return out;
+        String stripped = strip(source);
+        if (!NAMES_FAKE_NETWORK.matcher(stripped).find()) return out;
+        String[] raw = source.split("\n", -1);
+        String[] code = stripped.split("\n", -1);
+        for (int i = 0; i < code.length; i++) {
+            if (WAITS_UNTIL_IDLE.matcher(code[i]).find()) {
+                out.add(new Finding(path, i + 1, "idle", raw[i].strip() + "  (it does not wait for a FakeNetwork: await the event itself, or runCurrent() for what is due now, advanceTimeBy() for a delay)"));
+            }
+        }
+        return out;
+    }
+
+    static List<Finding> idleFindings(Path root) throws IOException {
+        List<Finding> out = new ArrayList<>();
+        List<Path> tops = new ArrayList<>();
+        tops.add(root.resolve("src"));
+        try (Stream<Path> modules = Files.list(root)) {
+            for (Path module : modules.filter(Files::isDirectory).sorted().toList()) tops.add(module.resolve("src"));
+        }
+        int onFakeNetwork = 0;
+        for (Path top : tops) {
+            if (!Files.isDirectory(top)) continue;
+            try (Stream<Path> walk = Files.walk(top)) {
+                for (Path file : walk.filter(Files::isRegularFile).sorted().toList()) {
+                    String path = root.relativize(file).toString().replace('\\', '/');
+                    if (path.contains("/build/") || !inSpeedScope(path)) continue;
+                    String source = Files.readString(file);
+                    if (NAMES_FAKE_NETWORK.matcher(source).find()) onFakeNetwork++;
+                    out.addAll(ruleIdle(path, source));
+                }
+            }
+        }
+        if (onFakeNetwork == 0) {
+            System.err.println("CoreDefaultsCheck: rule idle found no test on a FakeNetwork under " + root + "; refusing to pass an empty scan");
+            System.exit(1);
+        }
+        System.out.println("  rule idle: " + onFakeNetwork + " test sources that name FakeNetwork, " + out.size() + " findings (no baseline: it is zero)");
+        return out;
+    }
+
+    static int selfTestIdle() {
+        int failures = 0;
+        String test = "tcp/src/commonTest/kotlin/com/ditchoom/tcp/A.kt";
+        List<String> planted = List.of(
+            "val net = FakeNetwork(this)\nadvanceUntilIdle()",
+            "val net = FakeNetwork(this)\ntestScheduler.advanceUntilIdle()");
+        for (String text : planted) {
+            if (ruleIdle(test, text + "\n").isEmpty()) {
+                System.err.println("SELFTEST: a planted idle case was not caught: " + text);
+                failures++;
+            }
+        }
+        List<String> clean = List.of(
+            "val net = FakeNetwork(this)\nrunCurrent()",
+            "val link = MemoryLink()\nadvanceUntilIdle()",
+            "val net = FakeNetwork(this)\n// advanceUntilIdle() does not wait for it\nbegan.await()",
+            "// as on a FakeNetwork\nadvanceUntilIdle()");
+        for (String text : clean) {
+            if (!ruleIdle(test, text + "\n").isEmpty()) {
+                System.err.println("SELFTEST: a clean idle case was flagged: " + text);
+                failures++;
+            }
+        }
+        if (failures == 0) System.out.println("  rule idle: planted " + planted.size() + "/" + planted.size() + ", clean " + clean.size() + "/" + clean.size());
         return failures;
     }
 

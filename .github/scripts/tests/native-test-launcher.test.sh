@@ -123,5 +123,19 @@ kill -0 "$(cat "$tmp/left")" 2>/dev/null; alive=$?
 kill "$(cat "$tmp/left")" 2>/dev/null
 [ "$rc" -eq 4 ] && [ "$alive" -eq 0 ] && grep -q said-before "$d/output.log"; check "a process left behind does not hold the launcher (exit $rc, ${took}s)" $?
 
+# 12. the runner starts steps with SIGPIPE ignored and every child inherits it: both forms of the launcher give the binary the default
+# back (a binary that asks for its own disposition), and without the launcher it stays ignored (the control)
+mk askpipe 'exec perl -MPOSIX -e "my \$old = POSIX::SigAction->new; sigaction(SIGPIPE, undef, \$old); print qq(SIGPIPE-), (\$old->handler eq q(IGNORE) ? q(ignored) : q(default)), qq(\\n)"'
+direct="$(trap '' PIPE; "$tmp/askpipe" 2>&1)"
+wrapped="$(trap '' PIPE; bash "$script" "$tmp/e12" askpipe "$tmp/askpipe" 2>&1)"
+execed="$(trap '' PIPE; bash "$script" --exec "$tmp/askpipe" 2>&1)"
+[ "$direct" = "SIGPIPE-ignored" ] && [ "$wrapped" = "SIGPIPE-default" ] && [ "$execed" = "SIGPIPE-default" ]; check "SIGPIPE ignored outside is the default for the binary through the launcher, both forms (direct: $direct, launcher: $wrapped, --exec: $execed)" $?
+
+# 13. a process the test leaves behind is named loudly, and the record says so
+mk leaver2 'sleep 30 & echo "$!" >"$LEFTFILE"; sleep 1; exit 0'
+LEFTFILE="$tmp/left2" bash "$script" "$tmp/e13" leaver2 "$tmp/leaver2" >"$tmp/e13.out" 2>&1
+kill "$(cat "$tmp/left2")" 2>/dev/null
+grep -q 'Test left a process behind.*sleep 30' "$tmp/e13.out" && grep -q '^left_behind=.*sleep 30' "$tmp/e13/exit.txt"; check "a process left behind is named in the log and in exit.txt" $?
+
 echo "passed $pass, failed $fail"
 [ "$fail" -eq 0 ]

@@ -28,7 +28,6 @@ import kotlin.js.ExperimentalWasmJsInterop
 import kotlin.js.JsAny
 import kotlin.js.Promise
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
 
 /** Whether [e] is a `WebTransportError` with `source === "stream"` and a numeric `streamErrorCode`. */
 private fun jsHasStreamErrorCode(e: JsAny): Boolean = js("e.source === 'stream' && typeof e.streamErrorCode === 'number'")
@@ -92,10 +91,10 @@ private fun classifyStreamRejection(e: Throwable): BrowserStreamRejection {
  * The browser WebTransport streams, bridging WHATWG `ReadableStream`/`WritableStream` onto the WebTransport stream halves
  * ([WebTransportSendStream], [WebTransportReceiveStream], [WebTransportStream]): the one set of types the native streams answer too.
  *
- * Liveness is the QUIC idle-timeout (inside the browser), so reads default to [Deadline.UntilClosed]; writes carry a
- * [Deadline.Within] application deadline. JavaScript has one thread, so the plain state below is never shared.
+ * Liveness is the QUIC idle-timeout (inside the browser), so reads and writes default to [Deadline.UntilClosed]; a call
+ * that must end names its own [Deadline.Within]. JavaScript has one thread, so the plain state below is never shared.
  */
-private val DEFAULT_WRITE_POLICY = Deadline.Within(15.seconds)
+private val DEFAULT_WRITE_POLICY = Deadline.UntilClosed
 
 /** One half of a stream: open, or over as [end] says, which every later call answers. */
 private sealed interface HalfState {

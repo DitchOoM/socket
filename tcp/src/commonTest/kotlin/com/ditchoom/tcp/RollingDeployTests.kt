@@ -37,7 +37,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -100,7 +100,7 @@ class RollingDeployTests {
                         .serve { awaitCancellation() }
                 }
             }
-            advanceUntilIdle()
+            runCurrent()
             val clients = ArrayList<TcpConnection>()
             repeat(4) {
                 clients +=
@@ -119,7 +119,7 @@ class RollingDeployTests {
             val stuck = TcpOwnerTests.StuckGoodbye(backend as FakeTcpConnection, gate)
             owner.holding(stuck, OnThrow.Cut).orReturn { fail("not held: $it") }
             backgroundScope.launch { stuck.write(1, TcpOwnerTests.Blob(1_000)) }
-            advanceUntilIdle()
+            runCurrent()
 
             server.stopAccepting()
             net
@@ -128,7 +128,7 @@ class RollingDeployTests {
 
             // The window is 50 s over five connections: one starts its end every 10 s, oldest first, each with 5 s to finish.
             val report = backgroundScope.async { owner.drain(over = 50.seconds, each = Shutdown.Graceful(5.seconds)) }
-            advanceUntilIdle()
+            runCurrent()
             assertEquals(0, moved.receive(), "the oldest is moved first")
             assertTrue(moved.tryReceive().isFailure, "the others wait for their slice of the window")
             leaves(clients[0])
