@@ -1,3 +1,4 @@
+@file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
 @file:OptIn(InternalSocketApi::class, com.ditchoom.io.InternalIoApi::class)
 
 package com.ditchoom.tcp
@@ -17,10 +18,10 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.testkit.net.bindTcp
 import com.ditchoom.testkit.net.connectTcp
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readCopyOrNull
 import kotlinx.coroutines.CompletableDeferred
@@ -163,7 +164,10 @@ class LastWriteDeliveryTests {
                     val _ = net.bindTcp(BindTo.anyAddress(Port(9101)), net.config()) { serve { sendAll(messages) } }
                 }
             }
-            val read = net.connectTcp(Dial("last.test", 9101), net.config()) { readToTheEnd(messages) }.orReturn { fail("no connection: $it") }
+            val read =
+                net
+                    .connectTcp(Dial("last.test", 9101), net.config()) { readToTheEnd(messages) }
+                    .orReturn { fail("no connection: $it") }
             assertEquals(messages.total, read, "bytes the client read before the server's end")
         }
 
