@@ -284,10 +284,12 @@ tasks="$*"
 mkdir -p "$root/.locks"
 sweep_root
 exec 9>"$root/.locks/$repo_name-$sha12.lock"
+# Say so when the lock is held: a caller (and the test) can tell "waiting for the same commit's gate" from "not started".
 if command -v flock >/dev/null 2>&1; then
-  flock 9
+  flock -n 9 || { echo "gate-snapshot: another gate of $sha12 is running; waiting for its lock"; flock 9; }
 else
-  python3 -c 'import fcntl; fcntl.flock(9, fcntl.LOCK_EX)'
+  python3 -c 'import fcntl; fcntl.flock(9, fcntl.LOCK_EX | fcntl.LOCK_NB)' 2>/dev/null ||
+    { echo "gate-snapshot: another gate of $sha12 is running; waiting for its lock"; python3 -c 'import fcntl; fcntl.flock(9, fcntl.LOCK_EX)'; }
 fi
 if [ -n "${GATE_SNAPSHOT_SLOTS:-}" ]; then
   while :; do
@@ -390,6 +392,8 @@ tee_pid=$!
   exec nice ./gradlew "${extra[@]}" "${args[@]}" <&- >"$fifo" 2>&1
 ) &
 gradle_pid=$!
+# Printed only once the pid is recorded, so a signal sent after this line always reaches finish() with a pid to stop.
+echo "gate-snapshot: gradle running (pid $gradle_pid)"
 while :; do wait "$gradle_pid" 2>/dev/null; status=$?; kill -0 "$gradle_pid" 2>/dev/null || break; done
 gradle_pid=""
 wait "$tee_pid" 2>/dev/null
