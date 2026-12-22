@@ -1836,9 +1836,65 @@ public final class com/ditchoom/http/api/StatusCodesKt {
 	public static final field UriTooLong I
 }
 
+public final class com/ditchoom/http/server/ClippedSends : com/ditchoom/io/ScopedSends {
+	public fun <init> (Lcom/ditchoom/io/ScopedSends;Lcom/ditchoom/http/server/ContentClip;)V
+	public fun chain ()Lcom/ditchoom/buffer/pool/ChainedWriteBuffer;
+	public fun chainDone ()V
+	public fun close ()V
+	public fun getMemory ()Lcom/ditchoom/buffer/BufferFactory;
+	public fun sendDone (Lcom/ditchoom/buffer/PlatformBuffer;)V
+	public fun sendNow (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/Deadline;)Ljava/lang/Object;
+	public fun sendRunNow-xMm7GQY (JILcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/Deadline;)Ljava/lang/Object;
+	public fun sendWaiting (Ljava/lang/Object;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun valueNow (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;)Ljava/lang/Object;
+	public fun valueWaiting (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public abstract interface class com/ditchoom/http/server/ContentClip {
+	public static final field Companion Lcom/ditchoom/http/server/ContentClip$Companion;
+}
+
+public final class com/ditchoom/http/server/ContentClip$Companion {
+	public final fun of-6riE9Ig (Ljava/lang/String;Lcom/ditchoom/http/ResponseHead;)Lcom/ditchoom/http/server/ContentClip;
+}
+
+public final class com/ditchoom/http/server/ContentClip$Drop : com/ditchoom/http/server/ContentClip {
+	public static final field INSTANCE Lcom/ditchoom/http/server/ContentClip$Drop;
+}
+
+public final class com/ditchoom/http/server/ContentClip$Pass : com/ditchoom/http/server/ContentClip {
+	public static final field INSTANCE Lcom/ditchoom/http/server/ContentClip$Pass;
+}
+
+public final class com/ditchoom/http/server/ContentClip$Refuse : com/ditchoom/http/server/ContentClip {
+	public static final field INSTANCE Lcom/ditchoom/http/server/ContentClip$Refuse;
+}
+
+public final class com/ditchoom/http/server/ContentClipKt {
+	public static final fun headWithLength (Lcom/ditchoom/http/ResponseHead;JLcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/http/server/Lengthened;
+	public static final fun noContentFor (J)Lcom/ditchoom/http/LengthMismatch;
+}
+
 public abstract interface class com/ditchoom/http/server/HttpServer {
 	public abstract fun getPort-w_eRqFc ()I
 	public abstract fun stopAccepting (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public abstract interface class com/ditchoom/http/server/Lengthened {
+	public abstract fun getHead ()Lcom/ditchoom/http/ResponseHead;
+	public abstract fun release ()V
+}
+
+public final class com/ditchoom/http/server/Lengthened$Added : com/ditchoom/http/server/Lengthened {
+	public fun <init> (Lcom/ditchoom/http/ResponseHead;Lcom/ditchoom/http/FieldList;)V
+	public fun getHead ()Lcom/ditchoom/http/ResponseHead;
+	public fun release ()V
+}
+
+public final class com/ditchoom/http/server/Lengthened$AsGiven : com/ditchoom/http/server/Lengthened {
+	public fun <init> (Lcom/ditchoom/http/ResponseHead;)V
+	public fun getHead ()Lcom/ditchoom/http/ResponseHead;
+	public fun release ()V
 }
 
 public final class com/ditchoom/http/server/ServedConnection {

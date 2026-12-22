@@ -729,6 +729,43 @@ sealed interface com.ditchoom.http.api/HttpAnswered { // com.ditchoom.http.api/H
         abstract fun <get-status>(): com.ditchoom.http/Status // com.ditchoom.http.api/HttpAnswered.status.<get-status>|<get-status>(){}[0]
 }
 
+sealed interface com.ditchoom.http.server/ContentClip { // com.ditchoom.http.server/ContentClip|null[0]
+    final object Companion { // com.ditchoom.http.server/ContentClip.Companion|null[0]
+        final fun of(com.ditchoom.http/Method, com.ditchoom.http/ResponseHead): com.ditchoom.http.server/ContentClip // com.ditchoom.http.server/ContentClip.Companion.of|of(com.ditchoom.http.Method;com.ditchoom.http.ResponseHead){}[0]
+    }
+
+    final object Drop : com.ditchoom.http.server/ContentClip // com.ditchoom.http.server/ContentClip.Drop|null[0]
+
+    final object Pass : com.ditchoom.http.server/ContentClip // com.ditchoom.http.server/ContentClip.Pass|null[0]
+
+    final object Refuse : com.ditchoom.http.server/ContentClip // com.ditchoom.http.server/ContentClip.Refuse|null[0]
+}
+
+sealed interface com.ditchoom.http.server/Lengthened { // com.ditchoom.http.server/Lengthened|null[0]
+    abstract val head // com.ditchoom.http.server/Lengthened.head|{}head[0]
+        abstract fun <get-head>(): com.ditchoom.http/ResponseHead // com.ditchoom.http.server/Lengthened.head.<get-head>|<get-head>(){}[0]
+
+    abstract fun release() // com.ditchoom.http.server/Lengthened.release|release(){}[0]
+
+    final class Added : com.ditchoom.http.server/Lengthened { // com.ditchoom.http.server/Lengthened.Added|null[0]
+        constructor <init>(com.ditchoom.http/ResponseHead, com.ditchoom.http/FieldList) // com.ditchoom.http.server/Lengthened.Added.<init>|<init>(com.ditchoom.http.ResponseHead;com.ditchoom.http.FieldList){}[0]
+
+        final val head // com.ditchoom.http.server/Lengthened.Added.head|{}head[0]
+            final fun <get-head>(): com.ditchoom.http/ResponseHead // com.ditchoom.http.server/Lengthened.Added.head.<get-head>|<get-head>(){}[0]
+
+        final fun release() // com.ditchoom.http.server/Lengthened.Added.release|release(){}[0]
+    }
+
+    final class AsGiven : com.ditchoom.http.server/Lengthened { // com.ditchoom.http.server/Lengthened.AsGiven|null[0]
+        constructor <init>(com.ditchoom.http/ResponseHead) // com.ditchoom.http.server/Lengthened.AsGiven.<init>|<init>(com.ditchoom.http.ResponseHead){}[0]
+
+        final val head // com.ditchoom.http.server/Lengthened.AsGiven.head|{}head[0]
+            final fun <get-head>(): com.ditchoom.http/ResponseHead // com.ditchoom.http.server/Lengthened.AsGiven.head.<get-head>|<get-head>(){}[0]
+
+        final fun release() // com.ditchoom.http.server/Lengthened.AsGiven.release|release(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.http/BodySent { // com.ditchoom.http/BodySent|null[0]
     final class Counted : com.ditchoom.http/BodySent { // com.ditchoom.http/BodySent.Counted|null[0]
         constructor <init>(com.ditchoom.buffer/ByteCount) // com.ditchoom.http/BodySent.Counted.<init>|<init>(com.ditchoom.buffer.ByteCount){}[0]
@@ -1204,6 +1241,23 @@ final class <#A: com.ditchoom.http/ReceivedHead> com.ditchoom.http/HttpCall : co
     final fun run(com.ditchoom.sansio/Nanos) // com.ditchoom.http/HttpCall.run|run(com.ditchoom.sansio.Nanos){}[0]
     final fun save(com.ditchoom.sansio/CallBuilder) // com.ditchoom.http/HttpCall.save|save(com.ditchoom.sansio.CallBuilder){}[0]
     final fun settled(com.ditchoom.sansio/OpResult) // com.ditchoom.http/HttpCall.settled|settled(com.ditchoom.sansio.OpResult){}[0]
+}
+
+final class com.ditchoom.http.server/ClippedSends : com.ditchoom.io/ScopedSends { // com.ditchoom.http.server/ClippedSends|null[0]
+    constructor <init>(com.ditchoom.io/ScopedSends, com.ditchoom.http.server/ContentClip) // com.ditchoom.http.server/ClippedSends.<init>|<init>(com.ditchoom.io.ScopedSends;com.ditchoom.http.server.ContentClip){}[0]
+
+    final val memory // com.ditchoom.http.server/ClippedSends.memory|{}memory[0]
+        final fun <get-memory>(): com.ditchoom.buffer/BufferFactory // com.ditchoom.http.server/ClippedSends.memory.<get-memory>|<get-memory>(){}[0]
+
+    final fun <#A1: kotlin/Any?> valueNow(#A1, com.ditchoom.buffer.codec/Encoder<#A1>): kotlin/Any // com.ditchoom.http.server/ClippedSends.valueNow|valueNow(0:0;com.ditchoom.buffer.codec.Encoder<0:0>){0§<kotlin.Any?>}[0]
+    final fun chain(): com.ditchoom.buffer.pool/ChainedWriteBuffer // com.ditchoom.http.server/ClippedSends.chain|chain(){}[0]
+    final fun chainDone() // com.ditchoom.http.server/ClippedSends.chainDone|chainDone(){}[0]
+    final fun close() // com.ditchoom.http.server/ClippedSends.close|close(){}[0]
+    final fun sendDone(com.ditchoom.buffer/PlatformBuffer) // com.ditchoom.http.server/ClippedSends.sendDone|sendDone(com.ditchoom.buffer.PlatformBuffer){}[0]
+    final fun sendNow(com.ditchoom.buffer/ReadBuffer, com.ditchoom.io/Deadline): kotlin/Any // com.ditchoom.http.server/ClippedSends.sendNow|sendNow(com.ditchoom.buffer.ReadBuffer;com.ditchoom.io.Deadline){}[0]
+    final fun sendRunNow(com.ditchoom.buffer.pool/ByteSegments, kotlin/Int, com.ditchoom.buffer/ReadBuffer, com.ditchoom.io/Deadline): kotlin/Any // com.ditchoom.http.server/ClippedSends.sendRunNow|sendRunNow(com.ditchoom.buffer.pool.ByteSegments;kotlin.Int;com.ditchoom.buffer.ReadBuffer;com.ditchoom.io.Deadline){}[0]
+    final suspend fun <#A1: kotlin/Any?> valueWaiting(#A1, com.ditchoom.buffer.codec/Encoder<#A1>, com.ditchoom.io/Deadline): kotlin/Any // com.ditchoom.http.server/ClippedSends.valueWaiting|valueWaiting(0:0;com.ditchoom.buffer.codec.Encoder<0:0>;com.ditchoom.io.Deadline){0§<kotlin.Any?>}[0]
+    final suspend fun sendWaiting(kotlin/Any, com.ditchoom.buffer/ReadBuffer, com.ditchoom.io/Deadline): kotlin/Any // com.ditchoom.http.server/ClippedSends.sendWaiting|sendWaiting(kotlin.Any;com.ditchoom.buffer.ReadBuffer;com.ditchoom.io.Deadline){}[0]
 }
 
 final class com.ditchoom.http.server/ServedConnection { // com.ditchoom.http.server/ServedConnection|null[0]
@@ -2264,6 +2318,8 @@ final fun (com.ditchoom.sansio/Disclosure).com.ditchoom.http/targetOf(com.ditcho
 final fun (com.ditchoom.sansio/Fields).com.ditchoom.http/count(com.ditchoom.sansio/FieldName): kotlin/Int // com.ditchoom.http/count|count@com.ditchoom.sansio.Fields(com.ditchoom.sansio.FieldName){}[0]
 final fun (com.ditchoom.sansio/Fields).com.ditchoom.http/nameIs(kotlin/Int, com.ditchoom.sansio/FieldName): kotlin/Boolean // com.ditchoom.http/nameIs|nameIs@com.ditchoom.sansio.Fields(kotlin.Int;com.ditchoom.sansio.FieldName){}[0]
 final fun (com.ditchoom.sansio/Fields).com.ditchoom.http/valueText(kotlin/Int): kotlin/String // com.ditchoom.http/valueText|valueText@com.ditchoom.sansio.Fields(kotlin.Int){}[0]
+final fun com.ditchoom.http.server/headWithLength(com.ditchoom.http/ResponseHead, kotlin/Long, com.ditchoom.buffer/BufferFactory): com.ditchoom.http.server/Lengthened // com.ditchoom.http.server/headWithLength|headWithLength(com.ditchoom.http.ResponseHead;kotlin.Long;com.ditchoom.buffer.BufferFactory){}[0]
+final fun com.ditchoom.http.server/noContentFor(kotlin/Long): com.ditchoom.http/LengthMismatch // com.ditchoom.http.server/noContentFor|noContentFor(kotlin.Long){}[0]
 final fun com.ditchoom.http/checkField(com.ditchoom.sansio/FieldName, com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int) // com.ditchoom.http/checkField|checkField(com.ditchoom.sansio.FieldName;com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
 final fun com.ditchoom.http/checkField(com.ditchoom.sansio/FieldName, kotlin/CharSequence) // com.ditchoom.http/checkField|checkField(com.ditchoom.sansio.FieldName;kotlin.CharSequence){}[0]
 final fun com.ditchoom.http/isAlpha(kotlin/Int): kotlin/Boolean // com.ditchoom.http/isAlpha|isAlpha(kotlin.Int){}[0]
