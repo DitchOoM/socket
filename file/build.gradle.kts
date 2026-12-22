@@ -83,6 +83,13 @@ kotlin {
         linuxArm64()
     }
 
+    // writev(2): the one call the native engine needs that platform.posix does not carry.
+    targets.withType<org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget>().configureEach {
+        compilations.getByName("main").cinterops.create("FileGather") {
+            defFile(project.file("src/nativeInterop/cinterop/FileGather.def"))
+        }
+    }
+
     applyDefaultHierarchyTemplate()
     sourceSets {
         all {

@@ -1,0 +1,10 @@
+package = com.ditchoom.file.native
+---
+#include <errno.h>
+#include <sys/uio.h>
+
+// writev(2), which platform.posix does not carry: what it stored, or the negative errno.
+static inline long long ditchoom_file_writev(int fd, const void *vectors, int count) {
+    ssize_t stored = writev(fd, (const struct iovec *)vectors, count);
+    return stored < 0 ? -(long long)errno : (long long)stored;
+}

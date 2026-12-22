@@ -5,7 +5,9 @@ package com.ditchoom.file
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.buffer.withNativeAddress
+import com.ditchoom.file.native.ditchoom_file_writev
 import kotlinx.cinterop.CArrayPointer
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.allocArray
@@ -14,9 +16,7 @@ import kotlinx.cinterop.get
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.toCPointer
 import platform.posix.EINTR
-import platform.posix.errno
 import platform.posix.iovec
-import platform.posix.writev
 
 /** What a gather write stored: [bytes], and the `errno` that ended it, 0 when it stored everything. */
 internal class Gathered(
@@ -89,8 +89,7 @@ private fun gatherOnce(
         }
         used++
     }
-    val n = writev(fd, vectors, used)
-    return if (n < 0) -errno.toLong() else n.toLong()
+    return ditchoom_file_writev(fd, vectors, used)
 }
 
 /** `IOV_MAX` on Linux and Apple. */
