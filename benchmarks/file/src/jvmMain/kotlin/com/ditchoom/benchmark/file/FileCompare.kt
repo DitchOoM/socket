@@ -3,7 +3,9 @@ package com.ditchoom.benchmark.file
 import com.ditchoom.benchmark.QuietMachine
 import com.ditchoom.file.Durability
 import java.io.File
+import java.io.IOException
 import java.io.RandomAccessFile
+import java.util.concurrent.TimeUnit
 
 /**
  * This library's files against the plain system calls, java.nio, Okio, Node's `fs` and Rust's tokio, interleaved, and what an operation
@@ -37,8 +39,11 @@ object FileCompare {
             for ((platform, command) in commands()) children += Child(platform, command + dir.path).also { machine.watch(it.process) }
             compare(children, rows, machine, (minutes * 60e9).toLong())
         } finally {
-            for (child in children) child.close()
-            dir.deleteRecursively()
+            try {
+                for (child in children) child.close()
+            } finally {
+                dir.deleteRecursively()
+            }
         }
     }
 
@@ -241,12 +246,18 @@ object FileCompare {
             return if (part[2] == "unknown") "-" else "%.1f %s".format(part[1].toDouble() / row.ops, part[2])
         }
 
+        /** Ends the process: it is told, its input is closed (Node lives as long as that is open), and one that stays all the same is stopped. */
         override fun close() {
-            if (process.isAlive) {
-                asks.write("end\n")
-                asks.flush()
+            try {
+                asks.use { it.write("end\n") }
+            } catch (_: IOException) {
+                // It is gone already.
             }
-            process.waitFor()
+            if (!process.waitFor(ENDS_WITHIN_S, TimeUnit.SECONDS)) process.destroyForcibly().waitFor()
+        }
+
+        private companion object {
+            const val ENDS_WITHIN_S = 10L
         }
     }
 }
