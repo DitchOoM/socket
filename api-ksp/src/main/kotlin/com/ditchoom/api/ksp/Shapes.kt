@@ -2,7 +2,6 @@ package com.ditchoom.api.ksp
 
 import com.google.devtools.ksp.symbol.KSFunctionDeclaration
 import com.google.devtools.ksp.symbol.KSType
-import com.google.devtools.ksp.symbol.KSTypeReference
 import com.google.devtools.ksp.symbol.KSValueParameter
 import com.google.devtools.ksp.symbol.Modifier
 
@@ -69,7 +68,9 @@ public fun signatureOf(
     val form = if (Modifier.SUSPEND in fn.modifiers) CallForm.Suspending else CallForm.Handle
     val last = fn.parameters.lastOrNull()
     val lastType = last?.type?.resolve()
-    val isBlock = lastType != null && lastType.isFunctionType && lastType.isSuspendFunctionType && (last.type.hasReceiverMarker() || lastType.hasReceiver())
+    // `suspend Receiver.() -> R` and `suspend (Receiver) -> R` are the same function type to KSP2 (it does not keep the receiver marker),
+    // and the generated call is the same for both: a suspend function type that takes one argument is the block.
+    val isBlock = lastType != null && lastType.isFunctionType && lastType.isSuspendFunctionType && lastType.arguments.size >= 2
     if (shape.takesBlock && !isBlock) {
         diagnostics.error("$name must take a block as its last parameter: $blockHint", last ?: fn)
         return null
@@ -91,21 +92,3 @@ public fun signatureOf(
         }
     return CallSignature(fn, shape, form, block)
 }
-
-// KSP puts the marker on the written type (the reference) or on the resolved type, depending on the analysis; either says it has a receiver.
-private fun KSTypeReference.hasReceiverMarker(): Boolean =
-    annotations.any { a ->
-        a.annotationType
-            .resolve()
-            .declaration.qualifiedName
-            ?.asString() == "kotlin.ExtensionFunctionType"
-    }
-
-// `suspend Receiver.() -> R` is a Function1<Receiver, R> that is suspend and has @ExtensionFunctionType.
-private fun KSType.hasReceiver(): Boolean =
-    annotations.any { a ->
-        a.annotationType
-            .resolve()
-            .declaration.qualifiedName
-            ?.asString() == "kotlin.ExtensionFunctionType"
-    }

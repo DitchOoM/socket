@@ -157,14 +157,10 @@ private class MqttFront : FrontEnd<MqttFront.Model> {
                         }
                     }
                 }
+            val blockArguments = signature.block?.receiver?.arguments.orEmpty().map { it.type!!.resolve() }
             val payloadType =
                 when (kind) {
-                    "Subscribe" ->
-                        signature.block!!
-                            .receiver.arguments
-                            .last()
-                            .type!!
-                            .resolve()
+                    "Subscribe" -> blockArguments.last()
                     "Publish" -> fn.parameters.last().type.resolve()
                     else -> fn.returnType!!.resolve()
                 }
@@ -175,7 +171,7 @@ private class MqttFront : FrontEnd<MqttFront.Model> {
             var key: LoopKey? = null
             if (kind == "Subscribe") {
                 val message = payloadType.declaration as KSClassDeclaration
-                val routeType = signature.block!!.receiver.arguments.first().type!!.resolve()
+                val routeType = blockArguments.first()
                 key = LoopKey(routeType.takeIf { it.declaration.qualifiedName?.asString() != "mqttrt.NoRoute" }, message)
                 loop = kit.loops!!.require(kit.generator, key, found.codec, api, fn)
             }
