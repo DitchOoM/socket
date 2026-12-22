@@ -22,11 +22,14 @@ internal object RecvInfoLifecycleGuard {
             System.getenv("QUIC_RECVINFO_GUARD")?.lowercase() in ACTIVE
 
     /** A fresh allocation reclaims its address's slot, legitimately even when malloc reused a freed address. */
-    fun onNew(handle: Long) = RecvInfoLiveness.mark(handle, HandleState.Alive)
+    fun onNew(handle: Long) {
+        Liveness.table.alive(handle)
+    }
 
     fun onFree(handle: Long) {
-        val freed = HandleState.Freed(Thread.currentThread().name, Throwable().stackTrace)
-        when (val prior = RecvInfoLiveness.mark(handle, freed)) {
+        val here = Throwable().stackTrace
+        val freed = HandleState.Freed.Recent(Thread.currentThread().name, here.copyOf(minOf(here.size, STACK_DEPTH)).requireNoNulls())
+        when (val prior = Liveness.table.free(handle, freed)) {
             is HandleState.Freed -> report(RecvInfoLifecycleViolation(Violation.DoubleFree, handle, prior))
             is HandleState.Alive, is HandleState.Unseen -> Unit
         }
@@ -34,7 +37,7 @@ internal object RecvInfoLifecycleGuard {
 
     /** Throws [RecvInfoLifecycleViolation] when [handle] was freed; allocates nothing otherwise. */
     fun onUse(handle: Long) =
-        when (val state = RecvInfoLiveness.stateOf(handle)) {
+        when (val state = Liveness.table.stateOf(handle)) {
             is HandleState.Freed -> report(RecvInfoLifecycleViolation(Violation.UseAfterFree, handle, state))
             is HandleState.Alive, is HandleState.Unseen -> Unit
         }
@@ -45,10 +48,13 @@ internal object RecvInfoLifecycleGuard {
             buildString {
                 appendLine(banner)
                 appendLine(violation.message)
-                appendLine("freed by thread [${violation.freed.thread}] at:")
-                violation.freed.stack
-                    .take(STACK_DEPTH)
-                    .forEach { appendLine("    at $it") }
+                when (val freed = violation.freed) {
+                    is HandleState.Freed.Recent -> {
+                        appendLine("freed by thread [${freed.thread}] at:")
+                        freed.stack.forEach { appendLine("    at $it") }
+                    }
+                    is HandleState.Freed.Earlier -> appendLine(EARLIER)
+                }
                 appendLine("offending access on thread [${Thread.currentThread().name}] at:")
                 Throwable().stackTrace.take(STACK_DEPTH).forEach { appendLine("    at $it") }
                 append(banner)
@@ -59,7 +65,14 @@ internal object RecvInfoLifecycleGuard {
     }
 
     private const val STACK_DEPTH = 25
+
+    /** Created on the guard's first use, so a process without the guard holds none of it. */
+    private object Liveness {
+        val table = RecvInfoLiveness()
+    }
 }
+
+private const val EARLIER = "freed before the newest frees the guard keeps a stack of"
 
 /** What the guard last saw of one recv_info address. */
 internal sealed interface HandleState {
@@ -68,11 +81,16 @@ internal sealed interface HandleState {
 
     data object Alive : HandleState
 
-    /** Freed on [thread], at [stack]. */
-    class Freed(
-        val thread: String,
-        val stack: Array<StackTraceElement>,
-    ) : HandleState
+    sealed interface Freed : HandleState {
+        /** Freed on [thread], at [stack]: one of the newest frees. */
+        class Recent(
+            val thread: String,
+            val stack: Array<StackTraceElement>,
+        ) : Freed
+
+        /** Freed longer ago than the guard keeps stacks. */
+        data object Earlier : Freed
+    }
 }
 
 /** Which misuse of a recv_info the guard caught. */
@@ -90,7 +108,13 @@ internal class RecvInfoLifecycleViolation(
     val freed: HandleState.Freed,
 ) : RuntimeException() {
     override val message: String
-        get() = "${violation.what} (handle=0x${handle.toString(HEX)}), freed on thread [${freed.thread}]; see stderr for both stacks"
+        get() = "${violation.what} (handle=0x${handle.toString(HEX)}), ${freedWhere()}"
+
+    private fun freedWhere(): String =
+        when (freed) {
+            is HandleState.Freed.Recent -> "freed on thread [${freed.thread}]; see stderr for both stacks"
+            is HandleState.Freed.Earlier -> "$EARLIER; see stderr for the offending stack"
+        }
 
     private companion object {
         const val HEX = 16
@@ -106,17 +130,18 @@ internal class RecvInfoGuardFull(
 
 /**
  * The state of each recv_info address the guard has seen: an open-addressed table of addresses, each claimed once by a
- * compare-and-set and never removed, beside the state of each. Reading an address's state allocates nothing. Created on
- * the guard's first use, so a process without the guard holds none of it.
+ * compare-and-set and never removed, beside the state of each. Reading an address's state allocates nothing. Every freed
+ * address is known as freed; the stack that freed it is kept for the newest [stacks] frees only, so the table's own 4 MB and
+ * those stacks (about 1.4 kB each) are all it ever holds.
  */
-private object RecvInfoLiveness {
-    private const val SLOT_BITS = 18
-    private const val SLOTS = 1 shl SLOT_BITS
-    private const val MASK = SLOTS - 1
-
-    /** No address is zero: a slot holding zero is unclaimed. */
-    private const val UNCLAIMED = 0L
-    private const val FIBONACCI = -7046029254386353131L
+internal class RecvInfoLiveness(
+    private val stacks: Int = STACKS,
+) {
+    /** One of the newest frees: the table slot it marked, and the state it put there. */
+    private class Stacked(
+        val slot: Int,
+        val freed: HandleState.Freed.Recent,
+    )
 
     private val addresses = AtomicLongArray(SLOTS)
     private val states = AtomicReferenceArray<HandleState>(Array<HandleState>(SLOTS) { HandleState.Unseen })
@@ -133,11 +158,14 @@ private object RecvInfoLiveness {
         return HandleState.Unseen
     }
 
-    /** Records [state] for [handle] and answers the state it replaced. */
-    fun mark(
+    /** Records [handle] as live. */
+    fun alive(handle: Long) = states.set(claim(handle), HandleState.Alive)
+
+    /** Records [handle] as freed by [freed] and answers the state that replaced. */
+    fun free(
         handle: Long,
-        state: HandleState,
-    ): HandleState = states.getAndSet(claim(handle), state)
+        freed: HandleState.Freed.Recent,
+    ): HandleState = states.getAndSet(claim(handle), freed)
 
     private fun claim(handle: Long): Int {
         var i = home(handle)
@@ -150,6 +178,19 @@ private object RecvInfoLiveness {
     }
 
     private fun home(handle: Long): Int = ((handle * FIBONACCI) ushr (Long.SIZE_BITS - SLOT_BITS)).toInt()
+
+    private companion object {
+        const val SLOT_BITS = 18
+        const val SLOTS = 1 shl SLOT_BITS
+        const val MASK = SLOTS - 1
+
+        /** No address is zero: a slot holding zero is unclaimed. */
+        const val UNCLAIMED = 0L
+        const val FIBONACCI = -7046029254386353131L
+
+        /** The frees whose stack is kept: about 3 MB of them. */
+        const val STACKS = 2048
+    }
 }
 
 /**
