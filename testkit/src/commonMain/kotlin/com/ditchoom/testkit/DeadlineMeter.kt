@@ -24,8 +24,8 @@ import kotlin.time.Duration.Companion.seconds
  * where the library already arms or ends a wait, and only in a test, because only a test installs the wrapper.
  *
  * [assertWithin] fails a test whose deadline used more than [maxShare] and names each: its length, when it was armed, the share.
- * A deadline that ran out (share 1.0) is not a near miss, it is a limit the test waited for on the real clock (rule RT lists those), so
- * [assertWithin] reports it apart, and fails it only when [firedIsFailure] is set.
+ * A deadline that ran out is not a near miss, it is a limit the test waited for on the real clock (rule RT lists those), so it is a
+ * [RanOut] of its own, failed only by [assertNoneRanOut].
  *
  * What it cannot see: a deadline the library checks against `now()` without arming a wait, and kotlinx `withTimeout`, which counts
  * on the coroutine dispatcher's own clock. Deadlines shorter than [shortest] are not read: a 5 ms tick has no headroom to measure.
@@ -38,59 +38,67 @@ import kotlin.time.Duration.Companion.seconds
  * ```
  */
 class DeadlineMeter(
-    val maxShare: Double = DEFAULT_MAX_SHARE,
+    maxShare: Double = DEFAULT_MAX_SHARE,
     val shortest: Duration = 1.seconds,
-    val firedIsFailure: Boolean = false,
 ) {
-    init {
-        require(maxShare > 0.0 && maxShare < 1.0) { "maxShare $maxShare must be between 0 and 1, exclusive" }
-    }
+    /** The largest share a deadline may use, held between 1% and 99%: a share of 0 or 1 would flag every deadline or none. */
+    val maxShare: Double = maxShare.coerceIn(0.01, 0.99)
 
-    /** One deadline's end: [length] it had, armed [armedAt] after the meter's first reading, [share] of the length gone, and whether it [fired]. */
-    class Reading internal constructor(
+    /** A deadline of [length] armed [armedAt] after the clock was wrapped, whose waiter was cancelled because the awaited thing happened, with [share] of [length] gone. */
+    class Cancelled internal constructor(
         val length: Duration,
         val armedAt: Duration,
         val share: Double,
-        val fired: Boolean,
     ) {
-        override fun toString(): String =
-            "a $length deadline armed ${armedAt.toString()} into the test " +
-                (if (fired) "ran out (the test waited for it)" else "had ${percent(share)} used when it ended")
+        override fun toString(): String = "a $length deadline armed $armedAt into the test had ${percent(share)} used when it ended"
     }
 
-    private val readings = AtomicReference<List<Reading>>(emptyList())
-    private val first = AtomicReference<Long?>(null)
+    /** A deadline of [length] armed [armedAt] after the clock was wrapped that nothing ended before its time: the test waited for the limit itself on the real clock (rule RT lists those). */
+    class RanOut internal constructor(
+        val length: Duration,
+        val armedAt: Duration,
+    ) {
+        override fun toString(): String = "a $length deadline armed $armedAt into the test ran out (the test waited for it)"
+    }
 
-    /** What every deadline of at least [shortest] used, in the order they ended. */
-    fun readings(): List<Reading> = readings.load()
+    private val cancelled = AtomicReference<List<Cancelled>>(emptyList())
+    private val ranOutAll = AtomicReference<List<RanOut>>(emptyList())
+
+    /** Every deadline of at least [shortest] whose waiter was cancelled, in the order they ended. */
+    fun cancelled(): List<Cancelled> = cancelled.load()
 
     /** [real] with every wait it is asked for measured into this meter. */
-    fun meter(real: Clock): Clock = MeteredClock(real, this)
+    fun meter(real: Clock): Clock = MeteredClock(real, this, real.now().raw)
 
     internal fun record(
         origin: Long,
         armed: Long,
         until: Long,
         ended: Long,
-        fired: Boolean,
+        ranOut: Boolean,
     ) {
         val length = (until - armed).nanoseconds
         if (length < shortest) return
-        val share = if (fired) 1.0 else ((ended - armed).toDouble() / (until - armed).toDouble()).coerceIn(0.0, 1.0)
-        val reading = Reading(length, (armed - origin).nanoseconds, share, fired)
+        val armedAt = (armed - origin).nanoseconds
+        if (ranOut) {
+            val reading = RanOut(length, armedAt)
+            while (true) {
+                val before = ranOutAll.load()
+                if (ranOutAll.compareAndSet(before, before + reading)) return
+            }
+        }
+        val reading = Cancelled(length, armedAt, ((ended - armed).toDouble() / (until - armed).toDouble()).coerceIn(0.0, 1.0))
         while (true) {
-            val before = readings.load()
-            if (readings.compareAndSet(before, before + reading)) return
+            val before = cancelled.load()
+            if (cancelled.compareAndSet(before, before + reading)) return
         }
     }
 
-    internal fun originAt(now: Long): Long {
-        first.compareAndSet(null, now)
-        return first.load() ?: now
-    }
+    /** The deadlines that used more than [maxShare] of themselves when they ended. */
+    fun overShare(): List<Cancelled> = cancelled().filter { it.share > maxShare }
 
-    /** The deadlines that used more than [maxShare] (and, when [firedIsFailure], those that ran out). */
-    fun overShare(): List<Reading> = readings().filter { if (it.fired) firedIsFailure else it.share > maxShare }
+    /** The deadlines that nothing ended before their time. */
+    fun ranOut(): List<RanOut> = ranOutAll.load()
 
     /** Fails with the test's name, each deadline's length and share, when one used more than [maxShare] of itself. */
     fun assertWithin(test: String) {
@@ -99,9 +107,18 @@ class DeadlineMeter(
         throw AssertionError(
             "$test depends on how fast the machine is: " +
                 over.joinToString("; ") { it.toString() } +
-                ". A deadline of the library that a test uses more than ${percent(maxShare)} of passes on a fast machine and fails on a slow one: " +
+                ". A deadline of the library that a test uses more than ${percent(
+                    maxShare,
+                )} of passes on a fast machine and fails on a slow one: " +
                 "run the test on virtual time, or make what it waits for happen by an order the test forces.",
         )
+    }
+
+    /** Fails when a deadline ran out: for a test that is not meant to wait for a limit on the real clock. */
+    fun assertNoneRanOut(test: String) {
+        val out = ranOut()
+        if (out.isEmpty()) return
+        throw AssertionError("$test waited for a limit of the library on the real clock: " + out.joinToString("; ") { it.toString() })
     }
 
     companion object {
@@ -121,19 +138,19 @@ fun TransportConfig.metered(meter: DeadlineMeter): TransportConfig = withClocks(
 private class MeteredClock(
     private val real: Clock,
     private val meter: DeadlineMeter,
+    private val origin: Long,
 ) : Clock {
     override fun now(): Nanos = real.now()
 
     override suspend fun sleepUntil(time: Nanos) {
         val armed = real.now().raw
-        val origin = meter.originAt(armed)
         try {
             real.sleepUntil(time)
         } catch (e: CancellationException) {
-            meter.record(origin, armed, time.raw, real.now().raw, fired = false)
+            meter.record(origin, armed, time.raw, real.now().raw, ranOut = false)
             throw e
         }
-        meter.record(origin, armed, time.raw, real.now().raw, fired = true)
+        meter.record(origin, armed, time.raw, real.now().raw, ranOut = true)
     }
 }
 

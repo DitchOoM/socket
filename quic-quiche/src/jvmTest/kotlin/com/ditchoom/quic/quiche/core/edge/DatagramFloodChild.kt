@@ -118,6 +118,7 @@ internal class FloodSender private constructor(
     }
 
     override fun close() {
+        // swallowed-cause-ok: best-effort close in cleanup; what the test asserts has already been read
         runCatching { process.outputStream.close() }
         if (!process.waitFor(5, TimeUnit.SECONDS)) process.destroyForcibly().waitFor()
     }

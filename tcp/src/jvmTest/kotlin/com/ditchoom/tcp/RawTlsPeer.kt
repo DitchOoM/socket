@@ -182,6 +182,7 @@ internal class RawTlsPeer : AutoCloseable {
     }
 
     override fun close() {
+        // swallowed-cause-ok: best-effort close in cleanup; what the test asserts has already been read
         runCatching { socket.close() }
         listener.close()
     }

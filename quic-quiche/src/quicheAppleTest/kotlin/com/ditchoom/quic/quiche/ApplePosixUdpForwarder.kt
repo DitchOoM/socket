@@ -162,7 +162,9 @@ internal abstract class ApplePosixUdpForwarder(
         c2sJob?.join()
         s2cJob?.join()
         supervisor.cancelAndJoin() // only now: cancels any in-flight delayed sends the subclass launched
+        // swallowed-cause-ok: best-effort close in cleanup; what the test asserts has already been read
         runCatching { c2sDispatcher.close() }
+        // swallowed-cause-ok: best-effort close in cleanup; what the test asserts has already been read
         runCatching { s2cDispatcher.close() }
         nativeHeap.free(clientAddr)
     }

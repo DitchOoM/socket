@@ -76,8 +76,10 @@ class SilentPeer private constructor(
     @OptIn(ExperimentalCoroutinesApi::class)
     suspend fun close() {
         if (accepted.isCompleted) {
+            // swallowed-cause-ok: best-effort close in cleanup; what the test asserts has already been read
             runCatching { accepted.getCompleted().close() }
         }
+        // swallowed-cause-ok: best-effort close in cleanup; what the test asserts has already been read
         runCatching { server.close() }
         scope.cancel()
     }

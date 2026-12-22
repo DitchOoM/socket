@@ -120,6 +120,7 @@ class ReadEndsTruthfullyTests {
                     block(accepted, peer)
                 } finally {
                     accepted.close()
+                    // swallowed-cause-ok: best-effort close in cleanup; what the test asserts has already been read
                     runCatching { peer.close() }
                 }
             } finally {

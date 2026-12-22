@@ -198,6 +198,7 @@ class QuicRetainedMemoryTest {
                         "${"%.1f".format(direct)} direct bytes per finished stream, gate $GATE_STREAM_DIRECT",
                     )
                 } finally {
+                    // swallowed-cause-ok: best-effort close in cleanup; what the test asserts has already been read
                     runCatching { connection.close() }
                 }
             }

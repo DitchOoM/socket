@@ -28,6 +28,7 @@ class TcpNatTests {
     }
 
     /** The kernel tests run where the loader's host table has a library; [aHostWithNoLibraryIsRefusedByTheLoaderByName] covers the rest. */
+    // swallowed-cause-ok: the failure is the answer: no native library is built for this host
     private fun requireBuiltHost() = assumeTrue("tcpnat is not built for this host", runCatching { TcpNatHost.ofThisJvm() }.isSuccess)
 
     private fun bindings(): List<TcpNat> =

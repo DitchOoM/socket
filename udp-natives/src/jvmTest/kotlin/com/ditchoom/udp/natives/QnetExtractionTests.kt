@@ -17,6 +17,7 @@ import kotlin.test.assertEquals
 class QnetExtractionTests {
     @Test
     fun askingForThePathAgainDoesNotWriteTheLoadedFileAgain() {
+        // swallowed-cause-ok: the failure is the answer: no native library is built for this host
         if (runCatching { QnetHost.ofThisJvm() }.isFailure) return // no library for this host
         val first = File(QnetLibrary.extractedPath())
         // Stamp the file with a time no write could give it: a second extraction would replace the stamp. No clock, no sleep.

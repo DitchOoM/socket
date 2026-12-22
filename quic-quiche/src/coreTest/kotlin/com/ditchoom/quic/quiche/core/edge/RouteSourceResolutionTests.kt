@@ -48,6 +48,7 @@ class RouteSourceResolutionTests {
 
             val opened = runCatching { factoryFor(peer, opener).openPrimaryChannel() }
             opened.getOrNull()?.let { channel ->
+                // swallowed-cause-ok: best-effort close in cleanup; what the test asserts has already been read
                 runCatching { channel.close() }
                 fail(
                     "the primary open bound ${channel.localAddress} after the route probe was refused with " +

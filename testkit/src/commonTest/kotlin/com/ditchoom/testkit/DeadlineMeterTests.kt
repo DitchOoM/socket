@@ -50,24 +50,22 @@ class DeadlineMeterTests {
             val meter = DeadlineMeter()
             armedAndCancelledAt(meter, limit = 10.seconds, after = 2.seconds)
             meter.assertWithin("HandshakeTests.connects")
-            assertEquals(0.2, meter.readings().single().share, 0.001)
+            assertEquals(0.2, meter.cancelled().single().share, 0.001)
         }
 
     @Test
     fun aDeadlineThatRanOutIsReportedApartAndFailsOnlyWhenAsked() =
         runTest {
             val meter = DeadlineMeter()
-            val ranOut = DeadlineMeter(firedIsFailure = true)
-            for (m in listOf(meter, ranOut)) {
-                val clock = m.meter(testScheduler.virtualClocks().monotonic)
-                backgroundScope.async { clock.sleepUntil(clock.now().after(3.seconds)) }
-                runCurrent()
-            }
+            val clock = meter.meter(testScheduler.virtualClocks().monotonic)
+            backgroundScope.async { clock.sleepUntil(clock.now().after(3.seconds)) }
+            runCurrent()
             advanceTimeBy(3.seconds + 1.milliseconds)
             runCurrent()
-            assertTrue(meter.readings().single().fired)
+            assertEquals(1, meter.ranOut().size)
+            assertEquals(emptyList(), meter.cancelled())
             meter.assertWithin("WaitsForTheLimit")
-            assertFailsWith<AssertionError> { ranOut.assertWithin("WaitsForTheLimit") }
+            assertFailsWith<AssertionError> { meter.assertNoneRanOut("WaitsForTheLimit") }
         }
 
     @Test
@@ -75,6 +73,6 @@ class DeadlineMeterTests {
         runTest {
             val meter = DeadlineMeter()
             armedAndCancelledAt(meter, limit = 200.milliseconds, after = 190.milliseconds)
-            assertEquals(emptyList(), meter.readings())
+            assertEquals(emptyList(), meter.cancelled() + meter.ranOut())
         }
 }

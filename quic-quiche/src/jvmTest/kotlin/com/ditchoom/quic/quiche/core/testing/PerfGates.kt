@@ -18,6 +18,7 @@ internal object PerfGates {
 
     /** What runs these gates: the launcher's JDK, the quiche backend and the socket stack. */
     private val runtime: String by lazy {
+        // swallowed-cause-ok: the failure is the answer: no native library is built for this host
         val backend = runCatching { loadQuicheApi()::class.java.simpleName }.getOrDefault("none")
         val stack =
             when (testNetStack) {

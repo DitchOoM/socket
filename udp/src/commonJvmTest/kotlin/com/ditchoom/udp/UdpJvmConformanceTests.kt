@@ -100,6 +100,7 @@ class UdpJvmConformanceTests {
                     // And sending to each distinct (unbound) peer is a non-throwing drop.
                     peers.forEach { a.send(it, BufferFactory.Default.wrap("x".encodeToByteArray())) }
                 } finally {
+                    // swallowed-cause-ok: best-effort close in cleanup; what the test asserts has already been read
                     runCatching { a.close() }
                 }
             }
