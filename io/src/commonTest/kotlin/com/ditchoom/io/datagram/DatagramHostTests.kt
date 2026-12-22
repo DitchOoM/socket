@@ -142,7 +142,7 @@ class DatagramHostTests {
         host.add(Rig.CLIENT_A, net.link(Rig.CLIENT_A))
         host.turn(Nanos(0))
         assertEquals(1, machine.refusals.size)
-        assertSame(DatagramRefusal.Address.Unavailable, machine.refusals[0].why)
+        assertSame(DatagramRefusal.PeerRefusal.NoSuchEnd, machine.refusals[0].why)
         assertEquals(stranger, machine.refusals[0].on)
         assertEquals(0, host.datagramsOut)
         assertTrue(machine.sawNoRoom)
@@ -167,7 +167,7 @@ class DatagramHostTests {
         twoHost.add(Rig.CLIENT_B, twoNet.link(Rig.CLIENT_B))
         twoHost.turn(Nanos(0))
         assertEquals(0, twoHost.datagramsOut)
-        assertSame(DatagramRefusal.Address.Unavailable, two.refusals.single().why)
+        assertSame(DatagramRefusal.PeerRefusal.NoSuchEnd, two.refusals.single().why)
         assertEquals(0, server.truncatedCount)
     }
 
