@@ -141,7 +141,6 @@ io/src/commonMain/kotlin/com/ditchoom/io/chunk/PackingWriter.kt|Z:nullable|19|bu
 io/src/commonMain/kotlin/com/ditchoom/io/chunk/PendingRuns.kt|N|1|(b) then() is the owner close continuation after drained(deadline) already ended on its own deadline; it runs close and a free, no peer wait
 io/src/commonMain/kotlin/com/ditchoom/io/chunk/PendingRuns.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
 io/src/commonMain/kotlin/com/ditchoom/io/chunk/PendingRuns.kt|Z:nullable|11|burn-down: predates the rule, not a measured performance exception
-io/src/commonMain/kotlin/com/ditchoom/io/chunk/ReadTurn.kt|Z:message-exception|1|burn-down: written before the rule read this folder; the unreachable else of a compare-and-set state held as Any
 io/src/commonMain/kotlin/com/ditchoom/io/chunk/ReceiveChunkPool.kt|Z:message-exception|2|burn-down: predates the rule, not a measured performance exception
 io/src/commonMain/kotlin/com/ditchoom/io/chunk/ReceiveChunkPool.kt|Z:nullable|5|burn-down: four predate the rule; the fifth is the lazily made segment table (a CAS install of the first chunk made in each thirty-two)
 io/src/commonMain/kotlin/com/ditchoom/io/datagram/DatagramFacts.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
