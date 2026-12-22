@@ -16,6 +16,7 @@ import platform.posix.EINVAL
 import platform.posix.ENOSYS
 import platform.posix.EOPNOTSUPP
 import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
 
 /** The ring the sockets of this process are on. */
@@ -33,9 +34,11 @@ internal interface SocketRing {
 }
 
 /**
- * The process's ring. At most [MOST_READS] reads are on it at once, one more is told -[EBUSY]: each one that ends is work for the
- * ring's thread, and with 64 a socket's turn there takes 20 to 40 us longer, with 256 about 90 (measured, `docs/perf-log.md`; a drive whose
- * queue others keep full adds nothing to that).
+ * The process's ring, for as much as its sockets do not feel. One more read than [MOST_READS], or than [MOST_BYTES] have room for, is told
+ * -[EBUSY]:
+ *
+ * - each read that ends is work for the ring's thread, and with 64 a socket's turn there takes 20 to 40 us longer, with 256 about 90;
+ * - the kernel copies a read's bytes on that thread, in one go, and no socket moves meanwhile (both measured, `docs/perf-log.md`).
  */
 internal object ProcessRing : SocketRing {
     /** What the kernel said the first time it was asked for a ring. */
@@ -43,7 +46,8 @@ internal object ProcessRing : SocketRing {
 
     private val given = AtomicReference(Given.Yes)
 
-    private val reading = AtomicInt(0)
+    private val reads = AtomicInt(0)
+    private val bytes = AtomicLong(0)
 
     override fun isTurning(): Boolean = IoUringManager.activeSockets > 0 && given.load() == Given.Yes
 
@@ -53,12 +57,8 @@ internal object ProcessRing : SocketRing {
         into: Long,
         count: Int,
     ): Int {
-        if (reading.addAndFetch(1) > MOST_READS) {
-            reading.addAndFetch(-1)
-            return -EBUSY
-        }
-        // Counted like a socket for as long as it takes: when the last socket closes meanwhile, the ring is still let go, by this.
-        val seat = IoUringManager.onSocketOpened()
+        if (!enter(count)) return -EBUSY
+        IoUringManager.onFileReadBegun()
         try {
             return IoUringManager.submitAndWait {
                 sqe,
@@ -70,18 +70,34 @@ internal object ProcessRing : SocketRing {
             given.store(Given.No)
             return -ENOSYS
         } finally {
-            seat.close()
-            reading.addAndFetch(-1)
+            IoUringManager.onFileReadEnded()
+            leave(count)
         }
     }
 
-    private const val MOST_READS = 64
+    private fun enter(count: Int): Boolean {
+        // Refused without being counted: it would keep the others out meanwhile.
+        if (count > MOST_BYTES) return false
+        val isOneOfFew = reads.addAndFetch(1) <= MOST_READS
+        val hasRoom = bytes.addAndFetch(count.toLong()) <= MOST_BYTES
+        if (isOneOfFew && hasRoom) return true
+        leave(count)
+        return false
+    }
+
+    private fun leave(count: Int) {
+        reads.addAndFetch(-1)
+        bytes.addAndFetch(-count.toLong())
+    }
+
+    const val MOST_READS = 64
+    const val MOST_BYTES = 256L * 1024
 }
 
 /**
  * Reads what is not in memory through the ring the process's sockets are on, as many at once as the lane has places: the drive gets them
  * together, and no thread waits for any of them. A process without an open socket has no ring, and one is not made for a file: its reads
- * wait on [lane], and so does each one the ring has no room for or the kernel no such operation.
+ * wait on [lane], and so does each one the ring has no room for, as a large one never finds, or the kernel no such operation.
  */
 internal class RingReads(
     private val handle: PosixHandle,

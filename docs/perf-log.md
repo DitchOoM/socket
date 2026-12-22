@@ -3374,6 +3374,20 @@ bytes (`ring-delay`), p50 / p99: alone 21 / 52 to 66 us; 64 readers 46 to 62 / 1
 own queue full, 47 to 53 / 226 to 231 with 64 readers: a slow drive adds nothing, the number of answers a turn does, hence the bound of 64. The longest single
 wait of a run was 3 to 11 ms with readers and 1 to 15 ms without.
 
+**And large reads?** The kernel copies the bytes of a read on the ring's thread, whether they were in the cache or come from the drive. Reads through `:file` while the
+same operation goes round (`ring-delay-large`, 8 cores, 2 rounds of 2 passes each side, ranges over them), p50 / longest, and what was read:
+
+| readers | before | at most 256 KiB on the ring at once | read, MiB/s, before / after |
+|---|---|---|---|
+| none | 20 to 23 us / 0.5 to 8.6 ms | 20 to 42 us / 2.1 to 21.8 ms | |
+| 1 of 256 MiB, cached | 32 ms (in one pass 0.1, p99 58) / 98 to 170 ms | 21 to 31 us / 1.2 to 11.1 ms | 7,300 to 7,700 / 7,000 to 7,700 |
+| 8 of 4 MiB, cached | 3.5 to 4.1 ms / 15 to 18 ms | 4 to 7 us / 2.8 to 7.3 ms | 7,600 to 9,100 / 25,700 to 49,900 |
+| 64 of 1 MiB, uncached | 5.5 to 6.1 ms (in one pass 0.05) / 13 to 34 ms | 4 to 20 us / 10 to 17 ms | 350 to 580 / 2,400 to 3,300 |
+| 64 of 64 KiB, uncached | 294 to 329 us / 5 to 11 ms | 44 to 54 us / 5.5 to 9.2 ms | 450 to 500 / 1,300 to 2,000 |
+
+A read that finds no room goes to the lane's threads, which copy side by side. 64, 128 and 256 KiB were the same within the spread; 256 leaves room for all 64 reads of
+4 KiB.
+
 Rejected: `IOSQE_ASYNC`, which keeps the ring's thread out of the read altogether: three times the CPU for each MiB (5.1 ms against 1.5) and the same tail.
 
 **A file over a TCP connection and back** (`fileCompare`, rows `ToSocket` and `FromSocket`; the peer is a C thread, the same for all; an operation ends when the other

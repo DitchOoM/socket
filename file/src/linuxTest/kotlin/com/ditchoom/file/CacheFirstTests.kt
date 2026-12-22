@@ -16,6 +16,8 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import platform.posix.EAGAIN
 import platform.posix.EINTR
@@ -97,6 +99,25 @@ class CacheFirstTests {
             assertTrue(asleep.asked.isEmpty())
             handle.closeHandle()
             assertEquals(FileFailure.Closed, reads.read(FilePosition.Start, room).fold({ error("read") }, { it }))
+        }
+
+    /** Such a read never suspends, so nothing else would tell a caller in a loop that it was cancelled. */
+    @Test
+    fun aCancelledCallerGetsNoMoreOfWhatIsInMemory() =
+        runTest {
+            val handle = handle(file("0123456789"), Asleep())
+            val reads = readsOf(handle)
+            var read = 0
+            val caller =
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                    repeat(3) {
+                        reads.read(FilePosition.Start, room).fold({ read++ }, { error("$it") })
+                        coroutineContext.cancel()
+                    }
+                }
+            assertTrue(caller.isCancelled)
+            assertEquals(1, read, "reads after the cancellation")
+            handle.closeHandle()
         }
 
     @Test

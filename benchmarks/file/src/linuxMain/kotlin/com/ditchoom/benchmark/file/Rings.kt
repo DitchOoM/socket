@@ -70,6 +70,7 @@ internal actual suspend fun alone(
     dir: String,
 ) {
     check(name.startsWith("ring-delay-")) { "no such measurement: $name" }
+    if (name == "ring-delay-large") return ringDelayOfLargeReads(dir)
     ringDelay(dir, name.substringAfterLast('-').toInt())
 }
 

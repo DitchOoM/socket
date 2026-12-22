@@ -4,17 +4,25 @@ package com.ditchoom.file
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.deterministic
+import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.toReadBuffer
+import com.ditchoom.buffer.withNativeAddress
 import com.ditchoom.io.loop.uring.IoUringManager
+import com.ditchoom.io.loop.uring.SocketSeat
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_nop
 import com.ditchoom.outcome.Outcome
+import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.IntVar
 import kotlinx.cinterop.allocArray
+import kotlinx.cinterop.cstr
 import kotlinx.cinterop.get
 import kotlinx.cinterop.memScoped
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -22,6 +30,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import platform.posix.EBUSY
 import platform.posix.EIO
 import platform.posix.ENOSYS
@@ -34,6 +43,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 
 /** Reads that are not in memory, on the ring the sockets are on while there is one. */
 class RingReadsTests {
@@ -166,6 +176,116 @@ class RingReadsTests {
             } finally {
                 close(ends.second)
                 socket.close()
+            }
+        }
+
+    /** Runs [use] with a file that answers no read until something is written to the second descriptor, and a socket counted open. */
+    private suspend fun besideASocket(use: suspend (stuck: Int, writeEnd: Int, socket: SocketSeat) -> Unit) {
+        val ends =
+            memScoped {
+                val both = allocArray<IntVar>(2)
+                check(pipe(both) == 0)
+                both[0] to both[1]
+            }
+        val socket = IoUringManager.onSocketOpened()
+        try {
+            use(ends.first, ends.second, socket)
+        } finally {
+            socket.close()
+            close(ends.first)
+            close(ends.second)
+        }
+    }
+
+    private fun write8(fd: Int) = memScoped { check(platform.posix.write(fd, "01234567".cstr.ptr, 8uL) == 8L) }
+
+    @Test
+    fun theRingTakes64ReadsAtOnceAndTellsTheNextThatItIsFull() =
+        runBlocking {
+            besideASocket { stuck, _, _ ->
+                memScoped {
+                    val memory = allocArray<ByteVar>(8L * (ProcessRing.MOST_READS + 1))
+
+                    fun CoroutineScope.readInto(place: Int) =
+                        async(start = CoroutineStart.UNDISPATCHED) { ProcessRing.read(stuck, 0, memory.rawValue.toLong() + 8L * place, 8) }
+                    val taken = List(ProcessRing.MOST_READS) { this@runBlocking.readInto(it) }
+                    assertEquals(ProcessRing.MOST_READS, IoUringManager.activeFileReads)
+                    val oneMore = this@runBlocking.readInto(ProcessRing.MOST_READS)
+                    assertTrue(oneMore.isCompleted, "it was put on the ring")
+                    assertEquals(-EBUSY, oneMore.await())
+                    assertFalse(taken.any { it.isCompleted })
+                    // One leaves, and there is a place again.
+                    taken.first().cancelAndJoin()
+                    val next = this@runBlocking.readInto(0)
+                    assertFalse(next.isCompleted, "its place was not given back")
+                    (taken + next).forEach { it.cancelAndJoin() }
+                }
+            }
+            assertEquals(0, IoUringManager.activeFileReads)
+        }
+
+    @Test
+    fun theRingTakesNoMoreBytesAtOnceThanItsThreadCopiesQuickly() =
+        runBlocking {
+            besideASocket { stuck, _, _ ->
+                val memory = BufferFactory.deterministic().allocate(ProcessRing.MOST_BYTES.bytes + 1.bytes)
+                memory.withNativeAddress { address, _ ->
+                    fun CoroutineScope.ask(count: Int) =
+                        async(start = CoroutineStart.UNDISPATCHED) { ProcessRing.read(stuck, 0, address, count) }
+                    val most = ProcessRing.MOST_BYTES.toInt()
+                    assertTrue(ask(most + 1).isCompleted, "a large read is never the ring's")
+                    val taken = listOf(ask(most - 8), ask(8))
+                    val oneMore = ask(1)
+                    assertTrue(oneMore.isCompleted, "it was put on the ring")
+                    assertEquals(-EBUSY, oneMore.await())
+                    assertFalse(taken.any { it.isCompleted })
+                    taken.forEach { it.cancelAndJoin() }
+                }
+                memory.freeIfNeeded()
+            }
+        }
+
+    /** The caller has no thread of its own, so what it does after the read runs on the thread of the ring that gave the bytes. */
+    @Test
+    fun aReadWhoseCallerGoesOnInlineEndsAfterTheLastSocketClosed() =
+        runBlocking {
+            besideASocket { stuck, writeEnd, socket ->
+                val handle = handle(FilePath.of("/pipe").fold({ it }, { error("$it") }), fd = platform.posix.dup(stuck))
+                val got = CompletableDeferred<Int>()
+                launch(Dispatchers.Unconfined) {
+                    got.complete(
+                        RingReads(handle, LaneReads(handle), ProcessRing).read(FilePosition.Start, room).fold({ it.count }, { error("$it") }),
+                    )
+                    handle.closeHandle()
+                }
+                val sockets = IoUringManager.activeSockets
+                socket.close()
+                assertEquals(sockets - 1, IoUringManager.activeSockets, "a read is no socket")
+                write8(writeEnd)
+                assertEquals(8, withTimeout(10.seconds) { got.await() })
+                // The ring still turns, or a new one does.
+                assertEquals(0, withTimeout(10.seconds) { IoUringManager.submitAndWait { sqe, _ -> io_uring_prep_nop(sqe) } })
+            }
+            assertEquals(0, IoUringManager.activeFileReads)
+        }
+
+    /** A number that was let go names the next file somebody opens. */
+    @Test
+    fun aCloseLeavesTheDescriptorToTheReadThatIsUnderWay() =
+        runBlocking {
+            besideASocket { stuck, writeEnd, _ ->
+                val fd = platform.posix.dup(stuck)
+                val handle = handle(FilePath.of("/pipe").fold({ it }, { error("$it") }), fd = fd)
+                val into = room
+                val read =
+                    async(start = CoroutineStart.UNDISPATCHED) {
+                        RingReads(handle, LaneReads(handle), ProcessRing).read(FilePosition.Start, into).fold({ it.count }, { error("$it") })
+                    }
+                handle.closeHandle()
+                assertTrue(platform.posix.fcntl(fd, platform.posix.F_GETFD) >= 0, "the descriptor was closed under a read")
+                write8(writeEnd)
+                assertEquals(8, withTimeout(10.seconds) { read.await() })
+                assertEquals(-1, platform.posix.fcntl(fd, platform.posix.F_GETFD), "the last call closes it")
             }
         }
 
