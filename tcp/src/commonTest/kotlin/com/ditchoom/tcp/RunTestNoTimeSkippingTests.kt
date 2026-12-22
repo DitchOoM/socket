@@ -24,7 +24,10 @@ class RunTestNoTimeSkippingTests {
     fun theBodyRunsOnNoTestSchedulerSoItsDelaysTakeRealTime() =
         runTestNoTimeSkipping {
             assertNull(coroutineContext[TestCoroutineScheduler], "the body runs under a test scheduler: its delays are skipped")
-            assertFalse(coroutineContext[ContinuationInterceptor] is TestDispatcher, "the body runs on a test dispatcher: its delays are skipped")
+            assertFalse(
+                coroutineContext[ContinuationInterceptor] is TestDispatcher,
+                "the body runs on a test dispatcher: its delays are skipped",
+            )
             delay(WAIT)
         }
 

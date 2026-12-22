@@ -7,12 +7,12 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.testkit.DeadlineMeter
-import com.ditchoom.testkit.metered
 import com.ditchoom.outcome.FailureFacts
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.testkit.DeadlineMeter
+import com.ditchoom.testkit.metered
 import com.ditchoom.transport.ChainFault
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.NotBound
@@ -119,7 +119,10 @@ class ServerTlsJvmTests {
         withTlsServer(
             ServerTlsJvmTests::class,
             tls,
-            TransportConfig.Default.leaked().metered(deadlines).observe(AllLayers.Info, events.observer),
+            TransportConfig.Default
+                .leaked()
+                .metered(deadlines)
+                .observe(AllLayers.Info, events.observer),
             handler,
         ) { port ->
             result = block(port, events)
@@ -384,7 +387,8 @@ class ServerTlsJvmTests {
                 val client =
                     TcpConfig.client(
                         TransportConfig.Default
-                            .leaked().metered(deadlines)
+                            .leaked()
+                            .metered(deadlines)
                             .withConnectTimeout(10.seconds),
                         tls = TlsConfig.Insecure,
                     )

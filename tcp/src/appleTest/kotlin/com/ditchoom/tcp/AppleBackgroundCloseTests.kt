@@ -40,12 +40,12 @@ class AppleBackgroundCloseTests {
         policy: Deadline,
         clock: HandClock? = null,
     ) = TcpConfig.client(
-            (clock?.config() ?: TransportConfig.Default)
-                .leaked()
-                .withWritePolicy(policy)
-                .withConnectTimeout(5.seconds),
-            options = TcpOptions.Default.withSendBuffer(NonDrainingPeer.SMALL_SOCKET_BUFFER.bytes),
-        )
+        (clock?.config() ?: TransportConfig.Default)
+            .leaked()
+            .withWritePolicy(policy)
+            .withConnectTimeout(5.seconds),
+        options = TcpOptions.Default.withSendBuffer(NonDrainingPeer.SMALL_SOCKET_BUFFER.bytes),
+    )
 
     private fun chunk(size: Int): ReadBuffer {
         val b = BufferFactory.Default.allocate(size.bytes)

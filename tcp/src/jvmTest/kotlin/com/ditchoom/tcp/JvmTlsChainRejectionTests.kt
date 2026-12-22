@@ -49,7 +49,10 @@ class JvmTlsChainRejectionTests {
                         dialFailure(
                             "127.0.0.1",
                             server.port,
-                            TransportConfig.Default.leaked().metered(deadlines).withConnectTimeout(10.seconds),
+                            TransportConfig.Default
+                                .leaked()
+                                .metered(deadlines)
+                                .withConnectTimeout(10.seconds),
                             tls = TlsConfig.Default,
                         ),
                     )
@@ -87,7 +90,10 @@ class JvmTlsChainRejectionTests {
                         dialFailure(
                             "127.0.0.1",
                             server.port,
-                            TransportConfig.Default.leaked().metered(deadlines).withConnectTimeout(10.seconds),
+                            TransportConfig.Default
+                                .leaked()
+                                .metered(deadlines)
+                                .withConnectTimeout(10.seconds),
                             tls = TlsConfig.Default,
                         ),
                     )

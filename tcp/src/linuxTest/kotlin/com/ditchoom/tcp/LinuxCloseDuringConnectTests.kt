@@ -48,8 +48,10 @@ class LinuxCloseDuringConnectTests {
         runTestNoTimeSkipping(timeout = 60.seconds) {
             val listener = FullBacklogListener.open()
             val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(CONNECT_TIMEOUT))
-            // Undispatched: the connect is issued here and suspends on its answer, so when async returns it is waiting: no clock decides that.
-            val connecting = async(Dispatchers.Default, CoroutineStart.UNDISPATCHED) { runCatching { client.open(Dial("127.0.0.1", listener.port)) } }
+            // Undispatched: the connect is issued here and suspends on its answer, so when async returns it is waiting
+            // (no clock decides that).
+            val dial = Dial(LOOPBACK, listener.port)
+            val connecting = async(Dispatchers.Default, CoroutineStart.UNDISPATCHED) { runCatching { client.open(dial) } }
             try {
                 assertTrue(
                     connecting.isActive,
@@ -121,5 +123,6 @@ class LinuxCloseDuringConnectTests {
     private companion object {
         val CONNECT_TIMEOUT = 30.seconds
         val CLOSE_BOUND = 5.seconds
+        const val LOOPBACK = "127.0.0.1"
     }
 }

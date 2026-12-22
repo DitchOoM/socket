@@ -57,9 +57,15 @@ class PumpsTest {
             val release = CountDownLatch(1)
             val entered = CompletableDeferred<Unit>()
             // Who ran where, and in what order: the order is a counter, not a clock.
-            val order = java.util.concurrent.atomic.AtomicInteger()
-            val holderThread = java.util.concurrent.atomic.AtomicReference<Thread?>(null)
-            val releasedAt = java.util.concurrent.atomic.AtomicInteger()
+            val order =
+                java.util.concurrent.atomic
+                    .AtomicInteger()
+            val holderThread =
+                java.util.concurrent.atomic
+                    .AtomicReference<Thread?>(null)
+            val releasedAt =
+                java.util.concurrent.atomic
+                    .AtomicInteger()
             // A turn that blocks its thread, as a handler that blocks on the connection's thread would.
             val holder =
                 launch(blocked) {
@@ -73,8 +79,12 @@ class PumpsTest {
                 withTimeout(5.seconds) { repeat(1000) { withContext(other) { } } }
                 // One pinned to the blocked lane waits its turn: it is the blocked lane's own thread, which is held by the turn above,
                 // and a thread runs one turn at a time, so it can only run once that turn has ended.
-                val waitingThread = java.util.concurrent.atomic.AtomicReference<Thread?>(null)
-                val ranAt = java.util.concurrent.atomic.AtomicInteger()
+                val waitingThread =
+                    java.util.concurrent.atomic
+                        .AtomicReference<Thread?>(null)
+                val ranAt =
+                    java.util.concurrent.atomic
+                        .AtomicInteger()
                 val waiting =
                     launch(alsoBlocked) {
                         waitingThread.set(Thread.currentThread())
@@ -83,8 +93,8 @@ class PumpsTest {
                 releasedAt.set(order.incrementAndGet())
                 release.countDown()
                 withTimeout(5.seconds) { waiting.join() }
-                assertSame(holderThread.get(), waitingThread.get(), "a connection pinned to the blocked lane runs on the blocked lane's thread")
-                assertTrue(ranAt.get() > releasedAt.get(), "a connection on the blocked lane ran only after the blocking turn was released")
+                assertSame(holderThread.get(), waitingThread.get(), "a connection pinned to the blocked lane runs on its thread")
+                assertTrue(ranAt.get() > releasedAt.get(), "a connection on the blocked lane ran after the blocking turn was released")
             } finally {
                 release.countDown()
                 holder.join()

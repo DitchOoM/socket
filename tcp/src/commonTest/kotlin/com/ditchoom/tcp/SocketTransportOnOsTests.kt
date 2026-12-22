@@ -71,7 +71,11 @@ class SocketTransportOnOsTests {
                 }
             assertEquals(Nanos(150_000_000L), withTimeout(10.seconds) { clock.sleeps.receive() }, "the first wait is the plan's 150 ms")
             clock.advance(150.milliseconds)
-            assertEquals(Nanos(300_000_000L), withTimeout(10.seconds) { clock.sleeps.receive() }, "the second wait is 150 ms after the first")
+            assertEquals(
+                Nanos(300_000_000L),
+                withTimeout(10.seconds) { clock.sleeps.receive() },
+                "the second wait is 150 ms after the first",
+            )
             clock.advance(150.milliseconds)
             val last = withTimeout(10.seconds) { closed.await() }.last
             assertEquals(3, ends, "dialled again after each wait until the plan gave up")

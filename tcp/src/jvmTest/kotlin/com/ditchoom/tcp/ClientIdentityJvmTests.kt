@@ -6,11 +6,11 @@ import com.ditchoom.address.Dial
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.testkit.DeadlineMeter
-import com.ditchoom.testkit.metered
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.testkit.DeadlineMeter
+import com.ditchoom.testkit.metered
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.PeerCertificateRejection
@@ -88,7 +88,10 @@ class ClientIdentityJvmTests {
             withTlsServer(
                 ClientIdentityJvmTests::class,
                 tls(),
-                TransportConfig.Default.leaked().metered(deadlines).observe(AllLayers.Info, events.observer),
+                TransportConfig.Default
+                    .leaked()
+                    .metered(deadlines)
+                    .observe(AllLayers.Info, events.observer),
             ) { port ->
                 // TLS 1.3 completes the client's handshake before the server's verdict arrives: the refusal reaches the client on
                 // its first read, and the server's observer hears it whatever the client saw.

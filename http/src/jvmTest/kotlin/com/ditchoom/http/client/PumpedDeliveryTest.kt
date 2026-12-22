@@ -127,7 +127,9 @@ class PumpedDeliveryTest {
         private val pumps: Pumps,
     ) : kotlinx.coroutines.CoroutineDispatcher(),
         PinnedPumps {
-        private val pins = java.util.concurrent.atomic.AtomicInteger()
+        private val pins =
+            java.util.concurrent.atomic
+                .AtomicInteger()
         val secondHandedOver = CountDownLatch(1)
 
         override fun pin(): kotlinx.coroutines.CoroutineDispatcher {
@@ -179,7 +181,7 @@ class PumpedDeliveryTest {
                 assertEquals("two", withTimeout(5.seconds) { callB.await() }.value(), "B, on another pump thread, goes on")
             } else {
                 // Its dial is a turn on the blocked thread too: not even its connection is made until A's handler returns.
-                assertTrue(pumps.secondHandedOver.await(10, TimeUnit.SECONDS), "B's first turn was handed to the pump thread A's handler holds")
+                assertTrue(pumps.secondHandedOver.await(10, TimeUnit.SECONDS), "B's first turn went to A's blocked pump thread")
                 assertFalse(callB.isCompleted, "B, pinned to the same pump thread, waits for A's handler")
                 assertTrue(accepted.isEmpty(), "B's connection waits for its turn")
             }
