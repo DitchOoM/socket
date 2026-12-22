@@ -2447,6 +2447,7 @@ public final class com/ditchoom/transport/TlsSetupStep : java/lang/Enum {
 
 public final class com/ditchoom/transport/TransportConfig {
 	public static final field Companion Lcom/ditchoom/transport/TransportConfig$Companion;
+	public final fun connectTimeoutOr-wmV0flA (J)J
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getBufferFactory ()Lcom/ditchoom/buffer/BufferFactory;
 	public final fun getClock ()Lcom/ditchoom/sansio/Clock;

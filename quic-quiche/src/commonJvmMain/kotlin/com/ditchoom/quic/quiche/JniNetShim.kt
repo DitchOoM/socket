@@ -24,8 +24,8 @@ internal object JniNetShim : NetShim {
         poller: Long,
         fd: Int,
         token: Int,
-        writable: Int,
-    ): Int = JniQnet.pollerModify(poller, fd, token, writable)
+        watch: Int,
+    ): Int = JniQnet.pollerModify(poller, fd, token, watch)
 
     override fun pollerRemove(
         poller: Long,

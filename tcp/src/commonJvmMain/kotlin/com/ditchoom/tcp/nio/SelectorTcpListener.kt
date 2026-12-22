@@ -41,8 +41,10 @@ import com.ditchoom.transport.AcceptFailed
 import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.acceptEnd
 import com.ditchoom.transport.heldUntilReturned
 import com.ditchoom.transport.toInetSocketAddress
@@ -53,7 +55,10 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withContext
+import java.io.IOException
+import java.net.Inet6Address
 import java.net.InetSocketAddress
+import java.net.NetworkInterface
 import java.nio.channels.ServerSocketChannel
 import java.nio.channels.SocketChannel
 import java.util.concurrent.atomic.AtomicReference
@@ -296,7 +301,25 @@ class SelectorTcpListener(
             return channel
         } catch (e: Throwable) {
             channel.closeQuietly()
+            if (e is IOException) refuseMissingZone(local, e)
             throw e
+        }
+    }
+
+    /**
+     * A bind to a zone number no interface has: EINVAL on macOS, ENODEV on Linux, EADDRNOTAVAIL on Windows. EINVAL has other reasons too,
+     * so the system is asked for the interface instead of the errno being read.
+     */
+    private fun refuseMissingZone(
+        local: InetSocketAddress,
+        refused: IOException,
+    ) {
+        val address = local.address
+        if (address is Inet6Address && address.scopeId != 0 && NetworkInterface.getByIndex(address.scopeId) == null) {
+            throw TransportException(
+                TransportFailure.Listen.AddressNotLocal(PlatformDetail.Text("no interface ${address.scopeId}")),
+                refused,
+            )
         }
     }
 

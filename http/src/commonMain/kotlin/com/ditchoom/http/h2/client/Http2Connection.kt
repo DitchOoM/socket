@@ -219,9 +219,9 @@ public class Http2Connection internal constructor(
     }
 
     private suspend fun awaited(lane: StreamLane): OpenResult {
-        val wait = core.options.slotWait
-        if (wait !is Deadline.Within) return lane.opened.await()
-        val opened = core.clock.within(wait.duration, { SlotWaitOver }) { lane.opened.await() }
+        // The option is read twice and held in no local: a local would be kept in this suspension's state (8 bytes a spilled duration).
+        if (core.options.slotWait !is Deadline.Within) return lane.opened.await()
+        val opened = core.clock.within(core.options.slotWait as Deadline.Within, { SlotWaitOver }) { lane.opened.await() }
         return if (opened === SlotWaitOver) pastTheSlotWait(lane) else opened
     }
 

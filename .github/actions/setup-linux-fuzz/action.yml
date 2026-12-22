@@ -149,6 +149,7 @@ runs:
     # Never from a ci/** push: its entry would sit in a ref scope no other run reads.
     - name: Save cargo-fuzz binary
       if: inputs.cargo-fuzz == 'true' && steps.restore_cargo_fuzz.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/')
+      continue-on-error: true # a save never decides the job
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: ~/.cargo/bin/cargo-fuzz

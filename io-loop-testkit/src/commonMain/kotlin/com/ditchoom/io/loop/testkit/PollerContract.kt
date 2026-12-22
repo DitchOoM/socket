@@ -39,8 +39,9 @@ sealed interface PollerCapability {
  * The rules: a wake from any thread ends the current or the next wait, so none is lost; a timed wait never ends before
  * its deadline and one already due does not block; a readable source is reported with its token, and again at every
  * wait until drained (level-triggered); a removed token is never reported, and its number may name another source; tokens
- * beyond the ready array's room show up in the next wait; write interest reports write readiness and none stops it; close
- * is idempotent, and no wake after or during it reaches what it freed; a steady wait allocates nothing where counted.
+ * beyond the ready array's room show up in the next wait; write interest reports write readiness at every wait, also for a
+ * source watched again, alone it reports nothing else, and none stops it; close is idempotent, and no wake after or during it reaches what it freed; a
+ * steady wait allocates nothing where counted.
  */
 abstract class PollerContract {
     /** A new poller; the suite closes it. */
@@ -214,6 +215,58 @@ abstract class PollerContract {
             assertEquals(TOKEN, ready.tokenAt(0))
             poller.interest(TOKEN, WriteInterest.None)
             assertFalse(TOKEN in poller.tokensWithin(WAIT_MILLIS), "write interest off, yet the idle source was reported")
+        }
+
+    /** A socket left alone for a while and watched again: what waits for room there has no other wake, so room is a level and not an edge. */
+    @Test
+    @JupiterTest
+    fun aSourceWatchedAgainWithWriteInterestReportsItsRoomAtEveryWait() =
+        rig {
+            if (PollerCapability.WriteReadiness !in capabilities) {
+                return@rig notVerified(name, "aSourceWatchedAgainWithWriteInterestReportsItsRoomAtEveryWait", "WriteReadiness")
+            }
+            val source = watched(TOKEN)
+            poller.interest(TOKEN, WriteInterest.Wanted)
+            assertTrue(poller.reports(TOKEN), "it has room")
+            poller.remove(TOKEN)
+            assertFalse(TOKEN in poller.tokensWithin(WAIT_MILLIS), "off the poller, yet reported")
+            poller.add(source.ref, TOKEN)
+            poller.interest(TOKEN, WriteInterest.Wanted)
+            repeat(2) { wait ->
+                val ready = ReadyTokens(CAPACITY)
+                val now = KitClock.now()
+                val cause = poller.await(NextDue.at((now + BOUND_MILLIS * NANOS_PER_MILLI).value), ready, now)
+                assertEquals(WakeCause.Writable, cause, "wait ${wait + 1} after it was watched again")
+                assertEquals(TOKEN, ready.tokenAt(0))
+            }
+        }
+
+    /** Its owner reads nothing until there is room: what waits there must not end every wait, and is reported once the owner reads again. */
+    @Test
+    @JupiterTest
+    fun aSourceWatchedForRoomAloneIsNotReportedForWhatItHoldsUntilItIsReadAgain() =
+        rig {
+            if (PollerCapability.WriteReadiness !in capabilities) {
+                return@rig notVerified(name, "aSourceWatchedForRoomAloneIsNotReportedForWhatItHoldsUntilItIsReadAgain", "WriteReadiness")
+            }
+            val source = watched(TOKEN)
+
+            fun cause(): WakeCause {
+                val now = KitClock.now()
+                return poller.await(NextDue.at((now + BOUND_MILLIS * NANOS_PER_MILLI).value), ReadyTokens(CAPACITY), now)
+            }
+            source.fill()
+            assertTrue(poller.reports(TOKEN), "it holds something")
+            for (back in listOf(WriteInterest.None, WriteInterest.Wanted)) {
+                poller.interest(TOKEN, WriteInterest.Alone)
+                repeat(2) { assertEquals(WakeCause.Writable, cause(), "reported for what it holds") }
+                poller.interest(TOKEN, back)
+                assertEquals(WakeCause.Readable, cause(), "what it held all along, once it is read again ($back)")
+            }
+            poller.interest(TOKEN, WriteInterest.Alone)
+            poller.remove(TOKEN)
+            poller.add(source.ref, TOKEN)
+            assertEquals(WakeCause.Readable, cause(), "added again, it is read")
         }
 
     @Test

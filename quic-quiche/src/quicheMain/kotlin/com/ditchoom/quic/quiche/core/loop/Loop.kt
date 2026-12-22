@@ -67,7 +67,7 @@ internal class Loop(
     internal val poller: Poller,
     /** The loop's time, which its connections read too. */
     val clock: LoopClock,
-    private val receive: ReceiveBatch,
+    internal val receive: ReceiveBatch,
     /** What the loop frees when it stops: its receive memory, and its founding share of what its connections hold. */
     private val freeOnStop: (LoopEnd) -> Unit,
     val time: QuicheTime = QuicheTime.Own,

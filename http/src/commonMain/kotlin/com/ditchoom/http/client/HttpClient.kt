@@ -118,7 +118,7 @@ public fun ConnectionScope.httpClient(settings: HttpSettings = HttpSettings.Defa
 public fun ConnectionScope.httpClientOn(
     settings: HttpSettings,
     reach: Reach,
-): HttpClient = httpClientOver(SocketDials(config, settings.tls, reach, settings.heldBytes), settings)
+): HttpClient = httpClientOver(SocketDials(settings.connect.applyTo(config), settings.tls, reach, settings.heldBytes), settings)
 
 /** As [httpClient], each connection on a transport [to] makes, given where and with what TLS: what a test kit's run of an app gives it. HTTP/1.1. */
 @ExperimentalHttpApi
@@ -127,7 +127,7 @@ public fun ConnectionScope.httpClientOn(
 public fun ConnectionScope.httpClientThrough(
     settings: HttpSettings,
     to: (Dial, ClientTls) -> Transport,
-): HttpClient = httpClientOver(GivenDials(config, settings.tls, to), settings)
+): HttpClient = httpClientOver(GivenDials(settings.connect.applyTo(config), settings.tls, to), settings)
 
 internal fun ConnectionScope.httpClientOver(
     dials: Dials,
@@ -291,7 +291,12 @@ private fun Caller.exchangeOf(
 ): Exchange {
     val exchange = begin(Routes.of(method), to)
     exchange.path(target.text)
-    exchange.asks(asked.versions.or(core.settings.versions), asked.redirects.or(core.settings.redirects), track)
+    exchange.asks(
+        asked.versions.or(core.settings.versions),
+        asked.redirects.or(core.settings.redirects),
+        track,
+        asked.silence.or(core.settings.silence),
+    )
     for (i in asked.names.indices) exchange.header(asked.names[i], asked.values[i])
     return exchange
 }

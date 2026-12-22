@@ -26,7 +26,7 @@ object JniQnet {
         poller: Long,
         fd: Int,
         token: Int,
-        writable: Int,
+        watch: Int,
     ): Int
 
     @JvmStatic external fun pollerRemove(

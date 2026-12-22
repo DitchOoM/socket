@@ -11,6 +11,7 @@ import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicEngine
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -23,6 +24,8 @@ public class Http3Connector(
     private val owner: ConnectionScope,
     private val engine: QuicEngine,
     private val options: QuicOptions,
+    /** What the connect is bounded by: the owner's config unless the client chose a connect limit of its own. */
+    private val config: TransportConfig = owner.config,
 ) : ClientConnector {
     override val version: HttpVersion get() = HttpVersion.Http3
 
@@ -30,7 +33,7 @@ public class Http3Connector(
         when (origin) {
             is Origin.Http -> Outcome.failed(Unsupported(HttpVersion.Http3))
             is Origin.Https ->
-                owner.connectHttp3(engine, origin, options).fold(
+                owner.connectHttp3(engine, origin, options, config).fold(
                     { connection ->
                         val job = SupervisorJob()
                         val scope = CoroutineScope(job + connection.link.connection.dispatcher + CoroutineName("h3-calls"))

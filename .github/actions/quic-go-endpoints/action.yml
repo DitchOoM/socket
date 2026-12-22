@@ -28,6 +28,7 @@ runs:
       run: .github/scripts/build-quic-go-interop.sh "$RUNNER_TEMP/peers" "${{ steps.rev.outputs.sha }}"
     # Never from a ci/** push: its entry would sit in a ref scope no other run reads.
     - if: ${{ steps.restore.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/') }}
+      continue-on-error: true # a save never decides the job
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: ${{ runner.temp }}/peers

@@ -2427,7 +2427,7 @@ final class com.ditchoom.http.h3.client/Http3Connection { // com.ditchoom.http.h
 }
 
 final class com.ditchoom.http.h3.client/Http3Connector : com.ditchoom.http/ClientConnector { // com.ditchoom.http.h3.client/Http3Connector|null[0]
-    constructor <init>(com.ditchoom.transport/ConnectionScope, com.ditchoom.quic/QuicEngine, com.ditchoom.quic/QuicOptions) // com.ditchoom.http.h3.client/Http3Connector.<init>|<init>(com.ditchoom.transport.ConnectionScope;com.ditchoom.quic.QuicEngine;com.ditchoom.quic.QuicOptions){}[0]
+    constructor <init>(com.ditchoom.transport/ConnectionScope, com.ditchoom.quic/QuicEngine, com.ditchoom.quic/QuicOptions, com.ditchoom.transport/TransportConfig = ...) // com.ditchoom.http.h3.client/Http3Connector.<init>|<init>(com.ditchoom.transport.ConnectionScope;com.ditchoom.quic.QuicEngine;com.ditchoom.quic.QuicOptions;com.ditchoom.transport.TransportConfig){}[0]
 
     final val version // com.ditchoom.http.h3.client/Http3Connector.version|{}version[0]
         final fun <get-version>(): com.ditchoom.http/HttpVersion // com.ditchoom.http.h3.client/Http3Connector.version.<get-version>|<get-version>(){}[0]
