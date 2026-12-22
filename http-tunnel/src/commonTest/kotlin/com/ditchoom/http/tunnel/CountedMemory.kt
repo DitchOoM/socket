@@ -13,6 +13,7 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.fetchAndIncrement
+import kotlin.time.Duration.Companion.seconds
 
 /** A factory that counts what it made and what was freed, so a test says how many buffers a stream's ending left out. */
 internal class CountedMemory(
@@ -80,4 +81,11 @@ internal class MemoryUnderTest(
 
     /** Buffers of the pool handed out and not given back (a pool keeps the idle ones on purpose), or the factory's outstanding for a plain one. */
     fun held(): Long = pool?.stats()?.let { it.poolMisses - it.currentPoolSize } ?: counted.outstanding.toLong()
+
+    /** Suspends until at most [atMost] are held: the give-back is the event, as other threads end the stream (no clock; a leak hangs until the test's own timeout). */
+    suspend fun awaitHeld(atMost: Long): Long {
+        // The bound only turns a leak into a failure message instead of the test's own timeout; it is not what the wait waits for.
+        kotlinx.coroutines.withTimeoutOrNull(20.seconds) { while (held() > atMost) kotlinx.coroutines.yield() }
+        return held()
+    }
 }
