@@ -9,11 +9,13 @@ import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.LaneStart
 import com.ditchoom.http.MessageContent
+import com.ditchoom.http.Authority
 import com.ditchoom.http.Method
 import com.ditchoom.http.ReceivedHead
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.ResponseEvents
+import com.ditchoom.http.Scheme
 import com.ditchoom.http.h3.FakeQuicConnection
 import com.ditchoom.http.h3.FakeStream
 import com.ditchoom.http.h3.H3Wire
@@ -82,68 +84,70 @@ class Http3LaneAllocationTest {
         return RequestHead(Method.Get, RequestTarget("/a"), HttpVersion.Http3, list)
     }
 
-    private fun measure(
-        label: String,
-        one: suspend (Http3Connection, RequestHead, Counting) -> Unit,
-    ): Long {
-        val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
-        return recordedBlocking {
-            // The connection's own coroutines are children of this scope and the fake's control stream stays open for the connection's
-            // life, so the scope would never end by itself: the measurement runs in a scope of its own that ends them when it is done.
-            kotlinx.coroutines.coroutineScope {
-            val connection = connectionOver((WARM_UP + ROUNDS) * PER_ROUND)
-            val head = head()
-            val events = Counting()
-            repeat(WARM_UP * PER_ROUND) { one(connection, head, events) }
-            val perCall =
-                (0 until ROUNDS).minOf {
-                    val before = threads.getThreadAllocatedBytes(Thread.currentThread().id)
-                    repeat(PER_ROUND) { one(connection, head, events) }
-                    (threads.getThreadAllocatedBytes(Thread.currentThread().id) - before) / PER_ROUND
-                }
-            println("ALLOC GET over HTTP/3, $label: $perCall B (min of $ROUNDS rounds of $PER_ROUND)")
-            coroutineContext.job.cancelChildren()
-            perCall
-            }
+    /** The least bytes per call of [ROUNDS] rounds of [PER_ROUND] calls, on this thread. */
+    private suspend fun roundsOf(
+        threads: com.sun.management.ThreadMXBean,
+        call: suspend () -> Unit,
+    ): Long =
+        (0 until ROUNDS).minOf {
+            val before = threads.getThreadAllocatedBytes(Thread.currentThread().id)
+            repeat(PER_ROUND) { call() }
+            (threads.getThreadAllocatedBytes(Thread.currentThread().id) - before) / PER_ROUND
         }
-    }
 
     @Test
-    fun aSmallWarmGetThroughTheLaneAllocatesNoMoreThanItsItems() {
-        var lane: Http3Lane? = null
-        val direct =
-            measure("the exchange straight on Http3Connection") { connection, head, events ->
-                val stream =
-                    connection.openRequestStream(head.method, com.ditchoom.http.Scheme.Https, com.ditchoom.http.Authority("h.test"), head.target, head.fields.withoutHost(), SendEnd.Finish)
-                val response = connection.readResponse(stream, head.method.token)
-                response.body.readEach { if (remaining > 0) events.bytes += remaining }
-                response.trailers()
-                response.close()
-                events.ended++
-            }
-        val viaLane =
-            measure("through Http3Lane") { connection, head, events ->
-                val l = lane ?: Http3Lane(connection, CoroutineScope(coroutineContext)).also { lane = it }
-                                val before = events.ended
-                check(l.start(head, MessageContent.None, events) == LaneStart.Started)
-                // The exchange's last step (its GOAWAY watch ending) is one hop on the dispatcher: yield lets it run.
-                                kotlinx.coroutines.yield()
-                                if (events.ended != before + 1) {
-                    kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]!!.cancel()
-                    throw AssertionError("the exchange did not end: ended=${events.ended} bytes=${events.bytes}")
+    fun aSmallWarmGetThroughTheLaneAllocatesExactlyItsShareMoreThanTheSameExchangeStraightOnTheConnection() {
+        val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
+        val c1 = "-XX:TieredStopAtLevel=1" in ManagementFactory.getRuntimeMXBean().inputArguments
+        val (direct, viaLane) =
+            recordedBlocking {
+                // The connection's coroutines are children of this scope and the fake's control stream stays open for the connection's
+                // life, so the scope would never end by itself (the lane variant of this test hung on exactly that): the measurement runs
+                // in a scope of its own and ends them when it is done.
+                kotlinx.coroutines.coroutineScope {
+                    val connection = connectionOver(2 * (WARM_UP + ROUNDS) * PER_ROUND)
+                    val lane = Http3Lane(connection, CoroutineScope(coroutineContext))
+                    val head = head()
+                    val events = Counting()
+                    val straight: suspend () -> Unit = {
+                        val stream =
+                            connection.openRequestStream(head.method, Scheme.Https, Authority("h.test"), head.target, head.fields, SendEnd.Finish)
+                        val response = connection.readResponse(stream, head.method.token)
+                        response.body.readEach { if (remaining > 0) events.bytes += remaining }
+                        response.trailers()
+                        response.close()
+                        events.ended++
+                    }
+                    val throughLane: suspend () -> Unit = {
+                        val before = events.ended
+                        check(lane.start(head, MessageContent.None, events) == LaneStart.Started)
+                        // The exchange's last step (its GOAWAY watch ending) is one hop on the dispatcher: yield lets it run.
+                        kotlinx.coroutines.yield()
+                        check(events.ended == before + 1) { "the exchange did not end: ended=${events.ended}" }
+                    }
+                    repeat(WARM_UP * PER_ROUND) {
+                        straight()
+                        throughLane()
+                    }
+                    // Alternating rounds, one connection: both variants see the same JIT state and the same fake.
+                    var least = Long.MAX_VALUE to Long.MAX_VALUE
+                    repeat(ROUNDS) {
+                        val s = roundsOf(threads, straight).let { b -> b }
+                        val l = roundsOf(threads, throughLane)
+                        least = minOf(least.first, s) to minOf(least.second, l)
+                    }
+                    coroutineContext.job.cancelChildren()
+                    least
                 }
             }
         val share = viaLane - direct
-        val c1 = "-XX:TieredStopAtLevel=1" in ManagementFactory.getRuntimeMXBean().inputArguments
-        println("ALLOC the lane's own share (${if (c1) "C1" else "C2"}): $share B; HTTP/1.1 is 216 B and HTTP/2 360 B at the public client (call layer, not transport)")
+        println("ALLOC GET over HTTP/3 (${if (c1) "C1" else "C2"}): $direct B straight on the connection (with the QUIC fake), $viaLane B through the lane; the lane's share $share B. The public client holds 216 B (HTTP/1.1) and 360 B (HTTP/2) for its call layer, not the transport")
         assertEquals(if (c1) LANE_SHARE_C1 else LANE_SHARE_C2, share)
     }
 
-    private fun Fields.withoutHost(): Fields = this
-
     private companion object {
         const val WARM_UP = 2
-        const val ROUNDS = 4
+        const val ROUNDS = 5
         const val PER_ROUND = 500
         const val LANE_SHARE_C1 = 0L
         const val LANE_SHARE_C2 = 0L
