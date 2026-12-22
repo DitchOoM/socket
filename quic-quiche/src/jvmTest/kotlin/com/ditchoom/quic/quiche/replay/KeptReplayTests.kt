@@ -55,45 +55,50 @@ class KeptReplayTests {
     private fun disagreements(
         client: List<TraceEvent>,
         server: List<TraceEvent>,
+    ): List<String> =
+        readsWithoutWriter("client", client, server) + readsWithoutWriter("server", server, client) +
+            payloadsNotWhole("client", client) + payloadsNotWhole("server", server)
+
+    private fun readsWithoutWriter(
+        role: String,
+        mine: List<TraceEvent>,
+        theirs: List<TraceEvent>,
     ): List<String> {
         val problems = ArrayList<String>()
-        for ((role, other, mine, theirs) in listOf(Quad("client", "server", client, server), Quad("server", "client", server, client))) {
-            val written = theirs.filterIsInstance<TraceEvent.DgramOut>().groupingBy { it.payloadHex }.eachCount().toMutableMap()
-            for (read in mine.filterIsInstance<TraceEvent.DgramIn>()) {
-                val left = written[read.payloadHex] ?: 0
-                if (left == 0) {
-                    problems += "the $role read a ${read.len.inWholeBytes} B datagram at ${read.at} that the $other never wrote (removed from its trace, edited, or from another run)"
-                } else {
-                    written[read.payloadHex] = left - 1
-                }
-            }
-            for (event in mine) {
-                val (hex, len) =
-                    when (event) {
-                        is TraceEvent.DgramOut -> event.payloadHex to event.len.inWholeBytes
-                        is TraceEvent.DgramIn -> event.payloadHex to event.len.inWholeBytes
-                        else -> continue
-                    }
-                if (hex.length != len.toInt() * 2) problems += "the $role's datagram of $len B at ${event.at} holds ${hex.length / 2} B of payload"
+        val written = HashMap<String, Int>()
+        for (out in theirs.filterIsInstance<TraceEvent.DgramOut>()) written.merge(out.payloadHex, 1, Int::plus)
+        for (read in mine.filterIsInstance<TraceEvent.DgramIn>()) {
+            val left = written[read.payloadHex] ?: 0
+            if (left == 0) {
+                val size = read.len.inWholeBytes
+                problems +=
+                    "the $role read a $size B datagram at ${read.at} that the other end never wrote (removed from its trace, edited, or another run)"
+            } else {
+                written[read.payloadHex] = left - 1
             }
         }
         return problems
     }
 
-    private class Quad(
-        val role: String,
-        val other: String,
-        val mine: List<TraceEvent>,
-        val theirs: List<TraceEvent>,
-    ) {
-        operator fun component1() = role
-
-        operator fun component2() = other
-
-        operator fun component3() = mine
-
-        operator fun component4() = theirs
-    }
+    private fun payloadsNotWhole(
+        role: String,
+        events: List<TraceEvent>,
+    ): List<String> =
+        events.mapNotNull { event ->
+            val (hex, len) =
+                when (event) {
+                    is TraceEvent.DgramOut -> event.payloadHex to event.len.inWholeBytes
+                    is TraceEvent.DgramIn -> event.payloadHex to event.len.inWholeBytes
+                    else -> return@mapNotNull null
+                }
+            if (hex.length ==
+                len.toInt() * 2
+            ) {
+                null
+            } else {
+                "the $role's datagram of $len B at ${event.at} holds ${hex.length / 2} B of payload"
+            }
+        }
 
     @Test
     fun theKeptTracePairReplays() =
@@ -108,7 +113,10 @@ class KeptReplayTests {
                 val server = TraceEvent.parseAll(serverFile.readText())
                 val inconsistent = disagreements(client, server)
                 if (inconsistent.isNotEmpty()) {
-                    println("REPLAY RESULT DIFFERENT (quic trace pair ${clientFile.name} + ${serverFile.name}): the two recordings do not agree\n" + inconsistent.joinToString("\n") { "  $it" })
+                    println(
+                        "REPLAY RESULT DIFFERENT (quic trace pair ${clientFile.name} + ${serverFile.name}): the two recordings do not agree\n" +
+                            inconsistent.joinToString("\n") { "  $it" },
+                    )
                 }
                 assertTrue(inconsistent.isEmpty(), "the two recordings do not agree with each other: $inconsistent")
                 val converted =
