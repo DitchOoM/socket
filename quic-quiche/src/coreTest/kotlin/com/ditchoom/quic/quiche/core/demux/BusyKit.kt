@@ -97,6 +97,12 @@ internal object BusyKit {
         return out
     }
 
+    /** A destination id no other of [tag] and [n] shares: eight bytes. */
+    fun dcid(
+        tag: Int,
+        n: Int,
+    ) = byteArrayOf(tag.toByte(), n.toByte(), (n shr 8).toByte(), 1, 2, 3, 4, 5)
+
     /** An address of its own: client number [n], which no other client shares. */
     fun host(
         n: Int,
@@ -142,7 +148,7 @@ internal object BusyKit {
         seed: Int,
         at: Long = rig.clock.at.value,
     ) {
-        rig.io.arrive(initial(ByteArray(8) { (seed + it).toByte() }), client)
+        rig.io.arrive(initial(dcid(0x22, seed)), client)
         rig.pass(at)
     }
 

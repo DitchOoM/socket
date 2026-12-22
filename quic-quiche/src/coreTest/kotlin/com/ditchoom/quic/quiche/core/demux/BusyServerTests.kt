@@ -26,7 +26,7 @@ class BusyServerTests {
         var sent = 0
         while (sent < count) {
             val chunk = minOf(CHUNK, count - sent)
-            repeat(chunk) { rig.io.arrive(initial(ByteArray(8) { b -> (from + sent + it + b + 100).toByte() }), host(from + sent + it)) }
+            repeat(chunk) { rig.io.arrive(initial(dcidOf(0x11, from + sent + it)), host(from + sent + it)) }
             sent += chunk
             rig.pass()
         }
@@ -37,6 +37,8 @@ class BusyServerTests {
     }
 
     private fun initial(dcid: ByteArray) = BusyKit.initial(dcid)
+
+    private fun dcidOf(tag: Int, n: Int) = BusyKit.dcid(tag, n)
 
     @Test
     fun aFloodFromMadeUpAddressesNeverHoldsASlotAndAnHonestClientStillGetsIn() {
@@ -59,7 +61,7 @@ class BusyServerTests {
         val attacker = host(1)
         var made = 0
         repeat(4) {
-            repeat(30) { rig.io.arrive(initial(ByteArray(8) { b -> (made * 3 + b).toByte() }), attacker).also { made++ } }
+            repeat(30) { rig.io.arrive(initial(dcidOf(0x33, made)), attacker).also { made++ } }
             rig.pass()
             // It answers every Retry it got, as a client that owns its address does.
             retried(rig, attacker).forEach { rig.io.arrive(BusyKit.initial(it.newDcid, it.token), attacker) }
