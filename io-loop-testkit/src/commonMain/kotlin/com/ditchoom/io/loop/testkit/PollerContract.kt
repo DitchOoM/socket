@@ -40,7 +40,7 @@ sealed interface PollerCapability {
  * its deadline and one already due does not block; a readable source is reported with its token, and again at every
  * wait until drained (level-triggered); a removed token is never reported, and its number may name another source; tokens
  * beyond the ready array's room show up in the next wait; write interest reports write readiness at every wait, also for a
- * source watched again, and none stops it; close is idempotent, and no wake after or during it reaches what it freed; a
+ * source watched again, alone it reports nothing else, and none stops it; close is idempotent, and no wake after or during it reaches what it freed; a
  * steady wait allocates nothing where counted.
  */
 abstract class PollerContract {
@@ -239,6 +239,34 @@ abstract class PollerContract {
                 assertEquals(WakeCause.Writable, cause, "wait ${wait + 1} after it was watched again")
                 assertEquals(TOKEN, ready.tokenAt(0))
             }
+        }
+
+    /** Its owner reads nothing until there is room: what waits there must not end every wait, and is reported once the owner reads again. */
+    @Test
+    @JupiterTest
+    fun aSourceWatchedForRoomAloneIsNotReportedForWhatItHoldsUntilItIsReadAgain() =
+        rig {
+            if (PollerCapability.WriteReadiness !in capabilities) {
+                return@rig notVerified(name, "aSourceWatchedForRoomAloneIsNotReportedForWhatItHoldsUntilItIsReadAgain", "WriteReadiness")
+            }
+            val source = watched(TOKEN)
+
+            fun cause(): WakeCause {
+                val now = KitClock.now()
+                return poller.await(NextDue.at((now + BOUND_MILLIS * NANOS_PER_MILLI).value), ReadyTokens(CAPACITY), now)
+            }
+            source.fill()
+            assertTrue(poller.reports(TOKEN), "it holds something")
+            for (back in listOf(WriteInterest.None, WriteInterest.Wanted)) {
+                poller.interest(TOKEN, WriteInterest.Alone)
+                repeat(2) { assertEquals(WakeCause.Writable, cause(), "reported for what it holds") }
+                poller.interest(TOKEN, back)
+                assertEquals(WakeCause.Readable, cause(), "what it held all along, once it is read again ($back)")
+            }
+            poller.interest(TOKEN, WriteInterest.Alone)
+            poller.remove(TOKEN)
+            poller.add(source.ref, TOKEN)
+            assertEquals(WakeCause.Readable, cause(), "added again, it is read")
         }
 
     @Test

@@ -52,6 +52,11 @@ internal object Qn {
     const val CAP_MULTI = 1
     const val CAP_GSO = 2
     const val CAP_GRO = 4
+
+    /** What a poller reports a socket for. */
+    const val WATCH_READ = 0
+    const val WATCH_BOTH = 1
+    const val WATCH_WRITE = 2
     const val CAP_PRIVATE = 8
     const val CAP_DARWIN = 32
 

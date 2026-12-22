@@ -35,8 +35,8 @@ static jint QN_JNI(pollerAdd)(JNIEnv *env, jclass cls, jlong poller, jint fd, ji
     return qn_poller_add(poller, fd, token);
 }
 
-static jint QN_JNI(pollerModify)(JNIEnv *env, jclass cls, jlong poller, jint fd, jint token, jint writable) {
-    return qn_poller_modify(poller, fd, token, writable);
+static jint QN_JNI(pollerModify)(JNIEnv *env, jclass cls, jlong poller, jint fd, jint token, jint watch) {
+    return qn_poller_modify(poller, fd, token, watch);
 }
 
 static jint QN_JNI(pollerRemove)(JNIEnv *env, jclass cls, jlong poller, jint fd) {

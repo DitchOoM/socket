@@ -202,7 +202,11 @@
  * tags the top byte of its heap pointers). */
 QN_EXPORT int64_t qn_poller_open(int32_t capacity);
 QN_EXPORT int32_t qn_poller_add(int64_t poller, int32_t fd, int32_t token);
-QN_EXPORT int32_t qn_poller_modify(int64_t poller, int32_t fd, int32_t token, int32_t writable);
+/* What a socket the poller has is reported for from here on: one of QN_WATCH_*. qn_poller_add watches for reading. */
+#define QN_WATCH_READ 0
+#define QN_WATCH_BOTH 1
+#define QN_WATCH_WRITE 2 /* its owner reads nothing until there is room: what waits to be read must not end every wait */
+QN_EXPORT int32_t qn_poller_modify(int64_t poller, int32_t fd, int32_t token, int32_t watch);
 QN_EXPORT int32_t qn_poller_remove(int64_t poller, int32_t fd);
 QN_EXPORT int32_t qn_poller_wait(int64_t poller, int32_t mode, int64_t nanos);
 QN_EXPORT int32_t qn_poller_ready_at(int64_t poller, int32_t index);
