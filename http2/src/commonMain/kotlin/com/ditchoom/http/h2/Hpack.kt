@@ -227,6 +227,10 @@ internal class DynamicTable(
         private set
 
     val store: PlatformBuffer = factory.allocate((maxOf(64, capacity * 2)).bytes)
+
+    /** The connection ended: the table's memory goes back to the factory it came from. */
+    fun release() = store.freeNativeMemory()
+
     private val slots = capacity / ENTRY_OVERHEAD + 1
     private val starts = IntArray(slots)
     private val nameLengths = IntArray(slots)
@@ -430,6 +434,13 @@ internal class HpackDecoder(
 
     private val listLimit = limits.maxHeadBytes.toIntClamped()
     private val arena: PlatformBuffer = factory.allocate(limits.maxHeadBytes)
+
+    /** The connection ended: the table's and the arena's memory goes back to the factory it came from. */
+    fun release() {
+        table.release()
+        arena.freeNativeMemory()
+    }
+
     val fields = DecodedFields(limits.maxFields).also { it.arena = arena }
 
     /** The `:status` of the last block, or [NO_STATUS]. */
@@ -844,6 +855,13 @@ internal class HpackEncoder(
     private val factory: BufferFactory,
 ) {
     private val table = DynamicTable(tableCapacity, factory)
+
+    /** The connection ended: the table's and the block's memory goes back to the factory it came from. */
+    fun release() {
+        table.release()
+        block.freeNativeMemory()
+    }
+
     private var pendingUpdate = NO_UPDATE
     private var smallestUpdate = NO_UPDATE
 

@@ -21,6 +21,7 @@ import com.ditchoom.http.FieldNotAllowed
 import com.ditchoom.http.FieldRules
 import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.MessageContent
+import com.ditchoom.http.Method
 import com.ditchoom.http.RequestEvents
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.Responded
@@ -157,6 +158,9 @@ internal class ServerLane(
         content: MessageContent,
     ): Boolean {
         if (!respond.compareAndSet(RespondAsk.None, RespondAsk.Head(with, content))) return false
+        // A response to HEAD, or with a status that forbids content (204, 304), has none (RFC 9110 section 6.4.1): the connection never
+        // pulls what the handler writes, so our direction is finished here and every write answers [End.WeFinished], the bytes dropped.
+        if (head.method == Method.Head || with.status.forbidsContent) pipe.endWrites(End.WeFinished)
         pipe.wake()
         return true
     }
@@ -334,8 +338,9 @@ internal class ServerLane(
 
     override fun ended(end: End) {
         over.store(Done.Yes)
-        dropHeld()
+        // The writes end first: the writer let go of its piece by the drop below finds our direction ended.
         if (end !== End.WeFinished) pipe.endWrites(end)
+        dropHeld()
         if (end === End.WeFinished) whole.store(Done.Yes)
         val answer =
             when {
@@ -369,32 +374,32 @@ internal class ServerLane(
         try {
             offer(out)
         } catch (_: ContentLengthMismatch) {
-            // The content is not the length its head declared: the stream ends, and the writer's next write fails with our reset.
-            dropHeld()
+            // The content is not the length its head declared: the stream ends, and the writer's write fails with our reset (asked first, so
+            // the writer let go of its piece by the drop finds our direction ended).
             askReset(H2Code.InternalError)
+            dropHeld()
         }
     }
 
     private fun offer(out: ContentOutlet) {
         while (!finished) {
             val step = if (held != TunnelPipe.NONE) held else pipe.takeOutbound()
-            held = TunnelPipe.NONE
+            // What the lane took from the writer is the lane's until the connection takes it: a throw out of the outlet leaves it in [held].
+            held = step
             when (step) {
                 TunnelPipe.NONE -> return
                 TunnelPipe.FINISH ->
                     if (out.finish(pendingTrailers.load()) == Put.Full) {
-                        held = step
                         return
                     } else {
+                        held = TunnelPipe.NONE
                         finished = true
                     }
                 else -> {
                     val segments = byteSegmentsOf(step)
                     val size = segments.size
-                    if (out.piece(segments) == Put.Full) {
-                        held = step
-                        return
-                    }
+                    if (out.piece(segments) == Put.Full) return
+                    held = TunnelPipe.NONE
                     sent.addAndFetch(size.inWholeBytes)
                 }
             }

@@ -112,6 +112,10 @@ public class MachineHarness(
     private var busy = 0
     private var wakePending = false
 
+    /** The thread that first ran this link's machine: the machine is not thread-safe, and a test drives it from one thread only. */
+    private var driver = NO_THREAD
+    private var secondThread: IllegalStateException? = null
+
     /** Told the link's end once, after [Machine.onEnd]: how a [VirtualTransport] answers its dial. */
     internal var onEnded: (Failure) -> Unit = NoOne
 
@@ -347,6 +351,7 @@ public class MachineHarness(
 
     /** Runs the host's turn, then one more for each lane wake that arrived during it. */
     private fun turn() {
+        oneThread()
         busy++
         try {
             turnOnce()
@@ -362,11 +367,30 @@ public class MachineHarness(
     /** A lane wake (an op submitted, a place settled): a turn now, or after the one running. Same thread only. */
     internal fun wakeTurn() {
         if (!opened || ended) return
+        oneThread()
         if (busy > 0) {
             wakePending = true
         } else {
             turn()
         }
+    }
+
+    /**
+     * A machine is driven by one thread. A second one (a real dispatcher or clock under a virtual-time test) would run it while the
+     * test does, and the failure would show as a contract violation of the machine, far from its cause.
+     */
+    private fun oneThread() {
+        val now = currentThreadKey()
+        if (driver == NO_THREAD) driver = now
+        if (driver != now && secondThread == null) {
+            secondThread =
+                IllegalStateException(
+                    "the machine of this link was driven from a second thread (first $driver, then $now): " +
+                        "a test with a link runs it on one thread, so give what it opens the test's dispatcher and virtual clocks",
+                )
+        }
+        // The second thread's own caller may swallow the throw (a shutdown reports it as unfinished): the driver's next call shows it.
+        secondThread?.let { throw it }
     }
 
     private fun turnOnce() {
@@ -579,6 +603,7 @@ public class MachineHarness(
         const val MARKS = 1024
         const val MAX_ROUNDS = 10_000
         const val NO_REOFFER = -1L
+        const val NO_THREAD = Long.MIN_VALUE
         const val NOT_REFUSED = 0
         const val REFUSED = 1
         val HEX = "0123456789abcdef".toCharArray()
